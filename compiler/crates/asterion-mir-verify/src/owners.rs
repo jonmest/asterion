@@ -1,8 +1,10 @@
 //! What each local holds along the walk: how many references it owns, and what taking, handing
 //! over, and letting go of one does to it (ARC-19).
 
+use std::collections::BTreeSet;
+
 use crate::check::Stage;
-use crate::mistake::{Place, What};
+use crate::mistake::{Place, Since, What};
 use crate::state::{Held, Slot};
 use crate::walk::Walker;
 use asterion_mir::{Class, LocalId};
@@ -44,6 +46,10 @@ impl Walker<'_, '_> {
             Held::Nothing => What::NoValue,
             Held::Mixed => What::MaybeNoValue(slot.since),
             Held::Released => What::UsedAfterRelease(slot.since),
+            Held::Invalidated(base) => What::UsedAfterBaseChanged {
+                base,
+                since: slot.since,
+            },
         };
         self.reporter.about(Some(local), Some(place), what);
     }
@@ -68,6 +74,10 @@ impl Walker<'_, '_> {
             Held::Nothing => What::NoValue,
             Held::Mixed => What::MaybeNoValue(slot.since),
             Held::Released => What::UsedAfterRelease(slot.since),
+            Held::Invalidated(base) => What::UsedAfterBaseChanged {
+                base,
+                since: slot.since,
+            },
         };
         self.reporter.about(Some(local), Some(place), what);
     }
@@ -83,7 +93,7 @@ impl Walker<'_, '_> {
         match slot.held {
             Held::Borrowed => *slot = Slot::at(Held::Owned(1), place),
             Held::Owned(count) => *slot = Slot::at(Held::Owned(count.saturating_add(1)), place),
-            Held::Nothing | Held::Mixed | Held::Released => {}
+            Held::Nothing | Held::Mixed | Held::Released | Held::Invalidated(_) => {}
         }
     }
 
@@ -103,6 +113,10 @@ impl Walker<'_, '_> {
             Held::Borrowed | Held::Released => What::ReleaseNotOwned(slot.since),
             Held::Nothing => What::ReleaseWithoutValue,
             Held::Mixed => What::MaybeNoValue(slot.since),
+            Held::Invalidated(base) => What::UsedAfterBaseChanged {
+                base,
+                since: slot.since,
+            },
         };
         self.reporter.about(Some(local), Some(place), what);
     }
@@ -164,6 +178,47 @@ impl Walker<'_, '_> {
         } else {
             Held::Released
         }
+    }
+
+    /// Remembers the local whose field a borrowed local was read from.
+    pub(super) fn set_base(&mut self, local: LocalId, base: LocalId) {
+        if let Some(slot) = self.slot(local)
+            && slot.held == Held::Borrowed
+        {
+            slot.base = Some(base);
+        }
+    }
+
+    /// Marks the borrowed locals read through `base`, and through them, as invalidated.
+    pub(super) fn invalidate(&mut self, base: LocalId, place: Place) {
+        let mut queue = vec![base];
+        let mut seen = BTreeSet::new();
+        while let Some(current) = queue.pop() {
+            if seen.insert(current) {
+                let found = self.invalidate_base(current, place);
+                queue.extend(found);
+            }
+        }
+    }
+
+    /// Marks the borrowed locals that depend on `base` as invalidated, and gives them back.
+    fn invalidate_base(&mut self, base: LocalId, place: Place) -> Vec<LocalId> {
+        let Some(slots) = self.flow.as_mut() else {
+            return Vec::new();
+        };
+        let since = Since(Some(place));
+        let mut found = Vec::new();
+        for (position, slot) in slots.iter_mut().enumerate() {
+            if slot.held == Held::Borrowed && slot.base == Some(base) {
+                slot.held = Held::Invalidated(base);
+                slot.since = since;
+                slot.base = None;
+                if let Ok(id) = u32::try_from(position) {
+                    found.push(LocalId(id));
+                }
+            }
+        }
+        found
     }
 
     /// Whether the check counts the references of a local.

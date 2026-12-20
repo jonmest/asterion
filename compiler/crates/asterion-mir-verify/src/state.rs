@@ -1,6 +1,7 @@
 //! What the check knows about each local at a statement, on all ways that reach it.
 
 use crate::mistake::{Owned, Place, Since};
+use asterion_mir::LocalId;
 
 /// What a local holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,6 +13,8 @@ pub(crate) enum Held {
     Borrowed,
     /// A value with this many references that the local owns, at least one.
     Owned(u32),
+    /// A value read from another local, used after that base changed, so it may be freed.
+    Invalidated(LocalId),
     /// A value whose reference the local let go of or handed over, so it may be freed.
     Released,
     /// Different things on different ways, none of them a reference that the local owns.
@@ -23,7 +26,11 @@ impl Held {
     pub(crate) fn owned(self) -> u32 {
         match self {
             Held::Owned(count) => count,
-            Held::Nothing | Held::Borrowed | Held::Released | Held::Mixed => 0,
+            Held::Nothing
+            | Held::Borrowed
+            | Held::Invalidated(_)
+            | Held::Released
+            | Held::Mixed => 0,
         }
     }
 }
@@ -35,6 +42,8 @@ pub(crate) struct Slot {
     pub(crate) held: Held,
     /// Where it last changed.
     pub(crate) since: Since,
+    /// For a borrowed value, the local whose object it was read from.
+    pub(crate) base: Option<LocalId>,
 }
 
 impl Slot {
@@ -43,6 +52,7 @@ impl Slot {
         Slot {
             held,
             since: Since(Some(place)),
+            base: None,
         }
     }
 
@@ -84,12 +94,13 @@ pub(crate) fn meet(one: Flow, other: Flow, disagreements: &mut Vec<Disagreement>
                 other: right.owned(),
             });
             met.push(*left);
-        } else if left.held == right.held {
+        } else if left.held == right.held && left.base == right.base {
             met.push(*left);
         } else {
             met.push(Slot {
                 held: Held::Mixed,
                 since: left.since,
+                base: None,
             });
         }
     }
@@ -103,7 +114,7 @@ pub(crate) fn same_holdings(one: &Flow, other: &Flow) -> bool {
         (Some(one), Some(other)) => one
             .iter()
             .zip(other.iter())
-            .all(|(left, right)| left.held == right.held),
+            .all(|(left, right)| left.held == right.held && left.base == right.base),
         (None, Some(_)) | (Some(_), None) => false,
     }
 }

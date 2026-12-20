@@ -219,7 +219,12 @@ impl Lowering<'_, '_> {
         for variable in captured.free {
             let declared = &self.body.variables[*variable];
             let class = self.free_class(*variable)?;
-            let local = next(self, &declared.name.clone(), class, &mut field)?;
+            let name = if self.is_cell(*variable) {
+                "cell".to_owned()
+            } else {
+                declared.name.clone()
+            };
+            let local = next(self, &name, class, &mut field)?;
             self.bind(*variable, local);
         }
         if let Some(resumed) = captured.resumed {

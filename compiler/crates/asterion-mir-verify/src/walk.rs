@@ -8,9 +8,11 @@
 //! references each local owns; what else they disagree on becomes `Mixed`, which may not be used.
 //! A loop is walked again until what holds at its start no longer changes.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
 use crate::check::{Reporter, Stage};
+use crate::guards::{self, Guard};
 use crate::mistake::{Place, Since, What};
 use crate::owners;
 use crate::state::{self, Disagreement, Flow, Held, Slot};
@@ -25,9 +27,11 @@ const ROUNDS: usize = 4;
 /// Checks the ways through a function.
 pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
     let code = reporter.code;
+    let info = guards::scan(code);
     let nothing = Slot {
         held: Held::Nothing,
         since: Since(None),
+        base: None,
     };
     let mut slots = vec![nothing; code.locals.len()];
     for parameter in &code.parameters {
@@ -44,6 +48,10 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
         next: 0,
         last_call: None,
         ending: false,
+        guards: info.conditions,
+        cells: info.cells,
+        pending: BTreeMap::new(),
+        active: Vec::new(),
     };
     walker.block(&code.body);
     if walker.flow.is_some() {
@@ -76,6 +84,23 @@ pub(super) struct Walker<'reporter, 'program> {
     last_call: Option<LocalId>,
     /// Whether the statement before was a call that never comes back: only a `Stopped` goes on.
     ending: bool,
+    /// The reuse checks of the function, by the condition local that holds them.
+    guards: BTreeMap<LocalId, Guard>,
+    /// The locals that hold cells.
+    cells: BTreeSet<LocalId>,
+    /// Where the object of each reuse check last changed when the check was made.
+    pending: BTreeMap<LocalId, Since>,
+    /// The reuse checks whose true branch is being walked, innermost last.
+    active: Vec<ActiveGuard>,
+}
+
+/// A reuse check whose true branch is being walked.
+#[derive(Debug, Clone)]
+struct ActiveGuard {
+    /// The check.
+    guard: Guard,
+    /// Where its object last changed when the check was made.
+    since: Since,
 }
 
 impl Walker<'_, '_> {
@@ -102,29 +127,19 @@ impl Walker<'_, '_> {
         match statement {
             Statement::Let(local, value) => self.define(*local, value, place),
             Statement::Declare(local) => self.give(*local, Held::Nothing, place),
-            Statement::Set(local, value) => {
-                self.hand_over(*value, place);
-                let held = self.new_value(*local);
-                self.give(*local, held, place);
-            }
+            Statement::Set(local, value) => self.set(*local, *value, place),
             Statement::SetGlobal(_, value) => self.hand_over(*value, place),
-            Statement::SetField { object, value, .. } => {
-                self.use_local(*object, place);
-                self.hand_over(*value, place);
-            }
+            Statement::SetField {
+                object,
+                field,
+                value,
+            } => self.set_field(*object, *field, *value, place),
             Statement::If {
                 condition,
                 then,
                 otherwise,
-            } => {
-                self.use_local(*condition, place);
-                self.branches(&[then, otherwise], place);
-            }
-            Statement::Switch { value, cases } => {
-                self.use_local(*value, place);
-                let cases: Vec<&Block> = cases.iter().collect();
-                self.branches(&cases, place);
-            }
+            } => self.if_statement(*condition, then, otherwise, place),
+            Statement::Switch { value, cases } => self.switch_statement(*value, cases, place),
             Statement::Loop(label, body) => self.loop_statement(*label, body, place),
             Statement::Labeled(label, body) => self.labeled(*label, body, place),
             Statement::Break(label) | Statement::Continue(label) => self.leave(statement, *label),
@@ -153,8 +168,45 @@ impl Walker<'_, '_> {
                 self.end(place);
             }
             Statement::Dup(local) => self.dup(*local, place),
-            Statement::Drop(local) => self.drop_local(*local, place),
+            Statement::Drop(local) => self.drop(*local, place),
         }
+    }
+
+    fn set(&mut self, local: LocalId, value: LocalId, place: Place) {
+        self.hand_over(value, place);
+        if self.stage == Stage::Counted {
+            self.invalidate(local, place);
+        }
+        let held = self.new_value(local);
+        self.give(local, held, place);
+    }
+
+    fn set_field(&mut self, object: LocalId, field: u32, value: LocalId, place: Place) {
+        self.use_local(object, place);
+        self.check_set_field(object, field, value, place);
+        self.hand_over(value, place);
+        if self.stage == Stage::Counted {
+            self.invalidate(object, place);
+        }
+    }
+
+    fn drop(&mut self, local: LocalId, place: Place) {
+        self.drop_local(local, place);
+        if self.stage == Stage::Counted {
+            self.invalidate(local, place);
+        }
+    }
+
+    fn if_statement(&mut self, condition: LocalId, then: &Block, otherwise: &Block, place: Place) {
+        self.use_local(condition, place);
+        let guard = self.guard_of(condition);
+        self.branches(&[then, otherwise], guard.as_ref(), place);
+    }
+
+    fn switch_statement(&mut self, value: LocalId, cases: &[Block], place: Place) {
+        self.use_local(value, place);
+        let cases: Vec<&Block> = cases.iter().collect();
+        self.branches(&cases, None, place);
     }
 
     /// `Let`: the value reads or takes over its operands, and the local holds what it gives.
@@ -166,6 +218,9 @@ impl Walker<'_, '_> {
             } else {
                 self.use_local(operand, place);
             }
+        }
+        if let Value::Reusable { object, fields, .. } = value {
+            self.check_reusable(local, *object, fields, place);
         }
         if self.reporter.ends.never_returns(value) {
             self.ending = true;
@@ -180,9 +235,89 @@ impl Walker<'_, '_> {
             self.new_value(local)
         };
         self.give(local, held, place);
+        if self.stage == Stage::Counted {
+            remember_base(self, local, value);
+        }
         if ownership::gives_signal(value) {
             self.last_call = Some(local);
         }
+    }
+
+    /// Checks a `Reusable` value and remembers where its object last changed.
+    fn check_reusable(
+        &mut self,
+        condition: LocalId,
+        object: LocalId,
+        fields: &[LocalId],
+        place: Place,
+    ) {
+        let since = self.slot(object).map_or(Since(None), |slot| slot.since);
+        self.pending.insert(condition, since);
+        if self.reporter.class(object) != Some(asterion_mir::Class::Object) {
+            self.reporter
+                .about(Some(object), Some(place), What::ReusableNotObject);
+        }
+        if self.reporter.code.parameters.contains(&object) {
+            self.reporter
+                .about(Some(object), Some(place), What::ReusableParameter);
+        }
+        if self.stage == Stage::Counted {
+            let held = self.slot(object).map(|slot| slot.held);
+            if let Some(held) = held
+                && !matches!(held, Held::Owned(_))
+            {
+                self.reporter
+                    .about(Some(object), Some(place), What::ReusableNotOwned(since));
+            }
+            for field in fields {
+                if self.reporter.class(*field).is_none() {
+                    self.reporter.exists(*field, Some(place));
+                }
+            }
+        }
+    }
+
+    /// The reuse check that guards the true branch of `condition`, if any.
+    fn guard_of(&self, condition: LocalId) -> Option<ActiveGuard> {
+        let guard = self.guards.get(&condition)?.clone();
+        let since = self.pending.get(&condition).copied().unwrap_or(Since(None));
+        Some(ActiveGuard { guard, since })
+    }
+
+    /// Checks that a `SetField` either changes a cell, or sits under a matching reuse check on
+    /// an owned object with the same shape and mask.
+    fn check_set_field(&mut self, object: LocalId, field: u32, value: LocalId, place: Place) {
+        if field == 0
+            && self.cells.contains(&object)
+            && self.reporter.class(object) == Some(asterion_mir::Class::Object)
+        {
+            return;
+        }
+        let held = self.slot(object).map(|slot| (slot.held, slot.since));
+        let value_class = self.reporter.class(value);
+        let mut same_object = false;
+        for active in self.active.iter().rev() {
+            if active.guard.object != object {
+                continue;
+            }
+            same_object = true;
+            let field_class = usize::try_from(field)
+                .ok()
+                .and_then(|index| active.guard.fields.get(index))
+                .and_then(|local| self.reporter.class(*local));
+            let owned = held.is_some_and(|(held, since)| {
+                matches!(held, Held::Owned(_)) && since == active.since
+            });
+            if owned && value_class.is_some() && value_class == field_class {
+                return;
+            }
+        }
+        let what = if same_object {
+            What::SetFieldMismatch
+        } else {
+            What::SetFieldWithoutReusable
+        };
+        self.reporter.about(Some(object), Some(place), what);
     }
 
     /// A block that `Break` can leave.
@@ -218,13 +353,23 @@ impl Walker<'_, '_> {
         self.flow = self.meet(before, after, place);
     }
 
-    /// The blocks of an `if` or a `switch`, each from what holds before it.
-    fn branches(&mut self, blocks: &[&Block], place: Place) {
+    /// The blocks of an `if` or a `switch`, each from what holds before it. The first block runs
+    /// under a reuse check if there is one.
+    fn branches(&mut self, blocks: &[&Block], guard: Option<&ActiveGuard>, place: Place) {
         let before = self.flow.take();
         let mut after = None;
-        for block in blocks {
+        for (index, block) in blocks.iter().enumerate() {
             self.flow.clone_from(&before);
+            let pushed = index == 0 && guard.is_some();
+            if let Some(guard) = guard.cloned()
+                && pushed
+            {
+                self.active.push(guard);
+            }
             self.block(block);
+            if pushed {
+                self.active.pop();
+            }
             let ended = self.flow.take();
             after = self.meet(after, ended, place);
         }
@@ -300,5 +445,39 @@ impl Walker<'_, '_> {
             };
             self.reporter.about(Some(LocalId(id)), Some(place), what);
         }
+    }
+}
+
+/// Remembers the base of a borrowed field, element, or copy that the counts kept borrowed.
+fn remember_base(walker: &mut Walker<'_, '_>, local: LocalId, value: &Value) {
+    let base = match value {
+        Value::Field(base, _) | Value::Element(base, _) | Value::Copy(base) => Some(*base),
+        Value::Number(_)
+        | Value::Static(_)
+        | Value::Global(_)
+        | Value::Arithmetic { .. }
+        | Value::Negate { .. }
+        | Value::Compare { .. }
+        | Value::Not(_)
+        | Value::Convert { .. }
+        | Value::Wrapping { .. }
+        | Value::Bits { .. }
+        | Value::Float { .. }
+        | Value::Call(..)
+        | Value::CallClosure(..)
+        | Value::Runtime(..)
+        | Value::New { .. }
+        | Value::Reusable { .. }
+        | Value::Closure(..)
+        | Value::Array(_)
+        | Value::Tag(_)
+        | Value::Length(_)
+        | Value::Types(_)
+        | Value::Token(_) => None,
+    };
+    if let Some(base) = base
+        && walker.is_counted(local)
+    {
+        walker.set_base(local, base);
     }
 }

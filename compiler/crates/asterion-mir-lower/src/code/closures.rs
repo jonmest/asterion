@@ -124,7 +124,7 @@ impl Lowering<'_, '_> {
             let declared = &self.body.variables[*variable];
             // A variable that can change is in a cell, which the closure captured.
             let local = if self.is_cell(*variable) {
-                self.local(&declared.name, Class::Object)?
+                self.local("cell", Class::Object)?
             } else {
                 self.local_of(&declared.name, &declared.ty.clone())?
             };

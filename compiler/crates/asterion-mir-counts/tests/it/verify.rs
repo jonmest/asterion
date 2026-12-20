@@ -1,7 +1,7 @@
 //! What the check of MIR finds in functions with mistakes, written by hand. Each message names the
 //! function, the local, and the statement by its number in the printed form.
 
-use asterion_mir::{FunctionId, Program, Value};
+use asterion_mir::{FunctionId, Program, Statement, Value};
 use asterion_mir_counts::Slip;
 use asterion_mir_verify::Stage;
 
@@ -267,5 +267,314 @@ fn the_check_names_the_function_and_the_local_by_their_numbers() {
         "\
 in f0 `empty`: a way through the function ends without return
 in f1 `main`, local l1 `t`, statement 4: the function ends here while it still owns 1 reference (it last changed at statement 1), so an object is left alive"
+    );
+}
+
+/// A counted `main` with an object `old` with one object field, and a borrowed read `borrow`.
+fn borrowed_from_old(tail: Vec<Statement>) -> Program {
+    let main = mir::function(
+        "main",
+        0,
+        "child* old* borrow* length",
+        vec![
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::dup(0),
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0)],
+                },
+            ),
+            mir::release(0),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+        ],
+    );
+    let mut main = main;
+    main.body.0.extend(tail);
+    mir::program(vec![main])
+}
+
+// [ARC-19]
+#[test]
+fn a_borrowed_local_is_not_used_after_its_base_is_dropped() {
+    let program = borrowed_from_old(vec![
+        mir::release(1),
+        mir::define(3, Value::Length(mir::l(2))),
+        mir::ret(3),
+    ]);
+    // The program is counted by hand; `old` owns the field until statement 5.
+    assert_eq!(
+        found(&program, Stage::Counted),
+        "in f0 `main`, local l2 `borrow`, statement 6: it is used after the base l1 it was read from changed at statement 5, which may have freed it"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn a_borrowed_local_is_not_used_after_its_base_is_set() {
+    let main = mir::function(
+        "main",
+        1,
+        "base* borrow* other* length",
+        vec![
+            mir::define(1, Value::Field(mir::l(0), 0)),
+            mir::define(
+                2,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::dup(2),
+            mir::set(0, 2),
+            mir::define(3, Value::Length(mir::l(1))),
+            mir::release(2),
+            mir::release(0),
+            mir::ret(3),
+        ],
+    );
+    assert_eq!(
+        found(&mir::program(vec![main]), Stage::Counted),
+        "in f0 `main`, local l1 `borrow`, statement 4: it is used after the base l0 it was read from changed at statement 3, which may have freed it"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn a_borrowed_local_is_not_used_after_a_field_of_its_base_is_set() {
+    let main = mir::function(
+        "main",
+        0,
+        "child* cell* borrow* value* length",
+        vec![
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::dup(0),
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0)],
+                },
+            ),
+            mir::release(0),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(
+                3,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::dup(3),
+            Statement::SetField {
+                object: mir::l(1),
+                field: 0,
+                value: mir::l(3),
+            },
+            mir::define(4, Value::Length(mir::l(2))),
+            mir::release(3),
+            mir::release(1),
+            mir::ret(4),
+        ],
+    );
+    assert_eq!(
+        found(&mir::program(vec![main]), Stage::Counted),
+        "in f0 `main`, local l2 `borrow`, statement 8: it is used after the base l1 it was read from changed at statement 7, which may have freed it"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn a_set_field_without_a_reuse_check_is_a_mistake() {
+    let main = mir::function(
+        "main",
+        0,
+        "child* old* next* zero",
+        vec![
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::dup(0),
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0)],
+                },
+            ),
+            mir::release(0),
+            mir::define(
+                2,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::dup(2),
+            Statement::SetField {
+                object: mir::l(1),
+                field: 0,
+                value: mir::l(2),
+            },
+            mir::release(2),
+            mir::release(1),
+            mir::define(3, Value::Number(0)),
+            mir::ret(3),
+        ],
+    );
+    assert_eq!(
+        found(&mir::program(vec![main]), Stage::Counted),
+        "in f0 `main`, local l1 `old`, statement 6: it changes a field of an object that is not under a matching reuse check"
+    );
+}
+
+/// A counted `main` with an old object of one number field, a reuse check of it, and a
+/// `SetField` in the branch that the check guards.
+fn checked_set_field(guard_fields: u32, set_field: u32, set_value: u32) -> Program {
+    let fields: Vec<asterion_mir::LocalId> = (0..guard_fields).map(|_| mir::l(1)).collect();
+    let main = mir::function(
+        "main",
+        0,
+        "old* field value* condition zero",
+        vec![
+            mir::define(1, Value::Number(0)),
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(1)],
+                },
+            ),
+            mir::define(
+                2,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::define(
+                3,
+                Value::Reusable {
+                    object: mir::l(0),
+                    tag: 0,
+                    fields,
+                },
+            ),
+            mir::when(
+                3,
+                vec![
+                    mir::dup(2),
+                    Statement::SetField {
+                        object: mir::l(0),
+                        field: set_field,
+                        value: mir::l(set_value),
+                    },
+                ],
+                vec![],
+            ),
+            mir::release(2),
+            mir::release(0),
+            mir::define(4, Value::Number(0)),
+            mir::ret(4),
+        ],
+    );
+    mir::program(vec![main])
+}
+
+// [ARC-19]
+#[test]
+fn a_reuse_check_on_a_borrowed_parameter_is_a_mistake() {
+    let main = mir::function(
+        "main",
+        1,
+        "old* condition",
+        vec![
+            mir::define(
+                1,
+                Value::Reusable {
+                    object: mir::l(0),
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::ret(1),
+        ],
+    );
+    let text = found(&mir::program(vec![main]), Stage::Counted);
+    assert!(
+        text.contains("it is checked for reuse but is a borrowed parameter"),
+        "{text}"
+    );
+    assert!(
+        text.contains("it is checked for reuse but does not own a reference"),
+        "{text}"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn a_reuse_check_whose_mask_and_shape_do_not_match_the_set_field_is_a_mistake() {
+    // The check says field 0 holds a number, but the branch writes an object there.
+    let program = checked_set_field(1, 0, 2);
+    assert_eq!(
+        found(&program, Stage::Counted),
+        "in f0 `main`, local l0 `old`, statement 6: its reuse check does not match the object, shape, or mask"
+    );
+    // The check says the old object has one field, but the branch writes field 1.
+    let main = mir::function(
+        "main",
+        0,
+        "old* field value* condition zero",
+        vec![
+            mir::define(1, Value::Number(0)),
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(1)],
+                },
+            ),
+            mir::define(
+                3,
+                Value::Reusable {
+                    object: mir::l(0),
+                    tag: 0,
+                    fields: vec![mir::l(1)],
+                },
+            ),
+            mir::when(
+                3,
+                vec![Statement::SetField {
+                    object: mir::l(0),
+                    field: 1,
+                    value: mir::l(1),
+                }],
+                vec![],
+            ),
+            mir::release(0),
+            mir::define(4, Value::Number(0)),
+            mir::ret(4),
+        ],
+    );
+    assert_eq!(
+        found(&mir::program(vec![main]), Stage::Counted),
+        "in f0 `main`, local l0 `old`, statement 4: its reuse check does not match the object, shape, or mask"
     );
 }

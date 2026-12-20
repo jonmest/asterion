@@ -82,6 +82,23 @@ pub enum What {
     MaybeNoValue(Since),
     /// The local is used after it let go of its reference, or handed it over.
     UsedAfterRelease(Since),
+    /// A borrowed local is used after the base it was read from changed.
+    UsedAfterBaseChanged {
+        /// The base local.
+        base: LocalId,
+        /// Where the base changed.
+        since: Since,
+    },
+    /// A reuse check is on a local that does not hold objects.
+    ReusableNotObject,
+    /// A reuse check is on a borrowed parameter.
+    ReusableParameter,
+    /// A reuse check is on a local that does not own a reference at that point.
+    ReusableNotOwned(Since),
+    /// A field is changed without a reuse check of an owned object.
+    SetFieldWithoutReusable,
+    /// A field is changed under a reuse check that does not match it.
+    SetFieldMismatch,
     /// `Dup` or `Drop` before the counts are added.
     CountTooEarly,
     /// `Dup` or `Drop` of a local that never holds objects.
@@ -182,6 +199,12 @@ impl Display for What {
                 formatter,
                 "it is used after it let go of its reference {since}"
             ),
+            What::UsedAfterBaseChanged { .. }
+            | What::ReusableNotObject
+            | What::ReusableParameter
+            | What::ReusableNotOwned(_)
+            | What::SetFieldWithoutReusable
+            | What::SetFieldMismatch => reuse(self, formatter),
             What::ReleaseWithoutValue
             | What::CountTooEarly
             | What::CountOfNumber
@@ -191,6 +214,57 @@ impl Display for What {
             | What::Overwritten { .. }
             | What::Unbalanced { .. } => counts(self, formatter),
         }
+    }
+}
+
+/// The text of a mistake in the counts.
+fn reuse(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
+    match what {
+        What::UsedAfterBaseChanged { base, since } => write!(
+            formatter,
+            "it is used after the base {} it was read from changed {since}, which may have freed it",
+            print::local(*base)
+        ),
+        What::ReusableNotObject => {
+            formatter.write_str("it is checked for reuse but does not hold objects")
+        }
+        What::ReusableParameter => {
+            formatter.write_str("it is checked for reuse but is a borrowed parameter")
+        }
+        What::ReusableNotOwned(since) => write!(
+            formatter,
+            "it is checked for reuse but does not own a reference (it last changed {since})"
+        ),
+        What::SetFieldWithoutReusable => formatter
+            .write_str("it changes a field of an object that is not under a matching reuse check"),
+        What::SetFieldMismatch => {
+            formatter.write_str("its reuse check does not match the object, shape, or mask")
+        }
+        What::ReleaseWithoutValue
+        | What::CountTooEarly
+        | What::CountOfNumber
+        | What::ReleaseNotOwned(_)
+        | What::HandOverNotOwned(_)
+        | What::LeftOwned { .. }
+        | What::Overwritten { .. }
+        | What::Unbalanced { .. }
+        | What::NoSuchLocal(_)
+        | What::NoSuchFunction(_)
+        | What::NoSuchStatic(_)
+        | What::NoSuchGlobal(_)
+        | What::NoSuchLabel(_)
+        | What::NotALoop(_)
+        | What::LabelTwice(_)
+        | What::ParameterTwice
+        | What::ParameterDefined
+        | What::DefinedTwice { .. }
+        | What::NoReturn
+        | What::StoppedAfterNoCall
+        | What::UncheckedSignal
+        | What::NumberAsObject
+        | What::NoValue
+        | What::MaybeNoValue(_)
+        | What::UsedAfterRelease(_) => Ok(()),
     }
 }
 
@@ -232,7 +306,13 @@ fn counts(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
              on which it last changed {}, and {} on the way on which it last changed {}",
             one.count, one.since, other.count, other.since
         ),
-        What::NoSuchLocal(_)
+        What::UsedAfterBaseChanged { .. }
+        | What::ReusableNotObject
+        | What::ReusableParameter
+        | What::ReusableNotOwned(_)
+        | What::SetFieldWithoutReusable
+        | What::SetFieldMismatch
+        | What::NoSuchLocal(_)
         | What::NoSuchFunction(_)
         | What::NoSuchStatic(_)
         | What::NoSuchGlobal(_)

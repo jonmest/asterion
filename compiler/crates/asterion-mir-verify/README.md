@@ -22,6 +22,8 @@ and the numbered statement that it is about; it prints nothing. The parts:
   labeled blocks, and the start of each round of a loop, and walks a loop again until what holds at
   its start settles. `owners.rs` is what each local holds: how many references it owns, and what
   taking, handing over, and letting go of one does to it.
+- `src/guards.rs`: finds the `Reusable` checks that guard a branch, and the cells whose one
+  field may change at any time.
 - `src/state.rs`: what a local can hold, and how two ways that meet are compared.
 - `src/mistake.rs`: `Mistake` and what it is about. A mistake is data, not text: `Display` writes
   the message, and the names are those of the printed form of MIR.
@@ -32,7 +34,10 @@ and the numbered statement that it is about; it prints nothing. The parts:
   and the names, labels, and local definitions are well formed.
 - `Stage::Counted`: the counts were added. Also, every reference is owned, handed over, or let go
   of exactly once on every way through a function, including around branches, loops, returns, and
-  stopped calls.
+  stopped calls. A local that holds a borrowed value depends on the local it was read from, and
+  using it after a `Drop`, `Set`, or `SetField` of that base is a mistake. A `SetField` of an
+  object that is not a cell sits under a `Reusable` check of the same object with the same fields,
+  on a value that the function owns.
 
 ## What callers rely on
 
