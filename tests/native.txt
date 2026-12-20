@@ -149,6 +149,7 @@ modules/MOD_23_failures_with_floats_and_collections.ast
 modules/MOD_24_own_names_before_the_prelude.ast
 modules/MOD_30_catching_a_panic_from_every_source.ast
 modules/MOD_30_expecting_a_panic.ast
+modules/MOD_30_panics_of_tasks_and_of_the_runtime.ast
 modules/marks.ast
 modules/numbers.ast
 opaque_types/MOD_13_opaque_declaration.ast

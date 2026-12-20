@@ -1,0 +1,186 @@
+// Panics that a test catches with `assert_panics` from tasks, from deferred code, from a timeout,
+// and from functions of the runtime library. Each one is caught, and the code goes on.
+
+import std/async with Async, Channel, Publisher
+import std/clock with Duration
+import std/testing with assert_panics
+
+fn cleans_up_badly() -> Unit does Async {
+  defer {
+    Async.sleep(Duration.millis(1))
+    panic("in the deferred code")
+  }
+  Async.sleep(Duration.millis(1))
+}
+
+test "a task whose deferred code panicked inside of a catch can still be cancelled" {
+  let mut went_on = false
+  let result = async.simulate(fn() {
+    async.timeout(Duration.millis(10), fn() {
+      let message = assert_panics { cleans_up_badly() }
+      assert(message.starts_with("in the deferred code"))
+      Async.sleep(Duration.millis(100))
+      went_on = true
+      1
+    })
+  })
+  assert(result.is_none())
+  assert(!went_on)
+}
+
+test "a panic inside of a timeout is caught" {
+  let message = assert_panics {
+    async.simulate(fn() {
+      async.timeout(Duration.millis(100), fn() {
+        let held = ["a", "b"]
+        Async.sleep(Duration.millis(5))
+        if held.len() == 2 { panic("inside of the timeout") }
+        held.len()
+      })
+    })
+  }
+  assert(message.starts_with("inside of the timeout"))
+}
+
+test "a panic after a timeout ran out is caught" {
+  let message = assert_panics {
+    async.simulate(fn() {
+      let ran = async.timeout(Duration.millis(5), fn() {
+        defer { let _text = "deferred" }
+        Async.sleep(Duration.millis(100))
+        1
+      })
+      if ran.is_none() { panic("after the timeout") }
+    })
+  }
+  assert(message.starts_with("after the timeout"))
+}
+
+test "a panic in a task inside of a timeout is caught" {
+  let message = assert_panics {
+    async.simulate(fn() {
+      async.timeout(Duration.millis(100), fn() {
+        async.scope(fn(s) {
+          s.start(fn() {
+            Async.sleep(Duration.millis(5))
+            panic("in a task")
+          })
+          s.start(fn() { Async.sleep(Duration.millis(50)) })
+        })
+      })
+    })
+  }
+  assert(message.starts_with("in a task"))
+}
+
+test "a lock that the task already holds is a panic that is caught" {
+  let message = assert_panics {
+    let _ = async.simulate(fn() {
+      let lock = async.lock()
+      let held = ["a"]
+      async.alone(lock, fn() {
+        async.alone(lock, fn() ())
+      })
+      held
+    })
+  }
+  assert(message.starts_with("this task already holds the lock"))
+}
+
+test "a channel without room is a panic that is caught" {
+  let message = assert_panics {
+    async.simulate(fn() {
+      async.scope(fn(s) {
+        let held = ["a"]
+        let _: Channel[i32] = s.channel(0)
+        held
+      })
+    })
+  }
+  assert(message.starts_with("a channel needs room for at least one value"))
+}
+
+test "a subscription without room is a panic that is caught" {
+  let message = assert_panics {
+    async.simulate(fn() {
+      async.scope(fn(s) {
+        let news: Publisher[i32] = s.publisher()
+        let _ = news.subscribe(0)
+      })
+    })
+  }
+  assert(message.starts_with("a channel needs room for at least one value"))
+}
+
+test "tasks that all wait are stopped by a panic that is caught" {
+  let message = assert_panics {
+    async.simulate(fn() {
+      async.scope(fn(s) {
+        let numbers: Channel[i32] = s.channel(1)
+        let lock = async.lock()
+        s.start(fn() {
+          let held = ["waits", "for", "a", "value"]
+          defer { let _deferred = "not run" }
+          let _ = numbers.receive()
+          let _ = held
+        })
+        s.start(fn() {
+          async.alone(lock, fn() {
+            let _ = numbers.receive()
+          })
+        })
+        s.start(fn() {
+          Async.sleep(Duration.millis(5))
+          async.alone(lock, fn() ())
+        })
+      })
+    })
+  }
+  assert(message.starts_with("`async.simulate` cannot go on"))
+}
+
+test "the deadlock of a simulation inside of a task is caught there" {
+  let result = async.simulate(fn() {
+    async.scope(fn(s) {
+      let outer = s.spawn(fn() {
+        assert_panics {
+          async.simulate(fn() {
+            let lock = async.lock()
+            async.scope(fn(inner) {
+              let numbers: Channel[i32] = inner.channel(1)
+              inner.start(fn() { let _ = numbers.receive() })
+              async.alone(lock, fn() { let _ = numbers.receive() })
+            })
+          })
+        }
+      })
+      outer.wait()
+    })
+  })
+  assert(result.starts_with("`async.simulate` cannot go on"))
+}
+
+test "the text that would be too long is a panic that is caught" {
+  let message = assert_panics { ["abc", "def"].join("x".repeat(300000000)) }
+  assert(message.starts_with("the text is too long"))
+}
+
+test "deferred code that waits on a cancelled task is a panic that is caught" {
+  let message = assert_panics {
+    async.simulate(fn() {
+      async.timeout(Duration.millis(10), fn() {
+        async.scope(fn(s) {
+          let other = s.spawn(fn() {
+            Async.sleep(Duration.millis(100))
+            1
+          })
+          s.start(fn() {
+            defer { let _ = other.wait() }
+            Async.sleep(Duration.millis(100))
+          })
+        })
+      })
+    })
+  }
+  assert(message.starts_with("waited on a task that was cancelled"))
+}
