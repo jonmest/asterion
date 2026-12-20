@@ -166,8 +166,10 @@ fn the_examples_work() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     for example in fs::read_dir(examples).unwrap() {
         let path = example.unwrap().path();
+        // A folder of several packages names each package before its results.
         let results = succeed(&["test", path.to_str().unwrap()]);
-        assert!(results.starts_with("ok "), "{results}");
+        assert!(results.lines().any(|line| line.starts_with("ok ")), "{results}");
+        assert!(!results.lines().any(|line| line.starts_with("failed ")), "{results}");
     }
 }
 
