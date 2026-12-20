@@ -21,6 +21,9 @@ use asterion_mir::{Compared, Comparison, Operator, Value};
 impl Lowering<'_, '_> {
     /// The loop of a `for` over an array.
     pub(super) fn array_loop(&mut self, found: &ForLoop) -> Lowered<Valued> {
+        if let Some(fused) = self.fused_array_loop(found)? {
+            return Ok(fused);
+        }
         let items = self.expression(found.items)?;
         let Ty::Array(element) = &items.ty else {
             return Err(Problem::Broken("a loop over an array that is not one"));

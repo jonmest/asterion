@@ -4,6 +4,7 @@ use std::mem;
 
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Body, Function as CoreFunction, Program as CoreProgram, Test as CoreTest, Ty};
+use asterion_span::{FileId, UnorderedSet};
 
 use crate::code::function::Lowering;
 use crate::context::Context;
@@ -17,13 +18,25 @@ use asterion_mir::{
     Test,
 };
 
-/// Lowers a program, which Core has already reduced to what `main` or the tests need.
+/// Lowers a program whose files are all outside the standard library.
 ///
 /// # Errors
 /// If the program uses something that the native target cannot compile yet, or if Core is not as
 /// the compiler should have made it.
 pub fn lower(core: &CoreProgram) -> Result<Program, Problem> {
-    let mut context = Context::new(core)?;
+    lower_with_standard(core, &UnorderedSet::default())
+}
+
+/// Lowers a program, knowing which files are those of the standard library.
+///
+/// # Errors
+/// If the program uses something that the native target cannot compile yet, or if Core is not as
+/// the compiler should have made it.
+pub fn lower_with_standard(
+    core: &CoreProgram,
+    standard: &UnorderedSet<FileId>,
+) -> Result<Program, Problem> {
+    let mut context = Context::new(core, standard)?;
     for function in &core.functions {
         lower_function(&mut context, function)?;
     }

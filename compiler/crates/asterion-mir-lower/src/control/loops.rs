@@ -9,7 +9,7 @@
 
 use asterion_core::{Arm, Definition, Expr, ExprId, Integer, LoopId, Pattern, PatternId, Step};
 use asterion_core::{Program, Ty, Used, VariableId};
-use asterion_span::ItemId;
+use asterion_span::{FileId, ItemId, UnorderedSet};
 
 use crate::code::function::{Lowering, Valued};
 use crate::problem::Lowered;
@@ -23,6 +23,10 @@ pub(super) enum Kind {
     Array,
     /// A list.
     List,
+    /// A map.
+    Map,
+    /// A set.
+    Set,
 }
 
 /// The parts of a `for` loop in Core.
@@ -51,6 +55,7 @@ impl<'core> Lowering<'_, 'core> {
             Kind::Range(integer) => self.counting_loop(&found, integer),
             Kind::Array => self.array_loop(&found),
             Kind::List => self.list_loop(&found),
+            Kind::Map | Kind::Set => self.tree_loop(&found, found.kind),
         }
         .map(Some)
     }
@@ -160,6 +165,12 @@ impl<'core> Lowering<'_, 'core> {
         if is(&known.list) {
             return Some(Kind::List);
         }
+        if is(&known.map) {
+            return Some(Kind::Map);
+        }
+        if is(&known.set) {
+            return Some(Kind::Set);
+        }
         let types = (&start.types[..], &next.types[..]);
         let (&[Ty::Integer(integer)], &[Ty::Integer(same)]) = types else {
             return None;
@@ -196,13 +207,17 @@ pub(crate) struct Iterations {
     range: Option<Pair>,
     array: Option<Pair>,
     list: Option<Pair>,
+    map: Option<Pair>,
+    set: Option<Pair>,
+    pub(crate) array_enumerate: Option<ItemId>,
+    pub(crate) array_zip: Option<ItemId>,
 }
 
 /// The functions of the implementations of `Iter` for `Range`, `Array`, and `List` that are in the
 /// same file as `Option`, which is the prelude: a type of the program with the same name is not it.
 /// Implementations that nothing uses are not in the program, but their functions are, as the calls
 /// name them.
-pub(crate) fn find_iterations(core: &Program) -> Iterations {
+pub(crate) fn find_iterations(core: &Program, standard: &UnorderedSet<FileId>) -> Iterations {
     let option = core.declared.types.iter().find(|declaration| {
         declaration.name == "Option"
             && matches!(&declaration.definition, Definition::Sum(variants)
@@ -211,13 +226,17 @@ pub(crate) fn find_iterations(core: &Program) -> Iterations {
     let Some(option) = option else {
         return Iterations::default();
     };
-    let find = |name: &str| {
+    let prelude = option.id.file;
+    let find = |name: &str, standard_only: Option<&UnorderedSet<FileId>>| {
         let member = |function: &str| {
             let wanted = format!("impl Iter for {name}.{function}");
-            let found = core
-                .functions
-                .iter()
-                .find(|found| found.name == wanted && found.id.file == option.id.file);
+            let found = core.functions.iter().find(|found| {
+                found.name == wanted
+                    && match standard_only {
+                        Some(files) => files.contains(&found.id.file),
+                        None => found.id.file == prelude,
+                    }
+            });
             found.map(|found| found.id)
         };
         Some(Pair {
@@ -225,9 +244,35 @@ pub(crate) fn find_iterations(core: &Program) -> Iterations {
             next: member("next")?,
         })
     };
+    let is_array = |id: &ItemId, count: usize| {
+        let declared = core
+            .declared
+            .functions
+            .iter()
+            .find(|declared| declared.id == *id);
+        declared.is_some_and(|declared| {
+            declared.parameters.len() == count
+                && declared
+                    .parameters
+                    .iter()
+                    .all(|ty| matches!(ty, Ty::Array(_)))
+        })
+    };
+    let array_function = |name: &str, count: usize| {
+        let found = core.functions.iter().find(|function| {
+            function.name == name
+                && standard.contains(&function.id.file)
+                && is_array(&function.id, count)
+        });
+        found.map(|found| found.id)
+    };
     Iterations {
-        range: find("Range[T]"),
-        array: find("Array[T]"),
-        list: find("List[T]"),
+        range: find("Range[T]", None),
+        array: find("Array[T]", None),
+        list: find("List[T]", None),
+        map: find("Map[K,V]", Some(standard)),
+        set: find("Set[T]", Some(standard)),
+        array_enumerate: array_function("enumerate", 1),
+        array_zip: array_function("zip", 2),
     }
 }

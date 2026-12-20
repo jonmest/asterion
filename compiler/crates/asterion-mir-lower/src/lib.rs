@@ -12,4 +12,4 @@ mod statics;
 mod types;
 
 pub use problem::{Feature, Problem};
-pub use program::lower;
+pub use program::{lower, lower_with_standard};

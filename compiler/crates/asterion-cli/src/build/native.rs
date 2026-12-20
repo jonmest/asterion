@@ -9,6 +9,7 @@ use std::process::{Command, ExitCode};
 use asterion_compile::{Library, Program};
 use asterion_mir_counts::Slip;
 use asterion_mir_verify::Stage;
+use asterion_span::{FileId, UnorderedSet};
 
 use crate::disk;
 use crate::program;
@@ -115,7 +116,8 @@ fn executable(
         Purpose::Main => program.for_main(),
         Purpose::Tests => program.for_tests(),
     };
-    let Some(image) = image(&program, err)? else {
+    let standard = standard_files(&program, library);
+    let Some(image) = image(&program, &standard, err)? else {
         return Ok(None);
     };
     let Some(start) = runtime(starts::needed(&program), err)? else {
@@ -128,12 +130,36 @@ fn executable(
     }))
 }
 
+/// The files of the program that belong to the standard library.
+fn standard_files(program: &Program, library: &Library) -> UnorderedSet<FileId> {
+    let mut files = UnorderedSet::default();
+    let mut add = |file: FileId| {
+        if library.module_of(file).is_some() {
+            files.insert(file);
+        }
+    };
+    for function in &program.functions {
+        add(function.id.file);
+    }
+    for declared in &program.declared.types {
+        add(declared.id.file);
+    }
+    for declared in &program.declared.functions {
+        add(declared.id.file);
+    }
+    files
+}
+
 /// The image of the compiled program, or `None` after its problem was shown.
-fn image(program: &Program, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
+fn image(
+    program: &Program,
+    standard: &UnorderedSet<FileId>,
+    err: &mut impl Write,
+) -> io::Result<Option<Vec<u8>>> {
     if disk::variable("ASTERION_DEBUG_CORE").is_some() {
         writeln!(err, "{program}")?;
     }
-    let Some(mir) = mir(program, err)? else {
+    let Some(mir) = mir(program, standard, err)? else {
         return Ok(None);
     };
     if disk::variable("ASTERION_DEBUG_SIZE").is_some() {
@@ -168,9 +194,13 @@ fn image(program: &Program, err: &mut impl Write) -> io::Result<Option<Vec<u8>>>
 
 /// MIR with reference counts, checked after each step unless `ASTERION_CHECK_MIR=0`, or `None`
 /// after the problem was shown.
-fn mir(program: &Program, err: &mut impl Write) -> io::Result<Option<asterion_mir::Program>> {
+fn mir(
+    program: &Program,
+    standard: &UnorderedSet<FileId>,
+    err: &mut impl Write,
+) -> io::Result<Option<asterion_mir::Program>> {
     let check = checks_mir();
-    let mir = match asterion_mir_lower::lower(program) {
+    let mir = match asterion_mir_lower::lower_with_standard(program, standard) {
         Ok(mir) => mir,
         Err(problem) => {
             writeln!(err, "error: {problem}")?;

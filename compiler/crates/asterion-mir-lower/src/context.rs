@@ -4,7 +4,7 @@ use asterion_core::{
     Definition, EffectDeclaration, FunctionType, Implementation, Trait, Ty, TypeDeclaration,
 };
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
-use asterion_span::{ItemId, UnorderedMap};
+use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
 
 use crate::built_in::Shown;
 use crate::control::{self, Iterations};
@@ -62,7 +62,7 @@ pub(crate) struct Context<'core> {
 
 impl<'core> Context<'core> {
     /// The context of a program, with an empty place for each of its functions.
-    pub(crate) fn new(core: &'core CoreProgram) -> Lowered<Self> {
+    pub(crate) fn new(core: &'core CoreProgram, standard: &UnorderedSet<FileId>) -> Lowered<Self> {
         let mut context = Context {
             core,
             functions: UnorderedMap::default(),
@@ -84,7 +84,7 @@ impl<'core> Context<'core> {
             variants: UnorderedMap::default(),
             shown: Vec::new(),
             async_handler: None,
-            iterations: control::find_iterations(core),
+            iterations: control::find_iterations(core, standard),
         };
         for function in &core.functions {
             let id = context.reserve()?;
