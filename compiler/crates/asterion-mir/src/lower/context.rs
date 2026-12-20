@@ -51,6 +51,8 @@ pub(crate) struct Context<'core> {
     variants: UnorderedMap<u16, StaticId>,
     /// The functions that show values of types, for failures that end tests.
     pub(crate) shown: Vec<Shown>,
+    /// The handler of `Async` of the system, once it is made.
+    pub(crate) async_handler: Option<StaticId>,
 }
 
 impl<'core> Context<'core> {
@@ -76,6 +78,7 @@ impl<'core> Context<'core> {
             statics: Vec::new(),
             variants: UnorderedMap::default(),
             shown: Vec::new(),
+            async_handler: None,
         };
         for function in &core.functions {
             let id = context.reserve()?;

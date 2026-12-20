@@ -1,12 +1,15 @@
 //! `defer` (EXP-33): deferred code runs however its block ends, except by a panic (MODE-26). It is
 //! lowered again at each way out: at the end of the block, before `break`, `continue`, and
 //! `return`, and where a stop signal leaves the block. A handler further out cannot stop it: a stop
-//! signal that would leave it is a panic (EXP-36), as on JavaScript.
+//! signal that would leave it is a panic (EXP-36), as on JavaScript. Deferred code that has effects
+//! tells the runtime library when it runs, so that a task is not cancelled in it (EFF-36).
 
-use asterion_core::ExprId;
+use asterion_abi::RuntimeFunction;
+use asterion_core::{Body, Expr, ExprId};
 
 use crate::lower::effects::exits::Exit;
 use crate::lower::function::Lowering;
+use crate::lower::{calls, types};
 use crate::problem::{Lowered, Problem};
 use crate::tree::{Class, LabelId, Statement, Value};
 
@@ -58,12 +61,27 @@ impl Lowering<'_, '_> {
         };
         let kept = self.exits.split_off(position);
         self.exits.push(Exit::Barrier);
+        let marked = deferred.iter().any(|code| has_effects(self.body, *code));
+        if marked {
+            self.local_value(
+                "entered",
+                Class::Number,
+                Value::Runtime(RuntimeFunction::DeferEnter, vec![]),
+            )?;
+        }
         let mut result = Ok(());
         for code in deferred.iter().rev() {
             result = self.expression(*code).map(|_| ());
             if result.is_err() {
                 break;
             }
+        }
+        if marked && result.is_ok() {
+            self.local_value(
+                "left",
+                Class::Number,
+                Value::Runtime(RuntimeFunction::DeferLeave, vec![]),
+            )?;
         }
         self.exits.truncate(position);
         self.exits.extend(kept);
@@ -79,4 +97,25 @@ impl Lowering<'_, '_> {
         self.emit(Statement::Panic(message));
         Ok(())
     }
+}
+
+/// Whether code calls something with effects, which can wait, outside of its closures.
+fn has_effects(body: &Body, code: ExprId) -> bool {
+    let mut left = vec![code];
+    while let Some(id) = left.pop() {
+        let expression = &body.expressions[id];
+        if let Expr::Closure { .. } = expression {
+            continue;
+        }
+        if let Expr::Call { effects, .. }
+        | Expr::Apply { effects, .. }
+        | Expr::BuiltIn { effects, .. }
+        | Expr::Perform { effects, .. } = expression
+            && types::effects_of(&effects.row).is_ok_and(|row| !row.is_empty())
+        {
+            return true;
+        }
+        left.extend(calls::children(expression));
+    }
+    false
 }

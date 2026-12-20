@@ -1,0 +1,73 @@
+// A task that is cancelled runs its deferred code, which can wait; one that is cancelled while
+// its deferred code waits finishes that code first. A cancelled receive gives its value back.
+
+import std/async with Async, Channel
+import std/clock with Duration
+
+effect Log { fn write(entry: String) -> Unit }
+
+fn logged(code: fn() -> Unit does (Log, Async)) -> Array[String] {
+  let mut lines: Array[String] = []
+  handle async.simulate(code) {
+    Log.write(entry) => {
+      lines = lines.push(entry)
+      resume(())
+    }
+  }
+  lines
+}
+
+test "a task cancelled while its deferred code waits finishes that code first" {
+  let lines = logged(fn() {
+    let _ = async.timeout(Duration.millis(5), fn() {
+      defer {
+        Async.sleep(Duration.millis(100))
+        Log.write("deferred done")
+      }
+      Log.write("body done")
+    })
+    Log.write("after")
+  })
+  assert(lines == ["body done", "deferred done", "after"])
+}
+test "a cancelled task runs its deferred code, which can wait" {
+  let lines = logged(fn() {
+    let _ = async.timeout(Duration.millis(5), fn() {
+      defer {
+        Async.sleep(Duration.millis(100))
+        Log.write("deferred after waiting")
+      }
+      Async.sleep(Duration.millis(50))
+      Log.write("never")
+    })
+    Log.write("after")
+  })
+  assert(lines == ["deferred after waiting", "after"])
+}
+test "timeout gives the result in time" {
+  let lines = logged(fn() {
+    let fast = async.timeout(Duration.millis(50), fn() {
+      Async.sleep(Duration.millis(5))
+      "fast".to_upper()
+    })
+    let slow = async.timeout(Duration.millis(5), fn() {
+      Async.sleep(Duration.millis(50))
+      "slow".to_upper()
+    })
+    Log.write("${fast.debug()} ${slow.debug()}")
+  })
+  assert(lines == ["Some(\"FAST\") None"])
+}
+test "a receive that is cancelled gives its value back" {
+  let lines = logged(fn() {
+    async.scope(fn(s) {
+      let numbers: Channel[String] = s.channel(2)
+      let got = async.timeout(Duration.millis(10), fn() { numbers.receive() })
+      Log.write("first ${got.debug()}")
+      let _ = try numbers.send("one".to_upper())
+      let later = numbers.receive()
+      Log.write("then ${later.debug()}")
+    })
+  })
+  assert(lines == ["first None", "then Some(\"ONE\")"])
+}

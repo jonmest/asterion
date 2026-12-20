@@ -163,7 +163,11 @@ impl Lowering<'_, '_> {
 
     /// The handlers for a call. A row variable of the function can stand for no effects at all:
     /// then it gets an object without handlers.
-    fn handlers_with(&mut self, effects: &Effects, marks: Vec<Marked>) -> Lowered<LocalId> {
+    pub(crate) fn handlers_with(
+        &mut self,
+        effects: &Effects,
+        marks: Vec<Marked>,
+    ) -> Lowered<LocalId> {
         if types::effects_of(&effects.row)?.is_empty() && marks.is_empty() {
             let empty = self.context.empty_variant(0)?;
             return self.local_value("handlers", Class::Object, Value::Static(empty));

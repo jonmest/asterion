@@ -1,0 +1,98 @@
+// Tasks wait for each other and give back objects, a failure of a task cancels the others, and a
+// handle whose clause resumes later works inside tasks that wait.
+
+import std/async with Async, Task
+import std/clock with Duration
+
+effect Log { fn write(entry: String) -> Unit }
+
+fn logged(code: fn() -> Unit does (Log, Async)) -> Array[String] {
+  let mut lines: Array[String] = []
+  handle async.simulate(code) {
+    Log.write(entry) => {
+      lines = lines.push(entry)
+      resume(())
+    }
+  }
+  lines
+}
+
+test "tasks wait for each other and give back objects" {
+  let lines = logged(fn() {
+    async.scope(fn(s) {
+      let first: Task[String] = s.spawn(fn() {
+        Async.sleep(Duration.millis(3))
+        "first".to_upper()
+      })
+      let second = s.spawn(fn() { "${first.wait()} and second" })
+      Log.write(second.wait())
+      Log.write(first.wait())
+    })
+  })
+  assert(lines == ["FIRST and second", "FIRST"])
+}
+
+fn failing() -> String does (Async, Fail[String], Log2) {
+  async.scope(fn(s) {
+    s.start(fn() {
+      defer Log2.note("deferred of the sleeper")
+      Async.sleep(Duration.seconds(10))
+    })
+    s.start(fn() {
+      Async.sleep(Duration.millis(1))
+      Fail.raise("failed".to_upper())
+    })
+    "never"
+  })
+}
+
+effect Log2 { fn note(entry: String) -> Unit }
+
+test "a failure of a task cancels the others and goes on" {
+  let mut notes: Array[String] = []
+  let result = handle async.simulate(fn() { try failing() }) {
+    Log2.note(entry) => {
+      notes = notes.push(entry)
+      resume(())
+    }
+  }
+  assert(result == Err("FAILED"))
+  assert(notes == ["deferred of the sleeper"])
+}
+
+effect Ask { fn ask(n: i32) -> i32 }
+
+test "a handle whose clause resumes later inside tasks that wait" {
+  let lines = logged(fn() {
+    async.scope(fn(s) {
+      for k in 1..=2 {
+        s.start(fn() {
+          let total = handle {
+            Async.sleep(Duration.millis(k.to_i64()))
+            let a = Ask.ask(k)
+            Async.sleep(Duration.millis(5))
+            a + Ask.ask(10)
+          } {
+            Ask.ask(n) => {
+              let rest = resume(n * 2)
+              Log.write("task ${k} asked ${n}")
+              rest
+            }
+          }
+          Log.write("task ${k}: ${total}")
+        })
+      }
+    })
+  })
+  assert(
+    lines
+      == [
+        "task 1 asked 10",
+        "task 1 asked 1",
+        "task 1: 22",
+        "task 2 asked 10",
+        "task 2 asked 2",
+        "task 2: 24",
+      ],
+  )
+}

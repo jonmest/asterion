@@ -1,6 +1,8 @@
 //! Lowers expressions that compute values or steer control flow.
 
-use asterion_core::{Arithmetic, Comparison as CoreComparison, Expr, ExprId, Field, Literal};
+use asterion_core::{
+    Arithmetic, BuiltIn, Comparison as CoreComparison, Expr, ExprId, Field, Literal,
+};
 use asterion_core::{Float, LoopId, Number, Step, Ty, VariableId};
 
 use crate::lower::effects::{Exit, LeaveTarget, Target};
@@ -36,6 +38,11 @@ impl Lowering<'_, '_> {
             Expr::Call { .. } | Expr::Apply { .. } | Expr::Closure { .. } => self.calling(id),
             Expr::Function(used) => self.function_value(used),
             Expr::Value(item) => self.global(*item),
+            Expr::BuiltIn {
+                function: BuiltIn::Async(operation),
+                arguments,
+                effects,
+            } => self.async_operation(*operation, arguments, effects),
             Expr::BuiltIn {
                 function,
                 arguments,

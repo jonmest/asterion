@@ -169,7 +169,7 @@ impl<'core> Context<'core> {
                 "an operation of something that is not an effect",
             ));
         };
-        if system_runtime(name, operation).is_some() {
+        if system_runtime(name, operation).is_some() || (name == "Async" && operation == "sleep") {
             return Ok(());
         }
         Err(Problem::NotYet(Feature::SystemEffect(format!(
@@ -194,6 +194,11 @@ impl<'core> Context<'core> {
                 fields.push(StaticField::Static(self.effect_key(effect)?));
                 let handler = self.system_failure(effect, body, written)?;
                 fields.push(StaticField::Static(handler));
+                continue;
+            }
+            if name == "Async" {
+                fields.push(StaticField::Static(self.effect_key(effect)?));
+                fields.push(StaticField::Static(self.async_handler()?));
                 continue;
             }
             if !SYSTEM_EFFECTS.contains(&name.as_str()) {
