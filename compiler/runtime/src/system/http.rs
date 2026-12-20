@@ -12,6 +12,7 @@ mod problems;
 mod servers;
 mod shapes;
 mod streams;
+mod timer;
 mod writers;
 
 pub(crate) use answers::watch_of;

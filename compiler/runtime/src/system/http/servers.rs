@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
@@ -12,6 +13,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex as Lock;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
+use tokio::time;
 
 use super::answers;
 use super::arrived::{self, Arrival, Arrived, Bodies, Body};
@@ -19,6 +21,7 @@ use super::io::Io;
 use super::problems::{self, HttpProblem};
 use super::shapes;
 use super::streams::{self, Source};
+use super::timer;
 use crate::system::addresses;
 use crate::system::race::{self, Stopper};
 use crate::system::reactor::{self, Waited};
@@ -34,6 +37,15 @@ struct Server {
     /// The task of Tokio that takes connections and owns the socket that listens.
     taking: Mutex<Option<JoinHandle<Option<()>>>>,
 }
+
+/// How long a connection may wait for the head of a request, between requests and before the
+/// first one: then it is closed. Node, under the JavaScript target, closes a connection that waits
+/// between requests after 5 seconds as well, but waits 60 seconds for a head that has begun.
+const WAITING_FOR_A_HEAD: Duration = Duration::from_secs(5);
+
+/// How long the server waits before it takes connections again after the system refused one, as
+/// when the program has as many files open as it may.
+const AFTER_A_REFUSAL: Duration = Duration::from_millis(50);
 
 /// The servers that listen, by their number.
 static OPEN: Mutex<BTreeMap<u64, Arc<Server>>> = Mutex::new(BTreeMap::new());
@@ -90,6 +102,7 @@ fn listening(listener: TcpListener, address: &str, bodies: Bodies) -> u64 {
 async fn take(listener: TcpListener, arrival: Arc<Arrival>, server: Arc<Server>) {
     loop {
         let Ok((stream, peer)) = listener.accept().await else {
+            time::sleep(AFTER_A_REFUSAL).await;
             continue;
         };
         let from: Arc<str> = Arc::from(addresses::text(peer));
@@ -104,7 +117,10 @@ fn serve(stream: TcpStream, from: Arc<str>, arrival: Arc<Arrival>) -> impl Futur
     let service = service_fn(move |request| {
         arrived::arrived(request, Arc::clone(&from), Arc::clone(&arrival))
     });
-    let connection = http1::Builder::new().serve_connection(Io(stream), service);
+    let connection = http1::Builder::new()
+        .timer(timer::Tokio)
+        .header_read_timeout(WAITING_FOR_A_HEAD)
+        .serve_connection(Io(stream), service);
     async move {
         drop(connection.await);
     }
