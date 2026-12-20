@@ -212,11 +212,16 @@ pub(super) fn request_of(request: u64) -> Request {
     }
 }
 
-/// A `Response` as its status, its headers, and its body.
-pub(super) fn response_of(response: u64) -> (u64, Vec<Header>, Vec<u8>) {
-    let status = objects::field(response, 0);
-    let headers = header_list(objects::field(response, 1));
-    (status, headers, bytes::to_vec(objects::field(response, 2)))
+/// Adds the headers of an array of `Header` to a map of hyper, without making Rust strings of
+/// them. Gives back `None` if a name or a value is not allowed.
+pub(super) fn into_map_of(array: u64, map: &mut HeaderMap) -> Option<()> {
+    for position in 0..arrays::length(array) {
+        let header = arrays::element(array, position);
+        let name = HeaderName::from_bytes(text::bytes(objects::field(header, 0))).ok()?;
+        let value = HeaderValue::from_bytes(text::bytes(objects::field(header, 1))).ok()?;
+        map.append(name, value);
+    }
+    Some(())
 }
 
 /// A `Server` or another value of a number and an address.
@@ -246,7 +251,8 @@ mod tests {
     use hyper::header::{HeaderMap, HeaderValue};
 
     use super::{
-        Header, arrived_request, header_list, headers_of_map, method_tag, request, request_of,
+        Header, arrived_request, header_list, headers, headers_of_map, into_map_of, method_tag,
+        request, request_of,
     };
 
     #[test]
@@ -289,5 +295,26 @@ mod tests {
         assert_eq!(objects::field(first, 0), objects::field(second, 0));
         objects::release(first);
         objects::release(second);
+    }
+
+    // [PRG-18]
+    #[test]
+    fn the_headers_of_an_answer_go_into_the_map_of_hyper_as_they_are() {
+        let header = |name: &str, value: &str| Header {
+            name: name.to_owned(),
+            value: value.to_owned(),
+        };
+        let list = headers(&[header("content-type", "text/plain"), header("x-a", "1")]);
+        let mut map = HeaderMap::new();
+        assert_eq!(into_map_of(list, &mut map), Some(()));
+        assert_eq!(
+            map.get("content-type").map(HeaderValue::as_bytes),
+            Some(&b"text/plain"[..])
+        );
+        assert_eq!(map.len(), 2);
+        let wrong = headers(&[header("a b", "1")]);
+        assert_eq!(into_map_of(wrong, &mut HeaderMap::new()), None);
+        objects::release(list);
+        objects::release(wrong);
     }
 }

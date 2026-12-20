@@ -7,6 +7,7 @@ use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
+use asterion_runtime_values::bytes;
 use hyper::{Response, StatusCode};
 use tokio::sync::oneshot;
 
@@ -86,11 +87,26 @@ fn take(asked: u64) -> Waiting {
 
 /// A response of hyper, if its status and headers can be sent.
 fn response(status: u64, headers: &[Header], body: Outgoing) -> Option<Response<Outgoing>> {
+    let mut response = with_status(status, body)?;
+    shapes::into_map(headers, response.headers_mut())?;
+    Some(response)
+}
+
+/// A response of hyper without headers, if its status can be sent.
+fn with_status(status: u64, body: Outgoing) -> Option<Response<Outgoing>> {
     let status = StatusCode::from_u16(u16::try_from(status).ok()?).ok()?;
     let mut response = Response::new(body);
     *response.status_mut() = status;
-    shapes::into_map(headers, response.headers_mut())?;
     Some(response)
+}
+
+/// The response of hyper for a `Response`, if its status and headers can be sent.
+fn whole_response(response: u64) -> Option<Response<Outgoing>> {
+    let status = objects::field(response, 0);
+    let body = bytes::to_vec(objects::field(response, 2));
+    let mut made = with_status(status, Outgoing::whole(body))?;
+    shapes::into_map_of(objects::field(response, 1), made.headers_mut())?;
+    Some(made)
 }
 
 /// The failure of an answer whose status or headers cannot be sent.
@@ -107,8 +123,7 @@ fn unsendable(from: &str) -> Pair {
 #[must_use]
 pub fn answer(asked: u64, response: u64) -> Pair {
     let waiting = take(asked);
-    let (status, headers, body) = shapes::response_of(response);
-    let Some(made) = self::response(status, &headers, Outgoing::whole(body)) else {
+    let Some(made) = whole_response(response) else {
         return unsendable(&waiting.from);
     };
     drop(waiting.answer.send(made));
