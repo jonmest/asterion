@@ -134,8 +134,23 @@ fn image(program: &Program, err: &mut impl Write) -> io::Result<Option<Vec<u8>>>
     let Some(mir) = mir(program, err)? else {
         return Ok(None);
     };
+    if disk::variable("ASTERION_DEBUG_SIZE").is_some() {
+        match asterion_codegen_native::size(&mir) {
+            Ok(size) => writeln!(
+                err,
+                "native code: {} blocks, {} instructions",
+                size.blocks, size.instructions
+            )?,
+            Err(problem) => writeln!(err, "error: the compiler made a mistake: {problem}")?,
+        }
+    }
     match asterion_codegen_native::compile(&mir) {
-        Ok(image) => Ok(Some(image)),
+        Ok(image) => {
+            if disk::variable("ASTERION_DEBUG_SIZE").is_some() {
+                writeln!(err, "native image: {} bytes", image.len())?;
+            }
+            Ok(Some(image))
+        }
         Err(problem) => {
             writeln!(err, "error: the compiler made a mistake: {problem}")?;
             Ok(None)

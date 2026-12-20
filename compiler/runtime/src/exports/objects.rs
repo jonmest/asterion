@@ -12,6 +12,14 @@ pub(crate) extern "C" fn ast_release(object: u64) {
     objects::release(object);
 }
 
+pub(crate) extern "C" fn ast_retain(object: u64) {
+    objects::retain(object);
+}
+
+pub(crate) extern "C" fn ast_drop(object: u64) {
+    objects::drop_reference(object);
+}
+
 pub(crate) extern "C" fn ast_retain_shared(object: u64) {
     objects::retain_shared(object);
 }

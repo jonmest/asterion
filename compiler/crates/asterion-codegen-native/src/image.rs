@@ -58,6 +58,44 @@ pub fn compile(program: &Program) -> Result<Vec<u8>, Problem> {
     Layout::new(program, &compiled)?.write(program, &compiled)
 }
 
+/// How much code Cranelift gets for a program: the count that shows whether a change of the
+/// translation makes the code smaller, which the time of a build shows only roughly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Size {
+    /// The blocks of all functions.
+    pub blocks: usize,
+    /// The instructions of all functions.
+    pub instructions: usize,
+}
+
+/// The size of the code that `compile` gives to Cranelift for a program, before Cranelift
+/// changes it.
+///
+/// # Errors
+/// If the MIR is not as the lowering should have made it.
+pub fn size(program: &Program) -> Result<Size, Problem> {
+    let mut builder_context = FunctionBuilderContext::new();
+    let mut size = Size {
+        blocks: 0,
+        instructions: 0,
+    };
+    for function in &program.functions {
+        let mut func = Function::with_name_signature(
+            UserFuncName::user(0, 0),
+            signature(function.parameters.len(), RESULTS),
+        );
+        let builder = FunctionBuilder::new(&mut func, &mut builder_context);
+        Translator::new(program, function, builder).translate()?;
+        size.blocks += func.layout.blocks().count();
+        size.instructions += func
+            .layout
+            .blocks()
+            .map(|block| func.layout.block_insts(block).count())
+            .sum::<usize>();
+    }
+    Ok(size)
+}
+
 /// x86-64, for code that runs at any address.
 fn target() -> Made<OwnedTargetIsa> {
     let refused = |message: String| Problem::Refused {

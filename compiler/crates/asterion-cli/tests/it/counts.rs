@@ -105,3 +105,36 @@ fn a_break_out_of_try_lets_go_of_no_result_that_this_round_did_not_set() {
     );
     assert_eq!(ran.status.code(), Some(0));
 }
+
+/// How many blocks the code generator gives to Cranelift for a program of the folder `counts`.
+/// The program runs with every object checked, and its way out through the stop of a `handle`
+/// frees what it owns.
+fn blocks(program: &str) -> usize {
+    let output = run(
+        program,
+        &[
+            ("ASTERION_DEBUG_SIZE", "1"),
+            ("ASTERION_CHECK_OBJECTS", "2"),
+        ],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", errors(&output));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "0");
+    let shown = errors(&output);
+    let line = shown
+        .lines()
+        .find_map(|line| line.strip_prefix("native code: "))
+        .unwrap();
+    line.split(' ').next().unwrap().parse().unwrap()
+}
+
+// [ARC-19]
+#[test]
+fn native_code_for_early_exits_grows_with_exits_plus_values_not_their_product() {
+    let (few_few, many_few) = (blocks("exits_4_owning_2"), blocks("exits_8_owning_2"));
+    let (few_many, many_many) = (blocks("exits_4_owning_8"), blocks("exits_8_owning_8"));
+    // Four more exits and six more owned values: if each release on an exit were four blocks of
+    // its own, the last program would have 4 * 4 * 6 = 96 blocks more than the sum of the two
+    // changes. With one call for each release, the changes just add up.
+    assert!(many_few > few_few && few_many > few_few);
+    assert_eq!(many_many + few_few, many_few + few_many);
+}

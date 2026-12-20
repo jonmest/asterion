@@ -128,6 +128,20 @@ pub fn release(object: u64) {
     }
 }
 
+/// Lets go of one reference to any object, as compiled code does inline: a count above one goes
+/// down by one, a count of one or a shared object goes through `release`, and a static object
+/// stays. Compiled code calls this on the paths that are rarely taken, where the inline code
+/// would only make the program longer.
+pub fn drop_reference(object: u64) {
+    check(object);
+    let count = count(object);
+    if count > 1 {
+        memory::write(object, COUNT, (count - 1).cast_unsigned());
+    } else if count != STATIC {
+        release(object);
+    }
+}
+
 /// Lowers the count of `object`, and says whether that was its last reference.
 fn is_last(object: u64) -> bool {
     let count = count(object);
@@ -253,5 +267,40 @@ fn free(object: u64) {
     {
         // SAFETY: `oldest` came from `malloc` in `allocate`, and it was freed long enough ago.
         unsafe { libc::free(memory::pointer(oldest)) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_abi::Kind;
+
+    use super::{alive, count, drop_reference, make_static, new_array, retain, share};
+
+    // [ARC-19]
+    #[test]
+    fn dropping_a_reference_changes_the_count_as_the_inline_code_does() {
+        let (before, _) = alive();
+        let plain = new_array(1, Kind::Numbers);
+        retain(plain);
+        assert_eq!(count(plain), 2);
+        drop_reference(plain);
+        assert_eq!(count(plain), 1);
+        drop_reference(plain);
+        assert_eq!(alive().0, before);
+
+        let shared = new_array(1, Kind::Numbers);
+        share(shared);
+        retain(shared);
+        assert_eq!(count(shared), -2);
+        drop_reference(shared);
+        assert_eq!(count(shared), -1);
+        drop_reference(shared);
+        assert_eq!(alive().0, before);
+
+        let fixed = new_array(1, Kind::Numbers);
+        make_static(fixed);
+        drop_reference(fixed);
+        retain(fixed);
+        assert_eq!(count(fixed), 0);
     }
 }

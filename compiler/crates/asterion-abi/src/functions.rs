@@ -21,6 +21,14 @@ macro_rules! with_runtime_functions {
             /// Lets go of a reference to an object whose count is not above one: frees it if this
             /// was the last reference, and then lets go of its fields. Takes the object.
             fn ast_release(object) -> Nothing = Release;
+            /// Adds a reference to any object, as the inline code does: a plain count goes up by
+            /// one, a shared count down by one, a static object stays. Compiled code calls it on
+            /// the paths that are rarely taken, instead of making the code longer.
+            fn ast_retain(object) -> Nothing = Retain;
+            /// Lets go of one reference to any object, as the inline code does: a count above one
+            /// goes down by one, anything else not static goes through `ast_release`. Takes the
+            /// object. Compiled code calls it on the paths that are rarely taken.
+            fn ast_drop(object) -> Nothing = Drop;
             /// Adds a reference to an object that is shared between tasks.
             fn ast_retain_shared(object) -> Nothing = RetainShared;
             /// Marks an object and everything that it holds as shared between tasks, after it

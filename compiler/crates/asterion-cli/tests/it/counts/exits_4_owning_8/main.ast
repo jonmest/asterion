@@ -1,0 +1,32 @@
+// Early exits and owned values for the test of the size of the native code: 4 calls that can stop, and 8 texts that stay owned across them. Made by a script, not to edit by hand.
+effect Stop { fn stop(code: usize) -> usize }
+
+fn work(t: String) -> usize does Stop {
+  let mut sum: usize = 0
+  let t0 = t.repeat(0 + 1)
+  let t1 = t.repeat(1 + 1)
+  let t2 = t.repeat(2 + 1)
+  let t3 = t.repeat(3 + 1)
+  let t4 = t.repeat(4 + 1)
+  let t5 = t.repeat(5 + 1)
+  let t6 = t.repeat(6 + 1)
+  let t7 = t.repeat(7 + 1)
+  sum = sum + Stop.stop(0)
+  sum = sum + Stop.stop(1)
+  sum = sum + Stop.stop(2)
+  sum = sum + Stop.stop(3)
+  sum = sum + t0.char_count()
+  sum = sum + t1.char_count()
+  sum = sum + t2.char_count()
+  sum = sum + t3.char_count()
+  sum = sum + t4.char_count()
+  sum = sum + t5.char_count()
+  sum = sum + t6.char_count()
+  sum = sum + t7.char_count()
+  sum
+}
+
+fn main() -> Unit does Console {
+  let result = handle work("x") { Stop.stop(code) => if code == 3 { 0 } else { resume(code) } }
+  print(result)
+}

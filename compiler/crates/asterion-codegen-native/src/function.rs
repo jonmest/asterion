@@ -50,6 +50,10 @@ pub(crate) struct Translator<'program, 'builder> {
     pub(crate) panic_block: Option<Block>,
     /// The blocks of panics that no `Stopped` took yet, which end in a trap if none does.
     unchecked: Vec<Block>,
+    /// Whether the code being translated is rarely run: the code after a stop signal, and a
+    /// block that ends in a panic or leaves the function. There each change of a count is one
+    /// call of the runtime library, not the code of the fast case inline.
+    pub(crate) cold: bool,
 }
 
 /// A value that gave back a stop signal besides it (ARC-26).
@@ -97,6 +101,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             last_call: None,
             panic_block: None,
             unchecked: Vec::new(),
+            cold: false,
         }
     }
 
@@ -161,13 +166,27 @@ impl<'program, 'builder> Translator<'program, 'builder> {
     }
 
     fn block(&mut self, MirBlock(statements): &MirBlock) -> Made<()> {
-        for statement in statements {
+        let outside = self.cold;
+        let rare = rare_from(statements);
+        for (position, statement) in statements.iter().enumerate() {
             if self.is_ended() {
                 self.after_end();
             }
+            self.cold = outside || rare.is_some_and(|first| position >= first);
             self.statement(statement)?;
         }
+        self.cold = outside;
         Ok(())
+    }
+
+    /// Translates the code of an arm that starts in `start`, and marks `start` as cold for
+    /// Cranelift if the arm ends in a panic or leaves the function.
+    fn arm(&mut self, start: Block, code: &MirBlock) -> Made<()> {
+        if rare_from(&code.0) == Some(0) {
+            self.builder.set_cold_block(start);
+        }
+        self.builder.switch_to_block(start);
+        self.block(code)
     }
 
     fn statement(&mut self, statement: &Statement) -> Made<()> {
@@ -303,7 +322,9 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         self.set(call, zero)?;
         self.set(value, given)?;
         self.set(signal, stop)?;
+        let outside = mem::replace(&mut self.cold, true);
         self.block(then)?;
+        self.cold = outside;
         if !self.is_ended() {
             self.builder.ins().jump(after, &[]);
         }
@@ -316,8 +337,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         let (yes, no, after) = (self.new_block(), self.new_block(), self.new_block());
         self.builder.ins().brif(condition, yes, &[], no, &[]);
         for (start, code) in [(yes, then), (no, otherwise)] {
-            self.builder.switch_to_block(start);
-            self.block(code)?;
+            self.arm(start, code)?;
             if !self.is_ended() {
                 self.builder.ins().jump(after, &[]);
             }
@@ -340,8 +360,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         }
         switch.emit(&mut self.builder, value, *last);
         for (start, code) in starts.iter().zip(cases) {
-            self.builder.switch_to_block(*start);
-            self.block(code)?;
+            self.arm(*start, code)?;
             if !self.is_ended() {
                 self.builder.ins().jump(after, &[]);
             }
@@ -355,7 +374,9 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         self.builder.ins().jump(header, &[]);
         self.builder.switch_to_block(header);
         self.labels.push((label, header, after));
+        let outside = mem::replace(&mut self.cold, false);
         self.block(body)?;
+        self.cold = outside;
         self.labels.pop();
         if !self.is_ended() {
             self.builder.ins().jump(header, &[]);
@@ -439,6 +460,28 @@ impl<'program, 'builder> Translator<'program, 'builder> {
 /// Memory accesses that never fail and are aligned.
 pub(crate) fn trusted() -> MemFlags {
     MemFlags::trusted()
+}
+
+/// Where the rarely run code of a block starts: if a block ends in a panic or leaves the function,
+/// its statements after the last one with blocks inside, which may be run often.
+fn rare_from(statements: &[Statement]) -> Option<usize> {
+    if !matches!(
+        statements.last(),
+        Some(Statement::Panic(_) | Statement::Unwind { .. })
+    ) {
+        return None;
+    }
+    let inside = statements.iter().rposition(|statement| {
+        matches!(
+            statement,
+            Statement::If { .. }
+                | Statement::Switch { .. }
+                | Statement::Loop(..)
+                | Statement::Labeled(..)
+                | Statement::Stopped { .. }
+        )
+    });
+    Some(inside.map_or(0, |position| position + 1))
 }
 
 /// Where a jump to a label goes.

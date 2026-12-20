@@ -16,6 +16,9 @@ use crate::values;
 impl Translator<'_, '_> {
     /// Adds a reference to the object in a local.
     pub(crate) fn dup(&mut self, local: LocalId) -> Made<()> {
+        if self.cold {
+            return self.call_counted(local, RuntimeFunction::Retain);
+        }
         let object = self.get(local)?;
         let Some(after) = self.counted(local)? else {
             return Ok(());
@@ -53,6 +56,9 @@ impl Translator<'_, '_> {
     /// Lets go of the reference to the object in a local. The local always holds an object here:
     /// the counts never let go of a local that has no value yet, which the check of MIR proves.
     pub(crate) fn drop_local(&mut self, local: LocalId) -> Made<()> {
+        if self.cold {
+            return self.call_counted(local, RuntimeFunction::Drop);
+        }
         let object = self.get(local)?;
         self.drop_value(object, local)
     }
@@ -128,6 +134,31 @@ impl Translator<'_, '_> {
         self.runtime(RuntimeFunction::Release, &[object])?;
         self.builder.ins().jump(after, &[]);
         self.builder.switch_to_block(after);
+        Ok(())
+    }
+
+    /// Changes the count of the value in a local with one call of the runtime library, which does
+    /// all that the inline code does: where the code is rarely run, one call is shorter than the
+    /// branches, and a program with many such places compiles faster. For a local whose class
+    /// depends on a type parameter, the call is made only if the value is an object.
+    fn call_counted(&mut self, local: LocalId, function: RuntimeFunction) -> Made<()> {
+        let class = self.class(local)?;
+        let object = self.get(local)?;
+        match class {
+            Class::Number => {}
+            Class::Object => {
+                self.runtime(function, &[object])?;
+            }
+            Class::Unknown { .. } => {
+                let is_object = self.is_object(local)?;
+                let (call, after) = (self.builder.create_block(), self.builder.create_block());
+                self.builder.ins().brif(is_object, call, &[], after, &[]);
+                self.builder.switch_to_block(call);
+                self.runtime(function, &[object])?;
+                self.builder.ins().jump(after, &[]);
+                self.builder.switch_to_block(after);
+            }
+        }
         Ok(())
     }
 
