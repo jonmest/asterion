@@ -15,11 +15,11 @@ native-programs = { max-threads = 4 }
 rule-programs = { max-threads = 4 }
 
 [[profile.default.overrides]]
-filter = 'test(the_examples_work) | test(examples_pass_their_tests)'
+filter = 'test(/examples_._of_3_pass_their_tests/)'
 test-group = 'many-programs'
 
 [[profile.ci.overrides]]
-filter = 'test(the_examples_work) | test(examples_pass_their_tests)'
+filter = 'test(/examples_._of_3_pass_their_tests/)'
 test-group = 'many-programs'
 
 [[profile.default.overrides]]

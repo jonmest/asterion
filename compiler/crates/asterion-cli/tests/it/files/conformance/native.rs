@@ -218,8 +218,33 @@ fn native_opaque_types_do_what_javascript_does() {
 }
 
 #[test]
-fn native_programs_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 0, 1));
+fn native_programs_1_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 0, 6));
+}
+
+#[test]
+fn native_programs_2_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 1, 6));
+}
+
+#[test]
+fn native_programs_3_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 2, 6));
+}
+
+#[test]
+fn native_programs_4_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 3, 6));
+}
+
+#[test]
+fn native_programs_5_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 4, 6));
+}
+
+#[test]
+fn native_programs_6_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 5, 6));
 }
 
 #[test]

@@ -194,15 +194,40 @@ fn types_3_of_3_do_what_the_rules_say() {
     programs_say("types", 2, 3);
 }
 
-#[test]
-fn examples_pass_their_tests() {
+/// Runs the tests of every third example, from the one at `index` in the sorted list.
+fn examples_pass(index: usize) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let mut folders: Vec<_> = fs::read_dir(root).unwrap().map(Result::unwrap).collect();
     folders.sort_by_key(fs::DirEntry::file_name);
     assert!(!folders.is_empty());
-    for folder in folders {
+    for folder in folders.iter().skip(index).step_by(3) {
         let output = program::asterion(&["test", folder.path().to_str().unwrap()]);
         assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
         assert_eq!(output.status.code(), Some(0), "{:?}", folder.path());
+        // A folder of several packages names each package before its results.
+        let results = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            results.lines().any(|line| line.starts_with("ok ")),
+            "{results}"
+        );
+        assert!(
+            !results.lines().any(|line| line.starts_with("failed ")),
+            "{results}"
+        );
     }
+}
+
+#[test]
+fn examples_1_of_3_pass_their_tests() {
+    examples_pass(0);
+}
+
+#[test]
+fn examples_2_of_3_pass_their_tests() {
+    examples_pass(1);
+}
+
+#[test]
+fn examples_3_of_3_pass_their_tests() {
+    examples_pass(2);
 }

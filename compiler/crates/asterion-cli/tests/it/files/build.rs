@@ -161,24 +161,6 @@ fn a_library_cannot_be_built() {
     assert!(!output.status.success());
 }
 
-#[test]
-fn the_examples_work() {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
-    for example in fs::read_dir(examples).unwrap() {
-        let path = example.unwrap().path();
-        // A folder of several packages names each package before its results.
-        let results = succeed(&["test", path.to_str().unwrap()]);
-        assert!(
-            results.lines().any(|line| line.starts_with("ok ")),
-            "{results}"
-        );
-        assert!(
-            !results.lines().any(|line| line.starts_with("failed ")),
-            "{results}"
-        );
-    }
-}
-
 /// The files in the `dist` of a program, with their content, sorted.
 fn built(folder: &Path) -> Vec<(String, String)> {
     succeed(&["build", folder.to_str().unwrap()]);
