@@ -37,9 +37,14 @@ fmt:
 
 # The runtime library of the native target, next to `asterion` in `target/debug` and `target/release`
 # (decision 0029). Needs the target `x86_64-unknown-linux-musl`, which `rust-toolchain.toml` lists.
+# There are two start programs: `asterion-start-plain` without TLS and HTTP/2, for a program that
+# sends no requests, and `asterion-start` with them.
 runtime:
-    cd runtime && cargo build --release --target x86_64-unknown-linux-musl
+    cd runtime && cargo build --release --target x86_64-unknown-linux-musl --no-default-features
     mkdir -p target/debug target/release
+    cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start target/debug/asterion-start-plain
+    cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start target/release/asterion-start-plain
+    cd runtime && cargo build --release --target x86_64-unknown-linux-musl
     cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start target/debug/
     cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start target/release/
 
@@ -75,6 +80,8 @@ advisories:
 # Installs `asterion` for this user, and `ast` as a short name for it.
 install:
     cargo install --locked --path crates/asterion-cli
+    cd runtime && cargo build --release --target x86_64-unknown-linux-musl --no-default-features
+    cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/asterion-start-plain"
     cd runtime && cargo build --release --target x86_64-unknown-linux-musl
     cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/"
     ln -sf asterion "${CARGO_HOME:-$HOME/.cargo}/bin/ast"

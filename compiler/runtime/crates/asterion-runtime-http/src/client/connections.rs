@@ -1,15 +1,22 @@
 //! Connections of the client to a server: TCP, TLS for `https`, and HTTP/1.1 or HTTP/2 on top, as
 //! the server chose during the handshake. A connection carries one request at a time with
-//! HTTP/1.1, and many at once with HTTP/2.
+//! HTTP/1.1, and many at once with HTTP/2. A start program without the feature `tls` has neither
+//! TLS nor HTTP/2.
+
+#[cfg(not(feature = "tls"))]
+use std::future::{self, Ready};
 
 use asterion_runtime_io::reactor;
 use hyper::body::Incoming;
-use hyper::client::conn::{http1, http2};
+use hyper::client::conn::http1;
+#[cfg(feature = "tls")]
+use hyper::client::conn::http2;
 use hyper::header::HOST;
 use hyper::rt::{Read, Write};
 use hyper::{Request, Response, Uri, Version};
 use tokio::net::{TcpStream, lookup_host};
 
+#[cfg(feature = "tls")]
 use super::executor::Reactor;
 use super::target::{Scheme, Target};
 use super::tls;
@@ -20,6 +27,7 @@ use crate::problems::{self, HttpProblem};
 /// A connection that can send requests.
 pub(super) enum Connection {
     Http1(http1::SendRequest<Outgoing>),
+    #[cfg(feature = "tls")]
     Http2(http2::SendRequest<Outgoing>),
 }
 
@@ -38,6 +46,7 @@ impl Connection {
     ) -> Result<Response<Incoming>, Unanswered> {
         let sent = match self {
             Connection::Http1(sender) => sender.try_send_request(request).await,
+            #[cfg(feature = "tls")]
             Connection::Http2(sender) => match for_http2(request) {
                 Ok(request) => sender.try_send_request(request).await,
                 Err(problem) => {
@@ -57,7 +66,27 @@ impl Connection {
     pub(super) fn is_closed(&self) -> bool {
         match self {
             Connection::Http1(sender) => sender.is_closed(),
+            #[cfg(feature = "tls")]
             Connection::Http2(sender) => sender.is_closed(),
+        }
+    }
+
+    /// Another handle of the connection, if requests share it: HTTP/2 carries many at once.
+    pub(super) fn shared(&self) -> Option<Connection> {
+        match self {
+            Connection::Http1(_) => None,
+            #[cfg(feature = "tls")]
+            Connection::Http2(sender) => Some(Connection::Http2(sender.clone())),
+        }
+    }
+
+    /// Waits until the connection can take the next request, which with HTTP/1.1 is after the
+    /// answer to the last one was read to its end. False if the connection closed instead.
+    pub(super) async fn ready(&mut self) -> bool {
+        match self {
+            Connection::Http1(sender) => sender.ready().await.is_ok(),
+            #[cfg(feature = "tls")]
+            Connection::Http2(sender) => sender.ready().await.is_ok(),
         }
     }
 }
@@ -69,15 +98,26 @@ pub(super) async fn open(target: &Target) -> Result<Connection, HttpProblem> {
     drop(stream.set_nodelay(true));
     match target.scheme {
         Scheme::Plain => http1_on(Io(stream)).await,
-        Scheme::Tls => {
-            let secure = tls::connect(tls::config()?, &target.host, stream).await?;
-            if tls::is_http2(&secure) {
-                http2_on(Io(secure)).await
-            } else {
-                http1_on(Io(secure)).await
-            }
-        }
+        Scheme::Tls => secure(target, stream).await,
     }
+}
+
+/// TLS on a connection, and HTTP/2 or HTTP/1.1 on top, as the server chose.
+#[cfg(feature = "tls")]
+async fn secure(target: &Target, stream: TcpStream) -> Result<Connection, HttpProblem> {
+    let secure = tls::connect(tls::config()?, &target.host, stream).await?;
+    if tls::is_http2(&secure) {
+        http2_on(Io(secure)).await
+    } else {
+        http1_on(Io(secure)).await
+    }
+}
+
+/// Without TLS, an `https` URL is not answered. `asterion` gives a program that sends requests the
+/// start program with TLS, so this happens only when it is chosen by hand.
+#[cfg(not(feature = "tls"))]
+fn secure(_: &Target, _: TcpStream) -> Ready<Result<Connection, HttpProblem>> {
+    future::ready(tls::config().map(|never| match never {}))
 }
 
 /// Connects to the target, trying each of its addresses.
@@ -107,6 +147,7 @@ where
 }
 
 /// The handshake of HTTP/2. The connection runs on the threads of the reactor.
+#[cfg(feature = "tls")]
 async fn http2_on<S>(stream: S) -> Result<Connection, HttpProblem>
 where
     S: Read + Write + Unpin + Send + 'static,
@@ -120,6 +161,7 @@ where
 
 /// The request in the form of HTTP/2, which carries the host in the URL instead of the header
 /// `Host`. Only `https` speaks HTTP/2 here.
+#[cfg(feature = "tls")]
 fn for_http2(mut request: Request<Outgoing>) -> Result<Request<Outgoing>, HttpProblem> {
     let host = request.headers_mut().remove(HOST);
     let host = host.as_ref().and_then(|host| host.to_str().ok());

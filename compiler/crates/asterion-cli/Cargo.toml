@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 asterion-codegen-native.workspace = true
 asterion-compile.workspace = true
+asterion-core.workspace = true
 asterion-diag.workspace = true
 asterion-fmt.workspace = true
 asterion-js.workspace = true

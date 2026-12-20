@@ -37,7 +37,8 @@ files, look at the environment or clock, and print (STD-12, STD-13).
    - **Native:** `build/native.rs` takes the Core `Program`, lowers it with `asterion_mir_lower::lower`,
      verifies the lowered form with `asterion_mir_verify`, adds counts with `asterion_mir_counts`,
      verifies the counted form, calls
-     `asterion_codegen_native::compile`, reads the prebuilt `asterion-start` runtime, and joins
+     `asterion_codegen_native::compile`, reads the prebuilt start program that `build/starts.rs`
+     chooses, and joins
      them with `asterion_codegen_native::executable`. `run` uses a temporary executable; `test`
      enables the runtime's object checks.
 4. **Finish.** The exit code is the program's, or failure if diagnostics prevented a program.
@@ -67,9 +68,9 @@ and the native runner start external programs.
   analysis belong in compiler crates; reading packages and choosing targets belong here.
 - **Only `disk.rs` should do file I/O.** New file access goes through it so the exception stays
   reviewable and the language server can use its own `Host`.
-- **Native builds need the runtime library.** `asterion` finds `asterion-start` next to itself, or
-  at the path in `ASTERION_RUNTIME`. `just runtime` puts it in `target/debug` and
-  `target/release`.
+- **Native builds need the runtime library.** `asterion` finds `asterion-start` or
+  `asterion-start-plain` next to itself, as `build/starts.rs` chooses, or the file at the path in
+  `ASTERION_RUNTIME`. `just runtime` puts both in `target/debug` and `target/release`.
 - **Debug switches are read here.** `ASTERION_DEBUG_CORE`, `ASTERION_DEBUG_MIR`,
   `ASTERION_CHECK_MIR`, `ASTERION_CHECK_OBJECTS`, and debug-only `ASTERION_COUNT_SLIP` affect
   compiler or runtime checks without changing the language.

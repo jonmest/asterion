@@ -6,8 +6,14 @@ first part of every native executable, followed by the compiled program image.
 It is its own Cargo workspace because it is built for a different target than the compiler
 (`x86_64-unknown-linux-musl`, producing static executables), and because it does things the
 compiler is not allowed to do: it uses `unsafe` code, reads and writes files and the terminal,
-and ends the process. `just runtime` builds it as `asterion-start` and copies it next to the
-compiler in `target/debug` and `target/release`.
+and ends the process. `just runtime` builds it twice and copies both next to the compiler in
+`target/debug` and `target/release`, and `just install` next to the installed `asterion`:
+
+- `asterion-start`, with the feature `tls` (the default): TLS and HTTP/2 for the client.
+- `asterion-start-plain`, built with `--no-default-features`: without them, a little over half
+  the size. `asterion build --target native` takes it for a program that cannot send requests:
+  one whose code never performs `Http.open` or `HttpParts.send` (`build/starts.rs` of
+  `asterion-cli`). `ASTERION_RUNTIME` names one file for every program instead.
 
 The runtime library is not linked into compiled code. The code generator appends the program
 image to a copy of this executable; when the executable starts, this runtime finds and runs that

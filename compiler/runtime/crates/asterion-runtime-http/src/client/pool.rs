@@ -65,18 +65,15 @@ pub(super) fn take(origin: &Origin) -> Option<Connection> {
         if last.since.elapsed() > IDLE_TIME || last.connection.is_closed() {
             continue;
         }
-        found = Some(match last.connection {
-            Connection::Http1(sender) => Connection::Http1(sender),
-            Connection::Http2(sender) => {
-                let shared = sender.clone();
+        match last.connection.shared() {
+            Some(shared) => {
                 let since = Instant::now();
-                idle.push(Idle {
-                    connection: Connection::Http2(sender),
-                    since,
-                });
-                Connection::Http2(shared)
+                let connection = last.connection;
+                idle.push(Idle { connection, since });
+                found = Some(shared);
             }
-        });
+            None => found = Some(last.connection),
+        }
         break;
     }
     if idle.is_empty() {
@@ -89,29 +86,27 @@ pub(super) fn take(origin: &Origin) -> Option<Connection> {
 /// once the answer that it carries was read to its end. A connection that the answer closed, or
 /// that is one too many, is let go.
 pub(super) fn keep(origin: Origin, connection: Connection) {
-    match connection {
-        Connection::Http2(sender) => {
-            put(origin, Connection::Http2(sender));
-        }
-        Connection::Http1(mut sender) => {
-            drop(reactor::tokio().spawn(async move {
-                if sender.ready().await.is_ok() {
-                    put(origin, Connection::Http1(sender));
-                }
-            }));
-        }
+    if connection.shared().is_some() {
+        put(origin, connection);
+        return;
     }
+    let mut connection = connection;
+    drop(reactor::tokio().spawn(async move {
+        if connection.ready().await {
+            put(origin, connection);
+        }
+    }));
 }
 
 /// Puts a connection among the kept ones.
 fn put(origin: Origin, connection: Connection) {
     let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
     let idle = kept.entry(origin).or_default();
-    let http2 = matches!(connection, Connection::Http2(_));
-    let has_http2 = idle.iter().any(|idle| {
-        matches!(idle.connection, Connection::Http2(_)) && !idle.connection.is_closed()
-    });
-    if (http2 && has_http2) || idle.len() >= IDLE_PER_ORIGIN {
+    let shared = connection.shared().is_some();
+    let has_shared = idle
+        .iter()
+        .any(|idle| idle.connection.shared().is_some() && !idle.connection.is_closed());
+    if (shared && has_shared) || idle.len() >= IDLE_PER_ORIGIN {
         return;
     }
     let since = Instant::now();

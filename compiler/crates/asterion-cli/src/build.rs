@@ -5,5 +5,6 @@ pub(crate) mod dev;
 pub(crate) mod native;
 mod page;
 pub(crate) mod record;
+mod starts;
 
 pub(crate) use command::run;

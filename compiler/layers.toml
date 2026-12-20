@@ -199,6 +199,7 @@ internal = [
   "asterion-spec",
   "asterion-codegen-native",
   "asterion-compile",
+  "asterion-core",
   "asterion-fmt",
   "asterion-js",
   "asterion-lsp",

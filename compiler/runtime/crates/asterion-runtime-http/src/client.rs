@@ -3,11 +3,16 @@
 //! between requests, and answers that point elsewhere are followed.
 
 mod connections;
+#[cfg(feature = "tls")]
 mod executor;
 mod pool;
 mod redirects;
 mod requests;
 mod target;
+#[cfg(feature = "tls")]
+mod tls;
+#[cfg(not(feature = "tls"))]
+#[path = "client/without_tls.rs"]
 mod tls;
 
 pub use pool::close_all;

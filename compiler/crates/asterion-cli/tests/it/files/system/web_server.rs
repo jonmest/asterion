@@ -7,4 +7,5 @@ mod native_page;
 mod notes_page;
 mod parts;
 mod sending;
+mod start_programs;
 mod streams;

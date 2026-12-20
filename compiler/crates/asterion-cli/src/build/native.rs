@@ -13,6 +13,8 @@ use asterion_mir_verify::Stage;
 use crate::disk;
 use crate::program;
 
+use super::starts::{self, Start};
+
 /// What the build of an executable is for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Purpose {
@@ -116,7 +118,7 @@ fn executable(
     let Some(image) = image(&program, err)? else {
         return Ok(None);
     };
-    let Some(start) = runtime(err)? else {
+    let Some(start) = runtime(starts::needed(&program), err)? else {
         return Ok(None);
     };
     let bytes = asterion_codegen_native::executable(&start, &image);
@@ -236,12 +238,12 @@ fn slip() -> Option<Slip> {
     }
 }
 
-/// The start program of the runtime library: the file that `ASTERION_RUNTIME` names, or
-/// `asterion-start` next to `asterion`.
-fn runtime(err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
+/// The start program of the runtime library: the file that `ASTERION_RUNTIME` names, or the one
+/// next to `asterion` that the program needs.
+fn runtime(start: Start, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
     let path = match disk::variable("ASTERION_RUNTIME") {
         Some(path) => PathBuf::from(path),
-        None => disk::next_to_self("asterion-start")?,
+        None => disk::next_to_self(start.file())?,
     };
     match disk::read(&path) {
         Ok(bytes) => Ok(Some(bytes)),

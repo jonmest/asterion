@@ -43,6 +43,7 @@ version = "0.0.0"
 dependencies = [
  "asterion-codegen-native",
  "asterion-compile",
+ "asterion-core",
  "asterion-diag",
  "asterion-fmt",
  "asterion-js",

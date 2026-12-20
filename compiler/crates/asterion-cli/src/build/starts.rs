@@ -1,0 +1,58 @@
+//! Which start program a native program gets (decision 0029). The one with TLS and HTTP/2 is
+//! almost twice the size, so a program gets it only if it can send requests: if code that it can
+//! reach performs `Http.open` or `HttpParts.send`. The handlers of `main` hold every operation of
+//! an effect, so the compiled image says less than the program does.
+
+use asterion_compile::Program;
+use asterion_core::{Body, Expr, Ty};
+
+/// The operations that need TLS, with their effects.
+const WITH_TLS: [(&str, &str); 2] = [("Http", "open"), ("HttpParts", "send")];
+
+/// A start program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Start {
+    /// Without TLS and HTTP/2.
+    Plain,
+    /// With TLS and HTTP/2.
+    Full,
+}
+
+impl Start {
+    /// The name of its file next to `asterion`.
+    pub(crate) fn file(self) -> &'static str {
+        match self {
+            Start::Plain => "asterion-start-plain",
+            Start::Full => "asterion-start",
+        }
+    }
+}
+
+/// The start program that `program` needs. It has only what its start can reach.
+pub(crate) fn needed(program: &Program) -> Start {
+    let bodies = program.functions.iter().map(|function| &function.body);
+    let mut all = bodies.chain(program.tests.iter().map(|test| &test.body));
+    if all.any(needs_tls) {
+        Start::Full
+    } else {
+        Start::Plain
+    }
+}
+
+/// Whether code performs an operation that needs TLS.
+fn needs_tls(body: &Body) -> bool {
+    body.expressions.iter().any(|(_, expr)| {
+        let Expr::Perform {
+            operation, effects, ..
+        } = expr
+        else {
+            return false;
+        };
+        effects.row.parts().any(|effect| {
+            let Ty::Effect { name, .. } = effect else {
+                return false;
+            };
+            WITH_TLS.contains(&(name.as_str(), operation.as_str()))
+        })
+    })
+}
