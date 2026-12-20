@@ -255,10 +255,13 @@ impl Lowering<'_, '_> {
 
     fn clause(&mut self, clause: &Clause) -> Result<asterion_core::Clause, ErrorReported> {
         let Parameters { variables, steps } = self.parameters(clause.parameters.iter().copied())?;
+        let (evidence, traits): (Vec<_>, Vec<_>) =
+            self.clause_evidence(clause.node).into_iter().unzip();
         Ok(asterion_core::Clause {
             operation: self.code.project.text(clause.operation),
             type_parameters: self.clause_type_parameters(clause.node),
-            evidence: self.clause_evidence(clause.node),
+            evidence: evidence.into(),
+            traits: traits.into(),
             parameters: variables.into(),
             value: self.after_steps(steps, clause.value)?,
         })
@@ -282,15 +285,15 @@ impl Lowering<'_, '_> {
     }
 
     /// The positions of the needs of the type parameters of a clause (EFF-02).
-    fn clause_evidence(&self, clause: NodeId) -> Box<[usize]> {
+    fn clause_evidence(&self, clause: NodeId) -> Vec<(usize, ItemId)> {
         let mut all = self.code.checked.clause_types.iter();
         let Some(own) = all.find(|own| own.node == clause) else {
-            return Box::default();
+            return Vec::new();
         };
         let range = own.first..own.first + own.generics.len();
         let needs = self.code.needs.iter().enumerate();
         let needs = needs.filter(|(_, need)| range.contains(&need.parameter));
-        needs.map(|(position, _)| position).collect()
+        needs.map(|(position, need)| (position, need.of)).collect()
     }
 
     fn on_return(&mut self, clause: ReturnClause) -> Result<Return, ErrorReported> {

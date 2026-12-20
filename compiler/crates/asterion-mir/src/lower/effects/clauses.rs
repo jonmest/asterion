@@ -8,6 +8,7 @@
 //! closures as well, with the fiber in place of the token.
 
 use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return, Ty, VariableId};
+use asterion_span::ItemId;
 
 use crate::lower::calls;
 use crate::lower::effects::exits::{Exit, Handled};
@@ -15,7 +16,7 @@ use crate::lower::effects::later::Resumed;
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::TypeScope;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Class, Convention, Function, LocalId, Statement, Value};
+use crate::tree::{Class, Convention, Function, LocalId, Statement, TypeBit, Value};
 
 /// Where an expression is in a clause.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +41,8 @@ pub(crate) enum Mode {
 struct Outside<'clause> {
     /// The type parameters of the function.
     scope: &'clause TypeScope,
+    /// The trait of each evidence object that the function has.
+    needs: &'clause [ItemId],
     /// How many evidence objects the function has.
     evidence: usize,
     /// Whether the function has handlers, which the clause uses for its own operations.
@@ -147,8 +150,9 @@ impl Lowering<'_, '_> {
         token: LocalId,
         mode: Mode,
     ) -> Lowered<(LocalId, Ty)> {
-        if !clause.type_parameters.is_empty() || !clause.evidence.is_empty() {
-            return Err(Problem::NotYet(Feature::Handlers));
+        let hidden = usize::from(!clause.type_parameters.is_empty()) + clause.evidence.len();
+        if hidden + clause.parameters.len() > 8 {
+            return Err(Problem::NotYet(Feature::ManyParameters));
         }
         if mode == Mode::Now && resumes_later(self.body, clause.value, Position::Last) {
             return Err(Problem::NotYet(Feature::ResumeLater));
@@ -168,8 +172,10 @@ impl Lowering<'_, '_> {
         }
         let id = self.context.reserve()?;
         let scope = self.scope.clone();
+        let needs = self.needs.clone();
         let outside = Outside {
             scope: &scope,
+            needs: &needs,
             evidence: self.evidence.len(),
             has_handlers: self.handlers.is_some(),
             free: &free,
@@ -227,7 +233,9 @@ impl Lowering<'_, '_> {
             let local = next(self, &declared.name.clone(), class, &mut field)?;
             self.bind(*variable, local);
         }
+        self.needs = outside.needs.to_vec();
         let mut all = vec![itself, unused];
+        all.extend(self.clause_hidden(clause)?);
         for parameter in &clause.parameters {
             let declared = &self.body.variables[*parameter];
             let local = self.local_of(&declared.name, &declared.ty.clone())?;
@@ -243,6 +251,64 @@ impl Lowering<'_, '_> {
             Mode::Later(_) => self.emit(Statement::Return(value.local)),
         }
         Ok((all, value.ty))
+    }
+
+    /// The parameters that a clause of an operation with type parameters gets after the handlers
+    /// (EFF-02): a word with a bit for each of them, and the evidence for their bounds. The type
+    /// parameters join those of the function around the `handle`, which the clause has captured
+    /// with the bits after its own.
+    fn clause_hidden(&mut self, clause: &Clause) -> Lowered<Vec<LocalId>> {
+        let mut hidden = Vec::new();
+        if !clause.type_parameters.is_empty() {
+            let own = self.local("types", Class::Number)?;
+            hidden.push(own);
+            self.join_types(own, &clause.type_parameters)?;
+        }
+        for (position, of) in clause.evidence.iter().zip(&clause.traits) {
+            let local = self.local("evidence", Class::Object)?;
+            hidden.push(local);
+            while self.evidence.len() < *position {
+                self.evidence.push(local);
+                self.needs.push(*of);
+            }
+            if self.evidence.len() == *position {
+                self.evidence.push(local);
+                self.needs.push(*of);
+            } else if let (Some(place), Some(trait_of)) = (
+                self.evidence.get_mut(*position),
+                self.needs.get_mut(*position),
+            ) {
+                *place = local;
+                *trait_of = *of;
+            }
+        }
+        Ok(hidden)
+    }
+
+    /// Adds type parameters, whose bits are in the word `own`, to the scope. The chosen types
+    /// stay after all of the parameters.
+    pub(crate) fn join_types(&mut self, own: LocalId, names: &[String]) -> Lowered<()> {
+        let outer = self.scope.names.parameters.len();
+        let chosen = self.scope.names.chosen.len();
+        let from = |types: Option<LocalId>, count: usize, first: usize| -> Lowered<Vec<TypeBit>> {
+            let mut bits = Vec::new();
+            for bit in first..first + count {
+                let types = types.ok_or(Problem::Broken("bits are missing"))?;
+                let bit = u32::try_from(bit).map_err(|_| Problem::Broken("many"))?;
+                bits.push(TypeBit::From { types, bit });
+            }
+            Ok(bits)
+        };
+        let mut all = from(self.scope.bits, outer, 0)?;
+        all.extend(from(Some(own), names.len(), 0)?);
+        all.extend(from(self.scope.bits, chosen, outer)?);
+        if all.len() > 64 {
+            return Err(Problem::NotYet(Feature::LargeObject));
+        }
+        let wide = self.local_value("types", Class::Number, Value::Types(all))?;
+        self.scope.bits = Some(wide);
+        self.scope.names.parameters.extend(names.iter().cloned());
+        Ok(())
     }
 
     /// The class of the local that holds a variable from outside in a clause: a cell or a handler

@@ -1,0 +1,119 @@
+// The clause of an operation with type parameters of its own works for every type: the code that
+// performs the operation says which type it is, and the clause uses only what its bounds allow.
+
+effect Choose {
+  fn pick[T](first: T, second: T) -> T
+  fn show[T: Display](value: T) -> String
+  fn count[I: Iter[Item = i32]](items: I) -> i32
+}
+
+fn total[I: Iter[Item = i32]](items: I) -> i32 {
+  let mut sum = 0
+  for one in items { sum = sum + one }
+  sum
+}
+
+fn both() -> String does Choose {
+  let number = Choose.pick(1, 2)
+  let word = Choose.pick("a", "b")
+  "${number}${word}"
+}
+
+fn name_it[V: Display](value: V) -> String does Choose { Choose.show(value) }
+
+fn twice[V: Display](value: V) -> (String, String) does Choose {
+  (name_it(value), Choose.show(value))
+}
+
+test "one handler picks values of a number type and of text" {
+  let found = handle both() {
+    Choose.pick(first, _) => resume(first)
+    Choose.show(value) => resume("<${value}>")
+    Choose.count(_) => resume(0)
+  }
+  assert(found == "1a")
+}
+
+test "a clause uses what the bound of its type allows" {
+  let found = handle { (Choose.show(7), Choose.show("x"), Choose.show(true)) } {
+    Choose.pick(_, second) => resume(second)
+    Choose.show(value) => resume("<${value}>")
+    Choose.count(items) => resume(total(items))
+  }
+  assert(found == ("<7>", "<x>", "<true>"))
+}
+
+test "a bound that fixes the type of the items" {
+  let found = handle { Choose.count([1, 2, 3]) + Choose.count([10]) } {
+    Choose.pick(_, second) => resume(second)
+    Choose.show(_) => resume("")
+    Choose.count(items) => resume(total(items))
+  }
+  assert(found == 16)
+}
+
+test "a generic function passes its type parameter on" {
+  let found = handle { (twice(5), twice("s")) } {
+    Choose.pick(first, _) => resume(first)
+    Choose.show(value) => resume("[${value}]")
+    Choose.count(_) => resume(0)
+  }
+  assert(found == (("[5]", "[5]"), ("[s]", "[s]")))
+}
+
+test "a clause that works after resume" {
+  let mut after: Array[String] = []
+  let found = handle both() {
+    Choose.pick(_, second) => {
+      let rest = resume(second)
+      after = after.push("picked ${rest}")
+      rest
+    }
+    Choose.show(_) => resume("")
+    Choose.count(_) => resume(0)
+  }
+  assert(found == "2b")
+  assert(after == ["picked 2b", "picked 2b"])
+}
+
+test "a clause after resume with a bound, and a clause that stops" {
+  let mut seen: Array[String] = []
+  let found = handle { (Choose.show(1), Choose.show("two")) } {
+    Choose.pick(first, _) => resume(first)
+    Choose.show(value) => {
+      let rest = resume("(${value})")
+      seen = seen.push("${value}")
+      rest
+    }
+    Choose.count(_) => ("", "")
+  }
+  assert(found == ("(1)", "(two)"))
+  assert(seen == ["two", "1"])
+  let stopped = handle { Choose.count([1]) + 5 } {
+    Choose.pick(first, _) => resume(first)
+    Choose.show(_) => resume("")
+    Choose.count(_) => 42
+  }
+  assert(stopped == 42)
+}
+
+effect Hold[K] {
+  fn store[T: Display](key: K, value: T) -> K
+}
+
+fn keeping[K: Display](key: K) -> (K, String) {
+  let mut log = ""
+  let stored = handle { (Hold.store(key, 1), Hold.store(key, "x")) } {
+    Hold.store(held, value) => {
+      let rest = resume(held)
+      log = "${log}${held}:${value};"
+      rest
+    }
+  }
+  (stored.0, log)
+}
+
+test "a clause of a generic function knows both its own types and those of the function" {
+  assert(keeping("k") == ("k", "k:x;k:1;"))
+  assert(keeping(7) == (7, "7:x;7:1;"))
+}

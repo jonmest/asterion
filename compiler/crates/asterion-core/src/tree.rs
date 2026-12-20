@@ -404,6 +404,8 @@ pub struct Clause {
     /// to implement. Each is a position after the needs of the function, which
     /// [`Evidence::Parameter`] in the clause refers to.
     pub evidence: Box<[usize]>,
+    /// The trait of each of those needs, in the same order.
+    pub traits: Box<[ItemId]>,
     /// The variables for its arguments.
     pub parameters: Box<[VariableId]>,
     /// The code. Its effects go to the handlers around the `Handle`.

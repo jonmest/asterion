@@ -3,7 +3,9 @@
 # tests/conformance. Add a file once it passes; `cargo xtask ratchet` then lowers the number of
 # conformance files not on the native target.
 effects/EFF_01_effect_operations.ast
+effects/EFF_02_clauses_of_generic_operations.ast
 effects/EFF_02_generic_effects.ast
+effects/EFF_02_operation_type_parameters.ast
 effects/EFF_03_operation_versions.ast
 effects/EFF_04_function_type_rows.ast
 effects/EFF_05_pure_by_default.ast
@@ -207,6 +209,7 @@ traits/EXP_40_functions_of_types.ast
 traits/MOD_17_passing_on_traits.ast
 traits/MOD_19_comparing_types_of_the_prelude.ast
 traits/TYP_20_bounds.ast
+traits/TYP_20_bounds_of_types_and_effects.ast
 traits/TYP_23_calculations.ast
 traits/TYP_23_comparisons.ast
 traits/TYP_24_deriving_text.ast
@@ -217,6 +220,7 @@ traits/TYP_34_effects_of_implementation_parameters.ast
 traits/TYP_34_fields_of_chosen_types.ast
 traits/TYP_34_types_from_bounds.ast
 traits/TYP_34_types_of_required_traits.ast
+traits/TYP_34_types_of_type_parameters_in_types.ast
 traits/TYP_35_bounds_of_functions.ast
 traits/TYP_36_evidence_of_required_traits.ast
 traits/TYP_36_required_traits.ast

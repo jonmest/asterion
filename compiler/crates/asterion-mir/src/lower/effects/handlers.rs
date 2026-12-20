@@ -6,7 +6,7 @@
 //! `handle` with the token of the `handle` as the stop signal (ARC-26).
 
 use asterion_abi::RuntimeFunction;
-use asterion_core::{Definition, Effects, Expr, ExprId, Ty, VariableId};
+use asterion_core::{Definition, Effects, Evidence, Expr, ExprId, Ty, VariableId};
 
 use crate::lower::context::Context;
 use crate::lower::effects::exits::{Exit, Handled};
@@ -51,9 +51,9 @@ impl Lowering<'_, '_> {
         let Expr::Perform {
             operation,
             types: own_types,
+            evidence,
             arguments,
             effects,
-            ..
         } = &body.expressions[id]
         else {
             return Err(Problem::Broken("an operation that is not one"));
@@ -68,12 +68,31 @@ impl Lowering<'_, '_> {
         let handler = self.handler_of(effects, effect)?;
         let clause = self.local_value("clause", Class::Object, Value::Field(handler, position))?;
         let mut all = vec![self.number(Ty::Unit, 0)?.local];
+        all.extend(self.operation_hidden(own_types, evidence)?);
         for argument in arguments {
             all.push(self.expression(*argument)?.local);
         }
         let answer = self.assign("answer", ty, Value::CallClosure(clause, all))?;
         self.check_stop()?;
         self.came_back(answer)
+    }
+
+    /// What a clause of an operation with type parameters gets before the arguments: a word with a
+    /// bit for each type parameter of the operation, then the evidence for its bounds in their
+    /// order (EFF-02). An operation without type parameters has none.
+    fn operation_hidden(&mut self, own: &[Ty], evidence: &[Evidence]) -> Lowered<Vec<LocalId>> {
+        let mut hidden = Vec::new();
+        if !own.is_empty() {
+            let mut bits = Vec::new();
+            for ty in own {
+                bits.push(self.context.type_bit(ty, &self.scope)?);
+            }
+            hidden.push(self.assign("types", Ty::Unit, Value::Types(bits))?.local);
+        }
+        for found in evidence {
+            hidden.push(self.evidence(found)?);
+        }
+        Ok(hidden)
     }
 
     /// `try value`: `Ok` with the value, or `Err` with the error of a failure (EFF-19).

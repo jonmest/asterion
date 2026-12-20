@@ -14,7 +14,6 @@ use crate::lower::calls;
 use crate::lower::effects::clauses::{self, Mode};
 use crate::lower::effects::{Exit, Target};
 use crate::lower::function::{Lowering, Valued};
-use crate::lower::statics;
 use crate::lower::types::TypeScope;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{
@@ -345,9 +344,16 @@ impl Lowering<'_, '_> {
                 .find(|clause| clause.operation == operation.name);
             let clause = clause.ok_or(Problem::Broken("an operation without a clause"))?;
             let (closure, _) = self.clause_closure(clause, fiber, Mode::Later(ty.clone()))?;
-            let (_, answer) = self.context.operation(effect, &operation.name, &[])?;
+            let own: Vec<Ty> = clause
+                .type_parameters
+                .iter()
+                .cloned()
+                .map(Ty::Parameter)
+                .collect();
+            let (_, answer) = self.context.operation(effect, &operation.name, &own)?;
             let stub = self.stub(clause, &answer)?;
-            let captured = vec![fiber, closure];
+            let mut captured = vec![fiber, closure];
+            captured.extend(self.scope.captured());
             fields.push(self.local_value("stub", Class::Object, Value::Closure(stub, captured))?);
         }
         let object = self.local_value("handler", Class::Object, Value::New { tag: 0, fields })?;
@@ -362,34 +368,34 @@ impl Lowering<'_, '_> {
         let body = self.body;
         let scope = self.scope.clone();
         let mut inner = Lowering::new(self.context, body);
-        inner.scope = TypeScope {
-            names: scope.names,
-            bits: None,
-            texts: Vec::new(),
-        };
+        let own = &clause.type_parameters;
         let itself = inner.local("closure", Class::Object)?;
         let unused = inner.local("handlers", Class::Number)?;
         let fiber = inner.local_value("fiber", Class::Number, Value::Field(itself, 1))?;
         let closure = inner.local_value("clause", Class::Object, Value::Field(itself, 2))?;
-        if clause.parameters.len() > 8 {
-            return Err(Problem::NotYet(Feature::ManyParameters));
-        }
-        if clause.parameters.len() > 8 {
+        let mut field = 3;
+        inner.scope = inner.read_scope(&scope, itself, &mut field)?;
+        if clause.evidence.len() + clause.parameters.len() > 7 {
             return Err(Problem::NotYet(Feature::ManyParameters));
         }
         let mut parameters = vec![itself, unused];
         let mut fields = vec![closure];
+        if !own.is_empty() {
+            let types = inner.local("types", Class::Number)?;
+            inner.join_types(types, own)?;
+            parameters.push(types);
+            fields.push(types);
+        }
+        for _ in &clause.evidence {
+            let evidence = inner.local("evidence", Class::Object)?;
+            parameters.push(evidence);
+            fields.push(evidence);
+        }
         for parameter in &clause.parameters {
             let declared = &body.variables[*parameter];
-            if statics::has_parameter(&declared.ty) {
-                return Err(Problem::NotYet(Feature::Handlers));
-            }
             let local = inner.local_of(&declared.name, &declared.ty)?;
             parameters.push(local);
             fields.push(local);
-        }
-        if statics::has_parameter(answer) {
-            return Err(Problem::NotYet(Feature::Handlers));
         }
         let request = inner.local_value("request", Class::Object, Value::New { tag: 0, fields })?;
         let suspended = Value::Runtime(RuntimeFunction::FiberSuspend, vec![fiber, request]);
