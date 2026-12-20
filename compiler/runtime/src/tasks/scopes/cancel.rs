@@ -7,14 +7,14 @@ use asterion_abi::PANICKED;
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::pair::Pair;
 
-use super::cells::{self, Cell};
-use super::scheduler::{self, Place};
-use super::scopes::{Cancel, Closure, Code, Outcome, Phase, Reason, State, Timeout, finish};
-use super::waking::wake;
-use super::{Id, World, cancelled, locks, outside};
+use super::super::cells::{self, Cell};
+use super::super::scheduler::{self, Place};
+use super::super::scopes::{Cancel, Closure, Code, Outcome, Phase, Reason, State, Timeout, finish};
+use super::super::waking::wake;
+use super::super::{Id, World, cancelled, locks, outside};
 
 /// The time of `async.timeout` is up: its body is cancelled.
-pub(super) fn time_up(world: &mut World, scope: Id) {
+pub(crate) fn time_up(world: &mut World, scope: Id) {
     let Some(found) = world.scopes.get_mut(&scope) else {
         return;
     };
@@ -27,7 +27,7 @@ pub(super) fn time_up(world: &mut World, scope: Id) {
 }
 
 /// Cancels every task of a scope.
-pub(super) fn cancel_scope(world: &mut World, scope: Id) {
+pub(crate) fn cancel_scope(world: &mut World, scope: Id) {
     let Some(found) = world.scopes.get_mut(&scope) else {
         return;
     };
@@ -53,7 +53,7 @@ pub(super) fn cancel_scope(world: &mut World, scope: Id) {
 
 /// Cancels a task (EFF-36): one that waits stops at once, one that runs at its next operation of
 /// `Async`, and one that has not started never does.
-pub(super) fn cancel_task(world: &mut World, task: Id) {
+pub(crate) fn cancel_task(world: &mut World, task: Id) {
     let Some(found) = world.tasks.get(&task) else {
         return;
     };
@@ -140,7 +140,7 @@ impl Closure {
 /// each task that waits for something other than its scope goes on with a panic further out, so
 /// that its code leaves with what it owns and runs no deferred code. The tasks that wait for their
 /// scopes then get the panic from it. Gives back whether there was a task to stop.
-pub(super) fn stop_stuck(world: &mut World, scheduler: Id) -> bool {
+pub(crate) fn stop_stuck(world: &mut World, scheduler: Id) -> bool {
     let stuck: Vec<(Id, Reason)> = world
         .tasks
         .iter()
@@ -185,7 +185,7 @@ fn unhook(world: &mut World, task: Id, reason: Reason) {
 }
 
 /// The failure of a scope that goes on, of the one it had and a new one, and the one that does not.
-pub(super) fn first_failure(first: Option<Pair>, new: Pair) -> (Pair, Option<Pair>) {
+pub(crate) fn first_failure(first: Option<Pair>, new: Pair) -> (Pair, Option<Pair>) {
     match first {
         None => (new, None),
         Some(first) if first.status != PANICKED && new.status == PANICKED => (new, Some(first)),

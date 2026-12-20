@@ -1,0 +1,150 @@
+//! The tasks that run on this thread. The thread of a task can change while it waits, so the
+//! functions that read the value of the thread are never inlined, and none runs across a wait.
+
+use std::cell::RefCell;
+use std::sync::Arc;
+
+use asterion_abi::SYSTEM_ASYNC;
+use asterion_runtime_fibers::fibers;
+use asterion_runtime_objects::objects;
+use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::failure;
+use asterion_runtime_values::handlers;
+
+use super::shape;
+use super::{Id, with};
+use super::{cells, scopes};
+
+/// A task that runs on this thread, and its scheduler.
+#[derive(Clone)]
+pub(super) struct Running {
+    pub(super) scheduler: Id,
+    pub(super) task: Id,
+    pub(super) clock: Clock,
+    pub(super) cell: Arc<cells::Cell>,
+}
+
+/// Whether a scheduler has the time of the machine or of a simulation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Clock {
+    Real,
+    Simulated,
+}
+
+/// Whose `Async` an operation belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Target {
+    /// The handler of `main`: the real scheduler that runs, if any.
+    Real,
+    /// The scheduler of an `async.simulate`.
+    Simulated(Id),
+}
+
+thread_local! {
+    /// The tasks whose code runs on this thread, the innermost last.
+    static RUNNING: RefCell<Vec<Running>> = const { RefCell::new(Vec::new()) };
+}
+
+// The thread of a task can change while it waits, so no function that reads a value of the thread
+// may run across a wait: these functions each read it anew.
+
+/// Notes that a task runs on this thread.
+#[inline(never)]
+pub(super) fn enter(running: Running) {
+    RUNNING.with_borrow_mut(|tasks| tasks.push(running));
+}
+
+/// Notes that the innermost task on this thread stopped running.
+#[inline(never)]
+pub(super) fn leave() {
+    RUNNING.with_borrow_mut(Vec::pop);
+}
+
+/// The innermost task that runs on this thread and meets the condition.
+#[inline(never)]
+pub(super) fn innermost(wanted: &dyn Fn(&Running) -> bool) -> Option<Running> {
+    RUNNING.with_borrow(|running| running.iter().rev().find(|found| wanted(found)).cloned())
+}
+
+/// The task that runs for the target on this thread, and its scheduler.
+pub(super) fn current(target: Target) -> Option<Running> {
+    innermost(&|found| match target {
+        Target::Real => found.clock == Clock::Real,
+        Target::Simulated(scheduler) => found.scheduler == scheduler,
+    })
+}
+
+/// The task that runs on this thread, and then each task that waits for the scope of the one
+/// before. Empty outside of tasks.
+pub(crate) fn lineage() -> Vec<u64> {
+    let Some(innermost) = RUNNING.with_borrow(|running| running.last().map(|found| found.task))
+    else {
+        return Vec::new();
+    };
+    with(|world| {
+        let mut tasks = vec![innermost];
+        let mut task = innermost;
+        while let Some(parent) = scopes::parent_of(world, task) {
+            tasks.push(parent);
+            task = parent;
+        }
+        tasks
+    })
+}
+
+/// The task that runs on this thread, if one does, without the lock of the table.
+pub(crate) fn running_task() -> Option<u64> {
+    RUNNING.with_borrow(|running| running.last().map(|found| found.task))
+}
+
+/// Whether a task of `main` runs on this thread, which `park` would put aside.
+pub(crate) fn in_task() -> bool {
+    current(Target::Real).is_some()
+}
+
+/// The task that runs for the scheduler on this thread.
+pub(super) fn current_of(scheduler: Id) -> Option<Running> {
+    innermost(&|found| found.scheduler == scheduler)
+}
+
+/// Whose `Async` the handler under the key is. Panics for a handler that the program wrote.
+pub(super) fn target_of(handlers: u64, key: u64) -> Target {
+    let handler = handlers::find(handlers, key).unwrap_or(0);
+    if handler == 0 || shape(handler).is_none_or(|shape| shape.tag != SYSTEM_ASYNC) {
+        failure::panic("tasks cannot run under a handler for `Async` alone");
+    }
+    closure_target(objects::field(handler, 0))
+}
+
+/// Whose `Async` the closure of `sleep` is.
+pub(super) fn closure_target(closure: u64) -> Target {
+    if objects::field_count(closure) > 1 {
+        Target::Simulated(objects::field(closure, 1))
+    } else {
+        Target::Real
+    }
+}
+
+/// An answer with a value.
+pub(super) fn answer(value: u64) -> Pair {
+    Pair { value, status: 0 }
+}
+
+/// The answer that stops a task that is cancelled: its own signal (EFF-36).
+pub(super) fn cancelled(fiber: u64) -> Pair {
+    Pair {
+        value: 0,
+        status: fiber,
+    }
+}
+
+/// Puts the task aside until its scheduler goes on with it, and gives back the answer.
+pub(super) fn suspend(running: &Running) -> Pair {
+    let Some(answer) = fibers::wait(running.scheduler) else {
+        failure::panic("a task waited outside of its fiber")
+    };
+    match running.cell.answered(answer) {
+        Some(message) => failure::raised(message),
+        None => answer,
+    }
+}

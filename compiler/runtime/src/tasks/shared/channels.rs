@@ -18,21 +18,21 @@ use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 
-use super::cells::{self, Cell, Woken};
-use super::scheduler::Place;
-use super::scopes::{Reason, State};
-use super::{Clock, Id, World, answer};
+use super::super::cells::{self, Cell, Woken};
+use super::super::scheduler::Place;
+use super::super::scopes::{Reason, State};
+use super::super::{Clock, Id, World, answer};
 
 /// A channel.
-pub(super) struct Channel {
-    pub(super) id: Id,
-    pub(super) scheduler: Id,
-    pub(super) clock: Clock,
+pub(crate) struct Channel {
+    pub(crate) id: Id,
+    pub(crate) scheduler: Id,
+    pub(crate) clock: Clock,
     /// Its number for the message of EFF-43.
-    pub(super) number: u64,
-    capacity: u64,
+    pub(crate) number: u64,
+    pub(super) capacity: u64,
     /// The publisher that it is the channel of a subscriber of.
-    publisher: Option<Id>,
+    pub(super) publisher: Option<Id>,
     inner: Mutex<Inner>,
 }
 
@@ -40,7 +40,7 @@ pub(super) struct Channel {
 struct Inner {
     values: VecDeque<u64>,
     /// Whether its values are objects, which the first value sent says.
-    results: Results,
+    pub(super) results: Results,
     phase: Phase,
     receivers: VecDeque<Arc<Cell>>,
     senders: VecDeque<Sender>,
@@ -48,8 +48,8 @@ struct Inner {
 
 /// A task that waits to send a value.
 struct Sender {
-    cell: Arc<Cell>,
-    value: u64,
+    pub(super) cell: Arc<Cell>,
+    pub(super) value: u64,
 }
 
 /// Whether a channel is open.
@@ -61,15 +61,8 @@ enum Phase {
     Dropped,
 }
 
-/// A publisher.
-pub(super) struct Publisher {
-    scope: Id,
-    /// The channels of its subscribers, in the order in which they subscribed.
-    subscribers: Vec<Id>,
-}
-
 /// What a send or a receive did.
-pub(super) enum Done<T> {
+pub(crate) enum Done<T> {
     Now(T),
     /// The task waits.
     Later,
@@ -80,27 +73,27 @@ pub(super) enum Done<T> {
 }
 
 /// The message of the panic when a channel gets no room (EFF-23).
-pub(super) const NO_ROOM: &str = "a channel needs room for at least one value";
+pub(crate) const NO_ROOM: &str = "a channel needs room for at least one value";
 
 /// The message of the panic when code that is not a task would have to wait (EFF-43).
-pub(super) const STUCK: &str =
+pub(crate) const STUCK: &str =
     "the program cannot go on: every task waits, and nothing can wake one";
 
 /// The message of the panic when the scope of a publisher has ended.
-pub(super) const SCOPE_ENDED: &str = "the scope has already ended";
+pub(crate) const SCOPE_ENDED: &str = "the scope has already ended";
 
 /// What is left to do once the channel is no longer locked: schedule the tasks that were woken,
 /// and let go of values.
 #[derive(Default)]
 #[must_use]
-pub(super) struct Then {
+pub(crate) struct Then {
     woken: Vec<Woken>,
     released: Vec<u64>,
 }
 
 impl Then {
     /// Does it, when the table is not locked.
-    pub(super) fn finish(self) {
+    pub(crate) fn finish(self) {
         let Then { woken, released } = self;
         cells::schedule(woken);
         for value in released {
@@ -109,7 +102,7 @@ impl Then {
     }
 
     /// Does it, while the table is locked.
-    pub(super) fn finish_in(self, world: &mut World) {
+    pub(crate) fn finish_in(self, world: &mut World) {
         cells::schedule_in(world, self.woken);
         world.released.extend(self.released);
     }
@@ -131,7 +124,7 @@ impl Channel {
     }
 
     /// Whether its values are objects.
-    pub(super) fn results(&self) -> Results {
+    pub(crate) fn results(&self) -> Results {
         self.inner().results
     }
 
@@ -145,7 +138,7 @@ impl Channel {
 
     /// Puts a value into the channel, or notes that the task waits until there is room. The
     /// channel keeps its own reference to the value.
-    pub(super) fn send(
+    pub(crate) fn send(
         &self,
         task: Option<&Arc<Cell>>,
         value: u64,
@@ -174,7 +167,7 @@ impl Channel {
     }
 
     /// Puts a value into the channel if a receiver waits or there is room.
-    pub(super) fn try_send(&self, value: u64, results: Results) -> (bool, Then) {
+    pub(crate) fn try_send(&self, value: u64, results: Results) -> (bool, Then) {
         let mut then = Then::default();
         let sent = self.put(&mut self.inner(), value, results, &mut then);
         (sent, then)
@@ -218,7 +211,7 @@ impl Channel {
 
     /// Takes the oldest value out of the channel, gives `None` if it is closed and empty, or notes
     /// that the task waits.
-    pub(super) fn receive(&self, task: Option<&Arc<Cell>>) -> (Done<Option<u64>>, Then) {
+    pub(crate) fn receive(&self, task: Option<&Arc<Cell>>) -> (Done<Option<u64>>, Then) {
         let mut then = Then::default();
         let mut inner = self.inner();
         if let Some(value) = inner.values.pop_front() {
@@ -243,7 +236,7 @@ impl Channel {
 
     /// Closes the channel: the tasks that wait get `None`, or `Closed`. Gives back whether it was
     /// open.
-    pub(super) fn close(&self) -> (bool, Then) {
+    pub(crate) fn close(&self) -> (bool, Then) {
         let mut then = Then::default();
         let mut inner = self.inner();
         if inner.phase != Phase::Open {
@@ -274,7 +267,7 @@ impl Channel {
     }
 
     /// A value that was handed to a receiver that was cancelled before it ran goes back.
-    pub(super) fn give_back(&self, value: u64) -> Then {
+    pub(crate) fn give_back(&self, value: u64) -> Then {
         let mut then = Then::default();
         let mut inner = self.inner();
         if inner.phase == Phase::Dropped {
@@ -289,7 +282,7 @@ impl Channel {
     }
 
     /// Takes a task that is cancelled out of the lines: a sender sends nothing.
-    pub(super) fn unhook(&self, task: Id) -> Then {
+    pub(crate) fn unhook(&self, task: Id) -> Then {
         let mut then = Then::default();
         let mut inner = self.inner();
         inner.receivers.retain(|receiver| receiver.id != task);
@@ -306,7 +299,7 @@ impl Channel {
     }
 }
 
-fn retain(value: u64, results: Results) {
+pub(super) fn retain(value: u64, results: Results) {
     if results == Results::Objects {
         objects::retain(value);
     }
@@ -314,7 +307,7 @@ fn retain(value: u64, results: Results) {
 
 /// Makes a channel for a scope.
 /// The caller checks that the capacity is at least 1 (`NO_ROOM`).
-pub(super) fn make(
+pub(crate) fn make(
     world: &mut World,
     scope: Id,
     capacity: u64,
@@ -354,7 +347,7 @@ pub(super) fn make(
 }
 
 /// Closes a channel, and takes it away from its publisher.
-pub(super) fn close(world: &mut World, channel: &Channel) {
+pub(crate) fn close(world: &mut World, channel: &Channel) {
     let (closed, then) = channel.close();
     then.finish_in(world);
     if !closed {
@@ -369,7 +362,7 @@ pub(super) fn close(world: &mut World, channel: &Channel) {
 }
 
 /// Closes a channel and drops the values in it, as the end of its scope does.
-pub(super) fn drop_channel(world: &mut World, channel: Id) {
+pub(crate) fn drop_channel(world: &mut World, channel: Id) {
     let Some(found) = world.channels.get(&channel).cloned() else {
         return;
     };
@@ -378,82 +371,7 @@ pub(super) fn drop_channel(world: &mut World, channel: Id) {
 }
 
 /// The object of a channel was freed.
-pub(super) fn let_go(world: &mut World, channel: Id) {
+pub(crate) fn let_go(world: &mut World, channel: Id) {
     drop_channel(world, channel);
     world.channels.remove(&channel);
-}
-
-/// Makes a publisher for a scope.
-pub(super) fn publisher(world: &mut World, scope: Id) -> Id {
-    let id = world.next();
-    let Some(found) = world.scopes.get_mut(&scope) else {
-        failure::panic("the scope has already ended")
-    };
-    found.publishers.push(id);
-    world.publishers.insert(
-        id,
-        Publisher {
-            scope,
-            subscribers: Vec::new(),
-        },
-    );
-    id
-}
-
-/// A channel for a new subscriber of a publisher.
-/// `None` if the scope of the publisher has ended (`SCOPE_ENDED`).
-pub(super) fn subscribe(world: &mut World, publisher: Id, capacity: u64) -> Option<Arc<Channel>> {
-    let found = world.publishers.get(&publisher)?;
-    let channel = make(world, found.scope, capacity, Some(publisher));
-    if let Some(found) = world.publishers.get_mut(&publisher) {
-        found.subscribers.push(channel.id);
-    }
-    Some(channel)
-}
-
-/// Hands a value to every subscriber, and closes the channel of one that has no room.
-pub(super) fn publish(world: &mut World, publisher: Id, value: u64, results: Results) {
-    let subscribers = world
-        .publishers
-        .get(&publisher)
-        .map(|found| found.subscribers.clone())
-        .unwrap_or_default();
-    for channel in subscribers {
-        let Some(found) = world.channels.get(&channel).cloned() else {
-            continue;
-        };
-        let (sent, then) = found.try_send(value, results);
-        then.finish_in(world);
-        if !sent {
-            close(world, &found);
-        }
-    }
-}
-
-/// The number of subscribers whose channels are open.
-pub(super) fn subscribers(world: &World, publisher: Id) -> u64 {
-    let count = world
-        .publishers
-        .get(&publisher)
-        .map_or(0, |found| found.subscribers.len());
-    u64::try_from(count).unwrap_or(u64::MAX)
-}
-
-/// The scope of a publisher ended: the channels of its subscribers are dropped, and nothing can
-/// subscribe any more.
-pub(super) fn drop_publisher(world: &mut World, publisher: Id) {
-    let Some(found) = world.publishers.remove(&publisher) else {
-        return;
-    };
-    for channel in found.subscribers {
-        drop_channel(world, channel);
-    }
-}
-
-/// The object of a publisher was freed. While its scope is open, the scope still ends it.
-pub(super) fn let_go_publisher(world: &mut World, publisher: Id) {
-    let scope = world.publishers.get(&publisher).map(|found| found.scope);
-    if scope.is_some_and(|scope| !world.scopes.contains_key(&scope)) {
-        world.publishers.remove(&publisher);
-    }
 }

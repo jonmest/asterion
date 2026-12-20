@@ -6,13 +6,13 @@ use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 
-use super::scheduler::Place;
-use super::scopes::{self, Cancel, Reason, State};
-use super::{Id, Running, World, answer, cancelled, channels};
+use super::super::scheduler::Place;
+use super::super::scopes::{self, Cancel, Reason, State};
+use super::super::{Id, Running, World, answer, cancelled, channels};
 
 /// A lock.
 #[derive(Default)]
-pub(super) struct Lock {
+pub(crate) struct Lock {
     /// The task that runs code under it; 0 for `main` outside of any task.
     holder: Option<Id>,
     /// The tasks that wait for it, in the order in which they came.
@@ -20,7 +20,7 @@ pub(super) struct Lock {
 }
 
 /// Whether a task got a lock.
-pub(super) enum Acquired {
+pub(crate) enum Acquired {
     Now,
     /// It waits for its turn.
     Later,
@@ -29,7 +29,7 @@ pub(super) enum Acquired {
 }
 
 /// Takes the lock for the task, or notes that it waits for it.
-pub(super) fn acquire(
+pub(crate) fn acquire(
     world: &mut World,
     lock: Id,
     running: Option<&Running>,
@@ -62,7 +62,7 @@ pub(super) fn acquire(
 }
 
 /// Frees the lock if the task holds it, and gives it to the first task that waits for it.
-pub(super) fn release(world: &mut World, lock: Id, holder: Id) {
+pub(crate) fn release(world: &mut World, lock: Id, holder: Id) {
     let Some(found) = world.locks.get_mut(&lock) else {
         return;
     };
@@ -104,7 +104,7 @@ pub(super) fn release(world: &mut World, lock: Id, holder: Id) {
 }
 
 /// Takes a task that is cancelled out of the line of a lock.
-pub(super) fn unhook(world: &mut World, lock: Id, task: Id) {
+pub(crate) fn unhook(world: &mut World, lock: Id, task: Id) {
     if let Some(found) = world.locks.get_mut(&lock) {
         found.waiters.retain(|waiter| *waiter != task);
     }

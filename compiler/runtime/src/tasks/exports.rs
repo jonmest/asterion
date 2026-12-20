@@ -13,6 +13,7 @@ use asterion_runtime_values::{text, values};
 
 use super::channels::{self, Channel, Done, STUCK, Then};
 use super::locks::{self, Acquired};
+use super::publishers;
 use super::scheduler::{self, Timer};
 use super::scopes::{self, Opening, Reason};
 use super::{
@@ -306,7 +307,7 @@ pub(crate) extern "C" fn ast_async_try_send(channel: u64, value: u64, objects: u
 
 pub(crate) extern "C" fn ast_async_publisher(scope: u64) -> u64 {
     let scope = id_of(scope, Native::Scope);
-    let publisher = with(|world| channels::publisher(world, scope));
+    let publisher = with(|world| publishers::publisher(world, scope));
     native(Native::Publisher, publisher)
 }
 
@@ -315,7 +316,7 @@ pub(crate) extern "C" fn ast_async_subscribe(publisher: u64, capacity: u64) -> P
         return failure::raised(channels::NO_ROOM);
     }
     let publisher = id_of(publisher, Native::Publisher);
-    match with(|world| channels::subscribe(world, publisher, capacity)) {
+    match with(|world| publishers::subscribe(world, publisher, capacity)) {
         Some(channel) => answer(channel_object(channel)),
         None => failure::raised(channels::SCOPE_ENDED),
     }
@@ -323,12 +324,12 @@ pub(crate) extern "C" fn ast_async_subscribe(publisher: u64, capacity: u64) -> P
 
 pub(crate) extern "C" fn ast_async_publish(publisher: u64, value: u64, objects: u64) {
     let publisher = id_of(publisher, Native::Publisher);
-    with(|world| channels::publish(world, publisher, value, results(objects)));
+    with(|world| publishers::publish(world, publisher, value, results(objects)));
 }
 
 pub(crate) extern "C" fn ast_async_subscribers(publisher: u64) -> u64 {
     let publisher = id_of(publisher, Native::Publisher);
-    with(|world| channels::subscribers(world, publisher))
+    with(|world| publishers::subscribers(world, publisher))
 }
 
 pub(crate) extern "C" fn ast_defer_enter() {

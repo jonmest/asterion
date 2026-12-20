@@ -5,18 +5,18 @@ use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::{caught, failure};
 
-use super::cells;
-use super::scheduler::Place;
-use super::scopes::cancel_task;
-use super::scopes::{Cancel, Outcome, Reason, State};
-use super::{Clock, Id, Running, World, answer, cancelled};
+use super::super::cells;
+use super::super::scheduler::Place;
+use super::super::scopes::cancel_task;
+use super::super::scopes::{Cancel, Outcome, Reason, State};
+use super::super::{Clock, Id, Running, World, answer, cancelled};
 
 /// The message of the panic when the deferred code of a cancelled task waits for a task that did
 /// not give a value.
-pub(super) const WAITED_ON_CANCELLED: &str = "waited on a task that was cancelled";
+pub(crate) const WAITED_ON_CANCELLED: &str = "waited on a task that was cancelled";
 
 /// Notes that a task waits, and that its scope had a task that waited.
-pub(super) fn waits(world: &mut World, task: Id, reason: Reason) {
+pub(crate) fn waits(world: &mut World, task: Id, reason: Reason) {
     let Some(found) = world.tasks.get_mut(&task) else {
         return;
     };
@@ -26,7 +26,7 @@ pub(super) fn waits(world: &mut World, task: Id, reason: Reason) {
 
 /// Notes that the scope of a task of a simulation had a task that waited, so that the task that
 /// opened it goes on after the others. Tasks of `main` run in no fixed order anyway.
-pub(super) fn suspended(world: &mut World, task: Id) {
+pub(crate) fn suspended(world: &mut World, task: Id) {
     let Some(found) = world.tasks.get(&task) else {
         return;
     };
@@ -39,7 +39,7 @@ pub(super) fn suspended(world: &mut World, task: Id) {
 }
 
 /// `async.check()`: the task lets the tasks that are ready run first.
-pub(super) fn take_turns(world: &mut World, task: Id) {
+pub(crate) fn take_turns(world: &mut World, task: Id) {
     let Some(found) = world.tasks.get(&task) else {
         return;
     };
@@ -54,7 +54,7 @@ pub(super) fn take_turns(world: &mut World, task: Id) {
 }
 
 /// Makes a task that waits ready, with an answer.
-pub(super) fn wake(world: &mut World, task: Id, answer: Pair, results: Results, place: Place) {
+pub(crate) fn wake(world: &mut World, task: Id, answer: Pair, results: Results, place: Place) {
     let Some(found) = world.tasks.get(&task) else {
         if results == Results::Objects {
             world.released.push(answer.value);
@@ -68,7 +68,7 @@ pub(super) fn wake(world: &mut World, task: Id, answer: Pair, results: Results, 
 }
 
 /// `async.wait(task)`: gives back the answer at once, or notes that the task waits.
-pub(super) fn wait_for(world: &mut World, running: &Running, target: Id) -> Option<Pair> {
+pub(crate) fn wait_for(world: &mut World, running: &Running, target: Id) -> Option<Pair> {
     if let Some(stop) = running.cell.stop_if_cancelled() {
         return Some(stop);
     }
@@ -101,7 +101,7 @@ pub(super) fn wait_for(world: &mut World, running: &Running, target: Id) -> Opti
 }
 
 /// Wakes a task that waited for one that ended.
-pub(super) fn wake_waiter(world: &mut World, waiter: Id, outcome: Outcome, results: Results) {
+pub(crate) fn wake_waiter(world: &mut World, waiter: Id, outcome: Outcome, results: Results) {
     let Some(found) = world.tasks.get(&waiter) else {
         return;
     };

@@ -18,15 +18,15 @@ use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::{memory, objects};
 
-use super::scheduler::Place;
-use super::scopes::{self, Reason};
-use super::{Clock, Id, Native, Running, answer, id_of, innermost, suspend, with};
+use super::super::scheduler::Place;
+use super::super::scopes::{self, Reason};
+use super::super::{Clock, Id, Native, Running, answer, id_of, innermost, suspend, with};
 
 /// The bit of the state that says that tasks wait for the turn.
 const WAITERS: u64 = 1 << 63;
 
 pub(crate) extern "C" fn ast_turn_new() -> u64 {
-    let id = with(super::World::next);
+    let id = with(super::super::World::next);
     let object = objects::allocate(48);
     memory::write(object, COUNT, 1);
     let shape = Shape {

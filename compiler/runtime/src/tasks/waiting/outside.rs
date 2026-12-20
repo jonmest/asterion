@@ -13,9 +13,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 
-use super::cells::{self, Cell};
-use super::scopes::Reason;
-use super::{Clock, Id, Target, World, answer, cancel, current, suspend, with};
+use super::super::cells::{self, Cell};
+use super::super::scopes::Reason;
+use super::super::{Clock, Id, Target, World, answer, cancel, current, suspend, with};
 
 /// The result of work outside of the program.
 pub(crate) type Outcome = Box<dyn Any + Send>;
@@ -38,7 +38,7 @@ pub(crate) enum Parked {
 
 /// Work that a task waits for, in the table until the task went on. While it is there, its
 /// scheduler has not ended, even if no task runs.
-pub(super) struct Work {
+pub(crate) struct Work {
     scheduler: Id,
     slot: Arc<Slot>,
 }
@@ -150,7 +150,7 @@ fn keep_abort(slot: &Slot, abort: Abort) {
 }
 
 /// Whether a task of the scheduler waits for work outside of the program.
-pub(super) fn is_waiting(world: &World, scheduler: Id) -> bool {
+pub(crate) fn is_waiting(world: &World, scheduler: Id) -> bool {
     world
         .outside
         .values()
@@ -158,7 +158,7 @@ pub(super) fn is_waiting(world: &World, scheduler: Id) -> bool {
 }
 
 /// Takes a task that is cancelled away from the work that it waits for, and stops the work.
-pub(super) fn unhook(world: &mut World, id: Id) {
+pub(crate) fn unhook(world: &mut World, id: Id) {
     let Some(work) = world.outside.get(&id) else {
         return;
     };

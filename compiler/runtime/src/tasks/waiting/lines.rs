@@ -1,7 +1,7 @@
 //! What the program says when every task waits and nothing can wake one (EFF-43).
 
-use super::scopes::{Reason, State};
-use super::{Clock, Id, World, with};
+use super::super::scopes::{Reason, State};
+use super::super::{Clock, Id, World, with};
 
 /// A line for a task that waits.
 struct Line {
@@ -10,7 +10,7 @@ struct Line {
 }
 
 /// The message of the panic when the tasks of the scheduler cannot go on.
-pub(super) fn stuck(scheduler: Id) -> String {
+pub(crate) fn stuck(scheduler: Id) -> String {
     with(|world| message(world, scheduler))
 }
 
