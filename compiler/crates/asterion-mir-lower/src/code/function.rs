@@ -62,6 +62,20 @@ pub(crate) struct Lowering<'context, 'core> {
     row_handlers: Vec<FoundHandlers>,
     /// The empty object of handlers, once it is in the prologue.
     empty_handlers: Option<LocalId>,
+    /// How many locals exist before the prologue, so their values are known there.
+    ready: usize,
+    /// The closure of each function of a trait, looked up once in each object of evidence.
+    members: Vec<FoundMember>,
+}
+
+/// The closure of a function of a trait in an object of evidence.
+struct FoundMember {
+    /// The object of evidence.
+    evidence: LocalId,
+    /// The position of the closure in it.
+    position: u32,
+    /// The local that holds the closure.
+    local: LocalId,
 }
 
 /// The handlers of a row variable that were looked up already.
@@ -98,6 +112,8 @@ impl<'context, 'core> Lowering<'context, 'core> {
             prologue_at: 0,
             row_handlers: Vec::new(),
             empty_handlers: None,
+            ready: 0,
+            members: Vec::new(),
         }
     }
 
@@ -265,6 +281,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
         if let Some(block) = self.blocks.last() {
             self.prologue_at = block.len();
         }
+        self.ready = self.locals.len();
     }
 
     /// Adds a statement to the prologue, which runs once at the start of the function.
@@ -303,6 +320,35 @@ impl<'context, 'core> Lowering<'context, 'core> {
         self.prologue(Statement::Let(local, Value::Static(object)));
         self.empty_handlers = Some(local);
         Ok(local)
+    }
+
+    /// The closure at `position` of an evidence object that is known before the body runs, looked
+    /// up once; otherwise a new local with the field, which is loaded where the call is.
+    pub(crate) fn member_closure(
+        &mut self,
+        evidence: LocalId,
+        position: u32,
+    ) -> Lowered<Option<LocalId>> {
+        let ready = usize::try_from(evidence.0).is_ok_and(|index| index < self.ready);
+        if !ready {
+            return Ok(None);
+        }
+        let found = self
+            .members
+            .iter()
+            .find(|found| found.evidence == evidence && found.position == position);
+        if let Some(found) = found {
+            return Ok(Some(found.local));
+        }
+        let local = self.local("member", Class::Object)?;
+        let value = Value::Field(evidence, position);
+        self.prologue(Statement::Let(local, value));
+        self.members.push(FoundMember {
+            evidence,
+            position,
+            local,
+        });
+        Ok(Some(local))
     }
 
     /// The statements of the function, once it is lowered.
