@@ -5,24 +5,45 @@
 
 [package]
 name = "asterion-runtime"
-version = "0.0.0"
-edition = "2024"
-rust-version = "1.93"
-publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 
 [[bin]]
 name = "asterion-start"
 path = "src/main.rs"
 
 [dependencies]
+asterion-abi.workspace = true
+asterion-runtime-objects.workspace = true
+libc.workspace = true
+corosensei.workspace = true
+tokio.workspace = true
+hyper.workspace = true
+http-body-util.workspace = true
+
+# The start program and the crates of the runtime library under it, in layers (decision 0030).
+# The profiles and lints below apply to all of them.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[workspace.dependencies]
 asterion-abi = { path = "../crates/asterion-abi" }
+asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
+
 libc = "=0.2.191"
 corosensei = { version = "=0.3.4", default-features = false, features = ["unwind"] }
 tokio = { version = "=1.54.2", default-features = false, features = ["rt-multi-thread", "net", "io-util", "time", "sync"] }
 hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server", "client"] }
 http-body-util = { version = "=0.1.5", default-features = false }
-
-[workspace]
 
 [lints]
 workspace = true

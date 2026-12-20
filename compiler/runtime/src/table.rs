@@ -3,7 +3,7 @@
 use asterion_abi::with_runtime_functions;
 
 use crate::exports;
-use crate::pair::Pair;
+use asterion_runtime_objects::pair::Pair;
 
 /// The type of a function of the table.
 macro_rules! signature {

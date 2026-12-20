@@ -111,7 +111,8 @@ fn decode(bytes: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{Input, decode, take_line};
-    use crate::{objects, text};
+    use crate::text;
+    use asterion_runtime_objects::objects;
 
     #[test]
     fn a_line_ends_with_a_line_feed_and_a_carriage_return_is_dropped() {

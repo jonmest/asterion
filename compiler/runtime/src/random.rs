@@ -4,7 +4,8 @@ use std::io::{self, ErrorKind};
 
 use asterion_abi::Kind;
 
-use crate::{failure, memory, objects};
+use crate::failure;
+use asterion_runtime_objects::{memory, objects};
 
 /// The size of the part that is made and put into the array at a time.
 const PART: u64 = 4096;
@@ -64,7 +65,7 @@ fn fill(bytes: &mut [u8]) {
 #[cfg(test)]
 mod tests {
     use super::bytes;
-    use crate::objects;
+    use asterion_runtime_objects::objects;
 
     #[test]
     fn random_bytes_have_the_length_that_was_asked_for() {

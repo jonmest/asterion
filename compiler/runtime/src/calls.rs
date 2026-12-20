@@ -3,8 +3,8 @@
 
 use std::mem;
 
-use crate::pair::Pair;
-use crate::{memory, objects, upward};
+use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_objects::{memory, objects, upward};
 
 /// The type of the code of a closure with this many arguments after the closure and its
 /// handlers, which gives back a value and a stop signal.

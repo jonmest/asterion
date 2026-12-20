@@ -11,7 +11,7 @@ use super::{Id, World, cancelled, locks, outside};
 use asterion_abi::PANICKED;
 
 use crate::fibers::Results;
-use crate::pair::Pair;
+use asterion_runtime_objects::pair::Pair;
 
 /// The time of `async.timeout` is up: its body is cancelled.
 pub(super) fn time_up(world: &mut World, scope: Id) {

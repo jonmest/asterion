@@ -11,9 +11,10 @@ use super::outgoing::Outgoing;
 use super::problems::HttpProblem;
 use super::shapes::{self, Header};
 use super::writers;
-use crate::pair::Pair;
+use crate::failure;
 use crate::system::results;
-use crate::{failure, objects};
+use asterion_runtime_objects::objects;
+use asterion_runtime_objects::pair::Pair;
 
 /// A request that waits for its answer.
 struct Waiting {

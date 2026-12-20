@@ -3,7 +3,8 @@
 
 use asterion_abi::{Kind, SHAPE, Shape};
 
-use crate::{arrays, memory, objects};
+use crate::arrays;
+use asterion_runtime_objects::{memory, objects};
 
 /// An array with the elements of a list, whose links are the variant at position `link`.
 pub(crate) fn to_array(list: u64, link: u64, objects: u64) -> u64 {
@@ -26,7 +27,8 @@ mod tests {
     use asterion_abi::{COUNT, FIELDS, Kind, MASK, SHAPE, Shape};
 
     use super::to_array;
-    use crate::{arrays, memory, objects};
+    use crate::arrays;
+    use asterion_runtime_objects::{memory, objects};
 
     fn variant(tag: u16, fields: &[u64]) -> u64 {
         let count = u32::try_from(fields.len()).unwrap_or_default();

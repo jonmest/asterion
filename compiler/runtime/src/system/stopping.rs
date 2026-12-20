@@ -10,8 +10,8 @@ use std::mem;
 use std::ptr;
 use std::thread;
 
-use crate::pair::Pair;
 use crate::{console, tasks};
+use asterion_runtime_objects::pair::Pair;
 
 /// The set of the two signals.
 fn signals() -> libc::sigset_t {

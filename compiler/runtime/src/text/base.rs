@@ -5,7 +5,7 @@ use std::str;
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, SHAPE, Shape};
 
-use crate::{memory, objects};
+use asterion_runtime_objects::{memory, objects};
 
 /// The most bytes that a text can have, so that it fits every target (TYP-62).
 pub(crate) const LIMIT: u64 = 1 << 28;
@@ -132,7 +132,7 @@ fn escaped(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{as_str, bytes, character, find, quote, quote_character, replace, string};
-    use crate::objects;
+    use asterion_runtime_objects::objects;
 
     #[test]
     fn text_is_quoted_as_it_is_written_in_code() {

@@ -2,7 +2,8 @@
 
 use asterion_abi::Kind;
 
-use crate::{arrays, memory, objects};
+use crate::arrays;
+use asterion_runtime_objects::{memory, objects};
 
 /// A new array of `u8` with these bytes.
 pub(crate) fn array(bytes: &[u8]) -> u64 {
@@ -30,7 +31,7 @@ pub(crate) fn to_vec(array: u64) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::{array, to_vec};
-    use crate::objects;
+    use asterion_runtime_objects::objects;
 
     #[test]
     fn bytes_go_into_an_array_and_come_back() {

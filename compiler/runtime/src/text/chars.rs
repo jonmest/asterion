@@ -5,7 +5,7 @@ use std::str;
 use asterion_abi::{Kind, LENGTH};
 
 use crate::text::{base, make};
-use crate::{memory, objects};
+use asterion_runtime_objects::{memory, objects};
 
 /// How many Unicode scalar values the text has.
 pub(crate) fn char_count(text: u64) -> u64 {
@@ -96,8 +96,9 @@ pub(crate) fn from_bytes_array(array: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
-    use crate::{memory, objects, text::base};
+    use crate::text::base;
     use asterion_abi::{Kind, LENGTH, SHAPE, Shape};
+    use asterion_runtime_objects::{memory, objects};
 
     fn tag(object: u64) -> u16 {
         Shape::from_word(memory::read(object, SHAPE)).map_or(0xffff, |shape| shape.tag)

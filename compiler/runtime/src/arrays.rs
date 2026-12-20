@@ -6,7 +6,7 @@ use std::mem;
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, SHAPE, Shape};
 
-use crate::{memory, objects};
+use asterion_runtime_objects::{memory, objects};
 
 /// A new array with these elements and room for at least as many. It takes a reference to each
 /// element if they are objects.
@@ -294,7 +294,7 @@ mod tests {
     use asterion_abi::{COUNT, Kind};
 
     use super::{concat_owned, elements, length, new, push, push_owned, slice, take_owned};
-    use crate::{memory, objects};
+    use asterion_runtime_objects::{memory, objects};
 
     fn numbers(elements: &[u64]) -> u64 {
         new(elements, Kind::Numbers)

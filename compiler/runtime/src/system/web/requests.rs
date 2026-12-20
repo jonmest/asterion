@@ -10,8 +10,9 @@ use asterion_abi::{Kind, SHAPE, Shape};
 
 use crate::bytes;
 use crate::calls;
-use crate::pair::Pair;
-use crate::{failure, memory, objects, system, tasks, text, values};
+use crate::{failure, system, tasks, text, values};
+use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_objects::{memory, objects};
 
 /// A request that a request function answers.
 #[derive(Debug, Clone, Copy)]
@@ -149,7 +150,7 @@ fn lock<R>(change: impl FnOnce(&mut BTreeMap<u64, Running>) -> R) -> Option<R> {
 #[cfg(test)]
 mod tests_of_requests {
     use super::failed;
-    use crate::objects;
+    use asterion_runtime_objects::objects;
 
     #[test]
     fn a_failed_request_is_answered_with_500() {

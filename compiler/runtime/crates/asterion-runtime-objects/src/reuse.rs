@@ -90,7 +90,8 @@ fn keep(class: usize, block: *mut u8) -> bool {
 }
 
 /// Memory for an object of at least `bytes` bytes, from `malloc` or kept. Null if there is none.
-pub(crate) fn allocate(bytes: usize) -> *mut u8 {
+#[must_use]
+pub fn allocate(bytes: usize) -> *mut u8 {
     if let Some(class) = class_for(bytes) {
         if let Some(block) = take(class) {
             return block;
@@ -103,7 +104,7 @@ pub(crate) fn allocate(bytes: usize) -> *mut u8 {
 }
 
 /// Lets go of the memory of an object from `allocate`: keeps it, or gives it back to `free`.
-pub(crate) fn free(block: *mut u8) {
+pub fn free(block: *mut u8) {
     // SAFETY: `block` came from `malloc`, through `allocate`, and is still allocated.
     let room = unsafe { libc::malloc_usable_size(block.cast()) };
     if class_of_room(room).is_some_and(|class| keep(class, block)) {
@@ -115,7 +116,7 @@ pub(crate) fn free(block: *mut u8) {
 
 /// The allocator of the Rust code of the runtime library and of the crates it uses: the blocks
 /// that `allocate` and `free` keep, and `malloc` for the rest.
-pub(crate) struct Allocator;
+pub struct Allocator;
 
 /// The alignment that `malloc` gives every block.
 const MALLOC_ALIGN: usize = 16;

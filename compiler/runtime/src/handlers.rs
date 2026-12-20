@@ -1,6 +1,7 @@
 //! Objects of handlers: pairs of a key and a handler, and a link to the parent object (EFF-30).
 
-use crate::{objects, text};
+use crate::text;
+use asterion_runtime_objects::objects;
 
 /// The key that links an object of handlers to its parent, where the keys that come after it are
 /// looked for (EFF-30).

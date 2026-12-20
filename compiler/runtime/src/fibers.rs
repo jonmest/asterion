@@ -23,9 +23,10 @@ use asterion_abi::{FIBER_MARK, PANICKED};
 use corosensei::stack::Stack;
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
-use crate::pair::Pair;
 use crate::system::fiber_stack::FiberStack;
-use crate::{calls, memory, objects, stack, upward};
+use crate::{calls, stack};
+use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_objects::{memory, objects, upward};
 
 /// The size of the stack of a fiber. Only the pages that it uses take memory.
 const STACK_SIZE: usize = 8 << 20;

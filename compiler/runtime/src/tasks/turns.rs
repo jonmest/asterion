@@ -20,7 +20,7 @@ use super::scheduler::Place;
 use super::scopes::{self, Reason};
 use super::{Clock, Id, Native, Running, answer, id_of, innermost, suspend, with};
 use crate::fibers::Results;
-use crate::{memory, objects};
+use asterion_runtime_objects::{memory, objects};
 
 /// The bit of the state that says that tasks wait for the turn.
 const WAITERS: u64 = 1 << 63;

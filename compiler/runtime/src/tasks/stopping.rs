@@ -7,7 +7,7 @@
 use std::ptr;
 use std::sync::atomic::{AtomicI32, Ordering};
 
-use crate::pair::Pair;
+use asterion_runtime_objects::pair::Pair;
 
 /// The signal that asked the program to stop, or 0.
 static ASKED: AtomicI32 = AtomicI32::new(0);

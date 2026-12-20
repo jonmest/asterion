@@ -16,9 +16,9 @@ use super::problems::{self, HttpProblem};
 use super::shapes::{self, Header};
 use super::streams::{self, Source};
 use super::writers::{self, Client};
-use crate::pair::Pair;
 use crate::system::reactor::{self, Waited};
 use crate::system::results;
+use asterion_runtime_objects::pair::Pair;
 
 /// The ports that `fetch` refuses to send requests to, from the standard of `fetch`.
 const BAD_PORTS: [u16; 82] = [

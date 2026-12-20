@@ -7,18 +7,20 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU64};
 
 /// The pointer for an address that compiled code or this library made.
-pub(crate) fn pointer<T>(address: u64) -> *mut T {
+#[must_use]
+pub fn pointer<T>(address: u64) -> *mut T {
     let address = usize::try_from(address).unwrap_or_default();
     ptr::with_exposed_provenance_mut::<T>(address)
 }
 
 /// The address of a pointer, as compiled code sees it.
-pub(crate) fn address<T>(pointer: *mut T) -> u64 {
+pub fn address<T>(pointer: *mut T) -> u64 {
     u64::try_from(pointer.expose_provenance()).unwrap_or_default()
 }
 
 /// The word at `offset` bytes after `object`.
-pub(crate) fn read(object: u64, offset: i32) -> u64 {
+#[must_use]
+pub fn read(object: u64, offset: i32) -> u64 {
     let place = pointer::<u64>(shifted(object, offset));
     // SAFETY: `object` is the address of a live object, which compiled code or this library made,
     // and `offset` is the place of one of its words, which are aligned to 8 bytes.
@@ -26,14 +28,15 @@ pub(crate) fn read(object: u64, offset: i32) -> u64 {
 }
 
 /// Writes the word at `offset` bytes after `object`.
-pub(crate) fn write(object: u64, offset: i32, word: u64) {
+pub fn write(object: u64, offset: i32, word: u64) {
     let place = pointer::<u64>(shifted(object, offset));
     // SAFETY: as in `read`; the object is not shared with another task while this changes it.
     unsafe { place.write(word) }
 }
 
 /// The reference count of `object`, as an atomic number, for objects that tasks share.
-pub(crate) fn atomic_count<'object>(object: u64) -> &'object AtomicI64 {
+#[must_use]
+pub fn atomic_count<'object>(object: u64) -> &'object AtomicI64 {
     let place = pointer::<i64>(object);
     // SAFETY: the count is the first word of a live object, aligned to 8 bytes, and while the
     // object is shared, every task changes it only with atomic operations.
@@ -42,7 +45,8 @@ pub(crate) fn atomic_count<'object>(object: u64) -> &'object AtomicI64 {
 
 /// The word at `offset` in `object`, as an atomic number, for a word that tasks change at the
 /// same time.
-pub(crate) fn atomic_word<'object>(object: u64, offset: i32) -> &'object AtomicU64 {
+#[must_use]
+pub fn atomic_word<'object>(object: u64, offset: i32) -> &'object AtomicU64 {
     let place = pointer::<u64>(shifted(object, offset));
     // SAFETY: the word is in a live object, aligned to 8 bytes, and every task changes it only
     // with atomic operations.
@@ -50,7 +54,8 @@ pub(crate) fn atomic_word<'object>(object: u64, offset: i32) -> &'object AtomicU
 }
 
 /// The bytes from `offset` after `object`, `length` of them.
-pub(crate) fn bytes<'object>(object: u64, offset: i32, length: usize) -> &'object [u8] {
+#[must_use]
+pub fn bytes<'object>(object: u64, offset: i32, length: usize) -> &'object [u8] {
     let start = pointer::<u8>(shifted(object, offset));
     // SAFETY: `object` is a live text object, whose `length` bytes start at `offset`; nothing
     // changes them while the caller borrows the text.
@@ -58,7 +63,7 @@ pub(crate) fn bytes<'object>(object: u64, offset: i32, length: usize) -> &'objec
 }
 
 /// Copies `bytes` to `offset` bytes after `object`.
-pub(crate) fn copy(object: u64, offset: i32, bytes: &[u8]) {
+pub fn copy(object: u64, offset: i32, bytes: &[u8]) {
     let start = pointer::<u8>(shifted(object, offset));
     // SAFETY: the caller reserved room for `bytes` at that place of a new object, which nothing
     // else refers to yet.
@@ -66,7 +71,7 @@ pub(crate) fn copy(object: u64, offset: i32, bytes: &[u8]) {
 }
 
 /// Overwrites the `length` bytes from `object` with `byte`.
-pub(crate) fn fill(object: u64, length: usize, byte: u8) {
+pub fn fill(object: u64, length: usize, byte: u8) {
     let start = pointer::<u8>(object);
     // SAFETY: the caller owns the `length` bytes of a freed object, which nothing else uses.
     unsafe { ptr::write_bytes(start, byte, length) }
@@ -74,12 +79,13 @@ pub(crate) fn fill(object: u64, length: usize, byte: u8) {
 
 /// The word that an object holds for a value that `Arc` keeps: its address, which keeps one
 /// reference to the value until `arc_take` takes it back.
-pub(crate) fn arc_word<T>(value: Arc<T>) -> u64 {
+pub fn arc_word<T>(value: Arc<T>) -> u64 {
     address(Arc::into_raw(value).cast_mut())
 }
 
 /// A new reference to the value of a word from `arc_word`, which the word keeps as well.
-pub(crate) fn arc_clone<T>(word: u64) -> Arc<T> {
+#[must_use]
+pub fn arc_clone<T>(word: u64) -> Arc<T> {
     let pointer = pointer::<T>(word).cast_const();
     // SAFETY: the word came from `arc_word` for a value of the type `T`, and the object that holds
     // it is alive, so the word still keeps its reference.
@@ -90,7 +96,8 @@ pub(crate) fn arc_clone<T>(word: u64) -> Arc<T> {
 
 /// Takes back the reference that a word from `arc_word` keeps, when the object that holds it is
 /// freed.
-pub(crate) fn arc_take<T>(word: u64) -> Arc<T> {
+#[must_use]
+pub fn arc_take<T>(word: u64) -> Arc<T> {
     let pointer = pointer::<T>(word).cast_const();
     // SAFETY: the word came from `arc_word` for a value of the type `T`, and kept its reference
     // until now; the object that held it is freed, so nothing takes it back again.

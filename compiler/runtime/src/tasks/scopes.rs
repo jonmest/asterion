@@ -15,8 +15,9 @@ use asterion_abi::PANICKED;
 
 use crate::caught;
 use crate::fibers::{Caught, Results};
-use crate::pair::Pair;
-use crate::{calls, failure, objects};
+use crate::{calls, failure};
+use asterion_runtime_objects::objects;
+use asterion_runtime_objects::pair::Pair;
 
 /// A task.
 pub(super) struct Task {

@@ -26,7 +26,7 @@ static ALIVE: AtomicI64 = AtomicI64::new(0);
 static MADE: AtomicI64 = AtomicI64::new(0);
 
 /// The number of objects that are alive, and the number that were made.
-pub(crate) fn alive() -> (i64, i64) {
+pub fn alive() -> (i64, i64) {
     (ALIVE.load(Ordering::Relaxed), MADE.load(Ordering::Relaxed))
 }
 
@@ -56,7 +56,7 @@ fn marked() -> bool {
 }
 
 /// Reserves memory for an object of `bytes` bytes.
-pub(crate) fn allocate(bytes: u64) -> u64 {
+pub fn allocate(bytes: u64) -> u64 {
     let marks = if marked() { MARKS } else { 0 };
     let size = usize::try_from(bytes.max(8).saturating_add(marks)).unwrap_or(usize::MAX);
     let pointer = reuse::allocate(size);
@@ -94,7 +94,8 @@ fn check(object: u64) {
 }
 
 /// A new array of `length` elements, which the caller fills in.
-pub(crate) fn new_array(length: u64, kind: Kind) -> u64 {
+#[must_use]
+pub fn new_array(length: u64, kind: Kind) -> u64 {
     let capacity = u32::try_from(length).unwrap_or(u32::MAX);
     let object = allocate(length.saturating_mul(8).saturating_add(24));
     let shape = Shape {
@@ -109,7 +110,7 @@ pub(crate) fn new_array(length: u64, kind: Kind) -> u64 {
 }
 
 /// Lets go of a reference whose count is not above one.
-pub(crate) fn release(object: u64) {
+pub fn release(object: u64) {
     let mut left = Vec::new();
     let mut next = Some(object);
     while let Some(object) = next {
@@ -140,7 +141,7 @@ fn is_last(object: u64) -> bool {
 }
 
 /// Adds a reference to any object.
-pub(crate) fn retain(object: u64) {
+pub fn retain(object: u64) {
     check(object);
     let count = count(object);
     if count > 0 {
@@ -151,17 +152,19 @@ pub(crate) fn retain(object: u64) {
 }
 
 /// The field at a position of an object with fields.
-pub(crate) fn field(object: u64, field: u32) -> u64 {
+#[must_use]
+pub fn field(object: u64, field: u32) -> u64 {
     memory::read(object, field_offset(field))
 }
 
 /// The number of fields of an object with fields.
-pub(crate) fn field_count(object: u64) -> u32 {
+#[must_use]
+pub fn field_count(object: u64) -> u32 {
     Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.fields)
 }
 
 /// Adds a reference to an object that tasks share.
-pub(crate) fn retain_shared(object: u64) {
+pub fn retain_shared(object: u64) {
     check(object);
     memory::atomic_count(object).fetch_sub(1, Ordering::Relaxed);
 }
@@ -170,7 +173,7 @@ pub(crate) fn retain_shared(object: u64) {
 /// so that their counts change atomically from now on: a count of `-n` is `n` references (the
 /// scheme of Lean 4, decision 0027). Stops at objects that are static or marked already. Only the
 /// task that owns the object may call this, before others can reach it.
-pub(crate) fn share(object: u64) {
+pub fn share(object: u64) {
     let mut left = vec![object];
     while let Some(object) = left.pop() {
         check(object);
@@ -184,7 +187,7 @@ pub(crate) fn share(object: u64) {
 }
 
 /// Makes an object and everything that it holds static.
-pub(crate) fn make_static(object: u64) {
+pub fn make_static(object: u64) {
     let mut left = vec![object];
     while let Some(object) = left.pop() {
         if count(object) == STATIC {
@@ -198,7 +201,8 @@ pub(crate) fn make_static(object: u64) {
 }
 
 /// The reference count of an object: negative while tasks share it.
-pub(crate) fn count(object: u64) -> i64 {
+#[must_use]
+pub fn count(object: u64) -> i64 {
     memory::read(object, COUNT).cast_signed()
 }
 
@@ -227,7 +231,8 @@ fn push_objects(object: u64, left: &mut Vec<u64>) {
 }
 
 /// Where field `field` is.
-pub(crate) fn field_offset(field: u32) -> i32 {
+#[must_use]
+pub fn field_offset(field: u32) -> i32 {
     let field = i32::try_from(field).unwrap_or(i32::MAX / WORD - 3);
     FIELDS + field * WORD
 }

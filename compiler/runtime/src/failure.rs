@@ -6,8 +6,9 @@ use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use asterion_abi::PANICKED as PANICKED_SIGNAL;
 
-use crate::pair::Pair;
-use crate::{caught, console, objects, text};
+use crate::{caught, console, text};
+use asterion_runtime_objects::objects;
+use asterion_runtime_objects::pair::Pair;
 
 /// The exit code of a program that panicked (PRG-05).
 pub(crate) const PANICKED: i32 = 101;

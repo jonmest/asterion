@@ -2,7 +2,7 @@
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 
-use crate::{memory, objects};
+use asterion_runtime_objects::{memory, objects};
 
 /// An object with fields, its shape, and the mask of fields that hold objects.
 fn object(tag: u16, values: &[u64], mask: u64) -> u64 {
@@ -56,8 +56,9 @@ pub(crate) fn object_array(values: &[u64]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{none, object_array, some_number, some_object};
-    use crate::{memory, objects, text::base};
+    use crate::text::base;
     use asterion_abi::{LENGTH, SHAPE, Shape};
+    use asterion_runtime_objects::{memory, objects};
 
     // [TYP-30]
     #[test]

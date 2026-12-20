@@ -1,0 +1,40 @@
+# `asterion-runtime-objects`
+
+The lowest layer of the runtime library of the native target (decision 0030): the memory of
+objects. Every other crate of the runtime library uses it; it uses only `asterion-abi` and `libc`.
+
+## What is in it
+
+- **`memory.rs`** turns the addresses that compiled code hands over into pointers, and is the only
+  place that does: reading and writing words, the count and other words as atomic numbers, the
+  bytes of text, and the word with which an object keeps a value of Rust behind an `Arc`.
+- **`objects.rs`** makes objects in the layout of `asterion-abi` (`layout.rs`: the count, the
+  shape, the mask or length, then the fields), and counts their references. A count above zero
+  belongs to one task and changes with plain writes; a count of `-n` means `n` references of
+  objects that tasks share, which change atomically; `STATIC` (0) is never freed. Freeing an
+  object lets go of the objects in its fields.
+- **`reuse.rs`** keeps blocks that a thread freed, up to 256 bytes, for the next blocks it needs,
+  because the `malloc` of musl has one lock for the process. Objects use it, and its `Allocator`
+  does the same for the Rust code: the start program installs it as the global allocator.
+- **`pair.rs`** is the result of a function that can stop: a value and a stop signal, in two
+  registers.
+- **`upward.rs`** holds the functions that the start program hands down, because objects and
+  fibers must panic and freeing a value of the tasks must tell the tasks, and both live in higher
+  crates. If nothing was installed, as in a test of a lower crate that forgot to, a call writes
+  the message and that the upward calls are missing to standard error, and ends the process with
+  the exit code of a panic, 101.
+
+## What callers rely on
+
+- An address from compiled code is the address of a live object; nothing here checks that except
+  `ASTERION_CHECK_OBJECTS=2`, which puts a mark before every object, poisons freed ones, and stops
+  the program as soon as a count changes on a freed object. `ASTERION_CHECK_OBJECTS=1` only counts
+  the objects that are alive (`objects::alive`), for the check at the end of a program.
+- `objects::share` marks an object and everything it holds as shared; only the task that owns the
+  object calls it, before another task can reach it.
+- `upward::install` runs once, before any other code of the runtime library.
+
+## Tests
+
+From `compiler/runtime`: `cargo test -p asterion-runtime-objects --target x86_64-unknown-linux-musl`.
+The tests of counts that need records are with the values (`values.rs`).

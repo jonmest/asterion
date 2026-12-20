@@ -11,10 +11,11 @@ use asterion_abi::{SHAPE, Shape};
 
 use super::problems::{self, Call, FileProblem};
 use crate::bytes;
-use crate::pair::Pair;
 use crate::system::reactor;
 use crate::system::results;
-use crate::{failure, memory, text};
+use crate::{failure, text};
+use asterion_runtime_objects::memory;
+use asterion_runtime_objects::pair::Pair;
 
 /// The most that one read of the system takes.
 const PART: usize = 1 << 20;

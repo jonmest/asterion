@@ -5,7 +5,6 @@ use std::cmp::Ordering;
 
 use asterion_abi::{Kind, NumberType};
 
-use crate::pair::Pair;
 pub(crate) use crate::tasks::{
     ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_lock,
     ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope, ast_async_send,
@@ -14,9 +13,11 @@ pub(crate) use crate::tasks::{
     ast_defer_leave, ast_turn_give, ast_turn_new, ast_turn_take,
 };
 use crate::{
-    arrays, caught, clock, console, env, failure, fibers, handlers, input, lists, numbers, objects,
-    random, system, tasks, text,
+    arrays, caught, clock, console, env, failure, fibers, handlers, input, lists, numbers, random,
+    system, tasks, text,
 };
+use asterion_runtime_objects::objects;
+use asterion_runtime_objects::pair::Pair;
 
 pub(crate) extern "C" fn ast_alloc(bytes: u64) -> u64 {
     objects::allocate(bytes)

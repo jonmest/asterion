@@ -12,7 +12,7 @@ use std::mem;
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::upward;
+use asterion_runtime_objects::upward;
 
 /// The message of the panic, the same as in the JavaScript target.
 const MESSAGE: &[u8] = b"the program ran out of stack";

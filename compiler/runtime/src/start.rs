@@ -8,7 +8,7 @@ use crate::stack;
 use crate::system::stopping;
 use crate::tasks;
 use crate::tests;
-use crate::upward::{self, Upward};
+use asterion_runtime_objects::upward::{self, Upward};
 
 /// The size of the stack of the program. Only the pages that it uses take memory.
 const STACK: usize = 1 << 30;

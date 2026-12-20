@@ -2,7 +2,7 @@
 
 use asterion_abi::{COUNT, FIELDS, Kind, MASK, NumberType, SHAPE, Shape};
 
-use crate::{memory, objects};
+use asterion_runtime_objects::{memory, objects};
 
 use super::words;
 
@@ -202,7 +202,7 @@ mod tests {
     use asterion_abi::NumberType;
 
     use super::try_convert;
-    use crate::objects;
+    use asterion_runtime_objects::objects;
 
     // [TYP-46]
     #[test]

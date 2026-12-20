@@ -17,9 +17,10 @@ use super::cells::{self, Cell, Woken};
 use super::scheduler::Place;
 use super::scopes::{Reason, State};
 use super::{Clock, Id, World, answer};
+use crate::failure;
 use crate::fibers::Results;
-use crate::pair::Pair;
-use crate::{failure, objects};
+use asterion_runtime_objects::objects;
+use asterion_runtime_objects::pair::Pair;
 
 /// A channel.
 pub(super) struct Channel {

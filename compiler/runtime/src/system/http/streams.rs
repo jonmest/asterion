@@ -12,10 +12,11 @@ use tokio::sync::Mutex as Lock;
 use super::answers;
 use super::problems::{self, HttpProblem};
 use crate::bytes;
-use crate::pair::Pair;
+use crate::failure;
 use crate::system::reactor::{self, Waited};
 use crate::system::results;
-use crate::{failure, objects};
+use asterion_runtime_objects::objects;
+use asterion_runtime_objects::pair::Pair;
 
 /// Whose body a stream reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

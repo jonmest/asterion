@@ -14,25 +14,25 @@ use std::sync::OnceLock;
 
 /// The functions that the start program hands down.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Upward {
+pub struct Upward {
     /// Stops the program with a message, or leaves the code of `catch_panic`.
-    pub(crate) panic: fn(&str) -> !,
+    pub panic: fn(&str) -> !,
     /// The same from a signal handler: it does not allocate.
-    pub(crate) panic_from_signal: fn(&'static [u8]) -> !,
+    pub panic_from_signal: fn(&'static [u8]) -> !,
     /// Lets go of what a value of the runtime library holds, when its object is freed.
-    pub(crate) native_freed: fn(u64),
+    pub native_freed: fn(u64),
 }
 
 /// The functions, once installed. Reading them is one atomic load, which a signal handler may do.
 static INSTALLED: OnceLock<Upward> = OnceLock::new();
 
 /// Hands the functions down. Only the first call counts.
-pub(crate) fn install(upward: Upward) {
+pub fn install(upward: Upward) {
     INSTALLED.get_or_init(|| upward);
 }
 
 /// Stops the program with a message (EXP-34).
-pub(crate) fn panic(message: &str) -> ! {
+pub fn panic(message: &str) -> ! {
     match INSTALLED.get() {
         Some(upward) => (upward.panic)(message),
         None => not_installed(message.as_bytes()),
@@ -40,7 +40,7 @@ pub(crate) fn panic(message: &str) -> ! {
 }
 
 /// Stops the program with a message from a signal handler.
-pub(crate) fn panic_from_signal(message: &'static [u8]) -> ! {
+pub fn panic_from_signal(message: &'static [u8]) -> ! {
     match INSTALLED.get() {
         Some(upward) => (upward.panic_from_signal)(message),
         None => not_installed(message),
@@ -48,7 +48,7 @@ pub(crate) fn panic_from_signal(message: &'static [u8]) -> ! {
 }
 
 /// Tells the tasks that a value of the runtime library was freed.
-pub(crate) fn native_freed(object: u64) {
+pub fn native_freed(object: u64) {
     match INSTALLED.get() {
         Some(upward) => (upward.native_freed)(object),
         None => not_installed(b"a value of the runtime library was freed"),

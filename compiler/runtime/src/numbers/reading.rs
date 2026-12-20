@@ -80,7 +80,8 @@ mod tests {
     use asterion_abi::NumberType;
 
     use super::{fits, read_float, read_integer};
-    use crate::{objects, text};
+    use crate::text;
+    use asterion_runtime_objects::objects;
 
     // [TYP-53]
     #[test]

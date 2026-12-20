@@ -86,8 +86,8 @@ fn append_padding(padded: &mut Vec<u8>, text: &[u8], fill: &[u8], count: usize, 
 #[cfg(test)]
 mod tests {
     use super::{pad_end, pad_start, repeat};
-    use crate::objects;
     use crate::text::base;
+    use asterion_runtime_objects::objects;
 
     // [TYP-49]
     #[test]

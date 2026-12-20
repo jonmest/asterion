@@ -6,8 +6,9 @@ use super::scopes::cancel_task;
 use super::scopes::{Cancel, Outcome, Reason, State};
 use super::{Clock, Id, Running, World, answer, cancelled};
 use crate::fibers::Results;
-use crate::pair::Pair;
-use crate::{caught, failure, objects};
+use crate::{caught, failure};
+use asterion_runtime_objects::objects;
+use asterion_runtime_objects::pair::Pair;
 
 /// The message of the panic when the deferred code of a cancelled task waits for a task that did
 /// not give a value.

@@ -11,11 +11,20 @@ name = "asterion-runtime"
 version = "0.0.0"
 dependencies = [
  "asterion-abi",
+ "asterion-runtime-objects",
  "corosensei",
  "http-body-util",
  "hyper",
  "libc",
  "tokio",
+]
+
+[[package]]
+name = "asterion-runtime-objects"
+version = "0.0.0"
+dependencies = [
+ "asterion-abi",
+ "libc",
 ]
 
 [[package]]

@@ -17,12 +17,8 @@ mod handlers;
 mod input;
 mod lists;
 mod load;
-mod memory;
 mod numbers;
-mod objects;
-mod pair;
 mod random;
-mod reuse;
 mod stack;
 mod start;
 mod system;
@@ -30,8 +26,9 @@ mod table;
 mod tasks;
 mod tests;
 mod text;
-mod upward;
 mod values;
+
+use asterion_runtime_objects::reuse;
 
 #[global_allocator]
 static ALLOCATOR: reuse::Allocator = reuse::Allocator;

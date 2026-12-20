@@ -5,7 +5,8 @@ use asterion_abi::{SHAPE, Shape};
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 
 use crate::bytes;
-use crate::{arrays, memory, objects, text, values};
+use crate::{arrays, text, values};
+use asterion_runtime_objects::{memory, objects};
 
 /// The names of the variants of `Method`, in the order of its declaration.
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
@@ -138,7 +139,7 @@ pub(super) fn writer(number: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{Header, header_list, method_tag, request, request_of};
-    use crate::objects;
+    use asterion_runtime_objects::objects;
 
     #[test]
     fn requests_go_into_values_and_come_back() {

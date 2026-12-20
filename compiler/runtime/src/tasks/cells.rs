@@ -14,7 +14,7 @@ use super::scheduler::{self, Place};
 use super::scopes::{Cancel, Reason, State};
 use super::{Clock, Id, World, answer, cancelled, with};
 use crate::fibers::Results;
-use crate::pair::Pair;
+use asterion_runtime_objects::pair::Pair;
 
 /// A task, as the threads that wake it see it.
 pub(super) struct Cell {

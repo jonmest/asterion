@@ -11,12 +11,13 @@ use tokio::sync::Mutex as Lock;
 
 use super::problems::{self, NetProblem};
 use crate::bytes;
-use crate::pair::Pair;
 use crate::system::addresses;
 use crate::system::race::{self, Stopper};
 use crate::system::reactor;
 use crate::system::results;
-use crate::{failure, objects, text, values};
+use crate::{failure, text, values};
+use asterion_runtime_objects::objects;
+use asterion_runtime_objects::pair::Pair;
 
 /// The most that one read of the system takes.
 const PART: usize = 65536;

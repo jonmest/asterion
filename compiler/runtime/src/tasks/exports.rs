@@ -14,8 +14,9 @@ use super::{
     current_of, id_of, innermost, native, option, results, stop_results, suspend, target_of, with,
 };
 use crate::fibers::Results;
-use crate::pair::Pair;
-use crate::{calls, failure, memory, objects, text, values};
+use crate::{calls, failure, text, values};
+use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_objects::{memory, objects};
 
 const OUTSIDE: &str = "code inside `async.simulate` waited on a task or handler from outside";
 

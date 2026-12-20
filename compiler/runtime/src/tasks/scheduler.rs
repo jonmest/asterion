@@ -21,8 +21,8 @@ use super::{
     After, Clock, Id, Numbered, Running, World, answer, cancel, enter, leave, lines, outside, with,
 };
 use crate::fibers::{self, Results, Step};
-use crate::pair::Pair;
 use crate::{caught, failure, stack};
+use asterion_runtime_objects::pair::Pair;
 
 /// A scheduler of tasks.
 pub(super) struct Scheduler {

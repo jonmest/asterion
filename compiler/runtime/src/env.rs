@@ -36,8 +36,9 @@ fn answer(key: &str, value: Option<&OsStr>) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::answer;
-    use crate::{memory, objects, text};
+    use crate::text;
     use asterion_abi::{SHAPE, Shape};
+    use asterion_runtime_objects::{memory, objects};
     use std::ffi::OsStr;
 
     fn read_shape(object: u64) -> Shape {
