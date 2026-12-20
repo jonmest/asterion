@@ -9,10 +9,11 @@
 //! scheduler goes on with it, on any thread. A scheduler can run inside a task of another one:
 //! then a wait of the outer scheduler puts the inner one aside as a whole.
 //!
-//! Everything lives in one table under a lock, under numbers, so that what the program sees does
-//! not depend on addresses. The lock is never held while code of the program runs. Sends,
-//! receives, and the wakes that they cause do not take it: a channel and the part of a task that
-//! changes while it runs have locks of their own (`cells`). What a value reaches is marked shared
+//! Everything has a number, so that what the program sees does not depend on addresses. Tasks and
+//! scopes have locks of their own and are found by their numbers in `registry`; what tasks share
+//! beyond them is in one table under a lock (`world`), which is never held while code of the program
+//! runs. Starting, running, and ending a task, sends, receives, and the wakes that they cause do not
+//! take it: a task, a scope, and a channel have locks of their own (`cells`, `scopes`). What a value reaches is marked shared
 //! when a task of `main` hands it to another task, so that its counts change atomically from then
 //! on (the scheme of Lean 4, decision 0027).
 
@@ -21,6 +22,7 @@
 mod cells;
 mod exports;
 mod natives;
+mod registry;
 mod running;
 mod scheduler;
 mod scopes;
@@ -54,4 +56,4 @@ use running::{
 use scopes::cancel;
 use shared::{channels, locks, publishers, turns};
 use waiting::{lines, outside, waking};
-use world::{After, Id, Numbered, World, with};
+use world::{After, Id, Numbered, World, hand_over, with};

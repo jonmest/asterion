@@ -1,0 +1,35 @@
+// The body of a scope starts tasks while a task of the scope on another processor core fails and
+// so cancels it, many times: a task that starts at the moment of the cancel is cancelled as well
+// (EFF-36), so the scope ends, and no value is let go of twice or kept.
+
+import std/async with Async, Channel
+
+fn work(seed: i32) -> i32 {
+  let mut total = seed
+  let mut i = 0
+  while i < 20000 {
+    total = (total * 31 + i) % 1000003
+    i = i + 1
+  }
+  total
+}
+
+fn main() -> Unit does (Console, Async) {
+  let mut round = 0
+  while round < 50 {
+    let seed = round
+    let outcome: Result[Unit, String] = try async.scope(fn(s) {
+      let never: Channel[String] = s.channel(1)
+      s.start { Fail.raise("stopped after ${work(seed)}") }
+      while true {
+        s.start { let _ = never.receive() }
+        async.check()
+      }
+    })
+    match outcome {
+      Ok(()) => Console.print_line("no failure")
+      Err(text) => if text.starts_with("stopped") { Console.print_line("stopped") }
+    }
+    round = round + 1
+  }
+}

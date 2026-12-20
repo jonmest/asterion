@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::time::Instant;
 
@@ -12,10 +12,10 @@ use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::{caught, failure};
 
-use super::super::cells;
-use super::super::scopes::{self, Code, NewTask, Outcome, State, Task};
+use super::super::cells::{self, Cell, Counts, NewTask, Origin};
+use super::super::scopes::{self, Code, Outcome, State};
 use super::super::stopping;
-use super::super::{After, Clock, Id, Numbered, World, answer, cancel, lines, outside, with};
+use super::super::{After, Clock, Id, Numbered, World, answer, cancel, lines, registry, with};
 use super::threads::step;
 use super::timers::{Timer, TimerKey, advance};
 
@@ -33,12 +33,11 @@ pub(crate) struct Scheduler {
     pub(super) set: u64,
     /// The task that it started with.
     pub(crate) root: Id,
-    /// How many tasks `spawn` started, which numbers them (EFF-43).
-    pub(crate) spawned: u64,
     /// How many channels were made for it, which numbers them.
     pub(crate) channels: u64,
-    /// With the clock of the machine: how many of its tasks run on a thread or are about to.
-    pub(crate) active: Arc<AtomicU64>,
+    /// What its tasks count together: how many `spawn` started, and with the clock of the
+    /// machine, how many are busy.
+    pub(crate) counts: Arc<Counts>,
     /// With the clock of the machine: tells the thread that started it how it ended.
     done: Option<SyncSender<Finish>>,
 }
@@ -65,11 +64,18 @@ pub(crate) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair 
     let (sender, receiver) = mpsc::sync_channel(1);
     let done = (clock == Clock::Real).then_some(sender);
     let scheduler = with(|world| {
-        let scheduler = world.next();
-        let task = world.next();
+        let scheduler = registry::next();
+        let task = registry::next();
         let numbered = match clock {
             Clock::Real => world.numbered,
             Clock::Simulated => Numbered::default(),
+        };
+        let counts = Arc::new(Counts::default());
+        counts.spawned.store(numbered.tasks, Ordering::Relaxed);
+        let origin = Origin {
+            scheduler,
+            clock,
+            counts: Arc::clone(&counts),
         };
         world.schedulers.insert(
             scheduler,
@@ -81,9 +87,8 @@ pub(crate) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair 
                 timers: BTreeMap::new(),
                 set: 0,
                 root: task,
-                spawned: numbered.tasks,
                 channels: numbered.channels,
-                active: Arc::new(AtomicU64::new(0)),
+                counts,
                 done,
             },
         );
@@ -92,11 +97,10 @@ pub(crate) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair 
             number: 0,
             code: Code::Rust(root),
             results: Results::Numbers,
+            caught: scopes::caught_now(),
+            held: true,
         };
-        let mut root = Task::new(world, task, scheduler, new);
-        root.held = true;
-        root.caught = scopes::caught_now();
-        world.tasks.insert(task, root);
+        registry::add_task(&Cell::new(task, &origin, new));
         ready(world, task, Place::Back);
         scheduler
     });
@@ -135,7 +139,7 @@ fn run_here(scheduler: Id) -> Option<String> {
         let next = with(|world| {
             let task = world.schedulers.get_mut(&scheduler)?.ready.pop_front()?;
             // A task that was cancelled before it started has ended already.
-            Some(world.tasks.get(&task).map(|found| Arc::clone(&found.cell)))
+            Some(registry::task(task))
         });
         if let Some(cell) = next {
             if let Some(cell) = cell {
@@ -162,15 +166,18 @@ fn run_here(scheduler: Id) -> Option<String> {
 
 /// Tells the thread that started a scheduler of `main` when its first task ended, or when every
 /// task waits and nothing can wake one.
+///
+/// No task is busy and no timer is set only when nothing can wake a task: the timers change only
+/// under the table, and a task counts as busy from the moment it is woken until it waits, as does
+/// its wait for work outside of the program until it goes on.
 pub(super) fn check_end(world: &mut World, scheduler: Id) {
     let ended = root_ended(world, scheduler);
-    let outside = outside::is_waiting(world, scheduler);
     let Some(found) = world.schedulers.get_mut(&scheduler) else {
         return;
     };
     let finish = if ended {
         Finish::Ended
-    } else if found.active.load(Ordering::Acquire) == 0 && found.timers.is_empty() && !outside {
+    } else if found.counts.busy.load(Ordering::Acquire) == 0 && found.timers.is_empty() {
         Finish::Stuck
     } else {
         return;
@@ -182,8 +189,8 @@ pub(super) fn check_end(world: &mut World, scheduler: Id) {
 
 fn root_ended(world: &World, scheduler: Id) -> bool {
     let root = world.schedulers.get(&scheduler).map(|found| found.root);
-    let root = root.and_then(|root| world.tasks.get(&root));
-    root.is_none_or(|root| matches!(root.cell.hot().state, State::Done))
+    let root = root.and_then(registry::task);
+    root.is_none_or(|root| matches!(root.hot().state, State::Done))
 }
 
 /// Takes the scheduler and its first task out of the table, and gives back the result.
@@ -193,12 +200,13 @@ fn end(world: &mut World, scheduler: Id) -> Pair {
     };
     if ended.clock == Clock::Real {
         world.numbered = Numbered {
-            tasks: ended.spawned,
+            tasks: ended.counts.spawned.load(Ordering::Relaxed),
             channels: ended.channels,
         };
     }
-    let root = world.tasks.remove(&ended.root);
-    match root.and_then(|root| root.outcome) {
+    let root = registry::task(ended.root);
+    registry::remove_task(ended.root);
+    match root.and_then(|root| root.hot().outcome.take()) {
         Some(Outcome::Value(value)) => answer(value),
         Some(Outcome::Failed(failed)) => failed,
         Some(Outcome::Cancelled) | None => answer(0),
@@ -207,10 +215,9 @@ fn end(world: &mut World, scheduler: Id) -> Pair {
 
 /// Schedules a task that is new and ready.
 pub(crate) fn ready(world: &mut World, task: Id, place: Place) {
-    let Some(found) = world.tasks.get(&task) else {
+    let Some(cell) = registry::task(task) else {
         return;
     };
-    let cell = Arc::clone(&found.cell);
     let woken = cell.queue(&mut cell.hot(), place);
     cells::schedule_in(world, woken.into_iter().collect());
 }

@@ -138,12 +138,15 @@ pub fn freed(object: u64) {
     let Some(what) = Native::ALL.into_iter().find(|what| what.code() == code) else {
         return;
     };
-    if what == Native::Channel {
-        drop(channel_of(object));
+    match what {
+        Native::Channel => drop(channel_of(object)),
+        // A task and a scope have locks of their own.
+        Native::Task => return scopes::let_go(id),
+        Native::Scope => return,
+        Native::Lock | Native::Publisher | Native::Turn => {}
     }
     with(|world| match what {
-        Native::Task => scopes::let_go(world, id),
-        Native::Scope => {}
+        Native::Task | Native::Scope => {}
         Native::Lock => {
             world.locks.remove(&id);
         }

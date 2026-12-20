@@ -1,84 +1,23 @@
-//! Tasks in the table: their code, their state, why they wait, how they ended, and starting and
-//! ending them.
+//! Tasks: their code, their state, why they wait, how they ended, and starting and ending them.
+//!
+//! A task starts and ends without the table when nothing waits for it, it does not fail, and it is
+//! not the body of its scope: as the task of each request of a web server does.
 
 use std::mem;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use asterion_runtime_fibers::calls;
-use asterion_runtime_fibers::fibers::{Caught, Results};
+use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::failure;
 
-use super::super::cells::Cell;
-use super::super::scheduler::{self, Place, TimerKey};
+use super::super::cells::{self, Cell, NewTask};
+use super::super::scheduler::{Place, TimerKey};
 use super::super::waking::wake_waiter;
-use super::super::{Id, Native, World, native};
+use super::super::{Clock, Id, Native, World, hand_over, native, registry, with};
 use super::cancel::{cancel_scope, first_failure};
-use super::scope::{Phase, finish_scope};
-
-/// A task.
-pub(crate) struct Task {
-    pub(crate) scheduler: Id,
-    /// The scope that it belongs to; none for the first task of a scheduler.
-    pub(crate) scope: Option<Id>,
-    /// Its number for the message of EFF-43: 0 for the first task, which the body of a scope
-    /// shares with the task that opened it.
-    pub(crate) number: u64,
-    pub(crate) code: Code,
-    /// What changes while it runs and waits.
-    pub(crate) cell: Arc<Cell>,
-    /// The scope that it waits for.
-    pub(crate) child: Option<Id>,
-    /// The tasks that wait for it.
-    pub(crate) waiters: Vec<Id>,
-    pub(crate) outcome: Option<Outcome>,
-    /// Whether its result is an object.
-    pub(crate) results: Results,
-    /// Whether an object of the program refers to it.
-    pub(crate) held: bool,
-    /// Whether it runs inside of `catch_panic`, so that its panic unwinds to its scope (MOD-30).
-    pub(crate) caught: Caught,
-}
-
-/// What a new task is.
-pub(crate) struct NewTask {
-    pub(crate) scope: Option<Id>,
-    /// Its number for the message of EFF-43.
-    pub(crate) number: u64,
-    pub(crate) code: Code,
-    /// Whether its result is an object.
-    pub(crate) results: Results,
-}
-
-impl Task {
-    /// A new task with the number `id` for a scheduler, which is ready to start.
-    pub(crate) fn new(world: &World, id: Id, scheduler: Id, new: NewTask) -> Task {
-        let found = world.schedulers.get(&scheduler);
-        let Some(found) = found else {
-            failure::panic("a task of a scheduler that has ended")
-        };
-        let cell = Cell::new(id, scheduler, found.clock, Arc::clone(&found.active));
-        Task {
-            scheduler,
-            scope: new.scope,
-            number: new.number,
-            code: new.code,
-            cell,
-            child: None,
-            waiters: Vec::new(),
-            outcome: None,
-            results: new.results,
-            held: false,
-            caught: Caught::No,
-        }
-    }
-
-    /// The stop signal that cancels it: the address of its fiber, which only it has.
-    pub(crate) fn signal(&self) -> u64 {
-        self.cell.signal()
-    }
-}
+use super::scope::{Scope, finish_scope};
 
 /// The code of a task.
 pub(crate) enum Code {
@@ -86,7 +25,7 @@ pub(crate) enum Code {
     Closure(Closure),
     /// Code of the runtime library, which has not started.
     Rust(Box<dyn FnOnce() -> Pair + Send>),
-    /// It started on a fiber, which its cell has.
+    /// It started on a fiber.
     Started,
     /// It ended.
     Ended,
@@ -108,7 +47,7 @@ impl Closure {
         ended
     }
 
-    fn release(self) {
+    pub(super) fn release(self) {
         objects::release(self.function);
         objects::release(self.handlers);
         if let Some(argument) = self.argument {
@@ -138,7 +77,7 @@ pub(crate) enum Reason {
     /// The turn of a handler (EFF-33), which a cancelled task still waits for.
     Turn,
     /// Work outside of the program, such as input or output.
-    Outside(Id),
+    Outside,
 }
 
 /// Whether a task is cancelled.
@@ -160,155 +99,212 @@ pub(crate) enum Outcome {
 }
 
 /// The task that waits for the scope of a task: the one that opened it.
-pub(crate) fn parent_of(world: &World, task: Id) -> Option<Id> {
-    let scope = world.tasks.get(&task)?.scope?;
-    world.scopes.get(&scope).map(|found| found.parent)
+pub(crate) fn parent_of(task: &Cell) -> Option<Id> {
+    task.scope.as_ref().map(|scope| scope.parent)
 }
 
-/// Starts a task in a scope, and gives back its object.
-pub(crate) fn spawn(world: &mut World, scope: Id, closure: u64, results: Results) -> u64 {
-    let Some(found) = world.scopes.get(&scope) else {
-        failure::panic("the scope has already ended")
+/// Starts a task in a scope, and gives back its object. A scope whose tasks are cancelled gets a
+/// task that never starts.
+pub(crate) fn spawn(scope: &Arc<Scope>, closure: u64, results: Results) -> u64 {
+    let task = registry::next();
+    let origin = &scope.origin;
+    let mut new = NewTask {
+        scope: Some(Arc::clone(scope)),
+        number: 0,
+        code: Code::Ended,
+        results,
+        caught: scope.caught,
+        held: true,
     };
-    let scheduler = found.scheduler;
-    let handlers = found.handlers;
-    let phase = found.phase;
-    let caught = found.caught;
-    let task = world.next();
-    if phase == Phase::Cancelling {
-        let new = NewTask {
-            scope: Some(scope),
-            number: 0,
-            code: Code::Ended,
-            results,
-        };
-        let mut ended = Task::new(world, task, scheduler, new);
-        ended.cell.hot().state = State::Done;
-        ended.outcome = Some(Outcome::Cancelled);
-        ended.held = true;
-        world.tasks.insert(task, ended);
+    if scope.is_cancelling() {
+        let ended = Cell::new(task, origin, new);
+        never_starts(&ended);
+        registry::add_task(&ended);
         return native(Native::Task, task);
     }
     objects::retain(closure);
-    objects::retain(handlers);
-    world.hand_over(scheduler, closure, Results::Objects);
-    let code = Code::Closure(Closure {
+    objects::retain(scope.handlers);
+    hand_over(origin.clock, closure, Results::Objects);
+    new.code = Code::Closure(Closure {
         function: closure,
-        handlers,
+        handlers: scope.handlers,
         argument: None,
     });
-    let number = world.schedulers.get_mut(&scheduler).map_or(0, |found| {
-        found.spawned += 1;
-        found.spawned
-    });
-    let new = NewTask {
-        scope: Some(scope),
-        number,
-        code,
-        results,
-    };
-    let mut created = Task::new(world, task, scheduler, new);
-    created.held = true;
-    created.caught = caught;
-    world.tasks.insert(task, created);
-    if let Some(found) = world.scopes.get_mut(&scope) {
-        found.tasks.insert(task);
+    new.number = origin.counts.spawned.fetch_add(1, Ordering::Relaxed) + 1;
+    let created = Cell::new(task, origin, new);
+    registry::add_task(&created);
+    if scope.join(task) {
+        let woken = created.queue(&mut created.hot(), Place::Back);
+        cells::schedule(woken.into_iter().collect());
+    } else if let Some(closure) = never_starts(&created) {
+        // The scope was cancelled at the same moment, on another thread.
+        closure.release();
     }
-    scheduler::ready(world, task, Place::Back);
     native(Native::Task, task)
 }
 
+/// Ends a task that has not started as cancelled, and gives back its closure.
+fn never_starts(task: &Cell) -> Option<Closure> {
+    let mut hot = task.hot();
+    hot.state = State::Done;
+    hot.outcome = Some(Outcome::Cancelled);
+    match mem::replace(&mut hot.code, Code::Ended) {
+        Code::Closure(closure) => Some(closure),
+        Code::Rust(_) | Code::Started | Code::Ended => None,
+    }
+}
+
 /// A task ended with its result or a stop signal.
-pub(crate) fn ended(world: &mut World, task: Id, ended: Pair) {
-    let signal = world.tasks.get(&task).map_or(0, Task::signal);
-    let outcome = if ended.status == 0 {
-        Outcome::Value(ended.value)
-    } else if ended.status == signal {
-        Outcome::Cancelled
-    } else {
-        Outcome::Failed(ended)
+pub(crate) fn ended(task: &Arc<Cell>, ended: Pair) {
+    if ended.status == 0 && end_alone(task, ended.value) {
+        return;
+    }
+    with(|world| {
+        let signal = task.hot().fiber;
+        let outcome = if ended.status == 0 {
+            Outcome::Value(ended.value)
+        } else if ended.status == signal {
+            Outcome::Cancelled
+        } else {
+            Outcome::Failed(ended)
+        };
+        finish(world, task, outcome);
+    });
+}
+
+/// Ends a task of `main` with its value without the table, if nothing waits for it and it is not
+/// the body of its scope. Gives back whether it did. The table is locked only if it was the last
+/// task of its scope. A task that waits for it takes the lock of the task to look whether it ended
+/// and to note that it waits, so it either finds the value or is found here.
+fn end_alone(task: &Cell, value: u64) -> bool {
+    let Some(scope) = &task.scope else {
+        return false;
     };
-    finish(world, task, outcome);
+    if task.clock != Clock::Real || scope.body == task.id {
+        return false;
+    }
+    hand_over(task.clock, value, task.results);
+    let kept = {
+        let mut hot = task.hot();
+        if !hot.waiters.is_empty() {
+            return false;
+        }
+        hot.state = State::Done;
+        hot.code = Code::Ended;
+        hot.child = None;
+        if hot.held {
+            hot.outcome = Some(Outcome::Value(value));
+        }
+        hot.held
+    };
+    let left = scope.leave(task.id);
+    if !kept {
+        registry::remove_task(task.id);
+        if task.results == Results::Objects {
+            objects::release(value);
+        }
+    }
+    if left == Some(0) {
+        with(|world| finish_scope(world, scope));
+    }
+    true
 }
 
 /// A task ended: its scope and the tasks that wait for it learn how.
-pub(crate) fn finish(world: &mut World, task: Id, outcome: Outcome) {
-    let Some(found) = world.tasks.get_mut(&task) else {
-        return;
+pub(crate) fn finish(world: &mut World, task: &Cell, outcome: Outcome) {
+    let waiters = {
+        let mut hot = task.hot();
+        hot.state = State::Done;
+        hot.code = Code::Ended;
+        hot.child = None;
+        mem::take(&mut hot.waiters)
     };
-    found.cell.hot().state = State::Done;
-    found.code = Code::Ended;
-    found.child = None;
-    let scope = found.scope;
-    let results = found.results;
-    let waiters = mem::take(&mut found.waiters);
+    let results = task.results;
     if let Outcome::Value(value) = outcome {
-        let scheduler = found.scheduler;
-        world.hand_over(scheduler, value, results);
+        hand_over(task.clock, value, results);
     }
-    let mut kept = outcome;
-    let mut dropped = None;
-    if let Some(scope) = scope.and_then(|scope| world.scopes.get_mut(&scope)) {
-        scope.tasks.remove(&task);
-        match outcome {
-            Outcome::Value(value) if scope.body == task => {
-                scope.result = Some(value);
-                scope.suspended |= !scope.tasks.is_empty();
-                kept = Outcome::Cancelled;
-            }
-            Outcome::Failed(failed) => {
-                // The first failure goes on, but a panic goes on in place of a `Fail` (EFF-35).
-                let (first, other) = first_failure(scope.failure, failed);
-                scope.failure = Some(first);
-                dropped = other;
-            }
-            Outcome::Value(_) | Outcome::Cancelled => {}
-        }
-    }
-    if let Some(failed) = dropped {
-        world.drop_failure(failed);
-    }
-    if let (Some(scope), Outcome::Failed(_)) = (scope, outcome) {
+    let (kept, left) = leave_scope(world, task, outcome);
+    if let (Some(scope), Outcome::Failed(_)) = (&task.scope, outcome) {
         cancel_scope(world, scope);
     }
     for waiter in waiters {
         wake_waiter(world, waiter, outcome, results);
     }
     keep(world, task, kept);
-    if let Some(scope) = scope
-        && world
-            .scopes
-            .get(&scope)
-            .is_some_and(|scope| scope.tasks.is_empty())
+    if left == Some(0)
+        && let Some(scope) = &task.scope
     {
         finish_scope(world, scope);
     }
 }
 
-/// Keeps how a task ended while its object or scheduler needs it, and otherwise lets go of it.
-fn keep(world: &mut World, task: Id, outcome: Outcome) {
-    let Some(found) = world.tasks.get_mut(&task) else {
-        return;
+/// Takes a task that ended out of its scope, which keeps the value of its body and its first
+/// failure. Gives back how the task ended for its object, and how many tasks the scope has left.
+fn leave_scope(world: &mut World, task: &Cell, outcome: Outcome) -> (Outcome, Option<u64>) {
+    let Some(scope) = &task.scope else {
+        return (outcome, None);
     };
-    if found.held {
-        found.outcome = Some(outcome);
-        return;
+    let left = scope.leave(task.id);
+    let mut kept = outcome;
+    let dropped = {
+        let mut details = scope.details();
+        match outcome {
+            Outcome::Value(value) if scope.body == task.id => {
+                details.result = Some(value);
+                details.suspended |= left.is_some_and(|left| left > 0);
+                kept = Outcome::Cancelled;
+                None
+            }
+            Outcome::Failed(failed) => {
+                // The first failure goes on, but a panic goes on in place of a `Fail` (EFF-35).
+                let (first, other) = first_failure(details.failure, failed);
+                details.failure = Some(first);
+                other
+            }
+            Outcome::Value(_) | Outcome::Cancelled => None,
+        }
+    };
+    if let Some(failed) = dropped {
+        world.drop_failure(failed);
     }
-    let results = found.results;
-    world.tasks.remove(&task);
+    (kept, left)
+}
+
+/// Keeps how a task ended while its object needs it, and otherwise lets go of it.
+fn keep(world: &mut World, task: &Cell, outcome: Outcome) {
+    {
+        let mut hot = task.hot();
+        if hot.held {
+            hot.outcome = Some(outcome);
+            return;
+        }
+    }
+    registry::remove_task(task.id);
     if let Outcome::Value(value) = outcome {
-        world.release(value, results);
+        world.release(value, task.results);
     }
 }
 
-/// The object of a task was freed.
-pub(crate) fn let_go(world: &mut World, task: Id) {
-    let Some(found) = world.tasks.get_mut(&task) else {
+/// The object of a task was freed. A task that ended lets go of its value.
+pub(crate) fn let_go(task: Id) {
+    let Some(found) = registry::task(task) else {
         return;
     };
-    found.held = false;
-    let state = found.cell.hot().state;
-    if let (State::Done, Some(outcome)) = (state, found.outcome) {
-        keep(world, task, outcome);
+    let outcome = {
+        let mut hot = found.hot();
+        hot.held = false;
+        match hot.state {
+            State::Done => hot.outcome.take(),
+            State::Ready | State::Running | State::Waiting(_) => None,
+        }
+    };
+    let Some(outcome) = outcome else {
+        return;
+    };
+    registry::remove_task(task);
+    if let Outcome::Value(value) = outcome
+        && found.results == Results::Objects
+    {
+        objects::release(value);
     }
 }

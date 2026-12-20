@@ -9,44 +9,39 @@ use asterion_runtime_objects::pair::Pair;
 
 use super::super::cells::{self, Cell};
 use super::super::scheduler::{self, Place};
-use super::super::scopes::{Cancel, Closure, Code, Outcome, Phase, Reason, State, Timeout, finish};
+use super::super::scopes::{Cancel, Closure, Code, Outcome, Reason, Scope, State, Timeout, finish};
 use super::super::waking::wake;
-use super::super::{Id, World, cancelled, locks, outside};
+use super::super::{Id, World, cancelled, locks, outside, registry};
 
 /// The time of `async.timeout` is up: its body is cancelled.
 pub(crate) fn time_up(world: &mut World, scope: Id) {
-    let Some(found) = world.scopes.get_mut(&scope) else {
+    let Some(found) = registry::scope(scope) else {
         return;
     };
-    if found.phase != Phase::Open {
+    if found.is_cancelling() {
         return;
     }
-    found.timeout = Timeout::Up;
-    found.suspended = true;
-    cancel_scope(world, scope);
+    {
+        let mut details = found.details();
+        details.timeout = Timeout::Up;
+        details.suspended = true;
+    }
+    cancel_scope(world, &found);
 }
 
 /// Cancels every task of a scope.
-pub(crate) fn cancel_scope(world: &mut World, scope: Id) {
-    let Some(found) = world.scopes.get_mut(&scope) else {
+pub(crate) fn cancel_scope(world: &mut World, scope: &Scope) {
+    if !scope.begin_cancel() {
         return;
+    }
+    let timer = match &mut scope.details().timeout {
+        Timeout::Running(key) => key.take(),
+        Timeout::None | Timeout::Up => None,
     };
-    if found.phase != Phase::Open {
-        return;
+    if let Some(key) = timer {
+        scheduler::remove_timer(world, scope.origin.scheduler, key);
     }
-    found.phase = Phase::Cancelling;
-    if let Timeout::Running(key) = &mut found.timeout
-        && let Some(key) = key.take()
-    {
-        let scheduler = found.scheduler;
-        scheduler::remove_timer(world, scheduler, key);
-    }
-    let tasks: Vec<Id> = world
-        .scopes
-        .get(&scope)
-        .map(|found| found.tasks.iter().copied().collect())
-        .unwrap_or_default();
-    for task in tasks {
+    for task in scope.tasks() {
         cancel_task(world, task);
     }
 }
@@ -54,12 +49,10 @@ pub(crate) fn cancel_scope(world: &mut World, scope: Id) {
 /// Cancels a task (EFF-36): one that waits stops at once, one that runs at its next operation of
 /// `Async`, and one that has not started never does.
 pub(crate) fn cancel_task(world: &mut World, task: Id) {
-    let Some(found) = world.tasks.get(&task) else {
+    let Some(cell) = registry::task(task) else {
         return;
     };
-    let cell = Arc::clone(&found.cell);
-    let child = found.child;
-    let state = {
+    let (state, child) = {
         let mut hot = cell.hot();
         if matches!(hot.state, State::Done) || hot.cancel == Cancel::Unwinding {
             return;
@@ -68,12 +61,12 @@ pub(crate) fn cancel_task(world: &mut World, task: Id) {
         if hot.defers > 0 {
             return;
         }
-        hot.state
+        (hot.state, hot.child)
     };
     match state {
         State::Waiting(_) if child.is_some() => {
-            if let Some(child) = child {
-                cancel_scope(world, child);
+            if let Some(child) = child.and_then(registry::scope) {
+                cancel_scope(world, &child);
             }
         }
         // A task that waits for a turn stops at its next operation of `Async`, after its clause
@@ -94,7 +87,7 @@ fn stop_waiting(world: &mut World, cell: &Arc<Cell>) {
     match hot.state {
         State::Waiting(reason) => {
             drop(hot);
-            unhook(world, cell.id, reason);
+            unhook(world, cell, reason);
             let state = cell.hot().state;
             if let State::Ready = state {
                 return stop_waiting(world, cell);
@@ -103,14 +96,14 @@ fn stop_waiting(world: &mut World, cell: &Arc<Cell>) {
             cells::schedule_in(world, woken.into_iter().collect());
         }
         State::Ready if signal == 0 => {
+            // It is done at once, so that it does not start on another thread meanwhile.
+            hot.state = State::Done;
+            let code = mem::replace(&mut hot.code, Code::Ended);
             drop(hot);
-            let Some(found) = world.tasks.get_mut(&cell.id) else {
-                return;
-            };
-            if let Code::Closure(closure) = mem::replace(&mut found.code, Code::Ended) {
+            if let Code::Closure(closure) = code {
                 world.released.extend(closure.parts());
             }
-            finish(world, cell.id, Outcome::Cancelled);
+            finish(world, cell, Outcome::Cancelled);
         }
         State::Ready => {
             let old = mem::replace(&mut hot.answer, cancelled(signal));
@@ -141,44 +134,52 @@ impl Closure {
 /// that its code leaves with what it owns and runs no deferred code. The tasks that wait for their
 /// scopes then get the panic from it. Gives back whether there was a task to stop.
 pub(crate) fn stop_stuck(world: &mut World, scheduler: Id) -> bool {
-    let stuck: Vec<(Id, Reason)> = world
-        .tasks
-        .iter()
-        .filter(|(_, task)| task.scheduler == scheduler && task.child.is_none())
-        .filter_map(|(id, task)| match task.cell.hot().state {
-            State::Waiting(reason) if !matches!(reason, Reason::Scope) => Some((*id, reason)),
-            State::Waiting(_) | State::Ready | State::Running | State::Done => None,
+    let stuck: Vec<(Arc<Cell>, Reason)> = registry::tasks_of(scheduler)
+        .into_iter()
+        .filter_map(|(_, task)| {
+            let hot = task.hot();
+            match hot.state {
+                State::Waiting(reason)
+                    if hot.child.is_none() && !matches!(reason, Reason::Scope) =>
+                {
+                    drop(hot);
+                    Some((task, reason))
+                }
+                State::Waiting(_) | State::Ready | State::Running | State::Done => None,
+            }
         })
         .collect();
     for (task, reason) in &stuck {
-        unhook(world, *task, *reason);
+        unhook(world, task, *reason);
         let panicked = Pair {
             value: 0,
             status: PANICKED,
         };
-        wake(world, *task, panicked, Results::Numbers, Place::Back);
+        wake(world, task.id, panicked, Results::Numbers, Place::Back);
     }
     !stuck.is_empty()
 }
 
 /// Takes a task that is cancelled out of the line that it waits in.
-fn unhook(world: &mut World, task: Id, reason: Reason) {
+fn unhook(world: &mut World, task: &Cell, reason: Reason) {
     match reason {
-        Reason::Timer(key) => {
-            let scheduler = world.tasks.get(&task).map_or(0, |found| found.scheduler);
-            scheduler::remove_timer(world, scheduler, key);
-        }
+        Reason::Timer(key) => scheduler::remove_timer(world, task.scheduler, key),
         Reason::Task(target) => {
-            if let Some(target) = world.tasks.get_mut(&target) {
-                target.waiters.retain(|waiter| *waiter != task);
+            if let Some(target) = registry::task(target) {
+                target.hot().waiters.retain(|waiter| *waiter != task.id);
             }
         }
         Reason::Scope | Reason::Turn => {}
-        Reason::Lock(lock) => locks::unhook(world, lock, task),
-        Reason::Outside(work) => outside::unhook(world, work),
+        Reason::Lock(lock) => locks::unhook(world, lock, task.id),
+        Reason::Outside => {
+            let work = task.hot().outside.clone();
+            if let Some(work) = work {
+                outside::unhook(&work);
+            }
+        }
         Reason::Send(channel) | Reason::Receive(channel) => {
             if let Some(found) = world.channels.get(&channel).cloned() {
-                found.unhook(task).finish_in(world);
+                found.unhook(task.id).finish_in(world);
             }
         }
     }

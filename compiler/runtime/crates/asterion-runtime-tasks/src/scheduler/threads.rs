@@ -76,7 +76,7 @@ fn run_on_thread(cell: &Arc<Cell>) {
         spawn(Arc::clone(cell));
         return;
     }
-    if cell.active.fetch_sub(1, Ordering::AcqRel) == 1 {
+    if cell.counts.busy.fetch_sub(1, Ordering::AcqRel) == 1 {
         with(|world| check_end(world, cell.scheduler));
     }
 }
@@ -100,7 +100,7 @@ pub(super) fn step(cell: &Arc<Cell>) {
         leave();
         match stepped {
             Step::Ended(ended) => {
-                with(|world| scopes::ended(world, cell.id, ended));
+                scopes::ended(cell, ended);
                 fibers::free(fiber);
                 return;
             }
@@ -117,9 +117,9 @@ pub(super) fn step(cell: &Arc<Cell>) {
 }
 
 /// Marks a task that is ready as running, and gives back its fiber and its answer. A task that
-/// starts takes its code from the table, so that a cancel finds it either ready or running.
+/// starts takes its code under its lock, so that a cancel finds it either ready or running.
 fn start(cell: &Cell) -> Option<(u64, Pair)> {
-    {
+    let (code, answer) = {
         let mut hot = cell.hot();
         if !matches!(hot.state, State::Ready) {
             return None;
@@ -127,22 +127,15 @@ fn start(cell: &Cell) -> Option<(u64, Pair)> {
         if hot.fiber != 0 {
             return Some((hot.fiber, running(&mut hot)));
         }
-    }
-    let (code, caught, answer) = with(|world| {
-        let found = world.tasks.get_mut(&cell.id)?;
-        let mut hot = found.cell.hot();
-        if !matches!(hot.state, State::Ready) {
-            return None;
-        }
         let code: Box<dyn FnOnce() -> Pair + Send> =
-            match mem::replace(&mut found.code, Code::Started) {
+            match mem::replace(&mut hot.code, Code::Started) {
                 Code::Rust(code) => code,
                 Code::Closure(closure) => Box::new(move || closure.call()),
                 Code::Started | Code::Ended => return None,
             };
-        Some((code, found.caught, running(&mut hot)))
-    })?;
-    let fiber = fibers::task(code, caught);
+        (code, running(&mut hot))
+    };
+    let fiber = fibers::task(code, cell.caught);
     cell.hot().fiber = fiber;
     Some((fiber, answer))
 }

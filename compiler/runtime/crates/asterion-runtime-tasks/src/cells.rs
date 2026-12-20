@@ -1,31 +1,76 @@
-//! The part of a task that changes while it runs and waits, under a lock of its own (EFF-32).
+//! A task, with what changes while it runs and waits under a lock of its own (EFF-32).
 //!
-//! A send, a receive, and the wake of the task at the other end of a channel only need this part
-//! and the channel, so tasks of `main` on different threads do not wait for each other on the
-//! table. A task of `main` that is woken goes to the queue of Tokio at once.
+//! Starting a task, running it, and its end, as long as nothing waits for it and it does not fail,
+//! only need this lock and those of its scope, so tasks of `main` on different threads do not wait
+//! for each other on the table. Neither do a send, a receive, and the wake of the task at the other
+//! end of a channel. A task of `main` that is woken goes to the queue of Tokio at once.
 //!
-//! Locks are taken in one order: the table, then a channel, then a task. No code takes another
-//! lock while it holds the lock of a task.
+//! Locks are taken in one order: the table, then a scope, then a channel, then a task. No code
+//! takes another lock while it holds the lock of a task, except a part of `registry`.
 
+use std::mem;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use asterion_runtime_fibers::fibers::Results;
+use asterion_runtime_fibers::fibers::{Caught, Results};
 use asterion_runtime_objects::pair::Pair;
 
+use super::outside::Slot;
 use super::scheduler::{self, Place};
-use super::scopes::{Cancel, Reason, State};
+use super::scopes::{Cancel, Code, Outcome, Reason, Scope, State};
+use super::waking::WAITED_ON_CANCELLED;
 use super::{Clock, Id, World, answer, cancelled, with};
 
-/// A task, as the threads that wake it see it.
+/// A task.
 pub(super) struct Cell {
     pub(super) id: Id,
     pub(super) scheduler: Id,
     pub(super) clock: Clock,
-    /// How many tasks of its scheduler run on a thread or are about to, with the clock of the
-    /// machine.
-    pub(super) active: Arc<AtomicU64>,
+    /// What the tasks of its scheduler count together.
+    pub(super) counts: Arc<Counts>,
+    /// The scope that it belongs to; none for the first task of a scheduler.
+    pub(super) scope: Option<Arc<Scope>>,
+    /// Its number for the message of EFF-43: 0 for the first task, which the body of a scope
+    /// shares with the task that opened it.
+    pub(super) number: u64,
+    /// Whether its result is an object.
+    pub(super) results: Results,
+    /// Whether it runs inside of `catch_panic`, so that its panic unwinds to its scope (MOD-30).
+    pub(super) caught: Caught,
     hot: Mutex<Hot>,
+}
+
+/// What the tasks of a scheduler count together, without the table.
+#[derive(Default)]
+pub(super) struct Counts {
+    /// With the clock of the machine: how many of its tasks run on a thread or are about to, and
+    /// how many waits for work outside of the program are not over. Only the task that waits
+    /// counts its wait, and it does so while it runs, so this is 0 only when no task runs and no
+    /// work can wake one: then only a timer can.
+    pub(super) busy: AtomicU64,
+    /// How many tasks `spawn` started, which numbers them (EFF-43).
+    pub(super) spawned: AtomicU64,
+}
+
+/// The scheduler of a new task, with what it needs of it.
+#[derive(Clone)]
+pub(super) struct Origin {
+    pub(super) scheduler: Id,
+    pub(super) clock: Clock,
+    pub(super) counts: Arc<Counts>,
+}
+
+/// What a new task is.
+pub(crate) struct NewTask {
+    pub(crate) scope: Option<Arc<Scope>>,
+    /// Its number for the message of EFF-43.
+    pub(crate) number: u64,
+    pub(crate) code: Code,
+    /// Whether its result is an object.
+    pub(crate) results: Results,
+    pub(crate) caught: Caught,
+    /// Whether an object of the program refers to it.
+    pub(crate) held: bool,
 }
 
 /// What changes while a task runs and waits.
@@ -39,9 +84,9 @@ pub(super) struct Hot {
     pub(super) defers: u32,
     /// The channel that gave it a value while it was ready (EFF-23).
     pub(super) handed: Option<Id>,
-    /// A panic that the task has when it goes on, in its own code, so that a `catch_panic` around
-    /// it gets the panic (MOD-30).
-    pub(super) pending: Option<&'static str>,
+    /// Whether the task panics when it goes on, in its own code, so that a `catch_panic` around it
+    /// gets the panic (MOD-30).
+    pub(super) pending: Pending,
     /// Whether its code runs on a thread now, or is about to. A task of `main` that is woken while
     /// its code still runs, before it was put aside, goes on once it stopped running, and not on
     /// two threads.
@@ -49,6 +94,26 @@ pub(super) struct Hot {
     /// The fiber that it runs on, once it started: also the stop signal that cancels it, which
     /// only it has.
     pub(super) fiber: u64,
+    pub(super) code: Code,
+    /// The scope that it waits for.
+    pub(super) child: Option<Id>,
+    /// The tasks that wait for it.
+    pub(super) waiters: Vec<Id>,
+    /// How it ended, while an object of the program refers to it.
+    pub(super) outcome: Option<Outcome>,
+    /// Whether an object of the program refers to it.
+    pub(super) held: bool,
+    /// The work outside of the program that it waits for.
+    pub(super) outside: Option<Arc<Slot>>,
+}
+
+/// Whether a task panics when it goes on. One word less than the message, which keeps a task in the
+/// blocks that a thread keeps for objects of up to 256 bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Pending {
+    No,
+    /// With `WAITED_ON_CANCELLED`.
+    WaitedOnCancelled,
 }
 
 /// Whether the code of a task runs on a thread now.
@@ -68,12 +133,17 @@ pub(super) struct Woken {
 }
 
 impl Cell {
-    pub(super) fn new(id: Id, scheduler: Id, clock: Clock, active: Arc<AtomicU64>) -> Arc<Cell> {
+    /// A new task with the number `id`, which is ready to start.
+    pub(super) fn new(id: Id, origin: &Origin, new: NewTask) -> Arc<Cell> {
         Arc::new(Cell {
             id,
-            scheduler,
-            clock,
-            active,
+            scheduler: origin.scheduler,
+            clock: origin.clock,
+            counts: Arc::clone(&origin.counts),
+            scope: new.scope,
+            number: new.number,
+            results: new.results,
+            caught: new.caught,
             hot: Mutex::new(Hot {
                 state: State::Ready,
                 answer: answer(0),
@@ -81,11 +151,26 @@ impl Cell {
                 cancel: Cancel::No,
                 defers: 0,
                 handed: None,
-                pending: None,
+                pending: Pending::No,
                 thread: Thread::Off,
                 fiber: 0,
+                code: new.code,
+                child: None,
+                waiters: Vec::new(),
+                outcome: None,
+                held: new.held,
+                outside: None,
             }),
         })
+    }
+
+    /// Its scheduler, for a task that it starts.
+    pub(super) fn origin(&self) -> Origin {
+        Origin {
+            scheduler: self.scheduler,
+            clock: self.clock,
+            counts: Arc::clone(&self.counts),
+        }
     }
 
     /// Locks what changes.
@@ -168,12 +253,10 @@ impl Cell {
         if answer.status != 0 && answer.status == hot.fiber {
             hot.cancel = Cancel::Unwinding;
         }
-        hot.pending.take()
-    }
-
-    /// The stop signal of the task, 0 before it started.
-    pub(super) fn signal(&self) -> u64 {
-        self.hot().fiber
+        match mem::replace(&mut hot.pending, Pending::No) {
+            Pending::No => None,
+            Pending::WaitedOnCancelled => Some(WAITED_ON_CANCELLED),
+        }
     }
 }
 
@@ -206,6 +289,6 @@ pub(super) fn schedule_in(world: &mut World, woken: Vec<Woken>) {
 
 /// Hands a task of `main` that was queued to a thread of Tokio.
 fn run_real(cell: &Arc<Cell>) {
-    cell.active.fetch_add(1, Ordering::AcqRel);
+    cell.counts.busy.fetch_add(1, Ordering::AcqRel);
     scheduler::spawn(Arc::clone(cell));
 }

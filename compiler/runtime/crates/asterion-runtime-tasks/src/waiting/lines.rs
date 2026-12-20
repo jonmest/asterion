@@ -1,7 +1,7 @@
 //! What the program says when every task waits and nothing can wake one (EFF-43).
 
 use super::super::scopes::{Reason, State};
-use super::super::{Clock, Id, World, with};
+use super::super::{Clock, Id, World, registry, with};
 
 /// A line for a task that waits.
 struct Line {
@@ -46,21 +46,24 @@ fn message(world: &World, scheduler: Id) -> String {
 /// Adds a line for the task, or for the tasks of the scope that it waits for. The body of a scope
 /// is the task that opened it.
 fn visit(world: &World, task: Id, number: u64, lines: &mut Vec<Line>) {
-    let Some(found) = world.tasks.get(&task) else {
+    let Some(found) = registry::task(task) else {
         return;
     };
-    if let Some(scope) = found.child.and_then(|scope| world.scopes.get(&scope)) {
-        for inner in &scope.tasks {
-            let inner_number = if *inner == scope.body {
+    let (state, child) = {
+        let hot = found.hot();
+        (hot.state, hot.child)
+    };
+    if let Some(scope) = child.and_then(registry::scope) {
+        for inner in scope.tasks() {
+            let inner_number = if inner == scope.body {
                 number
             } else {
-                world.tasks.get(inner).map_or(0, |found| found.number)
+                registry::task(inner).map_or(0, |found| found.number)
             };
-            visit(world, *inner, inner_number, lines);
+            visit(world, inner, inner_number, lines);
         }
         return;
     }
-    let state = found.cell.hot().state;
     if let State::Waiting(reason) = state {
         lines.push(Line {
             number,
@@ -74,7 +77,7 @@ fn text(world: &World, reason: Reason) -> String {
     match reason {
         Reason::Timer(_) => "for a timer".to_owned(),
         Reason::Task(task) => {
-            let number = world.tasks.get(&task).map_or(0, |found| found.number);
+            let number = registry::task(task).map_or(0, |found| found.number);
             format!("for task {number}")
         }
         Reason::Scope => "for its scope".to_owned(),
@@ -82,6 +85,6 @@ fn text(world: &World, reason: Reason) -> String {
         Reason::Turn => "for the turn of a handler".to_owned(),
         Reason::Send(id) => format!("to send to channel {}, which is full", channel(id)),
         Reason::Receive(id) => format!("to receive from channel {}", channel(id)),
-        Reason::Outside(_) => "for input or output".to_owned(),
+        Reason::Outside => "for input or output".to_owned(),
     }
 }

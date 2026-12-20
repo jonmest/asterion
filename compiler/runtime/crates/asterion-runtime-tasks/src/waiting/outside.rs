@@ -3,19 +3,21 @@
 //!
 //! A task of `main` that waits for such work is put aside, as for a timer, until the work gives
 //! its result to `Deliver`, which is called on any thread and makes the task ready at once, for
-//! any thread of Tokio to go on with. It takes only the lock of the work and that of the task, not
-//! the table. If the task is cancelled first, `Abort` stops the work, and its result, if one still
-//! comes, is dropped.
+//! any thread of Tokio to go on with. Neither waiting nor `Deliver` takes the table: only the lock
+//! of the work and that of the task. While the task waits, its scheduler counts the wait as busy,
+//! so that it does not end and does not find every task waiting. If the task is cancelled first,
+//! `Abort` stops the work, and its result, if one still comes, is dropped.
 
 use std::any::Any;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 
 use super::super::cells::{self, Cell};
-use super::super::scopes::Reason;
-use super::super::{Clock, Id, Target, World, answer, cancel, current, suspend, with};
+use super::super::scopes::{Cancel, Reason, State};
+use super::super::{Clock, Id, Target, answer, cancel, cancelled, current, suspend, with};
 
 /// The result of work outside of the program.
 pub(crate) type Outcome = Box<dyn Any + Send>;
@@ -36,15 +38,8 @@ pub enum Parked {
     Stopped(Pair),
 }
 
-/// Work that a task waits for, in the table until the task went on. While it is there, its
-/// scheduler has not ended, even if no task runs.
-pub(crate) struct Work {
-    scheduler: Id,
-    slot: Arc<Slot>,
-}
-
 /// What the work and the task that waits for it share.
-struct Slot(Mutex<Shared>);
+pub(crate) struct Slot(Mutex<Shared>);
 
 struct Shared {
     result: Option<Outcome>,
@@ -78,24 +73,18 @@ pub fn park(start: impl FnOnce(Deliver) -> Abort) -> Parked {
         abort: None,
         phase: Phase::Waits,
     })));
-    let begun = with(|world| {
-        let id = world.next();
-        running.cell.waits_unless_cancelled(Reason::Outside(id))?;
-        let work = Work {
-            scheduler: running.scheduler,
-            slot: Arc::clone(&slot),
-        };
-        world.outside.insert(id, work);
-        Ok(id)
-    });
-    let id = match begun {
-        Ok(id) => id,
-        Err(stop) => return Parked::Stopped(stop),
-    };
+    let busy = &running.cell.counts.busy;
+    busy.fetch_add(1, Ordering::AcqRel);
+    if let Err(stop) = waits(&running.cell, &slot) {
+        busy.fetch_sub(1, Ordering::AcqRel);
+        return Parked::Stopped(stop);
+    }
     let abort = start(deliver(Arc::clone(&running.cell), Arc::clone(&slot)));
     keep_abort(&slot, abort);
     let answer = suspend(&running);
-    with(|world| world.outside.remove(&id));
+    running.cell.hot().outside = None;
+    // The task runs, so this does not make the count 0.
+    busy.fetch_sub(1, Ordering::AcqRel);
     if answer.status != 0 {
         return Parked::Stopped(answer);
     }
@@ -107,6 +96,20 @@ pub fn park(start: impl FnOnce(Deliver) -> Abort) -> Parked {
             "a task went on before the work that it waited for ended",
         )),
     }
+}
+
+/// Notes that the task waits for the work, unless it was cancelled: then it gets its stop signal
+/// instead. Both under the lock of the task, so that a cancel either finds the work or makes the
+/// task stop here.
+fn waits(cell: &Cell, slot: &Arc<Slot>) -> Result<(), Pair> {
+    let mut hot = cell.hot();
+    if hot.cancel == Cancel::Asked && hot.defers == 0 {
+        hot.cancel = Cancel::Unwinding;
+        return Err(cancelled(hot.fiber));
+    }
+    hot.state = State::Waiting(Reason::Outside);
+    hot.outside = Some(Arc::clone(slot));
+    Ok(())
 }
 
 /// What gives the result of the work to the task, from any thread.
@@ -149,21 +152,10 @@ fn keep_abort(slot: &Slot, abort: Abort) {
     }
 }
 
-/// Whether a task of the scheduler waits for work outside of the program.
-pub(crate) fn is_waiting(world: &World, scheduler: Id) -> bool {
-    world
-        .outside
-        .values()
-        .any(|work| work.scheduler == scheduler)
-}
-
 /// Takes a task that is cancelled away from the work that it waits for, and stops the work.
-pub(crate) fn unhook(world: &mut World, id: Id) {
-    let Some(work) = world.outside.get(&id) else {
-        return;
-    };
+pub(crate) fn unhook(work: &Slot) {
     let abort = {
-        let mut shared = work.slot.lock();
+        let mut shared = work.lock();
         shared.phase = Phase::Cancelled;
         shared.abort.take()
     };

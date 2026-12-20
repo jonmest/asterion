@@ -18,7 +18,8 @@ use super::scheduler::{self, Timer};
 use super::scopes::{self, Opening, Reason};
 use super::{
     Clock, Native, Running, Target, answer, channel_from, channel_object, closure_target, current,
-    current_of, id_of, innermost, native, option, results, stop_results, suspend, target_of, with,
+    current_of, id_of, innermost, native, option, registry, results, stop_results, suspend,
+    target_of, with,
 };
 
 const OUTSIDE: &str = "code inside `async.simulate` waited on a task or handler from outside";
@@ -42,7 +43,7 @@ pub extern "C" fn ast_async_sleep(closure: u64, millis: u64) -> Pair {
         }
         let timer = Timer::Wake(running.task);
         let key = scheduler::set_timer(world, running.scheduler, millis, timer);
-        scopes::waits(world, running.task, Reason::Timer(key));
+        scopes::waits(running.task, Reason::Timer(key));
         None
     });
     stopped.unwrap_or_else(|| suspend(&running))
@@ -100,22 +101,21 @@ fn open(target: Target, opening: Opening) -> Pair {
 #[must_use]
 pub extern "C" fn ast_async_spawn(scope: u64, task: u64, objects: u64) -> Pair {
     let scope = id_of(scope, Native::Scope);
-    let scheduler = with(|world| world.scopes.get(&scope).map(|found| found.scheduler));
-    let Some(scheduler) = scheduler else {
+    let Some(found) = registry::scope(scope) else {
         return failure::raised(channels::SCOPE_ENDED);
     };
-    if let Some(running) = current_of(scheduler)
+    if let Some(running) = current_of(found.origin.scheduler)
         && let Some(stop) = running.cell.stop_if_cancelled()
     {
         return stop;
     }
-    with(|world| answer(scopes::spawn(world, scope, task, results(objects))))
+    answer(scopes::spawn(&found, task, results(objects)))
 }
 
 /// `async.wait(task)`.
 pub extern "C" fn ast_async_wait(task: u64) -> Pair {
     let target = id_of(task, Native::Task);
-    let scheduler = with(|world| world.tasks.get(&target).map(|found| found.scheduler));
+    let scheduler = registry::task(target).map(|found| found.scheduler);
     let Some(running) = scheduler.and_then(current_of) else {
         return failure::raised(OUTSIDE);
     };
@@ -179,11 +179,8 @@ fn simulated_handlers(code: u64, scheduler: u64, key: u64, handlers: u64) -> u64
 /// `async.lock()` (EFF-47).
 #[must_use]
 pub extern "C" fn ast_async_lock() -> u64 {
-    let lock = with(|world| {
-        let lock = world.next();
-        world.locks.insert(lock, locks::Lock::default());
-        lock
-    });
+    let lock = registry::next();
+    with(|world| world.locks.insert(lock, locks::Lock::default()));
     native(Native::Lock, lock)
 }
 
@@ -237,7 +234,7 @@ fn finish(channel: &Channel, then: Then, waits: Option<&Running>) {
     if channel.clock == Clock::Simulated
         && let Some(running) = waits
     {
-        with(|world| scopes::suspended(world, running.task));
+        scopes::suspended(running.task);
     }
     then.finish();
 }

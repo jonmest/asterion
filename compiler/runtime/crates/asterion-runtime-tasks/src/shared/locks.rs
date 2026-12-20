@@ -8,7 +8,7 @@ use asterion_runtime_panics::failure;
 
 use super::super::scheduler::Place;
 use super::super::scopes::{self, Cancel, Reason, State};
-use super::super::{Id, Running, World, answer, cancelled, channels};
+use super::super::{Id, Running, World, answer, cancelled, channels, registry};
 
 /// A lock.
 #[derive(Default)]
@@ -57,7 +57,7 @@ pub(crate) fn acquire(
         return Acquired::Stopped(failure::raised(channels::STUCK));
     };
     found.waiters.push_back(running.task);
-    scopes::waits(world, running.task, Reason::Lock(lock));
+    scopes::waits(running.task, Reason::Lock(lock));
     Acquired::Later
 }
 
@@ -75,10 +75,10 @@ pub(crate) fn release(world: &mut World, lock: Id, holder: Id) {
         .get_mut(&lock)
         .and_then(|found| found.waiters.pop_front())
     {
-        let Some(task) = world.tasks.get(&waiter) else {
+        let Some(task) = registry::task(waiter) else {
             continue;
         };
-        let hot = task.cell.hot();
+        let hot = task.hot();
         if !matches!(hot.state, State::Waiting(Reason::Lock(_))) {
             continue;
         }

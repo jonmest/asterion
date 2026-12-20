@@ -21,7 +21,7 @@ use asterion_runtime_panics::failure;
 use super::super::cells::{self, Cell, Woken};
 use super::super::scheduler::Place;
 use super::super::scopes::{Reason, State};
-use super::super::{Clock, Id, World, answer};
+use super::super::{Clock, Id, World, answer, registry};
 
 /// A channel.
 pub(crate) struct Channel {
@@ -313,11 +313,11 @@ pub(crate) fn make(
     capacity: u64,
     publisher: Option<Id>,
 ) -> Arc<Channel> {
-    let Some(found) = world.scopes.get(&scope) else {
+    let Some(opened) = registry::scope(scope) else {
         failure::panic("the scope has already ended")
     };
-    let scheduler = found.scheduler;
-    let id = world.next();
+    let scheduler = opened.origin.scheduler;
+    let id = registry::next();
     let Some(found) = world.schedulers.get_mut(&scheduler) else {
         failure::panic("the scope has already ended")
     };
@@ -338,10 +338,8 @@ pub(crate) fn make(
         }),
     });
     world.channels.insert(id, Arc::clone(&channel));
-    if publisher.is_none()
-        && let Some(found) = world.scopes.get_mut(&scope)
-    {
-        found.channels.push(id);
+    if publisher.is_none() {
+        opened.details().channels.push(id);
     }
     channel
 }
