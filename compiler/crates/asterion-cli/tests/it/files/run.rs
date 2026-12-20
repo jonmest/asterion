@@ -564,3 +564,44 @@ fn a_panic_of_the_runtime_says_where_it_is() {
         assert_eq!(outcome.code, Some(101));
     }
 }
+
+/// Runs the program at `folder` with `arguments` after `--`, on one target.
+fn run_with_arguments(folder: &Path, target: Option<&str>, arguments: &[&str]) -> Outcome {
+    let mut command = vec!["run"];
+    if let Some(target) = target {
+        command.extend(["--target", target]);
+    }
+    command.push(folder.to_str().unwrap());
+    command.push("--");
+    command.extend(arguments);
+    let output = program::asterion(&command);
+    Outcome {
+        code: output.status.code(),
+        output: String::from_utf8(output.stdout).unwrap(),
+        errors: String::from_utf8(output.stderr).unwrap(),
+    }
+}
+
+// [PRG-12]
+#[test]
+fn arguments_that_start_with_a_minus_reach_the_program_on_both_targets() {
+    let folder = folder::empty("run_arguments");
+    let program = "import std/console with Console
+import std/env with Env
+
+fn main() -> Unit does Console, Env {
+  for argument in Env.args() { Console.print_line(argument) }
+}
+";
+    fs::write(folder.join("src/main.ast"), program).unwrap();
+    let arguments = ["-lc", "--", "-", "file", "--help"];
+    for target in [None, Some("native")] {
+        let outcome = run_with_arguments(&folder, target, &arguments);
+        assert_eq!(
+            (outcome.output.as_str(), outcome.errors.as_str()),
+            ("-lc\n--\n-\nfile\n--help\n", ""),
+            "{target:?}"
+        );
+        assert_eq!(outcome.code, Some(0), "{target:?}");
+    }
+}

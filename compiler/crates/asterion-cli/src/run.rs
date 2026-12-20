@@ -85,7 +85,7 @@ pub(crate) fn run_with_node(
 ) -> io::Result<ExitCode> {
     let mut command = node();
     command
-        .args(["--input-type=module", "-e", BOOTSTRAP])
+        .args(["--input-type=module", "-e", BOOTSTRAP, "--"])
         .args(arguments);
     for (number, part) in parts(code).enumerate() {
         command.env(format!("ASTERION_RUN_CODE_{number}"), part);
