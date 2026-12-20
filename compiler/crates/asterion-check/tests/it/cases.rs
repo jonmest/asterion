@@ -898,3 +898,16 @@ fn try_with_nothing_that_fails_says_to_remove_it() {
         problems[0]
     );
 }
+
+// [EFF-30]
+#[test]
+fn try_where_nothing_can_fail_says_to_remove_it() {
+    let program = "fn f() -> Unit { let _ = try 1; () }";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(
+        problems[0].contains("nothing here can fail, so there is nothing to catch (remove `try`)"),
+        "{}",
+        problems[0]
+    );
+}

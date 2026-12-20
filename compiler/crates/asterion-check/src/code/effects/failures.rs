@@ -107,7 +107,10 @@ impl Checker<'_, '_> {
             (Version::Missing, None) if self.error.is_some() => self.lost_variable(node),
             (Version::Missing, None) => {
                 let message = "nothing here can fail, so there is nothing to catch";
-                self.fail(SpecRule::EFF_30, node, message)
+                let report =
+                    Report::new(SpecRule::EFF_30, self.place(node), message).note("remove `try`");
+                let error = self.report(report);
+                self.poison(error)
             }
         }
     }
