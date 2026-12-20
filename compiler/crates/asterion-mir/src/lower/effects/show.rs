@@ -43,6 +43,17 @@ impl Code {
         Ok(id)
     }
 
+    /// A local for text that each case of a choice sets.
+    fn declare(&mut self) -> Lowered<LocalId> {
+        let id = LocalId(u32::try_from(self.locals.len()).map_err(|_| too_large())?);
+        self.locals.push(Local {
+            name: "shown".to_owned(),
+            class: Class::Object,
+        });
+        self.statements.push(Statement::Declare(id));
+        Ok(id)
+    }
+
     /// Two texts after each other, as new text.
     fn join(&mut self, left: LocalId, right: LocalId) -> Lowered<LocalId> {
         let joined = Value::Runtime(RuntimeFunction::TextJoin, vec![left, right]);
@@ -140,7 +151,7 @@ impl Context<'_> {
 
     /// `true` or `false`.
     fn show_bool(&mut self, code: &mut Code, value: LocalId) -> Lowered<LocalId> {
-        let result = code.assign(Class::Object, Value::Number(0))?;
+        let result = code.declare()?;
         let mut cases = Vec::new();
         for text in ["true", "false"] {
             let mut case = Code {
@@ -270,7 +281,7 @@ impl Context<'_> {
     /// A list as `[first]`, or `[first, ...]` if more follow, and `Empty` for none, as the
     /// JavaScript target shows it.
     fn show_list(&mut self, code: &mut Code, ty: &Ty, value: LocalId) -> Lowered<LocalId> {
-        let result = code.assign(Class::Object, Value::Number(0))?;
+        let result = code.declare()?;
         let tag = code.assign(Class::Number, Value::Tag(value))?;
         let link = self.fields_of(ty, Some("Link"))?;
         let link_tag = u64::from(link.tag);
@@ -322,7 +333,7 @@ impl Context<'_> {
             right: link,
         };
         let has_more = code.assign(Class::Number, has_more)?;
-        let result = code.assign(Class::Object, Value::Number(0))?;
+        let result = code.declare()?;
         let mut cases = Vec::new();
         for ending in [", ...]", "]"] {
             let mut case = Code {
@@ -352,7 +363,7 @@ impl Context<'_> {
         value: LocalId,
         names: &[String],
     ) -> Lowered<LocalId> {
-        let result = code.assign(Class::Object, Value::Number(0))?;
+        let result = code.declare()?;
         let tag = code.assign(Class::Number, Value::Tag(value))?;
         let mut cases = Vec::new();
         for name in names {
