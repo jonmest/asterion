@@ -14,7 +14,8 @@ pub(crate) use crate::tasks::{
     ast_defer_leave,
 };
 use crate::{
-    arrays, clock, console, env, failure, fibers, input, lists, numbers, objects, random, text,
+    arrays, caught, clock, console, env, failure, fibers, input, lists, numbers, objects, random,
+    text,
 };
 
 pub(crate) extern "C" fn ast_alloc(bytes: u64) -> u64 {
@@ -90,6 +91,10 @@ pub(crate) extern "C" fn ast_fiber_suspend(fiber: u64, request: u64) -> Pair {
 
 pub(crate) extern "C" fn ast_fiber_free(fiber: u64) {
     fibers::free(fiber);
+}
+
+pub(crate) extern "C" fn ast_catch_panic(body: u64, handlers: u64, objects: u64) -> Pair {
+    caught::catch(body, handlers, objects)
 }
 
 pub(crate) extern "C" fn ast_row_handlers(handlers: u64, key: u64) -> u64 {

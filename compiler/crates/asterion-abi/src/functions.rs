@@ -94,6 +94,10 @@ macro_rules! with_runtime_functions {
             /// Deferred code with effects ended. Gives back the stop signal of the task if it was
             /// cancelled while the code ran.
             fn ast_defer_leave() -> Pair = DeferLeave;
+            /// Runs the closure `body` with `handlers` and gives back `Some(message)` if a panic
+            /// ended it, or `None` if it came to its end, or its stop signal. `objects` is 1 if
+            /// the result of the closure is an object (MOD-30).
+            fn ast_catch_panic(body, handlers, objects) -> Pair = CatchPanic;
             /// Writes text and a line break to standard output.
             fn ast_print_line(text) -> Nothing = PrintLine;
             /// Writes text to standard output.

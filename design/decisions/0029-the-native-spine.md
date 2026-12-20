@@ -75,6 +75,11 @@ A `handle` with a clause that does something after `resume` runs its code on a *
 
 **Recommendation.** Keep the image for now: it works, needs no dependency, and costs little at the start. When names for tools or foreign code are needed, ask the owner about MPL-2.0 first, because that is the cheapest way to an ordinary ELF file; if MPL-2.0 is not allowed, write the small ELF writer (2), which keeps the compiler free of outside tools. Shipping `ld.lld` (3) is the last choice, for when foreign C libraries must be linked and neither of the others can.
 
+### What a caught panic costs
+`catch_panic` (used by `assert_panics`) runs its function on a stack of its own. A panic in it switches back out of that stack, and the stack is thrown away without running anything on it. That is sound, because nothing is dropped on it and no `defer` code runs on a panic, but it means that the objects the abandoned code owned are never let go of: they leak. JavaScript has a collector, so nothing leaks there. This is a real difference between the targets. The program goes on and its output is the same; only the memory differs.
+
+The check for objects left alive at the end of a program or a test therefore cannot be exact after a caught panic. Once a panic was caught, the check prints a note ("a panic was caught, so N objects that it left are not counted") and does not fail. A program that never catches a panic is checked as before. A panic that nothing catches still ends the process. Running out of stack inside the caught code is caught as well, but the caught code has a stack of 64 MiB, less than the 1 GiB of the program. Fibers of a `handle` that the abandoned code had started leak with their stacks.
+
 ## Reconsider if
 - libwild drops `colored` or makes it optional: then real linking with libwild is a small change of the last step.
 - Programs need debuggers or profilers with names, or C libraries: then take one of the ways out above.

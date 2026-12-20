@@ -343,3 +343,24 @@ fn code_of<F: Copy>(code: *const u8) -> F {
     // takes: that of the parameters of the operation, or none for the code of a `handle`.
     unsafe { mem::transmute_copy::<*const u8, F>(&code) }
 }
+
+/// How many fibers of `handle` run now.
+pub(crate) fn depth() -> usize {
+    RUNNING.with_borrow(Vec::len)
+}
+
+/// Forgets the fibers that run above `depth`, whose code `catch_panic` left.
+pub(crate) fn truncate(depth: usize) {
+    RUNNING.with_borrow_mut(|running| running.truncate(depth));
+}
+
+/// The fiber that runs now, or 0 outside of fibers.
+pub(crate) fn current() -> u64 {
+    RUNNING.with_borrow(|running| running.last().copied().unwrap_or(0))
+}
+
+/// Whether the fiber runs now, or waits under one that runs now. A fiber that is put aside does
+/// not.
+pub(crate) fn is_running(fiber: u64) -> bool {
+    fiber == 0 || RUNNING.with_borrow(|running| running.contains(&fiber))
+}

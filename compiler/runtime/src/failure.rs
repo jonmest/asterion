@@ -5,7 +5,7 @@ use std::process;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 use crate::table::Pair;
-use crate::{console, objects, text};
+use crate::{caught, console, objects, text};
 
 /// The exit code of a program that panicked (PRG-05).
 pub(crate) const PANICKED: i32 = 101;
@@ -27,6 +27,7 @@ pub(crate) fn report_to(file: i32) {
 
 /// Stops the program with a message (EXP-34).
 pub(crate) fn panic(message: &str) -> ! {
+    caught::leave(message);
     console::flush();
     let pipe = TEST_PIPE.load(Ordering::Relaxed);
     if pipe >= 0 {
@@ -40,7 +41,8 @@ pub(crate) fn panic(message: &str) -> ! {
 /// Stops the program with a message from a signal handler. It writes the message with `write` only.
 /// Before it, it writes the text that waits in standard output, as `panic` does. The lock of
 /// standard output can be taken again by the thread that holds it, so this does not wait forever.
-pub(crate) fn panic_from_signal(message: &[u8]) -> ! {
+pub(crate) fn panic_from_signal(message: &'static [u8]) -> ! {
+    caught::leave_from_signal(message);
     console::flush();
     let pipe = TEST_PIPE.load(Ordering::Relaxed);
     if pipe >= 0 {
@@ -87,6 +89,13 @@ pub(crate) fn checks_objects() -> bool {
 /// The message about objects that are still alive, if there are any.
 pub(crate) fn objects_left() -> Option<String> {
     let (alive, made) = objects::alive();
+    if caught::happened() {
+        // A caught panic left the objects of its code alive on purpose (decision 0029).
+        if alive != 0 {
+            eprintln!("note: a panic was caught, so {alive} objects that it left are not counted");
+        }
+        return None;
+    }
     (alive != 0).then(|| format!("objects still alive: {alive} of {made}"))
 }
 

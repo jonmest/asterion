@@ -1,0 +1,261 @@
+//! `catch_panic` (MOD-30): runs a function and gives back the message of a panic in it.
+//!
+//! The function runs on a stack of its own, a fiber of the crate `corosensei`. While it runs, a
+//! panic does not end the process: `failure::panic` calls `leave`, which stores the message and
+//! switches back to the code that started the fiber, out of any depth of calls on the fiber. The
+//! stack of the fiber is then thrown away without running anything on it: `force_reset`, which is
+//! a `longjmp` over the frames, and so nothing on them is dropped. `defer` code does not run on a
+//! panic (MODE-26), so nothing has to run there either.
+//!
+//! What the abandoned code owned is never let go of. That is a leak, which the native target has
+//! and JavaScript, which has a collector, has not. A program that caught a panic is no longer
+//! checked for objects that are left alive (see `happened`, and decision 0029).
+//!
+//! Frames of fibers that the abandoned code started (`fibers.rs`) are left as they are as well:
+//! their stacks and objects leak.
+
+use std::cell::RefCell;
+use std::mem;
+use std::ptr;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+use corosensei::stack::{DefaultStack, Stack};
+use corosensei::{Coroutine, CoroutineResult, Yielder};
+
+use crate::table::Pair;
+use crate::{failure, fibers, memory, objects, stack, text};
+
+/// The size of the stack of the caught code. Only the pages that it uses take memory.
+const STACK_SIZE: usize = 64 << 20;
+
+/// The message of a panic.
+enum Message {
+    /// A message that was made for the panic.
+    Text(String),
+    /// A message that is part of the program, which a signal handler can pass without allocating.
+    Fixed(&'static [u8]),
+}
+
+/// The number that tells a call of `catch_panic` apart from the others.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CatchId(u64);
+
+/// A call of `catch_panic` that has not ended.
+struct Catch {
+    /// What switches back out of its fiber. Null until the fiber has started.
+    yielder: *const Yielder<(), ()>,
+    /// The message of the panic that ended the code.
+    message: Option<Message>,
+    /// The fiber that started it, or 0. A call whose fiber is put aside (a task that waits, a
+    /// `handle` whose clause runs) is not the one that a panic of other code belongs to.
+    owner: u64,
+    /// Tells the call apart from the others.
+    id: CatchId,
+}
+
+thread_local! {
+    /// The calls of `catch_panic` that have not ended, the innermost last.
+    static CATCHES: RefCell<Vec<Catch>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The next number for a call.
+static NEXT: AtomicU64 = AtomicU64::new(1);
+
+/// Whether a panic was caught in this process.
+static CAUGHT: AtomicBool = AtomicBool::new(false);
+
+/// Whether a panic was caught in this process. Then objects that its code held are left alive, so
+/// the check for objects at the end does not count them.
+pub(crate) fn happened() -> bool {
+    CAUGHT.load(Ordering::Relaxed)
+}
+
+/// The type of the code of a closure that takes no arguments, with its handlers.
+type Call0 = extern "C" fn(u64, u64) -> Pair;
+
+/// Called for every panic: if code that `catch_panic` runs panics, does not come back but ends
+/// that code. Otherwise comes back, and the panic ends the process.
+pub(crate) fn leave(message: &str) {
+    leave_with(Message::Text(message.to_owned()));
+}
+
+/// `leave` for a signal handler: it does not allocate.
+pub(crate) fn leave_from_signal(message: &'static [u8]) {
+    // SAFETY: an all-zero `sigset_t` is a valid value.
+    let mut set: libc::sigset_t = unsafe { mem::zeroed() };
+    // SAFETY: `set` is valid for writing.
+    unsafe { libc::sigemptyset(&raw mut set) };
+    // SAFETY: `set` was set up above, and `SIGSEGV` is a valid signal.
+    unsafe { libc::sigaddset(&raw mut set, libc::SIGSEGV) };
+    // The signal of the handler is blocked while it runs, and the code goes on elsewhere without
+    // returning from the handler, so the signal has to be allowed again. `set` is only read.
+    // SAFETY: `pthread_sigmask` changes the mask of the calling thread only.
+    unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, &raw const set, ptr::null_mut()) };
+    leave_with(Message::Fixed(message));
+}
+
+fn leave_with(message: Message) {
+    let target = CATCHES.with_borrow_mut(|catches| {
+        // The innermost call whose fiber runs: the code of the panic is inside of it.
+        let catch = catches
+            .iter_mut()
+            .rev()
+            .find(|catch| fibers::is_running(catch.owner))?;
+        catch.message = Some(message);
+        Some(catch.yielder)
+    });
+    let Some(yielder) = target.filter(|yielder| !yielder.is_null()) else {
+        return;
+    };
+    CAUGHT.store(true, Ordering::Relaxed);
+    // SAFETY: the yielder belongs to the fiber of a call of `catch` that has not ended, because
+    // its entry is still in the list, and the fiber runs now or is under the frames that run now.
+    // `Yielder::suspend` finds the place to switch to in the stack of its fiber, so it works from
+    // a stack of another fiber too. The fiber is never resumed.
+    unsafe { (*yielder).suspend(()) };
+}
+
+/// `catch_panic(body)`: calls the closure `body` with `handlers`. Gives back `Some(message)` if a
+/// panic ended it, `None` if it came to its end, or its stop signal as it is. `objects` is nonzero
+/// if the result of the closure is an object, which is let go of.
+pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Pair {
+    let stack = DefaultStack::new(STACK_SIZE)
+        .unwrap_or_else(|_| failure::panic("the program ran out of memory"));
+    let id = CatchId(NEXT.fetch_add(1, Ordering::Relaxed));
+    let low = stack.limit().get();
+    let mut code = Coroutine::with_stack(stack, move |yielder: &Yielder<(), ()>, ()| {
+        CATCHES.with_borrow_mut(|catches| {
+            if let Some(catch) = catches.iter_mut().find(|catch| catch.id == id) {
+                catch.yielder = ptr::from_ref(yielder);
+            }
+        });
+        let code = memory::pointer::<u8>(objects::field(body, 0)).cast_const();
+        // SAFETY: compiled code put the address of a function into the closure, which takes the
+        // closure and its handlers, and gives back a value and a stop signal, in the C calling
+        // convention: the code of a closure that takes no arguments.
+        let call = unsafe { mem::transmute_copy::<*const u8, Call0>(&code) };
+        call(body, handlers)
+    });
+    let depth = fibers::depth();
+    CATCHES.with_borrow_mut(|catches| {
+        catches.push(Catch {
+            yielder: ptr::null(),
+            message: None,
+            owner: fibers::current(),
+            id,
+        });
+    });
+    let outer = stack::enter_fiber(low);
+    let result = code.resume(());
+    stack::enter_fiber(outer);
+    let ended = CATCHES.with_borrow_mut(|catches| {
+        let position = catches.iter().rposition(|catch| catch.id == id)?;
+        Some(catches.remove(position))
+    });
+    match result {
+        CoroutineResult::Return(ended) if ended.status != 0 => ended,
+        CoroutineResult::Return(ended) => {
+            if objects != 0 {
+                objects::release(ended.value);
+            }
+            done(text::none())
+        }
+        CoroutineResult::Yield(()) => {
+            // SAFETY: the code was left in the middle of its calls and is never resumed. Nothing
+            // on its stack is dropped, so what it owned leaks; that is safe, and it is what a
+            // panic that is caught means on this target. The closure of the fiber holds numbers
+            // only, so nothing is lost there.
+            unsafe { code.force_reset() };
+            fibers::truncate(depth);
+            let message = match ended.and_then(|catch| catch.message) {
+                Some(Message::Text(message)) => message,
+                Some(Message::Fixed(bytes)) => String::from_utf8_lossy(bytes).into_owned(),
+                None => String::new(),
+            };
+            done(text::some_object(text::new(&message)))
+        }
+    }
+}
+
+/// The result of a call of `catch_panic` that was not stopped.
+fn done(value: u64) -> Pair {
+    Pair { value, status: 0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::mem;
+    use std::ptr::NonNull;
+
+    use super::{catch, happened};
+    use crate::table::Pair;
+    use crate::{failure, memory, objects, text};
+
+    extern "C" fn panics(_closure: u64, _handlers: u64) -> Pair {
+        failure::panic("it broke")
+    }
+
+    extern "C" fn nests(_closure: u64, _handlers: u64) -> Pair {
+        let inner = closure(panics);
+        let caught = catch(inner, 0, 0);
+        let message = text::string(memory::read(caught.value, objects::field_offset(0)));
+        assert_eq!(message, "it broke");
+        failure::panic("outer")
+    }
+
+    extern "C" fn ends(_closure: u64, _handlers: u64) -> Pair {
+        Pair {
+            value: text::new("kept"),
+            status: 0,
+        }
+    }
+
+    extern "C" fn stops(_closure: u64, _handlers: u64) -> Pair {
+        Pair {
+            value: 5,
+            status: 9,
+        }
+    }
+
+    /// A closure with no captured values, whose code is `code`.
+    fn closure(code: extern "C" fn(u64, u64) -> Pair) -> u64 {
+        let object = objects::allocate(32);
+        // SAFETY: a function pointer is never null and has the size of a `NonNull`.
+        let address =
+            unsafe { mem::transmute::<extern "C" fn(u64, u64) -> Pair, NonNull<()>>(code) };
+        let address = u64::try_from(address.addr().get()).unwrap_or(0);
+        memory::write(object, objects::field_offset(0), address);
+        object
+    }
+
+    fn message_of(result: Pair) -> Option<String> {
+        assert_eq!(result.status, 0);
+        let shape = memory::read(result.value, asterion_abi::SHAPE);
+        let tag = asterion_abi::Shape::from_word(shape).map(|shape| shape.tag);
+        (tag == Some(0)).then(|| text::string(memory::read(result.value, objects::field_offset(0))))
+    }
+
+    // [MOD-30]
+    #[test]
+    fn a_panic_is_the_message_and_the_code_that_ended_is_not_counted() {
+        let result = catch(closure(panics), 0, 0);
+        assert_eq!(message_of(result), Some("it broke".to_owned()));
+        assert!(happened());
+    }
+
+    // [MOD-30]
+    #[test]
+    fn a_nested_catch_ends_the_inner_code_only() {
+        let result = catch(closure(nests), 0, 0);
+        assert_eq!(message_of(result), Some("outer".to_owned()));
+    }
+
+    // [MOD-30]
+    #[test]
+    fn code_that_ends_gives_none_and_a_stop_signal_goes_on() {
+        let result = catch(closure(ends), 0, 1);
+        assert_eq!(message_of(result), None);
+        let stopped = catch(closure(stops), 0, 0);
+        assert_eq!((stopped.value, stopped.status), (5, 9));
+    }
+}

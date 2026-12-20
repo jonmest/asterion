@@ -157,7 +157,7 @@ impl Lowering<'_, '_> {
     }
 
     /// The handlers for a call of a closure.
-    fn handlers_or_zero(&mut self, effects: &Effects) -> Lowered<LocalId> {
+    pub(crate) fn handlers_or_zero(&mut self, effects: &Effects) -> Lowered<LocalId> {
         self.handlers_with(effects, Vec::new())
     }
 
@@ -176,7 +176,7 @@ impl Lowering<'_, '_> {
     }
 
     /// Checks the stop signal of a call of a closure, if it has effects.
-    fn check_stop_of(&mut self, effects: &Effects) -> Lowered<()> {
+    pub(crate) fn check_stop_of(&mut self, effects: &Effects) -> Lowered<()> {
         if types::effects_of(&effects.row)?.is_empty() {
             return Ok(());
         }

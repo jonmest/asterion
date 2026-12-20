@@ -65,6 +65,9 @@ expressions/EXP_07_array_assignments.ast
 expressions/EXP_07_arrays_that_grow_in_place.ast
 expressions/EXP_07_assignments.ast
 expressions/EXP_07_changes_in_place.ast
+expressions/EXP_07_changes_in_place_by_handlers.ast
+expressions/EXP_07_changes_in_place_in_arrays_of_records.ast
+expressions/EXP_07_changes_in_place_in_records.ast
 expressions/EXP_08_default_values.ast
 expressions/EXP_12_match.ast
 expressions/EXP_13_patterns.ast
@@ -82,6 +85,7 @@ expressions/EXP_23_updates.ast
 expressions/EXP_25_elements.ast
 expressions/EXP_26_closures.ast
 expressions/EXP_26_closures_with_fn.ast
+expressions/EXP_26_functions_with_one_expression.ast
 expressions/EXP_27_closure_inference.ast
 expressions/EXP_28_text_with_values.ast
 expressions/EXP_29_template_forms.ast
@@ -138,6 +142,8 @@ modules/MOD_23_failing_tests.ast
 modules/MOD_23_failures_in_tests.ast
 modules/MOD_23_failures_with_floats_and_collections.ast
 modules/MOD_24_own_names_before_the_prelude.ast
+modules/MOD_30_catching_a_panic_from_every_source.ast
+modules/MOD_30_expecting_a_panic.ast
 modules/marks.ast
 modules/numbers.ast
 opaque_types/MOD_13_opaque_declaration.ast
@@ -181,6 +187,8 @@ programs/PRG_21_upper_case_operation_reaches_no_handler.ast
 programs/PRG_21_values_a_check_refuses.ast
 programs/PRG_22_derived_who_calls.ast
 programs/PRG_22_who_calls.ast
+programs/PRG_23_calls_as_values.ast
+programs/PRG_23_derived_calls_as_values.ast
 programs/PRG_23_derived_exchange_and_listen.ast
 programs/PRG_23_one_problem_for_both_kinds.ast
 programs/PRG_24_answer_refuses_a_stream_first.ast
@@ -270,4 +278,6 @@ types/TYP_60_working_with_lists.ast
 types/TYP_61_debug_of_maps_and_sets.ast
 types/TYP_61_working_with_maps_and_sets.ast
 types/TYP_62_more_text_functions.ast
+types/TYP_63_float_functions.ast
+types/TYP_63_integer_functions.ast
 types/messages.ast
