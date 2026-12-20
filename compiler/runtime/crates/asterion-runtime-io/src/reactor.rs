@@ -1,12 +1,14 @@
 //! The reactor: the threads of Tokio that do input and output, and the one way in which code of
 //! the runtime library waits for them (decision 0029).
 //!
-//! `wait` runs a future on those threads. A task of `main` is put aside meanwhile, so other tasks
-//! run (`tasks::park`); outside of tasks, the thread waits for the future itself. Asterion values
+//! `wait` runs a future on those threads, unless its first poll on the thread of the task finds it
+//! done. A task of `main` is put aside meanwhile, so other tasks run (`tasks::park`); outside of
+//! tasks, the thread waits for the future itself. Asterion values
 //! never cross into a future: the caller turns its arguments into Rust values before, and the
 //! result into Asterion values after, on its own thread.
 
 use std::future::Future;
+use std::task::{Context, Poll, Waker};
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
@@ -51,6 +53,16 @@ where
         let Some(future) = future.take() else {
             failure::panic("a future was started twice")
         };
+        // Work that can be done at once, such as a part that fits into its channel, is done here,
+        // on the stack of the task, without a task of Tokio. Otherwise Tokio polls it again.
+        let mut future = Box::pin(future);
+        if let Poll::Ready(value) = future
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()))
+        {
+            deliver(Box::new(value));
+            return Box::new(|| {});
+        }
         let handle = tokio().spawn(async move {
             let value = future.await;
             deliver(Box::new(value));

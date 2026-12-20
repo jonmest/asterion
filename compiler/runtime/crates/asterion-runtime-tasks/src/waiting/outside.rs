@@ -63,7 +63,8 @@ impl Slot {
 
 /// Puts the task of `main` that runs aside until the work that `start` begins gives its result.
 /// `start` gets what gives the result, and gives back what stops the work. It runs without the
-/// lock of the table, so the result may come before the task is put aside: then it goes on at once.
+/// lock of the table, so the result may come before the task is put aside: then it goes on at once,
+/// without a turn through its scheduler.
 pub fn park(start: impl FnOnce(Deliver) -> Abort) -> Parked {
     let Some(running) = current(Target::Real) else {
         return Parked::Outside;
@@ -81,7 +82,11 @@ pub fn park(start: impl FnOnce(Deliver) -> Abort) -> Parked {
     }
     let abort = start(deliver(Arc::clone(&running.cell), Arc::clone(&slot)));
     keep_abort(&slot, abort);
-    let answer = suspend(&running);
+    let answer = if went_on(&running.cell) {
+        answer(0)
+    } else {
+        suspend(&running)
+    };
     running.cell.hot().outside = None;
     // The task runs, so this does not make the count 0.
     busy.fetch_sub(1, Ordering::AcqRel);
@@ -110,6 +115,19 @@ fn waits(cell: &Cell, slot: &Arc<Slot>) -> Result<(), Pair> {
     hot.state = State::Waiting(Reason::Outside);
     hot.outside = Some(Arc::clone(slot));
     Ok(())
+}
+
+/// Takes up the task again if the result of the work came while it started the work. Only the
+/// result makes a task that waits for work outside ready without a stop signal, and a task that
+/// runs is not scheduled when it is woken, so no thread of Tokio has it.
+fn went_on(cell: &Cell) -> bool {
+    let mut hot = cell.hot();
+    if !matches!(hot.state, State::Ready) || hot.answer.status != 0 {
+        return false;
+    }
+    hot.state = State::Running;
+    hot.answer = answer(0);
+    true
 }
 
 /// What gives the result of the work to the task, from any thread.
@@ -185,4 +203,87 @@ pub fn stop_main() -> bool {
 /// Cancels a task from anywhere, as when the client of its request went away (EFF-36).
 pub fn cancel_task(task: Id) {
     with(|world| cancel::cancel_task(world, task));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex, PoisonError};
+    use std::thread;
+
+    use asterion_runtime_objects::pair::Pair;
+
+    use super::super::super::scheduler::run;
+    use super::super::super::scopes::Cancel;
+    use super::super::super::{Clock, Target, current};
+    use super::{Outcome, Parked, park};
+
+    /// Runs `body` as the first task of a scheduler of `main`, and gives back what it kept.
+    fn in_main(body: impl FnOnce() -> Vec<String> + Send + 'static) -> Vec<String> {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let into = Arc::clone(&kept);
+        let ended = run(
+            Clock::Real,
+            Box::new(move || {
+                *into.lock().unwrap_or_else(PoisonError::into_inner) = body();
+                Pair {
+                    value: 0,
+                    status: 0,
+                }
+            }),
+        );
+        assert_eq!(ended.status, 0);
+        kept.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn shown(parked: Parked) -> String {
+        match parked {
+            Parked::Done(outcome) => outcome.downcast::<u32>().map_or_else(
+                |_| "another type".to_owned(),
+                |value| format!("done {value}"),
+            ),
+            Parked::Stopped(_) => "stopped".to_owned(),
+            Parked::Outside => "outside".to_owned(),
+        }
+    }
+
+    fn noop() -> Box<dyn FnOnce() + Send> {
+        Box::new(|| {})
+    }
+
+    fn outcome(value: u32) -> Outcome {
+        Box::new(value)
+    }
+
+    // [EFF-36]
+    #[test]
+    fn a_result_that_comes_while_the_work_starts_or_later_is_given_back() {
+        let kept = in_main(|| {
+            let at_once = park(|deliver| {
+                deliver(outcome(7));
+                noop()
+            });
+            let later = park(|deliver| {
+                thread::spawn(move || deliver(outcome(8)));
+                noop()
+            });
+            vec![shown(at_once), shown(later)]
+        });
+        assert_eq!(kept, ["done 7", "done 8"]);
+    }
+
+    // [EFF-36]
+    #[test]
+    fn a_task_that_is_cancelled_stops_at_work_that_would_be_done_at_once() {
+        let kept = in_main(|| {
+            if let Some(running) = current(Target::Real) {
+                running.cell.hot().cancel = Cancel::Asked;
+            }
+            let parked = park(|deliver| {
+                deliver(outcome(7));
+                noop()
+            });
+            vec![shown(parked)]
+        });
+        assert_eq!(kept, ["stopped"]);
+    }
 }
