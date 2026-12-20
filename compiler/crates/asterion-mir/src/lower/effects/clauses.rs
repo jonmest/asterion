@@ -65,7 +65,7 @@ impl Lowering<'_, '_> {
         if is_later(self.body, handlers) {
             return self.handle_later(handlers, value, on_return);
         }
-        let token = self.local_value("token", Class::Number, Value::Token)?;
+        let token = self.local_value("token", Class::Number, Value::Token(Class::Number))?;
         let turn = self.turn_for(handlers)?;
         let mut stopped = Ty::Never;
         for handler in handlers {
@@ -74,6 +74,9 @@ impl Lowering<'_, '_> {
                 stopped = ty;
             }
         }
+        // The clauses stop the code with values of their type, which is known only now.
+        let class = self.context.class(&stopped, &self.scope)?;
+        self.change_token(token, class)?;
         let result = self.local("result", Class::Number)?;
         self.emit(Statement::Declare(result));
         let label = self.label();

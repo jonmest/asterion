@@ -1,0 +1,34 @@
+// Tasks on all processor cores fail at about the same time with text that they made. Only the
+// first failure goes on, and the others are let go of (EFF-35): the runtime library marks every
+// object, so one that is left alive ends the program with an error.
+
+import std/async with Async
+
+fn work(seed: i32) -> i32 {
+  let mut total = seed
+  let mut i = 0
+  while i < 200000 {
+    total = (total * 31 + i) % 1000003
+    i = i + 1
+  }
+  total
+}
+
+fn main() -> Unit does (Console, Async) {
+  let mut round = 0
+  while round < 20 {
+    let outcome: Result[Unit, String] = try async.scope(fn(s) {
+      let mut n = 0
+      while n < 8 {
+        let me = n
+        s.start { Fail.raise("task ${me} failed after ${work(me)}") }
+        n = n + 1
+      }
+    })
+    match outcome {
+      Ok(()) => Console.print_line("no failure"),
+      Err(text) => if text.starts_with("task ") { Console.print_line("one failure") },
+    }
+    round = round + 1
+  }
+}

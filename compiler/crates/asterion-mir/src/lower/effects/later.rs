@@ -124,7 +124,9 @@ impl Lowering<'_, '_> {
     fn leaving_tokens(&mut self, targets: &[LeaveTarget]) -> Lowered<Vec<Left>> {
         let mut leaving = Vec::new();
         for target in targets {
-            let token = self.local_value("token", Class::Number, Value::Token)?;
+            // Only the code of the `handle` stops with it, and never a task, whose code is a
+            // closure that cannot leave the function around it.
+            let token = self.local_value("token", Class::Number, Value::Token(Class::Number))?;
             leaving.push(Left {
                 target: *target,
                 token,

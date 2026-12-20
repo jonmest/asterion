@@ -42,6 +42,7 @@ effects/EFF_30_stored_closures.ast
 effects/EFF_31_task_isolation.ast
 effects/EFF_32_tasks_in_parallel.ast
 effects/EFF_33_handlers_that_tasks_share.ast
+effects/EFF_35_failures_that_do_not_go_on.ast
 effects/EFF_35_task_failure.ast
 effects/EFF_36_cancelling.ast
 effects/EFF_36_deferred_code_that_waits.ast

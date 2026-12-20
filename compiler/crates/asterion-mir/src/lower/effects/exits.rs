@@ -7,6 +7,7 @@
 
 use asterion_core::{ExprId, Ty};
 
+use crate::lower::effects::deferred::Stopping;
 use crate::lower::effects::later::Left;
 use crate::lower::function::Lowering;
 use crate::problem::Lowered;
@@ -68,7 +69,9 @@ impl Lowering<'_, '_> {
         for (position, exit) in exits.iter().enumerate().rev() {
             match exit {
                 Exit::Handle(handled) => self.catch(value, signal, *handled)?,
-                Exit::Deferred(_) => self.run_deferred(position)?,
+                Exit::Deferred(_) => {
+                    self.run_deferred(position, Some(Stopping { value, signal }))?;
+                }
                 Exit::Barrier => return self.stopped_deferred_code(),
                 Exit::Leave(leaving) => self.leave_through(value, signal, leaving)?,
                 Exit::Loop(_) => {}

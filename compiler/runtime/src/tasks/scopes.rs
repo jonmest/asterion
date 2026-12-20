@@ -338,6 +338,7 @@ pub(super) fn finish(world: &mut World, task: Id, outcome: Outcome) {
         world.hand_over(scheduler, value, results);
     }
     let mut kept = outcome;
+    let mut dropped = None;
     if let Some(scope) = scope.and_then(|scope| world.scopes.get_mut(&scope)) {
         scope.tasks.remove(&task);
         match outcome {
@@ -346,12 +347,14 @@ pub(super) fn finish(world: &mut World, task: Id, outcome: Outcome) {
                 scope.suspended |= !scope.tasks.is_empty();
                 kept = Outcome::Cancelled;
             }
-            Outcome::Failed(failed) => {
-                // The first failure goes on (EFF-35).
-                scope.failure = scope.failure.or(Some(failed));
-            }
+            // The first failure goes on (EFF-35).
+            Outcome::Failed(failed) if scope.failure.is_none() => scope.failure = Some(failed),
+            Outcome::Failed(failed) => dropped = Some(failed),
             Outcome::Value(_) | Outcome::Cancelled => {}
         }
+    }
+    if let Some(failed) = dropped {
+        world.drop_failure(failed);
     }
     if let (Some(scope), Outcome::Failed(_)) = (scope, outcome) {
         cancel_scope(world, scope);
@@ -461,7 +464,11 @@ fn finish_scope(world: &mut World, scope: Id) {
     };
     let (reply, results) = match (ended.failure, cancel, ended.timeout) {
         (Some(failed), false, _) => (failed, Results::Numbers),
-        (_, true, _) => (cancelled(signal), Results::Numbers),
+        (Some(failed), true, _) => {
+            world.drop_failure(failed);
+            (cancelled(signal), Results::Numbers)
+        }
+        (None, true, _) => (cancelled(signal), Results::Numbers),
         (None, false, Timeout::Up) => (answer(option(None, ended.results)), Results::Objects),
         (None, false, Timeout::Running(_)) => {
             let value = option(ended.result, ended.results);

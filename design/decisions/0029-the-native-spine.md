@@ -61,6 +61,8 @@ What a task hands to another one is marked shared, so its counts change atomical
 
 A `handle` whose clauses use a variable from outside that can change, directly or through a function value, and that does not handle `Async` itself, has a turn (EFF-33): an object whose state is one atomic word, the task that has it. A clause takes it when it begins and gives it back when it calls `resume`, when it ends however it ends, and around a call whose effects have `Async`. A task that finds the turn taken waits like for a lock, and is not cancelled while it waits, so its clause gives the turn back before it stops. Only tasks of `main` take turns; in a simulation and outside of tasks the calls change nothing, so the order stays that of JavaScript. Without the turn, eight tasks that add 20,000 times each through one clause lost about a third of their additions.
 
+Only the first failure of the tasks of a scope goes on (EFF-35); the runtime library lets go of the others, and of a failure that a cancelled task's deferred code replaces with its own stop. It learns from the stop signal whether the value is an object: the place on the stack that is a token holds a mark with that bit, which compiled code writes when it makes the token, and a fiber starts with a mark of its own and knows the class of its results.
+
 A task of `main` cannot use an operation of a `handle` around its scope whose clauses go on after `resume`: the fiber of that `handle` waits on the thread that opened the scope. It panics with a message that says to put the `handle` inside the function of the task. JavaScript allows this; a later version can pass such an operation to the thread of the `handle`.
 
 ## Costs

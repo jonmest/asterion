@@ -45,7 +45,7 @@ pub(crate) fn calculation(value: &Value) -> String {
         | Value::Length(_)
         | Value::Element(..)
         | Value::Types(_)
-        | Value::Token => String::new(),
+        | Value::Token(_) => String::new(),
     }
 }
 
@@ -102,7 +102,7 @@ fn pair(value: &Value) -> String {
         | Value::Length(_)
         | Value::Element(..)
         | Value::Types(_)
-        | Value::Token => String::new(),
+        | Value::Token(_) => String::new(),
     }
 }
 

@@ -1,7 +1,7 @@
 //! Translates the values that `Let` gives locals.
 
-use asterion_abi::{FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE};
-use asterion_mir::{Compared, LocalId, TypeBit, Value as MirValue};
+use asterion_abi::{FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE, TOKEN_MARK};
+use asterion_mir::{Class, Compared, LocalId, TypeBit, Value as MirValue};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{Inst, InstBuilder, StackSlotData, StackSlotKind, Value};
 
@@ -67,12 +67,20 @@ impl Translator<'_, '_> {
             MirValue::Length(object) => self.load(*object, LENGTH),
             MirValue::Element(array, position) => self.element(*array, *position),
             MirValue::Types(bits) => self.types(bits),
-            MirValue::Token => {
-                let place = StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3);
-                let slot = self.builder.create_sized_stack_slot(place);
-                Ok(self.builder.ins().stack_addr(I64, slot, 0))
-            }
+            MirValue::Token(class) => self.token(*class),
         }
+    }
+
+    /// A new token: the address of a place on the stack, which holds its mark and whether the
+    /// value of a stop with it is an object.
+    fn token(&mut self, class: Class) -> Made<Value> {
+        let place = StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3);
+        let slot = self.builder.create_sized_stack_slot(place);
+        let objects = self.is_object_of(class)?;
+        let mark = TOKEN_MARK.cast_signed();
+        let word = self.builder.ins().bor_imm(objects, mark);
+        self.builder.ins().stack_store(word, slot, 0);
+        Ok(self.builder.ins().stack_addr(I64, slot, 0))
     }
 
     /// The word at `offset` in the object in a local.

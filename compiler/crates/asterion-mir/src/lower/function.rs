@@ -208,6 +208,23 @@ impl<'context, 'core> Lowering<'context, 'core> {
         self.cells.contains(&variable)
     }
 
+    /// Changes the class of the values that stop code with a token made in the current block.
+    pub(crate) fn change_token(&mut self, token: LocalId, class: Class) -> Lowered<()> {
+        let block = self.blocks.last_mut().ok_or(Problem::Broken("no block"))?;
+        let made = block.iter_mut().rev().find_map(|statement| {
+            if let Statement::Let(local, value @ Value::Token(_)) = statement
+                && *local == token
+            {
+                Some(value)
+            } else {
+                None
+            }
+        });
+        *made.ok_or(Problem::Broken("a token that was not made in this block"))? =
+            Value::Token(class);
+        Ok(())
+    }
+
     /// The local of a Core variable.
     pub(crate) fn variable(&self, variable: VariableId) -> Lowered<LocalId> {
         let found = self.variables.get(&variable).copied();

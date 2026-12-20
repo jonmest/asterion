@@ -11,7 +11,14 @@ use crate::lower::effects::exits::Exit;
 use crate::lower::function::Lowering;
 use crate::lower::{calls, types};
 use crate::problem::{Lowered, Problem};
-use crate::tree::{Class, LabelId, Statement, Value};
+use crate::tree::{Class, LabelId, LocalId, Statement, Value};
+
+/// A stop that leaves a block with deferred code: its value and signal (ARC-26).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Stopping {
+    pub(crate) value: LocalId,
+    pub(crate) signal: LocalId,
+}
 
 /// How far a way out leaves.
 #[derive(Debug, Clone, Copy)]
@@ -34,7 +41,7 @@ impl Lowering<'_, '_> {
     pub(crate) fn end_deferred(&mut self) -> Lowered<()> {
         let position = self.exits.len().checked_sub(1);
         let position = position.ok_or(Problem::Broken("a block without deferred code"))?;
-        self.run_deferred(position)?;
+        self.run_deferred(position, None)?;
         self.exits.truncate(position);
         Ok(())
     }
@@ -46,7 +53,7 @@ impl Lowering<'_, '_> {
             match (exit, target) {
                 (Exit::Loop(label), Target::Loop(target)) if *label == target => return Ok(()),
                 (Exit::Barrier, _) => return Ok(()),
-                (Exit::Deferred(_), _) => self.run_deferred(position)?,
+                (Exit::Deferred(_), _) => self.run_deferred(position, None)?,
                 (Exit::Loop(_) | Exit::Handle(_) | Exit::Leave(_), _) => {}
             }
         }
@@ -54,8 +61,14 @@ impl Lowering<'_, '_> {
     }
 
     /// Lowers the deferred code of the block at `position` among the exits, the last first, as if
-    /// the exits from there on were not around it.
-    pub(crate) fn run_deferred(&mut self, position: usize) -> Lowered<()> {
+    /// the exits from there on were not around it. `stopping` is the stop that leaves the block, if
+    /// one does: if the task is cancelled while the code runs, the runtime library lets go of its
+    /// value, since the stop of the task goes on in its place.
+    pub(crate) fn run_deferred(
+        &mut self,
+        position: usize,
+        stopping: Option<Stopping>,
+    ) -> Lowered<()> {
         let Some(Exit::Deferred(deferred)) = self.exits.get(position).cloned() else {
             return Err(Problem::Broken("no deferred code at this place"));
         };
@@ -80,13 +93,24 @@ impl Lowering<'_, '_> {
         if marked && result.is_ok() {
             // A task that was cancelled while the code ran stops now, as if its block had ended
             // with the signal.
-            let leave = Value::Runtime(RuntimeFunction::DeferLeave, vec![]);
-            result = self
-                .local_value("left", Class::Number, leave)
-                .and_then(|_| self.check_stop());
+            result = self.leave_deferred_code(stopping);
         }
         self.exits.extend(kept);
         result
+    }
+
+    /// Tells the runtime library that deferred code with effects ended, with the stop that leaves
+    /// the block, if any, and stops the task if it was cancelled meanwhile.
+    fn leave_deferred_code(&mut self, stopping: Option<Stopping>) -> Lowered<()> {
+        let arguments = if let Some(Stopping { value, signal }) = stopping {
+            vec![value, signal]
+        } else {
+            let none = self.local_value("none", Class::Number, Value::Number(0))?;
+            vec![none, none]
+        };
+        let leave = Value::Runtime(RuntimeFunction::DeferLeave, arguments);
+        self.local_value("left", Class::Number, leave)?;
+        self.check_stop()
     }
 
     /// A handler further out stopped deferred code: a panic, as on JavaScript.

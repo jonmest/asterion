@@ -16,6 +16,7 @@ use std::cell::RefCell;
 use std::mem;
 use std::ptr;
 
+use asterion_abi::FIBER_MARK;
 use corosensei::stack::{DefaultStack, Stack};
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
@@ -52,8 +53,10 @@ pub(crate) enum Step {
 /// The code of a fiber, which gets the answer of an operation when it goes on.
 type Code = Coroutine<Pair, Aside, Pair, DefaultStack>;
 
-/// A fiber.
+/// A fiber. Its first word is the mark of fibers, which tells its address from a token.
+#[repr(C)]
 struct Fiber {
+    mark: u64,
     /// Its code, from the start of its `handle` on.
     code: Option<Code>,
     /// What puts its code aside, while the code is started.
@@ -95,6 +98,7 @@ type Call8 = extern "C" fn(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64) -> 
 /// A new fiber, whose code has not started.
 pub(crate) fn new() -> u64 {
     let fiber = Box::new(Fiber {
+        mark: FIBER_MARK,
         code: None,
         yielder: ptr::null(),
         stopping: None,
@@ -277,6 +281,12 @@ pub(crate) fn put_aside(target: u64, request: u64) -> Pair {
     };
     // SAFETY: the yielder belongs to the code that runs now, the innermost fiber.
     unsafe { (*yielder).suspend(aside) }
+}
+
+/// Whether the value that a stop with the address of a fiber carries is an object.
+pub(crate) fn results_of(fiber: u64) -> Results {
+    // SAFETY: a fiber is alive while its stop signal leaves code.
+    unsafe { (*memory::pointer::<Fiber>(fiber)).results }
 }
 
 /// Frees a fiber after its `handle` or task ended.

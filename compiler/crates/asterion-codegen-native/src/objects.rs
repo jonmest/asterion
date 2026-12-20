@@ -19,7 +19,13 @@ impl Translator<'_, '_> {
 
     /// 1 if the value of a local is an object, otherwise 0.
     pub(crate) fn is_object(&mut self, local: LocalId) -> Made<Value> {
-        Ok(match self.class(local)? {
+        let class = self.class(local)?;
+        self.is_object_of(class)
+    }
+
+    /// 1 if values of the class are objects, else 0.
+    pub(crate) fn is_object_of(&mut self, class: Class) -> Made<Value> {
+        Ok(match class {
             Class::Number => self.builder.ins().iconst(I64, 0),
             Class::Object => self.builder.ins().iconst(I64, 1),
             Class::Unknown { types, bit } => {

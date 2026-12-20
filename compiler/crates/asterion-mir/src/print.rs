@@ -280,7 +280,7 @@ impl Display for Printed<'_, Value> {
                 let bits: Vec<String> = bits.iter().map(|bit| type_bit(*bit)).collect();
                 format!("types [{}]", bits.join(", "))
             }
-            Value::Token => "token".to_owned(),
+            Value::Token(_) => "token".to_owned(),
         };
         formatter.write_str(&text)
     }

@@ -94,9 +94,10 @@ macro_rules! with_runtime_functions {
             /// Deferred code with effects starts to run: the task that runs it is not cancelled
             /// until it ends (EFF-36).
             fn ast_defer_enter() -> Nothing = DeferEnter;
-            /// Deferred code with effects ended. Gives back the stop signal of the task if it was
-            /// cancelled while the code ran.
-            fn ast_defer_leave() -> Pair = DeferLeave;
+            /// Deferred code with effects ended, in a block that the stop with `value` and `signal`
+            /// leaves, or none if `signal` is 0. Gives back the stop signal of the task if it was
+            /// cancelled while the code ran, and then lets go of `value` if it is an object.
+            fn ast_defer_leave(value, signal) -> Pair = DeferLeave;
             /// Runs the closure `body` with `handlers` and gives back `Some(message)` if a panic
             /// ended it, or `None` if it came to its end, or its stop signal. `objects` is 1 if
             /// the result of the closure is an object (MOD-30).
@@ -282,6 +283,14 @@ macro_rules! with_runtime_functions {
 /// The stop signal of a failure that no handler of the program catches (ARC-26). The value with it
 /// is the text of the failure, which the runtime library writes before it ends `main` or the test.
 pub const FAILED: u64 = 1;
+
+/// The word in the place of a token (ARC-26), with the lowest bit set if the value that a stop
+/// with the token carries is an object.
+pub const TOKEN_MARK: u64 = 0x7a6b_0000_0000_0000;
+
+/// The first word of a fiber of the runtime library, whose address is the stop signal of its
+/// `handle` or task. It tells a fiber from a token.
+pub const FIBER_MARK: u64 = 0x7a6c_0000_0000_0000;
 
 /// What a function of the runtime library gives back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

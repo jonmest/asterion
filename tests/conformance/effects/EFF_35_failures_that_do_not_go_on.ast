@@ -1,0 +1,51 @@
+// Only the first failure of the tasks of a scope goes on (EFF-35). A failure that does not go on is
+// let go of, also when it is text that the program made: when the scope itself is cancelled, and
+// when a task is cancelled while its deferred code runs on the way out of a failure (EFF-36).
+
+import std/async with Async
+import std/clock with Duration
+
+test "a scope that is cancelled while a failure waits for the other tasks gives None" {
+  let outcome = async.simulate {
+    async.timeout(Duration.millis(5), fn() {
+      let inner: Result[Unit, String] = try async.scope(fn(s) {
+        s.start(fn() {
+          defer Async.sleep(Duration.millis(20))
+          Async.sleep(Duration.millis(100))
+        })
+        s.start(fn() { Fail.raise("failed after ${1} task") })
+      })
+      inner
+    })
+  }
+  assert(outcome == None)
+}
+
+test "a task that is cancelled while its deferred code runs after a failure stops" {
+  let outcome = async.simulate {
+    async.timeout(Duration.millis(5), fn() {
+      let inner: Result[Unit, String] = try {
+        defer Async.sleep(Duration.millis(20))
+        Fail.raise("failed at ${1}")
+      }
+      inner
+    })
+  }
+  assert(outcome == None)
+}
+
+test "a task that fails while another failure waits for it keeps the first" {
+  let outcome: Result[Unit, String] = async.simulate {
+    try async.scope(fn(s) {
+      s.start(fn() {
+        defer Async.sleep(Duration.millis(10))
+        Fail.raise("first ${1}")
+      })
+      s.start(fn() {
+        defer Async.sleep(Duration.millis(20))
+        Fail.raise("second ${2}")
+      })
+    })
+  }
+  assert(outcome == Err("first 1"))
+}

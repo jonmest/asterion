@@ -161,7 +161,7 @@ impl Names<'_, '_> {
             | Value::Length(_)
             | Value::Element(..)
             | Value::Types(_)
-            | Value::Token => Vec::new(),
+            | Value::Token(_) => Vec::new(),
         };
         for id in statics {
             self.reporter.static_object(id, place);
@@ -320,6 +320,10 @@ pub(crate) fn operands(value: &Value) -> Vec<LocalId> {
                 TypeBit::Number | TypeBit::Object => None,
             })
             .collect(),
-        Value::Number(_) | Value::Static(_) | Value::Global(_) | Value::Token => Vec::new(),
+        Value::Token(Class::Unknown { types, .. }) => vec![*types],
+        Value::Number(_)
+        | Value::Static(_)
+        | Value::Global(_)
+        | Value::Token(Class::Number | Class::Object) => Vec::new(),
     }
 }

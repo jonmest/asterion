@@ -391,7 +391,7 @@ pub(crate) fn taken_over(value: &Value) -> Vec<LocalId> {
         | Value::Length(_)
         | Value::Element(..)
         | Value::Types(_)
-        | Value::Token => Vec::new(),
+        | Value::Token(_) => Vec::new(),
     }
 }
 
@@ -421,7 +421,7 @@ pub(crate) fn gives_signal(value: &Value) -> bool {
         | Value::Length(_)
         | Value::Element(..)
         | Value::Types(_)
-        | Value::Token => false,
+        | Value::Token(_) => false,
     }
 }
 
@@ -448,6 +448,6 @@ pub(crate) fn is_borrowed(value: &Value) -> bool {
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Types(_)
-        | Value::Token => false,
+        | Value::Token(_) => false,
     }
 }

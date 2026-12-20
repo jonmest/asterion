@@ -30,7 +30,7 @@ use std::mem;
 use std::sync::mpsc::SyncSender;
 use std::sync::{Mutex, PoisonError};
 
-use asterion_abi::{COUNT, Kind, MASK, SHAPE, SYSTEM_ASYNC, Shape};
+use asterion_abi::{COUNT, FAILED, FIBER_MARK, Kind, MASK, SHAPE, SYSTEM_ASYNC, Shape, TOKEN_MARK};
 
 pub(crate) use exports::{
     ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_lock,
@@ -158,6 +158,14 @@ impl World {
         }
     }
 
+    /// Lets go of the value of a failure that no one catches, because the failure of another task
+    /// of the scope went on first (EFF-35). The stop signal says whether the value is an object:
+    /// the text of a failure for the handlers of the system, or the mark in the place of a token,
+    /// or the fiber of a `handle`.
+    fn drop_failure(&mut self, failed: Pair) {
+        self.release(failed.value, stop_results(failed.status));
+    }
+
     /// Lets go of a value later, if it is an object.
     fn release(&mut self, value: u64, results: Results) {
         if results == Results::Objects {
@@ -270,6 +278,23 @@ fn closure_target(closure: u64) -> Target {
 
 fn shape(object: u64) -> Option<Shape> {
     Shape::from_word(memory::read(object, SHAPE))
+}
+
+/// Whether the value of a stop with the signal is an object: the text of a failure for the
+/// handlers of the system, or what the mark in the place of a token, or the fiber of a `handle`,
+/// says. The signal is not 0.
+fn stop_results(signal: u64) -> Results {
+    if signal == FAILED {
+        return Results::Objects;
+    }
+    let mark = memory::read(signal, 0);
+    if mark == FIBER_MARK {
+        fibers::results_of(signal)
+    } else if mark == TOKEN_MARK | 1 {
+        Results::Objects
+    } else {
+        Results::Numbers
+    }
 }
 
 /// The answer that stops a task that is cancelled: its own signal (EFF-36).

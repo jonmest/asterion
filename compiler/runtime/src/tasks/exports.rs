@@ -11,9 +11,9 @@ use super::scheduler::{self, Timer};
 use super::scopes::{self, Opening, Reason};
 use super::{
     Clock, Native, Running, Target, answer, closure_target, current, current_of, id_of, innermost,
-    native, option, results, suspend, target_of, with,
+    native, option, results, stop_results, suspend, target_of, with,
 };
-use crate::fibers;
+use crate::fibers::{self, Results};
 use crate::table::Pair;
 use crate::{failure, memory, objects, text, values};
 
@@ -288,12 +288,19 @@ pub(crate) extern "C" fn ast_defer_enter() {
     defers(1);
 }
 
-pub(crate) extern "C" fn ast_defer_leave() -> Pair {
+pub(crate) extern "C" fn ast_defer_leave(value: u64, signal: u64) -> Pair {
     defers(-1);
     let running = innermost(&|_| true);
     let stop =
         running.and_then(|running| with(|world| scopes::stop_if_cancelled(world, running.task)));
-    stop.unwrap_or(answer(0))
+    let Some(stop) = stop else {
+        return answer(0);
+    };
+    // The stop of the task goes on in place of the one that left the block.
+    if signal != 0 && stop_results(signal) == Results::Objects {
+        objects::release(value);
+    }
+    stop
 }
 
 /// Counts the deferred code that the innermost task runs.

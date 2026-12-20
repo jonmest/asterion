@@ -77,7 +77,7 @@ impl Ends {
             | Value::Length(_)
             | Value::Element(..)
             | Value::Types(_)
-            | Value::Token => false,
+            | Value::Token(_) => false,
         }
     }
 }

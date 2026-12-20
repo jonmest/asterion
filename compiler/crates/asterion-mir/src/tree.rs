@@ -338,8 +338,10 @@ pub enum Value {
     /// The bits that say which type parameters stand for objects, for a call.
     Types(Vec<TypeBit>),
     /// A word that no other running `handle` has: the address of a place on the stack of the
-    /// function. It is the stop signal of a `handle` (ARC-26).
-    Token,
+    /// function. It is the stop signal of a `handle` (ARC-26). The place says whether the value
+    /// that a stop with it carries is of the class, so that the runtime library can let go of a
+    /// failure of a task that no one catches (EFF-35).
+    Token(Class),
 }
 
 /// Whether a type parameter of a called function stands for objects.
