@@ -179,6 +179,7 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             Request::CodeAction { uri, range } => self.code_actions(&uri, range)?,
             Request::References { at, declarations } => self.references(&at, declarations)?,
             Request::Highlight(at) => self.about(&at, Question::Highlight)?,
+            Request::Inlay { uri, range } => self.inlays(&uri, range)?,
         };
         self.send(&reply::response(id, &result))
     }
@@ -272,6 +273,15 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         ))
     }
 
+    /// The answer to `textDocument/inlayHint`: types and effects that were not written.
+    fn inlays(&mut self, uri: &str, range: Option<Range>) -> io::Result<Value> {
+        self.refresh()?;
+        let Some(analyzed) = self.workspace.analyzed(uri) else {
+            return Ok(Value::Null);
+        };
+        Ok(requests::inlay::answer(&analyzed, range, self.encoding))
+    }
+
     /// The answer to `textDocument/references`: every use of the name at the place.
     fn references(&mut self, at: &At, declarations: Declarations) -> io::Result<Value> {
         self.refresh()?;
@@ -345,6 +355,7 @@ fn capabilities(encoding: Encoding) -> Value {
             "definitionProvider": true,
             "referencesProvider": true,
             "documentHighlightProvider": true,
+            "inlayHintProvider": true,
             "completionProvider": { "triggerCharacters": ["."] },
             "signatureHelpProvider": { "triggerCharacters": ["(", ","] },
             "documentSymbolProvider": true,

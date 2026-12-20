@@ -19,11 +19,14 @@ pub use asterion_check::{Checked, Ty};
 pub use asterion_core::{Entry, Program, Reach, ReachedFrom};
 pub use asterion_resolve::{Argument, BinaryOperator, Body, Expr, ExprId, Literal, Offer};
 pub use asterion_resolve::{Layer, LayerForeign};
+pub use asterion_syntax;
 pub use asterion_syntax::is_keyword;
 pub use code_view::Code;
 pub use compilation::{Compilation, Library, analyze, compile, compile_packages, library};
 pub use files::{Dependency, Origin, Package, Source, Used};
-pub use project::{Candidate, CandidateKind, Index, Outline, OutlineKind, Referred, Spot};
+pub use project::{
+    Candidate, CandidateKind, Index, Inlay, InlayKind, Outline, OutlineKind, Referred, Spot,
+};
 pub use surface::{
     ApiChange, ApiChanges, Apis, Change, Number, ReadError, ReadProblem, Surface, VersionChange,
     number,

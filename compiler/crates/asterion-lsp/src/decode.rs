@@ -59,6 +59,7 @@ pub(crate) enum Request {
     CodeAction { uri: String, range: Range },
     References { at: At, declarations: Declarations },
     Highlight(At),
+    Inlay { uri: String, range: Option<Range> },
 }
 
 /// Whether `textDocument/references` includes the declaration of a name.
@@ -145,6 +146,10 @@ fn request(id: RequestId, method: &str, params: &Value) -> Incoming {
         "textDocument/documentSymbol" => document(params).map(|uri| Request::Symbols { uri }),
         "textDocument/references" => references(params),
         "textDocument/documentHighlight" => at(params).map(Request::Highlight),
+        "textDocument/inlayHint" => document(params).map(|uri| Request::Inlay {
+            uri,
+            range: params.get("range").and_then(range_value),
+        }),
         "textDocument/formatting" => document(params).map(|uri| Request::Formatting { uri }),
         "textDocument/codeAction" => {
             selection(params).map(|(uri, range)| Request::CodeAction { uri, range })

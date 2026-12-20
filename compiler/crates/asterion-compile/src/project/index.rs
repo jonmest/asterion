@@ -13,6 +13,7 @@ use asterion_syntax::ast::{AstNode, Item};
 use crate::files::File;
 use crate::project::checking::{FindChecked, Known};
 use crate::project::completion::{Kept, Owner};
+use crate::project::editor::{self, Inlay};
 use crate::project::outline::{self, Outline};
 use crate::project::places::{self, Referred};
 use crate::project::{Project, Resolved};
@@ -22,6 +23,7 @@ use crate::project::{Project, Resolved};
 pub struct Index {
     pub(crate) entries: UnorderedMap<FileId, Vec<Spot>>,
     outlines: UnorderedMap<FileId, Vec<Outline>>,
+    inlays: UnorderedMap<FileId, Vec<Inlay>>,
     /// What completion needs of the program, which only [`analyze`](crate::analyze) keeps.
     pub(crate) kept: Option<Kept>,
 }
@@ -70,15 +72,21 @@ impl Index {
     pub fn outline(&self, file: FileId) -> &[Outline] {
         self.outlines.get(&file).map_or(&[], Vec::as_slice)
     }
+
+    /// The type and effect hints of `file`, in the order of the text.
+    #[must_use]
+    pub fn inlays(&self, file: FileId) -> &[Inlay] {
+        self.inlays.get(&file).map_or(&[], Vec::as_slice)
+    }
 }
 
 /// What is known about one declaration with code while its entries are made.
-struct Declared<'program> {
-    file: &'program File,
-    item: ItemId,
-    signature: &'program Signature,
-    context: asterion_check::Context<'program>,
-    checked: Option<&'program Checked>,
+pub(crate) struct Declared<'program> {
+    pub(crate) file: &'program File,
+    pub(crate) item: ItemId,
+    pub(crate) signature: &'program Signature,
+    pub(crate) context: asterion_check::Context<'program>,
+    pub(crate) checked: Option<&'program Checked>,
 }
 
 /// Makes the index of the files outside of the standard library.
@@ -117,7 +125,9 @@ pub(crate) fn build<'program>(
         if let (Some(body), Some(_)) = (declaration.body, declared.checked) {
             entries.extend(builder.body(&declared, body));
         }
+        let hints = editor::inlay::hints(&declared, declaration.body, &entries);
         index.entries.or_default(file.id).extend(entries);
+        index.inlays.or_default(file.id).extend(hints);
     }
     index
 }
