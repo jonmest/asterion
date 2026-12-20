@@ -136,7 +136,7 @@ impl<'core> Lowering<'_, 'core> {
         let callee = self.local_value("key", Class::Number, Value::Static(callee))?;
         let given = Value::Runtime(RuntimeFunction::CalleeHandlers, vec![got, callee]);
         let given = self.local_value("hidden", Class::Object, given)?;
-        if direct_row(self.body)? {
+        if self.direct_row_allowed && direct_row(self.body)? {
             self.handlers = Some(given);
             self.direct_row = Some(DirectRow {
                 parameter: parameter.clone(),

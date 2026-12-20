@@ -169,6 +169,16 @@ impl<'core> Context<'core> {
         found.ok_or(Problem::Broken("a trait does not exist"))
     }
 
+    /// Whether a function belongs to an implementation of a trait.
+    pub(crate) fn is_trait_member(&self, id: ItemId) -> bool {
+        self.core.implementations.iter().any(|implementation| {
+            implementation
+                .functions
+                .iter()
+                .any(|member| member.used.function == id)
+        })
+    }
+
     /// An implementation.
     pub(crate) fn implementation(&self, id: ItemId) -> Lowered<&'core Implementation> {
         let found = self.implementations.get(&id).copied();

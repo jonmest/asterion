@@ -102,7 +102,9 @@ fn lower_function<'core>(
     function: &'core CoreFunction,
 ) -> Lowered<()> {
     let id = context.function(function.id)?;
+    let allowed = !context.is_trait_member(function.id);
     let mut lowering = Lowering::new(context, &function.body);
+    lowering.direct_row_allowed = allowed;
     let mut parameters = Vec::new();
     if !function.type_parameters.is_empty() {
         let bits = lowering.local("types", Class::Number)?;

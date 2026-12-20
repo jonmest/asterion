@@ -76,6 +76,8 @@ pub(crate) struct Lowering<'context, 'core> {
     /// For a function whose effects are only one row variable: that variable and the local with
     /// its handlers, which is the handlers parameter itself.
     pub(crate) direct_row: Option<DirectRow>,
+    /// Whether the function may keep the handlers of a lone row variable directly.
+    pub(crate) direct_row_allowed: bool,
 }
 
 /// The closure of a function of a trait in an object of evidence.
@@ -125,6 +127,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             ready: 0,
             members: Vec::new(),
             direct_row: None,
+            direct_row_allowed: true,
         }
     }
 
