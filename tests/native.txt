@@ -325,3 +325,4 @@ types/TYP_63_integer_functions.ast
 types/TYP_64_zero_divisors.ast
 types/TYP_65_values_from_outside.ast
 types/messages.ast
+programs/ARC_14_borrowed_fields_stay_alive.ast

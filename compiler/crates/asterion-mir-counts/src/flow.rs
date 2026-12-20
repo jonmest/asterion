@@ -5,22 +5,70 @@
 //! Reads of a local after a change on some way are reported, so that a pass that wants to remove a
 //! count knows when it may not.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use asterion_abi::RuntimeFunction;
 use asterion_mir::blocks;
-use asterion_mir::{Block, LabelId, LocalId, Statement};
+use asterion_mir::{Block, LabelId, LocalId, Statement, Value};
 
 /// Whether a way through the block changes `written` before it reads `read`.
 #[must_use]
 pub(crate) fn changes_before_read(block: &Block, read: LocalId, written: LocalId) -> bool {
+    let aliases = aliases_of(block, written);
     let mut flow = Flow {
         jumps: BTreeMap::new(),
         bad: false,
         read,
         written,
+        aliases,
     };
     flow.block(block, State::Idle);
     flow.bad
+}
+
+/// Whether a function of the runtime library changes the array in its first argument in place.
+fn changes_argument(function: RuntimeFunction) -> bool {
+    matches!(
+        function,
+        RuntimeFunction::ArrayPushOwned
+            | RuntimeFunction::ArrayConcatOwned
+            | RuntimeFunction::ArrayWithOwned
+            | RuntimeFunction::ArrayTakeOwned
+    )
+}
+
+/// The locals that copy `written`, directly or through other copies, on any way.
+fn aliases_of(block: &Block, written: LocalId) -> BTreeSet<LocalId> {
+    let mut aliases = BTreeSet::new();
+    aliases.insert(written);
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for statement in statements_in(block) {
+            if let Statement::Let(local, Value::Copy(source)) = statement
+                && aliases.contains(source)
+                && aliases.insert(*local)
+            {
+                changed = true;
+            }
+        }
+    }
+    aliases
+}
+
+fn statements_in(block: &Block) -> Vec<&Statement> {
+    let mut all = Vec::new();
+    collect(block, &mut all);
+    all
+}
+
+fn collect<'code>(block: &'code Block, all: &mut Vec<&'code Statement>) {
+    for statement in &block.0 {
+        all.push(statement);
+        for inner in blocks::inner_blocks(statement) {
+            collect(inner, all);
+        }
+    }
 }
 
 /// How a local that is tracked stands: without a value, with its first value, or after its source
@@ -76,6 +124,7 @@ struct Flow {
     bad: bool,
     read: LocalId,
     written: LocalId,
+    aliases: BTreeSet<LocalId>,
 }
 
 impl Flow {
@@ -114,20 +163,11 @@ impl Flow {
             }
             Statement::Loop(label, body) => self.loop_statement(*label, body, state),
             Statement::Stopped { then, .. } => {
-                let _ = self.block(then, state);
-                Some(state)
+                let stopped = self.block(then, state);
+                join(Some(state), stopped)
             }
-            Statement::Break(label) => {
-                if let Some(jump) = self.jumps.get_mut(label) {
-                    jump.breaking = join(jump.breaking, Some(state));
-                }
-                None
-            }
-            Statement::Continue(label) => {
-                if let Some(jump) = self.jumps.get_mut(label) {
-                    jump.continuing = join(jump.continuing, Some(state));
-                }
-                None
+            Statement::Break(label) | Statement::Continue(label) => {
+                self.leave(statement, *label, state)
             }
             Statement::TailCall(_, arguments) => {
                 for argument in arguments {
@@ -135,17 +175,30 @@ impl Flow {
                 }
                 None
             }
+            Statement::Unwind { value, .. }
+            | Statement::Return(value)
+            | Statement::Panic(value) => {
+                self.check(*value, state);
+                None
+            }
             Statement::Let(..)
             | Statement::Declare(_)
             | Statement::Set(..)
             | Statement::SetGlobal(..)
             | Statement::SetField { .. }
-            | Statement::Unwind { .. }
-            | Statement::Return(_)
             | Statement::Drop(_)
-            | Statement::Dup(_)
-            | Statement::Panic(_) => Some(self.plain(statement, state)),
+            | Statement::Dup(_) => Some(self.plain(statement, state)),
         }
+    }
+
+    fn leave(&mut self, statement: &Statement, label: LabelId, state: State) -> Option<State> {
+        let jump = self.jumps.get_mut(&label)?;
+        if matches!(statement, Statement::Continue(_)) {
+            jump.continuing = join(jump.continuing, Some(state));
+        } else {
+            jump.breaking = join(jump.breaking, Some(state));
+        }
+        None
     }
 
     fn plain(&mut self, statement: &Statement, mut state: State) -> State {
@@ -153,6 +206,9 @@ impl Flow {
             Statement::Let(local, value) => {
                 for found in blocks::locals_read(value) {
                     self.check(found, state);
+                }
+                if self.changes_value(value) {
+                    state = state.write();
                 }
                 if *local == self.read {
                     state = State::Live;
@@ -166,14 +222,11 @@ impl Flow {
                     state = state.write();
                 }
             }
-            Statement::SetGlobal(_, value)
-            | Statement::Unwind { value, .. }
-            | Statement::Return(value)
-            | Statement::Panic(value) => self.check(*value, state),
+            Statement::SetGlobal(_, value) => self.check(*value, state),
             Statement::SetField { object, value, .. } => {
                 self.check(*value, state);
                 self.check(*object, state);
-                if *object == self.written {
+                if self.aliases.contains(object) {
                     state = state.write();
                 }
             }
@@ -194,27 +247,68 @@ impl Flow {
             | Statement::Stopped { .. }
             | Statement::Break(_)
             | Statement::Continue(_)
-            | Statement::TailCall(..) => {}
+            | Statement::TailCall(..)
+            | Statement::Return(_)
+            | Statement::Unwind { .. }
+            | Statement::Panic(_) => {}
         }
         state
+    }
+
+    /// Whether computing a value changes the local that is written.
+    fn changes_value(&self, value: &Value) -> bool {
+        match value {
+            Value::Runtime(function, arguments) if changes_argument(*function) => arguments
+                .first()
+                .is_some_and(|first| self.aliases.contains(first)),
+            Value::Copy(_)
+            | Value::Number(_)
+            | Value::Static(_)
+            | Value::Global(_)
+            | Value::Arithmetic { .. }
+            | Value::Negate { .. }
+            | Value::Compare { .. }
+            | Value::Not(_)
+            | Value::Convert { .. }
+            | Value::Wrapping { .. }
+            | Value::Bits { .. }
+            | Value::Float { .. }
+            | Value::Call(..)
+            | Value::CallClosure(..)
+            | Value::Runtime(..)
+            | Value::New { .. }
+            | Value::Reusable { .. }
+            | Value::Closure(..)
+            | Value::Array(_)
+            | Value::Field(..)
+            | Value::Tag(_)
+            | Value::Length(_)
+            | Value::Element(..)
+            | Value::Types(_)
+            | Value::Token(_) => false,
+        }
     }
 
     fn loop_statement(&mut self, label: LabelId, body: &Block, state: State) -> Option<State> {
         let mut entry = state;
         let mut breaking = None;
-        for _ in 0..4 {
+        let mut settled = false;
+        for _ in 0..64 {
             self.jumps.insert(label, Jump::default());
             let fallthrough = self.block(body, entry);
             let jump = self.jumps.remove(&label).unwrap_or_default();
             breaking = join(breaking, jump.breaking);
             let next = join(join(fallthrough, jump.continuing), Some(state));
-            let settled = next == Some(entry);
+            settled = next == Some(entry);
             if let Some(next) = next {
                 entry = next;
             }
             if settled {
                 break;
             }
+        }
+        if !settled {
+            self.bad = true;
         }
         breaking
     }

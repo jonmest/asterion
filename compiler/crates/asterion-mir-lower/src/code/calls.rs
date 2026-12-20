@@ -35,12 +35,8 @@ impl Lowering<'_, '_> {
         let mut all = self.hidden_arguments(used, &code.type_parameters)?;
         let has_effects = !types::effects_of(&code.body.effects)?.is_empty();
         if has_effects {
-            if !self.context.is_trait_member(used.function) && effects::direct_row(&code.body)? {
-                all.push(self.handlers_with(effects, Vec::new())?);
-            } else {
-                let marks = self.marks_for(used, &code.type_parameters, &code.body.effects)?;
-                all.push(self.handlers_with(effects, marks)?);
-            }
+            let marks = self.marks_for(used, &code.type_parameters, &code.body.effects)?;
+            all.push(self.handlers_with(effects, marks)?);
         }
         for argument in arguments {
             all.push(self.expression(*argument)?.local);

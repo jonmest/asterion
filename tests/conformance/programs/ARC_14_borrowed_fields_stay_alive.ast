@@ -1,0 +1,93 @@
+// The reuse and count-removal passes keep values that are still read alive, also across a
+// closure that changes a captured variable.
+
+type Box = { text: String, count: i32 }
+
+effect Ask { fn get() -> i32 }
+
+fn relay[E](action: fn() -> i32 does E) -> i32 does E { action() }
+
+fn rec[F](depth: i32, cb: fn() -> i32 does F) -> i32 does (Ask, F) {
+  if depth == 0 {
+    let c2 = fn() -> i32 does F { cb() }
+    let c1 = fn() -> i32 does F { c2() }
+    c1()
+  } else {
+    let r: fn(i32, fn() -> i32 does Ask) -> i32 does Ask = rec
+    relay(fn() -> i32 does Ask {
+      r(0, fn() -> i32 does Ask { Ask.get() })
+    })
+  }
+}
+
+fn with_f[F](cb: fn() -> i32 does F) -> i32 does F {
+  handle {
+    rec(1, cb)
+  } {
+    Ask.get() => resume(20)
+  }
+}
+
+fn outer_handlers() -> i32 {
+  handle {
+    with_f(fn() -> i32 does Ask { Ask.get() })
+  } {
+    Ask.get() => resume(10)
+  }
+}
+
+fn inspect(s: String) -> String { s }
+
+fn reuse_borrowed(n: i32) -> Bool {
+  let mut b = Box { text: "hello${n}", count: 1 }
+  let old_text = b.text
+  let next = Box { text: "world${n}", count: b.count }
+  let same = old_text == "hello7"
+  b = next
+  same
+}
+
+fn reuse_inspected(n: i32) -> String {
+  let mut b = Box { text: "hello${n}", count: 1 }
+  let old_text = b.text
+  let next = Box { text: "world${n}", count: b.count }
+  let seen = inspect(old_text)
+  b = next
+  "${seen} ${b.text}"
+}
+
+fn snapshot_a_cell() -> usize {
+  let mut s = "hello".repeat(1)
+  let mutate = fn() { s = "world".repeat(1) }
+  let reader = fn() -> usize {
+    let snap = s
+    mutate()
+    snap.byte_len() + s.byte_len()
+  }
+  reader()
+}
+
+fn snapshot_an_array() -> i32 {
+  let mut items = [1, 2, 3]
+  let old = items
+  items = items.set(0, 99)
+  old[0]
+}
+
+test "a borrowed field stays alive until its last use after the old record is replaced" {
+  assert(reuse_borrowed(7))
+  let inspected = reuse_inspected(7)
+  assert(inspected == "hello7 world7")
+}
+
+test "a borrowed field of a cell stays alive across a closure that changes the cell" {
+  assert(snapshot_a_cell() == 10)
+}
+
+test "an array read before an in-place change keeps the old elements" {
+  assert(snapshot_an_array() == 1)
+}
+
+test "a hidden row variable reaches the nearest handler through a direct call" {
+  assert(outer_handlers() == 20)
+}

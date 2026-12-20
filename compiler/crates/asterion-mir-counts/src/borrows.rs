@@ -107,14 +107,24 @@ fn scan(function: &Function) -> BTreeMap<LocalId, Uses> {
     reads
 }
 
-/// The locals whose object a closure can change, and locals read from them.
+/// The locals whose object something can change without a visible `Set` in this function, and
+/// locals read from them: captured cells, cells in a closure's environment, and objects that a
+/// `SetField` changes.
 fn volatile_locals(function: &Function) -> BTreeSet<LocalId> {
     let mut volatile = BTreeSet::new();
+    for (position, local) in function.locals.iter().enumerate() {
+        if (local.name == "closure" || local.name == "cell")
+            && let Ok(id) = u32::try_from(position)
+        {
+            volatile.insert(LocalId(id));
+        }
+    }
     for statement in statements_in(&function.body) {
         if let Statement::Let(_, Value::Closure(_, captured)) = statement {
-            for local in captured {
-                volatile.insert(*local);
-            }
+            volatile.extend(captured.iter().copied());
+        }
+        if let Statement::SetField { object, .. } = statement {
+            volatile.insert(*object);
         }
     }
     let mut changed = true;
@@ -122,7 +132,7 @@ fn volatile_locals(function: &Function) -> BTreeSet<LocalId> {
         changed = false;
         for statement in statements_in(&function.body) {
             if let Statement::Let(local, value) = statement
-                && let Some(base) = read_base(value)
+                && let Some(base) = read_from(value)
                 && volatile.contains(&base)
                 && volatile.insert(*local)
             {
@@ -131,6 +141,35 @@ fn volatile_locals(function: &Function) -> BTreeSet<LocalId> {
         }
     }
     volatile
+}
+
+/// The local whose field or element a value reads, or that it copies.
+fn read_from(value: &Value) -> Option<LocalId> {
+    match value {
+        Value::Field(base, _) | Value::Element(base, _) | Value::Copy(base) => Some(*base),
+        Value::Number(_)
+        | Value::Static(_)
+        | Value::Global(_)
+        | Value::Arithmetic { .. }
+        | Value::Negate { .. }
+        | Value::Compare { .. }
+        | Value::Not(_)
+        | Value::Convert { .. }
+        | Value::Wrapping { .. }
+        | Value::Bits { .. }
+        | Value::Float { .. }
+        | Value::Call(..)
+        | Value::CallClosure(..)
+        | Value::Runtime(..)
+        | Value::New { .. }
+        | Value::Reusable { .. }
+        | Value::Closure(..)
+        | Value::Array(_)
+        | Value::Tag(_)
+        | Value::Length(_)
+        | Value::Types(_)
+        | Value::Token(_) => None,
+    }
 }
 
 /// The local whose field a value reads.

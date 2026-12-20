@@ -16,33 +16,54 @@ use std::mem;
 
 use asterion_mir::Value;
 use asterion_mir::blocks;
+use asterion_mir::ends::Ends;
 use asterion_mir::{Block, Class, Function, Local, LocalId, Program, Statement};
+
+use crate::place;
+
+/// Whether the current block is inside a loop.
+#[derive(Debug, Clone, Copy)]
+enum LoopScope {
+    Top,
+    Loop,
+}
+
+/// One replacement considered for a `new` statement.
+struct Candidate<'code> {
+    old: LocalId,
+    fresh: LocalId,
+    fields: &'code [LocalId],
+    tail: &'code [Statement],
+    position: u32,
+}
 
 /// Reuses objects in place where a function replaces them with an object of the same size.
 #[must_use]
 pub fn reuse_in_place(mut program: Program) -> Program {
+    let ends = Ends::of(&program);
     for function in &mut program.functions {
-        let body = mem::take(&mut function.body);
-        let definitions = definitions(&body);
+        let definitions = definitions(&function.body);
         let parameters: BTreeSet<LocalId> = function.parameters.iter().copied().collect();
         let mut set_targets = BTreeSet::new();
-        collect_set_targets(&body, &mut set_targets);
+        collect_set_targets(&function.body, &mut set_targets);
+        let uses = place::Uses::of(function, &ends, &definitions, &set_targets);
+        let body = mem::take(&mut function.body);
         let mut reuser = Reuser {
             function,
             definitions,
             parameters,
             set_targets,
-            defined: BTreeSet::new(),
-            released: BTreeSet::new(),
+            uses,
+            next: 0,
         };
-        function.body = reuser.block(body);
+        function.body = reuser.block(body, LoopScope::Top);
     }
     program
 }
 
 /// How a local was read from another local, for finding the object that a new value comes from.
 #[derive(Debug, Clone, Copy)]
-enum Definition {
+pub(crate) enum Definition {
     /// `local = field base.position`
     Field { base: LocalId },
     /// `local = copy source`
@@ -119,32 +140,33 @@ struct Reuser<'function> {
     parameters: BTreeSet<LocalId>,
     /// The locals that a `Set` gives a new value to.
     set_targets: BTreeSet<LocalId>,
-    /// The locals that have a value so far in this traversal.
-    defined: BTreeSet<LocalId>,
-    /// The locals that may have been let go of so far in this traversal.
-    released: BTreeSet<LocalId>,
+    /// What is known about ownership and borrowed reads at each statement.
+    uses: place::Uses,
+    /// The number of the next statement, as the check of MIR counts them.
+    next: u32,
 }
 
 impl Reuser<'_> {
-    fn block(&mut self, Block(statements): Block) -> Block {
+    fn block(&mut self, Block(statements): Block, where_: LoopScope) -> Block {
         let mut output = Vec::new();
         for position in 0..statements.len() {
             let Some(first) = statements.get(position) else {
                 continue;
             };
             let tail = statements.get(position + 1..).map_or(&[][..], |rest| rest);
-            if let Some(replacement) = self.replacement(first, tail) {
+            let at = self.next;
+            self.next = self.next.saturating_add(1);
+            if let Some(replacement) = self.replacement(first, tail, at, where_) {
                 output.extend(replacement);
             } else {
-                output.push(self.statement(first.clone()));
+                output.push(self.statement(first.clone(), where_));
             }
-            self.note(first);
         }
         Block(output)
     }
 
     /// The statement with its inner blocks changed.
-    fn statement(&mut self, statement: Statement) -> Statement {
+    fn statement(&mut self, statement: Statement, where_: LoopScope) -> Statement {
         match statement {
             Statement::If {
                 condition,
@@ -152,15 +174,20 @@ impl Reuser<'_> {
                 otherwise,
             } => Statement::If {
                 condition,
-                then: self.block(then),
-                otherwise: self.block(otherwise),
+                then: self.block(then, where_),
+                otherwise: self.block(otherwise, where_),
             },
             Statement::Switch { value, cases } => Statement::Switch {
                 value,
-                cases: cases.into_iter().map(|case| self.block(case)).collect(),
+                cases: cases
+                    .into_iter()
+                    .map(|case| self.block(case, where_))
+                    .collect(),
             },
-            Statement::Loop(label, body) => Statement::Loop(label, self.block(body)),
-            Statement::Labeled(label, body) => Statement::Labeled(label, self.block(body)),
+            Statement::Loop(label, body) => {
+                Statement::Loop(label, self.block(body, LoopScope::Loop))
+            }
+            Statement::Labeled(label, body) => Statement::Labeled(label, self.block(body, where_)),
             Statement::Stopped {
                 value,
                 signal,
@@ -168,7 +195,7 @@ impl Reuser<'_> {
             } => Statement::Stopped {
                 value,
                 signal,
-                then: self.block(then),
+                then: self.block(then, where_),
             },
             Statement::Let(..)
             | Statement::Declare(_)
@@ -186,52 +213,17 @@ impl Reuser<'_> {
         }
     }
 
-    /// Records what an original statement does to the places that hold a value.
-    fn note(&mut self, statement: &Statement) {
-        match statement {
-            Statement::Let(local, _) | Statement::Declare(local) => {
-                self.defined.insert(*local);
-                self.released.remove(local);
-            }
-            Statement::Set(local, _) => {
-                self.released.remove(local);
-            }
-            Statement::Drop(local) => {
-                self.released.insert(*local);
-            }
-            Statement::If {
-                then, otherwise, ..
-            } => {
-                self.note_block(then);
-                self.note_block(otherwise);
-            }
-            Statement::Switch { cases, .. } => {
-                for case in cases {
-                    self.note_block(case);
-                }
-            }
-            Statement::Loop(_, body) | Statement::Labeled(_, body) => self.note_block(body),
-            Statement::Stopped { then, .. } => self.note_block(then),
-            Statement::SetGlobal(..)
-            | Statement::SetField { .. }
-            | Statement::Unwind { .. }
-            | Statement::Break(_)
-            | Statement::Continue(_)
-            | Statement::Return(_)
-            | Statement::TailCall(..)
-            | Statement::Panic(_)
-            | Statement::Dup(_) => {}
-        }
-    }
-
-    fn note_block(&mut self, Block(statements): &Block) {
-        for statement in statements {
-            self.note(statement);
-        }
-    }
-
     /// Replaces `let fresh = new tag { fields }` with a reuse of the old object when it can.
-    fn replacement(&mut self, statement: &Statement, tail: &[Statement]) -> Option<Vec<Statement>> {
+    fn replacement(
+        &mut self,
+        statement: &Statement,
+        tail: &[Statement],
+        position: u32,
+        where_: LoopScope,
+    ) -> Option<Vec<Statement>> {
+        if matches!(where_, LoopScope::Loop) {
+            return None;
+        }
         let Statement::Let(fresh, Value::New { tag, fields }) = statement else {
             return None;
         };
@@ -245,31 +237,42 @@ impl Reuser<'_> {
             }
         }
         for old in candidates {
-            if self.can_replace(old, *fresh, fields, tail) {
-                return Some(self.build(old, *fresh, *tag, fields));
+            let candidate = Candidate {
+                old,
+                fresh: *fresh,
+                fields,
+                tail,
+                position,
+            };
+            if self.can_replace(&candidate) {
+                return self.build(old, *fresh, *tag, fields);
             }
         }
         None
     }
 
     /// Whether `old` may be changed in place for a new object `fresh`.
-    fn can_replace(
-        &self,
-        old: LocalId,
-        fresh: LocalId,
-        fields: &[LocalId],
-        tail: &[Statement],
-    ) -> bool {
-        if old == fresh || self.parameters.contains(&old) || !self.defined.contains(&old) {
+    fn can_replace(&self, candidate: &Candidate<'_>) -> bool {
+        let Candidate {
+            old,
+            fresh,
+            fields,
+            tail,
+            position,
+        } = *candidate;
+        if old == fresh || self.parameters.contains(&old) || !self.uses.owns(position, old) {
             return false;
         }
-        if self.released.contains(&old) || self.class(old) != Some(Class::Object) {
+        if self.class(old) != Some(Class::Object) {
             return false;
         }
         if fields
             .iter()
             .any(|field| *field == old || self.copy_root(*field) == old)
         {
+            return false;
+        }
+        if self.uses.borrowed_used_after(old, position) {
             return false;
         }
         moved_to(old, fresh, tail)
@@ -326,12 +329,9 @@ impl Reuser<'_> {
         fresh: LocalId,
         tag: u16,
         fields: &[LocalId],
-    ) -> Vec<Statement> {
-        let condition = self.add_local("reusable", Class::Number);
-        let scratch = self.add_local("fresh", Class::Object);
-        let (Some(condition), Some(scratch)) = (condition, scratch) else {
-            return Vec::new();
-        };
+    ) -> Option<Vec<Statement>> {
+        let condition = self.add_local("reusable", Class::Number)?;
+        let scratch = self.add_local("fresh", Class::Object)?;
         let check = Value::Reusable {
             object: old,
             tag,
@@ -339,9 +339,7 @@ impl Reuser<'_> {
         };
         let mut reused = Vec::new();
         for (position, field) in fields.iter().enumerate() {
-            let Ok(index) = u32::try_from(position) else {
-                continue;
-            };
+            let index = u32::try_from(position).ok()?;
             reused.push(Statement::SetField {
                 object: old,
                 field: index,
@@ -360,7 +358,7 @@ impl Reuser<'_> {
             ),
             Statement::Set(fresh, scratch),
         ];
-        vec![
+        Some(vec![
             Statement::Let(condition, check),
             Statement::Declare(fresh),
             Statement::If {
@@ -368,7 +366,7 @@ impl Reuser<'_> {
                 then: Block(reused),
                 otherwise: Block(made),
             },
-        ]
+        ])
     }
 }
 

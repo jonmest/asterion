@@ -24,11 +24,16 @@ counts for tests. It takes a lowered MIR `Program` from `asterion-mir` and gives
    only read before the variable changes, and **`remove_borrowed_counts`** (`src/borrows.rs`)
    removes the `Dup` and `Drop` of a borrowed field read that is only read before its
    object changes. `src/flow.rs` follows the blocks and labels to know whether a change can reach a
-   read. The check of MIR proves each result.
+   read; a change includes a `Drop`, `Set`, or `SetField` of the object, an in-place array function
+   of the runtime library on the array, and a local that a closure captures or a cell holds. A
+   `Stopped` block that falls through is part of its way. A field read from a closure, a cell, or a
+   local read from one keeps its count. The check of MIR proves each result.
 5. **`reuse_in_place`** (`src/reuse.rs`) lets a new object take the memory of an old one when the
-   old one is replaced with a value of the same tag and shape and its count is one. It adds a
-   run-time check, and only changes code where nothing can read the old value after it is
-   replaced. The check of MIR and the object check of the runtime library prove the result.
+   old one is replaced with a value of the same tag and shape and its count is one. `src/place.rs`
+   and `src/reads.rs` find the locals that own a reference at each `new` and the borrowed reads
+   that are still used after it, across branches and loops. The pass changes an object only when it
+   owns a reference on every way and no borrowed read from it is used later. It adds a run-time
+   check. The check of MIR and the object check of the runtime library prove the result.
 6. **`make_slip`** (`src/slip.rs`) deliberately breaks the counts of a program. It exists only so
    that tests can show that the check and the object checks of the runtime library find the
    mistake.
