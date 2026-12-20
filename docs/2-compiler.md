@@ -3,7 +3,8 @@
 What happens to your code, step by step. Each step is its own small library, which Rust calls a **crate**, in `compiler/crates/`.
 
 Every crate has a `README.md` that explains its own purpose, main parts, and tests, so you can
-start with one crate without reading this whole guide. The native runtime library has one too:
+start with one crate without reading this whole guide. Keep it up to date when a change alters
+those. The native runtime library has one too:
 [`compiler/runtime/README.md`](../compiler/runtime/README.md).
 
 ```text
