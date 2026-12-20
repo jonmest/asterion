@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod counts;
 #[cfg(test)]
+mod loops;
+#[cfg(test)]
 mod mir;
 #[cfg(test)]
 mod print;

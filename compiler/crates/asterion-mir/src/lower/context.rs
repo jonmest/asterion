@@ -6,6 +6,7 @@ use asterion_core::{
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{ItemId, UnorderedMap};
 
+use crate::lower::control::{self, Iterations};
 use crate::lower::effects::{Shown, Texts};
 use crate::lower::evidence::found::declared;
 use crate::lower::evidence::objects::{Entry, Made};
@@ -54,6 +55,8 @@ pub(crate) struct Context<'core> {
     pub(crate) shown: Vec<Shown>,
     /// The handler of `Async` of the system, once it is made.
     pub(crate) async_handler: Option<StaticId>,
+    /// The implementations of `Iter` in the prelude that loops know.
+    pub(crate) iterations: Iterations,
 }
 
 impl<'core> Context<'core> {
@@ -80,6 +83,7 @@ impl<'core> Context<'core> {
             variants: UnorderedMap::default(),
             shown: Vec::new(),
             async_handler: None,
+            iterations: control::find_iterations(core),
         };
         for function in &core.functions {
             let id = context.reserve()?;

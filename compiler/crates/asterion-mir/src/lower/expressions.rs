@@ -175,6 +175,9 @@ impl Lowering<'_, '_> {
 
     /// `{ let a = 1; a + 1 }`, whose deferred code runs after its value (EXP-34).
     fn steps(&mut self, steps: &[Step], value: ExprId) -> Lowered<Valued> {
+        if let Some(counted) = self.known_loop(steps, value)? {
+            return Ok(counted);
+        }
         let body = self.body;
         let is_deferred = |step: &Step| matches!(body.expressions[step.value], Expr::Defer(_));
         let has_deferred = steps.iter().any(is_deferred);
