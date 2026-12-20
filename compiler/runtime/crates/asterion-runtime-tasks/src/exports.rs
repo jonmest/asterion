@@ -92,24 +92,24 @@ fn open(target: Target, opening: Opening) -> Pair {
     if let Some(stop) = running.cell.stop_if_cancelled() {
         return stop;
     }
-    if on_fiber_of(&running) {
-        return scopes::open_on_fiber(&running, &opening);
+    if let Some(fiber) = fiber_for_body(&running) {
+        return scopes::open_on_fiber(&running, &opening, fiber);
     }
     with(|world| scopes::open(world, &running, &opening));
     suspend(&running)
 }
 
-/// Whether the body of a scope that `running` opens can run on its fiber. Only tasks of `main` do
-/// so, because a simulation runs its tasks in a fixed order (EFF-24). The task has to be the
-/// innermost one on this thread, and its code has to run inside no `handle` whose clauses go on
-/// after `resume`, which a body on a fiber of its own cannot reach either. Inside `catch_panic`, a
-/// panic leaves the fiber of the task, so the body keeps a fiber of its own there.
-fn on_fiber_of(running: &Running) -> bool {
+/// The fiber of `running`, if the body of a scope that it opens can run on it. Only tasks of
+/// `main` do so, because a simulation runs its tasks in a fixed order (EFF-24). The task has to be
+/// the innermost one on this thread, and its code has to run inside no `handle` whose clauses go
+/// on after `resume`, which a body on a fiber of its own cannot reach either. Inside
+/// `catch_panic`, a panic leaves the fiber of the task, so the body keeps a fiber of its own there.
+fn fiber_for_body(running: &Running) -> Option<u64> {
     if running.clock != Clock::Real || !is_innermost_task(running.task) {
-        return false;
+        return None;
     }
     let fiber = running.cell.hot().fiber;
-    fibers::is_innermost(fiber) && !caught::active()
+    (fibers::is_innermost(fiber) && !caught::active()).then_some(fiber)
 }
 
 /// `async.spawn(scope, task)`, which gives back a task. `objects` is 1 if its result is

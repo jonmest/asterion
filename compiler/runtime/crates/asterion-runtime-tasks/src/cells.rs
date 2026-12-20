@@ -11,6 +11,7 @@
 use std::mem;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 use asterion_runtime_fibers::fibers::{Caught, Results};
 use asterion_runtime_objects::pair::Pair;
@@ -43,9 +44,11 @@ pub(super) struct Cell {
     hot: Mutex<Hot>,
 }
 
-/// What the tasks of a scheduler count together, without the table.
-#[derive(Default)]
+/// What the tasks of a scheduler share without the table: when it started, and what they count
+/// together.
 pub(super) struct Counts {
+    /// When it started, for a real clock.
+    pub(super) started: Instant,
     /// With the clock of the machine: how many of its tasks run on a thread or are about to, and
     /// how many waits for work outside of the program are not over. Only the task that waits
     /// counts its wait, and it does so while it runs, so this is 0 only when no task runs and no
@@ -53,6 +56,17 @@ pub(super) struct Counts {
     pub(super) busy: AtomicU64,
     /// How many tasks `spawn` started, which numbers them (EFF-43).
     pub(super) spawned: AtomicU64,
+}
+
+impl Counts {
+    /// What a scheduler that starts now shares.
+    pub(super) fn new() -> Counts {
+        Counts {
+            started: Instant::now(),
+            busy: AtomicU64::new(0),
+            spawned: AtomicU64::new(0),
+        }
+    }
 }
 
 /// The scheduler of a new task, with what it needs of it.

@@ -36,7 +36,7 @@ pub(crate) fn cancel_scope(world: &mut World, scope: &Scope) {
     }
     let timer = match &mut scope.details().timeout {
         Timeout::Running(key) => key.take(),
-        Timeout::None | Timeout::Up => None,
+        Timeout::None | Timeout::Waiting(_) | Timeout::Up => None,
     };
     if let Some(key) = timer {
         scheduler::remove_timer(world, scope.origin.scheduler, key);

@@ -44,6 +44,9 @@ pub(crate) struct Scope {
     left: AtomicU64,
     /// Whether its tasks are cancelled: then no task starts in it any more.
     cancelling: AtomicBool,
+    /// For a body on the fiber of the task that opened the scope: that task, which gets the fiber
+    /// back when the body ended.
+    on_fiber_of: Option<Arc<Cell>>,
     details: Mutex<Details>,
 }
 
@@ -62,6 +65,10 @@ pub(crate) struct Details {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Timeout {
     None,
+    /// The time of a body on the fiber of the task that opened the scope, due when the clock of
+    /// the scheduler shows this. Its timer is set once the body waits: a body that runs cannot be
+    /// stopped before its next operation of `Async` anyway, and most bodies end before they wait.
+    Waiting(i64),
     Running(Option<TimerKey>),
     Up,
 }
@@ -118,7 +125,14 @@ impl Scope {
     }
 
     /// A new scope with the number `id` that `running` opens, whose body is the task `body`.
-    fn new(id: Id, running: &Running, opening: &Opening, body: Id, timeout: Timeout) -> Arc<Scope> {
+    fn new(
+        ids: (Id, Id),
+        running: &Running,
+        opening: &Opening,
+        timeout: Timeout,
+        on_fiber_of: Option<Arc<Cell>>,
+    ) -> Arc<Scope> {
+        let (id, body) = ids;
         Arc::new(Scope {
             id,
             origin: running.cell.origin(),
@@ -130,6 +144,7 @@ impl Scope {
             tasks: [const { Mutex::new(BTreeSet::new()) }; 8],
             left: AtomicU64::new(0),
             cancelling: AtomicBool::new(false),
+            on_fiber_of,
             details: Mutex::new(Details {
                 result: None,
                 timeout,
@@ -158,7 +173,27 @@ pub(crate) struct Opening {
 
 /// Opens a scope whose body runs next, while the task that opened it waits.
 pub(crate) fn open(world: &mut World, running: &Running, opening: &Opening) {
-    let (scope, task) = add(world, running, opening, Fiber::Own);
+    let ids = (registry::next(), registry::next());
+    let closure = closure(running, opening, ids.0, Fiber::Own);
+    let timeout = match opening.limit {
+        Some(millis) => {
+            let timer = Timer::Timeout(ids.0);
+            Timeout::Running(Some(scheduler::set_timer(
+                world,
+                running.scheduler,
+                millis,
+                timer,
+            )))
+        }
+        None => Timeout::None,
+    };
+    let new = NewScope {
+        ids,
+        code: Code::Closure(closure),
+        timeout,
+        on_fiber_of: None,
+    };
+    let (scope, task) = add(running, opening, new);
     {
         let mut parent = running.cell.hot();
         parent.state = State::Waiting(Reason::Scope);
@@ -167,35 +202,44 @@ pub(crate) fn open(world: &mut World, running: &Running, opening: &Opening) {
     scheduler::ready(world, &task, Place::Front);
 }
 
-/// Opens a scope for a task of `main` and runs its body at once on the fiber of the task, which
-/// waits for the scope meanwhile, as it would for a body on a fiber of its own: a new fiber, a turn
-/// through the queue, and sharing the closure of the body with another thread cost more than most
-/// bodies, such as that of a time limit around a request. Gives back what the task gets.
+/// Opens a scope for a task of `main` and runs its body at once on `fiber`, the fiber of the task,
+/// which waits for the scope meanwhile, as it would for a body on a fiber of its own: a new fiber,
+/// a turn through the queue, and sharing the closure of the body with another thread cost more
+/// than most bodies, such as that of a time limit around a request. Gives back what the task gets.
 ///
 /// While the body runs, the fiber is the body's: its waits are its own, and cancelling it stops
 /// it. Once it ended, the fiber is the task's again, which goes on at once if the scope ended with
-/// the body, and otherwise waits for the other tasks of the scope.
-pub(crate) fn open_on_fiber(running: &Running, opening: &Opening) -> Pair {
-    let (code, body) = with(|world| {
-        let (scope, body) = add(world, running, opening, Fiber::Parent);
-        let fiber = {
-            let mut parent = running.cell.hot();
-            parent.state = State::Waiting(Reason::Scope);
-            parent.child = Some(scope.id);
-            parent.thread = Thread::Off;
-            parent.fiber
-        };
+/// the body, and otherwise waits for the other tasks of the scope. A body that ends with its value
+/// and leaves nothing behind ends without the table.
+pub(crate) fn open_on_fiber(running: &Running, opening: &Opening, fiber: u64) -> Pair {
+    let ids = (registry::next(), registry::next());
+    let closure = closure(running, opening, ids.0, Fiber::Parent);
+    let timeout = match opening.limit {
+        Some(millis) => Timeout::Waiting(
+            scheduler::real_now(running.cell.counts.started).saturating_add(millis.max(0)),
+        ),
+        None => Timeout::None,
+    };
+    let new = NewScope {
+        ids,
+        code: Code::Started,
+        timeout,
+        on_fiber_of: Some(Arc::clone(&running.cell)),
+    };
+    let (scope, body) = add(running, opening, new);
+    {
         let mut hot = body.hot();
         hot.state = State::Running;
         hot.thread = Thread::On;
         hot.fiber = fiber;
-        let code = mem::replace(&mut hot.code, Code::Started);
-        drop(hot);
-        (code, body)
-    });
-    let Code::Closure(closure) = code else {
-        failure::panic("the body of a scope without its closure")
-    };
+    }
+    // A cancel finds the body running from here on, and the parent waiting for its scope.
+    {
+        let mut parent = running.cell.hot();
+        parent.state = State::Waiting(Reason::Scope);
+        parent.child = Some(scope.id);
+        parent.thread = Thread::Off;
+    }
     hand_fiber_to(Running {
         scheduler: running.scheduler,
         task: body.id,
@@ -205,21 +249,93 @@ pub(crate) fn open_on_fiber(running: &Running, opening: &Opening) -> Pair {
     let ended = closure.call();
     // The body may have waited, and the fiber may run on another thread now.
     hand_fiber_to(running.clone());
-    running.cell.hot().thread = Thread::On;
-    task::ended(&body, ended);
-    let woken = {
-        let mut hot = running.cell.hot();
-        matches!(hot.state, State::Ready).then(|| {
+    let reply = match end_alone(running, &scope, &body, ended) {
+        Ok(reply) => reply,
+        Err(ended) => {
+            running.cell.hot().thread = Thread::On;
+            task::ended(&body, ended);
+            let mut hot = running.cell.hot();
+            if !matches!(hot.state, State::Ready) {
+                drop(hot);
+                return suspend(running);
+            }
             hot.state = State::Running;
             mem::replace(&mut hot.answer, answer(0))
-        })
+        }
     };
-    let Some(answer) = woken else {
-        return suspend(running);
-    };
-    match running.cell.answered(answer) {
+    match running.cell.answered(reply) {
         Some(message) => failure::raised(message),
-        None => answer,
+        None => reply,
+    }
+}
+
+/// Ends a scope whose body on the fiber of its parent ended with its value, when the body was its
+/// last task and it has no channels, publishers, failure, or timer: then nothing else can reach
+/// the scope, and the parent goes on without the table. Gives back what the parent gets, or the
+/// result of the body for the way under the table.
+fn end_alone(running: &Running, scope: &Scope, body: &Cell, ended: Pair) -> Result<Pair, Pair> {
+    if ended.status != 0 {
+        return Err(ended);
+    }
+    {
+        let details = scope.details();
+        let timer = matches!(details.timeout, Timeout::Running(_) | Timeout::Up);
+        let shared = !details.channels.is_empty() || !details.publishers.is_empty();
+        if timer || shared || details.failure.is_some() {
+            return Err(ended);
+        }
+    }
+    // Only the body itself could start another task in the scope, and it has ended.
+    if scope.left.load(Ordering::SeqCst) != 1 {
+        return Err(ended);
+    }
+    scope.leave(body.id);
+    {
+        let mut hot = body.hot();
+        hot.state = State::Done;
+        hot.code = Code::Ended;
+    }
+    registry::remove_task(body.id);
+    registry::remove_scope(scope.id);
+    objects::release(scope.handlers);
+    let (cancel, signal) = {
+        let mut hot = running.cell.hot();
+        hot.child = None;
+        hot.state = State::Running;
+        hot.thread = Thread::On;
+        (hot.cancel == Cancel::Asked && hot.defers == 0, hot.fiber)
+    };
+    if cancel {
+        if scope.results == Results::Objects {
+            objects::release(ended.value);
+        }
+        return Ok(cancelled(signal));
+    }
+    if matches!(scope.details().timeout, Timeout::Waiting(_)) {
+        return Ok(answer(option(Some(ended.value), scope.results)));
+    }
+    Ok(answer(ended.value))
+}
+
+/// Sets the timers of the time limits that wait for the task to wait: of the task, if it is a body
+/// on the fiber of its parent, and so on outward while the parent is one too.
+pub(crate) fn set_waiting_timers(task: &Cell) {
+    let mut task = task;
+    while let Some(scope) = &task.scope
+        && scope.body == task.id
+        && let Some(parent) = &scope.on_fiber_of
+    {
+        if matches!(scope.details().timeout, Timeout::Waiting(_)) {
+            with(|world| {
+                let mut details = scope.details();
+                if let Timeout::Waiting(due) = details.timeout {
+                    let timer = Timer::Timeout(scope.id);
+                    let key = scheduler::set_timer_due(world, scope.origin.scheduler, due, timer);
+                    details.timeout = Timeout::Running(Some(key));
+                }
+            });
+        }
+        task = parent;
     }
 }
 
@@ -232,16 +348,8 @@ enum Fiber {
     Parent,
 }
 
-/// Makes a scope that `running` opens and the task of its body, which is ready to start, and adds
-/// both.
-fn add(
-    world: &mut World,
-    running: &Running,
-    opening: &Opening,
-    fiber: Fiber,
-) -> (Arc<Scope>, Arc<Cell>) {
-    let scope = registry::next();
-    let body = registry::next();
+/// What the body of the scope `scope` calls, with what it calls it with.
+fn closure(running: &Running, opening: &Opening, scope: Id, fiber: Fiber) -> Closure {
     objects::retain(opening.body);
     objects::retain(opening.handlers);
     objects::retain(opening.handlers);
@@ -252,25 +360,37 @@ fn add(
     if fiber == Fiber::Own || opening.limit.is_none() {
         hand_over(running.clock, opening.handlers, Results::Objects);
     }
-    let timeout = match opening.limit {
-        Some(millis) => {
-            let timer = Timer::Timeout(scope);
-            let key = scheduler::set_timer(world, running.scheduler, millis, timer);
-            Timeout::Running(Some(key))
-        }
-        None => Timeout::None,
-    };
     let argument = opening
         .limit
         .is_none()
         .then(|| native(Native::Scope, scope));
-    let code = Code::Closure(Closure {
+    Closure {
         function: opening.body,
         handlers: opening.handlers,
         argument,
-    });
+    }
+}
+
+/// What a new scope and the task of its body start with.
+struct NewScope {
+    /// The numbers of the scope and of the task of its body.
+    ids: (Id, Id),
+    code: Code,
+    timeout: Timeout,
+    on_fiber_of: Option<Arc<Cell>>,
+}
+
+/// Makes a scope that `running` opens and the task of its body, and adds both.
+fn add(running: &Running, opening: &Opening, new: NewScope) -> (Arc<Scope>, Arc<Cell>) {
+    let NewScope {
+        ids,
+        code,
+        timeout,
+        on_fiber_of,
+    } = new;
+    let (_, body) = ids;
     let caught = caught_now();
-    let opened = Scope::new(scope, running, opening, body, timeout);
+    let opened = Scope::new(ids, running, opening, timeout, on_fiber_of);
     registry::add_scope(&opened);
     let new = NewTask {
         scope: Some(Arc::clone(&opened)),
@@ -363,7 +483,7 @@ fn reply(world: &mut World, ended: &Scope, ending: Ending) -> (Pair, Results) {
         }
         (None, true, _) => (cancelled(ending.signal), Results::Numbers),
         (None, false, Timeout::Up) => (answer(option(None, ended.results)), Results::Objects),
-        (None, false, Timeout::Running(_)) => {
+        (None, false, Timeout::Running(_) | Timeout::Waiting(_)) => {
             let value = option(ending.result, ended.results);
             return (answer(value), Results::Objects);
         }

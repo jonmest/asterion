@@ -6,7 +6,6 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, SyncSender};
-use std::time::Instant;
 
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::pair::Pair;
@@ -22,8 +21,6 @@ use super::timers::{Timer, TimerKey, advance};
 /// A scheduler of tasks.
 pub(crate) struct Scheduler {
     pub(crate) clock: Clock,
-    /// When it started, for a real clock.
-    pub(super) started: Instant,
     /// The time of a simulation, in milliseconds.
     pub(super) now: i64,
     /// The tasks that are ready, in the order in which they run.
@@ -56,7 +53,6 @@ impl Scheduler {
     ) -> Scheduler {
         Scheduler {
             clock,
-            started: Instant::now(),
             now: 0,
             ready: VecDeque::new(),
             timers: BTreeMap::new(),
@@ -98,7 +94,7 @@ pub(crate) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair 
             Clock::Real => world.numbered,
             Clock::Simulated => Numbered::default(),
         };
-        let counts = Arc::new(Counts::default());
+        let counts = Arc::new(Counts::new());
         counts.spawned.store(numbered.tasks, Ordering::Relaxed);
         let origin = Origin {
             scheduler,

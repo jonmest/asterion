@@ -7,7 +7,9 @@ mod task;
 
 pub(crate) use super::waking::{suspended, take_turns, wait_for, waits, waits_cell, wake};
 pub(crate) use cancel::{cancel_task, time_up};
-pub(crate) use scope::{Opening, Scope, Timeout, caught_now, open, open_on_fiber};
+pub(crate) use scope::{
+    Opening, Scope, Timeout, caught_now, open, open_on_fiber, set_waiting_timers,
+};
 pub(crate) use task::{
     Cancel, Closure, Code, Outcome, Reason, State, ended, finish, let_go, parent_of, spawn,
 };

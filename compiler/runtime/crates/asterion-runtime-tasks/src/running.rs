@@ -160,6 +160,7 @@ pub(super) fn cancelled(fiber: u64) -> Pair {
 
 /// Puts the task aside until its scheduler goes on with it, and gives back the answer.
 pub(super) fn suspend(running: &Running) -> Pair {
+    scopes::set_waiting_timers(&running.cell);
     let Some(answer) = fibers::wait(running.scheduler) else {
         failure::panic("a task waited outside of its fiber")
     };

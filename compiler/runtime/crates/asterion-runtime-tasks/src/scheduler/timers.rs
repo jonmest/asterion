@@ -2,6 +2,8 @@
 //! of a simulation, which goes on to the next timer when every task waits. For a scheduler of
 //! `main`, a timer of Tokio waits for the first of them.
 
+use std::time::Instant;
+
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_panics::failure;
 
@@ -27,13 +29,19 @@ pub(crate) enum Timer {
 
 /// Sets a timer that is due after `millis` milliseconds.
 pub(crate) fn set_timer(world: &mut World, scheduler: Id, millis: i64, timer: Timer) -> TimerKey {
+    let due = now(world, scheduler).saturating_add(millis.max(0));
+    set_timer_due(world, scheduler, due, timer)
+}
+
+/// Sets a timer that is due when the clock of the scheduler shows `due`.
+pub(crate) fn set_timer_due(world: &mut World, scheduler: Id, due: i64, timer: Timer) -> TimerKey {
     let id = scheduler;
     let now = now(world, scheduler);
     let Some(scheduler) = world.schedulers.get_mut(&scheduler) else {
         failure::panic("a timer of a scheduler that has ended")
     };
     let key = TimerKey {
-        due: now.saturating_add(millis.max(0)),
+        due,
         set: scheduler.set,
     };
     scheduler.set += 1;
@@ -42,7 +50,7 @@ pub(crate) fn set_timer(world: &mut World, scheduler: Id, millis: i64, timer: Ti
     let first = scheduler.armed.is_none_or(|armed| key.due < armed.due);
     if scheduler.clock == Clock::Real && first {
         scheduler.armed = Some(key);
-        let millis = u64::try_from(millis).unwrap_or(0);
+        let millis = u64::try_from(due.saturating_sub(now)).unwrap_or(0);
         world.after.push(After::Timer {
             scheduler: id,
             key,
@@ -89,8 +97,13 @@ pub(super) fn now(world: &World, scheduler: Id) -> i64 {
     };
     match scheduler.clock {
         Clock::Simulated => scheduler.now,
-        Clock::Real => i64::try_from(scheduler.started.elapsed().as_millis()).unwrap_or(i64::MAX),
+        Clock::Real => real_now(scheduler.counts.started),
     }
+}
+
+/// The time of a real clock that started at `started`, in milliseconds.
+pub(crate) fn real_now(started: Instant) -> i64 {
+    i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX)
 }
 
 /// Lets the clock of a simulation go on to the next timer, and fires the timers that are due then.
