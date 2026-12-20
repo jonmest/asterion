@@ -7,7 +7,6 @@ mod exports;
 mod load;
 mod start;
 mod stopping;
-mod system;
 mod table;
 mod tests;
 

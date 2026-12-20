@@ -1,0 +1,58 @@
+//! What compiled code calls for objects, their counts, and the objects of handlers.
+
+use asterion_runtime_objects::objects;
+use asterion_runtime_panics::failure;
+use asterion_runtime_values::{handlers, text};
+
+pub(crate) extern "C" fn ast_alloc(bytes: u64) -> u64 {
+    objects::allocate(bytes)
+}
+
+pub(crate) extern "C" fn ast_release(object: u64) {
+    objects::release(object);
+}
+
+pub(crate) extern "C" fn ast_retain_shared(object: u64) {
+    objects::retain_shared(object);
+}
+
+pub(crate) extern "C" fn ast_share(object: u64) {
+    objects::share(object);
+}
+
+pub(crate) extern "C" fn ast_make_static(object: u64) {
+    objects::make_static(object);
+}
+
+pub(crate) extern "C" fn ast_handler(handlers: u64, key: u64) -> u64 {
+    match handlers::find(handlers, key) {
+        Some(handler) => {
+            objects::retain(handler);
+            handler
+        }
+        None => failure::panic(&format!("no handler for `{}`", text::string(key))),
+    }
+}
+
+pub(crate) extern "C" fn ast_callee_handlers(handlers: u64, key: u64) -> u64 {
+    let pairs = objects::field_count(handlers) / 2;
+    let mut found = handlers;
+    for pair in 0..pairs {
+        if text::bytes(objects::field(handlers, pair * 2)) == text::bytes(key) {
+            let value = objects::field(handlers, pair * 2 + 1);
+            if value != 0 {
+                found = value;
+            }
+            break;
+        }
+    }
+    objects::retain(found);
+    found
+}
+
+pub(crate) extern "C" fn ast_row_handlers(handlers: u64, key: u64) -> u64 {
+    let found = handlers::find(handlers, key).filter(|found| *found != 0);
+    let found = found.unwrap_or(handlers);
+    objects::retain(found);
+    found
+}
