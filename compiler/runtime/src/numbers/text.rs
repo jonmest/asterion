@@ -62,7 +62,9 @@ pub(crate) fn float_shown(bits: u64, number: u64) -> String {
     let text = float_text(double, NumberType::F64.code());
     let text = text.strip_suffix(".0").unwrap_or(&text);
     match text.split_once('e') {
-        Some((mantissa, exponent)) if !exponent.starts_with('-') => format!("{mantissa}e+{exponent}"),
+        Some((mantissa, exponent)) if !exponent.starts_with('-') => {
+            format!("{mantissa}e+{exponent}")
+        }
         _ if text == "-0" => "0".to_owned(),
         _ => text.to_owned(),
     }
