@@ -102,6 +102,15 @@ impl World {
         self.last
     }
 
+    /// Marks a value that a task hands to others as shared, when the tasks of the scheduler run at
+    /// the same time: a value of a simulation stays on its thread.
+    fn hand_over(&self, scheduler: Id, value: u64, results: Results) {
+        let clock = self.schedulers.get(&scheduler).map(|found| found.clock);
+        if results == Results::Objects && clock == Some(Clock::Real) {
+            objects::share(value);
+        }
+    }
+
     /// Lets go of a value later, if it is an object.
     fn release(&mut self, value: u64, results: Results) {
         if results == Results::Objects {

@@ -1,6 +1,7 @@
 //! Changes of reference counts, inline: plain while one task owns an object (a positive count),
 //! nothing for static objects (count zero), and a call of the runtime library for the rest
-//! (`0027-the-native-target.md`, the scheme of Lean 4).
+//! (`0027-the-native-target.md`, the scheme of Lean 4). A value stored into a shared object becomes
+//! shared as well.
 
 use asterion_abi::{COUNT, RuntimeFunction};
 use asterion_mir::{Class, LocalId};
@@ -69,7 +70,30 @@ impl Translator<'_, '_> {
         self.builder
             .ins()
             .store(function::trusted(), new, object, offset);
+        self.share_into(object, value)?;
         self.drop_value(old, value)
+    }
+
+    /// Marks the value in a local as shared between tasks when the object that it was stored into
+    /// is: other tasks can reach it from there (decision 0027).
+    fn share_into(&mut self, object: Value, value: LocalId) -> Made<()> {
+        let Some(after) = self.counted(value)? else {
+            return Ok(());
+        };
+        let new = self.get(value)?;
+        let count = self
+            .builder
+            .ins()
+            .load(I64, function::trusted(), object, COUNT);
+        let share = self.builder.create_block();
+        let shared = self.builder.ins().icmp_imm(IntCC::SignedLessThan, count, 0);
+        self.builder.ins().brif(shared, share, &[], after, &[]);
+        self.builder.set_cold_block(share);
+        self.builder.switch_to_block(share);
+        self.runtime(RuntimeFunction::Share, &[new])?;
+        self.builder.ins().jump(after, &[]);
+        self.builder.switch_to_block(after);
+        Ok(())
     }
 
     /// Lets go of a reference to `object`, which is of the class of the local `like`.

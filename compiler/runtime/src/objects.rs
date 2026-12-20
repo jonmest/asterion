@@ -167,6 +167,23 @@ pub(crate) fn retain_shared(object: u64) {
     memory::atomic_count(object).fetch_sub(1, Ordering::Relaxed);
 }
 
+/// Marks an object and everything that it holds as shared by tasks that may run at the same time,
+/// so that their counts change atomically from now on: a count of `-n` is `n` references (the
+/// scheme of Lean 4, decision 0027). Stops at objects that are static or marked already. Only the
+/// task that owns the object may call this, before others can reach it.
+pub(crate) fn share(object: u64) {
+    let mut left = vec![object];
+    while let Some(object) = left.pop() {
+        check(object);
+        let count = count(object);
+        if count <= 0 {
+            continue;
+        }
+        memory::write(object, COUNT, (-count).cast_unsigned());
+        push_objects(object, &mut left);
+    }
+}
+
 /// Makes an object and everything that it holds static.
 pub(crate) fn make_static(object: u64) {
     let mut left = vec![object];
@@ -232,5 +249,39 @@ fn free(object: u64) {
     {
         // SAFETY: `oldest` came from `malloc` in `allocate`, and it was freed long enough ago.
         unsafe { libc::free(memory::pointer(oldest)) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{count, release, retain, share};
+    use crate::{text, values};
+
+    // [EFF-32]
+    #[test]
+    fn a_shared_object_and_what_it_holds_count_atomically() {
+        let held = text::new("a");
+        retain(held);
+        let holder = values::fields(0, &[held], 1);
+        share(holder);
+        assert_eq!(count(holder), -1);
+        assert_eq!(count(held), -2);
+        retain(holder);
+        assert_eq!(count(holder), -2);
+        release(holder);
+        release(holder);
+        assert_eq!(count(held), -1);
+        release(held);
+    }
+
+    // [EFF-32]
+    #[test]
+    fn marking_stops_at_objects_that_are_shared_already() {
+        let held = text::new("a");
+        share(held);
+        let holder = values::fields(0, &[held], 1);
+        share(holder);
+        assert_eq!(count(held), -1);
+        release(holder);
     }
 }

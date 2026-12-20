@@ -23,6 +23,9 @@ macro_rules! with_runtime_functions {
             fn ast_release(object) -> Nothing = Release;
             /// Adds a reference to an object that is shared between tasks.
             fn ast_retain_shared(object) -> Nothing = RetainShared;
+            /// Marks an object and everything that it holds as shared between tasks, after it
+            /// was stored into an object that is shared already.
+            fn ast_share(object) -> Nothing = Share;
             /// Makes an object and everything that it holds static: they are never freed, and no
             /// longer count as alive. Used for the values outside of functions (PRG-04).
             fn ast_make_static(object) -> Nothing = MakeStatic;

@@ -115,6 +115,11 @@ pub(super) fn send(
     let Some(task) = task else {
         failure::panic("the program cannot go on: every task waits, and nothing can wake one")
     };
+    let scheduler = found.scheduler;
+    world.hand_over(scheduler, value, results);
+    let Some(found) = world.channels.get_mut(&channel) else {
+        return Done::Now(false);
+    };
     retain(value, results);
     found.senders.push_back(Sender { task, value });
     scopes::waits(world, task, Reason::Send(channel));
@@ -130,6 +135,11 @@ pub(super) fn try_send(world: &mut World, channel: Id, value: u64, results: Resu
     if found.phase != Phase::Open {
         return false;
     }
+    let scheduler = found.scheduler;
+    world.hand_over(scheduler, value, results);
+    let Some(found) = world.channels.get_mut(&channel) else {
+        return false;
+    };
     if let Some(receiver) = found.receivers.pop_front() {
         retain(value, results);
         give_to(world, channel, receiver, value);

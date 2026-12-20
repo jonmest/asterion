@@ -204,6 +204,8 @@ pub(super) fn open(world: &mut World, running: Running, opening: &Opening) {
     objects::retain(opening.body);
     objects::retain(opening.handlers);
     objects::retain(opening.handlers);
+    world.hand_over(running.scheduler, opening.body, Results::Objects);
+    world.hand_over(running.scheduler, opening.handlers, Results::Objects);
     let timeout = match opening.limit {
         Some(millis) => {
             let timer = Timer::Timeout(scope);
@@ -274,6 +276,7 @@ pub(super) fn spawn(world: &mut World, scope: Id, closure: u64, results: Results
     }
     objects::retain(closure);
     objects::retain(handlers);
+    world.hand_over(scheduler, closure, Results::Objects);
     let code = Code::Closure(Closure {
         function: closure,
         handlers,
@@ -317,6 +320,10 @@ pub(super) fn finish(world: &mut World, task: Id, outcome: Outcome) {
     let scope = found.scope;
     let results = found.results;
     let waiters = mem::take(&mut found.waiters);
+    if let Outcome::Value(value) = outcome {
+        let scheduler = found.scheduler;
+        world.hand_over(scheduler, value, results);
+    }
     let mut kept = outcome;
     if let Some(scope) = scope.and_then(|scope| world.scopes.get_mut(&scope)) {
         scope.tasks.remove(&task);

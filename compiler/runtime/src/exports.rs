@@ -30,6 +30,10 @@ pub(crate) extern "C" fn ast_retain_shared(object: u64) {
     objects::retain_shared(object);
 }
 
+pub(crate) extern "C" fn ast_share(object: u64) {
+    objects::share(object);
+}
+
 pub(crate) extern "C" fn ast_make_static(object: u64) {
     objects::make_static(object);
 }
