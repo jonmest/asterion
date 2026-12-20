@@ -119,12 +119,12 @@ pub fn reverse(array: u64) -> u64 {
 /// end count as the end.
 #[must_use]
 pub fn slice(array: u64, from: u64, to: u64) -> u64 {
-    let elements = elements(array);
-    let to = usize::try_from(to)
-        .unwrap_or(usize::MAX)
-        .min(elements.len());
-    let from = usize::try_from(from).unwrap_or(usize::MAX).min(to);
-    new(elements.get(from..to).unwrap_or_default(), kind(array))
+    let to = to.min(length(array));
+    let from = from.min(to);
+    let elements: Vec<u64> = (from..to)
+        .map(|position| element(array, position))
+        .collect();
+    new(&elements, kind(array))
 }
 
 /// The first `count` elements, or all of them if there are fewer, as a new array.
