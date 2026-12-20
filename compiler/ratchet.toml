@@ -8,4 +8,4 @@
 "suppressed clippy::expect_used" = 1
 "suppressed clippy::indexing_slicing" = 2
 "third-party packages" = 87
-"third-party packages of the runtime library" = 17
+"third-party packages of the runtime library" = 25
