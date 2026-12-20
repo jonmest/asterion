@@ -282,9 +282,7 @@ impl Checker<'_, '_> {
         match want {
             Some(want) if self.unifier.unify(want.ty, unit).is_err() => {
                 let ty = self.writer().text(want.ty);
-                let message =
-                    format!("this block should end with a value of type `{ty}`, but has none");
-                self.fail(SpecRule::EXP_02, node, message)
+                self.fail_missing_value(node, &ty)
             }
             _ => unit,
         }

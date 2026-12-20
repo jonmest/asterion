@@ -30,7 +30,7 @@ fn i(x: i32) -> Option[i32] { x }
 fn j() -> i32 { f }
 fn k() -> Unit { k; () }
 => main:1 error[EXP-45] `x + 1`: this `i32` is not used (write `let _ = ...` to ignore it on purpose)
-=> main:2 error[EXP-02] `{ let _ = x }`: this block should end with a value of type `i32`, but has none
+=> main:2 error[EXP-02] `{ let _ = x }`: this block should end with a value of type `i32`, but has none (write a last expression of type `i32`)
 => main:3 error[EXP-45] `5`: this number is not used (write `let _ = ...` to ignore it on purpose)
 => main:4 error[TYP-15] `x`: this should be `Option[i32]`, but is `i32` (write `Some(...)` around it) [line 4: the type of the result]
 => main:5 error[TYP-15] `f`: this should be `i32`, but is `fn(i32) -> i32` (this is a function; add `(...)` to call it) [line 5: the type of the result]

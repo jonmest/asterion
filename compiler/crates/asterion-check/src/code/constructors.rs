@@ -477,4 +477,13 @@ impl Checker<'_, '_> {
              after the `let` does not decide it"
         ))
     }
+
+    /// The error for a block that should end with a value of type `ty` but has none (EXP-02).
+    pub(crate) fn fail_missing_value(&mut self, node: NodeId, ty: &str) -> TyId {
+        let message = format!("this block should end with a value of type `{ty}`, but has none");
+        let advice = format!("write a last expression of type `{ty}`");
+        let report = Report::new(SpecRule::EXP_02, self.place(node), message).note(advice);
+        let error = self.report(report);
+        self.poison(error)
+    }
 }

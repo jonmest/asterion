@@ -911,3 +911,16 @@ fn try_where_nothing_can_fail_says_to_remove_it() {
         problems[0]
     );
 }
+
+// [EXP-02]
+#[test]
+fn a_block_without_its_value_says_to_write_one() {
+    let program = "fn f() -> i32 { let x = 1; { let _ = x } }";
+    let problems = Project::new(program).problems();
+    assert!(
+        problems
+            .iter()
+            .any(|problem| problem.contains("write a last expression of type `i32`")),
+        "{problems:#?}"
+    );
+}

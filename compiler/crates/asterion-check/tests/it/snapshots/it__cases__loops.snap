@@ -18,7 +18,7 @@ fn ten() -> Unit { let g = fn(x: i32) { x = 2 }; g(1) }
 => main:3 error[EXP-07] `x`: `x` cannot be changed [line 3: write `mut x` to allow it]
 => main:4 warning[ARC-21] `x`: `x` gets values, but they are never used
 => main:4 error[EXP-07] `"a"`: this should be `i32`, but is `String` [line 4: this is `i32`]
-=> main:4 error[EXP-02] `{ x = 2 }`: this block should end with a value of type `i32`, but has none
+=> main:4 error[EXP-02] `{ x = 2 }`: this block should end with a value of type `i32`, but has none (write a last expression of type `i32`)
 => main:5 error[EXP-25] `order.size.2`: this tuple has 2 elements, so the last one is `.1`
 => main:5 error[TYP-06] `order.name`: `Order` has no field called `name`
 => main:5 error[EXP-07] `other.id`: `other` cannot be changed [line 5: write `mut other` to allow it]
