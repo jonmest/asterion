@@ -70,9 +70,15 @@ internal = [
 ]
 external = []
 
-# MIR, the lowering of Core to it, and the reference counts (decision 0029).
+# MIR, the types of the middle form of the native target, its printed form, and the facts that
+# the counts and the check share (decisions 0029 and 0030).
 [crates.asterion-mir]
-internal = ["asterion-abi", "asterion-core", "asterion-span"]
+internal = ["asterion-abi"]
+external = []
+
+# The lowering of Core to MIR (decision 0030).
+[crates.asterion-mir-lower]
+internal = ["asterion-abi", "asterion-core", "asterion-mir", "asterion-span"]
 external = []
 
 # The reference counts of MIR, with the ways out of a panic (decision 0030).
@@ -120,6 +126,7 @@ internal = [
   "asterion-lsp",
   "asterion-mir",
   "asterion-mir-counts",
+  "asterion-mir-lower",
   "asterion-mir-verify",
   "asterion-render",
 ]

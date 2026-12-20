@@ -7,8 +7,6 @@ publish.workspace = true
 
 [dependencies]
 asterion-abi.workspace = true
-asterion-core.workspace = true
-asterion-span.workspace = true
 
 [lints]
 workspace = true

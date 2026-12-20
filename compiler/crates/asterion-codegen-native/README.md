@@ -31,14 +31,14 @@ the result.
   and arrays allocate through the runtime and fill the object header. `Dup` and `Drop` change
   counts inline while one task owns an object (positive count) or for static objects (count
   zero), and call the runtime for shared objects and final release. Changes use the same rules
-  as `asterion-mir`'s count pass.
+  as the count pass of `asterion-mir-counts`.
 - **Symbols and image (`symbols.rs`, `image.rs`, `image_statics.rs`).** Code refers to functions,
   static objects, the runtime function table, and globals by symbols. The image lays them out,
   resolves supported relocations, and records fixups for addresses that need the loaded image
   base. Static text and objects get their reference counts set so they are never freed.
 - **Errors (`problem.rs`).** `Problem` is for failures inside the compiler: Cranelift refusing
   code, a broken MIR invariant, an unsupported relocation, or a program too large. Unsupported
-  language features are refused earlier, by `asterion-mir::lower`, with `Problem::NotYet`.
+  language features are refused earlier, by `asterion-mir-lower`, with `Problem::NotYet`.
 
 ## Heads-up when changing it
 

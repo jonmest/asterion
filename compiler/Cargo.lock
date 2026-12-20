@@ -49,6 +49,7 @@ dependencies = [
  "asterion-lsp",
  "asterion-mir",
  "asterion-mir-counts",
+ "asterion-mir-lower",
  "asterion-mir-verify",
  "asterion-render",
  "asterion-span",
@@ -131,8 +132,6 @@ name = "asterion-mir"
 version = "0.0.0"
 dependencies = [
  "asterion-abi",
- "asterion-core",
- "asterion-span",
 ]
 
 [[package]]
@@ -142,6 +141,16 @@ dependencies = [
  "asterion-abi",
  "asterion-mir",
  "asterion-mir-verify",
+]
+
+[[package]]
+name = "asterion-mir-lower"
+version = "0.0.0"
+dependencies = [
+ "asterion-abi",
+ "asterion-core",
+ "asterion-mir",
+ "asterion-span",
 ]
 
 [[package]]

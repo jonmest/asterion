@@ -1,0 +1,291 @@
+//! What the lowering of every function can look up in the whole program, and what it adds to it.
+
+use asterion_core::{
+    Definition, EffectDeclaration, FunctionType, Implementation, Trait, Ty, TypeDeclaration,
+};
+use asterion_core::{Function as CoreFunction, Program as CoreProgram};
+use asterion_span::{ItemId, UnorderedMap};
+
+use crate::built_in::Shown;
+use crate::control::{self, Iterations};
+use crate::effects::Texts;
+use crate::evidence::found::declared;
+use crate::evidence::objects::{Entry, Made};
+use crate::problem::{Feature, Lowered, Problem};
+use asterion_mir::{Function, FunctionId, GlobalId, Static, StaticId};
+
+/// The whole program while it is lowered.
+pub(crate) struct Context<'core> {
+    /// The program in Core.
+    pub(crate) core: &'core CoreProgram,
+    /// The MIR function of each Core function.
+    functions: UnorderedMap<ItemId, FunctionId>,
+    /// The Core functions, by their IDs.
+    code: UnorderedMap<ItemId, &'core CoreFunction>,
+    /// The declared types of functions.
+    signatures: UnorderedMap<ItemId, &'core FunctionType>,
+    /// The declared types.
+    types: UnorderedMap<ItemId, &'core TypeDeclaration>,
+    /// The declared effects.
+    effects: UnorderedMap<ItemId, &'core EffectDeclaration>,
+    /// The traits.
+    traits: UnorderedMap<ItemId, &'core Trait>,
+    /// The implementations.
+    implementations: UnorderedMap<ItemId, &'core Implementation>,
+    /// The values outside of functions.
+    globals: UnorderedMap<ItemId, GlobalId>,
+    /// Text that is already a static object.
+    texts: UnorderedMap<String, StaticId>,
+    /// The type parameters that each function gets the text of.
+    pub(crate) type_texts: Texts,
+    /// The static objects of evidence that is known before the program runs, once they are made.
+    pub(crate) evidence: Vec<Made>,
+    /// The static closure of each function of an implementation, once it is made.
+    pub(crate) members: UnorderedMap<Entry, StaticId>,
+    /// The function for each function of a trait as a value.
+    pub(crate) member_adapters: UnorderedMap<Adapter, FunctionId>,
+    /// The function for each function as a value, by the number of values that it captures.
+    pub(crate) adapters: UnorderedMap<Adapter, FunctionId>,
+    /// The functions of the program. Those of Core come first, in their order.
+    pub(crate) output: Vec<Option<Function>>,
+    /// The static objects.
+    pub(crate) statics: Vec<Static>,
+    /// The static object for each variant without fields, by its position.
+    variants: UnorderedMap<u16, StaticId>,
+    /// The functions that show values of types, for failures that end tests.
+    pub(crate) shown: Vec<Shown>,
+    /// The handler of `Async` of the system, once it is made.
+    pub(crate) async_handler: Option<StaticId>,
+    /// The implementations of `Iter` in the prelude that loops know.
+    pub(crate) iterations: Iterations,
+}
+
+impl<'core> Context<'core> {
+    /// The context of a program, with an empty place for each of its functions.
+    pub(crate) fn new(core: &'core CoreProgram) -> Lowered<Self> {
+        let mut context = Context {
+            core,
+            functions: UnorderedMap::default(),
+            code: UnorderedMap::default(),
+            signatures: UnorderedMap::default(),
+            types: UnorderedMap::default(),
+            effects: UnorderedMap::default(),
+            traits: UnorderedMap::default(),
+            implementations: UnorderedMap::default(),
+            globals: UnorderedMap::default(),
+            texts: UnorderedMap::default(),
+            type_texts: Texts::new(core),
+            evidence: Vec::new(),
+            members: UnorderedMap::default(),
+            member_adapters: UnorderedMap::default(),
+            adapters: UnorderedMap::default(),
+            output: Vec::new(),
+            statics: Vec::new(),
+            variants: UnorderedMap::default(),
+            shown: Vec::new(),
+            async_handler: None,
+            iterations: control::find_iterations(core),
+        };
+        for function in &core.functions {
+            let id = context.reserve()?;
+            context.functions.insert(function.id, id);
+            context.code.insert(function.id, function);
+        }
+        context.index_declarations();
+        for (position, value) in core.values.iter().enumerate() {
+            let global = GlobalId(u32::try_from(position).map_err(|_| too_large())?);
+            context.globals.insert(*value, global);
+        }
+        Ok(context)
+    }
+
+    fn index_declarations(&mut self) {
+        let declared = &self.core.declared;
+        for signature in &declared.functions {
+            self.signatures.insert(signature.id, signature);
+        }
+        for ty in &declared.types {
+            self.types.insert(ty.id, ty);
+        }
+        for effect in &declared.effects {
+            self.effects.insert(effect.id, effect);
+        }
+        for declared in &self.core.traits {
+            self.traits.insert(declared.id, declared);
+        }
+        for implementation in &self.core.implementations {
+            self.implementations
+                .insert(implementation.id, implementation);
+        }
+    }
+
+    /// A place for a new function, which `define` fills in.
+    pub(crate) fn reserve(&mut self) -> Lowered<FunctionId> {
+        let id = FunctionId(u32::try_from(self.output.len()).map_err(|_| too_large())?);
+        self.output.push(None);
+        Ok(id)
+    }
+
+    /// Fills in the place of a function.
+    pub(crate) fn define(&mut self, id: FunctionId, function: Function) -> Lowered<()> {
+        let place = usize::try_from(id.0).ok();
+        let place = place.and_then(|place| self.output.get_mut(place));
+        *place.ok_or(Problem::Broken("a function has no place"))? = Some(function);
+        Ok(())
+    }
+
+    /// The MIR function of a Core function.
+    pub(crate) fn function(&self, id: ItemId) -> Lowered<FunctionId> {
+        let found = self.functions.get(&id).copied();
+        found.ok_or(Problem::Broken("a called function does not exist"))
+    }
+
+    /// The code of a Core function.
+    pub(crate) fn code(&self, id: ItemId) -> Option<&'core CoreFunction> {
+        self.code.get(&id).copied()
+    }
+
+    /// The declared types of a function.
+    pub(crate) fn signature(&self, id: ItemId) -> Lowered<&'core FunctionType> {
+        let found = self.signatures.get(&id).copied();
+        found.ok_or(Problem::Broken("a function has no declared types"))
+    }
+
+    /// The declaration of a type.
+    pub(crate) fn declaration(&self, id: ItemId) -> Lowered<&'core TypeDeclaration> {
+        let found = self.types.get(&id).copied();
+        found.ok_or(Problem::Broken("a type has no declaration"))
+    }
+
+    /// The declaration of an effect.
+    pub(crate) fn effect(&self, id: ItemId) -> Lowered<&'core EffectDeclaration> {
+        let found = self.effects.get(&id).copied();
+        found.ok_or(Problem::Broken("an effect has no declaration"))
+    }
+
+    /// A trait.
+    pub(crate) fn traited(&self, id: ItemId) -> Lowered<&'core Trait> {
+        let found = self.traits.get(&id).copied();
+        found.ok_or(Problem::Broken("a trait does not exist"))
+    }
+
+    /// An implementation.
+    pub(crate) fn implementation(&self, id: ItemId) -> Lowered<&'core Implementation> {
+        let found = self.implementations.get(&id).copied();
+        found.ok_or(Problem::Broken("an implementation does not exist"))
+    }
+
+    /// The value outside of functions with this ID.
+    pub(crate) fn global(&self, id: ItemId) -> Lowered<GlobalId> {
+        let found = self.globals.get(&id).copied();
+        found.ok_or(Problem::Broken(
+            "a value outside of functions does not exist",
+        ))
+    }
+
+    /// A static object, added to the program.
+    pub(crate) fn add_static(&mut self, value: Static) -> Lowered<StaticId> {
+        let id = StaticId(u32::try_from(self.statics.len()).map_err(|_| too_large())?);
+        self.statics.push(value);
+        Ok(id)
+    }
+
+    /// Text as a static object, which the program has only once.
+    pub(crate) fn text(&mut self, text: &str) -> Lowered<StaticId> {
+        if let Some(id) = self.texts.get(text) {
+            return Ok(*id);
+        }
+        let id = self.add_static(Static::Text(text.to_owned()))?;
+        self.texts.insert(text.to_owned(), id);
+        Ok(id)
+    }
+
+    /// The static object of a variant without fields.
+    pub(crate) fn empty_variant(&mut self, tag: u16) -> Lowered<StaticId> {
+        if let Some(id) = self.variants.get(&tag) {
+            return Ok(*id);
+        }
+        let id = self.add_static(Static::Object {
+            kind: asterion_abi::Kind::Fields,
+            tag,
+            fields: Vec::new(),
+        })?;
+        self.variants.insert(tag, id);
+        Ok(id)
+    }
+
+    /// The fields of a record or a variant, and the position of the variant.
+    pub(crate) fn fields_of(&self, ty: &Ty, variant: Option<&str>) -> Lowered<Layout<'core>> {
+        let Ty::Named { id, arguments, .. } = ty else {
+            return Err(Problem::Broken("fields of a type that has none"));
+        };
+        let declaration = self.declaration(*id)?;
+        let (tag, fields) = match (&declaration.definition, variant) {
+            (Definition::Record(fields), _) => (0, fields),
+            (Definition::Sum(variants), Some(name)) => {
+                let position = variants.iter().position(|variant| variant.name == name);
+                let position = position.ok_or(Problem::Broken("a variant does not exist"))?;
+                let variant = variants
+                    .get(position)
+                    .ok_or(Problem::Broken("no variant"))?;
+                let tag = u16::try_from(position).map_err(|_| too_large())?;
+                (tag, &variant.fields)
+            }
+            (Definition::Wrapper(inner), _) => {
+                let inner = self.declared(inner, &declaration.type_parameters, arguments)?;
+                return self.fields_of(&inner, variant);
+            }
+            (Definition::Sum(_), None) => return Err(Problem::Broken("a variant without a name")),
+        };
+        Ok(Layout {
+            tag,
+            fields,
+            parameters: &declaration.type_parameters,
+            arguments: arguments.clone(),
+            implementations: &self.core.implementations,
+        })
+    }
+}
+
+/// A function that calls a function of the program, for its value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct Adapter {
+    /// The function that it calls.
+    pub(crate) target: ItemId,
+    /// How many values it passes on from those that it captured.
+    pub(crate) hidden: usize,
+}
+
+/// The fields of a record or a variant of a type.
+pub(crate) struct Layout<'core> {
+    /// The position of the variant.
+    pub(crate) tag: u16,
+    /// The fields, in their order in memory.
+    pub(crate) fields: &'core [asterion_core::FieldType],
+    /// The type parameters of the type.
+    pub(crate) parameters: &'core [String],
+    /// What they stand for.
+    pub(crate) arguments: Box<[Ty]>,
+    /// The implementations, which say what the chosen types in the fields are.
+    pub(crate) implementations: &'core [Implementation],
+}
+
+impl Layout<'_> {
+    /// The position and type of a field.
+    pub(crate) fn field(&self, name: &str) -> Lowered<(u32, Ty)> {
+        let position = self.fields.iter().position(|field| field.name == name);
+        let position = position.ok_or(Problem::Broken("a field does not exist"))?;
+        let field = self
+            .fields
+            .get(position)
+            .ok_or(Problem::Broken("no field"))?;
+        let given = (self.parameters, &self.arguments[..]);
+        let ty = declared(self.implementations, &field.ty, given)?;
+        Ok((u32::try_from(position).map_err(|_| too_large())?, ty))
+    }
+}
+
+/// The error for a program that has more of something than fits.
+pub(crate) fn too_large() -> Problem {
+    Problem::NotYet(Feature::LargeObject)
+}

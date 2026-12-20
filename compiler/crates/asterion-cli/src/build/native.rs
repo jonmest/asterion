@@ -147,7 +147,7 @@ fn image(program: &Program, err: &mut impl Write) -> io::Result<Option<Vec<u8>>>
 /// after the problem was shown.
 fn mir(program: &Program, err: &mut impl Write) -> io::Result<Option<asterion_mir::Program>> {
     let check = checks_mir();
-    let mir = match asterion_mir::lower(program) {
+    let mir = match asterion_mir_lower::lower(program) {
         Ok(mir) => mir,
         Err(problem) => {
             writeln!(err, "error: {problem}")?;

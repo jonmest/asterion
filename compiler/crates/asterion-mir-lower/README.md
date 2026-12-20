@@ -1,0 +1,58 @@
+# `asterion-mir-lower`
+
+`asterion-mir-lower` lowers Core (`asterion-core`) to MIR (`asterion-mir`). It is the first step
+from the checked program to the native target; the counts (`asterion-mir-counts`) and the check
+(`asterion-mir-verify`) come after it.
+
+## How it works
+
+`lower(&CoreProgram)` returns a MIR `Program` or a `Problem`. It does not read files, print, or
+decide memory layout; the layout and the list of runtime functions come from `asterion-abi`.
+
+Lowering starts at `src/program.rs`: it lowers each Core function into MIR locals and statements,
+makes static objects and values outside functions (`statics.rs`), and builds the entry points for
+`main` and the tests. The rest of `src/` is one folder or file for each kind of code:
+
+| Path | What is in it |
+|---|---|
+| `context.rs`, `types.rs`, `statics.rs` | The state of the whole program, the types of Core as MIR needs them, and static objects |
+| `code/` | Expressions, calls, closures, and arrays inside a function; `code/function.rs` has `Lowering`, the state of one function |
+| `control/` | `match`, and the loops that `for` makes (counting, walking arrays and lists, asking an iterator) |
+| `effects/` | Handlers, `handle` (`effects/handle/`), `try`, the stop signal that leaves code, and the text of types and rows as keys of handlers (`effects/keys/`) |
+| `evidence/` | The objects that say how a type implements a trait, which generic code gets as arguments |
+| `built_in/` | The functions that every target has itself: text, characters, numbers, the effects of the system, and showing a value for the message of a failed test |
+| `problem.rs` | `Problem` and `Feature` |
+
+Hidden parameters of functions become ordinary MIR locals, in this order: a word with a bit for
+each type parameter that says whether it stands for objects, the text of each type parameter that
+the keys of the function's handlers need, the evidence for its needs, the handlers of its effects,
+and its own parameters. A closure, and every function as a value, gets itself, then handlers (zero
+if it has no effects), then its parameters.
+
+## What callers rely on
+
+- `lower` returns a valid MIR program or says why it cannot. It never silently lowers a feature to
+  code that behaves differently.
+- `Problem::NotYet(Feature)` is a feature that the native target does not support yet; the user
+  sees `not yet on the native target: ...`. `Problem::Broken` is a contradiction in what the
+  earlier steps made, which is a mistake in the compiler.
+- The result passes `asterion_mir_verify::verify(..., Stage::Lowered)`.
+
+## Heads-up when changing it
+
+- **Do not add a feature by approximation.** If lowering cannot express it yet, add a `Feature` and
+  return `Problem::NotYet`.
+- A new runtime function is emitted as `Value::Runtime(RuntimeFunction::..., args)` from
+  `built_in/`; the list is in `asterion-abi`.
+- `Lowering` and `Context` are shared by all files on purpose: lowering is one crate, cut into
+  folders by what the code does.
+
+## Tests
+
+`tests/it/loops.rs` shows the MIR that the loops of `for` lower to, on Core written as the compiler
+writes it. Most of lowering is tested through the native conformance programs of `asterion-cli`,
+which run on both targets and compare the results. From `compiler/`:
+
+```text
+cargo nextest run -p asterion-mir-lower --locked
+```

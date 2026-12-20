@@ -1,6 +1,4 @@
-//! Tests of the printed form of MIR (`print.rs`) and of lowering.
+//! Tests of the printed form of MIR (`print.rs`).
 
-#[cfg(test)]
-mod loops;
 #[cfg(test)]
 mod print;

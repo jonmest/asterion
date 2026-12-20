@@ -34,8 +34,9 @@ files, look at the environment or clock, and print (STD-12, STD-13).
      to Node, using its environment or a temporary file if it is too large. `build` writes
      `dist/main.js`, foreign folders, `package.json`, an `index.html` if needed, and
      `build.json`.
-   - **Native:** `build/native.rs` takes the Core `Program`, lowers it with `asterion_mir::lower`,
-     verifies the lowered form, adds counts, verifies the counted form, calls
+   - **Native:** `build/native.rs` takes the Core `Program`, lowers it with `asterion_mir_lower::lower`,
+     verifies the lowered form with `asterion_mir_verify`, adds counts with `asterion_mir_counts`,
+     verifies the counted form, calls
      `asterion_codegen_native::compile`, reads the prebuilt `asterion-start` runtime, and joins
      them with `asterion_codegen_native::executable`. `run` uses a temporary executable; `test`
      enables the runtime's object checks.

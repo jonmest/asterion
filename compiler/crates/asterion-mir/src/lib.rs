@@ -5,15 +5,11 @@
 pub mod blocks;
 mod calculations;
 pub mod ends;
-mod lower;
 pub mod ownership;
 pub mod print;
-mod problem;
 mod tree;
 mod values;
 
-pub use lower::lower;
-pub use problem::{Feature, Problem};
 pub use tree::{
     Block, Class, Convention, Function, FunctionId, GlobalId, LabelId, Local, LocalId, Program,
     Statement, Static, StaticField, StaticId, Test,
