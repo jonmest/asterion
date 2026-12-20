@@ -1,5 +1,6 @@
 //! The timers of a scheduler: when each is due, in the order in which they were set, and the clock
-//! of a simulation, which goes on to the next timer when every task waits.
+//! of a simulation, which goes on to the next timer when every task waits. For a scheduler of
+//! `main`, a timer of Tokio waits for the first of them.
 
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_panics::failure;
@@ -37,7 +38,10 @@ pub(crate) fn set_timer(world: &mut World, scheduler: Id, millis: i64, timer: Ti
     };
     scheduler.set += 1;
     scheduler.timers.insert(key, timer);
-    if scheduler.clock == Clock::Real {
+    // Tokio waits for the first timer only: one that is due later is fired after it, by `rearm`.
+    let first = scheduler.armed.is_none_or(|armed| key.due < armed.due);
+    if scheduler.clock == Clock::Real && first {
+        scheduler.armed = Some(key);
         let millis = u64::try_from(millis).unwrap_or(0);
         world.after.push(After::Timer {
             scheduler: id,
@@ -46,6 +50,29 @@ pub(crate) fn set_timer(world: &mut World, scheduler: Id, millis: i64, timer: Ti
         });
     }
     key
+}
+
+/// The timer of Tokio that waited for `key` ended, after the timers that were due fired. If Tokio
+/// waited for the first timer of the scheduler with it, it waits for the timer that is first now.
+/// A timer that was taken away keeps what Tokio waits for until then, so that most timers of
+/// `async.timeout`, which end before they are due, never reach Tokio.
+pub(super) fn rearm(world: &mut World, scheduler: Id, ended: TimerKey) {
+    let now = now(world, scheduler);
+    let Some(found) = world.schedulers.get_mut(&scheduler) else {
+        return;
+    };
+    if found.armed != Some(ended) {
+        return;
+    }
+    found.armed = found.timers.keys().next().copied();
+    if let Some(key) = found.armed {
+        let millis = u64::try_from(key.due.saturating_sub(now)).unwrap_or(0);
+        world.after.push(After::Timer {
+            scheduler,
+            key,
+            millis,
+        });
+    }
 }
 
 /// Takes a timer away before it is due.

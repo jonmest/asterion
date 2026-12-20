@@ -1,8 +1,8 @@
 //! A scheduler: the tasks that are ready, the timers, and what runs them (EFF-24, EFF-32).
 //!
 //! A simulation runs its tasks one after the other on the stack that started it, in a fixed order.
-//! The scheduler of `main` gives each task that becomes ready to a thread of Tokio, and each timer
-//! to the timers of Tokio; the thread that started it waits until its first task ended.
+//! The scheduler of `main` gives each task that becomes ready to a thread of Tokio, and its first
+//! timer to the timers of Tokio; the thread that started it waits until its first task ended.
 
 mod run;
 mod threads;

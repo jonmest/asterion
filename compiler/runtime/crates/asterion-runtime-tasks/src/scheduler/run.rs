@@ -29,6 +29,9 @@ pub(crate) struct Scheduler {
     /// The tasks that are ready, in the order in which they run.
     pub(super) ready: VecDeque<Id>,
     pub(super) timers: BTreeMap<TimerKey, Timer>,
+    /// With the clock of the machine: the timer that a timer of Tokio waits for, which was the
+    /// first when it was set. It may have been taken away since.
+    pub(super) armed: Option<TimerKey>,
     /// How many timers were set, which orders those that are due at the same moment.
     pub(super) set: u64,
     /// The task that it started with.
@@ -40,6 +43,31 @@ pub(crate) struct Scheduler {
     pub(crate) counts: Arc<Counts>,
     /// With the clock of the machine: tells the thread that started it how it ended.
     done: Option<SyncSender<Finish>>,
+}
+
+impl Scheduler {
+    /// A scheduler that starts now with the task `root`, and numbers its channels from `channels`.
+    fn new(
+        clock: Clock,
+        root: Id,
+        channels: u64,
+        counts: Arc<Counts>,
+        done: Option<SyncSender<Finish>>,
+    ) -> Scheduler {
+        Scheduler {
+            clock,
+            started: Instant::now(),
+            now: 0,
+            ready: VecDeque::new(),
+            timers: BTreeMap::new(),
+            armed: None,
+            set: 0,
+            root,
+            channels,
+            counts,
+            done,
+        }
+    }
 }
 
 /// How the tasks of `main` ended.
@@ -77,21 +105,8 @@ pub(crate) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair 
             clock,
             counts: Arc::clone(&counts),
         };
-        world.schedulers.insert(
-            scheduler,
-            Scheduler {
-                clock,
-                started: Instant::now(),
-                now: 0,
-                ready: VecDeque::new(),
-                timers: BTreeMap::new(),
-                set: 0,
-                root: task,
-                channels: numbered.channels,
-                counts,
-                done,
-            },
-        );
+        let new = Scheduler::new(clock, task, numbered.channels, counts, done);
+        world.schedulers.insert(scheduler, new);
         let new = NewTask {
             scope: None,
             number: 0,
