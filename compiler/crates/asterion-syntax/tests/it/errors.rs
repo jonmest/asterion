@@ -424,3 +424,11 @@ fn a_record_without_its_type_name_says_to_write_one() {
     let expected = "1:9 GRM-21 a record starts with the name of its type, as in `Point { x: 1 }`\n";
     assert_eq!(errors(Entry::Fragment, code), expected);
 }
+
+// [GRM-21]
+#[test]
+fn a_compound_assignment_says_to_write_the_variable_twice() {
+    let code = "x += 1";
+    let expected = "1:3 GRM-21 there is no `+=`; write `value = value + ...`\n";
+    assert_eq!(errors(Entry::Fragment, code), expected);
+}

@@ -225,6 +225,18 @@ fn binary(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
     let mut left = binary(p, tighter)?;
     let mut count = 0_usize;
     while p.at_any(*operators) && !p.at_new_statement() {
+        if p.nth(1) == SyntaxKind::Eq {
+            let symbol = p.current_text();
+            p.error(
+                SpecRule::GRM_21,
+                format!("there is no `{symbol}=`; write `value = value {symbol} ...`"),
+            );
+            let error = left.node.precede(p);
+            p.bump();
+            p.bump();
+            expr(p);
+            return Some(other(error.complete(p, SyntaxKind::Error)));
+        }
         count += 1;
         if *chain == Chain::No && count > 1 {
             let message = format!(
