@@ -4,7 +4,9 @@
 //! implementation, such as `does Fail[T]`. The code that calls it from the closure in the object of
 //! evidence needs the text of what `T` stands for, so the object has it: after the word with the
 //! bits of the type parameters there is the text of each type parameter that some function of the
-//! implementation needs as text, in the order of the type parameters.
+//! implementation needs as text, in the order of the type parameters. For a row variable, as in
+//! `impl[E] Doubled for Job[E]`, it is the mark under which the handlers of the row are found
+//! (EFF-30), as for a function.
 
 use asterion_core::{Implementation, Ty};
 
@@ -42,7 +44,14 @@ impl Context<'_> {
         for position in self.parameter_texts(implementation) {
             let ty = types.get(position);
             let ty = ty.ok_or(Problem::Broken("a type parameter without a type"))?;
-            texts.push(self.text(&ty.to_string())?);
+            let text = if let Ty::Row(_) = ty {
+                let name = implementation.type_parameters.get(position);
+                let name = name.ok_or(Problem::Broken("a type parameter is missing"))?;
+                effects::mark_text(implementation.id, name)
+            } else {
+                ty.to_string()
+            };
+            texts.push(self.text(&text)?);
         }
         Ok(texts)
     }
@@ -60,7 +69,15 @@ pub(crate) fn make_texts<'core>(
     for position in builder.context().parameter_texts(implementation) {
         let ty = types.get(position);
         let ty = ty.ok_or(Problem::Broken("a type parameter without a type"))?;
-        texts.push(effects::text_of(builder, ty, &given.types.texts)?);
+        let text = if let Ty::Row(_) = ty {
+            let name = implementation.type_parameters.get(position);
+            let name = name.ok_or(Problem::Broken("a type parameter is missing"))?;
+            let called = (implementation.id, name.as_str());
+            effects::mark_argument(builder, &given.types.texts, called, ty)?
+        } else {
+            effects::text_of(builder, ty, given.types)?
+        };
+        texts.push(text);
     }
     Ok(texts)
 }

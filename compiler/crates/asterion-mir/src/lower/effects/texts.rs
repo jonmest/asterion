@@ -11,6 +11,9 @@
 //! The text of a row variable is its *mark*: the key under which the handlers that it stands for
 //! are found (EFF-30). A function needs it if a closure in its code has effects of the variable,
 //! because the closure can be called after the call that made it has ended.
+//!
+//! A row variable can also be part of a key, as `E` is in `Keep[Job[E]]`. Then the function needs
+//! the text of the row that it stands for as well, which it gets after the texts and marks.
 
 use asterion_core::{Body, Evidence, Expr, Program, Ty, Used};
 use asterion_span::{ItemId, UnorderedMap};
@@ -19,6 +22,8 @@ use asterion_span::{ItemId, UnorderedMap};
 #[derive(Debug, Default)]
 pub(crate) struct Texts {
     all: UnorderedMap<ItemId, Vec<usize>>,
+    /// The positions of the row variables whose text, not mark, each function gets.
+    rows: UnorderedMap<ItemId, Vec<usize>>,
     /// Whether an effect of the program mentions a type that an implementation chooses. Only then
     /// do the objects of evidence carry real texts of their chosen types, and the functions that
     /// make such objects need the text of the type parameters that the objects depend on.
@@ -46,6 +51,10 @@ impl Texts {
                 let needed = names.filter(|(_, name)| texts.needs(&function.body, name));
                 let needed: Vec<usize> = needed.map(|(position, _)| position).collect();
                 is_changed |= texts.add(function.id, &needed);
+                let names = function.type_parameters.iter().enumerate();
+                let rows = names.filter(|(_, name)| texts.needs_row(&function.body, name));
+                let rows: Vec<usize> = rows.map(|(position, _)| position).collect();
+                is_changed |= texts.add_rows(function.id, &rows);
             }
             let members = core.implementations.iter().flat_map(|of| &of.functions);
             for member in members {
@@ -71,6 +80,82 @@ impl Texts {
         let is_changed = all.len() > count;
         self.all.insert(function, all);
         is_changed
+    }
+
+    /// Adds the row variables whose text a function needs, and says whether something is new.
+    fn add_rows(&mut self, function: ItemId, needed: &[usize]) -> bool {
+        let mut all = self.rows_of(function).to_vec();
+        let count = all.len();
+        all.extend_from_slice(needed);
+        all.sort_unstable();
+        all.dedup();
+        let is_changed = all.len() > count;
+        self.rows.insert(function, all);
+        is_changed
+    }
+
+    /// The positions of the row variables of a function whose text it gets, in their order.
+    pub(crate) fn rows_of(&self, function: ItemId) -> &[usize] {
+        self.rows.get(&function).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether code needs the text of the row that the row variable with this name stands for:
+    /// a key of its own has the row inside, or it passes the row on to a function that needs it.
+    fn needs_row(&self, body: &Body, name: &str) -> bool {
+        body.expressions
+            .iter()
+            .any(|(_, expression)| match expression {
+                Expr::Call { used, effects, .. } => {
+                    self.passes_row_on(used, name) || in_arguments(&effects.row, name)
+                }
+                Expr::Function(used) => self.passes_row_on(used, name),
+                Expr::Apply { effects, .. }
+                | Expr::BuiltIn { effects, .. }
+                | Expr::Perform { effects, .. } => in_arguments(&effects.row, name),
+                Expr::Closure { effects, .. } => in_arguments(effects, name),
+                Expr::Handle { handlers, .. } => handlers
+                    .iter()
+                    .any(|handler| in_arguments(&body.variables[handler.variable].ty, name)),
+                Expr::Literal(_)
+                | Expr::Variable(_)
+                | Expr::Value(_)
+                | Expr::Break(_)
+                | Expr::Continue(_)
+                | Expr::Block { .. }
+                | Expr::Match { .. }
+                | Expr::Wrap { .. }
+                | Expr::Element { .. }
+                | Expr::Field { .. }
+                | Expr::Text { .. }
+                | Expr::Resume(_)
+                | Expr::Defer(_)
+                | Expr::Try { .. }
+                | Expr::Assign { .. }
+                | Expr::Return(_)
+                | Expr::Panic(_)
+                | Expr::Not(_)
+                | Expr::Loop { .. }
+                | Expr::Negate { .. }
+                | Expr::Tuple(_)
+                | Expr::Join(_)
+                | Expr::Array { .. }
+                | Expr::List { .. }
+                | Expr::Create { .. }
+                | Expr::Arithmetic { .. }
+                | Expr::Compare { .. } => false,
+            })
+    }
+
+    /// Whether a use of a function passes a type with the row variable inside for one of the type
+    /// parameters whose text the function needs, or a row with it for one of its row variables
+    /// whose text it needs.
+    fn passes_row_on(&self, used: &Used, name: &str) -> bool {
+        let texts = self.of(used.function).iter();
+        let mut texts = texts.filter_map(|position| used.types.get(*position));
+        let rows = self.rows_of(used.function).iter();
+        let mut rows = rows.filter_map(|position| used.types.get(*position));
+        texts.any(|ty| !matches!(ty, Ty::Row(_)) && has_row(ty, name))
+            || rows.any(|ty| has_row(ty, name))
     }
 
     /// Whether the objects of evidence carry the texts of the types that they choose.
@@ -169,6 +254,23 @@ fn has_row_variable(row: &Ty, name: &str) -> bool {
     effects
         .iter()
         .any(|effect| matches!(effect, Ty::Parameter(other) if other == name))
+}
+
+/// Whether the row variable with this name is inside the type of an effect of a row, as in
+/// `Keep[Job[E]]`, rather than one of the row itself.
+fn in_arguments(row: &Ty, name: &str) -> bool {
+    let Ty::Row(effects) = row else {
+        return false;
+    };
+    let mut named = effects
+        .iter()
+        .filter(|effect| !matches!(effect, Ty::Parameter(_)));
+    named.any(|effect| effect.parts().any(|part| has_row(part, name)))
+}
+
+/// Whether a type has a row with the row variable with this name somewhere inside.
+fn has_row(ty: &Ty, name: &str) -> bool {
+    has_row_variable(ty, name) || ty.parts().any(|part| has_row(part, name))
 }
 
 /// Whether a type mentions the type parameter with this name, other than as a row variable: the

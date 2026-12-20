@@ -203,8 +203,11 @@ fn fresh_mark<'core>(
     function: ItemId,
     parameter: &str,
 ) -> Lowered<LocalId> {
-    let key = builder
-        .context()
-        .text(&format!("&{function:?}.{parameter}"))?;
+    let key = builder.context().text(&mark_text(function, parameter))?;
     builder.let_local("key", Class::Number, Value::Static(key))
+}
+
+/// The text of the key of the row variable `parameter` of a function or an implementation.
+pub(crate) fn mark_text(item: ItemId, parameter: &str) -> String {
+    format!("&{item:?}.{parameter}")
 }

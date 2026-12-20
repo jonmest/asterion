@@ -222,7 +222,7 @@ fn chosen_texts<'core>(
             continue;
         }
         let ty = builder.context().passed(&chosen.ty, &passed)?;
-        texts.push(effects::text_of(builder, &ty, &given.types.texts)?);
+        texts.push(effects::text_of(builder, &ty, given.types)?);
     }
     Ok(texts)
 }

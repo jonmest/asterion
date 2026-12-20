@@ -130,6 +130,11 @@ impl Lowering<'_, '_> {
             let argument = self.type_argument((used.function, names), used, position)?;
             hidden.push(argument);
         }
+        for position in self.context.type_texts.rows_of(used.function).to_vec() {
+            let ty = used.types.get(position);
+            let ty = ty.ok_or(Problem::Broken("a type argument is missing"))?;
+            hidden.push(self.type_text(ty)?);
+        }
         for evidence in &used.evidence {
             hidden.push(self.evidence(evidence)?);
         }
@@ -158,8 +163,8 @@ impl Lowering<'_, '_> {
 
     /// A local with the text of a type, for the key of a handler.
     pub(crate) fn type_text(&mut self, ty: &Ty) -> Lowered<LocalId> {
-        let texts = self.scope.texts.clone();
-        effects::text_of(self, ty, &texts)
+        let scope = self.scope.clone();
+        effects::text_of(self, ty, &scope)
     }
 
     /// The handlers for a call of a closure.
@@ -346,10 +351,19 @@ impl Lowering<'_, '_> {
                 local,
             });
         }
+        let mut rows = Vec::new();
+        for text in &scope.rows {
+            let local = next(self, "row", Class::Object)?;
+            rows.push(TypeText {
+                name: text.name.clone(),
+                local,
+            });
+        }
         Ok(TypeScope {
             names: scope.names.clone(),
             bits,
             texts,
+            rows,
         })
     }
 

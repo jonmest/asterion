@@ -11,7 +11,7 @@ use asterion_core::Ty;
 
 use crate::lower::evidence::objects::Builder;
 use crate::lower::statics;
-use crate::lower::types::TypeText;
+use crate::lower::types::TypeScope;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Class, LocalId, Value};
 
@@ -22,14 +22,16 @@ enum Part {
     /// The text of what a type parameter or a chosen type (`C.Item`) stands for, by the name
     /// that the code writes.
     Parameter(String),
+    /// The text of the row that a row variable stands for, by its name.
+    Row(String),
 }
 
 /// A local with the text of a type, the same as `Ty::to_string` gives once the type parameters are
-/// put in. `texts` has the local with the text of each type parameter that the code got.
+/// put in. `scope` has the local with the text of each type parameter that the code got.
 pub(crate) fn text_of<'core>(
     builder: &mut impl Builder<'core>,
     ty: &Ty,
-    texts: &[TypeText],
+    scope: &TypeScope,
 ) -> Lowered<LocalId> {
     let mut parts = Vec::new();
     write(ty, &mut parts)?;
@@ -41,7 +43,12 @@ pub(crate) fn text_of<'core>(
                 builder.let_local("text", Class::Number, Value::Static(known))?
             }
             Part::Parameter(name) => {
-                let found = texts.iter().find(|text| text.name == name);
+                let found = scope.texts.iter().find(|text| text.name == name);
+                let found = found.ok_or(Problem::NotYet(Feature::EffectOfTypeParameter))?;
+                found.local
+            }
+            Part::Row(name) => {
+                let found = scope.rows.iter().find(|text| text.name == name);
                 let found = found.ok_or(Problem::NotYet(Feature::EffectOfTypeParameter))?;
                 found.local
             }
@@ -80,9 +87,14 @@ fn write(ty: &Ty, parts: &mut Vec<Part>) -> Lowered<()> {
             parts.push(Part::Parameter(ty.to_string()));
             return Ok(());
         }
-        Ty::Function { .. } | Ty::Row(_) => {
-            return Err(Problem::NotYet(Feature::EffectOfTypeParameter));
+        Ty::Row(effects) => {
+            let [Ty::Parameter(name)] = &effects[..] else {
+                return Err(Problem::NotYet(Feature::EffectOfTypeParameter));
+            };
+            parts.push(Part::Row(name.clone()));
+            return Ok(());
         }
+        Ty::Function { .. } => return Err(Problem::NotYet(Feature::EffectOfTypeParameter)),
         Ty::Integer(_) | Ty::Float(_) | Ty::Char | Ty::Bool | Ty::String | Ty::Unit | Ty::Never => {
             return Err(Problem::Broken("a type parameter in a simple type"));
         }

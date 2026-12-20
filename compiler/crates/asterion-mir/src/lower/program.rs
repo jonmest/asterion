@@ -78,22 +78,17 @@ fn lower_function<'core>(
                 fixed: function.fixed.clone(),
             },
             bits: Some(bits),
-            texts: Vec::new(),
+            ..TypeScope::default()
         };
         parameters.push(bits);
     }
-    for position in context_texts(&lowering, function) {
-        let name = function.type_parameters.get(position);
-        let name = name.ok_or(Problem::Broken(
-            "the text of a type parameter that is not there",
-        ))?;
-        let text = lowering.local("text", Class::Object)?;
-        lowering.scope.texts.push(TypeText {
-            name: name.clone(),
-            local: text,
-        });
-        parameters.push(text);
-    }
+    let positions = lowering.context.type_texts.of(function.id).to_vec();
+    lowering.scope.texts = text_parameters(&mut lowering, function, &positions, "text")?;
+    let positions = lowering.context.type_texts.rows_of(function.id).to_vec();
+    let rows = text_parameters(&mut lowering, function, &positions, "row")?;
+    let texts = lowering.scope.texts.iter().chain(&rows);
+    parameters.extend(texts.map(|text| text.local));
+    lowering.scope.rows.clone_from(&rows);
     for need in &function.needs {
         let evidence = lowering.local("evidence", Class::Object)?;
         lowering.evidence.push(evidence);
@@ -107,6 +102,7 @@ fn lower_function<'core>(
         lowering.scope = chosen::widen(&mut lowering, names, bits, given)?;
         lowering.scope.names.fixed.clone_from(&function.fixed);
         lowering.scope.texts.splice(0..0, texts);
+        lowering.scope.rows = rows;
     }
     let Parts {
         parameters,
@@ -125,9 +121,27 @@ fn lower_function<'core>(
     )
 }
 
-/// The positions of the type parameters of a function whose text it gets.
-fn context_texts(lowering: &Lowering<'_, '_>, function: &CoreFunction) -> Vec<usize> {
-    lowering.context.type_texts.of(function.id).to_vec()
+/// The parameters with the texts of the type parameters of a function at these positions: the
+/// texts of types or the marks of row variables, or the texts of the rows.
+fn text_parameters(
+    lowering: &mut Lowering<'_, '_>,
+    function: &CoreFunction,
+    positions: &[usize],
+    kind: &str,
+) -> Lowered<Vec<TypeText>> {
+    let mut texts = Vec::new();
+    for position in positions {
+        let name = function.type_parameters.get(*position);
+        let name = name.ok_or(Problem::Broken(
+            "the text of a type parameter that is not there",
+        ))?;
+        let local = lowering.local(kind, Class::Object)?;
+        texts.push(TypeText {
+            name: name.clone(),
+            local,
+        });
+    }
+    Ok(texts)
 }
 
 /// The parameters, the locals, and the code of a lowered function.

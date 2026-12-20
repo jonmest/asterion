@@ -20,6 +20,9 @@ pub(crate) struct TypeScope {
     /// The local with the text of each type parameter whose text the function gets, for the keys
     /// of handlers.
     pub(crate) texts: Vec<TypeText>,
+    /// The local with the text of the row that each row variable stands for, for the row
+    /// variables whose text the function gets, after the texts.
+    pub(crate) rows: Vec<TypeText>,
 }
 
 /// The local with the text of what a type parameter stands for.
@@ -34,7 +37,7 @@ pub(crate) struct TypeText {
 impl TypeScope {
     /// The locals that a closure or a clause captures to have the same type parameters.
     pub(crate) fn captured(&self) -> Vec<LocalId> {
-        let texts = self.texts.iter().map(|text| text.local);
+        let texts = self.texts.iter().chain(&self.rows).map(|text| text.local);
         self.bits.into_iter().chain(texts).collect()
     }
 }

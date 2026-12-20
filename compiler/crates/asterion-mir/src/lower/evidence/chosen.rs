@@ -52,14 +52,13 @@ pub(crate) fn widen<'core>(
         collect(builder, name, (need, &[found.of]), &mut wanted)?;
     }
     if wanted.is_empty() {
-        let names = Names {
-            parameters,
-            ..Names::default()
-        };
         return Ok(TypeScope {
-            names,
+            names: Names {
+                parameters,
+                ..Names::default()
+            },
             bits: Some(bits),
-            texts: Vec::new(),
+            ..TypeScope::default()
         });
     }
     let own = u32::try_from(parameters.len()).map_err(|_| Problem::Broken("many"))?;
@@ -102,6 +101,7 @@ pub(crate) fn widen<'core>(
         },
         bits: Some(wide),
         texts,
+        rows: Vec::new(),
     })
 }
 

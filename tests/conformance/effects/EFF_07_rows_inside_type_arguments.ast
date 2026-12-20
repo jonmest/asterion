@@ -1,0 +1,54 @@
+// A row can be inside the type argument of an effect, as in `Keep[Job[E]]`. The effect is the same
+// only if the rows are the same, also when a generic function names the row with a variable.
+
+effect Log {
+  fn write(entry: String) -> Unit
+}
+
+effect Count {
+  fn next() -> i32
+}
+
+effect Keep[T] {
+  fn keep(value: T) -> Unit
+}
+
+type Job[E] = { name: String, run: fn() -> Unit does E }
+
+fn store[E](job: Job[E]) -> Unit does Keep[Job[E]] { Keep.keep(job) }
+
+fn store_through[E](job: Job[E]) -> Unit does Keep[Job[E]] { store(job) }
+
+fn store_any[T](value: T) -> Unit does Keep[T] { Keep.keep(value) }
+
+fn store_later[E](job: Job[E]) -> fn() -> Unit does Keep[Job[E]] { fn() store(job) }
+
+fn logging(name: String) -> Job[Log] { Job { name, run: fn() Log.write(name) } }
+
+fn counting(name: String) -> Job[Count] { Job { name, run: fn() { let _ = Count.next() } } }
+
+fn both(log: Job[Log], count: Job[Count]) -> Array[String] {
+  let mut names: Array[String] = []
+  handle {
+    store_through(log)
+    store_any(count)
+    store_through(count)
+    store_any(log)
+    store_later(log)()
+  } {
+    Keep[Job[Log]].keep(value) => {
+      names = names.push("log ${value.name}")
+      resume(())
+    }
+    Keep[Job[Count]].keep(value) => {
+      names = names.push("count ${value.name}")
+      resume(())
+    }
+  }
+  names
+}
+
+test "the row inside a type argument decides which handler catches the effect" {
+  let names = both(logging("a"), counting("b"))
+  assert(names == ["log a", "count b", "count b", "log a", "log a"])
+}

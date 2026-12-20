@@ -206,7 +206,7 @@ fn implementation_text(
 ) -> Lowered<LocalId> {
     let (function, position) = called;
     let Ty::Row(_) = ty else {
-        return effects::text_of(code, ty, &given.types.texts);
+        return effects::text_of(code, ty, given.types);
     };
     let name = function.type_parameters.get(position);
     let name = name.ok_or(Problem::Broken("a type parameter is missing"))?;
@@ -275,6 +275,10 @@ fn type_arguments(
         let text = forwarded.texts.iter().find(|text| text.position == own);
         let text = text.ok_or(Problem::Broken("the text of a type parameter of a trait"))?;
         arguments.push(text.local);
+    }
+    // An object of evidence has no texts of rows.
+    if !code.context().type_texts.rows_of(used.function).is_empty() {
+        return Err(Problem::NotYet(Feature::EffectOfTypeParameter));
     }
     Ok(arguments)
 }

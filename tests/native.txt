@@ -11,6 +11,7 @@ effects/EFF_04_function_type_rows.ast
 effects/EFF_05_pure_by_default.ast
 effects/EFF_07_kinds_of_failure.ast
 effects/EFF_07_one_effect_twice_in_an_implementation.ast
+effects/EFF_07_rows_inside_type_arguments.ast
 effects/EFF_07_rows_that_fit_in_one_way.ast
 effects/EFF_08_effects_of_parameters.ast
 effects/EFF_08_rows_reach_the_handlers.ast
@@ -47,6 +48,7 @@ effects/EFF_35_task_failure.ast
 effects/EFF_36_cancelling.ast
 effects/EFF_36_deferred_code_that_waits.ast
 effects/EFF_37_names_for_several_effects.ast
+effects/EFF_38_row_parameters_of_types.ast
 effects/EFF_40_fail_or_result.ast
 effects/EFF_41_durations_and_sleep.ast
 effects/EFF_43_waiting_forever.ast
