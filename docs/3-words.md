@@ -6,6 +6,7 @@ Every technical word we use, sorted by where you meet it.
 | Word | Meaning |
 |---|---|
 | **Type** | What kind of value something is, such as a number or an `Order` |
+| **Whole number**, **floating-point number** | The number types of Asterion. Whole numbers are `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64`, and `usize`; floating-point numbers are `f32` and `f64`, which can have a part after the point |
 | **Record** | Several named values together: `{ id: 1, total: 20 }` |
 | **Sum type**, **variant** | A value that is one of several cases. Each case is a variant: `Open`, `Paid` |
 | **GADT** | A sum type whose variants name their own result type. An idea for later |
@@ -56,6 +57,7 @@ Every technical word we use, sorted by where you meet it.
 | **Checked function** | A function such as `checked_div` or `checked_add` that gives `None` where the plain function would stop the program |
 | **Slice** | A part of an array from one position up to another, without the upper end, as `items.slice(from, to)` gives |
 | **Task** | Code that runs while other code goes on |
+| **Scheduler** | The part of the runtime library that decides which task runs next |
 | **Scope** | A place where tasks run, which ends only when all of them have ended or been cancelled |
 | **Lock** | A value that lets only one task at a time run a piece of code |
 | **Turn** | The time in which a clause of a handler that tasks share deals with one operation alone, from its start until it calls `resume`, ends, or waits |
@@ -66,6 +68,7 @@ Every technical word we use, sorted by where you meet it.
 | **Kept** | A function argument that is still used after the call, such as what happens on a click |
 | **Network** | The connections between programs, also on other computers |
 | **Server** | A program that waits for others to ask it something, and answers |
+| **Client** | A program that asks a server: the HTTP client sends requests to another program and reads its answers |
 | **HTTP** | How browsers and web servers ask and answer. `Http` is the effect that asks, and `HttpServer` the one that answers |
 | **URL** | The address of a page or file on the web: `https://example.com/books/1` |
 | **Scheme** | The start of a URL before `:`, such as `https`. A URL without one, such as `/books/1`, is relative to the page that uses it |
@@ -144,6 +147,7 @@ Every technical word we use, sorted by where you meet it.
 | **Cranelift** | A code generator written in Rust, which wasmtime uses. It is fast, and optimises less than LLVM |
 | **LLVM** | The code generator of Rust, Swift, and `clang`. It optimises more than Cranelift, and is slower and much larger |
 | **MIR** | The form of a program after Core in which every value has a name and the order of steps is fixed. The native target turns Core into it, and Cranelift turns it into machine code |
+| **Local** | A named place in a function of MIR that holds one value |
 | **Object file** | Machine code of one part of a program, which is not a program yet |
 | **Linker** | The program that joins object files and libraries into one program. **libwild**, **`mold`**, and **`ld.lld`** are linkers; libwild is written in Rust and can run inside another program |
 | **Static program** | A program in one file that needs nothing else from the machine where it runs, not even its C library |
@@ -151,6 +155,7 @@ Every technical word we use, sorted by where you meet it.
 | **Container**, **image** | A program packed with the files it needs, so that it runs the same on every server. An image built from **`scratch`** holds nothing but the program; a **distroless** image holds only a few files that programs often need |
 | **Program image** | The code, data, and list of runtime functions of a native program, put after the start program in one executable. The runtime library maps it into memory and runs it |
 | **Start program** | `asterion-start`, the part of the runtime library that starts a native program. The image of the program is appended to a copy of it, and it finds the image through a trailer at the end of the file |
+| **Test runner** | The part of the start program that runs each test of a native program in a child process |
 | **Trailer** | A short record at the end of a native executable that says where the program image starts and how long it is |
 | **Fixup** | A place in the program image that the start program fills with an address when it loads the program |
 | **Image base** | The address in memory where the start program maps the program image; each fixup gets this address added |
@@ -158,11 +163,14 @@ Every technical word we use, sorted by where you meet it.
 | **Static object** | A value that a native program has once, before it runs, such as a text or a function used as a value. It is stored in the program image |
 | **Kind of machine** | The processor and the operating system that a program is built for, such as arm64 Linux |
 | **Processor core** | One part of a processor that runs code. A server has several, and several threads run at the same time |
+| **Processor time** | The time that the processor spends running a program, not the time it waits. `/usr/bin/time` reports it as the time of the program and of the system |
 | **Thread** | A line of work that the operating system runs. Threads of one program share its memory |
 | **Stack** | The memory where a running function keeps its variables. Each call adds to it, and a stack that is full ends the program |
 | **Stack of its own**, **fiber** | A stack for one task, so that the task can stop in the middle of any function and go on later, also on another thread |
 | **State machine** | A function turned into an object that keeps its variables between waits, so that it can stop and go on without a stack of its own. Rust's `async` functions and JavaScript's generators are state machines |
 | **Future** | A Rust value for a result that comes later, which Tokio waits for |
+| **`libc`** | The C library of the system and the Rust crate that names its functions, such as `write`, `malloc`, and `sigwait`. The runtime library uses it |
+| **corosensei** | The Rust library that runs code on a stack of its own, used for fibers |
 | **Tokio** | The Rust library that most Rust services use to wait for many things at once on all processor cores |
 | **V8**, **QuickJS**, **Boa** | Programs that run JavaScript. V8 is the one of Chrome and Node |
 | **WebAssembly**, **wasmtime** | A form of machine code that runs inside another program, and a Rust program that runs it |
@@ -193,9 +201,11 @@ Every technical word we use, sorted by where you meet it.
 | **Stop signal** | The second word that a function of native code gives back: zero, or what stops the code that called it, such as a failure or a panic inside `catch_panic` |
 | **Signal handler** | A function that the operating system calls when something goes wrong in a program, such as a read beyond the end of a stack |
 | **Guard area** | Memory at the end of a stack that may not be read or written, so that a stack that is full is noticed instead of overwriting other memory |
+| **Standard output**, **standard input** | Where a program prints text, and where it reads text that comes from outside. A panic writes standard output out before it ends the program |
 | **File descriptor** | The number by which a program refers to an open file, a connection, or its standard output |
 | **Reactor** | The threads of Tokio that wait for input and output, such as files and connections, while the tasks that asked do other work or wait |
 | **hyper** | The Rust library for HTTP that the runtime library uses for servers and the client |
+| **http-body-util** | The Rust library for the body of an HTTP request or response, used with hyper |
 
 ## In the Project
 | Word | Meaning |
