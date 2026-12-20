@@ -164,6 +164,7 @@ fn lower_body(
         parameters.push(handlers);
         lowering.start_row(&body.effects)?;
     }
+    lowering.setup_handlers_done();
     for parameter in &body.parameters {
         let declared = &body.variables[*parameter];
         let local = lowering.local_of(&declared.name, &declared.ty)?;

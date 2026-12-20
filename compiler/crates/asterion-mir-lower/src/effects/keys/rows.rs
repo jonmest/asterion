@@ -25,7 +25,7 @@ use crate::evidence::builder::Builder;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::{self, TypeText};
 use asterion_mir::Value;
-use asterion_mir::{Class, LocalId};
+use asterion_mir::{Class, LocalId, Statement};
 
 /// The key that links an object of handlers to its parent. The runtime library knows it.
 const PARENT: &str = "*";
@@ -143,12 +143,28 @@ impl<'core> Lowering<'_, 'core> {
         Ok(())
     }
 
-    /// The handlers of a row variable of the function that is lowered.
+    /// The handlers of a row variable of the function that is lowered. They are looked up once at
+    /// the start of the function, as the object of handlers and the key do not change.
     fn row_handlers(&mut self, parameter: &str) -> Lowered<LocalId> {
+        if let Some(found) = self.cached_row_handlers(parameter) {
+            return Ok(found);
+        }
         let handlers = self.own_handlers()?;
-        let key = self.own_mark(parameter)?;
+        let key = match self.scope.texts.iter().find(|text| text.name == parameter) {
+            Some(text) => text.local,
+            None => {
+                let owner = self.owner()?.id;
+                let key = self.context.text(&mark_text(owner, parameter))?;
+                let local = self.local("key", Class::Number)?;
+                self.prologue(Statement::Let(local, Value::Static(key)));
+                local
+            }
+        };
         let found = Value::Runtime(RuntimeFunction::RowHandlers, vec![handlers, key]);
-        self.local_value("hidden", Class::Object, found)
+        let local = self.local("hidden", Class::Object)?;
+        self.prologue(Statement::Let(local, found));
+        self.remember_row_handlers(parameter, local);
+        Ok(local)
     }
 
     /// The handlers that the function got.

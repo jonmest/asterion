@@ -274,6 +274,7 @@ impl Lowering<'_, '_> {
             self.turn = Some(next(self, "turn", Class::Object, &mut field)?);
             self.take_turn()?;
         }
+        self.setup_handlers_done();
         let value = self.expression(clause.value)?;
         match outside.mode {
             Mode::Now { .. } => {

@@ -54,6 +54,22 @@ pub(crate) struct Lowering<'context, 'core> {
     pub(crate) leaving: Vec<Left>,
     /// In a clause of a `handle` that tasks may share: its turn (EFF-33).
     pub(crate) turn: Option<LocalId>,
+    /// The statements that look up the handlers of row variables, placed once before the body.
+    prologue: Vec<Statement>,
+    /// How many statements of the outer block come before the prologue.
+    prologue_at: usize,
+    /// The handlers looked up for each row variable, once for each object of handlers.
+    row_handlers: Vec<FoundHandlers>,
+}
+
+/// The handlers of a row variable that were looked up already.
+struct FoundHandlers {
+    /// The object of handlers that the lookup reads.
+    handlers: LocalId,
+    /// The name of the row variable.
+    parameter: String,
+    /// The local that holds the handlers.
+    local: LocalId,
 }
 
 impl<'context, 'core> Lowering<'context, 'core> {
@@ -76,6 +92,9 @@ impl<'context, 'core> Lowering<'context, 'core> {
             resumed: None,
             leaving: Vec::new(),
             turn: None,
+            prologue: Vec::new(),
+            prologue_at: 0,
+            row_handlers: Vec::new(),
         }
     }
 
@@ -237,9 +256,48 @@ impl<'context, 'core> Lowering<'context, 'core> {
         self.variables.get(&variable).is_some()
     }
 
+    /// Says that the statements so far set up the handlers, so that the statements of the prologue
+    /// come after them.
+    pub(crate) fn setup_handlers_done(&mut self) {
+        if let Some(block) = self.blocks.last() {
+            self.prologue_at = block.len();
+        }
+    }
+
+    /// Adds a statement to the prologue, which runs once at the start of the function.
+    pub(crate) fn prologue(&mut self, statement: Statement) {
+        self.prologue.push(statement);
+    }
+
+    /// The local that holds the handlers of a row variable, which is looked up once for each object
+    /// of handlers and used again each time a closure with that effect row is called.
+    pub(crate) fn cached_row_handlers(&mut self, parameter: &str) -> Option<LocalId> {
+        let handlers = self.handlers?;
+        let found = self
+            .row_handlers
+            .iter()
+            .find(|found| found.handlers == handlers && found.parameter == parameter);
+        found.map(|found| found.local)
+    }
+
+    /// Remembers where the handlers of a row variable are kept.
+    pub(crate) fn remember_row_handlers(&mut self, parameter: &str, local: LocalId) {
+        if let Some(handlers) = self.handlers {
+            self.row_handlers.push(FoundHandlers {
+                handlers,
+                parameter: parameter.to_owned(),
+                local,
+            });
+        }
+    }
+
     /// The statements of the function, once it is lowered.
     pub(crate) fn finish(mut self) -> (Block, Vec<Local>) {
-        let statements = self.blocks.pop().unwrap_or_default();
+        let mut statements = self.blocks.pop().unwrap_or_default();
+        if !self.prologue.is_empty() {
+            let at = self.prologue_at.min(statements.len());
+            statements.splice(at..at, self.prologue);
+        }
         (Block(statements), self.locals)
     }
 }

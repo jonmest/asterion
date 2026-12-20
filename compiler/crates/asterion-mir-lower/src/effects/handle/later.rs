@@ -171,6 +171,7 @@ impl Lowering<'_, '_> {
         let handlers = inner.local("handlers", Class::Number)?;
         inner.handlers = Some(handlers);
         inner.read_captured(itself, captured)?;
+        inner.setup_handlers_done();
         let mut result = inner.expression(value)?;
         if let Some(Return {
             parameter,

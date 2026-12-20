@@ -139,6 +139,7 @@ impl Lowering<'_, '_> {
             all.push(local);
             self.bind_parameter(*parameter, local)?;
         }
+        self.setup_handlers_done();
         let result = self.expression(value)?;
         self.emit(Statement::Return(result.local));
         Ok((all, result.ty))
