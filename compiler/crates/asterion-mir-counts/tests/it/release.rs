@@ -100,7 +100,7 @@ fn the_drops_at_the_ways_out_grow_with_the_length_of_the_function_not_its_square
         "8 checks have {eight} drops, 16 have {sixteen}"
     );
     let plain = |count| {
-        let program = asterion_mir::add_counts(checked(count));
+        let program = asterion_mir_counts::add_counts(checked(count));
         drops(&program.functions.first().unwrap().body)
     };
     assert!(

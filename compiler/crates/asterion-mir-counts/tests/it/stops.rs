@@ -122,7 +122,7 @@ main(l0)
 // [ARC-19]
 #[test]
 fn the_local_of_a_call_that_was_stopped_holds_nothing_to_let_go_of() {
-    let mut program = asterion_mir::add_counts(calls_make(vec![unwind()]));
+    let mut program = asterion_mir_counts::add_counts(calls_make(vec![unwind()]));
     let main = program.functions.first_mut().unwrap();
     let Some(Statement::Stopped { then, .. }) = main.body.0.get_mut(3) else {
         panic!("no `Stopped` at statement 3");

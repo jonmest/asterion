@@ -17,10 +17,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
-use crate::blocks;
-use crate::ends::Ends;
-use crate::ownership;
-use crate::tree::{Block, Class, Function, LocalId, Program, Statement};
+use asterion_mir::blocks;
+use asterion_mir::ends::Ends;
+use asterion_mir::ownership;
+use asterion_mir::{Block, Class, Function, LocalId, Program, Statement};
 
 /// Moves the `Drop`s of every function of a program with counts to where their locals are last
 /// used.

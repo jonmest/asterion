@@ -3,9 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use crate::blocks;
-use crate::tree::{Block, FunctionId, LocalId, Program, Statement};
-use crate::values::Value;
+use asterion_mir::Value;
+use asterion_mir::blocks;
+use asterion_mir::{Block, FunctionId, LocalId, Program, Statement};
 
 /// A mistake in the counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,7 +1,8 @@
 //! What the check of MIR finds in functions with mistakes, written by hand. Each message names the
 //! function, the local, and the statement by its number in the printed form.
 
-use asterion_mir::{FunctionId, Program, Slip, Stage, Value};
+use asterion_mir::{FunctionId, Program, Stage, Value};
+use asterion_mir_counts::Slip;
 
 use crate::mir;
 
@@ -23,7 +24,7 @@ fn length_of_text() -> Program {
             mir::ret(2),
         ],
     );
-    asterion_mir::add_counts(mir::program(vec![main]))
+    asterion_mir_counts::add_counts(mir::program(vec![main]))
 }
 
 // [ARC-19]
@@ -32,7 +33,7 @@ fn a_release_that_is_left_out_leaves_a_reference_owned_at_the_end() {
     let mut program = length_of_text();
     assert_eq!(found(&program, Stage::Counted), "");
     assert_eq!(
-        asterion_mir::make_slip(&mut program, Slip::LeaveOutRelease),
+        asterion_mir_counts::make_slip(&mut program, Slip::LeaveOutRelease),
         program.main
     );
     assert_eq!(
@@ -46,7 +47,7 @@ fn a_release_that_is_left_out_leaves_a_reference_owned_at_the_end() {
 fn a_release_too_many_lets_go_of_a_reference_that_is_not_owned() {
     let mut program = length_of_text();
     assert_eq!(
-        asterion_mir::make_slip(&mut program, Slip::AddRelease),
+        asterion_mir_counts::make_slip(&mut program, Slip::AddRelease),
         program.main
     );
     assert_eq!(
@@ -257,7 +258,7 @@ fn the_check_names_the_function_and_the_local_by_their_numbers() {
         .insert(0, mir::function("empty", 0, "", vec![]));
     program.main = Some(FunctionId(1));
     assert_eq!(
-        asterion_mir::make_slip(&mut program, Slip::LeaveOutRelease),
+        asterion_mir_counts::make_slip(&mut program, Slip::LeaveOutRelease),
         program.main
     );
     assert_eq!(

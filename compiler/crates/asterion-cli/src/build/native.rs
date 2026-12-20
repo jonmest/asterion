@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use asterion_compile::{Library, Program};
-use asterion_mir::{Slip, Stage};
+use asterion_mir::Stage;
+use asterion_mir_counts::Slip;
 
 use crate::disk;
 use crate::program;
@@ -156,11 +157,11 @@ fn mir(program: &Program, err: &mut impl Write) -> io::Result<Option<asterion_mi
     if check && !verified(&mir, Stage::Lowered, err)? {
         return Ok(None);
     }
-    let mut mir = asterion_mir::add_counts(mir);
+    let mut mir = asterion_mir_counts::add_counts(mir);
     if let Some(slip) = slip() {
-        asterion_mir::make_slip(&mut mir, slip);
+        asterion_mir_counts::make_slip(&mut mir, slip);
     }
-    let mir = asterion_mir::release_early(mir);
+    let mir = asterion_mir_counts::release_early(mir);
     if check && !verified(&mir, Stage::Counted, err)? {
         return Ok(None);
     }

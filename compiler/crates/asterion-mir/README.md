@@ -39,7 +39,7 @@ MIR after lowering and again after adding counts unless `ASTERION_CHECK_MIR=0`.
 2. **Check the lowered form.** `verify(program, Stage::Lowered)` sees that names, labels, and
    local definitions are well formed, and that every local has a value wherever it is used. It
    returns a list of `Mistake` values; it does not print them.
-3. **Add counts.** `add_counts` inserts `Dup` where a new owner of an object appears and `Drop`
+3. **Add counts** (`asterion-mir-counts`). `add_counts` inserts `Dup` where a new owner of an object appears and `Drop`
    where an owner lets go of one. Its module comment states the whole ownership rule.
    `Ends` finds calls that never return so that the count pass and the check agree about which
    ways through a function exist.
@@ -59,11 +59,12 @@ that the check and the runtime object checks find the mistake.
 | `src/ownership.rs` | What each value does with references, which the counts and the check both follow |
 | `src/blocks.rs` | The blocks inside a statement, and the locals that a statement or a value names |
 | `src/lower/` | Core to MIR, with a file for each kind of code; start at `program.rs` |
-| `src/counts/` | The reference count pass (`add.rs`) and the ownership rule it follows, the ways out of a panic, releasing early, and `slip.rs` |
 | `src/ends.rs` | Which functions never return, and whether a program calls `catch_panic` |
 | `src/verify/` | The structural and flow checks, and `Stage` |
 | `src/print.rs` | The numbered printed form used by debug output and tests |
 | `src/problem.rs` | `Problem::NotYet` for unsupported features, and `Problem::Broken` |
+
+The counts (`add_counts`, `release_early`, `make_slip`) are in `asterion-mir-counts`.
 
 ## What callers rely on
 
@@ -90,16 +91,16 @@ that the check and the runtime object checks find the mistake.
   add a `Feature` and return `Problem::NotYet`, so the user sees
   `not yet on the native target: ...`.
 - **Tests are written directly in MIR.** When a rule is unclear, the small hand-written programs
-  in `tests/it/counts.rs` and `tests/it/verify.rs` are often the quickest explanation.
+  in `tests/it/counts.rs` and `tests/it/verify.rs` of `asterion-mir-counts` are often the quickest
+  explanation.
 
 ## Tests
 
-- `tests/it/counts.rs`: expected `Dup` and `Drop` placement on hand-written functions; every
-  result is also checked with `verify`.
-- `tests/it/verify.rs`: broken MIR, showing that each mistake is found at the right statement.
-- `tests/it/stops.rs`: counts and checks around calls that can be stopped, cells, and parameters.
 - `tests/it/print.rs`: the numbered printed form and statement numbering.
-- `tests/it/mir.rs`: small helpers for writing MIR by hand.
+- `tests/it/loops.rs`: the MIR that the loops of `for` lower to.
+
+The tests of the counts and of the check, with the helpers for writing MIR by hand, are in
+`asterion-mir-counts`.
 
 From `compiler/`:
 

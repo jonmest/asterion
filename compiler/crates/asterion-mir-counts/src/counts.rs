@@ -1,5 +1,5 @@
 //! Adds reference counts to MIR (ARC-14): `Dup` where a value gets another owner, and `Drop` where
-//! an owner lets go of it. The check of MIR (ARC-19, `verify.rs`) proves the result for every
+//! an owner lets go of it. The check of MIR (ARC-19) proves the result for every
 //! function, on every way through it.
 //!
 //! # The rule
@@ -58,12 +58,11 @@
 use std::collections::BTreeSet;
 use std::mem;
 
-use crate::counts::panics;
-use crate::ends;
-use crate::ends::Ends;
-use crate::ownership;
-use crate::tree::{Block, Function, LabelId, LocalId, Program, Statement};
-use crate::values::Value;
+use crate::panics;
+use asterion_mir::Value;
+use asterion_mir::ends::{self, Ends};
+use asterion_mir::ownership;
+use asterion_mir::{Block, Function, LabelId, LocalId, Program, Statement};
 
 /// Adds reference counts to every function of a program.
 #[must_use]

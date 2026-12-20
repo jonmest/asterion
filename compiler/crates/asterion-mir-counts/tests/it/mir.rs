@@ -136,7 +136,7 @@ pub(crate) fn dup(local: u32) -> Statement {
 pub(crate) fn counted(program: Program, id: usize) -> String {
     let lowered = asterion_mir::verify(&program, Stage::Lowered);
     assert!(lowered.is_empty(), "{}", lines(&lowered));
-    let program = asterion_mir::add_counts(program);
+    let program = asterion_mir_counts::add_counts(program);
     let mistakes = asterion_mir::verify(&program, Stage::Counted);
     assert!(mistakes.is_empty(), "{}\n{program}", lines(&mistakes));
     program.functions.get(id).unwrap().to_string()
@@ -151,7 +151,7 @@ pub(crate) fn lines(mistakes: &[asterion_mir::Mistake]) -> String {
 /// Adds the counts, moves the `Drop`s up, checks that the check of MIR finds nothing, and gives
 /// back function `id`.
 pub(crate) fn released(program: Program, id: usize) -> Function {
-    let program = asterion_mir::release_early(asterion_mir::add_counts(program));
+    let program = asterion_mir_counts::release_early(asterion_mir_counts::add_counts(program));
     let mistakes = asterion_mir::verify(&program, Stage::Counted);
     assert!(mistakes.is_empty(), "{}\n{program}", lines(&mistakes));
     program.functions.get(id).unwrap().clone()

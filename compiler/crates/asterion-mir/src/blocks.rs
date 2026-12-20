@@ -17,7 +17,8 @@ pub(crate) fn statements_in(Block(statements): &Block) -> u32 {
 }
 
 /// The blocks inside of a statement, in their order.
-pub(crate) fn inner_blocks(statement: &Statement) -> Vec<&Block> {
+#[must_use]
+pub fn inner_blocks(statement: &Statement) -> Vec<&Block> {
     match statement {
         Statement::If {
             then, otherwise, ..
@@ -43,7 +44,8 @@ pub(crate) fn inner_blocks(statement: &Statement) -> Vec<&Block> {
 }
 
 /// The locals that a statement names itself, not counting those in the blocks inside it.
-pub(crate) fn locals_of(statement: &Statement) -> Vec<LocalId> {
+#[must_use]
+pub fn locals_of(statement: &Statement) -> Vec<LocalId> {
     match statement {
         Statement::Let(local, value) => {
             let mut locals = vec![*local];
@@ -84,7 +86,8 @@ pub(crate) fn locals_of(statement: &Statement) -> Vec<LocalId> {
 }
 
 /// The locals that a value reads.
-pub(crate) fn locals_read(value: &Value) -> Vec<LocalId> {
+#[must_use]
+pub fn locals_read(value: &Value) -> Vec<LocalId> {
     match value {
         Value::Copy(local)
         | Value::Not(local)

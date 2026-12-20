@@ -1,0 +1,50 @@
+# `asterion-mir-counts`
+
+`asterion-mir-counts` adds the reference counts to MIR (ARC-14) and the ways out of a panic inside
+`catch_panic`, moves the lets-go of values to their last use, and makes deliberate mistakes in the
+counts for tests. It takes a lowered MIR `Program` from `asterion-mir` and gives one back.
+
+## How it works
+
+1. **`add_counts`** (`src/counts.rs`) first runs the panics pass (`src/panics.rs`), then puts `Dup`
+   where a value gets another owner and `Drop` where an owner lets go of it. The module comment of
+   `counts.rs` states the whole rule: a reference has one owner at a time, parameters are borrowed,
+   and a value that is handed over is `Dup`ed first. The question which values hand over, borrow,
+   or give a stop signal is answered by `asterion_mir::ownership`, which the check of MIR follows
+   too, so that the two cannot drift apart.
+2. **The panics pass** (`src/panics.rs`). Inside `catch_panic` a panic does not end the program:
+   the function of the runtime library gives back the message, and each function on the way leaves
+   with the stop signal `PANICKED`, letting go of what it owns and running no deferred code. The
+   pass adds a `Stopped` check after every value that gives a signal and has none. A program that
+   never calls `catch_panic` gets nothing from it (`asterion_mir::ends::catches`).
+3. **`release_early`** (`src/release.rs`) moves the `Drop` of a local from the end of its block to
+   right after its last use, so that the lists at the ways out of a function hold only what is
+   alive there. The check of MIR proves the result as it proves the counts.
+4. **`make_slip`** (`src/slip.rs`) deliberately breaks the counts of a program. It exists only so
+   that tests can show that the check and the object checks of the runtime library find the
+   mistake.
+
+## What callers rely on
+
+- `add_counts` gives MIR that passes `verify(..., Stage::Counted)`. A failure of that check is a
+  compiler bug, not a user error.
+- `release_early` runs after `add_counts` and keeps what the check proves.
+- Nothing here reads files, prints, or decides memory layout.
+
+## Tests
+
+The tests of the counts and of the check live here, because most of them test the counts and use
+the check to judge them:
+
+- `tests/it/counts.rs`: expected `Dup` and `Drop` on hand-written functions.
+- `tests/it/stops.rs`: counts and checks around calls that can be stopped, cells, and parameters.
+- `tests/it/panics.rs`: the ways out of a panic.
+- `tests/it/release.rs`: the release of values after their last use.
+- `tests/it/verify.rs`: broken MIR, showing that each mistake is found at the right statement.
+- `tests/it/mir.rs`: small helpers for writing MIR by hand.
+
+From `compiler/`:
+
+```text
+cargo nextest run -p asterion-mir-counts --locked
+```

@@ -26,9 +26,9 @@ use std::mem;
 
 use asterion_abi::{PANICKED, RuntimeFunction};
 
-use crate::ownership;
-use crate::tree::{Block, Class, Function, Local, LocalId, Statement};
-use crate::values::{Compared, Comparison, Value};
+use asterion_mir::ownership;
+use asterion_mir::{Block, Class, Function, Local, LocalId, Statement};
+use asterion_mir::{Compared, Comparison, Value};
 
 /// Adds a check of the stop signal after each value of a function that gives one and has none.
 pub(crate) fn add_exits(function: &mut Function) {

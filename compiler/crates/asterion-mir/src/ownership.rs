@@ -6,7 +6,8 @@ use crate::tree::LocalId;
 use crate::values::{BitOperator, Value};
 
 /// The operands that a value takes over.
-pub(crate) fn taken_over(value: &Value) -> Vec<LocalId> {
+#[must_use]
+pub fn taken_over(value: &Value) -> Vec<LocalId> {
     match value {
         Value::New { fields, .. } => fields.clone(),
         Value::Closure(_, captured) => captured.clone(),
@@ -37,8 +38,9 @@ pub(crate) fn taken_over(value: &Value) -> Vec<LocalId> {
 
 /// Whether computing a value gives a stop signal besides it, which a `Stopped` after it checks: a
 /// call of compiled code, of a function of the runtime library that gives back a pair or panics,
-/// or arithmetic that panics when the result does not fit (`panics.rs`).
-pub(crate) fn gives_signal(value: &Value) -> bool {
+/// or arithmetic that panics when the result does not fit (`panics.rs` of `asterion-mir-counts`).
+#[must_use]
+pub fn gives_signal(value: &Value) -> bool {
     match value {
         Value::Call(..) | Value::CallClosure(..) => true,
         Value::Runtime(function, _) => match function.returns() {
@@ -72,7 +74,8 @@ pub(crate) fn gives_signal(value: &Value) -> bool {
 }
 
 /// Whether a value is borrowed from somewhere else, rather than new.
-pub(crate) fn is_borrowed(value: &Value) -> bool {
+#[must_use]
+pub fn is_borrowed(value: &Value) -> bool {
     match value {
         Value::Copy(_) | Value::Global(_) | Value::Field(..) | Value::Element(..) => true,
         Value::Number(_)

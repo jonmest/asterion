@@ -1,7 +1,7 @@
 //! Which calls never come back as usual: those of functions of the runtime library that panic, and
 //! those of functions of the program on whose every way the program panics or the function is
 //! stopped, such as a function that only panics. After such a call no way goes on, except into
-//! the `Stopped` right after it, through which a panic inside `catch_panic` leaves (`panics.rs`),
+//! the `Stopped` right after it, through which a panic inside `catch_panic` leaves (`panics.rs` of `asterion-mir-counts`),
 //! even though MIR goes on with the next statement: a `match` arm that calls one gives the result
 //! of the `match` no value.
 //!
@@ -18,7 +18,7 @@ use crate::values::Value;
 
 /// The functions of a program that never return.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Ends {
+pub struct Ends {
     never: BTreeSet<FunctionId>,
 }
 
@@ -26,7 +26,8 @@ impl Ends {
     /// Finds the functions of a program that never return as usual. A function never does if each
     /// way through it ends in `Panic`, `Unwind`, or a call that never comes back; this is repeated
     /// until no more are found.
-    pub(crate) fn of(program: &Program) -> Ends {
+    #[must_use]
+    pub fn of(program: &Program) -> Ends {
         let mut ends = Ends::default();
         loop {
             let mut found = false;
@@ -56,7 +57,8 @@ impl Ends {
     }
 
     /// Whether computing a value never comes back.
-    pub(crate) fn never_returns(&self, value: &Value) -> bool {
+    #[must_use]
+    pub fn never_returns(&self, value: &Value) -> bool {
         match value {
             Value::Call(function, _) => self.never.contains(function),
             Value::Runtime(function, _) => function.returns() == Returns::Panic,
@@ -160,7 +162,8 @@ impl Reach<'_> {
 }
 
 /// Whether a program calls `catch_panic`, so that a panic can come back from a call.
-pub(crate) fn catches(program: &Program) -> bool {
+#[must_use]
+pub fn catches(program: &Program) -> bool {
     program
         .functions
         .iter()

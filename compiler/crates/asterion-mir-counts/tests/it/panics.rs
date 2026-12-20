@@ -127,7 +127,7 @@ work(l0, l1)
 // [ARC-19]
 #[test]
 fn a_value_that_can_panic_without_a_check_is_a_mistake_where_panics_are_caught() {
-    let mut program = asterion_mir::add_counts(catching());
+    let mut program = asterion_mir_counts::add_counts(catching());
     if let Some(work) = program.functions.get_mut(1) {
         let first = work
             .body
