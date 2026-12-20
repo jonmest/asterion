@@ -325,6 +325,19 @@ fn a_line_break_after_the_equals_of_a_type_does_not_split_its_variants() {
     assert_eq!(asterion_fmt::format(one_line).unwrap(), one_line);
 }
 
+// [ARC-24]
+#[test]
+fn a_blank_line_keeps_a_block_and_an_array_on_several_lines() {
+    let block = "fn f() -> Unit { a()\n\n  b() }\n";
+    let block_tidy = "fn f() -> Unit {\n  a()\n\n  b()\n}\n";
+    assert_eq!(asterion_fmt::format(block).unwrap(), block_tidy);
+    assert_eq!(asterion_fmt::format(block_tidy).unwrap(), block_tidy);
+    let array = "let a = [1,\n\n  2]\n";
+    let array_tidy = "let a = [\n  1,\n\n  2,\n]\n";
+    assert_eq!(asterion_fmt::format(array).unwrap(), array_tidy);
+    assert_eq!(asterion_fmt::format(array_tidy).unwrap(), array_tidy);
+}
+
 // [PRG-21]
 #[test]
 fn the_operations_that_only_read_have_a_space_after_each_comma() {

@@ -68,14 +68,14 @@ impl Doc {
     /// Whether the content cannot be on one line.
     pub(crate) fn forces_break(&self) -> bool {
         match self {
-            Self::HardLine | Self::LineSuffix(_) => true,
+            Self::HardLine | Self::Blank | Self::LineSuffix(_) => true,
             Self::Group { broken, .. } => *broken,
             Self::Concat(parts) => parts.iter().any(Self::forces_break),
             Self::Indent(content) | Self::Value(content) => content.forces_break(),
             Self::Hug { otherwise, .. } => otherwise.forces_break(),
             Self::Shared(content) => content.forces_break(),
             Self::Text(text) => text.contains('\n'),
-            Self::Line | Self::SoftLine | Self::Blank | Self::IfBroken { .. } => false,
+            Self::Line | Self::SoftLine | Self::IfBroken { .. } => false,
         }
     }
 }
@@ -276,7 +276,9 @@ impl<'doc> Printer<'doc> {
             let text = match doc {
                 Doc::Text(text) => text.as_str(),
                 Doc::Line if mode == Mode::Flat => " ",
-                Doc::Line | Doc::SoftLine | Doc::HardLine if mode == Mode::Broken => return true,
+                Doc::Line | Doc::SoftLine | Doc::Blank | Doc::HardLine if mode == Mode::Broken => {
+                    return true;
+                }
                 Doc::HardLine => return false,
                 Doc::IfBroken { broken, flat } => {
                     if mode == Mode::Broken {
