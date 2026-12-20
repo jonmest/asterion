@@ -305,3 +305,112 @@ fn the_client_sends_accept_encoding_and_decodes_gzip_and_deflate_as_node_does() 
          Err(\"the end\")\n"
     );
 }
+/// A server that answers with the `user-agent` header that it received, in any case of its name.
+const AGENT: &str = r#"import std/clock with Duration
+import std/async with Async
+import std/http with HttpError, Http, HttpProblem, Response
+import std/net with Connection, Net, NetError
+
+fn response(path: String) -> Array[u8] {
+  if path == "/gzip" {
+    let head = "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-encoding: gzip\r\ncontent-length: 25\r\n\r\n"
+    let body: Array[u8] = [31, 139, 8, 0, 0, 0, 0, 0, 0, 255, 203, 72, 205, 201, 201, 7, 0, 134, 166, 16, 54, 5, 0, 0, 0]
+    head.to_bytes().concat(body)
+  } else if path == "/deflate" {
+    let head = "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-encoding: deflate\r\ncontent-length: 13\r\n\r\n"
+    let body: Array[u8] = [120, 156, 203, 72, 205, 201, 201, 7, 0, 6, 44, 2, 21]
+    head.to_bytes().concat(body)
+  } else if path == "/raw" {
+    let head = "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-encoding: deflate\r\ncontent-length: 7\r\n\r\n"
+    let body: Array[u8] = [203, 72, 205, 201, 201, 7, 0]
+    head.to_bytes().concat(body)
+  } else if path == "/bad-gzip" {
+    "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-encoding: gzip\r\ncontent-length: 5\r\n\r\nhello".to_bytes()
+  } else {
+    "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: 5\r\n\r\nhello".to_bytes()
+  }
+}
+
+fn answer(connection: Connection) -> Unit does Net, Async {
+  defer Net.close(connection)
+  let _ = try answer_one(connection)
+}
+
+fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
+  while let Some(line) = net.read_line(connection) {
+    let mut headers: Array[String] = []
+    let mut header = net.read_line(connection)
+    while header.is_some() && header != Some("") {
+      match header {
+        Some(text) => headers = headers.push(text)
+        None => ()
+      }
+      header = net.read_line(connection)
+    }
+    let path = line.split(" ").get(1).unwrap_or("")
+    if path == "/user-agent" {
+      let lowered = headers.map(fn(h) h.to_lower())
+      let found = lowered.find(fn(h) h.starts_with("user-agent:")).unwrap_or("none")
+      let body = found.strip_prefix("user-agent:").unwrap_or("none").trim()
+      net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")
+    } else {
+      Net.write(connection, response(path))
+    }
+    if path == "/ready" { return }
+  }
+}
+
+fn kind(problem: HttpProblem) -> String {
+  match problem {
+    BadUrl => "BadUrl"
+    Refused(_) => "Refused"
+    NameNotFound(_) => "NameNotFound"
+    TimedOut(_) => "TimedOut"
+    Closed(_) => "Closed"
+    NoAnswer(message) => if message.starts_with("no answer came (") { "NoAnswer" } else { message }
+    NotText => "NotText"
+    InUse => "InUse"
+    NotAllowed => "NotAllowed"
+  }
+}
+
+fn shown(result: Result[Response, HttpError]) -> String {
+  match result {
+    Ok(response) => "${response.status} ${(try http.text(response)).unwrap_or("?")}"
+    Err(error) => kind(error.problem)
+  }
+}
+
+fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
+  let ended = try async.scope(fn(scope) {
+    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
+    let address = net.address(listener)
+    Net.stop(listener)
+    async.start(scope, fn() { let _ = try net.serve(address, answer) })
+    let base = "http://${address}"
+    while (try http.get("${base}/ready")).is_err() {
+      Async.sleep(Duration.millis(10))
+    }
+    print_line("default: ${shown(try http.get("${base}/user-agent"))}")
+    let custom = http.request(Get, "${base}/user-agent").with_header("user-agent", "mine")
+    print_line("custom: ${shown(try http.send(custom))}")
+    let upper = http.request(Get, "${base}/user-agent").with_header("User-Agent", "upper")
+    print_line("upper: ${shown(try http.send(upper))}")
+    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+  })
+  print_line(ended.map_err(fn(error) error.url).debug())
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn the_client_sends_asterion_as_its_user_agent_on_both_targets() {
+    let printed = same::same_on_both("native_agent", AGENT);
+    assert_eq!(
+        printed,
+        "default: 200 asterion\n\
+         custom: 200 mine\n\
+         upper: 200 upper\n\
+         Err(\"the end\")\n"
+    );
+}

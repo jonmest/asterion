@@ -3475,9 +3475,13 @@ const $ = (() => {
     }
     const controller = new globalThis.AbortController();
     const method = request.method.tag.toUpperCase();
+    const headers = request.headers.map((header) => [header.name, header.value]);
+    if (!request.headers.some((header) => header.name.toLowerCase() === "user-agent")) {
+      headers.push(["user-agent", "asterion"]);
+    }
     const options = {
       method,
-      headers: request.headers.map((header) => [header.name, header.value]),
+      headers,
       redirect: "follow",
       signal: controller.signal,
     };

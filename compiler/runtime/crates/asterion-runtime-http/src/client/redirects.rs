@@ -4,7 +4,7 @@
 //! body. To another origin, the headers that carry credentials are left out.
 
 use hyper::body::{Bytes, Incoming};
-use hyper::header::{ACCEPT_ENCODING, HOST, HeaderValue, LOCATION};
+use hyper::header::{ACCEPT_ENCODING, HOST, HeaderValue, LOCATION, USER_AGENT};
 use hyper::{Method, Request, Response, Uri};
 
 use super::pool::Origin;
@@ -64,6 +64,11 @@ impl Asked {
             request
                 .headers_mut()
                 .insert(ACCEPT_ENCODING, HeaderValue::from_static("gzip, deflate"));
+        }
+        if !request.headers().contains_key(USER_AGENT) {
+            request
+                .headers_mut()
+                .insert(USER_AGENT, HeaderValue::from_static("asterion"));
         }
         if !request.headers().contains_key(HOST) {
             let authority = HeaderValue::from_str(&self.target.authority);
