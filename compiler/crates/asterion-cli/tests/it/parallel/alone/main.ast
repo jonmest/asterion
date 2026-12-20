@@ -1,0 +1,37 @@
+// Two handlers whose clauses change a variable from outside. Only the one whose code may run tasks,
+// through the row variable `E`, needs a turn (EFF-33); the other one runs its clauses one at a time.
+
+effect Count {
+  fn add(n: i64) -> Unit
+}
+
+fn counted(code: fn() -> Unit does Count) -> i64 {
+  let mut total = 0
+  handle code() {
+    Count.add(n) => {
+      total = total + n
+      resume(())
+    }
+  }
+  total
+}
+
+fn counted_with[E](code: fn() -> Unit does (Count, E)) -> i64 does E {
+  let mut total = 0
+  handle code() {
+    Count.add(n) => {
+      total = total + n
+      resume(())
+    }
+  }
+  total
+}
+
+fn main() -> Unit does Console {
+  let first = counted(fn() {
+    Count.add(1)
+    Count.add(2)
+  })
+  let second = counted_with(fn() Count.add(3))
+  Console.print_line("${first} ${second}")
+}

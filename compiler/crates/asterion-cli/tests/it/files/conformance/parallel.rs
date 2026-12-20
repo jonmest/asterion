@@ -89,3 +89,20 @@ fn tasks_that_fail_at_once_on_all_cores_let_go_of_the_failures_that_do_not_go_on
 fn tasks_that_are_cancelled_while_they_start_to_wait_on_channels_stop() {
     same_in_every_run("cancels");
 }
+
+// [EFF-33]
+#[test]
+fn only_a_handle_whose_code_can_run_tasks_has_a_turn() {
+    let copy = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("parallel-alone");
+    fs::remove_dir_all(&copy).ok();
+    fs::create_dir_all(&copy).unwrap();
+    fs::copy(folder("alone").join("main.ast"), copy.join("main.ast")).unwrap();
+    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["build", "--target", "native", copy.to_str().unwrap()])
+        .env("ASTERION_DEBUG_MIR", "1")
+        .output()
+        .unwrap();
+    assert!(built.status.success());
+    let printed = String::from_utf8_lossy(&built.stdout) + String::from_utf8_lossy(&built.stderr);
+    assert_eq!(printed.matches("ast_turn_new").count(), 1, "{printed}");
+}

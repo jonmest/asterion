@@ -68,7 +68,7 @@ impl Lowering<'_, '_> {
             return self.handle_later(handlers, value, on_return);
         }
         let token = self.local_value("token", Class::Number, Value::Token(Class::Number))?;
-        let turn = self.turn_for(handlers)?;
+        let turn = self.turn_for(handlers, value)?;
         let mut stopped = Ty::Never;
         for handler in handlers {
             let ty = self.handler_object(handler, token, turn)?;

@@ -4,26 +4,33 @@
 //! which is one whose effects have `Async`. So a clause never holds the turn while it waits.
 //!
 //! A `handle` gets a turn when a clause uses a variable from outside that can change, directly or
-//! through a function value, which may share one, and the `handle` does not handle `Async` itself.
+//! through a function value, which may share one, the `handle` does not handle `Async` itself, and
+//! the code that it handles can run tasks: a call in it has `Async` or a row variable, which can
+//! stand for `Async`. Other code runs its clauses one at a time anyway.
 //! The runtime library decides at each take whether tasks run at the same time: in a simulation and
 //! outside of tasks, the turn costs a call and changes nothing.
 
 use asterion_abi::RuntimeFunction;
-use asterion_core::{Effects, Handler, Ty};
+use asterion_core::{Body, Effects, Expr, ExprId, Handler, Ty};
 
+use crate::lower::calls;
 use crate::lower::function::Lowering;
 use crate::lower::types;
 use crate::problem::Lowered;
 use crate::tree::{Class, LocalId, Value};
 
 impl Lowering<'_, '_> {
-    /// A new turn for a `handle` with these handlers, if its clauses need one.
-    pub(crate) fn turn_for(&mut self, handlers: &[Handler]) -> Lowered<Option<LocalId>> {
+    /// A new turn for a `handle` of the code `value` with these handlers, if its clauses need one.
+    pub(crate) fn turn_for(
+        &mut self,
+        handlers: &[Handler],
+        value: ExprId,
+    ) -> Lowered<Option<LocalId>> {
         let handles_async = handlers.iter().any(|handler| {
             let ty = &self.body.variables[handler.variable].ty;
             is_async(ty)
         });
-        if handles_async {
+        if handles_async || !can_run_tasks(self.body, value)? {
             return Ok(None);
         }
         let mut needs = false;
@@ -80,4 +87,28 @@ impl Lowering<'_, '_> {
 
 fn is_async(ty: &Ty) -> bool {
     matches!(ty, Ty::Effect { name, .. } if name == "Async")
+}
+
+/// Whether code can run tasks, which may run clauses of a `handle` around it at the same time: a
+/// call or an operation in it has `Async`, or a row variable.
+fn can_run_tasks(body: &Body, id: ExprId) -> Lowered<bool> {
+    let mut left = vec![id];
+    while let Some(id) = left.pop() {
+        let expression = &body.expressions[id];
+        if let Expr::Call { effects, .. }
+        | Expr::Apply { effects, .. }
+        | Expr::BuiltIn { effects, .. }
+        | Expr::Perform { effects, .. } = expression
+        {
+            let row = types::effects_of(&effects.row)?;
+            if row
+                .iter()
+                .any(|effect| is_async(effect) || matches!(effect, Ty::Parameter(_)))
+            {
+                return Ok(true);
+            }
+        }
+        left.extend(calls::children(expression));
+    }
+    Ok(false)
 }
