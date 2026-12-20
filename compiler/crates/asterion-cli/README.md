@@ -1,0 +1,93 @@
+# `asterion-cli`
+
+`asterion-cli` builds the `asterion` command. It is the outer driver of the compiler: it handles
+the command line, reads and writes files, finds packages, calls the compiler libraries, and starts
+Node or a native executable.
+
+Everything below it is a library. This crate is the only part of the compiler allowed to read
+files, look at the environment or clock, and print (STD-12, STD-13).
+
+## Main commands
+
+- **`new`, `init`** create a new program, library, or page package. **`fmt`** formats files or
+  checks them. **`explain`** prints a specification rule. **`audit`** reports what dependencies
+  can do and where the program reaches their foreign code.
+- **`build`, `run`, `test`** compile the package in a folder. The default target is JavaScript;
+  `--target native` selects machine code.
+- **`dev`** builds and serves a page, watches its files, rebuilds after changes, and reloads
+  connected pages or shows their errors. It can pass requests to a backend under `--api`.
+- **`api describe|check|accept`**, **`publish --check`**, and **`update`** compare public
+  surfaces and APIs, keep `api.lock`, and update locked packages from Git.
+- **`lsp`** starts the language server on the standard streams, giving it the disk-backed
+  `Host` from `packages/editor.rs`.
+
+## How a build or run is driven
+
+1. **Find packages.** `packages/` reads `asterion.toml`, workspaces, dependency paths,
+   `asterion.lock`, and fetched Git checkouts. `search.rs` finds the full package graph.
+2. **Compile to Core.** `program.rs` collects `Source` values and calls
+   `asterion_compile::compile_packages` (including test files when compiling tests), then prints
+   diagnostics with `asterion-render`. It records foreign folders, packages, trust checks, and
+   build hashes.
+3. **Choose a target.**
+   - **JavaScript:** `asterion_js::start` or `tests` produces a module. `run` and `test` send it
+     to Node, using its environment or a temporary file if it is too large. `build` writes
+     `dist/main.js`, foreign folders, `package.json`, an `index.html` if needed, and
+     `build.json`.
+   - **Native:** `build/native.rs` takes the Core `Program`, lowers it with `asterion_mir::lower`,
+     verifies the lowered form, adds counts, verifies the counted form, calls
+     `asterion_codegen_native::compile`, reads the prebuilt `asterion-start` runtime, and joins
+     them with `asterion_codegen_native::executable`. `run` uses a temporary executable; `test`
+     enables the runtime's object checks.
+4. **Finish.** The exit code is the program's, or failure if diagnostics prevented a program.
+
+The only places that touch the filesystem or processes are the modules under this crate: `disk.rs`
+is the single module allowed to read and write files, and `run.rs`, `build/dev/`, `packages/git.rs`
+and the native runner start external programs.
+
+## Main parts
+
+| Path | What is in it |
+|---|---|
+| `src/main.rs` | Command-line definition and dispatch |
+| `src/program.rs` | Turning a folder into packages, sources, and a `Compilation` |
+| `src/run.rs`, `src/test.rs` | Running JavaScript programs and tests with Node |
+| `src/build/` | `build`, page files, `build.json`, and the `dev` server |
+| `src/build/native.rs` | The native pipeline from compile to executable |
+| `src/packages/` | Manifest, lock file, workspaces, Git fetching, search, layers, versions, new packages |
+| `src/changes/` | API and public-surface comparison for `api`, `publish --check`, and `update` |
+| `src/audit.rs` | Foreign-code reachability and trust checks |
+| `src/explain.rs`, `src/fmt.rs` | Rule text and file formatting commands |
+| `src/disk.rs`, `src/text.rs` | File access and small terminal message helpers |
+
+## Heads-up when changing it
+
+- **Keep logic out of the CLI when a library can own it.** Parsing, checking, lowering, and
+  analysis belong in compiler crates; reading packages and choosing targets belong here.
+- **Only `disk.rs` should do file I/O.** New file access goes through it so the exception stays
+  reviewable and the language server can use its own `Host`.
+- **Native builds need the runtime library.** `asterion` finds `asterion-start` next to itself, or
+  at the path in `ASTERION_RUNTIME`. `just runtime` puts it in `target/debug` and
+  `target/release`.
+- **Debug switches are read here.** `ASTERION_DEBUG_CORE`, `ASTERION_DEBUG_MIR`,
+  `ASTERION_CHECK_MIR`, `ASTERION_CHECK_OBJECTS`, and debug-only `ASTERION_COUNT_SLIP` affect
+  compiler or runtime checks without changing the language.
+- **Do not let ordering depend on the filesystem.** Sort package files, foreign files, and
+  diagnostic output so builds are reproducible.
+
+## Tests
+
+Most compiler tests are in-process (TST-02); this crate's integration tests run the real
+`asterion` binary for flags, exit codes, and complete workflows. They cover `explain`, `fmt`,
+builds, `run`, `test`, `dev`, packages, Git, conformance programs, native object-count checks,
+and random programs compared across targets. Native tests need the runtime library.
+
+From the repository root:
+
+```text
+just runtime
+cd compiler
+cargo nextest run -p asterion-cli --locked
+```
+
+`just check` runs all checks and the full test suite.

@@ -1,0 +1,51 @@
+# `asterion-abi`
+
+`asterion-abi` is the contract between the native target's compiled code and its runtime library.
+
+Both sides depend on this crate, so they cannot disagree quietly about how a value is laid out in
+memory, what a program image looks like, or which runtime functions compiled code may call. The
+crate contains constants, small data types, and one macro; it does not compile or run programs.
+
+## Three parts of the contract
+
+- **Values in memory (`layout.rs`).** Every value is one 8-byte word: a number, or the address of
+  an object. An object starts with its reference count, a shape word, and an object mask or
+  length. Records, variants, tuples, and closures keep field values after that. Text is UTF-8
+  bytes, and arrays hold elements of numbers or objects. `Kind` and `Shape` say what an object
+  is. `MAX_FIELDS` is 64 because one 64-bit mask records which fields are objects.
+- **Runtime functions (`functions.rs`).** `with_runtime_functions!` lists every function that
+  compiled code may call, with its parameter count and return form (`Nothing`, `Word`, `Pair`,
+  or `Never`). A function borrows its arguments unless its description says it takes ownership;
+  an object result is a new reference owned by the caller. `RuntimeFunction` is the indexed list
+  used by the code generator and the runtime's function table.
+- **Program image (`image.rs`).** An executable is the runtime start program, then the program
+  image at a page boundary, then a trailer. The image has a header page, code, and data, with
+  offsets and tables for runtime functions, globals, static objects, tests, and fixups. The
+  runtime maps the image, fills in the function table and image-relative addresses, marks code
+  executable, and starts at the entry points in the header.
+
+## Heads-up when changing it
+
+- **Both sides must change together.** Add a runtime function in `functions.rs` and in
+  `compiler/runtime/src/exports.rs` with the same name and parameter count. The runtime's table
+  macro uses this crate, so a mismatch stops the build.
+- **Layout and table order are ABI.** Changing a word's meaning, object header fields, image
+  header fields, or the order of runtime functions breaks existing executables and requires a
+  decision record.
+- **Keep layout logic out of here.** This crate defines the layout; the code generator writes
+  it and the runtime reads it.
+- **Words are little-endian 8-byte values.** Image headers and trailers are fixed byte layouts,
+  not serialized Rust structs.
+
+## Tests
+
+The crate has unit tests for layout constants, shape encoding, image header and trailer round
+trips, and the runtime function list. The runtime library build also checks that its exports
+match the list.
+
+From `compiler/`:
+
+```text
+cargo nextest run -p asterion-abi --locked
+just runtime
+```
