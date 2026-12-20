@@ -3617,7 +3617,8 @@ const $ = (() => {
   const openServers = new Map();
   // Whether a request of a server in parts has a body that has not all come, which an answer then
   // leaves unread: the connection closes after the answer instead of reading the rest.
-  const bodyIsLeft = (entry) => entry.parts && !entry.bodyEnded && !entry.req.complete;
+  const bodyIsLeft = (entry) =>
+    entry.parts && !entry.bodyEnded && !entry.req.complete && entry.req.httpVersionMajor !== 2;
   let lastServer = 0;
   const httpModule = () => globalThis.process?.getBuiltinModule?.("node:http");
   const httpListenProblem = (error) => {
@@ -3662,6 +3663,18 @@ const $ = (() => {
       headers.push({ name: raw[at], value: raw[at + 1] });
     }
     return headers;
+  };
+  // A request of HTTP/2 has its method, path, and host in headers whose names begin with `:`. The
+  // program sees the host as the header `host`, as over HTTP/1.1, and not the others.
+  const requestHeaders = (req) => {
+    const headers = httpHeaders(req.rawHeaders);
+    if (req.httpVersionMajor !== 2) return headers;
+    const plain = headers.filter((header) => !String(header.name).startsWith(":"));
+    const authority = req.headers[":authority"];
+    if (authority !== undefined && req.headers.host === undefined) {
+      plain.unshift({ name: "host", value: authority });
+    }
+    return plain;
   };
   const httpFrom = (socket) => {
     const host = socket?.remoteAddress ?? "unknown";
@@ -3748,7 +3761,7 @@ const $ = (() => {
       request: {
         method,
         url: req.url ?? "/",
-        headers: httpHeaders(req.rawHeaders),
+        headers: requestHeaders(req),
         body: [],
       },
       chunks: [],
@@ -3847,19 +3860,60 @@ const $ = (() => {
     if (Number.isFinite(declared) && declared > MAX_REQUEST_BODY) skip(413);
   };
   const listenHttp = waiting(function* (address) {
-    return yield* listenServer(address, false);
+    return yield* listenServer(address, false, null);
   });
-  function* listenServer(address, parts) {
+  // The keys of a server that speaks TLS, read once, or the problem with them.
+  const tlsKeys = (keys) => {
+    const fs = globalThis.process?.getBuiltinModule?.("node:fs");
+    const crypto = globalThis.process?.getBuiltinModule?.("node:crypto");
+    const unreadable = (what, path) => ({
+      problem: { tag: "NoAnswer", _0: `the ${what} \`${path}\` cannot be read` },
+    });
+    let cert;
+    let key;
+    try {
+      cert = fs.readFileSync(keys.certificate);
+      new crypto.X509Certificate(cert);
+    } catch {
+      return unreadable("certificate", keys.certificate);
+    }
+    let privateKey;
+    try {
+      key = fs.readFileSync(keys.key);
+      privateKey = crypto.createPrivateKey(key);
+    } catch {
+      return unreadable("key", keys.key);
+    }
+    if (!new crypto.X509Certificate(cert).checkPrivateKey(privateKey)) {
+      const message = `the key \`${keys.key}\` does not belong to the certificate \`${keys.certificate}\``;
+      return { problem: { tag: "NoAnswer", _0: message } };
+    }
+    return { cert, key };
+  };
+  // A server of HTTP, or of HTTP/2 and HTTP/1.1 over TLS with `keys` (PRG-18).
+  const createNodeServer = (http, read) => {
+    if (read === null) return http.createServer();
+    const http2 = globalThis.process.getBuiltinModule("node:http2");
+    return http2.createSecureServer({
+      cert: read.cert,
+      key: read.key,
+      allowHTTP1: true,
+      handshakeTimeout: 10000,
+    });
+  };
+  function* listenServer(address, parts, keys) {
     const http = httpModule();
     if (http === undefined) return httpError(address, { tag: "NotAllowed" });
     const parsed = parseNetAddress(address);
     if (parsed === null) return httpError(address, { tag: "BadUrl" });
+    const read = keys === null ? null : tlsKeys(keys);
+    if (read?.problem !== undefined) return httpError(address, read.problem);
     let nodeServer = null;
     let server = null;
     let settled = false;
     let canceled = false;
     const promise = new Promise((resolve) => {
-      nodeServer = http.createServer();
+      nodeServer = createNodeServer(http, read);
       server = {
         number: 0,
         address,
@@ -4006,6 +4060,14 @@ const $ = (() => {
     next: nextHttp,
     answer: answerHttp,
     stop: stopHttp,
+  };
+  const systemHttpsServer = {
+    listen: waiting(function* (address, keys) {
+      return yield* listenServer(address, false, keys);
+    }),
+    listen_in_parts: waiting(function* (address, keys) {
+      return yield* listenServer(address, true, keys);
+    }),
   };
 
   const NONE = { tag: "None" };
@@ -4173,6 +4235,7 @@ const $ = (() => {
   }
   Object.assign(system, {
     HttpServer: systemHttpServer,
+    HttpsServer: systemHttpsServer,
   });
   closers.push(closeOpenHttp);
   Object.assign(exported, {
@@ -4194,7 +4257,7 @@ const $ = (() => {
   const clientGone = (writer) => httpError(writer.url, closedProblem("the client went away"));
   const isNode = () => typeof globalThis.process?.versions?.node === "string";
   const listenParts = waiting(function* (address) {
-    return yield* listenServer(address, true);
+    return yield* listenServer(address, true, null);
   });
   const answerParts = (askedArg, status, headers) => {
     const state = openAsked.get(askedArg.number);
