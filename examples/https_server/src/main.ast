@@ -1,0 +1,189 @@
+//! The web server example served over TLS with `http.serve_tls`.
+//!
+//! Make a certificate and key for local use (see `README.md`), then run it with
+//! `asterion run examples/https_server -- cert.pem key.pem`. The defaults are `cert.pem` and
+//! `key.pem` in the folder where the program starts. `curl -k https://localhost:8443/hello?name=Ada`
+//! then gives `hello Ada`. The tests call the request function directly, without sockets.
+
+import std/async with Async
+import std/clock with Duration
+import std/console with Console
+import std/env with Env
+import std/files with File, Files
+import std/http with
+  Header,
+  HttpError,
+  HttpParts,
+  HttpServer,
+  HttpsServer,
+  Request,
+  Response,
+  TlsKeys,
+  Writer
+
+/// The folder whose files `/files/` sends.
+let folder = "examples/https_server/public"
+
+/// A number that the server remembers between requests.
+pub effect Counter {
+  fn next() -> i32
+}
+
+/// Runs `body` with a counter that starts at 1.
+pub fn counting[T, E](body: fn() -> T does (Counter, E)) -> T does E {
+  let mut count = 0
+  handle body() {
+    Counter.next() => {
+      count = count + 1
+      resume(count)
+    }
+  }
+}
+
+/// Answers `/hello`, `/count`, and every other path with 404.
+pub fn answer(request: Request) -> Response does Counter {
+  match http.path(request) {
+    "/hello" => {
+      let name = match http.query(request, "name") {
+        Some(name) => name
+        None => "world"
+      }
+      http.response(200, "hello ${name}")
+    }
+    "/count" => http.response(200, "count ${Counter.next()}")
+    _ => http.response(404, "not found")
+  }
+}
+
+/// The content type for a file name, from its extension.
+pub fn content_type(name: String) -> String {
+  if name.ends_with(".html") {
+    "text/html; charset=utf-8"
+  } else if name.ends_with(".css") {
+    "text/css; charset=utf-8"
+  } else if name.ends_with(".js") {
+    "text/javascript; charset=utf-8"
+  } else if name.ends_with(".json") {
+    "application/json"
+  } else if name.ends_with(".txt") {
+    "text/plain; charset=utf-8"
+  } else {
+    "application/octet-stream"
+  }
+}
+
+/// Sends the rest of `file` in parts of 64 KiB, so a large file is never in memory at once.
+fn copy(file: local File, out: local Writer) -> Unit does Files, HttpParts, Fail[HttpError] {
+  let mut done = false
+  while !done {
+    match try Files.read(file, 65536) {
+      Ok(part) => if part.is_empty() { done = true } else { out.write(part) }
+      Err(error) => Fail.raise(HttpError { url: error.path, problem: NoAnswer(error.display()) })
+    }
+  }
+}
+
+/// Sends the file `name` of the folder, or 404 if there is none.
+fn send_file(name: String) -> Response does Files, HttpParts, Fail[HttpError] {
+  if name.contains("/") || name.starts_with(".") {
+    http.response(404, "not found")
+  } else {
+    match try Files.open("${folder}/${name}", Read) {
+      Err(_) => http.response(404, "not found")
+      Ok(file) => {
+        defer Files.close(file)
+        let headers = [Header { name: "content-type", value: content_type(name) }]
+        http.response_stream(200, headers, fn(out) copy(file, out))
+      }
+    }
+  }
+}
+
+/// Sends an event each second until the client goes away, which cancels the task.
+fn send_events() -> Response does Async, HttpParts, Fail[HttpError] {
+  let headers = [
+    Header { name: "content-type", value: "text/event-stream" },
+    Header { name: "cache-control", value: "no-cache" },
+  ]
+  http.response_stream(200, headers, fn(out) {
+    let mut second = 0
+    while true {
+      out.write_text("data: ${second}\n\n")
+      Async.sleep(Duration.seconds(1))
+      second = second + 1
+    }
+  })
+}
+
+/// Answers `/files/` and `/events` in parts, and the other paths with `answer`.
+fn route(request: Request) -> Response does Async, Counter, Files, HttpParts, Fail[HttpError] {
+  let path = http.path(request)
+  if path == "/events" {
+    send_events()
+  } else {
+    match path.strip_prefix("/files/") {
+      Some(name) => send_file(http.decode_segment(name))
+      None => answer(request)
+    }
+  }
+}
+
+/// The certificate and key paths: the first two arguments, or `cert.pem` and `key.pem`.
+pub fn key_paths(arguments: Array[String]) -> (String, String) {
+  let certificate = arguments.first().unwrap_or("cert.pem")
+  let key = arguments.get(1).unwrap_or("key.pem")
+  (certificate, key)
+}
+
+fn main() -> Unit
+  does Env, Console, HttpServer, HttpsServer, Files, HttpParts, Async, Fail[HttpError] {
+  let (certificate, key) = key_paths(Env.args())
+  let keys = TlsKeys { certificate, key }
+  Console.print_line("the HTTPS server listens at https://127.0.0.1:8443")
+  counting { http.serve_tls("127.0.0.1:8443", keys, route) }
+}
+
+test "the request function answers the three paths directly" {
+  let greetings = counting {
+    (
+      answer(http.request(Get, "/hello?name=Ada%20Lovelace")),
+      answer(http.request(Get, "/hello")),
+      answer(http.request(Get, "/missing")),
+    )
+  }
+  let (named, unnamed, missing) = greetings
+  assert(named.status == 200)
+  assert((try named.text()) == Ok("hello Ada Lovelace"))
+  assert(unnamed.status == 200)
+  assert((try unnamed.text()) == Ok("hello world"))
+  assert(missing.status == 404)
+  assert((try missing.text()) == Ok("not found"))
+}
+
+test "the handler keeps the counter between requests" {
+  let first = counting { answer(http.request(Get, "/count")) }
+  assert(first.status == 200)
+  assert((try first.text()) == Ok("count 1"))
+  let (second, third, greeting) = counting {
+    (
+      answer(http.request(Get, "/count")),
+      answer(http.request(Get, "/count")),
+      answer(http.request(Get, "/hello?name=Sam")),
+    )
+  }
+  assert((try second.text()) == Ok("count 1"))
+  assert((try third.text()) == Ok("count 2"))
+  assert((try greeting.text()) == Ok("hello Sam"))
+}
+
+test "files get the content type of their extension" {
+  assert(content_type("index.html") == "text/html; charset=utf-8")
+  assert(content_type("data.json") == "application/json")
+  assert(content_type("photo.jpeg") == "application/octet-stream")
+}
+
+test "the certificate and key come from the arguments or their defaults" {
+  assert(key_paths([]) == ("cert.pem", "key.pem"))
+  assert(key_paths(["site.pem"]) == ("site.pem", "key.pem"))
+  assert(key_paths(["site.pem", "site-key.pem"]) == ("site.pem", "site-key.pem"))
+}
