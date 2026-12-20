@@ -38,7 +38,8 @@ const FAILED: u64 = 500;
 
 /// `http_call_handler(asked, handler)`: calls the request function `handler` with the request of
 /// `asked` and `handlers`, while the task knows its request. Gives back `Some(response)`, `None`
-/// if the function answered in parts, or the stop signal of the function. A failure of the
+/// if the function answered in parts, or the stop signal of the function, after which the request
+/// waits no more. A failure of the
 /// function, which the closure gives as `Err` with its text, is an answer with the status 500, and
 /// its text goes to the standard error output, except in tests.
 #[must_use]
@@ -71,9 +72,11 @@ pub fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
         None => running.remove(&task),
     });
     let answered = after.flatten().is_some_and(|after| after.answered);
-    streams::end_body(objects::field(asked, 0));
+    let number = objects::field(asked, 0);
+    streams::end_body(number);
     objects::release(asked);
     if ended.status != 0 {
+        answers::forget(number);
         return ended;
     }
     if answered {

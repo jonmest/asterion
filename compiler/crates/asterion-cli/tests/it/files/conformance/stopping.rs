@@ -4,6 +4,7 @@
 //! that goes away cancels the task of its request, even before it started.
 //! Needs the runtime library next to `asterion`: `just runtime`.
 
+use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::os::unix::process::ExitStatusExt;
@@ -53,14 +54,37 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 }
 "#;
 
+/// A web server whose request function waits, and prints nothing.
+const QUIET: &str = r#"import std/async with Async
+import std/clock with Duration
+import std/http with HttpError, HttpServer, Request, Response
+
+fn handler(request: Request) -> Response does Async {
+  Async.sleep(Duration.millis(300))
+  http.response(200, request.url)
+}
+
+fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
+  let probe = HttpServer.listen("127.0.0.1:0")
+  let address = http.address(probe)
+  HttpServer.stop(probe)
+  print_line(address)
+  http.serve(address, handler)
+}
+"#;
+
 /// Builds the server for the native target, starts it, and gives back the process, its output,
 /// and the address where it listens.
 fn started(name: &str) -> (Child, BufReader<ChildStdout>, String) {
-    started_from(name, SERVER)
+    started_from(name, SERVER, false)
 }
 
-/// `started` for the server with the source `source`.
-fn started_from(name: &str, source: &str) -> (Child, BufReader<ChildStdout>, String) {
+/// `started` for the server with the source `source`, whose memory is `measured` or not.
+fn started_from(
+    name: &str,
+    source: &str,
+    measured: bool,
+) -> (Child, BufReader<ChildStdout>, String) {
     let place = same::package(name, source);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
         .args(["build", "--target", "native"])
@@ -72,7 +96,12 @@ fn started_from(name: &str, source: &str) -> (Child, BufReader<ChildStdout>, Str
         "{}",
         String::from_utf8_lossy(&built.stderr)
     );
-    let mut server = Command::new(place.join("dist").join(name))
+    let mut server = Command::new(place.join("dist").join(name));
+    if measured {
+        // Checking objects keeps the freed ones, so the memory would grow.
+        server.env_remove("ASTERION_CHECK_OBJECTS");
+    }
+    let mut server = server
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -149,7 +178,7 @@ fn a_native_server_closes_a_connection_that_waits_five_seconds_for_a_request() {
 // [PRG-18]
 #[test]
 fn a_client_that_goes_away_at_once_cancels_the_task_of_its_request() {
-    let (mut server, mut output, address) = started_from("native_gone", WAITING);
+    let (mut server, mut output, address) = started_from("native_gone", WAITING, false);
     drop(connected(&address));
     // The clients send their requests and go away at once or a little later, at the same time, so
     // that the server learns of some before their tasks know their requests, and of others after.
@@ -178,4 +207,51 @@ fn a_client_that_goes_away_at_once_cancels_the_task_of_its_request() {
         .filter(|line| line.starts_with("finished"))
         .collect();
     assert_eq!(finished, Vec::<&str>::new(), "{printed}");
+}
+
+/// The resident memory of a process, in kB.
+fn resident(process: u32) -> u64 {
+    let status = fs::read_to_string(format!("/proc/{process}/status")).unwrap();
+    let line = status
+        .lines()
+        .find(|line| line.starts_with("VmRSS:"))
+        .unwrap();
+    line.split_whitespace().nth(1).unwrap().parse().unwrap()
+}
+
+/// Sends `count` requests from clients that go away at once, 50 at a time.
+fn requests_that_go_away(address: &str, count: u64) {
+    for first in (0..count).step_by(50) {
+        let clients: Vec<_> = (first..first + 50)
+            .map(|client| {
+                let address = address.to_owned();
+                thread::spawn(move || {
+                    let mut connection = connected(&address);
+                    let request = format!("GET /{client} HTTP/1.1\r\nhost: here\r\n\r\n");
+                    connection.write_all(request.as_bytes()).unwrap();
+                })
+            })
+            .collect();
+        for client in clients {
+            client.join().unwrap();
+        }
+    }
+    sleep(Duration::from_millis(500));
+}
+
+// [PRG-18]
+#[test]
+fn requests_whose_clients_went_away_leave_nothing_behind() {
+    let (mut server, _output, address) = started_from("native_gone_memory", QUIET, true);
+    let mut sizes = Vec::new();
+    for _ in 0..6 {
+        requests_that_go_away(&address, 3000);
+        sizes.push(resident(server.id()));
+    }
+    stop(&server);
+    server.wait().unwrap();
+    // Each round of 3000 requests kept about 800 kB when the requests stayed in the table of those
+    // that wait for an answer: 3200 kB in the last four rounds.
+    let grown = sizes[5].saturating_sub(sizes[1]);
+    assert!(grown < 1000, "the server grew by {grown} kB: {sizes:?}");
 }

@@ -67,6 +67,13 @@ pub(crate) fn watch_of(number: u64) -> Option<Arc<Gone>> {
         .map(|waiting| Arc::clone(&waiting.gone))
 }
 
+/// Forgets the request `number` if it waits: its request function stopped without an answer, so
+/// none comes. Hyper then closes the connection, if its client is still there.
+pub(crate) fn forget(number: u64) {
+    let forgotten = part(number).remove(&number);
+    drop(forgotten);
+}
+
 /// Takes the request of an `Asked` out of those that wait. Panics for one that was answered.
 fn take(asked: u64) -> Waiting {
     let number = objects::field(asked, 0);
