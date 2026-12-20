@@ -22,7 +22,7 @@ fn ten() -> Unit { let g = fn(x: i32) { x = 2 }; g(1) }
 => main:5 error[EXP-25] `order.size.2`: this tuple has 2 elements, so the last one is `.1`
 => main:5 error[TYP-06] `order.name`: `Order` has no field called `name`
 => main:5 error[EXP-07] `other.id`: `other` cannot be changed [line 5: write `mut other` to allow it]
-=> main:6 error[EXP-07] `five`: only variables can be changed
+=> main:6 error[EXP-07] `five`: only variables can be changed (write the name of a `mut` variable on the left of `=`)
 => main:7 warning[ARC-21] `x`: `x` gets values, but they are never used
 => main:7 error[TYP-15] `"a"`: this argument should be `i32`, but is `String`
 => main:8 error[TYP-06] `x`: this is `i32`, which is not a record

@@ -156,7 +156,9 @@ impl Checker<'_, '_> {
         }
         let Expr::Local(local) = *content else {
             let message = "only variables can be changed";
-            self.fail(SpecRule::EXP_07, self.node(place), message);
+            let report = Report::new(SpecRule::EXP_07, self.place(self.node(place)), message)
+                .note("write the name of a `mut` variable on the left of `=`");
+            self.report(report);
             return false;
         };
         let declared = self.body.locals[local];

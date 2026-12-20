@@ -924,3 +924,16 @@ fn a_block_without_its_value_says_to_write_one() {
         "{problems:#?}"
     );
 }
+
+// [EXP-07]
+#[test]
+fn assigning_to_a_function_says_to_write_a_mut_variable() {
+    let program = "fn five() -> Unit { five = 2 }";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(
+        problems[0].contains("write the name of a `mut` variable on the left of `=`"),
+        "{}",
+        problems[0]
+    );
+}
