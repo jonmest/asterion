@@ -1,6 +1,6 @@
 //! Lowers `match`, and the patterns of `let` and of parameters.
 
-use asterion_core::{Arm, Definition, ExprId, Literal, Pattern, PatternId, Ty, VariableId};
+use asterion_core::{Arm, Body, Definition, ExprId, Literal, Pattern, PatternId, Ty, VariableId};
 
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
@@ -235,7 +235,7 @@ impl Lowering<'_, '_> {
         }
         let mut variables = Vec::new();
         if let Some(first) = alternatives.first() {
-            self.collect_variables(*first, &mut variables);
+            pattern_variables(self.body, *first, &mut variables);
         }
         let mut shared = Vec::new();
         for variable in variables {
@@ -253,7 +253,7 @@ impl Lowering<'_, '_> {
                 let ty = declared.ty.clone();
                 let name = declared.name.clone();
                 let copy = self.assign(&name, ty, Value::Copy(local))?;
-                self.bind(variable, copy.local);
+                self.bind_value(variable, copy.local)?;
             } else {
                 self.bind(variable, local);
             }
@@ -310,40 +310,6 @@ impl Lowering<'_, '_> {
         Ok(())
     }
 
-    /// The variables that a pattern gives values to.
-    fn collect_variables(&self, pattern: PatternId, found: &mut Vec<VariableId>) {
-        match &self.body.patterns[pattern] {
-            Pattern::Variable(variable, inner) => {
-                found.push(*variable);
-                if let Some(inner) = inner {
-                    self.collect_variables(*inner, found);
-                }
-            }
-            Pattern::Any | Pattern::Literal(_) => {}
-            Pattern::Tuple(parts) => {
-                for part in parts {
-                    self.collect_variables(*part, found);
-                }
-            }
-            Pattern::Or(parts) => {
-                if let Some(first) = parts.first() {
-                    self.collect_variables(*first, found);
-                }
-            }
-            Pattern::Array { elements, .. } => {
-                for part in elements {
-                    self.collect_variables(*part, found);
-                }
-            }
-            Pattern::Fields { fields, .. } => {
-                for field in fields {
-                    self.collect_variables(field.pattern, found);
-                }
-            }
-            Pattern::Wrapped(inner) => self.collect_variables(*inner, found),
-        }
-    }
-
     /// Whether a pattern gives a value a name.
     fn names_values(&self, pattern: PatternId) -> bool {
         match &self.body.patterns[pattern] {
@@ -383,5 +349,39 @@ impl Lowering<'_, '_> {
             )),
             Definition::Record(_) | Definition::Sum(_) => Ok(ty.clone()),
         }
+    }
+}
+
+/// The variables that a pattern gives values to.
+pub(crate) fn pattern_variables(body: &Body, pattern: PatternId, found: &mut Vec<VariableId>) {
+    match &body.patterns[pattern] {
+        Pattern::Variable(variable, inner) => {
+            found.push(*variable);
+            if let Some(inner) = inner {
+                pattern_variables(body, *inner, found);
+            }
+        }
+        Pattern::Any | Pattern::Literal(_) => {}
+        Pattern::Tuple(parts) => {
+            for part in parts {
+                pattern_variables(body, *part, found);
+            }
+        }
+        Pattern::Or(parts) => {
+            if let Some(first) = parts.first() {
+                pattern_variables(body, *first, found);
+            }
+        }
+        Pattern::Array { elements, .. } => {
+            for part in elements {
+                pattern_variables(body, *part, found);
+            }
+        }
+        Pattern::Fields { fields, .. } => {
+            for field in fields {
+                pattern_variables(body, field.pattern, found);
+            }
+        }
+        Pattern::Wrapped(inner) => pattern_variables(body, *inner, found),
     }
 }

@@ -1,0 +1,9 @@
+fn main() -> Unit does Console {
+  let mut text = "a"
+  let add = fn(more: String) -> Unit { text = "${text}${more}" }
+  add("b")
+  add("c")
+  let read = fn() text
+  text = "${text}!"
+  print_line(read())
+}

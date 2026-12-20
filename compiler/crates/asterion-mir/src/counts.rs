@@ -35,6 +35,9 @@
 //!   other values, `Dup`, and `Drop` can come between them. The value that `Stopped` gives is in a local without counts: it holds the one
 //!   reference of the result of a `handle`, which the code passes on as it is, to `Unwind` or to
 //!   the `Set` of the result of the `handle`.
+//! - A variable that can change and that a closure or a clause uses from outside lives in a cell,
+//!   an object with one field that its local owns like any other. Reads are `Field`, and changes
+//!   are `SetField`, which takes over the new value and lets go of the old one.
 //! - A call that never comes back (of a function that never returns, or one whose result is of
 //!   type `Never`, which the lowering follows with a `Panic`) ends the way: nothing after it runs,
 //!   so nothing after it lets go of anything.

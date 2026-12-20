@@ -84,3 +84,12 @@ fn a_return_from_a_match_arm_lets_go_of_nothing_that_has_no_value_yet() {
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "early\nab!\n");
     assert_eq!(ran.status.code(), Some(0));
 }
+
+// [ARC-14]
+#[test]
+fn closures_that_change_a_variable_share_its_cell_and_each_new_value_lets_go_of_the_old() {
+    let ran = run("shared", &[("ASTERION_CHECK_OBJECTS", "2")]);
+    assert_eq!(errors(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "abc!\n");
+    assert_eq!(ran.status.code(), Some(0));
+}

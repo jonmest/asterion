@@ -268,7 +268,12 @@ impl Lowering<'_, '_> {
         }
         for variable in free {
             let declared = &self.body.variables[*variable];
-            let local = self.local_of(&declared.name, &declared.ty.clone())?;
+            // A variable that can change is in a cell, which the closure captured.
+            let local = if self.is_cell(*variable) {
+                self.local(&declared.name, Class::Object)?
+            } else {
+                self.local_of(&declared.name, &declared.ty.clone())?
+            };
             self.emit(Statement::Let(local, Value::Field(itself, field)));
             self.bind(*variable, local);
             field += 1;
@@ -277,8 +282,8 @@ impl Lowering<'_, '_> {
         for parameter in parameters {
             let declared = &self.body.variables[*parameter];
             let local = self.local_of(&declared.name, &declared.ty.clone())?;
-            self.bind(*parameter, local);
             all.push(local);
+            self.bind_parameter(*parameter, local)?;
         }
         let result = self.expression(value)?;
         self.emit(Statement::Return(result.local));

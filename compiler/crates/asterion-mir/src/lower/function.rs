@@ -177,6 +177,20 @@ impl<'context, 'core> Lowering<'context, 'core> {
         Ok(())
     }
 
+    /// Gives a parameter its value. One that can change is the function's own variable: the
+    /// caller keeps its value, and the function changes a copy of it.
+    pub(crate) fn bind_parameter(&mut self, variable: VariableId, local: LocalId) -> Lowered<()> {
+        let declared = &self.body.variables[variable];
+        if !declared.is_mutable {
+            self.bind(variable, local);
+            return Ok(());
+        }
+        let ty = declared.ty.clone();
+        let own = self.local_of(&declared.name.clone(), &ty)?;
+        self.emit(Statement::Let(own, Value::Copy(local)));
+        self.bind_value(variable, own)
+    }
+
     /// Whether a Core variable lives in a cell, whose field 0 holds its value.
     pub(crate) fn is_cell(&self, variable: VariableId) -> bool {
         self.cells.contains(&variable)

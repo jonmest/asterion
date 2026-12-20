@@ -129,14 +129,7 @@ fn lower_body(
         let declared = &body.variables[*parameter];
         let local = lowering.local_of(&declared.name, &declared.ty)?;
         parameters.push(local);
-        if declared.is_mutable {
-            // The caller keeps its value; the function changes its own.
-            let own = lowering.local_of(&declared.name, &declared.ty)?;
-            lowering.emit(Statement::Let(own, Value::Copy(local)));
-            lowering.bind_value(*parameter, own)?;
-        } else {
-            lowering.bind(*parameter, local);
-        }
+        lowering.bind_parameter(*parameter, local)?;
     }
     let result = lowering.expression(body.value)?;
     lowering.emit(Statement::Return(result.local));
