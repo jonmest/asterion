@@ -16,6 +16,7 @@ path = "src/main.rs"
 
 [dependencies]
 asterion-abi.workspace = true
+asterion-runtime-fibers.workspace = true
 asterion-runtime-objects.workspace = true
 asterion-runtime-values.workspace = true
 libc.workspace = true
@@ -38,6 +39,7 @@ publish = false
 
 [workspace.dependencies]
 asterion-abi = { path = "../crates/asterion-abi" }
+asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-values = { path = "crates/asterion-runtime-values" }
 

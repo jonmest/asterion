@@ -10,7 +10,7 @@ use super::waking::wake;
 use super::{Id, World, cancelled, locks, outside};
 use asterion_abi::PANICKED;
 
-use crate::fibers::Results;
+use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::pair::Pair;
 
 /// The time of `async.timeout` is up: its body is cancelled.

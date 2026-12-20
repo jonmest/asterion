@@ -23,7 +23,7 @@ use asterion_abi::{FIBER_MARK, PANICKED};
 use corosensei::stack::Stack;
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
-use crate::system::fiber_stack::FiberStack;
+use crate::fiber_stack::FiberStack;
 use crate::{calls, stack};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects, upward};
@@ -48,7 +48,7 @@ enum Aside {
 }
 
 /// How far a task got when it stopped running.
-pub(crate) enum Step {
+pub enum Step {
     /// Its code ended, with this result.
     Ended(Pair),
     /// It waits, for the scheduler with this number.
@@ -79,7 +79,7 @@ struct Fiber {
 
 /// Whether the code of a task is inside of `catch_panic`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Caught {
+pub enum Caught {
     /// Its scope was opened outside of `catch_panic`.
     No,
     /// Its scope was opened inside of `catch_panic`.
@@ -88,7 +88,7 @@ pub(crate) enum Caught {
 
 /// What the results of a `handle` are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Results {
+pub enum Results {
     /// Numbers, or nothing that counts references.
     Numbers,
     /// Objects.
@@ -101,7 +101,8 @@ thread_local! {
 }
 
 /// A new fiber, whose code has not started.
-pub(crate) fn new() -> u64 {
+#[must_use]
+pub fn new() -> u64 {
     let fiber = Box::new(Fiber {
         mark: FIBER_MARK,
         code: None,
@@ -116,7 +117,8 @@ pub(crate) fn new() -> u64 {
 
 /// Starts the code of a fiber: the closure `body`, with `handlers`, which the fiber keeps until
 /// its code ends. Gives back the result of the `handle`.
-pub(crate) fn start(fiber: u64, body: u64, handlers: u64, results: Results) -> Pair {
+#[must_use]
+pub fn start(fiber: u64, body: u64, handlers: u64, results: Results) -> Pair {
     objects::retain(body);
     objects::retain(handlers);
     let stack = FiberStack::new(STACK_SIZE)
@@ -147,7 +149,8 @@ pub(crate) fn start(fiber: u64, body: u64, handlers: u64, results: Results) -> P
 }
 
 /// A new fiber for a task, which runs `code`.
-pub(crate) fn task(code: Box<dyn FnOnce() -> Pair>, caught: Caught) -> u64 {
+#[must_use]
+pub fn task(code: Box<dyn FnOnce() -> Pair>, caught: Caught) -> u64 {
     let fiber = new();
     // SAFETY: `fiber` was just made, and its code has not started.
     unsafe { (*memory::pointer::<Fiber>(fiber)).caught = caught };
@@ -175,7 +178,8 @@ const OUTSIDE_THE_TASK: &str = "a task used an operation of a `handle` around it
 
 /// Goes on with the code of a task with an answer, until it ends or waits. An operation of a
 /// `handle` around the scheduler goes out to its fiber on the way.
-pub(crate) fn step(fiber: u64, answer: Pair) -> Step {
+#[must_use]
+pub fn step(fiber: u64, answer: Pair) -> Step {
     let mut answer = answer;
     loop {
         match resume(fiber, answer) {
@@ -196,7 +200,8 @@ pub(crate) fn step(fiber: u64, answer: Pair) -> Step {
 
 /// In the code of a task: puts the fibers of the task aside until the scheduler with the number
 /// goes on with it, and gives back the answer. `None` if no fiber runs.
-pub(crate) fn wait(scheduler: u64) -> Option<Pair> {
+#[must_use]
+pub fn wait(scheduler: u64) -> Option<Pair> {
     let current = innermost()?;
     // SAFETY: a running fiber is alive, and its yielder was set when its code started.
     let yielder = unsafe { (*memory::pointer::<Fiber>(current)).yielder };
@@ -218,7 +223,7 @@ fn resume(fiber: u64, answer: Pair) -> CoroutineResult<Aside, Pair> {
     enter(fiber);
     let outer = stack::enter_fiber(low);
     let result = code.resume(answer);
-    stack::enter_fiber(outer);
+    stack::leave_fiber(outer);
     leave();
     result
 }
@@ -246,7 +251,8 @@ fn leave() {
 
 /// Goes on with the code of a fiber with an answer, until its `handle` has a result: the value of
 /// its code, or of a clause that did not resume.
-pub(crate) fn drive(fiber: u64, answer: Pair) -> Pair {
+#[must_use]
+pub fn drive(fiber: u64, answer: Pair) -> Pair {
     let mut answer = answer;
     loop {
         match resume(fiber, answer) {
@@ -276,7 +282,8 @@ pub(crate) fn drive(fiber: u64, answer: Pair) -> Pair {
 
 /// In the code of a fiber: an operation of the `handle` of `target`. Puts the code aside until
 /// the clause resumes. The request lives until then.
-pub(crate) fn put_aside(target: u64, request: u64) -> Pair {
+#[must_use]
+pub fn put_aside(target: u64, request: u64) -> Pair {
     let Some(current) = innermost() else {
         upward::panic("an operation of a `handle` that has ended")
     };
@@ -292,13 +299,14 @@ pub(crate) fn put_aside(target: u64, request: u64) -> Pair {
 }
 
 /// Whether the value that a stop with the address of a fiber carries is an object.
-pub(crate) fn results_of(fiber: u64) -> Results {
+#[must_use]
+pub fn results_of(fiber: u64) -> Results {
     // SAFETY: a fiber is alive while its stop signal leaves code.
     unsafe { (*memory::pointer::<Fiber>(fiber)).results }
 }
 
 /// Frees a fiber after its `handle` or task ended.
-pub(crate) fn free(fiber: u64) {
+pub fn free(fiber: u64) {
     if !is_done(fiber) {
         upward::panic("a `handle` ended while its code still waits")
     }
@@ -363,22 +371,24 @@ fn call_request(request: u64) -> Pair {
 }
 
 /// How many fibers of `handle` run now.
-pub(crate) fn depth() -> usize {
+pub fn depth() -> usize {
     RUNNING.with_borrow(Vec::len)
 }
 
 /// Forgets the fibers that run above `depth`, whose code `catch_panic` left.
-pub(crate) fn truncate(depth: usize) {
+pub fn truncate(depth: usize) {
     RUNNING.with_borrow_mut(|running| running.truncate(depth));
 }
 
 /// The fiber that runs now, or 0 outside of fibers.
-pub(crate) fn current() -> u64 {
+#[must_use]
+pub fn current() -> u64 {
     RUNNING.with_borrow(|running| running.last().copied().unwrap_or(0))
 }
 
 /// Whether the code that runs now is a task whose scope was opened inside of `catch_panic`.
-pub(crate) fn inherits_catch() -> bool {
+#[must_use]
+pub fn inherits_catch() -> bool {
     RUNNING.with_borrow(|running| {
         running.iter().any(|fiber| {
             // SAFETY: a running fiber is alive.
@@ -389,6 +399,7 @@ pub(crate) fn inherits_catch() -> bool {
 
 /// Whether the fiber runs now, or waits under one that runs now. A fiber that is put aside does
 /// not.
-pub(crate) fn is_running(fiber: u64) -> bool {
+#[must_use]
+pub fn is_running(fiber: u64) -> bool {
     fiber == 0 || RUNNING.with_borrow(|running| running.contains(&fiber))
 }

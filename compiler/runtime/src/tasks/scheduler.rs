@@ -20,8 +20,9 @@ use super::stopping;
 use super::{
     After, Clock, Id, Numbered, Running, World, answer, cancel, enter, leave, lines, outside, with,
 };
-use crate::fibers::{self, Results, Step};
-use crate::{caught, failure, stack};
+use crate::{caught, failure};
+use asterion_runtime_fibers::fibers::{self, Results, Step};
+use asterion_runtime_fibers::stack;
 use asterion_runtime_objects::pair::Pair;
 
 /// A scheduler of tasks.

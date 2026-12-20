@@ -19,7 +19,7 @@ use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 use super::scheduler::Place;
 use super::scopes::{self, Reason};
 use super::{Clock, Id, Native, Running, answer, id_of, innermost, suspend, with};
-use crate::fibers::Results;
+use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::{memory, objects};
 
 /// The bit of the state that says that tasks wait for the turn.

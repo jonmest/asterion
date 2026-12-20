@@ -6,7 +6,7 @@ use super::scheduler::Place;
 use super::scopes::{self, Cancel, Reason, State};
 use super::{Id, Running, World, answer, cancelled, channels};
 use crate::failure;
-use crate::fibers::Results;
+use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::pair::Pair;
 
 /// A lock.

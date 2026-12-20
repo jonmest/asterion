@@ -20,13 +20,23 @@ external = []
 
 # The runtime library of the native target, a workspace of its own (decisions 0029 and 0030).
 [crates.asterion-runtime]
-internal = ["asterion-abi", "asterion-runtime-objects", "asterion-runtime-values"]
+internal = [
+    "asterion-abi",
+    "asterion-runtime-fibers",
+    "asterion-runtime-objects",
+    "asterion-runtime-values",
+]
 external = ["corosensei", "http-body-util", "hyper", "libc", "tokio"]
 
 # The memory of objects, their counts, and the upward calls: the lowest layer of the runtime library.
 [crates.asterion-runtime-objects]
 internal = ["asterion-abi"]
 external = ["libc"]
+
+# Fibers, their stacks, the guard area of a full stack, and calls of compiled code.
+[crates.asterion-runtime-fibers]
+internal = ["asterion-abi", "asterion-runtime-objects"]
+external = ["corosensei", "libc"]
 
 # Text, numbers, arrays, lists, records, and objects of handlers.
 [crates.asterion-runtime-values]

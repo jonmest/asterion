@@ -19,7 +19,8 @@ type Call7 = extern "C" fn(u64, u64, u64, u64, u64, u64, u64, u64, u64) -> Pair;
 type Call8 = extern "C" fn(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64) -> Pair;
 
 /// Calls a closure with handlers and arguments.
-pub(crate) fn call(closure: u64, handlers: u64, arguments: &[u64]) -> Pair {
+#[must_use]
+pub fn call(closure: u64, handlers: u64, arguments: &[u64]) -> Pair {
     let code = memory::pointer::<u8>(objects::field(closure, 0)).cast_const();
     match *arguments {
         [] => code_of::<Call0>(code)(closure, handlers),

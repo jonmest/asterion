@@ -31,7 +31,7 @@ struct Mapping {
 static KEPT_STACKS: Mutex<Vec<Mapping>> = Mutex::new(Vec::new());
 
 /// The stack of a fiber.
-pub(crate) struct FiberStack {
+pub struct FiberStack {
     /// The highest address, where the stack starts.
     base: StackPointer,
     /// The length of the mapping, from the guard page up to `base`.
@@ -42,7 +42,11 @@ pub(crate) struct FiberStack {
 
 impl FiberStack {
     /// A new stack with room for at least `size` bytes, and a guard page below them.
-    pub(crate) fn new(size: usize) -> io::Result<FiberStack> {
+    ///
+    /// # Errors
+    ///
+    /// The error of the system when it has no memory for the stack.
+    pub fn new(size: usize) -> io::Result<FiberStack> {
         let page = page_size();
         let length = size
             .checked_add(page.saturating_mul(2).saturating_sub(1))

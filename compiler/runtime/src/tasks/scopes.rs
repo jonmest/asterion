@@ -14,8 +14,9 @@ use super::{Id, Native, Running, World, answer, cancelled, channels, native, opt
 use asterion_abi::PANICKED;
 
 use crate::caught;
-use crate::fibers::{Caught, Results};
-use crate::{calls, failure};
+use crate::failure;
+use asterion_runtime_fibers::calls;
+use asterion_runtime_fibers::fibers::{Caught, Results};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 

@@ -36,17 +36,25 @@ thread_local! {
 }
 
 /// Notes that the code of a fiber with a stack whose lowest usable address is `low` runs on this
-/// thread now, or none if `low` is 0. Gives back the one before, to note again when the fiber stops
-/// running. Never inlined: the code of a fiber can go on on another thread after it waited, so the
+/// thread now, or none if `low` is 0. Gives back the one before, to note again with `leave_fiber`
+/// when the fiber stops running. Never inlined: the code of a fiber can go on on another thread after it waited, so the
 /// place of the value of the thread is found anew at each call.
 #[inline(never)]
-pub(crate) fn enter_fiber(low: usize) -> usize {
+#[must_use]
+pub fn enter_fiber(low: usize) -> usize {
     FIBER_LOW.replace(low)
+}
+
+/// Notes again the fiber that `enter_fiber` gave back, when the fiber that it entered stops
+/// running on this thread. Never inlined, as `enter_fiber`.
+#[inline(never)]
+pub fn leave_fiber(outer: usize) {
+    FIBER_LOW.set(outer);
 }
 
 /// Makes a full stack of the calling thread a panic, and of the fibers that run on it. Does
 /// nothing if the system refuses.
-pub(crate) fn guard_this_thread() {
+pub fn guard_this_thread() {
     let Some(low) = stack_low() else {
         return;
     };
@@ -69,7 +77,7 @@ pub(crate) fn guard_this_thread() {
 /// Makes a full stack of the fibers that run on the calling thread a panic, after
 /// `guard_this_thread` ran on the first one: the handler is the same for all threads, but each
 /// one needs a stack for it.
-pub(crate) fn guard_fibers_of_this_thread() {
+pub fn guard_fibers_of_this_thread() {
     give_handler_a_stack();
 }
 

@@ -4,10 +4,10 @@ use std::thread;
 
 use crate::failure;
 use crate::load::{self, Image};
-use crate::stack;
 use crate::system::stopping;
 use crate::tasks;
 use crate::tests;
+use asterion_runtime_fibers::stack;
 use asterion_runtime_objects::upward::{self, Upward};
 
 /// The size of the stack of the program. Only the pages that it uses take memory.

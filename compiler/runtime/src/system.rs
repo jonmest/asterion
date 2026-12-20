@@ -2,7 +2,6 @@
 //! reactor that they wait on (decision 0029).
 
 mod addresses;
-pub(crate) mod fiber_stack;
 mod files;
 pub(crate) mod http;
 mod net;

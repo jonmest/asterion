@@ -18,7 +18,7 @@ use super::scheduler::Place;
 use super::scopes::{Reason, State};
 use super::{Clock, Id, World, answer};
 use crate::failure;
-use crate::fibers::Results;
+use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 
