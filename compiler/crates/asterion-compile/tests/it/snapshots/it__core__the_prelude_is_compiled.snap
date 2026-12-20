@@ -3422,9 +3422,129 @@ fn read_bytes(#0 path: String) does (Files, Fail[FileError]) opened[Array[u8], F
   }
   array_share(#2)
 })
-fn read_text(#0 path: String) does (Files, Fail[FileError]) match from_bytes(read_bytes(#0)) {
-  Some{_0: #1 text: String} => #1
-  None{} => perform Fail[FileError].raise(FileError { path: #0, problem: FileProblem.NotText { } })
+fn read_text(#0 path: String) does (Files, Fail[FileError]) {
+  let #2 parts: List[String] = opened[List[String], Fail[FileError]](#0, Mode.Read { }, fn(#1 file: File) does (Files, Fail[FileError]) read_text_parts(#1, #0))
+  join("", to_array[String](reverse[String](#2)))
+}
+fn read_text_parts(#0 file: File, #1 path: String) does (Files, Fail[FileError]) {
+  let mut #2 texts: List[String] = List[String].of()
+  let mut #3 carry: Array[u8] = Array[u8].of()
+  let mut #4 finished: Bool = false
+  loop0 match not(#4) {
+    true => {
+      let #10 part: Array[u8] = match try #5 handler: Fail[FileError] match perform Files.read(#0, 65536usize) {
+        Ok{_0: #6 value: Array[u8]} => #6
+        Err{_0: #7 error: FileError} => perform Fail[FileError].raise(#7) with #5
+      } {
+        Ok{_0: #8 part: Array[u8]} => #8
+        Err{_0: #9 error: FileError} => perform Fail[FileError].raise(#9)
+      }
+      match is_empty[u8](#10) {
+        true => {
+          match usize.greater(len[u8](#3), 0usize) {
+            true => perform Fail[FileError].raise(FileError { path: #1, problem: FileProblem.NotText { } })
+            false => ()
+          }
+          #4 = true
+          ()
+        }
+        false => {
+          let #11 all: Array[u8] = match is_empty[u8](#3) {
+            true => #10
+            false => concat[u8](#3, #10)
+          }
+          match from_bytes(#11) {
+            Some{_0: #12 text: String} => {
+              #2 = List[String].of(#12).before(#2)
+              #3 = Array[u8].of()
+              ()
+            }
+            None{} => match incomplete_tail(#11) {
+              Some{_0: #13 count: usize} => {
+                let #14 cut: usize = usize.subtract(len[u8](#11), #13)
+                match usize.greater(#14, 0usize) {
+                  true => match from_bytes(slice[u8](#11, 0usize, #14)) {
+                    Some{_0: #15 text: String} => #2 = List[String].of(#15).before(#2)
+                    None{} => perform Fail[FileError].raise(FileError { path: #1, problem: FileProblem.NotText { } })
+                  }
+                  false => ()
+                }
+                #3 = slice[u8](#11, #14, len[u8](#11))
+                ()
+              }
+              None{} => perform Fail[FileError].raise(FileError { path: #1, problem: FileProblem.NotText { } })
+            }
+          }
+        }
+      }
+    }
+    false => break loop0
+  }
+  #2
+}
+fn incomplete_tail(#0 bytes: Array[u8]) {
+  match usize.equal(len[u8](#0), 0usize) {
+    true => return Option[usize].None { }
+    false => ()
+  }
+  match u8.less(array_element(#0, usize.subtract(len[u8](#0), 1usize)), 128u8) {
+    true => return Option[usize].None { }
+    false => ()
+  }
+  let mut #1 count: usize = 0usize
+  let mut #2 start: usize = len[u8](#0)
+  loop0 match usize.greater(#2, 0usize) {
+    true => {
+      let #3 byte: u8 = array_element(#0, usize.subtract(#2, 1usize))
+      match match u8.greater_or_equal(#3, 128u8) {
+        true => u8.less_or_equal(#3, 191u8)
+        false => false
+      } {
+        true => {
+          #1 = usize.add(#1, 1usize)
+          #2 = usize.subtract(#2, 1usize)
+          ()
+        }
+        false => break loop0
+      }
+    }
+    false => break loop0
+  }
+  match match usize.greater(#1, 3usize) {
+    true => true
+    false => usize.equal(#2, 0usize)
+  } {
+    true => return Option[usize].None { }
+    false => ()
+  }
+  let #4 lead: u8 = array_element(#0, usize.subtract(#2, 1usize))
+  let #5 expected: usize = match match u8.greater_or_equal(#4, 194u8) {
+    true => u8.less_or_equal(#4, 223u8)
+    false => false
+  } {
+    true => 2usize
+    false => match match u8.greater_or_equal(#4, 224u8) {
+      true => u8.less_or_equal(#4, 239u8)
+      false => false
+    } {
+      true => 3usize
+      false => match match u8.greater_or_equal(#4, 240u8) {
+        true => u8.less_or_equal(#4, 244u8)
+        false => false
+      } {
+        true => 4usize
+        false => 0usize
+      }
+    }
+  }
+  let #6 available: usize = usize.add(#1, 1usize)
+  match match usize.greater(#5, 0usize) {
+    true => usize.less(#6, #5)
+    false => false
+  } {
+    true => Option[usize].Some { _0: #6 }
+    false => Option[usize].None { }
+  }
 }
 fn write_text(#0 file: File, #1 text: String) does (Files, Fail[FileError]) match perform Files.write(#0, to_bytes(#1)) {
   Ok{_0: #2 value: Unit} => #2

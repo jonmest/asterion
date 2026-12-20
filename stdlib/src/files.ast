@@ -119,10 +119,78 @@ pub fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError] {
 
 /// The whole content of a file. Fails with `NotText` if it is not UTF-8.
 pub fn read_text(path: String) -> String does Files, Fail[FileError] {
-  match String.from_bytes(read_bytes(path)) {
-    Some(text) => text
-    None => Fail.raise(FileError { path, problem: NotText })
+  let parts = opened(path, Read, fn(file) { read_text_parts(file, path) })
+  String.join("", parts.reverse().to_array())
+}
+
+/// The parts of a text file, read a part at a time so that no large array of bytes is kept.
+fn read_text_parts(file: local File, path: String) -> List[String] does Files, Fail[FileError] {
+  let mut texts: List[String] = []
+  let mut carry: Array[u8] = []
+  let mut finished = false
+  while !finished {
+    let part = match try Files.read(file, 65536) {
+      Ok(part) => part
+      Err(error) => Fail.raise(error)
+    }
+    if part.is_empty() {
+      if carry.len() > 0 { Fail.raise(FileError { path, problem: NotText }) }
+      finished = true
+    } else {
+      let all = if carry.is_empty() { part } else { carry.concat(part) }
+      match String.from_bytes(all) {
+        Some(text) => {
+          texts = [text, ..texts]
+          carry = []
+        }
+        None => match incomplete_tail(all) {
+          Some(count) => {
+            let cut = all.len() - count
+            if cut > 0 {
+              match String.from_bytes(all.slice(0, cut)) {
+                Some(text) => texts = [text, ..texts]
+                None => Fail.raise(FileError { path, problem: NotText })
+              }
+            }
+            carry = all.slice(cut, all.len())
+          }
+          None => Fail.raise(FileError { path, problem: NotText })
+        }
+      }
+    }
   }
+  texts
+}
+
+/// How many bytes at the end of `bytes` are an incomplete UTF-8 sequence, if that is why it is not
+/// text.
+fn incomplete_tail(bytes: local Array[u8]) -> Option[usize] {
+  if bytes.len() == 0 { return None }
+  if bytes[bytes.len() - 1] < 128 { return None }
+  let mut count: usize = 0
+  let mut start = bytes.len()
+  while start > 0 {
+    let byte = bytes[start - 1]
+    if byte >= 128 && byte <= 191 {
+      count = count + 1
+      start = start - 1
+    } else {
+      break
+    }
+  }
+  if count > 3 || start == 0 { return None }
+  let lead = bytes[start - 1]
+  let expected = if lead >= 194 && lead <= 223 {
+    2
+  } else if lead >= 224 && lead <= 239 {
+    3
+  } else if lead >= 240 && lead <= 244 {
+    4
+  } else {
+    0
+  }
+  let available = count + 1
+  if expected > 0 && available < expected { Some(available) } else { None }
 }
 
 /// Writes text to a file as UTF-8.
