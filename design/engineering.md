@@ -6,9 +6,9 @@ Our Rust code follows the [Google Rust Style Guide](https://google.github.io/sty
 
 ## Structure
 - **[WS-01]** All crates share the versions and lint settings in `compiler/Cargo.toml`.
-- **[WS-13]** `compiler/layers.toml` lists what each crate may use. A new crate or a new entry needs a decision record. *Checked by `cargo xtask check`.*
+- **[WS-13]** `compiler/layers.toml` lists what each crate of the compiler and of the runtime library may use, and which of our crates only its tests may use. A new crate or a new entry needs a decision record. *Checked by `cargo xtask check`.*
 - **[WS-14]** A folder has at most 12 files. With more, they are grouped into folders. `lib.rs` and the main file of a folder only list what is inside, with `mod` and `use`. *`cargo xtask check`*
-- **[WS-15]** Every crate in `compiler/crates/` and `compiler/runtime` has a `README.md` next to its `Cargo.toml`. It says what the crate is for, how its main parts fit together, what callers rely on, and how to run its tests. A change that alters any of those updates the README too.
+- **[WS-15]** Every crate in `compiler/crates/`, `compiler/runtime/`, and `compiler/runtime/crates/` has a `README.md` next to its `Cargo.toml`. It says what the crate is for, how its main parts fit together, what callers rely on, and how to run its tests. A change that alters any of those updates the README too.
 - **[PAT-02]** The outside of a function (its name and types) is handled separately from its inside. Changing the inside never affects other functions.
 - **[PAT-01]** Later steps refer to code by a number within its declaration, not by its position in the file. A new comment therefore changes nothing for them.
 - **[PAT-12]** A message is data: a rule, a place, and text. Only `asterion-render` turns it into something to look at.

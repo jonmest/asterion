@@ -27,7 +27,7 @@ crate contains constants, small data types, and one macro; it does not compile o
 ## Heads-up when changing it
 
 - **Both sides must change together.** Add a runtime function in `functions.rs` and in
-  `compiler/runtime/src/exports.rs` with the same name and parameter count. The runtime's table
+  `compiler/runtime/src/exports/` with the same name and parameter count. The runtime's table
   macro uses this crate, so a mismatch stops the build.
 - **Layout and table order are ABI.** Changing a word's meaning, object header fields, image
   header fields, or the order of runtime functions breaks existing executables and requires a
