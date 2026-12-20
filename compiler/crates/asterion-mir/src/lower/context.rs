@@ -6,7 +6,7 @@ use asterion_core::{
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{ItemId, UnorderedMap};
 
-use crate::lower::effects::Shown;
+use crate::lower::effects::{Shown, Texts};
 use crate::lower::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Function, FunctionId, GlobalId, Static, StaticId};
@@ -33,6 +33,8 @@ pub(crate) struct Context<'core> {
     globals: UnorderedMap<ItemId, GlobalId>,
     /// Text that is already a static object.
     texts: UnorderedMap<String, StaticId>,
+    /// The type parameters that each function gets the text of.
+    pub(crate) type_texts: Texts,
     /// The static objects of evidence that is known before the program runs, once they are made.
     pub(crate) evidence: Vec<Made>,
     /// The static closure of each function of an implementation, once it is made.
@@ -65,6 +67,7 @@ impl<'core> Context<'core> {
             implementations: UnorderedMap::default(),
             globals: UnorderedMap::default(),
             texts: UnorderedMap::default(),
+            type_texts: Texts::new(core),
             evidence: Vec::new(),
             members: UnorderedMap::default(),
             member_adapters: UnorderedMap::default(),

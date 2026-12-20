@@ -28,8 +28,7 @@ impl Lowering<'_, '_> {
         let handlers = self.handlers.ok_or(Problem::Broken(
             "an operation in a function without handlers",
         ))?;
-        let key = self.context.effect_key(effect)?;
-        let key = self.local_value("key", Class::Number, Value::Static(key))?;
+        let key = self.type_text(effect)?;
         let found = Value::Runtime(RuntimeFunction::Handler, vec![handlers, key]);
         self.local_value("handler", Class::Object, found)
     }

@@ -10,8 +10,9 @@
 //! runs is static. The others are made where they are needed, and counted like any other object.
 //!
 //! The closure of a function of the trait gets itself, the handlers, the object, a word with the
-//! bits of all type parameters of the function if it has its own (TYP-35), the evidence for its own
-//! needs, and its parameters. It finds what the implementation got in the object, so an object
+//! bits of all type parameters of the function if it has its own (TYP-35), the text of each type
+//! parameter of the function whose text an implementation needs, the evidence for its own needs,
+//! and its parameters. It finds what the implementation got in the object, so an object
 //! never refers to itself.
 
 use asterion_core::{Evidence, Implementation, Trait, Ty};

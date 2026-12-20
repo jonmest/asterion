@@ -1,0 +1,104 @@
+//! Types as text for the keys of handlers, also when they depend on type parameters (EFF-07).
+//!
+//! The text of a type that depends on no type parameter is a static object. Otherwise the code
+//! joins it from static parts and the texts that the function got for its type parameters. Such a
+//! text is a new object, which the local that holds it owns.
+
+use std::slice;
+
+use asterion_abi::RuntimeFunction;
+use asterion_core::Ty;
+
+use crate::lower::evidence::objects::Builder;
+use crate::lower::statics;
+use crate::lower::types::TypeText;
+use crate::problem::{Feature, Lowered, Problem};
+use crate::tree::{Class, LocalId, Value};
+
+/// A part of the text of a type.
+enum Part<'ty> {
+    /// Text that is known before the program runs.
+    Known(String),
+    /// The text of what a type parameter stands for.
+    Parameter(&'ty str),
+}
+
+/// A local with the text of a type, the same as `Ty::to_string` gives once the type parameters are
+/// put in. `texts` has the local with the text of each type parameter that the code got.
+pub(crate) fn text_of<'core>(
+    builder: &mut impl Builder<'core>,
+    ty: &Ty,
+    texts: &[TypeText],
+) -> Lowered<LocalId> {
+    let mut parts = Vec::new();
+    write(ty, &mut parts)?;
+    let mut text: Option<LocalId> = None;
+    for part in parts {
+        let next = match part {
+            Part::Known(known) => {
+                let known = builder.context().text(&known)?;
+                builder.let_local("text", Class::Number, Value::Static(known))?
+            }
+            Part::Parameter(name) => {
+                let found = texts.iter().find(|text| text.name == name);
+                let found = found.ok_or(Problem::NotYet(Feature::EffectOfTypeParameter))?;
+                found.local
+            }
+        };
+        text = Some(match text {
+            None => next,
+            Some(left) => {
+                let joined = Value::Runtime(RuntimeFunction::TextJoin, vec![left, next]);
+                builder.let_local("text", Class::Object, joined)?
+            }
+        });
+    }
+    text.ok_or(Problem::Broken("a type without text"))
+}
+
+/// Adds the parts of the text of a type, joining text that is known.
+fn write<'ty>(ty: &'ty Ty, parts: &mut Vec<Part<'ty>>) -> Lowered<()> {
+    if !statics::has_parameter(ty) {
+        known(&ty.to_string(), parts);
+        return Ok(());
+    }
+    let (start, inner, end) = match ty {
+        Ty::Parameter(name) => {
+            parts.push(Part::Parameter(name));
+            return Ok(());
+        }
+        Ty::Named {
+            name, arguments, ..
+        }
+        | Ty::Effect {
+            name, arguments, ..
+        } => (format!("{name}["), &arguments[..], "]"),
+        Ty::Array(element) => ("Array[".to_owned(), slice::from_ref(&**element), "]"),
+        Ty::Tuple(elements) => ("(".to_owned(), &elements[..], ")"),
+        Ty::Associated(_) => return Err(Problem::NotYet(Feature::AssociatedType)),
+        Ty::Function { .. } | Ty::Row(_) => {
+            return Err(Problem::NotYet(Feature::EffectOfTypeParameter));
+        }
+        Ty::Integer(_) | Ty::Float(_) | Ty::Char | Ty::Bool | Ty::String | Ty::Unit | Ty::Never => {
+            return Err(Problem::Broken("a type parameter in a simple type"));
+        }
+    };
+    known(&start, parts);
+    for (position, argument) in inner.iter().enumerate() {
+        if position > 0 {
+            known(", ", parts);
+        }
+        write(argument, parts)?;
+    }
+    known(end, parts);
+    Ok(())
+}
+
+/// Adds text that is known to the parts.
+fn known(text: &str, parts: &mut Vec<Part<'_>>) {
+    if let Some(Part::Known(last)) = parts.last_mut() {
+        last.push_str(text);
+    } else {
+        parts.push(Part::Known(text.to_owned()));
+    }
+}

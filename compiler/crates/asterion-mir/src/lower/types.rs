@@ -17,6 +17,26 @@ pub(crate) struct TypeScope {
     /// The local with the bits that say which of them stand for objects: first one for each type
     /// parameter, then one for each chosen type in `names`.
     pub(crate) bits: Option<LocalId>,
+    /// The local with the text of each type parameter whose text the function gets, for the keys
+    /// of handlers.
+    pub(crate) texts: Vec<TypeText>,
+}
+
+/// The local with the text of what a type parameter stands for.
+#[derive(Debug, Clone)]
+pub(crate) struct TypeText {
+    /// The name of the type parameter.
+    pub(crate) name: String,
+    /// The local.
+    pub(crate) local: LocalId,
+}
+
+impl TypeScope {
+    /// The locals that a closure or a clause captures to have the same type parameters.
+    pub(crate) fn captured(&self) -> Vec<LocalId> {
+        let texts = self.texts.iter().map(|text| text.local);
+        self.bits.into_iter().chain(texts).collect()
+    }
 }
 
 /// The types that the code of a function can ask about.

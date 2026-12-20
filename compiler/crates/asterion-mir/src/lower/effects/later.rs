@@ -61,7 +61,7 @@ impl Lowering<'_, '_> {
             self.later_handler(handler, fiber, &ty)?;
         }
         let mut fields = vec![fiber];
-        fields.extend(self.scope.bits);
+        fields.extend(self.scope.captured());
         fields.extend(self.evidence.iter().copied());
         for variable in &free {
             fields.push(self.variable(*variable)?);
@@ -174,26 +174,20 @@ impl Lowering<'_, '_> {
     /// Reads what a closure of the code of a `handle` captured, after its fiber.
     fn read_captured(&mut self, itself: LocalId, captured: &Captured<'_>) -> Lowered<()> {
         let mut field = 2;
-        let mut next = |this: &mut Self, name: &str, class: Class| -> Lowered<LocalId> {
-            let local = this.local_value(name, class, Value::Field(itself, field))?;
-            field += 1;
-            Ok(local)
+        let next = |this: &mut Self, name: &str, class: Class, field: &mut u32| {
+            let local = this.local_value(name, class, Value::Field(itself, *field));
+            *field += 1;
+            local
         };
-        if captured.scope.bits.is_some() {
-            let bits = next(self, "types", Class::Number)?;
-            self.scope = TypeScope {
-                names: captured.scope.names.clone(),
-                bits: Some(bits),
-            };
-        }
+        self.scope = self.read_scope(captured.scope, itself, &mut field)?;
         for _ in 0..captured.evidence {
-            let evidence = next(self, "evidence", Class::Object)?;
+            let evidence = next(self, "evidence", Class::Object, &mut field)?;
             self.evidence.push(evidence);
         }
         for variable in captured.free {
             let declared = &self.body.variables[*variable];
             let class = self.free_class(*variable)?;
-            let local = next(self, &declared.name.clone(), class)?;
+            let local = next(self, &declared.name.clone(), class, &mut field)?;
             self.bind(*variable, local);
         }
         Ok(())
@@ -237,6 +231,7 @@ impl Lowering<'_, '_> {
         inner.scope = TypeScope {
             names: scope.names,
             bits: None,
+            texts: Vec::new(),
         };
         let itself = inner.local("closure", Class::Object)?;
         let unused = inner.local("handlers", Class::Number)?;

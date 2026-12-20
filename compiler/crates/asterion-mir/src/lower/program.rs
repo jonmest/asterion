@@ -1,5 +1,7 @@
 //! Lowers a whole program: its functions, the values outside of functions, `main`, and the tests.
 
+use std::mem;
+
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Body, Function as CoreFunction, Program as CoreProgram, Test as CoreTest, Ty};
 
@@ -7,7 +9,7 @@ use crate::lower::context::Context;
 use crate::lower::effects::{self, Written};
 use crate::lower::evidence::chosen;
 use crate::lower::function::Lowering;
-use crate::lower::types::{self, Names, TypeScope};
+use crate::lower::types::{self, Names, TypeScope, TypeText};
 use crate::problem::{Lowered, Problem};
 use crate::tree::{
     Block, Class, Convention, Function, FunctionId, GlobalId, Local, LocalId, Program, Statement,
@@ -75,8 +77,21 @@ fn lower_function<'core>(
                 chosen: Vec::new(),
             },
             bits: Some(bits),
+            texts: Vec::new(),
         };
         parameters.push(bits);
+    }
+    for position in context_texts(&lowering, function) {
+        let name = function.type_parameters.get(position);
+        let name = name.ok_or(Problem::Broken(
+            "the text of a type parameter that is not there",
+        ))?;
+        let text = lowering.local("text", Class::Object)?;
+        lowering.scope.texts.push(TypeText {
+            name: name.clone(),
+            local: text,
+        });
+        parameters.push(text);
     }
     for need in &function.needs {
         let evidence = lowering.local("evidence", Class::Object)?;
@@ -87,7 +102,9 @@ fn lower_function<'core>(
     if let Some(bits) = lowering.scope.bits {
         let names = function.type_parameters.clone();
         let given = (&lowering.evidence.clone()[..], &function.needs[..]);
+        let texts = mem::take(&mut lowering.scope.texts);
         lowering.scope = chosen::widen(&mut lowering, names, bits, given)?;
+        lowering.scope.texts = texts;
     }
     let Parts {
         parameters,
@@ -104,6 +121,11 @@ fn lower_function<'core>(
             body,
         },
     )
+}
+
+/// The positions of the type parameters of a function whose text it gets.
+fn context_texts(lowering: &Lowering<'_, '_>, function: &CoreFunction) -> Vec<usize> {
+    lowering.context.type_texts.of(function.id).to_vec()
 }
 
 /// The parameters, the locals, and the code of a lowered function.

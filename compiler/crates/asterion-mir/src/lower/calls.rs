@@ -2,16 +2,17 @@
 //! `evidence`.
 //!
 //! A function of the program gets, in this order: a word with a bit for each type parameter that
-//! says whether it stands for objects (if it has type parameters), the evidence for its needs, the
+//! says whether it stands for objects (if it has type parameters), the text of each type parameter
+//! that the keys of its handlers need (see `effects/texts.rs`), the evidence for its needs, the
 //! handlers of its effects (if it has effects), and its own parameters. A closure, and every
 //! function as a value, gets itself, then handlers (zero if it has no effects), then its
 //! parameters.
 
 use asterion_core::{Effects, Expr, ExprId, Handler, Return, Ty, Used, VariableId};
 
-use crate::lower::effects::Marked;
+use crate::lower::effects::{self, Marked};
 use crate::lower::function::{Lowering, Valued};
-use crate::lower::types::{self, TypeScope};
+use crate::lower::types::{self, TypeScope, TypeText};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Class, Convention, Function, LocalId, Statement, Value};
 
@@ -118,10 +119,21 @@ impl Lowering<'_, '_> {
             }
             hidden.push(self.assign("types", Ty::Unit, Value::Types(bits))?.local);
         }
+        for position in self.context.type_texts.of(used.function).to_vec() {
+            let ty = used.types.get(position);
+            let ty = ty.ok_or(Problem::Broken("a type argument is missing"))?;
+            hidden.push(self.type_text(ty)?);
+        }
         for evidence in &used.evidence {
             hidden.push(self.evidence(evidence)?);
         }
         Ok(hidden)
+    }
+
+    /// A local with the text of a type, for the key of a handler.
+    pub(crate) fn type_text(&mut self, ty: &Ty) -> Lowered<LocalId> {
+        let texts = self.scope.texts.clone();
+        effects::text_of(self, ty, &texts)
     }
 
     /// The handlers for a call of a closure.
@@ -190,10 +202,7 @@ impl Lowering<'_, '_> {
         value: ExprId,
     ) -> Lowered<Valued> {
         let free = self.free_variables(parameters, value)?;
-        let mut captured = Vec::new();
-        if let Some(bits) = self.scope.bits {
-            captured.push(bits);
-        }
+        let mut captured = self.scope.captured();
         captured.extend(self.evidence.iter().copied());
         for variable in &free {
             captured.push(self.variable(*variable)?);
@@ -251,15 +260,7 @@ impl Lowering<'_, '_> {
         let handlers = self.local("handlers", Class::Number)?;
         self.handlers = Some(handlers);
         let mut field = 1;
-        if scope.bits.is_some() {
-            let bits = self.local("types", Class::Number)?;
-            self.emit(Statement::Let(bits, Value::Field(itself, field)));
-            field += 1;
-            self.scope = TypeScope {
-                names: scope.names.clone(),
-                bits: Some(bits),
-            };
-        }
+        self.scope = self.read_scope(scope, itself, &mut field)?;
         for _ in 0..evidence {
             let local = self.local("evidence", Class::Object)?;
             self.emit(Statement::Let(local, Value::Field(itself, field)));
@@ -288,6 +289,38 @@ impl Lowering<'_, '_> {
         let result = self.expression(value)?;
         self.emit(Statement::Return(result.local));
         Ok((all, result.ty))
+    }
+
+    /// The type parameters of a closure or clause that captured those of `scope` from the field
+    /// `field` of `itself` on, which it moves past them.
+    pub(crate) fn read_scope(
+        &mut self,
+        scope: &TypeScope,
+        itself: LocalId,
+        field: &mut u32,
+    ) -> Lowered<TypeScope> {
+        let mut next = |this: &mut Self, name: &str, class: Class| -> Lowered<LocalId> {
+            let local = this.local_value(name, class, Value::Field(itself, *field))?;
+            *field += 1;
+            Ok(local)
+        };
+        let bits = match scope.bits {
+            Some(_) => Some(next(self, "types", Class::Number)?),
+            None => None,
+        };
+        let mut texts = Vec::new();
+        for text in &scope.texts {
+            let local = next(self, "text", Class::Object)?;
+            texts.push(TypeText {
+                name: text.name.clone(),
+                local,
+            });
+        }
+        Ok(TypeScope {
+            names: scope.names.clone(),
+            bits,
+            texts,
+        })
     }
 
     /// The variables from outside that the code of a closure uses.

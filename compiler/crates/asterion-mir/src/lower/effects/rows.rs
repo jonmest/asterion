@@ -61,8 +61,7 @@ impl<'core> Lowering<'_, 'core> {
         }
         let mut fields = Vec::new();
         for effect in &named {
-            let key = self.context.effect_key(effect)?;
-            fields.push(self.local_value("key", Class::Number, Value::Static(key))?);
+            fields.push(self.type_text(effect)?);
             fields.push(self.handler_of(effects, effect)?);
         }
         for mark in marks {

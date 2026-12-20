@@ -17,9 +17,17 @@ struct Forwarded {
     handlers: LocalId,
     /// The word with the bits of all type parameters of the function of the trait.
     types: Option<LocalId>,
+    /// The text of each type parameter of the function of the trait that it gets.
+    texts: Vec<OwnText>,
     /// The evidence for the needs of the function of its own.
     evidence: Vec<LocalId>,
     parameters: Vec<LocalId>,
+}
+
+/// The local with the text of a type parameter of the function of a trait, by its position.
+struct OwnText {
+    position: usize,
+    local: LocalId,
 }
 
 impl Context<'_> {
@@ -70,6 +78,7 @@ impl Context<'_> {
         code.add(Statement::Return(result));
         let mut parameters = vec![itself, forwarded.handlers, object];
         parameters.extend(forwarded.types);
+        parameters.extend(forwarded.texts.iter().map(|text| text.local));
         parameters.extend(forwarded.evidence.iter().copied());
         parameters.extend(forwarded.parameters.iter().copied());
         let name = format!("{}.{}", implementation.name, member.name);
@@ -128,6 +137,11 @@ fn forwarded_parameters(
     if wanted.type_parameters.len() > 1 {
         types = Some(code.add_local("types", Class::Number)?);
     }
+    let mut texts = Vec::new();
+    for position in code.context().type_texts.of(wanted.id).to_vec() {
+        let local = code.add_local("text", Class::Object)?;
+        texts.push(OwnText { position, local });
+    }
     let mut evidence = Vec::new();
     for _ in wanted.needs.iter().skip(1) {
         evidence.push(code.add_local("evidence", Class::Object)?);
@@ -139,6 +153,7 @@ fn forwarded_parameters(
     Ok(Forwarded {
         handlers,
         types,
+        texts,
         evidence,
         parameters,
     })
@@ -151,46 +166,12 @@ fn forward(
     used: &Used,
     forwarded: &Forwarded,
 ) -> Lowered<LocalId> {
-    let mut arguments = Vec::new();
     if used.member.is_some() {
-        // An `opaque` type uses the implementation of the type inside (MOD-17).
-        let first = used.evidence.first();
-        let first = first.ok_or(Problem::Broken("a function of a trait without evidence"))?;
-        let object = objects::make(code, given, first)?;
-        let (_, position) = code.context().member(used.function)?;
-        let member = code.let_local("member", Class::Number, field_of(object, position)?)?;
-        arguments.extend([forwarded.handlers, object]);
-        arguments.extend(forwarded.types);
-        arguments.extend(forwarded.evidence.iter().copied());
-        arguments.extend(forwarded.parameters.iter().copied());
-        let result = code.let_local(
-            "result",
-            Class::Number,
-            Value::CallClosure(member, arguments),
-        )?;
-        pass_on_stop(code)?;
-        return Ok(result);
+        return forward_to_member(code, given, used, forwarded);
     }
     let function = code.context().code(used.function);
     let function = function.ok_or(Problem::NotYet(Feature::ForeignCode))?;
-    if !function.type_parameters.is_empty() {
-        let mut bits = Vec::new();
-        for ty in &used.types {
-            bits.push(code.context().type_bit(ty, given.types)?);
-        }
-        for own in 1..=function
-            .type_parameters
-            .len()
-            .saturating_sub(used.types.len())
-        {
-            let types = forwarded
-                .types
-                .ok_or(Problem::Broken("no type parameters"))?;
-            let bit = u32::try_from(own).map_err(|_| Problem::Broken("many"))?;
-            bits.push(TypeBit::From { types, bit });
-        }
-        arguments.push(code.let_local("types", Class::Number, Value::Types(bits))?);
-    }
+    let mut arguments = type_arguments(code, given, used, forwarded)?;
     for evidence in &used.evidence {
         arguments.push(objects::make(code, given, evidence)?);
     }
@@ -205,6 +186,72 @@ fn forward(
         pass_on_stop(code)?;
     }
     Ok(result)
+}
+
+/// Calls the function of a trait that a member of an implementation uses: an `opaque` type uses
+/// the implementation of the type inside (MOD-17).
+fn forward_to_member(
+    code: &mut Code<'_, '_>,
+    given: &Given<'_>,
+    used: &Used,
+    forwarded: &Forwarded,
+) -> Lowered<LocalId> {
+    let first = used.evidence.first();
+    let first = first.ok_or(Problem::Broken("a function of a trait without evidence"))?;
+    let object = objects::make(code, given, first)?;
+    let (_, position) = code.context().member(used.function)?;
+    let member = code.let_local("member", Class::Number, field_of(object, position)?)?;
+    let mut arguments = vec![forwarded.handlers, object];
+    arguments.extend(forwarded.types);
+    arguments.extend(forwarded.texts.iter().map(|text| text.local));
+    arguments.extend(forwarded.evidence.iter().copied());
+    arguments.extend(forwarded.parameters.iter().copied());
+    let value = Value::CallClosure(member, arguments);
+    let result = code.let_local("result", Class::Number, value)?;
+    pass_on_stop(code)?;
+    Ok(result)
+}
+
+/// The word with the bits of the type parameters of the function that a member of an
+/// implementation uses, if it has any, and the texts of those that it needs as text.
+fn type_arguments(
+    code: &mut Code<'_, '_>,
+    given: &Given<'_>,
+    used: &Used,
+    forwarded: &Forwarded,
+) -> Lowered<Vec<LocalId>> {
+    let function = code.context().code(used.function);
+    let function = function.ok_or(Problem::NotYet(Feature::ForeignCode))?;
+    let mut arguments = Vec::new();
+    if !function.type_parameters.is_empty() {
+        let mut bits = Vec::new();
+        for ty in &used.types {
+            bits.push(code.context().type_bit(ty, given.types)?);
+        }
+        let own = function
+            .type_parameters
+            .len()
+            .saturating_sub(used.types.len());
+        for own in 1..=own {
+            let types = forwarded
+                .types
+                .ok_or(Problem::Broken("no type parameters"))?;
+            let bit = u32::try_from(own).map_err(|_| Problem::Broken("many"))?;
+            bits.push(TypeBit::From { types, bit });
+        }
+        arguments.push(code.let_local("types", Class::Number, Value::Types(bits))?);
+    }
+    for position in code.context().type_texts.of(used.function).to_vec() {
+        if let Some(ty) = used.types.get(position) {
+            arguments.push(effects::text_of(code, ty, &given.types.texts)?);
+            continue;
+        }
+        let own = position.saturating_sub(used.types.len()) + 1;
+        let text = forwarded.texts.iter().find(|text| text.position == own);
+        let text = text.ok_or(Problem::Broken("the text of a type parameter of a trait"))?;
+        arguments.push(text.local);
+    }
+    Ok(arguments)
 }
 
 /// After the call of a function that can be stopped: gives its stop signal to the caller (ARC-26),
@@ -255,6 +302,11 @@ impl Lowering<'_, '_> {
                 bits.push(self.context.type_bit(ty, &self.scope)?);
             }
             hidden.push(self.assign("types", Ty::Unit, Value::Types(bits))?.local);
+        }
+        for position in self.context.type_texts.of(wanted.id).to_vec() {
+            let ty = used.types.get(position);
+            let ty = ty.ok_or(Problem::Broken("a type argument is missing"))?;
+            hidden.push(self.type_text(ty)?);
         }
         for evidence in own {
             hidden.push(self.evidence(evidence)?);

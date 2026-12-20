@@ -161,7 +161,7 @@ impl Lowering<'_, '_> {
         }
         let mut captured = vec![token];
         captured.extend(self.handlers);
-        captured.extend(self.scope.bits);
+        captured.extend(self.scope.captured());
         captured.extend(self.evidence.iter().copied());
         for variable in &free {
             captured.push(self.variable(*variable)?);
@@ -201,12 +201,12 @@ impl Lowering<'_, '_> {
         let itself = self.local("closure", Class::Object)?;
         let unused = self.local("handlers", Class::Number)?;
         let mut field = 1;
-        let mut next = |this: &mut Self, name: &str, class: Class| -> Lowered<LocalId> {
-            let local = this.local_value(name, class, Value::Field(itself, field))?;
-            field += 1;
-            Ok(local)
+        let next = |this: &mut Self, name: &str, class: Class, field: &mut u32| {
+            let local = this.local_value(name, class, Value::Field(itself, *field));
+            *field += 1;
+            local
         };
-        let token = next(self, "token", Class::Number)?;
+        let token = next(self, "token", Class::Number, &mut field)?;
         if let Mode::Later(ty) = &outside.mode {
             self.resumed = Some(Resumed {
                 fiber: token,
@@ -214,23 +214,17 @@ impl Lowering<'_, '_> {
             });
         }
         if outside.has_handlers {
-            self.handlers = Some(next(self, "handlers", Class::Number)?);
+            self.handlers = Some(next(self, "handlers", Class::Number, &mut field)?);
         }
-        if outside.scope.bits.is_some() {
-            let bits = next(self, "types", Class::Number)?;
-            self.scope = TypeScope {
-                names: outside.scope.names.clone(),
-                bits: Some(bits),
-            };
-        }
+        self.scope = self.read_scope(outside.scope, itself, &mut field)?;
         for _ in 0..outside.evidence {
-            let evidence = next(self, "evidence", Class::Object)?;
+            let evidence = next(self, "evidence", Class::Object, &mut field)?;
             self.evidence.push(evidence);
         }
         for variable in outside.free {
             let declared = &self.body.variables[*variable];
             let class = self.free_class(*variable)?;
-            let local = next(self, &declared.name.clone(), class)?;
+            let local = next(self, &declared.name.clone(), class, &mut field)?;
             self.bind(*variable, local);
         }
         let mut all = vec![itself, unused];

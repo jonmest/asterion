@@ -57,6 +57,7 @@ pub(crate) fn widen<'core>(
         return Ok(TypeScope {
             names,
             bits: Some(bits),
+            texts: Vec::new(),
         });
     }
     let own = u32::try_from(parameters.len()).map_err(|_| Problem::Broken("many"))?;
@@ -89,6 +90,7 @@ pub(crate) fn widen<'core>(
     Ok(TypeScope {
         names: Names { parameters, chosen },
         bits: Some(wide),
+        texts: Vec::new(),
     })
 }
 
