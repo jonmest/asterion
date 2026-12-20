@@ -17,7 +17,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
 
-use crate::{failure, memory, tasks};
+use crate::{failure, memory, reuse, tasks};
 
 /// How many objects are alive: made, and not freed or made static.
 static ALIVE: AtomicI64 = AtomicI64::new(0);
@@ -59,8 +59,7 @@ fn marked() -> bool {
 pub(crate) fn allocate(bytes: u64) -> u64 {
     let marks = if marked() { MARKS } else { 0 };
     let size = usize::try_from(bytes.max(8).saturating_add(marks)).unwrap_or(usize::MAX);
-    // SAFETY: `malloc` has no requirements; a null result is handled below.
-    let pointer = unsafe { libc::malloc(size) };
+    let pointer = reuse::allocate(size);
     if pointer.is_null() {
         failure::panic("there is no memory left");
     }
@@ -235,8 +234,7 @@ pub(crate) fn field_offset(field: u32) -> i32 {
 fn free(object: u64) {
     ALIVE.fetch_sub(1, Ordering::Relaxed);
     if !marked() {
-        // SAFETY: `object` came from `malloc` in `allocate`, and this was its last reference.
-        unsafe { libc::free(memory::pointer(object)) }
+        reuse::free(memory::pointer(object));
         return;
     }
     let size = memory::read(object, -8);

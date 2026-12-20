@@ -18,6 +18,7 @@ mod memory;
 mod numbers;
 mod objects;
 mod random;
+mod reuse;
 mod stack;
 mod start;
 mod table;
