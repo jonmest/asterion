@@ -10,6 +10,8 @@ pub(super) use super::waking::{
     answered, defers, stop_if_cancelled, take_turns, wait_for, waits, wake,
 };
 use super::{Id, Native, Running, World, answer, cancelled, channels, native, option};
+use asterion_abi::PANICKED;
+
 use crate::caught;
 use crate::fibers::{self, Caught, Results};
 use crate::table::Pair;
@@ -478,7 +480,11 @@ fn finish_scope(world: &mut World, scope: Id) {
         return;
     };
     parent.child = None;
-    let cancel = parent.cancel == Cancel::Asked && parent.defers == 0;
+    // A panic goes on also to a task that is cancelled, as it does on JavaScript (MOD-30).
+    let panicked = ended
+        .failure
+        .is_some_and(|failed| failed.status == PANICKED);
+    let cancel = parent.cancel == Cancel::Asked && parent.defers == 0 && !panicked;
     let signal = parent.signal();
     let place = if ended.suspended {
         Place::Back
