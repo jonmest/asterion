@@ -56,6 +56,15 @@ fn family(number: NumberType) -> Family {
     }
 }
 
+/// Whether the numbers of the type use all 64 bits, so that only the flag of overflow tells that a
+/// result does not fit.
+fn fills_word(family: Family) -> bool {
+    matches!(
+        family,
+        Family::Signed(i64::MIN, i64::MAX) | Family::Unsigned(u64::MAX)
+    )
+}
+
 impl Translator<'_, '_> {
     /// `left operator right`.
     pub(crate) fn arithmetic(
@@ -94,9 +103,15 @@ impl Translator<'_, '_> {
                 return self.division(operator, number, Operands { left, right }, place);
             }
         };
-        let outside = self.outside(family, result);
-        let overflow = self.builder.ins().uextend(I64, overflow);
-        let failed = self.builder.ins().bor(overflow, outside);
+        // A type that fills the word cannot have a result outside of it, and the flag alone is
+        // what the branch tests, so that the processor does one jump on it.
+        let failed = if fills_word(family) {
+            overflow
+        } else {
+            let outside = self.outside(family, result);
+            let overflow = self.builder.ins().uextend(I64, overflow);
+            self.builder.ins().bor(overflow, outside)
+        };
         self.fail_if(failed, number, place)?;
         Ok(result)
     }
