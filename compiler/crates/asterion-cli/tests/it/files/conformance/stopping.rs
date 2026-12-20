@@ -76,14 +76,23 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 /// Builds the server for the native target, starts it, and gives back the process, its output,
 /// and the address where it listens.
 fn started(name: &str) -> (Child, BufReader<ChildStdout>, String) {
-    started_from(name, SERVER, false)
+    started_from(name, SERVER, Memory::Checked)
 }
 
-/// `started` for the server with the source `source`, whose memory is `measured` or not.
+/// What a test does with the memory of its server.
+#[derive(Clone, Copy)]
+enum Memory {
+    /// The runtime checks every object, which keeps freed objects.
+    Checked,
+    /// The test measures the memory, so the check of objects is off.
+    Measured,
+}
+
+/// `started` for the server with the source `source`, and what the test does with its memory.
 fn started_from(
     name: &str,
     source: &str,
-    measured: bool,
+    memory: Memory,
 ) -> (Child, BufReader<ChildStdout>, String) {
     let place = same::package(name, source);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
@@ -97,7 +106,7 @@ fn started_from(
         String::from_utf8_lossy(&built.stderr)
     );
     let mut server = Command::new(place.join("dist").join(name));
-    if measured {
+    if matches!(memory, Memory::Measured) {
         // Checking objects keeps the freed ones, so the memory would grow.
         server.env_remove("ASTERION_CHECK_OBJECTS");
     }
@@ -178,7 +187,7 @@ fn a_native_server_closes_a_connection_that_waits_five_seconds_for_a_request() {
 // [PRG-18]
 #[test]
 fn a_client_that_goes_away_at_once_cancels_the_task_of_its_request() {
-    let (mut server, mut output, address) = started_from("native_gone", WAITING, false);
+    let (mut server, mut output, address) = started_from("native_gone", WAITING, Memory::Checked);
     drop(connected(&address));
     // The clients send their requests and go away at once or a little later, at the same time, so
     // that the server learns of some before their tasks know their requests, and of others after.
@@ -242,7 +251,8 @@ fn requests_that_go_away(address: &str, count: u64) {
 // [PRG-18]
 #[test]
 fn requests_whose_clients_went_away_leave_nothing_behind() {
-    let (mut server, _output, address) = started_from("native_gone_memory", QUIET, true);
+    let (mut server, _output, address) =
+        started_from("native_gone_memory", QUIET, Memory::Measured);
     let mut sizes = Vec::new();
     for _ in 0..6 {
         requests_that_go_away(&address, 3000);
