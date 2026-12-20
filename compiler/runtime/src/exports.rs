@@ -15,7 +15,7 @@ pub(crate) use crate::tasks::{
 };
 use crate::{
     arrays, caught, clock, console, env, failure, fibers, input, lists, numbers, objects, random,
-    system, text, web,
+    system, text,
 };
 
 pub(crate) extern "C" fn ast_alloc(bytes: u64) -> u64 {
@@ -400,23 +400,23 @@ pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
 }
 
 pub(crate) extern "C" fn ast_http_call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
-    web::call_handler(asked, handler, handlers)
+    system::web::call_handler(asked, handler, handlers)
 }
 
 pub(crate) extern "C" fn ast_http_asked() -> u64 {
-    web::asked()
+    system::web::asked()
 }
 
 pub(crate) extern "C" fn ast_http_answering() -> u64 {
-    web::answering()
+    system::web::answering()
 }
 
 pub(crate) extern "C" fn ast_http_kept(stream: u64) -> u64 {
-    web::kept(stream)
+    system::web::kept(stream)
 }
 
 pub(crate) extern "C" fn ast_http_keep(stream: u64, bytes: u64) {
-    web::keep(stream, bytes);
+    system::web::keep(stream, bytes);
 }
 
 pub(crate) extern "C" fn ast_files_open(path: u64, mode: u64) -> Pair {

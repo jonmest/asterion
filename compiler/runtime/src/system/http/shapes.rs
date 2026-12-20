@@ -4,7 +4,8 @@
 use asterion_abi::{SHAPE, Shape};
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 
-use crate::{arrays, memory, objects, text, values, web};
+use crate::system::web;
+use crate::{arrays, memory, objects, text, values};
 
 /// The names of the variants of `Method`, in the order of its declaration.
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];

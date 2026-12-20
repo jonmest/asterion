@@ -40,7 +40,7 @@ pub(crate) fn keep(stream: u64, array: u64) {
 #[cfg(test)]
 mod tests {
     use super::{keep, kept};
-    use crate::web::bytes;
+    use crate::system::web::bytes;
     use crate::{objects, values};
 
     #[test]

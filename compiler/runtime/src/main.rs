@@ -10,7 +10,6 @@ mod console;
 mod env;
 mod exports;
 mod failure;
-mod fiber_stack;
 mod fibers;
 mod input;
 mod lists;
@@ -28,7 +27,6 @@ mod tasks;
 mod tests;
 mod text;
 mod values;
-mod web;
 
 fn main() {
     start::run();

@@ -14,8 +14,9 @@ use crate::system::addresses;
 use crate::system::race::{self, Stopper};
 use crate::system::reactor;
 use crate::system::results;
+use crate::system::web;
 use crate::table::Pair;
-use crate::{failure, objects, text, values, web};
+use crate::{failure, objects, text, values};
 
 /// The most that one read of the system takes.
 const PART: usize = 65536;

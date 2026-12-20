@@ -24,7 +24,7 @@ use asterion_abi::{FIBER_MARK, PANICKED};
 use corosensei::stack::Stack;
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
-use crate::fiber_stack::FiberStack;
+use crate::system::fiber_stack::FiberStack;
 use crate::table::Pair;
 use crate::{failure, memory, objects, stack};
 

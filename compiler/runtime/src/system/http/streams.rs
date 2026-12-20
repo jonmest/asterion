@@ -13,8 +13,9 @@ use super::answers;
 use super::problems::{self, HttpProblem};
 use crate::system::reactor::{self, Waited};
 use crate::system::results;
+use crate::system::web;
 use crate::table::Pair;
-use crate::{failure, objects, web};
+use crate::{failure, objects};
 
 /// Whose body a stream reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

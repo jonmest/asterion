@@ -2,6 +2,7 @@
 //! reactor that they wait on (decision 0029).
 
 mod addresses;
+pub(crate) mod fiber_stack;
 mod files;
 pub(crate) mod http;
 mod net;
@@ -9,6 +10,7 @@ mod race;
 mod reactor;
 mod results;
 pub(crate) mod stopping;
+pub(crate) mod web;
 
 pub(crate) use files::{
     close as file_close, create_folder, info as file_info, list as file_list, open as file_open,

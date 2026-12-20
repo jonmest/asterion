@@ -17,8 +17,9 @@ use super::problems::HttpProblem;
 use super::streams;
 use crate::system::reactor;
 use crate::system::results;
+use crate::system::web;
 use crate::table::Pair;
-use crate::{failure, objects, web};
+use crate::{failure, objects};
 
 /// Why a request of the client failed, once it did, which the request and its writer share.
 pub(super) type Failed = Arc<Mutex<Option<HttpProblem>>>;
