@@ -77,6 +77,48 @@ main(l0)
     );
 }
 
+// [ARC-14]
+#[test]
+fn a_check_for_a_stop_signal_is_about_the_last_call_that_gives_one() {
+    let main = mir::function(
+        "main",
+        1,
+        "handlers s* made* stopped signal length",
+        vec![
+            mir::define(1, mir::static_text()),
+            mir::define(2, mir::call(1, &[0])),
+            mir::define(5, Value::Length(mir::l(1))),
+            Statement::Stopped {
+                value: mir::l(3),
+                signal: mir::l(4),
+                then: Block(vec![Statement::Unwind {
+                    value: mir::l(3),
+                    signal: mir::l(4),
+                }]),
+            },
+            mir::ret(2),
+        ],
+    );
+    assert_eq!(
+        mir::counted(mir::program(vec![main, make()]), 0),
+        "\
+main(l0)
+  locals: l0 handlers (number), l1 s (object), l2 made (object), l3 stopped (number), l4 signal (number), l5 length (number)
+0  l1 = static s0
+1  l2 = call f1(l0)
+2  l5 = length l1
+3  if stopped l3 l4 {
+4    drop l1
+5    unwind l3 l4
+   }
+6  dup l2
+7  drop l2
+8  drop l1
+9  return l2
+"
+    );
+}
+
 // [ARC-19]
 #[test]
 fn the_local_of_a_call_that_was_stopped_holds_nothing_to_let_go_of() {
@@ -115,7 +157,7 @@ fn a_check_for_a_stop_signal_comes_right_after_a_call() {
     let program = mir::program(vec![main]);
     assert_eq!(
         mir::lines(&asterion_mir::verify(&program, Stage::Lowered)),
-        "in f0 `main`, statement 1: it checks for a stop signal right after no call"
+        "in f0 `main`, statement 1: it checks for a stop signal that no call before it gave"
     );
 }
 

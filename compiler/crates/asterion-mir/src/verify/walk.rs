@@ -38,7 +38,7 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
         flow: Some(slots),
         frames: Vec::new(),
         next: 0,
-        last_let: None,
+        last_call: None,
     };
     walker.block(&code.body);
     if walker.flow.is_some() {
@@ -67,8 +67,8 @@ struct Walker<'reporter, 'program> {
     frames: Vec<Frame>,
     /// The number of the next statement.
     next: u32,
-    /// The local of the last `Let`, which a `Stopped` right after it is about.
-    last_let: Option<LocalId>,
+    /// The local of the last call that gives a stop signal, which a `Stopped` after it is about.
+    last_call: Option<LocalId>,
 }
 
 impl Walker<'_, '_> {
@@ -159,7 +159,9 @@ impl Walker<'_, '_> {
             self.new_value(local)
         };
         self.give(local, held, place);
-        self.last_let = Some(local);
+        if counts::gives_signal(value) {
+            self.last_call = Some(local);
+        }
     }
 
     /// A block that `Break` can leave.
@@ -180,7 +182,7 @@ impl Walker<'_, '_> {
     /// and the value and the signal that it gave instead are in locals without counts.
     fn stopped(&mut self, given: [LocalId; 2], then: &Block, place: Place) {
         let before = self.flow.clone();
-        if let Some(call) = self.last_let.take()
+        if let Some(call) = self.last_call.take()
             && let Some(slot) = self.slot(call)
         {
             *slot = Slot::at(Held::Nothing, place);

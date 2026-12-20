@@ -2,6 +2,7 @@
 //! local gets its value from `Let` or `Declare` at most once, and labels are unique and around the
 //! `Break` and `Continue` that name them.
 
+use crate::counts;
 use crate::tree::{Block, Class, LabelId, LocalId, Statement, StaticId, TypeBit, Value};
 use crate::verify::check::Reporter;
 use crate::verify::mistake::{Place, What};
@@ -61,16 +62,20 @@ enum Looping {
 
 impl Names<'_, '_> {
     fn block(&mut self, Block(statements): &Block) {
-        let mut previous = None;
+        let mut after_call = false;
         for statement in statements {
             let place = Place(self.next);
             self.next = self.next.saturating_add(1);
-            if matches!(statement, Statement::Stopped { .. }) && !is_call(previous) {
+            if matches!(statement, Statement::Stopped { .. }) && !after_call {
                 self.reporter
                     .about(None, Some(place), What::StoppedAfterNoCall);
             }
             self.statement(statement, place);
-            previous = Some(statement);
+            after_call = match signal_after(statement) {
+                Signal::Given => true,
+                Signal::Kept => after_call,
+                Signal::Gone => false,
+            };
         }
     }
 
@@ -205,12 +210,38 @@ impl Names<'_, '_> {
     }
 }
 
-/// Whether a statement is the `Let` of a call, which can be stopped.
-fn is_call(statement: Option<&Statement>) -> bool {
-    matches!(
-        statement,
-        Some(Statement::Let(_, Value::Call(..) | Value::CallClosure(..)))
-    )
+/// What a statement does with the stop signal that a `Stopped` after it checks.
+enum Signal {
+    /// It is the `Let` of a call that gives one.
+    Given,
+    /// It leaves the signal of an earlier call as it is.
+    Kept,
+    /// Nothing after it can check the signal of an earlier call.
+    Gone,
+}
+
+/// What a statement does with the stop signal: a `Let` of another value, `Dup`, and `Drop` leave
+/// it as it is.
+fn signal_after(statement: &Statement) -> Signal {
+    match statement {
+        Statement::Let(_, value) if counts::gives_signal(value) => Signal::Given,
+        Statement::Let(..) | Statement::Dup(_) | Statement::Drop(_) => Signal::Kept,
+        Statement::Declare(_)
+        | Statement::Set(..)
+        | Statement::SetGlobal(..)
+        | Statement::SetField { .. }
+        | Statement::If { .. }
+        | Statement::Switch { .. }
+        | Statement::Loop(..)
+        | Statement::Labeled(..)
+        | Statement::Break(_)
+        | Statement::Continue(_)
+        | Statement::Return(_)
+        | Statement::TailCall(..)
+        | Statement::Stopped { .. }
+        | Statement::Unwind { .. }
+        | Statement::Panic(_) => Signal::Gone,
+    }
 }
 
 /// The locals that a statement names itself, not counting those in the blocks inside it.

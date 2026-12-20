@@ -67,7 +67,7 @@ pub enum What {
     },
     /// The function ends without `Return` on a way.
     NoReturn,
-    /// `Stopped` comes right after something other than the `Let` of a call.
+    /// `Stopped` comes after no call that gives a stop signal.
     StoppedAfterNoCall,
     /// A number goes into a local that holds objects, where a `Drop` would take it for one.
     NumberAsObject,
@@ -162,7 +162,7 @@ impl Display for What {
             ),
             What::NoReturn => formatter.write_str("a way through the function ends without return"),
             What::StoppedAfterNoCall => {
-                formatter.write_str("it checks for a stop signal right after no call")
+                formatter.write_str("it checks for a stop signal that no call before it gave")
             }
             What::NumberAsObject => formatter.write_str(
                 "it gets a number but holds objects, so letting go of it would crash the program",

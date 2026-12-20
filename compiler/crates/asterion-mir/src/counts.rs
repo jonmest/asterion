@@ -30,7 +30,9 @@
 //!   leave, and `Return` for every block of the function. A declared local that surely has no value
 //!   yet on that way is left out: there is nothing to let go of.
 //! - A call that was stopped gives back zero, so in the block of the `Stopped` after it, its local
-//!   has no value. The value that `Stopped` gives is in a local without counts: it holds the one
+//!   has no value. A `Stopped` is about the last call before it that gives a stop signal: a call
+//!   of compiled code, or a function of the runtime library that gives back a pair. Only `Let`s of
+//!   other values, `Dup`, and `Drop` can come between them. The value that `Stopped` gives is in a local without counts: it holds the one
 //!   reference of the result of a `handle`, which the code passes on as it is, to `Unwind` or to
 //!   the `Set` of the result of the `handle`.
 //! - A call that never comes back (of a function that never returns, or one whose result is of
@@ -46,6 +48,8 @@
 
 use std::collections::BTreeSet;
 use std::mem;
+
+use asterion_abi::Returns;
 
 use crate::ends::Ends;
 use crate::print;
@@ -75,7 +79,7 @@ fn add_to_function(function: &mut Function, ends: &Ends) {
         scopes: Vec::new(),
         labels: Vec::new(),
         flow: Some(BTreeSet::new()),
-        last_let: None,
+        last_call: None,
     };
     let body = mem::take(&mut function.body);
     function.body = adder.block(body, None);
@@ -107,8 +111,8 @@ struct Adder<'ends> {
     labels: Vec<Label>,
     /// What holds before the current statement.
     flow: Flow,
-    /// The local of the last `Let`, which a `Stopped` right after it is about.
-    last_let: Option<LocalId>,
+    /// The local of the last call that gives a stop signal, which a `Stopped` after it is about.
+    last_call: Option<LocalId>,
 }
 
 impl Adder<'_> {
@@ -211,7 +215,7 @@ impl Adder<'_> {
     /// `Stopped`, in whose block the call just before has no value.
     fn stopped(&mut self, value: LocalId, signal: LocalId, then: Block) -> Statement {
         let before = self.flow.clone();
-        if let (Some(unset), Some(call)) = (&mut self.flow, self.last_let) {
+        if let (Some(unset), Some(call)) = (&mut self.flow, self.last_call) {
             unset.insert(call);
         }
         let then = self.block(then, None);
@@ -259,8 +263,10 @@ impl Adder<'_> {
         }
         let borrowed = is_borrowed(&value);
         let comes_back = !self.ends.never_returns(&value);
+        if gives_signal(&value) {
+            self.last_call = Some(local);
+        }
         output.push(Statement::Let(local, value));
-        self.last_let = Some(local);
         if !comes_back {
             self.flow = None;
             return;
@@ -380,6 +386,36 @@ pub(crate) fn taken_over(value: &Value) -> Vec<LocalId> {
         | Value::Element(..)
         | Value::Types(_)
         | Value::Token => Vec::new(),
+    }
+}
+
+/// Whether computing a value gives a stop signal besides it, which a `Stopped` after it checks: a
+/// call of compiled code, or of a function of the runtime library that gives back a pair.
+pub(crate) fn gives_signal(value: &Value) -> bool {
+    match value {
+        Value::Call(..) | Value::CallClosure(..) => true,
+        Value::Runtime(function, _) => function.returns() == Returns::Pair,
+        Value::Copy(_)
+        | Value::Number(_)
+        | Value::Static(_)
+        | Value::Global(_)
+        | Value::Arithmetic { .. }
+        | Value::Negate { .. }
+        | Value::Compare { .. }
+        | Value::Not(_)
+        | Value::Convert { .. }
+        | Value::Wrapping { .. }
+        | Value::Bits { .. }
+        | Value::Float { .. }
+        | Value::New { .. }
+        | Value::Closure(..)
+        | Value::Array(_)
+        | Value::Field(..)
+        | Value::Tag(_)
+        | Value::Length(_)
+        | Value::Element(..)
+        | Value::Types(_)
+        | Value::Token => false,
     }
 }
 
