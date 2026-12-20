@@ -111,7 +111,7 @@ pub fn new_array(length: u64, kind: Kind) -> u64 {
 
 /// Lets go of a reference whose count is not above one.
 pub fn release(object: u64) {
-    let mut left = Vec::new();
+    let mut left = Left::new();
     let mut next = Some(object);
     while let Some(object) = next {
         check(object);
@@ -188,7 +188,8 @@ pub fn retain_shared(object: u64) {
 /// scheme of Lean 4, decision 0027). Stops at objects that are static or marked already. Only the
 /// task that owns the object may call this, before others can reach it.
 pub fn share(object: u64) {
-    let mut left = vec![object];
+    let mut left = Left::new();
+    left.push(object);
     while let Some(object) = left.pop() {
         check(object);
         let count = count(object);
@@ -202,7 +203,8 @@ pub fn share(object: u64) {
 
 /// Makes an object and everything that it holds static.
 pub fn make_static(object: u64) {
-    let mut left = vec![object];
+    let mut left = Left::new();
+    left.push(object);
     while let Some(object) = left.pop() {
         if count(object) == STATIC {
             continue;
@@ -220,8 +222,50 @@ pub fn count(object: u64) -> i64 {
     memory::read(object, COUNT).cast_signed()
 }
 
+/// How many objects `Left` keeps on the stack before it needs memory of its own.
+const NEAR: usize = 16;
+
+/// The objects that are left to visit, the last one first. The first `NEAR` are on the stack, so
+/// that letting go of or sharing an ordinary object needs no memory.
+struct Left {
+    near: [u64; NEAR],
+    /// How many of `near` are used.
+    used: usize,
+    /// The objects that came while `near` was full, after those in it.
+    far: Vec<u64>,
+}
+
+impl Left {
+    const fn new() -> Left {
+        Left {
+            near: [0; NEAR],
+            used: 0,
+            far: Vec::new(),
+        }
+    }
+
+    fn push(&mut self, object: u64) {
+        if self.far.is_empty()
+            && let Some(slot) = self.near.get_mut(self.used)
+        {
+            *slot = object;
+            self.used += 1;
+            return;
+        }
+        self.far.push(object);
+    }
+
+    fn pop(&mut self) -> Option<u64> {
+        if let Some(object) = self.far.pop() {
+            return Some(object);
+        }
+        self.used = self.used.checked_sub(1)?;
+        self.near.get(self.used).copied()
+    }
+}
+
 /// Adds the objects that `object` holds to `left`.
-fn push_objects(object: u64, left: &mut Vec<u64>) {
+fn push_objects(object: u64, left: &mut Left) {
     let Some(shape) = Shape::from_word(memory::read(object, SHAPE)) else {
         return;
     };

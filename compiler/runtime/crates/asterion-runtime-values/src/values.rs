@@ -110,4 +110,21 @@ mod shared {
         assert_eq!(count(held), -1);
         release(holder);
     }
+
+    // [EFF-32]
+    #[test]
+    fn sharing_and_letting_go_reach_more_objects_than_fit_on_the_stack() {
+        let held: Vec<u64> = (0..40).map(|_| text::new("a")).collect();
+        for object in &held {
+            retain(*object);
+        }
+        let holder = values::fields(0, &held, (1 << 40) - 1);
+        share(holder);
+        assert!(held.iter().all(|object| count(*object) == -2));
+        release(holder);
+        assert!(held.iter().all(|object| count(*object) == -1));
+        for object in held {
+            release(object);
+        }
+    }
 }
