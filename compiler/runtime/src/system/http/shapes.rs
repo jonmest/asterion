@@ -2,11 +2,10 @@
 //! responses, servers, streams, and writers.
 
 use asterion_abi::{SHAPE, Shape};
-use hyper::header::{HeaderMap, HeaderName, HeaderValue};
-
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{arrays, text, values};
+use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 
 /// The names of the variants of `Method`, in the order of its declaration.
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
@@ -138,8 +137,9 @@ pub(super) fn writer(number: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Header, header_list, method_tag, request, request_of};
     use asterion_runtime_objects::objects;
+
+    use super::{Header, header_list, method_tag, request, request_of};
 
     #[test]
     fn requests_go_into_values_and_come_back() {

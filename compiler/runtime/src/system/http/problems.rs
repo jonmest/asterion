@@ -83,8 +83,9 @@ pub(super) fn of_hyper(error: &hyper::Error) -> HttpProblem {
 
 #[cfg(test)]
 mod tests {
-    use super::{HttpProblem, of_listening};
     use std::io;
+
+    use super::{HttpProblem, of_listening};
 
     #[test]
     fn errors_of_listening_are_the_problems_of_javascript() {

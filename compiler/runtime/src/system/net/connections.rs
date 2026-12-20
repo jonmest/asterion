@@ -4,6 +4,11 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use asterion_runtime_objects::objects;
+use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::failure;
+use asterion_runtime_values::bytes;
+use asterion_runtime_values::{text, values};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
@@ -14,11 +19,6 @@ use crate::system::addresses;
 use crate::system::race::{self, Stopper};
 use crate::system::reactor;
 use crate::system::results;
-use asterion_runtime_objects::objects;
-use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::failure;
-use asterion_runtime_values::bytes;
-use asterion_runtime_values::{text, values};
 
 /// The most that one read of the system takes.
 const PART: usize = 65536;

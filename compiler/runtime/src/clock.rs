@@ -20,8 +20,9 @@ fn millis(time: SystemTime) -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::millis;
     use std::time::{Duration, UNIX_EPOCH};
+
+    use super::millis;
 
     #[test]
     fn moments_become_milliseconds_on_both_sides_of_the_start() {

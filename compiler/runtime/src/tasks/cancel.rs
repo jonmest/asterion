@@ -3,15 +3,15 @@
 use std::mem;
 use std::sync::Arc;
 
+use asterion_abi::PANICKED;
+use asterion_runtime_fibers::fibers::Results;
+use asterion_runtime_objects::pair::Pair;
+
 use super::cells::{self, Cell};
 use super::scheduler::{self, Place};
 use super::scopes::{Cancel, Closure, Code, Outcome, Phase, Reason, State, Timeout, finish};
 use super::waking::wake;
 use super::{Id, World, cancelled, locks, outside};
-use asterion_abi::PANICKED;
-
-use asterion_runtime_fibers::fibers::Results;
-use asterion_runtime_objects::pair::Pair;
 
 /// The time of `async.timeout` is up: its body is cancelled.
 pub(super) fn time_up(world: &mut World, scope: Id) {

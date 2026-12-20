@@ -3,6 +3,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use asterion_runtime_objects::pair::Pair;
 use hyper::body::Incoming;
 use hyper::client::conn::http1;
 use hyper::header::{HOST, HeaderValue, SET_COOKIE};
@@ -18,7 +19,6 @@ use super::streams::{self, Source};
 use super::writers::{self, Client};
 use crate::system::reactor::{self, Waited};
 use crate::system::results;
-use asterion_runtime_objects::pair::Pair;
 
 /// The ports that `fetch` refuses to send requests to, from the standard of `fetch`.
 const BAD_PORTS: [u16; 82] = [

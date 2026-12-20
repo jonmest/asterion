@@ -2,13 +2,14 @@
 
 use std::thread;
 
+use asterion_runtime_fibers::stack;
+use asterion_runtime_objects::upward::{self, Upward};
+use asterion_runtime_panics::failure;
+
 use crate::load::{self, Image};
 use crate::system::stopping;
 use crate::tasks;
 use crate::tests;
-use asterion_runtime_fibers::stack;
-use asterion_runtime_objects::upward::{self, Upward};
-use asterion_runtime_panics::failure;
 
 /// The size of the stack of the program. Only the pages that it uses take memory.
 const STACK: usize = 1 << 30;

@@ -1,7 +1,6 @@
 //! Options, arrays of objects, and other objects that runtime functions make.
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
-
 use asterion_runtime_objects::{memory, objects};
 
 /// An object with fields, its shape, and the mask of fields that hold objects.
@@ -57,10 +56,11 @@ pub(crate) fn object_array(values: &[u64]) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{none, object_array, some_number, some_object};
-    use crate::text::base;
     use asterion_abi::{LENGTH, SHAPE, Shape};
     use asterion_runtime_objects::{memory, objects};
+
+    use super::{none, object_array, some_number, some_object};
+    use crate::text::base;
 
     // [TYP-30]
     #[test]

@@ -1,7 +1,6 @@
 //! Converting numbers between types, and characters from their numbers (TYP-46, TYP-57).
 
 use asterion_abi::{COUNT, FIELDS, Kind, MASK, NumberType, SHAPE, Shape};
-
 use asterion_runtime_objects::{memory, objects};
 
 use super::words;
@@ -201,9 +200,9 @@ fn truncated_unsigned(value: f64) -> u64 {
 #[cfg(test)]
 mod tests {
     use asterion_abi::NumberType;
+    use asterion_runtime_objects::objects;
 
     use super::try_convert;
-    use asterion_runtime_objects::objects;
 
     // [TYP-46]
     #[test]

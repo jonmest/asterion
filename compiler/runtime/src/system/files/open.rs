@@ -8,15 +8,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_abi::{SHAPE, Shape};
-
-use super::problems::{self, Call, FileProblem};
-use crate::system::reactor;
-use crate::system::results;
 use asterion_runtime_objects::memory;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::text;
+
+use super::problems::{self, Call, FileProblem};
+use crate::system::reactor;
+use crate::system::results;
 
 /// The most that one read of the system takes.
 const PART: usize = 1 << 20;

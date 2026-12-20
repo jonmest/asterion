@@ -11,6 +11,10 @@ use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use asterion_runtime_fibers::fibers::{self, Results, Step};
+use asterion_runtime_fibers::stack;
+use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::{caught, failure};
 use tokio::runtime::{Builder, Runtime};
 use tokio::time;
 
@@ -20,10 +24,6 @@ use super::stopping;
 use super::{
     After, Clock, Id, Numbered, Running, World, answer, cancel, enter, leave, lines, outside, with,
 };
-use asterion_runtime_fibers::fibers::{self, Results, Step};
-use asterion_runtime_fibers::stack;
-use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::{caught, failure};
 
 /// A scheduler of tasks.
 pub(super) struct Scheduler {

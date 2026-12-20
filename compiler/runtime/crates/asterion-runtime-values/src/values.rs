@@ -1,7 +1,6 @@
 //! Objects of the shapes that the system effects of the program answer with.
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
-
 use asterion_runtime_objects::{memory, objects};
 
 /// A record or variant with fields at a variant position. `mask` has bit `i` set for each
@@ -45,10 +44,11 @@ pub fn object_array(values: &[u64]) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{fields, object_array};
-    use crate::text;
     use asterion_abi::{Kind, SHAPE, Shape};
     use asterion_runtime_objects::{memory, objects};
+
+    use super::{fields, object_array};
+    use crate::text;
 
     #[test]
     fn a_variant_holds_its_fields_and_lets_them_go() {
@@ -79,8 +79,9 @@ mod tests {
 /// The tests of counts that tasks share, which make objects with fields.
 #[cfg(test)]
 mod shared {
-    use crate::{text, values};
     use asterion_runtime_objects::objects::{count, release, retain, share};
+
+    use crate::{text, values};
 
     // [EFF-32]
     #[test]

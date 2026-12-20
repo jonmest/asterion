@@ -2,9 +2,9 @@
 //! the rest of the list, or the empty list.
 
 use asterion_abi::{Kind, SHAPE, Shape};
+use asterion_runtime_objects::{memory, objects};
 
 use crate::arrays;
-use asterion_runtime_objects::{memory, objects};
 
 /// An array with the elements of a list, whose links are the variant at position `link`.
 #[must_use]
@@ -26,10 +26,10 @@ pub fn to_array(list: u64, link: u64, objects: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use asterion_abi::{COUNT, FIELDS, Kind, MASK, SHAPE, Shape};
+    use asterion_runtime_objects::{memory, objects};
 
     use super::to_array;
     use crate::arrays;
-    use asterion_runtime_objects::{memory, objects};
 
     fn variant(tag: u16, fields: &[u64]) -> u64 {
         let count = u32::try_from(fields.len()).unwrap_or_default();

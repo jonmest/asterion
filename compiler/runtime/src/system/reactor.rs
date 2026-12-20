@@ -8,12 +8,12 @@
 
 use std::future::Future;
 
+use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::failure;
 use tokio::runtime::{Handle, Runtime};
 use tokio::task;
 
 use crate::tasks::{self, Parked};
-use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::failure;
 
 /// How waiting for a future ended.
 pub(crate) enum Waited<T> {

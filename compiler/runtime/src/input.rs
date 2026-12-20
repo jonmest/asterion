@@ -111,9 +111,10 @@ fn decode(bytes: &[u8]) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Input, decode, take_line};
     use asterion_runtime_objects::objects;
     use asterion_runtime_values::text;
+
+    use super::{Input, decode, take_line};
 
     #[test]
     fn a_line_ends_with_a_line_feed_and_a_carriage_return_is_dropped() {

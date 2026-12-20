@@ -21,16 +21,15 @@ use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use asterion_abi::PANICKED;
-
-use corosensei::stack::Stack;
-use corosensei::{Coroutine, CoroutineResult, Yielder};
-
-use crate::failure;
 use asterion_runtime_fibers::fiber_stack::FiberStack;
 use asterion_runtime_fibers::{fibers, stack};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::text;
+use corosensei::stack::Stack;
+use corosensei::{Coroutine, CoroutineResult, Yielder};
+
+use crate::failure;
 
 /// The size of the stack of the caught code. Only the pages that it uses take memory.
 const STACK_SIZE: usize = 64 << 20;
@@ -227,12 +226,12 @@ mod tests {
     use std::ptr::NonNull;
 
     use asterion_abi::PANICKED;
-
-    use super::{Ended, thrown_away};
-    use crate::failure;
     use asterion_runtime_objects::pair::Pair;
     use asterion_runtime_objects::{memory, objects};
     use asterion_runtime_values::text;
+
+    use super::{Ended, thrown_away};
+    use crate::failure;
 
     /// `catch_panic`, with the result that its export gives compiled code.
     fn catch(body: u64, handlers: u64, objects: u64) -> Pair {

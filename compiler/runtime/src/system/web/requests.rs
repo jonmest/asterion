@@ -7,14 +7,14 @@ use std::mem;
 use std::sync::Mutex;
 
 use asterion_abi::{Kind, SHAPE, Shape};
-
-use crate::{system, tasks};
 use asterion_runtime_fibers::calls;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{text, values};
+
+use crate::{system, tasks};
 
 /// A request that a request function answers.
 #[derive(Debug, Clone, Copy)]
@@ -151,8 +151,9 @@ fn lock<R>(change: impl FnOnce(&mut BTreeMap<u64, Running>) -> R) -> Option<R> {
 
 #[cfg(test)]
 mod tests_of_requests {
-    use super::failed;
     use asterion_runtime_objects::objects;
+
+    use super::failed;
 
     #[test]
     fn a_failed_request_is_answered_with_500() {

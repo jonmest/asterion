@@ -5,7 +5,6 @@
 use std::mem;
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, SHAPE, Shape};
-
 use asterion_runtime_objects::{memory, objects};
 
 /// A new array with these elements and room for at least as many. It takes a reference to each
@@ -306,9 +305,9 @@ fn elements(array: u64) -> Vec<u64> {
 #[cfg(test)]
 mod tests {
     use asterion_abi::{COUNT, Kind};
+    use asterion_runtime_objects::{memory, objects};
 
     use super::{concat_owned, elements, length, new, push, push_owned, slice, take_owned};
-    use asterion_runtime_objects::{memory, objects};
 
     fn numbers(elements: &[u64]) -> u64 {
         new(elements, Kind::Numbers)

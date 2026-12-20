@@ -90,8 +90,9 @@ fn described(number: i32) -> Option<(&'static str, &'static str)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Call, FileProblem, of};
     use std::io;
+
+    use super::{Call, FileProblem, of};
 
     #[test]
     fn errors_of_the_system_are_the_problems_of_javascript() {

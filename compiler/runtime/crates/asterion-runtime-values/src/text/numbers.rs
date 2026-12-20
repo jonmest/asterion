@@ -75,10 +75,11 @@ fn take_digits(bytes: &[u8]) -> Option<&[u8]> {
 
 #[cfg(test)]
 mod tests {
-    use super::{char_code, char_from_code, is_decimal_number, is_whole_number};
-    use crate::text::base;
     use asterion_abi::{SHAPE, Shape};
     use asterion_runtime_objects::{memory, objects};
+
+    use super::{char_code, char_from_code, is_decimal_number, is_whole_number};
+    use crate::text::base;
 
     fn tag(object: u64) -> u16 {
         Shape::from_word(memory::read(object, SHAPE)).map_or(0xffff, |shape| shape.tag)

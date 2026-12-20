@@ -67,8 +67,9 @@ fn message(number: i32, error: &io::Error, call: &str, address: &str) -> String 
 
 #[cfg(test)]
 mod tests {
-    use super::{NetProblem, of};
     use std::io;
+
+    use super::{NetProblem, of};
 
     #[test]
     fn errors_of_the_system_are_the_problems_of_javascript() {

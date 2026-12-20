@@ -10,15 +10,15 @@ use super::cells::Cell;
 use super::scheduler::{self, Place, Timer, TimerKey};
 use super::waking::wake_waiter;
 pub(super) use super::waking::{suspended, take_turns, wait_for, waits, wake};
-use super::{Id, Native, Running, World, answer, cancelled, channels, native, option};
 use asterion_abi::PANICKED;
-
 use asterion_runtime_fibers::calls;
 use asterion_runtime_fibers::fibers::{Caught, Results};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::caught;
 use asterion_runtime_panics::failure;
+
+use super::{Id, Native, Running, World, answer, cancelled, channels, native, option};
 
 /// A task.
 pub(super) struct Task {

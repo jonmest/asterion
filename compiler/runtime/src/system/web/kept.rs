@@ -39,10 +39,11 @@ pub(crate) fn keep(stream: u64, array: u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{keep, kept};
     use asterion_runtime_objects::objects;
     use asterion_runtime_values::bytes;
     use asterion_runtime_values::values;
+
+    use super::{keep, kept};
 
     #[test]
     fn bytes_given_back_come_once() {

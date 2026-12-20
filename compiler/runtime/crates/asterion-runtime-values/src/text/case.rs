@@ -25,9 +25,10 @@ pub fn to_lower(text: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use asterion_runtime_objects::objects;
+
     use super::{reverse, to_lower, to_upper};
     use crate::text::base;
-    use asterion_runtime_objects::objects;
 
     // [TYP-49]
     #[test]

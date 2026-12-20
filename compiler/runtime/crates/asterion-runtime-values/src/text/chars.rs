@@ -3,9 +3,9 @@
 use std::str;
 
 use asterion_abi::{Kind, LENGTH};
+use asterion_runtime_objects::{memory, objects};
 
 use crate::text::{base, make};
-use asterion_runtime_objects::{memory, objects};
 
 /// How many Unicode scalar values the text has.
 #[must_use]
@@ -102,10 +102,11 @@ pub fn from_bytes_array(array: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
-    use crate::text::base;
     use asterion_abi::{Kind, LENGTH, SHAPE, Shape};
     use asterion_runtime_objects::{memory, objects};
+
+    use super::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
+    use crate::text::base;
 
     fn tag(object: u64) -> u16 {
         Shape::from_word(memory::read(object, SHAPE)).map_or(0xffff, |shape| shape.tag)

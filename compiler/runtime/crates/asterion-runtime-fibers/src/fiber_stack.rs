@@ -149,8 +149,9 @@ fn page_size() -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::FiberStack;
     use corosensei::stack::Stack;
+
+    use super::FiberStack;
 
     #[test]
     fn a_stack_has_its_size_and_a_guard_page() {

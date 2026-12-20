@@ -13,14 +13,15 @@ use std::collections::VecDeque;
 use std::mem;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::cells::{self, Cell, Woken};
-use super::scheduler::Place;
-use super::scopes::{Reason, State};
-use super::{Clock, Id, World, answer};
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
+
+use super::cells::{self, Cell, Woken};
+use super::scheduler::Place;
+use super::scopes::{Reason, State};
+use super::{Clock, Id, World, answer};
 
 /// A channel.
 pub(super) struct Channel {

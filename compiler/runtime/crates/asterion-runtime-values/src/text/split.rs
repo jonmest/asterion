@@ -1,9 +1,9 @@
 //! Splitting text, its lines, and joining an array of texts.
 
 use asterion_abi::LENGTH;
+use asterion_runtime_objects::{memory, objects};
 
 use crate::text::{base, make};
-use asterion_runtime_objects::{memory, objects};
 
 /// The pieces of the text between the separators, from the left.
 #[must_use]
@@ -102,10 +102,11 @@ fn join_length(separator: usize, parts: u64, count: u32) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{join_parts, lines, split, split_first};
-    use crate::text::{base, make};
     use asterion_abi::LENGTH;
     use asterion_runtime_objects::objects;
+
+    use super::{join_parts, lines, split, split_first};
+    use crate::text::{base, make};
 
     /// The texts of an array of objects, as Rust strings.
     fn strings(array: u64) -> Vec<String> {

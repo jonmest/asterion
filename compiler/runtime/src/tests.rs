@@ -3,10 +3,11 @@
 
 use std::io::{self, Write};
 
-use crate::load::Image;
 use asterion_runtime_panics::console;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::text;
+
+use crate::load::Image;
 
 /// The exit code of a test that passed but left objects alive.
 const OBJECTS_LEFT: i32 = failure::OBJECTS_LEFT;

@@ -1,9 +1,9 @@
 //! The table of the functions of the runtime library, in the order that the compiled code expects.
 
 use asterion_abi::with_runtime_functions;
+use asterion_runtime_objects::pair::Pair;
 
 use crate::exports;
-use asterion_runtime_objects::pair::Pair;
 
 /// The type of a function of the table.
 macro_rules! signature {

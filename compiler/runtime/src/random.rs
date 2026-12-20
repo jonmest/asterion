@@ -3,7 +3,6 @@
 use std::io::{self, ErrorKind};
 
 use asterion_abi::Kind;
-
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_panics::failure;
 
@@ -64,8 +63,9 @@ fn fill(bytes: &mut [u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::bytes;
     use asterion_runtime_objects::objects;
+
+    use super::bytes;
 
     #[test]
     fn random_bytes_have_the_length_that_was_asked_for() {

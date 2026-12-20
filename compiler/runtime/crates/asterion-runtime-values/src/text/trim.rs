@@ -51,9 +51,10 @@ pub fn without_end(text: u64, end: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use asterion_runtime_objects::objects;
+
     use super::{trim_end, trim_start, without_end, without_start};
     use crate::text::base;
-    use asterion_runtime_objects::objects;
 
     // [TYP-49]
     #[test]

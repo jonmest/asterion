@@ -4,10 +4,9 @@ use std::str;
 
 use asterion_abi::NumberType;
 
-use crate::text;
-
 use super::conversions::{self, Sign};
 use super::words;
+use crate::text;
 
 /// The text of an object, which is in UTF-8.
 fn text_of<'text>(object: u64) -> &'text str {
@@ -80,10 +79,10 @@ pub fn read_float(object: u64, number: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use asterion_abi::NumberType;
+    use asterion_runtime_objects::objects;
 
     use super::{fits, read_float, read_integer};
     use crate::text;
-    use asterion_runtime_objects::objects;
 
     // [TYP-53]
     #[test]

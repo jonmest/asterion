@@ -10,10 +10,10 @@ use std::ptr;
 use std::slice;
 
 use asterion_abi::{HEADER_SIZE, Header, PAGE, RuntimeFunction, TRAILER_SIZE, Trailer};
-
-use crate::table::{TABLE, Table};
 use asterion_runtime_objects::memory;
 use asterion_runtime_objects::pair::Pair;
+
+use crate::table::{TABLE, Table};
 
 /// A compiled program in memory.
 pub(crate) struct Image {
