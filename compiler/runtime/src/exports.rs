@@ -5,7 +5,10 @@ use std::cmp::Ordering;
 
 use asterion_abi::{Kind, NumberType};
 
-use crate::{arrays, clock, console, env, failure, input, lists, numbers, objects, random, text};
+use crate::table::Pair;
+use crate::{
+    arrays, clock, console, env, failure, fibers, input, lists, numbers, objects, random, text,
+};
 
 pub(crate) extern "C" fn ast_alloc(bytes: u64) -> u64 {
     objects::allocate(bytes)
@@ -47,6 +50,29 @@ pub(crate) extern "C" fn ast_callee_handlers(handlers: u64, key: u64) -> u64 {
     }
     objects::retain(found);
     found
+}
+
+pub(crate) extern "C" fn ast_fiber_new() -> u64 {
+    fibers::new()
+}
+
+pub(crate) extern "C" fn ast_fiber_start(fiber: u64, body: u64, handlers: u64) -> Pair {
+    fibers::start(fiber, body, handlers)
+}
+
+pub(crate) extern "C" fn ast_fiber_resume(fiber: u64, value: u64, objects: u64) -> Pair {
+    if objects != 0 {
+        objects::retain(value);
+    }
+    fibers::drive(fiber, Pair { value, status: 0 })
+}
+
+pub(crate) extern "C" fn ast_fiber_suspend(fiber: u64, request: u64) -> Pair {
+    fibers::put_aside(fiber, request)
+}
+
+pub(crate) extern "C" fn ast_fiber_free(fiber: u64) {
+    fibers::free(fiber);
 }
 
 pub(crate) extern "C" fn ast_row_handlers(handlers: u64, key: u64) -> u64 {

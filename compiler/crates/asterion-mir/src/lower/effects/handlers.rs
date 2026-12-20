@@ -136,7 +136,7 @@ impl Context<'_> {
     }
 
     /// The position of an operation in its effect, and the type of its answer.
-    fn operation(&self, effect: &Ty, operation: &str, own: &[Ty]) -> Lowered<(u32, Ty)> {
+    pub(crate) fn operation(&self, effect: &Ty, operation: &str, own: &[Ty]) -> Lowered<(u32, Ty)> {
         let Ty::Effect { id, arguments, .. } = effect else {
             return Err(Problem::Broken(
                 "an operation of something that is not an effect",

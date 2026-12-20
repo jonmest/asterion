@@ -1,0 +1,243 @@
+//! The code of a `handle` whose clauses go on after `resume` runs on a stack of its own, a *fiber*
+//! (EFF-12). An operation of such a `handle` puts the fiber aside and gives the call of its clause
+//! to the code that runs the fiber, on the stack of the `handle`. `resume` in the clause goes on
+//! with the fiber until the code of the `handle` ends or another operation puts it aside again, so
+//! the clause gets the result of the rest of the code.
+//!
+//! An operation of a `handle` further out, while an inner fiber runs, is passed out from fiber to
+//! fiber until it reaches its own. A clause that ends without `resume` stops the code of the fiber:
+//! the operation that waits gets the fiber itself as its stop signal, which no `handle` catches, so
+//! the code ends the way a stop signal ends it, and deferred code runs (ARC-26).
+
+use std::cell::RefCell;
+use std::mem;
+use std::ptr;
+
+use corosensei::stack::{DefaultStack, Stack};
+use corosensei::{Coroutine, CoroutineResult, Yielder};
+
+use crate::table::Pair;
+use crate::{failure, memory, objects, stack};
+
+/// The size of the stack of a fiber. Only the pages that it uses take memory.
+const STACK_SIZE: usize = 8 << 20;
+
+/// Why a fiber was put aside.
+enum Aside {
+    /// An operation of its own `handle`, with the call of its clause: a closure that takes no
+    /// arguments.
+    Own(u64),
+    /// An operation of the `handle` of another fiber further out, and the call of its clause.
+    Passed {
+        /// The fiber of that `handle`.
+        target: u64,
+        /// The call of the clause.
+        request: u64,
+    },
+}
+
+/// The code of a fiber, which gets the answer of an operation when it goes on.
+type Code = Coroutine<Pair, Aside, Pair, DefaultStack>;
+
+/// A fiber.
+struct Fiber {
+    /// Its code, from the start of its `handle` on.
+    code: Option<Code>,
+    /// What puts its code aside, while the code is started.
+    yielder: *const Yielder<Pair, Aside>,
+    /// While a clause stops its code: the result that the clause gave.
+    stopping: Option<Pair>,
+    /// The lowest usable address of its stack, below which its guard area is.
+    low: usize,
+}
+
+thread_local! {
+    /// The fibers whose code runs, the innermost last.
+    static RUNNING: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The type of the code of a closure with this many arguments after the closure and its
+/// handlers, which gives back a value and a stop signal.
+type Call0 = extern "C" fn(u64, u64) -> Pair;
+type Call1 = extern "C" fn(u64, u64, u64) -> Pair;
+type Call2 = extern "C" fn(u64, u64, u64, u64) -> Pair;
+type Call3 = extern "C" fn(u64, u64, u64, u64, u64) -> Pair;
+type Call4 = extern "C" fn(u64, u64, u64, u64, u64, u64) -> Pair;
+
+/// A new fiber, whose code has not started.
+pub(crate) fn new() -> u64 {
+    let fiber = Box::new(Fiber {
+        code: None,
+        yielder: ptr::null(),
+        stopping: None,
+        low: 0,
+    });
+    memory::address(Box::into_raw(fiber))
+}
+
+/// Starts the code of a fiber: the closure `body`, with `handlers`, which the fiber keeps until
+/// its code ends. Gives back the result of the `handle`.
+pub(crate) fn start(fiber: u64, body: u64, handlers: u64) -> Pair {
+    objects::retain(body);
+    objects::retain(handlers);
+    let stack = DefaultStack::new(STACK_SIZE)
+        .unwrap_or_else(|_| failure::panic("the program ran out of memory"));
+    let low = stack.limit().get();
+    let code = Coroutine::with_stack(stack, move |yielder: &Yielder<Pair, Aside>, _: Pair| {
+        // SAFETY: the fiber lives until `free`, which comes after its code ended; the yielder
+        // lives as long as the code runs, which is as long as it is used.
+        unsafe { (*memory::pointer::<Fiber>(fiber)).yielder = ptr::from_ref(yielder) };
+        let ended = call(body, handlers, &[]);
+        objects::release(body);
+        objects::release(handlers);
+        ended
+    });
+    // SAFETY: `fiber` came from `new`, and is not freed before its `handle` ends.
+    unsafe { (*memory::pointer::<Fiber>(fiber)).code = Some(code) };
+    // SAFETY: as above.
+    unsafe { (*memory::pointer::<Fiber>(fiber)).low = low };
+    drive(
+        fiber,
+        Pair {
+            value: 0,
+            status: 0,
+        },
+    )
+}
+
+/// Goes on with the code of a fiber with an answer, until its `handle` has a result: the value of
+/// its code, or of a clause that did not resume.
+pub(crate) fn drive(fiber: u64, answer: Pair) -> Pair {
+    let mut answer = answer;
+    loop {
+        // SAFETY: `fiber` came from `new` and is alive; only the field of the code is borrowed
+        // while the code runs, and the code itself reaches only the field of the yielder.
+        let code = unsafe { &mut (*memory::pointer::<Fiber>(fiber)).code };
+        let Some(code) = code.as_mut().filter(|code| !code.done()) else {
+            failure::panic("`resume` after the code of its `handle` ended")
+        };
+        // SAFETY: as above; the field is not part of the code.
+        let low = unsafe { (*memory::pointer::<Fiber>(fiber)).low };
+        RUNNING.with_borrow_mut(|running| running.push(fiber));
+        let outer = stack::enter_fiber(low);
+        let result = code.resume(answer);
+        stack::enter_fiber(outer);
+        RUNNING.with_borrow_mut(Vec::pop);
+        match result {
+            CoroutineResult::Return(ended) if ended.status == fiber => {
+                // SAFETY: `fiber` is alive, and its code ended.
+                let stopping = unsafe { (*memory::pointer::<Fiber>(fiber)).stopping.take() };
+                return stopping.unwrap_or(ended);
+            }
+            CoroutineResult::Return(ended) => return ended,
+            CoroutineResult::Yield(Aside::Own(request)) => {
+                let result = call_request(request);
+                if is_done(fiber) {
+                    return result;
+                }
+                return stop(fiber, result);
+            }
+            CoroutineResult::Yield(Aside::Passed { target, request }) => {
+                answer = put_aside(target, request);
+            }
+        }
+    }
+}
+
+/// In the code of a fiber: an operation of the `handle` of `target`. Puts the code aside until
+/// the clause resumes. The request lives until then.
+pub(crate) fn put_aside(target: u64, request: u64) -> Pair {
+    let current = RUNNING.with_borrow(|running| running.last().copied());
+    let Some(current) = current else {
+        failure::panic("an operation of a `handle` that has ended")
+    };
+    // SAFETY: a running fiber is alive, and its yielder was set when its code started.
+    let yielder = unsafe { (*memory::pointer::<Fiber>(current)).yielder };
+    let aside = if current == target {
+        Aside::Own(request)
+    } else {
+        Aside::Passed { target, request }
+    };
+    // SAFETY: the yielder belongs to the code that runs now, the innermost fiber.
+    unsafe { (*yielder).suspend(aside) }
+}
+
+/// Frees a fiber after its `handle` ended.
+pub(crate) fn free(fiber: u64) {
+    if !is_done(fiber) {
+        failure::panic("a `handle` ended while its code still waits")
+    }
+    // SAFETY: `fiber` came from `Box::into_raw` in `new`, and nothing uses it after this.
+    drop(unsafe { Box::from_raw(memory::pointer::<Fiber>(fiber)) });
+}
+
+/// Whether the code of a fiber ended.
+fn is_done(fiber: u64) -> bool {
+    // SAFETY: `fiber` came from `new` and is alive, and its code does not run now.
+    let code = unsafe { &(*memory::pointer::<Fiber>(fiber)).code };
+    code.as_ref().is_none_or(Coroutine::done)
+}
+
+/// Stops the code of a fiber whose clause gave `result` without resuming. The operation that
+/// waits gets the fiber as its stop signal. Deferred code on the way can still call clauses of the
+/// `handle`; their `resume` gives back the result so far, and the last clause gives the result of
+/// the `handle`, as on JavaScript.
+fn stop(fiber: u64, result: Pair) -> Pair {
+    if result.status != 0 {
+        // The clause itself stopped: its signal goes further out. The code of the fiber still
+        // ends, to let go of what it holds.
+        let _ = stop(
+            fiber,
+            Pair {
+                value: 0,
+                status: 0,
+            },
+        );
+        return result;
+    }
+    // SAFETY: `fiber` is alive, and its code does not run now.
+    unsafe { (*memory::pointer::<Fiber>(fiber)).stopping = Some(result) };
+    drive(
+        fiber,
+        Pair {
+            value: 0,
+            status: fiber,
+        },
+    )
+}
+
+/// Calls the clause of an operation. The clause borrows the arguments from the request, which
+/// lives on after `resume` lets the operation that made it end.
+fn call_request(request: u64) -> Pair {
+    objects::retain(request);
+    let clause = objects::field(request, 0);
+    let count = objects::field_count(request);
+    let arguments: Vec<u64> = (1..count)
+        .map(|field| objects::field(request, field))
+        .collect();
+    let result = call(clause, 0, &arguments);
+    objects::release(request);
+    result
+}
+
+/// Calls a closure with handlers and arguments.
+fn call(closure: u64, handlers: u64, arguments: &[u64]) -> Pair {
+    let code = memory::pointer::<u8>(objects::field(closure, 0)).cast_const();
+    match *arguments {
+        [] => code_of::<Call0>(code)(closure, handlers),
+        [a] => code_of::<Call1>(code)(closure, handlers, a),
+        [a, b] => code_of::<Call2>(code)(closure, handlers, a, b),
+        [a, b, c] => code_of::<Call3>(code)(closure, handlers, a, b, c),
+        [a, b, c, d] => code_of::<Call4>(code)(closure, handlers, a, b, c, d),
+        _ => failure::panic("an operation with more than four parameters"),
+    }
+}
+
+/// The code of a closure as a function of the type `F`.
+fn code_of<F: Copy>(code: *const u8) -> F {
+    // SAFETY: compiled code put the address of a function into the closure, which takes the
+    // closure, its handlers, and its arguments, and gives back a value and a stop signal, in the C
+    // calling convention. The callers above pick `F` by the number of arguments that the function
+    // takes: that of the parameters of the operation, or none for the code of a `handle`.
+    unsafe { mem::transmute_copy::<*const u8, F>(&code) }
+}

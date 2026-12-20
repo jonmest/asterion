@@ -34,6 +34,19 @@ macro_rules! with_runtime_functions {
             /// The handlers under the key in the object of handlers itself, not in its parents, or
             /// else the handlers themselves (EFF-30).
             fn ast_callee_handlers(handlers, key) -> Word = CalleeHandlers;
+            /// A new fiber, for the code of a `handle` whose clauses go on after `resume` (EFF-12).
+            fn ast_fiber_new() -> Word = FiberNew;
+            /// Runs the closure `body` with `handlers` on the stack of the fiber, and gives back the
+            /// result of its `handle`.
+            fn ast_fiber_start(fiber, body, handlers) -> Pair = FiberStart;
+            /// `resume(value)`: goes on with the code of the fiber, and gives back the result of
+            /// its `handle`. `objects` is 1 if the value is an object.
+            fn ast_fiber_resume(fiber, value, objects) -> Pair = FiberResume;
+            /// An operation of the `handle` of the fiber: puts the code aside and has the closure
+            /// `request`, which takes no arguments, called on the stack of the `handle`.
+            fn ast_fiber_suspend(fiber, request) -> Pair = FiberSuspend;
+            /// Frees a fiber after its `handle` ended.
+            fn ast_fiber_free(fiber) -> Nothing = FiberFree;
             /// Writes text and a line break to standard output.
             fn ast_print_line(text) -> Nothing = PrintLine;
             /// Writes text to standard output.

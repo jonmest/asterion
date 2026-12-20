@@ -3,13 +3,15 @@
 //! Each clause is a closure, which the handler object holds, and an operation calls it where it
 //! happens. A clause that ends with `resume(answer)` gives back the answer, so the operation is a
 //! plain call (EFF-15). A clause that ends without `resume` stops the handled code: it gives back
-//! its value with the token of the `handle` as the stop signal (EFF-13, ARC-26). A clause that
-//! does something after `resume` is not on the native target yet.
+//! its value with the token of the `handle` as the stop signal (EFF-13, ARC-26). A `handle` with a
+//! clause that does something after `resume` runs its code on a fiber (`later`); its clauses are
+//! closures as well, with the fiber in place of the token.
 
 use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return, Ty, VariableId};
 
 use crate::lower::calls;
 use crate::lower::effects::exits::{Exit, Handled};
+use crate::lower::effects::later::Resumed;
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::TypeScope;
 use crate::problem::{Feature, Lowered, Problem};
@@ -24,6 +26,16 @@ enum Position {
     Inside,
 }
 
+/// How the clauses of a `handle` give back their value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Mode {
+    /// The clause runs where the operation happens, and stops the code if it does not resume.
+    Now,
+    /// The clause runs on the stack of its `handle`, whose code runs on a fiber, and `resume`
+    /// goes on with the fiber. The `handle` gives values of this type.
+    Later(Ty),
+}
+
 /// What a clause closure gets from the code around its `handle`.
 struct Outside<'clause> {
     /// The type parameters of the function.
@@ -34,6 +46,8 @@ struct Outside<'clause> {
     has_handlers: bool,
     /// The variables from outside that the clause uses: values, cells, and handlers.
     free: &'clause [VariableId],
+    /// How the clause gives back its value.
+    mode: Mode,
 }
 
 impl Lowering<'_, '_> {
@@ -44,6 +58,9 @@ impl Lowering<'_, '_> {
         value: ExprId,
         on_return: Option<&Return>,
     ) -> Lowered<Valued> {
+        if is_later(self.body, handlers) {
+            return self.handle_later(handlers, value, on_return);
+        }
         let token = self.local_value("token", Class::Number, Value::Token)?;
         let mut stopped = Ty::Never;
         for handler in handlers {
@@ -86,6 +103,9 @@ impl Lowering<'_, '_> {
 
     /// `resume(answer)` at the end of a clause: the clause gives back the answer.
     pub(crate) fn resume(&mut self, answer: ExprId) -> Lowered<Valued> {
+        if self.resumed.is_some() {
+            return self.resume_later(answer);
+        }
         let answer = self.expression(answer)?;
         self.emit(Statement::Return(answer.local));
         self.never()
@@ -108,7 +128,7 @@ impl Lowering<'_, '_> {
                 .iter()
                 .find(|clause| clause.operation == operation.name);
             let clause = clause.ok_or(Problem::Broken("an operation without a clause"))?;
-            let (closure, ty) = self.clause_closure(clause, token)?;
+            let (closure, ty) = self.clause_closure(clause, token, Mode::Now)?;
             fields.push(closure);
             if stopped == Ty::Never {
                 stopped = ty;
@@ -119,12 +139,18 @@ impl Lowering<'_, '_> {
         Ok(stopped)
     }
 
-    /// The closure of a clause, and the type of its value.
-    fn clause_closure(&mut self, clause: &Clause, token: LocalId) -> Lowered<(LocalId, Ty)> {
+    /// The closure of a clause, and the type of its value. Its first field is the token of the
+    /// `handle`, or its fiber.
+    pub(crate) fn clause_closure(
+        &mut self,
+        clause: &Clause,
+        token: LocalId,
+        mode: Mode,
+    ) -> Lowered<(LocalId, Ty)> {
         if !clause.type_parameters.is_empty() || !clause.evidence.is_empty() {
             return Err(Problem::NotYet(Feature::Handlers));
         }
-        if resumes_later(self.body, clause.value, Position::Last) {
+        if mode == Mode::Now && resumes_later(self.body, clause.value, Position::Last) {
             return Err(Problem::NotYet(Feature::ResumeLater));
         }
         let mut free = self.free_variables(&clause.parameters, clause.value)?;
@@ -147,6 +173,7 @@ impl Lowering<'_, '_> {
             evidence: self.evidence.len(),
             has_handlers: self.handlers.is_some(),
             free: &free,
+            mode,
         };
         let body = self.body;
         let mut inner = Lowering::new(self.context, body);
@@ -180,6 +207,12 @@ impl Lowering<'_, '_> {
             Ok(local)
         };
         let token = next(self, "token", Class::Number)?;
+        if let Mode::Later(ty) = &outside.mode {
+            self.resumed = Some(Resumed {
+                fiber: token,
+                ty: ty.clone(),
+            });
+        }
         if outside.has_handlers {
             self.handlers = Some(next(self, "handlers", Class::Number)?);
         }
@@ -208,22 +241,31 @@ impl Lowering<'_, '_> {
             self.bind_value(*parameter, local)?;
         }
         let value = self.expression(clause.value)?;
-        self.emit(Statement::Unwind {
-            value: value.local,
-            signal: token,
-        });
+        match outside.mode {
+            Mode::Now => self.emit(Statement::Unwind {
+                value: value.local,
+                signal: token,
+            }),
+            Mode::Later(_) => self.emit(Statement::Return(value.local)),
+        }
         Ok((all, value.ty))
     }
 
     /// The class of the local that holds a variable from outside in a clause: a cell or a handler
     /// is an object.
-    fn free_class(&self, variable: VariableId) -> Lowered<Class> {
+    pub(crate) fn free_class(&self, variable: VariableId) -> Lowered<Class> {
         let declared = &self.body.variables[variable];
         if self.is_cell(variable) || matches!(declared.ty, Ty::Effect { .. }) {
             return Ok(Class::Object);
         }
         self.context.class(&declared.ty, &self.scope)
     }
+}
+
+/// Whether a clause of these handlers calls `resume` and then does something more.
+pub(crate) fn is_later(body: &Body, handlers: &[Handler]) -> bool {
+    let mut clauses = handlers.iter().flat_map(|handler| handler.clauses.iter());
+    clauses.any(|clause| resumes_later(body, clause.value, Position::Last))
 }
 
 /// Whether a clause calls `resume` and then does something more.
@@ -262,7 +304,7 @@ fn resumes_later(body: &Body, id: ExprId, position: Position) -> bool {
 
 /// The variables of handlers that the calls and operations of an expression use, outside of
 /// closures, whose handlers come from where they are called.
-fn handler_variables(body: &Body, id: ExprId) -> Vec<VariableId> {
+pub(crate) fn handler_variables(body: &Body, id: ExprId) -> Vec<VariableId> {
     let mut found = Vec::new();
     let mut left = vec![id];
     while let Some(id) = left.pop() {

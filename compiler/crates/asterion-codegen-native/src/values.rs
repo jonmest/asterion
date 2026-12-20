@@ -50,6 +50,9 @@ impl Translator<'_, '_> {
             }
             MirValue::Runtime(function, arguments) => {
                 let arguments = self.all(arguments)?;
+                if function.returns() == Returns::Pair {
+                    return self.runtime_pair(local, *function, &arguments);
+                }
                 self.runtime(*function, &arguments)
             }
             MirValue::New { tag, fields } => self.new_object(*tag, fields),
@@ -134,6 +137,26 @@ impl Translator<'_, '_> {
             signal,
         });
         Ok(value)
+    }
+
+    /// Calls a function of the runtime library that gives back a value and a stop signal.
+    fn runtime_pair(
+        &mut self,
+        local: LocalId,
+        function: RuntimeFunction,
+        arguments: &[Value],
+    ) -> Made<Value> {
+        let table = self.address(Symbol::Table);
+        let offset = i32::try_from(function.index() * 8).map_err(|_| Problem::TooLarge)?;
+        let code = self
+            .builder
+            .ins()
+            .load(I64, function::trusted(), table, offset);
+        let signature = self
+            .builder
+            .import_signature(signature(arguments.len(), RESULTS));
+        let call = self.builder.ins().call_indirect(signature, code, arguments);
+        self.results(local, call)
     }
 
     fn call_closure(

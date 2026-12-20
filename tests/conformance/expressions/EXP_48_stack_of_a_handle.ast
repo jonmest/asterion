@@ -1,0 +1,11 @@
+// The code of a handle whose clauses go on after resume runs on a stack of its own, which ends
+// as the stack of the program does.
+
+effect Ask { fn ask() -> i32 }
+
+fn deep(n: i64) -> i64 does Ask { if n == 0 { Ask.ask().to_i64() } else { deep(n - 1) + 1 } }
+
+// panics: the program ran out of stack
+test "deep code on a fiber" {
+  let _ = handle deep(100000000) { Ask.ask() => resume(1) + 1 }
+}

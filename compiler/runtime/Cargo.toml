@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 asterion-abi = { path = "../crates/asterion-abi" }
 libc = "=0.2.191"
+corosensei = "=0.3.4"
 
 [workspace]
 

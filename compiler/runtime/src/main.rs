@@ -9,6 +9,7 @@ mod console;
 mod env;
 mod exports;
 mod failure;
+mod fibers;
 mod input;
 mod lists;
 mod load;

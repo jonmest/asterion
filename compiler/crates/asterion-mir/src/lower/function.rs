@@ -4,7 +4,7 @@ use asterion_core::{Body, LoopId, Ty, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::lower::context::Context;
-use crate::lower::effects::{self, Exit};
+use crate::lower::effects::{self, Exit, Resumed};
 use crate::lower::types::TypeScope;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Block, Class, LabelId, Local, LocalId, Statement, Value};
@@ -46,6 +46,8 @@ pub(crate) struct Lowering<'context, 'core> {
     pub(crate) exits: Vec<Exit>,
     /// The variables that can change and that clauses share, which live in cells.
     cells: Vec<VariableId>,
+    /// In a clause that can go on after `resume`: the fiber of its `handle` (EFF-12).
+    pub(crate) resumed: Option<Resumed>,
 }
 
 impl<'context, 'core> Lowering<'context, 'core> {
@@ -65,6 +67,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             handlers: None,
             exits: Vec::new(),
             cells: effects::shared_variables(body),
+            resumed: None,
         }
     }
 

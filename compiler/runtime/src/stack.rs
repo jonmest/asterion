@@ -3,7 +3,8 @@
 //! The stack of the program ends in a guard area that no one may touch. Touching it raises
 //! `SIGSEGV`, and the handler here, which runs on a stack of its own, tells such a fault from any
 //! other one and ends the process the way a panic does. A signal handler cannot unwind, so this is
-//! the end of the process, which is what a panic is: a test runs in a process of its own.
+//! the end of the process, which is what a panic is: a test runs in a process of its own. The
+//! stack of a fiber ends in such a guard area as well.
 
 use std::mem;
 use std::ptr::{self, NonNull};
@@ -25,6 +26,15 @@ type Handler = extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_voi
 
 /// The lowest address of the usable stack of the program, or 0 as long as it is not known.
 static LOW: AtomicUsize = AtomicUsize::new(0);
+
+/// The lowest address of the usable stack of the fiber that runs now, or 0 outside of fibers.
+static FIBER_LOW: AtomicUsize = AtomicUsize::new(0);
+
+/// Notes that the code of a fiber with a stack whose lowest usable address is `low` runs now, or
+/// none if `low` is 0. Gives back the one before, to note again when the fiber stops running.
+pub(crate) fn enter_fiber(low: usize) -> usize {
+    FIBER_LOW.swap(low, Ordering::Relaxed)
+}
 
 /// Makes a full stack of the calling thread a panic. Does nothing if the system refuses.
 pub(crate) fn guard_this_thread() {
@@ -106,7 +116,9 @@ extern "C" fn on_fault(
         // SAFETY: the signal is `SIGSEGV`, for which the address field is set.
         unsafe { info.si_addr() }.addr()
     });
-    if is_stack_overflow(fault, LOW.load(Ordering::Relaxed)) {
+    if is_stack_overflow(fault, LOW.load(Ordering::Relaxed))
+        || is_stack_overflow(fault, FIBER_LOW.load(Ordering::Relaxed))
+    {
         failure::panic_from_signal(MESSAGE);
     }
     // SAFETY: restoring the default action of a signal; the fault repeats and ends the process.

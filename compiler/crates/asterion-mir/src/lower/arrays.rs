@@ -189,7 +189,7 @@ impl Lowering<'_, '_> {
     }
 
     /// 1 if values of a type are objects, otherwise 0.
-    fn holds_objects(&mut self, ty: &Ty) -> Lowered<LocalId> {
+    pub(crate) fn holds_objects(&mut self, ty: &Ty) -> Lowered<LocalId> {
         let bit = self.context.type_bit(ty, &self.scope)?;
         Ok(self
             .assign("objects", Ty::Unit, Value::Types(vec![bit]))?
