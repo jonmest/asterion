@@ -146,6 +146,12 @@ fn image(program: &Program, err: &mut impl Write) -> io::Result<Option<Vec<u8>>>
             Err(problem) => writeln!(err, "error: the compiler made a mistake: {problem}")?,
         }
     }
+    if disk::variable("ASTERION_DEBUG_CLIF").is_some() {
+        match asterion_codegen_native::clif(&mir) {
+            Ok(text) => writeln!(err, "{text}")?,
+            Err(problem) => writeln!(err, "error: the compiler made a mistake: {problem}")?,
+        }
+    }
     match asterion_codegen_native::compile(&mir) {
         Ok(image) => {
             if disk::variable("ASTERION_DEBUG_SIZE").is_some() {

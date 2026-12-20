@@ -305,6 +305,7 @@ The READMEs of [`asterion-mir`](../compiler/crates/asterion-mir/README.md), [`as
 | `ASTERION_DEBUG_CORE` | If it is set, even to `0`, the compiler prints Core to the error stream before lowering it to MIR. |
 | `ASTERION_DEBUG_MIR` | If it is set, even to `0`, the compiler prints MIR with its reference counts and the number of each statement to the error stream. On a failure of the check of MIR, this is shown instead of the hint to set it. |
 | `ASTERION_DEBUG_SIZE` | If it is set, even to `0`, a native build prints how many blocks and instructions the code has when the code generator gives it to Cranelift, and how many bytes the image has, to the error stream. |
+| `ASTERION_DEBUG_CLIF` | If it is set, even to `0`, a native build prints to the error stream, for each function, the Cranelift IR after Cranelift has optimized it and the instructions it chose before the registers are named. It is long: use it on a small program. |
 | `ASTERION_CHECK_MIR` | The check of MIR runs after lowering and after adding reference counts unless this variable is exactly `0`. |
 
 A debug build of `asterion` also reads `ASTERION_COUNT_SLIP` to break reference counts on purpose in tests of the checks; release builds ignore it.

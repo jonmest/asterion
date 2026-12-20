@@ -2,6 +2,7 @@
 //! table of the runtime library, the values outside of functions, the static objects, the tests,
 //! and the fixups (see `asterion-abi`, `image.rs`).
 
+use std::fmt::Write;
 use std::mem;
 
 use asterion_abi::{HEADER_SIZE, Header, PAGE, RuntimeFunction, TRAILER_SIZE, Trailer};
@@ -47,15 +48,54 @@ pub fn compile(program: &Program) -> Result<Vec<u8>, Problem> {
     let mut compiled = Vec::new();
     for (position, function) in program.functions.iter().enumerate() {
         let index = u32::try_from(position).map_err(problem::too_large)?;
-        let mut func = Function::with_name_signature(
-            UserFuncName::user(0, index),
-            signature(function.parameters.len(), RESULTS),
-        );
-        let builder = FunctionBuilder::new(&mut func, &mut builder_context);
-        Translator::new(program, function, builder).translate()?;
-        compiled.push(machine_code(&isa, func, &function.name)?);
+        let func = translated(program, function, index, &mut builder_context)?;
+        let context = compiled_context(&isa, func, &function.name, Disassembly::No)?;
+        compiled.push(machine_code(&context)?);
     }
     Layout::new(program, &compiled)?.write(program, &compiled)
+}
+
+/// The function in Cranelift IR, before Cranelift changes it.
+fn translated(
+    program: &Program,
+    function: &asterion_mir::Function,
+    index: u32,
+    builder_context: &mut FunctionBuilderContext,
+) -> Made<Function> {
+    let mut func = Function::with_name_signature(
+        UserFuncName::user(0, index),
+        signature(function.parameters.len(), RESULTS),
+    );
+    let builder = FunctionBuilder::new(&mut func, builder_context);
+    Translator::new(program, function, builder).translate()?;
+    Ok(func)
+}
+
+/// The Cranelift IR of every function after Cranelift optimized it, and the instructions it chose
+/// before the registers are named, as text (`ASTERION_DEBUG_CLIF`).
+///
+/// # Errors
+/// If the MIR is not as the lowering should have made it, or Cranelift refuses the code.
+pub fn clif(program: &Program) -> Result<String, Problem> {
+    let isa = target()?;
+    let mut builder_context = FunctionBuilderContext::new();
+    let mut text = String::new();
+    for (position, function) in program.functions.iter().enumerate() {
+        let index = u32::try_from(position).map_err(problem::too_large)?;
+        let func = translated(program, function, index, &mut builder_context)?;
+        let context = compiled_context(&isa, func, &function.name, Disassembly::Yes)?;
+        let machine = context
+            .compiled_code()
+            .and_then(|code| code.vcode.as_deref())
+            .unwrap_or_default();
+        writeln!(
+            text,
+            "; f{index} {}\n{}\n; instructions\n{machine}",
+            function.name, context.func
+        )
+        .map_err(|_| Problem::Broken("a write to a string"))?;
+    }
+    Ok(text)
 }
 
 /// How much code Cranelift gets for a program: the count that shows whether a change of the
@@ -80,12 +120,7 @@ pub fn size(program: &Program) -> Result<Size, Problem> {
         instructions: 0,
     };
     for function in &program.functions {
-        let mut func = Function::with_name_signature(
-            UserFuncName::user(0, 0),
-            signature(function.parameters.len(), RESULTS),
-        );
-        let builder = FunctionBuilder::new(&mut func, &mut builder_context);
-        Translator::new(program, function, builder).translate()?;
+        let func = translated(program, function, 0, &mut builder_context)?;
         size.blocks += func.layout.blocks().count();
         size.instructions += func
             .layout
@@ -115,16 +150,33 @@ fn target() -> Made<OwnedTargetIsa> {
         .map_err(|error| refused(error.to_string()))
 }
 
-fn machine_code(isa: &OwnedTargetIsa, func: Function, name: &str) -> Made<Compiled> {
-    let names = func.params.user_named_funcs().clone();
+/// Whether Cranelift keeps the text of the instructions it chose.
+#[derive(Clone, Copy)]
+enum Disassembly {
+    No,
+    Yes,
+}
+
+fn compiled_context(
+    isa: &OwnedTargetIsa,
+    func: Function,
+    name: &str,
+    disassembly: Disassembly,
+) -> Made<Context> {
     let mut context = Context::for_function(func);
-    let refused = |message: String| Problem::Refused {
-        function: name.to_owned(),
-        message,
-    };
-    let code = context
+    context.set_disasm(matches!(disassembly, Disassembly::Yes));
+    context
         .compile(isa.as_ref(), &mut ControlPlane::default())
-        .map_err(|error| refused(format!("{:?}", error.inner)))?;
+        .map_err(|error| Problem::Refused {
+            function: name.to_owned(),
+            message: format!("{:?}", error.inner),
+        })?;
+    Ok(context)
+}
+
+fn machine_code(context: &Context) -> Made<Compiled> {
+    let names = context.func.params.user_named_funcs();
+    let code = context.compiled_code().ok_or(Problem::Broken("code"))?;
     let bytes = code.code_buffer().to_vec();
     let mut references = Vec::new();
     for relocation in code.buffer.relocs() {

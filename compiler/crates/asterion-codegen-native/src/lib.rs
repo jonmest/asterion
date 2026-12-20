@@ -12,5 +12,5 @@ mod problem;
 mod symbols;
 mod values;
 
-pub use image::{Size, compile, executable, size};
+pub use image::{Size, clif, compile, executable, size};
 pub use problem::Problem;

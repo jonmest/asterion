@@ -72,7 +72,7 @@ and the native runner start external programs.
   `asterion-start-plain` next to itself, as `build/starts.rs` chooses, or the file at the path in
   `ASTERION_RUNTIME`. `just runtime` puts both in `target/debug` and `target/release`.
 - **Debug switches are read here.** `ASTERION_DEBUG_CORE`, `ASTERION_DEBUG_MIR`,
-  `ASTERION_CHECK_MIR`, `ASTERION_CHECK_OBJECTS`, and debug-only `ASTERION_COUNT_SLIP` affect
+  `ASTERION_DEBUG_CLIF`, `ASTERION_CHECK_MIR`, `ASTERION_CHECK_OBJECTS`, and debug-only `ASTERION_COUNT_SLIP` affect
   compiler or runtime checks without changing the language.
 - **Do not let ordering depend on the filesystem.** Sort package files, foreign files, and
   diagnostic output so builds are reproducible.
