@@ -44,12 +44,12 @@ impl Lowering<'_, '_> {
             let read = Value::Element(items.local, position.local);
             let item = this.assign("element", element, read)?;
             let one = this.number(usize.clone(), 1)?;
-            let value = Value::Arithmetic {
+            // The position is less than the length, so one more does not overflow.
+            let value = Value::Wrapping {
                 operator: Operator::Add,
                 number: types::integer_type(Integer::Usize),
                 left: position.local,
                 right: one.local,
-                place: None,
             };
             let next = this.assign("position", usize, value)?;
             this.emit(Statement::Set(position.local, next.local));
