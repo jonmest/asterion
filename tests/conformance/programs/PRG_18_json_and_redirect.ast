@@ -1,0 +1,18 @@
+// The JSON and redirect helpers of `std/http` make answers with the headers that they need.
+
+import std/http
+
+test "json makes a text answer with a JSON content type" {
+  let made = http.json(200, "{\"ok\":true}")
+  assert(made.status == 200)
+  assert(made.body == "{\"ok\":true}".to_bytes())
+  assert(http.header(made, "content-type") == Some("application/json; charset=utf-8"))
+}
+
+test "redirect makes an empty answer with the location and no content type" {
+  let made = http.redirect(302, "https://example.com/books/1")
+  assert(made.status == 302)
+  assert(made.body == [])
+  assert(http.header(made, "location") == Some("https://example.com/books/1"))
+  assert(http.header(made, "content-type") == None)
+}

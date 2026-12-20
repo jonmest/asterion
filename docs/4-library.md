@@ -1110,6 +1110,12 @@ fn text(response: local Response) -> String does Fail[HttpError]
 /// Makes a response with `text` as UTF-8 and a `text/plain` content type.
 fn response(status: u16, text: local String) -> Response
 
+/// Makes a response with `text` as UTF-8 and an `application/json` content type.
+fn json(status: u16, text: local String) -> Response
+
+/// Makes a response with an empty body and a `location` header with `location`.
+fn redirect(status: u16, location: String) -> Response
+
 /// The path of `request`, before its `?`, with its `%` codes as they came.
 fn path(request: local Request) -> String
 

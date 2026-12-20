@@ -92,12 +92,8 @@ pub fn in_memory[T, E](body: fn() -> T does (Links, E)) -> T does E {
   }
 }
 
-fn json_response(status: u16, body: String) -> Response {
-  http.with_header(http.response(status, body), "content-type", "application/json; charset=utf-8")
-}
-
 fn error_response(status: u16, message: String) -> Response {
-  json_response(status, json.encode_text(ErrorOutput { error: message }))
+  http.json(status, json.encode_text(ErrorOutput { error: message }))
 }
 
 fn method_not_allowed(allowed: String) -> Response {
@@ -117,7 +113,7 @@ fn shorten(request: Request) -> Response does Links {
       Err(message) => error_response(400, message)
       Ok(url) => {
         let link = Links.create(url)
-        json_response(201, json.encode_text(ShortenOutput { code: link.code }))
+        http.json(201, json.encode_text(ShortenOutput { code: link.code }))
       }
     }
   }
@@ -126,7 +122,7 @@ fn shorten(request: Request) -> Response does Links {
 fn stats_response(code: String) -> Response does Links {
   match Links.stats(code) {
     None => error_response(404, "there is no link with that code")
-    Some(link) => json_response(200, json.encode_text(StatsOutput { code, hits: link.hits }))
+    Some(link) => http.json(200, json.encode_text(StatsOutput { code, hits: link.hits }))
   }
 }
 
@@ -147,7 +143,7 @@ pub fn answer(request: Request) -> Response does Links {
         if request.method != Get { return method_not_allowed("GET") }
         match Links.visit(http.decode_segment(code)) {
           None => error_response(404, "there is no link with that code")
-          Some(url) => http.with_header(http.response(302, ""), "location", url)
+          Some(url) => http.redirect(302, url)
         }
       }
       _ => error_response(404, "not found")

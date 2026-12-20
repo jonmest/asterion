@@ -185,6 +185,7 @@ programs/PRG_16_method_names.ast
 programs/PRG_17_net.ast
 programs/PRG_18_failing_request_functions.ast
 programs/PRG_18_guide_examples.ast
+programs/PRG_18_json_and_redirect.ast
 programs/PRG_18_tls_server.ast
 programs/PRG_18_web_server.ast
 programs/PRG_19_bodies_in_parts.ast
