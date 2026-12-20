@@ -4,16 +4,60 @@ use serde_json::{Value, json};
 
 use crate::memory::{self, Memory};
 
-const ALL: &str = r"fn divide(left: i32, right: i32) -> i32 { left / right }
+const ALL: &str = r#"import std/random with Random
+
+fn divide(left: i32, right: i32) -> i32 { left / right }
 
 fn remainder(left: i32, right: i32) -> i32 { left % right }
 
 fn at(items: Array[i32], position: usize) -> i32 { items[position] }
 
+fn option_value(option: Option[i32], message: String) -> i32 { option.expect(message) }
+
+fn result_value(result: Result[i32, String], message: String) -> i32 {
+  result.expect(message)
+}
+
+fn cut(items: Array[i32], from: usize, to: usize) -> Array[i32] {
+  items.slice(from, to)
+}
+
+fn split_by(text: String, separator: String) -> Array[String] {
+  text.split(separator)
+}
+
+fn split_once_by(text: String, separator: String) -> Option[(String, String)] {
+  text.split_once(separator)
+}
+
+fn replace_part(text: String, part: String) -> String {
+  text.replace(part, "x")
+}
+
+fn clamp_to(value: i32, low: i32, high: i32) -> i32 {
+  value.clamp(low, high)
+}
+
+fn between(low: i32, high: i32) -> i32 does Random {
+  random.between(low, high)
+}
+
+fn random_text(length: usize, characters: String) -> String does Random {
+  random.text(length, characters)
+}
+
+fn clamp_assoc(value: i32, low: i32, high: i32) -> i32 {
+  i32.clamp(value, low, high)
+}
+
+fn split_assoc(text: String, separator: String) -> Array[String] {
+  String.split(text, separator)
+}
+
 fn main() -> Unit {
   let _ = 1
 }
-";
+"#;
 
 const SAFE: &str = r#"fn divide(left: i32) -> i32 {
   left / 2 + left % 3 + 4 / 2
@@ -27,6 +71,14 @@ fn index_in_array() -> i32 {
   [1, 2, 3][1]
 }
 
+fn literal_separator(text: String) -> Array[String] {
+  text.split(",")
+}
+
+fn literal_part(text: String) -> String {
+  text.replace("a", "b")
+}
+
 fn main() -> Unit {
   let _ = 1
 }
@@ -36,7 +88,7 @@ test "a test block gets no hints" {
   let items = [1, 2, 3]
   let position = 1
   let value = 6 / divisor + 6 % divisor
-  let _ = items[position] + value
+  let _ = items[position] + Some(1).expect("value") + value
 }
 "#;
 
@@ -47,7 +99,7 @@ const BROKEN: &str = r#"fn divide(left: i32, right: i32) -> i32 { left / right }
 fn main() -> Unit { "not a unit" }
 "#;
 
-const EXPECTED: [(&str, &str, &str); 3] = [
+const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "left / right",
         "/",
@@ -62,6 +114,61 @@ const EXPECTED: [(&str, &str, &str); 3] = [
         "items[position]",
         "items[position]",
         "stops the program when the position is not in the array; `get` gives `None`",
+    ),
+    (
+        "option.expect(message)",
+        "expect",
+        "stops the program when the value is `None`; `unwrap_or` gives a value instead",
+    ),
+    (
+        "result.expect(message)",
+        "expect",
+        "stops the program when the value is `Err`; `or_fail` returns the error instead",
+    ),
+    (
+        "items.slice(from, to)",
+        "slice",
+        "stops the program when the range is not in the array; `checked_slice` gives `None` instead",
+    ),
+    (
+        "text.split(separator)",
+        "split",
+        "stops the program when the separator is empty; `checked_split` gives `None` instead",
+    ),
+    (
+        "text.split_once(separator)",
+        "split_once",
+        "stops the program when the separator is empty; `checked_split_once` gives `None` instead",
+    ),
+    (
+        "text.replace(part, \"x\")",
+        "replace",
+        "stops the program when the part is empty; `checked_replace` gives `None` instead",
+    ),
+    (
+        "value.clamp(low, high)",
+        "clamp",
+        "stops the program when low is above high; `checked_clamp` gives `None` instead",
+    ),
+    (
+        "random.between(low, high)",
+        "between",
+        "stops the program when low is above high; `checked_between` gives `None` instead",
+    ),
+    (
+        "random.text(length, characters)",
+        "text",
+        "stops the program when there are no characters; `checked_text` gives `None` instead",
+    ),
+    (
+        "i32.clamp(value, low, high)",
+        "clamp",
+        "stops the program when low is above high; `checked_clamp` gives `None` instead",
+    ),
+    (
+        "String.split(text, separator)",
+        "split",
+        "stops the program when the separator is empty; `checked_split` gives `None` instead",
     ),
 ];
 

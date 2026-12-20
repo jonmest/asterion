@@ -30,7 +30,10 @@ messages on the given streams.
    declaration header, doc comment), definition (including files of the standard library that
    the host wrote to disk), outline, and formatting through `asterion-fmt`. `typing/` handles
    completion after a dot, variants in patterns, and names and keywords in scope, plus signature
-   help for the innermost open call.
+   help for the innermost open call. `hints/` walks the checked code of each file without errors
+   and adds quiet hints, with severity Hint and code `can-panic`, where an operation can stop the
+   program, such as a division by a variable, an index, or a call of `expect`. These hints are
+   sent after the ordinary diagnostics of the file and never appear in the compiler's own output.
 5. **Typing in incomplete code.** Completion and signature help read the text around the cursor
    to see what is asked. If the latest analysis could not check the code before the cursor, they
    fall back to the previous analysis; offset positions are unchanged for text that did not
@@ -44,6 +47,7 @@ messages on the given streams.
 | `src/workspace.rs` | Open documents, package analyses, diagnostic publication |
 | `src/answers.rs` | Hover, definition, outline, formatting answers |
 | `src/typing/` | Completion candidates and signature help |
+| `src/hints/` | Hints for checked code that can panic, with the functions of the library and their hints |
 | `src/host.rs` | The `Host` trait for packages, real paths, and standard-library files |
 | `src/diagnostics.rs` | Converting compiler diagnostics to editor diagnostics |
 | `src/decode.rs`, `src/reply.rs`, `src/wire.rs` | JSON-RPC and LSP message encoding |
@@ -68,10 +72,10 @@ messages on the given streams.
 ## Tests
 
 The integration tests run sessions with the server using an in-memory `Host`. `documents.rs`
-covers diagnostics, hover, definitions, and publication across edits; `questions.rs` covers
-outline and formatting; `completion.rs` covers completion and signature help even in broken code;
-`lifecycle.rs` covers protocol phases, encodings, malformed messages, and unknown request
-errors.
+covers diagnostics, hover, definitions, and publication across edits; `hints.rs` covers the hints
+for code that can panic; `questions.rs` covers outline and formatting; `completion.rs` covers
+completion and signature help even in broken code; `lifecycle.rs` covers protocol phases,
+encodings, malformed messages, and unknown request errors.
 
 From `compiler/`:
 

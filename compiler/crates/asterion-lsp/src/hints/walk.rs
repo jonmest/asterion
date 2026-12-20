@@ -1,11 +1,12 @@
 //! Finds the places where a program can panic, and makes a hint for each.
 
 use asterion_compile::{
-    BinaryOperator, Checked, Code, Compilation, Expr, ExprId, Library, Literal, Ty,
+    Argument, BinaryOperator, Checked, Code, Compilation, Expr, ExprId, Library, Literal, Ty,
 };
-use asterion_span::{Anchor, FileId, TextRange, TextSize};
+use asterion_span::{Anchor, FileId, ItemId, TextRange, TextSize};
 use serde_json::{Value, json};
 
+use crate::hints::table;
 use crate::reply;
 use crate::text::{self, Encoding};
 
@@ -18,6 +19,7 @@ struct Found {
 /// The walk over one file of checked code.
 struct Walk<'view> {
     compilation: &'view Compilation,
+    library: &'view Library,
     source: &'view str,
     found: Vec<Found>,
 }
@@ -25,13 +27,14 @@ struct Walk<'view> {
 /// The hints for `file`: operations that can stop the program, in the order of the code.
 pub(crate) fn of(
     compilation: &Compilation,
-    _library: &Library,
+    library: &Library,
     file: FileId,
     encoding: Encoding,
 ) -> Vec<Value> {
     let source = compilation.files[file].text();
     let mut walk = Walk {
         compilation,
+        library,
         source,
         found: Vec::new(),
     };
@@ -67,6 +70,10 @@ impl Walk<'_> {
                 self.binary(code, *operator, [*left, *right]);
             } else if let Expr::Index { value, position } = content {
                 self.index(code, id, *value, *position);
+            } else if let Expr::Call { function, .. } = content {
+                self.call(code, id, *function);
+            } else if let Expr::MethodCall { receiver, .. } = content {
+                self.method(code, id, *receiver);
             }
         }
     }
@@ -109,6 +116,70 @@ impl Walk<'_> {
         };
         let message = "stops the program when the position is not in the array; `get` gives `None`";
         self.found.push(Found { range, message });
+    }
+
+    /// Checks a call by its name, as in `split(text, separator)`.
+    fn call(&mut self, code: &Code<'_>, id: ExprId, function: ExprId) {
+        let Some(item) = code.checked.functions.get(&function).map(|used| used.item) else {
+            return;
+        };
+        let Some(found) = self.library_function(item) else {
+            return;
+        };
+        let Some(expression) = self.span(code, function) else {
+            return;
+        };
+        let Some(range) = last_identifier(self.source, expression, found.name) else {
+            return;
+        };
+        self.library_call(code, id, found, range);
+    }
+
+    /// Checks a call after a dot, as in `items.slice(0, 2)`.
+    fn method(&mut self, code: &Code<'_>, id: ExprId, receiver: ExprId) {
+        let Some(item) = code.checked.functions.get(&id).map(|used| used.item) else {
+            return;
+        };
+        let Some(found) = self.library_function(item) else {
+            return;
+        };
+        let Some(receiver) = self.span(code, receiver) else {
+            return;
+        };
+        let Some(call) = self.span(code, id) else {
+            return;
+        };
+        let end = usize::from(call.end());
+        let start = usize::from(receiver.end());
+        let Some(range) = after_dot(self.source, start, end, found.name) else {
+            return;
+        };
+        self.library_call(code, id, found, range);
+    }
+
+    /// The standard library function called `item`, if it can stop the program.
+    fn library_function(&self, item: ItemId) -> Option<&'static table::Function> {
+        let name = self.compilation.name(item.name)?;
+        table::find(self.library, item, &name)
+    }
+
+    /// Notes a call of a standard library function that can stop the program.
+    fn library_call(
+        &mut self,
+        code: &Code<'_>,
+        id: ExprId,
+        function: &'static table::Function,
+        range: TextRange,
+    ) {
+        if let Some(position) = function.text
+            && is_non_empty_text(self.compilation, code, id, position)
+        {
+            return;
+        }
+        self.found.push(Found {
+            range,
+            message: function.message,
+        });
     }
 
     /// The place of an expression.
@@ -189,6 +260,108 @@ fn is_index_in_array(array: &Expr, position: &Expr) -> bool {
         return false;
     };
     usize::try_from(*value).is_ok_and(|position| position < elements.len())
+}
+
+/// Whether an argument is a non-empty text without interpolation, written in the code.
+fn is_non_empty_text(
+    compilation: &Compilation,
+    code: &Code<'_>,
+    id: ExprId,
+    position: usize,
+) -> bool {
+    let Some(argument) = argument(code, id, position) else {
+        return false;
+    };
+    let Expr::Literal(Literal::String(text)) = &code.body.expressions[argument].content else {
+        return false;
+    };
+    compilation.name(*text).is_some_and(|text| !text.is_empty())
+}
+
+/// The expression passed for the parameter `position` of the call `id`.
+fn argument(code: &Code<'_>, id: ExprId, position: usize) -> Option<ExprId> {
+    let positions = code.checked.arguments.get(&id)?;
+    let index = positions.iter().position(|found| *found == position)?;
+    let arguments = call_arguments(code, id)?;
+    arguments.get(index).map(|argument| argument.value)
+}
+
+/// The arguments of a call or of a call after a dot.
+fn call_arguments<'code>(code: &'code Code<'_>, id: ExprId) -> Option<&'code [Argument]> {
+    let content = &code.body.expressions[id].content;
+    if let Expr::Call { arguments, .. } = content {
+        return Some(arguments);
+    }
+    if let Expr::MethodCall { arguments, .. } = content {
+        return Some(arguments);
+    }
+    None
+}
+
+/// The range of the last name in `range` that is written as `name`.
+fn last_identifier(text: &str, range: TextRange, name: &str) -> Option<TextRange> {
+    let mut at = usize::from(range.start());
+    let end = usize::from(range.end());
+    let mut found = None;
+    while at < end {
+        at = skip_trivia(text, at, end)?;
+        if at >= end {
+            break;
+        }
+        let rest = text.get(at..end)?;
+        let character = rest.chars().next()?;
+        if is_name_character(character) {
+            let length = identifier_end(rest);
+            let token = rest.get(..length)?;
+            if token == name {
+                found = byte_range(at, at.checked_add(length)?);
+            }
+            at = at.checked_add(length)?;
+        } else {
+            at = at.checked_add(character.len_utf8())?;
+        }
+    }
+    found
+}
+
+/// The range of the name after a dot that comes after `at`, as in `items.slice`.
+fn after_dot(text: &str, mut at: usize, end: usize, name: &str) -> Option<TextRange> {
+    loop {
+        at = skip_trivia(text, at, end)?;
+        if at >= end {
+            return None;
+        }
+        let rest = text.get(at..end)?;
+        if rest.starts_with(')') {
+            at = at.checked_add(1)?;
+        } else {
+            break;
+        }
+    }
+    let rest = text.get(at..end)?;
+    if !rest.starts_with('.') {
+        return None;
+    }
+    at = skip_trivia(text, at.checked_add(1)?, end)?;
+    let rest = text.get(at..end)?;
+    let length = identifier_end(rest);
+    let token = rest.get(..length)?;
+    if token != name {
+        return None;
+    }
+    byte_range(at, at.checked_add(length)?)
+}
+
+/// The end of the name at the start of `text`.
+fn identifier_end(text: &str) -> usize {
+    let end = text
+        .char_indices()
+        .find(|(_, character)| !character.is_ascii_alphanumeric() && *character != '_');
+    end.map_or(text.len(), |(index, _)| index)
+}
+
+fn is_name_character(character: char) -> bool {
+    character.is_ascii_alphanumeric() || character == '_'
 }
 
 /// The place after whitespace and comments from `at`.
