@@ -831,3 +831,17 @@ fn shown(p: Point) -> String { \"${p}\" }
         "{problems:#?}"
     );
 }
+
+// [PRG-03]
+#[test]
+fn an_unhandled_effect_of_main_says_to_handle_it() {
+    let program = "effect Store { fn load() -> i32 }\n\
+         fn main() -> Unit does Store { let _ = Store.load() }";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(
+        problems[0].contains("handle `Store` with `handle` inside the program"),
+        "{}",
+        problems[0]
+    );
+}

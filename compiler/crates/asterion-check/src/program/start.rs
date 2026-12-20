@@ -162,7 +162,8 @@ impl Start<'_, '_> {
             let report = Report::new(SpecRule::PRG_03, place, message);
             let help = "the system only handles effects of the standard library, such as `Console` \
                         from `std/console`";
-            diagnostics.error(report.note(help));
+            let handle = format!("handle `{name}` with `handle` inside the program");
+            diagnostics.error(report.note(help).note(handle));
             return None;
         }
         let error = arguments.first().copied()?;
