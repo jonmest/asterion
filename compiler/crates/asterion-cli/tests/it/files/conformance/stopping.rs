@@ -1,13 +1,14 @@
 //! Ctrl-C and `SIGTERM` for a program of the native target (PRG-05): `main` stops, its `defer`
 //! expressions run, and the program ends by the signal, as on JavaScript (`system/signals.rs`).
-//! And a connection of a native server that waits too long for a request is closed.
+//! And a connection of a native server that waits too long for a request is closed, and a client
+//! that goes away cancels the task of its request, even before it started.
 //! Needs the runtime library next to `asterion`: `just runtime`.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, ChildStdout, Command, Stdio};
-use std::thread::sleep;
+use std::thread::{self, sleep};
 use std::time::Duration;
 
 use super::same;
@@ -31,10 +32,36 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 }
 "#;
 
+/// A web server whose request function waits, and says when it ends and whether it finished.
+const WAITING: &str = r#"import std/async with Async
+import std/clock with Duration
+import std/http with HttpError, HttpServer, Request, Response
+
+fn handler(request: Request) -> Response does Async, Console {
+  defer print_line("ended ${request.url}")
+  Async.sleep(Duration.millis(300))
+  print_line("finished ${request.url}")
+  http.response(200, "ok")
+}
+
+fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
+  let probe = HttpServer.listen("127.0.0.1:0")
+  let address = http.address(probe)
+  HttpServer.stop(probe)
+  print_line(address)
+  http.serve(address, handler)
+}
+"#;
+
 /// Builds the server for the native target, starts it, and gives back the process, its output,
 /// and the address where it listens.
 fn started(name: &str) -> (Child, BufReader<ChildStdout>, String) {
-    let place = same::package(name, SERVER);
+    started_from(name, SERVER)
+}
+
+/// `started` for the server with the source `source`.
+fn started_from(name: &str, source: &str) -> (Child, BufReader<ChildStdout>, String) {
+    let place = same::package(name, source);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
         .args(["build", "--target", "native"])
         .arg(&place)
@@ -79,20 +106,25 @@ fn a_native_server_stops_on_sigterm_and_runs_its_defer() {
     assert_eq!(status.signal(), Some(15));
 }
 
-// [PRG-18]
-#[test]
-fn a_native_server_closes_a_connection_that_waits_five_seconds_for_a_request() {
-    let (mut server, _, address) = started("native_idle");
-    // The program prints the address before `serve` listens on it.
-    let mut connection = TcpStream::connect(&address);
+/// A connection to `address`, once the server listens: the program prints the address before
+/// `serve` listens on it.
+fn connected(address: &str) -> TcpStream {
+    let mut connection = TcpStream::connect(address);
     for _ in 0..100 {
         if connection.is_ok() {
             break;
         }
         sleep(Duration::from_millis(20));
-        connection = TcpStream::connect(&address);
+        connection = TcpStream::connect(address);
     }
-    let mut connection = connection.unwrap();
+    connection.unwrap()
+}
+
+// [PRG-18]
+#[test]
+fn a_native_server_closes_a_connection_that_waits_five_seconds_for_a_request() {
+    let (mut server, _, address) = started("native_idle");
+    let mut connection = connected(&address);
     connection
         .write_all(b"GET / HTTP/1.1\r\nhost: here\r\n\r\n")
         .unwrap();
@@ -112,4 +144,38 @@ fn a_native_server_closes_a_connection_that_waits_five_seconds_for_a_request() {
     server.wait().unwrap();
     assert!(early.is_err(), "closed early: {early:?}");
     assert_eq!(rest.ok(), Some(0), "the connection was closed");
+}
+
+// [PRG-18]
+#[test]
+fn a_client_that_goes_away_at_once_cancels_the_task_of_its_request() {
+    let (mut server, mut output, address) = started_from("native_gone", WAITING);
+    drop(connected(&address));
+    // The clients send their requests and go away at once or a little later, at the same time, so
+    // that the server learns of some before their tasks know their requests, and of others after.
+    let clients: Vec<_> = (0..200_u64)
+        .map(|client| {
+            let address = address.clone();
+            thread::spawn(move || {
+                let mut connection = connected(&address);
+                let request = format!("GET /{client} HTTP/1.1\r\nhost: here\r\n\r\n");
+                connection.write_all(request.as_bytes()).unwrap();
+                sleep(Duration::from_micros(client % 10 * 20));
+                drop(connection);
+            })
+        })
+        .collect();
+    for client in clients {
+        client.join().unwrap();
+    }
+    sleep(Duration::from_millis(1000));
+    stop(&server);
+    server.wait().unwrap();
+    let mut printed = String::new();
+    output.read_to_string(&mut printed).unwrap();
+    let finished: Vec<&str> = printed
+        .lines()
+        .filter(|line| line.starts_with("finished"))
+        .collect();
+    assert_eq!(finished, Vec::<&str>::new(), "{printed}");
 }

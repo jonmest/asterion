@@ -37,9 +37,14 @@ impl Gone {
         }
     }
 
-    /// Notes the task whose request function answers the request, or 0 when it ended.
+    /// Notes the task whose request function answers the request, or 0 when it ended. A client
+    /// that went away before found no task to cancel, so the task is cancelled here: `left` and
+    /// this each write before they read, so at least one of them sees the other.
     pub(crate) fn answered_by(&self, task: u64) {
         self.task.store(task, Ordering::SeqCst);
+        if task != 0 && self.over.load(Ordering::SeqCst) {
+            tasks::cancel_task(task);
+        }
     }
 }
 
