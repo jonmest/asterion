@@ -273,6 +273,15 @@ The executable is a copy of `asterion-start` (the runtime library, built once) f
 5. **Machine code and the image.** `asterion-codegen-native::compile` translates every MIR function with Cranelift for x86-64 Linux. Each MIR function gives back two words: its value and a stop signal. Arithmetic checks overflow and division by zero, arrays check their bounds, and panics go through the runtime library. `Dup` and `Drop` change a count inline while one task owns the object or the object is static, and call the runtime library for a shared object, a freed object, or the last release. The image then holds the header page, the code, the table of runtime functions, values outside functions, static objects, tests, and a list of fixups. The layout and the list of runtime functions are the contract in `asterion-abi`.
 6. **The executable.** `asterion_codegen_native::executable(start, image)` joins a copy of the start program, the image at a page boundary, and the trailer. The compiler reads the start program from the file that `ASTERION_RUNTIME` names, or else from `asterion-start` next to `asterion`. `run` and `test` write this to a temporary file named `asterion-native-<pid>` in the system's temporary folder and remove it afterwards; `test` also sets `ASTERION_CHECK_OBJECTS=2`.
 
+| Stage | Crate | What goes in | What comes out |
+|---|---|---|---|
+| Core | `asterion-compile` | checked code | Core `Program` |
+| MIR | `asterion-mir-lower` | Core `Program` | MIR `Program`, or a `Problem` |
+| Reference counts | `asterion-mir-counts` | a lowered MIR `Program` | MIR `Program` with `Dup` and `Drop` |
+| The check of the counts | `asterion-mir-verify` | MIR `Program`, and `Stage::Lowered` or `Stage::Counted` | the mistakes it finds; none when the MIR is correct |
+| Machine code and the image | `asterion-codegen-native` | MIR `Program` with `Dup` and `Drop` | the image, or a `Problem` |
+| The executable | `asterion-codegen-native` | the start program and the image | the executable |
+
 The READMEs of [`asterion-mir`](../compiler/crates/asterion-mir/README.md), [`asterion-mir-lower`](../compiler/crates/asterion-mir-lower/README.md), [`asterion-mir-counts`](../compiler/crates/asterion-mir-counts/README.md), [`asterion-mir-verify`](../compiler/crates/asterion-mir-verify/README.md), [`asterion-codegen-native`](../compiler/crates/asterion-codegen-native/README.md), [`asterion-abi`](../compiler/crates/asterion-abi/README.md), and [`asterion-runtime`](../compiler/runtime/README.md) describe each step and its checks.
 
 ### Switches for people who work on the compiler
