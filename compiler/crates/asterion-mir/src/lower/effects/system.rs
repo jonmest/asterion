@@ -27,7 +27,7 @@ const fn operation(
 }
 
 /// The operations of the system effects that the native target has.
-const SYSTEM_OPERATIONS: [SystemOperation; 26] = [
+const SYSTEM_OPERATIONS: [SystemOperation; 40] = [
     operation("Console", "print", RuntimeFunction::Print),
     operation("Console", "print_line", RuntimeFunction::PrintLine),
     operation("Console", "read_line", RuntimeFunction::ReadLine),
@@ -54,10 +54,34 @@ const SYSTEM_OPERATIONS: [SystemOperation; 26] = [
     operation("Net", "write", RuntimeFunction::NetWrite),
     operation("Net", "close", RuntimeFunction::NetClose),
     operation("Net", "stop", RuntimeFunction::NetStop),
+    operation("HttpServer", "listen", RuntimeFunction::HttpListen),
+    operation("HttpServer", "next", RuntimeFunction::HttpNext),
+    operation("HttpServer", "answer", RuntimeFunction::HttpAnswer),
+    operation("HttpServer", "stop", RuntimeFunction::HttpStop),
+    operation("HttpParts", "listen", RuntimeFunction::HttpPartsListen),
+    operation("HttpParts", "answer", RuntimeFunction::HttpPartsAnswer),
+    operation("HttpParts", "send", RuntimeFunction::HttpPartsSend),
+    operation("HttpParts", "write", RuntimeFunction::HttpPartsWrite),
+    operation("HttpParts", "end", RuntimeFunction::HttpPartsEnd),
+    operation("HttpParts", "reply", RuntimeFunction::HttpPartsReply),
+    operation("HttpParts", "stop", RuntimeFunction::HttpPartsStop),
+    operation("Http", "open", RuntimeFunction::HttpOpen),
+    operation("Http", "read", RuntimeFunction::HttpRead),
+    operation("Http", "close", RuntimeFunction::HttpClose),
 ];
 
 /// The effects of the system that the native target has.
-pub(crate) const SYSTEM_EFFECTS: [&str; 6] = ["Console", "Env", "Clock", "Random", "Files", "Net"];
+pub(crate) const SYSTEM_EFFECTS: [&str; 9] = [
+    "Console",
+    "Env",
+    "Clock",
+    "Random",
+    "Files",
+    "Net",
+    "HttpServer",
+    "HttpParts",
+    "Http",
+];
 
 /// The function of the runtime library for an operation of a system effect, if there is one.
 pub(crate) fn runtime(effect: &str, operation: &str) -> Option<RuntimeFunction> {

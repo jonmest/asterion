@@ -1,8 +1,9 @@
-//! The system effects that wait: files and the network (PRG-13, PRG-17), and the reactor that
-//! they wait on (decision 0029).
+//! The system effects that wait: files, the network, and the web (PRG-13, PRG-17, PRG-18), and the
+//! reactor that they wait on (decision 0029).
 
 mod addresses;
 mod files;
+pub(crate) mod http;
 mod net;
 mod race;
 mod reactor;

@@ -305,6 +305,35 @@ macro_rules! with_runtime_functions {
             fn ast_net_close(connection) -> Nothing = NetClose;
             /// `Net.stop(listener)`.
             fn ast_net_stop(listener) -> Nothing = NetStop;
+            // The web (PRG-18, PRG-19): servers, answers and bodies in parts, and the client.
+            /// `HttpServer.listen(address)`.
+            fn ast_http_listen(address) -> Pair = HttpListen;
+            /// `HttpServer.next(server)`.
+            fn ast_http_next(server) -> Pair = HttpNext;
+            /// `HttpServer.answer(asked, response)`.
+            fn ast_http_answer(asked, response) -> Pair = HttpAnswer;
+            /// `HttpServer.stop(server)`.
+            fn ast_http_stop(server) -> Nothing = HttpStop;
+            /// `HttpParts.listen(address)`.
+            fn ast_http_parts_listen(address) -> Pair = HttpPartsListen;
+            /// `HttpParts.answer(asked, status, headers)`.
+            fn ast_http_parts_answer(asked, status, headers) -> Pair = HttpPartsAnswer;
+            /// `HttpParts.send(request)`.
+            fn ast_http_parts_send(request) -> Pair = HttpPartsSend;
+            /// `HttpParts.write(writer, bytes)`.
+            fn ast_http_parts_write(writer, bytes) -> Pair = HttpPartsWrite;
+            /// `HttpParts.end(writer)`.
+            fn ast_http_parts_end(writer) -> Pair = HttpPartsEnd;
+            /// `HttpParts.reply(writer)`.
+            fn ast_http_parts_reply(writer) -> Pair = HttpPartsReply;
+            /// `HttpParts.stop(writer)`.
+            fn ast_http_parts_stop(writer) -> Nothing = HttpPartsStop;
+            /// `Http.open(request)`.
+            fn ast_http_open(request) -> Pair = HttpOpen;
+            /// `Http.read(stream, count)`.
+            fn ast_http_read(stream, count) -> Pair = HttpRead;
+            /// `Http.close(stream)`.
+            fn ast_http_close(stream) -> Nothing = HttpClose;
 
             // Numbers: reading them, checking that a number fits, converting, and the operations
             // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).

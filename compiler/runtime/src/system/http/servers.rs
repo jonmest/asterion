@@ -1,0 +1,160 @@
+//! Web servers: listening, taking requests in order, and stopping (PRG-18). Each connection runs
+//! on the threads of the reactor with hyper, and keeps itself alive between requests.
+
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Mutex as Lock;
+use tokio::sync::mpsc;
+
+use super::answers;
+use super::arrived::{self, Arrival, Arrived, Bodies, Body};
+use super::io::Io;
+use super::problems::{self, HttpProblem};
+use super::shapes;
+use super::streams::{self, Source};
+use crate::system::addresses;
+use crate::system::race::{self, Stopper};
+use crate::system::reactor::{self, Waited};
+use crate::system::results;
+use crate::table::Pair;
+use crate::{failure, objects, text};
+
+/// A server that listens.
+struct Server {
+    address: String,
+    queue: Lock<mpsc::UnboundedReceiver<Arrived>>,
+    stopped: Stopper,
+}
+
+/// The servers that listen, by their number.
+static OPEN: Mutex<BTreeMap<u64, Arc<Server>>> = Mutex::new(BTreeMap::new());
+
+/// The last number that a server got.
+static LAST: AtomicU64 = AtomicU64::new(0);
+
+/// `HttpServer.listen(address)`, or `HttpParts.listen(address)` for bodies in parts.
+pub(crate) fn listen(address: u64, bodies: Bodies) -> Pair {
+    let address = text::string(address);
+    let Some(parsed) = addresses::parse(&address) else {
+        return results::answer(Waited::Done(()), |()| HttpProblem::BadUrl.failure(&address));
+    };
+    let target = address.clone();
+    let waited = reactor::wait(async move {
+        let bound = TcpListener::bind((parsed.host.as_str(), parsed.port)).await;
+        bound.map_err(|error| problems::of_listening(&error, &target))
+    });
+    results::answer(waited, |bound| match bound {
+        Ok(listener) => results::ok_object(listening(listener, &address, bodies)),
+        Err(problem) => problem.failure(&address),
+    })
+}
+
+/// Keeps a server that listens, starts to take its connections, and gives back its `Server`.
+fn listening(listener: TcpListener, address: &str, bodies: Bodies) -> u64 {
+    let address = listener
+        .local_addr()
+        .map_or_else(|_| address.to_owned(), addresses::text);
+    let (sender, queue) = mpsc::unbounded_channel();
+    let server = Arc::new(Server {
+        address: address.clone(),
+        queue: Lock::new(queue),
+        stopped: Stopper::new(),
+    });
+    let arrival = Arc::new(Arrival {
+        bodies,
+        queue: sender,
+    });
+    let stopped = server.stopped.stopped();
+    reactor::tokio().spawn(race::unless(
+        take(listener, arrival, Arc::clone(&server)),
+        stopped,
+    ));
+    let number = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    open.insert(number, server);
+    shapes::numbered(number, &address)
+}
+
+/// Takes the connections of a listener, each into a task of Tokio, until the server stops.
+async fn take(listener: TcpListener, arrival: Arc<Arrival>, server: Arc<Server>) {
+    loop {
+        let Ok((stream, peer)) = listener.accept().await else {
+            continue;
+        };
+        let from: Arc<str> = Arc::from(addresses::text(peer));
+        let connection = serve(stream, from, Arc::clone(&arrival));
+        reactor::tokio().spawn(race::unless(connection, server.stopped.stopped()));
+    }
+}
+
+/// Answers the requests of one connection.
+fn serve(stream: TcpStream, from: Arc<str>, arrival: Arc<Arrival>) -> impl Future<Output = ()> {
+    drop(stream.set_nodelay(true));
+    let service = service_fn(move |request| {
+        arrived::arrived(request, Arc::clone(&from), Arc::clone(&arrival))
+    });
+    let connection = http1::Builder::new().serve_connection(Io(stream), service);
+    async move {
+        drop(connection.await);
+    }
+}
+
+/// `HttpServer.next(server)`: waits for the next request.
+pub(crate) fn next(server: u64) -> Pair {
+    let found = server_of(server);
+    let address = found.address.clone();
+    let waited = reactor::wait(async move {
+        let stopped = found.stopped.stopped();
+        let taking = async { found.queue.lock().await.recv().await };
+        race::unless(taking, stopped).await.flatten()
+    });
+    results::answer(waited, |arrived| match arrived {
+        Some(arrived) => results::ok_object(asked(arrived)),
+        None => HttpProblem::NoAnswer("the server was stopped".to_owned()).failure(&address),
+    })
+}
+
+/// The `Asked` of a request that arrived, which then waits for its answer.
+fn asked(arrived: Arrived) -> u64 {
+    let number = streams::next_number();
+    let body = match arrived.body {
+        Body::Whole(bytes) => bytes,
+        Body::InParts(incoming) => {
+            streams::keep(number, &arrived.url, incoming, Source::Request);
+            Vec::new()
+        }
+    };
+    let request = shapes::request(arrived.method, &arrived.url, &arrived.headers, &body);
+    answers::waits(number, arrived.answer, &arrived.from);
+    shapes::asked(number, request, &arrived.from)
+}
+
+/// The server of a `Server`. Panics for one that was stopped.
+fn server_of(server: u64) -> Arc<Server> {
+    let number = objects::field(server, 0);
+    let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    match open.get(&number) {
+        Some(found) => Arc::clone(found),
+        None => failure::panic("the server was stopped"),
+    }
+}
+
+/// `HttpServer.stop(server)`: stops listening and ends its connections. Stopping a server that
+/// was stopped is a panic.
+pub(crate) fn stop(server: u64) {
+    let number = objects::field(server, 0);
+    let removed = OPEN
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&number);
+    match removed {
+        Some(found) => found.stopped.stop(),
+        None => failure::panic("the server was stopped"),
+    }
+}

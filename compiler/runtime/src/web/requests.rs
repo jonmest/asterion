@@ -11,7 +11,7 @@ use asterion_abi::{Kind, SHAPE, Shape};
 use super::bytes;
 use crate::fibers;
 use crate::table::Pair;
-use crate::{memory, objects, tasks, tests, text, values};
+use crate::{memory, objects, system, tasks, tests, text, values};
 
 /// A request that a request function answers.
 #[derive(Debug, Clone, Copy)]
@@ -55,6 +55,7 @@ pub(crate) fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
         None => running.remove(&task),
     });
     let answered = after.flatten().is_some_and(|after| after.answered);
+    system::http::end_body(objects::field(asked, 0));
     objects::release(asked);
     if ended.status != 0 {
         return ended;

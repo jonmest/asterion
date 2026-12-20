@@ -1,0 +1,103 @@
+//! The answers of a server: whole, or a status and headers whose body follows in parts.
+
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
+
+use hyper::{Response, StatusCode};
+use tokio::sync::oneshot;
+
+use super::outgoing::Outgoing;
+use super::problems::HttpProblem;
+use super::shapes::{self, Header};
+use super::writers;
+use crate::system::results;
+use crate::table::Pair;
+use crate::{failure, objects};
+
+/// A request that waits for its answer.
+struct Waiting {
+    answer: oneshot::Sender<Response<Outgoing>>,
+    from: String,
+}
+
+/// The requests that wait for an answer, by their number.
+static WAITING: Mutex<BTreeMap<u64, Waiting>> = Mutex::new(BTreeMap::new());
+
+/// Keeps a request that waits for its answer.
+pub(super) fn waits(number: u64, answer: oneshot::Sender<Response<Outgoing>>, from: &str) {
+    let waiting = Waiting {
+        answer,
+        from: from.to_owned(),
+    };
+    let mut all = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
+    all.insert(number, waiting);
+}
+
+/// Whether the request `number` waits for its answer.
+pub(super) fn is_waiting(number: u64) -> bool {
+    let all = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
+    all.contains_key(&number)
+}
+
+/// Takes the request of an `Asked` out of those that wait. Panics for one that was answered.
+fn take(asked: u64) -> Waiting {
+    let number = objects::field(asked, 0);
+    let taken = WAITING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&number);
+    match taken {
+        Some(waiting) => waiting,
+        None => failure::panic("the request was already answered"),
+    }
+}
+
+/// A response of hyper, if its status and headers can be sent.
+fn response(status: u64, headers: &[Header], body: Outgoing) -> Option<Response<Outgoing>> {
+    let status = StatusCode::from_u16(u16::try_from(status).ok()?).ok()?;
+    let mut response = Response::new(body);
+    *response.status_mut() = status;
+    shapes::into_map(headers, response.headers_mut())?;
+    Some(response)
+}
+
+/// The failure of an answer whose status or headers cannot be sent.
+fn unsendable(from: &str) -> Pair {
+    let problem = HttpProblem::NoAnswer("the answer could not be sent".to_owned());
+    Pair {
+        value: problem.failure(from),
+        status: 0,
+    }
+}
+
+/// `HttpServer.answer(asked, response)`. A client that went away gets nothing, and that is no
+/// failure.
+pub(crate) fn answer(asked: u64, response: u64) -> Pair {
+    let waiting = take(asked);
+    let (status, headers, body) = shapes::response_of(response);
+    let Some(made) = self::response(status, &headers, Outgoing::whole(body)) else {
+        return unsendable(&waiting.from);
+    };
+    drop(waiting.answer.send(made));
+    Pair {
+        value: results::ok_number(0),
+        status: 0,
+    }
+}
+
+/// `HttpParts.answer(asked, status, headers)`: sends the status and headers, and gives back the
+/// writer of the body.
+pub(crate) fn answer_parts(asked: u64, status: u64, headers: u64) -> Pair {
+    let waiting = take(asked);
+    let headers = shapes::header_list(headers);
+    let (body, writer) = writers::for_server(&waiting.from);
+    let Some(made) = response(status, &headers, body) else {
+        writers::forget(writer);
+        return unsendable(&waiting.from);
+    };
+    drop(waiting.answer.send(made));
+    Pair {
+        value: results::ok_object(shapes::writer(writer)),
+        status: 0,
+    }
+}

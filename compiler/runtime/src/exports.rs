@@ -491,6 +491,62 @@ pub(crate) extern "C" fn ast_net_stop(listener: u64) {
     system::net_stop(listener);
 }
 
+pub(crate) extern "C" fn ast_http_listen(address: u64) -> Pair {
+    system::http::listen(address, system::http::Bodies::Whole)
+}
+
+pub(crate) extern "C" fn ast_http_next(server: u64) -> Pair {
+    system::http::next(server)
+}
+
+pub(crate) extern "C" fn ast_http_answer(asked: u64, response: u64) -> Pair {
+    system::http::answer(asked, response)
+}
+
+pub(crate) extern "C" fn ast_http_stop(server: u64) {
+    system::http::stop(server);
+}
+
+pub(crate) extern "C" fn ast_http_parts_listen(address: u64) -> Pair {
+    system::http::listen(address, system::http::Bodies::InParts)
+}
+
+pub(crate) extern "C" fn ast_http_parts_answer(asked: u64, status: u64, headers: u64) -> Pair {
+    system::http::answer_parts(asked, status, headers)
+}
+
+pub(crate) extern "C" fn ast_http_parts_send(request: u64) -> Pair {
+    system::http::send(request)
+}
+
+pub(crate) extern "C" fn ast_http_parts_write(writer: u64, bytes: u64) -> Pair {
+    system::http::write(writer, bytes)
+}
+
+pub(crate) extern "C" fn ast_http_parts_end(writer: u64) -> Pair {
+    system::http::end(writer)
+}
+
+pub(crate) extern "C" fn ast_http_parts_reply(writer: u64) -> Pair {
+    system::http::reply(writer)
+}
+
+pub(crate) extern "C" fn ast_http_parts_stop(writer: u64) {
+    system::http::stop_writer(writer);
+}
+
+pub(crate) extern "C" fn ast_http_open(request: u64) -> Pair {
+    system::http::open(request)
+}
+
+pub(crate) extern "C" fn ast_http_read(stream: u64, count: u64) -> Pair {
+    system::http::read(stream, count)
+}
+
+pub(crate) extern "C" fn ast_http_close(stream: u64) {
+    system::http::close(stream);
+}
+
 pub(crate) extern "C" fn ast_fits(text: u64, number: u64) -> u64 {
     numbers::fits(text, number)
 }

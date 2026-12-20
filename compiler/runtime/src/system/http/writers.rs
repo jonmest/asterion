@@ -1,0 +1,221 @@
+//! Writers: the bodies in parts that a server answers with, or that the client sends (PRG-19).
+//! A part waits until the other side took the one before, so a slow reader slows the writer.
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use hyper::Response;
+use hyper::body::{Bytes, Incoming};
+use tokio::sync::{mpsc, oneshot};
+use tokio::task::AbortHandle;
+
+use super::client;
+use super::outgoing::Outgoing;
+use super::problems::HttpProblem;
+use super::streams;
+use crate::system::reactor;
+use crate::system::results;
+use crate::table::Pair;
+use crate::{failure, objects, web};
+
+/// Why a request of the client failed, once it did, which the request and its writer share.
+pub(super) type Failed = Arc<Mutex<Option<HttpProblem>>>;
+
+/// The head of the answer to a request of the client, or why there is none.
+pub(super) type Answered = Result<Response<Incoming>, HttpProblem>;
+
+/// What the client knows of its request, whose answer comes later.
+pub(super) struct Client {
+    /// Why the request failed, once it did.
+    pub(super) failure: Failed,
+    /// The answer, until `reply` takes it.
+    pub(super) reply: Option<oneshot::Receiver<Answered>>,
+    /// Stops the request.
+    pub(super) abort: AbortHandle,
+}
+
+/// A body that is written.
+struct Writer {
+    url: String,
+    /// Takes the parts, until the body ends.
+    parts: Option<mpsc::Sender<Bytes>>,
+    broken: Arc<AtomicBool>,
+    client: Option<Client>,
+}
+
+/// The writers that are open, by their number.
+static OPEN: Mutex<BTreeMap<u64, Writer>> = Mutex::new(BTreeMap::new());
+
+/// A new body in parts, and its writer, which is not kept yet.
+fn writer(url: &str) -> (Outgoing, Writer) {
+    let (sender, parts) = mpsc::channel(1);
+    let broken = Arc::new(AtomicBool::new(false));
+    let body = Outgoing::Parts {
+        parts,
+        broken: Arc::clone(&broken),
+    };
+    let writer = Writer {
+        url: url.to_owned(),
+        parts: Some(sender),
+        broken,
+        client: None,
+    };
+    (body, writer)
+}
+
+/// Keeps a writer, and gives back its number.
+fn keep(writer: Writer) -> u64 {
+    let number = streams::next_number();
+    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    open.insert(number, writer);
+    number
+}
+
+/// A body in parts that a server answers the client at `from` with, and the number of its writer.
+pub(super) fn for_server(from: &str) -> (Outgoing, u64) {
+    let (body, writer) = writer(from);
+    (body, keep(writer))
+}
+
+/// A body in parts that the client sends, and the writer, which `keep_client` keeps.
+pub(super) fn for_client(url: &str) -> (Outgoing, impl FnOnce(Client) -> u64) {
+    let (body, mut writer) = writer(url);
+    (body, move |client| {
+        writer.client = Some(client);
+        keep(writer)
+    })
+}
+
+/// Forgets a writer whose answer could not be sent.
+pub(super) fn forget(number: u64) {
+    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    open.remove(&number);
+}
+
+/// Uses the open writer of a `Writer`. Panics for one that was stopped.
+fn with_writer<T>(writer: u64, using: impl FnOnce(&mut Writer) -> T) -> T {
+    let number = objects::field(writer, 0);
+    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(found) = open.get_mut(&number) {
+        return using(found);
+    }
+    drop(open);
+    failure::panic("the writer was stopped")
+}
+
+/// A `Pair` of a value without a stop signal.
+fn done(value: u64) -> Pair {
+    Pair { value, status: 0 }
+}
+
+/// The failure of a writer whose other side does not take parts anymore: the client of a server
+/// went away, or the request of the client failed. One whose answer came takes no more parts, and
+/// that is no failure.
+fn refused(url: &str, failed: Option<&Failed>) -> u64 {
+    let Some(failed) = failed else {
+        return HttpProblem::client_gone().failure(url);
+    };
+    let problem = failed
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    problem.map_or_else(|| results::ok_number(0), |problem| problem.failure(url))
+}
+
+/// `HttpParts.write(writer, bytes)`: waits until the other side can take more.
+pub(crate) fn write(writer: u64, bytes: u64) -> Pair {
+    let (parts, url, failed) = with_writer(writer, |found| {
+        let Some(parts) = &found.parts else {
+            failure::panic("the body was ended already")
+        };
+        let failed = found
+            .client
+            .as_ref()
+            .map(|client| Arc::clone(&client.failure));
+        (parts.clone(), found.url.clone(), failed)
+    });
+    let bytes = web::to_vec(bytes);
+    if bytes.is_empty() || parts.is_closed() {
+        let value = if parts.is_closed() {
+            refused(&url, failed.as_ref())
+        } else {
+            results::ok_number(0)
+        };
+        return done(value);
+    }
+    let waited = reactor::wait(async move { parts.send(Bytes::from(bytes)).await.is_ok() });
+    results::answer(waited, |sent| {
+        if sent {
+            results::ok_number(0)
+        } else {
+            refused(&url, failed.as_ref())
+        }
+    })
+}
+
+/// `HttpParts.end(writer)`: ends the body, so the other side sees it whole.
+pub(crate) fn end(writer: u64) -> Pair {
+    let value = with_writer(writer, |found| match found.parts.take() {
+        Some(parts) if parts.is_closed() && found.client.is_none() => {
+            HttpProblem::client_gone().failure(&found.url)
+        }
+        Some(_) | None => results::ok_number(0),
+    });
+    done(value)
+}
+
+/// `HttpParts.reply(writer)`: ends the body of a request, and waits for the answer.
+pub(crate) fn reply(writer: u64) -> Pair {
+    let (answer, url) = with_writer(writer, |found| {
+        found.parts = None;
+        let Some(client) = &mut found.client else {
+            failure::panic("an answer of a server has no reply")
+        };
+        let Some(answer) = client.reply.take() else {
+            failure::panic("the reply was taken already")
+        };
+        (answer, found.url.clone())
+    });
+    let waited = reactor::wait(answer);
+    results::answer(waited, |answered| match answered {
+        Ok(Ok(response)) => results::ok_object(client::stream_of(response, &url)),
+        Ok(Err(problem)) => problem.failure(&url),
+        Err(_) => HttpProblem::Closed("the request was stopped".to_owned()).failure(&url),
+    })
+}
+
+/// `HttpParts.stop(writer)`: a body that was not ended is broken off. Stopping a writer that was
+/// stopped is a panic.
+pub(crate) fn stop(writer: u64) {
+    let number = objects::field(writer, 0);
+    let removed = OPEN
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&number);
+    let Some(removed) = removed else {
+        failure::panic("the writer was stopped")
+    };
+    if removed.parts.is_some() {
+        removed.broken.store(true, Ordering::Relaxed);
+    }
+    if let Some(client) = removed.client {
+        client.abort.abort();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{for_server, forget};
+
+    #[test]
+    fn a_writer_that_is_forgotten_is_gone() {
+        let (_, number) = for_server("a:1");
+        forget(number);
+        assert!(
+            super::OPEN
+                .lock()
+                .is_ok_and(|open| !open.contains_key(&number))
+        );
+    }
+}
