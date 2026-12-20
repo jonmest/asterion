@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use crate::tasks;
+use asterion_runtime_tasks as tasks;
 
 /// What a request and its answer know of whether its client went away.
 #[derive(Debug, Default)]

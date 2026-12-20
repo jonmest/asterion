@@ -16,6 +16,8 @@
 //! when a task of `main` hands it to another task, so that its counts change atomically from then
 //! on (the scheme of Lean 4, decision 0027).
 
+#![forbid(unsafe_code)]
+
 mod cells;
 mod exports;
 mod natives;
@@ -27,19 +29,19 @@ mod stopping;
 mod waiting;
 mod world;
 
-pub(crate) use exports::{
+pub use exports::{
     ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_lock,
     ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope, ast_async_send,
     ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_subscribe,
     ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
     ast_defer_leave, defers_now, restore_defers,
 };
-pub(crate) use natives::freed;
-pub(crate) use outside::{Parked, cancel_task, park, stop_main};
-pub(crate) use running::{in_task, lineage, running_task};
-pub(crate) use scheduler::tokio;
-pub(crate) use stopping::{ask, asked, is_stopped};
-pub(crate) use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
+pub use natives::freed;
+pub use outside::{Parked, cancel_task, park, stop_main};
+pub use running::{in_task, lineage, running_task};
+pub use scheduler::tokio;
+pub use stopping::{ask, asked, is_stopped};
+pub use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
 
 // The names that the parts use from each other.
 use natives::{

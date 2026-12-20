@@ -25,7 +25,8 @@ use super::super::{Clock, Id, Native, Running, answer, id_of, innermost, suspend
 /// The bit of the state that says that tasks wait for the turn.
 const WAITERS: u64 = 1 << 63;
 
-pub(crate) extern "C" fn ast_turn_new() -> u64 {
+/// A new turn, for a `handle` whose clauses tasks may run at the same time (EFF-33).
+pub extern "C" fn ast_turn_new() -> u64 {
     let id = with(super::super::World::next);
     let object = objects::allocate(48);
     memory::write(object, COUNT, 1);
@@ -42,7 +43,8 @@ pub(crate) extern "C" fn ast_turn_new() -> u64 {
     object
 }
 
-pub(crate) extern "C" fn ast_turn_take(turn: u64) {
+/// A clause takes the turn of its `handle`, and waits for it if another clause has it.
+pub extern "C" fn ast_turn_take(turn: u64) {
     let Some(running) = task_of_main() else {
         return;
     };
@@ -68,7 +70,8 @@ pub(crate) extern "C" fn ast_turn_take(turn: u64) {
     }
 }
 
-pub(crate) extern "C" fn ast_turn_give(turn: u64) {
+/// A clause gives the turn of its `handle` back, if it has it.
+pub extern "C" fn ast_turn_give(turn: u64) {
     let Some(running) = task_of_main() else {
         return;
     };

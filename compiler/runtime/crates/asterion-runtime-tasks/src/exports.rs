@@ -23,7 +23,10 @@ use super::{
 
 const OUTSIDE: &str = "code inside `async.simulate` waited on a task or handler from outside";
 
-pub(crate) extern "C" fn ast_async_sleep(closure: u64, millis: u64) -> Pair {
+/// `Async.sleep(duration)` of a handler of the runtime library (EFF-41). `closure` is
+/// the closure of the clause, which says whose scheduler it is.
+#[must_use]
+pub extern "C" fn ast_async_sleep(closure: u64, millis: u64) -> Pair {
     let millis = millis.cast_signed();
     let target = closure_target(closure);
     let Some(running) = current(target) else {
@@ -45,7 +48,10 @@ pub(crate) extern "C" fn ast_async_sleep(closure: u64, millis: u64) -> Pair {
     stopped.unwrap_or_else(|| suspend(&running))
 }
 
-pub(crate) extern "C" fn ast_async_scope(body: u64, handlers: u64, key: u64, objects: u64) -> Pair {
+/// `async.scope(body)` with the handlers of the call and the key of `Async`. `objects`
+/// is 1 if the result is an object (EFF-21).
+#[must_use]
+pub extern "C" fn ast_async_scope(body: u64, handlers: u64, key: u64, objects: u64) -> Pair {
     let opening = Opening {
         body,
         handlers,
@@ -55,7 +61,9 @@ pub(crate) extern "C" fn ast_async_scope(body: u64, handlers: u64, key: u64, obj
     open(target_of(handlers, key), opening)
 }
 
-pub(crate) extern "C" fn ast_async_timeout(
+/// `async.timeout(limit, body)`, which gives back an `Option` (EFF-46).
+#[must_use]
+pub extern "C" fn ast_async_timeout(
     millis: u64,
     body: u64,
     handlers: u64,
@@ -87,7 +95,10 @@ fn open(target: Target, opening: Opening) -> Pair {
     suspend(&running)
 }
 
-pub(crate) extern "C" fn ast_async_spawn(scope: u64, task: u64, objects: u64) -> Pair {
+/// `async.spawn(scope, task)`, which gives back a task. `objects` is 1 if its result is
+/// an object.
+#[must_use]
+pub extern "C" fn ast_async_spawn(scope: u64, task: u64, objects: u64) -> Pair {
     let scope = id_of(scope, Native::Scope);
     let scheduler = with(|world| world.scopes.get(&scope).map(|found| found.scheduler));
     let Some(scheduler) = scheduler else {
@@ -101,7 +112,8 @@ pub(crate) extern "C" fn ast_async_spawn(scope: u64, task: u64, objects: u64) ->
     with(|world| answer(scopes::spawn(world, scope, task, results(objects))))
 }
 
-pub(crate) extern "C" fn ast_async_wait(task: u64) -> Pair {
+/// `async.wait(task)`.
+pub extern "C" fn ast_async_wait(task: u64) -> Pair {
     let target = id_of(task, Native::Task);
     let scheduler = with(|world| world.tasks.get(&target).map(|found| found.scheduler));
     let Some(running) = scheduler.and_then(current_of) else {
@@ -113,7 +125,9 @@ pub(crate) extern "C" fn ast_async_wait(task: u64) -> Pair {
     }
 }
 
-pub(crate) extern "C" fn ast_async_check(handlers: u64, key: u64) -> Pair {
+/// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
+#[must_use]
+pub extern "C" fn ast_async_check(handlers: u64, key: u64) -> Pair {
     let Some(running) = current(target_of(handlers, key)) else {
         return answer(0);
     };
@@ -124,12 +138,10 @@ pub(crate) extern "C" fn ast_async_check(handlers: u64, key: u64) -> Pair {
     suspend(&running)
 }
 
-pub(crate) extern "C" fn ast_async_simulate(
-    body: u64,
-    handlers: u64,
-    key: u64,
-    system: u64,
-) -> Pair {
+/// `async.simulate(body)` (EFF-24). `system` is the handler of `Async` of the system,
+/// whose clause it uses with a scheduler of its own.
+#[must_use]
+pub extern "C" fn ast_async_simulate(body: u64, handlers: u64, key: u64, system: u64) -> Pair {
     let code = objects::field(objects::field(system, 0), 0);
     scheduler::run(
         Clock::Simulated,
@@ -164,7 +176,9 @@ fn simulated_handlers(code: u64, scheduler: u64, key: u64, handlers: u64) -> u64
     values::fields(0, &[key, handler, parent, handlers], 0b1111)
 }
 
-pub(crate) extern "C" fn ast_async_lock() -> u64 {
+/// `async.lock()` (EFF-47).
+#[must_use]
+pub extern "C" fn ast_async_lock() -> u64 {
     let lock = with(|world| {
         let lock = world.next();
         world.locks.insert(lock, locks::Lock::default());
@@ -173,7 +187,8 @@ pub(crate) extern "C" fn ast_async_lock() -> u64 {
     native(Native::Lock, lock)
 }
 
-pub(crate) extern "C" fn ast_async_alone(lock: u64, body: u64, handlers: u64, key: u64) -> Pair {
+/// `async.alone(lock, body)` with the handlers of the call and the key of `Async`.
+pub extern "C" fn ast_async_alone(lock: u64, body: u64, handlers: u64, key: u64) -> Pair {
     let lock = id_of(lock, Native::Lock);
     let running = current(target_of(handlers, key));
     let holder = running.as_ref().map_or(0, |running| running.task);
@@ -192,7 +207,9 @@ pub(crate) extern "C" fn ast_async_alone(lock: u64, body: u64, handlers: u64, ke
     ended
 }
 
-pub(crate) extern "C" fn ast_async_channel(scope: u64, capacity: u64) -> Pair {
+/// `async.channel(scope, capacity)` (EFF-23).
+#[must_use]
+pub extern "C" fn ast_async_channel(scope: u64, capacity: u64) -> Pair {
     if capacity < 1 {
         return failure::raised(channels::NO_ROOM);
     }
@@ -225,7 +242,9 @@ fn finish(channel: &Channel, then: Then, waits: Option<&Running>) {
     then.finish();
 }
 
-pub(crate) extern "C" fn ast_async_send(channel: u64, value: u64, objects: u64) -> Pair {
+/// `async_send(channel, value)`, which gives back whether the value went in. `objects`
+/// is 1 if the value is an object.
+pub extern "C" fn ast_async_send(channel: u64, value: u64, objects: u64) -> Pair {
     let channel = channel_from(channel);
     let running = match channel_task(&channel) {
         Ok(running) => running,
@@ -256,7 +275,9 @@ pub(crate) extern "C" fn ast_async_send(channel: u64, value: u64, objects: u64) 
     }
 }
 
-pub(crate) extern "C" fn ast_async_receive(channel: u64) -> Pair {
+/// `async.receive(channel)`, which gives back an `Option`.
+#[must_use]
+pub extern "C" fn ast_async_receive(channel: u64) -> Pair {
     let channel = channel_from(channel);
     let running = match channel_task(&channel) {
         Ok(running) => running,
@@ -293,25 +314,32 @@ pub(crate) extern "C" fn ast_async_receive(channel: u64) -> Pair {
     answer(option(value, channel.results()))
 }
 
-pub(crate) extern "C" fn ast_async_close(channel: u64) {
+/// `async.close(channel)`.
+pub extern "C" fn ast_async_close(channel: u64) {
     let channel = channel_from(channel);
     with(|world| channels::close(world, &channel));
 }
 
-pub(crate) extern "C" fn ast_async_try_send(channel: u64, value: u64, objects: u64) -> u64 {
+/// `async.try_send(channel, value)`.
+#[must_use]
+pub extern "C" fn ast_async_try_send(channel: u64, value: u64, objects: u64) -> u64 {
     let channel = channel_from(channel);
     let (sent, then) = channel.try_send(value, results(objects));
     finish(&channel, then, None);
     u64::from(sent)
 }
 
-pub(crate) extern "C" fn ast_async_publisher(scope: u64) -> u64 {
+/// `async.publisher(scope)` (EFF-48).
+#[must_use]
+pub extern "C" fn ast_async_publisher(scope: u64) -> u64 {
     let scope = id_of(scope, Native::Scope);
     let publisher = with(|world| publishers::publisher(world, scope));
     native(Native::Publisher, publisher)
 }
 
-pub(crate) extern "C" fn ast_async_subscribe(publisher: u64, capacity: u64) -> Pair {
+/// `async.subscribe(publisher, capacity)`.
+#[must_use]
+pub extern "C" fn ast_async_subscribe(publisher: u64, capacity: u64) -> Pair {
     if capacity < 1 {
         return failure::raised(channels::NO_ROOM);
     }
@@ -322,21 +350,30 @@ pub(crate) extern "C" fn ast_async_subscribe(publisher: u64, capacity: u64) -> P
     }
 }
 
-pub(crate) extern "C" fn ast_async_publish(publisher: u64, value: u64, objects: u64) {
+/// `async.publish(publisher, value)`.
+pub extern "C" fn ast_async_publish(publisher: u64, value: u64, objects: u64) {
     let publisher = id_of(publisher, Native::Publisher);
     with(|world| publishers::publish(world, publisher, value, results(objects)));
 }
 
-pub(crate) extern "C" fn ast_async_subscribers(publisher: u64) -> u64 {
+/// `async.subscribers(publisher)`.
+#[must_use]
+pub extern "C" fn ast_async_subscribers(publisher: u64) -> u64 {
     let publisher = id_of(publisher, Native::Publisher);
     with(|world| publishers::subscribers(world, publisher))
 }
 
-pub(crate) extern "C" fn ast_defer_enter() {
+/// Deferred code with effects starts to run: the task that runs it is not cancelled
+/// until it ends (EFF-36).
+pub extern "C" fn ast_defer_enter() {
     defers(1);
 }
 
-pub(crate) extern "C" fn ast_defer_leave(value: u64, signal: u64) -> Pair {
+/// Deferred code with effects ended, in a block that the stop with `value` and `signal`
+/// leaves, or none if `signal` is 0. Gives back the stop signal of the task if it was
+/// cancelled while the code ran, and then lets go of `value` if it is an object.
+#[must_use]
+pub extern "C" fn ast_defer_leave(value: u64, signal: u64) -> Pair {
     defers(-1);
     let running = innermost(&|_| true);
     let stop = running.and_then(|running| running.cell.stop_if_cancelled());
@@ -356,14 +393,15 @@ pub(crate) extern "C" fn ast_defer_leave(value: u64, signal: u64) -> Pair {
 }
 
 /// How much deferred code the innermost task runs now, if a task runs.
-pub(crate) fn defers_now() -> Option<u32> {
+#[must_use]
+pub fn defers_now() -> Option<u32> {
     let running = innermost(&|_| true)?;
     Some(running.cell.hot().defers)
 }
 
 /// Sets how much deferred code the innermost task runs back to what `defers_now` gave: a caught
 /// panic leaves deferred code without saying so (MOD-30).
-pub(crate) fn restore_defers(depth: Option<u32>) {
+pub fn restore_defers(depth: Option<u32>) {
     let (Some(depth), Some(running)) = (depth, innermost(&|_| true)) else {
         return;
     };

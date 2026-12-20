@@ -21,6 +21,7 @@ asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
+asterion-runtime-tasks = { path = "crates/asterion-runtime-tasks" }
 asterion-runtime-values = { path = "crates/asterion-runtime-values" }
 libc = "=0.2.191"
 tokio = { version = "=1.54.2", default-features = false, features = ["rt-multi-thread", "net", "io-util", "time", "sync"] }
@@ -44,6 +45,7 @@ asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
+asterion-runtime-tasks = { path = "crates/asterion-runtime-tasks" }
 asterion-runtime-values = { path = "crates/asterion-runtime-values" }
 
 libc = "=0.2.191"

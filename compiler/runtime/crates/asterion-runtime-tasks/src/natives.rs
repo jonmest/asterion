@@ -132,7 +132,7 @@ pub(super) fn id_of(object: u64, what: Native) -> Id {
 }
 
 /// Lets go of what a value of the runtime library holds, when its object is freed.
-pub(crate) fn freed(object: u64) {
+pub fn freed(object: u64) {
     let code = objects::field(object, 0);
     let id = objects::field(object, 1);
     let Some(what) = Native::ALL.into_iter().find(|what| what.code() == code) else {

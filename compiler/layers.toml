@@ -25,6 +25,7 @@ internal = [
     "asterion-runtime-fibers",
     "asterion-runtime-objects",
     "asterion-runtime-panics",
+    "asterion-runtime-tasks",
     "asterion-runtime-values",
 ]
 external = ["http-body-util", "hyper", "libc", "tokio"]
@@ -48,6 +49,17 @@ internal = [
     "asterion-runtime-values",
 ]
 external = ["corosensei", "libc"]
+
+# Tasks, schedulers, scopes, channels, publishers, locks, turns, and the park interface.
+[crates.asterion-runtime-tasks]
+internal = [
+    "asterion-abi",
+    "asterion-runtime-fibers",
+    "asterion-runtime-objects",
+    "asterion-runtime-panics",
+    "asterion-runtime-values",
+]
+external = ["tokio"]
 
 # Text, numbers, arrays, lists, records, and objects of handlers.
 [crates.asterion-runtime-values]

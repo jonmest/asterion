@@ -76,7 +76,8 @@ pub(super) fn current(target: Target) -> Option<Running> {
 
 /// The task that runs on this thread, and then each task that waits for the scope of the one
 /// before. Empty outside of tasks.
-pub(crate) fn lineage() -> Vec<u64> {
+#[must_use]
+pub fn lineage() -> Vec<u64> {
     let Some(innermost) = RUNNING.with_borrow(|running| running.last().map(|found| found.task))
     else {
         return Vec::new();
@@ -93,12 +94,14 @@ pub(crate) fn lineage() -> Vec<u64> {
 }
 
 /// The task that runs on this thread, if one does, without the lock of the table.
-pub(crate) fn running_task() -> Option<u64> {
+#[must_use]
+pub fn running_task() -> Option<u64> {
     RUNNING.with_borrow(|running| running.last().map(|found| found.task))
 }
 
 /// Whether a task of `main` runs on this thread, which `park` would put aside.
-pub(crate) fn in_task() -> bool {
+#[must_use]
+pub fn in_task() -> bool {
     current(Target::Real).is_some()
 }
 

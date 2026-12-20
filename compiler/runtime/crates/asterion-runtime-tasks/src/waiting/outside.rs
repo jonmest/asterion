@@ -27,7 +27,7 @@ pub(crate) type Deliver = Box<dyn FnOnce(Outcome) + Send>;
 pub(crate) type Abort = Box<dyn FnOnce() + Send>;
 
 /// How waiting for work outside of the program ended.
-pub(crate) enum Parked {
+pub enum Parked {
     /// No task of `main` runs: the caller waits for the work itself.
     Outside,
     /// The work gave its result.
@@ -69,7 +69,7 @@ impl Slot {
 /// Puts the task of `main` that runs aside until the work that `start` begins gives its result.
 /// `start` gets what gives the result, and gives back what stops the work. It runs without the
 /// lock of the table, so the result may come before the task is put aside: then it goes on at once.
-pub(crate) fn park(start: impl FnOnce(Deliver) -> Abort) -> Parked {
+pub fn park(start: impl FnOnce(Deliver) -> Abort) -> Parked {
     let Some(running) = current(Target::Real) else {
         return Parked::Outside;
     };
@@ -174,7 +174,8 @@ pub(crate) fn unhook(world: &mut World, id: Id) {
 
 /// The system asks the program to stop (PRG-05): cancels the first task of each scheduler of
 /// `main`, so that `main` stops as a task that is cancelled. Gives back whether there was one.
-pub(crate) fn stop_main() -> bool {
+#[must_use]
+pub fn stop_main() -> bool {
     with(|world| {
         let roots: Vec<Id> = world
             .schedulers
@@ -190,6 +191,6 @@ pub(crate) fn stop_main() -> bool {
 }
 
 /// Cancels a task from anywhere, as when the client of its request went away (EFF-36).
-pub(crate) fn cancel_task(task: Id) {
+pub fn cancel_task(task: Id) {
     with(|world| cancel::cancel_task(world, task));
 }

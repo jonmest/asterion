@@ -11,10 +11,11 @@ use asterion_runtime_fibers::calls;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_panics::failure;
+use asterion_runtime_tasks as tasks;
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{text, values};
 
-use crate::{system, tasks};
+use crate::system;
 
 /// A request that a request function answers.
 #[derive(Debug, Clone, Copy)]

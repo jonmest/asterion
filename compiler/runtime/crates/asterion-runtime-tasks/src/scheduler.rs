@@ -9,5 +9,6 @@ mod threads;
 mod timers;
 
 pub(crate) use run::{Finish, Place, Scheduler, line_up, ready, run};
-pub(crate) use threads::{after, spawn, tokio};
+pub use threads::tokio;
+pub(crate) use threads::{after, spawn};
 pub(crate) use timers::{Timer, TimerKey, remove_timer, set_timer};

@@ -5,20 +5,21 @@ use std::cmp::Ordering;
 
 use asterion_abi::{Kind, NumberType};
 
-pub(crate) use crate::tasks::{
+use asterion_runtime_fibers::fibers;
+use asterion_runtime_objects::objects;
+use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::{caught, console, failure};
+use asterion_runtime_tasks as tasks;
+pub(crate) use asterion_runtime_tasks::{
     ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_lock,
     ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope, ast_async_send,
     ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_subscribe,
     ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
     ast_defer_leave, ast_turn_give, ast_turn_new, ast_turn_take,
 };
-use asterion_runtime_fibers::fibers;
-use asterion_runtime_objects::objects;
-use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::{caught, console, failure};
 use asterion_runtime_values::{arrays, handlers, lists, numbers, text};
 
-use crate::{clock, env, input, random, system, tasks};
+use crate::{clock, env, input, random, system};
 
 pub(crate) extern "C" fn ast_alloc(bytes: u64) -> u64 {
     objects::allocate(bytes)

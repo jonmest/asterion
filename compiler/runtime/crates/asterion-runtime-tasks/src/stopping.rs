@@ -23,14 +23,14 @@ fn stopped_signal() -> u64 {
 
 /// Notes that the system asked the program to stop with `signal`. Gives back whether it is the
 /// first request.
-pub(crate) fn ask(signal: i32) -> bool {
+pub fn ask(signal: i32) -> bool {
     ASKED
         .compare_exchange(0, signal, Ordering::SeqCst, Ordering::SeqCst)
         .is_ok()
 }
 
 /// The signal that asked the program to stop, or 0.
-pub(crate) fn asked() -> i32 {
+pub fn asked() -> i32 {
     ASKED.load(Ordering::SeqCst)
 }
 
@@ -47,6 +47,7 @@ pub(super) fn after_scope(ended: Pair) -> Pair {
 }
 
 /// Whether `main` ended by the stop signal of a stopped `main`.
-pub(crate) fn is_stopped(ended: Pair) -> bool {
+#[must_use]
+pub fn is_stopped(ended: Pair) -> bool {
     ended.status != 0 && ended.status == stopped_signal()
 }

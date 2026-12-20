@@ -22,7 +22,7 @@ use super::timers::{fire, now};
 /// The runtime of Tokio, with a thread for each processor core, or as many as
 /// `TOKIO_WORKER_THREADS` says.
 /// Input and output run on it as well (`system/reactor.rs`).
-pub(crate) fn tokio() -> &'static Runtime {
+pub fn tokio() -> &'static Runtime {
     static TOKIO: OnceLock<Runtime> = OnceLock::new();
     TOKIO.get_or_init(|| {
         Builder::new_multi_thread()

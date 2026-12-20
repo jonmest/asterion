@@ -12,7 +12,6 @@ mod random;
 mod start;
 mod system;
 mod table;
-mod tasks;
 mod tests;
 
 use asterion_runtime_objects::reuse;
