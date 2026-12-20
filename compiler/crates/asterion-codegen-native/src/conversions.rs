@@ -7,6 +7,7 @@ use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::types::{F32, F64, I64};
 use cranelift_codegen::ir::{InstBuilder, MemFlags, Type, Value};
 
+use crate::facts;
 use crate::function::Translator;
 use crate::numbers::Operands;
 use crate::problem::{Made, Problem};
@@ -101,6 +102,9 @@ impl Translator<'_, '_> {
             return Err(Problem::Broken(
                 "a conversion to a type that is not a number",
             ));
+        }
+        if !facts::always_fits(from, to) {
+            return Err(Problem::Broken("a conversion that can lose a value"));
         }
         // A conversion that every value of the source fits keeps the value, which is already
         // sign-extended or zero-extended in its 64-bit word.
@@ -487,4 +491,95 @@ struct SmallRound {
     negative: Value,
     /// The number zero.
     zero: Value,
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_abi::NumberType;
+    use asterion_mir::{
+        Block, Class, Convention, Function, Local, LocalId, Program, Statement, Value,
+    };
+
+    fn range(number: NumberType) -> (i128, i128) {
+        match number {
+            NumberType::I8 => (i128::from(i8::MIN), i128::from(i8::MAX)),
+            NumberType::I16 => (i128::from(i16::MIN), i128::from(i16::MAX)),
+            NumberType::I32 => (i128::from(i32::MIN), i128::from(i32::MAX)),
+            NumberType::I64 => (i128::from(i64::MIN), i128::from(i64::MAX)),
+            NumberType::U8 => (0, i128::from(u8::MAX)),
+            NumberType::U16 => (0, i128::from(u16::MAX)),
+            NumberType::U32 => (0, i128::from(u32::MAX)),
+            NumberType::U64 => (0, i128::from(u64::MAX)),
+            NumberType::Usize => (0, (1_i128 << 53) - 1),
+            NumberType::F32 | NumberType::F64 => (0, -1),
+        }
+    }
+
+    fn fits(from: NumberType, to: NumberType) -> bool {
+        let (from_low, from_high) = range(from);
+        let (to_low, to_high) = range(to);
+        to_low <= from_low && from_high <= to_high
+    }
+
+    // [TYP-46]
+    #[test]
+    fn only_a_whole_number_conversion_that_always_fits_needs_no_instruction() {
+        let types = [
+            NumberType::I8,
+            NumberType::I16,
+            NumberType::I32,
+            NumberType::I64,
+            NumberType::U8,
+            NumberType::U16,
+            NumberType::U32,
+            NumberType::U64,
+            NumberType::Usize,
+        ];
+        for from in types {
+            for to in types {
+                let program = convert_program_of(from, to);
+                let result = crate::size(&program);
+                let expected = fits(from, to);
+                assert_eq!(
+                    result.is_ok(),
+                    expected,
+                    "convert from {from:?} to {to:?}: {result:?}"
+                );
+                assert_eq!(
+                    matches!(result, Err(crate::Problem::Broken(_))),
+                    !expected,
+                    "convert from {from:?} to {to:?}: {result:?}"
+                );
+            }
+        }
+    }
+
+    fn convert_program_of(from: NumberType, to: NumberType) -> Program {
+        let local = |name: &str| Local {
+            name: name.to_owned(),
+            class: Class::Number,
+        };
+        let body = Block(vec![
+            Statement::Let(LocalId(0), Value::Number(1)),
+            Statement::Let(
+                LocalId(1),
+                Value::Convert {
+                    from,
+                    to,
+                    operand: LocalId(0),
+                },
+            ),
+            Statement::Return(LocalId(1)),
+        ]);
+        Program {
+            functions: vec![Function {
+                name: "convert".to_owned(),
+                convention: Convention::Code,
+                parameters: Vec::new(),
+                locals: vec![local("value"), local("result")],
+                body,
+            }],
+            ..Program::default()
+        }
+    }
 }

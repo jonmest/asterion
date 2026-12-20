@@ -137,6 +137,14 @@ pub(crate) fn fits(number: NumberType, range: Interval) -> bool {
     !range.is_empty() && full.low <= range.low && range.high <= full.high
 }
 
+/// Whether every value of one whole-number type fits in another.
+pub(crate) fn always_fits(from: NumberType, to: NumberType) -> bool {
+    let (Some(source), Some(target)) = (range_of(from), range_of(to)) else {
+        return false;
+    };
+    target.low <= source.low && source.high <= target.high
+}
+
 /// The opposite of a comparison of total orders.
 pub(crate) fn opposite(operator: Comparison) -> Comparison {
     match operator {

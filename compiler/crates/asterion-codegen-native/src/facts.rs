@@ -6,5 +6,6 @@ mod key;
 mod walk;
 
 pub(crate) use self::family::{Family, family, fills_word, wide_unsigned_product};
+pub(crate) use self::interval::always_fits;
 pub(crate) use self::key::{Safety, SafetyEntry};
 pub(crate) use self::walk::analyze;
