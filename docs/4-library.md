@@ -121,7 +121,8 @@ fn len[T](items: local Array[T]) -> usize
 /// Whether the array has no elements.
 fn is_empty[T](items: local Array[T]) -> Bool
 
-/// The element at a position, which is counted from zero.
+/// The element at a position, which is counted from zero, or `None` if the position is not in the
+/// array. `items[position]` panics instead.
 fn get[T](items: local Array[T], position: usize) -> Option[T]
 
 /// The first element, or `None` if the array is empty.
@@ -208,12 +209,19 @@ fn push[T](items: local Array[T], item: T) -> Array[T]
 
 /// An array with `item` at `position`, and the other elements as they are. Others that have the
 /// array keep it as it was, but `items = items.set(i, item)` and `items[i] = item` change it in
-/// place when nothing but the variable can reach it. Panics if the position is not in the array.
+/// place when nothing but the variable can reach it. Panics if the position is not in the array;
+/// `checked_set` gives `None` instead.
 fn set[T](items: local Array[T], position: usize, item: T) -> Array[T]
 
 /// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,
-/// or `to` is larger than the length.
+/// or `to` is larger than the length; `checked_slice` gives `None` instead.
 fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T]
+
+/// `set`, or `None` if the position is not in the array.
+fn checked_set[T](items: local Array[T], position: usize, item: T) -> Option[Array[T]]
+
+/// `slice`, or `None` if `from` is larger than `to`, or `to` is larger than the length.
+fn checked_slice[T](items: local Array[T], from: usize, to: usize) -> Option[Array[T]]
 
 /// A list with the same elements.
 fn to_list[T](items: local Array[T]) -> List[T]
@@ -424,14 +432,22 @@ fn from_unix_millis(millis: i64) -> Time
 /// A length of time of this many milliseconds. A negative number gives zero.
 fn millis(count: i64) -> Duration
 
-/// A length of time of this many seconds. A negative number gives zero.
+/// A length of time of this many seconds. A negative number gives zero. Panics if the milliseconds
+/// do not fit an `i64`; `checked_seconds` gives `None` instead.
 fn seconds(count: i64) -> Duration
+
+/// `seconds`, or `None` if the milliseconds do not fit an `i64`.
+fn checked_seconds(count: i64) -> Option[Duration]
 
 /// The length of time in milliseconds.
 fn to_millis(duration: local Duration) -> i64
 
-/// The moment that is `duration` later.
+/// The moment that is `duration` later. Panics if the result is not a `Time`; `checked_plus` gives
+/// `None` instead.
 fn plus(time: local Time, duration: local Duration) -> Time
+
+/// `plus`, or `None` if the result is not a `Time`.
+fn checked_plus(time: local Time, duration: local Duration) -> Option[Time]
 
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
 fn since(later: local Time, earlier: local Time) -> Duration
@@ -620,8 +636,11 @@ fn max(value: f32, other: f32) -> f32
 fn min(value: f32, other: f32) -> f32
 
 /// `value` limited to `low` to `high`, in the order of `[TYP-47]`. Panics if `low` is larger
-/// than `high`.
+/// than `high`; `checked_clamp` gives `None` instead.
 fn clamp(value: f32, low: f32, high: f32) -> f32
+
+/// `clamp`, or `None` if `low` is larger than `high`.
+fn checked_clamp(value: f32, low: f32, high: f32) -> Option[f32]
 ```
 
 ## `std/f64`
@@ -704,8 +723,11 @@ fn max(value: f64, other: f64) -> f64
 fn min(value: f64, other: f64) -> f64
 
 /// `value` limited to `low` to `high`, in the order of `[TYP-47]`. Panics if `low` is larger
-/// than `high`.
+/// than `high`; `checked_clamp` gives `None` instead.
 fn clamp(value: f64, low: f64, high: f64) -> f64
+
+/// `clamp`, or `None` if `low` is larger than `high`.
+fn checked_clamp(value: f64, low: f64, high: f64) -> Option[f64]
 ```
 
 ## `std/files`
@@ -1158,9 +1180,19 @@ fn bit_xor(value: i16, other: i16) -> i16
 
 fn bit_not(value: i16) -> i16
 
+/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
+/// `count` is 16 or more, the width of `i16`; `checked_shift_left` gives `None` instead.
 fn shift_left(value: i16, count: usize) -> i16
 
+/// `value` moved `count` bits to the right. Panics if `count` is 16 or more, the width of `i16`;
+/// `checked_shift_right` gives `None` instead.
 fn shift_right(value: i16, count: usize) -> i16
+
+/// `shift_left`, or `None` if `count` is 16 or more, the width of `i16`.
+fn checked_shift_left(value: i16, count: usize) -> Option[i16]
+
+/// `shift_right`, or `None` if `count` is 16 or more, the width of `i16`.
+fn checked_shift_right(value: i16, count: usize) -> Option[i16]
 
 /// The larger of `value` and `other`.
 fn max(value: i16, other: i16) -> i16
@@ -1168,10 +1200,15 @@ fn max(value: i16, other: i16) -> i16
 /// The smaller of `value` and `other`.
 fn min(value: i16, other: i16) -> i16
 
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
+/// `None` instead.
 fn clamp(value: i16, low: i16, high: i16) -> i16
 
-/// `value` without its sign. Panics when the smallest value has no positive counterpart.
+/// `clamp`, or `None` if `low` is larger than `high`.
+fn checked_clamp(value: i16, low: i16, high: i16) -> Option[i16]
+
+/// `value` without its sign. Panics when the smallest value has no positive counterpart;
+/// `checked_abs` gives `None` instead.
 fn abs(value: i16) -> i16
 
 /// `value` without its sign, or `None` when the smallest value has no positive counterpart.
@@ -1180,7 +1217,8 @@ fn checked_abs(value: i16) -> Option[i16]
 /// `-1` for a negative value, `1` for a positive value, and `0` for zero.
 fn signum(value: i16) -> i16
 
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
+/// `None` instead.
 fn pow(value: i16, exponent: u32) -> i16
 
 /// `value` raised to `exponent`, or `None` if a result does not fit.
@@ -1252,9 +1290,19 @@ fn bit_xor(value: i32, other: i32) -> i32
 
 fn bit_not(value: i32) -> i32
 
+/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
+/// `count` is 32 or more, the width of `i32`; `checked_shift_left` gives `None` instead.
 fn shift_left(value: i32, count: usize) -> i32
 
+/// `value` moved `count` bits to the right. Panics if `count` is 32 or more, the width of `i32`;
+/// `checked_shift_right` gives `None` instead.
 fn shift_right(value: i32, count: usize) -> i32
+
+/// `shift_left`, or `None` if `count` is 32 or more, the width of `i32`.
+fn checked_shift_left(value: i32, count: usize) -> Option[i32]
+
+/// `shift_right`, or `None` if `count` is 32 or more, the width of `i32`.
+fn checked_shift_right(value: i32, count: usize) -> Option[i32]
 
 /// The larger of `value` and `other`.
 fn max(value: i32, other: i32) -> i32
@@ -1262,10 +1310,15 @@ fn max(value: i32, other: i32) -> i32
 /// The smaller of `value` and `other`.
 fn min(value: i32, other: i32) -> i32
 
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
+/// `None` instead.
 fn clamp(value: i32, low: i32, high: i32) -> i32
 
-/// `value` without its sign. Panics when the smallest value has no positive counterpart.
+/// `clamp`, or `None` if `low` is larger than `high`.
+fn checked_clamp(value: i32, low: i32, high: i32) -> Option[i32]
+
+/// `value` without its sign. Panics when the smallest value has no positive counterpart;
+/// `checked_abs` gives `None` instead.
 fn abs(value: i32) -> i32
 
 /// `value` without its sign, or `None` when the smallest value has no positive counterpart.
@@ -1274,7 +1327,8 @@ fn checked_abs(value: i32) -> Option[i32]
 /// `-1` for a negative value, `1` for a positive value, and `0` for zero.
 fn signum(value: i32) -> i32
 
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
+/// `None` instead.
 fn pow(value: i32, exponent: u32) -> i32
 
 /// `value` raised to `exponent`, or `None` if a result does not fit.
@@ -1346,9 +1400,19 @@ fn bit_xor(value: i64, other: i64) -> i64
 
 fn bit_not(value: i64) -> i64
 
+/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
+/// `count` is 64 or more, the width of `i64`; `checked_shift_left` gives `None` instead.
 fn shift_left(value: i64, count: usize) -> i64
 
+/// `value` moved `count` bits to the right. Panics if `count` is 64 or more, the width of `i64`;
+/// `checked_shift_right` gives `None` instead.
 fn shift_right(value: i64, count: usize) -> i64
+
+/// `shift_left`, or `None` if `count` is 64 or more, the width of `i64`.
+fn checked_shift_left(value: i64, count: usize) -> Option[i64]
+
+/// `shift_right`, or `None` if `count` is 64 or more, the width of `i64`.
+fn checked_shift_right(value: i64, count: usize) -> Option[i64]
 
 /// The larger of `value` and `other`.
 fn max(value: i64, other: i64) -> i64
@@ -1356,10 +1420,15 @@ fn max(value: i64, other: i64) -> i64
 /// The smaller of `value` and `other`.
 fn min(value: i64, other: i64) -> i64
 
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
+/// `None` instead.
 fn clamp(value: i64, low: i64, high: i64) -> i64
 
-/// `value` without its sign. Panics when the smallest value has no positive counterpart.
+/// `clamp`, or `None` if `low` is larger than `high`.
+fn checked_clamp(value: i64, low: i64, high: i64) -> Option[i64]
+
+/// `value` without its sign. Panics when the smallest value has no positive counterpart;
+/// `checked_abs` gives `None` instead.
 fn abs(value: i64) -> i64
 
 /// `value` without its sign, or `None` when the smallest value has no positive counterpart.
@@ -1368,7 +1437,8 @@ fn checked_abs(value: i64) -> Option[i64]
 /// `-1` for a negative value, `1` for a positive value, and `0` for zero.
 fn signum(value: i64) -> i64
 
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
+/// `None` instead.
 fn pow(value: i64, exponent: u32) -> i64
 
 /// `value` raised to `exponent`, or `None` if a result does not fit.
@@ -1440,9 +1510,19 @@ fn bit_xor(value: i8, other: i8) -> i8
 
 fn bit_not(value: i8) -> i8
 
+/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
+/// `count` is 8 or more, the width of `i8`; `checked_shift_left` gives `None` instead.
 fn shift_left(value: i8, count: usize) -> i8
 
+/// `value` moved `count` bits to the right. Panics if `count` is 8 or more, the width of `i8`;
+/// `checked_shift_right` gives `None` instead.
 fn shift_right(value: i8, count: usize) -> i8
+
+/// `shift_left`, or `None` if `count` is 8 or more, the width of `i8`.
+fn checked_shift_left(value: i8, count: usize) -> Option[i8]
+
+/// `shift_right`, or `None` if `count` is 8 or more, the width of `i8`.
+fn checked_shift_right(value: i8, count: usize) -> Option[i8]
 
 /// The larger of `value` and `other`.
 fn max(value: i8, other: i8) -> i8
@@ -1450,10 +1530,15 @@ fn max(value: i8, other: i8) -> i8
 /// The smaller of `value` and `other`.
 fn min(value: i8, other: i8) -> i8
 
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
+/// `None` instead.
 fn clamp(value: i8, low: i8, high: i8) -> i8
 
-/// `value` without its sign. Panics when the smallest value has no positive counterpart.
+/// `clamp`, or `None` if `low` is larger than `high`.
+fn checked_clamp(value: i8, low: i8, high: i8) -> Option[i8]
+
+/// `value` without its sign. Panics when the smallest value has no positive counterpart;
+/// `checked_abs` gives `None` instead.
 fn abs(value: i8) -> i8
 
 /// `value` without its sign, or `None` when the smallest value has no positive counterpart.
@@ -1462,7 +1547,8 @@ fn checked_abs(value: i8) -> Option[i8]
 /// `-1` for a negative value, `1` for a positive value, and `0` for zero.
 fn signum(value: i8) -> i8
 
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
+/// `None` instead.
 fn pow(value: i8, exponent: u32) -> i8
 
 /// `value` raised to `exponent`, or `None` if a result does not fit.
@@ -1954,7 +2040,8 @@ fn to_array[A](option: local Option[A]) -> Array[A]
 
 /// The value, or stops the program with `message` if there is none.
 ///
-/// Only for a value that can be missing because of a bug.
+/// Only for a value that can be missing because of a bug. For a value that input can make missing,
+/// `unwrap_or` gives a default, and `ok_or` and `or_fail` give an error.
 fn expect[A](option: local Option[A], message: local String) -> A
 
 /// This option, or what `make` gives if this one is `None`.
@@ -1984,8 +2071,11 @@ pub effect Random {
 
 ```ml
 /// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
-/// larger than `high`.
+/// larger than `high`; `checked_between` gives `None` instead.
 fn between(low: i32, high: i32) -> i32 does Random
+
+/// `between`, or `None` if `low` is larger than `high`.
+fn checked_between(low: i32, high: i32) -> Option[i32] does Random
 
 /// A number that is at least 0 and less than 1.
 fn float() -> f64 does Random
@@ -1994,8 +2084,11 @@ fn float() -> f64 does Random
 fn pick[T](items: local Array[T]) -> Option[T] does Random
 
 /// Text with `length` characters, each one picked from `characters`. Panics if `characters` is
-/// empty.
+/// empty; `checked_text` gives `None` instead.
 fn text(length: usize, characters: local String) -> String does Random
+
+/// `text`, or `None` if `characters` is empty.
+fn checked_text(length: usize, characters: local String) -> Option[String] does Random
 ```
 
 ## `std/remote`
@@ -2366,7 +2459,8 @@ fn or_fail[T, E](result: local Result[T, E]) -> T does Fail[E]
 
 /// The value, or stops the program with `message` if it is `Err`.
 ///
-/// Only for a result that can fail because of a bug.
+/// Only for a result that can fail because of a bug. For one that input can make fail, `unwrap_or`
+/// gives a default, and `or_fail` gives the error.
 fn expect[T, E](result: local Result[T, E], message: local String) -> T
 
 /// This result, or `other` if this one is `Err`.
@@ -2477,11 +2571,19 @@ fn starts_with(text: local String, start: local String) -> Bool
 /// Whether the text ends with `end`.
 fn ends_with(text: local String, end: local String) -> Bool
 
-/// The pieces of the text between the separators, from the left.
+/// The pieces of the text between the separators, from the left. Panics if the separator is empty;
+/// `checked_split` gives `None` instead.
 fn split(text: local String, separator: local String) -> Array[String]
 
-/// The two pieces around the first separator, or `None` if there is no separator.
+/// The two pieces around the first separator, or `None` if there is no separator. Panics if the
+/// separator is empty; `checked_split_once` gives `None` instead.
 fn split_once(text: local String, separator: local String) -> Option[(String, String)]
+
+/// `split`, or `None` if the separator is empty.
+fn checked_split(text: local String, separator: local String) -> Option[Array[String]]
+
+/// `split_once`, which is also `None` if the separator is empty.
+fn checked_split_once(text: local String, separator: local String) -> Option[(String, String)]
 
 /// The lines of the text. Each line ends with `\n` or `\r\n`.
 fn lines(text: local String) -> Array[String]
@@ -2495,13 +2597,22 @@ fn trim_start(text: local String) -> String
 /// The text without spaces, tabs, and line ends at the end.
 fn trim_end(text: local String) -> String
 
-/// The text with every `part` changed to `new`, from the left.
+/// The text with every `part` changed to `new`, from the left. Panics if `part` is empty;
+/// `checked_replace` gives `None` instead.
 fn replace(text: local String, part: local String, new: local String) -> String
+
+/// `replace`, or `None` if `part` is empty.
+fn checked_replace(
+  text: local String,
+  part: local String,
+  new: local String,
+) -> Option[String]
 
 /// The parts with `separator` between them.
 fn join(separator: local String, parts: local Array[String]) -> String
 
-/// The text repeated `count` times.
+/// The text repeated `count` times. Panics if the result is too long (`[TYP-62]`); `checked_repeat`
+/// gives `None` instead.
 fn repeat(text: local String, count: usize) -> String
 
 /// The text with its characters in the opposite order.
@@ -2529,12 +2640,23 @@ fn take(text: local String, count: usize) -> String
 fn skip(text: local String, count: usize) -> String
 
 /// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
-/// already has them.
+/// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_start` gives `None`
+/// instead.
 fn pad_start(text: local String, count: usize, fill: Char) -> String
 
 /// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
-/// already has them.
+/// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_end` gives `None`
+/// instead.
 fn pad_end(text: local String, count: usize, fill: Char) -> String
+
+/// `repeat`, or `None` if the result would have more than 268435456 bytes in UTF-8.
+fn checked_repeat(text: local String, count: usize) -> Option[String]
+
+/// `pad_start`, or `None` if the result would have more than 268435456 bytes in UTF-8.
+fn checked_pad_start(text: local String, count: usize, fill: Char) -> Option[String]
+
+/// `pad_end`, or `None` if the result would have more than 268435456 bytes in UTF-8.
+fn checked_pad_end(text: local String, count: usize, fill: Char) -> Option[String]
 ```
 
 ## `std/testing`
@@ -2606,9 +2728,19 @@ fn bit_xor(value: u16, other: u16) -> u16
 
 fn bit_not(value: u16) -> u16
 
+/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
+/// `count` is 16 or more, the width of `u16`; `checked_shift_left` gives `None` instead.
 fn shift_left(value: u16, count: usize) -> u16
 
+/// `value` moved `count` bits to the right. Panics if `count` is 16 or more, the width of `u16`;
+/// `checked_shift_right` gives `None` instead.
 fn shift_right(value: u16, count: usize) -> u16
+
+/// `shift_left`, or `None` if `count` is 16 or more, the width of `u16`.
+fn checked_shift_left(value: u16, count: usize) -> Option[u16]
+
+/// `shift_right`, or `None` if `count` is 16 or more, the width of `u16`.
+fn checked_shift_right(value: u16, count: usize) -> Option[u16]
 
 /// The larger of `value` and `other`.
 fn max(value: u16, other: u16) -> u16
@@ -2616,10 +2748,15 @@ fn max(value: u16, other: u16) -> u16
 /// The smaller of `value` and `other`.
 fn min(value: u16, other: u16) -> u16
 
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
+/// `None` instead.
 fn clamp(value: u16, low: u16, high: u16) -> u16
 
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+/// `clamp`, or `None` if `low` is larger than `high`.
+fn checked_clamp(value: u16, low: u16, high: u16) -> Option[u16]
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
+/// `None` instead.
 fn pow(value: u16, exponent: u32) -> u16
 
 /// `value` raised to `exponent`, or `None` if a result does not fit.
@@ -2685,9 +2822,19 @@ fn bit_xor(value: u32, other: u32) -> u32
 
 fn bit_not(value: u32) -> u32
 
+/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
+/// `count` is 32 or more, the width of `u32`; `checked_shift_left` gives `None` instead.
 fn shift_left(value: u32, count: usize) -> u32
 
+/// `value` moved `count` bits to the right. Panics if `count` is 32 or more, the width of `u32`;
+/// `checked_shift_right` gives `None` instead.
 fn shift_right(value: u32, count: usize) -> u32
+
+/// `shift_left`, or `None` if `count` is 32 or more, the width of `u32`.
+fn checked_shift_left(value: u32, count: usize) -> Option[u32]
+
+/// `shift_right`, or `None` if `count` is 32 or more, the width of `u32`.
+fn checked_shift_right(value: u32, count: usize) -> Option[u32]
 
 /// The larger of `value` and `other`.
 fn max(value: u32, other: u32) -> u32
@@ -2695,10 +2842,15 @@ fn max(value: u32, other: u32) -> u32
 /// The smaller of `value` and `other`.
 fn min(value: u32, other: u32) -> u32
 
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
+/// `None` instead.
 fn clamp(value: u32, low: u32, high: u32) -> u32
 
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+/// `clamp`, or `None` if `low` is larger than `high`.
+fn checked_clamp(value: u32, low: u32, high: u32) -> Option[u32]
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
+/// `None` instead.
 fn pow(value: u32, exponent: u32) -> u32
 
 /// `value` raised to `exponent`, or `None` if a result does not fit.
@@ -2764,9 +2916,19 @@ fn bit_xor(value: u64, other: u64) -> u64
 
 fn bit_not(value: u64) -> u64
 
+/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
+/// `count` is 64 or more, the width of `u64`; `checked_shift_left` gives `None` instead.
 fn shift_left(value: u64, count: usize) -> u64
 
+/// `value` moved `count` bits to the right. Panics if `count` is 64 or more, the width of `u64`;
+/// `checked_shift_right` gives `None` instead.
 fn shift_right(value: u64, count: usize) -> u64
+
+/// `shift_left`, or `None` if `count` is 64 or more, the width of `u64`.
+fn checked_shift_left(value: u64, count: usize) -> Option[u64]
+
+/// `shift_right`, or `None` if `count` is 64 or more, the width of `u64`.
+fn checked_shift_right(value: u64, count: usize) -> Option[u64]
 
 /// The larger of `value` and `other`.
 fn max(value: u64, other: u64) -> u64
@@ -2774,10 +2936,15 @@ fn max(value: u64, other: u64) -> u64
 /// The smaller of `value` and `other`.
 fn min(value: u64, other: u64) -> u64
 
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
+/// `None` instead.
 fn clamp(value: u64, low: u64, high: u64) -> u64
 
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+/// `clamp`, or `None` if `low` is larger than `high`.
+fn checked_clamp(value: u64, low: u64, high: u64) -> Option[u64]
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
+/// `None` instead.
 fn pow(value: u64, exponent: u32) -> u64
 
 /// `value` raised to `exponent`, or `None` if a result does not fit.
@@ -2843,9 +3010,19 @@ fn bit_xor(value: u8, other: u8) -> u8
 
 fn bit_not(value: u8) -> u8
 
+/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
+/// `count` is 8 or more, the width of `u8`; `checked_shift_left` gives `None` instead.
 fn shift_left(value: u8, count: usize) -> u8
 
+/// `value` moved `count` bits to the right. Panics if `count` is 8 or more, the width of `u8`;
+/// `checked_shift_right` gives `None` instead.
 fn shift_right(value: u8, count: usize) -> u8
+
+/// `shift_left`, or `None` if `count` is 8 or more, the width of `u8`.
+fn checked_shift_left(value: u8, count: usize) -> Option[u8]
+
+/// `shift_right`, or `None` if `count` is 8 or more, the width of `u8`.
+fn checked_shift_right(value: u8, count: usize) -> Option[u8]
 
 /// The larger of `value` and `other`.
 fn max(value: u8, other: u8) -> u8
@@ -2853,10 +3030,15 @@ fn max(value: u8, other: u8) -> u8
 /// The smaller of `value` and `other`.
 fn min(value: u8, other: u8) -> u8
 
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
+/// `None` instead.
 fn clamp(value: u8, low: u8, high: u8) -> u8
 
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+/// `clamp`, or `None` if `low` is larger than `high`.
+fn checked_clamp(value: u8, low: u8, high: u8) -> Option[u8]
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
+/// `None` instead.
 fn pow(value: u8, exponent: u32) -> u8
 
 /// `value` raised to `exponent`, or `None` if a result does not fit.
@@ -2922,9 +3104,19 @@ fn bit_xor(value: usize, other: usize) -> usize
 
 fn bit_not(value: usize) -> usize
 
+/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
+/// `count` is 53 or more, the width of `usize`; `checked_shift_left` gives `None` instead.
 fn shift_left(value: usize, count: usize) -> usize
 
+/// `value` moved `count` bits to the right. Panics if `count` is 53 or more, the width of `usize`;
+/// `checked_shift_right` gives `None` instead.
 fn shift_right(value: usize, count: usize) -> usize
+
+/// `shift_left`, or `None` if `count` is 53 or more, the width of `usize`.
+fn checked_shift_left(value: usize, count: usize) -> Option[usize]
+
+/// `shift_right`, or `None` if `count` is 53 or more, the width of `usize`.
+fn checked_shift_right(value: usize, count: usize) -> Option[usize]
 
 /// The larger of `value` and `other`.
 fn max(value: usize, other: usize) -> usize
@@ -2932,10 +3124,15 @@ fn max(value: usize, other: usize) -> usize
 /// The smaller of `value` and `other`.
 fn min(value: usize, other: usize) -> usize
 
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
+/// `None` instead.
 fn clamp(value: usize, low: usize, high: usize) -> usize
 
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+/// `clamp`, or `None` if `low` is larger than `high`.
+fn checked_clamp(value: usize, low: usize, high: usize) -> Option[usize]
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
+/// `None` instead.
 fn pow(value: usize, exponent: u32) -> usize
 
 /// `value` raised to `exponent`, or `None` if a result does not fit.

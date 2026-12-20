@@ -102,7 +102,7 @@
 
 ## 6. Waiting
 - **[EFF-20]** Code that waits says so with the standard effect `Async` from `std/async`. There are no `async` and `await` keywords: a function that waits is called like any other, and its row names `Async`.
-- **[EFF-41]** **Timers:** `Async.sleep(duration)` waits for at least that long, and gives `Unit`. While a program waits, it uses no processor time. A `Duration` is a length of time, from `std/clock`: `Duration.millis(n)` and `Duration.seconds(n)` make one from an `i64`, and a negative one is as long as none. Durations are compared, and added with `+`.
+- **[EFF-41]** **Timers:** `Async.sleep(duration)` waits for at least that long, and gives `Unit`. While a program waits, it uses no processor time. A `Duration` is a length of time, from `std/clock`: `Duration.millis(n)` and `Duration.seconds(n)` make one from an `i64`, and a negative one is as long as none. `Duration.seconds(n)` panics if the milliseconds do not fit an `i64`, and `Duration.checked_seconds(n)` gives `None` for that (`[PRG-14]`). Durations are compared, and added with `+`.
   ```ml
   import std/async with Async
   import std/clock with Duration

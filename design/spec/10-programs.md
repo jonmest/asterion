@@ -169,12 +169,13 @@ Each effect is in the module of the standard library with its name, such as `std
   | `year`, `month`, `day`, `hour`, `minute`, `second` | `fn(Time) -> i32` |
   | `weekday` | `fn(Time) -> Weekday` |
   | `plus` | `fn(Time, Duration) -> Time` |
+  | `checked_plus` | `fn(Time, Duration) -> Option[Time]` |
   | `since` | `fn(Time, Time) -> Duration` |
 
   - The `Display` text of a `Time` is ISO 8601 in UTC with milliseconds, such as `2026-12-18T19:31:52.004Z`. A year before 0 or after 9999 has a sign and at least six digits, such as `+010000-01-01T00:00:00.000Z`. The `Debug` text of a `Time` is the same text, as that of a `Decimal` is its digits, so that `Note { id: 5, at: 2026-12-18T19:31:52.004Z }` is readable. The JSON of a `Time` is this text (`[TYP-26]`).
   - `parse` reads the text of RFC 3339: the date, `T`, the time with seconds and optionally `.` and fractions of a second, and `Z` or an offset such as `+02:00` or `-05:30`. It also reads `t` and `z`, and a year as `Display` writes it. Digits after the milliseconds are dropped, and the second 60 of a leap second is the first second of the next minute. It fails with `NotATime` for other text, and with `OutOfRange` for a part that is too large, such as the month 13, the 30th of February, or the hour 24, or for a moment that a `Time` cannot hold. `TimeError` implements `Display`.
   - The parts are those of the date and the time in UTC: `month` from 1 to 12, `day` from 1 to 31, `hour` from 0 to 23, `minute` and `second` from 0 to 59, and `weekday`. The calendar is the Gregorian one, also for the years before it was used, and the year before 1 is 0. `Weekday` starts with `Monday`, as ISO 8601 does, and implements `Eq`, `Ord`, and `Debug`.
-  - `plus(time, duration)` is the moment that is `duration` later, and `since(later, earlier)` is the `Duration` from `earlier` to `later`, which is zero if `earlier` is the later one. They are functions and not `+` and `-`, because both operands of an operator have the same type (`[TYP-23]`). A result that a `Time` or a `Duration` cannot hold is a panic, as for `i64` (`[TYP-43]`).
+  - `plus(time, duration)` is the moment that is `duration` later, and `since(later, earlier)` is the `Duration` from `earlier` to `later`, which is zero if `earlier` is the later one. They are functions and not `+` and `-`, because both operands of an operator have the same type (`[TYP-23]`). A result that a `Time` or a `Duration` cannot hold is a panic, as for `i64` (`[TYP-43]`). `checked_plus(time, duration)` and `Duration.checked_seconds(count)` give `None` instead of such a result, and `Some` of what `plus` and `Duration.seconds` give otherwise.
   - The `Display` text of a `Duration` is `0ms` for zero; below one second, it is the milliseconds with `ms` (`250ms`, `999ms`); from one second to below one minute, it is whole seconds with a decimal point and the milliseconds when they are not zero, with trailing zeros left out (`1.5s`, `2s`, `59.999s`); otherwise it is the largest unit of days, hours, and minutes and the next smaller unit when that is not zero, without milliseconds (`1m 30s`, `2h 5m`, `3d 4h`); and its `Debug` text is the same text.
   - Local time zones are not part of this rule: the parts and the text are always in UTC.
 - **[PRG-15]** **`Random`:**
@@ -187,15 +188,17 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function | Type |
   |---|---|
   | `between` | `fn(i32, i32) -> i32 does Random` |
+  | `checked_between` | `fn(i32, i32) -> Option[i32] does Random` |
   | `float` | `fn() -> f64 does Random` |
   | `pick[T]` | `fn(Array[T]) -> Option[T] does Random` |
   | `text` | `fn(usize, String) -> String does Random` |
+  | `checked_text` | `fn(usize, String) -> Option[String] does Random` |
 
   - `bytes` returns bytes from the secure source of the system. Each byte has every value with the same chance.
-  - `between(low, high)` returns a number from `low` to `high`, both included, each with the same chance. It panics if `low` is larger than `high`.
+  - `between(low, high)` returns a number from `low` to `high`, both included, each with the same chance. It panics if `low` is larger than `high`. `checked_between(low, high)` gives `None` for that, and asks for no bytes.
   - `float` returns a number that is at least 0 and less than 1.
   - `pick(items)` returns one of the elements, or `None` for an empty array.
-  - `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty.
+  - `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty. `checked_text` gives `None` for that.
 - **[PRG-16]** **`Http`:**
   ```ml
   pub effect Http {
