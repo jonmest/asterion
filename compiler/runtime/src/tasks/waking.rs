@@ -1,11 +1,16 @@
 //! How tasks wait and wake (EFF-21, EFF-36).
 
 use super::scheduler::{self, Place};
+use super::scopes::cancel_task;
 use super::scopes::{Cancel, Outcome, Reason, State};
 use super::{Id, Running, World, answer, cancelled};
 use crate::fibers::Results;
 use crate::table::Pair;
-use crate::{failure, objects};
+use crate::{caught, failure, objects};
+
+/// The message of the panic when the deferred code of a cancelled task waits for a task that did
+/// not give a value.
+pub(super) const WAITED_ON_CANCELLED: &str = "waited on a task that was cancelled";
 
 /// Stops a task that was cancelled at its next operation of `Async`: gives back its signal.
 pub(super) fn stop_if_cancelled(world: &mut World, task: Id) -> Option<Pair> {
@@ -92,7 +97,7 @@ pub(super) fn wait_for(world: &mut World, running: Running, target: Id) -> Optio
         (State::Done, _) => {
             let waiter = world.tasks.get_mut(&running.task)?;
             if waiter.cancel == Cancel::Unwinding || waiter.defers > 0 {
-                failure::panic("waited on a task that was cancelled");
+                return Some(failure::raised(WAITED_ON_CANCELLED));
             }
             waiter.cancel = Cancel::Unwinding;
             Some(cancelled(waiter.signal()))
@@ -102,5 +107,48 @@ pub(super) fn wait_for(world: &mut World, running: Running, target: Id) -> Optio
             waits(world, running.task, Reason::Task(target));
             None
         }
+    }
+}
+
+/// Wakes a task that waited for one that ended.
+pub(super) fn wake_waiter(world: &mut World, waiter: Id, outcome: Outcome, results: Results) {
+    let Some(found) = world.tasks.get(&waiter) else {
+        return;
+    };
+    if !matches!(found.state, State::Waiting(Reason::Task(_))) {
+        return;
+    }
+    let cancel = match found.cancel {
+        Cancel::Asked if found.defers > 0 => Cancel::Unwinding,
+        other @ (Cancel::No | Cancel::Asked | Cancel::Unwinding) => other,
+    };
+    let signal = found.signal();
+    match outcome {
+        Outcome::Value(_) if cancel == Cancel::Asked => {
+            wake(
+                world,
+                waiter,
+                cancelled(signal),
+                Results::Numbers,
+                Place::Back,
+            );
+        }
+        Outcome::Value(value) => {
+            if results == Results::Objects {
+                objects::retain(value);
+            }
+            wake(world, waiter, answer(value), results, Place::Back);
+        }
+        Outcome::Cancelled | Outcome::Failed(_) if cancel == Cancel::Unwinding => {
+            if !caught::exists() {
+                failure::panic(WAITED_ON_CANCELLED)
+            }
+            // The waiter panics when it goes on (`suspend`), where a catch around it is active.
+            if let Some(found) = world.tasks.get_mut(&waiter) {
+                found.pending = Some(WAITED_ON_CANCELLED);
+            }
+            wake(world, waiter, answer(0), Results::Numbers, Place::Back);
+        }
+        Outcome::Cancelled | Outcome::Failed(_) => cancel_task(world, waiter),
     }
 }

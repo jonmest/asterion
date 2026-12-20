@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, SYSTEM_ASYNC, Shape};
 
-use super::channels::{self, Done};
+use super::channels::{self, Done, STUCK};
 use super::locks::{self, Acquired};
 use super::scheduler::{self, Timer};
 use super::scopes::{self, Opening, Reason};
@@ -87,7 +87,7 @@ pub(crate) extern "C" fn ast_async_spawn(scope: u64, task: u64, objects: u64) ->
     let scope = id_of(scope, Native::Scope);
     let scheduler = with(|world| world.scopes.get(&scope).map(|found| found.scheduler));
     let Some(scheduler) = scheduler else {
-        failure::panic("the scope has already ended")
+        return failure::raised(channels::SCOPE_ENDED);
     };
     let running = current_of(scheduler);
     with(|world| {
@@ -194,10 +194,13 @@ pub(crate) extern "C" fn ast_async_alone(lock: u64, body: u64, handlers: u64, ke
     ended
 }
 
-pub(crate) extern "C" fn ast_async_channel(scope: u64, capacity: u64) -> u64 {
+pub(crate) extern "C" fn ast_async_channel(scope: u64, capacity: u64) -> Pair {
+    if capacity < 1 {
+        return failure::raised(channels::NO_ROOM);
+    }
     let scope = id_of(scope, Native::Scope);
     let channel = with(|world| channels::make(world, scope, capacity, None));
-    native(Native::Channel, channel)
+    answer(native(Native::Channel, channel))
 }
 
 /// The task that runs for the scheduler of a channel, after it stopped if it was cancelled.
@@ -222,6 +225,7 @@ pub(crate) extern "C" fn ast_async_send(channel: u64, value: u64, objects: u64) 
     match with(|world| channels::send(world, channel, task, value, results(objects))) {
         Done::Now(sent) => answer(u64::from(sent)),
         Done::Later => running.map_or(answer(0), suspend),
+        Done::Stuck => failure::raised(STUCK),
     }
 }
 
@@ -234,6 +238,7 @@ pub(crate) extern "C" fn ast_async_receive(channel: u64) -> Pair {
     let task = running.map(|running| running.task);
     let value = match with(|world| channels::receive(world, channel, task)) {
         Done::Now(value) => value,
+        Done::Stuck => return failure::raised(STUCK),
         Done::Later => {
             let reply = running.map_or(answer(0), suspend);
             if reply.status != 0 {
@@ -268,10 +273,15 @@ pub(crate) extern "C" fn ast_async_publisher(scope: u64) -> u64 {
     native(Native::Publisher, publisher)
 }
 
-pub(crate) extern "C" fn ast_async_subscribe(publisher: u64, capacity: u64) -> u64 {
+pub(crate) extern "C" fn ast_async_subscribe(publisher: u64, capacity: u64) -> Pair {
+    if capacity < 1 {
+        return failure::raised(channels::NO_ROOM);
+    }
     let publisher = id_of(publisher, Native::Publisher);
-    let channel = with(|world| channels::subscribe(world, publisher, capacity));
-    native(Native::Channel, channel)
+    match with(|world| channels::subscribe(world, publisher, capacity)) {
+        Some(channel) => answer(native(Native::Channel, channel)),
+        None => failure::raised(channels::SCOPE_ENDED),
+    }
 }
 
 pub(crate) extern "C" fn ast_async_publish(publisher: u64, value: u64, objects: u64) {

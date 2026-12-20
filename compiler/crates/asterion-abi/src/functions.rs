@@ -73,7 +73,7 @@ macro_rules! with_runtime_functions {
             /// `async.alone(lock, body)` with the handlers of the call and the key of `Async`.
             fn ast_async_alone(lock, body, handlers, key) -> Pair = AsyncAlone;
             /// `async.channel(scope, capacity)` (EFF-23).
-            fn ast_async_channel(scope, capacity) -> Word = AsyncChannel;
+            fn ast_async_channel(scope, capacity) -> Pair = AsyncChannel;
             /// `async_send(channel, value)`, which gives back whether the value went in. `objects`
             /// is 1 if the value is an object.
             fn ast_async_send(channel, value, objects) -> Pair = AsyncSend;
@@ -86,7 +86,7 @@ macro_rules! with_runtime_functions {
             /// `async.publisher(scope)` (EFF-48).
             fn ast_async_publisher(scope) -> Word = AsyncPublisher;
             /// `async.subscribe(publisher, capacity)`.
-            fn ast_async_subscribe(publisher, capacity) -> Word = AsyncSubscribe;
+            fn ast_async_subscribe(publisher, capacity) -> Pair = AsyncSubscribe;
             /// `async.publish(publisher, value)`.
             fn ast_async_publish(publisher, value, objects) -> Nothing = AsyncPublish;
             /// `async.subscribers(publisher)`.

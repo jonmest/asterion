@@ -108,6 +108,31 @@ impl Closure {
     }
 }
 
+/// Every task of a simulation waits, and nothing can wake one, inside of `catch_panic` (MOD-30):
+/// each task that waits for something other than its scope goes on with a panic further out, so
+/// that its code leaves with what it owns and runs no deferred code. The tasks that wait for their
+/// scopes then get the panic from it. Gives back whether there was a task to stop.
+pub(super) fn stop_stuck(world: &mut World, scheduler: Id) -> bool {
+    let stuck: Vec<(Id, Reason)> = world
+        .tasks
+        .iter()
+        .filter(|(_, task)| task.scheduler == scheduler && task.child.is_none())
+        .filter_map(|(id, task)| match task.state {
+            State::Waiting(reason) if !matches!(reason, Reason::Scope) => Some((*id, reason)),
+            State::Waiting(_) | State::Ready | State::Running | State::Done => None,
+        })
+        .collect();
+    for (task, reason) in &stuck {
+        unhook(world, *task, *reason);
+        let panicked = Pair {
+            value: 0,
+            status: PANICKED,
+        };
+        wake(world, *task, panicked, Results::Numbers, Place::Back);
+    }
+    !stuck.is_empty()
+}
+
 /// Takes a task that is cancelled out of the line that it waits in.
 fn unhook(world: &mut World, task: Id, reason: Reason) {
     match reason {

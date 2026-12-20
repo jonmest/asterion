@@ -6,6 +6,7 @@ use std::mem;
 
 pub(super) use super::cancel::{cancel_scope, cancel_task, first_failure, time_up};
 use super::scheduler::{self, Place, Timer, TimerKey};
+use super::waking::wake_waiter;
 pub(super) use super::waking::{
     answered, defers, stop_if_cancelled, take_turns, wait_for, waits, wake,
 };
@@ -46,6 +47,9 @@ pub(super) struct Task {
     pub(super) handed: Option<Id>,
     /// Whether it runs inside of `catch_panic`, so that its panic unwinds to its scope (MOD-30).
     pub(super) caught: Caught,
+    /// A panic that the task has when it goes on, in its own code, so that a `catch_panic` around
+    /// it gets the panic (MOD-30).
+    pub(super) pending: Option<&'static str>,
     /// Whether its code runs on a thread now.
     pub(super) thread: Thread,
 }
@@ -84,6 +88,7 @@ impl Task {
             handed: None,
             thread: Thread::Off,
             caught: Caught::No,
+            pending: None,
         }
     }
 
@@ -422,42 +427,6 @@ pub(super) fn let_go(world: &mut World, task: Id) {
     found.held = false;
     if let (State::Done, Some(outcome)) = (found.state, found.outcome) {
         keep(world, task, outcome);
-    }
-}
-
-/// Wakes a task that waited for one that ended.
-fn wake_waiter(world: &mut World, waiter: Id, outcome: Outcome, results: Results) {
-    let Some(found) = world.tasks.get(&waiter) else {
-        return;
-    };
-    if !matches!(found.state, State::Waiting(Reason::Task(_))) {
-        return;
-    }
-    let cancel = match found.cancel {
-        Cancel::Asked if found.defers > 0 => Cancel::Unwinding,
-        other @ (Cancel::No | Cancel::Asked | Cancel::Unwinding) => other,
-    };
-    let signal = found.signal();
-    match outcome {
-        Outcome::Value(_) if cancel == Cancel::Asked => {
-            wake(
-                world,
-                waiter,
-                cancelled(signal),
-                Results::Numbers,
-                Place::Back,
-            );
-        }
-        Outcome::Value(value) => {
-            if results == Results::Objects {
-                objects::retain(value);
-            }
-            wake(world, waiter, answer(value), results, Place::Back);
-        }
-        Outcome::Cancelled | Outcome::Failed(_) if cancel == Cancel::Unwinding => {
-            failure::panic("waited on a task that was cancelled")
-        }
-        Outcome::Cancelled | Outcome::Failed(_) => cancel_task(world, waiter),
     }
 }
 

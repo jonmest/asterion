@@ -82,6 +82,12 @@ pub(crate) fn active() -> bool {
     running || fibers::inherits_catch()
 }
 
+/// Whether a call of `catch_panic` has not ended on this thread. Only tests call it, and their tasks
+/// all run on the thread of the test (MOD-30).
+pub(crate) fn exists() -> bool {
+    CATCHES.with_borrow(|catches| !catches.is_empty())
+}
+
 /// The type of the code of a closure that takes no arguments, with its handlers.
 type Call0 = extern "C" fn(u64, u64) -> Pair;
 

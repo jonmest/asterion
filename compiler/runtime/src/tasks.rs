@@ -326,8 +326,15 @@ fn suspend(running: Running) -> Pair {
     let Some(answer) = fibers::wait(running.scheduler) else {
         failure::panic("a task waited outside of its fiber")
     };
-    with(|world| scopes::answered(world, running.task, answer));
-    answer
+    let pending = with(|world| {
+        scopes::answered(world, running.task, answer);
+        let found = world.tasks.get_mut(&running.task)?;
+        found.pending.take()
+    });
+    match pending {
+        Some(message) => failure::raised(message),
+        None => answer,
+    }
 }
 
 /// A new value of the runtime library.

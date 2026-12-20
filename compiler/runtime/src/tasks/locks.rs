@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use super::scheduler::Place;
 use super::scopes::{self, Cancel, Reason, State};
-use super::{Id, Running, World, answer, cancelled};
+use super::{Id, Running, World, answer, cancelled, channels};
 use crate::failure;
 use crate::fibers::Results;
 use crate::table::Pair;
@@ -38,7 +38,7 @@ pub(super) fn acquire(
         failure::panic("a lock that no longer exists")
     };
     if found.holder == Some(holder) {
-        failure::panic("this task already holds the lock");
+        return Acquired::Stopped(failure::raised("this task already holds the lock"));
     }
     if let Some(running) = running
         && let Some(stop) = scopes::stop_if_cancelled(world, running.task)
@@ -53,7 +53,7 @@ pub(super) fn acquire(
         return Acquired::Now;
     }
     let Some(running) = running else {
-        failure::panic("the program cannot go on: every task waits, and nothing can wake one")
+        return Acquired::Stopped(failure::raised(channels::STUCK));
     };
     found.waiters.push_back(running.task);
     scopes::waits(world, running.task, Reason::Lock(lock));

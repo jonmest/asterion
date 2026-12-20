@@ -56,13 +56,23 @@ pub(super) enum Done<T> {
     Now(T),
     /// The task waits.
     Later,
+    /// It would have to wait, but no task runs that could (EFF-43).
+    Stuck,
 }
 
+/// The message of the panic when a channel gets no room (EFF-23).
+pub(super) const NO_ROOM: &str = "a channel needs room for at least one value";
+
+/// The message of the panic when code that is not a task would have to wait (EFF-43).
+pub(super) const STUCK: &str =
+    "the program cannot go on: every task waits, and nothing can wake one";
+
+/// The message of the panic when the scope of a publisher has ended.
+pub(super) const SCOPE_ENDED: &str = "the scope has already ended";
+
 /// Makes a channel for a scope.
+/// The caller checks that the capacity is at least 1 (`NO_ROOM`).
 pub(super) fn make(world: &mut World, scope: Id, capacity: u64, publisher: Option<Id>) -> Id {
-    if capacity < 1 {
-        failure::panic("a channel needs room for at least one value");
-    }
     let Some(found) = world.scopes.get(&scope) else {
         failure::panic("the scope has already ended")
     };
@@ -113,7 +123,7 @@ pub(super) fn send(
         return Done::Now(false);
     }
     let Some(task) = task else {
-        failure::panic("the program cannot go on: every task waits, and nothing can wake one")
+        return Done::Stuck;
     };
     let scheduler = found.scheduler;
     world.hand_over(scheduler, value, results);
@@ -188,7 +198,7 @@ pub(super) fn receive(world: &mut World, channel: Id, task: Option<Id>) -> Done<
         return Done::Now(None);
     }
     let Some(task) = task else {
-        failure::panic("the program cannot go on: every task waits, and nothing can wake one")
+        return Done::Stuck;
     };
     found.receivers.push_back(task);
     scopes::waits(world, task, Reason::Receive(channel));
@@ -313,15 +323,14 @@ pub(super) fn publisher(world: &mut World, scope: Id) -> Id {
 }
 
 /// A channel for a new subscriber of a publisher.
-pub(super) fn subscribe(world: &mut World, publisher: Id, capacity: u64) -> Id {
-    let Some(found) = world.publishers.get(&publisher) else {
-        failure::panic("the scope has already ended")
-    };
+/// `None` if the scope of the publisher has ended (`SCOPE_ENDED`).
+pub(super) fn subscribe(world: &mut World, publisher: Id, capacity: u64) -> Option<Id> {
+    let found = world.publishers.get(&publisher)?;
     let channel = make(world, found.scope, capacity, Some(publisher));
     if let Some(found) = world.publishers.get_mut(&publisher) {
         found.subscribers.push(channel);
     }
-    channel
+    Some(channel)
 }
 
 /// Hands a value to every subscriber, and closes the channel of one that has no room.

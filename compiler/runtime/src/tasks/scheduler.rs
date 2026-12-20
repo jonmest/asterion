@@ -14,10 +14,12 @@ use tokio::runtime::{Builder, Runtime};
 use tokio::time;
 
 use super::scopes::{self, Code, Outcome, State, Task, Thread};
-use super::{After, Clock, Id, Numbered, Running, World, answer, enter, leave, lines, with};
+use super::{
+    After, Clock, Id, Numbered, Running, World, answer, cancel, enter, leave, lines, with,
+};
 use crate::fibers::{self, Caught, Results, Step};
 use crate::table::Pair;
-use crate::{failure, stack};
+use crate::{caught, failure, stack};
 
 /// A scheduler of tasks.
 pub(super) struct Scheduler {
@@ -117,11 +119,21 @@ pub(super) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair 
         ready(world, scheduler, task, Place::Back);
         scheduler
     });
-    match clock {
-        Clock::Real => wait_for_threads(scheduler, &receiver),
+    let stuck = match clock {
+        Clock::Real => {
+            wait_for_threads(scheduler, &receiver);
+            None
+        }
         Clock::Simulated => run_here(scheduler),
+    };
+    let ended = with(|world| end(world, scheduler));
+    match stuck {
+        Some(message) => {
+            with(|world| world.drop_failure(ended));
+            failure::raised(&message)
+        }
+        None => ended,
     }
-    with(|world| end(world, scheduler))
 }
 
 /// Waits until the first task of a scheduler of `main` ended on the threads of Tokio.
@@ -133,7 +145,10 @@ fn wait_for_threads(scheduler: Id, receiver: &Receiver<Finish>) {
 }
 
 /// Runs the tasks of a simulation one after the other on this stack, until the first one ended.
-fn run_here(scheduler: Id) {
+/// Gives back the message of a panic when every task waited and nothing could wake one, inside of
+/// `catch_panic`: the tasks were stopped, and the panic goes on from `async.simulate`.
+fn run_here(scheduler: Id) -> Option<String> {
+    let mut stuck = None;
     loop {
         let next = with(|world| {
             let scheduler = world.schedulers.get_mut(&scheduler)?;
@@ -144,11 +159,19 @@ fn run_here(scheduler: Id) {
             continue;
         }
         if with(|world| root_ended(world, scheduler)) {
-            break;
+            return stuck;
         }
-        if !advance(scheduler) {
-            failure::panic(&lines::stuck(scheduler));
+        if advance(scheduler) {
+            continue;
         }
+        let message = lines::stuck(scheduler);
+        if stuck.is_some()
+            || !caught::active()
+            || !with(|world| cancel::stop_stuck(world, scheduler))
+        {
+            failure::panic(&message);
+        }
+        stuck = Some(message);
     }
 }
 
