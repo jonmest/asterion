@@ -97,6 +97,9 @@ impl Lowering<'_, '_> {
                     self.test_word(tag.local, u64::from(layout.tag), fail)?;
                 }
                 for field in fields {
+                    if matches!(body.patterns[field.pattern], Pattern::Any) {
+                        continue;
+                    }
                     let (position, ty) = layout.field(&field.name)?;
                     let part = self.assign(&field.name, ty, Value::Field(value.local, position))?;
                     self.test_pattern(field.pattern, &part, fail)?;
