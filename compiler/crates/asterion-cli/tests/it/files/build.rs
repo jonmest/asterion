@@ -77,6 +77,21 @@ fn main() -> Unit { assert(grow(3).len() == 6) }
     assert!(folder.join("dist/main.js").exists());
 }
 
+// [PKG-24], [MODE-26]
+#[test]
+fn hints_about_panics_are_not_in_the_build_output() {
+    let folder = folder::empty("build_no_hints");
+    let main = "fn divide(left: i32, right: i32) -> i32 { left / right }\n\n\
+fn main() -> Unit {\n  let _ = divide(6, 2)\n  let _ = Some(1).expect(\"value\")\n}\n";
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    let output = program::asterion(&["build", folder.to_str().unwrap()]);
+    let messages = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(0), "{messages}");
+    for hidden in ["can-panic", "can stop the program", "stops the program"] {
+        assert!(!messages.contains(hidden), "{messages}");
+    }
+}
+
 #[test]
 fn a_built_program_needs_only_its_folder() {
     let folder = with_page("build_javascript");
