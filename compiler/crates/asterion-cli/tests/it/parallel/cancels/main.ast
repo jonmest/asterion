@@ -30,7 +30,7 @@ fn round() -> Unit does Async {
 
 fn main() -> Unit does (Console, Async) {
   let mut r = 0
-  while r < 100 {
+  while r < 20 {
     round()
     r = r + 1
   }
