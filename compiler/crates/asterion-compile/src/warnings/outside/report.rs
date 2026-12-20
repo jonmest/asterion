@@ -1,0 +1,87 @@
+//! The text of a warning about a value from outside (TYP-65).
+
+use asterion_diag::{Location, Report};
+use asterion_resolve::Program;
+use asterion_spec::SpecRule;
+
+use crate::warnings::outside::found::Warning;
+use crate::warnings::outside::table::{Danger, Source};
+
+/// The warning, at the operation, with the value as its second place.
+pub(crate) fn report(warning: &Warning, program: Program<'_>) -> Report {
+    let sink = &warning.sink;
+    let name = |item: asterion_span::ItemId| program.symbols.text(item.name);
+    let value = sink.name.map_or_else(
+        || noun(sink.danger).to_owned(),
+        |name| format!("`{}`", program.symbols.text(name)),
+    );
+    let can = can(sink.danger);
+    let from = from(warning.source);
+    let message = format!("{} can stop the program here", whole(warning.source));
+    let place = Location::node(sink.item, sink.node);
+    let operand = Location::node(sink.item, sink.operand);
+    let mut report = Report::new(SpecRule::TYP_65, place, message);
+    report = match warning.through {
+        None => report.label(operand, format!("{value} comes from {from} and {can}")),
+        Some(through) => report
+            .label(operand, format!("{value} {can}"))
+            .note(format!(
+                "it comes from {from} through the call of `{}` in `{}`",
+                name(through.callee),
+                name(through.caller)
+            )),
+    };
+    report.note(format!("`{}` gives `None` instead", sink.safe))
+}
+
+/// The start of the message: what can stop the program.
+fn whole(source: Source) -> &'static str {
+    match source {
+        Source::Request => "a request",
+        Source::Argument => "a command-line argument",
+        Source::Variable => "an environment variable",
+        Source::File => "the content of a file",
+        Source::Network => "data from the network",
+        Source::Input => "the standard input",
+        Source::Answer => "the answer of another server",
+    }
+}
+
+/// Where the value comes from.
+fn from(source: Source) -> &'static str {
+    match source {
+        Source::Request => "the request",
+        Source::Argument => "a command-line argument",
+        Source::Variable => "an environment variable",
+        Source::File => "a file",
+        Source::Network => "the network",
+        Source::Input => "the standard input",
+        Source::Answer => "the answer of another server",
+    }
+}
+
+/// What the value can be that stops the program.
+fn can(danger: Danger) -> &'static str {
+    match danger {
+        Danger::Zero => "can be 0",
+        Danger::Position => "can be outside the array",
+        Danger::Empty => "can be empty",
+        Danger::Large => "can be so large that the text is too long",
+        Danger::Low => "can be larger than `high`",
+        Danger::High => "can be smaller than `low`",
+        Danger::Width => "can be as large as the number of bits of the type",
+    }
+}
+
+/// What the value is, when it has no name.
+fn noun(danger: Danger) -> &'static str {
+    match danger {
+        Danger::Empty => "this text",
+        Danger::Zero
+        | Danger::Position
+        | Danger::Large
+        | Danger::Low
+        | Danger::High
+        | Danger::Width => "this number",
+    }
+}

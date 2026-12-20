@@ -305,4 +305,5 @@ types/TYP_63_checked_clamp.ast
 types/TYP_63_float_functions.ast
 types/TYP_63_integer_functions.ast
 types/TYP_64_zero_divisors.ast
+types/TYP_65_values_from_outside.ast
 types/messages.ast

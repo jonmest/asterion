@@ -21,7 +21,7 @@ use crate::project::reuse::{self, Reuse};
 use crate::project::{Prepared, Resolved};
 use crate::surface::{self, Apis, Surface, View};
 use crate::trust::{self, Audit, Audited};
-use crate::warnings::{copies, unused};
+use crate::warnings::{copies, outside, unused};
 use crate::{clashes, start};
 
 /// The files of a program after parsing.
@@ -173,6 +173,14 @@ impl Project<'_> {
     fn finish(&self, whole: &Whole<'_>, found: &mut Vec<Diagnostics>) -> Option<Compiled> {
         let Whole { known, .. } = *whole;
         checking::check_together(known, whole.declarations, whole.checked, found);
+        if !checking::has_errors(found) {
+            found.push(outside::warnings(
+                self,
+                known.program,
+                whole.own,
+                whole.checked,
+            ));
+        }
         let context = known.context(whole.declarations.last()?);
         let main = start::check(&context, found);
         if checking::has_errors(found) {

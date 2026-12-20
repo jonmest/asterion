@@ -181,6 +181,8 @@ impl SpecRule {
     pub const TYP_44: Self = Self { id: "TYP-44", text: "**Division:** Integer `/` rounds toward zero, and the result of `%` has the sign of the left operand. Dividing by zero panics." };
     /// `TYP-64`
     pub const TYP_64: Self = Self { id: "TYP-64", text: "**Division by a zero in the code:** A `/` or `%` of whole numbers whose right side is the number `0` written in the code, such as `total / 0` or `total % 0u8`, always panics (`[TYP-44]`). The compiler gives a warning at it (`[ARC-21]`), which names `checked_div` or `checked_rem` as the function that gives `None` for a divisor of zero. It is a warning and not an error, because the program is valid, and a test can want the panic, which it gets from a divisor that is not written as `0`. Division of floating-point numbers has no warning, because it gives `Infinity` or `NaN` (`[TYP-47]`)." };
+    /// `TYP-65`
+    pub const TYP_65: Self = Self { id: "TYP-65", text: "**A value from outside that can stop the program:** A value comes from outside when the program reads it from a request, a command-line argument, an environment variable, a file, the network, the standard input, or another server. If such a value, or a number calculated from it, reaches the divisor of `/` or `%`, the position of `items[i]`, or an argument that makes a function of the standard library panic (`[MODE-26]`) with no comparison on the way, the compiler gives a warning (`[ARC-21]`). The warning names the function that gives `None` instead, such as `checked_clamp` when `low` can be larger than `high`. Where the compiler cannot be sure of the path, it gives no warning." };
     /// `TYP-45`
     pub const TYP_45: Self = Self { id: "TYP-45", text: "**`usize`:** Used for sizes and indices. It holds 0 to 2^53 - 1 on every target, so it is exact on JS as well." };
     /// `TYP-46`
@@ -689,6 +691,7 @@ impl SpecRule {
         Self::TYP_43,
         Self::TYP_44,
         Self::TYP_64,
+        Self::TYP_65,
         Self::TYP_45,
         Self::TYP_46,
         Self::TYP_47,

@@ -1,0 +1,63 @@
+// A number from a request that reaches a division, a position in an array, or a function that
+// panics for some values gets a warning, unless the code compares it on the way or uses the
+// function that gives `None`. This file has only such code, and shows that a request with a bad
+// value gets an answer instead of stopping the program.
+
+import std/async with Async
+import std/http with HttpError, HttpServer, Request, Response
+
+fn number(request: Request, name: String) -> i32 {
+  (try i32.parse(request.query(name).unwrap_or("x"))).unwrap_or(0)
+}
+
+fn average(total: i32, count: i32) -> Option[i32] {
+  if count == 0 { None } else { Some(total / count) }
+}
+
+fn item(position: i32) -> Response {
+  let items = ["tea", "cake", "bread"]
+  if position < 0 || position >= 3 {
+    return http.response(404, "no item ${position}")
+  }
+  http.response(200, items[position.try_to_usize().unwrap_or(0)])
+}
+
+fn answer(request: Request) -> Response {
+  match request.path() {
+    "/average" => match average(number(request, "total"), number(request, "count")) {
+      Some(value) => http.response(200, "${value}")
+      None => http.response(400, "the count is 0")
+    }
+    "/item" => item(number(request, "position"))
+    "/share" => http.response(200, "${12 / number(request, "people").max(1)}")
+    "/split" => match "a,b,c".checked_split(request.query("by").unwrap_or("")) {
+      Some(parts) => http.response(200, "${parts.len()}")
+      None => http.response(400, "the separator is empty")
+    }
+    _ => http.response(404, "not found")
+  }
+}
+
+/// Serves `answer`, so that its parameter is a request.
+pub fn listen() -> Unit does HttpServer, Async, Fail[HttpError] {
+  http.serve("127.0.0.1:0", answer)
+}
+
+fn text(response: Response) -> String { (try response.text()).unwrap_or("not text") }
+
+test "a checked divisor of 0 is an answer, and another one divides" {
+  assert(text(answer(http.request(Get, "/average?total=12&count=0"))) == "the count is 0")
+  assert(text(answer(http.request(Get, "/average?total=12&count=4"))) == "3")
+  assert(text(answer(http.request(Get, "/share?people=0"))) == "12")
+}
+
+test "a checked position outside the array is an answer" {
+  assert(text(answer(http.request(Get, "/item?position=7"))) == "no item 7")
+  assert(text(answer(http.request(Get, "/item?position=-1"))) == "no item -1")
+  assert(text(answer(http.request(Get, "/item?position=1"))) == "cake")
+}
+
+test "an empty separator is an answer" {
+  assert(text(answer(http.request(Get, "/split?by="))) == "the separator is empty")
+  assert(text(answer(http.request(Get, "/split?by=%2C"))) == "3")
+}

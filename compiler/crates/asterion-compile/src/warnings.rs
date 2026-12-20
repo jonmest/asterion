@@ -1,4 +1,5 @@
-//! Warnings about code that is valid but probably wrong or slow (ARC-21, EXP-07).
+//! Warnings about code that is valid but probably wrong or slow (ARC-21, EXP-07, TYP-65).
 
 pub(crate) mod copies;
+pub(crate) mod outside;
 pub(crate) mod unused;

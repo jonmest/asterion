@@ -49,6 +49,9 @@ All return a `Compilation`:
    cannot become Core yet is reported by `code/unsupported.rs` instead of being dropped.
 6. **Produce extras.** The crate also builds the public surface and API description, the
    dependency audit, unused and array-copy warnings, and optional index/outline/completion data.
+   Before that, if checking found no error, `warnings/outside/` follows values from outside the
+   program through its functions, each after those it calls, and warns where one reaches an
+   operation that can panic without a check (TYP-65).
 
 If an error was reported, `program` is `None`. Warnings alone do not prevent Core.
 
@@ -64,7 +67,7 @@ If an error was reported, `program` is `None`. Warnings alone do not prevent Cor
 | `src/shapes.rs`, `src/clashes.rs` | Type parameter questions and package/module name clashes |
 | `src/trust.rs` | Auditing effects and foreign code of dependencies |
 | `src/surface/` | Public declarations, APIs, and comparisons between versions |
-| `src/warnings/` | Unused parameters and array copies |
+| `src/warnings/` | Unused parameters, array copies, and values from outside that reach an operation that can panic (`outside/`) |
 | `tests/cases/unsupported.ast` | Program using syntax that is checked but not lowered yet |
 
 ## Heads-up when changing it

@@ -13,6 +13,8 @@ mod index;
 #[cfg(test)]
 mod library;
 #[cfg(test)]
+mod outside;
+#[cfg(test)]
 mod packages;
 #[cfg(test)]
 mod problems;
