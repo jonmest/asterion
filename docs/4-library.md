@@ -975,6 +975,23 @@ pub effect HttpParts {
   fn stop(writer: Writer) -> Unit
 }
 
+/// The keys of a server that speaks TLS: the paths of two PEM files, with the certificate of the
+/// server and those that lead from it to a root, and with its private key.
+pub type TlsKeys = { certificate: String, key: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Web servers that speak TLS, for `https` URLs. Their servers are used with the operations of
+/// `HttpServer`. Its operations wait, so other tasks can run meanwhile.
+pub effect HttpsServer {
+  /// Reads the keys once, and starts to take requests at `address` over TLS, with HTTP/2 or
+  /// HTTP/1.1 as each client chooses. Port 0 lets the system choose.
+  fn listen(address: String, keys: TlsKeys) -> Server does Fail[HttpError]
+  /// Like `listen`, but `HttpServer.next` gives each request as soon as its head has come, with an
+  /// empty body that is read in parts.
+  fn listen_in_parts(address: String, keys: TlsKeys) -> Server does Fail[HttpError]
+}
+
 /// A request or an answer, which has headers.
 pub trait HasHeaders {
   /// The headers, in order.
@@ -1126,6 +1143,20 @@ fn serve_in_parts[X: Display, E](
   address: String,
   handler: kept fn(Request) -> Response does (Async, Fail[X], E),
 ) -> Unit does HttpServer, HttpParts, Async, Fail[HttpError], E
+
+/// Like `serve`, but over TLS with the keys `keys`, for `https` URLs.
+fn serve_tls[X: Display, E](
+  address: String,
+  keys: TlsKeys,
+  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
+) -> Unit does HttpServer, HttpsServer, Async, Fail[HttpError], E
+
+/// Like `serve_in_parts`, but over TLS with the keys `keys`, for `https` URLs.
+fn serve_tls_in_parts[X: Display, E](
+  address: String,
+  keys: TlsKeys,
+  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
+) -> Unit does HttpServer, HttpsServer, Async, Fail[HttpError], E
 ```
 
 ## `std/i16`
