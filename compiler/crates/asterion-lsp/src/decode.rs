@@ -60,6 +60,7 @@ pub(crate) enum Request {
     References { at: At, declarations: Declarations },
     Highlight(At),
     Inlay { uri: String, range: Option<Range> },
+    Folding { uri: String },
 }
 
 /// Whether `textDocument/references` includes the declaration of a name.
@@ -150,6 +151,7 @@ fn request(id: RequestId, method: &str, params: &Value) -> Incoming {
             uri,
             range: params.get("range").and_then(range_value),
         }),
+        "textDocument/foldingRange" => document(params).map(|uri| Request::Folding { uri }),
         "textDocument/formatting" => document(params).map(|uri| Request::Formatting { uri }),
         "textDocument/codeAction" => {
             selection(params).map(|(uri, range)| Request::CodeAction { uri, range })

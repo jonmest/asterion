@@ -305,3 +305,107 @@ fn inlay_hints_on_a_file_that_does_not_parse_do_not_crash() {
     assert!(answer["error"].is_null(), "{answer}");
     assert!(answer["result"].is_array(), "{answer}");
 }
+
+const FOLDING: &str = "import std/list
+import std/map
+
+/// A type that has
+/// two lines of documentation.
+pub type Shape =
+  | Square { side: f64 }
+  | Circle(f64)
+
+// First line of a comment.
+// Second line of a comment.
+pub effect Log {
+  fn write(text: String) -> Unit
+}
+
+pub fn area(shape: Shape) -> f64 does Log {
+  let square = match shape {
+    Square { side } => side * side
+    Circle(radius) => 3.14 * radius * radius
+  }
+  match square {
+    _ => square
+  }
+}
+";
+
+/// A request about a whole document.
+fn document_request(id: i64, method: &str, path: &str) -> Value {
+    let params = json!({ "textDocument": { "uri": memory::uri(path) } });
+    memory::request(id, method, &params)
+}
+
+// [PKG-24]
+#[test]
+fn folding_ranges_cover_blocks_matches_declarations_comments_and_imports() {
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", FOLDING),
+        document_request(1, "textDocument/foldingRange", "src/main.ast"),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/main.ast", FOLDING)]), &messages);
+    let ranges = memory::answer(&answers, 1)["result"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|range| {
+            (
+                range["startLine"].as_u64().unwrap(),
+                range["endLine"].as_u64().unwrap(),
+                range["kind"].as_str().map(str::to_owned),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        ranges,
+        [
+            (0, 1, Some("imports".to_owned())),
+            (3, 4, Some("comment".to_owned())),
+            (5, 7, None),
+            (9, 10, Some("comment".to_owned())),
+            (11, 13, None),
+            (15, 23, None),
+            (16, 19, None),
+            (20, 22, None),
+        ]
+    );
+}
+
+// [PKG-24]
+#[test]
+fn folding_ranges_work_on_a_line_with_non_ascii_characters() {
+    let text = "fn main() -> Unit {\n  // é𝄞 first line\n  // é𝄞 second line\n}\n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", text),
+        document_request(1, "textDocument/foldingRange", "src/main.ast"),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/main.ast", text)]), &messages);
+    let ranges = memory::answer(&answers, 1)["result"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let starts: Vec<_> = ranges
+        .iter()
+        .map(|range| (range["startLine"].clone(), range["endLine"].clone()))
+        .collect();
+    assert_eq!(starts, [(json!(0), json!(3)), (json!(1), json!(2)),]);
+}
+
+// [PKG-24]
+#[test]
+fn folding_ranges_on_a_file_that_does_not_parse_do_not_crash() {
+    let broken = "fn broken( -> i32 {\n  let x = \n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/broken.ast", broken),
+        document_request(1, "textDocument/foldingRange", "src/broken.ast"),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/broken.ast", broken)]), &messages);
+    let answer = memory::answer(&answers, 1);
+    assert!(answer["error"].is_null(), "{answer}");
+    assert!(answer["result"].is_array(), "{answer}");
+}

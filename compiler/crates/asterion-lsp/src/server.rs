@@ -180,6 +180,7 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             Request::References { at, declarations } => self.references(&at, declarations)?,
             Request::Highlight(at) => self.about(&at, Question::Highlight)?,
             Request::Inlay { uri, range } => self.inlays(&uri, range)?,
+            Request::Folding { uri } => self.folding(&uri),
         };
         self.send(&reply::response(id, &result))
     }
@@ -273,6 +274,13 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         ))
     }
 
+    /// The answer to `textDocument/foldingRange`: the lines that can be folded.
+    fn folding(&mut self, uri: &str) -> Value {
+        self.workspace.text(uri).map_or(Value::Null, |source| {
+            requests::folding::answer(source, self.encoding)
+        })
+    }
+
     /// The answer to `textDocument/inlayHint`: types and effects that were not written.
     fn inlays(&mut self, uri: &str, range: Option<Range>) -> io::Result<Value> {
         self.refresh()?;
@@ -356,6 +364,7 @@ fn capabilities(encoding: Encoding) -> Value {
             "referencesProvider": true,
             "documentHighlightProvider": true,
             "inlayHintProvider": true,
+            "foldingRangeProvider": true,
             "completionProvider": { "triggerCharacters": ["."] },
             "signatureHelpProvider": { "triggerCharacters": ["(", ","] },
             "documentSymbolProvider": true,
