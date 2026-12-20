@@ -157,7 +157,13 @@ pub(super) fn type_declaration(declaration: &SyntaxNode) -> Doc {
     if head.iter().chain(in_order).any(is_plain_comment) {
         return comments::verbatim(declaration);
     }
-    let head = super::join(kind, head);
+    let docs_end = head
+        .iter()
+        .rposition(|child| child.kind() == SyntaxKind::DocComment)
+        .map_or(0, |index| index + 1);
+    let code = head.split_off(docs_end);
+    let docs = super::join(kind, head);
+    let head = super::join(kind, code);
     let deriving = body
         .iter()
         .position(|child| child.kind() == SyntaxKind::DerivingClause);
@@ -166,15 +172,19 @@ pub(super) fn type_declaration(declaration: &SyntaxNode) -> Doc {
     if !has_variants {
         let line = line_before(&deriving, SyntaxKind::DerivingClause);
         let clause = lines(deriving, &line).indent().group();
-        return [head, " ".into(), super::join(kind, body), clause].into();
+        return [docs, head, " ".into(), super::join(kind, body), clause].into();
     }
     let line = variants_line(&body);
     let variants = variants(body, &line).indent();
     if deriving_breaks {
         let clause = lines(deriving, &Doc::HardLine).indent();
-        return [head, variants.group(), clause].into();
+        return [docs, head, variants.group(), clause].into();
     }
-    Doc::from([head, variants, lines(deriving, &line).indent()]).group()
+    Doc::from([
+        docs,
+        Doc::from([head, variants, lines(deriving, &line).indent()]).group(),
+    ])
+    .into()
 }
 
 /// Splits `children` after the first one of the given kind, and returns the second part.

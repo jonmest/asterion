@@ -347,6 +347,15 @@ fn a_field_access_stays_with_the_value_while_a_call_may_start_a_line() {
     assert_eq!(asterion_fmt::format(call).unwrap(), call);
 }
 
+// [ARC-24]
+#[test]
+fn a_doc_comment_does_not_make_a_sum_type_take_several_lines() {
+    let several = "/// About A.\ntype A = B | C\n";
+    assert_eq!(asterion_fmt::format(several).unwrap(), several);
+    let one = "/// About A.\ntype A = | B\n";
+    assert_eq!(asterion_fmt::format(one).unwrap(), one);
+}
+
 // [PRG-21]
 #[test]
 fn the_operations_that_only_read_have_a_space_after_each_comma() {
