@@ -10,6 +10,10 @@ use crate::files::Repository;
 
 const LAYERS: &str = "compiler/layers.toml";
 
+/// The Cargo workspaces whose crates `layers.toml` lists. The runtime library is a workspace of
+/// its own (decision 0029).
+const WORKSPACES: [&str; 2] = ["compiler", "compiler/runtime"];
+
 /// A dependency between two packages, as `cargo metadata` reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Edge {
@@ -31,31 +35,63 @@ struct Layers {
     tests: BTreeSet<String>,
     /// The allowed dependencies of each crate.
     crates: BTreeMap<String, BTreeSet<String>>,
+    /// Our own crates that a crate may use in its tests only.
+    test_only: BTreeMap<String, BTreeSet<String>>,
 }
 
-/// Reports crates that are not listed, dependencies that are not allowed, and crates without the
-/// lints of the workspace.
+/// An own package of a workspace.
+#[derive(Debug, PartialEq, Eq)]
+struct Package {
+    name: String,
+    /// The path of its `Cargo.toml` from the repository root.
+    manifest: String,
+}
+
+/// Reports crates that are not listed, dependencies that are not allowed, crates without the
+/// lints of the workspace, and crates without a README.
 pub(crate) fn check(repository: &Repository) -> Result<Vec<String>> {
     let layers = Layers::parse(&repository.read(LAYERS)?)?;
-    let metadata = metadata(repository)?;
-    let names = workspace_crates(&metadata)?;
-    let mut problems = layers.violations(&names, &edges(&metadata)?);
-    for name in names {
-        let manifest = format!("compiler/crates/{name}/Cargo.toml");
-        let table: toml::Table = repository.read(&manifest)?.parse()?;
-        let inherits = table.get("lints").and_then(|lints| lints.get("workspace"));
-        if inherits.and_then(toml::Value::as_bool) != Some(true) {
-            problems.push(format!(
-                "{manifest}: add `[lints] workspace = true` (WS-01)"
-            ));
+    let mut packages = BTreeMap::new();
+    let mut edges = Vec::new();
+    for workspace in WORKSPACES {
+        let metadata = metadata(repository, workspace)?;
+        for package in own_packages(repository, &metadata)? {
+            packages.insert(package.name.clone(), package);
         }
+        edges.extend(self::edges(&metadata)?);
+    }
+    edges.sort_by(|left, right| (&left.from, &left.to).cmp(&(&right.from, &right.to)));
+    edges.dedup();
+    let names: Vec<String> = packages.keys().cloned().collect();
+    let mut problems = layers.violations(&names, &edges);
+    for package in packages.values() {
+        problems.extend(manifest_problems(repository, package)?);
     }
     Ok(problems)
 }
 
-/// The names of all third-party packages in the dependency tree.
-pub(crate) fn third_party(repository: &Repository) -> Result<BTreeSet<String>> {
-    let metadata = metadata(repository)?;
+/// Reports a crate without `[lints] workspace = true` (WS-01) or without a README (WS-15).
+fn manifest_problems(repository: &Repository, package: &Package) -> Result<Vec<String>> {
+    let mut problems = Vec::new();
+    let manifest = &package.manifest;
+    let table: toml::Table = repository.read(manifest)?.parse()?;
+    let inherits = table.get("lints").and_then(|lints| lints.get("workspace"));
+    if inherits.and_then(toml::Value::as_bool) != Some(true) {
+        problems.push(format!(
+            "{manifest}: add `[lints] workspace = true` (WS-01)"
+        ));
+    }
+    let folder = manifest.strip_suffix("/Cargo.toml").unwrap_or(manifest);
+    match repository.read(&format!("{folder}/README.md")) {
+        Ok(text) if !text.trim().is_empty() => {}
+        Ok(_) | Err(_) => problems.push(format!("{folder}: add a README.md (WS-15)")),
+    }
+    Ok(problems)
+}
+
+/// The names of all third-party packages in the dependency tree of one workspace.
+pub(crate) fn third_party(repository: &Repository, workspace: &str) -> Result<BTreeSet<String>> {
+    let metadata = metadata(repository, workspace)?;
     let packages = list(&metadata, "packages")?.iter();
     packages
         .filter(|package| !package["source"].is_null())
@@ -67,14 +103,22 @@ impl Layers {
     fn parse(toml: &str) -> Result<Self> {
         let table: toml::Table = toml.parse()?;
         let mut crates = BTreeMap::new();
+        let mut test_only = BTreeMap::new();
         let listed = table.get("crates").and_then(toml::Value::as_table);
         for (name, entry) in listed.ok_or("layers.toml has no crates")? {
             let mut allowed = names(entry.get("internal"))?;
             allowed.extend(names(entry.get("external"))?);
             crates.insert(name.clone(), allowed);
+            if let Some(only) = entry.get("test-only") {
+                test_only.insert(name.clone(), names(Some(only))?);
+            }
         }
         let tests = names(table.get("tests"))?;
-        Ok(Self { tests, crates })
+        Ok(Self {
+            tests,
+            crates,
+            test_only,
+        })
     }
 
     fn violations(&self, names: &[String], edges: &[Edge]) -> Vec<String> {
@@ -91,7 +135,15 @@ impl Layers {
 
     fn allows(&self, edge: &Edge) -> bool {
         (self.crates.get(&edge.from)).is_some_and(|allowed| allowed.contains(&edge.to))
-            || (edge.used_by == UsedBy::OnlyTests && self.tests.contains(&edge.to))
+            || (edge.used_by == UsedBy::OnlyTests && self.allows_in_tests(edge))
+    }
+}
+
+impl Layers {
+    /// Third-party crates for tests, and our own crates that the entry lists as `test-only`.
+    fn allows_in_tests(&self, edge: &Edge) -> bool {
+        let own = self.test_only.get(&edge.from);
+        self.tests.contains(&edge.to) || own.is_some_and(|only| only.contains(&edge.to))
     }
 }
 
@@ -109,10 +161,10 @@ fn names(list: Option<&toml::Value>) -> Result<BTreeSet<String>> {
         .collect()
 }
 
-fn metadata(repository: &Repository) -> Result<Value> {
+fn metadata(repository: &Repository, workspace: &str) -> Result<Value> {
     let output = Command::new(env!("CARGO"))
         .args(["metadata", "--format-version", "1", "--locked"])
-        .current_dir(repository.path("compiler"))
+        .current_dir(repository.path(workspace))
         .output()?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).into());
@@ -121,20 +173,26 @@ fn metadata(repository: &Repository) -> Result<Value> {
 }
 
 /// Packages without a source are our own.
-fn own_packages(metadata: &Value) -> Result<impl Iterator<Item = &Value>> {
+fn own_package_values(metadata: &Value) -> Result<impl Iterator<Item = &Value>> {
     let packages = list(metadata, "packages")?.iter();
     Ok(packages.filter(|package| package["source"].is_null()))
 }
 
-fn workspace_crates(metadata: &Value) -> Result<Vec<String>> {
-    own_packages(metadata)?
-        .map(|package| text(package, "name"))
-        .collect()
+/// The own packages of a workspace with the place of their manifests.
+fn own_packages(repository: &Repository, metadata: &Value) -> Result<Vec<Package>> {
+    let mut found = Vec::new();
+    for package in own_package_values(metadata)? {
+        found.push(Package {
+            name: text(package, "name")?,
+            manifest: repository.relative(&text(package, "manifest_path")?)?,
+        });
+    }
+    Ok(found)
 }
 
 fn edges(metadata: &Value) -> Result<Vec<Edge>> {
     let mut edges = Vec::new();
-    for package in own_packages(metadata)? {
+    for package in own_package_values(metadata)? {
         for dependency in list(package, "dependencies")? {
             edges.push(Edge {
                 from: text(package, "name")?,
@@ -174,6 +232,7 @@ mod tests {
         [crates.high]
         internal = ["low"]
         external = []
+        test-only = ["helper"]
     "#;
 
     fn violations(from: &str, to: &str, used_by: UsedBy) -> usize {
@@ -201,6 +260,13 @@ mod tests {
     fn test_crates_are_allowed_only_in_tests() {
         assert_eq!(violations("low", "insta", UsedBy::OnlyTests), 0);
         assert_eq!(violations("low", "insta", UsedBy::Everything), 1);
+    }
+
+    #[test]
+    fn own_test_crates_are_allowed_only_in_tests_of_their_crate() {
+        assert_eq!(violations("high", "helper", UsedBy::OnlyTests), 0);
+        assert_eq!(violations("high", "helper", UsedBy::Everything), 1);
+        assert_eq!(violations("low", "helper", UsedBy::OnlyTests), 1);
     }
 
     #[test]

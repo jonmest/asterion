@@ -18,6 +18,11 @@ external = []
 internal = []
 external = []
 
+# The runtime library of the native target, a workspace of its own (decisions 0029 and 0030).
+[crates.asterion-runtime]
+internal = ["asterion-abi"]
+external = ["corosensei", "libc", "tokio"]
+
 [crates.asterion-diag]
 internal = ["asterion-span", "asterion-spec"]
 external = []

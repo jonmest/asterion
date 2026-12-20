@@ -59,11 +59,16 @@ fn measure(repository: &Repository) -> Result<Counts> {
     }
     let untested = coverage::untested(repository)?.len();
     counts.insert("rules without a test".to_owned(), i64::try_from(untested)?);
-    let third_party = layers::third_party(repository)?.len();
-    counts.insert(
-        "third-party packages".to_owned(),
-        i64::try_from(third_party)?,
-    );
+    for (name, workspace) in [
+        ("third-party packages", "compiler"),
+        (
+            "third-party packages of the runtime library",
+            "compiler/runtime",
+        ),
+    ] {
+        let third_party = layers::third_party(repository, workspace)?.len();
+        counts.insert(name.to_owned(), i64::try_from(third_party)?);
+    }
     counts.insert(
         "conformance files not on the native target".to_owned(),
         not_native(repository)?,

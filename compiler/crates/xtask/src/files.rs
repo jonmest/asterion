@@ -10,6 +10,10 @@ use std::path::{Path, PathBuf};
 
 use crate::Result;
 
+/// The folders whose Rust files the file checks (WS-14, STD-21, STD-24, GRD-18) look at. Step C10 of
+/// decision 0030 adds `"compiler/runtime"` here, once the runtime library keeps these rules.
+const RUST_FOLDERS: [&str; 1] = ["compiler/crates"];
+
 /// The repository that `xtask` was built from.
 pub(crate) struct Repository {
     root: PathBuf,
@@ -79,9 +83,19 @@ impl Repository {
         Ok(())
     }
 
-    /// All Rust source files of the compiler.
+    /// The path of an absolute path from the repository root, with `/` on every system.
+    pub(crate) fn relative(&self, absolute: &str) -> Result<String> {
+        let inside = Path::new(absolute).strip_prefix(&self.root)?;
+        Ok(inside.to_string_lossy().replace('\\', "/"))
+    }
+
+    /// All Rust source files that the file checks look at.
     pub(crate) fn rust_files(&self) -> Result<Vec<TextFile>> {
-        self.files("compiler/crates", "rs")
+        let mut found = Vec::new();
+        for folder in RUST_FOLDERS {
+            found.extend(self.files(folder, "rs")?);
+        }
+        Ok(found)
     }
 }
 
