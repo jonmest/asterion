@@ -1,7 +1,8 @@
 //! TLS for `https` URLs with rustls (PRG-16). The certificate of the server and its names are
 //! always checked, against the root certificates of the system, which are read once: from the
 //! file that `SSL_CERT_FILE` names or the folders of `SSL_CERT_DIR` if either is set, as OpenSSL
-//! and curl do, or else from the usual places of the system.
+//! and curl do, or else from the usual places of the system. The client offers HTTP/2 and
+//! HTTP/1.1, and the server chooses.
 
 use std::io;
 use std::sync::{Arc, OnceLock};
@@ -27,7 +28,8 @@ pub(super) fn config() -> Result<Arc<ClientConfig>, HttpProblem> {
         let builder = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .map_err(|error| no_answer(&error.to_string()))?;
-        let config = builder.with_root_certificates(roots).with_no_client_auth();
+        let mut config = builder.with_root_certificates(roots).with_no_client_auth();
+        config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
         Ok(Arc::new(config))
     });
     made.clone()
@@ -67,6 +69,11 @@ pub(super) async fn connect(
     })?;
     let connected = TlsConnector::from(config).connect(name, stream).await;
     connected.map_err(|error| of_handshake(&error, host))
+}
+
+/// Whether the server chose HTTP/2 during the handshake (ALPN).
+pub(super) fn is_http2(stream: &TlsStream<TcpStream>) -> bool {
+    stream.get_ref().1.alpn_protocol() == Some(b"h2")
 }
 
 /// The problem of a TLS handshake that failed, with the variants that `fetch` of Node gives.

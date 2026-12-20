@@ -1,5 +1,6 @@
 //! The requests of the client, whose answers are read in parts (PRG-16, PRG-19). Each request has
-//! a connection of its own, over TLS for `https`.
+//! a connection of its own: over TLS for `https`, with HTTP/2 if the server chose it during the
+//! handshake, and with HTTP/1.1 otherwise.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -7,13 +8,14 @@ use asterion_runtime_io::reactor::{self, Waited};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
 use hyper::body::Incoming;
-use hyper::client::conn::http1;
+use hyper::client::conn::{http1, http2};
 use hyper::header::{HOST, HeaderValue, SET_COOKIE};
 use hyper::rt::{Read, Write};
-use hyper::{Method, Request, Response, Uri};
+use hyper::{Method, Request, Response, Uri, Version};
 use tokio::net::{TcpStream, lookup_host};
 use tokio::sync::oneshot;
 
+use super::executor::Reactor;
 use super::target::{Scheme, Target, target};
 use super::tls;
 
@@ -53,7 +55,11 @@ async fn exchange(
         Scheme::Plain => send_on(Io(stream), request).await,
         Scheme::Tls => {
             let secure = tls::connect(tls::config()?, &target.host, stream).await?;
-            send_on(Io(secure), request).await
+            if tls::is_http2(&secure) {
+                send_on_http2(Io(secure), for_http2(request)?).await
+            } else {
+                send_on(Io(secure), request).await
+            }
         }
     }
 }
@@ -86,6 +92,37 @@ where
     S: Read + Write + Unpin + Send + 'static,
 {
     let (mut sender, connection) = http1::handshake(connection)
+        .await
+        .map_err(|error| problems::of_hyper(&error))?;
+    reactor::tokio().spawn(connection);
+    let answered = sender.send_request(request).await;
+    answered.map_err(|error| problems::of_hyper(&error))
+}
+
+/// The request in the form of HTTP/2, which carries the host in the URL instead of the header
+/// `Host`. Only `https` speaks HTTP/2 here.
+fn for_http2(mut request: Request<Outgoing>) -> Result<Request<Outgoing>, HttpProblem> {
+    let host = request.headers_mut().remove(HOST);
+    let host = host.as_ref().and_then(|host| host.to_str().ok());
+    let path = request
+        .uri()
+        .path_and_query()
+        .map_or("/", |path| path.as_str());
+    let absolute = format!("https://{}{path}", host.unwrap_or_default());
+    *request.uri_mut() = Uri::try_from(absolute).map_err(|_| HttpProblem::BadUrl)?;
+    *request.version_mut() = Version::HTTP_2;
+    Ok(request)
+}
+
+/// Sends `request` on a connection of HTTP/2, and waits for the head of the answer.
+async fn send_on_http2<S>(
+    connection: S,
+    request: Request<Outgoing>,
+) -> Result<Response<Incoming>, HttpProblem>
+where
+    S: Read + Write + Unpin + Send + 'static,
+{
+    let (mut sender, connection) = http2::handshake(Reactor, connection)
         .await
         .map_err(|error| problems::of_hyper(&error))?;
     reactor::tokio().spawn(connection);

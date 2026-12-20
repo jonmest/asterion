@@ -9,10 +9,11 @@ use std::process::{Child, Command, Output, Stdio};
 
 use super::same;
 
-/// Servers of Node over TLS, one for each certificate, and one that closes the connection during
-/// the handshake. Prints their ports on one line.
+/// Servers of Node over TLS, one for each certificate, one that closes the connection during the
+/// handshake, and one that offers HTTP/2. Prints their ports on one line.
 const SERVERS: &str = r#"
 const fs = require("node:fs");
+const http2 = require("node:http2");
 const https = require("node:https");
 const net = require("node:net");
 const path = require("node:path");
@@ -25,7 +26,26 @@ const tls = (cert) =>
     response.end(`hello over TLS at ${request.url}`);
   });
 const closer = net.createServer((socket) => socket.once("data", () => socket.destroy()));
-const servers = [tls("localhost.pem"), tls("stranger.pem"), tls("expired.pem"), closer];
+let release = () => {};
+const answer = (request, response) => {
+  if (request.url === "/events") {
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    response.write("data: first\n\n");
+    release = () => response.end("data: second\n\ndata: last\n\n");
+    return;
+  }
+  if (request.url === "/release") release();
+  let count = 0;
+  request.on("data", (part) => (count += part.length));
+  request.on("end", () => {
+    response.writeHead(200, { "content-type": "text/plain", "x-many": ["a", "b"] });
+    const host = request.headers[":authority"] ?? request.headers.host;
+    response.end(`${request.method} ${request.url} ${count} bytes, HTTP ${request.httpVersion}, ${host}`);
+  });
+};
+const options = { key: read("key.pem"), cert: read("localhost.pem"), allowHTTP1: true };
+const both = http2.createSecureServer(options, answer);
+const servers = [tls("localhost.pem"), tls("stranger.pem"), tls("expired.pem"), closer, both];
 Promise.all(servers.map(listen)).then((ports) => console.log(ports.join(" ")));
 "#;
 
@@ -60,6 +80,45 @@ fn main() -> Unit does Http, Console {
   print_line(shown(try http.get("https://localhost:STRANGER/stranger")))
   print_line(shown(try http.get("https://localhost:EXPIRED/expired")))
   print_line(shown(try http.get("https://localhost:CLOSER/closer")))
+}
+"#;
+
+/// The client against a server that offers HTTP/2: whole bodies, a body in parts, headers that
+/// come twice, and a stream of events whose first event comes before the server sends the rest.
+const BOTH: &str = r#"import std/http with HttpError, Http, HttpParts, Response
+
+fn shown(result: Result[Response, HttpError]) -> String {
+  match result {
+    Ok(response) => {
+      let many = http.header_values(response, "x-many").debug()
+      "${response.status} ${many} ${(try http.text(response)).unwrap_or("?")}"
+    }
+    Err(error) => error.problem.debug()
+  }
+}
+
+fn main() -> Unit does Http, HttpParts, Console, Fail[HttpError] {
+  let base = "https://localhost:BOTH"
+  print_line(shown(try http.get("${base}/a")))
+  print_line(shown(try http.post("${base}/b", "hello")))
+  print_line(shown(try http.send_stream(http.request(Put, "${base}/c"), fn(out) {
+    http.write_text(out, "abcde")
+    http.write_text(out, "fgh")
+  })))
+  http.opened(http.request(Get, "${base}/events"), fn(stream) {
+    let kinds = http.headers(stream).filter(fn(header) header.name == "content-type")
+    print_line("events: ${http.status(stream)} ${kinds.map(fn(header) header.value).debug()}")
+    let first = Http.read(stream, 100)
+    print_line("first: ${String.from_bytes(first).unwrap_or("?").trim()}")
+    print_line(shown(try http.get("${base}/release")))
+    let mut rest = ""
+    let mut part = Http.read(stream, 100)
+    while part.len() > 0 {
+      rest = "${rest}${String.from_bytes(part).unwrap_or("?")}"
+      part = Http.read(stream, 100)
+    }
+    print_line("rest: ${rest.trim().replace("\n\n", " ")}")
+  })
 }
 "#;
 
@@ -116,7 +175,7 @@ fn run(place: &Path, target: &[&str], name: &str) -> Output {
 #[test]
 fn the_client_over_tls_on_native_does_what_fetch_of_node_does() {
     let servers = Servers::start();
-    let [good, stranger, expired, closer] = servers.ports.as_slice() else {
+    let [good, stranger, expired, closer, _] = servers.ports.as_slice() else {
         panic!("the servers gave no ports: {:?}", servers.ports);
     };
     let source = CLIENT
@@ -124,16 +183,7 @@ fn the_client_over_tls_on_native_does_what_fetch_of_node_does() {
         .replace("STRANGER", stranger)
         .replace("EXPIRED", expired)
         .replace("CLOSER", closer);
-    let javascript = run(
-        &same::package("native_tls_javascript", &source),
-        &[],
-        "NODE_EXTRA_CA_CERTS",
-    );
-    let native = run(
-        &same::package("native_tls_native", &source),
-        &["--target", "native"],
-        "SSL_CERT_FILE",
-    );
+    let (javascript, native) = run_both("native_tls", &source);
     let printed = |output: &Output| String::from_utf8_lossy(&output.stdout).into_owned();
     let expected = "200 hello over TLS at /good\n\
                     NoAnswer\n\
@@ -144,6 +194,50 @@ fn the_client_over_tls_on_native_does_what_fetch_of_node_does() {
     assert_eq!(
         (printed(&native), native.status.code()),
         (expected.to_owned(), javascript.status.code()),
+        "{}",
+        String::from_utf8_lossy(&native.stderr)
+    );
+}
+
+/// Runs `source` on JavaScript, which trusts the root of the tests through `NODE_EXTRA_CA_CERTS`,
+/// and on the native target, which trusts it through `SSL_CERT_FILE`.
+fn run_both(name: &str, source: &str) -> (Output, Output) {
+    let javascript = run(
+        &same::package(&format!("{name}_javascript"), source),
+        &[],
+        "NODE_EXTRA_CA_CERTS",
+    );
+    let native = run(
+        &same::package(&format!("{name}_native"), source),
+        &["--target", "native"],
+        "SSL_CERT_FILE",
+    );
+    (javascript, native)
+}
+
+// [PRG-16], [PRG-19]
+#[test]
+fn the_client_speaks_http2_where_the_server_offers_it_as_fetch_of_node_does() {
+    let servers = Servers::start();
+    let Some(both) = servers.ports.last() else {
+        panic!("the servers gave no ports");
+    };
+    let (javascript, native) = run_both("native_http2", &BOTH.replace("BOTH", both));
+    let printed = |output: &Output| String::from_utf8_lossy(&output.stdout).into_owned();
+    let host = format!("localhost:{both}");
+    let expected = format!(
+        "200 [\"a, b\"] GET /a 0 bytes, HTTP 2.0, {host}\n\
+         200 [\"a, b\"] POST /b 5 bytes, HTTP 2.0, {host}\n\
+         200 [\"a, b\"] PUT /c 8 bytes, HTTP 2.0, {host}\n\
+         events: 200 [\"text/event-stream\"]\n\
+         first: data: first\n\
+         200 [\"a, b\"] GET /release 0 bytes, HTTP 2.0, {host}\n\
+         rest: data: second data: last\n"
+    );
+    assert_eq!(printed(&javascript), expected);
+    assert_eq!(
+        (printed(&native), native.status.code()),
+        (expected, javascript.status.code()),
         "{}",
         String::from_utf8_lossy(&native.stderr)
     );

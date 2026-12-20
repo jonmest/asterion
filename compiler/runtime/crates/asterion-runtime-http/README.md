@@ -1,7 +1,8 @@
 # `asterion-runtime-http`
 
 Web servers and the client of the runtime library of the native target, on hyper and the threads
-of the reactor (decisions 0029 and 0030). HTTP/1.1; the client also over TLS, for `https`. It uses
+of the reactor (decisions 0029 and 0030). Servers speak HTTP/1.1 without TLS. The client speaks
+HTTP/1.1, and for `https` TLS, with HTTP/2 when the server chooses it during the handshake. It uses
 `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`,
 `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `http-body-util`,
 `hyper`, `libc` (for the numbers of the errors of the system in `problems.rs`), `rustls` with
@@ -17,11 +18,13 @@ of the reactor (decisions 0029 and 0030). HTTP/1.1; the client also over TLS, fo
   task of its request function so that its `defer` expressions run (`gone.rs`).
 - **`client.rs` and `client/`.** Requests to web servers, whose answers are read in parts
   (PRG-16, PRG-19): where a URL goes (`target.rs`), the requests, each on a connection of its own
-  (`requests.rs`), and TLS for `https` (`tls.rs`). The certificate of the server and its name are
-  always checked, against the root certificates of the system: the file that `SSL_CERT_FILE`
-  names or the folders of `SSL_CERT_DIR`, as OpenSSL and curl read them, or else the usual places
-  of Linux, such as `/etc/ssl/certs/ca-certificates.crt`. None are compiled in, so an image from
-  `scratch` needs that file copied in, or `https` fails with `NoAnswer`.
+  (`requests.rs`), TLS for `https` (`tls.rs`), and the threads of the reactor as the executor
+  that HTTP/2 needs (`executor.rs`). The client offers HTTP/2 and HTTP/1.1 during the handshake
+  (ALPN), as `fetch` of Node does; over plain TCP it speaks HTTP/1.1. The certificate of the
+  server and its name are always checked, against the root certificates of the system: the file
+  that `SSL_CERT_FILE` names or the folders of `SSL_CERT_DIR`, as OpenSSL and curl read them, or
+  else the usual places of Linux, such as `/etc/ssl/certs/ca-certificates.crt`. None are compiled
+  in, so an image from `scratch` needs that file copied in, or `https` fails with `NoAnswer`.
 - **`streams.rs` and `writers.rs`.** Bodies that the program reads in parts, and bodies in parts
   that it writes. A part waits until the other side took the one before.
 - **`outgoing.rs`.** The bodies that a server or the client sends.
