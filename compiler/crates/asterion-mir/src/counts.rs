@@ -52,7 +52,6 @@ use std::mem;
 use asterion_abi::Returns;
 
 use crate::ends::Ends;
-use crate::print;
 use crate::tree::{Block, Function, LabelId, LocalId, Program, Statement, Value};
 
 /// Adds reference counts to every function of a program.
@@ -97,6 +96,8 @@ struct Label {
     outside: usize,
     /// What holds after it, from the `Break`s that leave it so far.
     after: Flow,
+    /// What holds at the start of its next round, from the `Continue`s so far.
+    again: Flow,
 }
 
 /// The state of the pass in one function.
@@ -125,6 +126,7 @@ impl Adder<'_> {
                 id,
                 outside,
                 after: None,
+                again: None,
             });
         }
         self.scopes.push(Vec::new());
@@ -242,13 +244,23 @@ impl Adder<'_> {
         done
     }
 
-    /// A loop. A declared local that its body gives a value may have one at the start of a later
-    /// round, so it counts as having one inside of the loop.
+    /// A loop. A declared local may get a value in one round and have it at the start of the next,
+    /// so the body is walked from what holds at its start until that settles: each walk only
+    /// takes locals out of those that surely have no value, so it settles after at most one walk
+    /// more than there are of them. Then the counts are added from what holds at the start of
+    /// every round.
     fn loop_statement(&mut self, label: LabelId, body: Block) -> Statement {
-        let mut changed = BTreeSet::new();
-        set_in(&body, &mut changed);
-        if let Some(unset) = &mut self.flow {
-            unset.retain(|local| !changed.contains(local));
+        let entry = self.flow.clone();
+        let walks = entry.as_ref().map_or(0, BTreeSet::len) + 1;
+        for _ in 0..walks {
+            let head = self.flow.clone();
+            self.block(body.clone(), Some(label));
+            let again = self.labels.pop().and_then(|label| label.again);
+            let round = meet(self.flow.take(), again);
+            self.flow = meet(entry.clone(), round);
+            if self.flow == head {
+                break;
+            }
         }
         let body = self.block(body, Some(label));
         self.flow = self.labels.pop().and_then(|label| label.after);
@@ -311,10 +323,13 @@ impl Adder<'_> {
             .map_or(0, |label| label.outside);
         self.drop_scopes(outside, output);
         let flow = self.flow.take();
-        if let (Statement::Break(_), Some(position)) = (statement, found)
-            && let Some(label) = self.labels.get_mut(position)
-        {
+        let Some(label) = found.and_then(|position| self.labels.get_mut(position)) else {
+            return;
+        };
+        if matches!(statement, Statement::Break(_)) {
             label.after = meet(label.after.take(), flow);
+        } else {
+            label.again = meet(label.again.take(), flow);
         }
     }
 
@@ -344,18 +359,6 @@ fn meet(left: Flow, right: Flow) -> Flow {
     match (left, right) {
         (None, other) | (other, None) => other,
         (Some(left), Some(right)) => Some(left.intersection(&right).copied().collect()),
-    }
-}
-
-/// Adds the locals that `Set` gives a value anywhere in a block.
-fn set_in(Block(statements): &Block, changed: &mut BTreeSet<LocalId>) {
-    for statement in statements {
-        if let Statement::Set(local, _) = statement {
-            changed.insert(*local);
-        }
-        for inner in print::inner_blocks(statement) {
-            set_in(inner, changed);
-        }
     }
 }
 

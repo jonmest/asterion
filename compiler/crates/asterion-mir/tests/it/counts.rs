@@ -519,3 +519,76 @@ main(l0)
 "
     );
 }
+
+/// `main`: a loop that sets a declared local only on the way that leaves the loop and the block
+/// around it.
+fn set_and_leave() -> Program {
+    let main = mir::function(
+        "main",
+        1,
+        "flag result* t* s*",
+        vec![
+            mir::declare(1),
+            mir::labeled(
+                1,
+                vec![
+                    mir::repeat(
+                        2,
+                        vec![
+                            mir::when(
+                                0,
+                                vec![
+                                    mir::define(2, mir::static_text()),
+                                    mir::set(1, 2),
+                                    mir::leave(1),
+                                ],
+                                vec![],
+                            ),
+                            mir::when(0, vec![mir::leave(2)], vec![]),
+                        ],
+                    ),
+                    mir::define(3, mir::static_text()),
+                    mir::set(1, 3),
+                ],
+            ),
+            mir::ret(1),
+        ],
+    );
+    mir::program(vec![main])
+}
+
+// [ARC-14]
+#[test]
+fn a_set_that_leaves_the_loop_gives_no_value_to_its_next_round() {
+    assert_eq!(
+        mir::counted(set_and_leave(), 0),
+        "\
+main(l0)
+  locals: l0 flag (number), l1 result (object), l2 t (object), l3 s (object)
+ 0  declare l1
+ 1  block '1 {
+ 2    loop '2 {
+ 3      if l0 {
+ 4        l2 = static s0
+ 5        dup l2
+ 6        set l1 = l2
+ 7        drop l2
+ 8        break '1
+        } else {
+        }
+ 9      if l0 {
+10        break '2
+        } else {
+        }
+      }
+11    l3 = static s0
+12    dup l3
+13    set l1 = l3
+14    drop l3
+    }
+15  dup l1
+16  drop l1
+17  return l1
+"
+    );
+}
