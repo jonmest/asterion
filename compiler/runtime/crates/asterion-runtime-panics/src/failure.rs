@@ -1,6 +1,7 @@
 //! How a program ends when something goes wrong: panics, and the check that no object was left.
 
 use std::env;
+use std::ffi::OsStr;
 use std::process;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
@@ -153,6 +154,21 @@ pub fn objects_left() -> Option<String> {
         return None;
     }
     (alive != 0).then(|| format!("objects still alive: {alive} of {made}"))
+}
+
+/// The number of objects made, when objects are counted with `ASTERION_CHECK_OBJECTS=1` and none
+/// are alive: the line that the check writes at the end of a program that let go of every object.
+#[must_use]
+pub fn objects_made() -> Option<String> {
+    let value = env::var_os("ASTERION_CHECK_OBJECTS");
+    if value.as_deref() != Some(OsStr::new("1")) {
+        return None;
+    }
+    let (alive, made) = objects::alive();
+    if alive != 0 {
+        return None;
+    }
+    Some(format!("objects made: {made}"))
 }
 
 /// Writes all bytes to a file that the process has open.

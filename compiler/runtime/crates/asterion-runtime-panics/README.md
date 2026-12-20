@@ -10,7 +10,7 @@ Panics and failures of programs of the native target (decisions 0029 and 0030). 
   ends the process with 101 (or sends the message to the test runner, `report_to`); `raise` gives
   the message back as text instead while a `catch_panic` is active, so that compiled code unwinds
   with the stop signal `PANICKED`; `failed` reads the failure that ended `main` or a test; and the
-  check of objects at the end (`checks_objects`, `objects_left`). `run_tests` and `in_tests` say
+  check of objects at the end (`checks_objects`, `objects_left`, `objects_made`). `run_tests` and `in_tests` say
   whether the program runs its tests. The start program installs `panic` and `panic_from_signal`
   as the upward calls of `asterion-runtime-objects`.
 - **`caught.rs`.** `catch_panic` (MOD-30): the code runs on a fiber of 64 MiB. A panic that can give

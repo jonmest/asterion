@@ -52,6 +52,19 @@ fn a_release_that_is_left_out_is_found_before_and_after_the_program_runs() {
 
 // [ARC-19]
 #[test]
+fn checking_the_objects_at_the_end_also_says_how_many_were_made() {
+    let ran = run("joined", &[("ASTERION_CHECK_OBJECTS", "1")]);
+    assert_eq!(ran.status.code(), Some(0), "{}", errors(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "hello world\n");
+    assert!(
+        errors(&ran).starts_with("objects made: "),
+        "{}",
+        errors(&ran)
+    );
+}
+
+// [ARC-19]
+#[test]
 fn a_release_too_many_is_found_before_the_program_runs_and_when_the_object_is_freed() {
     let slip = ("ASTERION_COUNT_SLIP", "add-release");
     let checked = run("joined", &[slip]);

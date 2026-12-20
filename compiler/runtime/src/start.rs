@@ -68,5 +68,8 @@ fn run_image(image: &Image) -> i32 {
         eprintln!("{message}");
         return failure::OBJECTS_LEFT;
     }
+    if let Some(message) = failure::objects_made() {
+        eprintln!("{message}");
+    }
     code
 }
