@@ -1,0 +1,129 @@
+//! The requests about names, hints, folding, symbols, and colors.
+
+use serde_json::{Value, json};
+
+use crate::memory::{self, Memory};
+
+const SHAPES: &str = "/// A shape.
+pub type Shape =
+  | Square { side: f64 }
+  | Circle(f64)
+
+/// The area.
+pub fn area(shape: Shape) -> f64 {
+  match shape {
+    Square { side } => side * side
+    Circle(radius) => 3.14 * radius * radius
+  }
+}
+";
+
+const MAIN: &str = "import shapes with Shape, area
+
+fn main() -> Unit {
+  let shape = Circle(2.0)
+  let size = area(shape)
+  let scaled = area(shape)
+  let _ = (size, scaled)
+}
+";
+
+fn package() -> Memory {
+    Memory::new(&[("src/main.ast", MAIN), ("src/shapes.ast", SHAPES)])
+}
+
+/// The answers to requests about open documents of [`package`].
+fn ask(requests: &[Value]) -> Vec<Value> {
+    let mut messages = vec![
+        memory::initialize(&[]),
+        memory::open("src/main.ast", MAIN),
+        memory::open("src/shapes.ast", SHAPES),
+    ];
+    messages.extend_from_slice(requests);
+    memory::session(&mut package(), &messages).0
+}
+
+/// A request for references at a place, with whether the declaration is included.
+fn references(id: i64, path: &str, line: u32, character: u32, included: bool) -> Value {
+    let params = json!({
+        "textDocument": { "uri": memory::uri(path) },
+        "position": { "line": line, "character": character },
+        "context": { "includeDeclaration": included },
+    });
+    memory::request(id, "textDocument/references", &params)
+}
+
+/// The positions of the locations in an answer.
+fn starts(answer: &Value) -> Vec<(String, Value)> {
+    let locations = answer["result"].as_array().unwrap();
+    let places = locations.iter().map(|location| {
+        let uri = location["uri"].as_str().unwrap().to_owned();
+        (uri, location["range"]["start"].clone())
+    });
+    places.collect()
+}
+
+// [PKG-24]
+#[test]
+fn references_find_every_use_across_files() {
+    let answers = ask(&[
+        references(1, "src/shapes.ast", 6, 7, true),
+        references(2, "src/shapes.ast", 6, 7, false),
+    ]);
+    let main = memory::uri("src/main.ast");
+    let shapes = memory::uri("src/shapes.ast");
+    let at = |line, character| json!({ "line": line, "character": character });
+    assert_eq!(
+        starts(memory::answer(&answers, 1)),
+        [
+            (main.clone(), at(0, 26)),
+            (main.clone(), at(4, 13)),
+            (main.clone(), at(5, 15)),
+            (shapes.clone(), at(6, 7)),
+        ]
+    );
+    assert_eq!(
+        starts(memory::answer(&answers, 2)),
+        [
+            (main.clone(), at(0, 26)),
+            (main.clone(), at(4, 13)),
+            (main, at(5, 15)),
+        ]
+    );
+}
+
+// [PKG-24]
+#[test]
+fn references_count_units_of_utf_16_on_a_line_with_other_characters() {
+    let text = "fn main() -> Unit {\n  let a = \"é𝄞\"; let b = a\n  let c = a\n}\n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", text),
+        references(1, "src/main.ast", 1, 25, true),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/main.ast", text)]), &messages);
+    let at = |line, character| json!({ "line": line, "character": character });
+    assert_eq!(
+        starts(memory::answer(&answers, 1)),
+        [
+            (memory::uri("src/main.ast"), at(1, 6)),
+            (memory::uri("src/main.ast"), at(1, 25)),
+            (memory::uri("src/main.ast"), at(2, 10)),
+        ]
+    );
+}
+
+// [PKG-24]
+#[test]
+fn requests_on_a_file_that_does_not_parse_do_not_crash() {
+    let broken = "fn broken( -> i32 {\n  let x = \n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/broken.ast", broken),
+        references(1, "src/broken.ast", 0, 3, true),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/broken.ast", broken)]), &messages);
+    let answer = memory::answer(&answers, 1);
+    assert!(answer["error"].is_null(), "{answer}");
+    assert!(answer["result"].is_array(), "{answer}");
+}

@@ -9,6 +9,7 @@ mod diagnostics;
 mod hints;
 mod host;
 mod reply;
+mod requests;
 mod server;
 mod text;
 mod typing;

@@ -57,6 +57,16 @@ pub(crate) enum Request {
     Symbols { uri: String },
     Formatting { uri: String },
     CodeAction { uri: String, range: Range },
+    References { at: At, declarations: Declarations },
+}
+
+/// Whether `textDocument/references` includes the declaration of a name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Declarations {
+    /// Include the declaration.
+    Included,
+    /// Only uses.
+    Excluded,
 }
 
 /// A place in a document.
@@ -132,6 +142,7 @@ fn request(id: RequestId, method: &str, params: &Value) -> Incoming {
         "textDocument/completion" => at(params).map(Request::Completion),
         "textDocument/signatureHelp" => at(params).map(Request::Signature),
         "textDocument/documentSymbol" => document(params).map(|uri| Request::Symbols { uri }),
+        "textDocument/references" => references(params),
         "textDocument/formatting" => document(params).map(|uri| Request::Formatting { uri }),
         "textDocument/codeAction" => {
             selection(params).map(|(uri, range)| Request::CodeAction { uri, range })
@@ -142,6 +153,18 @@ fn request(id: RequestId, method: &str, params: &Value) -> Incoming {
         Some(request) => Incoming::Request { id, request },
         None => invalid(Some(id), Problem::Parameters),
     }
+}
+
+fn references(params: &Value) -> Option<Request> {
+    let at = at(params)?;
+    let declarations = match params
+        .pointer("/context/includeDeclaration")
+        .and_then(Value::as_bool)
+    {
+        Some(false) => Declarations::Excluded,
+        Some(true) | None => Declarations::Included,
+    };
+    Some(Request::References { at, declarations })
 }
 
 fn notification(method: &str, params: &Value) -> Option<Notification> {

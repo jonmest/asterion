@@ -10,9 +10,10 @@ use asterion_compile::Library;
 use serde_json::{Value, json};
 
 use crate::answers;
-use crate::decode::{self, At, Incoming, Notification, Problem, Request, RequestId};
+use crate::decode::{self, At, Declarations, Incoming, Notification, Problem, Request, RequestId};
 use crate::host::Host;
 use crate::reply::{self, Failure};
+use crate::requests;
 use crate::text::{self, Encoding, Range};
 use crate::typing::{completion, signature};
 use crate::wire::{self, Frame, Reader};
@@ -176,6 +177,7 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             }
             Request::Formatting { uri } => self.format(&uri)?,
             Request::CodeAction { uri, range } => self.code_actions(&uri, range)?,
+            Request::References { at, declarations } => self.references(&at, declarations)?,
         };
         self.send(&reply::response(id, &result))
     }
@@ -266,6 +268,21 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         ))
     }
 
+    /// The answer to `textDocument/references`: every use of the name at the place.
+    fn references(&mut self, at: &At, declarations: Declarations) -> io::Result<Value> {
+        self.refresh()?;
+        let Some(analyzed) = self.workspace.analyzed(&at.uri) else {
+            return Ok(Value::Null);
+        };
+        Ok(requests::names::references(
+            &self.workspace,
+            &analyzed,
+            at.position,
+            self.encoding,
+            declarations,
+        ))
+    }
+
     fn format(&mut self, uri: &str) -> io::Result<Value> {
         let Some(text) = self.workspace.text(uri) else {
             return Ok(Value::Null);
@@ -321,6 +338,7 @@ fn capabilities(encoding: Encoding) -> Value {
             "textDocumentSync": { "openClose": true, "change": 1, "save": { "includeText": false } },
             "hoverProvider": true,
             "definitionProvider": true,
+            "referencesProvider": true,
             "completionProvider": { "triggerCharacters": ["."] },
             "signatureHelpProvider": { "triggerCharacters": ["(", ","] },
             "documentSymbolProvider": true,

@@ -59,6 +59,12 @@ impl Index {
         }))
     }
 
+    /// All entries of `file`, in an order that is not defined.
+    #[must_use]
+    pub fn spots(&self, file: FileId) -> &[Spot] {
+        self.entries.get(&file).map_or(&[], Vec::as_slice)
+    }
+
     /// The declarations of `file`, as a tree.
     #[must_use]
     pub fn outline(&self, file: FileId) -> &[Outline] {
