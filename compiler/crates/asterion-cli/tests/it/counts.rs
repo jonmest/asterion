@@ -93,3 +93,15 @@ fn closures_that_change_a_variable_share_its_cell_and_each_new_value_lets_go_of_
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "abc!\n");
     assert_eq!(ran.status.code(), Some(0));
 }
+
+// [ARC-14]
+#[test]
+fn a_break_out_of_try_lets_go_of_no_result_that_this_round_did_not_set() {
+    let ran = run("try_break", &[("ASTERION_CHECK_OBJECTS", "2")]);
+    assert_eq!(errors(&ran), "");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "log: failed after 2\n"
+    );
+    assert_eq!(ran.status.code(), Some(0));
+}
