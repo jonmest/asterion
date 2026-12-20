@@ -142,7 +142,7 @@ Every technical word we use, sorted by where you meet it.
 | **Code generator** | The part of a compiler that writes machine code |
 | **Cranelift** | A code generator written in Rust, which wasmtime uses. It is fast, and optimises less than LLVM |
 | **LLVM** | The code generator of Rust, Swift, and `clang`. It optimises more than Cranelift, and is slower and much larger |
-| **MIR** | The form of a program after Core in which every value has a name and the order of steps is fixed. The native target compiles it to machine code |
+| **MIR** | The form of a program after Core in which every value has a name and the order of steps is fixed. The native target turns Core into it, and Cranelift turns it into machine code |
 | **Object file** | Machine code of one part of a program, which is not a program yet |
 | **Linker** | The program that joins object files and libraries into one program. **libwild**, **`mold`**, and **`ld.lld`** are linkers; libwild is written in Rust and can run inside another program |
 | **Static program** | A program in one file that needs nothing else from the machine where it runs, not even its C library |
@@ -175,6 +175,26 @@ Every technical word we use, sorted by where you meet it.
 | **Specialise** | Make a copy of generic code for one type, which can be faster than the shared version |
 | **Sanitizer**, **valgrind**, **Miri** | Tools that run a program and report memory that is used after it was freed, or never freed |
 | **Differential testing** | Running the same programs, often made at random, on two targets and comparing what they print |
+| **Runtime library** | The Rust code in every native program that the compiler does not write: objects and their counts, text, tasks, files, and the network. It is built once as `asterion-start` and shipped with `asterion` |
+| **Cargo workspace** | Rust crates that are built together, with one `Cargo.lock` and shared settings. The compiler is one, and the runtime library another, because it is built for musl |
+| **Manifest** | The file `Cargo.toml` of a crate or of a Cargo workspace |
+| **Build profile** | The settings with which Cargo builds, such as how much it optimises: one for `cargo build --release`, another for tests |
+| **LTO** | Link-time optimisation: all crates of a program are optimised together at the end, so that a small function of one crate can be inlined into another |
+| **Layer** (of crates) | A place in the order of crates. A crate may only use crates of lower layers, which `compiler/layers.toml` lists |
+| **Cycle** (of crates or files) | Parts that use each other, directly or through others, so that none of them can be understood or built first |
+| **Main file** (of a folder) | The file `name.rs` next to the folder `name/`, or `lib.rs`, which only lists the files of the folder with `mod` and `use` |
+| **Unit test** | A test inside the file of the code that it tests, which can reach the private functions of that file |
+| **Macro** | Rust code that writes code, such as the list of the functions of the runtime library that `asterion-abi` gives to both sides |
+| **Function pointer** | The address of a function, kept in a variable, so that code can call a function that it does not know by name |
+| **Upward call** | A call from a lower crate into a higher one, through a function pointer that the higher one installs at the start, so that the lower crate does not depend on it |
+| **`unsafe`** | Rust code that the Rust compiler cannot prove safe, such as reading memory at an address. The runtime library needs it; the compiler forbids it |
+| **`extern "C"`** | A Rust function that is called the way C calls functions, so that machine code from Cranelift can call it |
+| **Stop signal** | The second word that a function of native code gives back: zero, or what stops the code that called it, such as a failure or a panic inside `catch_panic` |
+| **Signal handler** | A function that the operating system calls when something goes wrong in a program, such as a read beyond the end of a stack |
+| **Guard area** | Memory at the end of a stack that may not be read or written, so that a stack that is full is noticed instead of overwriting other memory |
+| **File descriptor** | The number by which a program refers to an open file, a connection, or its standard output |
+| **Reactor** | The threads of Tokio that wait for input and output, such as files and connections, while the tasks that asked do other work or wait |
+| **hyper** | The Rust library for HTTP that the runtime library uses for servers and the client |
 
 ## In the Project
 | Word | Meaning |
