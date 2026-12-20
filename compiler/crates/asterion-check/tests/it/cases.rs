@@ -858,3 +858,17 @@ fn a_match_with_a_missing_case_says_to_add_an_arm() {
         problems[0]
     );
 }
+
+// [EXP-08]
+#[test]
+fn too_many_arguments_say_to_remove_one() {
+    let program = "fn g(x: i32) -> i32 { x }\nfn f() -> i32 { g(1, 2) }";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(
+        problems[0]
+            .contains("remove an argument, or add a parameter or field where it is declared"),
+        "{}",
+        problems[0]
+    );
+}

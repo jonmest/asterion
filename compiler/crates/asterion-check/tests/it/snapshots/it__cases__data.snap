@@ -32,7 +32,7 @@ fn g() -> Shape { Triangle }
 fn h() -> Shape { Shape }
 fn i() -> Shape { Squar { side: 1 } }
 => main:2 error[TYP-15] `Circle`: this should be `Shape`, but is `fn(i32) -> Shape` (this is a function; add `(...)` to call it) [line 2: the type of the result]
-=> main:3 error[EXP-08] `2`: `Circle` needs 1 argument, but gets 2
+=> main:3 error[EXP-08] `2`: `Circle` needs 1 argument, but gets 2 (remove an argument, or add a parameter or field where it is declared)
 => main:4 error[TYP-11] `Square`: the fields of `Square` have names (write `Square { side: ... }`)
 => main:5 error[TYP-11] `Dot`: `Dot` contains nothing; leave out the parentheses
 => main:6 error[TYP-11] `Dot { x: 1 }`: `Dot` contains nothing; leave out the braces

@@ -133,7 +133,7 @@ fn g() -> i32 { let x = fn() return 5; x("a") }
 => main:1 error[TYP-15] `5`: this should be `Unit`, but is `i32` (a test has no result)
 => main:2 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 2: because of this type]
 => main:3 error[TYP-15] `return`: this should be `i32`, but is `Unit` [line 3: the type of the result]
-=> main:4 error[EXP-08] `"a"`: `x` needs no arguments, but gets 1
+=> main:4 error[EXP-08] `"a"`: `x` needs no arguments, but gets 1 (remove an argument, or add a parameter or field where it is declared)
 
 //! file: a
 pub type Status = | Open
