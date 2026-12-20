@@ -414,3 +414,114 @@ fn the_client_sends_asterion_as_its_user_agent_on_both_targets() {
          Err(\"the end\")\n"
     );
 }
+/// A server that sorts and answers the headers of each request that it receives.
+const HEADERS: &str = r#"import std/clock with Duration
+import std/async with Async
+import std/http with HttpError, Http, Response
+import std/net with Connection, Net, NetError
+
+fn answer(connection: Connection) -> Unit does Net, Async {
+  defer Net.close(connection)
+  let _ = try answer_one(connection)
+}
+
+fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
+  while let Some(line) = net.read_line(connection) {
+    let mut headers: Array[String] = []
+    let mut length = 0
+    let mut header = net.read_line(connection)
+    while header.is_some() && header != Some("") {
+      match header {
+        Some(text) => {
+          headers = headers.push(text)
+          if text.to_lower().starts_with("content-length:") {
+            let number = text.strip_prefix("content-length:").unwrap_or("0").trim()
+            length = match try usize.parse(number) {
+              Ok(found) => found
+              Err(_) => 0
+            }
+          }
+        }
+        None => ()
+      }
+      header = net.read_line(connection)
+    }
+    let _ = Net.read(connection, length)
+    let path = line.split(" ").get(1).unwrap_or("")
+    let body = headers.map(fn(h) h.to_lower()).sort().join("\n")
+    net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")
+    if path == "/ready" { return }
+  }
+}
+
+fn shown(result: Result[Response, HttpError], port: String) -> String {
+  match result {
+    Ok(response) => (try http.text(response)).unwrap_or("?").replace(port, "PORT")
+    Err(error) => error.problem.debug()
+  }
+}
+
+fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
+  let ended = try async.scope(fn(scope) {
+    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
+    let address = net.address(listener)
+    let port = address.split(":").last().unwrap_or("")
+    Net.stop(listener)
+    async.start(scope, fn() { let _ = try net.serve(address, answer) })
+    let base = "http://127.0.0.1:${port}"
+    while (try http.get("${base}/ready")).is_err() {
+      Async.sleep(Duration.millis(10))
+    }
+    print_line("default:")
+    print_line(shown(try http.get("${base}/headers"), port))
+    print_line("upper host:")
+    print_line(shown(try http.get("http://LOCALHOST:${port}/headers"), port))
+    let custom = http.request(Get, "${base}/headers").with_header("accept", "text/plain").with_header("connection", "close")
+    print_line("custom:")
+    print_line(shown(try http.send(custom), port))
+    let posted = http.request(Post, "${base}/headers").with_text("hi")
+    print_line("post:")
+    print_line(shown(try http.send(posted), port))
+    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+  })
+  print_line(ended.map_err(fn(error) error.url).debug())
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
+    let printed = same::same_on_both("native_headers", HEADERS);
+    let block = |lines: &[&str]| lines.join("\n");
+    let default = block(&[
+        "accept-encoding: gzip, deflate",
+        "accept-language: *",
+        "accept: */*",
+        "connection: keep-alive",
+        "host: 127.0.0.1:PORT",
+        "sec-fetch-mode: cors",
+        "user-agent: asterion",
+    ]);
+    let upper = default.replace("127.0.0.1", "localhost");
+    let custom = block(&[
+        "accept-encoding: gzip, deflate",
+        "accept-language: *",
+        "accept: text/plain",
+        "connection: close",
+        "host: 127.0.0.1:PORT",
+        "sec-fetch-mode: cors",
+        "user-agent: asterion",
+    ]);
+    let posted = format!("{default}\ncontent-length: 2");
+    let mut expected =
+        format!("default:\n{default}\nupper host:\n{upper}\ncustom:\n{custom}\npost:\n");
+    let posted_sorted = posted
+        .lines()
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>()
+        .join("\n");
+    expected.push_str(&posted_sorted);
+    expected.push_str("\nErr(\"the end\")\n");
+    assert_eq!(printed, expected);
+}

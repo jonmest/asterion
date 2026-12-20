@@ -4,7 +4,9 @@
 //! body. To another origin, the headers that carry credentials are left out.
 
 use hyper::body::{Bytes, Incoming};
-use hyper::header::{ACCEPT_ENCODING, HOST, HeaderValue, LOCATION, USER_AGENT};
+use hyper::header::{
+    ACCEPT_ENCODING, HOST, HeaderMap, HeaderName, HeaderValue, LOCATION, USER_AGENT,
+};
 use hyper::{Method, Request, Response, Uri};
 
 use super::pool::Origin;
@@ -26,6 +28,24 @@ const OF_BODIES: [&str; 4] = [
 
 /// The headers of credentials, which go when a request goes on to another origin.
 const OF_CREDENTIALS: [&str; 4] = ["authorization", "proxy-authorization", "cookie", "host"];
+
+/// The default headers that `fetch` of Node adds when the request has none of them.
+const DEFAULTS: [(&str, &str); 4] = [
+    ("accept", "*/*"),
+    ("accept-language", "*"),
+    ("sec-fetch-mode", "cors"),
+    ("connection", "keep-alive"),
+];
+
+/// Adds the default headers that `headers` does not have.
+fn defaults(headers: &mut HeaderMap) {
+    for (name, value) in DEFAULTS {
+        let name = HeaderName::from_static(name);
+        if !headers.contains_key(&name) {
+            headers.insert(name, HeaderValue::from_static(value));
+        }
+    }
+}
 
 /// A request, which can be sent again elsewhere.
 pub(super) struct Asked {
@@ -70,6 +90,7 @@ impl Asked {
                 .headers_mut()
                 .insert(USER_AGENT, HeaderValue::from_static("asterion"));
         }
+        defaults(request.headers_mut());
         if !request.headers().contains_key(HOST) {
             let authority = HeaderValue::from_str(&self.target.authority);
             let host = authority.map_err(|_| HttpProblem::BadUrl)?;

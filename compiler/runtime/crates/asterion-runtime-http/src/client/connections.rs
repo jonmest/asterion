@@ -11,7 +11,7 @@ use hyper::body::Incoming;
 use hyper::client::conn::http1;
 #[cfg(feature = "tls")]
 use hyper::client::conn::http2;
-use hyper::header::HOST;
+use hyper::header::{CONNECTION, HOST};
 use hyper::rt::{Read, Write};
 use hyper::{Request, Response, Uri, Version};
 use tokio::net::{TcpStream, lookup_host};
@@ -164,6 +164,7 @@ where
 #[cfg(feature = "tls")]
 fn for_http2(mut request: Request<Outgoing>) -> Result<Request<Outgoing>, HttpProblem> {
     let host = request.headers_mut().remove(HOST);
+    request.headers_mut().remove(CONNECTION);
     let host = host.as_ref().and_then(|host| host.to_str().ok());
     let path = request
         .uri()
