@@ -11,8 +11,8 @@ string; this crate never runs Node or touches files.
 
 - **Compile bodies.** `code/` turns each Core expression and statement into JavaScript functions
   and blocks. Arithmetic and other built-ins call helpers on the runtime object `$`. Names are
-  made unique and kept away from JavaScript keywords (`names.rs`). A `for` over a prelude `Range`
-  becomes a counting loop instead of the calls of `Iter`.
+  made unique and kept away from JavaScript keywords (`names.rs`). A `for` over a prelude `Range`,
+  `Array`, or `List` becomes a counting or walking loop instead of the calls of `Iter`.
 - **Effects and handlers.** `effects/` gives a function with effects a final `$handlers`
   parameter. A `handle` becomes handler objects: a clause that returns after `resume` is an
   ordinary function; a clause that does work after `resume`, or code that waits, becomes a

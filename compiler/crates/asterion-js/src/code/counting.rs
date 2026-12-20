@@ -1,9 +1,10 @@
-//! Counting loops for a `for` over a range of whole numbers (EXP-19).
+//! Counting loops for a `for` over a range, an array, or a list (EXP-19).
 //!
-//! The prelude implementation of `Iter` for `Range` is simple enough to write directly: a range
-//! keeps its next number and whether there is one. The ends are read once before the first round.
-//! The next number is moved on before the body, so `continue` works, and a range with the upper
-//! end stops at `to` without adding one to it.
+//! The prelude implementations of `Iter` for `Range`, `Array`, and `List` are simple enough to
+//! write directly: a range keeps its next number and whether there is one, an array keeps a
+//! position and reads its elements, and a list follows its links. The ends, length, or list are
+//! read once before the first round. The next number or position is moved on before the body, so
+//! `continue` works, and a range with the upper end stops at `to` without adding one to it.
 
 use std::fmt::Write as _;
 
@@ -22,12 +23,29 @@ struct RangeNames {
     one: String,
 }
 
+/// The names of a loop over an array.
+struct ArrayNames {
+    items: String,
+    position: String,
+    length: String,
+    item: String,
+}
+
+/// The names of a loop over a list.
+struct ListNames {
+    rest: String,
+    item: String,
+}
+
 impl Code<'_> {
     /// The code of a recognized `for` loop: its items are evaluated once, and then the loop runs.
     pub(crate) fn emit_known_loop(&self, found: &ForLoop, depth: usize) -> String {
         let mut text = self.step(found.kept, depth);
-        let Kind::Range(integer) = found.kind;
-        let loop_code = self.counting_range(found, integer, depth);
+        let loop_code = match found.kind {
+            Kind::Range(integer) => self.counting_range(found, integer, depth),
+            Kind::Array => self.counting_array(found, depth),
+            Kind::List => self.counting_list(found, depth),
+        };
         text.push_str(&loop_code);
         text
     }
@@ -79,6 +97,71 @@ impl Code<'_> {
              {space}}}\n"
         )
         .ok();
+        text.push_str(&self.statements(found.round, Target::Ignored, depth));
+        text
+    }
+
+    /// A loop over an array, with a position that counts up.
+    fn counting_array(&self, found: &ForLoop, depth: usize) -> String {
+        let space = statements::indent(depth);
+        let id = found.id.0;
+        let names = ArrayNames {
+            items: self.variable(found.items).to_owned(),
+            position: format!("$$position{id}"),
+            length: format!("$$length{id}"),
+            item: format!("$$item{id}"),
+        };
+        let mut text = format!(
+            "{space}const {length} = {items}.length;\n\
+             {space}let {position} = 0;\n",
+            length = names.length,
+            items = names.items,
+            position = names.position,
+        );
+        let condition = format!("{} < {}", names.position, names.length);
+        let write = || self.array_round(found, &names, depth + 1);
+        text.push_str(&self.counted_loop(found.id, &condition, depth, write));
+        text
+    }
+
+    /// One round of an array: reads the element, moves on, and runs the body.
+    fn array_round(&self, found: &ForLoop, names: &ArrayNames, depth: usize) -> String {
+        let space = statements::indent(depth);
+        let (item, items, position) = (&names.item, &names.items, &names.position);
+        let mut text = format!(
+            "{space}const {item} = {items}[{position}];\n\
+             {space}{position} = {position} + 1;\n"
+        );
+        text.push_str(&self.bind_item(found.item, item, depth));
+        text.push_str(&self.statements(found.round, Target::Ignored, depth));
+        text
+    }
+
+    /// A loop over a list, following its links.
+    fn counting_list(&self, found: &ForLoop, depth: usize) -> String {
+        let space = statements::indent(depth);
+        let items = self.variable(found.items);
+        let id = found.id.0;
+        let names = ListNames {
+            rest: format!("$$rest{id}"),
+            item: format!("$$item{id}"),
+        };
+        let mut text = format!("{space}let {rest} = {items};\n", rest = names.rest,);
+        let condition = format!("{}.tag === \"Link\"", names.rest);
+        let write = || self.list_round(found, &names, depth + 1);
+        text.push_str(&self.counted_loop(found.id, &condition, depth, write));
+        text
+    }
+
+    /// One round of a list: reads the first element, moves on, and runs the body.
+    fn list_round(&self, found: &ForLoop, names: &ListNames, depth: usize) -> String {
+        let space = statements::indent(depth);
+        let (rest, item) = (&names.rest, &names.item);
+        let mut text = format!(
+            "{space}const {item} = {rest}._0;\n\
+             {space}{rest} = {rest}._1;\n"
+        );
+        text.push_str(&self.bind_item(found.item, item, depth));
         text.push_str(&self.statements(found.round, Target::Ignored, depth));
         text
     }

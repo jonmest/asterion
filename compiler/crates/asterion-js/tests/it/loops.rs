@@ -363,6 +363,10 @@ fn countdown_from_three(code: &mut Writer, ty: &Ty) -> ExprId {
 enum Source {
     /// `0..10` of `Range[i64]`, in the prelude.
     Range,
+    /// `[4, 5]`, an array of the prelude.
+    Array,
+    /// `[4, 5]`, a list of the prelude.
+    List,
     /// A `Countdown` of the program, whose `Iter` has the same functions as the others.
     Countdown,
 }
@@ -371,7 +375,7 @@ impl Source {
     fn home(self) -> Home {
         match self {
             Source::Countdown => Home::Program,
-            Source::Range => Home::Prelude,
+            Source::Range | Source::Array | Source::List => Home::Prelude,
         }
     }
 
@@ -379,6 +383,8 @@ impl Source {
     fn name(self) -> &'static str {
         match self {
             Source::Range => "Range[T]",
+            Source::Array => "Array[T]",
+            Source::List => "List[T]",
             Source::Countdown => "Countdown",
         }
     }
@@ -388,14 +394,35 @@ impl Source {
         let option = || named(names, Home::Prelude, "Option", &[I64]);
         match self {
             Source::Range => (named(names, Home::Prelude, "Range", &[I64]), option()),
+            Source::Array => (Ty::Array(Box::new(I64)), I64),
+            Source::List => {
+                let list = named(names, Home::Prelude, "List", &[I64]);
+                (list.clone(), list)
+            }
             Source::Countdown => (named(names, Home::Program, "Countdown", &[]), I64),
         }
     }
 
     /// The code that makes the items.
     fn make(self, code: &mut Writer, ty: &Ty) -> ExprId {
+        let elements = |code: &mut Writer| [code.number(4), code.number(5)];
         match self {
             Source::Range => range_of_ten(code, ty),
+            Source::Array => {
+                let elements = elements(code).into();
+                code.add(Expr::Array {
+                    ty: ty.clone(),
+                    elements,
+                })
+            }
+            Source::List => {
+                let elements = elements(code).into();
+                code.add(Expr::List {
+                    ty: ty.clone(),
+                    elements,
+                    rest: None,
+                })
+            }
             Source::Countdown => countdown_from_three(code, ty),
         }
     }
@@ -479,4 +506,28 @@ fn a_loop_over_a_user_iterator_keeps_the_calls_of_iter() {
     );
     assert!(!code.contains("while ($$more"), "{code}");
     assert_snapshot!(code);
+}
+
+// [EXP-19]
+#[test]
+fn a_loop_over_an_array_reads_elements_by_position() {
+    let code = emitted(Source::Array);
+    assert!(code.contains("while ($$position0 < $$length0)"), "{code}");
+    assert!(code.contains("items[$$position0]"), "{code}");
+    assert!(
+        !code.contains("$impl_Iter_for_Array_T_next(items, state)"),
+        "{code}"
+    );
+}
+
+// [EXP-19]
+#[test]
+fn a_loop_over_a_list_follows_its_links() {
+    let code = emitted(Source::List);
+    assert!(code.contains("while ($$rest0.tag === \"Link\")"), "{code}");
+    assert!(code.contains("$$rest0._1"), "{code}");
+    assert!(
+        !code.contains("$impl_Iter_for_List_T_next(items, state)"),
+        "{code}"
+    );
 }
