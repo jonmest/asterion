@@ -1,0 +1,107 @@
+// A `for` over an array or a list goes through the value that it had when the loop started, and
+// every element once, whatever the body does with the variable that the value came from.
+
+test "an array that the body changes is still gone through as it was" {
+  let mut names = ["a", "b", "c"]
+  let mut seen = ""
+  for name in names {
+    names = names.push("more")
+    seen = "${seen}${name}"
+  }
+  assert(seen == "abc")
+  assert(names.len() == 6)
+}
+
+test "a list that the body changes is still gone through as it was" {
+  let mut names: List[String] = ["a", "b", "c"]
+  let mut seen = ""
+  for name in names {
+    names = ["x", ..names]
+    seen = "${seen}${name}"
+  }
+  assert(seen == "abc")
+  assert(names.len() == 6)
+}
+
+test "empty arrays and lists have no round" {
+  let nothing: Array[String] = []
+  let none: List[String] = []
+  let mut rounds = 0
+  for _ in nothing { rounds = rounds + 1 }
+  for _ in none { rounds = rounds + 1 }
+  assert(rounds == 0)
+}
+
+test "break and continue, with defer, in arrays and lists of text" {
+  let mut log = ""
+  let words: Array[String] = ["one", "two", "three", "four"]
+  for word in words {
+    defer { log = "${log}." }
+    if word == "two" { continue }
+    if word == "four" { break }
+    log = "${log}${word}"
+  }
+  let more: List[String] = ["five", "six", "seven"]
+  for word in more {
+    defer { log = "${log}!" }
+    if word == "six" { continue }
+    if word == "seven" { break }
+    log = "${log}${word}"
+  }
+  assert(log == "one..three..five!!!")
+}
+
+test "patterns of tuples, and elements that closures keep" {
+  let pairs: List[(String, i32)] = [("a", 1), ("b", 2)]
+  let mut total = 0
+  let mut getters: Array[fn() -> String] = []
+  for (name, number) in pairs {
+    total = total + number
+    getters = getters.push(fn() name)
+  }
+  assert(total == 3)
+  assert(getters.map(fn(get) get()) == ["a", "b"])
+  let mut sum = 0
+  for (a, b) in [(1, 2), (3, 4)] { sum = sum + a * b }
+  assert(sum == 14)
+}
+
+fn first_over(limit: i32, numbers: List[i32]) -> Option[i32] {
+  for number in numbers {
+    if number > limit { return Some(number) }
+  }
+  None
+}
+
+fn last_of(numbers: Array[i32]) -> i32 {
+  let mut last = 0
+  for number in numbers { last = number }
+  last
+}
+
+test "return from inside the loop, and loops inside of loops" {
+  assert(first_over(2, [1, 2, 3, 4]) == Some(3))
+  assert(first_over(9, [1, 2, 3, 4]) == None)
+  assert(last_of([5, 6, 7]) == 7)
+  let mut pairs = 0
+  for a in [1, 2, 3] {
+    for b in [1, 2, 3] {
+      if b > a { break }
+      pairs = pairs + 1
+    }
+  }
+  assert(pairs == 6)
+}
+
+test "a long list and a long array" {
+  let mut list: List[i64] = []
+  let mut array: Array[i64] = []
+  for i in 0..2000 {
+    list = [i, ..list]
+    array = array.push(i)
+  }
+  let mut sum = 0
+  for item in list { sum = sum + item }
+  for item in array { sum = sum + item }
+  assert(sum == 3998000)
+}

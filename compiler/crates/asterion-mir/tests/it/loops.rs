@@ -265,6 +265,7 @@ fn declare(names: &Names, in_prelude: bool, name: &str, definition: Definition) 
 /// `Option`, `Range`, and `Countdown`, which holds the number to count down from.
 fn declared_types(names: &Names) -> Vec<TypeDeclaration> {
     let t = Ty::Parameter("T".to_owned());
+    let t_again = t.clone();
     let some = VariantType {
         name: "Some".to_owned(),
         fields: [field("_0", t.clone())].into(),
@@ -279,9 +280,22 @@ fn declared_types(names: &Names) -> Vec<TypeDeclaration> {
         field("has_end", Ty::Bool),
     ];
     let countdown = Definition::Record([field("from", I64)].into());
+    let link = VariantType {
+        name: "Link".to_owned(),
+        fields: [
+            field("_0", t_again.clone()),
+            field("_1", named(names, true, "List", &[t_again])),
+        ]
+        .into(),
+    };
+    let empty = VariantType {
+        name: "Empty".to_owned(),
+        fields: Box::default(),
+    };
     vec![
         declare(names, true, "Option", Definition::Sum([some, none].into())),
         declare(names, true, "Range", Definition::Record(range.into())),
+        declare(names, true, "List", Definition::Sum([link, empty].into())),
         declare(names, false, "Countdown", countdown),
     ]
 }
@@ -330,6 +344,10 @@ fn countdown_from_three(code: &mut Writer, ty: &Ty) -> ExprId {
 enum Source {
     /// `0..10` of `Range[i64]`, in the prelude.
     Range,
+    /// `[4, 5]`, an array of the prelude.
+    Array,
+    /// `[4, 5]`, a list of the prelude.
+    List,
     /// A `Countdown` of the program, whose `Iter` has the same functions as the others.
     Countdown,
 }
@@ -343,6 +361,8 @@ impl Source {
     fn name(self) -> &'static str {
         match self {
             Source::Range => "Range[T]",
+            Source::Array => "Array[T]",
+            Source::List => "List[T]",
             Source::Countdown => "Countdown",
         }
     }
@@ -352,14 +372,35 @@ impl Source {
         let option = || named(names, true, "Option", &[I64]);
         match self {
             Source::Range => (named(names, true, "Range", &[I64]), option()),
+            Source::Array => (Ty::Array(Box::new(I64)), I64),
+            Source::List => {
+                let list = named(names, true, "List", &[I64]);
+                (list.clone(), list)
+            }
             Source::Countdown => (named(names, false, "Countdown", &[]), I64),
         }
     }
 
     /// The code that makes the items.
     fn make(self, code: &mut Writer, ty: &Ty) -> ExprId {
+        let elements = |code: &mut Writer| [code.number(4), code.number(5)];
         match self {
             Source::Range => range_of_ten(code, ty),
+            Source::Array => {
+                let elements = elements(code).into();
+                code.add(Expr::Array {
+                    ty: ty.clone(),
+                    elements,
+                })
+            }
+            Source::List => {
+                let elements = elements(code).into();
+                code.add(Expr::List {
+                    ty: ty.clone(),
+                    elements,
+                    rest: None,
+                })
+            }
             Source::Countdown => countdown_from_three(code, ty),
         }
     }
@@ -432,6 +473,25 @@ fn a_loop_over_a_range_of_whole_numbers_counts_and_calls_nothing() {
     // The range, and nothing else, is an object.
     assert_eq!(code.matches("= new ").count(), 1, "{code}");
     assert!(code.contains("add i64"), "{code}");
+}
+
+// [EXP-19]
+#[test]
+fn a_loop_over_an_array_reads_its_elements_by_position() {
+    let code = lowered_main(Source::Array);
+    assert!(!code.contains("call"), "{code}");
+    assert!(code.contains("= element "), "{code}");
+    assert!(code.contains("add usize"), "{code}");
+}
+
+// [EXP-19]
+#[test]
+fn a_loop_over_a_list_follows_its_links() {
+    let code = lowered_main(Source::List);
+    assert!(!code.contains("call"), "{code}");
+    // The two links of the list, and nothing that a round makes.
+    assert_eq!(code.matches("= new ").count(), 2, "{code}");
+    assert!(code.contains("= tag "), "{code}");
 }
 
 // [EXP-19]
