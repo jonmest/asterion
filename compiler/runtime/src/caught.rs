@@ -26,7 +26,7 @@ use corosensei::stack::{DefaultStack, Stack};
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
 use crate::table::Pair;
-use crate::{failure, fibers, memory, objects, stack, text};
+use crate::{failure, fibers, memory, objects, stack, tasks, text};
 
 /// The size of the stack of the caught code. Only the pages that it uses take memory.
 const STACK_SIZE: usize = 64 << 20;
@@ -159,6 +159,7 @@ pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Pair {
             id,
         });
     });
+    let defers = tasks::defers_now();
     let outer = stack::enter_fiber(low);
     let result = code.resume(());
     stack::enter_fiber(outer);
@@ -168,6 +169,8 @@ pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Pair {
     });
     match result {
         CoroutineResult::Return(panicked) if panicked.status == PANICKED && panicked.value != 0 => {
+            // The panic may have left deferred code whose end the task never saw.
+            tasks::restore_defers(defers);
             done(text::some_object(panicked.value))
         }
         CoroutineResult::Return(ended) if ended.status != 0 => ended,
@@ -184,6 +187,7 @@ pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Pair {
             // numbers only, so nothing is lost there.
             unsafe { code.force_reset() };
             fibers::truncate(depth);
+            tasks::restore_defers(defers);
             let message = match ended.and_then(|catch| catch.message) {
                 Some(Message::Text(message)) => message,
                 Some(Message::Fixed(bytes)) => String::from_utf8_lossy(bytes).into_owned(),

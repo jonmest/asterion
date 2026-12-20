@@ -39,7 +39,7 @@ pub(crate) use exports::{
     ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope, ast_async_send,
     ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_subscribe,
     ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
-    ast_defer_leave,
+    ast_defer_leave, defers_now, restore_defers,
 };
 pub(crate) use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
 

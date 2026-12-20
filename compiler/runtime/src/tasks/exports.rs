@@ -308,6 +308,25 @@ pub(crate) extern "C" fn ast_defer_leave(value: u64, signal: u64) -> Pair {
     stop
 }
 
+/// How much deferred code the innermost task runs now, if a task runs.
+pub(crate) fn defers_now() -> Option<u32> {
+    let running = innermost(&|_| true)?;
+    with(|world| world.tasks.get(&running.task).map(|task| task.defers))
+}
+
+/// Sets how much deferred code the innermost task runs back to what `defers_now` gave: a caught
+/// panic leaves deferred code without saying so (MOD-30).
+pub(crate) fn restore_defers(depth: Option<u32>) {
+    let (Some(depth), Some(running)) = (depth, innermost(&|_| true)) else {
+        return;
+    };
+    with(|world| {
+        if let Some(task) = world.tasks.get_mut(&running.task) {
+            task.defers = depth;
+        }
+    });
+}
+
 /// Counts the deferred code that the innermost task runs.
 fn defers(change: i32) {
     let running = innermost(&|_| true);
