@@ -280,13 +280,8 @@ impl<'doc> Printer<'doc> {
                     return true;
                 }
                 Doc::HardLine => return false,
-                Doc::IfBroken { broken, flat } => {
-                    if mode == Mode::Broken {
-                        broken
-                    } else {
-                        flat
-                    }
-                }
+                Doc::IfBroken { broken, .. } if mode == Mode::Broken => broken,
+                Doc::IfBroken { flat, .. } => flat,
                 Doc::Concat(parts) => {
                     pieces.extend(parts.iter().rev().map(|part| (mode, part)));
                     ""

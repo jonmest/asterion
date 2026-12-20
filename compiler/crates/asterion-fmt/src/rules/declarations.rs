@@ -184,7 +184,6 @@ pub(super) fn type_declaration(declaration: &SyntaxNode) -> Doc {
         docs,
         Doc::from([head, variants, lines(deriving, &line).indent()]).group(),
     ])
-    .into()
 }
 
 /// Splits `children` after the first one of the given kind, and returns the second part.
