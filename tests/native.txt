@@ -41,9 +41,9 @@ effects/EFF_31_task_isolation.ast
 effects/EFF_32_tasks_in_parallel.ast
 effects/EFF_33_handlers_that_tasks_share.ast
 effects/EFF_35_task_failure.ast
+effects/EFF_36_cancelling.ast
 effects/EFF_36_deferred_code_that_waits.ast
 effects/EFF_37_names_for_several_effects.ast
-effects/EFF_38_row_parameters_of_types.ast
 effects/EFF_40_fail_or_result.ast
 effects/EFF_41_durations_and_sleep.ast
 effects/EFF_43_waiting_forever.ast
@@ -166,6 +166,7 @@ programs/PRG_20_a_page_and_its_service.ast
 programs/PRG_20_an_api_as_an_effect.ast
 programs/PRG_20_derived_and_written_calls_are_the_same.ast
 programs/PRG_20_derived_calls.ast
+programs/PRG_20_one_phrase_for_each_side.ast
 programs/PRG_20_quantity_round_trip.ast
 programs/PRG_20_unavailable_answers.ast
 programs/PRG_21_accepted_requests.ast
@@ -180,6 +181,7 @@ programs/PRG_21_upper_case_operation_reaches_no_handler.ast
 programs/PRG_21_values_a_check_refuses.ast
 programs/PRG_22_derived_who_calls.ast
 programs/PRG_22_who_calls.ast
+programs/PRG_23_derived_exchange_and_listen.ast
 programs/PRG_23_one_problem_for_both_kinds.ast
 programs/PRG_24_answer_refuses_a_stream_first.ast
 programs/PRG_24_live_values.ast

@@ -91,8 +91,9 @@ macro_rules! with_runtime_functions {
             /// Deferred code with effects starts to run: the task that runs it is not cancelled
             /// until it ends (EFF-36).
             fn ast_defer_enter() -> Nothing = DeferEnter;
-            /// Deferred code with effects ended.
-            fn ast_defer_leave() -> Nothing = DeferLeave;
+            /// Deferred code with effects ended. Gives back the stop signal of the task if it was
+            /// cancelled while the code ran.
+            fn ast_defer_leave() -> Pair = DeferLeave;
             /// Writes text and a line break to standard output.
             fn ast_print_line(text) -> Nothing = PrintLine;
             /// Writes text to standard output.

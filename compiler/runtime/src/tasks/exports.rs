@@ -289,8 +289,12 @@ pub(crate) extern "C" fn ast_defer_enter() {
     defers(1);
 }
 
-pub(crate) extern "C" fn ast_defer_leave() {
+pub(crate) extern "C" fn ast_defer_leave() -> Pair {
     defers(-1);
+    let running = RUNNING.with_borrow(|running| running.last().copied());
+    let stop =
+        running.and_then(|running| with(|world| scopes::stop_if_cancelled(world, running.task)));
+    stop.unwrap_or(answer(0))
 }
 
 /// Counts the deferred code that the innermost task runs.

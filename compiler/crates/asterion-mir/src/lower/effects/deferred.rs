@@ -76,14 +76,15 @@ impl Lowering<'_, '_> {
                 break;
             }
         }
-        if marked && result.is_ok() {
-            self.local_value(
-                "left",
-                Class::Number,
-                Value::Runtime(RuntimeFunction::DeferLeave, vec![]),
-            )?;
-        }
         self.exits.truncate(position);
+        if marked && result.is_ok() {
+            // A task that was cancelled while the code ran stops now, as if its block had ended
+            // with the signal.
+            let leave = Value::Runtime(RuntimeFunction::DeferLeave, vec![]);
+            result = self
+                .local_value("left", Class::Number, leave)
+                .and_then(|_| self.check_stop());
+        }
         self.exits.extend(kept);
         result
     }
