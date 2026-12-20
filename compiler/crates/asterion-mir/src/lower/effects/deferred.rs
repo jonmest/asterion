@@ -44,7 +44,7 @@ impl Lowering<'_, '_> {
                 (Exit::Loop(label), Target::Loop(target)) if *label == target => return Ok(()),
                 (Exit::Barrier, _) => return Ok(()),
                 (Exit::Deferred(_), _) => self.run_deferred(position)?,
-                (Exit::Loop(_) | Exit::Handle(_), _) => {}
+                (Exit::Loop(_) | Exit::Handle(_) | Exit::Leave(_), _) => {}
             }
         }
         Ok(())

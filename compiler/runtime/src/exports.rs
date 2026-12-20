@@ -56,8 +56,18 @@ pub(crate) extern "C" fn ast_fiber_new() -> u64 {
     fibers::new()
 }
 
-pub(crate) extern "C" fn ast_fiber_start(fiber: u64, body: u64, handlers: u64) -> Pair {
-    fibers::start(fiber, body, handlers)
+pub(crate) extern "C" fn ast_fiber_start(
+    fiber: u64,
+    body: u64,
+    handlers: u64,
+    objects: u64,
+) -> Pair {
+    let results = if objects == 0 {
+        fibers::Results::Numbers
+    } else {
+        fibers::Results::Objects
+    };
+    fibers::start(fiber, body, handlers, results)
 }
 
 pub(crate) extern "C" fn ast_fiber_resume(fiber: u64, value: u64, objects: u64) -> Pair {

@@ -7,6 +7,7 @@
 
 use asterion_core::{ExprId, Ty};
 
+use crate::lower::effects::later::Left;
 use crate::lower::function::Lowering;
 use crate::problem::Lowered;
 use crate::tree::{Block, Class, Compared, Comparison, LabelId, LocalId, Statement, Value};
@@ -22,6 +23,8 @@ pub(crate) enum Exit {
     Deferred(Vec<ExprId>),
     /// The start of deferred code, which no handler further out can stop (EXP-36).
     Barrier,
+    /// A `handle` whose code ran on a fiber, and left it with one of these signals.
+    Leave(Vec<Left>),
 }
 
 /// A `handle` or `try` in the function that is lowered.
@@ -60,13 +63,14 @@ impl Lowering<'_, '_> {
 
     /// Leaves the code with a stop signal: ends the innermost `handle` of this function whose token
     /// it is, or the function.
-    fn unwind(&mut self, value: LocalId, signal: LocalId) -> Lowered<()> {
+    pub(crate) fn unwind(&mut self, value: LocalId, signal: LocalId) -> Lowered<()> {
         let exits = self.exits.clone();
         for (position, exit) in exits.iter().enumerate().rev() {
             match exit {
                 Exit::Handle(handled) => self.catch(value, signal, *handled)?,
                 Exit::Deferred(_) => self.run_deferred(position)?,
                 Exit::Barrier => return self.stopped_deferred_code(),
+                Exit::Leave(leaving) => self.leave_through(value, signal, leaving)?,
                 Exit::Loop(_) => {}
             }
         }

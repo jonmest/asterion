@@ -18,6 +18,7 @@ effects/EFF_11_handle.ast
 effects/EFF_12_arrays_in_clause_state.ast
 effects/EFF_12_resume.ast
 effects/EFF_12_state_of_clauses.ast
+effects/EFF_12_ways_out_of_resumed_code.ast
 effects/EFF_13_stop.ast
 effects/EFF_16_implicit_return_clause.ast
 effects/EFF_17_fail_in_prelude.ast
@@ -75,6 +76,7 @@ expressions/EXP_33_every_way_out.ast
 expressions/EXP_33_stopped_blocks.ast
 expressions/EXP_34_defer_order.ast
 expressions/EXP_35_handlers_of_deferred_code.ast
+expressions/EXP_36_deferred_code_after_a_failing_clause.ast
 expressions/EXP_36_deferred_code_that_stops.ast
 expressions/EXP_38_calls_before_cleanup.ast
 expressions/EXP_39_method_calls.ast

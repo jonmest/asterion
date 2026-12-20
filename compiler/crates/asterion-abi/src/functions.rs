@@ -37,8 +37,8 @@ macro_rules! with_runtime_functions {
             /// A new fiber, for the code of a `handle` whose clauses go on after `resume` (EFF-12).
             fn ast_fiber_new() -> Word = FiberNew;
             /// Runs the closure `body` with `handlers` on the stack of the fiber, and gives back the
-            /// result of its `handle`.
-            fn ast_fiber_start(fiber, body, handlers) -> Pair = FiberStart;
+            /// result of its `handle`. `objects` is 1 if its results are objects.
+            fn ast_fiber_start(fiber, body, handlers, objects) -> Pair = FiberStart;
             /// `resume(value)`: goes on with the code of the fiber, and gives back the result of
             /// its `handle`. `objects` is 1 if the value is an object.
             fn ast_fiber_resume(fiber, value, objects) -> Pair = FiberResume;

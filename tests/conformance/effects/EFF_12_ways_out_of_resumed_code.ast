@@ -1,0 +1,65 @@
+// return, break, and continue leave the code of a handle whose clauses go on after resume, and
+// its deferred code runs; operations with many parameters reach such a clause.
+
+effect Ask { fn ask(n: i32) -> i32 }
+effect Log { fn write(text: String) -> Unit }
+
+fn later[T](code: fn() -> T does Ask) -> T {
+  handle code() { Ask.ask(n) => { let rest = resume(n * 2); rest } }
+}
+
+fn found(limit: i32) -> i32 does Log {
+  let mut i = 0
+  let mut total = 0
+  while i < 10 {
+    i = i + 1
+    let doubled = handle {
+      defer Log.write("left ${i}")
+      let value = Ask.ask(i)
+      if i == 2 { continue }
+      if i == 5 { break }
+      if value > limit { return value + 1000 }
+      value
+    } {
+      Ask.ask(n) => {
+        let rest = resume(n * 2)
+        rest
+      }
+    }
+    total = total + doubled
+  }
+  total
+}
+
+fn many(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) -> i32 does Big {
+  Big.six(a, b, c, d, e, f)
+}
+
+effect Big { fn six(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) -> i32 }
+
+fn logged(code: fn() -> i32 does Log) -> (i32, String) {
+  let mut lines = ""
+  let value = handle code() {
+    Log.write(text) => {
+      lines = "${lines}${text};"
+      resume(())
+    }
+  }
+  (value, lines)
+}
+
+test "break, continue, and return out of the code of a handle" {
+  let (value, lines) = logged(fn() found(100))
+  assert(value == 2 + 6 + 8)
+  assert(lines == "left 1;left 2;left 3;left 4;left 5;")
+  let (early, early_lines) = logged(fn() found(5))
+  assert(early == 1006)
+  assert(early_lines == "left 1;left 2;left 3;")
+}
+
+test "an operation with six parameters" {
+  let result = handle many(1, 2, 3, 4, 5, 6) {
+    Big.six(a, b, c, d, e, f) => resume(a + b + c + d + e + f) * 10
+  }
+  assert(result == 210)
+}

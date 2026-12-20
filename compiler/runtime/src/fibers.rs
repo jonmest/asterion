@@ -49,6 +49,17 @@ struct Fiber {
     stopping: Option<Pair>,
     /// The lowest usable address of its stack, below which its guard area is.
     low: usize,
+    /// What the results of its `handle` are.
+    results: Results,
+}
+
+/// What the results of a `handle` are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Results {
+    /// Numbers, or nothing that counts references.
+    Numbers,
+    /// Objects.
+    Objects,
 }
 
 thread_local! {
@@ -63,6 +74,10 @@ type Call1 = extern "C" fn(u64, u64, u64) -> Pair;
 type Call2 = extern "C" fn(u64, u64, u64, u64) -> Pair;
 type Call3 = extern "C" fn(u64, u64, u64, u64, u64) -> Pair;
 type Call4 = extern "C" fn(u64, u64, u64, u64, u64, u64) -> Pair;
+type Call5 = extern "C" fn(u64, u64, u64, u64, u64, u64, u64) -> Pair;
+type Call6 = extern "C" fn(u64, u64, u64, u64, u64, u64, u64, u64) -> Pair;
+type Call7 = extern "C" fn(u64, u64, u64, u64, u64, u64, u64, u64, u64) -> Pair;
+type Call8 = extern "C" fn(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64) -> Pair;
 
 /// A new fiber, whose code has not started.
 pub(crate) fn new() -> u64 {
@@ -71,13 +86,14 @@ pub(crate) fn new() -> u64 {
         yielder: ptr::null(),
         stopping: None,
         low: 0,
+        results: Results::Numbers,
     });
     memory::address(Box::into_raw(fiber))
 }
 
 /// Starts the code of a fiber: the closure `body`, with `handlers`, which the fiber keeps until
 /// its code ends. Gives back the result of the `handle`.
-pub(crate) fn start(fiber: u64, body: u64, handlers: u64) -> Pair {
+pub(crate) fn start(fiber: u64, body: u64, handlers: u64, results: Results) -> Pair {
     objects::retain(body);
     objects::retain(handlers);
     let stack = DefaultStack::new(STACK_SIZE)
@@ -96,6 +112,8 @@ pub(crate) fn start(fiber: u64, body: u64, handlers: u64) -> Pair {
     unsafe { (*memory::pointer::<Fiber>(fiber)).code = Some(code) };
     // SAFETY: as above.
     unsafe { (*memory::pointer::<Fiber>(fiber)).low = low };
+    // SAFETY: as above.
+    unsafe { (*memory::pointer::<Fiber>(fiber)).results = results };
     drive(
         fiber,
         Pair {
@@ -183,27 +201,27 @@ fn is_done(fiber: u64) -> bool {
 /// `handle`; their `resume` gives back the result so far, and the last clause gives the result of
 /// the `handle`, as on JavaScript.
 fn stop(fiber: u64, result: Pair) -> Pair {
-    if result.status != 0 {
-        // The clause itself stopped: its signal goes further out. The code of the fiber still
-        // ends, to let go of what it holds.
-        let _ = stop(
-            fiber,
-            Pair {
-                value: 0,
-                status: 0,
-            },
-        );
-        return result;
-    }
     // SAFETY: `fiber` is alive, and its code does not run now.
     unsafe { (*memory::pointer::<Fiber>(fiber)).stopping = Some(result) };
-    drive(
+    let ended = drive(
         fiber,
         Pair {
             value: 0,
             status: fiber,
         },
-    )
+    );
+    if result.status == 0 {
+        return ended;
+    }
+    // The clause itself stopped, and its signal goes further out. A `resume` in deferred code on
+    // the way stopped the same way, so a clause there gave the same signal, or a value of its own
+    // without one, which nobody gets.
+    // SAFETY: as above.
+    let results = unsafe { (*memory::pointer::<Fiber>(fiber)).results };
+    if ended.status == 0 && results == Results::Objects {
+        objects::release(ended.value);
+    }
+    result
 }
 
 /// Calls the clause of an operation. The clause borrows the arguments from the request, which
@@ -225,11 +243,27 @@ fn call(closure: u64, handlers: u64, arguments: &[u64]) -> Pair {
     let code = memory::pointer::<u8>(objects::field(closure, 0)).cast_const();
     match *arguments {
         [] => code_of::<Call0>(code)(closure, handlers),
-        [a] => code_of::<Call1>(code)(closure, handlers, a),
-        [a, b] => code_of::<Call2>(code)(closure, handlers, a, b),
-        [a, b, c] => code_of::<Call3>(code)(closure, handlers, a, b, c),
-        [a, b, c, d] => code_of::<Call4>(code)(closure, handlers, a, b, c, d),
-        _ => failure::panic("an operation with more than four parameters"),
+        [one] => code_of::<Call1>(code)(closure, handlers, one),
+        [one, two] => code_of::<Call2>(code)(closure, handlers, one, two),
+        [one, two, three] => code_of::<Call3>(code)(closure, handlers, one, two, three),
+        [one, two, three, four] => code_of::<Call4>(code)(closure, handlers, one, two, three, four),
+        [one, two, three, four, five] => {
+            code_of::<Call5>(code)(closure, handlers, one, two, three, four, five)
+        }
+        [one, two, three, four, five, six] => {
+            code_of::<Call6>(code)(closure, handlers, one, two, three, four, five, six)
+        }
+        [one, two, three, four, five, six, seven] => {
+            let call = code_of::<Call7>(code);
+            call(closure, handlers, one, two, three, four, five, six, seven)
+        }
+        [one, two, three, four, five, six, seven, eight] => {
+            let call = code_of::<Call8>(code);
+            call(
+                closure, handlers, one, two, three, four, five, six, seven, eight,
+            )
+        }
+        _ => failure::panic("an operation with more than eight parameters"),
     }
 }
 

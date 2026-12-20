@@ -8,15 +8,18 @@
 //! result of the `handle`, and the runtime library stops the code that waits on the fiber.
 
 use asterion_abi::RuntimeFunction;
-use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return, Ty, VariableId};
+use asterion_core::{Body, Clause, Expr, ExprId, Handler, LoopId, Return, Ty, VariableId};
 
 use crate::lower::calls;
 use crate::lower::effects::clauses::{self, Mode};
+use crate::lower::effects::{Exit, Target};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::statics;
 use crate::lower::types::TypeScope;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Class, Convention, Function, FunctionId, LocalId, Statement, Value};
+use crate::tree::{
+    Block, Class, Compared, Comparison, Convention, Function, FunctionId, LocalId, Statement, Value,
+};
 
 /// In a clause that can go on after `resume`: the fiber of its `handle`, and the type of the result
 /// of the `handle`, which `resume` gives back.
@@ -26,8 +29,28 @@ pub(crate) struct Resumed {
     pub(crate) ty: Ty,
 }
 
+/// A way out of the code of a `handle` on a fiber into the function around it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LeaveTarget {
+    /// `return` from the function.
+    Return,
+    /// `break` out of a loop around the `handle`.
+    Break(LoopId),
+    /// `continue` with a loop around the `handle`.
+    Continue(LoopId),
+}
+
+/// A way out of the code of a `handle` on a fiber, and the stop signal that takes it: the code
+/// stops with the signal, and the function around the `handle` goes on that way.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Left {
+    target: LeaveTarget,
+    token: LocalId,
+}
+
 /// What the closure of the code of the `handle` gets from the function around it, after the fiber.
 struct Captured<'code> {
+    leaving: &'code [LeaveTarget],
     scope: &'code TypeScope,
     evidence: usize,
     free: &'code [VariableId],
@@ -41,12 +64,18 @@ impl Lowering<'_, '_> {
         value: ExprId,
         on_return: Option<&Return>,
     ) -> Lowered<Valued> {
-        if leaves(self.body, value) {
-            return Err(Problem::NotYet(Feature::LeavingHandle));
+        let mut targets = leaves(self.body, value);
+        if let Some(finish) = on_return {
+            for target in leaves(self.body, finish.value) {
+                if !targets.contains(&target) {
+                    targets.push(target);
+                }
+            }
         }
         let free = self.free_of_code(handlers, value, on_return)?;
         let scope = self.scope.clone();
         let captured = Captured {
+            leaving: &targets,
             scope: &scope,
             evidence: self.evidence.len(),
             free: &free,
@@ -61,6 +90,8 @@ impl Lowering<'_, '_> {
             self.later_handler(handler, fiber, &ty)?;
         }
         let mut fields = vec![fiber];
+        let leaving = self.leaving_tokens(&targets)?;
+        fields.extend(leaving.iter().map(|left| left.token));
         fields.extend(self.scope.captured());
         fields.extend(self.evidence.iter().copied());
         for variable in &free {
@@ -75,12 +106,108 @@ impl Lowering<'_, '_> {
         };
         let class = self.context.class(&ty, &self.scope)?;
         let result = self.local("result", class)?;
-        let started = Value::Runtime(RuntimeFunction::FiberStart, vec![fiber, code, outer]);
+        let objects = self.holds_objects(&ty)?;
+        let started = Value::Runtime(
+            RuntimeFunction::FiberStart,
+            vec![fiber, code, outer, objects],
+        );
         self.emit(Statement::Let(result, started));
         let free = Value::Runtime(RuntimeFunction::FiberFree, vec![fiber]);
         self.local_value("freed", Class::Number, free)?;
-        self.check_stop()?;
+        self.exits.push(Exit::Leave(leaving));
+        let checked = self.check_stop();
+        self.exits.pop();
+        checked?;
         Ok(Valued { local: result, ty })
+    }
+
+    /// A new stop signal for each way out of the code of a `handle` on a fiber.
+    fn leaving_tokens(&mut self, targets: &[LeaveTarget]) -> Lowered<Vec<Left>> {
+        let mut leaving = Vec::new();
+        for target in targets {
+            let token = self.local_value("token", Class::Number, Value::Token)?;
+            leaving.push(Left {
+                target: *target,
+                token,
+            });
+        }
+        Ok(leaving)
+    }
+
+    /// The signal that leaves the code of a `handle` on a fiber this way, if this is such code and
+    /// the way leads out of it.
+    pub(crate) fn leaving_token(&self, target: LeaveTarget) -> Option<LocalId> {
+        let inside = match target {
+            LeaveTarget::Return => false,
+            LeaveTarget::Break(id) | LeaveTarget::Continue(id) => self.has_loop(id),
+        };
+        if inside {
+            return None;
+        }
+        let found = self.leaving.iter().find(|left| left.target == target);
+        found.map(|left| left.token)
+    }
+
+    /// Leaves the code of a `handle` on a fiber with a signal, and the value of `return`.
+    pub(crate) fn leave_handle(
+        &mut self,
+        token: LocalId,
+        value: Option<LocalId>,
+    ) -> Lowered<Valued> {
+        let value = match value {
+            Some(value) => value,
+            None => self.number(Ty::Unit, 0)?.local,
+        };
+        self.unwind(value, token)?;
+        self.never()
+    }
+
+    /// Around a `handle` on a fiber: goes on the way out that the signal stands for, if it is one
+    /// of those of its code.
+    pub(crate) fn leave_through(
+        &mut self,
+        value: LocalId,
+        signal: LocalId,
+        leaving: &[Left],
+    ) -> Lowered<()> {
+        for left in leaving {
+            let compared = Value::Compare {
+                operator: Comparison::Equal,
+                compared: Compared::Word,
+                left: signal,
+                right: left.token,
+            };
+            let taken = self.assign("taken", Ty::Bool, compared)?;
+            let (then, ()) = self.block(|this| this.leave_to(left.target, value))?;
+            self.emit(Statement::If {
+                condition: taken.local,
+                then,
+                otherwise: Block::default(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Goes on a way out in the function around a `handle` on a fiber.
+    fn leave_to(&mut self, target: LeaveTarget, value: LocalId) -> Lowered<()> {
+        let statement = match target {
+            LeaveTarget::Return => {
+                self.leave_deferred(Target::Function)?;
+                Statement::Return(value)
+            }
+            LeaveTarget::Break(id) => {
+                let label = self.loop_label(id);
+                self.leave_deferred(Target::Loop(label))?;
+                Statement::Break(label)
+            }
+            LeaveTarget::Continue(id) => {
+                let label = self.loop_label(id);
+                self.leave_deferred(Target::Loop(label))?;
+                Statement::Continue(label)
+            }
+        };
+        self.emit(statement);
+        Ok(())
     }
 
     /// `resume(answer)` in a clause of a `handle` whose code runs on a fiber.
@@ -179,6 +306,13 @@ impl Lowering<'_, '_> {
             *field += 1;
             local
         };
+        for target in captured.leaving {
+            let token = next(self, "token", Class::Number, &mut field)?;
+            self.leaving.push(Left {
+                target: *target,
+                token,
+            });
+        }
         self.scope = self.read_scope(captured.scope, itself, &mut field)?;
         for _ in 0..captured.evidence {
             let evidence = next(self, "evidence", Class::Object, &mut field)?;
@@ -237,6 +371,12 @@ impl Lowering<'_, '_> {
         let unused = inner.local("handlers", Class::Number)?;
         let fiber = inner.local_value("fiber", Class::Number, Value::Field(itself, 1))?;
         let closure = inner.local_value("clause", Class::Object, Value::Field(itself, 2))?;
+        if clause.parameters.len() > 8 {
+            return Err(Problem::NotYet(Feature::ManyParameters));
+        }
+        if clause.parameters.len() > 8 {
+            return Err(Problem::NotYet(Feature::ManyParameters));
+        }
         let mut parameters = vec![itself, unused];
         let mut fields = vec![closure];
         for parameter in &clause.parameters {
@@ -271,8 +411,9 @@ impl Lowering<'_, '_> {
     }
 }
 
-/// Whether code leaves itself with `return`, or with `break` or `continue` of a loop around it.
-fn leaves(body: &Body, value: ExprId) -> bool {
+/// The ways out of code into the function around it: `return`, and `break` or `continue` of a
+/// loop around the code.
+fn leaves(body: &Body, value: ExprId) -> Vec<LeaveTarget> {
     let mut loops = Vec::new();
     let mut leaving = Vec::new();
     let mut left = vec![value];
@@ -282,15 +423,28 @@ fn leaves(body: &Body, value: ExprId) -> bool {
             continue;
         }
         if let Expr::Return(_) = expression {
-            return true;
+            leaving.push(LeaveTarget::Return);
         }
         if let Expr::Loop { id, .. } = expression {
             loops.push(*id);
         }
-        if let Expr::Break(id) | Expr::Continue(id) = expression {
-            leaving.push(*id);
+        if let Expr::Break(id) = expression {
+            leaving.push(LeaveTarget::Break(*id));
+        }
+        if let Expr::Continue(id) = expression {
+            leaving.push(LeaveTarget::Continue(*id));
         }
         left.extend(calls::children(expression));
     }
-    leaving.iter().any(|id| !loops.contains(id))
+    let mut found: Vec<LeaveTarget> = Vec::new();
+    for target in leaving {
+        let inside = match target {
+            LeaveTarget::Return => false,
+            LeaveTarget::Break(id) | LeaveTarget::Continue(id) => loops.contains(&id),
+        };
+        if !inside && !found.contains(&target) {
+            found.push(target);
+        }
+    }
+    found
 }

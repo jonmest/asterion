@@ -3,7 +3,7 @@
 use asterion_core::{Arithmetic, Comparison as CoreComparison, Expr, ExprId, Field, Literal};
 use asterion_core::{Float, LoopId, Number, Step, Ty, VariableId};
 
-use crate::lower::effects::{Exit, Target};
+use crate::lower::effects::{Exit, LeaveTarget, Target};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
@@ -101,17 +101,26 @@ impl Lowering<'_, '_> {
     fn leave(&mut self, leaving: Leaving) -> Lowered<Valued> {
         let statement = match leaving {
             Leaving::Break(id) => {
+                if let Some(token) = self.leaving_token(LeaveTarget::Break(id)) {
+                    return self.leave_handle(token, None);
+                }
                 let label = self.loop_label(id);
                 self.leave_deferred(Target::Loop(label))?;
                 Statement::Break(label)
             }
             Leaving::Continue(id) => {
+                if let Some(token) = self.leaving_token(LeaveTarget::Continue(id)) {
+                    return self.leave_handle(token, None);
+                }
                 let label = self.loop_label(id);
                 self.leave_deferred(Target::Loop(label))?;
                 Statement::Continue(label)
             }
             Leaving::Return(value) => {
                 let value = self.expression(value)?.local;
+                if let Some(token) = self.leaving_token(LeaveTarget::Return) {
+                    return self.leave_handle(token, Some(value));
+                }
                 self.leave_deferred(Target::Function)?;
                 Statement::Return(value)
             }

@@ -4,7 +4,7 @@ use asterion_core::{Body, LoopId, Ty, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::lower::context::Context;
-use crate::lower::effects::{self, Exit, Resumed};
+use crate::lower::effects::{self, Exit, Left, Resumed};
 use crate::lower::types::TypeScope;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Block, Class, LabelId, Local, LocalId, Statement, Value};
@@ -48,6 +48,9 @@ pub(crate) struct Lowering<'context, 'core> {
     cells: Vec<VariableId>,
     /// In a clause that can go on after `resume`: the fiber of its `handle` (EFF-12).
     pub(crate) resumed: Option<Resumed>,
+    /// In the code of a `handle` on a fiber: the ways out of it into the function around it, with
+    /// the stop signals that take them.
+    pub(crate) leaving: Vec<Left>,
 }
 
 impl<'context, 'core> Lowering<'context, 'core> {
@@ -68,6 +71,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             exits: Vec::new(),
             cells: effects::shared_variables(body),
             resumed: None,
+            leaving: Vec::new(),
         }
     }
 
@@ -149,6 +153,11 @@ impl<'context, 'core> Lowering<'context, 'core> {
     }
 
     /// The label of a Core loop, which is new the first time.
+    /// Whether a loop of this function has a label: whether it is in this function.
+    pub(crate) fn has_loop(&self, id: LoopId) -> bool {
+        self.loops.get(&id.0).is_some()
+    }
+
     pub(crate) fn loop_label(&mut self, id: LoopId) -> LabelId {
         if let Some(label) = self.loops.get(&id.0) {
             return *label;
