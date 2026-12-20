@@ -648,3 +648,21 @@ fn semantic_tokens_on_a_file_that_does_not_parse_do_not_crash() {
     assert!(answer["error"].is_null(), "{answer}");
     assert!(answer["result"]["data"].is_array(), "{answer}");
 }
+
+// [PKG-24]
+#[test]
+fn semantic_tokens_mark_closure_parameters_as_parameters() {
+    let text = "fn main() -> Unit {\n  let f = fn(number: i32) -> i32 { number }\n}\n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", text),
+        semantic_request(1, "src/main.ast"),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/main.ast", text)]), &messages);
+    let tokens = semantic_tokens(memory::answer(&answers, 1));
+    let parameters = tokens
+        .iter()
+        .filter(|(_, _, _, kind)| kind == "parameter")
+        .count();
+    assert_eq!(parameters, 2, "{tokens:?}");
+}

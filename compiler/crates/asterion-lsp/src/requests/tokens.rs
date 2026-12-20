@@ -128,7 +128,7 @@ fn declaration_class(token: &SyntaxToken) -> Option<Class> {
     let upper = token.kind() == SyntaxKind::UpperIdent;
     if kind == SyntaxKind::Fn && lower {
         Some(Class::Function)
-    } else if kind == SyntaxKind::Param && lower {
+    } else if lower && is_parameter(token, kind) {
         Some(Class::Parameter)
     } else if matches!(kind, SyntaxKind::BindPat | SyntaxKind::RestPat) && lower {
         Some(Class::Variable)
@@ -153,6 +153,18 @@ fn declaration_class(token: &SyntaxToken) -> Option<Class> {
     } else {
         None
     }
+}
+
+/// Whether an identifier declares a parameter of a function or closure.
+fn is_parameter(token: &SyntaxToken, kind: SyntaxKind) -> bool {
+    if kind == SyntaxKind::Param {
+        return true;
+    }
+    kind == SyntaxKind::BindPat
+        && token
+            .parent()
+            .and_then(|parent| parent.parent())
+            .is_some_and(|above| above.kind() == SyntaxKind::ClosureParam)
 }
 
 /// The names of types in the project, to tell a type from an effect in a path.
