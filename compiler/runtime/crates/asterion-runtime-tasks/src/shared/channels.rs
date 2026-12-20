@@ -179,8 +179,7 @@ impl Channel {
             return false;
         }
         self.hand_over(value, results);
-        if self.give_to_receiver(inner, value, then) {
-            retain(value, results);
+        if self.give_to_receiver(inner, value, Reference::Add, then) {
             return true;
         }
         if u64::try_from(inner.values.len()).unwrap_or(u64::MAX) < self.capacity {
@@ -191,13 +190,23 @@ impl Channel {
         false
     }
 
-    /// Hands a value to the first receiver that waits, which takes it over. Gives back whether
-    /// there was one.
-    fn give_to_receiver(&self, inner: &mut Inner, value: u64, then: &mut Then) -> bool {
+    /// Hands a reference to a value to the first receiver that waits. Gives back whether there was
+    /// one. A reference that is added is added before the receiver can see it: a receiver that is
+    /// still on its way into the wait goes on at once, on another thread, and may let go of it.
+    fn give_to_receiver(
+        &self,
+        inner: &mut Inner,
+        value: u64,
+        reference: Reference,
+        then: &mut Then,
+    ) -> bool {
         while let Some(receiver) = inner.receivers.pop_front() {
             let mut hot = receiver.hot();
             if !matches!(hot.state, State::Waiting(Reason::Receive(_))) {
                 continue;
+            }
+            if reference == Reference::Add {
+                retain(value, inner.results);
             }
             hot.state = State::Ready;
             hot.answer = answer(value);
@@ -275,7 +284,7 @@ impl Channel {
             then.let_go(value, results);
             return then;
         }
-        if !self.give_to_receiver(&mut inner, value, &mut then) {
+        if !self.give_to_receiver(&mut inner, value, Reference::Taken, &mut then) {
             inner.values.push_front(value);
         }
         then
@@ -297,6 +306,15 @@ impl Channel {
         }
         then
     }
+}
+
+/// Whether a value that a channel hands to a receiver needs a reference of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reference {
+    /// It does: the sender keeps its own.
+    Add,
+    /// It brings one: a cancelled receiver gave it back.
+    Taken,
 }
 
 pub(super) fn retain(value: u64, results: Results) {
