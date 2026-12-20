@@ -1,17 +1,19 @@
 //! A request that arrives at a server: the server reads its body whole, or keeps it to be read in
 //! parts, and gives it to the program, then waits for the answer of the program.
 
+use std::mem;
 use std::sync::Arc;
 
+use asterion_runtime_objects::objects;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
-use hyper::body::Incoming;
+use hyper::body::{Bytes, Incoming};
 use hyper::header::{CONTENT_LENGTH, HOST};
 use hyper::{Request, Response, StatusCode, Version};
 use tokio::sync::{mpsc, oneshot};
 
 use super::gone::{Gone, Watch};
 use crate::outgoing::{Broken, Outgoing};
-use crate::shapes::{self, Header};
+use crate::shapes;
 
 /// The largest body of a request that a server reads whole. A larger one is answered with 413
 /// without reaching the program.
@@ -26,21 +28,38 @@ pub enum Bodies {
     InParts,
 }
 
-/// A body of a request that arrived.
-pub(crate) enum Body {
-    Whole(Vec<u8>),
-    InParts(Incoming),
+/// A body of a request that arrived, which the program reads in parts, with the URL of the request.
+pub(crate) struct InParts {
+    pub(crate) body: Incoming,
+    pub(crate) url: String,
 }
 
 /// A request that arrived, with the way to answer it.
 pub(crate) struct Arrived {
-    pub(crate) method: u16,
-    pub(crate) url: String,
-    pub(crate) headers: Vec<Header>,
+    pub(crate) request: Held,
+    pub(crate) in_parts: Option<InParts>,
     pub(crate) from: String,
-    pub(crate) body: Body,
     pub(crate) answer: oneshot::Sender<Response<Outgoing>>,
     pub(crate) gone: Arc<Gone>,
+}
+
+/// The `Request` of a request that arrived, which this holds until the program gets it.
+pub(crate) struct Held(u64);
+
+impl Held {
+    /// Takes the `Request`.
+    pub(crate) fn take(mut self) -> u64 {
+        mem::take(&mut self.0)
+    }
+}
+
+impl Drop for Held {
+    /// A request that the program did not get, as when its server stopped, lets go of its value.
+    fn drop(&mut self) {
+        if self.0 != 0 {
+            objects::release(self.0);
+        }
+    }
 }
 
 /// What the connections of a server share.
@@ -56,26 +75,22 @@ fn empty(status: StatusCode) -> Response<Outgoing> {
     response
 }
 
-/// The URL and the headers of a request as the program sees them. A request of HTTP/2 has its
-/// host and path in the URL instead of in a header and the request line, so the program gets
-/// them as over HTTP/1.1: the path with the query, and the header `host` first.
-fn url_and_headers(request: &Request<Incoming>) -> (String, Vec<Header>) {
-    let mut headers = shapes::from_map(request.headers());
+/// The URL and the headers of a request as the program sees them, the headers as an array of
+/// `Header`. A request of HTTP/2 has its host and path in the URL instead of in a header and the
+/// request line, so the program gets them as over HTTP/1.1: the path with the query, and the
+/// header `host` first.
+fn url_and_headers<B>(request: &Request<B>) -> (String, u64) {
+    let map = request.headers();
     let uri = request.uri();
     if request.version() != Version::HTTP_2 {
-        return (uri.to_string(), headers);
+        return (uri.to_string(), shapes::headers_of_map(map, None));
     }
-    if let Some(authority) = uri.authority()
-        && !request.headers().contains_key(HOST)
-    {
-        let host = Header {
-            name: "host".to_owned(),
-            value: authority.as_str().to_owned(),
-        };
-        headers.insert(0, host);
-    }
+    let host = uri
+        .authority()
+        .filter(|_| !map.contains_key(HOST))
+        .map(|authority| ("host", authority.as_str()));
     let path = uri.path_and_query().map_or("/", |path| path.as_str());
-    (path.to_owned(), headers)
+    (path.to_owned(), shapes::headers_of_map(map, host))
 }
 
 /// Gives a request to the program, and gives back its answer. A method that `Method` does not have
@@ -88,33 +103,34 @@ pub(crate) async fn arrived(
     let Some(method) = shapes::method_tag(request.method().as_str()) else {
         return Ok(empty(StatusCode::NOT_IMPLEMENTED));
     };
-    let (url, headers) = url_and_headers(&request);
     let declared = request
         .headers()
         .get(CONTENT_LENGTH)
         .and_then(|length| length.to_str().ok()?.parse::<usize>().ok());
-    let incoming = request.into_body();
-    let body = match arrival.bodies {
-        Bodies::InParts => Body::InParts(incoming),
-        Bodies::Whole if declared.is_some_and(|length| length > MOST) => {
-            return Ok(empty(StatusCode::PAYLOAD_TOO_LARGE));
-        }
+    if arrival.bodies == Bodies::Whole && declared.is_some_and(|length| length > MOST) {
+        return Ok(empty(StatusCode::PAYLOAD_TOO_LARGE));
+    }
+    let (parts, incoming) = request.into_parts();
+    let request = Request::from_parts(parts, ());
+    let (whole, in_parts) = match arrival.bodies {
+        Bodies::InParts => (Bytes::new(), Some(incoming)),
         Bodies::Whole => match Limited::new(incoming, MOST).collect().await {
-            Ok(collected) => Body::Whole(collected.to_bytes().to_vec()),
+            Ok(collected) => (collected.to_bytes(), None),
             Err(error) if error.is::<LengthLimitError>() => {
                 return Ok(empty(StatusCode::PAYLOAD_TOO_LARGE));
             }
             Err(_) => return Err(Broken),
         },
     };
+    // The values of the program are made once the body is whole, so that nothing holds them while
+    // it comes.
+    let (url, headers) = url_and_headers(&request);
     let (answer, answered) = oneshot::channel();
     let gone = Gone::new();
     let arrived = Arrived {
-        method,
-        url,
-        headers,
+        request: Held(shapes::arrived_request(method, &url, headers, &whole)),
+        in_parts: in_parts.map(|body| InParts { body, url }),
         from: from.to_string(),
-        body,
         answer,
         gone: Arc::clone(&gone),
     };

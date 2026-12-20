@@ -25,7 +25,7 @@ use tokio::task::JoinHandle;
 use tokio::time;
 
 use super::answers;
-use super::arrived::{self, Arrival, Arrived, Bodies, Body};
+use super::arrived::{self, Arrival, Arrived, Bodies};
 use super::secure::{self, Keys};
 use crate::io::Io;
 use crate::problems::{self, HttpProblem};
@@ -200,14 +200,10 @@ pub fn next(server: u64) -> Pair {
 /// The `Asked` of a request that arrived, which then waits for its answer.
 fn asked(arrived: Arrived) -> u64 {
     let number = streams::next_number();
-    let body = match arrived.body {
-        Body::Whole(bytes) => bytes,
-        Body::InParts(incoming) => {
-            streams::keep(number, &arrived.url, incoming, Source::Request);
-            Vec::new()
-        }
-    };
-    let request = shapes::request(arrived.method, &arrived.url, &arrived.headers, &body);
+    if let Some(in_parts) = arrived.in_parts {
+        streams::keep(number, &in_parts.url, in_parts.body, Source::Request);
+    }
+    let request = arrived.request.take();
     answers::waits(number, arrived.answer, arrived.gone, &arrived.from);
     shapes::asked(number, request, &arrived.from)
 }

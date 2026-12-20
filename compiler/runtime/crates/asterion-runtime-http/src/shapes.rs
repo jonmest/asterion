@@ -1,6 +1,8 @@
 //! The values of `std/http` that the runtime library reads and makes: methods, headers, requests,
 //! responses, servers, streams, and writers.
 
+use std::sync::OnceLock;
+
 use asterion_abi::{SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::bytes;
@@ -84,7 +86,109 @@ pub(super) fn into_map(list: &[Header], map: &mut HeaderMap) -> Option<()> {
     Some(())
 }
 
-/// A `Request`.
+/// The names of headers that requests often have, which are the same text in every request.
+const COMMON_NAMES: [&str; 20] = [
+    "host",
+    "user-agent",
+    "accept",
+    "accept-encoding",
+    "accept-language",
+    "connection",
+    "content-type",
+    "content-length",
+    "cookie",
+    "referer",
+    "origin",
+    "authorization",
+    "cache-control",
+    "if-none-match",
+    "if-modified-since",
+    "x-request-id",
+    "x-forwarded-for",
+    "upgrade-insecure-requests",
+    "sec-fetch-mode",
+    "transfer-encoding",
+];
+
+/// The values that every request of a server can share, so that they are not made for each one.
+/// They are static: never freed, and their counts never change.
+struct Shared {
+    /// A `Method` of each variant.
+    methods: [u64; METHODS.len()],
+    /// The empty body.
+    empty: u64,
+    /// The text of each of `COMMON_NAMES`.
+    names: [u64; COMMON_NAMES.len()],
+}
+
+/// The values that requests share, made once.
+fn shared() -> &'static Shared {
+    static SHARED: OnceLock<Shared> = OnceLock::new();
+    SHARED.get_or_init(|| {
+        let made = |object: u64| {
+            objects::make_static(object);
+            object
+        };
+        let mut methods = [0; METHODS.len()];
+        for (tag, method) in (0_u16..).zip(methods.iter_mut()) {
+            *method = made(values::fields(tag, &[], 0));
+        }
+        Shared {
+            methods,
+            empty: made(bytes::array(&[])),
+            names: COMMON_NAMES.map(|name| made(text::new(name))),
+        }
+    })
+}
+
+/// The text of the name of a header: the same text for a common one.
+fn name_text(name: &str) -> u64 {
+    match COMMON_NAMES.iter().position(|common| *common == name) {
+        Some(position) => shared()
+            .names
+            .get(position)
+            .copied()
+            .unwrap_or_else(|| text::new(name)),
+        None => text::new(name),
+    }
+}
+
+/// A `Header`.
+fn header(name: &str, value: &[u8]) -> u64 {
+    let value = text::new(&String::from_utf8_lossy(value));
+    values::fields(0, &[name_text(name), value], 0b11)
+}
+
+/// The array of `Header` of a map of hyper, in its order, after `first` if there is one.
+pub(super) fn headers_of_map(map: &HeaderMap, first: Option<(&str, &str)>) -> u64 {
+    let mut made = Vec::with_capacity(map.len() + 1);
+    if let Some((name, value)) = first {
+        made.push(header(name, value.as_bytes()));
+    }
+    for (name, value) in map {
+        made.push(header(name.as_str(), value.as_bytes()));
+    }
+    values::object_array(&made)
+}
+
+/// A `Request` of a server, which takes `headers`. Its method and an empty body are shared by all
+/// requests.
+pub(super) fn arrived_request(method: u16, url: &str, headers: u64, body: &[u8]) -> u64 {
+    let shared = shared();
+    let method = match shared.methods.get(usize::from(method)) {
+        Some(method) => *method,
+        None => values::fields(method, &[], 0),
+    };
+    let body = if body.is_empty() {
+        shared.empty
+    } else {
+        bytes::array(body)
+    };
+    values::fields(0, &[method, text::new(url), headers, body], 0b1111)
+}
+
+/// A `Request` of Rust values, as a client sends it.
+#[cfg(test)]
 pub(super) fn request(method: u16, url: &str, headers: &[Header], body: &[u8]) -> u64 {
     let method = values::fields(method, &[], 0);
     let made = [
@@ -139,7 +243,11 @@ pub(super) fn writer(number: u64) -> u64 {
 mod tests {
     use asterion_runtime_objects::objects;
 
-    use super::{Header, header_list, method_tag, request, request_of};
+    use hyper::header::{HeaderMap, HeaderValue};
+
+    use super::{
+        Header, arrived_request, header_list, headers_of_map, method_tag, request, request_of,
+    };
 
     #[test]
     fn requests_go_into_values_and_come_back() {
@@ -154,5 +262,32 @@ mod tests {
         assert_eq!(header_list(objects::field(made, 2)), headers.to_vec());
         assert_eq!(method_tag("TRACE"), None);
         objects::release(made);
+    }
+
+    // [PRG-18]
+    #[test]
+    fn requests_of_a_server_share_their_method_body_and_common_names() {
+        let mut map = HeaderMap::new();
+        map.append("accept", HeaderValue::from_static("*/*"));
+        map.append("x-mine", HeaderValue::from_static("1"));
+        let read = |made: u64| {
+            let headers = header_list(objects::field(made, 2));
+            let shared = objects::field(objects::field(objects::field(made, 2), 1), 0);
+            (request_of(made), headers, shared)
+        };
+        let first = arrived_request(0, "/a", headers_of_map(&map, Some(("host", "h"))), &[]);
+        let second = arrived_request(0, "/b", headers_of_map(&map, None), &[1]);
+        let (request, headers, accept) = read(first);
+        assert_eq!((request.method, request.url.as_str()), ("GET", "/a"));
+        assert!(request.body.is_empty());
+        let names: Vec<&str> = headers.iter().map(|header| header.name.as_str()).collect();
+        assert_eq!(names, ["host", "accept", "x-mine"]);
+        let (request, headers, _) = read(second);
+        assert_eq!((request.body, headers.len()), (vec![1], 2));
+        let accept_of_second = objects::field(objects::field(objects::field(second, 2), 0), 0);
+        assert_eq!(accept, accept_of_second);
+        assert_eq!(objects::field(first, 0), objects::field(second, 0));
+        objects::release(first);
+        objects::release(second);
     }
 }
