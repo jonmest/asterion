@@ -179,6 +179,8 @@ impl SpecRule {
     pub const TYP_43: Self = Self { id: "TYP-43", text: "**Overflow:** Integer arithmetic whose result does not fit its type panics. The functions `wrapping_add`, `saturating_add`, and `checked_add` (which returns an `Option`), and their equivalents for the other operators, choose a different behavior. `checked_div` and `checked_rem` also return `None` if the divisor is zero. Division and remainder have no wrapping or saturating function." };
     /// `TYP-44`
     pub const TYP_44: Self = Self { id: "TYP-44", text: "**Division:** Integer `/` rounds toward zero, and the result of `%` has the sign of the left operand. Dividing by zero panics." };
+    /// `TYP-64`
+    pub const TYP_64: Self = Self { id: "TYP-64", text: "**Division by a zero in the code:** A `/` or `%` of whole numbers whose right side is the number `0` written in the code, such as `total / 0` or `total % 0u8`, always panics (`[TYP-44]`). The compiler gives a warning at it (`[ARC-21]`), which names `checked_div` or `checked_rem` as the function that gives `None` for a divisor of zero. It is a warning and not an error, because the program is valid, and a test can want the panic, which it gets from a divisor that is not written as `0`. Division of floating-point numbers has no warning, because it gives `Infinity` or `NaN` (`[TYP-47]`)." };
     /// `TYP-45`
     pub const TYP_45: Self = Self { id: "TYP-45", text: "**`usize`:** Used for sizes and indices. It holds 0 to 2^53 - 1 on every target, so it is exact on JS as well." };
     /// `TYP-46`
@@ -419,6 +421,8 @@ impl SpecRule {
     pub const EXP_41: Self = Self { id: "EXP-41", text: "To call a function stored in a record field, put the field access in parentheses: `(button.on_click)(event)`." };
     /// `EXP-42`
     pub const EXP_42: Self = Self { id: "EXP-42", text: "`items[i]` reads the element at index `i` of an `Array`, where `i: usize`. An index out of range is a `panic`. `items.get(i)` returns an `Option` instead." };
+    /// `EXP-52`
+    pub const EXP_52: Self = Self { id: "EXP-52", text: "**A position that is not in the array in the code:** `[1, 2, 3][3]`, an array written in the code with an index that is a number written in the code and is not less than the number of its elements, always panics (`[EXP-42]`). The compiler gives a warning at it (`[ARC-21]`), which says how many elements the array has and names `get` as the function that gives `None`. It is a warning and not an error, because the program is valid." };
     /// `FFI-01`
     pub const FFI_01: Self = Self { id: "FFI-01", text: "Foreign functions are declared inside target-tagged `extern` blocks:\n```ml\nextern \"c\" {\n  fn sqlite3_open(path: CStr, db: Ptr[Ptr[SqliteDb]]) -> i32 does IO\n}\n\nextern \"js\" from \"date-fns\" {\n  fn format(date: JsValue, fmt: String) -> String does ()\n}\n```\nThe text after `from` names a JavaScript module. If it starts with `./`, it is a file in the folder of the Asterion module, or further inside.\n\nA function in an `extern` block MAY have `pub` or `pub(pkg)` before `fn`, with the meaning that it has on any function (`[MOD-11]`); without one, it is visible only in its module. A visibility does not change what a package with `extern` declarations needs: `[PKG-11]` and `[PKG-12]` count the declarations of the package, whether they are visible to other packages or not, and a `pub` one is a public function of the package like any other (`[PKG-14]`)." };
     /// `FFI-02`
@@ -684,6 +688,7 @@ impl SpecRule {
         Self::TYP_33,
         Self::TYP_43,
         Self::TYP_44,
+        Self::TYP_64,
         Self::TYP_45,
         Self::TYP_46,
         Self::TYP_47,
@@ -804,6 +809,7 @@ impl SpecRule {
         Self::EXP_40,
         Self::EXP_41,
         Self::EXP_42,
+        Self::EXP_52,
         Self::FFI_01,
         Self::FFI_02,
         Self::FFI_03,
