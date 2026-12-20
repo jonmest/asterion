@@ -14,13 +14,14 @@ use hyper::{Method, Response};
 use tokio::sync::oneshot;
 
 use super::connections::{self, Unanswered};
+use super::decoding::{self, AnswerBody};
 use super::pool::{self, Origin};
 use super::redirects::{self, Asked, Sent};
 use super::target::{Scheme, Target, target};
 use super::tls;
 use crate::problems::HttpProblem;
 use crate::shapes::{self, Header};
-use crate::streams::{self, Source};
+use crate::streams;
 use crate::writers::{self, Client};
 
 /// How much of the body of an answer that points elsewhere is read, so that its connection can be
@@ -196,6 +197,8 @@ pub(crate) fn stream_of(response: Response<Incoming>, url: &str) -> u64 {
     let number = streams::next_number();
     let status = response.status().as_u16();
     let headers = fetched_headers(&response);
-    streams::keep(number, url, response.into_body(), Source::Answer);
+    let encoding = decoding::encoding_of(&response);
+    let body = AnswerBody::new(response.into_body(), encoding);
+    streams::keep_answer(number, url, body);
     shapes::stream(number, status, &headers)
 }

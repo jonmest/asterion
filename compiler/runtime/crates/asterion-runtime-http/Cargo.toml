@@ -13,6 +13,7 @@ asterion-runtime-objects.workspace = true
 asterion-runtime-panics.workspace = true
 asterion-runtime-tasks.workspace = true
 asterion-runtime-values.workspace = true
+flate2.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 libc.workspace = true

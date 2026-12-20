@@ -3,6 +3,7 @@
 //! between requests, and answers that point elsewhere are followed.
 
 mod connections;
+mod decoding;
 mod pool;
 mod redirects;
 mod requests;
@@ -13,6 +14,7 @@ mod tls;
 #[path = "client/without_tls.rs"]
 mod tls;
 
+pub(crate) use decoding::AnswerBody;
 pub use pool::close_all;
 pub(crate) use requests::stream_of;
 pub use requests::{open, send};

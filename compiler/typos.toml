@@ -3,3 +3,6 @@ locale = "en-us"
 
 [files]
 extend-exclude = ["target", "*.snap", "Cargo.lock"]
+
+[default.extend-identifiers]
+flate2 = "flate2"

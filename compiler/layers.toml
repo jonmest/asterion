@@ -45,6 +45,7 @@ internal = [
     "asterion-runtime-values",
 ]
 external = [
+    "flate2",
     "http-body-util",
     "hyper",
     "libc",

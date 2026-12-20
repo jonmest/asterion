@@ -5,7 +5,7 @@ of the reactor (decisions 0029 and 0030). Servers speak HTTP/1.1, and over TLS H
 the client chooses during the handshake. The client speaks
 HTTP/1.1, and for `https` TLS, with HTTP/2 when the server chooses it during the handshake. It uses
 `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`,
-`asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `http-body-util`,
+`asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `flate2`, `http-body-util`,
 `hyper`, `libc` (for the numbers of the errors of the system in `problems.rs`), `rustls` with
 `ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`.
 
@@ -30,7 +30,8 @@ HTTP/1.1, and for `https` TLS, with HTTP/2 when the server chooses it during the
   are kept between requests (`pool.rs`); and answers that point elsewhere, which are followed as
   `fetch` follows them (`redirects.rs`).
   - The client offers HTTP/2 and HTTP/1.1 during the TLS handshake (ALPN), as `fetch` of Node
-    does; over plain TCP it speaks HTTP/1.1.
+    does; over plain TCP it speaks HTTP/1.1. It asks for `gzip` and `deflate` encodings and
+    decodes them as the parts of a body arrive (`decoding.rs`).
   - Connections are kept for each scheme, host, and port: idle ones of HTTP/1.1 for at most 4
     seconds and at most 32 for each, and one of HTTP/2 that requests share. A request that a kept
     connection did not send, or a `GET`, `HEAD`, `OPTIONS`, `PUT`, or `DELETE` with a whole body

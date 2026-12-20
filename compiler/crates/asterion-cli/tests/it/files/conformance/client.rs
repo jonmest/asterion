@@ -194,3 +194,114 @@ fn the_client_on_native_keeps_connections_and_follows_answers_as_fetch_does() {
         "{printed}"
     );
 }
+/// A server that answers with bodies compressed with gzip, deflate, raw deflate, or with a wrong
+/// gzip body, and says which `accept-encoding` the client sent.
+const COMPRESSED: &str = r#"import std/clock with Duration
+import std/async with Async
+import std/http with HttpError, Http, HttpProblem, Response
+import std/net with Connection, Net, NetError
+
+fn response(path: String) -> Array[u8] {
+  if path == "/gzip" {
+    let head = "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-encoding: gzip\r\ncontent-length: 25\r\n\r\n"
+    let body: Array[u8] = [31, 139, 8, 0, 0, 0, 0, 0, 0, 255, 203, 72, 205, 201, 201, 7, 0, 134, 166, 16, 54, 5, 0, 0, 0]
+    head.to_bytes().concat(body)
+  } else if path == "/deflate" {
+    let head = "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-encoding: deflate\r\ncontent-length: 13\r\n\r\n"
+    let body: Array[u8] = [120, 156, 203, 72, 205, 201, 201, 7, 0, 6, 44, 2, 21]
+    head.to_bytes().concat(body)
+  } else if path == "/raw" {
+    let head = "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-encoding: deflate\r\ncontent-length: 7\r\n\r\n"
+    let body: Array[u8] = [203, 72, 205, 201, 201, 7, 0]
+    head.to_bytes().concat(body)
+  } else if path == "/bad-gzip" {
+    "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-encoding: gzip\r\ncontent-length: 5\r\n\r\nhello".to_bytes()
+  } else {
+    "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: 5\r\n\r\nhello".to_bytes()
+  }
+}
+
+fn answer(connection: Connection) -> Unit does Net, Async {
+  defer Net.close(connection)
+  let _ = try answer_one(connection)
+}
+
+fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
+  while let Some(line) = net.read_line(connection) {
+    let mut headers: Array[String] = []
+    let mut header = net.read_line(connection)
+    while header.is_some() && header != Some("") {
+      match header {
+        Some(text) => headers = headers.push(text)
+        None => ()
+      }
+      header = net.read_line(connection)
+    }
+    let path = line.split(" ").get(1).unwrap_or("")
+    if path == "/accept-encoding" {
+      let found = headers.find(fn(h) h.starts_with("accept-encoding:")).unwrap_or("none")
+      let body = found.strip_prefix("accept-encoding:").unwrap_or("none").trim()
+      net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")
+    } else {
+      Net.write(connection, response(path))
+    }
+    if path == "/ready" { return }
+  }
+}
+
+fn kind(problem: HttpProblem) -> String {
+  match problem {
+    BadUrl => "BadUrl"
+    Refused(_) => "Refused"
+    NameNotFound(_) => "NameNotFound"
+    TimedOut(_) => "TimedOut"
+    Closed(_) => "Closed"
+    NoAnswer(message) => if message.starts_with("no answer came (") { "NoAnswer" } else { message }
+    NotText => "NotText"
+    InUse => "InUse"
+    NotAllowed => "NotAllowed"
+  }
+}
+
+fn shown(result: Result[Response, HttpError]) -> String {
+  match result {
+    Ok(response) => "${response.status} ${(try http.text(response)).unwrap_or("?")}"
+    Err(error) => kind(error.problem)
+  }
+}
+
+fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
+  let ended = try async.scope(fn(scope) {
+    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
+    let address = net.address(listener)
+    Net.stop(listener)
+    async.start(scope, fn() { let _ = try net.serve(address, answer) })
+    let base = "http://${address}"
+    while (try http.get("${base}/ready")).is_err() {
+      Async.sleep(Duration.millis(10))
+    }
+    print_line("accept-encoding: ${shown(try http.get("${base}/accept-encoding"))}")
+    print_line("gzip: ${shown(try http.get("${base}/gzip"))}")
+    print_line("deflate: ${shown(try http.get("${base}/deflate"))}")
+    print_line("raw deflate: ${shown(try http.get("${base}/raw"))}")
+    print_line("bad gzip: ${shown(try http.get("${base}/bad-gzip"))}")
+    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+  })
+  print_line(ended.map_err(fn(error) error.url).debug())
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn the_client_sends_accept_encoding_and_decodes_gzip_and_deflate_as_node_does() {
+    let printed = same::same_on_both("native_compressed", COMPRESSED);
+    assert_eq!(
+        printed,
+        "accept-encoding: 200 gzip, deflate\n\
+         gzip: 200 hello\n\
+         deflate: 200 hello\n\
+         raw deflate: 200 hello\n\
+         bad gzip: NoAnswer\n\
+         Err(\"the end\")\n"
+    );
+}

@@ -15,6 +15,7 @@ use http_body_util::BodyExt;
 use hyper::body::{Bytes, Incoming};
 use tokio::sync::Mutex as Lock;
 
+use crate::client::AnswerBody;
 use crate::problems::{self, HttpProblem};
 use crate::server::answers;
 
@@ -27,9 +28,17 @@ pub(super) enum Source {
     Request,
 }
 
+/// Where the bytes of a body come from.
+enum Body {
+    /// A body of hyper, which a server reads in parts.
+    Incoming(Incoming),
+    /// An answer of the client, decoded as it is read.
+    Answer(AnswerBody),
+}
+
 /// A body that is read.
 struct Reading {
-    body: Incoming,
+    body: Body,
     /// What came and was not read yet.
     buffered: Bytes,
     ended: bool,
@@ -55,6 +64,16 @@ pub(super) fn next_number() -> u64 {
 
 /// Keeps `body` as the open stream `number`.
 pub(super) fn keep(number: u64, url: &str, body: Incoming, source: Source) {
+    insert(number, url, Body::Incoming(body), source);
+}
+
+/// Keeps the answer `body` of the client as the open stream `number`.
+pub(super) fn keep_answer(number: u64, url: &str, body: AnswerBody) {
+    insert(number, url, Body::Answer(body), Source::Answer);
+}
+
+/// Keeps a body as the open stream `number`.
+fn insert(number: u64, url: &str, body: Body, source: Source) {
     let reading = Reading {
         body,
         buffered: Bytes::new(),
@@ -106,14 +125,21 @@ async fn next(reading: &mut Reading, count: usize, source: Source) -> Result<Byt
         return Ok(reading.buffered.split_to(taken));
     }
     while !reading.ended {
-        match reading.body.frame().await {
-            None => reading.ended = true,
-            Some(Err(error)) => {
-                reading.ended = true;
-                return Err(match source {
+        let frame = match &mut reading.body {
+            Body::Incoming(body) => body.frame().await.map(|frame| match frame {
+                Ok(frame) => Ok(frame),
+                Err(error) => Err(match source {
                     Source::Answer => problems::of_hyper(&error),
                     Source::Request => HttpProblem::client_gone(),
-                });
+                }),
+            }),
+            Body::Answer(body) => body.frame().await,
+        };
+        match frame {
+            None => reading.ended = true,
+            Some(Err(problem)) => {
+                reading.ended = true;
+                return Err(problem);
             }
             Some(Ok(frame)) => {
                 let Ok(mut data) = frame.into_data() else {
