@@ -476,27 +476,16 @@ fn impl Iter for Range[T].start[T: Step](#0 self: Range[T]) match match match co
 }
 fn impl Iter for Range[T].next[T: Step](#0 self: Range[T], #1 state: Option[T]) match #1 {
   None{} => Option[(T, Option[T])].None { }
-  Some{_0: #2 number: T} if match match compare[T] by {#0.Ord}(#2, #0.to) {
-    Greater{} => true
-    _ => false
-  } {
-    true => true
-    false => match eq[T] by {#0.Ord.Eq}(#2, #0.to) {
-      true => not(#0.has_end)
-      false => false
+  Some{_0: #2 number: T} => match compare[T] by {#0.Ord}(#2, #0.to) {
+    Greater{} => Option[(T, Option[T])].None { }
+    Equal{} => match #0.has_end {
+      true => Option[(T, Option[T])].Some { _0: (#2, Option[T].None { }) }
+      false => Option[(T, Option[T])].None { }
     }
-  } => Option[(T, Option[T])].None { }
-  Some{_0: #3 number: T} if eq[T] by {#0.Ord.Eq}(#3, #0.to) => Option[(T, Option[T])].Some { _0: (#3, Option[T].None { }) }
-  Some{_0: #4 number: T} => {
-    let #5 after: T = after[T] by {#0}(#4)
-    let #6 is_end: Bool = match eq[T] by {#0.Ord.Eq}(#5, #0.to) {
-      true => not(#0.has_end)
-      false => false
+    Less{} => {
+      let #3 after: T = after[T] by {#0}(#2)
+      Option[(T, Option[T])].Some { _0: (#2, Option[T].Some { _0: #3 }) }
     }
-    Option[(T, Option[T])].Some { _0: (#4, match #6 {
-      true => Option[T].None { }
-      false => Option[T].Some { _0: #5 }
-    }) }
   }
 }
 fn impl Iter for List[T].start[T](#0 self: List[T]) #0
