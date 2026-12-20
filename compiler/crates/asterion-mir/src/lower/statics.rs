@@ -5,6 +5,7 @@ use asterion_abi::{Kind, Returns, RuntimeFunction};
 use asterion_core::{Body, OperationType, Ty};
 use asterion_span::ItemId;
 
+use crate::lower::built_in;
 use crate::lower::context::{Adapter, Context};
 use crate::lower::effects::{self, Written};
 use crate::lower::types;
@@ -104,7 +105,7 @@ impl<'core> Context<'core> {
                 "an operation of something that is not an effect",
             ));
         };
-        let known = effects::system_runtime(name, operation).is_some();
+        let known = built_in::system_runtime(name, operation).is_some();
         if known || (name == "Async" && operation == "sleep") {
             return Ok(());
         }
@@ -137,7 +138,7 @@ impl<'core> Context<'core> {
                 fields.push(StaticField::Static(self.async_handler()?));
                 continue;
             }
-            if !effects::SYSTEM_EFFECTS.contains(&name.as_str()) {
+            if !built_in::SYSTEM_EFFECTS.contains(&name.as_str()) {
                 return Err(Problem::NotYet(Feature::SystemEffect(name.clone())));
             }
             let key = self.effect_key(effect)?;
@@ -158,7 +159,7 @@ impl<'core> Context<'core> {
         let declaration = self.effect(effect)?;
         let mut fields = Vec::new();
         for operation in &declaration.operations {
-            let runtime = effects::system_runtime(&declaration.name, &operation.name);
+            let runtime = built_in::system_runtime(&declaration.name, &operation.name);
             let function = self.system_clause(&declaration.name, operation, runtime)?;
             fields.push(StaticField::Static(self.static_closure(function)?));
         }

@@ -11,7 +11,6 @@ mod keys;
 mod later;
 mod rows;
 mod show;
-mod system;
 mod texts;
 mod turns;
 
@@ -23,5 +22,4 @@ pub(crate) use keys::text_of;
 pub(crate) use later::{LeaveTarget, Left, Resumed};
 pub(crate) use rows::{Marked, mark_argument, mark_text};
 pub(crate) use show::Shown;
-pub(crate) use system::{SYSTEM_EFFECTS, runtime as system_runtime};
 pub(crate) use texts::{Texts, mentions};
