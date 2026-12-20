@@ -10,7 +10,7 @@ use std::task::{Context, Poll};
 use hyper::body::{Body, Bytes, Frame, SizeHint};
 use tokio::sync::mpsc;
 
-use super::gone::Watch;
+use crate::server::gone::Watch;
 
 /// A body that is sent.
 pub(super) enum Outgoing {

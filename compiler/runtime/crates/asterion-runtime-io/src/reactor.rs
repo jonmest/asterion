@@ -10,7 +10,8 @@ use std::future::Future;
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
-use asterion_runtime_tasks::{self as tasks, Parked};
+use asterion_runtime_tasks as tasks;
+use asterion_runtime_tasks::Parked;
 use tokio::runtime::{Handle, Runtime};
 use tokio::task;
 

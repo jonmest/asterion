@@ -15,7 +15,8 @@ use asterion_runtime_tasks as tasks;
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{text, values};
 
-use crate::system;
+use super::answers;
+use crate::streams;
 
 /// A request that a request function answers.
 #[derive(Debug, Clone, Copy)]
@@ -40,7 +41,8 @@ const FAILED: u64 = 500;
 /// if the function answered in parts, or the stop signal of the function. A failure of the
 /// function, which the closure gives as `Err` with its text, is an answer with the status 500, and
 /// its text goes to the standard error output, except in tests.
-pub(crate) fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
+#[must_use]
+pub fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
     let task = tasks::running_task().unwrap_or(0);
     // The tasks that the function starts read `asked` too, on other threads: its counts change
     // atomically.
@@ -56,7 +58,7 @@ pub(crate) fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
         )
     });
     let request = objects::field(asked, REQUEST);
-    let watch = system::http::watch_of(objects::field(asked, 0));
+    let watch = answers::watch_of(objects::field(asked, 0));
     if let Some(watch) = &watch {
         watch.answered_by(task);
     }
@@ -69,7 +71,7 @@ pub(crate) fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
         None => running.remove(&task),
     });
     let answered = after.flatten().is_some_and(|after| after.answered);
-    system::http::end_body(objects::field(asked, 0));
+    streams::end_body(objects::field(asked, 0));
     objects::release(asked);
     if ended.status != 0 {
         return ended;
@@ -114,7 +116,7 @@ fn failed() -> u64 {
 }
 
 /// `http_asked()`: the request of the task, or of a task that waits for the scope that it is in.
-pub(crate) fn asked() -> u64 {
+pub fn asked() -> u64 {
     find(|_| true).map_or_else(text::none, |found| {
         objects::retain(found);
         text::some_object(found)
@@ -122,7 +124,7 @@ pub(crate) fn asked() -> u64 {
 }
 
 /// `http_answering()`: the same, if it is not answered in parts yet; it is from now on.
-pub(crate) fn answering() -> u64 {
+pub fn answering() -> u64 {
     find(|running| !mem::replace(&mut running.answered, true)).map_or_else(text::none, |found| {
         objects::retain(found);
         text::some_object(found)

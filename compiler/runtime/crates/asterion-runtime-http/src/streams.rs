@@ -15,8 +15,8 @@ use http_body_util::BodyExt;
 use hyper::body::{Bytes, Incoming};
 use tokio::sync::Mutex as Lock;
 
-use super::answers;
-use super::problems::{self, HttpProblem};
+use crate::problems::{self, HttpProblem};
+use crate::server::answers;
 
 /// Whose body a stream reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,7 +70,7 @@ pub(super) fn keep(number: u64, url: &str, body: Incoming, source: Source) {
 }
 
 /// `Http.read(stream, count)`: the next bytes, at most `count`, and none at the end.
-pub(crate) fn read(stream: u64, count: u64) -> Pair {
+pub fn read(stream: u64, count: u64) -> Pair {
     let number = objects::field(stream, 0);
     let found = {
         let streams = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -133,7 +133,7 @@ async fn next(reading: &mut Reading, count: usize, source: Source) -> Result<Byt
 
 /// `Http.close(stream)`: stops the transfer if the body has not ended. Closing a stream that was
 /// closed is a panic.
-pub(crate) fn close(stream: u64) {
+pub fn close(stream: u64) {
     let number = objects::field(stream, 0);
     let removed = OPEN
         .lock()
@@ -145,7 +145,7 @@ pub(crate) fn close(stream: u64) {
 }
 
 /// Forgets the body of the request `number` of a server in parts, when its request function ends.
-pub(crate) fn end_body(number: u64) {
+pub fn end_body(number: u64) {
     let mut streams = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     if streams
         .get(&number)

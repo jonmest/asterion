@@ -13,12 +13,12 @@ use hyper::{Method, Request, Response, Uri};
 use tokio::net::{TcpStream, lookup_host};
 use tokio::sync::oneshot;
 
-use super::io::Io;
-use super::outgoing::Outgoing;
-use super::problems::{self, HttpProblem};
-use super::shapes::{self, Header};
-use super::streams::{self, Source};
-use super::writers::{self, Client};
+use crate::io::Io;
+use crate::outgoing::Outgoing;
+use crate::problems::{self, HttpProblem};
+use crate::shapes::{self, Header};
+use crate::streams::{self, Source};
+use crate::writers::{self, Client};
 
 /// The ports that `fetch` refuses to send requests to, from the standard of `fetch`.
 const BAD_PORTS: [u16; 82] = [
@@ -120,7 +120,7 @@ fn method(name: &str) -> Method {
 }
 
 /// `Http.open(request)`: sends a request, and waits for the status and headers of the answer.
-pub(crate) fn open(request: u64) -> Pair {
+pub fn open(request: u64) -> Pair {
     let request = shapes::request_of(request);
     let url = request.url.clone();
     let target = match target(&url) {
@@ -142,7 +142,8 @@ pub(crate) fn open(request: u64) -> Pair {
 }
 
 /// `HttpParts.send(request)`: sends the head of a request, whose body a writer writes.
-pub(crate) fn send(request: u64) -> Pair {
+#[must_use]
+pub fn send(request: u64) -> Pair {
     let request = shapes::request_of(request);
     let url = request.url.clone();
     let checked = target(&url).and_then(|target| match request.method {
@@ -210,7 +211,7 @@ pub(super) fn stream_of(response: Response<Incoming>, url: &str) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::target;
-    use crate::system::http::problems::HttpProblem;
+    use crate::problems::HttpProblem;
 
     #[test]
     fn urls_give_their_target() {

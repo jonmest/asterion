@@ -17,17 +17,17 @@ pub(crate) struct Gone {
 
 impl Gone {
     /// A new watch for a request whose answer has not been sent.
-    pub(super) fn new() -> Arc<Gone> {
+    pub(crate) fn new() -> Arc<Gone> {
         Arc::new(Gone::default())
     }
 
     /// The answer was sent whole: nothing is cancelled anymore.
-    pub(super) fn sent(&self) {
+    pub(crate) fn sent(&self) {
         self.over.store(true, Ordering::SeqCst);
     }
 
     /// The client went away: cancels the task of the request function, if one runs.
-    pub(super) fn left(&self) {
+    pub(crate) fn left(&self) {
         if self.over.swap(true, Ordering::SeqCst) {
             return;
         }
@@ -45,7 +45,7 @@ impl Gone {
 
 /// Calls `left` when it is dropped before `sent`: hyper drops the work of a request whose
 /// connection closed.
-pub(super) struct Watch(pub(super) Arc<Gone>);
+pub(crate) struct Watch(pub(crate) Arc<Gone>);
 
 impl Drop for Watch {
     fn drop(&mut self) {

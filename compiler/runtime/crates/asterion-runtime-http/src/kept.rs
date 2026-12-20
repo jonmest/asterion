@@ -17,7 +17,7 @@ fn number(stream: u64) -> u64 {
 }
 
 /// The bytes given back for the stream, which are then forgotten, as an array of `u8`.
-pub(crate) fn kept(stream: u64) -> u64 {
+pub fn kept(stream: u64) -> u64 {
     let taken = KEPT
         .lock()
         .ok()
@@ -26,7 +26,7 @@ pub(crate) fn kept(stream: u64) -> u64 {
 }
 
 /// Gives back bytes for the stream. Empty bytes forget what was given back before.
-pub(crate) fn keep(stream: u64, array: u64) {
+pub fn keep(stream: u64, array: u64) {
     let given = bytes::to_vec(array);
     if let Ok(mut kept) = KEPT.lock() {
         if given.is_empty() {

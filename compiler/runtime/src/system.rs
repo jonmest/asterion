@@ -1,8 +1,5 @@
-//! The system effects of the web (PRG-18, PRG-19). Files, the network, and the reactor that they
-//! wait on are in `asterion-runtime-io`.
-
-pub(crate) mod http;
-pub(crate) mod web;
+//! The system effects: files and the network are in `asterion-runtime-io`, the web in
+//! `asterion-runtime-http`.
 
 pub(crate) use asterion_runtime_io::{
     create_folder, file_close, file_info, file_list, file_open, file_read, file_read_line,

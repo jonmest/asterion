@@ -16,11 +16,11 @@ use hyper::body::{Bytes, Incoming};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 
-use super::client;
-use super::gone::{Gone, Watch};
-use super::outgoing::Outgoing;
-use super::problems::HttpProblem;
-use super::streams;
+use crate::client;
+use crate::outgoing::Outgoing;
+use crate::problems::HttpProblem;
+use crate::server::gone::{Gone, Watch};
+use crate::streams;
 
 /// Why a request of the client failed, once it did, which the request and its writer share.
 pub(super) type Failed = Arc<Mutex<Option<HttpProblem>>>;
@@ -129,7 +129,8 @@ fn refused(url: &str, failed: Option<&Failed>) -> u64 {
 }
 
 /// `HttpParts.write(writer, bytes)`: waits until the other side can take more.
-pub(crate) fn write(writer: u64, bytes: u64) -> Pair {
+#[must_use]
+pub fn write(writer: u64, bytes: u64) -> Pair {
     let (parts, url, failed) = with_writer(writer, |found| {
         let Some(parts) = &found.parts else {
             failure::panic("the body was ended already")
@@ -160,7 +161,8 @@ pub(crate) fn write(writer: u64, bytes: u64) -> Pair {
 }
 
 /// `HttpParts.end(writer)`: ends the body, so the other side sees it whole.
-pub(crate) fn end(writer: u64) -> Pair {
+#[must_use]
+pub fn end(writer: u64) -> Pair {
     let value = with_writer(writer, |found| match found.parts.take() {
         Some(parts) if parts.is_closed() && found.client.is_none() => {
             HttpProblem::client_gone().failure(&found.url)
@@ -171,7 +173,8 @@ pub(crate) fn end(writer: u64) -> Pair {
 }
 
 /// `HttpParts.reply(writer)`: ends the body of a request, and waits for the answer.
-pub(crate) fn reply(writer: u64) -> Pair {
+#[must_use]
+pub fn reply(writer: u64) -> Pair {
     let (answer, url) = with_writer(writer, |found| {
         found.parts = None;
         let Some(client) = &mut found.client else {
@@ -192,7 +195,7 @@ pub(crate) fn reply(writer: u64) -> Pair {
 
 /// `HttpParts.stop(writer)`: a body that was not ended is broken off. Stopping a writer that was
 /// stopped is a panic.
-pub(crate) fn stop(writer: u64) {
+pub fn stop(writer: u64) {
     let number = objects::field(writer, 0);
     let removed = OPEN
         .lock()

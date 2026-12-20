@@ -25,11 +25,11 @@ use tokio::time;
 
 use super::answers;
 use super::arrived::{self, Arrival, Arrived, Bodies, Body};
-use super::io::Io;
-use super::problems::{self, HttpProblem};
-use super::shapes;
-use super::streams::{self, Source};
-use super::timer;
+use crate::io::Io;
+use crate::problems::{self, HttpProblem};
+use crate::shapes;
+use crate::streams::{self, Source};
+use crate::timer;
 
 /// A server that listens.
 struct Server {
@@ -56,7 +56,8 @@ static OPEN: Mutex<BTreeMap<u64, Arc<Server>>> = Mutex::new(BTreeMap::new());
 static LAST: AtomicU64 = AtomicU64::new(0);
 
 /// `HttpServer.listen(address)`, or `HttpParts.listen(address)` for bodies in parts.
-pub(crate) fn listen(address: u64, bodies: Bodies) -> Pair {
+#[must_use]
+pub fn listen(address: u64, bodies: Bodies) -> Pair {
     let address = text::string(address);
     let Some(parsed) = addresses::parse(&address) else {
         return results::answer(Waited::Done(()), |()| HttpProblem::BadUrl.failure(&address));
@@ -129,7 +130,8 @@ fn serve(stream: TcpStream, from: Arc<str>, arrival: Arc<Arrival>) -> impl Futur
 }
 
 /// `HttpServer.next(server)`: waits for the next request.
-pub(crate) fn next(server: u64) -> Pair {
+#[must_use]
+pub fn next(server: u64) -> Pair {
     let found = server_of(server);
     // Under load a request has often arrived already, and then nothing waits.
     let arrived = found
@@ -179,7 +181,7 @@ fn server_of(server: u64) -> Arc<Server> {
 
 /// `HttpServer.stop(server)`: stops listening and ends its connections. Stopping a server that
 /// was stopped is a panic.
-pub(crate) fn stop(server: u64) {
+pub fn stop(server: u64) {
     let number = objects::field(server, 0);
     let removed = OPEN
         .lock()

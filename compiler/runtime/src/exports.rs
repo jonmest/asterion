@@ -5,6 +5,7 @@ use std::cmp::Ordering;
 
 use asterion_abi::{Kind, NumberType};
 use asterion_runtime_fibers::fibers;
+use asterion_runtime_http as http;
 use asterion_runtime_io::machine::{clock, env, input, random};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -411,23 +412,23 @@ pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
 }
 
 pub(crate) extern "C" fn ast_http_call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
-    system::web::call_handler(asked, handler, handlers)
+    http::call_handler(asked, handler, handlers)
 }
 
 pub(crate) extern "C" fn ast_http_asked() -> u64 {
-    system::web::asked()
+    http::asked()
 }
 
 pub(crate) extern "C" fn ast_http_answering() -> u64 {
-    system::web::answering()
+    http::answering()
 }
 
 pub(crate) extern "C" fn ast_http_kept(stream: u64) -> u64 {
-    system::web::kept(stream)
+    http::kept(stream)
 }
 
 pub(crate) extern "C" fn ast_http_keep(stream: u64, bytes: u64) {
-    system::web::keep(stream, bytes);
+    http::keep(stream, bytes);
 }
 
 pub(crate) extern "C" fn ast_files_open(path: u64, mode: u64) -> Pair {
@@ -503,59 +504,59 @@ pub(crate) extern "C" fn ast_net_stop(listener: u64) {
 }
 
 pub(crate) extern "C" fn ast_http_listen(address: u64) -> Pair {
-    system::http::listen(address, system::http::Bodies::Whole)
+    http::listen(address, http::Bodies::Whole)
 }
 
 pub(crate) extern "C" fn ast_http_next(server: u64) -> Pair {
-    system::http::next(server)
+    http::next(server)
 }
 
 pub(crate) extern "C" fn ast_http_answer(asked: u64, response: u64) -> Pair {
-    system::http::answer(asked, response)
+    http::answer(asked, response)
 }
 
 pub(crate) extern "C" fn ast_http_stop(server: u64) {
-    system::http::stop(server);
+    http::stop(server);
 }
 
 pub(crate) extern "C" fn ast_http_parts_listen(address: u64) -> Pair {
-    system::http::listen(address, system::http::Bodies::InParts)
+    http::listen(address, http::Bodies::InParts)
 }
 
 pub(crate) extern "C" fn ast_http_parts_answer(asked: u64, status: u64, headers: u64) -> Pair {
-    system::http::answer_parts(asked, status, headers)
+    http::answer_parts(asked, status, headers)
 }
 
 pub(crate) extern "C" fn ast_http_parts_send(request: u64) -> Pair {
-    system::http::send(request)
+    http::send(request)
 }
 
 pub(crate) extern "C" fn ast_http_parts_write(writer: u64, bytes: u64) -> Pair {
-    system::http::write(writer, bytes)
+    http::write(writer, bytes)
 }
 
 pub(crate) extern "C" fn ast_http_parts_end(writer: u64) -> Pair {
-    system::http::end(writer)
+    http::end(writer)
 }
 
 pub(crate) extern "C" fn ast_http_parts_reply(writer: u64) -> Pair {
-    system::http::reply(writer)
+    http::reply(writer)
 }
 
 pub(crate) extern "C" fn ast_http_parts_stop(writer: u64) {
-    system::http::stop_writer(writer);
+    http::stop_writer(writer);
 }
 
 pub(crate) extern "C" fn ast_http_open(request: u64) -> Pair {
-    system::http::open(request)
+    http::open(request)
 }
 
 pub(crate) extern "C" fn ast_http_read(stream: u64, count: u64) -> Pair {
-    system::http::read(stream, count)
+    http::read(stream, count)
 }
 
 pub(crate) extern "C" fn ast_http_close(stream: u64) {
-    system::http::close(stream);
+    http::close(stream);
 }
 
 pub(crate) extern "C" fn ast_fits(text: u64, number: u64) -> u64 {

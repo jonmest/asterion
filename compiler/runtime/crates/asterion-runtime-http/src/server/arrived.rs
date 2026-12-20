@@ -10,8 +10,8 @@ use hyper::{Request, Response, StatusCode};
 use tokio::sync::{mpsc, oneshot};
 
 use super::gone::{Gone, Watch};
-use super::outgoing::{Broken, Outgoing};
-use super::shapes::{self, Header};
+use crate::outgoing::{Broken, Outgoing};
+use crate::shapes::{self, Header};
 
 /// The largest body of a request that a server reads whole. A larger one is answered with 413
 /// without reaching the program.
@@ -19,7 +19,7 @@ const MOST: usize = 16 * 1024 * 1024;
 
 /// How a server gives the bodies of requests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Bodies {
+pub enum Bodies {
     /// Read whole before the program gets the request.
     Whole,
     /// Read by the program in parts.
@@ -27,26 +27,26 @@ pub(crate) enum Bodies {
 }
 
 /// A body of a request that arrived.
-pub(super) enum Body {
+pub(crate) enum Body {
     Whole(Vec<u8>),
     InParts(Incoming),
 }
 
 /// A request that arrived, with the way to answer it.
-pub(super) struct Arrived {
-    pub(super) method: u16,
-    pub(super) url: String,
-    pub(super) headers: Vec<Header>,
-    pub(super) from: String,
-    pub(super) body: Body,
-    pub(super) answer: oneshot::Sender<Response<Outgoing>>,
-    pub(super) gone: Arc<Gone>,
+pub(crate) struct Arrived {
+    pub(crate) method: u16,
+    pub(crate) url: String,
+    pub(crate) headers: Vec<Header>,
+    pub(crate) from: String,
+    pub(crate) body: Body,
+    pub(crate) answer: oneshot::Sender<Response<Outgoing>>,
+    pub(crate) gone: Arc<Gone>,
 }
 
 /// What the connections of a server share.
-pub(super) struct Arrival {
-    pub(super) bodies: Bodies,
-    pub(super) queue: mpsc::UnboundedSender<Arrived>,
+pub(crate) struct Arrival {
+    pub(crate) bodies: Bodies,
+    pub(crate) queue: mpsc::UnboundedSender<Arrived>,
 }
 
 /// An answer without a body.
@@ -58,7 +58,7 @@ fn empty(status: StatusCode) -> Response<Outgoing> {
 
 /// Gives a request to the program, and gives back its answer. A method that `Method` does not have
 /// gets 501, and a body that is too large 413.
-pub(super) async fn arrived(
+pub(crate) async fn arrived(
     request: Request<Incoming>,
     from: Arc<str>,
     arrival: Arc<Arrival>,

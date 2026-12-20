@@ -11,10 +11,10 @@ use hyper::{Response, StatusCode};
 use tokio::sync::oneshot;
 
 use super::gone::Gone;
-use super::outgoing::Outgoing;
-use super::problems::HttpProblem;
-use super::shapes::{self, Header};
-use super::writers;
+use crate::outgoing::Outgoing;
+use crate::problems::HttpProblem;
+use crate::shapes::{self, Header};
+use crate::writers;
 
 /// A request that waits for its answer.
 struct Waiting {
@@ -41,7 +41,7 @@ fn part(number: u64) -> MutexGuard<'static, BTreeMap<u64, Waiting>> {
 }
 
 /// Keeps a request that waits for its answer.
-pub(super) fn waits(
+pub(crate) fn waits(
     number: u64,
     answer: oneshot::Sender<Response<Outgoing>>,
     gone: Arc<Gone>,
@@ -56,7 +56,7 @@ pub(super) fn waits(
 }
 
 /// Whether the request `number` waits for its answer.
-pub(super) fn is_waiting(number: u64) -> bool {
+pub(crate) fn is_waiting(number: u64) -> bool {
     part(number).contains_key(&number)
 }
 
@@ -97,7 +97,8 @@ fn unsendable(from: &str) -> Pair {
 
 /// `HttpServer.answer(asked, response)`. A client that went away gets nothing, and that is no
 /// failure.
-pub(crate) fn answer(asked: u64, response: u64) -> Pair {
+#[must_use]
+pub fn answer(asked: u64, response: u64) -> Pair {
     let waiting = take(asked);
     let (status, headers, body) = shapes::response_of(response);
     let Some(made) = self::response(status, &headers, Outgoing::whole(body)) else {
@@ -112,7 +113,8 @@ pub(crate) fn answer(asked: u64, response: u64) -> Pair {
 
 /// `HttpParts.answer(asked, status, headers)`: sends the status and headers, and gives back the
 /// writer of the body.
-pub(crate) fn answer_parts(asked: u64, status: u64, headers: u64) -> Pair {
+#[must_use]
+pub fn answer_parts(asked: u64, status: u64, headers: u64) -> Pair {
     let waiting = take(asked);
     let headers = shapes::header_list(headers);
     let (body, writer) = writers::for_server(&waiting.from, Arc::clone(&waiting.gone));

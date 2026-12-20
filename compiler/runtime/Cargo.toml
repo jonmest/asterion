@@ -19,15 +19,13 @@ path = "src/main.rs"
 # the folders above it, so it would read `compiler/Cargo.toml` for this one and skip it.
 asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
+asterion-runtime-http = { path = "crates/asterion-runtime-http" }
 asterion-runtime-io = { path = "crates/asterion-runtime-io" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
 asterion-runtime-tasks = { path = "crates/asterion-runtime-tasks" }
 asterion-runtime-values = { path = "crates/asterion-runtime-values" }
 libc = "=0.2.191"
-tokio = { version = "=1.54.2", default-features = false, features = ["rt-multi-thread", "net", "io-util", "time", "sync"] }
-hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server", "client"] }
-http-body-util = { version = "=0.1.5", default-features = false }
 
 # The start program and the crates of the runtime library under it, in layers (decision 0030).
 # The profiles and lints below apply to all of them.
@@ -44,6 +42,7 @@ publish = false
 [workspace.dependencies]
 asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
+asterion-runtime-http = { path = "crates/asterion-runtime-http" }
 asterion-runtime-io = { path = "crates/asterion-runtime-io" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
