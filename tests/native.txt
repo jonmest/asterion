@@ -133,6 +133,7 @@ same_names/TYP_23_hidden_traits.ast
 same_names/left.ast
 same_names/right.ast
 traits/EFF_07_failures_of_functions_through_evidence.ast
+traits/EFF_30_hidden_effects_in_traits.ast
 traits/EXP_30_tail_calls_in_traits.ast
 traits/EXP_40_functions_of_types.ast
 traits/MOD_17_passing_on_traits.ast
