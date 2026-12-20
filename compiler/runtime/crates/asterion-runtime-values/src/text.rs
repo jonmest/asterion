@@ -9,7 +9,9 @@ mod pad;
 mod split;
 mod trim;
 
-pub use base::{TOO_LONG, bytes, find, join, new, quote, quote_character, replace, string};
+pub use base::{
+    TOO_LONG, bytes, find, join, join_three, new, quote, quote_character, replace, string,
+};
 pub use case::{reverse, to_lower, to_upper};
 pub use chars::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
 pub use make::{none, some_object};

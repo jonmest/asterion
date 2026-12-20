@@ -132,6 +132,9 @@ macro_rules! with_runtime_functions {
             fn ast_no_element(position, length, place) -> Panic = NoElement;
             /// Two texts after each other, as new text.
             fn ast_text_join(left, right) -> Word = TextJoin;
+            /// Three texts after each other, as new text: a template of more parts needs fewer
+            /// steps between, which each copy what came before.
+            fn ast_text_join_three(first, second, third) -> Word = TextJoinThree;
             /// The text of a whole number of the type `number` (TYP-50).
             fn ast_integer_text(value, number) -> Word = IntegerText;
             /// The text of a floating-point number of the type `number`, given by its bits (TYP-50).

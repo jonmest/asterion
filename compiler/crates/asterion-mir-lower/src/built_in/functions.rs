@@ -218,24 +218,37 @@ impl Lowering<'_, '_> {
         })
     }
 
-    /// Texts after each other.
+    /// Texts after each other. Three at a time where it can, because each text between copies
+    /// all that came before it.
     pub(crate) fn join(&mut self, parts: &[ExprId]) -> Lowered<Valued> {
         let mut joined: Option<Valued> = None;
+        let mut waiting: Option<Valued> = None;
         for part in parts {
             let part = self.expression(*part)?;
-            joined = Some(match joined {
-                None => part,
-                Some(before) => {
-                    let arguments = vec![before.local, part.local];
-                    let value = Value::Runtime(RuntimeFunction::TextJoin, arguments);
-                    self.assign("joined", Ty::String, value)?
+            joined = match (joined, waiting.take()) {
+                (None, _) => Some(part),
+                (Some(before), None) => {
+                    waiting = Some(part);
+                    Some(before)
                 }
-            });
+                (Some(before), Some(middle)) => {
+                    let arguments = vec![before.local, middle.local, part.local];
+                    let value = Value::Runtime(RuntimeFunction::TextJoinThree, arguments);
+                    Some(self.assign("joined", Ty::String, value)?)
+                }
+            };
         }
-        if let Some(joined) = joined {
-            return Ok(joined);
+        match (joined, waiting) {
+            (Some(before), Some(last)) => {
+                let arguments = vec![before.local, last.local];
+                let value = Value::Runtime(RuntimeFunction::TextJoin, arguments);
+                self.assign("joined", Ty::String, value)
+            }
+            (Some(joined), None) => Ok(joined),
+            (None, _) => {
+                let empty = self.context.text("")?;
+                self.assign("text", Ty::String, Value::Static(empty))
+            }
         }
-        let empty = self.context.text("")?;
-        self.assign("text", Ty::String, Value::Static(empty))
     }
 }

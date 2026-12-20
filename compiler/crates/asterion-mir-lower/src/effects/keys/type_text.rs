@@ -37,6 +37,7 @@ pub(crate) fn text_of<'core>(
     let mut parts = Vec::new();
     write(ty, &mut parts)?;
     let mut text: Option<LocalId> = None;
+    let mut waiting: Option<LocalId> = None;
     for part in parts {
         let next = match part {
             Part::Known(known) => {
@@ -54,15 +55,28 @@ pub(crate) fn text_of<'core>(
                 found.local
             }
         };
-        text = Some(match text {
-            None => next,
-            Some(left) => {
-                let joined = Value::Runtime(RuntimeFunction::TextJoin, vec![left, next]);
-                builder.let_local("text", Class::Object, joined)?
+        // Three at a time where it can, as `Fail[` with the text of `E` and `]`.
+        text = match (text, waiting.take()) {
+            (None, _) => Some(next),
+            (Some(left), None) => {
+                waiting = Some(next);
+                Some(left)
             }
-        });
+            (Some(left), Some(middle)) => {
+                let parts = vec![left, middle, next];
+                let joined = Value::Runtime(RuntimeFunction::TextJoinThree, parts);
+                Some(builder.let_local("text", Class::Object, joined)?)
+            }
+        };
     }
-    text.ok_or(Problem::Broken("a type without text"))
+    match (text, waiting) {
+        (Some(left), Some(last)) => {
+            let joined = Value::Runtime(RuntimeFunction::TextJoin, vec![left, last]);
+            builder.let_local("text", Class::Object, joined)
+        }
+        (Some(text), None) => Ok(text),
+        (None, _) => Err(Problem::Broken("a type without text")),
+    }
 }
 
 /// Adds the parts of the text of a type, joining text that is known.

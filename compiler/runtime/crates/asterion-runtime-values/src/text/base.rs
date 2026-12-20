@@ -82,6 +82,12 @@ pub fn join(left: u64, right: u64) -> u64 {
     from_parts(&[bytes(left), bytes(right)])
 }
 
+/// Three texts after each other, as new text.
+#[must_use]
+pub fn join_three(first: u64, second: u64, third: u64) -> u64 {
+    from_parts(&[bytes(first), bytes(second), bytes(third)])
+}
+
 /// Where `part` first appears in `text`. An empty part appears at the start.
 #[must_use]
 pub fn find(text: &[u8], part: &[u8]) -> Option<usize> {

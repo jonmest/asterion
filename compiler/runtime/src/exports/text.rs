@@ -10,6 +10,10 @@ pub(crate) extern "C" fn ast_text_join(left: u64, right: u64) -> u64 {
     text::join(left, right)
 }
 
+pub(crate) extern "C" fn ast_text_join_three(first: u64, second: u64, third: u64) -> u64 {
+    text::join_three(first, second, third)
+}
+
 pub(crate) extern "C" fn ast_char_text(code: u64) -> u64 {
     let character = u32::try_from(code).ok().and_then(char::from_u32);
     let mut buffer = [0; 4];
