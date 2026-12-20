@@ -13,8 +13,9 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
   belongs to one task and changes with plain writes; a count of `-n` means `n` references of
   objects that tasks share, which change atomically; `STATIC` (0) is never freed. Freeing an
   object lets go of the objects in its fields.
-- **`reuse.rs`** keeps blocks that a thread freed, up to 256 bytes, for the next blocks it needs,
-  because the `malloc` of musl has one lock for the process. Objects use it, and its `Allocator`
+- **`reuse.rs`** keeps blocks that a thread freed, 64 of each size up to 256 bytes and 4 of each
+  power of two from 512 bytes to 8 KiB, for the next blocks it needs, because the `malloc` of musl
+  has one lock for the process. A thread keeps at most about 200 KiB. Objects use it, and its `Allocator`
   does the same for the Rust code: the start program installs it as the global allocator.
 - **`pair.rs`** is the result of a function that can stop: a value and a stop signal, in two
   registers.
