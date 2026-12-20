@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 
 use crate::Result;
 
-/// The folders whose Rust files the file checks (WS-14, STD-21, STD-24, GRD-18) look at. Step C10 of
-/// decision 0030 adds `"compiler/runtime"` here, once the runtime library keeps these rules.
-const RUST_FOLDERS: [&str; 1] = ["compiler/crates"];
+/// The folders whose Rust files the file checks (WS-14, STD-21, STD-24, GRD-18) look at: the crates
+/// of the compiler, and the runtime library of the native target with its crates (decision 0030).
+const RUST_FOLDERS: [&str; 2] = ["compiler/crates", "compiler/runtime"];
 
 /// The repository that `xtask` was built from.
 pub(crate) struct Repository {

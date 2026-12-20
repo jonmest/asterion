@@ -2,7 +2,9 @@
 # Raising a number by hand needs a decision record (WFL-04).
 "conformance files not on the native target" = 4
 "rules without a test" = 0
-"suppressed clippy::as_conversions" = 1
+"suppressed clippy::as_conversions" = 4
+"suppressed clippy::cast_possible_truncation" = 3
+"suppressed clippy::cast_sign_loss" = 1
 "suppressed clippy::disallowed_methods" = 3
 "suppressed clippy::disallowed_types" = 1
 "suppressed clippy::expect_used" = 1
