@@ -214,6 +214,7 @@ fn slip() -> Option<Slip> {
     match value.to_str()? {
         "leave-out-release" => Some(Slip::LeaveOutRelease),
         "add-release" => Some(Slip::AddRelease),
+        "leave-out-release-on-panic" => Some(Slip::LeaveOutReleaseOnPanic),
         _ => None,
     }
 }

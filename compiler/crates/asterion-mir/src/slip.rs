@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use crate::print;
-use crate::tree::{Block, FunctionId, Program, Statement, Value};
+use crate::tree::{Block, FunctionId, LocalId, Program, Statement, Value};
 
 /// A mistake in the counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,6 +13,9 @@ pub enum Slip {
     LeaveOutRelease,
     /// The first `Drop` is there twice: an object is freed while it is still used.
     AddRelease,
+    /// The first `Drop` on the way out of a panic that a call passes on, in the first function
+    /// that panics: inside `catch_panic`, an object is left alive (MOD-30).
+    LeaveOutReleaseOnPanic,
 }
 
 /// Makes the mistake at the first `Drop` on the way that the program takes: in the function of
@@ -35,7 +38,15 @@ fn slip_from(
         return None;
     }
     let function = program.functions.get_mut(usize::try_from(id.0).ok()?)?;
-    if slip_in(&mut function.body, slip) {
+    let found = match slip {
+        Slip::LeaveOutRelease | Slip::AddRelease => slip_in(&mut function.body, slip),
+        Slip::LeaveOutReleaseOnPanic => {
+            let mut fixed = Vec::new();
+            statics_in(&function.body, &mut fixed);
+            panics(&function.body) && slip_on_panic(&mut function.body, &fixed)
+        }
+    };
+    if found {
         return Some(id);
     }
     let mut called = Vec::new();
@@ -78,6 +89,73 @@ fn calls_in(Block(statements): &Block, called: &mut Vec<FunctionId>) {
     }
 }
 
+/// Whether a block or a block inside of it has a `Panic`.
+fn panics(Block(statements): &Block) -> bool {
+    statements.iter().any(|statement| {
+        matches!(statement, Statement::Panic(_))
+            || print::inner_blocks(statement).into_iter().any(panics)
+    })
+}
+
+/// Adds the locals that get a static object, whose count never changes.
+fn statics_in(Block(statements): &Block, fixed: &mut Vec<LocalId>) {
+    for statement in statements {
+        if let Statement::Let(local, Value::Static(_)) = statement {
+            fixed.push(*local);
+        }
+        for inner in print::inner_blocks(statement) {
+            statics_in(inner, fixed);
+        }
+    }
+}
+
+/// Leaves out the first `Drop` of an object that is not static in the block of a `Stopped` right
+/// after a call, and says whether it found one.
+fn slip_on_panic(Block(statements): &mut Block, fixed: &[LocalId]) -> bool {
+    let mut after_call = false;
+    for statement in statements.iter_mut() {
+        if let (true, Statement::Stopped { then, .. }) = (after_call, &mut *statement) {
+            let Block(inner) = then;
+            let dropped = |inner: &Statement| matches!(inner, Statement::Drop(local) if !fixed.contains(local));
+            if let Some(position) = inner.iter().position(dropped) {
+                inner.remove(position);
+                return true;
+            }
+        }
+        after_call = matches!(
+            statement,
+            Statement::Let(_, Value::Call(..) | Value::CallClosure(..))
+        );
+        let inner = match statement {
+            Statement::If {
+                then, otherwise, ..
+            } => vec![then, otherwise],
+            Statement::Switch { cases, .. } => cases.iter_mut().collect(),
+            Statement::Loop(_, body) | Statement::Labeled(_, body) => vec![body],
+            Statement::Stopped { .. }
+            | Statement::Let(..)
+            | Statement::Declare(_)
+            | Statement::Set(..)
+            | Statement::SetGlobal(..)
+            | Statement::SetField { .. }
+            | Statement::Unwind { .. }
+            | Statement::Break(_)
+            | Statement::Continue(_)
+            | Statement::Return(_)
+            | Statement::TailCall(..)
+            | Statement::Panic(_)
+            | Statement::Dup(_)
+            | Statement::Drop(_) => Vec::new(),
+        };
+        for block in inner {
+            if slip_on_panic(block, fixed) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Makes the mistake at the first `Drop` of a block, and says whether it found one.
 fn slip_in(Block(statements): &mut Block, slip: Slip) -> bool {
     let mut found = None;
@@ -118,7 +196,7 @@ fn slip_in(Block(statements): &mut Block, slip: Slip) -> bool {
         return false;
     };
     match slip {
-        Slip::LeaveOutRelease => {
+        Slip::LeaveOutRelease | Slip::LeaveOutReleaseOnPanic => {
             statements.remove(position);
         }
         Slip::AddRelease => statements.insert(position, Statement::Drop(local)),

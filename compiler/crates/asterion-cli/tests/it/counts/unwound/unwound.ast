@@ -1,0 +1,12 @@
+import std/testing with assert_panics
+
+// Each level holds text of its own while the panic at the bottom leaves it.
+fn deep(depth: i32) -> usize {
+  let text = "level ${depth}"
+  if depth == 0 { panic(text) }
+  deep(depth - 1) + text.char_count()
+}
+
+test "a panic deep inside of code lets go of what each level holds" {
+  let _message = assert_panics { deep(3) }
+}

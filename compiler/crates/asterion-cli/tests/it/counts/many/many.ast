@@ -1,0 +1,83 @@
+import std/async with Async
+import std/clock with Duration
+import std/testing with assert_panics
+
+effect Log {
+  fn write(entry: String) -> Unit
+}
+
+// Panics in one of four ways, deep inside of code that holds texts, arrays, and closures.
+fn deep(depth: i32, round: i32, items: Array[String]) -> usize {
+  let text = "level ${depth} of ${round}"
+  let more = items.push(text)
+  let count = fn() { more.len() }
+  if depth > 0 {
+    return deep(depth - 1, round, more) + 1
+  }
+  let kind = round % 4
+  if kind == 0 { panic("deep ${count()}") }
+  if kind == 1 { assert(count() == 0) }
+  if kind == 2 {
+    let big: i32 = 2000000000
+    let _sum = big + big
+  }
+  let position: usize = 99
+  more[position].char_count()
+}
+
+// A `handle` whose clause keeps what it was given, around the deep code.
+fn logged(round: i32) -> usize {
+  let mut entries: Array[String] = []
+  handle {
+    Log.write("start ${round}")
+    deep(5, round, ["a", "b"])
+  } {
+    Log.write(entry) => {
+      entries = entries.push(entry)
+      resume(())
+    }
+  }
+}
+
+// A `handle` whose clause goes on after `resume`, so that its code runs on a fiber.
+fn later(round: i32) -> usize {
+  handle {
+    Log.write("later ${round}")
+    logged(round)
+  } {
+    Log.write(entry) => {
+      let twice = [entry, entry]
+      let result = resume(())
+      result + twice.len()
+    }
+  }
+}
+
+// A task in a scope that panics, while another one waits.
+fn tasks(round: i32) -> usize {
+  async.simulate(fn() {
+    async.scope(fn(s) {
+      s.start(fn() {
+        let held = ["held ${round}"]
+        Async.sleep(Duration.millis(5))
+        let _size = held.len()
+      })
+      let task = s.spawn(fn() { later(round) })
+      async.wait(task)
+    })
+  })
+}
+
+test "panics that are caught leave nothing alive" {
+  let rounds = 1000
+  let mut round = 0
+  let mut caught = 0
+  while round < rounds {
+    let message = assert_panics {
+      if round % 2 == 0 { later(round) } else { tasks(round) }
+    }
+    if !message.is_empty() { caught = caught + 1 }
+    round = round + 1
+  }
+  assert(caught == rounds)
+}
