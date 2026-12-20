@@ -1,6 +1,7 @@
 //! Traits that a type does not implement, reported once for each type parameter (TYP-20).
 
-use asterion_resolve::ParamId;
+use asterion_diag::Report;
+use asterion_resolve::{BinaryOperator, Expr, ExprId, PackageId, ParamId, TypeDefinition};
 use asterion_span::ItemId;
 
 use crate::checked::Use;
@@ -8,7 +9,6 @@ use crate::checker::Checker;
 use crate::traits::declared;
 use crate::traits::search::{Missing, Need};
 use crate::types::ty::Ty;
-use asterion_resolve::ExprId;
 
 /// A trait that a type does not implement, and where it is needed.
 pub(super) struct Absent {
@@ -49,9 +49,10 @@ impl Checker<'_, '_> {
                 }
             }
             let together = self.without_implied(&together);
-            let Some(mut report) = self.missing_trait(one, &together) else {
+            let Some(report) = self.missing_trait(one, &together) else {
                 continue;
             };
+            let mut report = self.with_eq_deriving(report, one);
             if let Some(advice) = self.debug_instead(&one.missing) {
                 report = report.note(advice);
             }
@@ -100,5 +101,57 @@ impl Checker<'_, '_> {
             return None;
         };
         Some(parameter)
+    }
+
+    /// Says where to add `deriving (Eq)` when `==` compares a record or variant that lacks it.
+    pub(super) fn with_eq_deriving(&self, report: Report, absent: &Absent) -> Report {
+        let Absent { id, used, need, .. } = absent;
+        let Missing::Implementation { ty, of } = absent.missing else {
+            return report;
+        };
+        let content = &self.body.expressions[*id].content;
+        let is_equal = matches!(
+            content,
+            Expr::Binary {
+                operator: BinaryOperator::Equal,
+                ..
+            }
+        );
+        let whole = used
+            .arguments
+            .get(need.parameter)
+            .map(|ty| self.unifier.resolve(*ty));
+        let Ty::Named(item, _) = *self.unifier.get(ty) else {
+            return report;
+        };
+        let is_record_or_variant = self.context.declared(item).is_some_and(|declared| {
+            matches!(
+                declared.definition,
+                TypeDefinition::Record(_) | TypeDefinition::Sum(_)
+            )
+        });
+        let modules = self.context.program().modules;
+        let same_package = modules.package_of(item.file) != PackageId::LIBRARY
+            && modules.package_of(item.file) == modules.package_of(self.item.file);
+        let is_eq_missing =
+            self.context.prelude_trait("Eq") == Some(of) && !self.context.is_hidden(of);
+        let is_derived = self
+            .context
+            .program()
+            .item(self.item)
+            .is_some_and(|item| item.is_derived);
+        let wrong = !is_equal
+            || whole != Some(ty)
+            || !is_record_or_variant
+            || !same_package
+            || !is_eq_missing
+            || is_derived;
+        if wrong {
+            return report;
+        }
+        report.label(
+            self.context.name_of(item),
+            "add `deriving (Eq)` to this type",
+        )
     }
 }

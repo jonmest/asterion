@@ -1,7 +1,7 @@
 //! Calls with a dot, such as `order.total()` (section 11 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, ExprId, Item, ItemKind, PackageId, Primitive, Visibility};
+use asterion_resolve::{Argument, Expr, ExprId, Item, ItemKind, PackageId, Primitive, Visibility};
 use asterion_span::{FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -144,7 +144,72 @@ impl<'program> Checker<'program, '_> {
             let advice = format!("to call the function in the field, write `(value.{text})(...)`");
             return report.note(advice);
         }
+        let report = if form == Form::Value
+            && let Some(advice) = self.related_methods(ty, name)
+        {
+            report.note(advice)
+        } else {
+            report
+        };
         self.with_advice_about_traits(report, ty, name, form)
+    }
+
+    /// Suggests functions of a type with a name that is close to `name` or another name for it.
+    fn related_methods(&self, ty: TyId, name: Symbol) -> Option<String> {
+        let text = self.text(name);
+        if !is_count_name(&text) {
+            return None;
+        }
+        let modules = [self.home(ty), self.own_module(ty)].into_iter().flatten();
+        if modules
+            .clone()
+            .any(|module| self.function_of_module(module, name).is_some())
+        {
+            return None;
+        }
+        let mut names = Vec::new();
+        for module in modules {
+            let items = (self.context.program().trees)(module).items.iter();
+            for item in items {
+                let visible = item.visible_to(self.item.file, self.context.program().modules);
+                let candidate = self.text(item.id.name);
+                if is_function(&item.kind)
+                    && visible
+                    && is_count_name(&candidate)
+                    && !names.contains(&candidate)
+                {
+                    names.push(candidate);
+                }
+            }
+        }
+        if names.is_empty() {
+            return None;
+        }
+        let listed: Vec<String> = names.iter().map(|name| format!("`{name}()`")).collect();
+        let type_name = if let Ty::Named(owner, _) = self.unifier.get(ty) {
+            self.text(owner.name)
+        } else {
+            self.writer().text(ty)
+        };
+        Some(format!(
+            "the functions of `{type_name}` that count are {}",
+            listed.join(" and ")
+        ))
+    }
+
+    /// What to write when an expression that gives back a new array is ignored (EXP-45).
+    pub(crate) fn ignored_advice(&self, value: ExprId, ty: TyId) -> String {
+        if matches!(self.unifier.get(ty), Ty::Array(_))
+            && let Expr::MethodCall { receiver, name, .. } = &self.body.expressions[value].content
+            && let Expr::Local(local) = self.body.expressions[*receiver].content
+        {
+            let variable = self.text(self.body.locals[local].name);
+            let function = self.text(*name);
+            return format!(
+                "the function gives back a new array; write `{variable} = {variable}.{function}(...)`"
+            );
+        }
+        "write `let _ = ...` to ignore it on purpose".to_owned()
     }
 
     /// `sql"a ${x}"`, which calls `sql` with the pieces of text and the values.
@@ -426,4 +491,10 @@ fn conversion(from: Primitive, name: &str, names: &[String]) -> Option<String> {
 
 fn is_function(kind: &ItemKind) -> bool {
     matches!(kind, ItemKind::Function | ItemKind::ExternFunction(_))
+}
+
+/// Whether `name` is one of the names that functions that count use.
+fn is_count_name(name: &str) -> bool {
+    let last = name.rsplit('_').next().unwrap_or(name);
+    matches!(last, "len" | "length" | "size" | "count")
 }

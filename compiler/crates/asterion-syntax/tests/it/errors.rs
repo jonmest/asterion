@@ -129,6 +129,17 @@ fn a_closure_as_an_operand_needs_parentheses() {
     assert_eq!(errors(Entry::Fragment, "let a = 1 + (fn(x) x)(2)"), "");
 }
 
+// [GRM-21]
+#[test]
+fn a_closure_with_a_written_result_type_needs_braces() {
+    let shown = errors(Entry::Fragment, "fn(x: i32) -> i32 x + 1");
+    assert_eq!(
+        shown,
+        "1:19 GRM-21 a closure with a written result type needs a block in braces, as in `fn(x: T) -> R { ... }`\n"
+    );
+    assert_eq!(errors(Entry::Fragment, "fn(x: i32) -> i32 { x + 1 }"), "");
+}
+
 // [EXP-50], [GRM-23]
 #[test]
 fn blocks_after_calls_that_are_refused() {

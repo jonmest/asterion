@@ -367,7 +367,8 @@ impl Checker<'_, '_> {
             format!("this `{}` is not used", self.writer().text(ty))
         };
         let report = Report::new(SpecRule::EXP_45, place, message);
-        self.report(report.note("write `let _ = ...` to ignore it on purpose"));
+        let advice = self.ignored_advice(value, ty);
+        self.report(report.note(advice));
     }
 
     /// Checks the value that a pattern may fit.

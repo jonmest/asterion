@@ -695,3 +695,75 @@ fn what_is_not_certain_to_panic_has_no_warning() {
         assert!(problems.is_empty(), "{case}\n{}", problems.join("\n"));
     }
 }
+
+// [EXP-39]
+#[test]
+fn a_missing_method_suggests_related_names() {
+    let program = "fn f(text: String) -> usize { text.len() }";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(
+        problems[0]
+            .contains("the functions of `String` that count are `byte_len()` and `char_count()`"),
+        "{}",
+        problems[0]
+    );
+    let program = "fn f(items: List[i32]) -> usize { items.size() }";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(problems[0].contains("`len()`"), "{}", problems[0]);
+    let program = "fn f(text: String) -> u8 { text.byte_lne() }";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(
+        problems[0].contains("did you mean `byte_len`?"),
+        "{}",
+        problems[0]
+    );
+}
+
+// [TYP-23]
+#[test]
+fn comparing_records_or_variants_without_eq_says_where_to_derive_it() {
+    let program = "\
+type Selection = { lines: Bool, words: Bool, bytes: Bool }
+type Mode = | Fast | Slow
+fn same(a: Selection, b: Selection) -> Bool { a == b }
+fn slow(a: Mode, b: Mode) -> Bool { a == b }
+";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 2, "{problems:#?}");
+    for (problem, type_name) in problems.iter().zip(["Selection", "Mode"]) {
+        assert!(problem.contains("error[TYP-23]"), "{problem}");
+        assert!(
+            problem.contains(&format!("`{type_name}` does not implement `Eq`")),
+            "{problem}"
+        );
+        assert!(
+            problem.contains("[line 1: add `deriving (Eq)` to this type]")
+                || problem.contains("[line 2: add `deriving (Eq)` to this type]"),
+            "{problem}"
+        );
+    }
+}
+
+// [EXP-45]
+#[test]
+fn ignoring_the_result_of_push_says_to_assign_it() {
+    let program = "\
+fn f() -> Unit {
+  let mut lines: Array[String] = []
+  lines.push(\"one\")
+  ()
+}
+";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(problems[0].contains("error[EXP-45]"), "{}", problems[0]);
+    assert!(
+        problems[0]
+            .contains("the function gives back a new array; write `lines = lines.push(...)`"),
+        "{}",
+        problems[0]
+    );
+}

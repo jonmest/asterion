@@ -140,7 +140,17 @@ fn closure(p: &mut Parser<'_>) -> Value {
     if p.eat(SyntaxKind::Arrow) {
         types::ty(p);
         types::optional_row(p, types::Effects::Listed);
-        statements::block(p);
+        if p.at(SyntaxKind::LBrace) {
+            statements::block(p);
+        } else {
+            p.error(
+                SpecRule::GRM_21,
+                "a closure with a written result type needs a block in braces, as in `fn(x: T) -> R { ... }`",
+            );
+            let body = p.start();
+            statements::body(p);
+            body.complete(p, SyntaxKind::Block);
+        }
     } else {
         statements::body(p);
     }
