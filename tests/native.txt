@@ -21,6 +21,7 @@ effects/EFF_10_inferred_rows.ast
 effects/EFF_11_handle.ast
 effects/EFF_12_arrays_in_clause_state.ast
 effects/EFF_12_resume.ast
+effects/EFF_12_resume_inside_try_and_handle.ast
 effects/EFF_12_state_of_clauses.ast
 effects/EFF_12_ways_out_of_resumed_code.ast
 effects/EFF_13_stop.ast

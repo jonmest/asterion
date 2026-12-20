@@ -33,6 +33,8 @@ struct Captured<'code> {
     scope: &'code TypeScope,
     evidence: usize,
     free: &'code [VariableId],
+    /// The fiber of the clause around the `handle`, whose `resume` the code can call.
+    resumed: Option<&'code Resumed>,
 }
 
 impl Lowering<'_, '_> {
@@ -53,18 +55,18 @@ impl Lowering<'_, '_> {
         }
         let free = self.free_of_code(handlers, value, on_return)?;
         let scope = self.scope.clone();
+        let resumed = self.resumed.clone();
         let captured = Captured {
             leaving: &targets,
             scope: &scope,
             evidence: self.evidence.len(),
             free: &free,
+            resumed: resumed.as_ref(),
         };
         let (code, ty) = self.code_function(value, on_return, &captured)?;
-        if ty == Ty::Never {
-            return Err(Problem::NotYet(Feature::ResumeLater));
-        }
         let fiber = Value::Runtime(RuntimeFunction::FiberNew, Vec::new());
         let fiber = self.local_value("fiber", Class::Number, fiber)?;
+        let ty = self.diverging_result(ty, handlers, fiber)?;
         for handler in handlers {
             self.later_handler(handler, fiber, &ty)?;
         }
@@ -75,6 +77,9 @@ impl Lowering<'_, '_> {
         fields.extend(self.evidence.iter().copied());
         for variable in &free {
             fields.push(self.variable(*variable)?);
+        }
+        if let Some(resumed) = &resumed {
+            fields.push(resumed.fiber);
         }
         let code = self.local_value("code", Class::Object, Value::Closure(code, fields))?;
         let outer = if let Some(handlers) = self.handlers {
@@ -98,6 +103,37 @@ impl Lowering<'_, '_> {
         self.exits.pop();
         checked?;
         Ok(Valued { local: result, ty })
+    }
+
+    /// The type of the result of a `handle`, given the type of its code. If its code never ends,
+    /// only its clauses give the result, and `resume` gives back the same type. Core has no types
+    /// of expressions, so the clauses are lowered and thrown away until the type that `resume`
+    /// has equals the type that they give.
+    fn diverging_result(&mut self, code: Ty, handlers: &[Handler], fiber: LocalId) -> Lowered<Ty> {
+        if code != Ty::Never {
+            return Ok(code);
+        }
+        let mut guess = Ty::Never;
+        for _ in 0..3 {
+            let (_, found) = self.block(|this| this.clause_type(handlers, fiber, &guess))?;
+            if found == guess && found != Ty::Never {
+                return Ok(found);
+            }
+            guess = found;
+        }
+        Err(Problem::NotYet(Feature::ResumeLater))
+    }
+
+    /// The type that the first clause gives that does not stop, when `resume` gives `guess`.
+    fn clause_type(&mut self, handlers: &[Handler], fiber: LocalId, guess: &Ty) -> Lowered<Ty> {
+        let mut found = Ty::Never;
+        for handler in handlers {
+            let ty = self.later_handler(handler, fiber, guess)?;
+            if found == Ty::Never {
+                found = ty;
+            }
+        }
+        Ok(found)
     }
 
     /// `resume(answer)` in a clause of a `handle` whose code runs on a fiber.
@@ -214,12 +250,19 @@ impl Lowering<'_, '_> {
             let local = next(self, &declared.name.clone(), class, &mut field)?;
             self.bind(*variable, local);
         }
+        if let Some(resumed) = captured.resumed {
+            let fiber = next(self, "fiber", Class::Number, &mut field)?;
+            self.resumed = Some(Resumed {
+                fiber,
+                ty: resumed.ty.clone(),
+            });
+        }
         Ok(())
     }
 
     /// The object of a handler whose clauses run on the stack of the `handle`: a stub for each
     /// operation, in the order of the declaration.
-    fn later_handler(&mut self, handler: &Handler, fiber: LocalId, ty: &Ty) -> Lowered<()> {
+    fn later_handler(&mut self, handler: &Handler, fiber: LocalId, ty: &Ty) -> Lowered<Ty> {
         let effect = &self.body.variables[handler.variable].ty;
         let Ty::Effect { id, .. } = effect else {
             return Err(Problem::Broken(
@@ -228,6 +271,7 @@ impl Lowering<'_, '_> {
         };
         let declaration = self.context.effect(*id)?;
         let mut fields = Vec::new();
+        let mut given = Ty::Never;
         for operation in &declaration.operations {
             let clause = handler
                 .clauses
@@ -235,7 +279,10 @@ impl Lowering<'_, '_> {
                 .find(|clause| clause.operation == operation.name);
             let clause = clause.ok_or(Problem::Broken("an operation without a clause"))?;
             let mode = Mode::Later(ty.clone());
-            let (closure, _) = self.clause_closure(*id, clause, fiber, mode)?;
+            let (closure, value) = self.clause_closure(*id, clause, fiber, mode)?;
+            if given == Ty::Never {
+                given = value;
+            }
             let own: Vec<Ty> = clause
                 .type_parameters
                 .iter()
@@ -255,7 +302,7 @@ impl Lowering<'_, '_> {
         }
         let object = self.local_value("handler", Class::Object, Value::New { tag: 0, fields })?;
         self.bind(handler.variable, object);
-        Ok(())
+        Ok(given)
     }
 
     /// The function that an operation calls: it puts the fiber aside with a request, an object
