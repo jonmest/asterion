@@ -4,11 +4,12 @@
 //! that no test comes near the time limit of the test runner. A file that imports another file of
 //! `tests/conformance` brings it along into its package.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::program;
+
+use super::parts::{self, root, with_imports};
 
 /// The folders of `tests/conformance`, with the number of parts that each is cut in.
 const FOLDERS: [(&str, usize); 10] = [
@@ -23,11 +24,6 @@ const FOLDERS: [(&str, usize); 10] = [
     ("traits", 1),
     ("types", 3),
 ];
-
-/// The folder `tests/conformance`.
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/conformance")
-}
 
 /// The names (`folder/name`) of the files in `folder`, sorted.
 fn names_in(folder: &str) -> Vec<String> {
@@ -44,15 +40,6 @@ fn names_in(folder: &str) -> Vec<String> {
     names
 }
 
-/// The files of `folder` that are not programs, such as the JavaScript that programs import.
-fn other_files(folder: &str) -> Vec<PathBuf> {
-    let files = fs::read_dir(root().join(folder)).unwrap();
-    let paths = files.map(|file| file.unwrap().path());
-    paths
-        .filter(|path| path.extension().is_none_or(|extension| extension != "ast"))
-        .collect()
-}
-
 /// The files of `folder`, of which every `of`th one from `index` on is in the part.
 fn part(folder: &str, index: usize, of: usize) -> Vec<String> {
     names_in(folder)
@@ -60,29 +47,6 @@ fn part(folder: &str, index: usize, of: usize) -> Vec<String> {
         .skip(index)
         .step_by(of)
         .collect()
-}
-
-/// The names that the file `name` imports and that are files of `tests/conformance`.
-fn imports(name: &str) -> Vec<String> {
-    let text = fs::read_to_string(root().join(format!("{name}.ast"))).unwrap();
-    let imported = text.lines().filter_map(|line| line.strip_prefix("import "));
-    let paths = imported.filter_map(|rest| rest.split_whitespace().next());
-    let files = paths.filter(|path| root().join(format!("{path}.ast")).is_file());
-    files.map(str::to_owned).collect()
-}
-
-/// The names in `part` and the files that they import, and those files import, sorted.
-fn with_imports(part: &[String]) -> Vec<String> {
-    let mut all: BTreeSet<String> = part.iter().cloned().collect();
-    let mut open: Vec<String> = part.to_vec();
-    while let Some(name) = open.pop() {
-        for import in imports(&name) {
-            if all.insert(import.clone()) {
-                open.push(import);
-            }
-        }
-    }
-    all.into_iter().collect()
 }
 
 /// What running the tests of a module should print. A test passes unless the lines before it are
@@ -117,25 +81,12 @@ fn programs_say(folder: &str, index: usize, of: usize) {
     let names = with_imports(&part(folder, index, of));
     let package =
         PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("rules-{folder}-{index}"));
-    drop(fs::remove_dir_all(&package));
     let mut lines = Vec::new();
     for name in &names {
         let text = fs::read_to_string(root().join(format!("{name}.ast"))).unwrap();
         lines.extend(expected(name, &text));
-        let copy = package.join(format!("{name}.ast"));
-        fs::create_dir_all(copy.parent().unwrap()).unwrap();
-        fs::write(copy, text).unwrap();
     }
-    for folder in names
-        .iter()
-        .filter_map(|name| name.split_once('/'))
-        .map(|(folder, _)| folder)
-    {
-        for other in other_files(folder) {
-            let copy = package.join(folder).join(other.file_name().unwrap());
-            fs::write(copy, fs::read(other).unwrap()).unwrap();
-        }
-    }
+    parts::copy_package(&package, &names);
     let passed = lines.iter().filter(|line| line.starts_with("ok ")).count();
     let count = lines.iter().filter(|line| !line.starts_with(' ')).count();
     lines.push(format!("{passed} of {count} tests passed"));

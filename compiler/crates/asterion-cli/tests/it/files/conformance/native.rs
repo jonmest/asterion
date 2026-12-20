@@ -8,9 +8,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
+use std::slice;
 use std::thread;
 
 use crate::program;
+
+use super::parts;
 
 /// The folders of `tests/conformance`. A listed file must be in one of them.
 const FOLDERS: [&str; 10] = [
@@ -54,17 +57,58 @@ fn part(folder: &str, index: usize, of: usize) -> Vec<PathBuf> {
     taken.map(|name| root.join(name)).collect()
 }
 
+/// What to run for the file at `path`: the file itself, or when it imports files of
+/// `tests/conformance`, a package with the file and those files, because alone it would not compile.
+fn subject(path: &Path) -> PathBuf {
+    let root = parts::root();
+    let Some(name) = path
+        .strip_prefix(&root)
+        .ok()
+        .and_then(|name| name.with_extension("").to_str().map(str::to_owned))
+    else {
+        return path.to_owned();
+    };
+    let names = parts::with_imports(slice::from_ref(&name));
+    if names.len() == 1 {
+        return path.to_owned();
+    }
+    let package = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("native-{}", name.replace('/', "-")));
+    parts::copy_package(&package, &names);
+    package
+}
+
+/// Why the JavaScript run did not run the tests, if it did not: the compiler refused the program
+/// (two runs that fail to compile in the same way would be equal, but test nothing).
+fn not_run(output: &Output) -> Option<String> {
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let refused = text
+        .lines()
+        .any(|line| line.starts_with("error[") || line.contains("there is no module"));
+    refused.then_some(text)
+}
+
 /// What is different when the program at `path` runs on the native target, if anything.
 fn difference(path: &Path) -> Option<String> {
-    let path = path.to_str().unwrap();
-    let expected = program::asterion(&["test", path]);
-    let native = program::asterion(&["test", "--target", "native", path]);
+    let subject = subject(path);
+    let subject = subject.to_str().unwrap();
+    let expected = program::asterion(&["test", subject]);
+    if let Some(text) = not_run(&expected) {
+        return Some(format!(
+            "{subject}\nthe JavaScript run did not run the tests:\n{text}"
+        ));
+    }
+    let native = program::asterion(&["test", "--target", "native", subject]);
     let printed = |output: &Output| String::from_utf8_lossy(&output.stdout).into_owned();
     if printed(&native) == printed(&expected) && native.status.code() == expected.status.code() {
         return None;
     }
     Some(format!(
-        "{path}\n--- JavaScript ({:?})\n{}--- native ({:?})\n{}{}",
+        "{subject}\n--- JavaScript ({:?})\n{}--- native ({:?})\n{}{}",
         expected.status.code(),
         printed(&expected),
         native.status.code(),
