@@ -4,7 +4,7 @@
 
 use std::mem;
 
-use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, SHAPE, Shape};
+use asterion_abi::{FIELDS, Kind, LENGTH, SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 
 /// A new array with these elements and room for at least as many. It takes a reference to each
@@ -208,7 +208,7 @@ fn closure_code(code: u64) -> Compare {
 
 /// Whether nothing but the caller refers to an array, so that it may change.
 fn is_only(array: u64) -> bool {
-    memory::read(array, COUNT) == 1
+    objects::count(array) == 1
 }
 
 /// The array to change in place, with room for `length` elements and of the kind `kind`, as a new

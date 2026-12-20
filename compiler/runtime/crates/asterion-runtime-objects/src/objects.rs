@@ -264,10 +264,12 @@ pub fn make_static(object: u64) {
     }
 }
 
-/// The reference count of an object: negative while tasks share it.
+/// The reference count of an object: negative while tasks share it. Read as an atomic number,
+/// because other threads may change the count of a shared object at the same time; for one that is
+/// not shared, it is the same plain read.
 #[must_use]
 pub fn count(object: u64) -> i64 {
-    memory::read(object, COUNT).cast_signed()
+    memory::atomic_count(object).load(Ordering::Relaxed)
 }
 
 /// How many objects `Left` keeps on the stack before it needs memory of its own.
