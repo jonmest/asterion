@@ -168,8 +168,14 @@ fn the_examples_work() {
         let path = example.unwrap().path();
         // A folder of several packages names each package before its results.
         let results = succeed(&["test", path.to_str().unwrap()]);
-        assert!(results.lines().any(|line| line.starts_with("ok ")), "{results}");
-        assert!(!results.lines().any(|line| line.starts_with("failed ")), "{results}");
+        assert!(
+            results.lines().any(|line| line.starts_with("ok ")),
+            "{results}"
+        );
+        assert!(
+            !results.lines().any(|line| line.starts_with("failed ")),
+            "{results}"
+        );
     }
 }
 
