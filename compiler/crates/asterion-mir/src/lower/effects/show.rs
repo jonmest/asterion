@@ -193,6 +193,25 @@ impl Context<'_> {
         }
     }
 
+    /// Adds `, ` to the text in `text` if `condition` holds.
+    fn separate(&mut self, body: &mut Code, text: LocalId, condition: LocalId) -> Lowered<()> {
+        let separator = self.text(", ")?;
+        let mut later = Code {
+            locals: mem::take(&mut body.locals),
+            statements: Vec::new(),
+        };
+        let separated = later.assign(Class::Object, Value::Static(separator))?;
+        let joined = later.join(text, separated)?;
+        later.statements.push(Statement::Set(text, joined));
+        body.locals = later.locals;
+        body.statements.push(Statement::If {
+            condition,
+            then: Block(later.statements),
+            otherwise: Block::default(),
+        });
+        Ok(())
+    }
+
     /// An array as `(a, b)`, as the JavaScript target shows it.
     fn show_array(&mut self, code: &mut Code, element: &Ty, value: LocalId) -> Lowered<LocalId> {
         let class = self.class(element, &TypeScope::default())?;
@@ -204,7 +223,6 @@ impl Context<'_> {
         // The text and the position change while the loop runs: they start as copies.
         let text = code.assign(Class::Object, Value::Copy(open))?;
         let position = code.assign(Class::Number, Value::Copy(first))?;
-        let separator = self.text(", ")?;
         let label = LabelId(1);
         let compare = |operator, left, right| Value::Compare {
             operator,
@@ -222,19 +240,7 @@ impl Context<'_> {
             statements: Vec::new(),
         };
         let is_later = body.assign(Class::Number, compare(Comparison::Greater, position, first))?;
-        let mut later = Code {
-            locals: mem::take(&mut body.locals),
-            statements: Vec::new(),
-        };
-        let separated = later.assign(Class::Object, Value::Static(separator))?;
-        let joined = later.join(text, separated)?;
-        later.statements.push(Statement::Set(text, joined));
-        body.locals = later.locals;
-        body.statements.push(Statement::If {
-            condition: is_later,
-            then: Block(later.statements),
-            otherwise: Block::default(),
-        });
+        self.separate(&mut body, text, is_later)?;
         let item = body.assign(class, Value::Element(value, position))?;
         let shown = body.assign(Class::Object, Value::Call(show, vec![item]))?;
         let joined = body.join(text, shown)?;
