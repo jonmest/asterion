@@ -12,7 +12,12 @@ pub(crate) extern "C" fn ast_text_join(left: u64, right: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_char_text(code: u64) -> u64 {
     let character = u32::try_from(code).ok().and_then(char::from_u32);
-    text::new(&character.unwrap_or(char::REPLACEMENT_CHARACTER).to_string())
+    let mut buffer = [0; 4];
+    text::new(
+        character
+            .unwrap_or(char::REPLACEMENT_CHARACTER)
+            .encode_utf8(&mut buffer),
+    )
 }
 
 pub(crate) extern "C" fn ast_text_equal(left: u64, right: u64) -> u64 {

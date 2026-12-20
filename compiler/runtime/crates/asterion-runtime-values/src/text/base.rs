@@ -17,7 +17,14 @@ pub fn new(text: &str) -> u64 {
 
 /// New text with these bytes, which are UTF-8.
 pub(crate) fn from_bytes(bytes: &[u8]) -> u64 {
-    let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    from_parts(&[bytes])
+}
+
+/// New text with the bytes of these parts after each other, which together are UTF-8: one object,
+/// and each byte copied once.
+pub(crate) fn from_parts(parts: &[&[u8]]) -> u64 {
+    let total: usize = parts.iter().map(|part| part.len()).sum();
+    let length = u64::try_from(total).unwrap_or(u64::MAX);
     let object = objects::allocate(length.saturating_add(24));
     let shape = Shape {
         kind: Kind::Text,
@@ -27,7 +34,11 @@ pub(crate) fn from_bytes(bytes: &[u8]) -> u64 {
     memory::write(object, COUNT, 1);
     memory::write(object, SHAPE, shape.word());
     memory::write(object, LENGTH, length);
-    memory::copy(object, FIELDS, bytes);
+    let mut offset = FIELDS;
+    for part in parts {
+        memory::copy(object, offset, part);
+        offset = offset.saturating_add(i32::try_from(part.len()).unwrap_or(i32::MAX));
+    }
     object
 }
 
@@ -68,9 +79,7 @@ pub(crate) fn character(code: u64) -> char {
 /// Two texts after each other.
 #[must_use]
 pub fn join(left: u64, right: u64) -> u64 {
-    let mut joined = bytes(left).to_vec();
-    joined.extend_from_slice(bytes(right));
-    from_bytes(&joined)
+    from_parts(&[bytes(left), bytes(right)])
 }
 
 /// Where `part` first appears in `text`. An empty part appears at the start.

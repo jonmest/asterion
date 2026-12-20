@@ -76,15 +76,15 @@ pub fn join_parts(separator: u64, parts: u64) -> Option<u64> {
     if !base::fits(total) {
         return None;
     }
-    let mut joined = Vec::with_capacity(usize::try_from(total).unwrap_or(0));
+    let mut pieces = Vec::with_capacity(usize::try_from(count).unwrap_or(0).saturating_mul(2));
     for position in 0..count {
         if position > 0 {
-            joined.extend_from_slice(separator);
+            pieces.push(separator);
         }
         let part = memory::read(parts, objects::field_offset(position));
-        joined.extend_from_slice(base::bytes(part));
+        pieces.push(base::bytes(part));
     }
-    Some(base::from_bytes(&joined))
+    Some(base::from_parts(&pieces))
 }
 
 /// How many bytes joining these parts with this separator gives.
