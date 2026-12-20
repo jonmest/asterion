@@ -36,7 +36,7 @@ MIR after lowering and again after adding counts unless `ASTERION_CHECK_MIR=0`.
    and builds the entry points for `main` and tests. Hidden parameters such as type information,
    trait evidence, and effect handlers become ordinary MIR locals. A feature the target does not
    support yet returns `Problem::NotYet`; internal inconsistency returns `Problem::Broken`.
-2. **Check the lowered form.** `verify(program, Stage::Lowered)` sees that names, labels, and
+2. **Check the lowered form** (`asterion-mir-verify`). `verify(program, Stage::Lowered)` sees that names, labels, and
    local definitions are well formed, and that every local has a value wherever it is used. It
    returns a list of `Mistake` values; it does not print them.
 3. **Add counts** (`asterion-mir-counts`). `add_counts` inserts `Dup` where a new owner of an object appears and `Drop`
@@ -60,11 +60,11 @@ that the check and the runtime object checks find the mistake.
 | `src/blocks.rs` | The blocks inside a statement, and the locals that a statement or a value names |
 | `src/lower/` | Core to MIR, with a file for each kind of code; start at `program.rs` |
 | `src/ends.rs` | Which functions never return, and whether a program calls `catch_panic` |
-| `src/verify/` | The structural and flow checks, and `Stage` |
 | `src/print.rs` | The numbered printed form used by debug output and tests |
 | `src/problem.rs` | `Problem::NotYet` for unsupported features, and `Problem::Broken` |
 
-The counts (`add_counts`, `release_early`, `make_slip`) are in `asterion-mir-counts`.
+The counts (`add_counts`, `release_early`, `make_slip`) are in `asterion-mir-counts`, and the check
+(`verify`, `Stage`, `Mistake`) in `asterion-mir-verify`.
 
 ## What callers rely on
 

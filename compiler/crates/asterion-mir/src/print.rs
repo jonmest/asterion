@@ -270,7 +270,8 @@ impl Display for Printed<'_, Static> {
 }
 
 /// A local by its number, as the printed form and the messages of the check write it.
-pub(crate) fn local(LocalId(id): LocalId) -> String {
+#[must_use]
+pub fn local(LocalId(id): LocalId) -> String {
     format!("l{id}")
 }
 

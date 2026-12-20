@@ -49,6 +49,7 @@ dependencies = [
  "asterion-lsp",
  "asterion-mir",
  "asterion-mir-counts",
+ "asterion-mir-verify",
  "asterion-render",
  "asterion-span",
  "asterion-spec",
@@ -139,6 +140,14 @@ name = "asterion-mir-counts"
 version = "0.0.0"
 dependencies = [
  "asterion-abi",
+ "asterion-mir",
+ "asterion-mir-verify",
+]
+
+[[package]]
+name = "asterion-mir-verify"
+version = "0.0.0"
+dependencies = [
  "asterion-mir",
 ]
 

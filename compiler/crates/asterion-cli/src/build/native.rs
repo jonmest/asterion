@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use asterion_compile::{Library, Program};
-use asterion_mir::Stage;
 use asterion_mir_counts::Slip;
+use asterion_mir_verify::Stage;
 
 use crate::disk;
 use crate::program;
@@ -180,7 +180,7 @@ fn checks_mir() -> bool {
 
 /// Whether the check of MIR finds nothing, after showing what it found.
 fn verified(mir: &asterion_mir::Program, stage: Stage, err: &mut impl Write) -> io::Result<bool> {
-    let mistakes = asterion_mir::verify(mir, stage);
+    let mistakes = asterion_mir_verify::verify(mir, stage);
     if mistakes.is_empty() {
         return Ok(true);
     }

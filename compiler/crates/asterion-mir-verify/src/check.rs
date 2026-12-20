@@ -1,11 +1,12 @@
 //! The check of MIR (ARC-19): it runs after the lowering and after the counts are added, and finds
 //! the mistakes of the compiler that would make a native program crash or leave objects alive.
 
-use crate::ends;
-use crate::ends::Ends;
-use crate::tree::{Class, Function, FunctionId, GlobalId, Local, LocalId, Program, StaticId};
-use crate::verify::mistake::{Mistake, Named, Place, What};
-use crate::verify::{structure, walk};
+use crate::mistake::{Mistake, Named, Place, What};
+use crate::structure;
+use crate::walk;
+use asterion_mir::ends;
+use asterion_mir::ends::Ends;
+use asterion_mir::{Class, Function, FunctionId, GlobalId, Local, LocalId, Program, StaticId};
 
 /// What has been done to MIR, which says what the check can expect of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

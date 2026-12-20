@@ -1,0 +1,12 @@
+[package]
+name = "asterion-mir-verify"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+asterion-mir.workspace = true
+
+[lints]
+workspace = true

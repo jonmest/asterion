@@ -1,6 +1,7 @@
 //! The counts and the check of MIR around calls that can be stopped, cells, and parameters.
 
-use asterion_mir::{Block, Function, Program, Stage, Statement, Value};
+use asterion_mir::{Block, Function, Program, Statement, Value};
+use asterion_mir_verify::Stage;
 
 use crate::mir;
 
@@ -129,7 +130,7 @@ fn the_local_of_a_call_that_was_stopped_holds_nothing_to_let_go_of() {
     };
     then.0.insert(0, mir::release(3));
     assert_eq!(
-        mir::lines(&asterion_mir::verify(&program, Stage::Counted)),
+        mir::lines(&asterion_mir_verify::verify(&program, Stage::Counted)),
         "in f0 `main`, local l3 `made`, statement 4: it lets go of a value that it does not have yet, which would crash the program"
     );
 }
@@ -156,7 +157,7 @@ fn a_check_for_a_stop_signal_comes_right_after_a_call() {
     );
     let program = mir::program(vec![main]);
     assert_eq!(
-        mir::lines(&asterion_mir::verify(&program, Stage::Lowered)),
+        mir::lines(&asterion_mir_verify::verify(&program, Stage::Lowered)),
         "in f0 `main`, statement 1: it checks for a stop signal that no call before it gave"
     );
 }
@@ -252,7 +253,7 @@ fn a_local_that_holds_objects_never_gets_a_number() {
     );
     let program = mir::program(vec![main]);
     assert_eq!(
-        mir::lines(&asterion_mir::verify(&program, Stage::Lowered)),
+        mir::lines(&asterion_mir_verify::verify(&program, Stage::Lowered)),
         "in f0 `main`, local l0 `shown`, statement 0: it gets a number but holds objects, so letting go of it would crash the program"
     );
 }

@@ -2,7 +2,8 @@
 //! that can panic is checked, and the check lets go of what the function owns.
 
 use asterion_abi::{NumberType, RuntimeFunction};
-use asterion_mir::{Operator, Program, Stage, Statement, Value};
+use asterion_mir::{Operator, Program, Statement, Value};
+use asterion_mir_verify::Stage;
 
 use crate::mir;
 
@@ -138,7 +139,7 @@ fn a_value_that_can_panic_without_a_check_is_a_mistake_where_panics_are_caught()
             work.body.0.remove(first);
         }
     }
-    let mistakes = asterion_mir::verify(&program, Stage::Counted);
+    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
     assert_eq!(
         mir::lines(&mistakes),
         "in f1 `work`, statement 2: no `Stopped` checks the stop signal that this value can give"

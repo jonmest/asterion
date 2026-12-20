@@ -2,9 +2,10 @@
 
 use asterion_abi::RuntimeFunction;
 use asterion_mir::{
-    Block, Class, Convention, Function, FunctionId, LabelId, Local, LocalId, Program, Stage,
-    Statement, Static, StaticId, Value,
+    Block, Class, Convention, Function, FunctionId, LabelId, Local, LocalId, Program, Statement,
+    Static, StaticId, Value,
 };
+use asterion_mir_verify::Stage;
 
 /// A local by its number.
 pub(crate) fn l(id: u32) -> LocalId {
@@ -134,16 +135,16 @@ pub(crate) fn dup(local: u32) -> Statement {
 /// Adds the counts, checks that the check of MIR finds nothing, and gives back the printed form
 /// of function `id`.
 pub(crate) fn counted(program: Program, id: usize) -> String {
-    let lowered = asterion_mir::verify(&program, Stage::Lowered);
+    let lowered = asterion_mir_verify::verify(&program, Stage::Lowered);
     assert!(lowered.is_empty(), "{}", lines(&lowered));
     let program = asterion_mir_counts::add_counts(program);
-    let mistakes = asterion_mir::verify(&program, Stage::Counted);
+    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
     assert!(mistakes.is_empty(), "{}\n{program}", lines(&mistakes));
     program.functions.get(id).unwrap().to_string()
 }
 
 /// The mistakes, one on each line.
-pub(crate) fn lines(mistakes: &[asterion_mir::Mistake]) -> String {
+pub(crate) fn lines(mistakes: &[asterion_mir_verify::Mistake]) -> String {
     let lines: Vec<String> = mistakes.iter().map(ToString::to_string).collect();
     lines.join("\n")
 }
@@ -152,7 +153,7 @@ pub(crate) fn lines(mistakes: &[asterion_mir::Mistake]) -> String {
 /// back function `id`.
 pub(crate) fn released(program: Program, id: usize) -> Function {
     let program = asterion_mir_counts::release_early(asterion_mir_counts::add_counts(program));
-    let mistakes = asterion_mir::verify(&program, Stage::Counted);
+    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
     assert!(mistakes.is_empty(), "{}\n{program}", lines(&mistakes));
     program.functions.get(id).unwrap().clone()
 }

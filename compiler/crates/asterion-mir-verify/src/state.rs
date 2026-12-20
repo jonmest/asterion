@@ -1,6 +1,6 @@
 //! What the check knows about each local at a statement, on all ways that reach it.
 
-use crate::verify::mistake::{Owned, Place, Since};
+use crate::mistake::{Owned, Place, Since};
 
 /// What a local holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

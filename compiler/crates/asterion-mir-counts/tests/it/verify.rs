@@ -1,14 +1,15 @@
 //! What the check of MIR finds in functions with mistakes, written by hand. Each message names the
 //! function, the local, and the statement by its number in the printed form.
 
-use asterion_mir::{FunctionId, Program, Stage, Value};
+use asterion_mir::{FunctionId, Program, Value};
 use asterion_mir_counts::Slip;
+use asterion_mir_verify::Stage;
 
 use crate::mir;
 
 /// The messages of the check.
 fn found(program: &Program, stage: Stage) -> String {
-    mir::lines(&asterion_mir::verify(program, stage))
+    mir::lines(&asterion_mir_verify::verify(program, stage))
 }
 
 /// `main`: makes text, and gives back its length.

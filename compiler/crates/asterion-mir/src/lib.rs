@@ -7,11 +7,10 @@ mod calculations;
 pub mod ends;
 mod lower;
 pub mod ownership;
-mod print;
+pub mod print;
 mod problem;
 mod tree;
 mod values;
-mod verify;
 
 pub use lower::lower;
 pub use problem::{Feature, Problem};
@@ -20,4 +19,3 @@ pub use tree::{
     Statement, Static, StaticField, StaticId, Test,
 };
 pub use values::{BitOperator, Compared, Comparison, FloatOperator, Operator, TypeBit, Value};
-pub use verify::{Mistake, Named, Owned, Place, Since, Stage, What, verify};

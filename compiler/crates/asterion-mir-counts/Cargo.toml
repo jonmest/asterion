@@ -9,5 +9,8 @@ publish.workspace = true
 asterion-abi.workspace = true
 asterion-mir.workspace = true
 
+[dev-dependencies]
+asterion-mir-verify.workspace = true
+
 [lints]
 workspace = true

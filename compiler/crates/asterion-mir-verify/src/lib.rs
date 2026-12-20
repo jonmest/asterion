@@ -4,7 +4,7 @@ mod check;
 mod mistake;
 mod owners;
 mod state;
-pub(crate) mod structure;
+mod structure;
 mod walk;
 
 pub use check::{Stage, verify};

@@ -1,11 +1,11 @@
 //! What each local holds along the walk: how many references it owns, and what taking, handing
 //! over, and letting go of one does to it (ARC-19).
 
-use crate::tree::{Class, LocalId};
-use crate::verify::check::Stage;
-use crate::verify::mistake::{Place, What};
-use crate::verify::state::{Held, Slot};
-use crate::verify::walk::Walker;
+use crate::check::Stage;
+use crate::mistake::{Place, What};
+use crate::state::{Held, Slot};
+use crate::walk::Walker;
+use asterion_mir::{Class, LocalId};
 
 impl Walker<'_, '_> {
     /// What a local holds when it gets a value with a reference of its own.

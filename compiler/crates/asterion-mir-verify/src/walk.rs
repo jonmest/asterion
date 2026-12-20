@@ -10,14 +10,14 @@
 
 use std::mem;
 
-use crate::blocks;
-use crate::ownership;
-use crate::tree::{Block, LabelId, LocalId, Statement};
-use crate::values::Value;
-use crate::verify::check::{Reporter, Stage};
-use crate::verify::mistake::{Place, Since, What};
-use crate::verify::owners;
-use crate::verify::state::{self, Disagreement, Flow, Held, Slot};
+use crate::check::{Reporter, Stage};
+use crate::mistake::{Place, Since, What};
+use crate::owners;
+use crate::state::{self, Disagreement, Flow, Held, Slot};
+use asterion_mir::Value;
+use asterion_mir::blocks;
+use asterion_mir::ownership;
+use asterion_mir::{Block, LabelId, LocalId, Statement};
 
 /// How often a loop is walked at most until what holds at its start settles.
 const ROUNDS: usize = 4;

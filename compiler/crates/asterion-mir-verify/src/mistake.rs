@@ -3,8 +3,8 @@
 
 use std::fmt::{self, Display, Formatter};
 
-use crate::print;
-use crate::tree::{FunctionId, GlobalId, LabelId, LocalId, StaticId};
+use asterion_mir::print;
+use asterion_mir::{FunctionId, GlobalId, LabelId, LocalId, StaticId};
 
 /// The number of a statement in the printed form of its function (`print.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

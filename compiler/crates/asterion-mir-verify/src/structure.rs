@@ -4,12 +4,12 @@
 //! `catch_panic`, every value that gives a stop signal is checked by a `Stopped`, through which a
 //! panic leaves.
 
-use crate::blocks;
-use crate::ownership;
-use crate::tree::{Block, Class, LabelId, LocalId, Statement, StaticId};
-use crate::values::Value;
-use crate::verify::check::{Reporter, Unchecked};
-use crate::verify::mistake::{Place, What};
+use crate::check::{Reporter, Unchecked};
+use crate::mistake::{Place, What};
+use asterion_mir::Value;
+use asterion_mir::blocks;
+use asterion_mir::ownership;
+use asterion_mir::{Block, Class, LabelId, LocalId, Statement, StaticId};
 
 /// Checks the names in a function.
 pub(crate) fn check(reporter: &mut Reporter<'_>, unchecked: Unchecked) {
