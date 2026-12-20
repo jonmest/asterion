@@ -16,10 +16,10 @@ use hyper::rt::{Read, Write};
 use hyper::{Request, Response, Uri, Version};
 use tokio::net::{TcpStream, lookup_host};
 
-#[cfg(feature = "tls")]
-use super::executor::Reactor;
 use super::target::{Scheme, Target};
 use super::tls;
+#[cfg(feature = "tls")]
+use crate::executor::Reactor;
 use crate::io::Io;
 use crate::outgoing::Outgoing;
 use crate::problems::{self, HttpProblem};

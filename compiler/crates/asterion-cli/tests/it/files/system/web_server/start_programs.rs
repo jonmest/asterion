@@ -1,5 +1,6 @@
 //! The start program that a native program gets (decision 0029): the one without TLS and HTTP/2
-//! unless the program sends requests. A built program starts with a copy of its start program.
+//! unless the program sends requests or serves over TLS. A built program starts with a copy of its
+//! start program.
 //! Needs both start programs next to `asterion`: `just runtime`.
 
 use std::fs;
@@ -41,7 +42,7 @@ fn program(folder_name: &str, source: &str) -> Vec<u8> {
 
 // [PRG-16], [PRG-18]
 #[test]
-fn only_a_program_that_sends_requests_gets_the_start_program_with_tls() {
+fn only_a_program_that_sends_requests_or_serves_over_tls_gets_the_start_program_with_tls() {
     let plain = start("asterion-start-plain");
     let full = start("asterion-start");
     assert!(plain.len() < full.len());
@@ -63,4 +64,12 @@ fn only_a_program_that_sends_requests_gets_the_start_program_with_tls() {
                  let _ = http.send_stream(http.request(Post, \"https://example.com/\"), \
                  fn(out) { http.write_text(out, \"a\") })\n}\n";
     assert!(program("start_program_parts", parts).starts_with(&full));
+    let tls = "import std/async with Async\n\
+               import std/http with HttpError, HttpServer, HttpsServer, Request, Response, \
+               TlsKeys\n\n\
+               fn main() -> Unit does HttpServer, HttpsServer, Async, Fail[HttpError] {\n  \
+               let keys = TlsKeys { certificate: \"a.pem\", key: \"b.pem\" }\n  \
+               http.serve_tls(\"127.0.0.1:0\", keys, fn(request: Request) -> Response { \
+               http.response(200, request.url) })\n}\n";
+    assert!(program("start_program_tls_server", tls).starts_with(&full));
 }

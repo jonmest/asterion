@@ -40,6 +40,14 @@ pub(crate) extern "C" fn ast_http_stop(server: u64) {
     http::stop(server);
 }
 
+pub(crate) extern "C" fn ast_https_listen(address: u64, keys: u64) -> Pair {
+    http::listen_tls(address, keys, http::Bodies::Whole)
+}
+
+pub(crate) extern "C" fn ast_https_listen_in_parts(address: u64, keys: u64) -> Pair {
+    http::listen_tls(address, keys, http::Bodies::InParts)
+}
+
 pub(crate) extern "C" fn ast_http_parts_listen(address: u64) -> Pair {
     http::listen(address, http::Bodies::InParts)
 }

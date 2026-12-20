@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use hyper::body::Incoming;
-use hyper::header::CONTENT_LENGTH;
-use hyper::{Request, Response, StatusCode};
+use hyper::header::{CONTENT_LENGTH, HOST};
+use hyper::{Request, Response, StatusCode, Version};
 use tokio::sync::{mpsc, oneshot};
 
 use super::gone::{Gone, Watch};
@@ -56,6 +56,28 @@ fn empty(status: StatusCode) -> Response<Outgoing> {
     response
 }
 
+/// The URL and the headers of a request as the program sees them. A request of HTTP/2 has its
+/// host and path in the URL instead of in a header and the request line, so the program gets
+/// them as over HTTP/1.1: the path with the query, and the header `host` first.
+fn url_and_headers(request: &Request<Incoming>) -> (String, Vec<Header>) {
+    let mut headers = shapes::from_map(request.headers());
+    let uri = request.uri();
+    if request.version() != Version::HTTP_2 {
+        return (uri.to_string(), headers);
+    }
+    if let Some(authority) = uri.authority()
+        && !request.headers().contains_key(HOST)
+    {
+        let host = Header {
+            name: "host".to_owned(),
+            value: authority.as_str().to_owned(),
+        };
+        headers.insert(0, host);
+    }
+    let path = uri.path_and_query().map_or("/", |path| path.as_str());
+    (path.to_owned(), headers)
+}
+
 /// Gives a request to the program, and gives back its answer. A method that `Method` does not have
 /// gets 501, and a body that is too large 413.
 pub(crate) async fn arrived(
@@ -66,8 +88,7 @@ pub(crate) async fn arrived(
     let Some(method) = shapes::method_tag(request.method().as_str()) else {
         return Ok(empty(StatusCode::NOT_IMPLEMENTED));
     };
-    let url = request.uri().to_string();
-    let headers = shapes::from_map(request.headers());
+    let (url, headers) = url_and_headers(&request);
     let declared = request
         .headers()
         .get(CONTENT_LENGTH)

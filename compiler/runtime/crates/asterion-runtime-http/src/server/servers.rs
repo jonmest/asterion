@@ -17,6 +17,7 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::text;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex as Lock;
 use tokio::sync::mpsc;
@@ -25,6 +26,7 @@ use tokio::time;
 
 use super::answers;
 use super::arrived::{self, Arrival, Arrived, Bodies, Body};
+use super::secure::{self, Keys};
 use crate::io::Io;
 use crate::problems::{self, HttpProblem};
 use crate::shapes;
@@ -58,23 +60,40 @@ static LAST: AtomicU64 = AtomicU64::new(0);
 /// `HttpServer.listen(address)`, or `HttpParts.listen(address)` for bodies in parts.
 #[must_use]
 pub fn listen(address: u64, bodies: Bodies) -> Pair {
+    listen_with(&text::string(address), None, bodies)
+}
+
+/// `HttpsServer.listen(address, keys)`, or `HttpsServer.listen_in_parts(address, keys)`: reads the
+/// keys before it listens.
+#[must_use]
+pub fn listen_tls(address: u64, keys: u64, bodies: Bodies) -> Pair {
     let address = text::string(address);
-    let Some(parsed) = addresses::parse(&address) else {
-        return results::answer(Waited::Done(()), |()| HttpProblem::BadUrl.failure(&address));
+    let certificate = text::string(objects::field(keys, 0));
+    let key = text::string(objects::field(keys, 1));
+    match secure::keys(&certificate, &key) {
+        Ok(keys) => listen_with(&address, Some(keys), bodies),
+        Err(problem) => results::answer(Waited::Done(()), |()| problem.failure(&address)),
+    }
+}
+
+/// Listens at `address`, with TLS if there are keys.
+fn listen_with(address: &str, keys: Option<Keys>, bodies: Bodies) -> Pair {
+    let Some(parsed) = addresses::parse(address) else {
+        return results::answer(Waited::Done(()), |()| HttpProblem::BadUrl.failure(address));
     };
-    let target = address.clone();
+    let target = address.to_owned();
     let waited = reactor::wait(async move {
         let bound = TcpListener::bind((parsed.host.as_str(), parsed.port)).await;
         bound.map_err(|error| problems::of_listening(&error, &target))
     });
     results::answer(waited, |bound| match bound {
-        Ok(listener) => results::ok_object(listening(listener, &address, bodies)),
-        Err(problem) => problem.failure(&address),
+        Ok(listener) => results::ok_object(listening(listener, address, keys, bodies)),
+        Err(problem) => problem.failure(address),
     })
 }
 
 /// Keeps a server that listens, starts to take its connections, and gives back its `Server`.
-fn listening(listener: TcpListener, address: &str, bodies: Bodies) -> u64 {
+fn listening(listener: TcpListener, address: &str, keys: Option<Keys>, bodies: Bodies) -> u64 {
     let address = listener
         .local_addr()
         .map_or_else(|_| address.to_owned(), addresses::text);
@@ -91,7 +110,7 @@ fn listening(listener: TcpListener, address: &str, bodies: Bodies) -> u64 {
     });
     let stopped = server.stopped.stopped();
     let taking = reactor::tokio().spawn(race::unless(
-        take(listener, arrival, Arc::clone(&server)),
+        take(listener, keys, arrival, Arc::clone(&server)),
         stopped,
     ));
     *server.taking.lock().unwrap_or_else(PoisonError::into_inner) = Some(taking);
@@ -102,21 +121,45 @@ fn listening(listener: TcpListener, address: &str, bodies: Bodies) -> u64 {
 }
 
 /// Takes the connections of a listener, each into a task of Tokio, until the server stops.
-async fn take(listener: TcpListener, arrival: Arc<Arrival>, server: Arc<Server>) {
+async fn take(
+    listener: TcpListener,
+    keys: Option<Keys>,
+    arrival: Arc<Arrival>,
+    server: Arc<Server>,
+) {
     loop {
         let Ok((stream, peer)) = listener.accept().await else {
             time::sleep(AFTER_A_REFUSAL).await;
             continue;
         };
         let from: Arc<str> = Arc::from(addresses::text(peer));
-        let connection = serve(stream, from, Arc::clone(&arrival));
-        reactor::tokio().spawn(race::unless(connection, server.stopped.stopped()));
+        let arrival = Arc::clone(&arrival);
+        let stopped = server.stopped.stopped();
+        if let Some(keys) = &keys {
+            let connection = secure::serve(keys, stream, from, arrival);
+            reactor::tokio().spawn(race::unless(connection, stopped));
+        } else {
+            let connection = serve(stream, from, arrival);
+            reactor::tokio().spawn(race::unless(connection, stopped));
+        }
     }
 }
 
 /// Answers the requests of one connection.
 fn serve(stream: TcpStream, from: Arc<str>, arrival: Arc<Arrival>) -> impl Future<Output = ()> {
     drop(stream.set_nodelay(true));
+    serve_http1(stream, from, arrival)
+}
+
+/// Answers the requests of one connection with HTTP/1.1, also over TLS.
+pub(crate) fn serve_http1<S>(
+    stream: S,
+    from: Arc<str>,
+    arrival: Arc<Arrival>,
+) -> impl Future<Output = ()> + use<S>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     let service = service_fn(move |request| {
         arrived::arrived(request, Arc::clone(&from), Arc::clone(&arrival))
     });

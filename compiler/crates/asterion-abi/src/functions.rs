@@ -342,6 +342,10 @@ macro_rules! with_runtime_functions {
             fn ast_http_read(stream, count) -> Pair = HttpRead;
             /// `Http.close(stream)`.
             fn ast_http_close(stream) -> Nothing = HttpClose;
+            /// `HttpsServer.listen(address, keys)`.
+            fn ast_https_listen(address, keys) -> Pair = HttpsListen;
+            /// `HttpsServer.listen_in_parts(address, keys)`.
+            fn ast_https_listen_in_parts(address, keys) -> Pair = HttpsListenInParts;
 
             // Numbers: reading them, checking that a number fits, converting, and the operations
             // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).

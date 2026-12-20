@@ -1,0 +1,25 @@
+//! What web servers have of TLS in a start program without the feature `tls`: nothing. `asterion`
+//! gives a program that listens with TLS the start program with TLS.
+
+use std::future::Ready;
+use std::sync::Arc;
+
+use tokio::net::TcpStream;
+
+use super::arrived::Arrival;
+use crate::problems::HttpProblem;
+
+/// The keys of a server, which there cannot be.
+#[derive(Clone)]
+pub(crate) enum Keys {}
+
+/// Why there are no keys.
+pub(crate) fn keys(_: &str, _: &str) -> Result<Keys, HttpProblem> {
+    let message = "this start program has no TLS";
+    Err(HttpProblem::NoAnswer(message.into()))
+}
+
+/// Never called, as there are no keys.
+pub(crate) fn serve(keys: &Keys, _: TcpStream, _: Arc<str>, _: Arc<Arrival>) -> Ready<()> {
+    match *keys {}
+}

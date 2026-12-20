@@ -1,7 +1,8 @@
 # `asterion-runtime-http`
 
 Web servers and the client of the runtime library of the native target, on hyper and the threads
-of the reactor (decisions 0029 and 0030). Servers speak HTTP/1.1 without TLS. The client speaks
+of the reactor (decisions 0029 and 0030). Servers speak HTTP/1.1, and over TLS HTTP/2 or HTTP/1.1 as
+the client chooses during the handshake. The client speaks
 HTTP/1.1, and for `https` TLS, with HTTP/2 when the server chooses it during the handshake. It uses
 `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`,
 `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `http-body-util`,
@@ -16,10 +17,16 @@ HTTP/1.1, and for `https` TLS, with HTTP/2 when the server chooses it during the
   (`answers.rs`); the request that a task of a server answers, which the tasks that it starts know
   too (`requests.rs`); and a client that goes away before its answer is whole, which cancels the
   task of its request function so that its `defer` expressions run (`gone.rs`).
+  - Servers of `HttpsServer` read their keys once, before they listen, and speak TLS on each
+    connection, with HTTP/2 or HTTP/1.1 on top (`secure.rs`). A handshake may take 10 seconds.
+    HTTP/2 gives a request its host in the URL; the server gives the program the path and a
+    header `host`, as over HTTP/1.1 (`arrived.rs`).
+- **The feature `tls`.** TLS and HTTP/2, for the client and for servers, which the start program
+  without it leaves out (`client/without_tls.rs`, `server/without_tls.rs`). `executor.rs` runs the
+  work of HTTP/2 on the threads of the reactor.
 - **`client.rs` and `client/`.** Requests to web servers, whose answers are read in parts
   (PRG-16, PRG-19): where a URL goes (`target.rs`); the requests (`requests.rs`); connections over
-  TCP, TLS for `https` (`tls.rs`), and HTTP/1.1 or HTTP/2 on top (`connections.rs`), with the
-  threads of the reactor as the executor that HTTP/2 needs (`executor.rs`); the connections that
+  TCP, TLS for `https` (`tls.rs`), and HTTP/1.1 or HTTP/2 on top (`connections.rs`); the connections that
   are kept between requests (`pool.rs`); and answers that point elsewhere, which are followed as
   `fetch` follows them (`redirects.rs`).
   - The client offers HTTP/2 and HTTP/1.1 during the TLS handshake (ALPN), as `fetch` of Node
@@ -62,7 +69,7 @@ Two blocks in `io.rs`, which let Tokio fill the buffers of hyper.
 From `compiler/runtime`: `cargo test -p asterion-runtime-http --target x86_64-unknown-linux-musl`.
 The servers and the client are tested through programs, from `compiler/`, with
 `cargo nextest run -p asterion-cli conformance::web conformance::client conformance::tls`; the last
-runs the client against servers of Node with the certificates for tests in
+two run the client against servers of Node, and servers of both targets against Node and curl, with the certificates for tests in
 `compiler/crates/asterion-cli/tests/it/files/conformance/certificates/`.
 
 `ring` is C and assembly; its C uses only what musl and glibc share, so the C compiler of the system

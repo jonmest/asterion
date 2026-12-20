@@ -3,8 +3,6 @@
 //! between requests, and answers that point elsewhere are followed.
 
 mod connections;
-#[cfg(feature = "tls")]
-mod executor;
 mod pool;
 mod redirects;
 mod requests;

@@ -8,7 +8,7 @@ use hyper::rt::Executor;
 
 /// Starts the work of hyper on the threads of the reactor.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Reactor;
+pub(crate) struct Reactor;
 
 impl<F> Executor<F> for Reactor
 where
