@@ -83,7 +83,7 @@ Every technical word we use, sorted by where you meet it.
 | **TLS**, **`https`** | The encryption of a connection between a client and a server. A URL with `https` asks for HTTP over TLS. The *handshake* at the start agrees on keys, and the server shows its certificate |
 | **Certificate**, **root certificate** | A signed statement that a key belongs to a name such as `example.com`, valid for some time. A client accepts it only if a chain of signatures leads to a root certificate that it trusts; the system keeps those in a file such as `/etc/ssl/certs/ca-certificates.crt` |
 | **HTTP/2**, **ALPN** | A newer form of HTTP that sends many requests over one connection at once, with the same methods, headers, and bodies. Over TLS, client and server pick HTTP/2 or HTTP/1.1 during the handshake, which is called ALPN |
-| **rustls**, **aws-lc-rs** | A Rust library for TLS, and the library of cryptography in C and assembly under it |
+| **rustls**, **ring** | A Rust library for TLS, and the library of cryptography in Rust, C, and assembly under it |
 | **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
 | **Subscription** | A stream that a page keeps open while its model asks for it, as a `Sub` of `examples/ui` |

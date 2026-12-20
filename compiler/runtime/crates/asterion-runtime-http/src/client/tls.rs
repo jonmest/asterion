@@ -8,7 +8,7 @@ use std::io;
 use std::sync::{Arc, OnceLock};
 
 use rustls::client::ClientConfig;
-use rustls::crypto::aws_lc_rs;
+use rustls::crypto::ring;
 use rustls::pki_types::ServerName;
 use rustls::{CertificateError, RootCertStore};
 use tokio::net::TcpStream;
@@ -24,7 +24,7 @@ static CONFIG: OnceLock<Result<Arc<ClientConfig>, HttpProblem>> = OnceLock::new(
 pub(super) fn config() -> Result<Arc<ClientConfig>, HttpProblem> {
     let made = CONFIG.get_or_init(|| {
         let roots = roots()?;
-        let provider = Arc::new(aws_lc_rs::default_provider());
+        let provider = Arc::new(ring::default_provider());
         let builder = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .map_err(|error| no_answer(&error.to_string()))?;

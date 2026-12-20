@@ -6,7 +6,7 @@ HTTP/1.1, and for `https` TLS, with HTTP/2 when the server chooses it during the
 `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`,
 `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `http-body-util`,
 `hyper`, `libc` (for the numbers of the errors of the system in `problems.rs`), `rustls` with
-`aws-lc-rs`, `rustls-native-certs`, `tokio`, and `tokio-rustls`.
+`ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`.
 
 ## What is in it
 
@@ -56,5 +56,5 @@ The servers and the client are tested through programs, from `compiler/`, with
 against servers of Node with the certificates for tests in
 `compiler/crates/asterion-cli/tests/it/files/conformance/certificates/`.
 
-`aws-lc-rs` is C and assembly, so building this crate for musl needs a C compiler for musl:
-`x86_64-linux-musl-gcc`, which the package `musl-tools` of Debian and Ubuntu installs.
+`ring` is C and assembly; its C uses only what musl and glibc share, so the C compiler of the system
+builds it for musl (`compiler/runtime/.cargo/config.toml` names it).
