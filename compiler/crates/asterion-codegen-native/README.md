@@ -45,6 +45,11 @@ the result.
 - **The ABI comes from `asterion-abi`.** Object offsets, shape words, number codes, runtime
   function order, header fields, and fixup format must match it exactly. Do not duplicate
   constants here.
+- **Code is placed so that speed does not depend on other code.** Every function starts at a
+  multiple of 32 bytes, and a function with a loop starts with no-operation instructions that put
+  the header of its innermost loop at a multiple of 32 bytes, because Cranelift aligns neither
+  and the same loop runs at very different speeds at different places. Costs: about 16 bytes
+  per function, plus at most 31 bytes for a function with a loop.
 - **Relocation support is deliberately small.** The image resolves PC-relative x86-64 calls and
   branches and absolute 8-byte addresses. A new instruction shape that produces another
   relocation must be handled or refused with a clear `Problem`.
