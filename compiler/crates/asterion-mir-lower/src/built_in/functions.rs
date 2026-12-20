@@ -33,6 +33,10 @@ impl Lowering<'_, '_> {
                 let quoted = Value::Runtime(RuntimeFunction::Quote, vec![text.local]);
                 self.assign("quoted", Ty::String, quoted)
             }
+            (BuiltIn::JsonText, [json]) => {
+                let written = Value::Runtime(RuntimeFunction::JsonText, vec![json.local]);
+                self.assign("written", Ty::String, written)
+            }
             (BuiltIn::QuoteCharacter, [character]) => {
                 let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);
                 self.assign("quoted", Ty::String, quoted)
@@ -145,6 +149,7 @@ impl Lowering<'_, '_> {
             TextOperation::Join => (RuntimeFunction::TextJoinParts, Ty::String),
             TextOperation::Repeat => (RuntimeFunction::TextRepeat, Ty::String),
             TextOperation::Reverse => (RuntimeFunction::TextReverse, Ty::String),
+            TextOperation::JsonEscaped => (RuntimeFunction::TextJsonEscaped, Ty::String),
             TextOperation::ToUpper => (RuntimeFunction::TextToUpper, Ty::String),
             TextOperation::ToLower => (RuntimeFunction::TextToLower, Ty::String),
             TextOperation::CharCount => {

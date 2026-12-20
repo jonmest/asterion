@@ -12,6 +12,8 @@ pub enum BuiltIn {
     Quote,
     /// The same for a character, which is in single quotes.
     QuoteCharacter,
+    /// A value of `Json` of `std/json` as text without spaces, written into one buffer (TYP-26).
+    JsonText,
     /// The Unicode scalar value of a character, as a `u32` (TYP-57).
     CharCode,
     /// The character with a Unicode scalar value, if the number is one (TYP-57).
@@ -167,6 +169,7 @@ impl BuiltIn {
         let mut all = [
             Self::Quote,
             Self::QuoteCharacter,
+            Self::JsonText,
             Self::CharCode,
             Self::CharFromCode,
             Self::ByteLength,
@@ -213,6 +216,7 @@ impl BuiltIn {
         match self {
             Self::Quote => "quote".to_owned(),
             Self::QuoteCharacter => "quote_character".to_owned(),
+            Self::JsonText => "json_text".to_owned(),
             Self::CharCode => "char_code".to_owned(),
             Self::CharFromCode => "char_from_code".to_owned(),
             Self::ByteLength => "byte_length".to_owned(),

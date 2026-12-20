@@ -185,11 +185,14 @@ pub enum TextOperation {
     /// The text with its last units removed, as many as `end` has, where the text ends with `end`
     /// (TYP-62).
     WithoutEnd,
+    /// The text with the escapes that a string of JSON needs, or the text itself if it needs none
+    /// (TYP-26).
+    JsonEscaped,
 }
 
 impl TextOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 21] = [
+    pub(super) const ALL: [Self; 22] = [
         Self::Contains,
         Self::StartsWith,
         Self::EndsWith,
@@ -211,6 +214,7 @@ impl TextOperation {
         Self::PadEnd,
         Self::WithoutStart,
         Self::WithoutEnd,
+        Self::JsonEscaped,
     ];
 
     /// Its name in code.
@@ -237,6 +241,7 @@ impl TextOperation {
             Self::PadEnd => "text_pad_end",
             Self::WithoutStart => "text_without_start",
             Self::WithoutEnd => "text_without_end",
+            Self::JsonEscaped => "text_json_escaped",
         }
     }
 }

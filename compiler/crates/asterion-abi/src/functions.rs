@@ -187,6 +187,10 @@ macro_rules! with_runtime_functions {
             fn ast_text_repeat(text, count) -> Pair = TextRepeat;
             /// The text with its characters in the opposite order.
             fn ast_text_reverse(text) -> Word = TextReverse;
+            /// The text with the escapes of a string of JSON, or the text itself if it needs none.
+            fn ast_text_json_escaped(text) -> Word = TextJsonEscaped;
+            /// A value of `Json` of `std/json` as text without spaces, written into one buffer.
+            fn ast_json_text(json) -> Word = JsonText;
             /// The text in capital letters, by Unicode rules.
             fn ast_text_to_upper(text) -> Word = TextToUpper;
             /// The text in small letters, by Unicode rules.

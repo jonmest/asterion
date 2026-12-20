@@ -1667,7 +1667,10 @@ pub trait Decode {
 /// Reads a JSON value from text.
 fn parse(text: local String) -> Json does Fail[DecodeError]
 
-/// The value as text, without spaces.
+/// The value as text, without spaces: the fields of an object in their order, the escapes `\"`,
+/// `\\`, `\n`, `\r`, `\t`, and `\u00` with two small hex digits for another character before the
+/// space in a string, and a number as `null` if JSON does not have it, a whole number below 10^15
+/// without `.`, and another one as its text.
 fn to_text(json: local Json) -> String
 
 /// The value of the field `name` of an object.

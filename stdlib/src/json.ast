@@ -6,6 +6,11 @@ import std/decimal with Decimal
 import std/map with Map
 import std/set with Set
 
+extern "intrinsic" {
+  fn text_json_escaped(text: local String) -> String does ()
+  fn json_text(json: local Json) -> String does ()
+}
+
 /// A JSON value. The fields of an object keep their order.
 pub type Json =
   | Null
@@ -55,24 +60,11 @@ pub fn parse(text: local String) -> Json does Fail[DecodeError] {
   json
 }
 
-/// The value as text, without spaces.
-pub fn to_text(json: local Json) -> String {
-  match json {
-    Null => "null"
-    Boolean(true) => "true"
-    Boolean(false) => "false"
-    Number(number) => number_text(number)
-    Text(text) => quoted(text)
-    List(items) => "[${",".join(items.map(fn(item) item.to_text()))}]"
-    Object(fields) => {
-      let written = fields.map(fn(field) {
-        let (name, value) = field
-        "${quoted(name)}:${value.to_text()}"
-      })
-      "{${",".join(written)}}"
-    }
-  }
-}
+/// The value as text, without spaces: the fields of an object in their order, the escapes `\"`,
+/// `\\`, `\n`, `\r`, `\t`, and `\u00` with two small hex digits for another character before the
+/// space in a string, and a number as `null` if JSON does not have it, a whole number below 10^15
+/// without `.`, and another one as its text.
+pub fn to_text(json: local Json) -> String { json_text(json) }
 
 /// The value of the field `name` of an object.
 pub fn field(json: local Json, name: local String) -> Option[Json] {
@@ -948,65 +940,6 @@ fn reversed[T](items: List[T]) -> Array[T] {
   result.to_array()
 }
 
-/// A whole number is written without `.`, and a number that JSON does not have as `null`.
-fn number_text(number: f64) -> String {
-  if !number.is_finite() {
-    "null"
-  } else if number == 0.0 && 1.0 / number < 0.0 {
-    "-0"
-  } else if number == number.trunc() && number.abs() < 1e15 {
-    match number.try_to_i64() {
-      Some(whole) => "${whole}"
-      None => "${number}"
-    }
-  } else {
-    "${number}"
-  }
-}
-
-/// The text in `"`, with escapes for what JSON does not allow in a string. Most texts need none,
-/// and are put between the quotes whole.
-fn quoted(text: local String) -> String {
-  let characters = text.chars()
-  let mut plain = 0
-  while plain < characters.len() && !needs_escape(characters[plain]) {
-    plain = plain + 1
-  }
-  if plain == characters.len() { "\"${text}\"" } else { escaped(characters) }
-}
-
-/// Whether JSON writes a character of a string with an escape.
-fn needs_escape(character: Char) -> Bool {
-  character == '"' || character == '\\' || character.code() < 32
-}
-
-/// The characters in `"`, with escapes for what JSON does not allow in a string.
-fn escaped(characters: local Array[Char]) -> String {
-  let mut parts: List[String] = []
-  for character in characters {
-    let part = if character == '"' {
-      "\\\""
-    } else if character == '\\' {
-      "\\\\"
-    } else if character == '\n' {
-      "\\n"
-    } else if character == '\r' {
-      "\\r"
-    } else if character == '\t' {
-      "\\t"
-    } else if character.code() < 32 {
-      "\\u00${hex(character.code() / 16)}${hex(character.code() % 16)}"
-    } else {
-      "${character}"
-    }
-    parts = [part, ..parts]
-  }
-  "\"${"".join(reversed(parts))}\""
-}
-
-fn hex(digit: u32) -> String {
-  match Char.from_code(if digit < 10 { digit + 48 } else { digit + 87 }) {
-    Some(character) => "${character}"
-    None => ""
-  }
-}
+/// The text in `"`, with escapes for what JSON does not allow in a string: `\"`, `\\`, `\n`,
+/// `\r`, `\t`, and `\u00` with two hex digits for another character before the space.
+fn quoted(text: local String) -> String { "\"${text_json_escaped(text)}\"" }

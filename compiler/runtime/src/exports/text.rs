@@ -100,6 +100,14 @@ fn long_text(made: Option<u64>) -> Pair {
     }
 }
 
+pub(crate) extern "C" fn ast_json_text(json: u64) -> u64 {
+    text::json_text(json)
+}
+
+pub(crate) extern "C" fn ast_text_json_escaped(text: u64) -> u64 {
+    text::json_escaped(text)
+}
+
 pub(crate) extern "C" fn ast_text_reverse(text: u64) -> u64 {
     text::reverse(text)
 }

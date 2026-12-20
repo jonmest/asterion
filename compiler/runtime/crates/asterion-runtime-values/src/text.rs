@@ -3,6 +3,7 @@
 mod base;
 mod case;
 mod chars;
+mod json;
 mod make;
 mod numbers;
 mod pad;
@@ -14,6 +15,7 @@ pub use base::{
 };
 pub use case::{reverse, to_lower, to_upper};
 pub use chars::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
+pub use json::{json_escaped, json_text};
 pub use make::{none, some_object};
 pub use numbers::{char_code, char_from_code, is_decimal_number, is_whole_number};
 pub use pad::{pad_end, pad_start, repeat};

@@ -1139,6 +1139,63 @@ const $ = (() => {
     compareText,
   });
 
+  // part: json needs: core, decimals
+  // The escapes of a string of JSON, as `std/json` writes it.
+  const jsonEscaped = (text) =>
+    text.replace(/["\\\u0000-\u001f]/g, (character) => {
+      const named = { '"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t" }[character];
+      return named ?? `\\u00${character.charCodeAt(0).toString(16).padStart(2, "0")}`;
+    });
+
+  // A value of `Json` as text without spaces, as `to_text` of `std/json` says.
+  const jsonText = (json) => {
+    const parts = [];
+    const write = (value) => {
+      switch (value.tag) {
+        case "Null":
+          parts.push("null");
+          break;
+        case "Boolean":
+          parts.push(value._0 ? "true" : "false");
+          break;
+        case "Number": {
+          const number = value._0;
+          if (!Number.isFinite(number)) parts.push("null");
+          else if (Object.is(number, -0)) parts.push("-0");
+          else if (Number.isInteger(number) && Math.abs(number) < 1e15) parts.push(String(number));
+          else parts.push(floatText(number));
+          break;
+        }
+        case "Text":
+          parts.push(`"${jsonEscaped(value._0)}"`);
+          break;
+        case "List":
+          parts.push("[");
+          value._0.forEach((item, position) => {
+            if (position > 0) parts.push(",");
+            write(item);
+          });
+          parts.push("]");
+          break;
+        default:
+          parts.push("{");
+          value._0.forEach(([name, item], position) => {
+            if (position > 0) parts.push(",");
+            parts.push(`"${jsonEscaped(name)}":`);
+            write(item);
+          });
+          parts.push("}");
+      }
+    };
+    write(json);
+    return parts.join("");
+  };
+
+  Object.assign(exported, {
+    text_json_escaped: jsonEscaped,
+    json_text: jsonText,
+  });
+
   // part: arrays needs: core
   const checkedPosition = (array, position, place) => {
     if (position < array.length) return position;
