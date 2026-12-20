@@ -19,15 +19,49 @@ use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD
 
 use crate::{memory, reuse, upward};
 
-/// How many objects are alive: made, and not freed or made static.
+/// How many objects are alive: made, and not freed or made static. Only counted while objects are
+/// checked: every thread that makes or frees an object would change these words.
 static ALIVE: AtomicI64 = AtomicI64::new(0);
 
-/// How many objects were made.
+/// How many objects were made, while objects are checked.
 static MADE: AtomicI64 = AtomicI64::new(0);
 
-/// The number of objects that are alive, and the number that were made.
+/// The number of objects that are alive, and the number that were made, while objects are checked.
 pub fn alive() -> (i64, i64) {
     (ALIVE.load(Ordering::Relaxed), MADE.load(Ordering::Relaxed))
+}
+
+/// What `ASTERION_CHECK_OBJECTS` asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Checking {
+    /// Unset or `0`: nothing.
+    No,
+    /// The objects that are alive are counted.
+    Counted,
+    /// `2`: they are counted and marked.
+    Marked,
+}
+
+/// What `ASTERION_CHECK_OBJECTS` asks for, read once.
+fn checking() -> Checking {
+    static CHECKING: OnceLock<Checking> = OnceLock::new();
+    *CHECKING.get_or_init(|| match env::var_os("ASTERION_CHECK_OBJECTS") {
+        None => Checking::No,
+        Some(value) if value == "0" => Checking::No,
+        Some(value) if value == "2" => Checking::Marked,
+        Some(_) => Checking::Counted,
+    })
+}
+
+/// Counts objects that became alive or stopped being alive, while objects are checked.
+fn count_alive(change: i64) {
+    if checking() == Checking::No {
+        return;
+    }
+    ALIVE.fetch_add(change, Ordering::Relaxed);
+    if change > 0 {
+        MADE.fetch_add(change, Ordering::Relaxed);
+    }
 }
 
 /// The words before an object while objects are marked: the mark, and the size of the object.
@@ -51,11 +85,11 @@ static FREED: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 
 /// Whether objects are marked: `ASTERION_CHECK_OBJECTS=2`.
 fn marked() -> bool {
-    static MARKED: OnceLock<bool> = OnceLock::new();
-    *MARKED.get_or_init(|| env::var_os("ASTERION_CHECK_OBJECTS").is_some_and(|value| value == "2"))
+    checking() == Checking::Marked
 }
 
 /// Reserves memory for an object of `bytes` bytes.
+#[must_use]
 pub fn allocate(bytes: u64) -> u64 {
     let marks = if marked() { MARKS } else { 0 };
     let size = usize::try_from(bytes.max(8).saturating_add(marks)).unwrap_or(usize::MAX);
@@ -63,8 +97,7 @@ pub fn allocate(bytes: u64) -> u64 {
     if pointer.is_null() {
         upward::panic("there is no memory left");
     }
-    ALIVE.fetch_add(1, Ordering::Relaxed);
-    MADE.fetch_add(1, Ordering::Relaxed);
+    count_alive(1);
     let start = memory::address(pointer);
     if marks == 0 {
         return start;
@@ -211,7 +244,7 @@ pub fn make_static(object: u64) {
         }
         check(object);
         memory::write(object, COUNT, STATIC.cast_unsigned());
-        ALIVE.fetch_sub(1, Ordering::Relaxed);
+        count_alive(-1);
         push_objects(object, &mut left);
     }
 }
@@ -296,7 +329,7 @@ pub fn field_offset(field: u32) -> i32 {
 }
 
 fn free(object: u64) {
-    ALIVE.fetch_sub(1, Ordering::Relaxed);
+    count_alive(-1);
     if !marked() {
         reuse::free(memory::pointer(object));
         return;
