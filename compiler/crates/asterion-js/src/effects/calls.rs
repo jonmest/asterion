@@ -80,6 +80,7 @@ impl Code<'_> {
         match operation {
             AsyncOperation::Scope => run("async_scope"),
             AsyncOperation::Spawn => format!("yield* $.async_spawn({args})"),
+            AsyncOperation::Start => format!("(yield* $.async_spawn({args}), undefined)"),
             AsyncOperation::Wait => format!("yield* $.async_wait({args})"),
             AsyncOperation::Check => {
                 format!("yield* $.async_check({}, {})", handlers(), async_key())

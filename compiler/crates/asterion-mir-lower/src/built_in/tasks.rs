@@ -44,6 +44,10 @@ impl Lowering<'_, '_> {
                 let arguments = vec![scope.local, task.local, objects];
                 self.waits(RuntimeFunction::AsyncSpawn, arguments, opaque(result))
             }
+            (AsyncOperation::Start, [scope, task]) => {
+                let arguments = vec![scope.local, task.local];
+                self.waits(RuntimeFunction::AsyncStart, arguments, Ty::Unit)
+            }
             (AsyncOperation::Wait, [task]) => {
                 let result = argument_of(&task.ty)?;
                 self.waits(RuntimeFunction::AsyncWait, vec![task.local], result)

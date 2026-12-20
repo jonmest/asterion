@@ -11,5 +11,5 @@ pub(crate) use scope::{
     Opening, Scope, Timeout, caught_now, open, open_on_fiber, set_waiting_timers,
 };
 pub(crate) use task::{
-    Cancel, Closure, Code, Outcome, Reason, State, ended, finish, let_go, parent_of, spawn,
+    Cancel, Closure, Code, Outcome, Reason, State, ended, finish, let_go, parent_of, spawn, start,
 };

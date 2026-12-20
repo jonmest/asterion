@@ -67,6 +67,9 @@ macro_rules! with_runtime_functions {
             /// `async.spawn(scope, task)`, which gives back a task. `objects` is 1 if its result is
             /// an object.
             fn ast_async_spawn(scope, task, objects) -> Pair = AsyncSpawn;
+            /// `async.start(scope, task)`: starts a task that nothing waits for, which needs no
+            /// object.
+            fn ast_async_start(scope, task) -> Pair = AsyncStart;
             /// `async.wait(task)`.
             fn ast_async_wait(task) -> Pair = AsyncWait;
             /// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).

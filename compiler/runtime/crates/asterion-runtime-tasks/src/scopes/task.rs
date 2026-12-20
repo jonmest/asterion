@@ -106,6 +106,24 @@ pub(crate) fn parent_of(task: &Cell) -> Option<Id> {
 /// Starts a task in a scope, and gives back its object. A scope whose tasks are cancelled gets a
 /// task that never starts.
 pub(crate) fn spawn(scope: &Arc<Scope>, closure: u64, results: Results) -> u64 {
+    let task = begin(scope, closure, results, Held::Yes);
+    native(Native::Task, task)
+}
+
+/// Starts a task in a scope that nothing waits for, whose result is `()`.
+pub(crate) fn start(scope: &Arc<Scope>, closure: u64) {
+    begin(scope, closure, Results::Numbers, Held::No);
+}
+
+/// Whether an object of the program refers to a new task.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    Yes,
+    No,
+}
+
+/// Starts a task in a scope, and gives back its number.
+fn begin(scope: &Arc<Scope>, closure: u64, results: Results, held: Held) -> Id {
     let task = registry::next();
     let origin = &scope.origin;
     let mut new = NewTask {
@@ -114,13 +132,15 @@ pub(crate) fn spawn(scope: &Arc<Scope>, closure: u64, results: Results) -> u64 {
         code: Code::Ended,
         results,
         caught: scope.caught,
-        held: true,
+        held: held == Held::Yes,
     };
     if scope.is_cancelling() {
         let ended = Cell::new(task, origin, new);
         never_starts(&ended);
-        registry::add_task(&ended);
-        return native(Native::Task, task);
+        if held == Held::Yes {
+            registry::add_task(&ended);
+        }
+        return task;
     }
     objects::retain(closure);
     objects::retain(scope.handlers);
@@ -139,8 +159,11 @@ pub(crate) fn spawn(scope: &Arc<Scope>, closure: u64, results: Results) -> u64 {
     } else if let Some(closure) = never_starts(&created) {
         // The scope was cancelled at the same moment, on another thread.
         closure.release();
+        if held == Held::No {
+            registry::remove_task(task);
+        }
     }
-    native(Native::Task, task)
+    task
 }
 
 /// Ends a task that has not started as cancelled, and gives back its closure.

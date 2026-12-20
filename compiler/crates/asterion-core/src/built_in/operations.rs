@@ -249,6 +249,8 @@ pub enum AsyncOperation {
     Scope,
     /// Starts a task in a scope and returns its handle.
     Spawn,
+    /// Starts a task in a scope that nothing waits for.
+    Start,
     /// Waits for a task and returns its result.
     Wait,
     /// Stops a cancelled task and lets other tasks run.
@@ -283,9 +285,10 @@ pub enum AsyncOperation {
 
 impl AsyncOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 17] = [
+    pub(super) const ALL: [Self; 18] = [
         Self::Scope,
         Self::Spawn,
+        Self::Start,
         Self::Wait,
         Self::Check,
         Self::Timeout,
@@ -308,6 +311,7 @@ impl AsyncOperation {
         match self {
             Self::Scope => "async_scope",
             Self::Spawn => "async_spawn",
+            Self::Start => "async_start",
             Self::Wait => "async_wait",
             Self::Check => "async_check",
             Self::Timeout => "async_timeout",

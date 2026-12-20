@@ -38,6 +38,10 @@ extern "intrinsic" {
     scope: local Scope[E],
     task: kept fn() -> T does (Async, E),
   ) -> Task[T] does Async
+  fn async_start[E](
+    scope: local Scope[E],
+    task: kept fn() -> Unit does (Async, E),
+  ) -> Unit does Async
   fn async_wait[T](task: Task[T]) -> T does Async
   fn async_check() -> Unit does Async
   fn async_timeout[T, E](
@@ -73,8 +77,7 @@ pub fn spawn[T, E](
 
 /// Starts `task` in `scope` without returning a value to wait on.
 pub fn start[E](scope: local Scope[E], task: kept fn() -> Unit does (Async, E)) -> Unit does Async {
-  let _ = async_spawn(scope, task)
-  ()
+  async_start(scope, task)
 }
 
 /// Waits until `task` ends and gives its result.

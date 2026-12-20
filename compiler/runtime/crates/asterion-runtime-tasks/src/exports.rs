@@ -128,6 +128,23 @@ pub extern "C" fn ast_async_spawn(scope: u64, task: u64, objects: u64) -> Pair {
     answer(scopes::spawn(&found, task, results(objects)))
 }
 
+/// `async.start(scope, task)`: a task that nothing waits for, so it needs no object, and nothing
+/// keeps it once it ended.
+#[must_use]
+pub extern "C" fn ast_async_start(scope: u64, task: u64) -> Pair {
+    let scope = id_of(scope, Native::Scope);
+    let Some(found) = registry::scope(scope) else {
+        return failure::raised(channels::SCOPE_ENDED);
+    };
+    if let Some(running) = current_of(found.origin.scheduler)
+        && let Some(stop) = running.cell.stop_if_cancelled()
+    {
+        return stop;
+    }
+    scopes::start(&found, task);
+    answer(0)
+}
+
 /// `async.wait(task)`.
 pub extern "C" fn ast_async_wait(task: u64) -> Pair {
     let target = id_of(task, Native::Task);
