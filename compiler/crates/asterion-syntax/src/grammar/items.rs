@@ -460,6 +460,15 @@ fn constant(p: &mut Parser<'_>, item: Marker) {
 fn test(p: &mut Parser<'_>, item: Marker) {
     p.bump();
     atoms::expect_string(p);
+    if p.at(SyntaxKind::DoesKw) {
+        p.error(
+            SpecRule::MOD_22,
+            "a test has a block, as in `test \"name\" { ... }`, and no `does`; handle its \
+             effects in the block",
+        );
+        p.bump();
+        types::row(p, types::Effects::Listed);
+    }
     statements::test_body(p);
     item.complete(p, SyntaxKind::Test);
 }

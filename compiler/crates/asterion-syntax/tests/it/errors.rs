@@ -432,3 +432,12 @@ fn a_compound_assignment_says_to_write_the_variable_twice() {
     let expected = "1:3 GRM-21 there is no `+=`; write `value = value + ...`\n";
     assert_eq!(errors(Entry::Fragment, code), expected);
 }
+
+// [MOD-22]
+#[test]
+fn a_test_with_does_says_to_handle_effects_inside_its_block() {
+    let code = "test \"x\" does Fail[String] { () }";
+    let expected = "1:10 MOD-22 a test has a block, as in `test \"name\" { ... }`, and no \
+                    `does`; handle its effects in the block\n";
+    assert_eq!(errors(Entry::File, code), expected);
+}
