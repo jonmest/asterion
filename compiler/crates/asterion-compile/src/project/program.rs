@@ -77,7 +77,7 @@ impl Project<'_> {
         &self,
         library: &Prepared,
         found: &mut Vec<Diagnostics>,
-        index: Option<&mut Index>,
+        mut index: Option<&mut Index>,
     ) -> Option<Compiled> {
         let modules = self.modules();
         let tree = |file| &self.file(file).tree;
@@ -106,23 +106,30 @@ impl Project<'_> {
             }
             Reuse::Again => checking::check_code(known, &declarations, found),
         };
-        let checked = |item| checked.get(&item).or_else(|| library.checked.get(&item));
-        let index = index.map(|index| {
-            *index = index::build(self, known, &own, &checked);
-            index
-        });
-        let whole = Whole {
-            known,
-            modules: &modules,
-            declarations: &declarations,
-            own: &own,
-            reuse,
-            library,
-            checked: &checked,
+        let compiled = {
+            let checked_of = |item| checked.get(&item).or_else(|| library.checked.get(&item));
+            if let Some(slot) = index.as_deref_mut() {
+                *slot = index::build(self, known, &own, &checked_of);
+            }
+            let whole = Whole {
+                known,
+                modules: &modules,
+                declarations: &declarations,
+                own: &own,
+                reuse,
+                library,
+                checked: &checked_of,
+            };
+            let compiled = self.finish(&whole, found);
+            if let Some(slot) = index.as_deref_mut() {
+                slot.kept = Some(Kept::new(modules, scopes, resolution));
+            }
+            compiled
         };
-        let compiled = self.finish(&whole, found);
-        if let Some(index) = index {
-            index.kept = Some(Kept::new(modules, scopes, resolution));
+        if let Some(index) = index
+            && let Some(kept) = &mut index.kept
+        {
+            kept.checked = checked;
         }
         compiled
     }

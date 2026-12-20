@@ -3,7 +3,7 @@
 use std::iter;
 
 use asterion_diag::Diagnostics;
-use asterion_resolve::{Body, EffectNames, ModuleScope, Names, Signature};
+use asterion_resolve::{Body, EffectNames, ModuleScope, Names, Signature, SignatureKind};
 use asterion_span::{FileId, ItemId};
 
 use crate::files::File;
@@ -87,6 +87,16 @@ impl Resolution {
             }));
         }
         views
+    }
+
+    /// Each declaration with code: its item, its body, and whether it is a test.
+    pub(crate) fn bodies(&self) -> impl Iterator<Item = (ItemId, &Body, bool)> {
+        let declared = self.declared.iter().flatten();
+        declared.filter_map(|declared| {
+            let body = declared.body.as_ref()?;
+            let test = matches!(&declared.signature.kind, SignatureKind::Test);
+            Some((declared.item, body, test))
+        })
     }
 }
 

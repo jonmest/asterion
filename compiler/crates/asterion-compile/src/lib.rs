@@ -5,6 +5,7 @@
 
 mod clashes;
 mod code;
+mod code_view;
 mod compilation;
 mod files;
 mod project;
@@ -14,10 +15,12 @@ mod surface;
 mod trust;
 mod warnings;
 
+pub use asterion_check::{Checked, Ty};
 pub use asterion_core::{Entry, Program, Reach, ReachedFrom};
-pub use asterion_resolve::Offer;
+pub use asterion_resolve::{Argument, BinaryOperator, Body, Expr, ExprId, Literal, Offer};
 pub use asterion_resolve::{Layer, LayerForeign};
 pub use asterion_syntax::is_keyword;
+pub use code_view::Code;
 pub use compilation::{Compilation, Library, analyze, compile, compile_packages, library};
 pub use files::{Dependency, Origin, Package, Source, Used};
 pub use project::{Candidate, CandidateKind, Index, Outline, OutlineKind, Referred, Spot};

@@ -16,6 +16,7 @@ use asterion_syntax::ast::AstNode;
 
 use crate::compilation::{Compilation, Library};
 use crate::files::File;
+use crate::project::checking::CheckedCode;
 use crate::project::declarations::Resolution;
 use crate::project::index::Spot;
 use crate::project::{Prepared, members, places};
@@ -76,6 +77,8 @@ pub(crate) struct Kept {
     /// The files of the program and of its packages.
     pub(crate) files: Vec<File>,
     pub(crate) symbols: SymbolTable,
+    /// What the checker found out about each declaration with code.
+    pub(crate) checked: CheckedCode,
 }
 
 impl Kept {
@@ -86,6 +89,7 @@ impl Kept {
             resolution,
             files: Vec::new(),
             symbols: SymbolTable::default(),
+            checked: CheckedCode::default(),
         }
     }
 }
