@@ -99,9 +99,7 @@ pub(super) fn target(url: &str) -> Result<Target, HttpProblem> {
         return Err(HttpProblem::BadUrl);
     };
     let rest = rest.split_once('#').map_or(rest, |(before, _)| before);
-    let end = rest
-        .find(|character| character == '/' || character == '?')
-        .unwrap_or(rest.len());
+    let end = rest.find(['/', '?']).unwrap_or(rest.len());
     let authority = rest.get(..end).ok_or(HttpProblem::BadUrl)?;
     let remainder = rest.get(end..).ok_or(HttpProblem::BadUrl)?;
     let (host, port) = parse_authority(authority, default_port, url)?;
@@ -214,7 +212,7 @@ fn encode_part(text: &str, part: Part) -> String {
 
 /// Whether `byte` is written as a `%` code in `part`.
 fn needs_code(byte: u8, part: Part) -> bool {
-    if byte < 0x20 || byte >= 0x7f || byte == b' ' {
+    if byte == b' ' || !(0x20..0x7f).contains(&byte) {
         return true;
     }
     if b"\"<>`{}".contains(&byte) {
@@ -327,11 +325,7 @@ fn is_host_character(character: char) -> bool {
 
 /// The punycode form of the characters of one label that are not all ASCII (RFC 3492).
 fn punycode(characters: &[char]) -> Option<String> {
-    let mut output: Vec<char> = characters
-        .iter()
-        .copied()
-        .filter(|character| character.is_ascii())
-        .collect();
+    let mut output: Vec<char> = characters.iter().copied().filter(char::is_ascii).collect();
     let basic = output.len();
     if basic > 0 {
         output.push('-');
@@ -475,10 +469,10 @@ mod tests {
     // [PRG-16]
     #[test]
     fn urls_are_read_as_a_browser_reads_them() {
-        let found = target("http://127.0.0.1:80/café?q=é#x").ok();
+        let found = target("http://127.0.0.1:80/x\u{e9}?q=\u{e9}#x").ok();
         assert_eq!(
             found.map(|found| found.path),
-            Some("/caf%C3%A9?q=%C3%A9".to_owned())
+            Some("/x%C3%A9?q=%C3%A9".to_owned())
         );
         let dots = target("http://127.0.0.1/../x/./y").ok();
         assert_eq!(dots.map(|found| found.path), Some("/x/y".to_owned()));

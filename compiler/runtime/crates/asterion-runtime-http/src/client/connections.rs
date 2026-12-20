@@ -11,7 +11,9 @@ use hyper::body::Incoming;
 use hyper::client::conn::http1;
 #[cfg(feature = "tls")]
 use hyper::client::conn::http2;
-use hyper::header::{CONNECTION, HOST};
+#[cfg(feature = "tls")]
+use hyper::header::CONNECTION;
+use hyper::header::HOST;
 use hyper::rt::{Read, Write};
 use hyper::{Request, Response, Uri, Version};
 use tokio::net::{TcpStream, lookup_host};
@@ -134,12 +136,18 @@ async fn connect(target: &Target) -> Result<TcpStream, HttpProblem> {
     last
 }
 
+/// How large the head of an answer may be, including the status line: the default of Node.
+const MOST_HEADER: usize = 16 * 1024;
+
 /// The handshake of HTTP/1.1. The connection runs on the threads of the reactor.
 async fn http1_on<S>(stream: S) -> Result<Connection, HttpProblem>
 where
     S: Read + Write + Unpin + Send + 'static,
 {
-    let (sender, connection) = http1::handshake(stream)
+    let mut builder = http1::Builder::new();
+    builder.max_header_size(MOST_HEADER);
+    let (sender, connection) = builder
+        .handshake(stream)
         .await
         .map_err(|error| problems::of_hyper(&error))?;
     drop(reactor::tokio().spawn(connection));

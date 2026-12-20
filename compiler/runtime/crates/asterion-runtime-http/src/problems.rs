@@ -81,6 +81,14 @@ pub(super) fn of_hyper(error: &hyper::Error) -> HttpProblem {
     HttpProblem::NoAnswer(format!("no answer came ({error})"))
 }
 
+/// The problem of a body that broke off before it ended.
+pub(super) fn of_body(error: &hyper::Error) -> HttpProblem {
+    if error.to_string() == "error reading a body from connection" {
+        return HttpProblem::Closed("other side closed".to_owned());
+    }
+    of_hyper(error)
+}
+
 #[cfg(test)]
 mod tests {
     use std::io;

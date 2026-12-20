@@ -71,7 +71,7 @@ impl AnswerBody {
             AnswerBody::Plain(body) => match body.frame().await {
                 None => None,
                 Some(Ok(frame)) => Some(Ok(frame)),
-                Some(Err(error)) => Some(Err(problems::of_hyper(&error))),
+                Some(Err(error)) => Some(Err(problems::of_body(&error))),
             },
             AnswerBody::Decoded(decoded) => decoded.frame().await,
         }
@@ -331,7 +331,7 @@ impl Decoded {
             }
             Some(Err(error)) => {
                 self.end_stream();
-                Err(problems::of_hyper(&error))
+                Err(problems::of_body(&error))
             }
         }
     }
@@ -348,7 +348,7 @@ impl Decoded {
             match self.inner.frame().await {
                 None => return None,
                 Some(Ok(_)) => {}
-                Some(Err(error)) => return Some(Err(problems::of_hyper(&error))),
+                Some(Err(error)) => return Some(Err(problems::of_body(&error))),
             }
         }
     }

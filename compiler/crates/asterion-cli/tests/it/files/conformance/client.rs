@@ -2,6 +2,8 @@
 //! elsewhere are followed as `fetch` of Node follows them, and connections are kept between
 //! requests, also when the server closes them. Both targets print the same.
 
+use std::collections::BTreeSet;
+
 use super::same;
 
 /// A server that answers whole requests with the address of the client, so that the client sees
@@ -517,7 +519,7 @@ fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
         format!("default:\n{default}\nupper host:\n{upper}\ncustom:\n{custom}\npost:\n");
     let posted_sorted = posted
         .lines()
-        .collect::<std::collections::BTreeSet<_>>()
+        .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>()
         .join("\n");
@@ -587,7 +589,7 @@ fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
       Async.sleep(Duration.millis(10))
     }
     for url in [
-      "${base}/café",
+      "${base}/x\u{e9}",
       "${base}/a b?q=é#x",
       "${base}/../x/./y",
       "http://ｌｏｃａｌｈｏｓｔ:${port}/echo#frag",
@@ -622,13 +624,112 @@ fn the_client_reads_urls_as_a_browser_does_on_both_targets() {
         format!("request:\n{line}\n{}", headers.replace("127.0.0.1", host))
     };
     let mut expected = [
-        request(&"GET /caf%C3%A9 HTTP/1.1", "127.0.0.1"),
-        request(&"GET /a%20b?q=%C3%A9 HTTP/1.1", "127.0.0.1"),
-        request(&"GET /x/y HTTP/1.1", "127.0.0.1"),
-        request(&"GET /echo HTTP/1.1", "localhost"),
-        request(&"GET /echo HTTP/1.1", "127.0.0.1"),
+        request("GET /x%C3%A9 HTTP/1.1", "127.0.0.1"),
+        request("GET /a%20b?q=%C3%A9 HTTP/1.1", "127.0.0.1"),
+        request("GET /x/y HTTP/1.1", "127.0.0.1"),
+        request("GET /echo HTTP/1.1", "localhost"),
+        request("GET /echo HTTP/1.1", "127.0.0.1"),
     ]
     .join("\n");
     expected.push_str("\ncredentials: NoAnswer\nErr(\"the end\")\n");
     assert_eq!(printed, expected);
+}
+/// A server that closes in the middle of a body or sends a header of 20,000 bytes.
+const PROBLEMS: &str = r#"import std/clock with Duration
+import std/async with Async
+import std/http with HttpError, Http, HttpProblem
+import std/net with Connection, Net, NetError
+
+fn answer(connection: Connection) -> Unit does Net, Async {
+  defer Net.close(connection)
+  let _ = try answer_one(connection)
+}
+
+fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
+  while let Some(line) = net.read_line(connection) {
+    let mut header = net.read_line(connection)
+    while header.is_some() && header != Some("") {
+      header = net.read_line(connection)
+    }
+    let path = line.split(" ").get(1).unwrap_or("")
+    if path == "/closemid" {
+      net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n0123456789")
+      return
+    } else if path == "/large" {
+      let big = "a".repeat(20000)
+      net.write_text(connection, "HTTP/1.1 200 OK\r\nx-big: ${big}\r\ncontent-length: 2\r\n\r\nok")
+    } else {
+      net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")
+    }
+    if path == "/ready" { return }
+  }
+}
+
+fn kind(problem: HttpProblem) -> String {
+  match problem {
+    BadUrl => "BadUrl"
+    Refused(_) => "Refused"
+    NameNotFound(_) => "NameNotFound"
+    TimedOut(_) => "TimedOut"
+    Closed(_) => "Closed"
+    NoAnswer(_) => "NoAnswer"
+    NotText => "NotText"
+    InUse => "InUse"
+    NotAllowed => "NotAllowed"
+  }
+}
+
+fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
+  let ended = try async.scope(fn(scope) {
+    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
+    let address = net.address(listener)
+    Net.stop(listener)
+    async.start(scope, fn() { let _ = try net.serve(address, answer) })
+    let base = "http://${address}"
+    while (try http.get("${base}/ready")).is_err() {
+      Async.sleep(Duration.millis(10))
+    }
+    http.opened(http.request(Get, "${base}/closemid"), fn(stream) {
+      let mut got = 0
+      let mut failed = "-"
+      let mut done = false
+      while !done {
+        let step: Result[Array[u8], HttpError] = try Http.read(stream, 1000)
+        match step {
+          Ok(bytes) => {
+            if bytes.len() == 0 { done = true } else { got = got + bytes.len() }
+          }
+          Err(error) => {
+            failed = kind(error.problem)
+            done = true
+          }
+        }
+      }
+      print_line("closemid: ${got} ${failed}")
+    })
+    match (try http.get("${base}/small")) {
+      Ok(response) => print_line("small: ${response.status}")
+      Err(error) => print_line("small: ${kind(error.problem)}")
+    }
+    match (try http.get("${base}/large")) {
+      Ok(_) => print_line("large: ok")
+      Err(error) => print_line("large: ${kind(error.problem)}")
+    }
+    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+  })
+  print_line(ended.map_err(fn(error) error.url).debug())
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn the_client_reports_a_body_cut_short_and_large_headers_as_fetch_does() {
+    let printed = same::same_on_both("native_problems", PROBLEMS);
+    assert_eq!(
+        printed,
+        "closemid: 10 Closed\n\
+         small: 200\n\
+         large: NoAnswer\n\
+         Err(\"the end\")\n"
+    );
 }
