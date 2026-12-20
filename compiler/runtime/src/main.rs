@@ -28,6 +28,9 @@ mod tests;
 mod text;
 mod values;
 
+#[global_allocator]
+static ALLOCATOR: reuse::Allocator = reuse::Allocator;
+
 fn main() {
     start::run();
 }

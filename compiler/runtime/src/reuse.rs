@@ -8,7 +8,12 @@
 //! A block of a size class has room for at least the bytes of the class, and all blocks come from
 //! `malloc`, so any of them can serve any request of its class and be given back to `free`. A block
 //! can be freed on another thread than the one that made it: then it is kept there.
+//!
+//! `Allocator` does the same for the memory of the Rust code and of the crates that the library
+//! uses, as Tokio and hyper, which made and freed many small blocks for each request of a web
+//! server: on four threads, they waited for the lock of `malloc` about half of the time.
 
+use std::alloc::{GlobalAlloc, Layout};
 use std::cell::RefCell;
 use std::ptr;
 
@@ -108,9 +113,58 @@ pub(crate) fn free(block: *mut u8) {
     unsafe { libc::free(block.cast()) }
 }
 
+/// The allocator of the Rust code of the runtime library and of the crates it uses: the blocks
+/// that `allocate` and `free` keep, and `malloc` for the rest.
+pub(crate) struct Allocator;
+
+/// The alignment that `malloc` gives every block.
+const MALLOC_ALIGN: usize = 16;
+
+// SAFETY: every block comes from `malloc` or `aligned_alloc` with at least the size and alignment
+// of its layout, and goes back to `free` or is kept for a request that it has room for.
+unsafe impl GlobalAlloc for Allocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if layout.align() <= MALLOC_ALIGN {
+            return allocate(layout.size());
+        }
+        // SAFETY: the alignment is a power of two, as `Layout` makes sure.
+        unsafe {
+            libc::aligned_alloc(
+                layout.align(),
+                layout.size().next_multiple_of(layout.align()),
+            )
+        }
+        .cast()
+    }
+
+    unsafe fn dealloc(&self, block: *mut u8, _: Layout) {
+        free(block);
+    }
+
+    unsafe fn realloc(&self, block: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        if layout.align() <= MALLOC_ALIGN && class_for(layout.size().max(size)).is_none() {
+            // SAFETY: `block` came from `malloc`, and is still allocated.
+            return unsafe { libc::realloc(block.cast(), size) }.cast();
+        }
+        // SAFETY: the new layout has the alignment of the old one, which is valid.
+        let wanted = unsafe { Layout::from_size_align_unchecked(size, layout.align()) };
+        // SAFETY: `wanted` is a valid layout whose size is not zero, as the caller makes sure.
+        let new = unsafe { self.alloc(wanted) };
+        if !new.is_null() {
+            // SAFETY: both blocks have room for the smaller size, and they do not overlap.
+            unsafe { ptr::copy_nonoverlapping(block, new, layout.size().min(size)) };
+            free(block);
+        }
+        new
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{class_for, class_of_room, size};
+    use std::alloc::{GlobalAlloc, Layout};
+    use std::slice;
+
+    use super::{Allocator, class_for, class_of_room, size};
 
     // [EFF-32]
     #[test]
@@ -123,5 +177,29 @@ mod tests {
         assert_eq!(class_for(257), None);
         assert_eq!(class_of_room(15), None);
         assert_eq!(class_of_room(31), Some(0));
+    }
+
+    // [EFF-32]
+    #[test]
+    fn the_allocator_keeps_the_bytes_of_a_block_that_grows_and_aligns_as_asked() {
+        let small = Layout::from_size_align(24, 8).unwrap();
+        let aligned = Layout::from_size_align(100, 64).unwrap();
+        let bytes: Vec<u8> = (0..24).collect();
+        // SAFETY: the layout is valid and not empty.
+        let block = unsafe { Allocator.alloc(small) };
+        // SAFETY: the block has room for 24 bytes, and nothing else uses it.
+        unsafe { block.copy_from_nonoverlapping(bytes.as_ptr(), 24) };
+        // SAFETY: the block came from the allocator with `small`, and 200 is not zero.
+        let grown = unsafe { Allocator.realloc(block, small, 200) };
+        // SAFETY: the grown block has room for 200 bytes, of which the first 24 were written.
+        let kept = unsafe { slice::from_raw_parts(grown, 24) };
+        assert_eq!(kept, bytes.as_slice());
+        // SAFETY: the block came from the allocator, and now has 200 bytes.
+        unsafe { Allocator.dealloc(grown, Layout::from_size_align(200, 8).unwrap()) };
+        // SAFETY: the layout is valid and not empty.
+        let block = unsafe { Allocator.alloc(aligned) };
+        assert_eq!(block.addr() % 64, 0);
+        // SAFETY: the block came from the allocator with `aligned`.
+        unsafe { Allocator.dealloc(block, aligned) };
     }
 }
