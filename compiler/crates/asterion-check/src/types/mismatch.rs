@@ -413,14 +413,15 @@ impl Checker<'_, '_> {
             Because::ClosureResult(ClosureForm::With) => {
                 report.note("this is the value of the code after `with`")
             }
+            Because::Condition | Because::Logic => {
+                report.note("write a comparison, as in `value == 1`")
+            }
             Because::Argument { .. }
             | Because::ClosureParameter
             | Because::Field(_)
-            | Because::Condition
             | Because::Answer(_)
             | Because::Position
-            | Because::Element(None)
-            | Because::Logic => report,
+            | Because::Element(None) => report,
         }
     }
 

@@ -872,3 +872,16 @@ fn too_many_arguments_say_to_remove_one() {
         problems[0]
     );
 }
+
+// [EXP-17]
+#[test]
+fn a_condition_with_another_type_says_to_write_a_comparison() {
+    let program = "fn f(x: i32) -> Unit { if x { () } else { () } }";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(
+        problems[0].contains("write a comparison, as in `value == 1`"),
+        "{}",
+        problems[0]
+    );
+}

@@ -40,7 +40,7 @@ fn four() -> Unit { break; continue }
 fn five() -> Unit { while true { let f = fn() break; f(); defer { continue } } }
 fn six() -> i32 { while true { return "a" }; return }
 fn seven() -> fn(i32) -> i32 { fn(x) { if x > 0 { return true }; x } }
-=> main:1 error[EXP-17] `1`: the condition should be `Bool`, but is `i32`
+=> main:1 error[EXP-17] `1`: the condition should be `Bool`, but is `i32` (write a comparison, as in `value == 1`)
 => main:1 error[EXP-20] `1`: this should be `Unit`, but is `i32` (the block of a loop has no value)
 => main:2 error[TYP-15] `while let Some(y) = x { y }`: this should be `i32`, but is `Unit` [line 2: the type of the result]
 => main:2 error[EXP-20] `y`: this should be `Unit`, but is `i32` (the block of a loop has no value)

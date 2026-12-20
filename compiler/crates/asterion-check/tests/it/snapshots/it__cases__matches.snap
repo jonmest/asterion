@@ -67,7 +67,7 @@ fn k(x: i32) -> i32 { match x { 1 => 2, n if n => 3, _ => "a" } }
 => main:10 error[EXP-13] `'a'`: this fits only `Char`, but the value is `i32`
 => main:10 error[LEX-13] `3000000000`: this number does not fit `i32` (`i32` goes from -2147483648 to 2147483647)
 => main:11 error[TYP-06] `{ y, .. }`: this is `i32`, which is not a record
-=> main:12 error[EXP-17] `n`: the condition should be `Bool`, but is `i32`
+=> main:12 error[EXP-17] `n`: the condition should be `Bool`, but is `i32` (write a comparison, as in `value == 1`)
 => main:12 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 12: the type of the result]
 
 fn a(x: List[i32]) -> i32 { match x { [] => 0 } }
