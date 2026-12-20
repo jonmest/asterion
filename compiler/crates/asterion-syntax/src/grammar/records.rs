@@ -35,6 +35,15 @@ fn field(p: &mut Parser<'_>) {
 /// expression.
 pub(super) fn block_or_update(p: &mut Parser<'_>) -> Completed {
     let braces = p.start();
+    if p.nth(1) == SyntaxKind::LowerIdent && p.nth(2) == SyntaxKind::Colon {
+        p.error(
+            SpecRule::GRM_21,
+            "a record starts with the name of its type, as in `Point { x: 1 }`",
+        );
+        p.bump();
+        p.list(SyntaxKind::RBrace, field);
+        return braces.complete(p, SyntaxKind::Error);
+    }
     p.bump();
     let is_statement = p.at(SyntaxKind::LetKw)
         || p.at(SyntaxKind::DeferKw)

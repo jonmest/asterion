@@ -416,3 +416,11 @@ fn several_names_after_decode_on_a_type_are_one_function() {
     let codec = "opaque type Thing = i32\n  deriving (Codec(a, b))";
     assert_eq!(errors(Entry::File, codec), expected.replace("2:21", "2:20"));
 }
+
+// [GRM-21]
+#[test]
+fn a_record_without_its_type_name_says_to_write_one() {
+    let code = "let p = { x: 1 }";
+    let expected = "1:9 GRM-21 a record starts with the name of its type, as in `Point { x: 1 }`\n";
+    assert_eq!(errors(Entry::Fragment, code), expected);
+}
