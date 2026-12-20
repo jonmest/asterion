@@ -1,5 +1,8 @@
 //! How a `for` loop is lowered, on Core that is written as the compiler writes it: a range of
-//! whole numbers counts, and the items of any other type are asked for the next element.
+//! whole numbers counts, an array and a list are walked through, and the items of any other type
+//! are asked for the next element.
+
+use std::slice;
 
 use asterion_core::{
     Arithmetic, Arm, Body, Declared, Definition, Effects, Expr, ExprId, Field, FieldPattern,
@@ -9,6 +12,20 @@ use asterion_core::{
 use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 
 const I64: Ty = Ty::Integer(Integer::I64);
+
+/// The file that a declaration is in: the prelude, or the program.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Home {
+    Prelude,
+    Program,
+}
+
+/// Whether a variable can change.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Change {
+    Not,
+    Can,
+}
 
 /// The names and files of the declarations of a program.
 struct Names {
@@ -27,9 +44,12 @@ impl Names {
         }
     }
 
-    fn id(&self, in_prelude: bool, name: &str) -> ItemId {
+    fn id(&self, home: Home, name: &str) -> ItemId {
         ItemId {
-            file: if in_prelude { self.prelude } else { self.user },
+            file: match home {
+                Home::Prelude => self.prelude,
+                Home::Program => self.user,
+            },
             name: self.symbols.intern(name),
             earlier_duplicates: 0,
         }
@@ -45,12 +65,12 @@ struct Writer {
 }
 
 impl Writer {
-    fn variable(&mut self, name: &str, ty: Ty, is_mutable: bool) -> VariableId {
+    fn variable(&mut self, name: &str, ty: Ty, change: Change) -> VariableId {
         let name = name.to_owned();
         self.variables.alloc(Variable {
             name,
             ty,
-            is_mutable,
+            is_mutable: change == Change::Can,
         })
     }
 
@@ -112,10 +132,10 @@ struct Items {
 
 /// `Some((item, next)) => { state = next; sum = sum + item }` and `_ => break`, around the calls.
 fn loop_of(code: &mut Writer, items: &Items, made: ExprId, sum: VariableId) -> ExprId {
-    let kept = code.variable("items", items.ty.clone(), false);
-    let state = code.variable("state", items.state.clone(), true);
-    let new = code.variable("next", items.state.clone(), false);
-    let item = code.variable("item", I64, false);
+    let kept = code.variable("items", items.ty.clone(), Change::Not);
+    let state = code.variable("state", items.state.clone(), Change::Can);
+    let new = code.variable("next", items.state.clone(), Change::Not);
+    let item = code.variable("item", I64, Change::Not);
     let first = code.call(items.start, &items.types, &[kept]);
     let steps = [code.keep(kept, made), code.keep(state, first)];
     let asked = code.call(items.next, &items.types, &[kept, state]);
@@ -188,7 +208,7 @@ fn main_function(
     made: impl FnOnce(&mut Writer) -> ExprId,
 ) -> Function {
     let mut code = Writer::default();
-    let sum = code.variable("sum", I64, true);
+    let sum = code.variable("sum", I64, Change::Can);
     let zero = code.number(0);
     let made = made(&mut code);
     let for_loop = loop_of(&mut code, items, made, sum);
@@ -207,7 +227,7 @@ fn main_function(
         steps: [step].into(),
         value: result,
     });
-    let id = names.id(false, "main");
+    let id = names.id(Home::Program, "main");
     function(id, "main", code.finish(Vec::new(), value))
 }
 
@@ -228,7 +248,7 @@ fn stub(id: ItemId, name: &str, parameters: &[Ty], result: Ty) -> (Function, Fun
     let mut code = Writer::default();
     let variables = parameters
         .iter()
-        .map(|ty| code.variable("parameter", ty.clone(), false))
+        .map(|ty| code.variable("parameter", ty.clone(), Change::Not))
         .collect();
     let message = code.add(Expr::Literal(Literal::String("stub".to_owned())));
     let value = code.add(Expr::Panic(message));
@@ -248,14 +268,14 @@ fn field(name: &str, ty: Ty) -> FieldType {
     }
 }
 
-fn declare(names: &Names, in_prelude: bool, name: &str, definition: Definition) -> TypeDeclaration {
-    let parameters = if in_prelude {
+fn declare(names: &Names, home: Home, name: &str, definition: Definition) -> TypeDeclaration {
+    let parameters = if home == Home::Prelude {
         vec!["T".to_owned()]
     } else {
         Vec::new()
     };
     TypeDeclaration {
-        id: names.id(in_prelude, name),
+        id: names.id(home, name),
         name: name.to_owned(),
         type_parameters: parameters,
         definition,
@@ -284,7 +304,7 @@ fn declared_types(names: &Names) -> Vec<TypeDeclaration> {
         name: "Link".to_owned(),
         fields: [
             field("_0", t_again.clone()),
-            field("_1", named(names, true, "List", &[t_again])),
+            field("_1", named(names, Home::Prelude, "List", &[t_again])),
         ]
         .into(),
     };
@@ -293,16 +313,31 @@ fn declared_types(names: &Names) -> Vec<TypeDeclaration> {
         fields: Box::default(),
     };
     vec![
-        declare(names, true, "Option", Definition::Sum([some, none].into())),
-        declare(names, true, "Range", Definition::Record(range.into())),
-        declare(names, true, "List", Definition::Sum([link, empty].into())),
-        declare(names, false, "Countdown", countdown),
+        declare(
+            names,
+            Home::Prelude,
+            "Option",
+            Definition::Sum([some, none].into()),
+        ),
+        declare(
+            names,
+            Home::Prelude,
+            "Range",
+            Definition::Record(range.into()),
+        ),
+        declare(
+            names,
+            Home::Prelude,
+            "List",
+            Definition::Sum([link, empty].into()),
+        ),
+        declare(names, Home::Program, "Countdown", countdown),
     ]
 }
 
-fn named(names: &Names, in_prelude: bool, name: &str, arguments: &[Ty]) -> Ty {
+fn named(names: &Names, home: Home, name: &str, arguments: &[Ty]) -> Ty {
     Ty::Named {
-        id: names.id(in_prelude, name),
+        id: names.id(home, name),
         name: name.to_owned(),
         arguments: arguments.into(),
     }
@@ -353,8 +388,11 @@ enum Source {
 }
 
 impl Source {
-    fn in_prelude(self) -> bool {
-        !matches!(self, Source::Countdown)
+    fn home(self) -> Home {
+        match self {
+            Source::Countdown => Home::Program,
+            Source::Range | Source::Array | Source::List => Home::Prelude,
+        }
     }
 
     /// The name of the type in the name of its implementation of `Iter`.
@@ -369,15 +407,15 @@ impl Source {
 
     /// The type of the items, and of the state.
     fn types(self, names: &Names) -> (Ty, Ty) {
-        let option = || named(names, true, "Option", &[I64]);
+        let option = || named(names, Home::Prelude, "Option", &[I64]);
         match self {
-            Source::Range => (named(names, true, "Range", &[I64]), option()),
+            Source::Range => (named(names, Home::Prelude, "Range", &[I64]), option()),
             Source::Array => (Ty::Array(Box::new(I64)), I64),
             Source::List => {
-                let list = named(names, true, "List", &[I64]);
+                let list = named(names, Home::Prelude, "List", &[I64]);
                 (list.clone(), list)
             }
-            Source::Countdown => (named(names, false, "Countdown", &[]), I64),
+            Source::Countdown => (named(names, Home::Program, "Countdown", &[]), I64),
         }
     }
 
@@ -410,24 +448,25 @@ impl Source {
 fn program(source: Source) -> Program {
     let names = Names::new();
     let (ty, state) = source.types(&names);
-    let in_prelude = source.in_prelude();
+    let home = source.home();
     let start_name = format!("impl Iter for {}.start", source.name());
     let next_name = format!("impl Iter for {}.next", source.name());
-    let (start, next) = (
-        names.id(in_prelude, &start_name),
-        names.id(in_prelude, &next_name),
-    );
+    let (start, next) = (names.id(home, &start_name), names.id(home, &next_name));
     let items = Items {
         ty: ty.clone(),
         state: state.clone(),
-        types: if in_prelude { vec![I64] } else { Vec::new() },
+        types: if home == Home::Prelude {
+            vec![I64]
+        } else {
+            Vec::new()
+        },
         start,
         next,
     };
     let pair = Ty::Tuple([I64, state.clone()].into());
-    let result = named(&names, true, "Option", &[pair]);
+    let result = named(&names, Home::Prelude, "Option", &[pair]);
     let both = [
-        stub(start, &start_name, &[ty.clone()], state.clone()),
+        stub(start, &start_name, slice::from_ref(&ty), state.clone()),
         stub(next, &next_name, &[ty.clone(), state], result),
     ];
     let main = main_function(&names, &items, |code| source.make(code, &ty));
@@ -438,7 +477,7 @@ fn program(source: Source) -> Program {
         signatures.push(signature);
     }
     signatures.push(FunctionType {
-        id: names.id(false, "main"),
+        id: names.id(Home::Program, "main"),
         type_parameters: Vec::new(),
         parameters: Box::default(),
         result: Ty::Unit,
