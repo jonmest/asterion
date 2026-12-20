@@ -6,31 +6,39 @@ use asterion_abi::{Kind, LENGTH};
 use asterion_runtime_objects::{memory, objects};
 
 use crate::text::{base, make};
+use crate::values;
 
 /// How many Unicode scalar values the text has.
 #[must_use]
 pub fn char_count(text: u64) -> u64 {
-    let count = base::as_str(text).chars().count();
+    let bytes = base::bytes(text);
+    let count = bytes.iter().filter(|byte| (**byte & 0xc0) != 0x80).count();
     u64::try_from(count).unwrap_or(u64::MAX)
 }
 
 /// The first `count` Unicode scalar values of the text.
 #[must_use]
 pub fn take(text: u64, count: u64) -> u64 {
-    let text = base::as_str(text);
+    let source = base::as_str(text);
     let count = usize::try_from(count).unwrap_or(usize::MAX);
-    let end = after_characters(text, count);
-    let taken = text.get(..end).unwrap_or_default();
+    let end = after_characters(source, count);
+    if end == source.len() {
+        return base::shared(text);
+    }
+    let taken = source.get(..end).unwrap_or_default();
     base::new(taken)
 }
 
 /// The text without its first `count` Unicode scalar values.
 #[must_use]
 pub fn skip(text: u64, count: u64) -> u64 {
-    let text = base::as_str(text);
+    let source = base::as_str(text);
     let count = usize::try_from(count).unwrap_or(usize::MAX);
-    let at = after_characters(text, count);
-    let rest = text.get(at..).unwrap_or_default();
+    let at = after_characters(source, count);
+    if at == 0 {
+        return base::shared(text);
+    }
+    let rest = source.get(at..).unwrap_or_default();
     base::new(rest)
 }
 
@@ -44,14 +52,22 @@ fn after_characters(text: &str, count: usize) -> usize {
 /// The characters of the text, as an array of their Unicode scalar values.
 #[must_use]
 pub fn chars(text: u64) -> u64 {
-    let text = base::as_str(text);
-    let count = u64::try_from(text.chars().count()).unwrap_or(u64::MAX);
-    let array = objects::new_array(count, Kind::Numbers);
-    for (position, character) in text.chars().enumerate() {
-        if let Ok(position) = u32::try_from(position) {
-            let offset = objects::field_offset(position);
-            memory::write(array, offset, u64::from(u32::from(character)));
+    let bytes = base::bytes(text);
+    if bytes.is_ascii() {
+        let count = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        let array = objects::new_array(count, Kind::Numbers);
+        let words = values::field_words_mut(array, bytes.len());
+        for (word, byte) in words.iter_mut().zip(bytes) {
+            *word = u64::from(*byte);
         }
+        return array;
+    }
+    let source = base::as_str(text);
+    let count = u64::try_from(source.chars().count()).unwrap_or(u64::MAX);
+    let array = objects::new_array(count, Kind::Numbers);
+    let words = values::field_words_mut(array, source.chars().count());
+    for (word, character) in words.iter_mut().zip(source.chars()) {
+        *word = u64::from(u32::from(character));
     }
     array
 }
@@ -75,11 +91,9 @@ pub fn text_bytes(text: u64) -> u64 {
     let bytes = base::bytes(text);
     let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     let array = objects::new_array(length, Kind::Numbers);
-    for (position, byte) in bytes.iter().enumerate() {
-        if let Ok(position) = u32::try_from(position) {
-            let offset = objects::field_offset(position);
-            memory::write(array, offset, u64::from(*byte));
-        }
+    let words = values::field_words_mut(array, bytes.len());
+    for (word, byte) in words.iter_mut().zip(bytes) {
+        *word = u64::from(*byte);
     }
     array
 }
@@ -88,10 +102,9 @@ pub fn text_bytes(text: u64) -> u64 {
 #[must_use]
 pub fn from_bytes_array(array: u64) -> u64 {
     let length = memory::read(array, LENGTH);
-    let count = u32::try_from(length).unwrap_or(0);
-    let mut bytes = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
-    for position in 0..count {
-        let word = memory::read(array, objects::field_offset(position));
+    let count = usize::try_from(length).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(count);
+    for &word in values::field_words(array, count) {
         bytes.push(u8::try_from(word).unwrap_or(0));
     }
     match str::from_utf8(&bytes) {

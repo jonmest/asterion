@@ -42,6 +42,12 @@ pub(crate) fn from_parts(parts: &[&[u8]]) -> u64 {
     object
 }
 
+/// Another reference to the same text, which never changes.
+pub(crate) fn shared(text: u64) -> u64 {
+    objects::retain(text);
+    text
+}
+
 /// The bytes of text, which the caller borrows.
 #[must_use]
 pub fn bytes<'text>(text: u64) -> &'text [u8] {
@@ -51,13 +57,15 @@ pub fn bytes<'text>(text: u64) -> &'text [u8] {
 
 /// The text as a borrowed Rust string.
 pub(crate) fn as_str<'text>(text: u64) -> &'text str {
-    str::from_utf8(bytes(text)).unwrap_or_default()
+    // SAFETY: every text object is made from valid UTF-8: `new` takes a `str`, and the other
+    // constructors copy slices of such text or validate the bytes in `from_bytes_array`.
+    unsafe { str::from_utf8_unchecked(bytes(text)) }
 }
 
 /// The text as a Rust string.
 #[must_use]
 pub fn string(text: u64) -> String {
-    String::from_utf8_lossy(bytes(text)).into_owned()
+    as_str(text).to_owned()
 }
 
 /// The message of a panic for text that would be too long (TYP-62).
@@ -94,7 +102,20 @@ pub fn find(text: &[u8], part: &[u8]) -> Option<usize> {
     if part.is_empty() {
         return Some(0);
     }
-    text.windows(part.len()).position(|window| window == part)
+    let first = *part.first()?;
+    if part.len() == 1 {
+        return text.iter().position(|byte| *byte == first);
+    }
+    let mut start = 0;
+    while let Some(rest) = text.get(start..) {
+        let offset = rest.iter().position(|byte| *byte == first)?;
+        let at = start.saturating_add(offset);
+        if text.get(at..)?.starts_with(part) {
+            return Some(at);
+        }
+        start = at.saturating_add(1);
+    }
+    None
 }
 
 /// The text with every part, which is not empty, changed to `by`, from the left.
@@ -102,7 +123,7 @@ pub fn find(text: &[u8], part: &[u8]) -> Option<usize> {
 pub fn replace(text: u64, part: u64, by: u64) -> u64 {
     let (mut rest, part, by) = (bytes(text), bytes(part), bytes(by));
     if part.is_empty() {
-        return from_bytes(rest);
+        return shared(text);
     }
     let mut replaced = Vec::with_capacity(rest.len());
     while let Some(at) = find(rest, part) {

@@ -43,6 +43,7 @@ pub fn none() -> u64 {
 }
 
 /// A new array whose elements are these objects, which it takes over.
+#[cfg(test)]
 pub(crate) fn object_array(values: &[u64]) -> u64 {
     let length = u64::try_from(values.len()).unwrap_or(u64::MAX);
     let array = objects::new_array(length, Kind::Objects);
@@ -52,6 +53,11 @@ pub(crate) fn object_array(values: &[u64]) -> u64 {
         }
     }
     array
+}
+
+/// A new array of objects with room for this many, which the caller fills in.
+pub(crate) fn object_array_length(length: u64) -> u64 {
+    objects::new_array(length, Kind::Objects)
 }
 
 #[cfg(test)]

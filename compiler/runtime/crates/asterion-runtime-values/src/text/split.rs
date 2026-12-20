@@ -1,6 +1,6 @@
 //! Splitting text, its lines, and joining an array of texts.
 
-use asterion_abi::LENGTH;
+use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 
 use crate::text::{base, make};
@@ -8,61 +8,144 @@ use crate::text::{base, make};
 /// The pieces of the text between the separators, from the left.
 #[must_use]
 pub fn split(text: u64, separator: u64) -> u64 {
-    let text = base::as_str(text);
-    let separator = base::as_str(separator);
-    let mut pieces = Vec::new();
-    if separator.is_empty() {
-        for character in text.chars() {
-            pieces.push(base::new(&character.to_string()));
-        }
-    } else {
-        let mut rest = text;
-        while let Some(at) = base::find(rest.as_bytes(), separator.as_bytes()) {
-            let before = rest.get(..at).unwrap_or_default();
-            pieces.push(base::new(before));
-            let after = rest
-                .get(at.saturating_add(separator.len())..)
-                .unwrap_or_default();
-            rest = after;
-        }
-        pieces.push(base::new(rest));
+    let separator_bytes = base::bytes(separator);
+    if separator_bytes.is_empty() {
+        return split_characters(text);
     }
-    make::object_array(&pieces)
+    let text_bytes = base::bytes(text);
+    if let [byte] = separator_bytes {
+        return split_byte(text_bytes, *byte);
+    }
+    let count = separator_count(text_bytes, separator_bytes);
+    let array = make::object_array_length(count.saturating_add(1));
+    let mut rest = text_bytes;
+    let mut position = 0u32;
+    while let Some(at) = base::find(rest, separator_bytes) {
+        let before = rest.get(..at).unwrap_or_default();
+        put_piece(array, position, base::from_bytes(before));
+        position = position.saturating_add(1);
+        rest = rest
+            .get(at.saturating_add(separator_bytes.len())..)
+            .unwrap_or_default();
+    }
+    put_piece(array, position, base::from_bytes(rest));
+    array
+}
+
+/// The pieces of text between the copies of one byte.
+fn split_byte(text: &[u8], separator: u8) -> u64 {
+    let mut count = 0u64;
+    for byte in text {
+        if *byte == separator {
+            count = count.saturating_add(1);
+        }
+    }
+    let array = make::object_array_length(count.saturating_add(1));
+    let mut start = 0usize;
+    let mut position = 0u32;
+    for (at, byte) in text.iter().enumerate() {
+        if *byte == separator {
+            let piece = text.get(start..at).unwrap_or_default();
+            put_piece(array, position, base::from_bytes(piece));
+            position = position.saturating_add(1);
+            start = at.saturating_add(1);
+        }
+    }
+    let piece = text.get(start..).unwrap_or_default();
+    put_piece(array, position, base::from_bytes(piece));
+    array
+}
+
+/// How many times `separator` appears in `text`, which is not empty.
+fn separator_count(text: &[u8], separator: &[u8]) -> u64 {
+    let mut rest = text;
+    let mut count = 0u64;
+    while let Some(at) = base::find(rest, separator) {
+        count = count.saturating_add(1);
+        rest = rest
+            .get(at.saturating_add(separator.len())..)
+            .unwrap_or_default();
+    }
+    count
+}
+
+/// The pieces of text, one for each Unicode scalar value.
+fn split_characters(text: u64) -> u64 {
+    let characters = base::as_str(text);
+    let count = characters.chars().count();
+    let array = make::object_array_length(u64::try_from(count).unwrap_or(0));
+    for (position, character) in characters.chars().enumerate() {
+        if let Ok(position) = u32::try_from(position) {
+            put_piece(array, position, base::new(&character.to_string()));
+        }
+    }
+    array
+}
+
+/// Puts a new reference into a new array at a position.
+fn put_piece(array: u64, position: u32, piece: u64) {
+    memory::write(array, objects::field_offset(position), piece);
 }
 
 /// The two pieces around the first separator, or only the text if there is none.
 #[must_use]
 pub fn split_first(text: u64, separator: u64) -> u64 {
-    let text = base::as_str(text);
-    let separator = base::as_str(separator);
-    let pieces = match base::find(text.as_bytes(), separator.as_bytes()) {
-        Some(at) => {
-            let before = text.get(..at).unwrap_or_default();
-            let after = text
-                .get(at.saturating_add(separator.len())..)
-                .unwrap_or_default();
-            vec![base::new(before), base::new(after)]
-        }
-        None => vec![base::new(text)],
-    };
-    make::object_array(&pieces)
+    let separator_bytes = base::bytes(separator);
+    let text_bytes = base::bytes(text);
+    if let Some(at) = base::find(text_bytes, separator_bytes) {
+        let array = make::object_array_length(2);
+        let before = text_bytes.get(..at).unwrap_or_default();
+        let rest = text_bytes
+            .get(at.saturating_add(separator_bytes.len())..)
+            .unwrap_or_default();
+        put_piece(array, 0, base::from_bytes(before));
+        put_piece(array, 1, base::from_bytes(rest));
+        array
+    } else {
+        let array = make::object_array_length(1);
+        put_piece(array, 0, base::shared(text));
+        array
+    }
 }
 
 /// The lines of the text, each ending with `\n` or `\r\n`.
 #[must_use]
 pub fn lines(text: u64) -> u64 {
     let bytes = base::bytes(text);
-    let mut pieces: Vec<&[u8]> = bytes.split(|byte| *byte == b'\n').collect();
-    let last = pieces.pop().unwrap_or_default();
-    let mut lines = Vec::new();
-    for piece in pieces {
+    let count = line_count(bytes);
+    let array = make::object_array_length(count);
+    let mut start = 0usize;
+    let mut position = 0u32;
+    while let Some(offset) = bytes
+        .get(start..)
+        .and_then(|rest| rest.iter().position(|b| *b == b'\n'))
+    {
+        let at = start.saturating_add(offset);
+        let piece = bytes.get(start..at).unwrap_or_default();
         let piece = piece.strip_suffix(b"\r").unwrap_or(piece);
-        lines.push(base::from_bytes(piece));
+        put_piece(array, position, base::from_bytes(piece));
+        position = position.saturating_add(1);
+        start = at.saturating_add(1);
     }
-    if !last.is_empty() {
-        lines.push(base::from_bytes(last));
+    if start < bytes.len() {
+        let piece = bytes.get(start..).unwrap_or_default();
+        put_piece(array, position, base::from_bytes(piece));
     }
-    make::object_array(&lines)
+    array
+}
+
+/// How many lines the text has.
+fn line_count(bytes: &[u8]) -> u64 {
+    let mut count = 0u64;
+    for byte in bytes {
+        if *byte == b'\n' {
+            count = count.saturating_add(1);
+        }
+    }
+    if !bytes.is_empty() && bytes.last() != Some(&b'\n') {
+        count = count.saturating_add(1);
+    }
+    count
 }
 
 /// The texts of an array with a separator between them.
@@ -76,15 +159,38 @@ pub fn join_parts(separator: u64, parts: u64) -> Option<u64> {
     if !base::fits(total) {
         return None;
     }
-    let mut pieces = Vec::with_capacity(usize::try_from(count).unwrap_or(0).saturating_mul(2));
+    Some(join_words(separator, parts, count, total))
+}
+
+/// New text with all the parts and the separator between them.
+fn join_words(separator: &[u8], parts: u64, count: u32, total: u64) -> u64 {
+    let object = objects::allocate(total.saturating_add(24));
+    let shape = Shape {
+        kind: Kind::Text,
+        tag: 0,
+        fields: 0,
+    };
+    memory::write(object, COUNT, 1);
+    memory::write(object, SHAPE, shape.word());
+    memory::write(object, LENGTH, total);
+    let mut at = 0usize;
     for position in 0..count {
         if position > 0 {
-            pieces.push(separator);
+            copy_at(object, at, separator);
+            at = at.saturating_add(separator.len());
         }
         let part = memory::read(parts, objects::field_offset(position));
-        pieces.push(base::bytes(part));
+        let bytes = base::bytes(part);
+        copy_at(object, at, bytes);
+        at = at.saturating_add(bytes.len());
     }
-    Some(base::from_parts(&pieces))
+    object
+}
+
+/// Copies bytes into new text at an offset from its start.
+fn copy_at(object: u64, at: usize, bytes: &[u8]) {
+    let offset = FIELDS.saturating_add(i32::try_from(at).unwrap_or(i32::MAX));
+    memory::copy(object, offset, bytes);
 }
 
 /// How many bytes joining these parts with this separator gives.

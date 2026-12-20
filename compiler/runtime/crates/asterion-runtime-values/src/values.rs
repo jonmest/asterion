@@ -1,5 +1,7 @@
 //! Objects of the shapes that the system effects of the program answer with.
 
+use std::slice;
+
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 
@@ -27,6 +29,24 @@ pub fn fields(tag: u16, values: &[u64], mask: u64) -> u64 {
         }
     }
     object
+}
+
+/// The words of an array's elements, which are changed through this borrow alone.
+pub(crate) fn field_words_mut<'array>(object: u64, length: usize) -> &'array mut [u64] {
+    let start = u64::try_from(objects::field_offset(0)).unwrap_or(0);
+    let pointer = memory::pointer::<u64>(object.wrapping_add(start));
+    // SAFETY: `object` is a live array with room for `length` elements, whose fields start at
+    // an 8-byte boundary, and the caller changes them while nothing else reaches the array.
+    unsafe { slice::from_raw_parts_mut(pointer, length) }
+}
+
+/// The words of an array's elements, which the caller only reads.
+pub(crate) fn field_words<'array>(object: u64, length: usize) -> &'array [u64] {
+    let start = u64::try_from(objects::field_offset(0)).unwrap_or(0);
+    let pointer = memory::pointer::<u64>(object.wrapping_add(start));
+    // SAFETY: `object` is a live array with `length` elements, whose fields start at an
+    // 8-byte boundary, and the caller borrows them while nothing changes the array.
+    unsafe { slice::from_raw_parts(pointer, length) }
 }
 
 /// An array whose elements are the objects in `values`, which it takes over.

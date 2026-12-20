@@ -8,22 +8,32 @@ use super::conversions::{self, Sign};
 use super::words;
 use crate::text;
 
-/// The text of an object, which is in UTF-8.
-fn text_of<'text>(object: u64) -> &'text str {
-    str::from_utf8(text::bytes(object)).unwrap_or("")
+/// The bytes of text, which are in UTF-8.
+fn bytes_of<'text>(object: u64) -> &'text [u8] {
+    text::bytes(object)
 }
 
-/// The sign and the size of a whole number in the text, if it is one and fits 64 bits.
-fn whole_value(text: &str) -> Option<(Sign, u64)> {
-    let (sign, digits) = match text.strip_prefix('-') {
+/// The sign and the size of a whole number in the bytes, if it is one and fits 64 bits.
+fn whole_value(text: &[u8]) -> Option<(Sign, u64)> {
+    let (sign, digits) = match text.strip_prefix(b"-") {
         Some(rest) => (Sign::Negative, rest),
         None => (Sign::Positive, text),
     };
     if digits.is_empty() {
         return None;
     }
+    if digits.len() <= 18 {
+        let mut magnitude = 0u64;
+        for &byte in digits {
+            if !byte.is_ascii_digit() {
+                return None;
+            }
+            magnitude = magnitude * 10 + u64::from(byte - b'0');
+        }
+        return Some((sign, magnitude));
+    }
     let mut magnitude = 0u64;
-    for byte in digits.bytes() {
+    for &byte in digits {
         if !byte.is_ascii_digit() {
             return None;
         }
@@ -38,7 +48,7 @@ pub fn fits(object: u64, number: u64) -> u64 {
     let Some(number) = NumberType::from_code(number).and_then(conversions::limits) else {
         return 0;
     };
-    let Some((sign, magnitude)) = whole_value(text_of(object)) else {
+    let Some((sign, magnitude)) = whole_value(bytes_of(object)) else {
         return 0;
     };
     u64::from(number.contains(sign, magnitude))
@@ -53,7 +63,7 @@ pub fn read_integer(object: u64, number: u64) -> u64 {
     let Some(limits) = conversions::limits(number) else {
         return 0;
     };
-    let Some((sign, magnitude)) = whole_value(text_of(object)) else {
+    let Some((sign, magnitude)) = whole_value(bytes_of(object)) else {
         return 0;
     };
     if limits.contains(sign, magnitude) {
@@ -66,7 +76,7 @@ pub fn read_integer(object: u64, number: u64) -> u64 {
 /// The nearest floating-point number to the text (TYP-53).
 #[must_use]
 pub fn read_float(object: u64, number: u64) -> u64 {
-    let text = text_of(object);
+    let text = str::from_utf8(text::bytes(object)).unwrap_or("");
     if words::is_single(number) {
         let value = text.parse::<f32>().unwrap_or(f32::NAN);
         words::single_word(value)

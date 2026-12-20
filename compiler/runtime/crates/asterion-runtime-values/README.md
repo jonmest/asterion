@@ -23,8 +23,9 @@ arrays, lists, records, arrays of bytes, and objects of handlers. It uses `aster
 
 - Arguments are borrowed, and an object that a function gives back is a new reference, as in the
   list of `asterion-abi`.
-- Nothing here panics on purpose; the only `unsafe` block turns the comparing closure of
-  `arrays::sort_by` into a function.
+- Nothing here panics on purpose. The `unsafe` blocks turn the comparing closure of
+  `arrays::sort_by` into a function, read and write the words of an array directly, and treat the
+  bytes of a text as UTF-8 because every text is made from valid UTF-8.
 
 ## Tests
 

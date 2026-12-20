@@ -12,6 +12,9 @@ fn is_trimmed(byte: u8) -> bool {
 pub fn trim_start(text: u64) -> u64 {
     let bytes = base::bytes(text);
     let skip = bytes.iter().take_while(|byte| is_trimmed(**byte)).count();
+    if skip == 0 {
+        return base::shared(text);
+    }
     let trimmed = bytes.get(skip..).unwrap_or_default();
     base::from_bytes(trimmed)
 }
@@ -25,6 +28,9 @@ pub fn trim_end(text: u64) -> u64 {
         .rev()
         .take_while(|byte| is_trimmed(**byte))
         .count();
+    if skip == 0 {
+        return base::shared(text);
+    }
     let end = bytes.len().saturating_sub(skip);
     let trimmed = bytes.get(..end).unwrap_or_default();
     base::from_bytes(trimmed)
@@ -35,6 +41,9 @@ pub fn trim_end(text: u64) -> u64 {
 pub fn without_start(text: u64, start: u64) -> u64 {
     let bytes = base::bytes(text);
     let count = base::bytes(start).len();
+    if count == 0 || bytes.is_empty() {
+        return base::shared(text);
+    }
     let rest = bytes.get(count..).unwrap_or_default();
     base::from_bytes(rest)
 }
@@ -45,6 +54,9 @@ pub fn without_end(text: u64, end: u64) -> u64 {
     let bytes = base::bytes(text);
     let count = base::bytes(end).len();
     let keep = bytes.len().saturating_sub(count);
+    if keep == bytes.len() {
+        return base::shared(text);
+    }
     let rest = bytes.get(..keep).unwrap_or_default();
     base::from_bytes(rest)
 }
