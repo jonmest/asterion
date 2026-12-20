@@ -148,6 +148,7 @@ impl Scan<'_> {
             | Value::Float { .. }
             | Value::Runtime(..)
             | Value::New { .. }
+            | Value::Reusable { .. }
             | Value::Array(_)
             | Value::Field(..)
             | Value::Tag(_)

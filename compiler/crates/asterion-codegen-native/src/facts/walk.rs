@@ -240,6 +240,7 @@ impl Analysis {
             | Value::CallClosure(..)
             | Value::Runtime(..)
             | Value::New { .. }
+            | Value::Reusable { .. }
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)

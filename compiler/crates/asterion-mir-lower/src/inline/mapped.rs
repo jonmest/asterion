@@ -179,6 +179,15 @@ impl Mapped<'_, '_> {
                 tag: *tag,
                 fields: self.locals(fields),
             },
+            Value::Reusable {
+                object,
+                tag,
+                fields,
+            } => Value::Reusable {
+                object: self.local(*object),
+                tag: *tag,
+                fields: self.locals(fields),
+            },
             Value::Array(elements) => Value::Array(self.locals(elements)),
             Value::Closure(function, captured) => Value::Closure(*function, self.locals(captured)),
             Value::CallClosure(closure, arguments) => {
