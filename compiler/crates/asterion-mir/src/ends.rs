@@ -76,6 +76,7 @@ impl Ends {
             | Value::Float { .. }
             | Value::CallClosure(..)
             | Value::New { .. }
+            | Value::Reusable { .. }
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)

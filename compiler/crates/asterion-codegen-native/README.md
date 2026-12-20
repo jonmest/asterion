@@ -30,7 +30,8 @@ the result.
   operations, bit operations, and floating-point operations follow the language's number rules,
   including `NaN` ordering.
 - **Objects and counts (`objects.rs`, `counts.rs`).** New records, variants, tuples, closures,
-  and arrays allocate through the runtime and fill the object header. `Dup` and `Drop` change
+  and arrays allocate through the runtime and fill the object header. `Reusable` checks whether
+  an old object has one reference and the shape and mask of a new object. `Dup` and `Drop` change
   counts inline while one task owns an object (positive count) or for static objects (count
   zero), and call the runtime for shared objects and final release. Changes use the same rules
   as the count pass of `asterion-mir-counts`.

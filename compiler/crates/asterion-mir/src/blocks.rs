@@ -97,6 +97,11 @@ pub fn locals_read(value: &Value) -> Vec<LocalId> {
         | Value::Field(local, _)
         | Value::Tag(local)
         | Value::Length(local) => vec![*local],
+        Value::Reusable { object, fields, .. } => {
+            let mut locals = vec![*object];
+            locals.extend(fields.iter().copied());
+            locals
+        }
         Value::Arithmetic { left, right, .. }
         | Value::Compare { left, right, .. }
         | Value::Wrapping { left, right, .. }

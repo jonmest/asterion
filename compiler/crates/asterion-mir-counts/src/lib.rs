@@ -5,8 +5,10 @@
 mod counts;
 mod panics;
 mod release;
+mod reuse;
 mod slip;
 
 pub use counts::add_counts;
 pub use release::release_early;
+pub use reuse::reuse_in_place;
 pub use slip::{Slip, make_slip};

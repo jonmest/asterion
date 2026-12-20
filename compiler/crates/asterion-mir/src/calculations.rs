@@ -39,6 +39,7 @@ pub(crate) fn calculation(value: &Value) -> String {
         | Value::CallClosure(..)
         | Value::Runtime(..)
         | Value::New { .. }
+        | Value::Reusable { .. }
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Field(..)
@@ -96,6 +97,7 @@ fn pair(value: &Value) -> String {
         | Value::CallClosure(..)
         | Value::Runtime(..)
         | Value::New { .. }
+        | Value::Reusable { .. }
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Field(..)

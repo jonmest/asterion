@@ -20,7 +20,11 @@ counts for tests. It takes a lowered MIR `Program` from `asterion-mir` and gives
 3. **`release_early`** (`src/release.rs`) moves the `Drop` of a local from the end of its block to
    right after its last use, so that the lists at the ways out of a function hold only what is
    alive there. The check of MIR proves the result as it proves the counts.
-4. **`make_slip`** (`src/slip.rs`) deliberately breaks the counts of a program. It exists only so
+4. **`reuse_in_place`** (`src/reuse.rs`) lets a new object take the memory of an old one when the
+   old one is replaced with a value of the same tag and shape and its count is one. It adds a
+   run-time check, and only changes code where nothing can read the old value after it is
+   replaced. The check of MIR and the object check of the runtime library prove the result.
+5. **`make_slip`** (`src/slip.rs`) deliberately breaks the counts of a program. It exists only so
    that tests can show that the check and the object checks of the runtime library find the
    mistake.
 
@@ -28,7 +32,7 @@ counts for tests. It takes a lowered MIR `Program` from `asterion-mir` and gives
 
 - `add_counts` gives MIR that passes `verify(..., Stage::Counted)`. A failure of that check is a
   compiler bug, not a user error.
-- `release_early` runs after `add_counts` and keeps what the check proves.
+- `release_early` and `reuse_in_place` run after `add_counts` and keep what the check proves.
 - Nothing here reads files, prints, or decides memory layout.
 
 ## Tests
@@ -40,6 +44,7 @@ the check to judge them:
 - `tests/it/stops.rs`: counts and checks around calls that can be stopped, cells, and parameters.
 - `tests/it/panics.rs`: the ways out of a panic.
 - `tests/it/release.rs`: the release of values after their last use.
+- `tests/it/reuse.rs`: reuse of an old object in place.
 - `tests/it/verify.rs`: broken MIR, showing that each mistake is found at the right statement.
 - `tests/it/mir.rs`: small helpers for writing MIR by hand.
 

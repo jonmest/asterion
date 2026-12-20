@@ -1,0 +1,79 @@
+//! Reuse of an object in place, on small counted functions written by hand. Each test checks that
+//! the check of MIR finds nothing in the result.
+
+use asterion_mir::Value;
+use asterion_mir_verify::Stage;
+
+use crate::mir;
+
+/// Adds the counts, moves the `Drop`s up, reuses objects in place, checks the result, and gives
+/// back function `id` as text.
+fn reused(program: asterion_mir::Program, id: usize) -> String {
+    let program = asterion_mir_counts::add_counts(program);
+    let program = asterion_mir_counts::release_early(program);
+    let program = asterion_mir_counts::reuse_in_place(program);
+    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
+    assert!(mistakes.is_empty(), "{}\n{program}", mir::lines(&mistakes));
+    program
+        .functions
+        .get(id)
+        .map(ToString::to_string)
+        .unwrap_or_default()
+}
+
+// [ARC-14]
+#[test]
+fn replacing_a_record_with_a_new_one_uses_it_in_place() {
+    let main = mir::function(
+        "main",
+        1,
+        "flag old* first new_value next*",
+        vec![
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0), mir::l(0)],
+                },
+            ),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(3, Value::Number(7)),
+            mir::define(
+                4,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(2), mir::l(3)],
+                },
+            ),
+            mir::set(1, 4),
+            mir::ret(1),
+        ],
+    );
+    let text = reused(mir::program(vec![main]), 0);
+    assert!(text.contains("reusable l1 0 {l2, l3}"), "{text}");
+    assert!(text.contains("set l1.0 = l2"), "{text}");
+}
+
+// [ARC-14]
+#[test]
+fn a_borrowed_parameter_is_never_changed_in_place() {
+    let main = mir::function(
+        "main",
+        1,
+        "thing* value number new_value*",
+        vec![
+            mir::define(1, Value::Field(mir::l(0), 0)),
+            mir::define(2, Value::Number(7)),
+            mir::define(
+                3,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(1), mir::l(2)],
+                },
+            ),
+            mir::ret(3),
+        ],
+    );
+    let text = reused(mir::program(vec![main]), 0);
+    assert!(!text.contains("reusable"), "{text}");
+}

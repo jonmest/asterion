@@ -27,6 +27,7 @@ pub fn taken_over(value: &Value) -> Vec<LocalId> {
         | Value::Call(..)
         | Value::CallClosure(..)
         | Value::Runtime(..)
+        | Value::Reusable { .. }
         | Value::Field(..)
         | Value::Tag(_)
         | Value::Length(_)
@@ -62,6 +63,7 @@ pub fn gives_signal(value: &Value) -> bool {
         | Value::Wrapping { .. }
         | Value::Float { .. }
         | Value::New { .. }
+        | Value::Reusable { .. }
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Field(..)
@@ -92,6 +94,7 @@ pub fn is_borrowed(value: &Value) -> bool {
         | Value::CallClosure(..)
         | Value::Runtime(..)
         | Value::New { .. }
+        | Value::Reusable { .. }
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Tag(_)

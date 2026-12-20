@@ -103,6 +103,17 @@ pub enum Value {
         /// Its fields.
         fields: Vec<LocalId>,
     },
+    /// Whether an object can be used in place for a new object with this tag and fields: its
+    /// reference count is one, its shape is that of the new object, and its mask says the same
+    /// fields hold objects. Gives 1 if so, otherwise 0. It only reads the object and its fields.
+    Reusable {
+        /// The old object.
+        object: LocalId,
+        /// The position of the variant of the new object.
+        tag: u16,
+        /// The fields of the new object.
+        fields: Vec<LocalId>,
+    },
     /// A new closure: the code of a function, and the values that it captures, which it takes over.
     Closure(FunctionId, Vec<LocalId>),
     /// A new array with these elements, which it takes over.

@@ -52,6 +52,11 @@ impl Translator<'_, '_> {
                 self.runtime_value(local, *function, arguments)
             }
             MirValue::New { tag, fields } => self.new_object(*tag, fields),
+            MirValue::Reusable {
+                object,
+                tag,
+                fields,
+            } => self.reusable(*object, *tag, fields),
             MirValue::Closure(function, captured) => self.new_closure(*function, captured),
             MirValue::Array(elements) => self.new_array(local, elements),
             MirValue::Field(object, field) => self.field(*object, *field),

@@ -229,6 +229,11 @@ impl Display for Printed<'_, Value> {
                 format!("runtime {}({})", function.name(), locals(arguments))
             }
             Value::New { tag, fields } => format!("new {tag} {{{}}}", locals(fields)),
+            Value::Reusable {
+                object,
+                tag,
+                fields,
+            } => format!("reusable {} {tag} {{{}}}", local(*object), locals(fields)),
             Value::Closure(function, captured) => {
                 format!("closure f{} {{{}}}", function.0, locals(captured))
             }
