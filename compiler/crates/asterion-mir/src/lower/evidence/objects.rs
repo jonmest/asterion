@@ -383,6 +383,11 @@ impl<'core> Context<'core> {
         for need in needs {
             fields.push(StaticField::Static(self.static_evidence(need)?));
         }
+        // Making the fields can have made the same evidence, for a type that contains itself.
+        let made = self.evidence.iter().find(|made| made.evidence == *evidence);
+        if let Some(made) = made {
+            return Ok(made.object);
+        }
         let object = self.add_static(Static::Object {
             kind: asterion_abi::Kind::Fields,
             tag: 0,
@@ -419,9 +424,12 @@ impl<'core> Context<'core> {
         if let Some(found) = self.members.get(&entry) {
             return Ok(*found);
         }
-        let function = self.member_entry(entry)?;
+        // The closure is known before its code is made: the code can need evidence of a type that
+        // contains itself, which needs this closure again.
+        let function = self.reserve()?;
         let closure = self.static_closure(function)?;
         self.members.insert(entry, closure);
+        self.member_entry(entry, function)?;
         Ok(closure)
     }
 }

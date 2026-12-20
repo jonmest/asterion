@@ -25,7 +25,7 @@ struct Forwarded {
 impl Context<'_> {
     /// The code of the closure for a function of an implementation, which calls the function with
     /// what the implementation got (in the object) and what the caller passes.
-    pub(crate) fn member_entry(&mut self, entry: Entry) -> Lowered<FunctionId> {
+    pub(crate) fn member_entry(&mut self, entry: Entry, id: FunctionId) -> Lowered<()> {
         let implementation = self.implementation(entry.implementation)?;
         let member = implementation.functions.get(entry.position);
         let member = member.ok_or(Problem::Broken("a function of an implementation"))?;
@@ -33,7 +33,6 @@ impl Context<'_> {
         let wanted = traited.functions.get(position);
         let wanted = wanted.ok_or(Problem::Broken("a function of a trait"))?;
         let count = self.signature(member.wanted)?.parameters.len();
-        let id = self.reserve()?;
         let mut code = Code::new(self);
         let itself = code.add_local("closure", Class::Number)?;
         let object = code.add_local("evidence", Class::Object)?;
@@ -74,8 +73,7 @@ impl Context<'_> {
         parameters.extend(forwarded.evidence.iter().copied());
         parameters.extend(forwarded.parameters.iter().copied());
         let name = format!("{}.{}", implementation.name, member.name);
-        code.define(id, name, parameters)?;
-        Ok(id)
+        code.define(id, name, parameters)
     }
 
     /// The code of a function of a trait as a value: it captures the object of the evidence and
