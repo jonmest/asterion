@@ -77,7 +77,10 @@ test "serve_tls_in_parts listens in parts" {
   let keys = TlsKeys { certificate: "a.pem", key: "b.pem" }
   let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
     try fake_tls(http.request(Post, "/b"), fn() {
-      async.timeout(Duration.millis(20), fn() http.serve_tls_in_parts("127.0.0.1:8443", keys, hello))
+      async.timeout(
+        Duration.millis(20),
+        fn() http.serve_tls_in_parts("127.0.0.1:8443", keys, hello),
+      )
     })
   })
   match outcome {
