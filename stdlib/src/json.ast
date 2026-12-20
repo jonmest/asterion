@@ -925,10 +925,26 @@ fn number_text(number: f64) -> String {
   }
 }
 
-/// The text in `"`, with escapes for what JSON does not allow in a string.
+/// The text in `"`, with escapes for what JSON does not allow in a string. Most texts need none,
+/// and are put between the quotes whole.
 fn quoted(text: local String) -> String {
+  let characters = text.chars()
+  let mut plain = 0
+  while plain < characters.len() && !needs_escape(characters[plain]) {
+    plain = plain + 1
+  }
+  if plain == characters.len() { "\"${text}\"" } else { escaped(characters) }
+}
+
+/// Whether JSON writes a character of a string with an escape.
+fn needs_escape(character: Char) -> Bool {
+  character == '"' || character == '\\' || character.code() < 32
+}
+
+/// The characters in `"`, with escapes for what JSON does not allow in a string.
+fn escaped(characters: local Array[Char]) -> String {
   let mut parts: List[String] = []
-  for character in text.chars() {
+  for character in characters {
     let part = if character == '"' {
       "\\\""
     } else if character == '\\' {
