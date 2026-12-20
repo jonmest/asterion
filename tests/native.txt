@@ -32,6 +32,7 @@ effects/EFF_30_rows_through_handles.ast
 effects/EFF_30_stored_closures.ast
 effects/EFF_37_names_for_several_effects.ast
 effects/EFF_40_fail_or_result.ast
+effects/EFF_41_durations_and_sleep.ast
 effects/EFF_44_answers_of_failing_operations.ast
 effects/EFF_44_operations_that_fail.ast
 effects/EFF_45_no_fail.ast
@@ -135,6 +136,10 @@ programs/PRG_14_time_as_text.ast
 programs/PRG_15_random.ast
 programs/PRG_16_headers_and_urls.ast
 programs/PRG_16_method_names.ast
+programs/PRG_20_a_page_and_its_service.ast
+programs/PRG_20_an_api_as_an_effect.ast
+programs/PRG_20_derived_and_written_calls_are_the_same.ast
+programs/PRG_20_derived_calls.ast
 programs/PRG_20_quantity_round_trip.ast
 programs/PRG_20_unavailable_answers.ast
 programs/PRG_21_accepted_requests.ast
@@ -145,8 +150,10 @@ programs/PRG_21_derived_calls_over_http.ast
 programs/PRG_21_method_version_and_path.ast
 programs/PRG_21_reads_over_get.ast
 programs/PRG_21_upper_case_operation_reaches_no_handler.ast
+programs/PRG_21_values_a_check_refuses.ast
 programs/PRG_22_derived_who_calls.ast
 programs/PRG_22_who_calls.ast
+programs/PRG_23_one_problem_for_both_kinds.ast
 programs/PRG_24_live_values.ast
 programs/value_source.ast
 same_names/MOD_08_traits_with_one_name.ast
