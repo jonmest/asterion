@@ -118,6 +118,7 @@ expressions/EXP_49_lists.ast
 expressions/EXP_50_blocks_after_calls.ast
 expressions/EXP_50_blocks_after_named_arguments.ast
 expressions/EXP_51_with.ast
+expressions/EXP_52_positions_in_arrays_in_the_code.ast
 expressions/GRM_13_blocks_after_calls_in_headers.ast
 expressions/exp_39_shapes.ast
 expressions/template_log.ast
@@ -298,4 +299,5 @@ types/TYP_62_more_text_functions.ast
 types/TYP_63_checked_clamp.ast
 types/TYP_63_float_functions.ast
 types/TYP_63_integer_functions.ast
+types/TYP_64_zero_divisors.ast
 types/messages.ast

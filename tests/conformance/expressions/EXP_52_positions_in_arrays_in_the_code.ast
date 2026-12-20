@@ -1,0 +1,20 @@
+// A position that is a number in the code, for an array in the code, that is not in the array gets
+// a warning, so this file only has positions that are in the array, and the ways to ask for others.
+
+test "a position that is in an array in the code" {
+  assert([1, 2, 3][0] == 1 && [1, 2, 3][2] == 3 && [4][0] == 4)
+  assert(["a", "b"][1] == "b")
+}
+
+test "a position that is not in the array" {
+  assert([1, 2, 3].get(3) == None && [1, 2, 3].get(2) == Some(3))
+  let empty: Array[i32] = []
+  assert(empty.get(0) == None)
+}
+
+// panics: there is no element at position 3 in an array with 3 elements
+// |   expressions/EXP_52_positions_in_arrays_in_the_code.ast:19
+test "a position that is not a number in the code" {
+  let position = 3
+  assert([1, 2, 3][position] == 0)
+}

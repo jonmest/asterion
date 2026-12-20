@@ -680,3 +680,18 @@ fn e(items: List[i32]) -> i32 = items.len()
     // The `return` in `c` is allowed, as in a block.
     assert_eq!(Project::new(program).problems(), expected);
 }
+
+// [TYP-64], [EXP-52]
+#[test]
+fn a_division_by_zero_or_a_position_outside_of_an_array_in_the_code_is_a_warning() {
+    assert_snapshot!(report(include_str!("../cases/certain_panics.txt")));
+}
+
+// [TYP-64], [EXP-52]
+#[test]
+fn what_is_not_certain_to_panic_has_no_warning() {
+    for case in split(include_str!("../cases/certain_panics_valid.txt")) {
+        let problems = Project::new(case).problems();
+        assert!(problems.is_empty(), "{case}\n{}", problems.join("\n"));
+    }
+}

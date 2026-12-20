@@ -17,7 +17,7 @@ use crate::code::effects::generics;
 use crate::code::effects::operations::Within;
 use crate::code::effects::resume::{Impossible, Resume};
 use crate::code::effects::scopes::{Allowed, Limit, Need, Performed, Scope};
-use crate::code::literals::Number;
+use crate::code::literals::{Number, ZeroDivision};
 use crate::code::operators::Demand;
 use crate::context::Context;
 use crate::found::Found;
@@ -67,6 +67,8 @@ pub(crate) struct Checker<'program, 'body> {
     /// Where it was already reported that a type does not implement a trait.
     pub(crate) without_trait: Vec<WithoutTrait>,
     pub(crate) numbers: Vec<Number>,
+    /// The divisions by the number zero in the code, whose types may not be known yet.
+    pub(crate) zero_divisions: Vec<ZeroDivision>,
     pub(crate) choices: Vec<Choice>,
     /// The type parameters of the operations of clauses, which `signature` has after its own.
     pub(crate) clause_types: Vec<ClauseTypes>,
@@ -121,6 +123,7 @@ pub fn check_body(
         waiting: Vec::new(),
         without_trait: Vec::new(),
         numbers: Vec::new(),
+        zero_divisions: Vec::new(),
         choices: Vec::new(),
         clause_types,
         lets: Vec::new(),
@@ -409,6 +412,7 @@ impl<'program> Checker<'program, '_> {
         self.report_unknown();
         self.check_demands();
         self.check_numbers();
+        self.check_zero_divisions();
         self.report_holes();
         self.check_evidence();
         self.note_placed_calls();

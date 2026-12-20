@@ -1,0 +1,12 @@
+fn a(total: i32) -> i32 { total / 0 }
+fn b(total: u8) -> u8 { total % 0u8 }
+fn c(total: i64) -> i64 { let zero = 0x0
+  total / 0 + total % zero }
+fn d() -> i32 { 7 / 0 }
+fn e(total: usize) -> usize { total / 0 }
+----
+fn f() -> i32 { [1, 2, 3][3] }
+fn g() -> i32 { [1, 2, 3][0x10] }
+fn h() -> String { [][0] }
+fn i() -> i32 { [4][1] }
+fn j() -> usize { [10, 20][2usize] }

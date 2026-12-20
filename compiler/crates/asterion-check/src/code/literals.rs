@@ -3,7 +3,7 @@
 use std::mem;
 
 use asterion_diag::Report;
-use asterion_resolve::{Literal, Primitive, Sign};
+use asterion_resolve::{BinaryOperator, Expr, ExprId, Literal, Primitive, Sign};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -16,6 +16,14 @@ use crate::types::unify::{Origin, VariableKind};
 pub(crate) struct Number {
     value: Value,
     ty: TyId,
+    node: NodeId,
+}
+
+/// `/` or `%` with the number zero on its right, of a type that is not known yet.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ZeroDivision {
+    ty: TyId,
+    operator: BinaryOperator,
     node: NodeId,
 }
 
@@ -66,6 +74,77 @@ impl Checker<'_, '_> {
             }
             self.report(report);
         }
+    }
+
+    /// Notes a `/` or `%` whose right side is the number zero, as in `total / 0`. Whether it is a
+    /// division of whole numbers is checked when the type is known.
+    pub(crate) fn note_zero_divisor(
+        &mut self,
+        operator: BinaryOperator,
+        right: ExprId,
+        ty: TyId,
+        node: NodeId,
+    ) {
+        let is_division = matches!(operator, BinaryOperator::Divide | BinaryOperator::Remainder);
+        let content = &self.body.expressions[right].content;
+        if is_division && matches!(content, Expr::Literal(Literal::Integer { value: 0, .. })) {
+            self.zero_divisions
+                .push(ZeroDivision { ty, operator, node });
+        }
+    }
+
+    // [TYP-64]
+    pub(crate) fn check_zero_divisions(&mut self) {
+        for ZeroDivision { ty, operator, node } in mem::take(&mut self.zero_divisions) {
+            let &Ty::Primitive(primitive) = self.unifier.get(ty) else {
+                continue;
+            };
+            if primitive.integer_range().is_none() {
+                continue;
+            }
+            let (word, safe) = if operator == BinaryOperator::Divide {
+                ("divides", "checked_div")
+            } else {
+                ("takes the remainder", "checked_rem")
+            };
+            let message = format!("this {word} by zero, so it always stops the program");
+            let note = format!("`{safe}` gives `None` for a divisor of zero");
+            let report = Report::new(SpecRule::TYP_64, self.place(node), message).note(note);
+            self.diagnostics.warning(report);
+        }
+    }
+
+    // [EXP-52]
+    pub(crate) fn check_position_in_array(
+        &mut self,
+        array: ExprId,
+        position: ExprId,
+        node: NodeId,
+    ) {
+        let Expr::List {
+            elements,
+            rest: None,
+        } = &self.body.expressions[array].content
+        else {
+            return;
+        };
+        let Expr::Literal(Literal::Integer { value, .. }) = self.body.expressions[position].content
+        else {
+            return;
+        };
+        let length = elements.len();
+        if usize::try_from(value).is_ok_and(|value| value < length) {
+            return;
+        }
+        let count = match length {
+            0 => "no elements".to_owned(),
+            1 => "1 element".to_owned(),
+            _ => format!("{length} elements"),
+        };
+        let message = format!("this array has {count}, so there is no element at position {value}");
+        let safe = format!("`get({value})` gives `None` for a position that is not in the array");
+        let report = Report::new(SpecRule::EXP_52, self.place(node), message).note(safe);
+        self.diagnostics.warning(report);
     }
 
     fn problem(&self, value: Value, ty: Primitive) -> Option<String> {

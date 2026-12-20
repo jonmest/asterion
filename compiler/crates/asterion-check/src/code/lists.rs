@@ -82,6 +82,7 @@ impl Checker<'_, '_> {
         let because = Because::Position;
         self.expr(position, Some(Want { ty, because }));
         if let Ty::Array(element) = *self.unifier.get(array) {
+            self.check_position_in_array(value, position, node);
             return element;
         }
         if let Ty::Error(_) = self.unifier.get(array) {

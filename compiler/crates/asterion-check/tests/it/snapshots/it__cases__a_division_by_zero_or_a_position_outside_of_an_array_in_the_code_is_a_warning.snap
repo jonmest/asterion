@@ -1,0 +1,26 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/certain_panics.txt\"))"
+---
+fn a(total: i32) -> i32 { total / 0 }
+fn b(total: u8) -> u8 { total % 0u8 }
+fn c(total: i64) -> i64 { let zero = 0x0
+  total / 0 + total % zero }
+fn d() -> i32 { 7 / 0 }
+fn e(total: usize) -> usize { total / 0 }
+=> main:1 warning[TYP-64] `total / 0`: this divides by zero, so it always stops the program (`checked_div` gives `None` for a divisor of zero)
+=> main:2 warning[TYP-64] `total % 0u8`: this takes the remainder by zero, so it always stops the program (`checked_rem` gives `None` for a divisor of zero)
+=> main:4 warning[TYP-64] `total / 0`: this divides by zero, so it always stops the program (`checked_div` gives `None` for a divisor of zero)
+=> main:5 warning[TYP-64] `7 / 0`: this divides by zero, so it always stops the program (`checked_div` gives `None` for a divisor of zero)
+=> main:6 warning[TYP-64] `total / 0`: this divides by zero, so it always stops the program (`checked_div` gives `None` for a divisor of zero)
+
+fn f() -> i32 { [1, 2, 3][3] }
+fn g() -> i32 { [1, 2, 3][0x10] }
+fn h() -> String { [][0] }
+fn i() -> i32 { [4][1] }
+fn j() -> usize { [10, 20][2usize] }
+=> main:1 warning[EXP-52] `[1, 2, 3][3]`: this array has 3 elements, so there is no element at position 3 (`get(3)` gives `None` for a position that is not in the array)
+=> main:2 warning[EXP-52] `[1, 2, 3][0x10]`: this array has 3 elements, so there is no element at position 16 (`get(16)` gives `None` for a position that is not in the array)
+=> main:3 warning[EXP-52] `[][0]`: this array has no elements, so there is no element at position 0 (`get(0)` gives `None` for a position that is not in the array)
+=> main:4 warning[EXP-52] `[4][1]`: this array has 1 element, so there is no element at position 1 (`get(1)` gives `None` for a position that is not in the array)
+=> main:5 warning[EXP-52] `[10, 20][2usize]`: this array has 2 elements, so there is no element at position 2 (`get(2)` gives `None` for a position that is not in the array)
