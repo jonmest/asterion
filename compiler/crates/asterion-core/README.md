@@ -48,7 +48,7 @@ does not parse, check, or generate code.
 ## Heads-up when changing it
 
 - **Every backend consumes Core.** A change to Core's meaning or shape usually needs a matching
-  change in `asterion-js`, `asterion-mir`, their tests, and often the specification.
+  change in `asterion-js`, `asterion-mir-lower`, their tests, and often the specification.
 - **Keep targets out of the data.** Do not add JavaScript names, Cranelift types, or machine
   assumptions. Target-specific details belong in the backend crates; shared operations belong in
   `built_in.rs`.
