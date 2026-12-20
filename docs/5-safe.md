@@ -1,0 +1,129 @@
+# Functions that cannot stop the program
+
+This page is the companion of [`4-library.md`](4-library.md), which lists every type and function of the standard library. It explains which functions stop the whole program, which message they print, and which function to call when a value comes from outside.
+
+## Panic is a bug
+
+A **panic** means that the program has a bug. It ends the whole program with exit code 101 and cannot be caught (`[MODE-26]`). Only a test can expect one, with `assert_panics` of `std/testing` (`[MOD-30]`); the compiler refuses `assert_panics` in a program. Pending `defer` expressions are not guaranteed to run.
+
+A failure is different: `Fail` is in the type of a function, `try` catches it as a `Result`, and a handler can resume after it. When a value comes from outside, such as a command-line argument, a file, a request, or a text that a person typed, check it before use. A value that is zero, too large, or outside an array must become `None` or `Err`, not a panic. The `checked_*` functions, `get`, and the functions that return an `Option` do that.
+
+A panic of code that the program wrote prints its message, and then the file and line of the expression, as `main.ast:1`. A function of the standard library that stops the program for its caller gives the line of the call. `+ place` in the table below means that line.
+
+## What can stop the program
+
+| What panics | Message | Function to call for a value from outside |
+|---|---|---|
+| `a / b` or `a % b` of an integer type with `b == 0` | `division by zero` + place | `checked_div(value, other) -> Option[T]` and `checked_rem(value, other) -> Option[T]` on every integer type. Floating-point division does not panic: it gives `Infinity` or `NaN` |
+| `MIN / -1` of a signed integer type | `the result does not fit \`T\`` + place | `checked_div` gives `None`. `MIN % -1` gives 0 and does not panic |
+| `a + b`, `a - b`, or `a * b` that overflows an integer type, also `0 - 1` of `usize` | `the result does not fit \`T\`` + place | `checked_add`, `checked_sub`, `checked_mul` give `Option[T]`; `saturating_add`, `saturating_sub`, `saturating_mul` and `wrapping_add`, `wrapping_sub`, `wrapping_mul` give `T`, on every integer type |
+| `-a` on the smallest value of a signed integer type | `the result does not fit \`T\`` + place | `checked_neg`, `saturating_neg`, `wrapping_neg` on the signed integer types |
+| `abs(value)` on the smallest value of a signed integer type | `the result does not fit \`T\`` + place | `checked_abs(value) -> Option[T]` on the signed integer types |
+| `pow(value, exponent)` whose result does not fit | `the result does not fit \`T\`` + place | `checked_pow(value, exponent: u32) -> Option[T]` on every integer type |
+| `shift_left(value, count)` or `shift_right(value, count)` when `count` is at least the width of the type | `cannot shift an \`i32\` by 32 bits` (with the type and width of the value) + place | `checked_shift_left(value, count: usize) -> Option[T]` and `checked_shift_right(value, count: usize) -> Option[T]` on every integer type |
+| `clamp(value, low, high)` when `low > high` | `clamp low 3 is larger than high 1` + place | `checked_clamp(value, low, high) -> Option[T]` on every integer type, `f32`, and `f64` |
+| `Duration.seconds(count)` when its milliseconds do not fit `i64` | `the result does not fit \`i64\`` | `Duration.checked_seconds(count: i64) -> Option[Duration]` |
+| `time.plus(duration)` or `Duration + Duration` when the result does not fit `i64` | `the result does not fit \`i64\`` | `Time.checked_plus(time, duration) -> Option[Time]` (called `time.checked_plus(duration)`); for `Duration + Duration`, use `to_millis()` with `checked_add` |
+| `sum()` or a `fold` with `+` that overflows | `the result does not fit \`T\`` | No checked `sum`; use `fold` with `checked_add` |
+| `items[i]` where `i` is not a position in the array | `there is no element at position 5 in an array with 3 elements` + place | `items.get(position) -> Option[T]`, `items.first()`, `items.last()` |
+| `items[i] = item` or `items.set(position, item)` where the position is not in the array | the same | `items.checked_set(position, item) -> Option[Array[T]]` |
+| `items.slice(from, to)` when `from > to` | `slice start 3 is larger than end 2` + place | `items.checked_slice(from, to) -> Option[Array[T]]` |
+| `items.slice(from, to)` when `to` is larger than the length | `slice end 5 is larger than array length 3` + place | `items.checked_slice(from, to) -> Option[Array[T]]` |
+| `take`, `skip`, `zip`, `enumerate`, ranges, and `Map` or `Set` lookups | none: they stop at the length, give an empty array, or give `Option` | no check is needed |
+| `text.split(separator)` or `text.split_once(separator)` with an empty separator | `text cannot be split at an empty separator` + place | `text.checked_split(separator) -> Option[Array[String]]`, `text.checked_split_once(separator) -> Option[(String, String)]` (`checked_split_once` also gives `None` when the separator is not there) |
+| `text.replace(part, new)` with an empty `part` | `text cannot be replaced at an empty part` + place | `text.checked_replace(part, new) -> Option[String]` |
+| `text.repeat(count)` when the result is longer than 268,435,456 bytes in UTF-8 | `the text is too long` | `text.checked_repeat(count) -> Option[String]` |
+| `text.pad_start(count, fill)` or `text.pad_end(count, fill)` when the result is too long | `the text is too long` | `text.checked_pad_start(count, fill) -> Option[String]`, `text.checked_pad_end(count, fill) -> Option[String]` |
+| `text.join(separator, parts)` or joining with `text` longer than 268,435,456 bytes | `the text is too long` | No checked join; it needs data of more than 256 MiB |
+| Interpolating `"${...}"` until the text is too long | `the text is too long` | No function; it is an operator |
+| `option.expect(message)` or `result.expect(message)` | `message` + place | For `Option`: `unwrap_or`, `unwrap_or_else`, `ok_or`, `or_fail`, or `match`. For `Result`: `unwrap_or`, `unwrap_or_else`, `or_fail`, `ok`, or `match` |
+| `assert(condition)` or `assert(a == b)` that does not hold | `an assertion does not hold` + place (and the two values for `==`) | None: an assertion checks a bug, not input |
+| `panic(message)` | `message` + place | None: a panic is for a bug |
+| `random.between(low, high)` when `low > high` | `there is no number from 5 to 1` + place | `random.checked_between(low, high) -> Option[i32] does Random` |
+| `random.text(length, characters)` with empty `characters` | `there are no characters to pick from` + place | `random.checked_text(length, characters) -> Option[String] does Random` |
+| `random.pick(items)` | none: it gives `Option` | no check is needed |
+| Running out of array space, memory, random bytes from the system, or stack | `the array is too large`, `there is no memory left`, `the program ran out of memory`, `cannot get random bytes...`, `the program ran out of stack` | No function can prevent these; bound the input and recursion (`[EXP-48]`). JSON reading has a depth limit of 128 (`[TYP-42]`) |
+| Using a `Files` handle, `Net` connection, `Http` stream or server, `HttpParts` writer, or `remote` stream after it ended, closing or stopping it twice, answering a request twice, or calling `body_stream` or `response_stream` outside a request function | the message says which use is a panic; a closed `remote` stream says `the stream was closed` | None: these are bugs in the program's own use of a handle that it made |
+| A value from foreign code whose form does not match its type | a mismatch is a panic (`[FFI-02]`) | Read it with a type that implements `Decode`, which fails with `Fail[DecodeError]` instead |
+
+## Examples
+
+A division with a divisor from outside. `Env.args().first()` gives the first command-line argument. With `4`, the program prints `100 / 4 = 25`; with `0`, it prints `cannot divide 100 by 0` instead of stopping the program:
+
+```ml
+import std/env with Env
+
+fn main() -> Unit does Console, Env {
+  let text = Env.args().first().unwrap_or("0")
+  let divisor = (try i32.parse(text)).unwrap_or(0)
+  match i32.checked_div(100, divisor) {
+    Some(value) => print_line("100 / ${divisor} = ${value}")
+    None => print_line("cannot divide 100 by ${divisor}")
+  }
+}
+```
+
+A position in an array from outside. With `1`, the program prints `20`; with `5`, it prints `no item at position 5`:
+
+```ml
+import std/env with Env
+
+fn main() -> Unit does Console, Env {
+  let items = [10, 20, 30]
+  let text = Env.args().first().unwrap_or("0")
+  let position = (try usize.parse(text)).unwrap_or(0)
+  match items.get(position) {
+    Some(item) => print_line("${item}")
+    None => print_line("no item at position ${position}")
+  }
+}
+```
+
+A separator for a text function. With `,`, the program prints `["a", "b", "c"]`; with an empty separator, it prints `the separator cannot be empty`:
+
+```ml
+import std/env with Env
+
+fn main() -> Unit does Console, Env {
+  let text = "a,b,c"
+  let separator = Env.args().first().unwrap_or(",")
+  match text.checked_split(separator) {
+    Some(parts) => print_line(parts.debug())
+    None => print_line("the separator cannot be empty")
+  }
+}
+```
+
+## The two warnings
+
+The compiler warns about two mistakes that it can see in the code itself: a division or remainder by the number `0` written in the code (`[TYP-64]`), and an array written in the code with a position that is not in it (`[EXP-52]`). Both are warnings and not errors, because the program is valid and a test can expect the panic. Here is a program that causes both, and the output of `asterion run main.ast`:
+
+```ml
+fn total(value: i32) -> i32 { value / 0 }
+
+fn third() -> i32 { [1, 2, 3][3] }
+
+fn main() -> Unit {}
+```
+
+```text
+warning[TYP-64]: this divides by zero, so it always stops the program
+ --> main.ast:1:31
+  |
+1 | fn total(value: i32) -> i32 { value / 0 }
+  |                               ^^^^^^^^^
+  |
+  = note: `checked_div` gives `None` for a divisor of zero
+  = see: asterion explain TYP-64
+
+warning[EXP-52]: this array has 3 elements, so there is no element at position 3
+ --> main.ast:3:21
+  |
+3 | fn third() -> i32 { [1, 2, 3][3] }
+  |                     ^^^^^^^^^^^^
+  |
+  = note: `get(3)` gives `None` for a position that is not in the array
+  = see: asterion explain EXP-52
+```
+
+For a remainder, the note of `[TYP-64]` names `checked_rem` instead. The warning for `[EXP-52]` uses the number of elements of the array and the position that was written.

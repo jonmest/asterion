@@ -180,7 +180,7 @@ let file = open(path)
 defer file.close()
 ```
 
-A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program and cannot be caught.
+A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program and cannot be caught. The functions in [Functions that cannot stop the program](5-safe.md) give `None` or `Err` instead of a panic when a value comes from outside.
 
 Only a test can expect a panic. `assert_panics` of `std/testing` runs a function that has to panic, and gives the message of the panic. The compiler refuses it anywhere else, so a program still cannot catch one:
 
@@ -238,6 +238,8 @@ fn numbers(count: i32) -> Array[i32] {
 }
 ```
 
+An index or a slice that comes from outside can be outside the array: `get`, `checked_set`, and `checked_slice` give `None` instead of stopping the program; see [Functions that cannot stop the program](5-safe.md).
+
 Assigning a new array to the same `mut` variable, as in `items = items.push(x)` or `items[i] = x`, is fast in a loop: while only that variable can reach the array, it is changed **in place** instead of copied. The same holds for an array in a field of a record in a `mut` variable, such as `state.items = state.items.push(x)`, and for an array that a handler collects into. It copies when the old array can still be seen, such as after `let copy = items`, after passing it to a function that keeps it or returning it, or when it is put in a variant or another array. A change also copies when the code that computes it can change the variable: in a handler, an operation, `resume`, or a call with effects; in a closure, any call. The first change after the array comes from elsewhere makes one copy.
 
 `fn(n) n * 2` is a closure: a function without a name. When the last argument is a closure without parameters, its block can follow the call instead. `f(a) { ... }` means `f(a, fn() { ... })`, and without other arguments the parentheses go away. The block is still a closure: its last line is its value, and `return` cannot leave it.
@@ -290,6 +292,8 @@ i32.min(3, 4)   // 3
 2.pow(10)   // 1024
 2.5.clamp(0.0, 1.0)   // 1.0
 ```
+
+A divisor or a result that comes from outside can be zero or too large: the `checked_*` functions, such as `checked_div` and `checked_add`, give `None` instead of stopping the program; see [Functions that cannot stop the program](5-safe.md).
 
 Every function that the standard library has is in [`4-library.md`](4-library.md).
 
