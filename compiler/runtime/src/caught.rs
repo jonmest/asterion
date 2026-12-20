@@ -22,9 +22,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use asterion_abi::PANICKED;
 
-use corosensei::stack::{DefaultStack, Stack};
+use corosensei::stack::Stack;
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
+use crate::fiber_stack::FiberStack;
 use crate::table::Pair;
 use crate::{failure, fibers, memory, objects, stack, tasks, text};
 
@@ -139,7 +140,7 @@ fn leave_with(message: Message) {
 /// out that stopped it. `objects` is nonzero if the result of the closure is an object, which is
 /// let go of.
 pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Pair {
-    let stack = DefaultStack::new(STACK_SIZE)
+    let stack = FiberStack::new(STACK_SIZE)
         .unwrap_or_else(|_| failure::panic("the program ran out of memory"));
     let id = CatchId(NEXT.fetch_add(1, Ordering::Relaxed));
     let low = stack.limit().get();

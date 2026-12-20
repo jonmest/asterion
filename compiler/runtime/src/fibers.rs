@@ -20,12 +20,11 @@ use std::cell::RefCell;
 use std::mem;
 use std::ptr;
 
-use asterion_abi::FIBER_MARK;
-use corosensei::stack::{DefaultStack, Stack};
+use asterion_abi::{FIBER_MARK, PANICKED};
+use corosensei::stack::Stack;
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
-use asterion_abi::PANICKED;
-
+use crate::fiber_stack::FiberStack;
 use crate::table::Pair;
 use crate::{failure, memory, objects, stack};
 
@@ -57,7 +56,7 @@ pub(crate) enum Step {
 }
 
 /// The code of a fiber, which gets the answer of an operation when it goes on.
-type Code = Coroutine<Pair, Aside, Pair, DefaultStack>;
+type Code = Coroutine<Pair, Aside, Pair, FiberStack>;
 
 /// A fiber. Its first word is the mark of fibers, which tells its address from a token.
 #[repr(C)]
@@ -132,7 +131,7 @@ pub(crate) fn new() -> u64 {
 pub(crate) fn start(fiber: u64, body: u64, handlers: u64, results: Results) -> Pair {
     objects::retain(body);
     objects::retain(handlers);
-    let stack = DefaultStack::new(STACK_SIZE)
+    let stack = FiberStack::new(STACK_SIZE)
         .unwrap_or_else(|_| failure::panic("the program ran out of memory"));
     let low = stack.limit().get();
     let code = Coroutine::with_stack(stack, move |yielder: &Yielder<Pair, Aside>, _: Pair| {
@@ -164,7 +163,7 @@ pub(crate) fn task(code: Box<dyn FnOnce() -> Pair>, caught: Caught) -> u64 {
     let fiber = new();
     // SAFETY: `fiber` was just made, and its code has not started.
     unsafe { (*memory::pointer::<Fiber>(fiber)).caught = caught };
-    let stack = DefaultStack::new(STACK_SIZE)
+    let stack = FiberStack::new(STACK_SIZE)
         .unwrap_or_else(|_| failure::panic("the program ran out of memory"));
     let low = stack.limit().get();
     let code = Coroutine::with_stack(stack, move |yielder: &Yielder<Pair, Aside>, _: Pair| {

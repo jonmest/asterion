@@ -10,6 +10,7 @@ mod console;
 mod env;
 mod exports;
 mod failure;
+mod fiber_stack;
 mod fibers;
 mod input;
 mod lists;
