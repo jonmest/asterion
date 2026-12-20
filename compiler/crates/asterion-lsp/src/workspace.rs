@@ -157,7 +157,7 @@ impl Workspace {
                         uri_of: &uri_of,
                         encoding,
                     };
-                    let found = diagnostics::of(&compilation, &shown);
+                    let found = diagnostics::of(&compilation, library, &shown);
                     (root, Some(compilation), found)
                 }
                 Err(Unreadable::Packages(message)) => {

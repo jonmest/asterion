@@ -3,11 +3,12 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use asterion_compile::Compilation;
+use asterion_compile::{Compilation, Library};
 use asterion_diag::{Diagnostic, Location, Report, Severity};
-use asterion_span::Span;
+use asterion_span::{FileId, Span, UnorderedSet};
 use serde_json::{Value, json};
 
+use crate::hints;
 use crate::reply;
 use crate::text::{self, Encoding};
 
@@ -21,12 +22,20 @@ pub(crate) struct Shown<'workspace> {
 }
 
 /// The diagnostics of each file of the package, by its address.
-pub(crate) fn of(compilation: &Compilation, shown: &Shown<'_>) -> BTreeMap<String, Vec<Value>> {
+pub(crate) fn of(
+    compilation: &Compilation,
+    library: &Library,
+    shown: &Shown<'_>,
+) -> BTreeMap<String, Vec<Value>> {
     let mut files: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    let mut broken: UnorderedSet<FileId> = UnorderedSet::default();
     for diagnostic in &compilation.diagnostics {
         let Some(span) = place(compilation, diagnostic.report().location()) else {
             continue;
         };
+        if is_error(diagnostic.severity()) {
+            broken.insert(span.file);
+        }
         let file = &compilation.files[span.file];
         let Some(uri) = (shown.uri_of)(file.path()) else {
             continue;
@@ -34,7 +43,23 @@ pub(crate) fn of(compilation: &Compilation, shown: &Shown<'_>) -> BTreeMap<Strin
         let converted = convert(compilation, diagnostic, span, shown);
         files.entry(uri).or_default().push(converted);
     }
+    for (file, source) in compilation.files.iter() {
+        let Some(uri) = (shown.uri_of)(source.path()) else {
+            continue;
+        };
+        if broken.contains(&file) {
+            continue;
+        }
+        let found = hints::of(compilation, library, file, shown.encoding);
+        if !found.is_empty() {
+            files.entry(uri).or_default().extend(found);
+        }
+    }
     files
+}
+
+fn is_error(severity: Severity) -> bool {
+    matches!(severity, Severity::Error | Severity::InternalError)
 }
 
 /// One diagnostic that the analysis could not make, such as one about `asterion.toml`, at the

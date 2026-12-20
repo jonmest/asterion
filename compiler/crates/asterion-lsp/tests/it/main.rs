@@ -5,6 +5,8 @@ mod completion;
 #[cfg(test)]
 mod documents;
 #[cfg(test)]
+mod hints;
+#[cfg(test)]
 mod lifecycle;
 #[cfg(test)]
 mod memory;

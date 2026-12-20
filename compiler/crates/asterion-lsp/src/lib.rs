@@ -6,6 +6,7 @@
 mod answers;
 mod decode;
 mod diagnostics;
+mod hints;
 mod host;
 mod reply;
 mod server;
