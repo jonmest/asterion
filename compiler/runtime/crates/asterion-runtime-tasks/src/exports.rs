@@ -43,7 +43,7 @@ pub extern "C" fn ast_async_sleep(closure: u64, millis: u64) -> Pair {
         }
         let timer = Timer::Wake(running.task);
         let key = scheduler::set_timer(world, running.scheduler, millis, timer);
-        scopes::waits(running.task, Reason::Timer(key));
+        scopes::waits_cell(&running.cell, Reason::Timer(key));
         None
     });
     stopped.unwrap_or_else(|| suspend(&running))

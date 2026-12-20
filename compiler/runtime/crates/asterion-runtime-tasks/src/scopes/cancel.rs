@@ -57,7 +57,7 @@ pub(crate) fn cancel_task(world: &mut World, task: Id) {
         if matches!(hot.state, State::Done) || hot.cancel == Cancel::Unwinding {
             return;
         }
-        hot.cancel = Cancel::Asked;
+        cell.ask_to_cancel(&mut hot);
         if hot.defers > 0 {
             return;
         }

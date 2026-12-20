@@ -1,11 +1,13 @@
 //! How tasks wait and wake (EFF-21, EFF-36), for the code that has the table.
 
+use std::sync::Arc;
+
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::{caught, failure};
 
-use super::super::cells::{self, Pending};
+use super::super::cells::{self, Cell, Pending};
 use super::super::scheduler::Place;
 use super::super::scopes::cancel_task;
 use super::super::scopes::{Cancel, Outcome, Reason, State};
@@ -17,19 +19,27 @@ pub(crate) const WAITED_ON_CANCELLED: &str = "waited on a task that was cancelle
 
 /// Notes that a task waits, and that its scope had a task that waited.
 pub(crate) fn waits(task: Id, reason: Reason) {
-    let Some(found) = registry::task(task) else {
-        return;
-    };
+    if let Some(found) = registry::task(task) {
+        waits_cell(&found, reason);
+    }
+}
+
+/// The same, when the caller has the task at hand.
+pub(crate) fn waits_cell(found: &Cell, reason: Reason) {
     found.waits(reason);
-    suspended(task);
+    suspended_cell(found);
 }
 
 /// Notes that the scope of a task of a simulation had a task that waited, so that the task that
 /// opened it goes on after the others. Tasks of `main` run in no fixed order anyway.
 pub(crate) fn suspended(task: Id) {
-    let Some(found) = registry::task(task) else {
-        return;
-    };
+    if let Some(found) = registry::task(task) {
+        suspended_cell(&found);
+    }
+}
+
+/// The same, when the caller has the task at hand.
+fn suspended_cell(found: &Cell) {
     if found.clock == Clock::Real {
         return;
     }
@@ -60,6 +70,17 @@ pub(crate) fn wake(world: &mut World, task: Id, answer: Pair, results: Results, 
         }
         return;
     };
+    wake_cell(world, &found, answer, results, place);
+}
+
+/// Makes a task that waits ready, with an answer, when the caller has the task at hand.
+pub(crate) fn wake_cell(
+    world: &mut World,
+    found: &Arc<Cell>,
+    answer: Pair,
+    results: Results,
+    place: Place,
+) {
     match found.wake_at(answer, results, place) {
         Ok(woken) => cells::schedule_in(world, woken.into_iter().collect()),
         Err(answer) => world.release(answer.value, results),
@@ -99,7 +120,7 @@ pub(crate) fn wait_for(_: &mut World, running: &Running, target: Id) -> Option<P
             // It notes the waiter under its lock, where it notes that it ended.
             hot.waiters.push(running.task);
             drop(hot);
-            waits(running.task, Reason::Task(target));
+            waits_cell(&running.cell, Reason::Task(target));
             None
         }
     }

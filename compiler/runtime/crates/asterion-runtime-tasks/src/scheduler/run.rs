@@ -115,8 +115,9 @@ pub(crate) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair 
             caught: scopes::caught_now(),
             held: true,
         };
-        registry::add_task(&Cell::new(task, &origin, new));
-        ready(world, task, Place::Back);
+        let root = Cell::new(task, &origin, new);
+        registry::add_task(&root);
+        ready(world, &root, Place::Back);
         scheduler
     });
     let stuck = match clock {
@@ -229,10 +230,7 @@ fn end(world: &mut World, scheduler: Id) -> Pair {
 }
 
 /// Schedules a task that is new and ready.
-pub(crate) fn ready(world: &mut World, task: Id, place: Place) {
-    let Some(cell) = registry::task(task) else {
-        return;
-    };
+pub(crate) fn ready(world: &mut World, cell: &Arc<Cell>, place: Place) {
     let woken = cell.queue(&mut cell.hot(), place);
     cells::schedule_in(world, woken.into_iter().collect());
 }

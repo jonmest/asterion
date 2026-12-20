@@ -18,7 +18,7 @@ use asterion_runtime_panics::{caught, failure};
 
 use super::super::cells::{Cell, NewTask, Origin};
 use super::super::scheduler::{self, Place, Timer, TimerKey};
-use super::super::waking::wake;
+use super::super::waking::wake_cell;
 use super::super::{Id, Native, Running, World, answer, cancelled, channels, native, option};
 use super::super::{hand_over, publishers, registry};
 use super::task::{Cancel, Closure, Code, Reason, State};
@@ -201,7 +201,7 @@ pub(crate) fn open(world: &mut World, running: &Running, opening: &Opening) {
         parent.state = State::Waiting(Reason::Scope);
         parent.child = Some(scope);
     }
-    scheduler::ready(world, body, Place::Front);
+    scheduler::ready(world, &task, Place::Front);
 }
 
 /// Whether the code that runs now is inside of `catch_panic`.
@@ -257,7 +257,7 @@ pub(crate) fn finish_scope(world: &mut World, ended: &Scope) {
         timeout,
     };
     let (reply, results) = reply(world, ended, ending);
-    wake(world, ended.parent, reply, results, place);
+    wake_cell(world, &parent, reply, results, place);
 }
 
 /// How a scope ended, for the task that opened it.

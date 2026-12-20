@@ -9,7 +9,7 @@
 //! takes another lock while it holds the lock of a task, except a part of `registry`.
 
 use std::mem;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use asterion_runtime_fibers::fibers::{Caught, Results};
@@ -37,6 +37,9 @@ pub(super) struct Cell {
     pub(super) results: Results,
     /// Whether it runs inside of `catch_panic`, so that its panic unwinds to its scope (MOD-30).
     pub(super) caught: Caught,
+    /// Whether it was ever asked to cancel, which `hot` says more about: most operations of
+    /// `Async` look here first, and take the lock only when it was.
+    asked: AtomicBool,
     hot: Mutex<Hot>,
 }
 
@@ -144,6 +147,7 @@ impl Cell {
             number: new.number,
             results: new.results,
             caught: new.caught,
+            asked: AtomicBool::new(false),
             hot: Mutex::new(Hot {
                 state: State::Ready,
                 answer: answer(0),
@@ -178,8 +182,19 @@ impl Cell {
         self.hot.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Asks the task to cancel, under its lock.
+    pub(super) fn ask_to_cancel(&self, hot: &mut Hot) {
+        hot.cancel = Cancel::Asked;
+        self.asked.store(true, Ordering::Release);
+    }
+
     /// Stops the task at its next operation of `Async` if it was cancelled: gives back its signal.
     pub(super) fn stop_if_cancelled(&self) -> Option<Pair> {
+        // A cancel that comes after this look finds the task waiting, or running until its next
+        // operation, as one after the lock would.
+        if !self.asked.load(Ordering::Acquire) {
+            return None;
+        }
         let mut hot = self.hot();
         if hot.cancel != Cancel::Asked || hot.defers > 0 {
             return None;

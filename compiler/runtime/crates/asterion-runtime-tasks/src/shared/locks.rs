@@ -57,7 +57,7 @@ pub(crate) fn acquire(
         return Acquired::Stopped(failure::raised(channels::STUCK));
     };
     found.waiters.push_back(running.task);
-    scopes::waits(running.task, Reason::Lock(lock));
+    scopes::waits_cell(&running.cell, Reason::Lock(lock));
     Acquired::Later
 }
 
