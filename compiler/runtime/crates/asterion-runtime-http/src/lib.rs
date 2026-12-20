@@ -15,7 +15,7 @@ mod streams;
 mod timer;
 mod writers;
 
-pub use client::{open, send};
+pub use client::{close_all as close_connections, open, send};
 pub use kept::{keep, kept};
 pub use server::answers::{answer, answer_parts};
 pub use server::arrived::Bodies;

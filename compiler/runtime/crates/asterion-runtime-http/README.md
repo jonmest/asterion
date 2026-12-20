@@ -17,14 +17,23 @@ HTTP/1.1, and for `https` TLS, with HTTP/2 when the server chooses it during the
   too (`requests.rs`); and a client that goes away before its answer is whole, which cancels the
   task of its request function so that its `defer` expressions run (`gone.rs`).
 - **`client.rs` and `client/`.** Requests to web servers, whose answers are read in parts
-  (PRG-16, PRG-19): where a URL goes (`target.rs`), the requests, each on a connection of its own
-  (`requests.rs`), TLS for `https` (`tls.rs`), and the threads of the reactor as the executor
-  that HTTP/2 needs (`executor.rs`). The client offers HTTP/2 and HTTP/1.1 during the handshake
-  (ALPN), as `fetch` of Node does; over plain TCP it speaks HTTP/1.1. The certificate of the
-  server and its name are always checked, against the root certificates of the system: the file
-  that `SSL_CERT_FILE` names or the folders of `SSL_CERT_DIR`, as OpenSSL and curl read them, or
-  else the usual places of Linux, such as `/etc/ssl/certs/ca-certificates.crt`. None are compiled
-  in, so an image from `scratch` needs that file copied in, or `https` fails with `NoAnswer`.
+  (PRG-16, PRG-19): where a URL goes (`target.rs`); the requests (`requests.rs`); connections over
+  TCP, TLS for `https` (`tls.rs`), and HTTP/1.1 or HTTP/2 on top (`connections.rs`), with the
+  threads of the reactor as the executor that HTTP/2 needs (`executor.rs`); the connections that
+  are kept between requests (`pool.rs`); and answers that point elsewhere, which are followed as
+  `fetch` follows them (`redirects.rs`).
+  - The client offers HTTP/2 and HTTP/1.1 during the TLS handshake (ALPN), as `fetch` of Node
+    does; over plain TCP it speaks HTTP/1.1.
+  - Connections are kept for each scheme, host, and port: idle ones of HTTP/1.1 for at most 4
+    seconds and at most 32 for each, and one of HTTP/2 that requests share. A request that a kept
+    connection did not send, or a `GET`, `HEAD`, `OPTIONS`, `PUT`, or `DELETE` with a whole body
+    whose kept connection was closed by the server, goes once more on a new connection. The
+    start program closes the kept connections when `main` ends.
+  - The certificate of the server and its name are always checked, against the root certificates
+    of the system: the file that `SSL_CERT_FILE` names or the folders of `SSL_CERT_DIR`, as
+    OpenSSL and curl read them, or else the usual places of Linux, such as
+    `/etc/ssl/certs/ca-certificates.crt`. None are compiled in, so an image from `scratch` needs
+    that file copied in, or `https` fails with `NoAnswer`.
 - **`streams.rs` and `writers.rs`.** Bodies that the program reads in parts, and bodies in parts
   that it writes. A part waits until the other side took the one before.
 - **`outgoing.rs`.** The bodies that a server or the client sends.
@@ -52,8 +61,8 @@ Two blocks in `io.rs`, which let Tokio fill the buffers of hyper.
 
 From `compiler/runtime`: `cargo test -p asterion-runtime-http --target x86_64-unknown-linux-musl`.
 The servers and the client are tested through programs, from `compiler/`, with
-`cargo nextest run -p asterion-cli conformance::web conformance::tls`; the second runs the client
-against servers of Node with the certificates for tests in
+`cargo nextest run -p asterion-cli conformance::web conformance::client conformance::tls`; the last
+runs the client against servers of Node with the certificates for tests in
 `compiler/crates/asterion-cli/tests/it/files/conformance/certificates/`.
 
 `ring` is C and assembly; its C uses only what musl and glibc share, so the C compiler of the system

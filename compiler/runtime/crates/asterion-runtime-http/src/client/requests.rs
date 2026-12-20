@@ -7,127 +7,80 @@ use std::sync::{Arc, Mutex, PoisonError};
 use asterion_runtime_io::reactor::{self, Waited};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
-use hyper::body::Incoming;
-use hyper::client::conn::{http1, http2};
-use hyper::header::{HOST, HeaderValue, SET_COOKIE};
-use hyper::rt::{Read, Write};
-use hyper::{Method, Request, Response, Uri, Version};
-use tokio::net::{TcpStream, lookup_host};
+use http_body_util::{BodyExt, Limited};
+use hyper::body::{Bytes, Incoming};
+use hyper::header::SET_COOKIE;
+use hyper::{Method, Response};
 use tokio::sync::oneshot;
 
-use super::executor::Reactor;
+use super::connections::{self, Unanswered};
+use super::pool::{self, Origin};
+use super::redirects::{self, Asked, Sent};
 use super::target::{Scheme, Target, target};
 use super::tls;
-
-use crate::io::Io;
-use crate::outgoing::Outgoing;
-use crate::problems::{self, HttpProblem};
+use crate::problems::HttpProblem;
 use crate::shapes::{self, Header};
 use crate::streams::{self, Source};
 use crate::writers::{self, Client};
 
-/// Connects to the target, trying each of its addresses.
-async fn connect(target: &Target) -> Result<TcpStream, HttpProblem> {
-    let found = lookup_host((target.host.as_str(), target.port)).await;
-    let addresses = found.map_err(|_| problems::name_not_found(&target.host))?;
-    let mut last = Err(problems::name_not_found(&target.host));
-    for address in addresses {
-        match TcpStream::connect(address).await {
-            Ok(stream) => return Ok(stream),
-            Err(error) => last = Err(problems::of_connecting(&error, address)),
+/// How much of the body of an answer that points elsewhere is read, so that its connection can be
+/// kept. A longer body closes the connection.
+const DRAINED: usize = 64 * 1024;
+
+/// Sends a request, follows the answers that point elsewhere, and waits for the head of the
+/// last answer.
+async fn exchange(mut asked: Asked) -> Result<Response<Incoming>, HttpProblem> {
+    for _ in 0..=redirects::MOST {
+        let response = send_once(&mut asked).await?;
+        match redirects::next(asked, &response)? {
+            Some(next) => {
+                drain(response);
+                asked = next;
+            }
+            None => return Ok(response),
         }
     }
-    last
+    Err(HttpProblem::NoAnswer(
+        "no answer came (redirect count exceeded)".into(),
+    ))
 }
 
-/// Sends a request on a connection of its own, over TLS for `https`, and waits for the head of
-/// the answer.
-async fn exchange(
-    target: Target,
-    method: Method,
-    headers: Vec<Header>,
-    body: Outgoing,
-) -> Result<Response<Incoming>, HttpProblem> {
-    let stream = connect(&target).await?;
-    drop(stream.set_nodelay(true));
-    let request = request(&target, method, &headers, body)?;
-    match target.scheme {
-        Scheme::Plain => send_on(Io(stream), request).await,
-        Scheme::Tls => {
-            let secure = tls::connect(tls::config()?, &target.host, stream).await?;
-            if tls::is_http2(&secure) {
-                send_on_http2(Io(secure), for_http2(request)?).await
-            } else {
-                send_on(Io(secure), request).await
+/// Sends a request on a kept connection to its origin if there is one, else on a new one. A
+/// request that a kept connection did not send, or that can be sent again after the connection
+/// broke, goes on a new connection once.
+async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem> {
+    let origin = Origin::of(&asked.target);
+    let mut request = asked.request()?;
+    if let Some(mut kept) = pool::take(&origin) {
+        match kept.send(request).await {
+            Ok(response) => {
+                pool::keep(origin, kept);
+                return Ok(response);
+            }
+            Err(Unanswered {
+                unsent: Some(unsent),
+                ..
+            }) => request = unsent,
+            Err(Unanswered { problem, .. }) => {
+                if !(asked.can_repeat() && matches!(problem, HttpProblem::Closed(_))) {
+                    return Err(problem);
+                }
+                request = asked.request()?;
             }
         }
     }
+    let mut connection = connections::open(&asked.target).await?;
+    let answered = connection.send(request).await;
+    let response = answered.map_err(|unanswered| unanswered.problem)?;
+    pool::keep(origin, connection);
+    Ok(response)
 }
 
-/// The request that goes to `target`, with the header `Host` unless the program gave one.
-fn request(
-    target: &Target,
-    method: Method,
-    headers: &[Header],
-    body: Outgoing,
-) -> Result<Request<Outgoing>, HttpProblem> {
-    let mut request = Request::new(body);
-    *request.method_mut() = method;
-    *request.uri_mut() = Uri::try_from(&target.path).map_err(|_| HttpProblem::BadUrl)?;
-    let unsendable = || HttpProblem::NoAnswer("no answer came (the request is not valid)".into());
-    shapes::into_map(headers, request.headers_mut()).ok_or_else(unsendable)?;
-    if !request.headers().contains_key(HOST) {
-        let host = HeaderValue::from_str(&target.authority).map_err(|_| HttpProblem::BadUrl)?;
-        request.headers_mut().insert(HOST, host);
-    }
-    Ok(request)
-}
-
-/// Sends `request` on a connection, and waits for the head of the answer.
-async fn send_on<S>(
-    connection: S,
-    request: Request<Outgoing>,
-) -> Result<Response<Incoming>, HttpProblem>
-where
-    S: Read + Write + Unpin + Send + 'static,
-{
-    let (mut sender, connection) = http1::handshake(connection)
-        .await
-        .map_err(|error| problems::of_hyper(&error))?;
-    reactor::tokio().spawn(connection);
-    let answered = sender.send_request(request).await;
-    answered.map_err(|error| problems::of_hyper(&error))
-}
-
-/// The request in the form of HTTP/2, which carries the host in the URL instead of the header
-/// `Host`. Only `https` speaks HTTP/2 here.
-fn for_http2(mut request: Request<Outgoing>) -> Result<Request<Outgoing>, HttpProblem> {
-    let host = request.headers_mut().remove(HOST);
-    let host = host.as_ref().and_then(|host| host.to_str().ok());
-    let path = request
-        .uri()
-        .path_and_query()
-        .map_or("/", |path| path.as_str());
-    let absolute = format!("https://{}{path}", host.unwrap_or_default());
-    *request.uri_mut() = Uri::try_from(absolute).map_err(|_| HttpProblem::BadUrl)?;
-    *request.version_mut() = Version::HTTP_2;
-    Ok(request)
-}
-
-/// Sends `request` on a connection of HTTP/2, and waits for the head of the answer.
-async fn send_on_http2<S>(
-    connection: S,
-    request: Request<Outgoing>,
-) -> Result<Response<Incoming>, HttpProblem>
-where
-    S: Read + Write + Unpin + Send + 'static,
-{
-    let (mut sender, connection) = http2::handshake(Reactor, connection)
-        .await
-        .map_err(|error| problems::of_hyper(&error))?;
-    reactor::tokio().spawn(connection);
-    let answered = sender.send_request(request).await;
-    answered.map_err(|error| problems::of_hyper(&error))
+/// Reads the body of an answer that points elsewhere to its end on the threads of the reactor, so
+/// that its connection can be kept.
+fn drain(response: Response<Incoming>) {
+    let body = Limited::new(response.into_body(), DRAINED);
+    drop(reactor::tokio().spawn(async move { drop(body.collect().await) }));
 }
 
 /// The target of a URL, with the settings of TLS read before the request waits, if it needs them:
@@ -146,6 +99,7 @@ fn method(name: &str) -> Method {
 }
 
 /// `Http.open(request)`: sends a request, and waits for the status and headers of the answer.
+#[must_use]
 pub fn open(request: u64) -> Pair {
     let request = shapes::request_of(request);
     let url = request.url.clone();
@@ -153,14 +107,20 @@ pub fn open(request: u64) -> Pair {
         Ok(target) => target,
         Err(problem) => return results::answer(Waited::Done(()), |()| problem.failure(&url)),
     };
-    let without = matches!(request.method, "GET" | "HEAD");
+    let without = matches!(request.method, "GET" | "HEAD") || request.body.is_empty();
     let body = if without {
-        Outgoing::Whole(None)
+        None
     } else {
-        Outgoing::whole(request.body)
+        Some(Bytes::from(request.body))
     };
-    let method = method(request.method);
-    let waited = reactor::wait(exchange(target, method, request.headers, body));
+    let asked = Asked {
+        url: url.clone(),
+        target,
+        method: method(request.method),
+        headers: request.headers,
+        body: Sent::Whole(body),
+    };
+    let waited = reactor::wait(exchange(asked));
     results::answer(waited, |answered| match answered {
         Ok(response) => results::ok_object(stream_of(response, &url)),
         Err(problem) => problem.failure(&url),
@@ -187,9 +147,15 @@ pub fn send(request: u64) -> Pair {
     let failure = Arc::new(Mutex::new(None));
     let failed = Arc::clone(&failure);
     let (answer, reply) = oneshot::channel();
-    let method = method(request.method);
+    let asked = Asked {
+        url: url.clone(),
+        target,
+        method: method(request.method),
+        headers: request.headers,
+        body: Sent::Parts(Some(body)),
+    };
     let sending = reactor::tokio().spawn(async move {
-        let answered = exchange(target, method, request.headers, body).await;
+        let answered = exchange(asked).await;
         if let Err(problem) = &answered {
             *failed.lock().unwrap_or_else(PoisonError::into_inner) = Some(problem.clone());
         }

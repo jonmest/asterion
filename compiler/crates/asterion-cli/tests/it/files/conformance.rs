@@ -3,6 +3,7 @@
 //! system for real on both targets.
 
 mod caught;
+mod client;
 mod io;
 mod native;
 mod parallel;

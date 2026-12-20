@@ -1,0 +1,240 @@
+//! Answers that point to another address, which the client follows as `fetch` does (PRG-16): the
+//! statuses 301, 302, 303, 307, and 308 with a header `location`, at most 20 times. 303, and 301
+//! or 302 after a `POST`, go on as a `GET` without a body; the others keep the method and the
+//! body. To another origin, the headers that carry credentials are left out.
+
+use hyper::body::{Bytes, Incoming};
+use hyper::header::{HOST, HeaderValue, LOCATION};
+use hyper::{Method, Request, Response, Uri};
+
+use super::pool::Origin;
+use super::target::{Target, target};
+use crate::outgoing::Outgoing;
+use crate::problems::HttpProblem;
+use crate::shapes::{self, Header};
+
+/// How many answers that point elsewhere are followed for one request.
+pub(super) const MOST: usize = 20;
+
+/// The headers of a body, which go when a request goes on without one.
+const OF_BODIES: [&str; 4] = [
+    "content-encoding",
+    "content-language",
+    "content-location",
+    "content-type",
+];
+
+/// The headers of credentials, which go when a request goes on to another origin.
+const OF_CREDENTIALS: [&str; 4] = ["authorization", "proxy-authorization", "cookie", "host"];
+
+/// A request, which can be sent again elsewhere.
+pub(super) struct Asked {
+    pub(super) url: String,
+    pub(super) target: Target,
+    pub(super) method: Method,
+    pub(super) headers: Vec<Header>,
+    pub(super) body: Sent,
+}
+
+/// The body of a request.
+pub(super) enum Sent {
+    /// A whole body, which can be sent again.
+    Whole(Option<Bytes>),
+    /// A body in parts, until it is sent. It cannot be sent twice.
+    Parts(Option<Outgoing>),
+}
+
+impl Asked {
+    /// The request to send, with the header `Host` unless the program gave one.
+    pub(super) fn request(&mut self) -> Result<Request<Outgoing>, HttpProblem> {
+        let body = match &mut self.body {
+            Sent::Whole(bytes) => Outgoing::Whole(bytes.clone()),
+            Sent::Parts(parts) => parts.take().ok_or_else(|| {
+                HttpProblem::NoAnswer("no answer came (a body in parts was sent already)".into())
+            })?,
+        };
+        let mut request = Request::new(body);
+        *request.method_mut() = self.method.clone();
+        let path = Uri::try_from(&self.target.path).map_err(|_| HttpProblem::BadUrl)?;
+        *request.uri_mut() = path;
+        let unsendable =
+            || HttpProblem::NoAnswer("no answer came (the request is not valid)".into());
+        shapes::into_map(&self.headers, request.headers_mut()).ok_or_else(unsendable)?;
+        if !request.headers().contains_key(HOST) {
+            let authority = HeaderValue::from_str(&self.target.authority);
+            let host = authority.map_err(|_| HttpProblem::BadUrl)?;
+            request.headers_mut().insert(HOST, host);
+        }
+        Ok(request)
+    }
+
+    /// Whether the request may be sent again after a kept connection broke: its method does the
+    /// same however often it is sent, and its body can be sent again.
+    pub(super) fn can_repeat(&self) -> bool {
+        let same = matches!(
+            self.method,
+            Method::GET | Method::HEAD | Method::OPTIONS | Method::PUT | Method::DELETE
+        );
+        same && matches!(self.body, Sent::Whole(_))
+    }
+}
+
+/// The request that the answer points to, or nothing if it does not point elsewhere.
+pub(super) fn next(
+    mut asked: Asked,
+    response: &Response<Incoming>,
+) -> Result<Option<Asked>, HttpProblem> {
+    let status = response.status().as_u16();
+    if !matches!(status, 301 | 302 | 303 | 307 | 308) {
+        return Ok(None);
+    }
+    let Some(location) = response.headers().get(LOCATION) else {
+        return Ok(None);
+    };
+    let invalid = || HttpProblem::NoAnswer("no answer came (Invalid URL)".into());
+    let location = location.to_str().map_err(|_| invalid())?;
+    let url = resolve(&asked.url, location).ok_or_else(invalid)?;
+    let next = match target(&url) {
+        Ok(next) => next,
+        Err(HttpProblem::BadUrl) if has_scheme(&url) && !is_http(&url) => {
+            let message = "no answer came (URL scheme must be a HTTP(S) scheme)";
+            return Err(HttpProblem::NoAnswer(message.into()));
+        }
+        Err(HttpProblem::BadUrl) => return Err(invalid()),
+        Err(problem) => return Err(problem),
+    };
+    let to_get = status == 303 && !matches!(asked.method, Method::GET | Method::HEAD)
+        || matches!(status, 301 | 302) && asked.method == Method::POST;
+    if to_get {
+        asked.method = Method::GET;
+        asked.body = Sent::Whole(None);
+        asked
+            .headers
+            .retain(|header| !is_one_of(header, &OF_BODIES));
+    } else if matches!(asked.body, Sent::Parts(_)) {
+        let message = "no answer came (a body in parts cannot be sent again to another address)";
+        return Err(HttpProblem::NoAnswer(message.into()));
+    }
+    if Origin::of(&next) != Origin::of(&asked.target) {
+        asked
+            .headers
+            .retain(|header| !is_one_of(header, &OF_CREDENTIALS));
+    }
+    asked.url = url;
+    asked.target = next;
+    Ok(Some(asked))
+}
+
+/// Whether the name of `header` is one of `names`, without regard to upper and lower case.
+fn is_one_of(header: &Header, names: &[&str]) -> bool {
+    names
+        .iter()
+        .any(|name| header.name.eq_ignore_ascii_case(name))
+}
+
+/// The scheme of a URL, if it starts with one.
+fn scheme_of(url: &str) -> Option<&str> {
+    let (scheme, _) = url.split_once(':')?;
+    let mut characters = scheme.chars();
+    let first = characters.next()?;
+    let rest = |character: char| character.is_ascii_alphanumeric() || "+-.".contains(character);
+    (first.is_ascii_alphabetic() && characters.all(rest)).then_some(scheme)
+}
+
+fn has_scheme(url: &str) -> bool {
+    scheme_of(url).is_some()
+}
+
+fn is_http(url: &str) -> bool {
+    scheme_of(url).is_some_and(|scheme| {
+        scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+    })
+}
+
+/// `location` read relative to `base`, as a URL is read on the web, without its fragment.
+fn resolve(base: &str, location: &str) -> Option<String> {
+    let location = location.trim();
+    let location = location
+        .split_once('#')
+        .map_or(location, |(before, _)| before);
+    if let Some(scheme) = scheme_of(location) {
+        let rest = location.get(scheme.len()..)?;
+        return Some(format!("{}{rest}", scheme.to_ascii_lowercase()));
+    }
+    let parsed = Uri::try_from(base).ok()?;
+    let scheme = parsed.scheme_str()?;
+    let authority = parsed.authority()?.as_str();
+    if location.starts_with("//") {
+        return Some(format!("{scheme}:{location}"));
+    }
+    let path = parsed.path();
+    let joined = if location.starts_with('/') {
+        location.to_owned()
+    } else if location.is_empty() {
+        parsed
+            .path_and_query()
+            .map_or("/", |path| path.as_str())
+            .to_owned()
+    } else if location.starts_with('?') {
+        format!("{path}{location}")
+    } else {
+        let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+        format!("{folder}/{location}")
+    };
+    let (path, query) = joined
+        .split_once('?')
+        .map_or((joined.as_str(), None), |(path, query)| (path, Some(query)));
+    let path = without_dots(path);
+    let query = query.map(|query| format!("?{query}")).unwrap_or_default();
+    Some(format!("{scheme}://{authority}{path}{query}"))
+}
+
+/// A path without its segments `.` and `..`.
+fn without_dots(path: &str) -> String {
+    let mut segments: Vec<&str> = Vec::new();
+    let parts: Vec<&str> = path.split('/').skip(1).collect();
+    let count = parts.len();
+    for (index, segment) in parts.into_iter().enumerate() {
+        let last = index + 1 == count;
+        match segment {
+            "." if last => segments.push(""),
+            "." => {}
+            ".." => {
+                segments.pop();
+                if last {
+                    segments.push("");
+                }
+            }
+            other => segments.push(other),
+        }
+    }
+    format!("/{}", segments.join("/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve;
+
+    // [PRG-16]
+    #[test]
+    fn locations_are_read_relative_to_the_url_of_the_request() {
+        let base = "http://a.test:8080/a/b/c?x=1";
+        let cases = [
+            ("../d?q=1", "http://a.test:8080/a/d?q=1"),
+            ("d", "http://a.test:8080/a/b/d"),
+            ("/e#top", "http://a.test:8080/e"),
+            ("?y=2", "http://a.test:8080/a/b/c?y=2"),
+            ("//b.test/f", "http://b.test/f"),
+            ("HTTPS://c.test/", "https://c.test/"),
+            ("./", "http://a.test:8080/a/b/"),
+            ("../../../..", "http://a.test:8080/"),
+        ];
+        for (location, expected) in cases {
+            assert_eq!(
+                resolve(base, location).as_deref(),
+                Some(expected),
+                "{location}"
+            );
+        }
+    }
+}

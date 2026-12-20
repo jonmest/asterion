@@ -1,0 +1,153 @@
+//! Connections of the client to a server: TCP, TLS for `https`, and HTTP/1.1 or HTTP/2 on top, as
+//! the server chose during the handshake. A connection carries one request at a time with
+//! HTTP/1.1, and many at once with HTTP/2.
+
+use asterion_runtime_io::reactor;
+use hyper::body::Incoming;
+use hyper::client::conn::{http1, http2};
+use hyper::header::HOST;
+use hyper::rt::{Read, Write};
+use hyper::{Request, Response, Uri, Version};
+use tokio::net::{TcpStream, lookup_host};
+
+use super::executor::Reactor;
+use super::target::{Scheme, Target};
+use super::tls;
+use crate::io::Io;
+use crate::outgoing::Outgoing;
+use crate::problems::{self, HttpProblem};
+
+/// A connection that can send requests.
+pub(super) enum Connection {
+    Http1(http1::SendRequest<Outgoing>),
+    Http2(http2::SendRequest<Outgoing>),
+}
+
+/// Why a request was not answered, with the request itself if it was not sent at all, so that it
+/// can go on another connection.
+pub(super) struct Unanswered {
+    pub(super) problem: HttpProblem,
+    pub(super) unsent: Option<Request<Outgoing>>,
+}
+
+impl Connection {
+    /// Sends `request`, and waits for the head of the answer.
+    pub(super) async fn send(
+        &mut self,
+        request: Request<Outgoing>,
+    ) -> Result<Response<Incoming>, Unanswered> {
+        let sent = match self {
+            Connection::Http1(sender) => sender.try_send_request(request).await,
+            Connection::Http2(sender) => match for_http2(request) {
+                Ok(request) => sender.try_send_request(request).await,
+                Err(problem) => {
+                    let unsent = None;
+                    return Err(Unanswered { problem, unsent });
+                }
+            },
+        };
+        sent.map_err(|mut error| {
+            let unsent = error.take_message().map(for_http1);
+            let problem = problems::of_hyper(&error.into_error());
+            Unanswered { problem, unsent }
+        })
+    }
+
+    /// Whether the connection can take no more requests.
+    pub(super) fn is_closed(&self) -> bool {
+        match self {
+            Connection::Http1(sender) => sender.is_closed(),
+            Connection::Http2(sender) => sender.is_closed(),
+        }
+    }
+}
+
+/// Connects to the target: TCP to the first of its addresses that answers, then TLS for `https`,
+/// then the handshake of HTTP.
+pub(super) async fn open(target: &Target) -> Result<Connection, HttpProblem> {
+    let stream = connect(target).await?;
+    drop(stream.set_nodelay(true));
+    match target.scheme {
+        Scheme::Plain => http1_on(Io(stream)).await,
+        Scheme::Tls => {
+            let secure = tls::connect(tls::config()?, &target.host, stream).await?;
+            if tls::is_http2(&secure) {
+                http2_on(Io(secure)).await
+            } else {
+                http1_on(Io(secure)).await
+            }
+        }
+    }
+}
+
+/// Connects to the target, trying each of its addresses.
+async fn connect(target: &Target) -> Result<TcpStream, HttpProblem> {
+    let found = lookup_host((target.host.as_str(), target.port)).await;
+    let addresses = found.map_err(|_| problems::name_not_found(&target.host))?;
+    let mut last = Err(problems::name_not_found(&target.host));
+    for address in addresses {
+        match TcpStream::connect(address).await {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last = Err(problems::of_connecting(&error, address)),
+        }
+    }
+    last
+}
+
+/// The handshake of HTTP/1.1. The connection runs on the threads of the reactor.
+async fn http1_on<S>(stream: S) -> Result<Connection, HttpProblem>
+where
+    S: Read + Write + Unpin + Send + 'static,
+{
+    let (sender, connection) = http1::handshake(stream)
+        .await
+        .map_err(|error| problems::of_hyper(&error))?;
+    drop(reactor::tokio().spawn(connection));
+    Ok(Connection::Http1(sender))
+}
+
+/// The handshake of HTTP/2. The connection runs on the threads of the reactor.
+async fn http2_on<S>(stream: S) -> Result<Connection, HttpProblem>
+where
+    S: Read + Write + Unpin + Send + 'static,
+{
+    let (sender, connection) = http2::handshake(Reactor, stream)
+        .await
+        .map_err(|error| problems::of_hyper(&error))?;
+    drop(reactor::tokio().spawn(connection));
+    Ok(Connection::Http2(sender))
+}
+
+/// The request in the form of HTTP/2, which carries the host in the URL instead of the header
+/// `Host`. Only `https` speaks HTTP/2 here.
+fn for_http2(mut request: Request<Outgoing>) -> Result<Request<Outgoing>, HttpProblem> {
+    let host = request.headers_mut().remove(HOST);
+    let host = host.as_ref().and_then(|host| host.to_str().ok());
+    let path = request
+        .uri()
+        .path_and_query()
+        .map_or("/", |path| path.as_str());
+    let absolute = format!("https://{}{path}", host.unwrap_or_default());
+    *request.uri_mut() = Uri::try_from(absolute).map_err(|_| HttpProblem::BadUrl)?;
+    *request.version_mut() = Version::HTTP_2;
+    Ok(request)
+}
+
+/// A request that was not sent on HTTP/2, back in the form of HTTP/1.1, so that it can go on any
+/// connection.
+fn for_http1(mut request: Request<Outgoing>) -> Request<Outgoing> {
+    if request.version() != Version::HTTP_2 {
+        return request;
+    }
+    if let Some(authority) = request.uri().authority()
+        && let Ok(host) = authority.as_str().parse()
+    {
+        request.headers_mut().insert(HOST, host);
+    }
+    let path = request.uri().path_and_query().cloned();
+    if let Some(path) = path {
+        *request.uri_mut() = Uri::from(path);
+    }
+    *request.version_mut() = Version::HTTP_11;
+    request
+}

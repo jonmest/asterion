@@ -50,6 +50,8 @@ fn run_image(image: &Image) -> i32 {
         return tests::run(image);
     }
     let ended = Image::call(image.address(header.main));
+    // Connections that the client kept for later requests end with `main`.
+    asterion_runtime_http::close_connections();
     if stopping::after_main(ended) {
         return 0;
     }

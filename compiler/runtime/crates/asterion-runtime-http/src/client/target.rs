@@ -15,7 +15,7 @@ const BAD_PORTS: [u16; 82] = [
 ];
 
 /// Whether the connection is encrypted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Scheme {
     /// `http`: plain TCP.
     Plain,
