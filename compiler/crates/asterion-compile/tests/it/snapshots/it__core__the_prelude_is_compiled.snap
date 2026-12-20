@@ -1332,29 +1332,95 @@ fn remove_tree[K: Ord, V](#0 tree: Tree[K, V], #1 key: K) match #0 {
     }
   }
 }
-fn collect_entries[K, V](#0 tree: Tree[K, V], #1 entries: Array[(K, V)]) match #0 {
-  Empty{} => #1
-  Node{_0: #2 key: K, _1: #3 value: V, _2: #4 left: Tree[K, V], _3: #5 right: Tree[K, V], _4: _} => {
-    let #6 after_left: Array[(K, V)] = collect_entries[K, V](#4, #1)
-    let #7 after_node: Array[(K, V)] = array_grow(#6, (#2, #3))
-    collect_entries[K, V](#5, #7)
+fn collect_entries[K, V](#0 tree: Tree[K, V]) {
+  let mut #1 entries: Array[(K, V)] = array_from_list(List[(K, V)].of())
+  let mut #2 stack: List[Tree[K, V]] = List[Tree[K, V]].of()
+  let mut #3 current: Tree[K, V] = #0
+  loop0 match true {
+    true => match #3 {
+      Node{_0: _, _1: _, _2: #4 left: Tree[K, V], _3: _, _4: _} => {
+        #2 = List[Tree[K, V]].of(#3).before(#2)
+        #3 = #4
+        ()
+      }
+      Empty{} => match #2 {
+        Empty{} => break loop0
+        Link{_0: #5 node: Tree[K, V], _1: #6 rest: List[Tree[K, V]]} => {
+          #2 = #6
+          match #5 {
+            Empty{} => ()
+            Node{_0: #7 key: K, _1: #8 value: V, _2: _, _3: #9 right: Tree[K, V], _4: _} => {
+              #1 = array_grow(#1, (#7, #8))
+              #3 = #9
+              ()
+            }
+          }
+        }
+      }
+    }
+    false => break loop0
   }
+  #1
 }
-fn collect_keys[K, V](#0 tree: Tree[K, V], #1 items: Array[K]) match #0 {
-  Empty{} => #1
-  Node{_0: #2 key: K, _1: _, _2: #3 left: Tree[K, V], _3: #4 right: Tree[K, V], _4: _} => {
-    let #5 after_left: Array[K] = collect_keys[K, V](#3, #1)
-    let #6 after_node: Array[K] = array_grow(#5, #2)
-    collect_keys[K, V](#4, #6)
+fn collect_keys[K, V](#0 tree: Tree[K, V]) {
+  let mut #1 items: Array[K] = array_from_list(List[K].of())
+  let mut #2 stack: List[Tree[K, V]] = List[Tree[K, V]].of()
+  let mut #3 current: Tree[K, V] = #0
+  loop0 match true {
+    true => match #3 {
+      Node{_0: _, _1: _, _2: #4 left: Tree[K, V], _3: _, _4: _} => {
+        #2 = List[Tree[K, V]].of(#3).before(#2)
+        #3 = #4
+        ()
+      }
+      Empty{} => match #2 {
+        Empty{} => break loop0
+        Link{_0: #5 node: Tree[K, V], _1: #6 rest: List[Tree[K, V]]} => {
+          #2 = #6
+          match #5 {
+            Empty{} => ()
+            Node{_0: #7 key: K, _1: _, _2: _, _3: #8 right: Tree[K, V], _4: _} => {
+              #1 = array_grow(#1, #7)
+              #3 = #8
+              ()
+            }
+          }
+        }
+      }
+    }
+    false => break loop0
   }
+  #1
 }
-fn collect_values[K, V](#0 tree: Tree[K, V], #1 items: Array[V]) match #0 {
-  Empty{} => #1
-  Node{_0: _, _1: #2 value: V, _2: #3 left: Tree[K, V], _3: #4 right: Tree[K, V], _4: _} => {
-    let #5 after_left: Array[V] = collect_values[K, V](#3, #1)
-    let #6 after_node: Array[V] = array_grow(#5, #2)
-    collect_values[K, V](#4, #6)
+fn collect_values[K, V](#0 tree: Tree[K, V]) {
+  let mut #1 items: Array[V] = array_from_list(List[V].of())
+  let mut #2 stack: List[Tree[K, V]] = List[Tree[K, V]].of()
+  let mut #3 current: Tree[K, V] = #0
+  loop0 match true {
+    true => match #3 {
+      Node{_0: _, _1: _, _2: #4 left: Tree[K, V], _3: _, _4: _} => {
+        #2 = List[Tree[K, V]].of(#3).before(#2)
+        #3 = #4
+        ()
+      }
+      Empty{} => match #2 {
+        Empty{} => break loop0
+        Link{_0: #5 node: Tree[K, V], _1: #6 rest: List[Tree[K, V]]} => {
+          #2 = #6
+          match #5 {
+            Empty{} => ()
+            Node{_0: _, _1: #7 value: V, _2: _, _3: #8 right: Tree[K, V], _4: _} => {
+              #1 = array_grow(#1, #7)
+              #3 = #8
+              ()
+            }
+          }
+        }
+      }
+    }
+    false => break loop0
   }
+  #1
 }
 fn find[K: Ord, V](#0 tree: Tree[K, V], #1 key: K) match #0 {
   Empty{} => Option[V].None { }
@@ -1523,19 +1589,52 @@ fn merge_sorted_with[K: Ord, V, E](#0 left: Array[(K, V)], #1 right: Array[(K, V
   from_sorted_array[K, V](#3)
 }
 fn new[K, V]() Map[K, V] { tree: Tree[K, V].Empty { }, count: 0usize }
-fn from_array[K: Ord, V](#0 pairs: Array[(K, V)]) {
-  let mut #1 map: Map[K, V] = new[K, V]()
+fn sorted_entries[K: Ord, V](#0 pairs: Array[(K, V)]) {
+  let mut #1 entries: Array[(K, V)] = array_from_list(List[(K, V)].of())
   let mut #2 position: usize = 0usize
   loop0 match usize.less(#2, len[(K, V)](#0)) {
     true => {
-      let (#3 key: K, #4 value: V) = array_element(#0, #2)
-      #1 = insert[K, V] by {#0}(#1, #3, #4)
+      let (#3 key: K, #4 first_value: V) = array_element(#0, #2)
+      let mut #5 value: V = #4
       #2 = usize.add(#2, 1usize)
+      loop1 match usize.less(#2, len[(K, V)](#0)) {
+        true => {
+          let (#6 next_key: K, #7 next_value: V) = array_element(#0, #2)
+          match compare[K] by {#0}(#6, #3) {
+            Less{} => return Option[Array[(K, V)]].None { }
+            Equal{} => {
+              #5 = #7
+              #2 = usize.add(#2, 1usize)
+              ()
+            }
+            Greater{} => break loop1
+          }
+        }
+        false => break loop1
+      }
+      #1 = array_grow(#1, (#3, #5))
       ()
     }
     false => break loop0
   }
-  #1
+  Option[Array[(K, V)]].Some { _0: #1 }
+}
+fn from_array[K: Ord, V](#0 pairs: Array[(K, V)]) match sorted_entries[K, V] by {#0}(#0) {
+  Some{_0: #1 entries: Array[(K, V)]} => from_sorted_array[K, V](#1)
+  None{} => {
+    let mut #2 map: Map[K, V] = new[K, V]()
+    let mut #3 position: usize = 0usize
+    loop0 match usize.less(#3, len[(K, V)](#0)) {
+      true => {
+        let (#4 key: K, #5 value: V) = array_element(#0, #3)
+        #2 = insert[K, V] by {#0}(#2, #4, #5)
+        #3 = usize.add(#3, 1usize)
+        ()
+      }
+      false => break loop0
+    }
+    #2
+  }
 }
 fn insert[K: Ord, V](#0 map: Map[K, V], #1 key: K, #2 value: V) {
   let (#3 tree: Tree[K, V], #4 added: Bool) = insert_tree[K, V] by {#0}(#0.tree, #1, #2)
@@ -1616,9 +1715,9 @@ fn merge_with[K: Ord, V, E](#0 map: Map[K, V], #1 other: Map[K, V], #2 combine: 
     }
   }
 }
-fn to_array[K, V](#0 map: Map[K, V]) collect_entries[K, V](#0.tree, array_from_list(List[(K, V)].of()))
-fn keys[K, V](#0 map: Map[K, V]) collect_keys[K, V](#0.tree, array_from_list(List[K].of()))
-fn values[K, V](#0 map: Map[K, V]) collect_values[K, V](#0.tree, array_from_list(List[V].of()))
+fn to_array[K, V](#0 map: Map[K, V]) collect_entries[K, V](#0.tree)
+fn keys[K, V](#0 map: Map[K, V]) collect_keys[K, V](#0.tree)
+fn values[K, V](#0 map: Map[K, V]) collect_values[K, V](#0.tree)
 fn impl Eq for Map[K,V].eq[K: Eq, V: Eq](#0 self: Map[K, V], #1 other: Map[K, V]) impl Eq for Array[T].eq[(K, V)] by {impl Eq for (A,B)[K, V] by {#0, #1}}(to_array[K, V](#0), to_array[K, V](#1))
 fn impl Debug for Map[K,V].debug[K: Debug, V: Debug](#0 self: Map[K, V]) join("Map.from_array(", impl Debug for Array[T].debug[(K, V)] by {impl Debug for (A,B)[K, V] by {#0, #1}}(to_array[K, V](#0)), ")")
 fn impl Iter for Map[K,V].start[K, V](#0 self: Map[K, V]) (to_array[K, V](#0), 0usize)
@@ -1630,18 +1729,43 @@ fn impl Iter for Map[K,V].next[K, V](#0 self: Map[K, V], #1 state: (Array[(K, V)
   }
 }
 fn new[T]() Set[T](new[T, Unit]())
-fn from_array[T: Ord](#0 items: Array[T]) {
-  let mut #1 set: Set[T] = new[T]()
+fn sorted_items[T: Ord](#0 items: Array[T]) {
+  let mut #1 keys: Array[T] = array_from_list(List[T].of())
   let mut #2 position: usize = 0usize
   loop0 match usize.less(#2, len[T](#0)) {
     true => {
-      #1 = insert[T] by {#0}(#1, array_element(#0, #2))
+      let #3 key: T = array_element(#0, #2)
       #2 = usize.add(#2, 1usize)
+      loop1 match usize.less(#2, len[T](#0)) {
+        true => match compare[T] by {#0}(array_element(#0, #2), #3) {
+          Less{} => return Option[Array[T]].None { }
+          Equal{} => #2 = usize.add(#2, 1usize)
+          Greater{} => break loop1
+        }
+        false => break loop1
+      }
+      #1 = array_grow(#1, #3)
       ()
     }
     false => break loop0
   }
-  #1
+  Option[Array[T]].Some { _0: #1 }
+}
+fn from_array[T: Ord](#0 items: Array[T]) match sorted_items[T] by {#0}(#0) {
+  Some{_0: #1 keys: Array[T]} => Set[T](from_sorted_keys[T](#1))
+  None{} => {
+    let mut #2 set: Set[T] = new[T]()
+    let mut #3 position: usize = 0usize
+    loop0 match usize.less(#3, len[T](#0)) {
+      true => {
+        #2 = insert[T] by {#0}(#2, array_element(#0, #3))
+        #3 = usize.add(#3, 1usize)
+        ()
+      }
+      false => break loop0
+    }
+    #2
+  }
 }
 fn insert[T: Ord](#0 set: Set[T], #1 item: T) {
   let wrapped(#2 map: Map[T, Unit]) = #0
