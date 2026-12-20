@@ -218,37 +218,88 @@ fn remove_tree[K: Ord, V](tree: local Tree[K, V], key: local K) -> Tree[K, V] {
   }
 }
 
-fn collect_entries[K, V](tree: local Tree[K, V], entries: Array[(K, V)]) -> Array[(K, V)] {
-  match tree {
-    Empty => entries
-    Node(key, value, left, right, _) => {
-      let after_left = collect_entries(left, entries)
-      let after_node = array_grow(after_left, (key, value))
-      collect_entries(right, after_node)
+fn collect_entries[K, V](tree: Tree[K, V]) -> Array[(K, V)] {
+  let mut entries: Array[(K, V)] = array_from_list([])
+  let mut stack: List[Tree[K, V]] = []
+  let mut current = tree
+  while true {
+    match current {
+      Node(_, _, left, _, _) => {
+        stack = [current, ..stack]
+        current = left
+      }
+      Empty => match stack {
+        [] => break
+        [node, ..rest] => {
+          stack = rest
+          match node {
+            Empty => ()
+            Node(key, value, _, right, _) => {
+              entries = array_grow(entries, (key, value))
+              current = right
+            }
+          }
+        }
+      }
     }
   }
+  entries
 }
 
-fn collect_keys[K, V](tree: local Tree[K, V], items: Array[K]) -> Array[K] {
-  match tree {
-    Empty => items
-    Node(key, _, left, right, _) => {
-      let after_left = collect_keys(left, items)
-      let after_node = array_grow(after_left, key)
-      collect_keys(right, after_node)
+fn collect_keys[K, V](tree: Tree[K, V]) -> Array[K] {
+  let mut items: Array[K] = array_from_list([])
+  let mut stack: List[Tree[K, V]] = []
+  let mut current = tree
+  while true {
+    match current {
+      Node(_, _, left, _, _) => {
+        stack = [current, ..stack]
+        current = left
+      }
+      Empty => match stack {
+        [] => break
+        [node, ..rest] => {
+          stack = rest
+          match node {
+            Empty => ()
+            Node(key, _, _, right, _) => {
+              items = array_grow(items, key)
+              current = right
+            }
+          }
+        }
+      }
     }
   }
+  items
 }
 
-fn collect_values[K, V](tree: local Tree[K, V], items: Array[V]) -> Array[V] {
-  match tree {
-    Empty => items
-    Node(_, value, left, right, _) => {
-      let after_left = collect_values(left, items)
-      let after_node = array_grow(after_left, value)
-      collect_values(right, after_node)
+fn collect_values[K, V](tree: Tree[K, V]) -> Array[V] {
+  let mut items: Array[V] = array_from_list([])
+  let mut stack: List[Tree[K, V]] = []
+  let mut current = tree
+  while true {
+    match current {
+      Node(_, _, left, _, _) => {
+        stack = [current, ..stack]
+        current = left
+      }
+      Empty => match stack {
+        [] => break
+        [node, ..rest] => {
+          stack = rest
+          match node {
+            Empty => ()
+            Node(_, value, _, right, _) => {
+              items = array_grow(items, value)
+              current = right
+            }
+          }
+        }
+      }
     }
   }
+  items
 }
 
 fn find[K: Ord, V](tree: local Tree[K, V], key: local K) -> Option[V] {
@@ -429,17 +480,47 @@ fn merge_sorted_with[K: Ord, V, E](
 /// An empty map.
 pub fn new[K, V]() -> Map[K, V] { Map { tree: Empty, count: 0 } }
 
+/// The entries of pairs that are already in key order, with the first key of each run and the
+/// last value, or `None` if a key comes before the one before it.
+fn sorted_entries[K: Ord, V](pairs: local Array[(K, V)]) -> Option[Array[(K, V)]] {
+  let mut entries: Array[(K, V)] = array_from_list([])
+  let mut position = 0
+  while position < pairs.len() {
+    let (key, first_value) = pairs[position]
+    let mut value = first_value
+    position = position + 1
+    while position < pairs.len() {
+      let (next_key, next_value) = pairs[position]
+      match Ord.compare(next_key, key) {
+        Less => return None
+        Equal => {
+          value = next_value
+          position = position + 1
+        }
+        Greater => break
+      }
+    }
+    entries = array_grow(entries, (key, value))
+  }
+  Some(entries)
+}
+
 /// A map built from `(key, value)` pairs. For keys that are equal by `Ord`, the first key stays
 /// and the last value wins.
 pub fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V] {
-  let mut map: Map[K, V] = new()
-  let mut position = 0
-  while position < pairs.len() {
-    let (key, value) = pairs[position]
-    map = map.insert(key, value)
-    position = position + 1
+  match sorted_entries(pairs) {
+    Some(entries) => from_sorted_array(entries)
+    None => {
+      let mut map: Map[K, V] = new()
+      let mut position = 0
+      while position < pairs.len() {
+        let (key, value) = pairs[position]
+        map = map.insert(key, value)
+        position = position + 1
+      }
+      map
+    }
   }
-  map
 }
 
 /// A map with the same entries, except that `key` is now linked to `value`. If an equal key
@@ -587,16 +668,14 @@ pub fn merge_with[K: Ord, V, E](
 
 /// The entries of the map, in the order of the keys.
 pub fn to_array[K, V](map: local Map[K, V]) -> Array[(K, V)] {
-  collect_entries(map.tree, array_from_list([]))
+  collect_entries(map.tree)
 }
 
 /// The keys of the map, in order.
-pub fn keys[K, V](map: local Map[K, V]) -> Array[K] { collect_keys(map.tree, array_from_list([])) }
+pub fn keys[K, V](map: local Map[K, V]) -> Array[K] { collect_keys(map.tree) }
 
 /// The values of the map, in the order of their keys.
-pub fn values[K, V](map: local Map[K, V]) -> Array[V] {
-  collect_values(map.tree, array_from_list([]))
-}
+pub fn values[K, V](map: local Map[K, V]) -> Array[V] { collect_values(map.tree) }
 
 impl[K: Eq, V: Eq] Eq for Map[K, V] {
   fn eq(self, other: Self) -> Bool {

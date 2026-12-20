@@ -16,16 +16,41 @@ pub opaque type Set[T] = Map[T, Unit]
 /// An empty set.
 pub fn new[T]() -> Set[T] { Set(Map.new()) }
 
+/// The keys of items that are already in order, without repeats, or `None` if one comes before
+/// the one before it.
+fn sorted_items[T: Ord](items: local Array[T]) -> Option[Array[T]] {
+  let mut keys: Array[T] = array_from_list([])
+  let mut position = 0
+  while position < items.len() {
+    let key = items[position]
+    position = position + 1
+    while position < items.len() {
+      match Ord.compare(items[position], key) {
+        Less => return None
+        Equal => position = position + 1
+        Greater => break
+      }
+    }
+    keys = array_grow(keys, key)
+  }
+  Some(keys)
+}
+
 /// A set built from `items`, without repeats. For elements that are equal by `Ord`, the first
 /// element stays.
 pub fn from_array[T: Ord](items: local Array[T]) -> Set[T] {
-  let mut set: Set[T] = new()
-  let mut position = 0
-  while position < items.len() {
-    set = set.insert(items[position])
-    position = position + 1
+  match sorted_items(items) {
+    Some(keys) => Set(map_mod.from_sorted_keys(keys))
+    None => {
+      let mut set: Set[T] = new()
+      let mut position = 0
+      while position < items.len() {
+        set = set.insert(items[position])
+        position = position + 1
+      }
+      set
+    }
   }
-  set
 }
 
 /// A set with the same elements, and also `item`. If an equal element by `Ord` is already in
