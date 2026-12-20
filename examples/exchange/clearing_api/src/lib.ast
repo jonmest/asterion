@@ -1,0 +1,78 @@
+//! The API of the clearing house: holding cash and shares for an order, settling a trade, and
+//! reading the accounts.
+//!
+//! The matching engine calls it for each order and each trade. The operations are idempotent by
+//! the number of the order or the trade, so the engine can call `hold` or `settle` again after a
+//! lost answer or a restart without moving anything twice.
+
+import exchange_api with AccountView, Price, Quantity, Side, Symbol, TradeView, Trader
+import std/decimal with Decimal
+import std/json
+import std/remote with Api
+
+/// Why the clearing house refused an operation.
+pub type ClearingProblem =
+  /// There is no account for this trader.
+  | UnknownAccount { trader: String }
+  /// The free cash of the account is less than the hold needs.
+  | InsufficientCash { trader: String, needed: Decimal, available: Decimal }
+  /// The free shares of the account are less than the hold needs.
+  | InsufficientShares { trader: String, symbol: String, needed: i32, available: i32 }
+  /// Another hold exists with the same order number and different values.
+  | HoldConflict { order: i32 }
+  /// A trade names an order that has no hold, or whose hold cannot cover the trade.
+  | BrokenHold { order: i32, reason: String }
+  /// The clearing service could not be reached. A transport handler makes this; the service
+  /// itself never answers with it.
+  | Unreachable { reason: String }
+  /// The clearing service could not save its ledger.
+  | StorageFailed { reason: String }
+  deriving (Eq, Debug, Codec)
+
+impl Display for ClearingProblem {
+  fn display(self) -> String {
+    match self {
+      UnknownAccount { trader } => "there is no account for `${trader}`"
+      InsufficientCash { trader, needed, available } =>
+        "`${trader}` needs ${needed} in cash, but only ${available} is free"
+      InsufficientShares { trader, symbol, needed, available } =>
+        "`${trader}` needs ${needed} ${symbol} shares, but only ${available} are free"
+      HoldConflict { order } => "order ${order} already has a different hold"
+      BrokenHold { order, reason } => "the hold of order ${order} does not fit: ${reason}"
+      Unreachable { reason } => "the clearing house cannot be reached: ${reason}"
+      StorageFailed { reason } => "the clearing house could not save its ledger: ${reason}"
+    }
+  }
+}
+
+/// What the clearing house can do.
+pub effect Clearing {
+  /// Holds `quantity` shares at `price` for the order `order`: cash for a buy, shares for a sell.
+  /// Calling it again with the same order and values does nothing.
+  fn hold(
+    order: i32,
+    trader: Trader,
+    side: Side,
+    symbol: Symbol,
+    price: Price,
+    quantity: Quantity,
+  ) -> Unit does Fail[ClearingProblem]
+  /// Moves the held cash of the buyer's order to the seller, and the held shares of the seller's
+  /// order to the buyer. Calling it again for the same trade does nothing.
+  fn settle(trade: TradeView) -> Unit does Fail[ClearingProblem]
+  /// Frees whatever the order still holds. Calling it for an order with no hold does nothing.
+  fn release(order: i32) -> Unit does Fail[ClearingProblem]
+  /// The account of `trader`, or an empty one for a trader that has none.
+  fn account(trader: Trader) -> AccountView does Fail[ClearingProblem]
+  /// Every account, sorted by trader.
+  fn ledger() -> Array[AccountView] does Fail[ClearingProblem]
+} deriving (Remote(account, ledger))
+
+/// Where the clearing service answers calls of `Clearing`.
+pub fn api() -> Api { Api { path: "/api/clearing", version: "1" } }
+
+test "a clearing problem has the JSON that the engine reads" {
+  let problem = HoldConflict { order: 7 }
+  assert(json.encode_text(problem) == "{\"type\":\"HoldConflict\",\"order\":7}")
+  assert("${problem}" == "order 7 already has a different hold")
+}

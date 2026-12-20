@@ -1,0 +1,256 @@
+//! Pure state transitions of the matching engine: what submitting or cancelling an order does to
+//! the books and the orders, before the engine touches the clearing house.
+//!
+//! `plan_order` checks the symbol and the trader, matches with `book.execute`, builds the trades
+//! and the updated orders, and rests what is left. The engine calls the clearing house only after
+//! it has a plan, and applies the plan only when the hold succeeds. So a refused or unfunded
+//! order changes nothing.
+
+import book
+import exchange_api with
+  BookView,
+  CancelProblem,
+  ClientId,
+  OrderInput,
+  OrderKind,
+  OrderProblem,
+  OrderStatus,
+  OrderView,
+  Price,
+  Quantity,
+  Side,
+  Symbol,
+  TradeView,
+  Trader,
+  client_id,
+  client_id_text,
+  known_symbols,
+  known_traders,
+  parse_price,
+  quantity,
+  quantity_count,
+  symbol,
+  symbol_text,
+  trader,
+  trader_text
+import std/map with Map
+
+/// What submitting one order does to the engine state.
+pub type OrderPlan = {
+  books: Map[Symbol, book.Book],
+  orders: Map[i32, OrderView],
+  order: OrderView,
+  makers: Array[OrderView],
+  trades: Array[TradeView],
+  next_order_id: i32,
+  next_trade_id: i32,
+} deriving (Eq, Debug)
+
+/// What cancelling one order does before the hold is released.
+pub type CancelPlan = {
+  books: Map[Symbol, book.Book],
+  order: OrderView,
+} deriving (Eq, Debug)
+
+fn book_of(books: Map[Symbol, book.Book], symbol: Symbol) -> book.Book {
+  books.get(symbol).unwrap_or(book.empty())
+}
+
+/// Plans the submission of `input`. A refused order changes nothing; an accepted one has its new
+/// order, its trades, and the updated resting orders.
+pub fn plan_order(
+  input: OrderInput,
+  books: Map[Symbol, book.Book],
+  orders: Map[i32, OrderView],
+  next_order_id: i32,
+  next_trade_id: i32,
+  at_ms: f64,
+) -> Result[OrderPlan, OrderProblem] {
+  if !known_symbols().contains(input.symbol) {
+    return Err(UnknownSymbol { symbol: symbol_text(input.symbol) })
+  }
+  if !known_traders().contains(input.trader) {
+    return Err(UnknownTrader { trader: trader_text(input.trader) })
+  }
+  let current_book = book_of(books, input.symbol)
+  let quantity = quantity_count(input.quantity)
+  match book.execute(current_book, input.side, input.price, quantity, input.kind) {
+    Err(problem) => Err(problem)
+    Ok(matched) => {
+      let mut trades: Array[TradeView] = []
+      let mut trade_id = next_trade_id
+      let mut changed_orders = orders
+      let mut makers: Array[OrderView] = []
+      for fill in matched.fills {
+        let (buyer_order, buyer, seller_order, seller) = match input.side {
+          Buy => (next_order_id, input.trader, fill.maker_id, fill.maker_trader)
+          Sell => (fill.maker_id, fill.maker_trader, next_order_id, input.trader)
+        }
+        let trade = TradeView {
+          id: trade_id,
+          symbol: input.symbol,
+          price: fill.price,
+          quantity: fill.quantity,
+          buyer_order,
+          seller_order,
+          buyer,
+          seller,
+          at_ms,
+          settled: false,
+        }
+        trades = trades.push(trade)
+        trade_id = trade_id + 1
+        match changed_orders.get(fill.maker_id) {
+          Some(maker) => {
+            let filled = maker.filled + fill.quantity
+            let status =
+              if filled >= maker.quantity { OrderStatus.Filled } else { OrderStatus.Open }
+            let updated = { maker with filled, status }
+            changed_orders = changed_orders.insert(maker.id, updated)
+            makers = makers.push(updated)
+          }
+          None => ()
+        }
+      }
+      let filled = quantity - matched.remaining
+      let status = if matched.remaining == 0 { OrderStatus.Filled } else { OrderStatus.Open }
+      let order = OrderView {
+        id: next_order_id,
+        client_id: client_id_of(input),
+        trader: input.trader,
+        symbol: input.symbol,
+        side: input.side,
+        kind: input.kind,
+        price: input.price,
+        quantity,
+        filled,
+        status,
+      }
+      let resting_book = if matched.remaining > 0 && input.kind == OrderKind.Resting {
+        book.rest_on_book(
+          matched.book,
+          book.Resting {
+            id: next_order_id,
+            trader: input.trader,
+            price: input.price,
+            remaining: matched.remaining,
+          },
+          input.side,
+        )
+      } else {
+        matched.book
+      }
+      let next_books = books.insert(input.symbol, resting_book)
+      let next_orders = changed_orders.insert(next_order_id, order)
+      Ok(OrderPlan {
+        books: next_books,
+        orders: next_orders,
+        order,
+        makers,
+        trades,
+        next_order_id: next_order_id + 1,
+        next_trade_id: trade_id,
+      })
+    }
+  }
+}
+
+fn client_id_of(input: OrderInput) -> String {
+  client_id_text(input.client_id)
+}
+
+/// Plans cancelling `id`, or says why it cannot be cancelled. The hold is released by the caller
+/// before it applies the plan.
+pub fn plan_cancel(
+  id: i32,
+  orders: Map[i32, OrderView],
+  books: Map[Symbol, book.Book],
+) -> Result[CancelPlan, CancelProblem] {
+  match orders.get(id) {
+    None => Err(NoOrder { id })
+    Some(order) if order.status != OrderStatus.Open => Err(NotOpen { id, status: order.status })
+    Some(order) => {
+      let current_book = book_of(books, order.symbol)
+      let (without, _) = book.remove_resting(current_book, id)
+      let cancelled = { order with status: OrderStatus.Cancelled }
+      Ok(CancelPlan {
+        books: books.insert(order.symbol, without),
+        order: cancelled,
+      })
+    }
+  }
+}
+
+/// The book of `symbol`.
+pub fn view_of(books: Map[Symbol, book.Book], symbol: Symbol) -> BookView {
+  book.view(book_of(books, symbol), symbol)
+}
+
+test "an order that rests changes the book and keeps its remaining shares held" {
+  with_parts(fn() {
+    let books: Map[Symbol, book.Book] = Map.new()
+    let orders: Map[i32, OrderView] = Map.new()
+    let input = OrderInput {
+      client_id: client_id_ok("first"),
+      trader: trader_ok("ada"),
+      symbol: symbol_ok("TEA"),
+      side: Side.Buy,
+      kind: OrderKind.Resting,
+      price: price_ok("10.50"),
+      quantity: quantity_ok(4),
+    }
+    let plan = must_plan(plan_order(input, books, orders, 1, 1, 0.0))
+    assert(plan.order.status == OrderStatus.Open && plan.order.filled == 0)
+    assert(plan.trades.is_empty())
+    let view = view_of(plan.books, symbol_ok("TEA"))
+    assert(view.bids.len() == 1)
+    match view.bids.first() {
+      Some(level) => assert(level.quantity == 4 && level.orders == 1)
+      None => panic("the resting buy should be a bid level")
+    }
+  })
+}
+
+fn must_plan(result: Result[OrderPlan, OrderProblem]) -> OrderPlan {
+  match result {
+    Ok(plan) => plan
+    Err(problem) => panic("the test plan should be accepted: ${problem}")
+  }
+}
+
+fn with_parts(body: fn() -> Unit) -> Unit { body() }
+
+fn symbol_ok(text: String) -> Symbol {
+  match try symbol(text) {
+    Ok(value) => value
+    Err(_) => panic("the test symbol `${text}` is not valid")
+  }
+}
+
+fn trader_ok(text: String) -> Trader {
+  match try trader(text) {
+    Ok(value) => value
+    Err(_) => panic("the test trader `${text}` is not valid")
+  }
+}
+
+fn client_id_ok(text: String) -> ClientId {
+  match try client_id(text) {
+    Ok(value) => value
+    Err(_) => panic("the test client id `${text}` is not valid")
+  }
+}
+
+fn price_ok(text: String) -> Price {
+  match parse_price(text) {
+    Ok(value) => value
+    Err(_) => panic("the test price `${text}` is not valid")
+  }
+}
+
+fn quantity_ok(count: i32) -> Quantity {
+  match try quantity(count) {
+    Ok(value) => value
+    Err(_) => panic("the test quantity ${count} is not valid")
+  }
+}

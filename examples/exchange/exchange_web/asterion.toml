@@ -1,0 +1,10 @@
+[package]
+name = "exchange_web"
+version = "1.0.0"
+
+[dependencies]
+exchange_api = { path = "../exchange_api" }
+ui = { path = "../../ui" }
+
+[trust]
+foreign = ["ui"]

@@ -1,0 +1,182 @@
+//! The deterministic simulation: the same engine and clearing code as the services, with a
+//! stopped clock, an in-memory clearing house, and no network.
+//!
+//! `simulated` runs `body` with a fresh exchange. Tasks take turns in a fixed order, time never
+//! moves, and the clearing house can be told to fail the first few settlements. Scenarios and
+//! their invariant checks live here and in `checks.ast`.
+
+import clearing_api with Clearing, ClearingProblem
+import clearing_room
+import engine
+import journal with EngineFile
+import exchange_api with
+  AccountView,
+  CancelProblem,
+  Change,
+  ClientId,
+  Exchange,
+  OrderInput,
+  OrderKind,
+  OrderProblem,
+  OrderStatus,
+  OrderView,
+  Price,
+  Quantity,
+  Side,
+  Symbol,
+  Trader,
+  client_id,
+  parse_price,
+  quantity,
+  symbol,
+  trader
+import std/async with Async, Publisher
+import std/clock with Clock, from_unix_millis
+import std/remote with Versioned
+
+/// A clock that always says the same moment, so a simulated trade always has the same time.
+fn fixed_clock[T, E](at_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
+  handle body() {
+    Clock.now() => resume(from_unix_millis(at_ms))
+  }
+}
+
+/// Runs `body` as one exchange: the engine's actor task and the in-memory clearing house, with a
+/// fixed clock and no real waiting. The first `fail_settles` settlement calls fail, as if the
+/// clearing house were unavailable for a while.
+pub fn simulated[T, E](
+  fail_settles: i32,
+  body: fn() -> T does (Exchange, Clearing, Clock, Async, E),
+) -> T does E {
+  let (result, _) = simulated_with(None, fail_settles, body)
+  result
+}
+
+/// `simulated`, and also gives back the last engine snapshot that was saved, so a test can start
+/// a second engine from it as if the first process had been killed.
+pub fn simulated_with[T, E](
+  initial: Option[EngineFile],
+  fail_settles: i32,
+  body: fn() -> T does (Exchange, Clearing, Clock, Async, E),
+) -> (T, Option[EngineFile]) does E {
+  async.simulate(fn() {
+    async.scope(fn(s) {
+      let publisher: Publisher[Versioned[Change]] = s.publisher()
+      clearing_room.memory_with_failures(fail_settles, fn() {
+        fixed_clock(1700000000000, fn() {
+          journal.recorded(fn() {
+            engine.serving(initial, publisher, body)
+          })
+        })
+      })
+    })
+  })
+}
+
+/// Runs `body` with the clearing house unreachable, as `simulated` runs with one in memory.
+pub fn offline[T, E](body: fn() -> T does (Exchange, Clock, Async, E)) -> T does E {
+  async.simulate(fn() {
+    async.scope(fn(s) {
+      let publisher: Publisher[Versioned[Change]] = s.publisher()
+      clearing_room.unreachable(fn() {
+        fixed_clock(1700000000000, fn() {
+          journal.memory(fn() {
+            engine.serving(None, publisher, fn() {
+              body()
+            })
+          })
+        })
+      })
+    })
+  })
+}
+
+/// Submits `input` and gives the answer, without letting the failure leave the scenario.
+pub fn submit(input: OrderInput) -> Result[OrderView, OrderProblem] does Exchange {
+  let outcome: Result[OrderView, OrderProblem] = try Exchange.submit(input)
+  outcome
+}
+
+/// Cancels `id` and gives the answer.
+pub fn cancel(id: i32) -> Result[OrderView, CancelProblem] does Exchange {
+  let outcome: Result[OrderView, CancelProblem] = try Exchange.cancel(id)
+  outcome
+}
+
+test "the simulation runs a resting order and a fill with the same code as the services" {
+  let result = simulated(0, fn() {
+    let maker = order_input("a1", "maker", "TEA", Side.Sell, "10.00", 5)
+    let first = submit(maker)
+    let taker = order_input("b1", "ada", "TEA", Side.Buy, "10.50", 3)
+    let second = submit(taker)
+    let book = Exchange.book(symbol_of("TEA")).value
+    let accounts: Result[Array[AccountView], ClearingProblem] = try Clearing.ledger()
+    (first, second, book, accounts)
+  })
+  match result {
+    (Ok(first), Ok(second), book, accounts) => {
+      assert(first.status == OrderStatus.Open)
+      assert(second.status == OrderStatus.Filled && second.filled == 3)
+      assert(book.asks.len() == 1)
+      match accounts {
+        Ok(accounts) => assert(accounts.len() == 3)
+        Err(problem) => panic("the simulated clearing house should have accounts: ${problem}")
+      }
+    }
+    _ => panic("the simulated orders should be accepted")
+  }
+}
+
+fn symbol_of(text: String) -> Symbol {
+  match try symbol(text) {
+    Ok(symbol) => symbol
+    Err(_) => panic("the test symbol `${text}` is not valid")
+  }
+}
+
+fn trader_of(text: String) -> Trader {
+  match try trader(text) {
+    Ok(trader) => trader
+    Err(_) => panic("the test trader `${text}` is not valid")
+  }
+}
+
+fn price_of(text: String) -> Price {
+  match parse_price(text) {
+    Ok(price) => price
+    Err(_) => panic("the test price `${text}` is not valid")
+  }
+}
+
+fn quantity_of(count: i32) -> Quantity {
+  match try quantity(count) {
+    Ok(quantity) => quantity
+    Err(_) => panic("the test quantity ${count} is not valid")
+  }
+}
+
+fn client_of(text: String) -> ClientId {
+  match try client_id(text) {
+    Ok(id) => id
+    Err(_) => panic("the test client id `${text}` is not valid")
+  }
+}
+
+fn order_input(
+  client: String,
+  who: String,
+  symbol_text: String,
+  side: Side,
+  price_text: String,
+  count: i32,
+) -> OrderInput {
+  OrderInput {
+    client_id: client_of(client),
+    trader: trader_of(who),
+    symbol: symbol_of(symbol_text),
+    side,
+    kind: OrderKind.Resting,
+    price: price_of(price_text),
+    quantity: quantity_of(count),
+  }
+}

@@ -1,0 +1,115 @@
+//! What the engine writes down so that a restart does not lose its books, orders, or what each
+//! client id already got back.
+//!
+//! The live exchange calls `EngineJournal.save` after a plan is committed and again after a
+//! trade settles, inside the actor task, so one writer saves in order. A crash between the two
+//! saves leaves trades marked unsettled; the retry loop settles them again, and the clearing
+//! house ignores a trade number it has already settled. `file_journal` writes the snapshot with
+//! `Files.save_text`; `memory_journal` keeps nothing, for tests and simulation.
+
+import book
+import exchange_api with ClientId, OrderProblem, OrderView, Symbol, TradeView
+import std/console with Console
+import std/files with Files, FileProblem
+import std/json with DecodeError
+
+/// What one client id got back, in a form a file can hold.
+pub type SeenFile = {
+  client_id: ClientId,
+  order: Option[OrderView],
+  problem: Option[OrderProblem],
+} deriving (Eq, Debug, Codec)
+
+/// One book in the snapshot.
+pub type BookFile = { symbol: Symbol, book: book.Book }
+  deriving (Eq, Debug, Codec)
+
+/// Everything the engine keeps: books, orders, tape, client ids, and counters.
+pub type EngineFile = {
+  books: Array[BookFile],
+  orders: Array[OrderView],
+  trades: Array[TradeView],
+  seen: Array[SeenFile],
+  next_order_id: i32,
+  next_trade_id: i32,
+  release_pending: Array[i32],
+} deriving (Eq, Debug, Codec)
+
+/// Saves the engine's state.
+pub effect EngineJournal {
+  fn save(file: EngineFile) -> Unit
+}
+
+/// Runs `body` with `EngineJournal` ignored. Good for tests and simulation, where nothing needs
+/// to survive the process.
+pub fn memory[T, E](body: fn() -> T does (EngineJournal, E)) -> T does E {
+  handle body() {
+    EngineJournal.save(_) => resume(())
+  }
+}
+
+/// Loads the engine file in `folder/engine.json`. `Ok(None)` when it does not exist yet; an
+/// unreadable or corrupt file is an error, never silently replaced.
+pub fn load(folder: String) -> Result[Option[EngineFile], String] does Files {
+  let path = "${folder}/engine.json"
+  match try Files.read_text(path) {
+    Err(error) => match error.problem {
+      FileProblem.NotFound => Ok(None)
+      _ => Err("cannot read `${path}`: ${error.display()}")
+    }
+    Ok(text) => {
+      let decoded: Result[EngineFile, DecodeError] = try json.decode_text(text)
+      match decoded {
+        Ok(file) => Ok(Some(file))
+        Err(error) => Err("`${path}` is not an engine file: ${error.display()}")
+      }
+    }
+  }
+}
+
+/// Runs `body` with `EngineJournal.save` writing `folder/engine.json` with `Files.save_text`.
+/// A save that fails is reported on the console, and the exchange keeps going in memory.
+pub fn file_journal[T, E](
+  folder: String,
+  body: fn() -> T does (EngineJournal, E),
+) -> T does (Files, Console, E) {
+  handle body() {
+    EngineJournal.save(file) => {
+      let _ = try Files.create_folder(folder)
+      let path = "${folder}/engine.json"
+      match try Files.save_text(path, json.encode_text(file)) {
+        Ok(_) => ()
+        Err(error) => Console.print_line("exchange: cannot save `${path}`: ${error.display()}")
+      }
+      resume(())
+    }
+  }
+}
+
+/// Runs `body` and also gives back the last snapshot that `EngineJournal.save` saw. A test uses
+/// it to restart an engine from the state the first run ended with.
+pub fn recorded[T, E](body: fn() -> T does (EngineJournal, E)) -> (T, Option[EngineFile]) does E {
+  let mut last: Option[EngineFile] = None
+  let result = handle body() {
+    EngineJournal.save(file) => {
+      last = Some(file)
+      resume(())
+    }
+  }
+  (result, last)
+}
+
+test "an engine file survives a round trip through JSON" {
+  let file = EngineFile {
+    books: [],
+    orders: [],
+    trades: [],
+    seen: [],
+    next_order_id: 7,
+    next_trade_id: 3,
+    release_pending: [4],
+  }
+  let text = json.encode_text(file)
+  let again: Result[EngineFile, DecodeError] = try json.decode_text(text)
+  assert(again == Ok(file))
+}

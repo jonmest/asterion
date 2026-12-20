@@ -1,0 +1,283 @@
+//! The pure order book: price-time priority, partial fills, resting orders, and fill-or-kill.
+//!
+//! Nothing here touches money, time, the network, or a log. `execute` takes a book and an
+//! incoming order and gives the fills and the book after them, or refuses a fill-or-kill order
+//! that cannot be filled completely. It is the part of the exchange that a test can check by
+//! itself, and the invariants below are checked after every scenario of the whole system.
+
+import exchange_api with
+  BookLevel,
+  BookView,
+  OrderKind,
+  OrderProblem,
+  Price,
+  Side,
+  Symbol,
+  Trader,
+  parse_price,
+  trader
+
+/// An order that rests on the book. Its side is the array it is in: bids or asks.
+pub type Resting = {
+  id: i32,
+  trader: Trader,
+  price: Price,
+  remaining: i32,
+} deriving (Eq, Debug, Codec)
+
+/// A book: bids from highest price to lowest, and asks from lowest to highest. At one price,
+/// the order that came first is first.
+pub type Book = { bids: Array[Resting], asks: Array[Resting] }
+  deriving (Eq, Debug, Codec)
+
+/// One fill of an incoming order against a resting order.
+pub type Fill = {
+  maker_id: i32,
+  maker_trader: Trader,
+  price: Price,
+  quantity: i32,
+} deriving (Eq, Debug)
+
+/// The book after `execute`, its fills in order, and how much of the incoming order is left.
+pub type Match = {
+  book: Book,
+  fills: Array[Fill],
+  remaining: i32,
+} deriving (Eq, Debug)
+
+pub fn empty() -> Book { Book { bids: [], asks: [] } }
+
+/// Whether `a` comes before `b` on the side `side`.
+fn before(side: Side, a: Resting, b: Resting) -> Bool {
+  match side {
+    Buy => if a.price != b.price { a.price > b.price } else { a.id < b.id }
+    Sell => if a.price != b.price { a.price < b.price } else { a.id < b.id }
+  }
+}
+
+fn add_sorted(orders: Array[Resting], order: Resting, side: Side) -> Array[Resting] {
+  let mut result: Array[Resting] = []
+  let mut placed = false
+  for existing in orders {
+    if !placed && before(side, order, existing) {
+      result = result.push(order)
+      placed = true
+    }
+    result = result.push(existing)
+  }
+  if !placed { result = result.push(order) }
+  result
+}
+
+/// How many shares at `limit` or better wait on the opposite side of the book.
+pub fn fillable(book: Book, side: Side, limit: Price) -> i32 {
+  let mut total = 0
+  match side {
+    Buy => for ask in book.asks {
+      if ask.price <= limit { total = total + ask.remaining }
+    }
+    Sell => for bid in book.bids {
+      if bid.price >= limit { total = total + bid.remaining }
+    }
+  }
+  total
+}
+
+/// Matches an incoming order against the book. A `Resting` order leaves what it cannot fill to
+/// the caller, which rests it with `rest_on_book`. An `AllOrNothing` order is refused when the
+/// book cannot fill all of it, and changes nothing.
+pub fn execute(
+  book: Book,
+  side: Side,
+  limit: Price,
+  quantity: i32,
+  kind: OrderKind,
+) -> Result[Match, OrderProblem] {
+  let available = fillable(book, side, limit)
+  if kind == AllOrNothing && available < quantity {
+    return Err(CannotFill { wanted: quantity, available })
+  }
+  let mut book = book
+  let mut fills: Array[Fill] = []
+  let mut remaining = quantity
+  while remaining > 0 {
+    match side {
+      Buy => match book.asks.first() {
+        Some(ask) if ask.price <= limit => {
+          let taken = if remaining < ask.remaining { remaining } else { ask.remaining }
+          fills = fills.push(Fill {
+            maker_id: ask.id,
+            maker_trader: ask.trader,
+            price: ask.price,
+            quantity: taken,
+          })
+          remaining = remaining - taken
+          let rest = ask.remaining - taken
+          let asks = if rest == 0 {
+            book.asks.skip(1)
+          } else {
+            [{ ask with remaining: rest }].concat(book.asks.skip(1))
+          }
+          book = { book with asks }
+        }
+        _ => break
+      }
+      Sell => match book.bids.first() {
+        Some(bid) if bid.price >= limit => {
+          let taken = if remaining < bid.remaining { remaining } else { bid.remaining }
+          fills = fills.push(Fill {
+            maker_id: bid.id,
+            maker_trader: bid.trader,
+            price: bid.price,
+            quantity: taken,
+          })
+          remaining = remaining - taken
+          let rest = bid.remaining - taken
+          let bids = if rest == 0 {
+            book.bids.skip(1)
+          } else {
+            [{ bid with remaining: rest }].concat(book.bids.skip(1))
+          }
+          book = { book with bids }
+        }
+        _ => break
+      }
+    }
+  }
+  Ok(Match { book, fills, remaining })
+}
+
+/// Adds an order that still has `remaining` shares to the book.
+pub fn rest_on_book(book: Book, order: Resting, side: Side) -> Book {
+  match side {
+    Buy => { book with bids: add_sorted(book.bids, order, Buy) }
+    Sell => { book with asks: add_sorted(book.asks, order, Sell) }
+  }
+}
+
+/// Removes the resting order with `id`, and says whether it was there.
+pub fn remove_resting(book: Book, id: i32) -> (Book, Bool) {
+  let bids = book.bids.filter(fn(order) order.id != id)
+  let asks = book.asks.filter(fn(order) order.id != id)
+  let found = bids.len() != book.bids.len() || asks.len() != book.asks.len()
+  ({ book with bids, asks }, found)
+}
+
+/// The resting order with `id`, if it is on the book, and its side.
+pub fn find_resting(book: Book, id: i32) -> Option[(Resting, Side)] {
+  match book.bids.find(fn(order) order.id == id) {
+    Some(order) => Some((order, Buy))
+    None => book.asks.find(fn(order) order.id == id).map(fn(order) (order, Sell))
+  }
+}
+
+fn levels_of(orders: Array[Resting]) -> Array[BookLevel] {
+  let mut levels: Array[BookLevel] = []
+  for order in orders {
+    match levels.last() {
+      Some(last) if last.price == order.price => {
+        let merged = BookLevel {
+          price: last.price,
+          quantity: last.quantity + order.remaining,
+          orders: last.orders + 1,
+        }
+        levels = levels.set(levels.len() - 1, merged)
+      }
+      _ => levels = levels.push(BookLevel {
+        price: order.price,
+        quantity: order.remaining,
+        orders: 1,
+      })
+    }
+  }
+  levels
+}
+
+/// The book as the API shows it: one level for each price.
+pub fn view(book: Book, symbol: Symbol) -> BookView {
+  BookView { symbol, bids: levels_of(book.bids), asks: levels_of(book.asks) }
+}
+
+/// Whether the best bid is at or above the best ask, which no book may be after matching.
+pub fn is_crossed(book: Book) -> Bool {
+  match (book.bids.first(), book.asks.first()) {
+    (Some(bid), Some(ask)) => bid.price >= ask.price
+    _ => false
+  }
+}
+
+/// The number of resting orders on the book.
+pub fn resting_count(book: Book) -> i32 {
+  (book.bids.len() + book.asks.len()).try_to_i32().unwrap_or(0)
+}
+
+test "a buy crosses asks from the best price down, and the maker sets the price" {
+  let ask1 = price_ok("10.00")
+  let ask2 = price_ok("11.00")
+  let book = Book {
+    bids: [],
+    asks: [
+      Resting { id: 1, trader: trader_ok("ada"), price: ask1, remaining: 5 },
+      Resting { id: 2, trader: trader_ok("ben"), price: ask2, remaining: 5 },
+    ],
+  }
+  let result = execute(book, Buy, price_ok("10.50"), 7, OrderKind.Resting)
+  match result {
+    Ok(found) => {
+      assert(found.fills.len() == 1)
+      let fill = match found.fills.first() {
+        Some(fill) => fill
+        None => Fill { maker_id: 0, maker_trader: trader_ok("ada"), price: ask1, quantity: 0 }
+      }
+      assert(fill.maker_id == 1 && fill.quantity == 5 && fill.price == ask1)
+      assert(found.remaining == 2)
+      assert(found.book.asks.len() == 1)
+      assert(!is_crossed(found.book))
+    }
+    Err(_) => panic("a resting buy to 10.50 should fill against the ask at 10")
+  }
+}
+
+test "a fill-or-kill order that cannot fill all at once leaves the book alone" {
+  let book = Book {
+    bids: [],
+    asks: [Resting { id: 1, trader: trader_ok("ada"), price: price_ok("10"), remaining: 4 }],
+  }
+  let result = execute(book, Buy, price_ok("10"), 5, OrderKind.AllOrNothing)
+  assert(result == Err(CannotFill { wanted: 5, available: 4 }))
+}
+
+test "fill-or-kill takes several asks when together they cover it" {
+  let book = Book {
+    bids: [],
+    asks: [
+      Resting { id: 1, trader: trader_ok("ada"), price: price_ok("9"), remaining: 3 },
+      Resting { id: 2, trader: trader_ok("ben"), price: price_ok("10"), remaining: 4 },
+    ],
+  }
+  let result = execute(book, Buy, price_ok("10"), 6, OrderKind.AllOrNothing)
+  match result {
+    Ok(found) => {
+      assert(found.fills.len() == 2 && found.remaining == 0)
+      assert(found.book.asks.len() == 1)
+      assert(book_is_empty_side(found.book))
+    }
+    Err(_) => panic("the two asks cover six shares")
+  }
+}
+
+fn book_is_empty_side(book: Book) -> Bool { book.asks.len() == 1 && book.bids.is_empty() }
+
+fn price_ok(text: String) -> Price {
+  match parse_price(text) {
+    Ok(price) => price
+    Err(_) => panic("the test price `${text}` is not valid")
+  }
+}
+
+fn trader_ok(text: String) -> Trader {
+  match try trader(text) {
+    Ok(trader) => trader
+    Err(_) => panic("the test trader `${text}` is not valid")
+  }
+}

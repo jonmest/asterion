@@ -1,0 +1,55 @@
+//! A restarted engine: the saved snapshot carries the open book, the orders, the tape, and what
+//! each client id already got back, so a retry after a restart does not place a second order.
+
+import exchange_api with Exchange, OrderKind, OrderView, Side, Symbol, symbol
+import scenarios
+import sim
+
+fn symbol_ok(text: String) -> Symbol {
+  match try symbol(text) {
+    Ok(value) => value
+    Err(_) => panic("the test symbol `${text}` is not valid")
+  }
+}
+
+fn accepted(result: Result[OrderView, exchange_api.OrderProblem]) -> OrderView {
+  match result {
+    Ok(order) => order
+    Err(problem) => panic("the test expected an accepted order: ${problem}")
+  }
+}
+
+test "a restarted engine keeps its open book and answers a known client id with the first answer" {
+  let (_, saved) = sim.simulated_with(None, 0, fn() {
+    let maker = accepted(
+      sim.submit(
+        scenarios.ticket("maker-r", "maker", "TEA", Side.Sell, OrderKind.Resting, "10.00", 3),
+      ),
+    )
+    let buyer = accepted(
+      sim.submit(scenarios.ticket("ada-r", "ada", "TEA", Side.Buy, OrderKind.Resting, "10.50", 2)),
+    )
+    (maker.id, buyer.id)
+  })
+  let snapshot = match saved {
+    Some(file) => file
+    None => panic("the engine should have saved its state")
+  }
+  let (restarted, _) = sim.simulated_with(Some(snapshot), 0, fn() {
+    let duplicate = accepted(
+      sim.submit(scenarios.ticket("ada-r", "ada", "TEA", Side.Buy, OrderKind.Resting, "10.50", 2)),
+    )
+    let book = Exchange.book(symbol_ok("TEA")).value
+    let orders = Exchange.orders().value
+    let tape = Exchange.tape().value
+    let maker_order = orders.find(fn(order) order.id == 1).map(fn(order) order.filled)
+    (duplicate.id, duplicate.status, book.asks, orders.len(), tape.len(), maker_order)
+  })
+  let (id, status, asks, orders, tape, maker_filled) = restarted
+  assert(id == 2)
+  assert(status == exchange_api.OrderStatus.Filled)
+  assert(asks.len() == 1)
+  assert(orders == 2)
+  assert(tape == 1)
+  assert(maker_filled == Some(2))
+}

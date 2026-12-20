@@ -1,0 +1,16 @@
+# Written by `asterion api accept`. `asterion api check` compares the APIs with it.
+api lib.Clearing at "/api/clearing" version "1"
+  read account(trader: @exchange_api.Trader) -> @exchange_api.AccountView fails lib.ClearingProblem
+  call hold(order: i32, price: @exchange_api.Price, quantity: @exchange_api.Quantity, side: @exchange_api.Side, symbol: @exchange_api.Symbol, trader: @exchange_api.Trader) -> Unit fails lib.ClearingProblem
+  read ledger() -> Array[@exchange_api.AccountView] fails lib.ClearingProblem
+  call release(order: i32) -> Unit fails lib.ClearingProblem
+  call settle(trade: @exchange_api.TradeView) -> Unit fails lib.ClearingProblem
+  type @exchange_api.AccountView = { cash: Decimal, held_cash: Decimal, positions: Array[@exchange_api.PositionView], trader: @exchange_api.Trader }
+  type @exchange_api.PositionView = { held: i32, shares: i32, symbol: String }
+  type @exchange_api.Price = Decimal checked by @exchange_api.price 397c58cbb049dfa9
+  type @exchange_api.Quantity = i32 checked by @exchange_api.quantity 7b7ed4076e274042
+  type @exchange_api.Side = | Buy | Sell
+  type @exchange_api.Symbol = String checked by @exchange_api.symbol 580ea30872f9d9e8
+  type @exchange_api.TradeView = { at_ms: f64, buyer: @exchange_api.Trader, buyer_order: i32, id: i32, price: @exchange_api.Price, quantity: i32, seller: @exchange_api.Trader, seller_order: i32, settled: Bool, symbol: @exchange_api.Symbol }
+  type @exchange_api.Trader = String checked by @exchange_api.trader 4a2d1a408908bcfd
+  type lib.ClearingProblem = | BrokenHold { order: i32, reason: String } | HoldConflict { order: i32 } | InsufficientCash { available: Decimal, needed: Decimal, trader: String } | InsufficientShares { available: i32, needed: i32, symbol: String, trader: String } | StorageFailed { reason: String } | UnknownAccount { trader: String } | Unreachable { reason: String }

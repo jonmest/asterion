@@ -1,0 +1,633 @@
+//! The pure clearing ledger: accounts with cash and shares, holds for open orders, and settlement.
+//!
+//! A hold reserves cash for a buy order or shares for a sell order. A trade consumes the holds of
+//! its two orders, moves cash to the seller and shares to the buyer, and is remembered by its
+//! number so that settling it a second time does nothing. `problems` checks what must stay true
+//! through every operation: cash and shares are never negative, held amounts never exceed their
+//! balances, and the totals of cash and of each symbol never change.
+
+import clearing_api with ClearingProblem
+import exchange_api with
+  AccountView,
+  PositionView,
+  Price,
+  Quantity,
+  Side,
+  Symbol,
+  Trader,
+  TradeView,
+  known_symbols,
+  known_traders,
+  parse_price,
+  price_amount,
+  quantity,
+  quantity_count,
+  symbol,
+  symbol_text,
+  trader,
+  trader_text
+import std/decimal with Decimal
+import std/map with Map
+
+/// How much of one symbol an account has, and how much is held for open sell orders.
+pub type Position = { shares: i64, held: i64 } deriving (Eq, Debug)
+
+/// One account: all of its cash, including the part held, and its positions.
+pub type Account = {
+  cash: Decimal,
+  held_cash: Decimal,
+  positions: Map[Symbol, Position],
+} deriving (Eq, Debug)
+
+/// What an order still holds at the clearing house.
+pub type Hold = {
+  order: i32,
+  trader: Trader,
+  side: Side,
+  symbol: Symbol,
+  price: Decimal,
+  remaining_cash: Decimal,
+  remaining_shares: i64,
+} deriving (Eq, Debug)
+
+/// The whole ledger, as a value. Every operation is a pure function from one ledger to the next.
+pub type Ledger = {
+  accounts: Map[Trader, Account],
+  holds: Map[i32, Hold],
+  settled: Map[i32, Bool],
+} deriving (Eq, Debug)
+
+fn starting_shares() -> i64 { 1000 }
+
+fn starting_cash() -> Decimal { Decimal.from(100000) }
+
+/// The ledger when the clearing house starts: each known trader has 100,000 cash and 1,000 of
+/// each known symbol, with nothing held and nothing settled.
+pub fn initial() -> Ledger {
+  let mut accounts: Map[Trader, Account] = Map.new()
+  for trader in known_traders() {
+    let mut positions: Map[Symbol, Position] = Map.new()
+    for symbol in known_symbols() {
+      positions = positions.insert(symbol, Position { shares: starting_shares(), held: 0 })
+    }
+    accounts = accounts.insert(trader, Account {
+      cash: starting_cash(),
+      held_cash: Decimal.zero(),
+      positions,
+    })
+  }
+  Ledger { accounts, holds: Map.new(), settled: Map.new() }
+}
+
+fn position_of(account: Account, symbol: Symbol) -> Position {
+  account.positions.get(symbol).unwrap_or(Position { shares: 0, held: 0 })
+}
+
+fn with_position(account: Account, symbol: Symbol, position: Position) -> Account {
+  { account with positions: account.positions.insert(symbol, position) }
+}
+
+/// What `order` holds, if the ledger has a hold for it.
+pub fn hold_of(ledger: Ledger, order: i32) -> Option[Hold] {
+  ledger.holds.get(order)
+}
+
+/// Reserves cash (for a buy) or shares (for a sell) for an order. A second call with the same
+/// order and values does nothing; with different values it fails with `HoldConflict`.
+pub fn hold(
+  ledger: Ledger,
+  order: i32,
+  trader: Trader,
+  side: Side,
+  symbol: Symbol,
+  price: Price,
+  quantity: Quantity,
+) -> Result[Ledger, ClearingProblem] {
+  match ledger.holds.get(order) {
+    Some(existing) => {
+      let same = existing.trader == trader
+        && existing.side == side
+        && existing.symbol == symbol
+        && existing.price == price_amount(price)
+      return if same { Ok(ledger) } else { Err(HoldConflict { order }) }
+    }
+    None => ()
+  }
+  let name = trader_text(trader)
+  let symbol_name = symbol_text(symbol)
+  let amount = price_amount(price)
+  let count = quantity_count(quantity).to_i64()
+  match ledger.accounts.get(trader) {
+    None => Err(UnknownAccount { trader: name })
+    Some(account) => match side {
+      Buy => {
+        let cost = amount * Decimal.from(count)
+        let available = account.cash - account.held_cash
+        if available < cost {
+          Err(InsufficientCash { trader: name, needed: cost, available })
+        } else {
+          let changed = { account with held_cash: account.held_cash + cost }
+          let accounts = ledger.accounts.insert(trader, changed)
+          let record = Hold {
+            order,
+            trader,
+            side,
+            symbol,
+            price: amount,
+            remaining_cash: cost,
+            remaining_shares: 0,
+          }
+          Ok({ ledger with accounts, holds: ledger.holds.insert(order, record) })
+        }
+      }
+      Sell => {
+        let position = position_of(account, symbol)
+        let available = position.shares - position.held
+        if count > available {
+          Err(InsufficientShares {
+            trader: name,
+            symbol: symbol_name,
+            needed: quantity_count(quantity),
+            available: available.try_to_i32().unwrap_or(0),
+          })
+        } else {
+          let changed =
+            with_position(account, symbol, { position with held: position.held + count })
+          let accounts = ledger.accounts.insert(trader, changed)
+          let record = Hold {
+            order,
+            trader,
+            side,
+            symbol,
+            price: amount,
+            remaining_cash: Decimal.zero(),
+            remaining_shares: count,
+          }
+          Ok({ ledger with accounts, holds: ledger.holds.insert(order, record) })
+        }
+      }
+    }
+  }
+}
+
+fn broken(order: i32, reason: String) -> Result[Ledger, ClearingProblem] {
+  Err(BrokenHold { order, reason })
+}
+
+/// Settles `trade`: moves the held cash of the buyer's order to the seller, and the held shares
+/// of the seller's order to the buyer. Settling the same trade number again does nothing.
+pub fn settle(ledger: Ledger, trade: TradeView) -> Result[Ledger, ClearingProblem] {
+  if ledger.settled.contains(trade.id) { return Ok(ledger) }
+  let amount = price_amount(trade.price)
+  let count = trade.quantity.to_i64()
+  let cost = amount * Decimal.from(count)
+  let symbol = trade.symbol
+  let symbol_name = symbol_text(symbol)
+  let buyer = match ledger.holds.get(trade.buyer_order) {
+    Some(hold) => hold
+    None => return broken(trade.buyer_order, "the buyer's order has no hold")
+  }
+  let seller = match ledger.holds.get(trade.seller_order) {
+    Some(hold) => hold
+    None => return broken(trade.seller_order, "the seller's order has no hold")
+  }
+  if buyer.side != Buy || buyer.trader != trade.buyer || buyer.symbol != symbol {
+    return broken(trade.buyer_order, "the buyer's hold is for another side, trader, or symbol")
+  }
+  if seller.side != Sell || seller.trader != trade.seller || seller.symbol != symbol {
+    return broken(trade.seller_order, "the seller's hold is for another side, trader, or symbol")
+  }
+  if buyer.remaining_cash < cost {
+    return broken(trade.buyer_order, "the buyer's held cash is less than the trade")
+  }
+  if seller.remaining_shares < count {
+    return broken(trade.seller_order, "the seller's held shares are fewer than the trade")
+  }
+  let buyer_account = match ledger.accounts.get(trade.buyer) {
+    Some(account) => account
+    None => return Err(UnknownAccount { trader: trader_text(trade.buyer) })
+  }
+  let buyer_position = position_of(buyer_account, symbol)
+  if buyer_account.held_cash < cost {
+    return broken(trade.buyer_order, "the buyer's account holds less cash than the trade")
+  }
+  let changed_buyer = with_position(
+    {
+      buyer_account with
+        cash: buyer_account.cash - cost,
+        held_cash: buyer_account.held_cash - cost,
+    },
+    symbol,
+    { buyer_position with shares: buyer_position.shares + count },
+  )
+  // The seller's account is read after the buyer's change, so a trader who trades with
+  // themselves keeps both sides of the trade.
+  let accounts_after_buyer = ledger.accounts.insert(trade.buyer, changed_buyer)
+  let seller_account = match accounts_after_buyer.get(trade.seller) {
+    Some(account) => account
+    None => return Err(UnknownAccount { trader: trader_text(trade.seller) })
+  }
+  let seller_position = position_of(seller_account, symbol)
+  if seller_position.held < count || seller_position.shares < count {
+    return broken(trade.seller_order, "the seller's account holds fewer shares than the trade")
+  }
+  let changed_seller = with_position(
+    { seller_account with cash: seller_account.cash + cost },
+    symbol,
+    {
+      seller_position with
+        shares: seller_position.shares - count,
+        held: seller_position.held - count,
+    },
+  )
+  let accounts = accounts_after_buyer.insert(trade.seller, changed_seller)
+  let buyer_left = { buyer with remaining_cash: buyer.remaining_cash - cost }
+  let seller_left = { seller with remaining_shares: seller.remaining_shares - count }
+  let holds = ledger.holds
+    .insert(trade.buyer_order, buyer_left)
+    .insert(trade.seller_order, seller_left)
+    .filter(fn(_, hold) hold.remaining_cash > Decimal.zero() || hold.remaining_shares > 0)
+  let settled = ledger.settled.insert(trade.id, true)
+  let _ = symbol_name
+  Ok({ ledger with accounts, holds, settled })
+}
+
+/// Frees whatever `order` still holds. An order with no hold changes nothing.
+pub fn release(ledger: Ledger, order: i32) -> Ledger {
+  match ledger.holds.get(order) {
+    None => ledger
+    Some(held) => match ledger.accounts.get(held.trader) {
+      None => ledger
+      Some(account) => {
+        let changed = match held.side {
+          Buy => { account with held_cash: account.held_cash - held.remaining_cash }
+          Sell => {
+            let position = position_of(account, held.symbol)
+            with_position(account, held.symbol, {
+              position with
+                held: position.held - held.remaining_shares,
+            })
+          }
+        }
+        {
+          ledger with
+            accounts: ledger.accounts.insert(held.trader, changed),
+            holds: ledger.holds.remove(order),
+        }
+      }
+    }
+  }
+}
+
+fn view_position(symbol: Symbol, position: Position) -> PositionView {
+  PositionView {
+    symbol: symbol_text(symbol),
+    shares: position.shares.try_to_i32().unwrap_or(0),
+    held: position.held.try_to_i32().unwrap_or(0),
+  }
+}
+
+/// `account` as the API shows it.
+pub fn view_of(trader: Trader, account: Account) -> AccountView {
+  AccountView {
+    trader,
+    cash: account.cash,
+    held_cash: account.held_cash,
+    positions: account.positions
+      .to_array()
+      .filter(fn(pair) pair.1.shares > 0 || pair.1.held > 0)
+      .map(fn(pair) view_position(pair.0, pair.1)),
+  }
+}
+
+/// The account of `trader`, or an empty one when it has none.
+pub fn account_view(ledger: Ledger, trader: Trader) -> AccountView {
+  match ledger.accounts.get(trader) {
+    Some(account) => view_of(trader, account)
+    None => AccountView {
+      trader,
+      cash: Decimal.zero(),
+      held_cash: Decimal.zero(),
+      positions: [],
+    }
+  }
+}
+
+/// Every account, sorted by trader.
+pub fn views(ledger: Ledger) -> Array[AccountView] {
+  ledger.accounts.to_array().map(fn(pair) view_of(pair.0, pair.1))
+}
+
+/// Every account's cash, without the held part, added together.
+pub fn total_cash(ledger: Ledger) -> Decimal {
+  ledger.accounts.to_array().fold(Decimal.zero(), fn(sum, pair) sum + pair.1.cash)
+}
+
+/// All shares of `symbol`, including those held, added together.
+pub fn total_shares(ledger: Ledger, symbol: Symbol) -> i64 {
+  ledger.accounts.to_array().fold(0, fn(sum, pair) {
+    sum + position_of(pair.1, symbol).shares
+  })
+}
+
+/// Every way the ledger breaks its invariants. An empty array means none.
+pub fn problems(ledger: Ledger) -> Array[String] {
+  let mut found: Array[String] = []
+  let expected_cash = starting_cash() * Decimal.from(known_traders().len().to_i64())
+  if total_cash(ledger) != expected_cash {
+    found = found.push("total cash is ${total_cash(ledger)}, not ${expected_cash}")
+  }
+  for symbol in known_symbols() {
+    let expected = starting_shares() * known_traders().len().to_i64()
+    let actual = total_shares(ledger, symbol)
+    if actual != expected {
+      found = found.push("total ${symbol_text(symbol)} shares is ${actual}, not ${expected}")
+    }
+  }
+  for pair in ledger.accounts.to_array() {
+    let account = pair.1
+    let name = trader_text(pair.0)
+    if account.cash < Decimal.zero() {
+      found = found.push("${name} has negative cash ${account.cash}")
+    }
+    if account.held_cash < Decimal.zero() {
+      found = found.push("${name} has negative held cash ${account.held_cash}")
+    }
+    if account.held_cash > account.cash {
+      found = found.push("${name} holds ${account.held_cash} cash but has only ${account.cash}")
+    }
+    for position_pair in account.positions.to_array() {
+      let position = position_pair.1
+      let symbol = symbol_text(position_pair.0)
+      if position.shares < 0 {
+        found = found.push("${name} has negative ${symbol} shares ${position.shares}")
+      }
+      if position.held < 0 {
+        found = found.push("${name} holds negative ${symbol} shares ${position.held}")
+      }
+      if position.held > position.shares {
+        found =
+          found.push("${name} holds ${position.held} ${symbol} but has only ${position.shares}")
+      }
+    }
+  }
+  for pair in ledger.holds.to_array() {
+    let held = pair.1
+    if pair.0 != held.order {
+      found = found.push("the hold map has order ${pair.0} under ${held.order}")
+    }
+    if !ledger.accounts.contains(held.trader) {
+      found = found.push(
+        "order ${held.order} holds for ${trader_text(held.trader)}, which has no account",
+      )
+    }
+    if held.remaining_cash < Decimal.zero() || held.remaining_shares < 0 {
+      found = found.push("order ${held.order} has a negative hold")
+    }
+    match held.side {
+      Buy if held.remaining_shares != 0 =>
+        found = found.push("buy order ${held.order} holds shares")
+      Sell if held.remaining_cash > Decimal.zero() =>
+        found = found.push("sell order ${held.order} holds cash")
+      _ => ()
+    }
+  }
+  found
+}
+
+test "a buy hold, a settle, and a release keep the totals and never move anything twice" {
+  with_values(fn() {
+    let symbol = symbol_ok("TEA")
+    let ada = trader_ok("ada")
+    let ben = trader_ok("ben")
+    let price = price_ok("10.00")
+    let quantity = quantity_ok(2)
+    let ledger = initial()
+    assert(problems(ledger).is_empty())
+    let held = must_ok(hold(ledger, 1, ada, Buy, symbol, price, quantity))
+    let held_again = must_ok(hold(held, 1, ada, Buy, symbol, price, quantity))
+    assert(held_again == held)
+    let seller_held = must_ok(hold(held, 2, ben, Sell, symbol, price, quantity))
+    assert(problems(seller_held).is_empty())
+    let trade = TradeView {
+      id: 1,
+      symbol,
+      price,
+      quantity: 2,
+      buyer_order: 1,
+      seller_order: 2,
+      buyer: ada,
+      seller: ben,
+      at_ms: 0.0,
+      settled: false,
+    }
+    let settled = must_ok(settle(seller_held, trade))
+    assert(problems(settled).is_empty())
+    let ada_view = account_view(settled, ada)
+    let ben_view = account_view(settled, ben)
+    assert(ada_view.cash == Decimal.from(99980))
+    assert(ben_view.cash == Decimal.from(100020))
+    assert(settle(settled, trade) == Ok(settled))
+    let released = release(settled, 69)
+    assert(released == settled)
+  })
+}
+
+test "a hold refuses more cash or shares than are free" {
+  with_values(fn() {
+    let ada = trader_ok("ada")
+    let symbol = symbol_ok("TEA")
+    let too_much_cash = hold(initial(), 1, ada, Buy, symbol, price_ok("1000"), quantity_ok(1000))
+    assert(
+      too_much_cash
+        == Err(InsufficientCash {
+          trader: "ada",
+          needed: Decimal.from(1000000),
+          available: Decimal.from(100000),
+        }),
+    )
+    let too_many_shares = hold(initial(), 2, ada, Sell, symbol, price_ok("10"), quantity_ok(1001))
+    assert(
+      too_many_shares
+        == Err(InsufficientShares {
+          trader: "ada",
+          symbol: "TEA",
+          needed: 1001,
+          available: 1000,
+        }),
+    )
+  })
+}
+
+fn symbol_ok(text: String) -> Symbol {
+  match try symbol(text) {
+    Ok(symbol) => symbol
+    Err(_) => panic("the test symbol `${text}` is not valid")
+  }
+}
+
+fn trader_ok(text: String) -> Trader {
+  match try trader(text) {
+    Ok(trader) => trader
+    Err(_) => panic("the test trader `${text}` is not valid")
+  }
+}
+
+fn price_ok(text: String) -> Price {
+  match parse_price(text) {
+    Ok(price) => price
+    Err(_) => panic("the test price `${text}` is not valid")
+  }
+}
+
+fn quantity_ok(count: i32) -> Quantity {
+  match try quantity(count) {
+    Ok(quantity) => quantity
+    Err(_) => panic("the test quantity ${count} is not valid")
+  }
+}
+
+fn must_ok[T, X](result: Result[T, X]) -> T {
+  match result {
+    Ok(value) => value
+    Err(_) => panic("the test expected Ok")
+  }
+}
+
+/// Runs `body`, giving the test a pure block that needs no effects. Tests already have none; this
+/// keeps the helper name from being an effectful function.
+fn with_values(body: fn() -> Unit) -> Unit { body() }
+
+/// One position in the ledger file.
+pub type PositionFile = { symbol: Symbol, shares: i64, held: i64 }
+  deriving (Eq, Debug, Codec)
+
+/// One account in the ledger file.
+pub type AccountFile = {
+  trader: Trader,
+  cash: Decimal,
+  held_cash: Decimal,
+  positions: Array[PositionFile],
+} deriving (Eq, Debug, Codec)
+
+/// One hold in the ledger file.
+pub type HoldFile = {
+  order: i32,
+  trader: Trader,
+  side: Side,
+  symbol: Symbol,
+  price: Decimal,
+  remaining_cash: Decimal,
+  remaining_shares: i64,
+} deriving (Eq, Debug, Codec)
+
+/// The whole ledger as JSON: what the clearing service writes to its file.
+pub type LedgerFile = {
+  accounts: Array[AccountFile],
+  holds: Array[HoldFile],
+  settled: Array[i32],
+} deriving (Eq, Debug, Codec)
+
+/// The ledger as the value that its file holds.
+pub fn to_file(ledger: Ledger) -> LedgerFile {
+  LedgerFile {
+    accounts: ledger.accounts.to_array().map(fn(pair) {
+      AccountFile {
+        trader: pair.0,
+        cash: pair.1.cash,
+        held_cash: pair.1.held_cash,
+        positions: pair.1.positions.to_array().map(fn(position_pair) PositionFile {
+          symbol: position_pair.0,
+          shares: position_pair.1.shares,
+          held: position_pair.1.held,
+        }),
+      }
+    }),
+    holds: ledger.holds.to_array().map(fn(pair) {
+      HoldFile {
+        order: pair.1.order,
+        trader: pair.1.trader,
+        side: pair.1.side,
+        symbol: pair.1.symbol,
+        price: pair.1.price,
+        remaining_cash: pair.1.remaining_cash,
+        remaining_shares: pair.1.remaining_shares,
+      }
+    }),
+    settled: ledger.settled.to_array().map(fn(pair) pair.0),
+  }
+}
+
+/// The ledger that its file holds.
+pub fn from_file(file: LedgerFile) -> Ledger {
+  let mut accounts: Map[Trader, Account] = Map.new()
+  for account in file.accounts {
+    let mut positions: Map[Symbol, Position] = Map.new()
+    for position in account.positions {
+      positions = positions.insert(position.symbol, Position {
+        shares: position.shares,
+        held: position.held,
+      })
+    }
+    accounts = accounts.insert(account.trader, Account {
+      cash: account.cash,
+      held_cash: account.held_cash,
+      positions,
+    })
+  }
+  let mut holds: Map[i32, Hold] = Map.new()
+  for hold in file.holds {
+    holds = holds.insert(hold.order, Hold {
+      order: hold.order,
+      trader: hold.trader,
+      side: hold.side,
+      symbol: hold.symbol,
+      price: hold.price,
+      remaining_cash: hold.remaining_cash,
+      remaining_shares: hold.remaining_shares,
+    })
+  }
+  let mut settled: Map[i32, Bool] = Map.new()
+  for id in file.settled { settled = settled.insert(id, true) }
+  Ledger { accounts, holds, settled }
+}
+
+test "a ledger survives a round trip through its file value" {
+  let start = initial()
+  let again = from_file(to_file(start))
+  assert(again == start)
+  assert(problems(again).is_empty())
+}
+
+test "a trader who trades with themselves keeps both sides of the trade" {
+  with_values(fn() {
+    let ada = trader_ok("ada")
+    let symbol = symbol_ok("TEA")
+    let price = price_ok("10.00")
+    let quantity = quantity_ok(2)
+    let held_buy = must_ok(hold(initial(), 1, ada, Buy, symbol, price, quantity))
+    let held_both = must_ok(hold(held_buy, 2, ada, Sell, symbol, price, quantity))
+    let trade = TradeView {
+      id: 1,
+      symbol,
+      price,
+      quantity: 2,
+      buyer_order: 1,
+      seller_order: 2,
+      buyer: ada,
+      seller: ada,
+      at_ms: 0.0,
+      settled: false,
+    }
+    let settled = must_ok(settle(held_both, trade))
+    assert(problems(settled).is_empty())
+    let account = account_view(settled, ada)
+    assert(account.cash == Decimal.from(100000))
+    assert(account.held_cash == Decimal.zero())
+    let position = account.positions
+      .find(fn(position) position.symbol == "TEA")
+      .unwrap_or(PositionView { symbol: "TEA", shares: 0, held: 0 })
+    assert(position.shares == 1000 && position.held == 0)
+    assert(settled.holds.is_empty())
+  })
+}

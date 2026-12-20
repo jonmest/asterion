@@ -1,0 +1,149 @@
+//! The exchange as two services and a simulator.
+//!
+//! Start the clearing house and the exchange in two terminals:
+//!
+//! ```sh
+//! asterion run examples/exchange/exchange -- clearing
+//! asterion run examples/exchange/exchange -- exchange
+//! ```
+//!
+//! Give a folder as the second argument to keep anything across restarts:
+//!
+//! ```sh
+//! asterion run examples/exchange/exchange -- clearing /tmp/exchange/clearing
+//! asterion run examples/exchange/exchange -- exchange /tmp/exchange/engine
+//! ```
+//!
+//! The clearing house listens at `127.0.0.1:8094` (`CLEARING_ADDRESS`), and the exchange at
+//! `127.0.0.1:8093` (`EXCHANGE_ADDRESS`), and finds the clearing house at
+//! `http://127.0.0.1:8094` (`CLEARING_URL`). `asterion run examples/exchange/exchange -- simulate`
+//! runs the deterministic scenarios without any network.
+
+import clearing_api with Clearing
+import clearing_client
+import clearing_files
+import clearing_room
+import engine
+import exchange_api with Change, Exchange, api
+import journal
+import scenarios
+import std/async with Async, Publisher
+import std/clock with Clock
+import std/console with Console
+import std/env with Env
+import std/files with Files
+import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
+import std/remote with Versioned
+
+fn exchange_address() -> String does Env {
+  (try Env.var("EXCHANGE_ADDRESS")).unwrap_or("127.0.0.1:8093")
+}
+
+fn clearing_address() -> String does Env {
+  (try Env.var("CLEARING_ADDRESS")).unwrap_or("127.0.0.1:8094")
+}
+
+fn clearing_url() -> String does Env {
+  (try Env.var("CLEARING_URL")).unwrap_or("http://127.0.0.1:8094")
+}
+
+/// Answers one call of `Clearing`, and 404 for any other path.
+pub fn clearing_answer(request: Request) -> Response does Clearing {
+  Clearing.receive(request, fn(call) call()).unwrap_or(http.response(404, "not found"))
+}
+
+/// Answers one call of `Exchange`, and 404 for any other path.
+pub fn exchange_answer(request: Request) -> Response does Exchange, Http, HttpParts, Async {
+  Exchange.receive(request, fn(call) call()).unwrap_or(http.response(404, "not found"))
+}
+
+fn logged(request: Request, response: Response, which: String) -> Response does Console {
+  let operation = match which {
+    "clearing" => match remote.operation_of(clearing_api.api(), request) {
+      Some(operation) => " ${operation}"
+      None => ""
+    }
+    _ => match remote.operation_of(api(), request) {
+      Some(operation) => " ${operation}"
+      None => ""
+    }
+  }
+  let id = match remote.request_id(request) {
+    Some(id) => " request ${id}"
+    None => ""
+  }
+  Console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
+  response
+}
+
+fn clearing_http() -> Unit does Env, Console, Clearing, Http, HttpServer, Async, Fail[HttpError] {
+  http.serve(clearing_address(), fn(request) logged(request, clearing_answer(request), "clearing"))
+}
+
+/// Runs the clearing service. With a folder argument, the ledger is saved there after every
+/// change and loaded on start.
+fn run_clearing() -> Unit
+  does Env, Console, Files, Http, HttpServer, Async, Fail[HttpError], Fail[String] {
+  Console.print_line("the clearing house is at http://${clearing_address()}")
+  match Env.args().get(1) {
+    Some(folder) => {
+      Console.print_line("  its ledger is saved in ${folder}/ledger.json")
+      clearing_files.persistent(folder, 0, fn() clearing_http())
+    }
+    None => clearing_room.memory(fn() clearing_http())
+  }
+}
+
+fn exchange_http() -> Unit
+  does Env, Console, Exchange, Http, HttpParts, HttpServer, Async, Fail[HttpError] {
+  http.serve(exchange_address(), fn(request) logged(request, exchange_answer(request), "exchange"))
+}
+
+/// Runs the exchange service. With a folder argument, the engine's state is saved there and
+/// loaded on start.
+fn run_exchange() -> Unit
+  does Env, Console, Clock, Files, Http, HttpParts, HttpServer, Async, Fail[HttpError],
+    Fail[String] {
+  let url = clearing_url()
+  Console.print_line("the exchange is at http://${exchange_address()}, clearing at ${url}")
+  let folder = Env.args().get(1)
+  let initial = match folder {
+    Some(folder) => {
+      Console.print_line("  its state is saved in ${folder}/engine.json")
+      match journal.load(folder) {
+        Ok(file) => file
+        Err(reason) => Fail.raise(reason)
+      }
+    }
+    None => None
+  }
+  async.scope(fn(s) {
+    let publisher: Publisher[Versioned[Change]] = s.publisher()
+    clearing_client.through_http(url, fn() {
+      match folder {
+        Some(folder) => journal.file_journal(folder, fn() {
+          engine.serving(initial, publisher, fn() exchange_http())
+        })
+        None => journal.memory(fn() {
+          engine.serving(initial, publisher, fn() exchange_http())
+        })
+      }
+    })
+  })
+}
+
+fn main() -> Unit
+  does Env, Console, Clock, Files, Http, HttpParts, HttpServer, Async, Fail[HttpError],
+    Fail[String] {
+  match Env.args().first() {
+    Some("clearing") => run_clearing()
+    Some("exchange") => run_exchange()
+    Some("simulate") => scenarios.show()
+    _ => {
+      Console.print_line("usage: asterion run examples/exchange/exchange -- <command>")
+      Console.print_line("  clearing [folder]  the clearing service at 127.0.0.1:8094")
+      Console.print_line("  exchange [folder]  the exchange at 127.0.0.1:8093, calling clearing")
+      Console.print_line("  simulate           deterministic scenarios, no network")
+    }
+  }
+}
