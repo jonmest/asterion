@@ -23,8 +23,8 @@ test "l" { let x: i32 = try check(1) }
 => main:6 error[EFF-06] `result?`: this can fail with `Problem`, but the type of `d` does not say so (write `does Fail[Problem]` after the type of the result)
 => main:7 error[EFF-18] `result?`: `?` needs a `Result`, but this is `Option[i32]` (for an `Option`, write `value.ok_or(error)?` to turn it into a `Result`, or `value.or_fail(error)?` to fail on `None`)
 => main:8 error[TYP-15] `"no"`: `err` should be `Problem`, but is `String`
-=> main:9 error[EFF-19] `try 1`: nothing here can fail with `Problem`
-=> main:10 error[EFF-19] `try check(1)`: nothing here can fail with `String`
+=> main:9 error[EFF-19] `try 1`: nothing here can fail with `Problem` (remove `try`, or write code that can fail with `Problem`)
+=> main:10 error[EFF-19] `try check(1)`: nothing here can fail with `String` (remove `try`, or write code that can fail with `String`)
 => main:11 error[EFF-06] `check(1)`: `check` can fail with `Problem`, but a value outside of functions cannot (catch the failure with `try`, or make `i` a function without parameters: `fn i() -> i32 does Fail[Problem]`)
 => main:12 error[EXP-14] `check(m)`: `check` can fail with `Problem`, but the condition of an arm should not (catch the failure with `try`)
 => main:13 error[EFF-06] `Fail.raise(Problem.Empty)`: this can fail with `Problem`, but the type of `k` does not say so (write `does Fail[Problem]` after the type of the result)
@@ -45,7 +45,7 @@ fn g() -> fn() -> i32 { fails }
 => main:5 error[EFF-06] `fails()`: `fails` can fail with `String`, but this closure should not (catch the failure with `try`)
 => main:6 error[EFF-06] `f()`: `f` can have any effect of `E`, but the type of `d` does not say so (write `does E` after the type of the result)
 => main:7 error[EFF-06] `f()`: `f` can have any effect of `E`, but the type of `e` does not say so (add `E` to the effects of `e`)
-=> main:8 error[EFF-19] `try f()`: nothing here can fail with `String`
+=> main:8 error[EFF-19] `try f()`: nothing here can fail with `String` (remove `try`, or write code that can fail with `String`)
 => main:9 error[TYP-15] `fails`: this function can fail with `String`, which is not allowed here {expected `fn() -> i32`, actual `fn() -> i32 does Fail[String]`} [line 9: the type of the result]
 
 fn both(n: i32) -> i32 does Fail[i32], Fail[String] { if n == 0 { Fail.raise(1) } else { Fail.raise("a") } }

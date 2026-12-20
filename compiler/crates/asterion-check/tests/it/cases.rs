@@ -885,3 +885,16 @@ fn a_condition_with_another_type_says_to_write_a_comparison() {
         problems[0]
     );
 }
+
+// [EFF-19]
+#[test]
+fn try_with_nothing_that_fails_says_to_remove_it() {
+    let program = "fn f() -> Result[i32, String] { try 1 }";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(
+        problems[0].contains("remove `try`, or write code that can fail with `String`"),
+        "{}",
+        problems[0]
+    );
+}

@@ -99,7 +99,10 @@ impl Checker<'_, '_> {
             (Version::Missing, Some(wanted)) => {
                 let wanted = self.writer().text(error(self, wanted));
                 let message = format!("nothing here can fail with `{wanted}`");
-                self.fail(SpecRule::EFF_19, node, message)
+                let advice = format!("remove `try`, or write code that can fail with `{wanted}`");
+                let report = Report::new(SpecRule::EFF_19, self.place(node), message).note(advice);
+                let error = self.report(report);
+                self.poison(error)
             }
             (Version::Missing, None) if self.error.is_some() => self.lost_variable(node),
             (Version::Missing, None) => {
