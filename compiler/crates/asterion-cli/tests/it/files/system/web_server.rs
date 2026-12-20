@@ -3,6 +3,7 @@
 mod basics;
 mod calls;
 mod more;
+mod native_page;
 mod notes_page;
 mod parts;
 mod sending;
