@@ -5,17 +5,17 @@ expression: "report(include_str!(\"../cases/names_invalid.txt\"))"
 ---
 fn total(price: i32) -> i32 { prices + tax }
 => main:1 error[MOD-24] `prices`: there is no name called `prices` here (did you mean `price`?)
-=> main:1 error[MOD-24] `tax`: there is no name called `tax` here
+=> main:1 error[MOD-24] `tax`: there is no name called `tax` here (check the spelling, or declare it before this place)
 
 fn f(x: Strings) -> Lisst[i32] { f(x) }
 => main:1 error[MOD-24] `Strings`: there is no type called `Strings` here (did you mean `String`?)
 => main:1 error[MOD-24] `Lisst`: there is no type called `Lisst` here (did you mean `List`?)
 
 fn f() -> i32 { let x = x; x }
-=> main:1 error[MOD-24] `x`: there is no name called `x` here
+=> main:1 error[MOD-24] `x`: there is no name called `x` here (check the spelling, or declare it before this place)
 
 fn f() -> i32 { if true { let y = 1 } ; y }
-=> main:1 error[MOD-24] `y`: there is no name called `y` here
+=> main:1 error[MOD-24] `y`: there is no name called `y` here (check the spelling, or declare it before this place)
 
 type A = { x: i32, x: i32 }
 type B = | X | Y | X

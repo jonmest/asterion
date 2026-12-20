@@ -128,7 +128,7 @@ impl A for Option[i32] { fn go(self) -> i32 { 1 } }
 impl B for Option[String] { fn go(self) -> i32 { 2 } }
 fn one(x: List[Missing]) -> i32 { Some(missing).go() + x.go() }
 => main:7 error[MOD-24] `Missing`: there is no type called `Missing` here
-=> main:7 error[MOD-24] `missing`: there is no name called `missing` here
+=> main:7 error[MOD-24] `missing`: there is no name called `missing` here (check the spelling, or declare it before this place)
 
 //! file: shapes
 pub type Square = { side: i32 }
