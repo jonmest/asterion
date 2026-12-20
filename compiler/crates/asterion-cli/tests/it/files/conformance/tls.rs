@@ -123,7 +123,7 @@ fn main() -> Unit does Http, HttpParts, Console, Fail[HttpError] {
 "#;
 
 /// The folder of the certificates.
-fn certificates() -> PathBuf {
+pub(super) fn certificates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/files/conformance/certificates")
 }
 
@@ -201,7 +201,7 @@ fn the_client_over_tls_on_native_does_what_fetch_of_node_does() {
 
 /// Runs `source` on JavaScript, which trusts the root of the tests through `NODE_EXTRA_CA_CERTS`,
 /// and on the native target, which trusts it through `SSL_CERT_FILE`.
-fn run_both(name: &str, source: &str) -> (Output, Output) {
+pub(super) fn run_both(name: &str, source: &str) -> (Output, Output) {
     let javascript = run(
         &same::package(&format!("{name}_javascript"), source),
         &[],
