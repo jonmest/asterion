@@ -45,7 +45,7 @@ pub(crate) use exports::{
     ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
     ast_defer_leave, defers_now, restore_defers,
 };
-pub(crate) use outside::{Parked, park};
+pub(crate) use outside::{Parked, park, stop_main};
 pub(crate) use scheduler::tokio;
 pub(crate) use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
 

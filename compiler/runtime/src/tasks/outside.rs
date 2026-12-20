@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::cells::{self, Cell};
 use super::scopes::Reason;
-use super::{Id, Target, World, answer, current, suspend, with};
+use super::{Clock, Id, Target, World, answer, cancel, current, suspend, with};
 use crate::failure;
 use crate::table::Pair;
 
@@ -169,4 +169,21 @@ pub(super) fn unhook(world: &mut World, id: Id) {
     if let Some(abort) = abort {
         abort();
     }
+}
+
+/// The system asks the program to stop (PRG-05): cancels the first task of each scheduler of
+/// `main`, so that `main` stops as a task that is cancelled. Gives back whether there was one.
+pub(crate) fn stop_main() -> bool {
+    with(|world| {
+        let roots: Vec<Id> = world
+            .schedulers
+            .values()
+            .filter(|found| found.clock == Clock::Real)
+            .map(|found| found.root)
+            .collect();
+        for root in &roots {
+            cancel::cancel_task(world, *root);
+        }
+        !roots.is_empty()
+    })
 }

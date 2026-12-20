@@ -20,6 +20,7 @@ use super::{
     After, Clock, Id, Numbered, Running, World, answer, cancel, enter, leave, lines, outside, with,
 };
 use crate::fibers::{self, Results, Step};
+use crate::system::stopping;
 use crate::table::Pair;
 use crate::{caught, failure, stack};
 
@@ -133,6 +134,7 @@ pub(super) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair 
             with(|world| world.drop_failure(ended));
             failure::raised(&message)
         }
+        None if clock == Clock::Real => stopping::after_scope(ended),
         None => ended,
     }
 }

@@ -5,6 +5,7 @@ use std::thread;
 use crate::failure;
 use crate::load::{self, Image};
 use crate::stack;
+use crate::system::stopping;
 use crate::tests;
 
 /// The size of the stack of the program. Only the pages that it uses take memory.
@@ -19,6 +20,9 @@ pub(crate) fn run() -> ! {
             failure::end(70)
         }
     };
+    if image.header.main != 0 {
+        stopping::install();
+    }
     let program = thread::Builder::new()
         .stack_size(STACK)
         .spawn(move || run_image(&image));
@@ -36,6 +40,9 @@ fn run_image(image: &Image) -> i32 {
         return tests::run(image);
     }
     let ended = Image::call(image.address(header.main));
+    if stopping::after_main(ended) {
+        return 0;
+    }
     let code = match failure::failed(ended) {
         Some(message) => {
             eprintln!("error: {message}");

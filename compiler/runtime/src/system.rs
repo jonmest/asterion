@@ -8,6 +8,7 @@ mod net;
 mod race;
 mod reactor;
 mod results;
+pub(crate) mod stopping;
 
 pub(crate) use files::{
     close as file_close, create_folder, info as file_info, list as file_list, open as file_open,
