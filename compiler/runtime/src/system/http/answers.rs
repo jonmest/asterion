@@ -1,7 +1,7 @@
 //! The answers of a server: whole, or a status and headers whose body follows in parts.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use hyper::{Response, StatusCode};
 use tokio::sync::oneshot;
@@ -22,8 +22,22 @@ struct Waiting {
     from: String,
 }
 
-/// The requests that wait for an answer, by their number.
-static WAITING: Mutex<BTreeMap<u64, Waiting>> = Mutex::new(BTreeMap::new());
+/// How many parts the table of waiting requests has, each with a lock of its own, so that the
+/// threads that answer requests at once seldom wait for each other.
+const PARTS: usize = 64;
+
+/// The requests that wait for an answer, by their number, in the part of `number % PARTS`.
+static WAITING: [Mutex<BTreeMap<u64, Waiting>>; PARTS] =
+    [const { Mutex::new(BTreeMap::new()) }; PARTS];
+
+/// The part of the table that has the request `number`, locked.
+fn part(number: u64) -> MutexGuard<'static, BTreeMap<u64, Waiting>> {
+    let index = usize::try_from(number).unwrap_or_default() % PARTS;
+    match WAITING.get(index) {
+        Some(part) => part.lock().unwrap_or_else(PoisonError::into_inner),
+        None => failure::panic("a request has no part of the table"),
+    }
+}
 
 /// Keeps a request that waits for its answer.
 pub(super) fn waits(
@@ -37,29 +51,25 @@ pub(super) fn waits(
         gone,
         from: from.to_owned(),
     };
-    let mut all = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
-    all.insert(number, waiting);
+    part(number).insert(number, waiting);
 }
 
 /// Whether the request `number` waits for its answer.
 pub(super) fn is_waiting(number: u64) -> bool {
-    let all = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
-    all.contains_key(&number)
+    part(number).contains_key(&number)
 }
 
 /// What watches whether the client of the waiting request `number` went away, if it waits.
 pub(crate) fn watch_of(number: u64) -> Option<Arc<Gone>> {
-    let all = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
-    all.get(&number).map(|waiting| Arc::clone(&waiting.gone))
+    part(number)
+        .get(&number)
+        .map(|waiting| Arc::clone(&waiting.gone))
 }
 
 /// Takes the request of an `Asked` out of those that wait. Panics for one that was answered.
 fn take(asked: u64) -> Waiting {
     let number = objects::field(asked, 0);
-    let taken = WAITING
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&number);
+    let taken = part(number).remove(&number);
     match taken {
         Some(waiting) => waiting,
         None => failure::panic("the request was already answered"),

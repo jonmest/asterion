@@ -281,6 +281,11 @@ pub(crate) fn lineage() -> Vec<u64> {
     })
 }
 
+/// The task that runs on this thread, if one does, without the lock of the table.
+pub(crate) fn running_task() -> Option<u64> {
+    RUNNING.with_borrow(|running| running.last().map(|found| found.task))
+}
+
 /// Whether a task of `main` runs on this thread, which `park` would put aside.
 pub(crate) fn in_task() -> bool {
     current(Target::Real).is_some()
