@@ -13,8 +13,9 @@ use crate::lower::types::{self, Names, TypeScope, TypeText};
 use crate::problem::{Lowered, Problem};
 use crate::tree::{
     Block, Class, Convention, Function, FunctionId, GlobalId, Local, LocalId, Program, Statement,
-    Test, Value,
+    Test,
 };
+use crate::values::Value;
 
 /// Lowers a program, which Core has already reduced to what `main` or the tests need.
 ///

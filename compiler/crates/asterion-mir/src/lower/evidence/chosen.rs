@@ -16,7 +16,8 @@ use crate::lower::evidence::objects::{self, Builder, Given};
 use crate::lower::function::Lowering;
 use crate::lower::types::{self, Names, TypeScope, TypeText};
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Class, LocalId, TypeBit, Value};
+use crate::tree::{Class, LocalId};
+use crate::values::{TypeBit, Value};
 
 /// A type that the evidence of a need chooses.
 struct Wanted {

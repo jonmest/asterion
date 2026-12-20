@@ -1,8 +1,8 @@
 //! The check of MIR (ARC-19): it runs after the lowering and after the counts are added, and finds
 //! the mistakes of the compiler that would make a native program crash or leave objects alive.
 
+use crate::ends;
 use crate::ends::Ends;
-use crate::panics;
 use crate::tree::{Class, Function, FunctionId, GlobalId, Local, LocalId, Program, StaticId};
 use crate::verify::mistake::{Mistake, Named, Place, What};
 use crate::verify::{structure, walk};
@@ -21,7 +21,7 @@ pub enum Stage {
 pub fn verify(program: &Program, stage: Stage) -> Vec<Mistake> {
     let mut mistakes = Vec::new();
     let ends = Ends::of(program);
-    let catches = panics::catches(program);
+    let catches = ends::catches(program);
     for (position, code) in program.functions.iter().enumerate() {
         let Ok(id) = u32::try_from(position) else {
             break;

@@ -11,7 +11,8 @@ use crate::lower::effects::exits::Exit;
 use crate::lower::function::Lowering;
 use crate::lower::{calls, types};
 use crate::problem::{Lowered, Problem};
-use crate::tree::{Class, LabelId, LocalId, Statement, Value};
+use crate::tree::{Class, LabelId, LocalId, Statement};
+use crate::values::Value;
 
 /// A stop that leaves a block with deferred code: its value and signal (ARC-26).
 #[derive(Debug, Clone, Copy)]

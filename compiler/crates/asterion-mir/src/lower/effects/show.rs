@@ -11,9 +11,9 @@ use crate::lower::context::{Context, Layout};
 use crate::lower::types::{self, TypeScope};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{
-    Block, Class, Compared, Comparison, Convention, Function, FunctionId, LabelId, Local, LocalId,
-    Operator, Statement, Value,
+    Block, Class, Convention, Function, FunctionId, LabelId, Local, LocalId, Statement,
 };
+use crate::values::{Compared, Comparison, Operator, Value};
 
 /// The function that shows the values of a type.
 #[derive(Debug, Clone)]

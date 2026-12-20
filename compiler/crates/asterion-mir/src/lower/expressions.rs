@@ -7,7 +7,8 @@ use crate::lower::effects::{Exit, LeaveTarget, Target};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Compared, Comparison, Operator, Statement, Value};
+use crate::tree::Statement;
+use crate::values::{Compared, Comparison, Operator, Value};
 
 impl Lowering<'_, '_> {
     /// Lowers an expression, and gives back the local with its value.

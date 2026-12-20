@@ -24,7 +24,8 @@ use crate::lower::evidence::objects::Builder;
 use crate::lower::function::Lowering;
 use crate::lower::types::{self, TypeText};
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Class, LocalId, Value};
+use crate::tree::{Class, LocalId};
+use crate::values::Value;
 
 /// The key that links an object of handlers to its parent. The runtime library knows it.
 const PARENT: &str = "*";

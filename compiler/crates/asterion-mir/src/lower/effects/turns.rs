@@ -17,7 +17,8 @@ use crate::lower::calls;
 use crate::lower::function::Lowering;
 use crate::lower::types;
 use crate::problem::Lowered;
-use crate::tree::{Class, LocalId, Value};
+use crate::tree::{Class, LocalId};
+use crate::values::Value;
 
 impl Lowering<'_, '_> {
     /// A new turn for a `handle` of the code `value` with these handlers, if its clauses need one.

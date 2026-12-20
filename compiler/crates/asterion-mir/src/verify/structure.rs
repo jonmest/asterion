@@ -4,8 +4,10 @@
 //! `catch_panic`, every value that gives a stop signal is checked by a `Stopped`, through which a
 //! panic leaves.
 
-use crate::counts;
-use crate::tree::{Block, Class, LabelId, LocalId, Statement, StaticId, TypeBit, Value};
+use crate::blocks;
+use crate::ownership;
+use crate::tree::{Block, Class, LabelId, LocalId, Statement, StaticId};
+use crate::values::Value;
 use crate::verify::check::{Reporter, Unchecked};
 use crate::verify::mistake::{Place, What};
 
@@ -103,7 +105,7 @@ impl Names<'_, '_> {
     }
 
     fn statement(&mut self, statement: &Statement, place: Place) {
-        for local in locals_of(statement) {
+        for local in blocks::locals_of(statement) {
             self.reporter.exists(local, Some(place));
         }
         match statement {
@@ -247,7 +249,7 @@ enum Signal {
 /// it as it is.
 fn signal_after(statement: &Statement) -> Signal {
     match statement {
-        Statement::Let(_, value) if counts::gives_signal(value) => Signal::Given,
+        Statement::Let(_, value) if ownership::gives_signal(value) => Signal::Given,
         Statement::Let(..) | Statement::Dup(_) | Statement::Drop(_) => Signal::Kept,
         Statement::Declare(_)
         | Statement::Set(..)
@@ -264,89 +266,5 @@ fn signal_after(statement: &Statement) -> Signal {
         | Statement::Stopped { .. }
         | Statement::Unwind { .. }
         | Statement::Panic(_) => Signal::Gone,
-    }
-}
-
-/// The locals that a statement names itself, not counting those in the blocks inside it.
-pub(crate) fn locals_of(statement: &Statement) -> Vec<LocalId> {
-    match statement {
-        Statement::Let(local, value) => {
-            let mut locals = vec![*local];
-            locals.extend(operands(value));
-            locals
-        }
-        Statement::Set(local, value)
-        | Statement::SetField {
-            object: local,
-            value,
-            ..
-        }
-        | Statement::Unwind {
-            value: local,
-            signal: value,
-        }
-        | Statement::Stopped {
-            value: local,
-            signal: value,
-            ..
-        } => vec![*local, *value],
-        Statement::Declare(local)
-        | Statement::SetGlobal(_, local)
-        | Statement::If {
-            condition: local, ..
-        }
-        | Statement::Switch { value: local, .. }
-        | Statement::Return(local)
-        | Statement::Panic(local)
-        | Statement::Dup(local)
-        | Statement::Drop(local) => vec![*local],
-        Statement::TailCall(_, arguments) => arguments.clone(),
-        Statement::Loop(..)
-        | Statement::Labeled(..)
-        | Statement::Break(_)
-        | Statement::Continue(_) => Vec::new(),
-    }
-}
-
-/// The locals that a value reads.
-pub(crate) fn operands(value: &Value) -> Vec<LocalId> {
-    match value {
-        Value::Copy(local)
-        | Value::Not(local)
-        | Value::Negate { operand: local, .. }
-        | Value::Convert { operand: local, .. }
-        | Value::Float { operand: local, .. }
-        | Value::Field(local, _)
-        | Value::Tag(local)
-        | Value::Length(local) => vec![*local],
-        Value::Arithmetic { left, right, .. }
-        | Value::Compare { left, right, .. }
-        | Value::Wrapping { left, right, .. }
-        | Value::Bits { left, right, .. }
-        | Value::Element(left, right) => vec![*left, *right],
-        Value::Call(_, arguments)
-        | Value::Runtime(_, arguments)
-        | Value::New {
-            fields: arguments, ..
-        }
-        | Value::Closure(_, arguments)
-        | Value::Array(arguments) => arguments.clone(),
-        Value::CallClosure(closure, arguments) => {
-            let mut all = vec![*closure];
-            all.extend(arguments.iter().copied());
-            all
-        }
-        Value::Types(bits) => bits
-            .iter()
-            .filter_map(|bit| match bit {
-                TypeBit::From { types, .. } => Some(*types),
-                TypeBit::Number | TypeBit::Object => None,
-            })
-            .collect(),
-        Value::Token(Class::Unknown { types, .. }) => vec![*types],
-        Value::Number(_)
-        | Value::Static(_)
-        | Value::Global(_)
-        | Value::Token(Class::Number | Class::Object) => Vec::new(),
     }
 }

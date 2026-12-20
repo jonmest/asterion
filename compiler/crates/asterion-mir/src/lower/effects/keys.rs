@@ -13,7 +13,8 @@ use crate::lower::evidence::objects::Builder;
 use crate::lower::statics;
 use crate::lower::types::TypeScope;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Class, LocalId, Value};
+use crate::tree::{Class, LocalId};
+use crate::values::Value;
 
 /// A part of the text of a type.
 enum Part {

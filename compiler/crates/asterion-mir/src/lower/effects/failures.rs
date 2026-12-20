@@ -11,8 +11,9 @@ use crate::lower::function::Lowering;
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{
-    Class, Convention, Function, FunctionId, Statement, Static, StaticField, StaticId, Value,
+    Class, Convention, Function, FunctionId, Statement, Static, StaticField, StaticId,
 };
+use crate::values::Value;
 
 /// How the failures of an entry are written.
 #[derive(Debug, Clone, Copy)]

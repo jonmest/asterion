@@ -16,9 +16,8 @@ use crate::lower::effects::{Exit, Target};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::TypeScope;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{
-    Block, Class, Compared, Comparison, Convention, Function, FunctionId, LocalId, Statement, Value,
-};
+use crate::tree::{Block, Class, Convention, Function, FunctionId, LocalId, Statement};
+use crate::values::{Compared, Comparison, Value};
 
 /// In a clause that can go on after `resume`: the fiber of its `handle`, and the type of the result
 /// of the `handle`, which `resume` gives back.

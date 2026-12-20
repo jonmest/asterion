@@ -15,7 +15,8 @@ use crate::lower::effects::{self, Marked};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::{self, TypeScope, TypeText};
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Class, Convention, Function, LocalId, Statement, Value};
+use crate::tree::{Class, Convention, Function, LocalId, Statement};
+use crate::values::Value;
 
 impl Lowering<'_, '_> {
     /// `f(a, b)`

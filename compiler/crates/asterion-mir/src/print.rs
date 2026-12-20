@@ -8,11 +8,12 @@ use std::fmt::{self, Display, Formatter};
 
 use asterion_abi::Kind;
 
+use crate::blocks;
 use crate::calculations;
 use crate::tree::{
     Block, Class, Convention, Function, Local, LocalId, Program, Statement, Static, StaticField,
-    TypeBit, Value,
 };
+use crate::values::{TypeBit, Value};
 
 impl Display for Program {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
@@ -61,47 +62,9 @@ impl Display for Function {
         let mut printer = Printer {
             formatter,
             next: 0,
-            width: digits(statements_in(&self.body)),
+            width: digits(blocks::statements_in(&self.body)),
         };
         printer.block(&self.body, 1)
-    }
-}
-
-/// How many statements a block has, counting those inside of others.
-pub(crate) fn statements_in(Block(statements): &Block) -> u32 {
-    let mut count = 0u32;
-    for statement in statements {
-        count = count.saturating_add(1);
-        for inner in inner_blocks(statement) {
-            count = count.saturating_add(statements_in(inner));
-        }
-    }
-    count
-}
-
-/// The blocks inside of a statement, in their order.
-pub(crate) fn inner_blocks(statement: &Statement) -> Vec<&Block> {
-    match statement {
-        Statement::If {
-            then, otherwise, ..
-        } => vec![then, otherwise],
-        Statement::Switch { cases, .. } => cases.iter().collect(),
-        Statement::Loop(_, body)
-        | Statement::Labeled(_, body)
-        | Statement::Stopped { then: body, .. } => vec![body],
-        Statement::Let(..)
-        | Statement::Declare(_)
-        | Statement::Set(..)
-        | Statement::SetGlobal(..)
-        | Statement::SetField { .. }
-        | Statement::Unwind { .. }
-        | Statement::Break(_)
-        | Statement::Continue(_)
-        | Statement::Return(_)
-        | Statement::TailCall(..)
-        | Statement::Panic(_)
-        | Statement::Dup(_)
-        | Statement::Drop(_) => Vec::new(),
     }
 }
 

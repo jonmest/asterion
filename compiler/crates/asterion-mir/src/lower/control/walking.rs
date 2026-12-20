@@ -15,7 +15,8 @@ use crate::lower::effects::Exit;
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Lowered, Problem};
-use crate::tree::{Compared, Comparison, Operator, Statement, Value};
+use crate::tree::Statement;
+use crate::values::{Compared, Comparison, Operator, Value};
 
 impl Lowering<'_, '_> {
     /// The loop of a `for` over an array.

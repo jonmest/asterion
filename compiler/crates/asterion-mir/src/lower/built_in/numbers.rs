@@ -10,7 +10,8 @@ use crate::lower::expressions;
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Lowered, Problem};
-use crate::tree::{BitOperator, FloatOperator, LocalId, Operator, Value};
+use crate::tree::LocalId;
+use crate::values::{BitOperator, FloatOperator, Operator, Value};
 
 impl Lowering<'_, '_> {
     /// A function of numbers.

@@ -12,8 +12,9 @@ use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{
     Block, Class, Convention, Function, FunctionId, Local, LocalId, Statement, Static, StaticField,
-    StaticId, Value,
+    StaticId,
 };
+use crate::values::Value;
 
 impl<'core> Context<'core> {
     /// A function that calls a function of the program, for its value: it gets itself, the

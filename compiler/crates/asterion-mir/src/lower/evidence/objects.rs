@@ -31,8 +31,9 @@ use crate::lower::types::{self, TypeScope};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{
     Block, Class, Convention, Function, FunctionId, Local, LocalId, Statement, Static, StaticField,
-    StaticId, Value,
+    StaticId,
 };
+use crate::values::Value;
 
 /// What adds locals and statements to a function: the lowering of Core code, or [`Code`].
 pub(crate) trait Builder<'core> {

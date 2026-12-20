@@ -11,8 +11,8 @@ use crate::lower::types;
 use crate::problem::{Lowered, Problem};
 use crate::tree::{
     Block, Class, Convention, Function, Local, LocalId, Statement, Static, StaticField, StaticId,
-    Value,
 };
+use crate::values::Value;
 
 impl Lowering<'_, '_> {
     /// A function of `std/async` with its arguments.

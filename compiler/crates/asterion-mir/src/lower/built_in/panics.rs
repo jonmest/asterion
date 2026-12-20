@@ -5,7 +5,8 @@ use asterion_core::{BuiltIn, Effects, ExprId, Ty};
 
 use crate::lower::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
-use crate::tree::{Class, Statement, Value};
+use crate::tree::{Class, Statement};
+use crate::values::Value;
 
 impl Lowering<'_, '_> {
     /// A function that every target has itself, with the effects of its call.

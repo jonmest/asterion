@@ -10,9 +10,11 @@
 
 use std::collections::BTreeSet;
 
-use asterion_abi::Returns;
+use asterion_abi::{Returns, RuntimeFunction};
 
-use crate::tree::{Block, FunctionId, LabelId, Program, Statement, Value};
+use crate::blocks;
+use crate::tree::{Block, FunctionId, LabelId, Program, Statement};
+use crate::values::Value;
 
 /// The functions of a program that never return.
 #[derive(Debug, Clone, Default)]
@@ -155,4 +157,21 @@ impl Reach<'_> {
             | Statement::Drop(_) => true,
         }
     }
+}
+
+/// Whether a program calls `catch_panic`, so that a panic can come back from a call.
+pub(crate) fn catches(program: &Program) -> bool {
+    program
+        .functions
+        .iter()
+        .any(|function| calls_catch(&function.body))
+}
+
+fn calls_catch(Block(statements): &Block) -> bool {
+    statements.iter().any(|statement| {
+        matches!(
+            statement,
+            Statement::Let(_, Value::Runtime(RuntimeFunction::CatchPanic, _))
+        ) || blocks::inner_blocks(statement).into_iter().any(calls_catch)
+    })
 }

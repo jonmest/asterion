@@ -54,14 +54,16 @@ that the check and the runtime object checks find the mistake.
 
 | Path | What is in it |
 |---|---|
-| `src/tree.rs` | The MIR data types: programs, functions, locals, statements, values |
+| `src/tree.rs` | The MIR data types: programs, functions, locals, statements |
+| `src/values.rs` | What a `Let` gives a local, and the operators of calculations |
+| `src/ownership.rs` | What each value does with references, which the counts and the check both follow |
+| `src/blocks.rs` | The blocks inside a statement, and the locals that a statement or a value names |
 | `src/lower/` | Core to MIR, with a file for each kind of code; start at `program.rs` |
-| `src/counts.rs` | The reference count pass and the ownership rule it follows |
-| `src/ends.rs` | Which functions never return |
+| `src/counts/` | The reference count pass (`add.rs`) and the ownership rule it follows, the ways out of a panic, releasing early, and `slip.rs` |
+| `src/ends.rs` | Which functions never return, and whether a program calls `catch_panic` |
 | `src/verify/` | The structural and flow checks, and `Stage` |
 | `src/print.rs` | The numbered printed form used by debug output and tests |
 | `src/problem.rs` | `Problem::NotYet` for unsupported features, and `Problem::Broken` |
-| `src/slip.rs` | Deliberate count mistakes for tests only |
 
 ## What callers rely on
 

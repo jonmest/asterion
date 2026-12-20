@@ -6,7 +6,8 @@ use asterion_core::{BuiltIn, Definition, ExprId, Integer, TextOperation, Ty};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Block, LocalId, Statement, Value};
+use crate::tree::{Block, LocalId, Statement};
+use crate::values::Value;
 
 impl Lowering<'_, '_> {
     /// A function that every target has itself.

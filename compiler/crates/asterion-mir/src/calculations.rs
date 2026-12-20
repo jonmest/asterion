@@ -1,7 +1,8 @@
 //! The printed form of the values that calculate with numbers.
 
 use crate::print;
-use crate::tree::{BitOperator, Compared, Comparison, FloatOperator, LocalId, Operator, Value};
+use crate::tree::LocalId;
+use crate::values::{BitOperator, Compared, Comparison, FloatOperator, Operator, Value};
 
 /// Arithmetic, comparisons, and the other operations on numbers.
 pub(crate) fn calculation(value: &Value) -> String {

@@ -6,7 +6,8 @@ use asterion_core::{BuiltIn, Definition, Effects, ExprId, Integer, Ty};
 
 use crate::lower::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
-use crate::tree::{Class, Statement, Value};
+use crate::tree::{Class, Statement};
+use crate::values::Value;
 
 impl Lowering<'_, '_> {
     /// A built-in function of `std/http`, or `None` for another one.

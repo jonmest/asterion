@@ -13,9 +13,8 @@ use crate::lower::effects::exits::{Exit, Handled};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Lowered, Problem};
-use crate::tree::{
-    Block, Class, Convention, Function, FunctionId, Local, LocalId, Statement, Value,
-};
+use crate::tree::{Block, Class, Convention, Function, FunctionId, Local, LocalId, Statement};
+use crate::values::Value;
 
 impl Lowering<'_, '_> {
     /// The handler of one effect of a call or an operation.

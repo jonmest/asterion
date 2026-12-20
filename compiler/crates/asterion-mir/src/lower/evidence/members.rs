@@ -11,7 +11,8 @@ use crate::lower::evidence::parameters;
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::{self, TypeScope};
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Class, FunctionId, LocalId, Statement, TypeBit, Value};
+use crate::tree::{Class, FunctionId, LocalId, Statement};
+use crate::values::{TypeBit, Value};
 
 /// What the closure of a function of an implementation gets, besides itself and the object.
 struct Forwarded {

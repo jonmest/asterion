@@ -1,0 +1,127 @@
+//! What is inside a statement: its blocks, which printing, the panics pass, and `make_slip` walk, and
+//! the locals that it names, which the check and the release of locals follow.
+
+use crate::tree::{Block, Class, LocalId, Statement};
+use crate::values::{TypeBit, Value};
+
+/// How many statements a block has, counting those inside of others.
+pub(crate) fn statements_in(Block(statements): &Block) -> u32 {
+    let mut count = 0u32;
+    for statement in statements {
+        count = count.saturating_add(1);
+        for inner in inner_blocks(statement) {
+            count = count.saturating_add(statements_in(inner));
+        }
+    }
+    count
+}
+
+/// The blocks inside of a statement, in their order.
+pub(crate) fn inner_blocks(statement: &Statement) -> Vec<&Block> {
+    match statement {
+        Statement::If {
+            then, otherwise, ..
+        } => vec![then, otherwise],
+        Statement::Switch { cases, .. } => cases.iter().collect(),
+        Statement::Loop(_, body)
+        | Statement::Labeled(_, body)
+        | Statement::Stopped { then: body, .. } => vec![body],
+        Statement::Let(..)
+        | Statement::Declare(_)
+        | Statement::Set(..)
+        | Statement::SetGlobal(..)
+        | Statement::SetField { .. }
+        | Statement::Unwind { .. }
+        | Statement::Break(_)
+        | Statement::Continue(_)
+        | Statement::Return(_)
+        | Statement::TailCall(..)
+        | Statement::Panic(_)
+        | Statement::Dup(_)
+        | Statement::Drop(_) => Vec::new(),
+    }
+}
+
+/// The locals that a statement names itself, not counting those in the blocks inside it.
+pub(crate) fn locals_of(statement: &Statement) -> Vec<LocalId> {
+    match statement {
+        Statement::Let(local, value) => {
+            let mut locals = vec![*local];
+            locals.extend(locals_read(value));
+            locals
+        }
+        Statement::Set(local, value)
+        | Statement::SetField {
+            object: local,
+            value,
+            ..
+        }
+        | Statement::Unwind {
+            value: local,
+            signal: value,
+        }
+        | Statement::Stopped {
+            value: local,
+            signal: value,
+            ..
+        } => vec![*local, *value],
+        Statement::Declare(local)
+        | Statement::SetGlobal(_, local)
+        | Statement::If {
+            condition: local, ..
+        }
+        | Statement::Switch { value: local, .. }
+        | Statement::Return(local)
+        | Statement::Panic(local)
+        | Statement::Dup(local)
+        | Statement::Drop(local) => vec![*local],
+        Statement::TailCall(_, arguments) => arguments.clone(),
+        Statement::Loop(..)
+        | Statement::Labeled(..)
+        | Statement::Break(_)
+        | Statement::Continue(_) => Vec::new(),
+    }
+}
+
+/// The locals that a value reads.
+pub(crate) fn locals_read(value: &Value) -> Vec<LocalId> {
+    match value {
+        Value::Copy(local)
+        | Value::Not(local)
+        | Value::Negate { operand: local, .. }
+        | Value::Convert { operand: local, .. }
+        | Value::Float { operand: local, .. }
+        | Value::Field(local, _)
+        | Value::Tag(local)
+        | Value::Length(local) => vec![*local],
+        Value::Arithmetic { left, right, .. }
+        | Value::Compare { left, right, .. }
+        | Value::Wrapping { left, right, .. }
+        | Value::Bits { left, right, .. }
+        | Value::Element(left, right) => vec![*left, *right],
+        Value::Call(_, arguments)
+        | Value::Runtime(_, arguments)
+        | Value::New {
+            fields: arguments, ..
+        }
+        | Value::Closure(_, arguments)
+        | Value::Array(arguments) => arguments.clone(),
+        Value::CallClosure(closure, arguments) => {
+            let mut all = vec![*closure];
+            all.extend(arguments.iter().copied());
+            all
+        }
+        Value::Types(bits) => bits
+            .iter()
+            .filter_map(|bit| match bit {
+                TypeBit::From { types, .. } => Some(*types),
+                TypeBit::Number | TypeBit::Object => None,
+            })
+            .collect(),
+        Value::Token(Class::Unknown { types, .. }) => vec![*types],
+        Value::Number(_)
+        | Value::Static(_)
+        | Value::Global(_)
+        | Value::Token(Class::Number | Class::Object) => Vec::new(),
+    }
+}

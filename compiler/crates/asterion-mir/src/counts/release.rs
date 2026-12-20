@@ -17,10 +17,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
-use crate::counts;
+use crate::blocks;
 use crate::ends::Ends;
+use crate::ownership;
 use crate::tree::{Block, Class, Function, LocalId, Program, Statement};
-use crate::verify::structure;
 
 /// Moves the `Drop`s of every function of a program with counts to where their locals are last
 /// used.
@@ -215,7 +215,7 @@ impl Mover<'_> {
                     if self.ends.never_returns(value) {
                         return None;
                     }
-                    if counts::gives_signal(value) {
+                    if ownership::gives_signal(value) {
                         after = after.max(check_after(statements, at, position));
                     }
                 }
@@ -236,7 +236,7 @@ impl Mover<'_> {
 fn keep_together(statements: &[Statement], after: usize) -> usize {
     match (statements.get(after), statements.get(after + 1)) {
         (Some(Statement::Let(local, value)), Some(Statement::Dup(duplicated)))
-            if local == duplicated && counts::is_borrowed(value) =>
+            if local == duplicated && ownership::is_borrowed(value) =>
         {
             after + 1
         }
@@ -291,7 +291,7 @@ fn tail_start(statements: &[Statement]) -> usize {
 /// it too. `Drop`s are not uses.
 fn mentions(statement: &Statement, position: usize, last: &mut BTreeMap<LocalId, usize>) {
     if !matches!(statement, Statement::Drop(_)) {
-        for local in structure::locals_of(statement) {
+        for local in blocks::locals_of(statement) {
             last.insert(local, position);
         }
     }

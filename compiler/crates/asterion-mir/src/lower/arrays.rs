@@ -11,7 +11,8 @@ use asterion_core::{BuiltIn, Expr, ExprId, Integer, Length, PatternId, Ty};
 
 use crate::lower::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
-use crate::tree::{Block, Compared, Comparison, LabelId, LocalId, Statement, Value};
+use crate::tree::{Block, LabelId, LocalId, Statement};
+use crate::values::{Compared, Comparison, Value};
 
 /// A built-in function that makes an array from another with a function of the runtime library.
 #[derive(Debug, Clone, Copy)]

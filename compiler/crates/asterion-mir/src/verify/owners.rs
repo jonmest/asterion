@@ -1,0 +1,186 @@
+//! What each local holds along the walk: how many references it owns, and what taking, handing
+//! over, and letting go of one does to it (ARC-19).
+
+use crate::tree::{Class, LocalId};
+use crate::verify::check::Stage;
+use crate::verify::mistake::{Place, What};
+use crate::verify::state::{Held, Slot};
+use crate::verify::walk::Walker;
+
+impl Walker<'_, '_> {
+    /// What a local holds when it gets a value with a reference of its own.
+    pub(super) fn new_value(&self, local: LocalId) -> Held {
+        if self.is_counted(local) {
+            Held::Owned(1)
+        } else {
+            Held::Borrowed
+        }
+    }
+
+    /// Gives a local what it holds now. Its old value must not have references that it owns.
+    pub(super) fn give(&mut self, local: LocalId, held: Held, place: Place) {
+        let Some(slot) = self.slot(local) else {
+            return;
+        };
+        let old = *slot;
+        *slot = Slot::at(held, place);
+        if old.held.owned() > 0 {
+            let owned = old.held.owned();
+            let what = What::Overwritten {
+                owned,
+                since: old.since,
+            };
+            self.reporter.about(Some(local), Some(place), what);
+        }
+    }
+
+    /// Reads a local, which must have a value that may still be alive.
+    pub(super) fn use_local(&mut self, local: LocalId, place: Place) {
+        let Some(slot) = self.slot(local) else {
+            return;
+        };
+        let what = match slot.held {
+            Held::Borrowed | Held::Owned(_) => return,
+            Held::Nothing => What::NoValue,
+            Held::Mixed => What::MaybeNoValue(slot.since),
+            Held::Released => What::UsedAfterRelease(slot.since),
+        };
+        self.reporter.about(Some(local), Some(place), what);
+    }
+
+    /// Hands over a reference that the local owns: to an object, `Set`, or the caller.
+    pub(super) fn hand_over(&mut self, local: LocalId, place: Place) {
+        if !self.is_counted(local) {
+            self.use_local(local, place);
+            return;
+        }
+        self.use_types(local, place);
+        let left = self.left_after(local);
+        let Some(slot) = self.slot(local) else {
+            return;
+        };
+        let what = match slot.held {
+            Held::Owned(count) => {
+                *slot = Slot::at(fewer(count, left), place);
+                return;
+            }
+            Held::Borrowed => What::HandOverNotOwned(slot.since),
+            Held::Nothing => What::NoValue,
+            Held::Mixed => What::MaybeNoValue(slot.since),
+            Held::Released => What::UsedAfterRelease(slot.since),
+        };
+        self.reporter.about(Some(local), Some(place), what);
+    }
+
+    pub(super) fn dup(&mut self, local: LocalId, place: Place) {
+        if !self.may_count(local, place) {
+            return;
+        }
+        self.use_local(local, place);
+        let Some(slot) = self.slot(local) else {
+            return;
+        };
+        match slot.held {
+            Held::Borrowed => *slot = Slot::at(Held::Owned(1), place),
+            Held::Owned(count) => *slot = Slot::at(Held::Owned(count.saturating_add(1)), place),
+            Held::Nothing | Held::Mixed | Held::Released => {}
+        }
+    }
+
+    pub(super) fn drop_local(&mut self, local: LocalId, place: Place) {
+        if !self.may_count(local, place) {
+            return;
+        }
+        let left = self.left_after(local);
+        let Some(slot) = self.slot(local) else {
+            return;
+        };
+        let what = match slot.held {
+            Held::Owned(count) => {
+                *slot = Slot::at(fewer(count, left), place);
+                return;
+            }
+            Held::Borrowed | Held::Released => What::ReleaseNotOwned(slot.since),
+            Held::Nothing => What::ReleaseWithoutValue,
+            Held::Mixed => What::MaybeNoValue(slot.since),
+        };
+        self.reporter.about(Some(local), Some(place), what);
+    }
+
+    /// Whether `Dup` or `Drop` may change the count of a local here, after reporting why not.
+    pub(super) fn may_count(&mut self, local: LocalId, place: Place) -> bool {
+        let what = match (self.stage, self.reporter.class(local)) {
+            (_, None) => return false,
+            (Stage::Lowered, Some(_)) => What::CountTooEarly,
+            (Stage::Counted, Some(Class::Number)) => What::CountOfNumber,
+            (Stage::Counted, Some(Class::Object | Class::Unknown { .. })) => {
+                self.use_types(local, place);
+                return true;
+            }
+        };
+        self.reporter.about(Some(local), Some(place), what);
+        false
+    }
+
+    /// A local whose class depends on a type parameter needs the local with the bits whenever its
+    /// count changes.
+    pub(super) fn use_types(&mut self, local: LocalId, place: Place) {
+        if let Some(Class::Unknown { types, .. }) = self.reporter.class(local) {
+            self.use_local(types, place);
+        }
+    }
+
+    /// An end of the function: no local may own a reference any more.
+    pub(super) fn end(&mut self, place: Place) {
+        let Some(slots) = self.flow.take() else {
+            return;
+        };
+        for (position, slot) in slots.iter().enumerate() {
+            let owned = slot.held.owned();
+            let Ok(id) = u32::try_from(position) else {
+                break;
+            };
+            if owned > 0 {
+                let what = What::LeftOwned {
+                    owned,
+                    since: slot.since,
+                };
+                self.reporter.about(Some(LocalId(id)), Some(place), what);
+            }
+        }
+    }
+
+    /// What a local holds here, if a way reaches here and the local exists.
+    pub(super) fn slot(&mut self, local: LocalId) -> Option<&mut Slot> {
+        let position = position(local)?;
+        self.flow.as_mut()?.get_mut(position)
+    }
+
+    /// What a local holds once it owns no references any more: a parameter is still borrowed from
+    /// the caller, and the value of another local is gone.
+    pub(super) fn left_after(&self, local: LocalId) -> Held {
+        if self.reporter.code.parameters.contains(&local) {
+            Held::Borrowed
+        } else {
+            Held::Released
+        }
+    }
+
+    /// Whether the check counts the references of a local.
+    pub(super) fn is_counted(&self, local: LocalId) -> bool {
+        self.stage == Stage::Counted && self.reporter.class(local).is_some_and(Class::is_counted)
+    }
+}
+
+/// What a local holds after it let go of one of `count` references, where `left` is what it holds
+/// once it owns none.
+fn fewer(count: u32, left: Held) -> Held {
+    match count.saturating_sub(1) {
+        0 => left,
+        more => Held::Owned(more),
+    }
+}
+
+pub(super) fn position(LocalId(local): LocalId) -> Option<usize> {
+    usize::try_from(local).ok()
+}

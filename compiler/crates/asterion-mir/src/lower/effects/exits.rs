@@ -11,7 +11,8 @@ use crate::lower::effects::deferred::Stopping;
 use crate::lower::effects::later::Left;
 use crate::lower::function::Lowering;
 use crate::problem::Lowered;
-use crate::tree::{Block, Class, Compared, Comparison, LabelId, LocalId, Statement, Value};
+use crate::tree::{Block, Class, LabelId, LocalId, Statement};
+use crate::values::{Compared, Comparison, Value};
 
 /// Something around the current code that a way out of it passes.
 #[derive(Debug, Clone)]

@@ -7,7 +7,8 @@ use asterion_core::{Associated, Definition, Fixed, Float, Integer, Number, Ty};
 
 use crate::lower::context::Context;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Class, LocalId, TypeBit};
+use crate::tree::{Class, LocalId};
+use crate::values::TypeBit;
 
 /// The type parameters of the function that is lowered.
 #[derive(Debug, Clone, Default)]

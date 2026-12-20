@@ -1,0 +1,99 @@
+//! What each value does with references, which the counts and the check of MIR both follow (ARC-14).
+
+use asterion_abi::Returns;
+
+use crate::tree::LocalId;
+use crate::values::{BitOperator, Value};
+
+/// The operands that a value takes over.
+pub(crate) fn taken_over(value: &Value) -> Vec<LocalId> {
+    match value {
+        Value::New { fields, .. } => fields.clone(),
+        Value::Closure(_, captured) => captured.clone(),
+        Value::Array(elements) => elements.clone(),
+        Value::Copy(_)
+        | Value::Number(_)
+        | Value::Static(_)
+        | Value::Global(_)
+        | Value::Arithmetic { .. }
+        | Value::Negate { .. }
+        | Value::Compare { .. }
+        | Value::Not(_)
+        | Value::Convert { .. }
+        | Value::Wrapping { .. }
+        | Value::Bits { .. }
+        | Value::Float { .. }
+        | Value::Call(..)
+        | Value::CallClosure(..)
+        | Value::Runtime(..)
+        | Value::Field(..)
+        | Value::Tag(_)
+        | Value::Length(_)
+        | Value::Element(..)
+        | Value::Types(_)
+        | Value::Token(_) => Vec::new(),
+    }
+}
+
+/// Whether computing a value gives a stop signal besides it, which a `Stopped` after it checks: a
+/// call of compiled code, of a function of the runtime library that gives back a pair or panics,
+/// or arithmetic that panics when the result does not fit (`panics.rs`).
+pub(crate) fn gives_signal(value: &Value) -> bool {
+    match value {
+        Value::Call(..) | Value::CallClosure(..) => true,
+        Value::Runtime(function, _) => match function.returns() {
+            Returns::Pair | Returns::Panic => true,
+            Returns::Nothing | Returns::Word => false,
+        },
+        Value::Arithmetic { number, .. } | Value::Negate { number, .. } => !number.is_float(),
+        Value::Bits { operator, .. } => match operator {
+            BitOperator::ShiftLeft | BitOperator::ShiftRight => true,
+            BitOperator::And | BitOperator::Or | BitOperator::Xor => false,
+        },
+        Value::Copy(_)
+        | Value::Number(_)
+        | Value::Static(_)
+        | Value::Global(_)
+        | Value::Compare { .. }
+        | Value::Not(_)
+        | Value::Convert { .. }
+        | Value::Wrapping { .. }
+        | Value::Float { .. }
+        | Value::New { .. }
+        | Value::Closure(..)
+        | Value::Array(_)
+        | Value::Field(..)
+        | Value::Tag(_)
+        | Value::Length(_)
+        | Value::Element(..)
+        | Value::Types(_)
+        | Value::Token(_) => false,
+    }
+}
+
+/// Whether a value is borrowed from somewhere else, rather than new.
+pub(crate) fn is_borrowed(value: &Value) -> bool {
+    match value {
+        Value::Copy(_) | Value::Global(_) | Value::Field(..) | Value::Element(..) => true,
+        Value::Number(_)
+        | Value::Static(_)
+        | Value::Arithmetic { .. }
+        | Value::Negate { .. }
+        | Value::Compare { .. }
+        | Value::Not(_)
+        | Value::Convert { .. }
+        | Value::Wrapping { .. }
+        | Value::Bits { .. }
+        | Value::Float { .. }
+        | Value::Call(..)
+        | Value::CallClosure(..)
+        | Value::Runtime(..)
+        | Value::New { .. }
+        | Value::Closure(..)
+        | Value::Array(_)
+        | Value::Tag(_)
+        | Value::Length(_)
+        | Value::Types(_)
+        | Value::Token(_) => false,
+    }
+}

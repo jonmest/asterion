@@ -5,7 +5,8 @@ use asterion_core::{Arm, Body, Definition, ExprId, Literal, Pattern, PatternId, 
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Block, Compared, Comparison, LabelId, LocalId, Statement, Value};
+use crate::tree::{Block, LabelId, LocalId, Statement};
+use crate::values::{Compared, Comparison, Value};
 
 impl Lowering<'_, '_> {
     /// `match value { ... }`: each arm is a block that the arm leaves when its pattern does not fit

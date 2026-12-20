@@ -3,8 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use crate::print;
-use crate::tree::{Block, FunctionId, LocalId, Program, Statement, Value};
+use crate::blocks;
+use crate::tree::{Block, FunctionId, LocalId, Program, Statement};
+use crate::values::Value;
 
 /// A mistake in the counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,7 +84,7 @@ fn calls_in(Block(statements): &Block, called: &mut Vec<FunctionId>) {
             | Statement::Dup(_)
             | Statement::Drop(_) => {}
         }
-        for inner in print::inner_blocks(statement) {
+        for inner in blocks::inner_blocks(statement) {
             calls_in(inner, called);
         }
     }
@@ -93,7 +94,7 @@ fn calls_in(Block(statements): &Block, called: &mut Vec<FunctionId>) {
 fn panics(Block(statements): &Block) -> bool {
     statements.iter().any(|statement| {
         matches!(statement, Statement::Panic(_))
-            || print::inner_blocks(statement).into_iter().any(panics)
+            || blocks::inner_blocks(statement).into_iter().any(panics)
     })
 }
 
@@ -103,7 +104,7 @@ fn statics_in(Block(statements): &Block, fixed: &mut Vec<LocalId>) {
         if let Statement::Let(local, Value::Static(_)) = statement {
             fixed.push(*local);
         }
-        for inner in print::inner_blocks(statement) {
+        for inner in blocks::inner_blocks(statement) {
             statics_in(inner, fixed);
         }
     }

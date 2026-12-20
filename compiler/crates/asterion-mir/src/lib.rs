@@ -2,26 +2,24 @@
 //! evaluation goes from top to bottom, and control flow is structured. Core is lowered to it, then
 //! reference counts are added, and a verifier checks it after each step (ARC-19).
 
+mod blocks;
 mod calculations;
 mod counts;
 mod ends;
 mod lower;
-mod panics;
+mod ownership;
 mod print;
 mod problem;
-mod release;
-mod slip;
 mod tree;
+mod values;
 mod verify;
 
-pub use counts::add_counts;
+pub use counts::{Slip, add_counts, make_slip, release_early};
 pub use lower::lower;
 pub use problem::{Feature, Problem};
-pub use release::release_early;
-pub use slip::{Slip, make_slip};
 pub use tree::{
-    BitOperator, Block, Class, Compared, Comparison, Convention, FloatOperator, Function,
-    FunctionId, GlobalId, LabelId, Local, LocalId, Operator, Program, Statement, Static,
-    StaticField, StaticId, Test, TypeBit, Value,
+    Block, Class, Convention, Function, FunctionId, GlobalId, LabelId, Local, LocalId, Program,
+    Statement, Static, StaticField, StaticId, Test,
 };
+pub use values::{BitOperator, Compared, Comparison, FloatOperator, Operator, TypeBit, Value};
 pub use verify::{Mistake, Named, Owned, Place, Since, Stage, What, verify};

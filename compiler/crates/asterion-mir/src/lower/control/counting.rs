@@ -16,7 +16,8 @@ use crate::lower::effects::Exit;
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::Lowered;
-use crate::tree::{Block, Compared, Comparison, LocalId, Operator, Statement, Value};
+use crate::tree::{Block, LocalId, Statement};
+use crate::values::{Compared, Comparison, Operator, Value};
 
 /// The locals of a counting loop.
 #[derive(Debug, Clone, Copy)]

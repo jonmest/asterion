@@ -7,7 +7,8 @@ use crate::lower::context::Context;
 use crate::lower::effects::{self, Exit, Left, Resumed};
 use crate::lower::types::TypeScope;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Block, Class, LabelId, Local, LocalId, Statement, Value};
+use crate::tree::{Block, Class, LabelId, Local, LocalId, Statement};
+use crate::values::Value;
 
 /// A value that lowered code computed: the local that holds it, and its type.
 #[derive(Debug, Clone)]

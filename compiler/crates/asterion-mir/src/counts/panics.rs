@@ -5,7 +5,7 @@
 //! signal `PANICKED`, letting go of what each one owns, but running no deferred code and no clause
 //! (MODE-26). So every value that can panic gives a stop signal, as a call that can be stopped
 //! does: calls of compiled code, functions of the runtime library that give back a pair or panic,
-//! and the arithmetic that panics when a result does not fit (`counts::gives_signal`).
+//! and the arithmetic that panics when a result does not fit (`ownership::gives_signal`).
 //!
 //! The lowering checks the signal after the calls that can be stopped by a `handle`. This pass adds
 //! a check after every other one, which passes the signal on to the caller. A check of the lowering
@@ -26,28 +26,9 @@ use std::mem;
 
 use asterion_abi::{PANICKED, RuntimeFunction};
 
-use crate::counts;
-use crate::print;
-use crate::tree::{
-    Block, Class, Compared, Comparison, Function, Local, LocalId, Program, Statement, Value,
-};
-
-/// Whether a program calls `catch_panic`, so that a panic can come back from a call.
-pub(crate) fn catches(program: &Program) -> bool {
-    program
-        .functions
-        .iter()
-        .any(|function| calls_catch(&function.body))
-}
-
-fn calls_catch(Block(statements): &Block) -> bool {
-    statements.iter().any(|statement| {
-        matches!(
-            statement,
-            Statement::Let(_, Value::Runtime(RuntimeFunction::CatchPanic, _))
-        ) || print::inner_blocks(statement).into_iter().any(calls_catch)
-    })
-}
+use crate::ownership;
+use crate::tree::{Block, Class, Function, Local, LocalId, Statement};
+use crate::values::{Compared, Comparison, Value};
 
 /// Adds a check of the stop signal after each value of a function that gives one and has none.
 pub(crate) fn add_exits(function: &mut Function) {
@@ -210,13 +191,13 @@ fn is_unchecked(statements: &[Statement], position: usize) -> bool {
     let Some(Statement::Let(_, value)) = statements.get(position) else {
         return false;
     };
-    if !counts::gives_signal(value) {
+    if !ownership::gives_signal(value) {
         return false;
     }
     for statement in statements.iter().skip(position + 1) {
         match statement {
             Statement::Stopped { .. } => return false,
-            Statement::Let(_, value) if !counts::gives_signal(value) => {}
+            Statement::Let(_, value) if !ownership::gives_signal(value) => {}
             Statement::Dup(_) | Statement::Drop(_) => {}
             Statement::Let(..)
             | Statement::Declare(_)

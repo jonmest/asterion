@@ -16,7 +16,8 @@ use crate::lower::effects::later::Resumed;
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::{TypeScope, TypeText};
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Class, Convention, Function, LocalId, Statement, TypeBit, Value};
+use crate::tree::{Class, Convention, Function, LocalId, Statement};
+use crate::values::{TypeBit, Value};
 
 /// Where an expression is in a clause.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

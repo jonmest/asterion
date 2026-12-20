@@ -15,7 +15,8 @@ use crate::lower::effects;
 use crate::lower::evidence::objects::{Builder, Given};
 use crate::lower::types::TypeText;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Class, LocalId, StaticId, Value};
+use crate::tree::{Class, LocalId, StaticId};
+use crate::values::Value;
 
 impl Context<'_> {
     /// The positions of the type parameters of an implementation whose text its object has.
