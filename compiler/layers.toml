@@ -27,7 +27,7 @@ internal = [
     "asterion-runtime-panics",
     "asterion-runtime-values",
 ]
-external = ["corosensei", "http-body-util", "hyper", "libc", "tokio"]
+external = ["http-body-util", "hyper", "libc", "tokio"]
 
 # The memory of objects, their counts, and the upward calls: the lowest layer of the runtime library.
 [crates.asterion-runtime-objects]

@@ -5,26 +5,27 @@
 
 [package]
 name = "asterion-runtime"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-publish.workspace = true
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+publish = false
 
 [[bin]]
 name = "asterion-start"
 path = "src/main.rs"
 
 [dependencies]
-asterion-abi.workspace = true
-asterion-runtime-fibers.workspace = true
-asterion-runtime-objects.workspace = true
-asterion-runtime-panics.workspace = true
-asterion-runtime-values.workspace = true
-libc.workspace = true
-corosensei.workspace = true
-tokio.workspace = true
-hyper.workspace = true
-http-body-util.workspace = true
+# Named here without `workspace = true`: `cargo machete` looks for the workspace of a manifest in
+# the folders above it, so it would read `compiler/Cargo.toml` for this one and skip it.
+asterion-abi = { path = "../crates/asterion-abi" }
+asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
+asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
+asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
+asterion-runtime-values = { path = "crates/asterion-runtime-values" }
+libc = "=0.2.191"
+tokio = { version = "=1.54.2", default-features = false, features = ["rt-multi-thread", "net", "io-util", "time", "sync"] }
+hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server", "client"] }
+http-body-util = { version = "=0.1.5", default-features = false }
 
 # The start program and the crates of the runtime library under it, in layers (decision 0030).
 # The profiles and lints below apply to all of them.

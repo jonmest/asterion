@@ -15,7 +15,6 @@ dependencies = [
  "asterion-runtime-objects",
  "asterion-runtime-panics",
  "asterion-runtime-values",
- "corosensei",
  "http-body-util",
  "hyper",
  "libc",
