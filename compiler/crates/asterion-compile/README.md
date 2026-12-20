@@ -1,0 +1,96 @@
+# `asterion-compile`
+
+`asterion-compile` is the front-end driver: it turns source packages into checked Core.
+
+It is a pure library with no file or terminal access. It parses files, resolves names, checks
+types and effects, lowers the result to Core, and returns everything the caller can ask about the
+program. The command line supplies the files; targets receive the Core `Program` afterward.
+
+## The main entry points
+
+- `Library::new()` prepares the standard library once. A `Library` can be passed to many
+  compilations and never changes what a later compilation produces (STD-14).
+- `compile(library, sources)` compiles a single package from `Source` values.
+- `compile_packages(library, packages)` compiles a program and its dependencies from `Package`
+  values, with names, layers, and visibility between them.
+- `analyze(library, packages)` does the same and also fills an `Index` with the type and
+  declaration at each place, for the language server.
+- `library()` returns the paths and text of the embedded standard library modules.
+
+All return a `Compilation`:
+
+| Field | Meaning |
+|---|---|
+| `program` | Core, unless an error was reported |
+| `diagnostics` | Errors and warnings, sorted by place |
+| `files` | The source files that diagnostics refer to |
+| `surface` | What other packages can see of the package |
+| `apis` | The APIs of effects that other programs can call over a boundary |
+| `audit` | What the dependencies can do, and whether they contain foreign code |
+| `effects` | The system effects in the row of `main` |
+| `public_functions` | The package's public functions |
+| `index` | Types, definitions, outlines, and completion data, made by `analyze` |
+
+## How a compilation runs
+
+1. **Parse every file.** Each file is parsed on its own and its syntax errors become
+   diagnostics. The standard library is parsed once into a `Library`.
+2. **Resolve names.** Module scopes, signatures, and bodies are built in rounds. Changes in one
+   body do not change another body or any signature.
+3. **Check and reuse the standard library.** Signatures and bodies are checked. The checker's
+   results for the standard library are reused unless the program has a trait function with the
+   same name as one in a standard-library trait, or adds an implementation that could change a
+   trait search. In those cases the standard library is checked again together with the program
+   (`project/reuse.rs`).
+4. **Run whole-program checks.** `endless_types`, `circular_values`, `main`, and the shapes of
+   foreign calls run over all declarations together.
+5. **Lower to Core.** Each declaration is lowered to Core (`code/`), along with traits,
+   implementations, tests, top-level values, and the start of `main`. Code that is valid but
+   cannot become Core yet is reported by `code/unsupported.rs` instead of being dropped.
+6. **Produce extras.** The crate also builds the public surface and API description, the
+   dependency audit, unused and array-copy warnings, and optional index/outline/completion data.
+
+If an error was reported, `program` is `None`. Warnings alone do not prevent Core.
+
+## Main parts
+
+| Path | What is in it |
+|---|---|
+| `src/compilation.rs` | The public entry points, `Compilation`, and `Library` |
+| `src/project/` | All files of a program together; checking, reuse, lowering, index |
+| `src/code/` | Source-level code and checked facts lowered into Core |
+| `src/files.rs` | Source, package, dependency, and origin types |
+| `src/start.rs` | Finding `main`, its failures, and lowering the program start |
+| `src/shapes.rs`, `src/clashes.rs` | Type parameter questions and package/module name clashes |
+| `src/trust.rs` | Auditing effects and foreign code of dependencies |
+| `src/surface/` | Public declarations, APIs, and comparisons between versions |
+| `src/warnings/` | Unused parameters and array copies |
+| `tests/cases/unsupported.ast` | Program using syntax that is checked but not lowered yet |
+
+## Heads-up when changing it
+
+- **Keep `Library` reusable and stateless.** It is shared across compilations and tests. A compile
+  must not mutate it in a way another compile can see; tests run programs in different orders to
+  prove this.
+- **Reuse is an optimization with a correctness rule.** If a program can change what checking the
+  standard library would find, it must be checked again. Extend `project/reuse.rs` when adding
+  such a way.
+- **Report unsupported features as diagnostics.** A language feature that has passed the checker
+  but has no Core form yet gets a `PAT-17` "not supported yet" message, never an approximate
+  lowering.
+- **No I/O or printing here.** The caller gives you sources and receives diagnostics and Core.
+- **Keep diagnostics sorted by place.** Presentation order is part of what the CLI and editor
+  expect.
+
+## Tests
+
+`tests/it/project.rs` compiles small programs from text, reusing one standard library per test
+thread. The test modules cover Core output, valid and invalid programs, standard-library reuse
+and statelessness, packages, APIs and version changes, remote effects, in-place array warnings,
+and index/completion data.
+
+From `compiler/`:
+
+```text
+cargo nextest run -p asterion-compile --locked
+```

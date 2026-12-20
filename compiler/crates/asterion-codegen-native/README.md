@@ -1,0 +1,75 @@
+# `asterion-codegen-native`
+
+`asterion-codegen-native` turns verified MIR into machine code for x86-64 Linux and lays out the
+image of the program.
+
+It uses Cranelift for instruction selection. The result is an image that `asterion-abi` defines
+and that the prebuilt native runtime library loads. This crate does not run programs, find the
+runtime library, or read files.
+
+## The two entry points
+
+- `compile(&Program) -> Result<Vec<u8>, Problem>` compiles every MIR function, applies
+  relocations, and lays out the header, code, runtime function table, globals, static objects,
+  tests, and fixup list into one image.
+- `executable(start, image) -> Vec<u8>` joins the bytes of the runtime start program, the image
+  at a page boundary, and the trailer that says where the image is.
+
+`asterion-cli` calls `compile`, reads the runtime binary, calls `executable`, and writes or runs
+the result.
+
+## How it works
+
+- **Translate functions (`function.rs`, `values.rs`).** Each MIR local becomes a Cranelift
+  variable, each statement and value becomes Cranelift IR, and each function returns a value and
+  a stop signal as two words. Calls, closures, fields, arrays, globals, and runtime calls follow
+  the layout in `asterion-abi`.
+- **Numbers (`numbers.rs`, `conversions.rs`).** Arithmetic checks overflow and division by zero
+  and panics through the runtime. Conversions, wrapping operations, bit operations, and
+  floating-point operations follow the language's number rules, including `NaN` ordering.
+- **Objects and counts (`objects.rs`, `counts.rs`).** New records, variants, tuples, closures,
+  and arrays allocate through the runtime and fill the object header. `Dup` and `Drop` change
+  counts inline while one task owns an object (positive count) or for static objects (count
+  zero), and call the runtime for shared objects and final release. Changes use the same rules
+  as `asterion-mir`'s count pass.
+- **Symbols and image (`symbols.rs`, `image.rs`, `image_statics.rs`).** Code refers to functions,
+  static objects, the runtime function table, and globals by symbols. The image lays them out,
+  resolves supported relocations, and records fixups for addresses that need the loaded image
+  base. Static text and objects get their reference counts set so they are never freed.
+- **Errors (`problem.rs`).** `Problem` is for failures inside the compiler: Cranelift refusing
+  code, a broken MIR invariant, an unsupported relocation, or a program too large. Unsupported
+  language features are refused earlier, by `asterion-mir::lower`, with `Problem::NotYet`.
+
+## Heads-up when changing it
+
+- **The ABI comes from `asterion-abi`.** Object offsets, shape words, number codes, runtime
+  function order, header fields, and fixup format must match it exactly. Do not duplicate
+  constants here.
+- **Relocation support is deliberately small.** The image resolves PC-relative x86-64 calls and
+  branches and absolute 8-byte addresses. A new instruction shape that produces another
+  relocation must be handled or refused with a clear `Problem`.
+- **Inline counts must match the runtime.** The fast path for a positive count is part of the
+  memory contract; when a count is shared, negative, or reaches zero, the runtime owns the
+  decision.
+- **All failures are `Problem`, not panics.** Cranelift errors and internal inconsistencies are
+  reported as values so the caller can show a compiler bug instead of crashing.
+- **Keep code generation deterministic.** Functions, static objects, tests, and fixups follow
+  the order of the MIR program and stable symbol order.
+
+## Tests
+
+This crate has no large test suite of its own. Its output is tested end to end by the native
+tests in `asterion-cli` and by the runtime library's checks, including conformance programs,
+differential tests against JavaScript, and deliberately broken counts. To exercise it:
+
+```text
+just runtime
+cargo nextest run -p asterion-codegen-native --locked
+```
+
+For native programs:
+
+```text
+asterion run --target native <folder>
+ASTERION_DEBUG_MIR=1 asterion build --target native <folder>
+```

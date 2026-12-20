@@ -1,0 +1,72 @@
+# `asterion-core`
+
+`asterion-core` defines Core: the smaller, explicit form of Asterion that every target starts
+from (ARC-10).
+
+The front end lowers checked code into Core, and each target turns Core into JavaScript or
+machine code. Core has no source positions, no methods, no pipes, no implicit conversions, and
+no shorthand whose meaning depends on target details. Its evaluation order is the order in which
+its steps are written.
+
+This crate defines Core's data, operations on whole Core programs, and shared helper facts. It
+does not parse, check, or generate code.
+
+## What Core contains
+
+- **A `Program`:** functions, values outside functions, foreign functions, traits and
+  implementations, tests, and the start of `main` with the failures that can end it. It also
+  records `Async` and which system effects have waiting handlers, plus the type declarations that
+  targets need to lay values out in memory.
+- **Bodies:** expressions, patterns, variables, and steps stored in arenas. Functions carry their
+  type parameters, trait needs, fixed associated types, effects, and parameters.
+- **Explicit types:** numbers, floats, `Bool`, text, tuples, arrays, records and variants,
+  function types, effect rows, and associated types. Types are names and structure, not checker
+  inference variables.
+- **Explicit evidence:** a call records the type arguments and trait evidence it needs.
+  Implementations list their functions, chosen associated types, and required traits.
+- **Explicit effects:** handlers and operation calls appear as ordinary Core expressions, so
+  targets do not have to rediscover which code is effectful.
+- **Shared built-ins:** operations that both targets implement as runtime calls, such as
+  arithmetic checks, text operations, array operations, and async operations.
+
+## What the crate provides beyond the tree
+
+- **Reachability and pruning (`used.rs`).** `Reach` finds what starts from `main` or from tests.
+  `Program::for_main` and `Program::for_tests` keep only what is reachable, so a target does not
+  compile the whole standard library.
+- **In-place array analysis (`in_place.rs`).** Finds variables and array changes where a target
+  may safely change an array in place instead of copying it, and records the reasons when it
+  cannot (EXP-07).
+- **Top-level order (`values.rs`).** `with_ordered_values` puts values outside functions after
+  values they need, while keeping unrelated values in their original order (PRG-04).
+- **Foreign shapes (`foreign.rs`).** What values crossing to foreign code and back must look
+  like, with checking rules for targets.
+- **Display (`display.rs`).** A text form for debugging and for tests that compare generated Core;
+  it is not part of the language contract.
+- **Built-in names (`built_in.rs`).** The shared enumeration of runtime operations.
+
+## Heads-up when changing it
+
+- **Every backend consumes Core.** A change to Core's meaning or shape usually needs a matching
+  change in `asterion-js`, `asterion-mir`, their tests, and often the specification.
+- **Keep targets out of the data.** Do not add JavaScript names, Cranelift types, or machine
+  assumptions. Target-specific details belong in the backend crates; shared operations belong in
+  `built_in.rs`.
+- **No source places.** If a target needs to report a failure at a user place, the place is
+  passed as data when the failure happens; Core itself does not carry source positions.
+- **Reachability is part of the output contract.** A target may assume `for_main` or
+  `for_tests` removed everything unreachable from its entry points.
+- **In-place markers are permissions, not commands.** Both targets and the runtime must follow
+  the conditions that `in_place.rs` checks. Weakening them would let a program change an array
+  another reference still sees.
+
+## Tests
+
+This crate has few tests of its own; its behavior is exercised through `asterion-compile`'s
+Core tests and `asterion-js`'s generated JavaScript tests, and the two-target comparison in
+`asterion-cli`. From `compiler/`:
+
+```text
+cargo nextest run -p asterion-core --locked
+cargo nextest run -p asterion-compile --locked
+```

@@ -1,0 +1,80 @@
+# `asterion-lsp`
+
+`asterion-lsp` is the Asterion language server. It speaks the Language Server Protocol to an
+editor and answers with diagnostics, hover types, definitions, outlines, completion, signature
+help, and formatted text.
+
+The crate never reads the disk itself. A `Host` trait gives it packages and source files, so the
+same server runs against the real filesystem in `asterion-cli lsp` and against an in-memory
+package in tests (STD-12).
+
+## How it works
+
+The public entry point is `serve(input, output, host, library)`. It runs one loop over framed
+messages on the given streams.
+
+1. **Wire and protocol.** `wire.rs` reads and writes `Content-Length` framed messages.
+   `decode.rs` is the only module that parses untrusted JSON into typed requests and
+   notifications; malformed messages get protocol errors instead of crashing. `reply.rs` writes
+   JSON-RPC responses, notifications, and error codes.
+2. **Server state.** `server.rs` tracks the protocol phase (`initialize`, running, shutdown),
+   negotiates position encoding, and dispatches requests. `text.rs` converts between the editor's
+   line and UTF-16/UTF-8 columns and the compiler's byte offsets.
+3. **Workspace and analysis.** `workspace.rs` keeps open document text (which replaces the disk
+   copy), groups files by package root, and caches the latest and previous `Compilation` for each
+   package. A change only marks its package. Analysis runs when no other message is already
+   waiting, or before a request needs it, so several edits become one analysis. The server calls
+   `asterion_compile::analyze` and publishes diagnostics per file, clearing old ones when a file
+   is fixed or closed.
+4. **Answers.** `answers.rs` uses the analysis `Index` and `Compilation` for hover (type, name,
+   declaration header, doc comment), definition (including files of the standard library that
+   the host wrote to disk), outline, and formatting through `asterion-fmt`. `typing/` handles
+   completion after a dot, variants in patterns, and names and keywords in scope, plus signature
+   help for the innermost open call.
+5. **Typing in incomplete code.** Completion and signature help read the text around the cursor
+   to see what is asked. If the latest analysis could not check the code before the cursor, they
+   fall back to the previous analysis; offset positions are unchanged for text that did not
+   change, so no wait for a new analysis is needed.
+
+## Main parts
+
+| Path | What is in it |
+|---|---|
+| `src/server.rs` | The message loop, lifecycle, capabilities, dispatch |
+| `src/workspace.rs` | Open documents, package analyses, diagnostic publication |
+| `src/answers.rs` | Hover, definition, outline, formatting answers |
+| `src/typing/` | Completion candidates and signature help |
+| `src/host.rs` | The `Host` trait for packages, real paths, and standard-library files |
+| `src/diagnostics.rs` | Converting compiler diagnostics to editor diagnostics |
+| `src/decode.rs`, `src/reply.rs`, `src/wire.rs` | JSON-RPC and LSP message encoding |
+| `src/text.rs`, `src/uri.rs` | Positions, encodings, and file URIs |
+
+## Heads-up when changing it
+
+- **Keep the crate free of file and environment access.** Add capabilities through `Host`, not
+  by opening files here. The command line implements the disk host and supplies the standard
+  library.
+- **Positions are not bytes.** The compiler works in UTF-8 byte offsets; the protocol defaults
+  to UTF-16 code units and may negotiate UTF-8. Convert only at the boundary in `text.rs`.
+- **Edits can be incomplete.** Users type code that does not parse yet. Completion, signature
+  help, and hover should use the text and the available analyses rather than requiring a fresh,
+  error-free compile.
+- **Publish diagnostics as replacements.** A document's diagnostics belong to the latest
+  analysis of its package; changing or closing another file can also fix or break it.
+- **Keep the loop single-threaded and non-blocking.** Analyze only when the editor is idle or a
+  request needs the answer. Do not wait on a background thread the protocol cannot interrupt.
+- **Only `decode.rs` reads arbitrary JSON.** Keep the rest of the server typed.
+
+## Tests
+
+The integration tests run sessions with the server using an in-memory `Host`. `documents.rs`
+covers diagnostics, hover, definitions, and publication across edits; `questions.rs` covers
+outline and formatting; `completion.rs` covers completion and signature help even in broken code;
+`lifecycle.rs` covers protocol phases, encodings, malformed messages, and unknown request
+errors.
+
+From `compiler/`:
+
+```text
+cargo nextest run -p asterion-lsp --locked
+```

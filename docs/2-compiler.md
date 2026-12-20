@@ -2,6 +2,11 @@
 
 What happens to your code, step by step. Each step is its own small library, which Rust calls a **crate**, in `compiler/crates/`.
 
+Every crate has a `README.md` that explains its own purpose, main parts, and tests, so you can
+start with one crate without reading this whole guide. Keep it up to date when a change alters
+those. The native runtime library has one too:
+[`compiler/runtime/README.md`](../compiler/runtime/README.md).
+
 ```text
 your text
    │  1. Read it           asterion-syntax
@@ -247,14 +252,14 @@ What MIR cannot turn into machine code yet, the compiler refuses with `not yet o
 ## The Small Crates
 | Crate | Job |
 |---|---|
-| `asterion-span` | Basics that all others share: numbers for files, names, and places |
-| `asterion-spec` | The text of every rule, generated from `design/spec/`. `asterion explain` prints it |
-| `asterion-diag` | What a message consists of: a rule, a place, a text, and hints |
-| `asterion-render` | Shows messages in color, or as data for other programs |
-| `asterion-fmt` | The formatter |
-| `asterion-lsp` | The language server. It speaks the Language Server Protocol over the streams that `asterion lsp` gives it, and gets the files from there as well. After a change, it compiles the package again with `asterion_compile::analyze`, which also makes an `Index`: the type and the declaration at each place of the code, and what the program declares, which `Compilation::members`, `names`, and `variants` turn into the candidates of completion. Completion reads the text in the editor to find out what is asked, such as what can follow a dot, and answers from the latest analysis even if the text changed since, because a place before the change is the same place in both texts. Code before a dot that the analysis could not check, as in `model.title.`, where the dot has no name after it, is found in the analysis before, or in an analysis of the text without the dot. Signature help finds the function of a call among the same candidates. The sources of the standard library are written into the cache folder by `asterion-cli`, so that a jump to a declaration of the library lands in a file ([decision 0025](../design/decisions/0025-a-language-server.md)) |
-| `asterion-cli` | The `asterion` command |
-| `xtask` | Our own checks of the repository. It is not part of the compiler |
+| [`asterion-span`](../compiler/crates/asterion-span/README.md) | Basics that all others share: numbers for files, names, and places |
+| [`asterion-spec`](../compiler/crates/asterion-spec/README.md) | The text of every rule, generated from `design/spec/`. `asterion explain` prints it |
+| [`asterion-diag`](../compiler/crates/asterion-diag/README.md) | What a message consists of: a rule, a place, a text, and hints |
+| [`asterion-render`](../compiler/crates/asterion-render/README.md) | Shows messages in color, or as data for other programs |
+| [`asterion-fmt`](../compiler/crates/asterion-fmt/README.md) | The formatter |
+| [`asterion-lsp`](../compiler/crates/asterion-lsp/README.md) | The language server. It speaks the Language Server Protocol over the streams that `asterion lsp` gives it, and gets the files from there as well. After a change, it compiles the package again with `asterion_compile::analyze`, which also makes an `Index`: the type and the declaration at each place of the code, and what the program declares, which `Compilation::members`, `names`, and `variants` turn into the candidates of completion. Completion reads the text in the editor to find out what is asked, such as what can follow a dot, and answers from the latest analysis even if the text changed since, because a place before the change is the same place in both texts. Code before a dot that the analysis could not check, as in `model.title.`, where the dot has no name after it, is found in the analysis before, or in an analysis of the text without the dot. Signature help finds the function of a call among the same candidates. The sources of the standard library are written into the cache folder by `asterion-cli`, so that a jump to a declaration of the library lands in a file ([decision 0025](../design/decisions/0025-a-language-server.md)) |
+| [`asterion-cli`](../compiler/crates/asterion-cli/README.md) | The `asterion` command |
+| [`xtask`](../compiler/crates/xtask/README.md) | Our own checks of the repository. It is not part of the compiler |
 
 ## Three Habits You Will See Everywhere
 **Numbers instead of links.** A tree is stored as a list, and its parts refer to each other by their position in the list. `ExprId` is such a number. This is fast, and easy in Rust.
