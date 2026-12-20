@@ -1,0 +1,38 @@
+// Tasks that send and receive text through channels while a timeout cancels them, many times: a
+// task that is cancelled just as it starts to wait on a channel stops all the same (EFF-36), and
+// no value is let go of twice or kept.
+
+import std/async with Async, Channel
+import std/clock with Duration
+
+fn round() -> Unit does Async {
+  let _ = async.timeout(Duration.millis(1), fn() {
+    async.scope(fn(s) {
+      let numbers: Channel[String] = s.channel(2)
+      let mut pair = 0
+      while pair < 4 {
+        s.start {
+          let mut n = 0
+          while n < 1000 {
+            let _ = try numbers.send("v${n}")
+            n = n + 1
+          }
+        }
+        s.start {
+          let mut seen = 0
+          while let Some(text) = numbers.receive() { if text == "v1" { seen = seen + 1 } }
+        }
+        pair = pair + 1
+      }
+    })
+  })
+}
+
+fn main() -> Unit does (Console, Async) {
+  let mut r = 0
+  while r < 100 {
+    round()
+    r = r + 1
+  }
+  Console.print_line("done")
+}

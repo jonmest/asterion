@@ -18,6 +18,7 @@ use super::scheduler::Place;
 use super::scopes::{Reason, State};
 use super::{Clock, Id, World, answer};
 use crate::fibers::Results;
+use crate::table::Pair;
 use crate::{failure, objects};
 
 /// A channel.
@@ -72,6 +73,8 @@ pub(super) enum Done<T> {
     Later,
     /// It would have to wait, but no task runs that could (EFF-43).
     Stuck,
+    /// The task would wait, but it was cancelled: its stop signal (EFF-36).
+    Stopped(Pair),
 }
 
 /// The message of the panic when a channel gets no room (EFF-23).
@@ -157,12 +160,14 @@ impl Channel {
         let Some(task) = task else {
             return (Done::Stuck, then);
         };
+        if let Err(stop) = task.waits_unless_cancelled(Reason::Send(self.id)) {
+            return (Done::Stopped(stop), then);
+        }
         retain(value, results);
         inner.senders.push_back(Sender {
             cell: Arc::clone(task),
             value,
         });
-        task.waits(Reason::Send(self.id));
         (Done::Later, then)
     }
 
@@ -227,8 +232,10 @@ impl Channel {
         let Some(task) = task else {
             return (Done::Stuck, then);
         };
+        if let Err(stop) = task.waits_unless_cancelled(Reason::Receive(self.id)) {
+            return (Done::Stopped(stop), then);
+        }
         inner.receivers.push_back(Arc::clone(task));
-        task.waits(Reason::Receive(self.id));
         (Done::Later, then)
     }
 

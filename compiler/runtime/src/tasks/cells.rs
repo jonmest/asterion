@@ -148,6 +148,18 @@ impl Cell {
         self.hot().state = State::Waiting(reason);
     }
 
+    /// Notes that the task waits, unless it was cancelled: then it gets its stop signal instead.
+    /// Both under one lock, so that a cancel either finds it waiting or makes it stop here.
+    pub(super) fn waits_unless_cancelled(&self, reason: Reason) -> Result<(), Pair> {
+        let mut hot = self.hot();
+        if hot.cancel == Cancel::Asked && hot.defers == 0 {
+            hot.cancel = Cancel::Unwinding;
+            return Err(cancelled(hot.fiber));
+        }
+        hot.state = State::Waiting(reason);
+        Ok(())
+    }
+
     /// After the task got its answer: notes whether it is its stop signal, and gives back a panic
     /// that it has to raise instead.
     pub(super) fn answered(&self, answer: Pair) -> Option<&'static str> {

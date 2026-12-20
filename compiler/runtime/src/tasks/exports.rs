@@ -237,7 +237,10 @@ pub(crate) extern "C" fn ast_async_send(channel: u64, value: u64, objects: u64) 
             finish(&channel, then, None);
             answer(u64::from(sent))
         }
-
+        Done::Stopped(stop) => {
+            finish(&channel, then, None);
+            stop
+        }
         Done::Later => {
             finish(&channel, then, running.as_ref());
             running.as_ref().map_or(answer(0), suspend)
@@ -265,7 +268,10 @@ pub(crate) extern "C" fn ast_async_receive(channel: u64) -> Pair {
             finish(&channel, then, None);
             return failure::raised(STUCK);
         }
-
+        Done::Stopped(stop) => {
+            finish(&channel, then, None);
+            return stop;
+        }
         Done::Later => {
             finish(&channel, then, running.as_ref());
             let Some(running) = running else {

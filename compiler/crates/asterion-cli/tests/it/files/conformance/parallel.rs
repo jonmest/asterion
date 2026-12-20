@@ -83,3 +83,9 @@ fn clauses_that_tasks_on_all_cores_share_take_turns() {
 fn tasks_that_fail_at_once_on_all_cores_let_go_of_the_failures_that_do_not_go_on() {
     same_in_every_run("failures");
 }
+
+// [EFF-36]
+#[test]
+fn tasks_that_are_cancelled_while_they_start_to_wait_on_channels_stop() {
+    same_in_every_run("cancels");
+}
