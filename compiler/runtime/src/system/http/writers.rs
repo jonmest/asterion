@@ -15,10 +15,10 @@ use super::gone::{Gone, Watch};
 use super::outgoing::Outgoing;
 use super::problems::HttpProblem;
 use super::streams;
+use crate::bytes;
+use crate::pair::Pair;
 use crate::system::reactor;
 use crate::system::results;
-use crate::system::web;
-use crate::table::Pair;
 use crate::{failure, objects};
 
 /// Why a request of the client failed, once it did, which the request and its writer share.
@@ -139,7 +139,7 @@ pub(crate) fn write(writer: u64, bytes: u64) -> Pair {
             .map(|client| Arc::clone(&client.failure));
         (parts.clone(), found.url.clone(), failed)
     });
-    let bytes = web::to_vec(bytes);
+    let bytes = bytes::to_vec(bytes);
     if bytes.is_empty() || parts.is_closed() {
         let value = if parts.is_closed() {
             refused(&url, failed.as_ref())

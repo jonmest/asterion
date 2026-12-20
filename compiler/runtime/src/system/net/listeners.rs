@@ -8,11 +8,11 @@ use tokio::net::TcpListener;
 
 use super::connections;
 use super::problems::{self, NetProblem};
+use crate::pair::Pair;
 use crate::system::addresses;
 use crate::system::race::{self, Stopper};
 use crate::system::reactor::{self, Waited};
 use crate::system::results;
-use crate::table::Pair;
 use crate::{failure, objects, text, values};
 
 /// A listener that takes connections.

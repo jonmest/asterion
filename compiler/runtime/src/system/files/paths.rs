@@ -5,9 +5,9 @@ use std::fs;
 use std::time::UNIX_EPOCH;
 
 use super::problems::{self, Call, FileProblem};
+use crate::pair::Pair;
 use crate::system::reactor;
 use crate::system::results;
-use crate::table::Pair;
 use crate::{text, values};
 
 /// Runs work with a path on a thread for work that blocks, and makes its answer. A failure names

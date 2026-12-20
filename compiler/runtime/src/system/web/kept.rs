@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use super::bytes;
+use crate::bytes;
 use crate::objects;
 
 /// The bytes given back, by the number of the stream.
@@ -40,7 +40,7 @@ pub(crate) fn keep(stream: u64, array: u64) {
 #[cfg(test)]
 mod tests {
     use super::{keep, kept};
-    use crate::system::web::bytes;
+    use crate::bytes;
     use crate::{objects, values};
 
     #[test]

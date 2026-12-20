@@ -12,7 +12,7 @@ use tokio::runtime::{Handle, Runtime};
 use tokio::task;
 
 use crate::failure;
-use crate::table::Pair;
+use crate::pair::Pair;
 use crate::tasks::{self, Parked};
 
 /// How waiting for a future ended.

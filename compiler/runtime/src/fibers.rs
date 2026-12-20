@@ -17,16 +17,15 @@
 //! fiber of a `handle` inside of it, until the scheduler of the task goes on with it.
 
 use std::cell::RefCell;
-use std::mem;
 use std::ptr;
 
 use asterion_abi::{FIBER_MARK, PANICKED};
 use corosensei::stack::Stack;
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
+use crate::pair::Pair;
 use crate::system::fiber_stack::FiberStack;
-use crate::table::Pair;
-use crate::{failure, memory, objects, stack};
+use crate::{calls, memory, objects, stack, upward};
 
 /// The size of the stack of a fiber. Only the pages that it uses take memory.
 const STACK_SIZE: usize = 8 << 20;
@@ -100,18 +99,6 @@ thread_local! {
     static RUNNING: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The type of the code of a closure with this many arguments after the closure and its
-/// handlers, which gives back a value and a stop signal.
-type Call0 = extern "C" fn(u64, u64) -> Pair;
-type Call1 = extern "C" fn(u64, u64, u64) -> Pair;
-type Call2 = extern "C" fn(u64, u64, u64, u64) -> Pair;
-type Call3 = extern "C" fn(u64, u64, u64, u64, u64) -> Pair;
-type Call4 = extern "C" fn(u64, u64, u64, u64, u64, u64) -> Pair;
-type Call5 = extern "C" fn(u64, u64, u64, u64, u64, u64, u64) -> Pair;
-type Call6 = extern "C" fn(u64, u64, u64, u64, u64, u64, u64, u64) -> Pair;
-type Call7 = extern "C" fn(u64, u64, u64, u64, u64, u64, u64, u64, u64) -> Pair;
-type Call8 = extern "C" fn(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64) -> Pair;
-
 /// A new fiber, whose code has not started.
 pub(crate) fn new() -> u64 {
     let fiber = Box::new(Fiber {
@@ -132,13 +119,13 @@ pub(crate) fn start(fiber: u64, body: u64, handlers: u64, results: Results) -> P
     objects::retain(body);
     objects::retain(handlers);
     let stack = FiberStack::new(STACK_SIZE)
-        .unwrap_or_else(|_| failure::panic("the program ran out of memory"));
+        .unwrap_or_else(|_| upward::panic("the program ran out of memory"));
     let low = stack.limit().get();
     let code = Coroutine::with_stack(stack, move |yielder: &Yielder<Pair, Aside>, _: Pair| {
         // SAFETY: the fiber lives until `free`, which comes after its code ended; the yielder
         // lives as long as the code runs, which is as long as it is used.
         unsafe { (*memory::pointer::<Fiber>(fiber)).yielder = ptr::from_ref(yielder) };
-        let ended = call(body, handlers, &[]);
+        let ended = calls::call(body, handlers, &[]);
         objects::release(body);
         objects::release(handlers);
         ended
@@ -164,7 +151,7 @@ pub(crate) fn task(code: Box<dyn FnOnce() -> Pair>, caught: Caught) -> u64 {
     // SAFETY: `fiber` was just made, and its code has not started.
     unsafe { (*memory::pointer::<Fiber>(fiber)).caught = caught };
     let stack = FiberStack::new(STACK_SIZE)
-        .unwrap_or_else(|_| failure::panic("the program ran out of memory"));
+        .unwrap_or_else(|_| upward::panic("the program ran out of memory"));
     let low = stack.limit().get();
     let code = Coroutine::with_stack(stack, move |yielder: &Yielder<Pair, Aside>, _: Pair| {
         // SAFETY: as in `start`.
@@ -195,12 +182,12 @@ pub(crate) fn step(fiber: u64, answer: Pair) -> Step {
             CoroutineResult::Yield(Aside::Wait(scheduler)) => return Step::Waits(scheduler),
             CoroutineResult::Yield(Aside::Passed { target, request }) => {
                 if innermost().is_none() {
-                    failure::panic(OUTSIDE_THE_TASK);
+                    upward::panic(OUTSIDE_THE_TASK);
                 }
                 answer = put_aside(target, request);
             }
             CoroutineResult::Yield(Aside::Own(_)) => {
-                failure::panic("an operation of a `handle` that has ended")
+                upward::panic("an operation of a `handle` that has ended")
             }
         }
     }
@@ -223,7 +210,7 @@ fn resume(fiber: u64, answer: Pair) -> CoroutineResult<Aside, Pair> {
     // the code runs, and the code itself reaches only the field of the yielder.
     let code = unsafe { &mut (*memory::pointer::<Fiber>(fiber)).code };
     let Some(code) = code.as_mut().filter(|code| !code.done()) else {
-        failure::panic("`resume` after the code of its `handle` ended")
+        upward::panic("`resume` after the code of its `handle` ended")
     };
     // SAFETY: as above; the field is not part of the code.
     let low = unsafe { (*memory::pointer::<Fiber>(fiber)).low };
@@ -280,7 +267,7 @@ pub(crate) fn drive(fiber: u64, answer: Pair) -> Pair {
             }
             CoroutineResult::Yield(Aside::Wait(scheduler)) => {
                 answer = wait(scheduler)
-                    .unwrap_or_else(|| failure::panic("a task waited outside of its fiber"));
+                    .unwrap_or_else(|| upward::panic("a task waited outside of its fiber"));
             }
         }
     }
@@ -290,7 +277,7 @@ pub(crate) fn drive(fiber: u64, answer: Pair) -> Pair {
 /// the clause resumes. The request lives until then.
 pub(crate) fn put_aside(target: u64, request: u64) -> Pair {
     let Some(current) = innermost() else {
-        failure::panic("an operation of a `handle` that has ended")
+        upward::panic("an operation of a `handle` that has ended")
     };
     // SAFETY: a running fiber is alive, and its yielder was set when its code started.
     let yielder = unsafe { (*memory::pointer::<Fiber>(current)).yielder };
@@ -312,7 +299,7 @@ pub(crate) fn results_of(fiber: u64) -> Results {
 /// Frees a fiber after its `handle` or task ended.
 pub(crate) fn free(fiber: u64) {
     if !is_done(fiber) {
-        failure::panic("a `handle` ended while its code still waits")
+        upward::panic("a `handle` ended while its code still waits")
     }
     // SAFETY: `fiber` came from `Box::into_raw` in `new`, and nothing uses it after this.
     drop(unsafe { Box::from_raw(memory::pointer::<Fiber>(fiber)) });
@@ -369,47 +356,9 @@ fn call_request(request: u64) -> Pair {
     let arguments: Vec<u64> = (1..count)
         .map(|field| objects::field(request, field))
         .collect();
-    let result = call(clause, 0, &arguments);
+    let result = calls::call(clause, 0, &arguments);
     objects::release(request);
     result
-}
-
-/// Calls a closure with handlers and arguments.
-pub(crate) fn call(closure: u64, handlers: u64, arguments: &[u64]) -> Pair {
-    let code = memory::pointer::<u8>(objects::field(closure, 0)).cast_const();
-    match *arguments {
-        [] => code_of::<Call0>(code)(closure, handlers),
-        [one] => code_of::<Call1>(code)(closure, handlers, one),
-        [one, two] => code_of::<Call2>(code)(closure, handlers, one, two),
-        [one, two, three] => code_of::<Call3>(code)(closure, handlers, one, two, three),
-        [one, two, three, four] => code_of::<Call4>(code)(closure, handlers, one, two, three, four),
-        [one, two, three, four, five] => {
-            code_of::<Call5>(code)(closure, handlers, one, two, three, four, five)
-        }
-        [one, two, three, four, five, six] => {
-            code_of::<Call6>(code)(closure, handlers, one, two, three, four, five, six)
-        }
-        [one, two, three, four, five, six, seven] => {
-            let call = code_of::<Call7>(code);
-            call(closure, handlers, one, two, three, four, five, six, seven)
-        }
-        [one, two, three, four, five, six, seven, eight] => {
-            let call = code_of::<Call8>(code);
-            call(
-                closure, handlers, one, two, three, four, five, six, seven, eight,
-            )
-        }
-        _ => failure::panic("an operation with more than eight parameters"),
-    }
-}
-
-/// The code of a closure as a function of the type `F`.
-fn code_of<F: Copy>(code: *const u8) -> F {
-    // SAFETY: compiled code put the address of a function into the closure, which takes the
-    // closure, its handlers, and its arguments, and gives back a value and a stop signal, in the C
-    // calling convention. The callers above pick `F` by the number of arguments that the function
-    // takes: that of the parameters of the operation, or none for the code of a `handle`.
-    unsafe { mem::transmute_copy::<*const u8, F>(&code) }
 }
 
 /// How many fibers of `handle` run now.

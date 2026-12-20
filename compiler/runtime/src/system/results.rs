@@ -2,7 +2,7 @@
 //! a failure or a value.
 
 use super::reactor::Waited;
-use crate::table::Pair;
+use crate::pair::Pair;
 use crate::{text, values};
 
 /// `Ok(value)` for a value that is a number, such as `()` or a file.

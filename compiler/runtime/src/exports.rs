@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 
 use asterion_abi::{Kind, NumberType};
 
-use crate::table::Pair;
+use crate::pair::Pair;
 pub(crate) use crate::tasks::{
     ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_lock,
     ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope, ast_async_send,
@@ -14,8 +14,8 @@ pub(crate) use crate::tasks::{
     ast_defer_leave, ast_turn_give, ast_turn_new, ast_turn_take,
 };
 use crate::{
-    arrays, caught, clock, console, env, failure, fibers, input, lists, numbers, objects, random,
-    system, text,
+    arrays, caught, clock, console, env, failure, fibers, handlers, input, lists, numbers, objects,
+    random, system, tasks, text,
 };
 
 pub(crate) extern "C" fn ast_alloc(bytes: u64) -> u64 {
@@ -39,7 +39,7 @@ pub(crate) extern "C" fn ast_make_static(object: u64) {
 }
 
 pub(crate) extern "C" fn ast_handler(handlers: u64, key: u64) -> u64 {
-    match find_handler(handlers, key) {
+    match handlers::find(handlers, key) {
         Some(handler) => {
             objects::retain(handler);
             handler
@@ -98,11 +98,19 @@ pub(crate) extern "C" fn ast_fiber_free(fiber: u64) {
 }
 
 pub(crate) extern "C" fn ast_catch_panic(body: u64, handlers: u64, objects: u64) -> Pair {
-    caught::catch(body, handlers, objects)
+    let defers = tasks::defers_now();
+    match caught::catch(body, handlers, objects) {
+        caught::Ended::Panicked(result) => {
+            // The panic may have left deferred code whose end the task never saw.
+            tasks::restore_defers(defers);
+            result
+        }
+        caught::Ended::Other(result) => result,
+    }
 }
 
 pub(crate) extern "C" fn ast_row_handlers(handlers: u64, key: u64) -> u64 {
-    let found = find_handler(handlers, key).filter(|found| *found != 0);
+    let found = handlers::find(handlers, key).filter(|found| *found != 0);
     let found = found.unwrap_or(handlers);
     objects::retain(found);
     found
@@ -593,29 +601,4 @@ pub(crate) extern "C" fn ast_float_ln(value: u64, number: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_shift_too_wide(count: u64, number: u64) -> u64 {
     failure::raise(&numbers::shift_too_wide(count, number))
-}
-
-/// The key that links an object of handlers to its parent, where the keys that come after it are
-/// looked for (EFF-30).
-const PARENT: &[u8] = b"*";
-
-/// The value of the first pair with the key, also in the parents.
-pub(crate) fn find_handler(handlers: u64, key: u64) -> Option<u64> {
-    let mut handlers = handlers;
-    'objects: while handlers != 0 {
-        let pairs = objects::field_count(handlers) / 2;
-        for pair in 0..pairs {
-            let found = objects::field(handlers, pair * 2);
-            let value = objects::field(handlers, pair * 2 + 1);
-            if found == key || text::bytes(found) == text::bytes(key) {
-                return Some(value);
-            }
-            if text::bytes(found) == PARENT {
-                handlers = value;
-                continue 'objects;
-            }
-        }
-        return None;
-    }
-    None
 }

@@ -8,10 +8,10 @@ use std::sync::Mutex;
 
 use asterion_abi::{Kind, SHAPE, Shape};
 
-use super::bytes;
-use crate::fibers;
-use crate::table::Pair;
-use crate::{memory, objects, system, tasks, tests, text, values};
+use crate::bytes;
+use crate::calls;
+use crate::pair::Pair;
+use crate::{failure, memory, objects, system, tasks, text, values};
 
 /// A request that a request function answers.
 #[derive(Debug, Clone, Copy)]
@@ -56,7 +56,7 @@ pub(crate) fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
     if let Some(watch) = &watch {
         watch.answered_by(task);
     }
-    let ended = fibers::call(handler, handlers, &[request]);
+    let ended = calls::call(handler, handlers, &[request]);
     if let Some(watch) = &watch {
         watch.answered_by(0);
     }
@@ -90,7 +90,7 @@ fn response(result: u64) -> u64 {
         objects::release(result);
         return text::some_object(inside);
     }
-    if !tests::running() {
+    if !failure::in_tests() {
         eprintln!("error: {}", text::string(inside));
     }
     objects::release(result);

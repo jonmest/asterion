@@ -17,7 +17,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
 
-use crate::{failure, memory, reuse, tasks};
+use crate::{memory, reuse, upward};
 
 /// How many objects are alive: made, and not freed or made static.
 static ALIVE: AtomicI64 = AtomicI64::new(0);
@@ -61,7 +61,7 @@ pub(crate) fn allocate(bytes: u64) -> u64 {
     let size = usize::try_from(bytes.max(8).saturating_add(marks)).unwrap_or(usize::MAX);
     let pointer = reuse::allocate(size);
     if pointer.is_null() {
-        failure::panic("there is no memory left");
+        upward::panic("there is no memory left");
     }
     ALIVE.fetch_add(1, Ordering::Relaxed);
     MADE.fetch_add(1, Ordering::Relaxed);
@@ -82,11 +82,11 @@ fn check(object: u64) {
     }
     match memory::read(object, -16) {
         ALIVE_MARK => {}
-        FREED_MARK => failure::panic(
+        FREED_MARK => upward::panic(
             "the compiler made a mistake: the reference count of an object changed after it was \
              freed, so a count was one too low before",
         ),
-        _ => failure::panic(
+        _ => upward::panic(
             "the compiler made a mistake: a reference count changed in memory that is not an \
              object",
         ),
@@ -119,7 +119,7 @@ pub(crate) fn release(object: u64) {
             if Shape::from_word(memory::read(object, SHAPE)).map(|shape| shape.kind)
                 == Some(Kind::Native)
             {
-                tasks::freed(object);
+                upward::native_freed(object);
             }
             free(object);
         }
@@ -197,7 +197,8 @@ pub(crate) fn make_static(object: u64) {
     }
 }
 
-fn count(object: u64) -> i64 {
+/// The reference count of an object: negative while tasks share it.
+pub(crate) fn count(object: u64) -> i64 {
     memory::read(object, COUNT).cast_signed()
 }
 
@@ -247,39 +248,5 @@ fn free(object: u64) {
     {
         // SAFETY: `oldest` came from `malloc` in `allocate`, and it was freed long enough ago.
         unsafe { libc::free(memory::pointer(oldest)) }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{count, release, retain, share};
-    use crate::{text, values};
-
-    // [EFF-32]
-    #[test]
-    fn a_shared_object_and_what_it_holds_count_atomically() {
-        let held = text::new("a");
-        retain(held);
-        let holder = values::fields(0, &[held], 1);
-        share(holder);
-        assert_eq!(count(holder), -1);
-        assert_eq!(count(held), -2);
-        retain(holder);
-        assert_eq!(count(holder), -2);
-        release(holder);
-        release(holder);
-        assert_eq!(count(held), -1);
-        release(held);
-    }
-
-    // [EFF-32]
-    #[test]
-    fn marking_stops_at_objects_that_are_shared_already() {
-        let held = text::new("a");
-        share(held);
-        let holder = values::fields(0, &[held], 1);
-        share(holder);
-        assert_eq!(count(held), -1);
-        release(holder);
     }
 }

@@ -2,11 +2,11 @@
 
 use std::env;
 use std::process;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use asterion_abi::PANICKED as PANICKED_SIGNAL;
 
-use crate::table::Pair;
+use crate::pair::Pair;
 use crate::{caught, console, objects, text};
 
 /// The exit code of a program that panicked (PRG-05).
@@ -21,6 +21,19 @@ pub(crate) const OBJECTS_LEFT: i32 = 3;
 
 /// The file that a test sends the message of its panic to, or -1 outside of tests.
 static TEST_PIPE: AtomicI32 = AtomicI32::new(-1);
+
+/// Whether the program runs its tests.
+static IN_TESTS: AtomicBool = AtomicBool::new(false);
+
+/// Notes that the program runs its tests, and not `main`.
+pub(crate) fn run_tests() {
+    IN_TESTS.store(true, Ordering::Relaxed);
+}
+
+/// Whether the program runs its tests, which do not write the failures of request functions.
+pub(crate) fn in_tests() -> bool {
+    IN_TESTS.load(Ordering::Relaxed)
+}
 
 /// Sends the message of a later panic to this file instead of standard error.
 pub(crate) fn report_to(file: i32) {

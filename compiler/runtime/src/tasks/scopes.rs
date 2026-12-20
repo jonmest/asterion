@@ -14,9 +14,9 @@ use super::{Id, Native, Running, World, answer, cancelled, channels, native, opt
 use asterion_abi::PANICKED;
 
 use crate::caught;
-use crate::fibers::{self, Caught, Results};
-use crate::table::Pair;
-use crate::{failure, objects};
+use crate::fibers::{Caught, Results};
+use crate::pair::Pair;
+use crate::{calls, failure, objects};
 
 /// A task.
 pub(super) struct Task {
@@ -104,7 +104,7 @@ impl Closure {
     /// Calls the closure, and then lets go of it.
     pub(super) fn call(self) -> Pair {
         let arguments: Vec<u64> = self.argument.into_iter().collect();
-        let ended = fibers::call(self.function, self.handlers, &arguments);
+        let ended = calls::call(self.function, self.handlers, &arguments);
         self.release();
         ended
     }

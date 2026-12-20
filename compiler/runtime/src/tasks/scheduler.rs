@@ -16,12 +16,12 @@ use tokio::time;
 
 use super::cells::{self, Cell, Hot, Thread};
 use super::scopes::{self, Code, NewTask, Outcome, State, Task};
+use super::stopping;
 use super::{
     After, Clock, Id, Numbered, Running, World, answer, cancel, enter, leave, lines, outside, with,
 };
 use crate::fibers::{self, Results, Step};
-use crate::system::stopping;
-use crate::table::Pair;
+use crate::pair::Pair;
 use crate::{caught, failure, stack};
 
 /// A scheduler of tasks.

@@ -4,7 +4,7 @@
 use asterion_abi::{SHAPE, Shape};
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 
-use crate::system::web;
+use crate::bytes;
 use crate::{arrays, memory, objects, text, values};
 
 /// The names of the variants of `Method`, in the order of its declaration.
@@ -91,7 +91,7 @@ pub(super) fn request(method: u16, url: &str, headers: &[Header], body: &[u8]) -
         method,
         text::new(url),
         self::headers(headers),
-        web::array(body),
+        bytes::array(body),
     ];
     values::fields(0, &made, 0b1111)
 }
@@ -104,7 +104,7 @@ pub(super) fn request_of(request: u64) -> Request {
         method: METHODS.get(position).copied().unwrap_or("GET"),
         url: text::string(objects::field(request, 1)),
         headers: header_list(objects::field(request, 2)),
-        body: web::to_vec(objects::field(request, 3)),
+        body: bytes::to_vec(objects::field(request, 3)),
     }
 }
 
@@ -112,7 +112,7 @@ pub(super) fn request_of(request: u64) -> Request {
 pub(super) fn response_of(response: u64) -> (u64, Vec<Header>, Vec<u8>) {
     let status = objects::field(response, 0);
     let headers = header_list(objects::field(response, 1));
-    (status, headers, web::to_vec(objects::field(response, 2)))
+    (status, headers, bytes::to_vec(objects::field(response, 2)))
 }
 
 /// A `Server` or another value of a number and an address.

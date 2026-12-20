@@ -72,3 +72,38 @@ mod tests {
         objects::release(array);
     }
 }
+
+/// The tests of counts that tasks share, which make objects with fields.
+#[cfg(test)]
+mod shared {
+    use crate::objects::{count, release, retain, share};
+    use crate::{text, values};
+
+    // [EFF-32]
+    #[test]
+    fn a_shared_object_and_what_it_holds_count_atomically() {
+        let held = text::new("a");
+        retain(held);
+        let holder = values::fields(0, &[held], 1);
+        share(holder);
+        assert_eq!(count(holder), -1);
+        assert_eq!(count(held), -2);
+        retain(holder);
+        assert_eq!(count(holder), -2);
+        release(holder);
+        release(holder);
+        assert_eq!(count(held), -1);
+        release(held);
+    }
+
+    // [EFF-32]
+    #[test]
+    fn marking_stops_at_objects_that_are_shared_already() {
+        let held = text::new("a");
+        share(held);
+        let holder = values::fields(0, &[held], 1);
+        share(holder);
+        assert_eq!(count(held), -1);
+        release(holder);
+    }
+}

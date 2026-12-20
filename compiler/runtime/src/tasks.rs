@@ -25,6 +25,7 @@ mod locks;
 mod outside;
 mod scheduler;
 mod scopes;
+mod stopping;
 mod turns;
 mod waking;
 
@@ -47,12 +48,12 @@ pub(crate) use exports::{
 };
 pub(crate) use outside::{Parked, cancel_task, park, stop_main};
 pub(crate) use scheduler::tokio;
+pub(crate) use stopping::{ask, asked, is_stopped};
 pub(crate) use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
 
-use crate::exports::find_handler;
 use crate::fibers::{self, Results};
-use crate::table::Pair;
-use crate::{failure, memory, objects, values};
+use crate::pair::Pair;
+use crate::{failure, handlers, memory, objects, values};
 
 /// The number of a scheduler, task, scope, lock, channel, or publisher.
 type Id = u64;
@@ -298,7 +299,7 @@ fn current_of(scheduler: Id) -> Option<Running> {
 
 /// Whose `Async` the handler under the key is. Panics for a handler that the program wrote.
 fn target_of(handlers: u64, key: u64) -> Target {
-    let handler = find_handler(handlers, key).unwrap_or(0);
+    let handler = handlers::find(handlers, key).unwrap_or(0);
     if handler == 0 || shape(handler).is_none_or(|shape| shape.tag != SYSTEM_ASYNC) {
         failure::panic("tasks cannot run under a handler for `Async` alone");
     }
@@ -397,26 +398,21 @@ fn channel_object(channel: Arc<channels::Channel>) -> u64 {
     memory::write(object, MASK, 0);
     memory::write(object, objects::field_offset(0), Native::Channel.code());
     memory::write(object, objects::field_offset(1), channel.id);
-    let pointer = memory::address(Arc::into_raw(channel).cast_mut());
-    memory::write(object, objects::field_offset(2), pointer);
+    memory::write(object, objects::field_offset(2), memory::arc_word(channel));
     object
 }
 
 /// The channel of a value for one, with a reference of its own.
 fn channel_from(object: u64) -> Arc<channels::Channel> {
     id_of(object, Native::Channel);
-    let pointer = memory::pointer::<channels::Channel>(objects::field(object, 2)).cast_const();
-    // SAFETY: the value holds a reference to the channel from `channel_object` until it is freed.
-    unsafe { Arc::increment_strong_count(pointer) };
-    // SAFETY: as above; the count was just raised for this reference.
-    unsafe { Arc::from_raw(pointer) }
+    // The value holds a reference to the channel from `channel_object` until it is freed.
+    memory::arc_clone(objects::field(object, 2))
 }
 
 /// Takes back the reference that a value for a channel holds, when the value is freed.
 fn channel_of(object: u64) -> Arc<channels::Channel> {
-    let pointer = memory::pointer::<channels::Channel>(objects::field(object, 2)).cast_const();
-    // SAFETY: the value held this reference from `channel_object`, and is freed now.
-    unsafe { Arc::from_raw(pointer) }
+    // The value held this reference from `channel_object`, and is freed now.
+    memory::arc_take(objects::field(object, 2))
 }
 
 /// The number of a value of the runtime library, which has to be of the kind.

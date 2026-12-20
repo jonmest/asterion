@@ -13,9 +13,9 @@ use super::{
     Clock, Native, Running, Target, answer, channel_from, channel_object, closure_target, current,
     current_of, id_of, innermost, native, option, results, stop_results, suspend, target_of, with,
 };
-use crate::fibers::{self, Results};
-use crate::table::Pair;
-use crate::{failure, memory, objects, text, values};
+use crate::fibers::Results;
+use crate::pair::Pair;
+use crate::{calls, failure, memory, objects, text, values};
 
 const OUTSIDE: &str = "code inside `async.simulate` waited on a task or handler from outside";
 
@@ -132,7 +132,7 @@ pub(crate) extern "C" fn ast_async_simulate(
         Box::new(move || {
             let scheduler = innermost(&|_| true).map(|found| found.scheduler);
             let simulated = simulated_handlers(code, scheduler.unwrap_or(0), key, handlers);
-            let ended = fibers::call(body, simulated, &[]);
+            let ended = calls::call(body, simulated, &[]);
             objects::release(simulated);
             ended
         }),
@@ -183,7 +183,7 @@ pub(crate) extern "C" fn ast_async_alone(lock: u64, body: u64, handlers: u64, ke
             }
         }
     }
-    let ended = fibers::call(body, handlers, &[]);
+    let ended = calls::call(body, handlers, &[]);
     with(|world| locks::release(world, lock, holder));
     ended
 }

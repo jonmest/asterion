@@ -10,10 +10,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use asterion_abi::{SHAPE, Shape};
 
 use super::problems::{self, Call, FileProblem};
+use crate::bytes;
+use crate::pair::Pair;
 use crate::system::reactor;
 use crate::system::results;
-use crate::system::web;
-use crate::table::Pair;
 use crate::{failure, memory, text};
 
 /// The most that one read of the system takes.
@@ -182,7 +182,9 @@ pub(crate) fn read(number: u64, count: u64) -> Pair {
         }
         Ok(take(file, count))
     };
-    with_file(number, work, |bytes| results::ok_object(web::array(&bytes)))
+    with_file(number, work, |bytes| {
+        results::ok_object(bytes::array(&bytes))
+    })
 }
 
 /// `Files.read_line(file)`: the next line without its line end, or `None` at the end.
@@ -226,7 +228,7 @@ pub(crate) fn read_line(number: u64) -> Pair {
 
 /// `Files.write(file, bytes)`: writes all bytes.
 pub(crate) fn write(number: u64, bytes: u64) -> Pair {
-    let bytes = web::to_vec(bytes);
+    let bytes = bytes::to_vec(bytes);
     let work = move |file: &mut OpenFile| {
         if file.can_read {
             let refused = io::Error::from_raw_os_error(libc::EBADF);

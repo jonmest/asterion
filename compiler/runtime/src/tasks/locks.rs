@@ -7,7 +7,7 @@ use super::scopes::{self, Cancel, Reason, State};
 use super::{Id, Running, World, answer, cancelled, channels};
 use crate::failure;
 use crate::fibers::Results;
-use crate::table::Pair;
+use crate::pair::Pair;
 
 /// A lock.
 #[derive(Default)]

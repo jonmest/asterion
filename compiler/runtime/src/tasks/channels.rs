@@ -18,7 +18,7 @@ use super::scheduler::Place;
 use super::scopes::{Reason, State};
 use super::{Clock, Id, World, answer};
 use crate::fibers::Results;
-use crate::table::Pair;
+use crate::pair::Pair;
 use crate::{failure, objects};
 
 /// A channel.

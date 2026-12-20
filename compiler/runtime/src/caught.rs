@@ -25,9 +25,9 @@ use asterion_abi::PANICKED;
 use corosensei::stack::Stack;
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
+use crate::pair::Pair;
 use crate::system::fiber_stack::FiberStack;
-use crate::table::Pair;
-use crate::{failure, fibers, memory, objects, stack, tasks, text};
+use crate::{failure, fibers, memory, objects, stack, text};
 
 /// The size of the stack of the caught code. Only the pages that it uses take memory.
 const STACK_SIZE: usize = 64 << 20;
@@ -135,11 +135,21 @@ fn leave_with(message: Message) {
     unsafe { (*yielder).suspend(()) };
 }
 
+/// How a call of `catch_panic` ended.
+pub(crate) enum Ended {
+    /// A panic ended the code, with `Some(message)` as the result. The panic may have left
+    /// deferred code whose end the task never saw: the caller puts back how much deferred code the
+    /// task ran when the call began (`ast_catch_panic`).
+    Panicked(Pair),
+    /// The code came to its end, with `None` as the result, or stopped, with its stop signal.
+    Other(Pair),
+}
+
 /// `catch_panic(body)`: calls the closure `body` with `handlers`. Gives back `Some(message)` if a
 /// panic ended it, `None` if it came to its end, or its stop signal as it is, also a panic further
 /// out that stopped it. `objects` is nonzero if the result of the closure is an object, which is
-/// let go of.
-pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Pair {
+/// let go of. It knows nothing of tasks: see `Ended::Panicked`.
+pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Ended {
     let stack = FiberStack::new(STACK_SIZE)
         .unwrap_or_else(|_| failure::panic("the program ran out of memory"));
     let id = CatchId(NEXT.fetch_add(1, Ordering::Relaxed));
@@ -166,7 +176,6 @@ pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Pair {
             id,
         });
     });
-    let defers = tasks::defers_now();
     let outer = stack::enter_fiber(low);
     let result = code.resume(());
     stack::enter_fiber(outer);
@@ -176,16 +185,14 @@ pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Pair {
     });
     match result {
         CoroutineResult::Return(panicked) if panicked.status == PANICKED && panicked.value != 0 => {
-            // The panic may have left deferred code whose end the task never saw.
-            tasks::restore_defers(defers);
-            done(text::some_object(panicked.value))
+            Ended::Panicked(done(text::some_object(panicked.value)))
         }
-        CoroutineResult::Return(ended) if ended.status != 0 => ended,
+        CoroutineResult::Return(ended) if ended.status != 0 => Ended::Other(ended),
         CoroutineResult::Return(ended) => {
             if objects != 0 {
                 objects::release(ended.value);
             }
-            done(text::none())
+            Ended::Other(done(text::none()))
         }
         CoroutineResult::Yield(()) => {
             // SAFETY: the code was left in the middle of its calls and is never resumed. Nothing
@@ -194,13 +201,12 @@ pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Pair {
             // numbers only, so nothing is lost there.
             unsafe { code.force_reset() };
             fibers::truncate(depth);
-            tasks::restore_defers(defers);
             let message = match ended.and_then(|catch| catch.message) {
                 Some(Message::Text(message)) => message,
                 Some(Message::Fixed(bytes)) => String::from_utf8_lossy(bytes).into_owned(),
                 None => String::new(),
             };
-            done(text::some_object(text::new(&message)))
+            Ended::Panicked(done(text::some_object(text::new(&message))))
         }
     }
 }
@@ -217,9 +223,16 @@ mod tests {
 
     use asterion_abi::PANICKED;
 
-    use super::{catch, thrown_away};
-    use crate::table::Pair;
+    use super::{Ended, thrown_away};
+    use crate::pair::Pair;
     use crate::{failure, memory, objects, text};
+
+    /// `catch_panic`, with the result that its export gives compiled code.
+    fn catch(body: u64, handlers: u64, objects: u64) -> Pair {
+        match super::catch(body, handlers, objects) {
+            Ended::Panicked(result) | Ended::Other(result) => result,
+        }
+    }
 
     extern "C" fn panics(_closure: u64, _handlers: u64) -> Pair {
         failure::panic("it broke")

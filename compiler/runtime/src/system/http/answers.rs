@@ -11,8 +11,8 @@ use super::outgoing::Outgoing;
 use super::problems::HttpProblem;
 use super::shapes::{self, Header};
 use super::writers;
+use crate::pair::Pair;
 use crate::system::results;
-use crate::table::Pair;
 use crate::{failure, objects};
 
 /// A request that waits for its answer.

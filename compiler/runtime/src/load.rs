@@ -12,7 +12,8 @@ use std::slice;
 use asterion_abi::{HEADER_SIZE, Header, PAGE, RuntimeFunction, TRAILER_SIZE, Trailer};
 
 use crate::memory;
-use crate::table::{Pair, TABLE, Table};
+use crate::pair::Pair;
+use crate::table::{TABLE, Table};
 
 /// A compiled program in memory.
 pub(crate) struct Image {

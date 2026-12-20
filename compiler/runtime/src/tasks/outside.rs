@@ -14,7 +14,7 @@ use super::cells::{self, Cell};
 use super::scopes::Reason;
 use super::{Clock, Id, Target, World, answer, cancel, current, suspend, with};
 use crate::failure;
-use crate::table::Pair;
+use crate::pair::Pair;
 
 /// The result of work outside of the program.
 pub(crate) type Outcome = Box<dyn Any + Send>;

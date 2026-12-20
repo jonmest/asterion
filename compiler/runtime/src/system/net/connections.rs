@@ -10,12 +10,12 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::Mutex as Lock;
 
 use super::problems::{self, NetProblem};
+use crate::bytes;
+use crate::pair::Pair;
 use crate::system::addresses;
 use crate::system::race::{self, Stopper};
 use crate::system::reactor;
 use crate::system::results;
-use crate::system::web;
-use crate::table::Pair;
 use crate::{failure, objects, text, values};
 
 /// The most that one read of the system takes.
@@ -94,7 +94,7 @@ pub(crate) fn read(connection: u64, count: u64) -> Pair {
     let peer = found.peer.clone();
     if count == 0 {
         return results::answer(reactor::Waited::Done(()), |()| {
-            results::ok_object(web::array(&[]))
+            results::ok_object(bytes::array(&[]))
         });
     }
     let count = usize::try_from(count).unwrap_or(PART).min(PART);
@@ -126,7 +126,7 @@ pub(crate) fn read(connection: u64, count: u64) -> Pair {
             .unwrap_or(Err(NetProblem::Closed))
     });
     results::answer(waited, |read| match read {
-        Ok(bytes) => results::ok_object(web::array(&bytes)),
+        Ok(bytes) => results::ok_object(bytes::array(&bytes)),
         Err(problem) => problem.failure(&peer),
     })
 }
@@ -135,7 +135,7 @@ pub(crate) fn read(connection: u64, count: u64) -> Pair {
 pub(crate) fn write(connection: u64, bytes: u64) -> Pair {
     let found = connection_of(connection);
     let peer = found.peer.clone();
-    let bytes = web::to_vec(bytes);
+    let bytes = bytes::to_vec(bytes);
     let waited = reactor::wait(async move {
         if found.ended.load(Ordering::Relaxed) || found.lost.load(Ordering::Relaxed) {
             return Err(NetProblem::Closed);

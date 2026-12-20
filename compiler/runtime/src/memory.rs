@@ -3,6 +3,7 @@
 
 use std::ptr;
 use std::slice;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU64};
 
 /// The pointer for an address that compiled code or this library made.
@@ -69,6 +70,31 @@ pub(crate) fn fill(object: u64, length: usize, byte: u8) {
     let start = pointer::<u8>(object);
     // SAFETY: the caller owns the `length` bytes of a freed object, which nothing else uses.
     unsafe { ptr::write_bytes(start, byte, length) }
+}
+
+/// The word that an object holds for a value that `Arc` keeps: its address, which keeps one
+/// reference to the value until `arc_take` takes it back.
+pub(crate) fn arc_word<T>(value: Arc<T>) -> u64 {
+    address(Arc::into_raw(value).cast_mut())
+}
+
+/// A new reference to the value of a word from `arc_word`, which the word keeps as well.
+pub(crate) fn arc_clone<T>(word: u64) -> Arc<T> {
+    let pointer = pointer::<T>(word).cast_const();
+    // SAFETY: the word came from `arc_word` for a value of the type `T`, and the object that holds
+    // it is alive, so the word still keeps its reference.
+    unsafe { Arc::increment_strong_count(pointer) };
+    // SAFETY: as above; the count was just raised for this reference.
+    unsafe { Arc::from_raw(pointer) }
+}
+
+/// Takes back the reference that a word from `arc_word` keeps, when the object that holds it is
+/// freed.
+pub(crate) fn arc_take<T>(word: u64) -> Arc<T> {
+    let pointer = pointer::<T>(word).cast_const();
+    // SAFETY: the word came from `arc_word` for a value of the type `T`, and kept its reference
+    // until now; the object that held it is freed, so nothing takes it back again.
+    unsafe { Arc::from_raw(pointer) }
 }
 
 fn shifted(object: u64, offset: i32) -> u64 {

@@ -6,13 +6,22 @@ use crate::failure;
 use crate::load::{self, Image};
 use crate::stack;
 use crate::system::stopping;
+use crate::tasks;
 use crate::tests;
+use crate::upward::{self, Upward};
 
 /// The size of the stack of the program. Only the pages that it uses take memory.
 const STACK: usize = 1 << 30;
 
 /// Loads and runs the program, and ends the process.
 pub(crate) fn run() -> ! {
+    // Before anything else: the lower parts of the runtime library panic and tell the tasks
+    // through these.
+    upward::install(Upward {
+        panic: failure::panic,
+        panic_from_signal: failure::panic_from_signal,
+        native_freed: tasks::freed,
+    });
     let image = match load::load() {
         Ok(image) => image,
         Err(problem) => {

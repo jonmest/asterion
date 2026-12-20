@@ -3,16 +3,7 @@
 use asterion_abi::with_runtime_functions;
 
 use crate::exports;
-
-/// A value and a stop signal, which a function gives back in two registers.
-#[repr(C)]
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Pair {
-    /// The value.
-    pub(crate) value: u64,
-    /// Zero, or what stops the computation.
-    pub(crate) status: u64,
-}
+use crate::pair::Pair;
 
 /// The type of a function of the table.
 macro_rules! signature {

@@ -11,10 +11,10 @@ use tokio::sync::Mutex as Lock;
 
 use super::answers;
 use super::problems::{self, HttpProblem};
+use crate::bytes;
+use crate::pair::Pair;
 use crate::system::reactor::{self, Waited};
 use crate::system::results;
-use crate::system::web;
-use crate::table::Pair;
 use crate::{failure, objects};
 
 /// Whose body a stream reads.
@@ -85,7 +85,7 @@ pub(crate) fn read(stream: u64, count: u64) -> Pair {
     };
     let url = found.url.clone();
     if count == 0 {
-        return results::answer(Waited::Done(()), |()| results::ok_object(web::array(&[])));
+        return results::answer(Waited::Done(()), |()| results::ok_object(bytes::array(&[])));
     }
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let waited = reactor::wait(async move {
@@ -93,7 +93,7 @@ pub(crate) fn read(stream: u64, count: u64) -> Pair {
         next(&mut reading, count, found.source).await
     });
     results::answer(waited, |read| match read {
-        Ok(bytes) => results::ok_object(web::array(&bytes)),
+        Ok(bytes) => results::ok_object(bytes::array(&bytes)),
         Err(problem) => problem.failure(&url),
     })
 }

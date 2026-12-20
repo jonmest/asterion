@@ -12,7 +12,7 @@ use std::mem;
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::failure;
+use crate::upward;
 
 /// The message of the panic, the same as in the JavaScript target.
 const MESSAGE: &[u8] = b"the program ran out of stack";
@@ -144,7 +144,7 @@ extern "C" fn on_fault(
     if is_stack_overflow(fault, LOW.load(Ordering::Relaxed))
         || is_stack_overflow(fault, FIBER_LOW.get())
     {
-        failure::panic_from_signal(MESSAGE);
+        upward::panic_from_signal(MESSAGE);
     }
     // SAFETY: restoring the default action of a signal; the fault repeats and ends the process.
     unsafe {
