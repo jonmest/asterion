@@ -1,0 +1,17 @@
+// Checks whose facts say they cannot fail inside a program that catches panics: the pass after the
+// lowering still puts a check of the stop signal after them, and the code generator leaves it out
+// together with the check of the arithmetic (MOD-30, TYP-43).
+
+import std/testing with assert_panics
+
+test "facts leave out checks where a panic is caught" {
+  let a: i64 = 10
+  let b: i64 = 20
+  assert(a + b + 1 == 31)
+  let items = [1, 2, 3]
+  let length = items.len().to_i64()
+  assert(length + 1 == 4)
+  let small: i8 = 100
+  let big: i8 = 28
+  assert(assert_panics { small + big }.contains("does not fit `i8`"))
+}

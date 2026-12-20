@@ -154,6 +154,7 @@ modules/MOD_23_failing_tests.ast
 modules/MOD_23_failures_in_tests.ast
 modules/MOD_23_failures_with_floats_and_collections.ast
 modules/MOD_24_own_names_before_the_prelude.ast
+modules/MOD_30_arithmetic_when_a_panic_is_caught.ast
 modules/MOD_30_catching_a_panic_from_every_source.ast
 modules/MOD_30_expecting_a_panic.ast
 modules/MOD_30_panics_of_tasks_and_of_the_runtime.ast
@@ -281,6 +282,7 @@ types/TYP_40_variants_that_written_closures_place.ast
 types/TYP_41_closure_types_from_later_uses.ast
 types/TYP_42_large_json.ast
 types/TYP_42_limits_of_json.ast
+types/TYP_43_arithmetic_at_the_edges.ast
 types/TYP_43_checked_division.ast
 types/TYP_43_overflow.ast
 types/TYP_43_overflow_functions.ast
