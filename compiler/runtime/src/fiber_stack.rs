@@ -2,6 +2,9 @@
 //! take memory, with a guard page at its low end that `stack.rs` turns into the panic of a full
 //! stack.
 //!
+//! A stack that is let go of is kept for the next fiber, up to `KEPT` of them, so that a server,
+//! which starts a task for each request, does not map and unmap memory for each.
+//!
 //! It is what `corosensei` calls its default stack, written here so that `corosensei` is built
 //! without its default features: they bring `windows-sys` in a version that `tokio` does not
 //! use, which the check of dependencies refuses (decision 0029).
@@ -9,9 +12,23 @@
 use std::io;
 use std::mem::ManuallyDrop;
 use std::ptr;
+use std::sync::{Mutex, PoisonError};
 
 use corosensei::stack::valgrind::ValgrindStackRegistration;
 use corosensei::stack::{Stack, StackPointer};
+
+/// How many stacks that were let go of are kept.
+const KEPT: usize = 64;
+
+/// A mapping of a stack that no fiber uses.
+struct Mapping {
+    /// The lowest address, of the guard page.
+    low: usize,
+    length: usize,
+}
+
+/// The stacks that were let go of, for new fibers.
+static KEPT_STACKS: Mutex<Vec<Mapping>> = Mutex::new(Vec::new());
 
 /// The stack of a fiber.
 pub(crate) struct FiberStack {
@@ -31,6 +48,13 @@ impl FiberStack {
             .checked_add(page.saturating_mul(2).saturating_sub(1))
             .ok_or_else(|| io::Error::from(io::ErrorKind::OutOfMemory))?
             & !(page - 1);
+        let kept = KEPT_STACKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop_if(|kept| kept.length == length);
+        if let Some(kept) = kept {
+            return FiberStack::of(ptr::without_provenance_mut(kept.low), length);
+        }
         // SAFETY: a new anonymous private mapping, which touches no memory that exists.
         let mapped = unsafe {
             libc::mmap(
@@ -46,13 +70,7 @@ impl FiberStack {
             return Err(io::Error::last_os_error());
         }
         let low = mapped.cast::<u8>();
-        let base = StackPointer::new(low.addr().saturating_add(length))
-            .ok_or_else(|| io::Error::from(io::ErrorKind::OutOfMemory))?;
-        let stack = FiberStack {
-            base,
-            length,
-            valgrind: ManuallyDrop::new(ValgrindStackRegistration::new(low, length)),
-        };
+        let stack = FiberStack::of(low, length)?;
         // SAFETY: the page after the guard page lies inside the mapping made above, and so do the
         // `length - page` bytes from it, which are at least `size`.
         let usable = unsafe { low.add(page) };
@@ -69,6 +87,17 @@ impl FiberStack {
         }
         Ok(stack)
     }
+
+    /// The stack in the mapping from `low` of `length` bytes.
+    fn of(low: *mut u8, length: usize) -> io::Result<FiberStack> {
+        let base = StackPointer::new(low.addr().saturating_add(length))
+            .ok_or_else(|| io::Error::from(io::ErrorKind::OutOfMemory))?;
+        Ok(FiberStack {
+            base,
+            length,
+            valgrind: ManuallyDrop::new(ValgrindStackRegistration::new(low, length)),
+        })
+    }
 }
 
 impl Drop for FiberStack {
@@ -76,6 +105,15 @@ impl Drop for FiberStack {
         // SAFETY: the registration is dropped once, here, before the memory goes away.
         unsafe { ManuallyDrop::drop(&mut self.valgrind) };
         let low = self.base.get() - self.length;
+        let mut kept = KEPT_STACKS.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.len() < KEPT {
+            kept.push(Mapping {
+                low,
+                length: self.length,
+            });
+            return;
+        }
+        drop(kept);
         // SAFETY: `low` and `length` are those of the mapping that `new` made, and no fiber runs
         // on the stack any more when it is dropped.
         unsafe { libc::munmap(ptr::without_provenance_mut(low), self.length) };
@@ -116,5 +154,14 @@ mod tests {
         let length = stack.base().get() - stack.limit().get();
         assert!(length >= 64 * 1024 + 4096);
         assert_eq!(stack.base().get() % 4096, 0);
+    }
+
+    #[test]
+    fn a_stack_that_was_let_go_of_is_used_again() {
+        let first = FiberStack::new(64 * 1024).unwrap();
+        let base = first.base().get();
+        drop(first);
+        let second = FiberStack::new(64 * 1024).unwrap();
+        assert_eq!(second.base().get(), base);
     }
 }
