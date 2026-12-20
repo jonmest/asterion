@@ -137,6 +137,7 @@ impl Code<'_> {
             handlers,
             value,
             on_return,
+            ..
         } = &self.body.expressions[id]
         else {
             return String::new();

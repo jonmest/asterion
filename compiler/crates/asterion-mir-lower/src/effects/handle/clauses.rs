@@ -58,15 +58,17 @@ struct Outside<'clause> {
 }
 
 impl Lowering<'_, '_> {
-    /// `handle value { clauses }`, with an optional `return` clause.
+    /// `handle value { clauses }`, with an optional `return` clause. `result` is the type of the
+    /// whole `handle`.
     pub(crate) fn handle_expression(
         &mut self,
         handlers: &[Handler],
         value: ExprId,
         on_return: Option<&Return>,
+        result: &Ty,
     ) -> Lowered<Valued> {
         if is_later(self.body, handlers) {
-            return self.handle_later(handlers, value, on_return);
+            return self.handle_later(handlers, value, on_return, result);
         }
         let token = self.local_value("token", Class::Number, Value::Token(Class::Number))?;
         let turn = self.turn_for(handlers, value)?;

@@ -235,6 +235,7 @@ impl Lowering<'_, '_> {
             handlers.push((Handler { effect, variable }, vec![lowered]));
         }
         let on_return = on_return.map(|clause| self.on_return(clause)).transpose()?;
+        let result = self.ty_of(id)?;
         let count = self.handlers.len();
         self.handlers
             .extend(handlers.iter().map(|(handler, _)| *handler));
@@ -250,6 +251,7 @@ impl Lowering<'_, '_> {
             handlers: handlers.collect(),
             value: value?,
             on_return,
+            result,
         })
     }
 

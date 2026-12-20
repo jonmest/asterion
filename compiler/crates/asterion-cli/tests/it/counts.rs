@@ -138,3 +138,30 @@ fn native_code_for_early_exits_grows_with_exits_plus_values_not_their_product() 
     assert!(many_few > few_few && few_many > few_few);
     assert_eq!(many_many + few_few, many_few + few_many);
 }
+
+/// The functions of MIR that nothing refers to: a header `f7 name(...)` whose `f7` appears
+/// nowhere else in the printed MIR.
+fn unused_functions(mir: &str) -> Vec<String> {
+    let words: Vec<&str> = mir
+        .split(|character: char| !character.is_ascii_alphanumeric())
+        .collect();
+    let headers = mir.lines().filter_map(|line| {
+        let name = line.split(' ').next()?;
+        let digits = name.strip_prefix('f')?;
+        let is_header = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
+        is_header.then_some(name)
+    });
+    headers
+        .filter(|name| words.iter().filter(|word| *word == name).count() < 2)
+        .map(str::to_owned)
+        .collect()
+}
+
+// [EFF-12]
+#[test]
+fn native_a_handle_whose_code_never_ends_leaves_no_function_that_nothing_uses() {
+    let output = run("never_ends", &[("ASTERION_DEBUG_MIR", "1")]);
+    assert_eq!(output.status.code(), Some(0), "{}", errors(&output));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "err");
+    assert_eq!(unused_functions(&errors(&output)), Vec::<String>::new());
+}

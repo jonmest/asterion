@@ -116,6 +116,7 @@ impl Analyzer<'_, '_> {
             handlers,
             value,
             on_return,
+            ..
         } = expr
         {
             let parts = HandleParts {

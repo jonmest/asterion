@@ -60,6 +60,7 @@ pub(crate) fn children(expression: &Expr) -> Vec<ExprId> {
             handlers,
             value,
             on_return,
+            ..
         } => handled(handlers, *value, on_return.as_ref(), &mut all),
     }
     all

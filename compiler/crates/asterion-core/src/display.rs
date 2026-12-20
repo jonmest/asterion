@@ -224,6 +224,7 @@ impl Code<'_> {
             handlers,
             value,
             on_return,
+            result: _,
         } = expr
         {
             f.write_str("handle ")?;

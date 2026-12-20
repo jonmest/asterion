@@ -312,6 +312,10 @@ pub enum Expr {
         value: ExprId,
         /// What happens with its value if no clause stops it. Otherwise, that is the result.
         on_return: Option<Return>,
+        /// The type of the whole `Handle`, which `resume` gives back in a clause. If the code
+        /// never ends (its type is `Never`), only the clauses give the result, so this is the only
+        /// place that has it.
+        result: Ty,
     },
     /// Continues the code that waits for the answer of an operation (EFF-12). This is only in the
     /// clause for it, and not in closures or other handlers inside of the clause. The value is the

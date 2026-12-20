@@ -20,6 +20,7 @@ pub(crate) fn shared_variables(body: &Body) -> Vec<VariableId> {
             handlers,
             value,
             on_return,
+            ..
         } = expression
         {
             let clauses = handlers.iter().flat_map(|handler| handler.clauses.iter());

@@ -169,6 +169,7 @@ pub(super) fn children(expr: &Expr) -> Vec<Link> {
             handlers,
             value,
             on_return,
+            result: _,
         } => handled(handlers, *value, on_return.as_ref()),
     }
 }

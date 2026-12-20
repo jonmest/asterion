@@ -44,6 +44,7 @@ impl Lowering<'_, '_> {
         handlers: &[Handler],
         value: ExprId,
         on_return: Option<&Return>,
+        ty: &Ty,
     ) -> Lowered<Valued> {
         let mut targets = leaving::leaves(self.body, value);
         if let Some(finish) = on_return {
@@ -63,12 +64,11 @@ impl Lowering<'_, '_> {
             free: &free,
             resumed: resumed.as_ref(),
         };
-        let (code, ty) = self.code_function(value, on_return, &captured)?;
+        let code = self.code_function(value, on_return, &captured)?;
         let fiber = Value::Runtime(RuntimeFunction::FiberNew, Vec::new());
         let fiber = self.local_value("fiber", Class::Number, fiber)?;
-        let ty = self.diverging_result(ty, handlers, fiber)?;
         for handler in handlers {
-            self.later_handler(handler, fiber, &ty)?;
+            self.later_handler(handler, fiber, ty)?;
         }
         let mut fields = vec![fiber];
         let leaving = self.leaving_tokens(&targets)?;
@@ -88,9 +88,9 @@ impl Lowering<'_, '_> {
             let empty = self.context.empty_variant(0)?;
             self.local_value("handlers", Class::Object, Value::Static(empty))?
         };
-        let class = self.context.class(&ty, &self.scope)?;
+        let class = self.context.class(ty, &self.scope)?;
         let result = self.local("result", class)?;
-        let objects = self.holds_objects(&ty)?;
+        let objects = self.holds_objects(ty)?;
         let started = Value::Runtime(
             RuntimeFunction::FiberStart,
             vec![fiber, code, outer, objects],
@@ -102,38 +102,10 @@ impl Lowering<'_, '_> {
         let checked = self.check_stop();
         self.exits.pop();
         checked?;
-        Ok(Valued { local: result, ty })
-    }
-
-    /// The type of the result of a `handle`, given the type of its code. If its code never ends,
-    /// only its clauses give the result, and `resume` gives back the same type. Core has no types
-    /// of expressions, so the clauses are lowered and thrown away until the type that `resume`
-    /// has equals the type that they give.
-    fn diverging_result(&mut self, code: Ty, handlers: &[Handler], fiber: LocalId) -> Lowered<Ty> {
-        if code != Ty::Never {
-            return Ok(code);
-        }
-        let mut guess = Ty::Never;
-        for _ in 0..3 {
-            let (_, found) = self.block(|this| this.clause_type(handlers, fiber, &guess))?;
-            if found == guess && found != Ty::Never {
-                return Ok(found);
-            }
-            guess = found;
-        }
-        Err(Problem::NotYet(Feature::ResumeLater))
-    }
-
-    /// The type that the first clause gives that does not stop, when `resume` gives `guess`.
-    fn clause_type(&mut self, handlers: &[Handler], fiber: LocalId, guess: &Ty) -> Lowered<Ty> {
-        let mut found = Ty::Never;
-        for handler in handlers {
-            let ty = self.later_handler(handler, fiber, guess)?;
-            if found == Ty::Never {
-                found = ty;
-            }
-        }
-        Ok(found)
+        Ok(Valued {
+            local: result,
+            ty: ty.clone(),
+        })
     }
 
     /// `resume(answer)` in a clause of a `handle` whose code runs on a fiber.
@@ -185,14 +157,13 @@ impl Lowering<'_, '_> {
     }
 
     /// Lowers the code of the `handle`, and its `return` clause, as a function that takes a
-    /// closure and the handlers around the `handle`. Gives back the function and the type of the
-    /// result of the `handle`.
+    /// closure and the handlers around the `handle`.
     fn code_function(
         &mut self,
         value: ExprId,
         on_return: Option<&Return>,
         captured: &Captured<'_>,
-    ) -> Lowered<(FunctionId, Ty)> {
+    ) -> Lowered<FunctionId> {
         let id = self.context.reserve()?;
         let body = self.body;
         let mut inner = Lowering::new(self.context, body);
@@ -221,7 +192,7 @@ impl Lowering<'_, '_> {
                 body: code,
             },
         )?;
-        Ok((id, result.ty))
+        Ok(id)
     }
 
     /// Reads what a closure of the code of a `handle` captured, after its fiber.

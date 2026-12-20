@@ -1,0 +1,19 @@
+// The code of a `handle` that never ends, and a clause that goes on after `resume`.
+
+effect Ask { fn ask(x: i32) -> i32 }
+
+fn main() -> Unit does Console {
+  let escaped: Result[i32, i32] = try handle {
+    let a = Ask.ask(2)
+    Fail.raise(a)
+  } {
+    Ask.ask(x) => {
+      let r = resume(0 - x)
+      r + 1
+    }
+  }
+  print(match escaped {
+    Ok(_) => "ok",
+    Err(_) => "err",
+  })
+}
