@@ -1,23 +1,26 @@
 //! `catch_panic` (MOD-30): runs a function and gives back the message of a panic in it.
 //!
-//! The function runs on a stack of its own, a fiber of the crate `corosensei`. While it runs, a
-//! panic does not end the process: `failure::panic` calls `leave`, which stores the message and
-//! switches back to the code that started the fiber, out of any depth of calls on the fiber. The
-//! stack of the fiber is then thrown away without running anything on it: `force_reset`, which is
-//! a `longjmp` over the frames, and so nothing on them is dropped. `defer` code does not run on a
-//! panic (MODE-26), so nothing has to run there either.
+//! While a call of `catch_panic` is active for the code that runs (`active`), a panic does not end
+//! the process. The function of the runtime library that panics gives back the message instead,
+//! and the compiled code leaves every function on the way with the stop signal `PANICKED` and the
+//! message, letting go of what each one owns and running no deferred code and no clause (MODE-26,
+//! decision 0029). `catch` gets the signal from the function that it called and gives back the
+//! message. A panic further out that stops code waiting on a fiber has no message: `catch` passes
+//! that one on.
 //!
-//! What the abandoned code owned is never let go of. That is a leak, which the native target has
-//! and JavaScript, which has a collector, has not. A program that caught a panic is no longer
-//! checked for objects that are left alive (see `happened`, and decision 0029).
-//!
-//! Frames of fibers that the abandoned code started (`fibers.rs`) are left as they are as well:
-//! their stacks and objects leak.
+//! The function runs on a stack of its own, a fiber of the crate `corosensei`, for the panics that
+//! cannot give back their message: running out of stack, which a signal handler finds, and panics
+//! deep inside the runtime library (`failure::panic`). Those call `leave`, which switches back to
+//! the code that started the fiber, out of any depth of calls on it. The stack is then thrown away
+//! without running anything on it (`force_reset`), so what the abandoned code owned is never let
+//! go of. `thrown_away` counts these, and the check for objects at the end says so.
 
 use std::cell::RefCell;
 use std::mem;
 use std::ptr;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use asterion_abi::PANICKED;
 
 use corosensei::stack::{DefaultStack, Stack};
 use corosensei::{Coroutine, CoroutineResult, Yielder};
@@ -61,20 +64,28 @@ thread_local! {
 /// The next number for a call.
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
-/// Whether a panic was caught in this process.
-static CAUGHT: AtomicBool = AtomicBool::new(false);
+/// How many caught panics threw their code away.
+static THROWN_AWAY: AtomicU64 = AtomicU64::new(0);
 
-/// Whether a panic was caught in this process. Then objects that its code held are left alive, so
-/// the check for objects at the end does not count them.
-pub(crate) fn happened() -> bool {
-    CAUGHT.load(Ordering::Relaxed)
+/// How many caught panics threw their code away, with what it owned: then objects that it held are
+/// still alive, and the check for objects at the end cannot count exactly.
+pub(crate) fn thrown_away() -> u64 {
+    THROWN_AWAY.load(Ordering::Relaxed)
+}
+
+/// Whether a panic of the code that runs now is caught: a call of `catch_panic` around it runs
+/// (MOD-30). Then a panic gives back its message and the code unwinds; otherwise it ends the
+/// process at once.
+pub(crate) fn active() -> bool {
+    CATCHES.with_borrow(|catches| catches.iter().any(|catch| fibers::is_running(catch.owner)))
 }
 
 /// The type of the code of a closure that takes no arguments, with its handlers.
 type Call0 = extern "C" fn(u64, u64) -> Pair;
 
-/// Called for every panic: if code that `catch_panic` runs panics, does not come back but ends
-/// that code. Otherwise comes back, and the panic ends the process.
+/// Called for a panic that cannot give back its message: if code that `catch_panic` runs panics,
+/// does not come back but throws that code away. Otherwise comes back, and the panic ends the
+/// process.
 pub(crate) fn leave(message: &str) {
     leave_with(Message::Text(message.to_owned()));
 }
@@ -107,7 +118,7 @@ fn leave_with(message: Message) {
     let Some(yielder) = target.filter(|yielder| !yielder.is_null()) else {
         return;
     };
-    CAUGHT.store(true, Ordering::Relaxed);
+    THROWN_AWAY.fetch_add(1, Ordering::Relaxed);
     // SAFETY: the yielder belongs to the fiber of a call of `catch` that has not ended, because
     // its entry is still in the list, and the fiber runs now or is under the frames that run now.
     // `Yielder::suspend` finds the place to switch to in the stack of its fiber, so it works from
@@ -116,8 +127,9 @@ fn leave_with(message: Message) {
 }
 
 /// `catch_panic(body)`: calls the closure `body` with `handlers`. Gives back `Some(message)` if a
-/// panic ended it, `None` if it came to its end, or its stop signal as it is. `objects` is nonzero
-/// if the result of the closure is an object, which is let go of.
+/// panic ended it, `None` if it came to its end, or its stop signal as it is, also a panic further
+/// out that stopped it. `objects` is nonzero if the result of the closure is an object, which is
+/// let go of.
 pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Pair {
     let stack = DefaultStack::new(STACK_SIZE)
         .unwrap_or_else(|_| failure::panic("the program ran out of memory"));
@@ -153,6 +165,9 @@ pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Pair {
         Some(catches.remove(position))
     });
     match result {
+        CoroutineResult::Return(panicked) if panicked.status == PANICKED && panicked.value != 0 => {
+            done(text::some_object(panicked.value))
+        }
         CoroutineResult::Return(ended) if ended.status != 0 => ended,
         CoroutineResult::Return(ended) => {
             if objects != 0 {
@@ -163,8 +178,8 @@ pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Pair {
         CoroutineResult::Yield(()) => {
             // SAFETY: the code was left in the middle of its calls and is never resumed. Nothing
             // on its stack is dropped, so what it owned leaks; that is safe, and it is what a
-            // panic that is caught means on this target. The closure of the fiber holds numbers
-            // only, so nothing is lost there.
+            // panic that cannot unwind means (`thrown_away`). The closure of the fiber holds
+            // numbers only, so nothing is lost there.
             unsafe { code.force_reset() };
             fibers::truncate(depth);
             let message = match ended.and_then(|catch| catch.message) {
@@ -187,7 +202,9 @@ mod tests {
     use std::mem;
     use std::ptr::NonNull;
 
-    use super::{catch, happened};
+    use asterion_abi::PANICKED;
+
+    use super::{catch, thrown_away};
     use crate::table::Pair;
     use crate::{failure, memory, objects, text};
 
@@ -201,6 +218,20 @@ mod tests {
         let message = text::string(memory::read(caught.value, objects::field_offset(0)));
         assert_eq!(message, "it broke");
         failure::panic("outer")
+    }
+
+    extern "C" fn unwinds(_closure: u64, _handlers: u64) -> Pair {
+        Pair {
+            value: text::new("gave back"),
+            status: PANICKED,
+        }
+    }
+
+    extern "C" fn stopped_further_out(_closure: u64, _handlers: u64) -> Pair {
+        Pair {
+            value: 0,
+            status: PANICKED,
+        }
     }
 
     extern "C" fn ends(_closure: u64, _handlers: u64) -> Pair {
@@ -237,10 +268,19 @@ mod tests {
 
     // [MOD-30]
     #[test]
-    fn a_panic_is_the_message_and_the_code_that_ended_is_not_counted() {
+    fn a_panic_that_cannot_unwind_throws_its_code_away_and_is_counted() {
         let result = catch(closure(panics), 0, 0);
         assert_eq!(message_of(result), Some("it broke".to_owned()));
-        assert!(happened());
+        assert!(thrown_away() > 0);
+    }
+
+    // [MOD-30]
+    #[test]
+    fn a_panic_that_unwinds_gives_its_message_and_one_from_further_out_goes_on() {
+        let result = catch(closure(unwinds), 0, 0);
+        assert_eq!(message_of(result), Some("gave back".to_owned()));
+        let stopped = catch(closure(stopped_further_out), 0, 0);
+        assert_eq!((stopped.value, stopped.status), (0, PANICKED));
     }
 
     // [MOD-30]

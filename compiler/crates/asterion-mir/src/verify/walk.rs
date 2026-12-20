@@ -8,6 +8,8 @@
 //! references each local owns; what else they disagree on becomes `Mixed`, which may not be used.
 //! A loop is walked again until what holds at its start no longer changes.
 
+use std::mem;
+
 use crate::counts;
 use crate::tree::{Block, Class, LabelId, LocalId, Statement, Value};
 use crate::verify::check::{Reporter, Stage};
@@ -39,6 +41,7 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
         frames: Vec::new(),
         next: 0,
         last_call: None,
+        ending: false,
     };
     walker.block(&code.body);
     if walker.flow.is_some() {
@@ -69,6 +72,8 @@ struct Walker<'reporter, 'program> {
     next: u32,
     /// The local of the last call that gives a stop signal, which a `Stopped` after it is about.
     last_call: Option<LocalId>,
+    /// Whether the statement before was a call that never comes back: only a `Stopped` goes on.
+    ending: bool,
 }
 
 impl Walker<'_, '_> {
@@ -78,9 +83,20 @@ impl Walker<'_, '_> {
             self.next = self.next.saturating_add(1);
             self.statement(statement, place);
         }
+        self.end_way();
+    }
+
+    /// After a call that never comes back, no way goes on except into the `Stopped` after it.
+    fn end_way(&mut self) {
+        if mem::take(&mut self.ending) {
+            self.flow = None;
+        }
     }
 
     fn statement(&mut self, statement: &Statement, place: Place) {
+        if !matches!(statement, Statement::Stopped { .. }) {
+            self.end_way();
+        }
         match statement {
             Statement::Let(local, value) => self.define(*local, value, place),
             Statement::Declare(local) => self.give(*local, Held::Nothing, place),
@@ -131,8 +147,8 @@ impl Walker<'_, '_> {
                 self.end(place);
             }
             Statement::Panic(message) => {
-                self.use_local(*message, place);
-                self.flow = None;
+                self.hand_over(*message, place);
+                self.end(place);
             }
             Statement::Dup(local) => self.dup(*local, place),
             Statement::Drop(local) => self.drop_local(*local, place),
@@ -150,7 +166,10 @@ impl Walker<'_, '_> {
             }
         }
         if self.reporter.ends.never_returns(value) {
-            self.flow = None;
+            self.ending = true;
+            if counts::gives_signal(value) {
+                self.last_call = Some(local);
+            }
             return;
         }
         let held = if counts::is_borrowed(value) {
@@ -181,7 +200,8 @@ impl Walker<'_, '_> {
     /// `Stopped`: on the way into its block, the call just before gave back zero and no reference,
     /// and the value and the signal that it gave instead are in locals without counts.
     fn stopped(&mut self, given: [LocalId; 2], then: &Block, place: Place) {
-        let before = self.flow.clone();
+        let ending = mem::take(&mut self.ending);
+        let before = if ending { None } else { self.flow.clone() };
         if let Some(call) = self.last_call.take()
             && let Some(slot) = self.slot(call)
         {

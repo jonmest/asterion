@@ -9,6 +9,10 @@
 //! the operation that waits gets the fiber itself as its stop signal, which no `handle` catches, so
 //! the code ends the way a stop signal ends it, and deferred code runs (ARC-26).
 //!
+//! A panic inside `catch_panic` leaves the code of a fiber as a stop signal does, but runs no
+//! deferred code (MODE-26): a clause that panics stops the code that waits with a panic that has no
+//! message, which `catch_panic` passes on (decision 0029).
+//!
 //! A task runs on a fiber too (EFF-21). When it waits, its fiber is put aside, and so is every
 //! fiber of a `handle` inside of it, until the scheduler of the task goes on with it.
 
@@ -19,6 +23,8 @@ use std::ptr;
 use asterion_abi::FIBER_MARK;
 use corosensei::stack::{DefaultStack, Stack};
 use corosensei::{Coroutine, CoroutineResult, Yielder};
+
+use asterion_abi::PANICKED;
 
 use crate::table::Pair;
 use crate::{failure, memory, objects, stack};
@@ -312,11 +318,18 @@ fn is_done(fiber: u64) -> bool {
 fn stop(fiber: u64, result: Pair) -> Pair {
     // SAFETY: `fiber` is alive, and its code does not run now.
     unsafe { (*memory::pointer::<Fiber>(fiber)).stopping = Some(result) };
+    // A clause that panicked stops the code with a panic without a message, which runs no deferred
+    // code and which no `catch_panic` in the code catches (MOD-30).
+    let signal = if result.status == PANICKED {
+        PANICKED
+    } else {
+        fiber
+    };
     let ended = drive(
         fiber,
         Pair {
             value: 0,
-            status: fiber,
+            status: signal,
         },
     );
     if result.status == 0 {

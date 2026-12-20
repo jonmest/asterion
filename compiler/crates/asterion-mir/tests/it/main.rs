@@ -8,6 +8,8 @@ mod loops;
 #[cfg(test)]
 mod mir;
 #[cfg(test)]
+mod panics;
+#[cfg(test)]
 mod print;
 #[cfg(test)]
 mod stops;

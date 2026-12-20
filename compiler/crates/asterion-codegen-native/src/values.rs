@@ -5,7 +5,7 @@ use asterion_mir::{Class, Compared, LocalId, TypeBit, Value as MirValue};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{Inst, InstBuilder, StackSlotData, StackSlotKind, Value};
 
-use crate::function::{self, LastCall, RESULTS, Translator, UNREACHABLE, signature};
+use crate::function::{self, Given, LastCall, RESULTS, Translator, signature};
 use crate::numbers::Operands;
 use crate::problem::{Made, Problem};
 use crate::symbols::Symbol;
@@ -49,11 +49,7 @@ impl Translator<'_, '_> {
                 self.call_closure(local, *closure, arguments)
             }
             MirValue::Runtime(function, arguments) => {
-                let arguments = self.all(arguments)?;
-                if function.returns() == Returns::Pair {
-                    return self.runtime_pair(local, *function, &arguments);
-                }
-                self.runtime(*function, &arguments)
+                self.runtime_value(local, *function, arguments)
             }
             MirValue::New { tag, fields } => self.new_object(*tag, fields),
             MirValue::Closure(function, captured) => self.new_closure(*function, captured),
@@ -81,6 +77,28 @@ impl Translator<'_, '_> {
         let word = self.builder.ins().bor_imm(objects, mark);
         self.builder.ins().stack_store(word, slot, 0);
         Ok(self.builder.ins().stack_addr(I64, slot, 0))
+    }
+
+    /// A call of a function of the runtime library. One that panics leaves the function with the
+    /// message, and the code after it never runs.
+    fn runtime_value(
+        &mut self,
+        local: LocalId,
+        function: RuntimeFunction,
+        arguments: &[LocalId],
+    ) -> Made<Value> {
+        let arguments = self.all(arguments)?;
+        match function.returns() {
+            Returns::Pair => self.runtime_pair(local, function, &arguments),
+            Returns::Panic => {
+                let message = self.runtime(function, &arguments)?;
+                self.panicked(message);
+                let unreached = self.builder.create_block();
+                self.builder.switch_to_block(unreached);
+                Ok(self.builder.ins().iconst(I64, 0))
+            }
+            Returns::Nothing | Returns::Word => self.runtime(function, &arguments),
+        }
     }
 
     /// The word at `offset` in the object in a local.
@@ -141,8 +159,7 @@ impl Translator<'_, '_> {
         };
         self.last_call = Some(LastCall {
             local,
-            value,
-            signal,
+            given: Given::Pair { value, signal },
         });
         Ok(value)
     }
@@ -186,7 +203,8 @@ impl Translator<'_, '_> {
     }
 
     /// Calls a function of the runtime library through the table. A function that gives back
-    /// nothing gives zero, and one that never comes back ends the block.
+    /// nothing gives zero, and one that panics gives the message, which comes back only inside
+    /// `catch_panic`.
     pub(crate) fn runtime(
         &mut self,
         function: RuntimeFunction,
@@ -199,25 +217,20 @@ impl Translator<'_, '_> {
             .ins()
             .load(I64, function::trusted(), table, offset);
         let results = match function.returns() {
-            Returns::Nothing | Returns::Never => 0,
-            Returns::Word => 1,
+            Returns::Nothing => 0,
+            Returns::Word | Returns::Panic => 1,
             Returns::Pair => 2,
         };
-        // A function that never comes back ends the block, so the value for the code after it,
-        // which never runs, comes first.
-        let nothing = self.builder.ins().iconst(I64, 0);
         let signature = self
             .builder
             .import_signature(signature(arguments.len(), results));
         let call = self.builder.ins().call_indirect(signature, code, arguments);
         let first = self.builder.inst_results(call).first().copied();
         match function.returns() {
-            Returns::Never => {
-                self.builder.ins().trap(UNREACHABLE);
-                Ok(nothing)
+            Returns::Nothing => Ok(self.builder.ins().iconst(I64, 0)),
+            Returns::Word | Returns::Pair | Returns::Panic => {
+                first.ok_or(Problem::Broken("no result"))
             }
-            Returns::Nothing => Ok(nothing),
-            Returns::Word | Returns::Pair => first.ok_or(Problem::Broken("no result")),
         }
     }
 

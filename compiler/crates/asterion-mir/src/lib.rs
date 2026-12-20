@@ -6,6 +6,7 @@ mod calculations;
 mod counts;
 mod ends;
 mod lower;
+mod panics;
 mod print;
 mod problem;
 mod slip;

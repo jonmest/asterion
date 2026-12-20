@@ -3,8 +3,10 @@
 //! A call that can be stopped gives back a stop signal besides its value. The signal is zero, or
 //! the token of the `handle` that stops the code, and the value is then the result of that
 //! `handle`. After such a call, the code checks the signal: it ends the `handle` in this function
-//! whose token it is, or passes it on to the caller. Deferred code runs on the way (EXP-33).
+//! whose token it is, or passes it on to the caller. Deferred code runs on the way (EXP-33), except
+//! for a panic inside `catch_panic`, whose signal `PANICKED` goes straight to the caller (MODE-26).
 
+use asterion_abi::PANICKED;
 use asterion_core::{ExprId, Ty};
 
 use crate::lower::effects::deferred::Stopping;
@@ -53,11 +55,41 @@ impl Lowering<'_, '_> {
     pub(crate) fn check_stop(&mut self) -> Lowered<()> {
         let value = self.local("stopped", Class::Number)?;
         let signal = self.local("signal", Class::Number)?;
-        let (then, ()) = self.block(|this| this.unwind(value, signal))?;
+        let (then, ()) = self.block(|this| {
+            this.pass_panic(value, signal)?;
+            this.unwind(value, signal)
+        })?;
         self.emit(Statement::Stopped {
             value,
             signal,
             then,
+        });
+        Ok(())
+    }
+
+    /// Passes a panic on to the caller at once, without the deferred code, the `handle`s, and the
+    /// ways out of fibers that the other signals take (MODE-26). Where nothing is around the code,
+    /// every signal goes to the caller anyway, and no test is needed.
+    fn pass_panic(&mut self, value: LocalId, signal: LocalId) -> Lowered<()> {
+        let around = self.exits.iter().any(|exit| match exit {
+            Exit::Loop(_) => false,
+            Exit::Handle(_) | Exit::Deferred(_) | Exit::Barrier | Exit::Leave(_) => true,
+        });
+        if !around {
+            return Ok(());
+        }
+        let panicked = self.local_value("panicked", Class::Number, Value::Number(PANICKED))?;
+        let compared = Value::Compare {
+            operator: Comparison::Equal,
+            compared: Compared::Word,
+            left: signal,
+            right: panicked,
+        };
+        let panic = self.assign("panic", Ty::Bool, compared)?;
+        self.emit(Statement::If {
+            condition: panic.local,
+            then: Block(vec![Statement::Unwind { value, signal }]),
+            otherwise: Block::default(),
         });
         Ok(())
     }

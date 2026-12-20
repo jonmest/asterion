@@ -7,7 +7,7 @@ mod functions;
 mod image;
 mod layout;
 
-pub use functions::{FAILED, FIBER_MARK, Returns, RuntimeFunction, TOKEN_MARK};
+pub use functions::{FAILED, FIBER_MARK, PANICKED, Returns, RuntimeFunction, TOKEN_MARK};
 pub use image::{HEADER_SIZE, Header, IMAGE_MAGIC, PAGE, TRAILER_MAGIC, TRAILER_SIZE, Trailer};
 pub use layout::{
     COUNT, FIELDS, Kind, LENGTH, MASK, MAX_FIELDS, NumberType, SHAPE, STATIC, SYSTEM_ASYNC, Shape,

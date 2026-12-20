@@ -10,7 +10,7 @@
 
 /// Calls the macro `$then` with the list of all functions of the runtime library, in the order of
 /// their table. Each line is `fn name(parameters) -> result = Variant;`, where the result is
-/// `Nothing`, `Word`, `Pair` (a value and a stop signal), or `Never`.
+/// `Nothing`, `Word`, `Pair` (a value and a stop signal), or `Panic`.
 #[macro_export]
 macro_rules! with_runtime_functions {
     ($then:ident) => {
@@ -112,16 +112,16 @@ macro_rules! with_runtime_functions {
             fn ast_print_line(text) -> Nothing = PrintLine;
             /// Writes text to standard output.
             fn ast_print(text) -> Nothing = Print;
-            /// Stops the program with a message (EXP-34).
-            fn ast_panic(message) -> Never = Panic;
-            /// Stops the program because a result does not fit its type (TYP-43). `number` is the
-            /// code of the type, and `place` is text or zero.
-            fn ast_overflow(number, place) -> Never = Overflow;
-            /// Stops the program because of a division by zero (TYP-44). `place` is text or zero.
-            fn ast_division_by_zero(place) -> Never = DivisionByZero;
-            /// Stops the program because an array has no element at a position (EXP-42). `place` is
-            /// text or zero.
-            fn ast_no_element(position, length, place) -> Never = NoElement;
+            /// A panic with a message (EXP-34).
+            fn ast_panic(message) -> Panic = Panic;
+            /// A panic because a result does not fit its type (TYP-43). `number` is the code of the
+            /// type, and `place` is text or zero.
+            fn ast_overflow(number, place) -> Panic = Overflow;
+            /// A panic because of a division by zero (TYP-44). `place` is text or zero.
+            fn ast_division_by_zero(place) -> Panic = DivisionByZero;
+            /// A panic because an array has no element at a position (EXP-42). `place` is text or
+            /// zero.
+            fn ast_no_element(position, length, place) -> Panic = NoElement;
             /// Two texts after each other, as new text.
             fn ast_text_join(left, right) -> Word = TextJoin;
             /// The text of a whole number of the type `number` (TYP-50).
@@ -274,8 +274,8 @@ macro_rules! with_runtime_functions {
             fn ast_float_exp(value, number) -> Word = FloatExp;
             /// The natural logarithm of the number (TYP-47).
             fn ast_float_ln(value, number) -> Word = FloatLn;
-            /// Stops the program because a shift is by the width of its type or more (TYP-48).
-            fn ast_shift_too_wide(count, number) -> Never = ShiftTooWide;
+            /// A panic because a shift is by the width of its type or more (TYP-48).
+            fn ast_shift_too_wide(count, number) -> Panic = ShiftTooWide;
         }
     };
 }
@@ -292,6 +292,13 @@ pub const TOKEN_MARK: u64 = 0x7a6b_0000_0000_0000;
 /// `handle` or task. It tells a fiber from a token.
 pub const FIBER_MARK: u64 = 0x7a6c_0000_0000_0000;
 
+/// The stop signal of a panic inside `catch_panic` (MOD-30), which leaves every function on the way
+/// without running deferred code or clauses (MODE-26). The value with it is the text of the
+/// message, or zero when a panic further out stops code that waits on a fiber: `catch_panic` passes
+/// that one on and does not catch it. Tokens are addresses, and the signals of fibers and tasks
+/// too, so none of them is 2.
+pub const PANICKED: u64 = 2;
+
 /// What a function of the runtime library gives back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Returns {
@@ -301,8 +308,10 @@ pub enum Returns {
     Word,
     /// A value and a stop signal, in two registers.
     Pair,
-    /// It never returns.
-    Never,
+    /// A panic. Without `catch_panic` around it, it ends the program and never returns. Inside
+    /// `catch_panic` it gives back the message, as new text, which the caller passes on with the
+    /// stop signal [`PANICKED`] (MOD-30).
+    Panic,
 }
 
 /// Counts names.
@@ -373,6 +382,6 @@ mod tests {
         assert_eq!(join.name(), "ast_text_join");
         assert_eq!(join.parameters(), 2);
         assert_eq!(join.returns(), Returns::Word);
-        assert_eq!(RuntimeFunction::Panic.returns(), Returns::Never);
+        assert_eq!(RuntimeFunction::Panic.returns(), Returns::Panic);
     }
 }

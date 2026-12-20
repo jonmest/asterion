@@ -4,6 +4,8 @@ use std::env;
 use std::process;
 use std::sync::atomic::{AtomicI32, Ordering};
 
+use asterion_abi::PANICKED as PANICKED_SIGNAL;
+
 use crate::table::Pair;
 use crate::{caught, console, objects, text};
 
@@ -56,12 +58,22 @@ pub(crate) fn panic_from_signal(message: &'static [u8]) -> ! {
     unsafe { libc::_exit(PANICKED) }
 }
 
-/// Stops the program with a message and the place in the code, if it has one.
-pub(crate) fn panic_at(message: &str, place: u64) -> ! {
-    if place == 0 {
-        panic(message)
+/// A panic of compiled code with a message: inside `catch_panic`, gives back the message as new
+/// text, which the compiled code passes on with the stop signal `PANICKED` (MOD-30). Otherwise it
+/// ends the program.
+pub(crate) fn raise(message: &str) -> u64 {
+    if caught::active() {
+        return text::new(message);
     }
-    panic(&format!("{message}\n  {}", text::string(place)))
+    panic(message)
+}
+
+/// `raise` with the place in the code, if it has one.
+pub(crate) fn raise_at(message: &str, place: u64) -> u64 {
+    if place == 0 {
+        return raise(message);
+    }
+    raise(&format!("{message}\n  {}", text::string(place)))
 }
 
 /// The message of a failure that ended `main` or a test, from what its function gave back: a
@@ -69,6 +81,15 @@ pub(crate) fn panic_at(message: &str, place: u64) -> ! {
 pub(crate) fn failed(ended: Pair) -> Option<String> {
     if ended.status == 0 {
         return None;
+    }
+    if ended.status == PANICKED_SIGNAL {
+        // Only code inside `catch_panic` unwinds, so this does not happen; if it did, it is a panic.
+        let message = if ended.value == 0 {
+            String::new()
+        } else {
+            text::string(ended.value)
+        };
+        panic(&message)
     }
     let message = text::string(ended.value);
     objects::release(ended.value);
@@ -89,10 +110,15 @@ pub(crate) fn checks_objects() -> bool {
 /// The message about objects that are still alive, if there are any.
 pub(crate) fn objects_left() -> Option<String> {
     let (alive, made) = objects::alive();
-    if caught::happened() {
-        // A caught panic left the objects of its code alive on purpose (decision 0029).
+    let thrown = caught::thrown_away();
+    if thrown != 0 {
+        // A panic that could not unwind, such as running out of stack, threw its code away with
+        // what it owned (decision 0029).
         if alive != 0 {
-            eprintln!("note: a panic was caught, so {alive} objects that it left are not counted");
+            eprintln!(
+                "note: {thrown} caught panics threw their code away, so {alive} objects that \
+                 it left are not counted"
+            );
         }
         return None;
     }

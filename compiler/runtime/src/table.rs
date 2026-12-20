@@ -19,7 +19,7 @@ macro_rules! signature {
     (Nothing; $($parameter:ident)*) => { extern "C" fn($($parameter: u64),*) };
     (Word; $($parameter:ident)*) => { extern "C" fn($($parameter: u64),*) -> u64 };
     (Pair; $($parameter:ident)*) => { extern "C" fn($($parameter: u64),*) -> Pair };
-    (Never; $($parameter:ident)*) => { extern "C" fn($($parameter: u64),*) -> ! };
+    (Panic; $($parameter:ident)*) => { extern "C" fn($($parameter: u64),*) -> u64 };
 }
 
 /// Declares the table, with one field of the right type for each function, so that a function

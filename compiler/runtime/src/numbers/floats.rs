@@ -2,8 +2,6 @@
 
 use asterion_abi::NumberType;
 
-use crate::failure;
-
 use super::words;
 
 /// The nearest whole number to a floating-point number, with a half going away from zero (TYP-47).
@@ -62,8 +60,8 @@ fn float_binary(left: u64, right: u64, number: u64, operation: fn(f64, f64) -> f
     }
 }
 
-/// Stops the program because a shift is by the width of the type or more (TYP-48).
-pub(crate) fn shift_too_wide(count: u64, number: u64) -> ! {
+/// The message of the panic of a shift by the width of the type or more (TYP-48).
+pub(crate) fn shift_too_wide(count: u64, number: u64) -> String {
     let found = NumberType::from_code(number);
     let name = found.map_or("?", NumberType::name);
     let signed = matches!(
@@ -71,7 +69,7 @@ pub(crate) fn shift_too_wide(count: u64, number: u64) -> ! {
         Some(NumberType::I8 | NumberType::I16 | NumberType::I32 | NumberType::I64)
     );
     let article = if signed { "an" } else { "a" };
-    failure::panic(&format!("cannot shift {article} `{name}` by {count} bits"))
+    format!("cannot shift {article} `{name}` by {count} bits")
 }
 
 #[cfg(test)]

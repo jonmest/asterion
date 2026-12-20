@@ -178,6 +178,12 @@ impl NumberType {
         NumberType::ALL.get(usize::try_from(code).ok()?).copied()
     }
 
+    /// Whether it is `f32` or `f64`, whose arithmetic never panics.
+    #[must_use]
+    pub fn is_float(self) -> bool {
+        matches!(self, NumberType::F32 | NumberType::F64)
+    }
+
     /// Its name in the language.
     #[must_use]
     pub fn name(self) -> &'static str {

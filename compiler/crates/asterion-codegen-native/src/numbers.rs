@@ -139,7 +139,8 @@ impl Translator<'_, '_> {
         self.builder.switch_to_block(bad);
         let code = self.builder.ins().iconst(I64, number.code().cast_signed());
         let place = self.place(place);
-        self.runtime(RuntimeFunction::Overflow, &[code, place])?;
+        let message = self.runtime(RuntimeFunction::Overflow, &[code, place])?;
+        self.panicked(message);
         self.builder.switch_to_block(good);
         Ok(())
     }
@@ -164,7 +165,8 @@ impl Translator<'_, '_> {
         self.builder.set_cold_block(bad);
         self.builder.switch_to_block(bad);
         let at = self.place(place);
-        self.runtime(RuntimeFunction::DivisionByZero, &[at])?;
+        let message = self.runtime(RuntimeFunction::DivisionByZero, &[at])?;
+        self.panicked(message);
         self.builder.switch_to_block(good);
         let family = family(number);
         if !matches!(family, Family::Signed(..)) {

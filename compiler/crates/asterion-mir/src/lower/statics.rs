@@ -326,7 +326,7 @@ impl<'core> Context<'core> {
                     Statement::Return(unit),
                 ])
             }
-            Returns::Pair | Returns::Never => Err(Problem::Broken(
+            Returns::Pair | Returns::Panic => Err(Problem::Broken(
                 "a system operation whose runtime function does not give back a word",
             )),
         }

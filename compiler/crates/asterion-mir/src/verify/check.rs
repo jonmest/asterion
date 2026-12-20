@@ -2,6 +2,7 @@
 //! the mistakes of the compiler that would make a native program crash or leave objects alive.
 
 use crate::ends::Ends;
+use crate::panics;
 use crate::tree::{Class, Function, FunctionId, GlobalId, Local, LocalId, Program, StaticId};
 use crate::verify::mistake::{Mistake, Named, Place, What};
 use crate::verify::{structure, walk};
@@ -20,6 +21,7 @@ pub enum Stage {
 pub fn verify(program: &Program, stage: Stage) -> Vec<Mistake> {
     let mut mistakes = Vec::new();
     let ends = Ends::of(program);
+    let catches = panics::catches(program);
     for (position, code) in program.functions.iter().enumerate() {
         let Ok(id) = u32::try_from(position) else {
             break;
@@ -31,11 +33,25 @@ pub fn verify(program: &Program, stage: Stage) -> Vec<Mistake> {
             code,
             mistakes: Vec::new(),
         };
-        structure::check(&mut reporter);
+        let unchecked = match (stage, catches) {
+            (Stage::Counted, true) => Unchecked::Mistake,
+            (Stage::Lowered, _) | (Stage::Counted, false) => Unchecked::Allowed,
+        };
+        structure::check(&mut reporter, unchecked);
         walk::check(&mut reporter, stage);
         mistakes.append(&mut reporter.mistakes);
     }
     mistakes
+}
+
+/// Whether a value that gives a stop signal must be checked by a `Stopped`: once the counts are
+/// added to a program that calls `catch_panic` (`panics.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unchecked {
+    /// A missing check is a mistake.
+    Mistake,
+    /// The lowering leaves out checks that only a panic needs.
+    Allowed,
 }
 
 /// Collects the mistakes in one function.

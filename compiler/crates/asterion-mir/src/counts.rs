@@ -39,11 +39,14 @@
 //!   an object with one field that its local owns like any other. Reads are `Field`, and changes
 //!   are `SetField`, which takes over the new value and lets go of the old one.
 //! - A call that never comes back (of a function that never returns, or one whose result is of
-//!   type `Never`, which the lowering follows with a `Panic`) ends the way: nothing after it runs,
-//!   so nothing after it lets go of anything.
-//! - `Panic` ends the program, so it lets go of nothing. `TailCall` lets go of nothing either: the
-//!   called function borrows its arguments, so no local may own a reference when it runs, which
-//!   the check makes sure of.
+//!   type `Never`, which the lowering follows with a `Panic`) ends the way, except into the
+//!   `Stopped` right after it: nothing else after it runs, so nothing else lets go of anything.
+//! - Inside `catch_panic`, a panic leaves the function with a stop signal (`panics.rs`): in a
+//!   program that calls `catch_panic`, every value that can panic is checked by a `Stopped`, whose
+//!   `Unwind` lets go of everything, as any way out does. `Panic` hands its message over and leaves the same way: it ends the program, or
+//!   passes the message on with the signal. `TailCall` lets go of nothing: the called function
+//!   borrows its arguments, so no local may own a reference when it runs, which the check makes
+//!   sure of.
 //!
 //! So a count goes up exactly where a second owner appears (a borrowed value becomes owned, or a
 //! value is handed over while the local still needs its own), and goes down exactly where an owner
@@ -55,13 +58,18 @@ use std::mem;
 use asterion_abi::Returns;
 
 use crate::ends::Ends;
-use crate::tree::{Block, Function, LabelId, LocalId, Program, Statement, Value};
+use crate::panics;
+use crate::tree::{BitOperator, Block, Function, LabelId, LocalId, Program, Statement, Value};
 
 /// Adds reference counts to every function of a program.
 #[must_use]
 pub fn add_counts(mut program: Program) -> Program {
     let ends = Ends::of(&program);
+    let catches = panics::catches(&program);
     for function in &mut program.functions {
+        if catches {
+            panics::add_exits(function);
+        }
         add_to_function(function, &ends);
     }
     program
@@ -82,6 +90,7 @@ fn add_to_function(function: &mut Function, ends: &Ends) {
         labels: Vec::new(),
         flow: Some(BTreeSet::new()),
         last_call: None,
+        ending: false,
     };
     let body = mem::take(&mut function.body);
     function.body = adder.block(body, None);
@@ -117,6 +126,8 @@ struct Adder<'ends> {
     flow: Flow,
     /// The local of the last call that gives a stop signal, which a `Stopped` after it is about.
     last_call: Option<LocalId>,
+    /// Whether the statement before was a call that never comes back: only a `Stopped` goes on.
+    ending: bool,
 }
 
 impl Adder<'_> {
@@ -137,12 +148,23 @@ impl Adder<'_> {
         for statement in statements {
             self.statement(statement, &mut output);
         }
+        self.end_way();
         let owned = self.scopes.pop().unwrap_or_default();
         self.drop_all(&owned, &mut output);
         Block(output)
     }
 
+    /// After a call that never comes back, no way goes on except into the `Stopped` after it.
+    fn end_way(&mut self) {
+        if mem::take(&mut self.ending) {
+            self.flow = None;
+        }
+    }
+
     fn statement(&mut self, statement: Statement, output: &mut Vec<Statement>) {
+        if !matches!(statement, Statement::Stopped { .. }) {
+            self.end_way();
+        }
         match statement {
             Statement::Let(local, value) => self.define(local, value, output),
             Statement::Declare(local) => {
@@ -185,23 +207,29 @@ impl Adder<'_> {
                 self.leave(label, &statement, output);
                 output.push(statement);
             }
-            Statement::Return(value) | Statement::Unwind { value, .. } => {
-                self.give(value, output);
-                self.drop_scopes(0, output);
-                output.push(statement);
-                self.flow = None;
-            }
+            Statement::Return(value)
+            | Statement::Unwind { value, .. }
+            | Statement::Panic(value) => self.end(value, statement, output),
             Statement::Stopped {
                 value,
                 signal,
                 then,
             } => output.push(self.stopped(value, signal, then)),
-            Statement::TailCall(..) | Statement::Panic(_) => {
+            Statement::TailCall(..) => {
                 output.push(statement);
                 self.flow = None;
             }
             Statement::Dup(_) | Statement::Drop(_) => output.push(statement),
         }
+    }
+
+    /// `Return`, `Unwind` and `Panic`: the value goes to the caller, or with the panic, and
+    /// everything else that the function owns is let go of.
+    fn end(&mut self, value: LocalId, statement: Statement, output: &mut Vec<Statement>) {
+        self.give(value, output);
+        self.drop_scopes(0, output);
+        output.push(statement);
+        self.flow = None;
     }
 
     /// `Set`: the new value gets a reference for the local, which lets go of its old value first,
@@ -217,9 +245,11 @@ impl Adder<'_> {
         output.push(Statement::Set(local, value));
     }
 
-    /// `Stopped`, in whose block the call just before has no value.
+    /// `Stopped`, in whose block the call just before has no value. After a call that never
+    /// comes back, only the ways out of its block go on.
     fn stopped(&mut self, value: LocalId, signal: LocalId, then: Block) -> Statement {
-        let before = self.flow.clone();
+        let ending = mem::take(&mut self.ending);
+        let before = if ending { None } else { self.flow.clone() };
         if let (Some(unset), Some(call)) = (&mut self.flow, self.last_call) {
             unset.insert(call);
         }
@@ -283,7 +313,7 @@ impl Adder<'_> {
         }
         output.push(Statement::Let(local, value));
         if !comes_back {
-            self.flow = None;
+            self.ending = true;
             return;
         }
         if self.counted.contains(&local) {
@@ -396,22 +426,28 @@ pub(crate) fn taken_over(value: &Value) -> Vec<LocalId> {
 }
 
 /// Whether computing a value gives a stop signal besides it, which a `Stopped` after it checks: a
-/// call of compiled code, or of a function of the runtime library that gives back a pair.
+/// call of compiled code, of a function of the runtime library that gives back a pair or panics,
+/// or arithmetic that panics when the result does not fit (`panics.rs`).
 pub(crate) fn gives_signal(value: &Value) -> bool {
     match value {
         Value::Call(..) | Value::CallClosure(..) => true,
-        Value::Runtime(function, _) => function.returns() == Returns::Pair,
+        Value::Runtime(function, _) => match function.returns() {
+            Returns::Pair | Returns::Panic => true,
+            Returns::Nothing | Returns::Word => false,
+        },
+        Value::Arithmetic { number, .. } | Value::Negate { number, .. } => !number.is_float(),
+        Value::Bits { operator, .. } => match operator {
+            BitOperator::ShiftLeft | BitOperator::ShiftRight => true,
+            BitOperator::And | BitOperator::Or | BitOperator::Xor => false,
+        },
         Value::Copy(_)
         | Value::Number(_)
         | Value::Static(_)
         | Value::Global(_)
-        | Value::Arithmetic { .. }
-        | Value::Negate { .. }
         | Value::Compare { .. }
         | Value::Not(_)
         | Value::Convert { .. }
         | Value::Wrapping { .. }
-        | Value::Bits { .. }
         | Value::Float { .. }
         | Value::New { .. }
         | Value::Closure(..)

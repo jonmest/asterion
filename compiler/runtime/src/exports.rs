@@ -116,17 +116,21 @@ pub(crate) extern "C" fn ast_print(text: u64) {
     console::print(text::bytes(text), console::Ending::Nothing);
 }
 
-pub(crate) extern "C" fn ast_panic(message: u64) -> ! {
+pub(crate) extern "C" fn ast_panic(message: u64) -> u64 {
+    if caught::active() {
+        objects::retain(message);
+        return message;
+    }
     failure::panic(&text::string(message))
 }
 
-pub(crate) extern "C" fn ast_overflow(number: u64, place: u64) -> ! {
+pub(crate) extern "C" fn ast_overflow(number: u64, place: u64) -> u64 {
     let name = NumberType::from_code(number).map_or("?", NumberType::name);
-    failure::panic_at(&format!("the result does not fit `{name}`"), place)
+    failure::raise_at(&format!("the result does not fit `{name}`"), place)
 }
 
-pub(crate) extern "C" fn ast_division_by_zero(place: u64) -> ! {
-    failure::panic_at("division by zero", place)
+pub(crate) extern "C" fn ast_division_by_zero(place: u64) -> u64 {
+    failure::raise_at("division by zero", place)
 }
 
 pub(crate) extern "C" fn ast_text_join(left: u64, right: u64) -> u64 {
@@ -171,13 +175,13 @@ pub(crate) extern "C" fn ast_array_new(length: u64, objects: u64) -> u64 {
     objects::new_array(length, kind)
 }
 
-pub(crate) extern "C" fn ast_no_element(position: u64, length: u64, place: u64) -> ! {
+pub(crate) extern "C" fn ast_no_element(position: u64, length: u64, place: u64) -> u64 {
     let count = if length == 1 {
         "1 element".to_owned()
     } else {
         format!("{length} elements")
     };
-    failure::panic_at(
+    failure::raise_at(
         &format!("there is no element at position {position} in an array with {count}"),
         place,
     )
@@ -430,8 +434,8 @@ pub(crate) extern "C" fn ast_float_ln(value: u64, number: u64) -> u64 {
     numbers::float_ln(value, number)
 }
 
-pub(crate) extern "C" fn ast_shift_too_wide(count: u64, number: u64) -> ! {
-    numbers::shift_too_wide(count, number)
+pub(crate) extern "C" fn ast_shift_too_wide(count: u64, number: u64) -> u64 {
+    failure::raise(&numbers::shift_too_wide(count, number))
 }
 
 /// The key that links an object of handlers to its parent, where the keys that come after it are

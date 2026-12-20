@@ -69,6 +69,9 @@ pub enum What {
     NoReturn,
     /// `Stopped` comes after no call that gives a stop signal.
     StoppedAfterNoCall,
+    /// No `Stopped` checks the stop signal of the value, so a panic there would leave nothing to
+    /// let go of what the function owns (MOD-30).
+    UncheckedSignal,
     /// A number goes into a local that holds objects, where a `Drop` would take it for one.
     NumberAsObject,
     /// The local is used before it has a value.
@@ -164,6 +167,9 @@ impl Display for What {
             What::StoppedAfterNoCall => {
                 formatter.write_str("it checks for a stop signal that no call before it gave")
             }
+            What::UncheckedSignal => {
+                formatter.write_str("no `Stopped` checks the stop signal that this value can give")
+            }
             What::NumberAsObject => formatter.write_str(
                 "it gets a number but holds objects, so letting go of it would crash the program",
             ),
@@ -238,6 +244,7 @@ fn counts(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
         | What::DefinedTwice { .. }
         | What::NoReturn
         | What::StoppedAfterNoCall
+        | What::UncheckedSignal
         | What::NumberAsObject
         | What::NoValue
         | What::MaybeNoValue(_)

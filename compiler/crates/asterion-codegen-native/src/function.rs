@@ -1,6 +1,6 @@
 //! Translates one MIR function to Cranelift: its statements and control flow.
 
-use asterion_abi::RuntimeFunction;
+use asterion_abi::{PANICKED, RuntimeFunction};
 use asterion_mir::{Block as MirBlock, Convention, Function, LabelId, LocalId, Program, Statement};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{
@@ -9,11 +9,12 @@ use cranelift_codegen::ir::{
 };
 use cranelift_codegen::isa::CallConv;
 use cranelift_frontend::{FunctionBuilder, Variable};
+use std::mem;
 
 use crate::problem::{Made, Problem};
 use crate::symbols::Symbol;
 
-/// The trap after code that never comes back, such as a call of `ast_panic`.
+/// The trap after code that never comes back.
 pub(crate) const UNREACHABLE: TrapCode = TrapCode::unwrap_user(1);
 
 /// The signature of a function with `parameters` words that gives back `results` words.
@@ -45,17 +46,34 @@ pub(crate) struct Translator<'program, 'builder> {
     labels: Vec<(LabelId, Block, Block)>,
     /// The call just before, for `Stopped`.
     pub(crate) last_call: Option<LastCall>,
+    /// While a value is translated: the block that its panics go to, with the message.
+    pub(crate) panic_block: Option<Block>,
+    /// The blocks of panics that no `Stopped` took yet, which end in a trap if none does.
+    unchecked: Vec<Block>,
 }
 
-/// A call that gave back a value and a stop signal (ARC-26).
+/// A value that gave back a stop signal besides it (ARC-26).
 #[derive(Clone, Copy)]
 pub(crate) struct LastCall {
     /// The local that got the value.
     pub(crate) local: LocalId,
-    /// The value.
-    pub(crate) value: Value,
-    /// The stop signal.
-    pub(crate) signal: Value,
+    /// How the signal came.
+    pub(crate) given: Given,
+}
+
+/// How a value gave its stop signal.
+#[derive(Clone, Copy)]
+pub(crate) enum Given {
+    /// A call gave back a value and a signal.
+    Pair {
+        /// The value.
+        value: Value,
+        /// The stop signal.
+        signal: Value,
+    },
+    /// The code of the value went to this block, with the message, when it panicked inside
+    /// `catch_panic` (MOD-30).
+    Panicked(Block),
 }
 
 impl<'program, 'builder> Translator<'program, 'builder> {
@@ -77,6 +95,8 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             variables,
             labels: Vec::new(),
             last_call: None,
+            panic_block: None,
+            unchecked: Vec::new(),
         }
     }
 
@@ -95,6 +115,10 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         }
         self.block(&self.function.body)?;
         if !self.is_ended() {
+            self.builder.ins().trap(UNREACHABLE);
+        }
+        for unchecked in mem::take(&mut self.unchecked) {
+            self.builder.switch_to_block(unchecked);
             self.builder.ins().trap(UNREACHABLE);
         }
         self.builder.seal_all_blocks();
@@ -149,7 +173,14 @@ impl<'program, 'builder> Translator<'program, 'builder> {
     fn statement(&mut self, statement: &Statement) -> Made<()> {
         match statement {
             Statement::Let(local, value) => {
+                self.panic_block = None;
                 let value = self.value(*local, value)?;
+                if let Some(block) = self.panic_block.take() {
+                    self.last_call = Some(LastCall {
+                        local: *local,
+                        given: Given::Panicked(block),
+                    });
+                }
                 self.set(*local, value)
             }
             // Zero until `Set`, also in a loop that ran before: a way out that leaves before the
@@ -195,11 +226,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
                 value,
             } => self.set_field(*object, *field, *value),
             Statement::TailCall(..) => Err(Problem::Broken("tail calls are not made yet")),
-            Statement::Panic(message) => {
-                let message = self.get(*message)?;
-                self.runtime(RuntimeFunction::Panic, &[message])?;
-                Ok(())
-            }
+            Statement::Panic(message) => self.panic(*message),
             Statement::Dup(local) => self.dup(*local),
             Statement::Drop(local) => self.drop_local(*local),
         }
@@ -220,18 +247,58 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         Ok(())
     }
 
-    /// Runs `then` if the call just before gave back a stop signal.
+    /// `panic message`: the runtime library ends the program, or, inside `catch_panic`, gives back
+    /// the message, which the function gives back with the signal `PANICKED`. The statement took
+    /// over the message, which the runtime library borrowed.
+    fn panic(&mut self, message: LocalId) -> Made<()> {
+        let borrowed = self.get(message)?;
+        let given = self.runtime(RuntimeFunction::Panic, &[borrowed])?;
+        self.drop_local(message)?;
+        let signal = self.builder.ins().iconst(I64, PANICKED.cast_signed());
+        self.builder.ins().return_(&[given, signal]);
+        Ok(())
+    }
+
+    /// Goes to the block of the panics of the value that is translated, with the message. The
+    /// caller goes on in another block.
+    pub(crate) fn panicked(&mut self, message: Value) {
+        let target = if let Some(block) = self.panic_block {
+            block
+        } else {
+            let block = self.new_block();
+            self.builder.append_block_param(block, I64);
+            self.builder.set_cold_block(block);
+            self.unchecked.push(block);
+            self.panic_block = Some(block);
+            block
+        };
+        self.builder.ins().jump(target, &[message.into()]);
+    }
+
+    /// Runs `then` if the value just before gave a stop signal.
     fn stopped(&mut self, value: LocalId, signal: LocalId, then: &MirBlock) -> Made<()> {
         let last = self.last_call.take();
-        let LastCall {
-            local: call,
-            value: given,
-            signal: stop,
-        } = last.ok_or(Problem::Broken("`Stopped` after no call"))?;
-        let (stopping, after) = (self.new_block(), self.new_block());
-        self.builder.ins().brif(stop, stopping, &[], after, &[]);
-        self.builder.set_cold_block(stopping);
-        self.builder.switch_to_block(stopping);
+        let LastCall { local: call, given } =
+            last.ok_or(Problem::Broken("`Stopped` after no call"))?;
+        let after = self.new_block();
+        let (given, stop) = match given {
+            Given::Pair { value, signal } => {
+                let stopping = self.new_block();
+                self.builder.ins().brif(signal, stopping, &[], after, &[]);
+                self.builder.set_cold_block(stopping);
+                self.builder.switch_to_block(stopping);
+                (value, signal)
+            }
+            Given::Panicked(stopping) => {
+                self.builder.ins().jump(after, &[]);
+                self.unchecked.retain(|block| *block != stopping);
+                self.builder.switch_to_block(stopping);
+                let message = self.builder.block_params(stopping).first().copied();
+                let message = message.ok_or(Problem::Broken("a panic without its message"))?;
+                let signal = self.builder.ins().iconst(I64, PANICKED.cast_signed());
+                (message, signal)
+            }
+        };
         let zero = self.builder.ins().iconst(I64, 0);
         self.set(call, zero)?;
         self.set(value, given)?;

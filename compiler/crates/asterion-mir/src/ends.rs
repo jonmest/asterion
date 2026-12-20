@@ -1,7 +1,9 @@
-//! Which calls never come back: those of functions of the runtime library that stop the program,
-//! and those of functions of the program on whose every way the program stops, such as a function
-//! that only panics. After such a call no way goes on, even though MIR goes on with the next
-//! statement: a `match` arm that calls one gives the result of the `match` no value.
+//! Which calls never come back as usual: those of functions of the runtime library that panic, and
+//! those of functions of the program on whose every way the program panics or the function is
+//! stopped, such as a function that only panics. After such a call no way goes on, except into
+//! the `Stopped` right after it, through which a panic inside `catch_panic` leaves (`panics.rs`),
+//! even though MIR goes on with the next statement: a `match` arm that calls one gives the result
+//! of the `match` no value.
 //!
 //! The counts and their check both use this, so that they agree on which ways exist. A closure
 //! that never returns is not known: its call counts as one that comes back.
@@ -19,9 +21,9 @@ pub(crate) struct Ends {
 }
 
 impl Ends {
-    /// Finds the functions of a program that never return. A function never returns if each way
-    /// through it ends in `Panic` or in a call that never comes back; this is repeated until no
-    /// more are found.
+    /// Finds the functions of a program that never return as usual. A function never does if each
+    /// way through it ends in `Panic`, `Unwind`, or a call that never comes back; this is repeated
+    /// until no more are found.
     pub(crate) fn of(program: &Program) -> Ends {
         let mut ends = Ends::default();
         loop {
@@ -55,7 +57,7 @@ impl Ends {
     pub(crate) fn never_returns(&self, value: &Value) -> bool {
         match value {
             Value::Call(function, _) => self.never.contains(function),
-            Value::Runtime(function, _) => function.returns() == Returns::Never,
+            Value::Runtime(function, _) => function.returns() == Returns::Panic,
             Value::Copy(_)
             | Value::Number(_)
             | Value::Static(_)
@@ -87,7 +89,7 @@ struct Reach<'ends> {
     ends: &'ends Ends,
     /// The labels that a reached `Break` leaves.
     broken: BTreeSet<LabelId>,
-    /// Whether a `Return` or `TailCall` is reached.
+    /// Whether a `Return` or `TailCall` is reached: an `Unwind` does not come back as usual.
     returns: bool,
 }
 
@@ -132,7 +134,7 @@ impl Reach<'_> {
                 self.broken.insert(*label);
                 false
             }
-            Statement::Return(_) | Statement::Unwind { .. } => {
+            Statement::Return(_) => {
                 self.returns = true;
                 false
             }
@@ -144,7 +146,7 @@ impl Reach<'_> {
                 self.returns |= !self.ends.never.contains(function);
                 false
             }
-            Statement::Continue(_) | Statement::Panic(_) => false,
+            Statement::Continue(_) | Statement::Panic(_) | Statement::Unwind { .. } => false,
             Statement::Declare(_)
             | Statement::Set(..)
             | Statement::SetGlobal(..)

@@ -1,14 +1,16 @@
 //! The checks that need no ways through the code: every name refers to something that exists, a
 //! local gets its value from `Let` or `Declare` at most once, and labels are unique and around the
-//! `Break` and `Continue` that name them.
+//! `Break` and `Continue` that name them. Once the counts are added to a program that calls
+//! `catch_panic`, every value that gives a stop signal is checked by a `Stopped`, through which a
+//! panic leaves.
 
 use crate::counts;
 use crate::tree::{Block, Class, LabelId, LocalId, Statement, StaticId, TypeBit, Value};
-use crate::verify::check::Reporter;
+use crate::verify::check::{Reporter, Unchecked};
 use crate::verify::mistake::{Place, What};
 
 /// Checks the names in a function.
-pub(crate) fn check(reporter: &mut Reporter<'_>) {
+pub(crate) fn check(reporter: &mut Reporter<'_>, unchecked: Unchecked) {
     let code = reporter.code;
     let mut parameters = Vec::new();
     for parameter in &code.parameters {
@@ -24,6 +26,7 @@ pub(crate) fn check(reporter: &mut Reporter<'_>) {
         labels: Vec::new(),
         around: Vec::new(),
         next: 0,
+        unchecked,
     };
     names.block(&code.body);
 }
@@ -39,6 +42,8 @@ struct Names<'reporter, 'program> {
     around: Vec<Around>,
     /// The number of the next statement.
     next: u32,
+    /// Whether a value that gives a stop signal needs a `Stopped`.
+    unchecked: Unchecked,
 }
 
 /// A local and where it got its value.
@@ -62,20 +67,38 @@ enum Looping {
 
 impl Names<'_, '_> {
     fn block(&mut self, Block(statements): &Block) {
-        let mut after_call = false;
+        let mut after_call = None;
         for statement in statements {
             let place = Place(self.next);
             self.next = self.next.saturating_add(1);
-            if matches!(statement, Statement::Stopped { .. }) && !after_call {
+            let is_check = matches!(statement, Statement::Stopped { .. });
+            if is_check && after_call.is_none() {
                 self.reporter
                     .about(None, Some(place), What::StoppedAfterNoCall);
             }
             self.statement(statement, place);
-            after_call = match signal_after(statement) {
-                Signal::Given => true,
+            let signal = signal_after(statement);
+            if let (Some(call), Signal::Given | Signal::Gone, false) =
+                (after_call, &signal, is_check)
+            {
+                self.unchecked(call);
+            }
+            after_call = match signal {
+                Signal::Given => Some(place),
                 Signal::Kept => after_call,
-                Signal::Gone => false,
+                Signal::Gone => None,
             };
+        }
+        if let Some(call) = after_call {
+            self.unchecked(call);
+        }
+    }
+
+    /// A value at `call` gives a stop signal that no `Stopped` checks: once the counts are added, a
+    /// panic there would not let go of what the function owns.
+    fn unchecked(&mut self, call: Place) {
+        if self.unchecked == Unchecked::Mistake {
+            self.reporter.about(None, Some(call), What::UncheckedSignal);
         }
     }
 
