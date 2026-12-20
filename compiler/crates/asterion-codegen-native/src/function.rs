@@ -152,7 +152,12 @@ impl<'program, 'builder> Translator<'program, 'builder> {
                 let value = self.value(*local, value)?;
                 self.set(*local, value)
             }
-            Statement::Declare(_) => Ok(()),
+            // Zero until `Set`, also in a loop that ran before: a way out that leaves before the
+            // value is set drops nothing.
+            Statement::Declare(local) => {
+                let zero = self.builder.ins().iconst(I64, 0);
+                self.set(*local, zero)
+            }
             Statement::Set(local, from) => {
                 let value = self.get(*from)?;
                 self.set(*local, value)

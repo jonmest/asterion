@@ -40,6 +40,8 @@ expressions/EXP_17_if.ast
 expressions/EXP_18_if_without_else.ast
 expressions/EXP_19_for.ast
 expressions/EXP_20_while.ast
+expressions/EXP_21_break_and_continue.ast
+expressions/EXP_21_jumps_out_of_try.ast
 expressions/EXP_22_return.ast
 expressions/EXP_23_fields_without_values_in_updates.ast
 expressions/EXP_23_updates.ast
