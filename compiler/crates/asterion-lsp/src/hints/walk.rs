@@ -3,17 +3,19 @@
 use asterion_compile::{
     Argument, BinaryOperator, Checked, Code, Compilation, Expr, ExprId, Library, Literal, Ty,
 };
-use asterion_span::{Anchor, FileId, ItemId, TextRange, TextSize};
+use asterion_span::{Anchor, FileId, ItemId, TextRange, UnorderedSet};
 use serde_json::{Value, json};
 
-use crate::hints::table;
+use crate::hints::record::{Fix, Hint, Operand, Wrap};
+use crate::hints::{scan, table};
 use crate::reply;
 use crate::text::{self, Encoding};
 
-/// What one hint says, and where it points.
-struct Found {
-    range: TextRange,
-    message: &'static str,
+/// The part of a parent expression before or after an operand.
+#[derive(Clone, Copy)]
+struct Bounds {
+    start: usize,
+    end: usize,
 }
 
 /// The walk over one file of checked code.
@@ -21,10 +23,12 @@ struct Walk<'view> {
     compilation: &'view Compilation,
     library: &'view Library,
     source: &'view str,
-    found: Vec<Found>,
+    found: Vec<Hint>,
+    /// The expressions that are the place of an assignment, which `get` cannot replace.
+    assigned: UnorderedSet<ExprId>,
 }
 
-/// The hints for `file`: operations that can stop the program, in the order of the code.
+/// The hints for `file` as editor diagnostics, in the order of the code.
 pub(crate) fn of(
     compilation: &Compilation,
     library: &Library,
@@ -32,17 +36,25 @@ pub(crate) fn of(
     encoding: Encoding,
 ) -> Vec<Value> {
     let source = compilation.files[file].text();
+    let hints = list(compilation, library, file);
+    let diagnostics = hints.iter().map(|hint| diagnostic(source, hint, encoding));
+    diagnostics.collect()
+}
+
+/// The hints for `file`, with the data that their fixes need.
+pub(crate) fn list(compilation: &Compilation, library: &Library, file: FileId) -> Vec<Hint> {
+    let source = compilation.files[file].text();
     let mut walk = Walk {
         compilation,
         library,
         source,
         found: Vec::new(),
+        assigned: UnorderedSet::default(),
     };
     walk.file(file);
     let mut found = walk.found;
     found.sort_by_key(|hint| (hint.range.start(), hint.range.end(), hint.message));
-    let hints = found.iter().map(|hint| diagnostic(source, hint, encoding));
-    hints.collect()
+    found
 }
 
 impl Walk<'_> {
@@ -59,6 +71,7 @@ impl Walk<'_> {
 
     /// Visits every expression of a declaration.
     fn body(&mut self, code: &Code<'_>) {
+        self.assigned = assigned_places(code);
         for (id, located) in code.body.expressions.iter() {
             let content = &located.content;
             if let Expr::Binary {
@@ -67,7 +80,7 @@ impl Walk<'_> {
                 right,
             } = content
             {
-                self.binary(code, *operator, [*left, *right]);
+                self.binary(code, id, *operator, [*left, *right]);
             } else if let Expr::Index { value, position } = content {
                 self.index(code, id, *value, *position);
             } else if let Expr::Call { function, .. } = content {
@@ -79,7 +92,14 @@ impl Walk<'_> {
     }
 
     /// Checks a binary operator, if it is a division or remainder of whole numbers.
-    fn binary(&mut self, code: &Code<'_>, operator: BinaryOperator, [left, right]: [ExprId; 2]) {
+    fn binary(
+        &mut self,
+        code: &Code<'_>,
+        id: ExprId,
+        operator: BinaryOperator,
+        sides: [ExprId; 2],
+    ) {
+        let [left, right] = sides;
         if !matches!(operator, BinaryOperator::Divide | BinaryOperator::Remainder) {
             return;
         }
@@ -93,7 +113,7 @@ impl Walk<'_> {
         ) {
             return;
         }
-        let Some(range) = self.operator_range(code, left, right, operator) else {
+        let Some((range, fix)) = self.binary_fix(code, id, operator, sides) else {
             return;
         };
         let message = if operator == BinaryOperator::Divide {
@@ -101,7 +121,66 @@ impl Walk<'_> {
         } else {
             "can stop the program when the divisor is 0; `checked_rem` gives `None`"
         };
-        self.found.push(Found { range, message });
+        self.found.push(Hint {
+            range,
+            message,
+            fix,
+        });
+    }
+
+    /// The place of a binary operator, and its fix if the operands can be found.
+    fn binary_fix(
+        &self,
+        code: &Code<'_>,
+        id: ExprId,
+        operator: BinaryOperator,
+        [left, right]: [ExprId; 2],
+    ) -> Option<(TextRange, Option<Fix>)> {
+        let range = self.operator_range(code, left, right, operator)?;
+        let parent = self.span(code, id);
+        let left_span = self.span(code, left);
+        let right_span = self.span(code, right);
+        let fix =
+            parent
+                .zip(left_span)
+                .zip(right_span)
+                .and_then(|((parent, left_span), right_span)| {
+                    let left_bounds = Bounds {
+                        start: usize::from(parent.start()),
+                        end: usize::from(range.start()),
+                    };
+                    let right_bounds = Bounds {
+                        start: usize::from(range.end()),
+                        end: usize::from(parent.end()),
+                    };
+                    let left = self.operand(code, left, left_span, left_bounds)?;
+                    let right = self.operand(code, right, right_span, right_bounds)?;
+                    Some(Fix::Binary {
+                        range: parent,
+                        name: safe_name(operator),
+                        left,
+                        right,
+                    })
+                });
+        Some((range, fix))
+    }
+
+    /// An operand of a binary expression, with the parentheses that the fix puts around it.
+    fn operand(
+        &self,
+        code: &Code<'_>,
+        child: ExprId,
+        span: TextRange,
+        bounds: Bounds,
+    ) -> Option<Operand> {
+        let (range, wrappers) = scan::parenthesized(self.source, span, bounds.start, bounds.end)?;
+        let content = &code.body.expressions[child].content;
+        let wrap = if wrappers > 0 || is_atomic(content) {
+            Wrap::AsIs
+        } else {
+            Wrap::Parentheses
+        };
+        Some(Operand { range, wrap })
     }
 
     /// Checks an index, unless both the array and the position are written in the code and fit.
@@ -114,8 +193,60 @@ impl Walk<'_> {
         let Some(range) = self.span(code, id) else {
             return;
         };
+        let fix = if self.assigned.contains(&id) {
+            None
+        } else {
+            self.index_fix(code, id, value, position)
+        };
         let message = "stops the program when the position is not in the array; `get` gives `None`";
-        self.found.push(Found { range, message });
+        self.found.push(Hint {
+            range,
+            message,
+            fix,
+        });
+    }
+
+    /// The fix that reads an element with `get` instead of indexing.
+    fn index_fix(
+        &self,
+        code: &Code<'_>,
+        id: ExprId,
+        value: ExprId,
+        position: ExprId,
+    ) -> Option<Fix> {
+        let parent = self.span(code, id)?;
+        let array_span = self.span(code, value)?;
+        let position_span = self.span(code, position)?;
+        let parent_end = usize::from(parent.end());
+        let position_start = usize::from(position_span.start());
+        let (array_range, _) = scan::parenthesized(
+            self.source,
+            array_span,
+            usize::from(parent.start()),
+            position_start,
+        )?;
+        let bracket =
+            scan::skip_trivia(self.source, usize::from(array_range.end()), position_start)?;
+        if !self.source.get(bracket..position_start)?.starts_with('[') {
+            return None;
+        }
+        let after_bracket = bracket.checked_add(1)?;
+        let (position_range, _) =
+            scan::parenthesized(self.source, position_span, after_bracket, parent_end)?;
+        let closing =
+            scan::skip_trivia(self.source, usize::from(position_range.end()), parent_end)?;
+        if !self.source.get(closing..parent_end)?.starts_with(']') {
+            return None;
+        }
+        let array = Operand {
+            range: array_range,
+            wrap: Wrap::AsIs,
+        };
+        Some(Fix::Index {
+            range: parent,
+            array,
+            position: position_range,
+        })
     }
 
     /// Checks a call by its name, as in `split(text, separator)`.
@@ -129,7 +260,7 @@ impl Walk<'_> {
         let Some(expression) = self.span(code, function) else {
             return;
         };
-        let Some(range) = last_identifier(self.source, expression, found.name) else {
+        let Some(range) = scan::last_identifier(self.source, expression, found.name) else {
             return;
         };
         self.library_call(code, id, found, range);
@@ -151,7 +282,7 @@ impl Walk<'_> {
         };
         let end = usize::from(call.end());
         let start = usize::from(receiver.end());
-        let Some(range) = after_dot(self.source, start, end, found.name) else {
+        let Some(range) = scan::after_dot(self.source, start, end, found.name) else {
             return;
         };
         self.library_call(code, id, found, range);
@@ -176,9 +307,11 @@ impl Walk<'_> {
         {
             return;
         }
-        self.found.push(Found {
+        let fix = function.partner.map(|name| Fix::Rename { range, name });
+        self.found.push(Hint {
             range,
             message: function.message,
+            fix,
         });
     }
 
@@ -210,12 +343,12 @@ impl Walk<'_> {
             '%'
         };
         while at < end {
-            at = skip_trivia(self.source, at, end)?;
+            at = scan::skip_trivia(self.source, at, end)?;
             let rest = self.source.get(at..end)?;
             if rest.starts_with(')') {
                 at = at.checked_add(1)?;
             } else if rest.starts_with(expected) {
-                return byte_range(at, at.checked_add(1)?);
+                return scan::byte_range(at, at.checked_add(1)?);
             } else {
                 return None;
             }
@@ -224,8 +357,58 @@ impl Walk<'_> {
     }
 }
 
+/// The indexes that are the place of an assignment, and their bases.
+fn assigned_places(code: &Code<'_>) -> UnorderedSet<ExprId> {
+    let mut assigned = UnorderedSet::default();
+    for (_, located) in code.body.expressions.iter() {
+        if let Expr::Assign { place, .. } = &located.content {
+            mark_place(code, *place, &mut assigned);
+        }
+    }
+    assigned
+}
+
+/// Marks the indexes in a place that an assignment changes.
+fn mark_place(code: &Code<'_>, id: ExprId, assigned: &mut UnorderedSet<ExprId>) {
+    let content = &code.body.expressions[id].content;
+    if matches!(content, Expr::Index { .. }) {
+        assigned.insert(id);
+    }
+    if let Expr::Index { value, .. } | Expr::Field { value, .. } | Expr::Element { value, .. } =
+        content
+    {
+        mark_place(code, *value, assigned);
+    }
+}
+
+/// The name of the safe function for a division or remainder.
+fn safe_name(operator: BinaryOperator) -> &'static str {
+    if operator == BinaryOperator::Divide {
+        "checked_div"
+    } else {
+        "checked_rem"
+    }
+}
+
+/// Whether an operand can stand before a dot or in a call without parentheses.
+fn is_atomic(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Local(_)
+            | Expr::Function(_)
+            | Expr::Const(_)
+            | Expr::Constructor(_)
+            | Expr::Operation { .. }
+            | Expr::FunctionOf { .. }
+            | Expr::Resume
+            | Expr::Literal(_)
+            | Expr::Call { .. }
+            | Expr::MethodCall { .. }
+    )
+}
+
 /// Makes a protocol diagnostic for a hint.
-fn diagnostic(source: &str, hint: &Found, encoding: Encoding) -> Value {
+fn diagnostic(source: &str, hint: &Hint, encoding: Encoding) -> Value {
     let range = text::range(source, hint.range, encoding);
     json!({
         "range": reply::range(range),
@@ -296,120 +479,4 @@ fn call_arguments<'code>(code: &'code Code<'_>, id: ExprId) -> Option<&'code [Ar
         return Some(arguments);
     }
     None
-}
-
-/// The range of the last name in `range` that is written as `name`.
-fn last_identifier(text: &str, range: TextRange, name: &str) -> Option<TextRange> {
-    let mut at = usize::from(range.start());
-    let end = usize::from(range.end());
-    let mut found = None;
-    while at < end {
-        at = skip_trivia(text, at, end)?;
-        if at >= end {
-            break;
-        }
-        let rest = text.get(at..end)?;
-        let character = rest.chars().next()?;
-        if is_name_character(character) {
-            let length = identifier_end(rest);
-            let token = rest.get(..length)?;
-            if token == name {
-                found = byte_range(at, at.checked_add(length)?);
-            }
-            at = at.checked_add(length)?;
-        } else {
-            at = at.checked_add(character.len_utf8())?;
-        }
-    }
-    found
-}
-
-/// The range of the name after a dot that comes after `at`, as in `items.slice`.
-fn after_dot(text: &str, mut at: usize, end: usize, name: &str) -> Option<TextRange> {
-    loop {
-        at = skip_trivia(text, at, end)?;
-        if at >= end {
-            return None;
-        }
-        let rest = text.get(at..end)?;
-        if rest.starts_with(')') {
-            at = at.checked_add(1)?;
-        } else {
-            break;
-        }
-    }
-    let rest = text.get(at..end)?;
-    if !rest.starts_with('.') {
-        return None;
-    }
-    at = skip_trivia(text, at.checked_add(1)?, end)?;
-    let rest = text.get(at..end)?;
-    let length = identifier_end(rest);
-    let token = rest.get(..length)?;
-    if token != name {
-        return None;
-    }
-    byte_range(at, at.checked_add(length)?)
-}
-
-/// The end of the name at the start of `text`.
-fn identifier_end(text: &str) -> usize {
-    let end = text
-        .char_indices()
-        .find(|(_, character)| !character.is_ascii_alphanumeric() && *character != '_');
-    end.map_or(text.len(), |(index, _)| index)
-}
-
-fn is_name_character(character: char) -> bool {
-    character.is_ascii_alphanumeric() || character == '_'
-}
-
-/// The place after whitespace and comments from `at`.
-fn skip_trivia(text: &str, mut at: usize, end: usize) -> Option<usize> {
-    loop {
-        if at >= end {
-            return Some(at);
-        }
-        let rest = text.get(at..end)?;
-        let character = rest.chars().next()?;
-        if character.is_whitespace() {
-            at = at.checked_add(character.len_utf8())?;
-        } else if rest.starts_with("//") {
-            at = rest
-                .find('\n')
-                .map_or(end, |newline| at.saturating_add(newline).saturating_add(1));
-        } else if rest.starts_with("/*") {
-            at = skip_block_comment(text, at, end)?;
-        } else {
-            return Some(at);
-        }
-    }
-}
-
-/// The place after the block comment that starts at `at`.
-fn skip_block_comment(text: &str, mut at: usize, end: usize) -> Option<usize> {
-    let mut depth = 0_usize;
-    while at < end {
-        let rest = text.get(at..end)?;
-        if rest.starts_with("/*") {
-            depth = depth.checked_add(1)?;
-            at = at.checked_add(2)?;
-        } else if rest.starts_with("*/") {
-            depth = depth.checked_sub(1)?;
-            at = at.checked_add(2)?;
-            if depth == 0 {
-                return Some(at);
-            }
-        } else {
-            let character = rest.chars().next()?;
-            at = at.checked_add(character.len_utf8())?;
-        }
-    }
-    Some(end)
-}
-
-fn byte_range(start: usize, end: usize) -> Option<TextRange> {
-    let start = TextSize::try_from(start).ok()?;
-    let end = TextSize::try_from(end).ok()?;
-    Some(TextRange::new(start, end))
 }

@@ -56,6 +56,7 @@ pub(crate) enum Request {
     Signature(At),
     Symbols { uri: String },
     Formatting { uri: String },
+    CodeAction { uri: String, range: Range },
 }
 
 /// A place in a document.
@@ -132,6 +133,9 @@ fn request(id: RequestId, method: &str, params: &Value) -> Incoming {
         "textDocument/signatureHelp" => at(params).map(Request::Signature),
         "textDocument/documentSymbol" => document(params).map(|uri| Request::Symbols { uri }),
         "textDocument/formatting" => document(params).map(|uri| Request::Formatting { uri }),
+        "textDocument/codeAction" => {
+            selection(params).map(|(uri, range)| Request::CodeAction { uri, range })
+        }
         _ => return Incoming::Unknown { id },
     };
     match request {
@@ -171,15 +175,23 @@ fn notification(method: &str, params: &Value) -> Option<Notification> {
 
 fn change(value: &Value) -> Option<Change> {
     let range = match value.get("range") {
-        Some(range) => Some(Range {
-            start: position(range.get("start")?)?,
-            end: position(range.get("end")?)?,
-        }),
+        Some(range) => Some(range_value(range)?),
         None => None,
     };
     Some(Change {
         range,
         text: text(value.get("text"))?,
+    })
+}
+
+fn selection(params: &Value) -> Option<(String, Range)> {
+    Some((document(params)?, range_value(params.get("range")?)?))
+}
+
+fn range_value(value: &Value) -> Option<Range> {
+    Some(Range {
+        start: position(value.get("start")?)?,
+        end: position(value.get("end")?)?,
     })
 }
 

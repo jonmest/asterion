@@ -13,7 +13,7 @@ use crate::answers;
 use crate::decode::{self, At, Incoming, Notification, Problem, Request, RequestId};
 use crate::host::Host;
 use crate::reply::{self, Failure};
-use crate::text::Encoding;
+use crate::text::{self, Encoding, Range};
 use crate::typing::{completion, signature};
 use crate::wire::{self, Frame, Reader};
 use crate::workspace::{Publication, Workspace};
@@ -175,6 +175,7 @@ impl<W: Write, H: Host> Server<'_, W, H> {
                 })
             }
             Request::Formatting { uri } => self.format(&uri)?,
+            Request::CodeAction { uri, range } => self.code_actions(&uri, range)?,
         };
         self.send(&reply::response(id, &result))
     }
@@ -248,6 +249,23 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         Ok(called.map_or(Value::Null, |called| call.answer(&called)))
     }
 
+    /// The answer to `textDocument/codeAction`: quick fixes for the hints that the range touches.
+    fn code_actions(&mut self, uri: &str, range: Range) -> io::Result<Value> {
+        self.refresh()?;
+        let Some(analyzed) = self.workspace.analyzed(uri) else {
+            return Ok(json!([]));
+        };
+        let source = analyzed.compilation.files[analyzed.file].text();
+        let range = text::text_range(source, range, self.encoding);
+        Ok(answers::code_actions(
+            &analyzed,
+            self.library,
+            range,
+            uri,
+            self.encoding,
+        ))
+    }
+
     fn format(&mut self, uri: &str) -> io::Result<Value> {
         let Some(text) = self.workspace.text(uri) else {
             return Ok(Value::Null);
@@ -307,6 +325,7 @@ fn capabilities(encoding: Encoding) -> Value {
             "signatureHelpProvider": { "triggerCharacters": ["(", ","] },
             "documentSymbolProvider": true,
             "documentFormattingProvider": true,
+            "codeActionProvider": true,
         },
         "serverInfo": { "name": "asterion", "version": env!("CARGO_PKG_VERSION") },
     })

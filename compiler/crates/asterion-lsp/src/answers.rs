@@ -2,9 +2,11 @@
 //! outline, and the formatted text.
 
 use asterion_compile::{Library, Outline, OutlineKind, Spot};
-use asterion_span::TextSize;
+use asterion_span::{TextRange, TextSize};
 use serde_json::{Value, json};
 
+use crate::diagnostics;
+use crate::hints;
 use crate::host;
 use crate::reply;
 use crate::text::{self, Encoding, Position, Range};
@@ -117,6 +119,27 @@ fn kind(kind: OutlineKind) -> u32 {
         OutlineKind::Variant => 22,
         OutlineKind::Type => 23,
     }
+}
+
+/// What `textDocument/codeAction` answers: quick fixes for the hints that the range touches.
+pub(crate) fn code_actions(
+    analyzed: &Analyzed<'_>,
+    library: &Library,
+    range: TextRange,
+    uri: &str,
+    encoding: Encoding,
+) -> Value {
+    if diagnostics::has_error(analyzed.compilation, analyzed.file) {
+        return json!([]);
+    }
+    let source = analyzed.compilation.files[analyzed.file].text();
+    let place = hints::Place {
+        uri,
+        range,
+        encoding,
+    };
+    let actions = hints::actions(analyzed.compilation, library, analyzed.file, source, &place);
+    json!(actions)
 }
 
 /// The result of `textDocument/formatting`: one change that replaces the whole text, none if it is

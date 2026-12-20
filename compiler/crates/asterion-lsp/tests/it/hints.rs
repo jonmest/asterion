@@ -264,3 +264,311 @@ fn a_file_with_an_error_gets_no_hints() {
         assert!(diagnostic["code"] != "can-panic", "{diagnostic:#?}");
     }
 }
+
+const OTHER: &str = r"fn grouped(left: i32, offset: i32, right: i32) -> i32 {
+  (left + offset) / right
+}
+
+fn negative(left: i32, right: i32) -> i32 {
+  -left / right
+}
+
+fn right_group(left: i32, right: i32) -> i32 {
+  left / (right + 1)
+}
+
+fn at_offset(items: Array[i32], position: usize) -> i32 {
+  items[position + 1]
+}
+
+fn assign(items: Array[i32], position: usize, value: i32) -> Array[i32] {
+  let mut copy = items
+  copy[position] = value
+  copy
+}
+
+fn main() -> Unit {
+  let _ = 1
+}
+";
+
+fn actions_for_range(source: &str, range: &Value) -> Vec<Value> {
+    let params = json!({
+        "textDocument": { "uri": memory::uri("src/main.ast") },
+        "range": range,
+        "context": { "diagnostics": [] },
+    });
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", source),
+        memory::request(1, "textDocument/codeAction", &params),
+    ];
+    let mut host = Memory::new(&[("src/main.ast", source)]);
+    let (answers, _) = memory::session(&mut host, &messages);
+    memory::answer(&answers, 1)["result"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+fn actions_at(source: &str, context: &str, part: &str) -> Vec<Value> {
+    actions_for_range(source, &range_of(source, context, part))
+}
+
+fn action_at(source: &str, context: &str, part: &str) -> Value {
+    let actions = actions_at(source, context, part);
+    assert_eq!(actions.len(), 1, "{actions:#?}");
+    actions[0].clone()
+}
+
+fn assert_fix(action: &Value, title: &str, range: &Value, new_text: &str) {
+    assert_eq!(action["title"], title, "{action:#?}");
+    assert_eq!(action["kind"], "quickfix", "{action:#?}");
+    let changes = action["edit"]["changes"].as_object().unwrap();
+    assert_eq!(changes.len(), 1, "{action:#?}");
+    let uri = memory::uri("src/main.ast");
+    assert_eq!(
+        changes[uri.as_str()],
+        json!([{ "range": range, "newText": new_text }]),
+        "{action:#?}"
+    );
+}
+
+fn apply_edit(source: &str, action: &Value) -> String {
+    let uri = memory::uri("src/main.ast");
+    let edits = action["edit"]["changes"][uri.as_str()].as_array().unwrap();
+    assert_eq!(edits.len(), 1, "{action:#?}");
+    let edit = &edits[0];
+    let start = offset(source, &edit["range"]["start"]);
+    let end = offset(source, &edit["range"]["end"]);
+    let new_text = edit["newText"].as_str().unwrap();
+    format!(
+        "{}{}{}",
+        source.get(..start).unwrap(),
+        new_text,
+        source.get(end..).unwrap()
+    )
+}
+
+fn offset(source: &str, position: &Value) -> usize {
+    let line = usize::try_from(position["line"].as_u64().unwrap()).unwrap();
+    let column = usize::try_from(position["character"].as_u64().unwrap()).unwrap();
+    let line_start = source
+        .match_indices('\n')
+        .take(line)
+        .last()
+        .map_or(0, |(index, _)| index + 1);
+    let rest = source.get(line_start..).unwrap();
+    let bytes: usize = rest.chars().take(column).map(char::len_utf8).sum();
+    line_start + bytes
+}
+
+// [PKG-24]
+#[test]
+fn division_and_remainder_get_checked_calls() {
+    let divide = action_at(ALL, "left / right", "/");
+    assert_fix(
+        &divide,
+        "Use `checked_div`, which gives `None`",
+        &range_of(ALL, "left / right", "left / right"),
+        "left.checked_div(right)",
+    );
+    assert_eq!(
+        apply_edit(ALL, &divide),
+        ALL.replacen("left / right", "left.checked_div(right)", 1)
+    );
+    let remainder = action_at(ALL, "left % right", "%");
+    assert_fix(
+        &remainder,
+        "Use `checked_rem`, which gives `None`",
+        &range_of(ALL, "left % right", "left % right"),
+        "left.checked_rem(right)",
+    );
+    assert_eq!(
+        apply_edit(ALL, &remainder),
+        ALL.replacen("left % right", "left.checked_rem(right)", 1)
+    );
+}
+
+// [PKG-24]
+#[test]
+fn operands_keep_their_text_and_get_parentheses_when_they_need_them() {
+    let grouped = action_at(OTHER, "(left + offset) / right", "/");
+    assert_fix(
+        &grouped,
+        "Use `checked_div`, which gives `None`",
+        &range_of(OTHER, "(left + offset) / right", "(left + offset) / right"),
+        "(left + offset).checked_div(right)",
+    );
+    assert_eq!(
+        apply_edit(OTHER, &grouped),
+        OTHER.replacen(
+            "(left + offset) / right",
+            "(left + offset).checked_div(right)",
+            1
+        )
+    );
+    let negative = action_at(OTHER, "-left / right", "/");
+    assert_fix(
+        &negative,
+        "Use `checked_div`, which gives `None`",
+        &range_of(OTHER, "-left / right", "-left / right"),
+        "(-left).checked_div(right)",
+    );
+    assert_eq!(
+        apply_edit(OTHER, &negative),
+        OTHER.replacen("-left / right", "(-left).checked_div(right)", 1)
+    );
+    let right_group = action_at(OTHER, "left / (right + 1)", "/");
+    assert_fix(
+        &right_group,
+        "Use `checked_div`, which gives `None`",
+        &range_of(OTHER, "left / (right + 1)", "left / (right + 1)"),
+        "left.checked_div((right + 1))",
+    );
+    assert_eq!(
+        apply_edit(OTHER, &right_group),
+        OTHER.replacen("left / (right + 1)", "left.checked_div((right + 1))", 1)
+    );
+}
+
+// [PKG-24]
+#[test]
+fn reading_an_index_becomes_get() {
+    let indexed = action_at(ALL, "items[position]", "items[position]");
+    assert_fix(
+        &indexed,
+        "Use `get`, which gives `None`",
+        &range_of(ALL, "items[position]", "items[position]"),
+        "items.get(position)",
+    );
+    assert_eq!(
+        apply_edit(ALL, &indexed),
+        ALL.replacen("items[position]", "items.get(position)", 1)
+    );
+    let offset = action_at(OTHER, "items[position + 1]", "items[position + 1]");
+    assert_fix(
+        &offset,
+        "Use `get`, which gives `None`",
+        &range_of(OTHER, "items[position + 1]", "items[position + 1]"),
+        "items.get(position + 1)",
+    );
+    assert_eq!(
+        apply_edit(OTHER, &offset),
+        OTHER.replacen("items[position + 1]", "items.get(position + 1)", 1)
+    );
+}
+
+struct CallFix {
+    context: &'static str,
+    part: &'static str,
+    name: &'static str,
+    old: &'static str,
+    new: &'static str,
+}
+
+const CALL_FIXES: [CallFix; 9] = [
+    CallFix {
+        context: "items.slice(from, to)",
+        part: "slice",
+        name: "checked_slice",
+        old: "items.slice(from, to)",
+        new: "items.checked_slice(from, to)",
+    },
+    CallFix {
+        context: "text.split(separator)",
+        part: "split",
+        name: "checked_split",
+        old: "text.split(separator)",
+        new: "text.checked_split(separator)",
+    },
+    CallFix {
+        context: "text.split_once(separator)",
+        part: "split_once",
+        name: "checked_split_once",
+        old: "text.split_once(separator)",
+        new: "text.checked_split_once(separator)",
+    },
+    CallFix {
+        context: "text.replace(part, \"x\")",
+        part: "replace",
+        name: "checked_replace",
+        old: "text.replace(part, \"x\")",
+        new: "text.checked_replace(part, \"x\")",
+    },
+    CallFix {
+        context: "value.clamp(low, high)",
+        part: "clamp",
+        name: "checked_clamp",
+        old: "value.clamp(low, high)",
+        new: "value.checked_clamp(low, high)",
+    },
+    CallFix {
+        context: "random.between(low, high)",
+        part: "between",
+        name: "checked_between",
+        old: "random.between(low, high)",
+        new: "random.checked_between(low, high)",
+    },
+    CallFix {
+        context: "random.text(length, characters)",
+        part: "text",
+        name: "checked_text",
+        old: "random.text(length, characters)",
+        new: "random.checked_text(length, characters)",
+    },
+    CallFix {
+        context: "i32.clamp(value, low, high)",
+        part: "clamp",
+        name: "checked_clamp",
+        old: "i32.clamp(value, low, high)",
+        new: "i32.checked_clamp(value, low, high)",
+    },
+    CallFix {
+        context: "String.split(text, separator)",
+        part: "split",
+        name: "checked_split",
+        old: "String.split(text, separator)",
+        new: "String.checked_split(text, separator)",
+    },
+];
+
+// [PKG-24]
+#[test]
+fn library_calls_are_renamed_to_their_safe_partners() {
+    for fix in CALL_FIXES {
+        let action = action_at(ALL, fix.context, fix.part);
+        let title = format!("Use `{}`, which gives `None`", fix.name);
+        assert_fix(
+            &action,
+            &title,
+            &range_of(ALL, fix.context, fix.part),
+            fix.name,
+        );
+        assert_eq!(apply_edit(ALL, &action), ALL.replacen(fix.old, fix.new, 1));
+    }
+}
+
+// [PKG-24]
+#[test]
+fn a_range_that_touches_no_hint_gives_no_actions() {
+    assert_eq!(actions_at(ALL, "left / right", "left"), Vec::<Value>::new());
+    assert_eq!(actions_at(ALL, "fn divide", "divide"), Vec::<Value>::new());
+}
+
+// [PKG-24]
+#[test]
+fn expect_and_an_index_assignment_get_no_action() {
+    assert_eq!(
+        actions_at(ALL, "option.expect(message)", "expect"),
+        Vec::<Value>::new()
+    );
+    assert_eq!(
+        actions_at(ALL, "result.expect(message)", "expect"),
+        Vec::<Value>::new()
+    );
+    assert_eq!(
+        actions_at(OTHER, "copy[position] = value", "copy[position]"),
+        Vec::<Value>::new()
+    );
+}

@@ -62,6 +62,15 @@ fn is_error(severity: Severity) -> bool {
     matches!(severity, Severity::Error | Severity::InternalError)
 }
 
+/// Whether the file has an error that keeps its hints from being shown.
+pub(crate) fn has_error(compilation: &Compilation, file: FileId) -> bool {
+    compilation.diagnostics.iter().any(|diagnostic| {
+        is_error(diagnostic.severity())
+            && place(compilation, diagnostic.report().location())
+                .is_some_and(|span| span.file == file)
+    })
+}
+
 /// One diagnostic that the analysis could not make, such as one about `asterion.toml`, at the
 /// start of the file.
 pub(crate) fn at_start(message: &str) -> Value {

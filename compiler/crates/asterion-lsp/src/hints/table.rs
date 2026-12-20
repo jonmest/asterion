@@ -32,6 +32,8 @@ pub(crate) struct Function {
     pub(crate) text: Option<usize>,
     /// What the hint says.
     pub(crate) message: &'static str,
+    /// The name of the safe partner, if it takes the same arguments.
+    pub(crate) partner: Option<&'static str>,
 }
 
 impl Function {
@@ -40,37 +42,57 @@ impl Function {
         name: &'static str,
         text: Option<usize>,
         message: &'static str,
+        partner: Option<&'static str>,
     ) -> Self {
         Self {
             module,
             name,
             text,
             message,
+            partner,
         }
     }
 }
 
 /// The functions of the standard library that can stop the program.
 pub(crate) const FUNCTIONS: &[Function] = &[
-    Function::new("std/option", "expect", None, OPTION_EXPECT),
-    Function::new("std/result", "expect", None, RESULT_EXPECT),
-    Function::new("std/array", "slice", None, SLICE),
-    Function::new("std/string", "split", Some(1), SPLIT),
-    Function::new("std/string", "split_once", Some(1), SPLIT_ONCE),
-    Function::new("std/string", "replace", Some(1), REPLACE),
-    Function::new("std/random", "between", None, BETWEEN),
-    Function::new("std/random", "text", None, TEXT),
-    Function::new("std/i8", "clamp", None, CLAMP),
-    Function::new("std/i16", "clamp", None, CLAMP),
-    Function::new("std/i32", "clamp", None, CLAMP),
-    Function::new("std/i64", "clamp", None, CLAMP),
-    Function::new("std/u8", "clamp", None, CLAMP),
-    Function::new("std/u16", "clamp", None, CLAMP),
-    Function::new("std/u32", "clamp", None, CLAMP),
-    Function::new("std/u64", "clamp", None, CLAMP),
-    Function::new("std/usize", "clamp", None, CLAMP),
-    Function::new("std/f32", "clamp", None, CLAMP),
-    Function::new("std/f64", "clamp", None, CLAMP),
+    Function::new("std/option", "expect", None, OPTION_EXPECT, None),
+    Function::new("std/result", "expect", None, RESULT_EXPECT, None),
+    Function::new("std/array", "slice", None, SLICE, Some("checked_slice")),
+    Function::new("std/string", "split", Some(1), SPLIT, Some("checked_split")),
+    Function::new(
+        "std/string",
+        "split_once",
+        Some(1),
+        SPLIT_ONCE,
+        Some("checked_split_once"),
+    ),
+    Function::new(
+        "std/string",
+        "replace",
+        Some(1),
+        REPLACE,
+        Some("checked_replace"),
+    ),
+    Function::new(
+        "std/random",
+        "between",
+        None,
+        BETWEEN,
+        Some("checked_between"),
+    ),
+    Function::new("std/random", "text", None, TEXT, Some("checked_text")),
+    Function::new("std/i8", "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new("std/i16", "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new("std/i32", "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new("std/i64", "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new("std/u8", "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new("std/u16", "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new("std/u32", "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new("std/u64", "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new("std/usize", "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new("std/f32", "clamp", None, CLAMP, Some("checked_clamp")),
+    Function::new("std/f64", "clamp", None, CLAMP, Some("checked_clamp")),
 ];
 
 /// The function of the standard library named `name`, if it can stop the program.
