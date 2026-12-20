@@ -76,7 +76,6 @@ impl FiberStack {
             return Err(io::Error::last_os_error());
         }
         let low = mapped.cast::<u8>();
-        let stack = FiberStack::of(low, length)?;
         // SAFETY: the page after the guard page lies inside the mapping made above, and so do the
         // `length - page` bytes from it, which are at least `size`.
         let usable = unsafe { low.add(page) };
@@ -89,9 +88,13 @@ impl FiberStack {
             )
         };
         if changed != 0 {
-            return Err(io::Error::last_os_error());
+            let error = io::Error::last_os_error();
+            // SAFETY: the mapping made above, which nothing uses: it is not a stack, so it is not
+            // kept for the next fiber.
+            unsafe { libc::munmap(mapped, length) };
+            return Err(error);
         }
-        Ok(stack)
+        FiberStack::of(low, length)
     }
 
     /// The stack in the mapping from `low` of `length` bytes.
@@ -170,6 +173,17 @@ mod tests {
         drop(first);
         let second = FiberStack::new(64 * 1024).unwrap();
         assert_eq!(second.base().get(), base);
+    }
+
+    #[test]
+    fn a_stack_that_the_system_cannot_back_is_not_kept() {
+        // More than the memory of the machine: the mapping succeeds, as it takes no memory, and
+        // making it writable fails, unless the system promises any amount of memory.
+        let huge = 1 << 40;
+        if FiberStack::new(huge).is_ok() {
+            return;
+        }
+        assert!(FiberStack::new(huge).is_err());
     }
 
     #[test]
