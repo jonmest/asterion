@@ -5,37 +5,37 @@ use asterion_abi::NumberType;
 use super::words;
 
 /// The nearest whole number to a floating-point number, with a half going away from zero (TYP-47).
-pub(crate) fn float_round(word: u64, number: u64) -> u64 {
+pub fn float_round(word: u64, number: u64) -> u64 {
     float_unary(word, number, f64::round)
 }
 
 /// One floating-point number raised to another (TYP-47).
-pub(crate) fn float_pow(word: u64, power: u64, number: u64) -> u64 {
+pub fn float_pow(word: u64, power: u64, number: u64) -> u64 {
     float_binary(word, power, number, f64::powf)
 }
 
 /// The sine of a floating-point number (TYP-47).
-pub(crate) fn float_sin(word: u64, number: u64) -> u64 {
+pub fn float_sin(word: u64, number: u64) -> u64 {
     float_unary(word, number, f64::sin)
 }
 
 /// The cosine of a floating-point number (TYP-47).
-pub(crate) fn float_cos(word: u64, number: u64) -> u64 {
+pub fn float_cos(word: u64, number: u64) -> u64 {
     float_unary(word, number, f64::cos)
 }
 
 /// The tangent of a floating-point number (TYP-47).
-pub(crate) fn float_tan(word: u64, number: u64) -> u64 {
+pub fn float_tan(word: u64, number: u64) -> u64 {
     float_unary(word, number, f64::tan)
 }
 
 /// `e` raised to a floating-point number (TYP-47).
-pub(crate) fn float_exp(word: u64, number: u64) -> u64 {
+pub fn float_exp(word: u64, number: u64) -> u64 {
     float_unary(word, number, f64::exp)
 }
 
 /// The natural logarithm of a floating-point number (TYP-47).
-pub(crate) fn float_ln(word: u64, number: u64) -> u64 {
+pub fn float_ln(word: u64, number: u64) -> u64 {
     float_unary(word, number, f64::ln)
 }
 
@@ -61,7 +61,7 @@ fn float_binary(left: u64, right: u64, number: u64, operation: fn(f64, f64) -> f
 }
 
 /// The message of the panic of a shift by the width of the type or more (TYP-48).
-pub(crate) fn shift_too_wide(count: u64, number: u64) -> String {
+pub fn shift_too_wide(count: u64, number: u64) -> String {
     let found = NumberType::from_code(number);
     let name = found.map_or("?", NumberType::name);
     let signed = matches!(

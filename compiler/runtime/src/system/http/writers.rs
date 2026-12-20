@@ -15,12 +15,12 @@ use super::gone::{Gone, Watch};
 use super::outgoing::Outgoing;
 use super::problems::HttpProblem;
 use super::streams;
-use crate::bytes;
 use crate::failure;
 use crate::system::reactor;
 use crate::system::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_values::bytes;
 
 /// Why a request of the client failed, once it did, which the request and its writer share.
 pub(super) type Failed = Arc<Mutex<Option<HttpProblem>>>;

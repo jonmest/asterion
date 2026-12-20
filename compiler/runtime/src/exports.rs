@@ -12,12 +12,10 @@ pub(crate) use crate::tasks::{
     ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
     ast_defer_leave, ast_turn_give, ast_turn_new, ast_turn_take,
 };
-use crate::{
-    arrays, caught, clock, console, env, failure, fibers, handlers, input, lists, numbers, random,
-    system, tasks, text,
-};
+use crate::{caught, clock, console, env, failure, fibers, input, random, system, tasks};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_values::{arrays, handlers, lists, numbers, text};
 
 pub(crate) extern "C" fn ast_alloc(bytes: u64) -> u64 {
     objects::allocate(bytes)

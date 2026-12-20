@@ -11,7 +11,8 @@ use asterion_runtime_objects::{memory, objects};
 pub(crate) const LIMIT: u64 = 1 << 28;
 
 /// New text with these bytes.
-pub(crate) fn new(text: &str) -> u64 {
+#[must_use]
+pub fn new(text: &str) -> u64 {
     from_bytes(text.as_bytes())
 }
 
@@ -32,7 +33,8 @@ pub(crate) fn from_bytes(bytes: &[u8]) -> u64 {
 }
 
 /// The bytes of text, which the caller borrows.
-pub(crate) fn bytes<'text>(text: u64) -> &'text [u8] {
+#[must_use]
+pub fn bytes<'text>(text: u64) -> &'text [u8] {
     let length = usize::try_from(memory::read(text, LENGTH)).unwrap_or(0);
     memory::bytes(text, FIELDS, length)
 }
@@ -43,12 +45,13 @@ pub(crate) fn as_str<'text>(text: u64) -> &'text str {
 }
 
 /// The text as a Rust string.
-pub(crate) fn string(text: u64) -> String {
+#[must_use]
+pub fn string(text: u64) -> String {
     String::from_utf8_lossy(bytes(text)).into_owned()
 }
 
 /// The message of a panic for text that would be too long (TYP-62).
-pub(crate) const TOO_LONG: &str = "the text is too long";
+pub const TOO_LONG: &str = "the text is too long";
 
 /// Whether text with this many bytes is not too long (TYP-62).
 pub(crate) fn fits(bytes: u64) -> bool {
@@ -64,14 +67,16 @@ pub(crate) fn character(code: u64) -> char {
 }
 
 /// Two texts after each other.
-pub(crate) fn join(left: u64, right: u64) -> u64 {
+#[must_use]
+pub fn join(left: u64, right: u64) -> u64 {
     let mut joined = bytes(left).to_vec();
     joined.extend_from_slice(bytes(right));
     from_bytes(&joined)
 }
 
 /// Where `part` first appears in `text`. An empty part appears at the start.
-pub(crate) fn find(text: &[u8], part: &[u8]) -> Option<usize> {
+#[must_use]
+pub fn find(text: &[u8], part: &[u8]) -> Option<usize> {
     if part.is_empty() {
         return Some(0);
     }
@@ -79,7 +84,8 @@ pub(crate) fn find(text: &[u8], part: &[u8]) -> Option<usize> {
 }
 
 /// The text with every part, which is not empty, changed to `by`, from the left.
-pub(crate) fn replace(text: u64, part: u64, by: u64) -> u64 {
+#[must_use]
+pub fn replace(text: u64, part: u64, by: u64) -> u64 {
     let (mut rest, part, by) = (bytes(text), bytes(part), bytes(by));
     if part.is_empty() {
         return from_bytes(rest);
@@ -96,12 +102,14 @@ pub(crate) fn replace(text: u64, part: u64, by: u64) -> u64 {
 
 /// Text as it is written in code: in quotes, with `\n`, `\r`, `\t`, `\"`, `\\`, and `\${`
 /// escaped, and every other control character as `\u{..}`.
-pub(crate) fn quote(text: &str) -> String {
+#[must_use]
+pub fn quote(text: &str) -> String {
     format!("\"{}\"", escaped(text))
 }
 
 /// A character as it is written in code, in single quotes.
-pub(crate) fn quote_character(character: char) -> String {
+#[must_use]
+pub fn quote_character(character: char) -> String {
     match character {
         '"' => "'\"'".to_owned(),
         '\'' => "'\\''".to_owned(),

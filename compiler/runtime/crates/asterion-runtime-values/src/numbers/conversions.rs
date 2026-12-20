@@ -108,7 +108,8 @@ fn none() -> u64 {
 }
 
 /// Converts a number to another type, giving `Some` if it fits or `None` (TYP-46).
-pub(crate) fn try_convert(value: u64, from: u64, to: u64) -> u64 {
+#[must_use]
+pub fn try_convert(value: u64, from: u64, to: u64) -> u64 {
     let (Some(from), Some(to)) = (NumberType::from_code(from), NumberType::from_code(to)) else {
         return none();
     };

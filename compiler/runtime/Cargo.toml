@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 asterion-abi.workspace = true
 asterion-runtime-objects.workspace = true
+asterion-runtime-values.workspace = true
 libc.workspace = true
 corosensei.workspace = true
 tokio.workspace = true
@@ -38,6 +39,7 @@ publish = false
 [workspace.dependencies]
 asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
+asterion-runtime-values = { path = "crates/asterion-runtime-values" }
 
 libc = "=0.2.191"
 corosensei = { version = "=0.3.4", default-features = false, features = ["unwind"] }

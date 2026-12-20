@@ -6,7 +6,8 @@ use crate::arrays;
 use asterion_runtime_objects::{memory, objects};
 
 /// A new array of `u8` with these bytes.
-pub(crate) fn array(bytes: &[u8]) -> u64 {
+#[must_use]
+pub fn array(bytes: &[u8]) -> u64 {
     let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     let array = objects::new_array(length, Kind::Numbers);
     for (position, byte) in bytes.iter().enumerate() {
@@ -18,7 +19,8 @@ pub(crate) fn array(bytes: &[u8]) -> u64 {
 }
 
 /// The bytes of an array of `u8`.
-pub(crate) fn to_vec(array: u64) -> Vec<u8> {
+#[must_use]
+pub fn to_vec(array: u64) -> Vec<u8> {
     let length = arrays::length(array);
     (0..length)
         .map(|position| {

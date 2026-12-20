@@ -1,0 +1,11 @@
+//! What objects of the runtime library of the native target hold: text, numbers, arrays, lists,
+//! records for the answers of system effects, arrays of bytes, and objects of handlers. It builds
+//! on the memory of objects and calls nothing above it.
+
+pub mod arrays;
+pub mod bytes;
+pub mod handlers;
+pub mod lists;
+pub mod numbers;
+pub mod text;
+pub mod values;

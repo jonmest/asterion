@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use crate::console;
 use crate::failure;
 use crate::load::Image;
-use crate::text;
+use asterion_runtime_values::text;
 
 /// The exit code of a test that passed but left objects alive.
 const OBJECTS_LEFT: i32 = failure::OBJECTS_LEFT;

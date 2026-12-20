@@ -3,12 +3,14 @@
 use crate::text::{base, make};
 
 /// The Unicode scalar value of a character.
-pub(crate) fn char_code(code: u64) -> u64 {
+#[must_use]
+pub fn char_code(code: u64) -> u64 {
     code
 }
 
 /// The character with this Unicode scalar value, if it is one.
-pub(crate) fn char_from_code(code: u64) -> u64 {
+#[must_use]
+pub fn char_from_code(code: u64) -> u64 {
     let valid = code <= 0x10_ffff && !(0xd800..=0xdfff).contains(&code);
     if valid {
         make::some_number(code)
@@ -18,7 +20,7 @@ pub(crate) fn char_from_code(code: u64) -> u64 {
 }
 
 /// Whether text is an optional `-` and at least one of the digits `0` to `9`.
-pub(crate) fn is_whole_number(text: u64) -> u64 {
+pub fn is_whole_number(text: u64) -> u64 {
     let bytes = base::bytes(text);
     let digits = bytes.strip_prefix(b"-").unwrap_or(bytes);
     let digits = !digits.is_empty() && digits.iter().all(u8::is_ascii_digit);
@@ -26,7 +28,8 @@ pub(crate) fn is_whole_number(text: u64) -> u64 {
 }
 
 /// Whether text is a number with an optional fraction and exponent, as TYP-53 says.
-pub(crate) fn is_decimal_number(text: u64) -> u64 {
+#[must_use]
+pub fn is_decimal_number(text: u64) -> u64 {
     let bytes = base::bytes(text);
     let bytes = bytes.strip_prefix(b"-").unwrap_or(bytes);
     let Some(rest) = take_digits(bytes) else {

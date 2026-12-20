@@ -35,7 +35,7 @@ fn whole_value(text: &str) -> Option<(Sign, u64)> {
 }
 
 /// One if the whole number in the text fits the type `number` (TYP-53).
-pub(crate) fn fits(object: u64, number: u64) -> u64 {
+pub fn fits(object: u64, number: u64) -> u64 {
     let Some(number) = NumberType::from_code(number).and_then(conversions::limits) else {
         return 0;
     };
@@ -46,7 +46,8 @@ pub(crate) fn fits(object: u64, number: u64) -> u64 {
 }
 
 /// The whole number in the text, of the type `number` (TYP-53).
-pub(crate) fn read_integer(object: u64, number: u64) -> u64 {
+#[must_use]
+pub fn read_integer(object: u64, number: u64) -> u64 {
     let Some(number) = NumberType::from_code(number) else {
         return 0;
     };
@@ -64,7 +65,8 @@ pub(crate) fn read_integer(object: u64, number: u64) -> u64 {
 }
 
 /// The nearest floating-point number to the text (TYP-53).
-pub(crate) fn read_float(object: u64, number: u64) -> u64 {
+#[must_use]
+pub fn read_float(object: u64, number: u64) -> u64 {
     let text = text_of(object);
     if words::is_single(number) {
         let value = text.parse::<f32>().unwrap_or(f32::NAN);

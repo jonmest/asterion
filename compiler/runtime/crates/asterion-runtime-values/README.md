@@ -1,0 +1,32 @@
+# `asterion-runtime-values`
+
+What the objects of the runtime library of the native target hold (decision 0030): text, numbers,
+arrays, lists, records, arrays of bytes, and objects of handlers. It uses `asterion-abi` and
+`asterion-runtime-objects`, and nothing above them; it has no third-party crates.
+
+## What is in it
+
+- **`text.rs` and `text/`.** Text is the UTF-8 bytes of one object, with their number in the
+  length word. The functions of `std` on text work on those bytes with the same results as the
+  JavaScript target. A function that could make text longer than the limit (`base.rs`) gives back
+  `TOO_LONG` instead of panicking, so that the export that calls it decides how to panic.
+- **`numbers.rs` and `numbers/`.** Numbers as text, reading them, converting them, and the
+  operations on floating-point numbers that are not one machine instruction.
+- **`arrays.rs` and `lists.rs`.** New arrays from others, and changes in place where nothing else
+  refers to an array; lists as the variants of `List` in the prelude.
+- **`values.rs` and `bytes.rs`.** Records and variants with fields, arrays of objects, and arrays of
+  `u8`, for the answers of system effects.
+- **`handlers.rs`.** `handlers::find` is the one search of a handler by its key in an object of
+  handlers and its parents; the exports and the tasks both use it.
+
+## What callers rely on
+
+- Arguments are borrowed, and an object that a function gives back is a new reference, as in the
+  list of `asterion-abi`.
+- Nothing here panics on purpose; the only `unsafe` block turns the comparing closure of
+  `arrays::sort_by` into a function.
+
+## Tests
+
+From `compiler/runtime`: `cargo test -p asterion-runtime-values --target x86_64-unknown-linux-musl`.
+They include the tests of shared counts of `asterion-runtime-objects`, which need records.

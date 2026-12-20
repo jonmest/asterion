@@ -3,19 +3,22 @@
 use crate::text::base;
 
 /// The text with its Unicode scalar values in the opposite order.
-pub(crate) fn reverse(text: u64) -> u64 {
+#[must_use]
+pub fn reverse(text: u64) -> u64 {
     let reversed: String = base::as_str(text).chars().rev().collect();
     base::new(&reversed)
 }
 
 /// The text in capital letters, by the rules of Unicode that do not depend on a language.
-pub(crate) fn to_upper(text: u64) -> u64 {
+#[must_use]
+pub fn to_upper(text: u64) -> u64 {
     let upper = base::as_str(text).to_uppercase();
     base::new(&upper)
 }
 
 /// The text in small letters, by the rules of Unicode that do not depend on a language.
-pub(crate) fn to_lower(text: u64) -> u64 {
+#[must_use]
+pub fn to_lower(text: u64) -> u64 {
     let lower = base::as_str(text).to_lowercase();
     base::new(&lower)
 }

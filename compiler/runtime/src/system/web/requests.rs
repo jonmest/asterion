@@ -8,11 +8,12 @@ use std::sync::Mutex;
 
 use asterion_abi::{Kind, SHAPE, Shape};
 
-use crate::bytes;
 use crate::calls;
-use crate::{failure, system, tasks, text, values};
+use crate::{failure, system, tasks};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_values::bytes;
+use asterion_runtime_values::{text, values};
 
 /// A request that a request function answers.
 #[derive(Debug, Clone, Copy)]

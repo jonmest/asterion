@@ -51,10 +51,11 @@ pub(crate) use scheduler::tokio;
 pub(crate) use stopping::{ask, asked, is_stopped};
 pub(crate) use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
 
+use crate::failure;
 use crate::fibers::{self, Results};
-use crate::{failure, handlers, values};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_values::{handlers, values};
 
 /// The number of a scheduler, task, scope, lock, channel, or publisher.
 type Id = u64;

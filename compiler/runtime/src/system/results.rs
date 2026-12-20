@@ -2,8 +2,8 @@
 //! a failure or a value.
 
 use super::reactor::Waited;
-use crate::{text, values};
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_values::{text, values};
 
 /// `Ok(value)` for a value that is a number, such as `()` or a file.
 pub(crate) fn ok_number(value: u64) -> u64 {

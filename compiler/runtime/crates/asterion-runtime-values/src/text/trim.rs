@@ -8,7 +8,8 @@ fn is_trimmed(byte: u8) -> bool {
 }
 
 /// The text without spaces, tabs, and line ends at the start.
-pub(crate) fn trim_start(text: u64) -> u64 {
+#[must_use]
+pub fn trim_start(text: u64) -> u64 {
     let bytes = base::bytes(text);
     let skip = bytes.iter().take_while(|byte| is_trimmed(**byte)).count();
     let trimmed = bytes.get(skip..).unwrap_or_default();
@@ -16,7 +17,8 @@ pub(crate) fn trim_start(text: u64) -> u64 {
 }
 
 /// The text without spaces, tabs, and line ends at the end.
-pub(crate) fn trim_end(text: u64) -> u64 {
+#[must_use]
+pub fn trim_end(text: u64) -> u64 {
     let bytes = base::bytes(text);
     let skip = bytes
         .iter()
@@ -29,7 +31,8 @@ pub(crate) fn trim_end(text: u64) -> u64 {
 }
 
 /// The text without its first units, as many as `start` has.
-pub(crate) fn without_start(text: u64, start: u64) -> u64 {
+#[must_use]
+pub fn without_start(text: u64, start: u64) -> u64 {
     let bytes = base::bytes(text);
     let count = base::bytes(start).len();
     let rest = bytes.get(count..).unwrap_or_default();
@@ -37,7 +40,8 @@ pub(crate) fn without_start(text: u64, start: u64) -> u64 {
 }
 
 /// The text without its last units, as many as `end` has.
-pub(crate) fn without_end(text: u64, end: u64) -> u64 {
+#[must_use]
+pub fn without_end(text: u64, end: u64) -> u64 {
     let bytes = base::bytes(text);
     let count = base::bytes(end).len();
     let keep = bytes.len().saturating_sub(count);

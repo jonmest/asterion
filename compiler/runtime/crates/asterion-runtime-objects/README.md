@@ -37,4 +37,4 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
 ## Tests
 
 From `compiler/runtime`: `cargo test -p asterion-runtime-objects --target x86_64-unknown-linux-musl`.
-The tests of counts that need records are with the values (`values.rs`).
+The tests of counts that need records are in `asterion-runtime-values`.

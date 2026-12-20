@@ -7,8 +7,8 @@ use std::time::UNIX_EPOCH;
 use super::problems::{self, Call, FileProblem};
 use crate::system::reactor;
 use crate::system::results;
-use crate::{text, values};
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_values::{text, values};
 
 /// Runs work with a path on a thread for work that blocks, and makes its answer. A failure names
 /// `path`.

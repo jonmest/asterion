@@ -8,13 +8,15 @@ use crate::text::{base, make};
 use asterion_runtime_objects::{memory, objects};
 
 /// How many Unicode scalar values the text has.
-pub(crate) fn char_count(text: u64) -> u64 {
+#[must_use]
+pub fn char_count(text: u64) -> u64 {
     let count = base::as_str(text).chars().count();
     u64::try_from(count).unwrap_or(u64::MAX)
 }
 
 /// The first `count` Unicode scalar values of the text.
-pub(crate) fn take(text: u64, count: u64) -> u64 {
+#[must_use]
+pub fn take(text: u64, count: u64) -> u64 {
     let text = base::as_str(text);
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let end = after_characters(text, count);
@@ -23,7 +25,8 @@ pub(crate) fn take(text: u64, count: u64) -> u64 {
 }
 
 /// The text without its first `count` Unicode scalar values.
-pub(crate) fn skip(text: u64, count: u64) -> u64 {
+#[must_use]
+pub fn skip(text: u64, count: u64) -> u64 {
     let text = base::as_str(text);
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let at = after_characters(text, count);
@@ -39,7 +42,8 @@ fn after_characters(text: &str, count: usize) -> usize {
 }
 
 /// The characters of the text, as an array of their Unicode scalar values.
-pub(crate) fn chars(text: u64) -> u64 {
+#[must_use]
+pub fn chars(text: u64) -> u64 {
     let text = base::as_str(text);
     let count = u64::try_from(text.chars().count()).unwrap_or(u64::MAX);
     let array = objects::new_array(count, Kind::Numbers);
@@ -53,7 +57,8 @@ pub(crate) fn chars(text: u64) -> u64 {
 }
 
 /// A text with the characters whose Unicode scalar values the array holds, in order.
-pub(crate) fn from_chars(characters: u64) -> u64 {
+#[must_use]
+pub fn from_chars(characters: u64) -> u64 {
     let length = memory::read(characters, LENGTH);
     let count = u32::try_from(length).unwrap_or(0);
     let mut text = String::new();
@@ -65,7 +70,8 @@ pub(crate) fn from_chars(characters: u64) -> u64 {
 }
 
 /// The bytes of the text in UTF-8, as an array.
-pub(crate) fn text_bytes(text: u64) -> u64 {
+#[must_use]
+pub fn text_bytes(text: u64) -> u64 {
     let bytes = base::bytes(text);
     let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     let array = objects::new_array(length, Kind::Numbers);
@@ -79,7 +85,8 @@ pub(crate) fn text_bytes(text: u64) -> u64 {
 }
 
 /// The text that the bytes are in UTF-8, or `None` if they are not UTF-8.
-pub(crate) fn from_bytes_array(array: u64) -> u64 {
+#[must_use]
+pub fn from_bytes_array(array: u64) -> u64 {
     let length = memory::read(array, LENGTH);
     let count = u32::try_from(length).unwrap_or(0);
     let mut bytes = Vec::with_capacity(usize::try_from(length).unwrap_or(0));

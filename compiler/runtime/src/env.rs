@@ -3,7 +3,7 @@
 use std::env;
 use std::ffi::OsStr;
 
-use crate::{text, values};
+use asterion_runtime_values::{text, values};
 
 /// The arguments of the program, as an `Array[String]`, without the name of the program.
 pub(crate) fn args() -> u64 {
@@ -36,9 +36,9 @@ fn answer(key: &str, value: Option<&OsStr>) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::answer;
-    use crate::text;
     use asterion_abi::{SHAPE, Shape};
     use asterion_runtime_objects::{memory, objects};
+    use asterion_runtime_values::text;
     use std::ffi::OsStr;
 
     fn read_shape(object: u64) -> Shape {

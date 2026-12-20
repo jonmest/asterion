@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use crate::bytes;
 use asterion_runtime_objects::objects;
+use asterion_runtime_values::bytes;
 
 /// The bytes given back, by the number of the stream.
 static KEPT: Mutex<BTreeMap<u64, Vec<u8>>> = Mutex::new(BTreeMap::new());
@@ -40,9 +40,9 @@ pub(crate) fn keep(stream: u64, array: u64) {
 #[cfg(test)]
 mod tests {
     use super::{keep, kept};
-    use crate::bytes;
-    use crate::values;
     use asterion_runtime_objects::objects;
+    use asterion_runtime_values::bytes;
+    use asterion_runtime_values::values;
 
     #[test]
     fn bytes_given_back_come_once() {

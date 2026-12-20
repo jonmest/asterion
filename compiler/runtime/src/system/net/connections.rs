@@ -10,14 +10,15 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::Mutex as Lock;
 
 use super::problems::{self, NetProblem};
-use crate::bytes;
+use crate::failure;
 use crate::system::addresses;
 use crate::system::race::{self, Stopper};
 use crate::system::reactor;
 use crate::system::results;
-use crate::{failure, text, values};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_values::bytes;
+use asterion_runtime_values::{text, values};
 
 /// The most that one read of the system takes.
 const PART: usize = 65536;

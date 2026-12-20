@@ -32,12 +32,14 @@ pub(crate) fn some_number(value: u64) -> u64 {
 }
 
 /// `Some(value)` for a value that is an object.
-pub(crate) fn some_object(value: u64) -> u64 {
+#[must_use]
+pub fn some_object(value: u64) -> u64 {
     object(0, &[value], 1)
 }
 
 /// `None`.
-pub(crate) fn none() -> u64 {
+#[must_use]
+pub fn none() -> u64 {
     object(1, &[], 0)
 }
 

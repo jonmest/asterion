@@ -6,7 +6,8 @@ use crate::text::{base, make};
 use asterion_runtime_objects::{memory, objects};
 
 /// The pieces of the text between the separators, from the left.
-pub(crate) fn split(text: u64, separator: u64) -> u64 {
+#[must_use]
+pub fn split(text: u64, separator: u64) -> u64 {
     let text = base::as_str(text);
     let separator = base::as_str(separator);
     let mut pieces = Vec::new();
@@ -30,7 +31,8 @@ pub(crate) fn split(text: u64, separator: u64) -> u64 {
 }
 
 /// The two pieces around the first separator, or only the text if there is none.
-pub(crate) fn split_first(text: u64, separator: u64) -> u64 {
+#[must_use]
+pub fn split_first(text: u64, separator: u64) -> u64 {
     let text = base::as_str(text);
     let separator = base::as_str(separator);
     let pieces = match base::find(text.as_bytes(), separator.as_bytes()) {
@@ -47,7 +49,8 @@ pub(crate) fn split_first(text: u64, separator: u64) -> u64 {
 }
 
 /// The lines of the text, each ending with `\n` or `\r\n`.
-pub(crate) fn lines(text: u64) -> u64 {
+#[must_use]
+pub fn lines(text: u64) -> u64 {
     let bytes = base::bytes(text);
     let mut pieces: Vec<&[u8]> = bytes.split(|byte| *byte == b'\n').collect();
     let last = pieces.pop().unwrap_or_default();
@@ -64,7 +67,8 @@ pub(crate) fn lines(text: u64) -> u64 {
 
 /// The texts of an array with a separator between them.
 /// `None` if the result would be too long.
-pub(crate) fn join_parts(separator: u64, parts: u64) -> Option<u64> {
+#[must_use]
+pub fn join_parts(separator: u64, parts: u64) -> Option<u64> {
     let separator = base::bytes(separator);
     let length = memory::read(parts, LENGTH);
     let count = u32::try_from(length).unwrap_or(0);

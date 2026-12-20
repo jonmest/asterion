@@ -3,7 +3,8 @@
 use std::io::{self, ErrorKind};
 use std::sync::{Mutex, MutexGuard};
 
-use crate::{failure, text, values};
+use crate::failure;
+use asterion_runtime_values::{text, values};
 
 /// What has been read from standard input and not used yet.
 struct Input {
@@ -111,8 +112,8 @@ fn decode(bytes: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{Input, decode, take_line};
-    use crate::text;
     use asterion_runtime_objects::objects;
+    use asterion_runtime_values::text;
 
     #[test]
     fn a_line_ends_with_a_line_feed_and_a_carriage_return_is_dropped() {

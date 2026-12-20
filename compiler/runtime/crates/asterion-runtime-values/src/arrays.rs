@@ -10,7 +10,8 @@ use asterion_runtime_objects::{memory, objects};
 
 /// A new array with these elements and room for at least as many. It takes a reference to each
 /// element if they are objects.
-pub(crate) fn new(elements: &[u64], kind: Kind) -> u64 {
+#[must_use]
+pub fn new(elements: &[u64], kind: Kind) -> u64 {
     let length = u64::try_from(elements.len()).unwrap_or(u64::MAX);
     let array = allocate(length, length, kind);
     for (position, element) in (0..).zip(elements) {
@@ -23,14 +24,16 @@ pub(crate) fn new(elements: &[u64], kind: Kind) -> u64 {
 }
 
 /// A copy of an array with an element added at the end.
-pub(crate) fn push(array: u64, item: u64, objects: u64) -> u64 {
+#[must_use]
+pub fn push(array: u64, item: u64, objects: u64) -> u64 {
     let mut elements = elements(array);
     elements.push(item);
     new(&elements, kind_for(array, objects))
 }
 
 /// `push`, but in place if nothing else refers to the array.
-pub(crate) fn push_owned(array: u64, item: u64, objects: u64) -> u64 {
+#[must_use]
+pub fn push_owned(array: u64, item: u64, objects: u64) -> u64 {
     if !is_only(array) {
         return push(array, item, objects);
     }
@@ -46,7 +49,8 @@ pub(crate) fn push_owned(array: u64, item: u64, objects: u64) -> u64 {
 }
 
 /// The elements of one array and then those of another, as a new array.
-pub(crate) fn concat(array: u64, others: u64, objects: u64) -> u64 {
+#[must_use]
+pub fn concat(array: u64, others: u64, objects: u64) -> u64 {
     let mut elements = elements(array);
     elements.extend(self::elements(others));
     new(
@@ -56,7 +60,8 @@ pub(crate) fn concat(array: u64, others: u64, objects: u64) -> u64 {
 }
 
 /// `concat`, but in place if nothing else refers to the first array.
-pub(crate) fn concat_owned(array: u64, others: u64, objects: u64) -> u64 {
+#[must_use]
+pub fn concat_owned(array: u64, others: u64, objects: u64) -> u64 {
     if !is_only(array) {
         return concat(array, others, objects);
     }
@@ -77,7 +82,8 @@ pub(crate) fn concat_owned(array: u64, others: u64, objects: u64) -> u64 {
 }
 
 /// A copy of an array with another element at a position that it has.
-pub(crate) fn with(array: u64, position: u64, item: u64) -> u64 {
+#[must_use]
+pub fn with(array: u64, position: u64, item: u64) -> u64 {
     let mut elements = elements(array);
     let place = usize::try_from(position).ok();
     if let Some(element) = place.and_then(|place| elements.get_mut(place)) {
@@ -87,7 +93,8 @@ pub(crate) fn with(array: u64, position: u64, item: u64) -> u64 {
 }
 
 /// `with`, but in place if nothing else refers to the array.
-pub(crate) fn with_owned(array: u64, position: u64, item: u64) -> u64 {
+#[must_use]
+pub fn with_owned(array: u64, position: u64, item: u64) -> u64 {
     if !is_only(array) || position >= length(array) {
         return with(array, position, item);
     }
@@ -102,7 +109,8 @@ pub(crate) fn with_owned(array: u64, position: u64, item: u64) -> u64 {
 }
 
 /// A copy of an array with its elements in the opposite order.
-pub(crate) fn reverse(array: u64) -> u64 {
+#[must_use]
+pub fn reverse(array: u64) -> u64 {
     let mut elements = elements(array);
     elements.reverse();
     new(&elements, kind(array))
@@ -110,7 +118,8 @@ pub(crate) fn reverse(array: u64) -> u64 {
 
 /// The elements from `from` up to, but not including, `to`, as a new array. Positions after the
 /// end count as the end.
-pub(crate) fn slice(array: u64, from: u64, to: u64) -> u64 {
+#[must_use]
+pub fn slice(array: u64, from: u64, to: u64) -> u64 {
     let elements = elements(array);
     let to = usize::try_from(to)
         .unwrap_or(usize::MAX)
@@ -120,12 +129,14 @@ pub(crate) fn slice(array: u64, from: u64, to: u64) -> u64 {
 }
 
 /// The first `count` elements, or all of them if there are fewer, as a new array.
-pub(crate) fn take(array: u64, count: u64) -> u64 {
+#[must_use]
+pub fn take(array: u64, count: u64) -> u64 {
     slice(array, 0, count)
 }
 
 /// `take`, but in place if nothing else refers to the array.
-pub(crate) fn take_owned(array: u64, count: u64) -> u64 {
+#[must_use]
+pub fn take_owned(array: u64, count: u64) -> u64 {
     if !is_only(array) {
         return take(array, count);
     }
@@ -144,7 +155,8 @@ pub(crate) fn take_owned(array: u64, count: u64) -> u64 {
 
 /// A copy of an array, ordered by a closure that compares two elements. Equal elements keep their
 /// order.
-pub(crate) fn sort_by(array: u64, compare: u64, greater: u64) -> u64 {
+#[must_use]
+pub fn sort_by(array: u64, compare: u64, greater: u64) -> u64 {
     let code = memory::read(compare, FIELDS);
     let call = closure_code(code);
     let mut is_greater = |left: u64, right: u64| {
@@ -265,12 +277,14 @@ fn room(array: u64) -> u64 {
 }
 
 /// The number of elements.
-pub(crate) fn length(array: u64) -> u64 {
+#[must_use]
+pub fn length(array: u64) -> u64 {
     memory::read(array, LENGTH)
 }
 
 /// The element at a position.
-pub(crate) fn element(array: u64, position: u64) -> u64 {
+#[must_use]
+pub fn element(array: u64, position: u64) -> u64 {
     memory::read(array, offset(position))
 }
 

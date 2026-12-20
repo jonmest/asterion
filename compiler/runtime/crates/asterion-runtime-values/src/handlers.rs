@@ -9,7 +9,8 @@ const PARENT: &[u8] = b"*";
 
 /// The value of the first pair with the key, also in the parents. This is the one search of
 /// handlers, which compiled code and the tasks use.
-pub(crate) fn find(handlers: u64, key: u64) -> Option<u64> {
+#[must_use]
+pub fn find(handlers: u64, key: u64) -> Option<u64> {
     let mut handlers = handlers;
     'objects: while handlers != 0 {
         let pairs = objects::field_count(handlers) / 2;

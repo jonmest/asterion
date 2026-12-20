@@ -5,7 +5,8 @@ use asterion_abi::NumberType;
 use super::words;
 
 /// The digits of a whole number of the type with this code.
-pub(crate) fn integer_text(value: u64, number: u64) -> String {
+#[must_use]
+pub fn integer_text(value: u64, number: u64) -> String {
     match NumberType::from_code(number) {
         Some(
             NumberType::U8
@@ -29,7 +30,8 @@ pub(crate) fn integer_text(value: u64, number: u64) -> String {
 /// The text of a floating-point number, given by its bits: the shortest text that gives the same
 /// number and has a `.` or an exponent. Numbers of 10^21 and more, and those below 10^-6, have an
 /// exponent.
-pub(crate) fn float_text(bits: u64, number: u64) -> String {
+#[must_use]
+pub fn float_text(bits: u64, number: u64) -> String {
     let (value, single) = if NumberType::from_code(number) == Some(NumberType::F32) {
         let single = f32::from_bits(u32::try_from(bits & 0xffff_ffff).unwrap_or(0));
         (f64::from(single), Some(single))
@@ -52,7 +54,8 @@ pub(crate) fn float_text(bits: u64, number: u64) -> String {
 /// The text of a floating-point number as `String(value)` of JavaScript writes it, which is how a
 /// failure that ends a test shows it: no `.0` for a whole number, `e+21` for a large one, and no
 /// sign for zero. An `f32` is shown as the `f64` that has the same value.
-pub(crate) fn float_shown(bits: u64, number: u64) -> String {
+#[must_use]
+pub fn float_shown(bits: u64, number: u64) -> String {
     let double = if NumberType::from_code(number) == Some(NumberType::F32) {
         let single = f32::from_bits(u32::try_from(bits & 0xffff_ffff).unwrap_or(0));
         f64::from(single).to_bits()
@@ -217,7 +220,8 @@ fn zeros(count: i64) -> String {
 }
 
 /// The remainder of two floating-point numbers, given by their bits, as bits (TYP-47).
-pub(crate) fn float_remainder(left: u64, right: u64, number: u64) -> u64 {
+#[must_use]
+pub fn float_remainder(left: u64, right: u64, number: u64) -> u64 {
     if words::is_single(number) {
         return words::single_word(words::single(left) % words::single(right));
     }

@@ -6,7 +6,8 @@ use asterion_runtime_objects::{memory, objects};
 
 /// A record or variant with fields at a variant position. `mask` has bit `i` set for each
 /// field that holds an object.
-pub(crate) fn fields(tag: u16, values: &[u64], mask: u64) -> u64 {
+#[must_use]
+pub fn fields(tag: u16, values: &[u64], mask: u64) -> u64 {
     let count = u32::try_from(values.len()).unwrap_or(u32::MAX);
     let bytes = u64::try_from(values.len())
         .unwrap_or(u64::MAX)
@@ -30,7 +31,8 @@ pub(crate) fn fields(tag: u16, values: &[u64], mask: u64) -> u64 {
 }
 
 /// An array whose elements are the objects in `values`, which it takes over.
-pub(crate) fn object_array(values: &[u64]) -> u64 {
+#[must_use]
+pub fn object_array(values: &[u64]) -> u64 {
     let length = u64::try_from(values.len()).unwrap_or(u64::MAX);
     let array = objects::new_array(length, Kind::Objects);
     for (position, value) in values.iter().enumerate() {

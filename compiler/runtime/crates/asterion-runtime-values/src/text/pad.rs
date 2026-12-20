@@ -12,7 +12,8 @@ enum Side {
 }
 
 /// The text repeated `count` times, or `None` if it would be too long.
-pub(crate) fn repeat(text: u64, count: u64) -> Option<u64> {
+#[must_use]
+pub fn repeat(text: u64, count: u64) -> Option<u64> {
     let bytes = base::bytes(text);
     let length = u64::try_from(bytes.len()).unwrap_or(0);
     let total = length.saturating_mul(count);
@@ -32,13 +33,15 @@ pub(crate) fn repeat(text: u64, count: u64) -> Option<u64> {
 
 /// The text with `fill` added at the start until it has `count` characters, or `None` if it would
 /// be too long.
-pub(crate) fn pad_start(text: u64, count: u64, fill: u64) -> Option<u64> {
+#[must_use]
+pub fn pad_start(text: u64, count: u64, fill: u64) -> Option<u64> {
     pad(text, count, fill, Side::Start)
 }
 
 /// The text with `fill` added at the end until it has `count` characters, or `None` if it would be
 /// too long.
-pub(crate) fn pad_end(text: u64, count: u64, fill: u64) -> Option<u64> {
+#[must_use]
+pub fn pad_end(text: u64, count: u64, fill: u64) -> Option<u64> {
     pad(text, count, fill, Side::End)
 }
 

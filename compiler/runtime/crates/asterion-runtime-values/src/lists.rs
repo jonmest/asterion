@@ -7,7 +7,8 @@ use crate::arrays;
 use asterion_runtime_objects::{memory, objects};
 
 /// An array with the elements of a list, whose links are the variant at position `link`.
-pub(crate) fn to_array(list: u64, link: u64, objects: u64) -> u64 {
+#[must_use]
+pub fn to_array(list: u64, link: u64, objects: u64) -> u64 {
     let mut elements = Vec::new();
     let mut rest = list;
     while Shape::tag_of(memory::read(rest, SHAPE)) == link {
