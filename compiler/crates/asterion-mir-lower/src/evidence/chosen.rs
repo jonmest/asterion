@@ -8,7 +8,7 @@
 //! parameters and the texts with those of its type parameters, so that the code asks about
 //! `I.Item` like about a type parameter, and closures that capture them take them along.
 
-use asterion_core::{Associated, Evidence, Need, Ty, Used};
+use asterion_core::{Associated, Clause, Evidence, Need, Ty, Used};
 use asterion_span::ItemId;
 
 use crate::code::function::Lowering;
@@ -105,6 +105,61 @@ pub(crate) fn widen<'core>(
         texts,
         rows: Vec::new(),
     })
+}
+
+impl Lowering<'_, '_> {
+    /// In a clause, after its own type parameters and evidence are in the scope: the types that
+    /// the bounds of those type parameters fix, and the types that their evidence chooses, such as
+    /// `I.Item`, which are asked about like type parameters. Their bits and texts go behind
+    /// those that the scope has.
+    pub(crate) fn widen_clause(&mut self, clause: &Clause) -> Lowered<()> {
+        self.scope.names.fixed.extend(clause.fixed.iter().cloned());
+        let mut wanted = Vec::new();
+        let needs = clause.evidence.iter().zip(&clause.traits);
+        for ((position, of), owner) in needs.zip(&clause.owners) {
+            let name = clause.type_parameters.get(*owner);
+            let name = name.ok_or(Problem::Broken("a need without a type parameter"))?;
+            collect(self, name, (*position, &[*of]), &mut wanted)?;
+        }
+        let Some(types) = self.scope.bits.filter(|_| !wanted.is_empty()) else {
+            return Ok(());
+        };
+        let before = self.scope.names.parameters.len() + self.scope.names.chosen.len();
+        let mut all = Vec::new();
+        for bit in 0..before {
+            let bit = u32::try_from(bit).map_err(|_| Problem::Broken("many"))?;
+            all.push(TypeBit::From { types, bit });
+        }
+        if all.len() + wanted.len() > 64 {
+            return Err(Problem::NotYet(Feature::LargeObject));
+        }
+        let scope = TypeScope::default();
+        let evidence = self.evidence.clone();
+        let needs = self.needs.clone();
+        let given = Given {
+            evidence: &evidence,
+            needs: &needs,
+            own: None,
+            types: &scope,
+        };
+        let mut loaded = Vec::new();
+        for found in wanted {
+            let at = word_of(self, &given, &found, &mut loaded)?;
+            let bit = u32::try_from(found.position).map_err(|_| Problem::Broken("many"))?;
+            all.push(TypeBit::From {
+                types: at.word,
+                bit,
+            });
+            let field = text_field(at.field, found.position)?;
+            let local = self.let_local("text", Class::Object, Value::Field(at.object, field))?;
+            let name = Ty::Associated(found.key.clone()).to_string();
+            self.scope.texts.push(TypeText { name, local });
+            self.scope.names.chosen.push(found.key);
+        }
+        let wide = self.let_local("types", Class::Number, Value::Types(all))?;
+        self.scope.bits = Some(wide);
+        Ok(())
+    }
 }
 
 /// The position of the text of the chosen type at `position` in the object of evidence of a

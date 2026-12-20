@@ -7,6 +7,7 @@ effects/EFF_02_clauses_of_generic_operations.ast
 effects/EFF_02_clauses_that_name_operation_types.ast
 effects/EFF_02_generic_effects.ast
 effects/EFF_02_operation_type_parameters.ast
+effects/EFF_02_operation_types_from_bounds.ast
 effects/EFF_03_operation_versions.ast
 effects/EFF_04_function_type_rows.ast
 effects/EFF_05_pure_by_default.ast

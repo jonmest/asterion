@@ -255,13 +255,17 @@ impl Lowering<'_, '_> {
 
     fn clause(&mut self, clause: &Clause) -> Result<asterion_core::Clause, ErrorReported> {
         let Parameters { variables, steps } = self.parameters(clause.parameters.iter().copied())?;
-        let (evidence, traits): (Vec<_>, Vec<_>) =
-            self.clause_evidence(clause.node).into_iter().unzip();
+        let found = self.clause_evidence(clause.node);
+        let evidence: Vec<_> = found.iter().map(|need| need.0).collect();
+        let traits: Vec<_> = found.iter().map(|need| need.1).collect();
+        let owners: Vec<_> = found.iter().map(|need| need.2).collect();
         Ok(asterion_core::Clause {
             operation: self.code.project.text(clause.operation),
             type_parameters: self.clause_type_parameters(clause.node),
             evidence: evidence.into(),
             traits: traits.into(),
+            owners: owners.into(),
+            fixed: self.clause_fixed(clause.node),
             parameters: variables.into(),
             value: self.after_steps(steps, clause.value)?,
         })
@@ -284,8 +288,33 @@ impl Lowering<'_, '_> {
             .collect()
     }
 
-    /// The positions of the needs of the type parameters of a clause (EFF-02).
-    fn clause_evidence(&self, clause: NodeId) -> Vec<(usize, ItemId)> {
+    /// The types that the bounds of the type parameters of a clause fix (EFF-02, TYP-34).
+    fn clause_fixed(&self, clause: NodeId) -> Box<[asterion_core::Fixed]> {
+        let mut all = self.code.checked.clause_types.iter();
+        let Some(own) = all.find(|own| own.node == clause) else {
+            return Box::default();
+        };
+        let range = own.first..own.first + own.generics.len();
+        let translation = self.code.translation();
+        let fixed = self.code.checked.clause_fixed.iter();
+        let fixed = fixed.filter(|fixed| range.contains(&fixed.parameter.position()));
+        let found = fixed.filter_map(|fixed| {
+            let of = asterion_check::Associated {
+                of: fixed.of,
+                by: fixed.by,
+                name: fixed.name,
+            };
+            Some(asterion_core::Fixed {
+                of: translation.associated(of)?,
+                ty: translation.ty(fixed.ty)?,
+            })
+        });
+        found.collect()
+    }
+
+    /// The positions of the needs of the type parameters of a clause (EFF-02), the trait of each,
+    /// and the position of its type parameter among those of the clause.
+    fn clause_evidence(&self, clause: NodeId) -> Vec<(usize, ItemId, usize)> {
         let mut all = self.code.checked.clause_types.iter();
         let Some(own) = all.find(|own| own.node == clause) else {
             return Vec::new();
@@ -293,7 +322,9 @@ impl Lowering<'_, '_> {
         let range = own.first..own.first + own.generics.len();
         let needs = self.code.needs.iter().enumerate();
         let needs = needs.filter(|(_, need)| range.contains(&need.parameter));
-        needs.map(|(position, need)| (position, need.of)).collect()
+        let found = needs
+            .map(|(position, need)| (position, need.of, need.parameter.saturating_sub(own.first)));
+        found.collect()
     }
 
     fn on_return(&mut self, clause: ReturnClause) -> Result<Return, ErrorReported> {

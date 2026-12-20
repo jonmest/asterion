@@ -16,6 +16,15 @@ pub struct Associated {
     pub name: String,
 }
 
+/// `Action = fn() -> i32` in `R: Runner[Action = fn() -> i32]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fixed {
+    /// The type that is fixed, written as in the code: `R.Action`.
+    pub of: Associated,
+    /// What it is.
+    pub ty: Ty,
+}
+
 /// A type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ty {

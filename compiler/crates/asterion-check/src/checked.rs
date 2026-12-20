@@ -43,6 +43,8 @@ pub struct Checked {
     /// The type parameters of the clauses for such operations. Their positions come after those of
     /// the declaration.
     pub clause_types: Vec<ClauseTypes>,
+    /// The types that the bounds of those type parameters fix.
+    pub clause_fixed: Vec<ClauseFixing>,
     /// The effects that the whole code can have.
     pub row: Option<TyId>,
     /// The entries of `functions` in the order of the code.
@@ -95,6 +97,21 @@ pub struct ClauseTypes {
     pub first: usize,
     /// The type parameters, without the types that their bounds fix.
     pub generics: Vec<Generic>,
+}
+
+/// A type that the bound of a type parameter of a clause fixes (EFF-02, TYP-34).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClauseFixing {
+    /// The type parameter of the clause, as a type.
+    pub of: TyId,
+    /// Its position among the type parameters of the declaration.
+    pub parameter: ParamId,
+    /// The trait that has the type.
+    pub by: ItemId,
+    /// The name of the type.
+    pub name: Symbol,
+    /// What it is.
+    pub ty: TyId,
 }
 
 /// What creates a value.

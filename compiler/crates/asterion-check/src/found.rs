@@ -7,11 +7,13 @@ use asterion_resolve::{Expr, ExprId, LocalId, PatternId};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
-use crate::checked::{Checked, ConstantUse, Creator, Defaulted, Evidence, Performed, Placed, Use};
+use crate::checked::{
+    Checked, ClauseFixing, ConstantUse, Creator, Defaulted, Evidence, Performed, Placed, Use,
+};
 use crate::checker::Checker;
 use crate::code::effects::tasks::HandledCode;
 use crate::types::mismatch::FixedNumber;
-use crate::types::ty::{TyId, Types};
+use crate::types::ty::{Ty, TyId, Types};
 use crate::types::unify::Mismatch;
 use crate::types::written::WithBounds;
 
@@ -176,6 +178,7 @@ impl Checker<'_, '_> {
             checked.performed.insert(id, performed);
         }
         checked.clause_types.clone_from(&self.clause_types);
+        self.collect_clause_fixed(&mut checked, &mut done);
         self.collect_effects(&found, &mut checked, &mut done);
         for (_, expr) in self.body.expressions.iter() {
             if let Expr::Const(item) = expr.content {
@@ -188,6 +191,26 @@ impl Checker<'_, '_> {
         checked.expected = found.expected;
         checked.arguments = found.arguments;
         checked
+    }
+
+    /// The types that the bounds of the type parameters of clauses fix, with complete types
+    /// (EFF-02).
+    fn collect_clause_fixed(&mut self, checked: &mut Checked, done: &mut UnorderedMap<TyId, TyId>) {
+        for fixed in mem::take(&mut self.unifier.fixed) {
+            let node = self.clause_types.iter().find(|own| {
+                (own.first..own.first + own.generics.len()).contains(&fixed.parameter.position())
+            });
+            let node = node.map_or(NodeId::ROOT, |own| own.node);
+            let of = checked.types.add(Ty::Param(fixed.parameter));
+            let ty = self.finish_type(fixed.ty, &mut checked.types, done, node);
+            checked.clause_fixed.push(ClauseFixing {
+                of,
+                parameter: fixed.parameter,
+                by: fixed.by,
+                name: fixed.name,
+                ty,
+            });
+        }
     }
 
     /// The default values that calls give, with their types (EXP-08).

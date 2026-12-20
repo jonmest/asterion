@@ -327,6 +327,7 @@ impl Lowering<'_, '_> {
                 *trait_of = *of;
             }
         }
+        self.widen_clause(clause)?;
         Ok(hidden)
     }
 
