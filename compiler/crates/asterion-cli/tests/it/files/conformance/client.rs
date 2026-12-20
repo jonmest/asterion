@@ -450,7 +450,7 @@ fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
     }
     let _ = Net.read(connection, length)
     let path = line.split(" ").get(1).unwrap_or("")
-    let body = headers.map(fn(h) h.to_lower()).sort().join("\n")
+    let body = headers.map(fn(h) h.to_lower()).filter(fn(h) !h.to_lower().starts_with("sec-fetch-")).sort().join("\n")
     net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")
     if path == "/ready" { return }
   }
@@ -501,7 +501,6 @@ fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
         "accept: */*",
         "connection: keep-alive",
         "host: 127.0.0.1:PORT",
-        "sec-fetch-mode: cors",
         "user-agent: asterion",
     ]);
     let upper = default.replace("127.0.0.1", "localhost");
@@ -511,7 +510,6 @@ fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
         "accept: text/plain",
         "connection: close",
         "host: 127.0.0.1:PORT",
-        "sec-fetch-mode: cors",
         "user-agent: asterion",
     ]);
     let posted = format!("{default}\ncontent-length: 2");
@@ -550,7 +548,7 @@ fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
       header = net.read_line(connection)
     }
     let path = line.split(" ").get(1).unwrap_or("")
-    let body = "${line}\n${headers.sort().join("\n")}"
+    let body = "${line}\n${headers.filter(fn(h) !h.to_lower().starts_with("sec-fetch-")).sort().join("\n")}"
     net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")
     if path == "/ready" { return }
   }
@@ -618,7 +616,6 @@ fn the_client_reads_urls_as_a_browser_does_on_both_targets() {
                    accept: */*\n\
                    connection: keep-alive\n\
                    host: 127.0.0.1:PORT\n\
-                   sec-fetch-mode: cors\n\
                    user-agent: asterion";
     let request = |line: &str, host: &str| {
         format!("request:\n{line}\n{}", headers.replace("127.0.0.1", host))

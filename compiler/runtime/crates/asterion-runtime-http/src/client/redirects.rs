@@ -29,11 +29,11 @@ const OF_BODIES: [&str; 4] = [
 /// The headers of credentials, which go when a request goes on to another origin.
 const OF_CREDENTIALS: [&str; 4] = ["authorization", "proxy-authorization", "cookie", "host"];
 
-/// The default headers that `fetch` of Node adds when the request has none of them.
-const DEFAULTS: [(&str, &str); 4] = [
+/// The default headers that `fetch` of Node adds when the request has none of them, without
+/// `sec-fetch-mode`, which only means something from a page in a browser.
+const DEFAULTS: [(&str, &str); 3] = [
     ("accept", "*/*"),
     ("accept-language", "*"),
-    ("sec-fetch-mode", "cors"),
     ("connection", "keep-alive"),
 ];
 
