@@ -6,8 +6,9 @@ use asterion_core::{
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{ItemId, UnorderedMap};
 
+use crate::lower::built_in::Shown;
 use crate::lower::control::{self, Iterations};
-use crate::lower::effects::{Shown, Texts};
+use crate::lower::effects::Texts;
 use crate::lower::evidence::found::declared;
 use crate::lower::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};

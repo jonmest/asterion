@@ -10,9 +10,9 @@
 use asterion_abi::NumberType;
 use asterion_core::{Integer, Ty};
 
+use crate::lower::code::function::{Lowering, Valued};
 use crate::lower::control::loops::ForLoop;
 use crate::lower::effects::Exit;
-use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Lowered, Problem};
 use crate::tree::Statement;

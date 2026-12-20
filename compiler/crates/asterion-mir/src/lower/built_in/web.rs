@@ -4,7 +4,7 @@
 use asterion_abi::RuntimeFunction;
 use asterion_core::{BuiltIn, Definition, Effects, ExprId, Integer, Ty};
 
-use crate::lower::function::{Lowering, Valued};
+use crate::lower::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
 use crate::tree::{Class, Statement};
 use crate::values::Value;

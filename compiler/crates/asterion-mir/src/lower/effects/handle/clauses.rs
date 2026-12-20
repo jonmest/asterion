@@ -10,10 +10,10 @@
 use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return, Ty, VariableId};
 use asterion_span::ItemId;
 
-use crate::lower::calls;
+use crate::lower::code::calls;
+use crate::lower::code::function::{Lowering, Valued};
+use crate::lower::effects::Resumed;
 use crate::lower::effects::exits::{Exit, Handled};
-use crate::lower::effects::later::Resumed;
-use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::{TypeScope, TypeText};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Class, Convention, Function, LocalId, Statement};

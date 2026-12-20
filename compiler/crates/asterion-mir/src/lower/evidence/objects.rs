@@ -21,11 +21,11 @@
 use asterion_core::{Evidence, Implementation, Trait, Ty};
 use asterion_span::ItemId;
 
+use crate::lower::code::function::Lowering;
 use crate::lower::context::Context;
 use crate::lower::effects;
 use crate::lower::evidence::chosen::Passed;
 use crate::lower::evidence::parameters;
-use crate::lower::function::Lowering;
 use crate::lower::statics;
 use crate::lower::types::{self, TypeScope};
 use crate::problem::{Feature, Lowered, Problem};

@@ -3,7 +3,7 @@
 use asterion_abi::{NumberType, RuntimeFunction};
 use asterion_core::{BuiltIn, Definition, ExprId, Integer, TextOperation, Ty};
 
-use crate::lower::function::{Lowering, Valued};
+use crate::lower::code::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Block, LocalId, Statement};

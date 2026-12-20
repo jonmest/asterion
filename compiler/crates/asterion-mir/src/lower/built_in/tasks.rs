@@ -4,9 +4,9 @@
 use asterion_abi::{Kind, RuntimeFunction, SYSTEM_ASYNC};
 use asterion_core::{AsyncOperation, Effects, ExprId, Integer, Ty};
 
+use crate::lower::code::function::{Lowering, Valued};
 use crate::lower::context::Context;
 use crate::lower::effects;
-use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Lowered, Problem};
 use crate::tree::{

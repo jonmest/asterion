@@ -7,9 +7,9 @@
 
 use asterion_core::{ExprId, Ty};
 
+use crate::lower::code::function::Lowering;
+use crate::lower::effects::Left;
 use crate::lower::effects::deferred::Stopping;
-use crate::lower::effects::later::Left;
-use crate::lower::function::Lowering;
 use crate::problem::Lowered;
 use crate::tree::{Block, Class, LabelId, LocalId, Statement};
 use crate::values::{Compared, Comparison, Value};

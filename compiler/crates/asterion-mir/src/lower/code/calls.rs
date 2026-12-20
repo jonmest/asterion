@@ -11,8 +11,8 @@
 use asterion_core::{Effects, Expr, ExprId, Handler, Return, Ty, Used, VariableId};
 use asterion_span::ItemId;
 
+use crate::lower::code::function::{Lowering, Valued};
 use crate::lower::effects::{self, Marked};
-use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::{self, TypeScope, TypeText};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Class, Convention, Function, LocalId, Statement};

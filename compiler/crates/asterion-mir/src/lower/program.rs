@@ -5,10 +5,10 @@ use std::mem;
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Body, Function as CoreFunction, Program as CoreProgram, Test as CoreTest, Ty};
 
+use crate::lower::code::function::Lowering;
 use crate::lower::context::Context;
 use crate::lower::effects::{self, Written};
 use crate::lower::evidence::chosen;
-use crate::lower::function::Lowering;
 use crate::lower::types::{self, Names, TypeScope, TypeText};
 use crate::problem::{Lowered, Problem};
 use crate::tree::{

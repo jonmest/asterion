@@ -9,7 +9,7 @@
 use asterion_abi::{NumberType, RuntimeFunction};
 use asterion_core::{BuiltIn, Expr, ExprId, Integer, Length, PatternId, Ty};
 
-use crate::lower::function::{Lowering, Valued};
+use crate::lower::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
 use crate::tree::{Block, LabelId, LocalId, Statement};
 use crate::values::{Compared, Comparison, Value};

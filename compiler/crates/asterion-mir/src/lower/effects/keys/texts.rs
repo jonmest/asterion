@@ -23,6 +23,8 @@ use asterion_core::{Body, Evidence, Expr, Program, Ty, Used};
 use asterion_core::{Clause, Effects};
 use asterion_span::{ItemId, UnorderedMap};
 
+use crate::lower::effects::keys::row_texts;
+
 /// An operation of an effect.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Operation {
@@ -35,7 +37,7 @@ struct Operation {
 pub(crate) struct Texts {
     all: UnorderedMap<ItemId, Vec<usize>>,
     /// The positions of the row variables whose text, not mark, each function gets.
-    rows: UnorderedMap<ItemId, Vec<usize>>,
+    pub(super) rows: UnorderedMap<ItemId, Vec<usize>>,
     /// The positions of the type parameters of each operation whose text its calls pass.
     operations: UnorderedMap<Operation, Vec<usize>>,
     /// Whether an effect of the program mentions a type that an implementation chooses. Only then
@@ -50,8 +52,9 @@ impl Texts {
     /// through the trait does not know which implementation it reaches.
     pub(crate) fn new(core: &Program) -> Self {
         let is_chosen = core.functions.iter().any(|function| {
-            let rows = rows(&function.body);
-            rows.into_iter().any(has_associated) || has_associated(&function.body.effects)
+            let rows = row_texts::rows(&function.body);
+            rows.into_iter().any(row_texts::has_associated)
+                || row_texts::has_associated(&function.body.effects)
         });
         let mut texts = Texts {
             is_chosen,
@@ -165,82 +168,6 @@ impl Texts {
         needed.any(|position| types.get(*position).is_some_and(|ty| mentions(ty, name)))
     }
 
-    /// Adds the row variables whose text a function needs, and says whether something is new.
-    fn add_rows(&mut self, function: ItemId, needed: &[usize]) -> bool {
-        let mut all = self.rows_of(function).to_vec();
-        let count = all.len();
-        all.extend_from_slice(needed);
-        all.sort_unstable();
-        all.dedup();
-        let is_changed = all.len() > count;
-        self.rows.insert(function, all);
-        is_changed
-    }
-
-    /// The positions of the row variables of a function whose text it gets, in their order.
-    pub(crate) fn rows_of(&self, function: ItemId) -> &[usize] {
-        self.rows.get(&function).map_or(&[], Vec::as_slice)
-    }
-
-    /// Whether code needs the text of the row that the row variable with this name stands for:
-    /// a key of its own has the row inside, or it passes the row on to a function that needs it.
-    fn needs_row(&self, body: &Body, name: &str) -> bool {
-        body.expressions
-            .iter()
-            .any(|(_, expression)| match expression {
-                Expr::Call { used, effects, .. } => {
-                    self.passes_row_on(used, name) || in_arguments(&effects.row, name)
-                }
-                Expr::Function(used) => self.passes_row_on(used, name),
-                Expr::Apply { effects, .. }
-                | Expr::BuiltIn { effects, .. }
-                | Expr::Perform { effects, .. } => in_arguments(&effects.row, name),
-                Expr::Closure { effects, .. } => in_arguments(effects, name),
-                Expr::Handle { handlers, .. } => handlers
-                    .iter()
-                    .any(|handler| in_arguments(&body.variables[handler.variable].ty, name)),
-                Expr::Literal(_)
-                | Expr::Variable(_)
-                | Expr::Value(_)
-                | Expr::Break(_)
-                | Expr::Continue(_)
-                | Expr::Block { .. }
-                | Expr::Match { .. }
-                | Expr::Wrap { .. }
-                | Expr::Element { .. }
-                | Expr::Field { .. }
-                | Expr::Text { .. }
-                | Expr::Resume(_)
-                | Expr::Defer(_)
-                | Expr::Try { .. }
-                | Expr::Assign { .. }
-                | Expr::Return(_)
-                | Expr::Panic(_)
-                | Expr::Not(_)
-                | Expr::Loop { .. }
-                | Expr::Negate { .. }
-                | Expr::Tuple(_)
-                | Expr::Join(_)
-                | Expr::Array { .. }
-                | Expr::List { .. }
-                | Expr::Create { .. }
-                | Expr::Arithmetic { .. }
-                | Expr::Compare { .. } => false,
-            })
-    }
-
-    /// Whether a use of a function passes a type with the row variable inside for one of the type
-    /// parameters whose text the function needs, or a row with it for one of its row variables
-    /// whose text it needs.
-    fn passes_row_on(&self, used: &Used, name: &str) -> bool {
-        let texts = self.of(used.function).iter();
-        let mut texts = texts.filter_map(|position| used.types.get(*position));
-        let rows = self.rows_of(used.function).iter();
-        let mut rows = rows.filter_map(|position| used.types.get(*position));
-        texts.any(|ty| !matches!(ty, Ty::Row(_)) && has_row(ty, name))
-            || rows.any(|ty| has_row(ty, name))
-    }
-
     /// Whether the objects of evidence carry the texts of the types that they choose.
     pub(crate) fn is_chosen(&self) -> bool {
         self.is_chosen
@@ -292,7 +219,7 @@ impl Texts {
                 }
                 // A closure keeps the mark of a row variable of its function (EFF-30).
                 Expr::Closure { effects, .. } => {
-                    has_row_variable(effects, name) || mentions(effects, name)
+                    row_texts::has_row_variable(effects, name) || mentions(effects, name)
                 }
                 Expr::Handle { handlers, .. } => handlers
                     .iter()
@@ -333,36 +260,9 @@ impl Texts {
         let mut needed = self.of(used.function).iter();
         needed.any(|position| {
             let ty = used.types.get(*position);
-            ty.is_some_and(|ty| mentions(ty, name) || has_row_variable(ty, name))
+            ty.is_some_and(|ty| mentions(ty, name) || row_texts::has_row_variable(ty, name))
         })
     }
-}
-
-/// Whether a row has the row variable with this name.
-fn has_row_variable(row: &Ty, name: &str) -> bool {
-    let Ty::Row(effects) = row else {
-        return false;
-    };
-    effects
-        .iter()
-        .any(|effect| matches!(effect, Ty::Parameter(other) if other == name))
-}
-
-/// Whether the row variable with this name is inside the type of an effect of a row, as in
-/// `Keep[Job[E]]`, rather than one of the row itself.
-fn in_arguments(row: &Ty, name: &str) -> bool {
-    let Ty::Row(effects) = row else {
-        return false;
-    };
-    let mut named = effects
-        .iter()
-        .filter(|effect| !matches!(effect, Ty::Parameter(_)));
-    named.any(|effect| effect.parts().any(|part| has_row(part, name)))
-}
-
-/// Whether a type has a row with the row variable with this name somewhere inside.
-fn has_row(ty: &Ty, name: &str) -> bool {
-    has_row_variable(ty, name) || ty.parts().any(|part| has_row(part, name))
 }
 
 /// Whether a type mentions the type parameter with this name, other than as a row variable: the
@@ -378,59 +278,4 @@ pub(crate) fn mentions(ty: &Ty, name: &str) -> bool {
         return named.any(|effect| mentions(effect, name));
     }
     ty.parts().any(|part| mentions(part, name))
-}
-
-/// The rows of effects that the code of a function mentions.
-fn rows(body: &Body) -> Vec<&Ty> {
-    let mut rows = Vec::new();
-    for (_, expression) in body.expressions.iter() {
-        match expression {
-            Expr::Call { effects, .. }
-            | Expr::Apply { effects, .. }
-            | Expr::BuiltIn { effects, .. }
-            | Expr::Perform { effects, .. } => rows.push(&effects.row),
-            Expr::Closure { effects, .. } => rows.push(effects),
-            Expr::Handle { handlers, .. } => {
-                rows.extend(
-                    handlers
-                        .iter()
-                        .map(|handler| &body.variables[handler.variable].ty),
-                );
-            }
-            Expr::Literal(_)
-            | Expr::Variable(_)
-            | Expr::Value(_)
-            | Expr::Function(_)
-            | Expr::Break(_)
-            | Expr::Continue(_)
-            | Expr::Block { .. }
-            | Expr::Match { .. }
-            | Expr::Wrap { .. }
-            | Expr::Element { .. }
-            | Expr::Field { .. }
-            | Expr::Text { .. }
-            | Expr::Resume(_)
-            | Expr::Defer(_)
-            | Expr::Try { .. }
-            | Expr::Assign { .. }
-            | Expr::Return(_)
-            | Expr::Panic(_)
-            | Expr::Not(_)
-            | Expr::Loop { .. }
-            | Expr::Negate { .. }
-            | Expr::Tuple(_)
-            | Expr::Join(_)
-            | Expr::Array { .. }
-            | Expr::List { .. }
-            | Expr::Create { .. }
-            | Expr::Arithmetic { .. }
-            | Expr::Compare { .. } => {}
-        }
-    }
-    rows
-}
-
-/// Whether a type mentions a type that an implementation chooses, such as `C.Item`.
-fn has_associated(ty: &Ty) -> bool {
-    matches!(ty, Ty::Associated(_)) || ty.parts().any(has_associated)
 }

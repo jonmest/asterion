@@ -6,8 +6,8 @@
 use asterion_abi::FAILED;
 use asterion_core::{Body, Failure, Ty};
 
+use crate::lower::code::function::Lowering;
 use crate::lower::context::Context;
-use crate::lower::function::Lowering;
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{

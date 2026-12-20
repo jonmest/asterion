@@ -13,8 +13,8 @@
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Body, Effects, Expr, ExprId, Handler, Ty};
 
-use crate::lower::calls;
-use crate::lower::function::Lowering;
+use crate::lower::code::calls;
+use crate::lower::code::function::Lowering;
 use crate::lower::types;
 use crate::problem::Lowered;
 use crate::tree::{Class, LocalId};

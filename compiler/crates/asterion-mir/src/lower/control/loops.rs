@@ -11,7 +11,7 @@ use asterion_core::{Arm, Definition, Expr, ExprId, Integer, LoopId, Pattern, Pat
 use asterion_core::{Program, Ty, Used, VariableId};
 use asterion_span::ItemId;
 
-use crate::lower::function::{Lowering, Valued};
+use crate::lower::code::function::{Lowering, Valued};
 use crate::problem::Lowered;
 
 /// What a `for` loop goes through, if it is something that the prelude implements `Iter` for.

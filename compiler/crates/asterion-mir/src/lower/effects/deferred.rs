@@ -7,9 +7,10 @@
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Body, Expr, ExprId};
 
+use crate::lower::code::calls;
+use crate::lower::code::function::Lowering;
 use crate::lower::effects::exits::Exit;
-use crate::lower::function::Lowering;
-use crate::lower::{calls, types};
+use crate::lower::types;
 use crate::problem::{Lowered, Problem};
 use crate::tree::{Class, LabelId, LocalId, Statement};
 use crate::values::Value;

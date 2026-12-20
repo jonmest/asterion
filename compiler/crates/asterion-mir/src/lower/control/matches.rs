@@ -2,7 +2,7 @@
 
 use asterion_core::{Arm, Body, Definition, ExprId, Literal, Pattern, PatternId, Ty, VariableId};
 
-use crate::lower::function::{Lowering, Valued};
+use crate::lower::code::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Block, LabelId, LocalId, Statement};

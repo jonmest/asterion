@@ -6,8 +6,8 @@ use asterion_core::{
     Ty, WrappingOperation,
 };
 
-use crate::lower::expressions;
-use crate::lower::function::{Lowering, Valued};
+use crate::lower::code::expressions;
+use crate::lower::code::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Lowered, Problem};
 use crate::tree::LocalId;

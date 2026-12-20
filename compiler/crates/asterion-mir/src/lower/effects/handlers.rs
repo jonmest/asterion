@@ -8,9 +8,9 @@
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Definition, Effects, Evidence, Expr, ExprId, Ty, VariableId};
 
+use crate::lower::code::function::{Lowering, Valued};
 use crate::lower::context::Context;
 use crate::lower::effects::exits::{Exit, Handled};
-use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Lowered, Problem};
 use crate::tree::{Block, Class, Convention, Function, FunctionId, Local, LocalId, Statement};

@@ -7,9 +7,9 @@
 
 use asterion_core::{Body, Expr, ExprId, VariableId};
 
-use crate::lower::calls;
+use crate::lower::code::calls;
 use crate::lower::control::matches;
-use crate::lower::effects::clauses;
+use crate::lower::effects::handle::clauses;
 
 /// The variables of a body that can change and that a clause, a closure, or the code of a `handle`
 /// on a fiber uses or changes from outside of its own code.

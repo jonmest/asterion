@@ -3,12 +3,12 @@
 use asterion_core::{Evidence, Function as CoreFunction, TraitFunction, Ty, Used};
 use asterion_span::ItemId;
 
+use crate::lower::code::function::{Lowering, Valued};
 use crate::lower::context::{Adapter, Context};
 use crate::lower::effects;
 use crate::lower::evidence::chosen;
 use crate::lower::evidence::objects::{self, Builder, Code, Entry, Given};
 use crate::lower::evidence::parameters;
-use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::{self, TypeScope};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Class, FunctionId, LocalId, Statement};

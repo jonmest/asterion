@@ -3,8 +3,8 @@
 use asterion_core::{Arithmetic, Comparison as CoreComparison, Expr, ExprId, Field, Literal};
 use asterion_core::{Float, LoopId, Number, Step, Ty, VariableId};
 
+use crate::lower::code::function::{Lowering, Valued};
 use crate::lower::effects::{Exit, LeaveTarget, Target};
-use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::Statement;

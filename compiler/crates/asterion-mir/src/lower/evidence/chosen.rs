@@ -11,9 +11,9 @@
 use asterion_core::{Associated, Evidence, Need, Ty, Used};
 use asterion_span::ItemId;
 
+use crate::lower::code::function::Lowering;
 use crate::lower::context::Context;
 use crate::lower::evidence::objects::{self, Builder, Given};
-use crate::lower::function::Lowering;
 use crate::lower::types::{self, Names, TypeScope, TypeText};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Class, LocalId};
