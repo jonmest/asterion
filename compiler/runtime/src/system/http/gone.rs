@@ -1,0 +1,54 @@
+//! A client that goes away before its answer is whole cancels the task of its request function, as
+//! on JavaScript, so that its `defer` expressions run (PRG-18).
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+use crate::tasks;
+
+/// What a request and its answer know of whether its client went away.
+#[derive(Debug, Default)]
+pub(crate) struct Gone {
+    /// The task whose request function answers the request now, or 0.
+    task: AtomicU64,
+    /// The answer was sent whole, or the client went away already.
+    over: AtomicBool,
+}
+
+impl Gone {
+    /// A new watch for a request whose answer has not been sent.
+    pub(super) fn new() -> Arc<Gone> {
+        Arc::new(Gone::default())
+    }
+
+    /// The answer was sent whole: nothing is cancelled anymore.
+    pub(super) fn sent(&self) {
+        self.over.store(true, Ordering::SeqCst);
+    }
+
+    /// The client went away: cancels the task of the request function, if one runs.
+    pub(super) fn left(&self) {
+        if self.over.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let task = self.task.load(Ordering::SeqCst);
+        if task != 0 {
+            tasks::cancel_task(task);
+        }
+    }
+
+    /// Notes the task whose request function answers the request, or 0 when it ended.
+    pub(crate) fn answered_by(&self, task: u64) {
+        self.task.store(task, Ordering::SeqCst);
+    }
+}
+
+/// Calls `left` when it is dropped before `sent`: hyper drops the work of a request whose
+/// connection closed.
+pub(super) struct Watch(pub(super) Arc<Gone>);
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        self.0.left();
+    }
+}

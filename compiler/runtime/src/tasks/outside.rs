@@ -187,3 +187,8 @@ pub(crate) fn stop_main() -> bool {
         !roots.is_empty()
     })
 }
+
+/// Cancels a task from anywhere, as when the client of its request went away (EFF-36).
+pub(crate) fn cancel_task(task: Id) {
+    with(|world| cancel::cancel_task(world, task));
+}

@@ -145,7 +145,7 @@ fn asked(arrived: Arrived) -> u64 {
         }
     };
     let request = shapes::request(arrived.method, &arrived.url, &arrived.headers, &body);
-    answers::waits(number, arrived.answer, &arrived.from);
+    answers::waits(number, arrived.answer, arrived.gone, &arrived.from);
     shapes::asked(number, request, &arrived.from)
 }
 

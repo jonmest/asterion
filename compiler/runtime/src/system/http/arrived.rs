@@ -9,6 +9,7 @@ use hyper::header::CONTENT_LENGTH;
 use hyper::{Request, Response, StatusCode};
 use tokio::sync::{mpsc, oneshot};
 
+use super::gone::{Gone, Watch};
 use super::outgoing::{Broken, Outgoing};
 use super::shapes::{self, Header};
 
@@ -39,6 +40,7 @@ pub(super) struct Arrived {
     pub(super) from: String,
     pub(super) body: Body,
     pub(super) answer: oneshot::Sender<Response<Outgoing>>,
+    pub(super) gone: Arc<Gone>,
 }
 
 /// What the connections of a server share.
@@ -85,6 +87,7 @@ pub(super) async fn arrived(
         },
     };
     let (answer, answered) = oneshot::channel();
+    let gone = Gone::new();
     let arrived = Arrived {
         method,
         url,
@@ -92,7 +95,13 @@ pub(super) async fn arrived(
         from: from.to_string(),
         body,
         answer,
+        gone: Arc::clone(&gone),
     };
     arrival.queue.send(arrived).map_err(|_| Broken)?;
-    answered.await.map_err(|_| Broken)
+    // Dropped by hyper while it waits when the client goes away.
+    let watch = Watch(gone);
+    let response = answered.await;
+    // A whole answer is sent now; a body in parts watches on in its writer.
+    watch.0.sent();
+    response.map_err(|_| Broken)
 }

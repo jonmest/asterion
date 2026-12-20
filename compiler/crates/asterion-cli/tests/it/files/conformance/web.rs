@@ -90,3 +90,51 @@ fn web_servers_and_the_client_on_native_are_those_of_javascript() {
          Err(\"the end\")\n"
     );
 }
+
+/// A client that stops waiting for an answer: the task of the request function is cancelled, so
+/// its `defer` runs and it does not go on. The scope ends with a failure, which cancels the server.
+const LEFT: &str = r#"import std/async with Async
+import std/clock with Duration
+import std/http with Http, HttpError, HttpServer, Request, Response
+
+fn slow(request: Request) -> Response does Async, Console {
+  if http.path(request) == "/ready" {
+    return http.response(200, "ready")
+  }
+  defer print_line("the function of ${http.path(request)} ended")
+  Async.sleep(Duration.millis(2000))
+  print_line("the function went on")
+  http.response(200, "late")
+}
+
+fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
+  let ended = try async.scope(fn(scope) {
+    let server = HttpServer.listen("127.0.0.1:0")
+    let address = http.address(server)
+    HttpServer.stop(server)
+    async.start(scope, fn() http.serve(address, slow))
+    while (try http.get("http://${address}/ready")).is_err() {
+      Async.sleep(Duration.millis(10))
+    }
+    let answer = async.timeout(Duration.millis(300), fn() try http.get("http://${address}/left"))
+    print_line("the client left: ${answer.is_none()}")
+    Async.sleep(Duration.millis(300))
+    print_line("the scope ends")
+    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+  })
+  print_line(ended.map_err(fn(error) error.url).debug())
+}
+"#;
+
+// [PRG-18]
+#[test]
+fn a_request_function_whose_client_left_is_cancelled_on_native_as_on_javascript() {
+    let printed = same::same_on_both("native_left", LEFT);
+    assert_eq!(
+        printed,
+        "the client left: true\n\
+         the function of /left ended\n\
+         the scope ends\n\
+         Err(\"the end\")\n"
+    );
+}

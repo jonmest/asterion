@@ -10,14 +10,18 @@ use std::task::{Context, Poll};
 use hyper::body::{Body, Bytes, Frame, SizeHint};
 use tokio::sync::mpsc;
 
+use super::gone::Watch;
+
 /// A body that is sent.
 pub(super) enum Outgoing {
     /// All of it, or nothing more.
     Whole(Option<Bytes>),
     /// The parts that a writer sends, until it ends. A writer that stopped first broke it off.
+    /// An answer of a server watches whether its client goes away until the body ended.
     Parts {
         parts: mpsc::Receiver<Bytes>,
         broken: Arc<AtomicBool>,
+        watch: Option<Watch>,
     },
 }
 
@@ -53,12 +57,21 @@ impl Body for Outgoing {
     ) -> Poll<Option<Result<Frame<Bytes>, Broken>>> {
         match self.get_mut() {
             Outgoing::Whole(bytes) => Poll::Ready(bytes.take().map(|bytes| Ok(Frame::data(bytes)))),
-            Outgoing::Parts { parts, broken } => match parts.poll_recv(context) {
+            Outgoing::Parts {
+                parts,
+                broken,
+                watch,
+            } => match parts.poll_recv(context) {
                 Poll::Ready(Some(bytes)) => Poll::Ready(Some(Ok(Frame::data(bytes)))),
                 Poll::Ready(None) if broken.load(Ordering::Relaxed) => {
                     Poll::Ready(Some(Err(Broken)))
                 }
-                Poll::Ready(None) => Poll::Ready(None),
+                Poll::Ready(None) => {
+                    if let Some(watch) = watch {
+                        watch.0.sent();
+                    }
+                    Poll::Ready(None)
+                }
                 Poll::Pending => Poll::Pending,
             },
         }

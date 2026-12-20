@@ -52,7 +52,14 @@ pub(crate) fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
         )
     });
     let request = objects::field(asked, REQUEST);
+    let watch = system::http::watch_of(objects::field(asked, 0));
+    if let Some(watch) = &watch {
+        watch.answered_by(task);
+    }
     let ended = fibers::call(handler, handlers, &[request]);
+    if let Some(watch) = &watch {
+        watch.answered_by(0);
+    }
     let after = lock(|running| match before.flatten() {
         Some(before) => running.insert(task, before),
         None => running.remove(&task),

@@ -5,6 +5,7 @@
 mod answers;
 mod arrived;
 mod client;
+mod gone;
 mod io;
 mod outgoing;
 mod problems;
@@ -13,6 +14,7 @@ mod shapes;
 mod streams;
 mod writers;
 
+pub(crate) use answers::watch_of;
 pub(crate) use answers::{answer, answer_parts};
 pub(crate) use arrived::Bodies;
 pub(crate) use client::{open, send};

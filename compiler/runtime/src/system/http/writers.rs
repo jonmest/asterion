@@ -11,6 +11,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 
 use super::client;
+use super::gone::{Gone, Watch};
 use super::outgoing::Outgoing;
 use super::problems::HttpProblem;
 use super::streams;
@@ -47,13 +48,15 @@ struct Writer {
 /// The writers that are open, by their number.
 static OPEN: Mutex<BTreeMap<u64, Writer>> = Mutex::new(BTreeMap::new());
 
-/// A new body in parts, and its writer, which is not kept yet.
-fn writer(url: &str) -> (Outgoing, Writer) {
+/// A new body in parts, and its writer, which is not kept yet. The body of a server watches
+/// whether its client goes away.
+fn writer(url: &str, gone: Option<Arc<Gone>>) -> (Outgoing, Writer) {
     let (sender, parts) = mpsc::channel(1);
     let broken = Arc::new(AtomicBool::new(false));
     let body = Outgoing::Parts {
         parts,
         broken: Arc::clone(&broken),
+        watch: gone.map(Watch),
     };
     let writer = Writer {
         url: url.to_owned(),
@@ -73,14 +76,14 @@ fn keep(writer: Writer) -> u64 {
 }
 
 /// A body in parts that a server answers the client at `from` with, and the number of its writer.
-pub(super) fn for_server(from: &str) -> (Outgoing, u64) {
-    let (body, writer) = writer(from);
+pub(super) fn for_server(from: &str, gone: Arc<Gone>) -> (Outgoing, u64) {
+    let (body, writer) = writer(from, Some(gone));
     (body, keep(writer))
 }
 
 /// A body in parts that the client sends, and the writer, which `keep_client` keeps.
 pub(super) fn for_client(url: &str) -> (Outgoing, impl FnOnce(Client) -> u64) {
-    let (body, mut writer) = writer(url);
+    let (body, mut writer) = writer(url, None);
     (body, move |client| {
         writer.client = Some(client);
         keep(writer)
@@ -206,11 +209,11 @@ pub(crate) fn stop(writer: u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{for_server, forget};
+    use super::{Gone, for_server, forget};
 
     #[test]
     fn a_writer_that_is_forgotten_is_gone() {
-        let (_, number) = for_server("a:1");
+        let (_, number) = for_server("a:1", Gone::new());
         forget(number);
         assert!(
             super::OPEN

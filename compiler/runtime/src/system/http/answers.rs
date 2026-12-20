@@ -1,11 +1,12 @@
 //! The answers of a server: whole, or a status and headers whose body follows in parts.
 
 use std::collections::BTreeMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use hyper::{Response, StatusCode};
 use tokio::sync::oneshot;
 
+use super::gone::Gone;
 use super::outgoing::Outgoing;
 use super::problems::HttpProblem;
 use super::shapes::{self, Header};
@@ -17,6 +18,7 @@ use crate::{failure, objects};
 /// A request that waits for its answer.
 struct Waiting {
     answer: oneshot::Sender<Response<Outgoing>>,
+    gone: Arc<Gone>,
     from: String,
 }
 
@@ -24,9 +26,15 @@ struct Waiting {
 static WAITING: Mutex<BTreeMap<u64, Waiting>> = Mutex::new(BTreeMap::new());
 
 /// Keeps a request that waits for its answer.
-pub(super) fn waits(number: u64, answer: oneshot::Sender<Response<Outgoing>>, from: &str) {
+pub(super) fn waits(
+    number: u64,
+    answer: oneshot::Sender<Response<Outgoing>>,
+    gone: Arc<Gone>,
+    from: &str,
+) {
     let waiting = Waiting {
         answer,
+        gone,
         from: from.to_owned(),
     };
     let mut all = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
@@ -37,6 +45,12 @@ pub(super) fn waits(number: u64, answer: oneshot::Sender<Response<Outgoing>>, fr
 pub(super) fn is_waiting(number: u64) -> bool {
     let all = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
     all.contains_key(&number)
+}
+
+/// What watches whether the client of the waiting request `number` went away, if it waits.
+pub(crate) fn watch_of(number: u64) -> Option<Arc<Gone>> {
+    let all = WAITING.lock().unwrap_or_else(PoisonError::into_inner);
+    all.get(&number).map(|waiting| Arc::clone(&waiting.gone))
 }
 
 /// Takes the request of an `Asked` out of those that wait. Panics for one that was answered.
@@ -90,7 +104,7 @@ pub(crate) fn answer(asked: u64, response: u64) -> Pair {
 pub(crate) fn answer_parts(asked: u64, status: u64, headers: u64) -> Pair {
     let waiting = take(asked);
     let headers = shapes::header_list(headers);
-    let (body, writer) = writers::for_server(&waiting.from);
+    let (body, writer) = writers::for_server(&waiting.from, Arc::clone(&waiting.gone));
     let Some(made) = response(status, &headers, body) else {
         writers::forget(writer);
         return unsendable(&waiting.from);
