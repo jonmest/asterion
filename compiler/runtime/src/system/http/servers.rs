@@ -108,6 +108,15 @@ fn serve(stream: TcpStream, from: Arc<str>, arrival: Arc<Arrival>) -> impl Futur
 /// `HttpServer.next(server)`: waits for the next request.
 pub(crate) fn next(server: u64) -> Pair {
     let found = server_of(server);
+    // Under load a request has often arrived already, and then nothing waits.
+    let arrived = found
+        .queue
+        .try_lock()
+        .ok()
+        .and_then(|mut queue| queue.try_recv().ok());
+    if let Some(arrived) = arrived {
+        return results::answer(Waited::Done(()), |()| results::ok_object(asked(arrived)));
+    }
     let address = found.address.clone();
     let waited = reactor::wait(async move {
         let stopped = found.stopped.stopped();
