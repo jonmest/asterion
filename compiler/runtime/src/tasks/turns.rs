@@ -64,7 +64,7 @@ pub(crate) extern "C" fn ast_turn_take(turn: u64) {
         waits
     }) {
         // The task that gives the turn back hands it to this one.
-        suspend(running);
+        suspend(&running);
     }
 }
 

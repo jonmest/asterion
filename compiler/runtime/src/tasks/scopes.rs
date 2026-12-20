@@ -3,13 +3,13 @@
 
 use std::collections::BTreeSet;
 use std::mem;
+use std::sync::Arc;
 
 pub(super) use super::cancel::{cancel_scope, cancel_task, first_failure, time_up};
+use super::cells::Cell;
 use super::scheduler::{self, Place, Timer, TimerKey};
 use super::waking::wake_waiter;
-pub(super) use super::waking::{
-    answered, defers, stop_if_cancelled, take_turns, wait_for, waits, wake,
-};
+pub(super) use super::waking::{suspended, take_turns, wait_for, waits, wake};
 use super::{Id, Native, Running, World, answer, cancelled, channels, native, option};
 use asterion_abi::PANICKED;
 
@@ -27,13 +27,8 @@ pub(super) struct Task {
     /// shares with the task that opened it.
     pub(super) number: u64,
     pub(super) code: Code,
-    pub(super) state: State,
-    /// What it gets when it goes on, and whether that is an object.
-    pub(super) answer: Pair,
-    pub(super) answer_results: Results,
-    pub(super) cancel: Cancel,
-    /// How deep in deferred code with effects it is, where it is not cancelled.
-    pub(super) defers: u32,
+    /// What changes while it runs and waits.
+    pub(super) cell: Arc<Cell>,
     /// The scope that it waits for.
     pub(super) child: Option<Id>,
     /// The tasks that wait for it.
@@ -43,61 +38,46 @@ pub(super) struct Task {
     pub(super) results: Results,
     /// Whether an object of the program refers to it.
     pub(super) held: bool,
-    /// The channel that gave it a value while it was ready (EFF-23).
-    pub(super) handed: Option<Id>,
     /// Whether it runs inside of `catch_panic`, so that its panic unwinds to its scope (MOD-30).
     pub(super) caught: Caught,
-    /// A panic that the task has when it goes on, in its own code, so that a `catch_panic` around
-    /// it gets the panic (MOD-30).
-    pub(super) pending: Option<&'static str>,
-    /// Whether its code runs on a thread now.
-    pub(super) thread: Thread,
 }
 
-/// Whether the code of a task runs on a thread now. A task of `main` that is woken while its code
-/// still runs, before it was put aside, goes on once it stopped running, and not on two threads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Thread {
-    Off,
-    On,
+/// What a new task is.
+pub(super) struct NewTask {
+    pub(super) scope: Option<Id>,
+    /// Its number for the message of EFF-43.
+    pub(super) number: u64,
+    pub(super) code: Code,
+    /// Whether its result is an object.
+    pub(super) results: Results,
 }
 
 impl Task {
-    pub(super) fn new(
-        scheduler: Id,
-        scope: Option<Id>,
-        number: u64,
-        code: Code,
-        results: Results,
-    ) -> Task {
+    /// A new task with the number `id` for a scheduler, which is ready to start.
+    pub(super) fn new(world: &World, id: Id, scheduler: Id, new: NewTask) -> Task {
+        let found = world.schedulers.get(&scheduler);
+        let Some(found) = found else {
+            failure::panic("a task of a scheduler that has ended")
+        };
+        let cell = Cell::new(id, scheduler, found.clock, Arc::clone(&found.active));
         Task {
             scheduler,
-            scope,
-            number,
-            code,
-            state: State::Ready,
-            answer: answer(0),
-            answer_results: Results::Numbers,
-            cancel: Cancel::No,
-            defers: 0,
+            scope: new.scope,
+            number: new.number,
+            code: new.code,
+            cell,
             child: None,
             waiters: Vec::new(),
             outcome: None,
-            results,
+            results: new.results,
             held: false,
-            handed: None,
-            thread: Thread::Off,
             caught: Caught::No,
-            pending: None,
         }
     }
 
     /// The stop signal that cancels it: the address of its fiber, which only it has.
     pub(super) fn signal(&self) -> u64 {
-        match self.code {
-            Code::Fiber(fiber) => fiber,
-            Code::Closure(_) | Code::Rust(_) | Code::Ended => 0,
-        }
+        self.cell.signal()
     }
 }
 
@@ -107,8 +87,8 @@ pub(super) enum Code {
     Closure(Closure),
     /// Code of the runtime library, which has not started.
     Rust(Box<dyn FnOnce() -> Pair + Send>),
-    /// The fiber that it runs on.
-    Fiber(u64),
+    /// It started on a fiber, which its cell has.
+    Started,
     /// It ended.
     Ended,
 }
@@ -224,7 +204,7 @@ pub(super) struct Opening {
 }
 
 /// Opens a scope whose body runs next, while the task that opened it waits.
-pub(super) fn open(world: &mut World, running: Running, opening: &Opening) {
+pub(super) fn open(world: &mut World, running: &Running, opening: &Opening) {
     let scope = world.next();
     let body = world.next();
     objects::retain(opening.body);
@@ -250,13 +230,13 @@ pub(super) fn open(world: &mut World, running: Running, opening: &Opening) {
         argument,
     });
     let number = world.tasks.get(&running.task).map_or(0, |task| task.number);
-    let mut task = Task::new(
-        running.scheduler,
-        Some(scope),
+    let new = NewTask {
+        scope: Some(scope),
         number,
         code,
-        opening.results,
-    );
+        results: opening.results,
+    };
+    let mut task = Task::new(world, body, running.scheduler, new);
     let caught = caught_now();
     task.caught = caught;
     world.tasks.insert(body, task);
@@ -280,10 +260,10 @@ pub(super) fn open(world: &mut World, running: Running, opening: &Opening) {
         },
     );
     if let Some(parent) = world.tasks.get_mut(&running.task) {
-        parent.state = State::Waiting(Reason::Scope);
+        parent.cell.waits(Reason::Scope);
         parent.child = Some(scope);
     }
-    scheduler::ready(world, running.scheduler, body, Place::Front);
+    scheduler::ready(world, body, Place::Front);
 }
 
 /// Starts a task in a scope, and gives back its object.
@@ -297,8 +277,14 @@ pub(super) fn spawn(world: &mut World, scope: Id, closure: u64, results: Results
     let caught = found.caught;
     let task = world.next();
     if phase == Phase::Cancelling {
-        let mut ended = Task::new(scheduler, Some(scope), 0, Code::Ended, results);
-        ended.state = State::Done;
+        let new = NewTask {
+            scope: Some(scope),
+            number: 0,
+            code: Code::Ended,
+            results,
+        };
+        let mut ended = Task::new(world, task, scheduler, new);
+        ended.cell.hot().state = State::Done;
         ended.outcome = Some(Outcome::Cancelled);
         ended.held = true;
         world.tasks.insert(task, ended);
@@ -316,14 +302,20 @@ pub(super) fn spawn(world: &mut World, scope: Id, closure: u64, results: Results
         found.spawned += 1;
         found.spawned
     });
-    let mut created = Task::new(scheduler, Some(scope), number, code, results);
+    let new = NewTask {
+        scope: Some(scope),
+        number,
+        code,
+        results,
+    };
+    let mut created = Task::new(world, task, scheduler, new);
     created.held = true;
     created.caught = caught;
     world.tasks.insert(task, created);
     if let Some(found) = world.scopes.get_mut(&scope) {
         found.tasks.insert(task);
     }
-    scheduler::ready(world, scheduler, task, Place::Back);
+    scheduler::ready(world, task, Place::Back);
     native(Native::Task, task)
 }
 
@@ -354,7 +346,7 @@ pub(super) fn finish(world: &mut World, task: Id, outcome: Outcome) {
     let Some(found) = world.tasks.get_mut(&task) else {
         return;
     };
-    found.state = State::Done;
+    found.cell.hot().state = State::Done;
     found.code = Code::Ended;
     found.child = None;
     let scope = found.scope;
@@ -425,7 +417,8 @@ pub(super) fn let_go(world: &mut World, task: Id) {
         return;
     };
     found.held = false;
-    if let (State::Done, Some(outcome)) = (found.state, found.outcome) {
+    let state = found.cell.hot().state;
+    if let (State::Done, Some(outcome)) = (state, found.outcome) {
         keep(world, task, outcome);
     }
 }
@@ -453,8 +446,10 @@ fn finish_scope(world: &mut World, scope: Id) {
     let panicked = ended
         .failure
         .is_some_and(|failed| failed.status == PANICKED);
-    let cancel = parent.cancel == Cancel::Asked && parent.defers == 0 && !panicked;
-    let signal = parent.signal();
+    let hot = parent.cell.hot();
+    let cancel = hot.cancel == Cancel::Asked && hot.defers == 0 && !panicked;
+    let signal = hot.fiber;
+    drop(hot);
     let place = if ended.suspended {
         Place::Back
     } else {

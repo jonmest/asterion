@@ -1,9 +1,10 @@
-//! How tasks wait and wake (EFF-21, EFF-36).
+//! How tasks wait and wake (EFF-21, EFF-36), for the code that has the table.
 
-use super::scheduler::{self, Place};
+use super::cells;
+use super::scheduler::Place;
 use super::scopes::cancel_task;
 use super::scopes::{Cancel, Outcome, Reason, State};
-use super::{Id, Running, World, answer, cancelled};
+use super::{Clock, Id, Running, World, answer, cancelled};
 use crate::fibers::Results;
 use crate::table::Pair;
 use crate::{caught, failure, objects};
@@ -12,82 +13,68 @@ use crate::{caught, failure, objects};
 /// not give a value.
 pub(super) const WAITED_ON_CANCELLED: &str = "waited on a task that was cancelled";
 
-/// Stops a task that was cancelled at its next operation of `Async`: gives back its signal.
-pub(super) fn stop_if_cancelled(world: &mut World, task: Id) -> Option<Pair> {
-    let found = world.tasks.get_mut(&task)?;
-    if found.cancel != Cancel::Asked || found.defers > 0 {
-        return None;
-    }
-    found.cancel = Cancel::Unwinding;
-    Some(cancelled(found.signal()))
-}
-
 /// Notes that a task waits, and that its scope had a task that waited.
 pub(super) fn waits(world: &mut World, task: Id, reason: Reason) {
     let Some(found) = world.tasks.get_mut(&task) else {
         return;
     };
-    found.state = State::Waiting(reason);
+    found.cell.waits(reason);
+    suspended(world, task);
+}
+
+/// Notes that the scope of a task of a simulation had a task that waited, so that the task that
+/// opened it goes on after the others. Tasks of `main` run in no fixed order anyway.
+pub(super) fn suspended(world: &mut World, task: Id) {
+    let Some(found) = world.tasks.get(&task) else {
+        return;
+    };
+    if found.cell.clock == Clock::Real {
+        return;
+    }
     if let Some(scope) = found.scope.and_then(|scope| world.scopes.get_mut(&scope)) {
         scope.suspended = true;
-    }
-}
-
-/// After a task got its answer: notes whether it is its stop signal.
-pub(super) fn answered(world: &mut World, task: Id, answer: Pair) {
-    if let Some(found) = world.tasks.get_mut(&task)
-        && answer.status != 0
-        && answer.status == found.signal()
-    {
-        found.cancel = Cancel::Unwinding;
-    }
-}
-
-/// Deferred code with effects starts or ends in a task.
-pub(super) fn defers(world: &mut World, task: Id, change: i32) {
-    if let Some(found) = world.tasks.get_mut(&task) {
-        found.defers = found.defers.saturating_add_signed(change);
     }
 }
 
 /// `async.check()`: the task lets the tasks that are ready run first.
 pub(super) fn take_turns(world: &mut World, task: Id) {
-    let Some(found) = world.tasks.get_mut(&task) else {
+    let Some(found) = world.tasks.get(&task) else {
         return;
     };
-    found.state = State::Ready;
-    let scheduler = found.scheduler;
-    if let Some(scope) = found.scope.and_then(|scope| world.scopes.get_mut(&scope)) {
-        scope.suspended = true;
-    }
-    scheduler::ready(world, scheduler, task, Place::Back);
+    let cell = found.cell.clone();
+    let woken = {
+        let mut hot = cell.hot();
+        hot.state = State::Ready;
+        cell.queue(&mut hot, Place::Back)
+    };
+    suspended(world, task);
+    cells::schedule_in(world, woken.into_iter().collect());
 }
 
 /// Makes a task that waits ready, with an answer.
 pub(super) fn wake(world: &mut World, task: Id, answer: Pair, results: Results, place: Place) {
-    let Some(found) = world.tasks.get_mut(&task) else {
+    let Some(found) = world.tasks.get(&task) else {
+        if results == Results::Objects {
+            world.released.push(answer.value);
+        }
         return;
     };
-    if !matches!(found.state, State::Waiting(_)) {
-        world.release(answer.value, results);
-        return;
+    match found.cell.wake_at(answer, results, place) {
+        Ok(woken) => cells::schedule_in(world, woken.into_iter().collect()),
+        Err(answer) => world.release(answer.value, results),
     }
-    found.state = State::Ready;
-    found.answer = answer;
-    found.answer_results = results;
-    let scheduler = found.scheduler;
-    scheduler::ready(world, scheduler, task, place);
 }
 
 /// `async.wait(task)`: gives back the answer at once, or notes that the task waits.
-pub(super) fn wait_for(world: &mut World, running: Running, target: Id) -> Option<Pair> {
-    if let Some(stop) = stop_if_cancelled(world, running.task) {
+pub(super) fn wait_for(world: &mut World, running: &Running, target: Id) -> Option<Pair> {
+    if let Some(stop) = running.cell.stop_if_cancelled() {
         return Some(stop);
     }
     let Some(found) = world.tasks.get_mut(&target) else {
         failure::panic("a task that no longer exists")
     };
-    match (found.state, found.outcome) {
+    let state = found.cell.hot().state;
+    match (state, found.outcome) {
         (State::Done, Some(Outcome::Value(value))) => {
             if found.results == Results::Objects {
                 objects::retain(value);
@@ -95,12 +82,13 @@ pub(super) fn wait_for(world: &mut World, running: Running, target: Id) -> Optio
             Some(answer(value))
         }
         (State::Done, _) => {
-            let waiter = world.tasks.get_mut(&running.task)?;
+            let mut waiter = running.cell.hot();
             if waiter.cancel == Cancel::Unwinding || waiter.defers > 0 {
+                drop(waiter);
                 return Some(failure::raised(WAITED_ON_CANCELLED));
             }
             waiter.cancel = Cancel::Unwinding;
-            Some(cancelled(waiter.signal()))
+            Some(cancelled(waiter.fiber))
         }
         _ => {
             found.waiters.push(running.task);
@@ -115,14 +103,25 @@ pub(super) fn wake_waiter(world: &mut World, waiter: Id, outcome: Outcome, resul
     let Some(found) = world.tasks.get(&waiter) else {
         return;
     };
-    if !matches!(found.state, State::Waiting(Reason::Task(_))) {
+    let mut hot = found.cell.hot();
+    if !matches!(hot.state, State::Waiting(Reason::Task(_))) {
         return;
     }
-    let cancel = match found.cancel {
-        Cancel::Asked if found.defers > 0 => Cancel::Unwinding,
+    let cancel = match hot.cancel {
+        Cancel::Asked if hot.defers > 0 => Cancel::Unwinding,
         other @ (Cancel::No | Cancel::Asked | Cancel::Unwinding) => other,
     };
-    let signal = found.signal();
+    let signal = hot.fiber;
+    let waited_on_cancelled =
+        cancel == Cancel::Unwinding && matches!(outcome, Outcome::Cancelled | Outcome::Failed(_));
+    if waited_on_cancelled {
+        if !caught::exists() {
+            failure::panic(WAITED_ON_CANCELLED)
+        }
+        // The waiter panics when it goes on (`suspend`), where a catch around it is active.
+        hot.pending = Some(WAITED_ON_CANCELLED);
+    }
+    drop(hot);
     match outcome {
         Outcome::Value(_) if cancel == Cancel::Asked => {
             wake(
@@ -139,14 +138,7 @@ pub(super) fn wake_waiter(world: &mut World, waiter: Id, outcome: Outcome, resul
             }
             wake(world, waiter, answer(value), results, Place::Back);
         }
-        Outcome::Cancelled | Outcome::Failed(_) if cancel == Cancel::Unwinding => {
-            if !caught::exists() {
-                failure::panic(WAITED_ON_CANCELLED)
-            }
-            // The waiter panics when it goes on (`suspend`), where a catch around it is active.
-            if let Some(found) = world.tasks.get_mut(&waiter) {
-                found.pending = Some(WAITED_ON_CANCELLED);
-            }
+        Outcome::Cancelled | Outcome::Failed(_) if waited_on_cancelled => {
             wake(world, waiter, answer(0), Results::Numbers, Place::Back);
         }
         Outcome::Cancelled | Outcome::Failed(_) => cancel_task(world, waiter),

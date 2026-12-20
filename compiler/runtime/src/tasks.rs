@@ -10,11 +10,14 @@
 //! then a wait of the outer scheduler puts the inner one aside as a whole.
 //!
 //! Everything lives in one table under a lock, under numbers, so that what the program sees does
-//! not depend on addresses. The lock is never held while code of the program runs. What a value
-//! reaches is marked shared when a task of `main` hands it to another task, so that its counts
-//! change atomically from then on (the scheme of Lean 4, decision 0027).
+//! not depend on addresses. The lock is never held while code of the program runs. Sends,
+//! receives, and the wakes that they cause do not take it: a channel and the part of a task that
+//! changes while it runs have locks of their own (`cells`). What a value reaches is marked shared
+//! when a task of `main` hands it to another task, so that its counts change atomically from then
+//! on (the scheme of Lean 4, decision 0027).
 
 mod cancel;
+mod cells;
 mod channels;
 mod exports;
 mod lines;
@@ -28,7 +31,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::mem;
 use std::sync::mpsc::SyncSender;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_abi::{
     COUNT, FAILED, FIBER_MARK, Kind, MASK, PANICKED, SHAPE, SYSTEM_ASYNC, Shape, TOKEN_MARK,
@@ -92,7 +95,7 @@ struct World {
     tasks: BTreeMap<Id, scopes::Task>,
     scopes: BTreeMap<Id, scopes::Scope>,
     locks: BTreeMap<Id, locks::Lock>,
-    channels: BTreeMap<Id, channels::Channel>,
+    channels: BTreeMap<Id, Arc<channels::Channel>>,
     publishers: BTreeMap<Id, channels::Publisher>,
     /// The tasks that wait for the turn of a handler, by the number of the turn.
     turns: BTreeMap<Id, VecDeque<Id>>,
@@ -114,8 +117,6 @@ pub(super) struct Numbered {
 
 /// What happens once the table is no longer locked.
 enum After {
-    /// A task of `main` is ready: a thread of Tokio runs it.
-    Run { scheduler: Id, task: Id },
     /// A timer of `main` is due after this many milliseconds.
     Timer {
         scheduler: Id,
@@ -177,11 +178,12 @@ impl World {
 }
 
 /// A task that runs on this thread, and its scheduler.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone)]
 struct Running {
     scheduler: Id,
     task: Id,
     clock: Clock,
+    cell: Arc<cells::Cell>,
 }
 
 /// Whether a scheduler has the time of the machine or of a simulation.
@@ -244,7 +246,7 @@ fn leave() {
 /// The innermost task that runs on this thread and meets the condition.
 #[inline(never)]
 fn innermost(wanted: &dyn Fn(&Running) -> bool) -> Option<Running> {
-    RUNNING.with_borrow(|running| running.iter().rev().copied().find(|found| wanted(found)))
+    RUNNING.with_borrow(|running| running.iter().rev().find(|found| wanted(found)).cloned())
 }
 
 /// The task that runs for the target on this thread, and its scheduler.
@@ -322,16 +324,11 @@ fn answer(value: u64) -> Pair {
 }
 
 /// Puts the task aside until its scheduler goes on with it, and gives back the answer.
-fn suspend(running: Running) -> Pair {
+fn suspend(running: &Running) -> Pair {
     let Some(answer) = fibers::wait(running.scheduler) else {
         failure::panic("a task waited outside of its fiber")
     };
-    let pending = with(|world| {
-        scopes::answered(world, running.task, answer);
-        let found = world.tasks.get_mut(&running.task)?;
-        found.pending.take()
-    });
-    match pending {
+    match running.cell.answered(answer) {
         Some(message) => failure::raised(message),
         None => answer,
     }
@@ -353,6 +350,41 @@ fn native(what: Native, id: Id) -> u64 {
     object
 }
 
+/// A new value for a channel, which holds a reference to the channel itself.
+fn channel_object(channel: Arc<channels::Channel>) -> u64 {
+    let object = objects::allocate(48);
+    memory::write(object, COUNT, 1);
+    let shape = Shape {
+        kind: Kind::Native,
+        tag: 0,
+        fields: 3,
+    };
+    memory::write(object, SHAPE, shape.word());
+    memory::write(object, MASK, 0);
+    memory::write(object, objects::field_offset(0), Native::Channel.code());
+    memory::write(object, objects::field_offset(1), channel.id);
+    let pointer = memory::address(Arc::into_raw(channel).cast_mut());
+    memory::write(object, objects::field_offset(2), pointer);
+    object
+}
+
+/// The channel of a value for one, with a reference of its own.
+fn channel_from(object: u64) -> Arc<channels::Channel> {
+    id_of(object, Native::Channel);
+    let pointer = memory::pointer::<channels::Channel>(objects::field(object, 2)).cast_const();
+    // SAFETY: the value holds a reference to the channel from `channel_object` until it is freed.
+    unsafe { Arc::increment_strong_count(pointer) };
+    // SAFETY: as above; the count was just raised for this reference.
+    unsafe { Arc::from_raw(pointer) }
+}
+
+/// Takes back the reference that a value for a channel holds, when the value is freed.
+fn channel_of(object: u64) -> Arc<channels::Channel> {
+    let pointer = memory::pointer::<channels::Channel>(objects::field(object, 2)).cast_const();
+    // SAFETY: the value held this reference from `channel_object`, and is freed now.
+    unsafe { Arc::from_raw(pointer) }
+}
+
 /// The number of a value of the runtime library, which has to be of the kind.
 fn id_of(object: u64, what: Native) -> Id {
     if objects::field(object, 0) != what.code() {
@@ -368,6 +400,9 @@ pub(crate) fn freed(object: u64) {
     let Some(what) = Native::ALL.into_iter().find(|what| what.code() == code) else {
         return;
     };
+    if what == Native::Channel {
+        drop(channel_of(object));
+    }
     with(|world| match what {
         Native::Task => scopes::let_go(world, id),
         Native::Scope => {}

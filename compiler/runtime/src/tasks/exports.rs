@@ -5,13 +5,13 @@ use std::time::Duration;
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, SYSTEM_ASYNC, Shape};
 
-use super::channels::{self, Done, STUCK};
+use super::channels::{self, Channel, Done, STUCK, Then};
 use super::locks::{self, Acquired};
 use super::scheduler::{self, Timer};
 use super::scopes::{self, Opening, Reason};
 use super::{
-    Clock, Native, Running, Target, answer, closure_target, current, current_of, id_of, innermost,
-    native, option, results, stop_results, suspend, target_of, with,
+    Clock, Native, Running, Target, answer, channel_from, channel_object, closure_target, current,
+    current_of, id_of, innermost, native, option, results, stop_results, suspend, target_of, with,
 };
 use crate::fibers::{self, Results};
 use crate::table::Pair;
@@ -30,7 +30,7 @@ pub(crate) extern "C" fn ast_async_sleep(closure: u64, millis: u64) -> Pair {
         return failure::raised(OUTSIDE);
     };
     let stopped = with(|world| {
-        if let Some(stop) = scopes::stop_if_cancelled(world, running.task) {
+        if let Some(stop) = running.cell.stop_if_cancelled() {
             return Some(stop);
         }
         let timer = Timer::Wake(running.task);
@@ -38,7 +38,7 @@ pub(crate) extern "C" fn ast_async_sleep(closure: u64, millis: u64) -> Pair {
         scopes::waits(world, running.task, Reason::Timer(key));
         None
     });
-    stopped.unwrap_or_else(|| suspend(running))
+    stopped.unwrap_or_else(|| suspend(&running))
 }
 
 pub(crate) extern "C" fn ast_async_scope(body: u64, handlers: u64, key: u64, objects: u64) -> Pair {
@@ -76,11 +76,11 @@ fn open(target: Target, opening: Opening) -> Pair {
         }
         return failure::raised(OUTSIDE);
     };
-    if let Some(stop) = with(|world| scopes::stop_if_cancelled(world, running.task)) {
+    if let Some(stop) = running.cell.stop_if_cancelled() {
         return stop;
     }
-    with(|world| scopes::open(world, running, &opening));
-    suspend(running)
+    with(|world| scopes::open(world, &running, &opening));
+    suspend(&running)
 }
 
 pub(crate) extern "C" fn ast_async_spawn(scope: u64, task: u64, objects: u64) -> Pair {
@@ -89,15 +89,12 @@ pub(crate) extern "C" fn ast_async_spawn(scope: u64, task: u64, objects: u64) ->
     let Some(scheduler) = scheduler else {
         return failure::raised(channels::SCOPE_ENDED);
     };
-    let running = current_of(scheduler);
-    with(|world| {
-        if let Some(running) = running
-            && let Some(stop) = scopes::stop_if_cancelled(world, running.task)
-        {
-            return stop;
-        }
-        answer(scopes::spawn(world, scope, task, results(objects)))
-    })
+    if let Some(running) = current_of(scheduler)
+        && let Some(stop) = running.cell.stop_if_cancelled()
+    {
+        return stop;
+    }
+    with(|world| answer(scopes::spawn(world, scope, task, results(objects))))
 }
 
 pub(crate) extern "C" fn ast_async_wait(task: u64) -> Pair {
@@ -106,9 +103,9 @@ pub(crate) extern "C" fn ast_async_wait(task: u64) -> Pair {
     let Some(running) = scheduler.and_then(current_of) else {
         return failure::raised(OUTSIDE);
     };
-    match with(|world| scopes::wait_for(world, running, target)) {
+    match with(|world| scopes::wait_for(world, &running, target)) {
         Some(now) => now,
-        None => suspend(running),
+        None => suspend(&running),
     }
 }
 
@@ -116,14 +113,11 @@ pub(crate) extern "C" fn ast_async_check(handlers: u64, key: u64) -> Pair {
     let Some(running) = current(target_of(handlers, key)) else {
         return answer(0);
     };
-    let stopped = with(|world| {
-        let stop = scopes::stop_if_cancelled(world, running.task);
-        if stop.is_none() {
-            scopes::take_turns(world, running.task);
-        }
-        stop
-    });
-    stopped.unwrap_or_else(|| suspend(running))
+    if let Some(stop) = running.cell.stop_if_cancelled() {
+        return stop;
+    }
+    with(|world| scopes::take_turns(world, running.task));
+    suspend(&running)
 }
 
 pub(crate) extern "C" fn ast_async_simulate(
@@ -178,12 +172,12 @@ pub(crate) extern "C" fn ast_async_lock() -> u64 {
 pub(crate) extern "C" fn ast_async_alone(lock: u64, body: u64, handlers: u64, key: u64) -> Pair {
     let lock = id_of(lock, Native::Lock);
     let running = current(target_of(handlers, key));
-    let holder = running.map_or(0, |running| running.task);
-    match with(|world| locks::acquire(world, lock, running, holder)) {
+    let holder = running.as_ref().map_or(0, |running| running.task);
+    match with(|world| locks::acquire(world, lock, running.as_ref(), holder)) {
         Acquired::Now => {}
         Acquired::Stopped(stop) => return stop,
         Acquired::Later => {
-            let reply = running.map_or(answer(0), suspend);
+            let reply = running.as_ref().map_or(answer(0), suspend);
             if reply.status != 0 {
                 return reply;
             }
@@ -199,72 +193,106 @@ pub(crate) extern "C" fn ast_async_channel(scope: u64, capacity: u64) -> Pair {
         return failure::raised(channels::NO_ROOM);
     }
     let scope = id_of(scope, Native::Scope);
-    let channel = with(|world| channels::make(world, scope, capacity, None));
-    answer(native(Native::Channel, channel))
+    answer(channel_object(with(|world| {
+        channels::make(world, scope, capacity, None)
+    })))
 }
 
 /// The task that runs for the scheduler of a channel, after it stopped if it was cancelled.
-fn channel_task(channel: u64) -> Result<Option<Running>, Pair> {
-    let scheduler = with(|world| world.channels.get(&channel).map(|found| found.scheduler));
-    let running = scheduler.and_then(current_of);
-    if let Some(running) = running
-        && let Some(stop) = with(|world| scopes::stop_if_cancelled(world, running.task))
+fn channel_task(channel: &Channel) -> Result<Option<Running>, Pair> {
+    let running = current_of(channel.scheduler);
+    if let Some(stop) = running
+        .as_ref()
+        .and_then(|running| running.cell.stop_if_cancelled())
     {
         return Err(stop);
     }
     Ok(running)
 }
 
+/// Schedules the tasks that a channel woke. A task of a simulation that waits on it now makes its
+/// scope go on after the others.
+fn finish(channel: &Channel, then: Then, waits: Option<&Running>) {
+    if channel.clock == Clock::Simulated
+        && let Some(running) = waits
+    {
+        with(|world| scopes::suspended(world, running.task));
+    }
+    then.finish();
+}
+
 pub(crate) extern "C" fn ast_async_send(channel: u64, value: u64, objects: u64) -> Pair {
-    let channel = id_of(channel, Native::Channel);
-    let running = match channel_task(channel) {
+    let channel = channel_from(channel);
+    let running = match channel_task(&channel) {
         Ok(running) => running,
         Err(stop) => return stop,
     };
-    let task = running.map(|running| running.task);
-    match with(|world| channels::send(world, channel, task, value, results(objects))) {
-        Done::Now(sent) => answer(u64::from(sent)),
-        Done::Later => running.map_or(answer(0), suspend),
-        Done::Stuck => failure::raised(STUCK),
+    let (sent, then) = channel.send(
+        running.as_ref().map(|running| &running.cell),
+        value,
+        results(objects),
+    );
+    match sent {
+        Done::Now(sent) => {
+            finish(&channel, then, None);
+            answer(u64::from(sent))
+        }
+
+        Done::Later => {
+            finish(&channel, then, running.as_ref());
+            running.as_ref().map_or(answer(0), suspend)
+        }
+        Done::Stuck => {
+            finish(&channel, then, None);
+            failure::raised(STUCK)
+        }
     }
 }
 
 pub(crate) extern "C" fn ast_async_receive(channel: u64) -> Pair {
-    let channel = id_of(channel, Native::Channel);
-    let running = match channel_task(channel) {
+    let channel = channel_from(channel);
+    let running = match channel_task(&channel) {
         Ok(running) => running,
         Err(stop) => return stop,
     };
-    let task = running.map(|running| running.task);
-    let value = match with(|world| channels::receive(world, channel, task)) {
-        Done::Now(value) => value,
-        Done::Stuck => return failure::raised(STUCK),
+    let (received, then) = channel.receive(running.as_ref().map(|running| &running.cell));
+    let value = match received {
+        Done::Now(value) => {
+            finish(&channel, then, None);
+            value
+        }
+        Done::Stuck => {
+            finish(&channel, then, None);
+            return failure::raised(STUCK);
+        }
+
         Done::Later => {
-            let reply = running.map_or(answer(0), suspend);
+            finish(&channel, then, running.as_ref());
+            let Some(running) = running else {
+                return answer(option(None, Results::Numbers));
+            };
+            // The task goes on with a value that a sender handed it, or with `None`.
+            let reply = suspend(&running);
             if reply.status != 0 {
                 return reply;
             }
-            let handed = with(|world| {
-                let found = task.and_then(|task| world.tasks.get_mut(&task))?;
-                found.handed.take()
-            });
+            let handed = running.cell.hot().handed.take();
             handed.map(|_| reply.value)
         }
     };
-    let results = with(|world| channels::results(world, channel));
-    answer(option(value, results))
+    answer(option(value, channel.results()))
 }
 
 pub(crate) extern "C" fn ast_async_close(channel: u64) {
-    let channel = id_of(channel, Native::Channel);
-    with(|world| channels::close(world, channel));
+    let channel = channel_from(channel);
+    with(|world| channels::close(world, &channel));
 }
 
 pub(crate) extern "C" fn ast_async_try_send(channel: u64, value: u64, objects: u64) -> u64 {
-    let channel = id_of(channel, Native::Channel);
-    u64::from(with(|world| {
-        channels::try_send(world, channel, value, results(objects))
-    }))
+    let channel = channel_from(channel);
+    let (sent, then) = channel.try_send(value, results(objects));
+    finish(&channel, then, None);
+    u64::from(sent)
 }
 
 pub(crate) extern "C" fn ast_async_publisher(scope: u64) -> u64 {
@@ -279,7 +307,7 @@ pub(crate) extern "C" fn ast_async_subscribe(publisher: u64, capacity: u64) -> P
     }
     let publisher = id_of(publisher, Native::Publisher);
     match with(|world| channels::subscribe(world, publisher, capacity)) {
-        Some(channel) => answer(native(Native::Channel, channel)),
+        Some(channel) => answer(channel_object(channel)),
         None => failure::raised(channels::SCOPE_ENDED),
     }
 }
@@ -301,8 +329,7 @@ pub(crate) extern "C" fn ast_defer_enter() {
 pub(crate) extern "C" fn ast_defer_leave(value: u64, signal: u64) -> Pair {
     defers(-1);
     let running = innermost(&|_| true);
-    let stop =
-        running.and_then(|running| with(|world| scopes::stop_if_cancelled(world, running.task)));
+    let stop = running.and_then(|running| running.cell.stop_if_cancelled());
     let Some(stop) = stop else {
         return answer(0);
     };
@@ -321,7 +348,7 @@ pub(crate) extern "C" fn ast_defer_leave(value: u64, signal: u64) -> Pair {
 /// How much deferred code the innermost task runs now, if a task runs.
 pub(crate) fn defers_now() -> Option<u32> {
     let running = innermost(&|_| true)?;
-    with(|world| world.tasks.get(&running.task).map(|task| task.defers))
+    Some(running.cell.hot().defers)
 }
 
 /// Sets how much deferred code the innermost task runs back to what `defers_now` gave: a caught
@@ -330,17 +357,13 @@ pub(crate) fn restore_defers(depth: Option<u32>) {
     let (Some(depth), Some(running)) = (depth, innermost(&|_| true)) else {
         return;
     };
-    with(|world| {
-        if let Some(task) = world.tasks.get_mut(&running.task) {
-            task.defers = depth;
-        }
-    });
+    running.cell.hot().defers = depth;
 }
 
 /// Counts the deferred code that the innermost task runs.
 fn defers(change: i32) {
-    let running = innermost(&|_| true);
-    if let Some(running) = running {
-        with(|world| scopes::defers(world, running.task, change));
+    if let Some(running) = innermost(&|_| true) {
+        let mut hot = running.cell.hot();
+        hot.defers = hot.defers.saturating_add_signed(change);
     }
 }

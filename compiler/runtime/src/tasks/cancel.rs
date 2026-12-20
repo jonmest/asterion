@@ -1,11 +1,13 @@
 //! Cancelling tasks and scopes (EFF-35, EFF-36, EFF-46).
 
 use std::mem;
+use std::sync::Arc;
 
+use super::cells::{self, Cell};
 use super::scheduler::{self, Place};
 use super::scopes::{Cancel, Closure, Code, Outcome, Phase, Reason, State, Timeout, finish};
 use super::waking::wake;
-use super::{Id, World, cancelled, channels, locks};
+use super::{Id, World, cancelled, locks};
 use asterion_abi::PANICKED;
 
 use crate::fibers::Results;
@@ -52,50 +54,76 @@ pub(super) fn cancel_scope(world: &mut World, scope: Id) {
 /// Cancels a task (EFF-36): one that waits stops at once, one that runs at its next operation of
 /// `Async`, and one that has not started never does.
 pub(super) fn cancel_task(world: &mut World, task: Id) {
-    let Some(found) = world.tasks.get_mut(&task) else {
+    let Some(found) = world.tasks.get(&task) else {
         return;
     };
-    if matches!(found.state, State::Done) || found.cancel == Cancel::Unwinding {
-        return;
-    }
-    found.cancel = Cancel::Asked;
-    if found.defers > 0 {
-        return;
-    }
-    let signal = found.signal();
-    match found.state {
-        State::Waiting(_) if found.child.is_some() => {
-            if let Some(child) = found.child {
+    let cell = Arc::clone(&found.cell);
+    let child = found.child;
+    let state = {
+        let mut hot = cell.hot();
+        if matches!(hot.state, State::Done) || hot.cancel == Cancel::Unwinding {
+            return;
+        }
+        hot.cancel = Cancel::Asked;
+        if hot.defers > 0 {
+            return;
+        }
+        hot.state
+    };
+    match state {
+        State::Waiting(_) if child.is_some() => {
+            if let Some(child) = child {
                 cancel_scope(world, child);
             }
         }
         // A task that waits for a turn stops at its next operation of `Async`, after its clause
         // gave the turn back.
-        State::Waiting(reason) if !matches!(reason, Reason::Turn) => {
-            unhook(world, task, reason);
-            wake(
-                world,
-                task,
-                cancelled(signal),
-                Results::Numbers,
-                Place::Back,
-            );
+        State::Waiting(reason) if !matches!(reason, Reason::Turn) => stop_waiting(world, &cell),
+        State::Ready => stop_waiting(world, &cell),
+        State::Waiting(_) | State::Running | State::Done => {}
+    }
+}
+
+/// Gives the stop signal to a task that waits or is ready. A task that never started never does,
+/// and a value that a channel handed it goes back. Sends and receives do not lock the table, so a
+/// task that was ready can wait on a channel by now, and one that waited on a channel can have
+/// been handed a value.
+fn stop_waiting(world: &mut World, cell: &Arc<Cell>) {
+    let mut hot = cell.hot();
+    let signal = hot.fiber;
+    match hot.state {
+        State::Waiting(reason) => {
+            drop(hot);
+            unhook(world, cell.id, reason);
+            let state = cell.hot().state;
+            if let State::Ready = state {
+                return stop_waiting(world, cell);
+            }
+            let woken = cell.wake(cancelled(signal));
+            cells::schedule_in(world, woken.into_iter().collect());
         }
         State::Ready if signal == 0 => {
+            drop(hot);
+            let Some(found) = world.tasks.get_mut(&cell.id) else {
+                return;
+            };
             if let Code::Closure(closure) = mem::replace(&mut found.code, Code::Ended) {
                 world.released.extend(closure.parts());
             }
-            finish(world, task, Outcome::Cancelled);
+            finish(world, cell.id, Outcome::Cancelled);
         }
         State::Ready => {
-            let old = mem::replace(&mut found.answer, cancelled(signal));
-            let results = mem::replace(&mut found.answer_results, Results::Numbers);
-            match found.handed.take() {
-                Some(channel) => channels::give_back(world, channel, old.value),
+            let old = mem::replace(&mut hot.answer, cancelled(signal));
+            let results = mem::replace(&mut hot.answer_results, Results::Numbers);
+            let handed = hot.handed.take();
+            drop(hot);
+            let channel = handed.and_then(|channel| world.channels.get(&channel).cloned());
+            match channel {
+                Some(channel) => channel.give_back(old.value).finish_in(world),
                 None => world.release(old.value, results),
             }
         }
-        State::Waiting(_) | State::Running | State::Done => {}
+        State::Running | State::Done => {}
     }
 }
 
@@ -117,7 +145,7 @@ pub(super) fn stop_stuck(world: &mut World, scheduler: Id) -> bool {
         .tasks
         .iter()
         .filter(|(_, task)| task.scheduler == scheduler && task.child.is_none())
-        .filter_map(|(id, task)| match task.state {
+        .filter_map(|(id, task)| match task.cell.hot().state {
             State::Waiting(reason) if !matches!(reason, Reason::Scope) => Some((*id, reason)),
             State::Waiting(_) | State::Ready | State::Running | State::Done => None,
         })
@@ -147,8 +175,11 @@ fn unhook(world: &mut World, task: Id, reason: Reason) {
         }
         Reason::Scope | Reason::Turn => {}
         Reason::Lock(lock) => locks::unhook(world, lock, task),
-        Reason::Send(channel) => channels::unhook_sender(world, channel, task),
-        Reason::Receive(channel) => channels::unhook_receiver(world, channel, task),
+        Reason::Send(channel) | Reason::Receive(channel) => {
+            if let Some(found) = world.channels.get(&channel).cloned() {
+                found.unhook(task).finish_in(world);
+            }
+        }
     }
 }
 

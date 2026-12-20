@@ -6,18 +6,20 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::mem;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use tokio::runtime::{Builder, Runtime};
 use tokio::time;
 
-use super::scopes::{self, Code, Outcome, State, Task, Thread};
+use super::cells::{self, Cell, Hot, Thread};
+use super::scopes::{self, Code, NewTask, Outcome, State, Task};
 use super::{
     After, Clock, Id, Numbered, Running, World, answer, cancel, enter, leave, lines, with,
 };
-use crate::fibers::{self, Caught, Results, Step};
+use crate::fibers::{self, Results, Step};
 use crate::table::Pair;
 use crate::{caught, failure, stack};
 
@@ -40,7 +42,7 @@ pub(super) struct Scheduler {
     /// How many channels were made for it, which numbers them.
     pub(super) channels: u64,
     /// With the clock of the machine: how many of its tasks run on a thread or are about to.
-    active: u64,
+    pub(super) active: Arc<AtomicU64>,
     /// With the clock of the machine: tells the thread that started it how it ended.
     done: Option<SyncSender<Finish>>,
 }
@@ -77,12 +79,6 @@ pub(super) enum Place {
     Back,
 }
 
-/// How a task starts running.
-enum Start {
-    Fiber(u64),
-    New(Box<dyn FnOnce() -> Pair + Send>),
-}
-
 /// Runs `root` as the first task of a new scheduler, and every task that it starts, until `root`
 /// ended. Gives back the result of `root`.
 pub(super) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair {
@@ -107,16 +103,21 @@ pub(super) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair 
                 root: task,
                 spawned: numbered.tasks,
                 channels: numbered.channels,
-                active: 0,
+                active: Arc::new(AtomicU64::new(0)),
                 done,
             },
         );
-        let code = Code::Rust(root);
-        let mut root = Task::new(scheduler, None, 0, code, Results::Numbers);
+        let new = NewTask {
+            scope: None,
+            number: 0,
+            code: Code::Rust(root),
+            results: Results::Numbers,
+        };
+        let mut root = Task::new(world, task, scheduler, new);
         root.held = true;
         root.caught = scopes::caught_now();
         world.tasks.insert(task, root);
-        ready(world, scheduler, task, Place::Back);
+        ready(world, task, Place::Back);
         scheduler
     });
     let stuck = match clock {
@@ -151,11 +152,14 @@ fn run_here(scheduler: Id) -> Option<String> {
     let mut stuck = None;
     loop {
         let next = with(|world| {
-            let scheduler = world.schedulers.get_mut(&scheduler)?;
-            scheduler.ready.pop_front()
+            let task = world.schedulers.get_mut(&scheduler)?.ready.pop_front()?;
+            // A task that was cancelled before it started has ended already.
+            Some(world.tasks.get(&task).map(|found| Arc::clone(&found.cell)))
         });
-        if let Some(task) = next {
-            step(scheduler, task);
+        if let Some(cell) = next {
+            if let Some(cell) = cell {
+                step(&cell);
+            }
             continue;
         }
         if with(|world| root_ended(world, scheduler)) {
@@ -188,12 +192,14 @@ fn tokio() -> &'static Runtime {
     })
 }
 
+/// Hands a task of `main` that is ready to a thread of Tokio.
+pub(super) fn spawn(cell: Arc<Cell>) {
+    tokio().spawn(async move { run_on_thread(&cell) });
+}
+
 /// Does what the table put aside for the time after its lock.
 pub(super) fn after(action: After) {
     match action {
-        After::Run { scheduler, task } => {
-            tokio().spawn(async move { run_on_thread(scheduler, task) });
-        }
         After::Timer {
             scheduler,
             key,
@@ -214,24 +220,23 @@ pub(super) fn after(action: After) {
     }
 }
 
-/// Runs a task of `main` on the thread of Tokio that this is.
-fn run_on_thread(scheduler: Id, task: Id) {
-    step(scheduler, task);
-    with(|world| {
-        let found = world.tasks.get_mut(&task);
-        let again = found.is_some_and(|found| {
-            found.thread = Thread::Off;
-            matches!(found.state, State::Ready)
-        });
-        if again {
-            world.after.push(After::Run { scheduler, task });
-            return;
-        }
-        if let Some(found) = world.schedulers.get_mut(&scheduler) {
-            found.active = found.active.saturating_sub(1);
-        }
-        check_end(world, scheduler);
-    });
+/// Runs a task of `main` on the thread of Tokio that this is. A task that was woken while it ran
+/// goes back into the queue; when the last task that runs stops, the scheduler may have ended.
+fn run_on_thread(cell: &Arc<Cell>) {
+    step(cell);
+    let again = {
+        let mut hot = cell.hot();
+        let again = matches!(hot.state, State::Ready);
+        hot.thread = if again { Thread::Queued } else { Thread::Off };
+        again
+    };
+    if again {
+        spawn(Arc::clone(cell));
+        return;
+    }
+    if cell.active.fetch_sub(1, Ordering::AcqRel) == 1 {
+        with(|world| check_end(world, cell.scheduler));
+    }
 }
 
 /// Tells the thread that started a scheduler of `main` when its first task ended, or when every
@@ -243,7 +248,7 @@ fn check_end(world: &mut World, scheduler: Id) {
     };
     let finish = if ended {
         Finish::Ended
-    } else if found.active == 0 && found.timers.is_empty() {
+    } else if found.active.load(Ordering::Acquire) == 0 && found.timers.is_empty() {
         Finish::Stuck
     } else {
         return;
@@ -256,7 +261,7 @@ fn check_end(world: &mut World, scheduler: Id) {
 fn root_ended(world: &World, scheduler: Id) -> bool {
     let root = world.schedulers.get(&scheduler).map(|found| found.root);
     let root = root.and_then(|root| world.tasks.get(&root));
-    root.is_none_or(|root| matches!(root.state, State::Done))
+    root.is_none_or(|root| matches!(root.cell.hot().state, State::Done))
 }
 
 /// Takes the scheduler and its first task out of the table, and gives back the result.
@@ -278,24 +283,24 @@ fn end(world: &mut World, scheduler: Id) -> Pair {
     }
 }
 
-/// Puts a task into the line of those that are ready.
-pub(super) fn ready(world: &mut World, scheduler: Id, task: Id, place: Place) {
-    let on_thread = world
-        .tasks
-        .get(&task)
-        .is_some_and(|found| found.thread == Thread::On);
+/// Schedules a task that is new and ready.
+pub(super) fn ready(world: &mut World, task: Id, place: Place) {
+    let Some(found) = world.tasks.get(&task) else {
+        return;
+    };
+    let cell = Arc::clone(&found.cell);
+    let woken = cell.queue(&mut cell.hot(), place);
+    cells::schedule_in(world, woken.into_iter().collect());
+}
+
+/// Puts a task of a simulation into the line of those that are ready.
+pub(super) fn line_up(world: &mut World, scheduler: Id, task: Id, place: Place) {
     let Some(found) = world.schedulers.get_mut(&scheduler) else {
         return;
     };
-    match (found.clock, place) {
-        (Clock::Simulated, Place::Front) => found.ready.push_front(task),
-        (Clock::Simulated, Place::Back) => found.ready.push_back(task),
-        // A task that runs goes on once it stopped running.
-        (Clock::Real, _) if on_thread => {}
-        (Clock::Real, _) => {
-            found.active += 1;
-            world.after.push(After::Run { scheduler, task });
-        }
+    match place {
+        Place::Front => found.ready.push_front(task),
+        Place::Back => found.ready.push_back(task),
     }
 }
 
@@ -343,40 +348,28 @@ fn now(world: &World, scheduler: Id) -> i64 {
 
 /// Runs a task that is ready until it ends or waits. A wait for a scheduler further out puts this
 /// one aside as a whole.
-fn step(scheduler: Id, task: Id) {
-    let Some((start, answer, clock)) = with(|world| start(world, task)) else {
+fn step(cell: &Arc<Cell>) {
+    let Some((fiber, answer)) = start(cell) else {
         return;
     };
-    let fiber = match start {
-        Start::Fiber(fiber) => fiber,
-        Start::New(code) => {
-            let caught = with(|world| world.tasks.get(&task).map(|found| found.caught));
-            let fiber = fibers::task(code, caught.unwrap_or(Caught::No));
-            with(|world| {
-                if let Some(found) = world.tasks.get_mut(&task) {
-                    found.code = Code::Fiber(fiber);
-                }
-            });
-            fiber
-        }
-    };
     let running = Running {
-        scheduler,
-        task,
-        clock,
+        scheduler: cell.scheduler,
+        task: cell.id,
+        clock: cell.clock,
+        cell: Arc::clone(cell),
     };
     let mut answer = answer;
     loop {
-        enter(running);
+        enter(running.clone());
         let stepped = fibers::step(fiber, answer);
         leave();
         match stepped {
             Step::Ended(ended) => {
-                with(|world| scopes::ended(world, task, ended));
+                with(|world| scopes::ended(world, cell.id, ended));
                 fibers::free(fiber);
                 return;
             }
-            Step::Waits(target) if target == scheduler => return,
+            Step::Waits(target) if target == cell.scheduler => return,
             Step::Waits(target) => {
                 answer = fibers::wait(target).unwrap_or_else(|| {
                     failure::panic(
@@ -388,28 +381,42 @@ fn step(scheduler: Id, task: Id) {
     }
 }
 
-/// Marks a task that is ready as running, and gives back how it goes on.
-fn start(world: &mut World, task: Id) -> Option<(Start, Pair, Clock)> {
-    let found = world.tasks.get_mut(&task)?;
-    if !matches!(found.state, State::Ready) {
-        return None;
-    }
-    found.state = State::Running;
-    found.thread = Thread::On;
-    let scheduler = found.scheduler;
-    let answer = found.answer;
-    found.answer = super::answer(0);
-    let start = match mem::replace(&mut found.code, Code::Ended) {
-        Code::Fiber(fiber) => {
-            found.code = Code::Fiber(fiber);
-            Start::Fiber(fiber)
+/// Marks a task that is ready as running, and gives back its fiber and its answer. A task that
+/// starts takes its code from the table, so that a cancel finds it either ready or running.
+fn start(cell: &Cell) -> Option<(u64, Pair)> {
+    {
+        let mut hot = cell.hot();
+        if !matches!(hot.state, State::Ready) {
+            return None;
         }
-        Code::Rust(code) => Start::New(code),
-        Code::Closure(closure) => Start::New(Box::new(move || closure.call())),
-        Code::Ended => return None,
-    };
-    let clock = world.schedulers.get(&scheduler)?.clock;
-    Some((start, answer, clock))
+        if hot.fiber != 0 {
+            return Some((hot.fiber, running(&mut hot)));
+        }
+    }
+    let (code, caught, answer) = with(|world| {
+        let found = world.tasks.get_mut(&cell.id)?;
+        let mut hot = found.cell.hot();
+        if !matches!(hot.state, State::Ready) {
+            return None;
+        }
+        let code: Box<dyn FnOnce() -> Pair + Send> =
+            match mem::replace(&mut found.code, Code::Started) {
+                Code::Rust(code) => code,
+                Code::Closure(closure) => Box::new(move || closure.call()),
+                Code::Started | Code::Ended => return None,
+            };
+        Some((code, found.caught, running(&mut hot)))
+    })?;
+    let fiber = fibers::task(code, caught);
+    cell.hot().fiber = fiber;
+    Some((fiber, answer))
+}
+
+/// Marks a task as running on this thread, and takes its answer.
+fn running(hot: &mut Hot) -> Pair {
+    hot.state = State::Running;
+    hot.thread = Thread::On;
+    mem::replace(&mut hot.answer, answer(0))
 }
 
 /// Lets the clock of a simulation go on to the next timer, and fires the timers that are due then.

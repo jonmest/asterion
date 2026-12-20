@@ -31,7 +31,7 @@ pub(super) enum Acquired {
 pub(super) fn acquire(
     world: &mut World,
     lock: Id,
-    running: Option<Running>,
+    running: Option<&Running>,
     holder: Id,
 ) -> Acquired {
     let Some(found) = world.locks.get(&lock) else {
@@ -41,7 +41,7 @@ pub(super) fn acquire(
         return Acquired::Stopped(failure::raised("this task already holds the lock"));
     }
     if let Some(running) = running
-        && let Some(stop) = scopes::stop_if_cancelled(world, running.task)
+        && let Some(stop) = running.cell.stop_if_cancelled()
     {
         return Acquired::Stopped(stop);
     }
@@ -77,11 +77,14 @@ pub(super) fn release(world: &mut World, lock: Id, holder: Id) {
         let Some(task) = world.tasks.get(&waiter) else {
             continue;
         };
-        if !matches!(task.state, State::Waiting(Reason::Lock(_))) {
+        let hot = task.cell.hot();
+        if !matches!(hot.state, State::Waiting(Reason::Lock(_))) {
             continue;
         }
-        if task.cancel == Cancel::Asked && task.defers == 0 {
-            let signal = task.signal();
+        let stops = hot.cancel == Cancel::Asked && hot.defers == 0;
+        let signal = hot.fiber;
+        drop(hot);
+        if stops {
             scopes::wake(
                 world,
                 waiter,

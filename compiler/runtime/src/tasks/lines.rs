@@ -60,7 +60,8 @@ fn visit(world: &World, task: Id, number: u64, lines: &mut Vec<Line>) {
         }
         return;
     }
-    if let State::Waiting(reason) = found.state {
+    let state = found.cell.hot().state;
+    if let State::Waiting(reason) = state {
         lines.push(Line {
             number,
             text: text(world, reason),
