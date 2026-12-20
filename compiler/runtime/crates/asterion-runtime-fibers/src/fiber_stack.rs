@@ -52,10 +52,12 @@ impl FiberStack {
             .checked_add(page.saturating_mul(2).saturating_sub(1))
             .ok_or_else(|| io::Error::from(io::ErrorKind::OutOfMemory))?
             & !(page - 1);
-        let kept = KEPT_STACKS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .pop_if(|kept| kept.length == length);
+        let kept = {
+            let mut kept = KEPT_STACKS.lock().unwrap_or_else(PoisonError::into_inner);
+            // The newest one of the length, which a stack of another length may have come after.
+            let found = kept.iter().rposition(|kept| kept.length == length);
+            found.map(|position| kept.swap_remove(position))
+        };
         if let Some(kept) = kept {
             return FiberStack::of(ptr::without_provenance_mut(kept.low), length);
         }
@@ -168,5 +170,16 @@ mod tests {
         drop(first);
         let second = FiberStack::new(64 * 1024).unwrap();
         assert_eq!(second.base().get(), base);
+    }
+
+    #[test]
+    fn a_stack_is_used_again_when_one_of_another_size_was_let_go_of_after_it() {
+        let small = FiberStack::new(192 * 1024).unwrap();
+        let large = FiberStack::new(320 * 1024).unwrap();
+        let base = small.base().get();
+        drop(small);
+        drop(large);
+        let again = FiberStack::new(192 * 1024).unwrap();
+        assert_eq!(again.base().get(), base);
     }
 }
