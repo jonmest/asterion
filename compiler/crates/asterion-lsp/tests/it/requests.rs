@@ -409,3 +409,97 @@ fn folding_ranges_on_a_file_that_does_not_parse_do_not_crash() {
     assert!(answer["error"].is_null(), "{answer}");
     assert!(answer["result"].is_array(), "{answer}");
 }
+
+const SYMBOLS_MAIN: &str = "pub fn label() -> String { \"é𝄞\" }\n\nfn hidden() -> i32 { 1 }\n";
+
+const SYMBOLS_SHAPES: &str = "/// A shape.
+pub type Shape =
+  | Square { side: f64 }
+
+pub fn area(shape: Shape) -> f64 { 0.0 }
+
+pub(pkg) fn local() -> i32 { 1 }
+";
+
+/// A request for workspace symbols that contain `query`.
+fn workspace_symbol_request(id: i64, query: &str) -> Value {
+    memory::request(id, "workspace/symbol", &json!({ "query": query }))
+}
+
+/// The answers to workspace symbol requests about a package with two open files.
+fn ask_symbols(requests: &[Value]) -> Vec<Value> {
+    let mut messages = vec![
+        memory::initialize(&[]),
+        memory::open("src/main.ast", SYMBOLS_MAIN),
+        memory::open("src/shapes.ast", SYMBOLS_SHAPES),
+    ];
+    messages.extend_from_slice(requests);
+    let mut package = Memory::new(&[
+        ("src/main.ast", SYMBOLS_MAIN),
+        ("src/shapes.ast", SYMBOLS_SHAPES),
+    ]);
+    memory::session(&mut package, &messages).0
+}
+
+// [PKG-24]
+#[test]
+fn workspace_symbols_find_public_names_in_every_file_by_part_of_the_name() {
+    let answers = ask_symbols(&[
+        workspace_symbol_request(1, "a"),
+        workspace_symbol_request(2, "labe"),
+    ]);
+    let symbols = memory::answer(&answers, 1)["result"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|symbol| {
+            (
+                symbol["name"].as_str().unwrap().to_owned(),
+                symbol["kind"].clone(),
+                symbol["location"]["uri"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let main = memory::uri("src/main.ast");
+    let shapes = memory::uri("src/shapes.ast");
+    assert_eq!(
+        symbols,
+        [
+            ("label".to_owned(), json!(12), main),
+            ("Shape".to_owned(), json!(23), shapes.clone()),
+            ("area".to_owned(), json!(12), shapes),
+        ]
+    );
+    let one = memory::answer(&answers, 2)["result"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(one.len(), 1);
+    assert_eq!(one[0]["name"], "label");
+}
+
+// [PKG-24]
+#[test]
+fn workspace_symbols_count_units_of_utf_16_on_a_line_with_other_characters() {
+    let answers = ask_symbols(&[workspace_symbol_request(1, "label")]);
+    let range = &memory::answer(&answers, 1)["result"][0]["location"]["range"];
+    assert_eq!(range["start"], json!({ "line": 0, "character": 0 }));
+    let line = "pub fn label() -> String { \"é𝄞\" }";
+    let end = line.encode_utf16().count();
+    assert_eq!(range["end"], json!({ "line": 0, "character": end }));
+}
+
+// [PKG-24]
+#[test]
+fn workspace_symbols_on_a_file_that_does_not_parse_do_not_crash() {
+    let broken = "pub fn broken( -> i32 {\n  let x = \n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/broken.ast", broken),
+        workspace_symbol_request(1, "broken"),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/broken.ast", broken)]), &messages);
+    let answer = memory::answer(&answers, 1);
+    assert!(answer["error"].is_null(), "{answer}");
+    assert!(answer["result"].is_array(), "{answer}");
+}

@@ -181,6 +181,7 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             Request::Highlight(at) => self.about(&at, Question::Highlight)?,
             Request::Inlay { uri, range } => self.inlays(&uri, range)?,
             Request::Folding { uri } => self.folding(&uri),
+            Request::WorkspaceSymbols { query } => self.workspace_symbols(&query)?,
         };
         self.send(&reply::response(id, &result))
     }
@@ -270,6 +271,17 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             self.library,
             range,
             uri,
+            self.encoding,
+        ))
+    }
+
+    /// The answer to `workspace/symbol`: the public names of the project that contain `query`.
+    fn workspace_symbols(&mut self, query: &str) -> io::Result<Value> {
+        self.refresh()?;
+        Ok(requests::symbols::answer(
+            &self.workspace,
+            self.library,
+            query,
             self.encoding,
         ))
     }
@@ -365,6 +377,7 @@ fn capabilities(encoding: Encoding) -> Value {
             "documentHighlightProvider": true,
             "inlayHintProvider": true,
             "foldingRangeProvider": true,
+            "workspaceSymbolProvider": true,
             "completionProvider": { "triggerCharacters": ["."] },
             "signatureHelpProvider": { "triggerCharacters": ["(", ","] },
             "documentSymbolProvider": true,

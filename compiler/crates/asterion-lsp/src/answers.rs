@@ -108,7 +108,7 @@ fn symbol(item: &Outline, source: &str, encoding: Encoding) -> Value {
 }
 
 /// The number of the protocol for a kind of declaration.
-fn kind(kind: OutlineKind) -> u32 {
+pub(crate) fn kind(kind: OutlineKind) -> u32 {
     match kind {
         OutlineKind::Function | OutlineKind::Test => 12,
         OutlineKind::Operation => 6,

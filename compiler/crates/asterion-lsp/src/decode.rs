@@ -61,6 +61,7 @@ pub(crate) enum Request {
     Highlight(At),
     Inlay { uri: String, range: Option<Range> },
     Folding { uri: String },
+    WorkspaceSymbols { query: String },
 }
 
 /// Whether `textDocument/references` includes the declaration of a name.
@@ -152,6 +153,9 @@ fn request(id: RequestId, method: &str, params: &Value) -> Incoming {
             range: params.get("range").and_then(range_value),
         }),
         "textDocument/foldingRange" => document(params).map(|uri| Request::Folding { uri }),
+        "workspace/symbol" => Some(Request::WorkspaceSymbols {
+            query: text(params.get("query")).unwrap_or_default(),
+        }),
         "textDocument/formatting" => document(params).map(|uri| Request::Formatting { uri }),
         "textDocument/codeAction" => {
             selection(params).map(|(uri, range)| Request::CodeAction { uri, range })

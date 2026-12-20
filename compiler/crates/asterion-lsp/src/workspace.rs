@@ -292,6 +292,13 @@ impl Workspace {
         open.map_or_else(|| uri::from_path(path), |(uri, _)| uri.clone())
     }
 
+    /// The latest analysis of every package.
+    pub(crate) fn projects(&self) -> impl Iterator<Item = &Compilation> {
+        self.analyzes
+            .values()
+            .filter_map(|analysis| analysis.compilation.as_ref())
+    }
+
     /// The text of an open document.
     pub(crate) fn text(&self, uri: &str) -> Option<&str> {
         self.documents
