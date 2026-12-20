@@ -22,7 +22,7 @@ counts for tests. It takes a lowered MIR `Program` from `asterion-mir` and gives
    alive there. The check of MIR proves the result as it proves the counts.
 4. **`remove_copies`** (`src/copies.rs`) removes the copy of a mutable variable when the copy is
    only read before the variable changes, and **`remove_borrowed_counts`** (`src/borrows.rs`)
-   removes the `Dup` and `Drop` of a borrowed field or element read that is only read before its
+   removes the `Dup` and `Drop` of a borrowed field read that is only read before its
    object changes. `src/flow.rs` follows the blocks and labels to know whether a change can reach a
    read. The check of MIR proves each result.
 5. **`reuse_in_place`** (`src/reuse.rs`) lets a new object take the memory of an old one when the

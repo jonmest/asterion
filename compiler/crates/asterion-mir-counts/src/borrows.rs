@@ -1,7 +1,7 @@
-//! Removes the reference count a borrowed field or element read gets when it is only read before
+//! Removes the reference count a borrowed field read gets when it is only read before
 //! its object changes (ARC-14).
 //!
-//! The counts make every local own its value, so a `Field` or `Element` read that an object owns
+//! The counts make every local own its value, so a `Field` read that an object owns
 //! gets a `Dup`, and a `Drop` on every way out. When the value is only read, and the object it
 //! came from does not change while it is read, the read can stay borrowed: it needs no count at
 //! all. This removes a count change and a run-time check on a type parameter from each step of a
