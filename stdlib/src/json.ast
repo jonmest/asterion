@@ -674,24 +674,32 @@ fn space(text: local Array[Char], at: usize) -> usize {
   at
 }
 
+/// Whether the character at `at` is `character`. The reader looks at characters by their
+/// position, which makes no `Option` for each of them.
+fn is_at(text: local Array[Char], at: usize, character: Char) -> Bool {
+  at < text.len() && text[at] == character
+}
+
 /// Reads the value that starts at `at`, and says where it ends.
 fn value(text: local Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[DecodeError] {
-  let is_open = text.get(at) == Some('[') || text.get(at) == Some('{')
-  if is_open && depth >= deepest() {
+  if at >= text.len() {
+    wrong(at, "the text ends where a value has to be")
+  }
+  let first = text[at]
+  if (first == '[' || first == '{') && depth >= deepest() {
     wrong(at, "lists and objects are more than ${deepest()} deep")
   }
-  match text.get(at) {
-    None => wrong(at, "the text ends where a value has to be")
-    Some('n') => (Null, word(text, at, "null"))
-    Some('t') => (Boolean(true), word(text, at, "true"))
-    Some('f') => (Boolean(false), word(text, at, "false"))
-    Some('"') => {
+  match first {
+    'n' => (Null, word(text, at, "null"))
+    't' => (Boolean(true), word(text, at, "true"))
+    'f' => (Boolean(false), word(text, at, "false"))
+    '"' => {
       let (string, end) = string(text, at + 1)
       (Text(string), end)
     }
-    Some('[') => list(text, at + 1, depth)
-    Some('{') => object(text, at + 1, depth)
-    Some(_) => number(text, at)
+    '[' => list(text, at + 1, depth)
+    '{' => object(text, at + 1, depth)
+    _ => number(text, at)
   }
 }
 
@@ -704,7 +712,7 @@ fn word(
   let characters = expected.chars()
   let mut position = 0
   while position < characters.len() {
-    if text.get(at + position) != Some(characters[position]) {
+    if !is_at(text, at + position, characters[position]) {
       wrong(at, "this is not a value. Did you mean `${expected}`?")
     }
     position = position + 1
@@ -714,15 +722,13 @@ fn word(
 
 fn number(text: local Array[Char], at: usize) -> (Json, usize) does Fail[DecodeError] {
   let mut end = at
-  let mut characters: List[Char] = []
   while end < text.len() && is_part_of_number(text[end]) {
-    characters = [text[end], ..characters]
     end = end + 1
   }
-  let digits = if text.get(at) == Some('-') { at + 1 } else { at }
+  let digits = if is_at(text, at, '-') { at + 1 } else { at }
   let has_zero_in_front =
-    text.get(digits) == Some('0') && end > digits + 1 && text[digits + 1].is_digit()
-  let written = String.from_chars(reversed(characters))
+    is_at(text, digits, '0') && end > digits + 1 && text[digits + 1].is_digit()
+  let written = String.from_chars(text.slice(at, end))
   match try f64.parse(written) {
     Ok(number) if !has_zero_in_front => (Number(number), end)
     Ok(_) => wrong(at, "a number has no `0` in front")
@@ -740,8 +746,22 @@ fn is_part_of_number(character: Char) -> Bool {
     character == 'E'
 }
 
-/// Reads the text whose first character after the `"` is at `at`.
+/// Reads the text whose first character after the `"` is at `at`. Most strings have no escapes,
+/// and are taken whole.
 fn string(text: local Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
+  let mut end = at
+  while end < text.len() && text[end] != '"' && text[end] != '\\' && text[end].code() >= 32 {
+    end = end + 1
+  }
+  if is_at(text, end, '"') {
+    (String.from_chars(text.slice(at, end)), end + 1)
+  } else {
+    escaped_string(text, at)
+  }
+}
+
+/// Reads a text with escapes, or a wrong one, character by character.
+fn escaped_string(text: local Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
   let mut at = at
   let mut characters: List[Char] = []
   let mut is_open = true
@@ -842,23 +862,21 @@ fn hex_digit(character: Char) -> Option[u32] {
 /// Reads the list whose first character after the `[` is at `at`.
 fn list(text: local Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[DecodeError] {
   let mut at = space(text, at)
-  let mut items: List[Json] = []
-  let mut is_open = text.get(at) != Some(']')
+  let mut items: Array[Json] = []
+  let mut is_open = !is_at(text, at, ']')
   while is_open {
     let (item, end) = value(text, at, depth + 1)
-    items = [item, ..items]
+    items = items.push(item)
     at = space(text, end)
-    match text.get(at) {
-      Some(',') => {
-        at = space(text, at + 1)
-      }
-      Some(']') => {
-        is_open = false
-      }
-      Some(_) | None => wrong(at, "expected `,` or `]`")
+    if is_at(text, at, ',') {
+      at = space(text, at + 1)
+    } else if is_at(text, at, ']') {
+      is_open = false
+    } else {
+      wrong(at, "expected `,` or `]`")
     }
   }
-  (List(reversed(items)), at + 1)
+  (List(items), at + 1)
 }
 
 /// Reads the object whose first character after the `{` is at `at`.
@@ -868,36 +886,57 @@ fn object(
   depth: usize,
 ) -> (Json, usize) does Fail[DecodeError] {
   let mut at = space(text, at)
-  let mut fields: List[(String, Json)] = []
+  let mut fields: Array[(String, Json)] = []
+  // The names of the fields once there are many; until then, they are looked for in `fields`.
   let mut names: Set[String] = Set.new()
-  let mut is_open = text.get(at) != Some('}')
+  let mut is_open = !is_at(text, at, '}')
   while is_open {
-    if text.get(at) != Some('"') {
+    if !is_at(text, at, '"') {
       wrong(at, "expected the name of a field in `\"`")
     }
     let (name, end) = string(text, at + 1)
-    if names.contains(name) {
+    let is_twice = if fields.len() < few_fields() {
+      has_field(fields, name)
+    } else {
+      names.contains(name)
+    }
+    if is_twice {
       wrong(at, "the field `${name}` is there twice")
     }
-    names = names.insert(name)
+    if fields.len() + 1 == few_fields() {
+      names = Set.from_array(fields.map(fn(field) field.0)).insert(name)
+    } else if fields.len() + 1 > few_fields() {
+      names = names.insert(name)
+    }
     at = space(text, end)
-    if text.get(at) != Some(':') {
+    if !is_at(text, at, ':') {
       wrong(at, "expected `:` after the name of a field")
     }
     let (field, end) = value(text, space(text, at + 1), depth + 1)
-    fields = [(name, field), ..fields]
+    fields = fields.push((name, field))
     at = space(text, end)
-    match text.get(at) {
-      Some(',') => {
-        at = space(text, at + 1)
-      }
-      Some('}') => {
-        is_open = false
-      }
-      Some(_) | None => wrong(at, "expected `,` or `}`")
+    if is_at(text, at, ',') {
+      at = space(text, at + 1)
+    } else if is_at(text, at, '}') {
+      is_open = false
+    } else {
+      wrong(at, "expected `,` or `}`")
     }
   }
-  (Object(reversed(fields)), at + 1)
+  (Object(fields), at + 1)
+}
+
+/// How many fields an object has before the reader keeps their names in a set. Until then, it
+/// compares a new name with the ones before.
+fn few_fields() -> usize { 8 }
+
+/// Whether one of `fields` has the name `name`.
+fn has_field(fields: local Array[(String, Json)], name: local String) -> Bool {
+  let mut position = 0
+  while position < fields.len() && fields[position].0 != name {
+    position = position + 1
+  }
+  position < fields.len()
 }
 
 /// The elements of a list in the opposite order, as an array.
