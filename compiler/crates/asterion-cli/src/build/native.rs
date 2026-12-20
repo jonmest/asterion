@@ -215,6 +215,8 @@ fn mir(
         asterion_mir_counts::make_slip(&mut mir, slip);
     }
     let mir = asterion_mir_counts::release_early(mir);
+    let mir = asterion_mir_counts::remove_copies(mir);
+    let mir = asterion_mir_counts::remove_borrowed_counts(mir);
     let mir = asterion_mir_counts::reuse_in_place(mir);
     if check && !verified(&mir, Stage::Counted, err)? {
         return Ok(None);

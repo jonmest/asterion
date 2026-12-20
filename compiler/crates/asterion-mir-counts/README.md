@@ -20,11 +20,16 @@ counts for tests. It takes a lowered MIR `Program` from `asterion-mir` and gives
 3. **`release_early`** (`src/release.rs`) moves the `Drop` of a local from the end of its block to
    right after its last use, so that the lists at the ways out of a function hold only what is
    alive there. The check of MIR proves the result as it proves the counts.
-4. **`reuse_in_place`** (`src/reuse.rs`) lets a new object take the memory of an old one when the
+4. **`remove_copies`** (`src/copies.rs`) removes the copy of a mutable variable when the copy is
+   only read before the variable changes, and **`remove_borrowed_counts`** (`src/borrows.rs`)
+   removes the `Dup` and `Drop` of a borrowed field or element read that is only read before its
+   object changes. `src/flow.rs` follows the blocks and labels to know whether a change can reach a
+   read. The check of MIR proves each result.
+5. **`reuse_in_place`** (`src/reuse.rs`) lets a new object take the memory of an old one when the
    old one is replaced with a value of the same tag and shape and its count is one. It adds a
    run-time check, and only changes code where nothing can read the old value after it is
    replaced. The check of MIR and the object check of the runtime library prove the result.
-5. **`make_slip`** (`src/slip.rs`) deliberately breaks the counts of a program. It exists only so
+6. **`make_slip`** (`src/slip.rs`) deliberately breaks the counts of a program. It exists only so
    that tests can show that the check and the object checks of the runtime library find the
    mistake.
 
@@ -32,7 +37,8 @@ counts for tests. It takes a lowered MIR `Program` from `asterion-mir` and gives
 
 - `add_counts` gives MIR that passes `verify(..., Stage::Counted)`. A failure of that check is a
   compiler bug, not a user error.
-- `release_early` and `reuse_in_place` run after `add_counts` and keep what the check proves.
+- `release_early`, `remove_copies`, `remove_borrowed_counts`, and `reuse_in_place` run after
+  `add_counts` and keep what the check proves.
 - Nothing here reads files, prints, or decides memory layout.
 
 ## Tests
@@ -45,6 +51,7 @@ the check to judge them:
 - `tests/it/panics.rs`: the ways out of a panic.
 - `tests/it/release.rs`: the release of values after their last use.
 - `tests/it/reuse.rs`: reuse of an old object in place.
+- `tests/it/simplify.rs`: removing copies and borrowed counts.
 - `tests/it/verify.rs`: broken MIR, showing that each mistake is found at the right statement.
 - `tests/it/mir.rs`: small helpers for writing MIR by hand.
 
