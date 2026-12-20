@@ -94,11 +94,7 @@ impl Lowering<'_, '_> {
     /// The type of the result of a call.
     fn result_type(&self, used: &Used) -> Lowered<Ty> {
         let signature = self.context.signature(used.function)?;
-        Ok(types::substitute(
-            &signature.result,
-            &signature.type_parameters,
-            &used.types,
-        ))
+        self.called_type(&signature.result, used)
     }
 
     /// The arguments for the type parameters and the needs of a called function.
@@ -151,10 +147,8 @@ impl Lowering<'_, '_> {
             parameters: signature
                 .parameters
                 .iter()
-                .map(|parameter| {
-                    types::substitute(parameter, &signature.type_parameters, &used.types)
-                })
-                .collect(),
+                .map(|parameter| self.called_type(parameter, used))
+                .collect::<Lowered<_>>()?,
             result: Box::new(self.result_type(used)?),
             effects: Box::new(Ty::Row(Box::new([]))),
         };

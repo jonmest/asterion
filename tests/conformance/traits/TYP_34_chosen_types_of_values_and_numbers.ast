@@ -1,0 +1,64 @@
+trait Source {
+  type Item
+  fn get(self) -> Self.Item
+}
+
+type Count = { n: i32 }
+
+impl Source for Count {
+  type Item = i32
+  fn get(self) -> i32 { self.n }
+}
+
+type Name = { text: String }
+
+impl Source for Name {
+  type Item = String
+  fn get(self) -> String { self.text }
+}
+
+type Holder[T] = { inside: T } deriving (Eq, Debug)
+
+impl[T] Source for Holder[T] {
+  type Item = T
+  fn get(self) -> T { self.inside }
+}
+
+fn twice[S: Source](source: S) -> (S.Item, S.Item) {
+  let item = source.get()
+  (item, source.get())
+}
+
+fn later[S: Source](source: S) -> fn() -> S.Item {
+  fn() source.get()
+}
+
+fn pass_on[S: Source](source: S) -> (S.Item, S.Item) { twice(source) }
+
+fn wrapped[T](item: T) -> (T, T) { twice(Holder { inside: item }) }
+
+test "a chosen type that is a number" {
+  assert(twice(Count { n: 4 }) == (4, 4))
+}
+
+test "a chosen type that is an object" {
+  assert(twice(Name { text: "tea" }) == ("tea", "tea"))
+}
+
+test "a closure keeps the chosen type of its function" {
+  assert(later(Count { n: 1 })() == 1)
+  assert(later(Name { text: "jam" })() == "jam")
+}
+
+test "the chosen type is passed on to other functions" {
+  assert(pass_on(Count { n: 2 }) == (2, 2))
+  assert(pass_on(Name { text: "cake" }) == ("cake", "cake"))
+}
+
+test "an implementation for every type chooses the type of its parameter" {
+  assert(wrapped(5) == (5, 5))
+  assert(wrapped("five") == ("five", "five"))
+  assert(
+    wrapped(Holder { inside: "inner" }) == (Holder { inside: "inner" }, Holder { inside: "inner" }),
+  )
+}

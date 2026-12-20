@@ -4,6 +4,7 @@ use asterion_core::{Evidence, TraitFunction, Ty, Used};
 use asterion_span::ItemId;
 
 use crate::lower::context::{Adapter, Context};
+use crate::lower::evidence::chosen;
 use crate::lower::evidence::objects::{self, Builder, Code, Entry, Given};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::{self, TypeScope};
@@ -37,6 +38,9 @@ impl Context<'_> {
         let object = code.add_local("evidence", Class::Object)?;
         let forwarded = forwarded_parameters(&mut code, wanted, count)?;
         let mut field = traited.functions.len() + implementation.required.len();
+        if !implementation.types.is_empty() {
+            field += 1;
+        }
         let mut bits = None;
         if !implementation.type_parameters.is_empty() {
             bits = Some(code.let_local("types", Class::Number, field_of(object, field)?)?);
@@ -48,9 +52,13 @@ impl Context<'_> {
             field += 1;
         }
         let needs: Vec<_> = implementation.needs.iter().map(|need| need.of).collect();
-        let scope = TypeScope {
-            names: implementation.type_parameters.clone(),
-            bits,
+        let scope = match bits {
+            Some(bits) => {
+                let parameters = implementation.type_parameters.clone();
+                let given = (&evidence[..], &implementation.needs[..]);
+                chosen::widen(&mut code, parameters, bits, given)?
+            }
+            None => TypeScope::default(),
         };
         let given = Given {
             evidence: &evidence,

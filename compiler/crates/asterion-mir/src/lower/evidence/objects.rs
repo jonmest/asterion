@@ -3,8 +3,10 @@
 //!
 //! The object of an implementation has, in this order: a closure for each function of the trait,
 //! in the order of the trait; the objects of the traits that the trait requires, in the order of
-//! its declaration (TYP-36); a word with a bit for each type parameter of the implementation, if it
-//! has any; and the objects for its needs. An object whose parts are all known before the program
+//! its declaration (TYP-36); a word with a bit for each type that the implementation chooses, in the
+//! order of the trait, if it chooses any (TYP-34); a word with a bit for each type parameter of the
+//! implementation, if it has any; and the objects for its needs. The word of the chosen types sits
+//! right after the objects of the required traits, so that code that knows only the trait finds it. An object whose parts are all known before the program
 //! runs is static. The others are made where they are needed, and counted like any other object.
 //!
 //! The closure of a function of the trait gets itself, the handlers, the object, a word with the
@@ -12,10 +14,11 @@
 //! needs, and its parameters. It finds what the implementation got in the object, so an object
 //! never refers to itself.
 
-use asterion_core::{Evidence, Trait, Ty};
+use asterion_core::{Evidence, Implementation, Trait, Ty};
 use asterion_span::ItemId;
 
 use crate::lower::context::Context;
+use crate::lower::evidence::chosen::Passed;
 use crate::lower::function::Lowering;
 use crate::lower::statics;
 use crate::lower::types::{self, TypeScope};
@@ -170,6 +173,10 @@ pub(crate) fn make<'core>(
                     .resolve(&required.evidence, *id, &arguments)?;
                 fields.push(make(builder, given, &found)?);
             }
+            if !implementation.types.is_empty() {
+                let arguments = Arguments { types, evidence };
+                fields.push(chosen_bits(builder, given, implementation, &arguments)?);
+            }
             if !implementation.type_parameters.is_empty() {
                 let mut bits = Vec::new();
                 for ty in types {
@@ -184,6 +191,27 @@ pub(crate) fn make<'core>(
             builder.let_local("evidence", Class::Object, value)
         }
     }
+}
+
+/// The local with the word that has a bit for each type that an implementation chooses.
+fn chosen_bits<'core>(
+    builder: &mut impl Builder<'core>,
+    given: &Given<'_>,
+    implementation: &Implementation,
+    arguments: &Arguments<'_>,
+) -> Lowered<LocalId> {
+    let passed = Passed {
+        names: &implementation.type_parameters,
+        types: arguments.types,
+        needs: &implementation.needs,
+        evidence: arguments.evidence,
+    };
+    let mut bits = Vec::new();
+    for chosen in &implementation.types {
+        let ty = builder.context().passed(&chosen.ty, &passed)?;
+        bits.push(builder.context().type_bit(&ty, given.types)?);
+    }
+    builder.let_local("chosen", Class::Number, Value::Types(bits))
 }
 
 /// Whether evidence is known before the program runs: it depends on no type parameter.
@@ -283,7 +311,7 @@ impl<'core> Context<'core> {
     }
 
     /// The evidence for a trait that the trait of other evidence requires.
-    fn required_of(&self, evidence: &Evidence, required: ItemId) -> Lowered<Evidence> {
+    pub(crate) fn required_of(&self, evidence: &Evidence, required: ItemId) -> Lowered<Evidence> {
         match evidence {
             Evidence::Parameter { position, path } => {
                 let mut path = path.to_vec();
@@ -335,6 +363,19 @@ impl<'core> Context<'core> {
             };
             let found = self.resolve(&required.evidence, *id, &arguments)?;
             fields.push(StaticField::Static(self.static_evidence(&found)?));
+        }
+        if !implementation.types.is_empty() {
+            let mut chosen = Vec::new();
+            for found in &implementation.types {
+                let passed = Passed {
+                    names: &implementation.type_parameters,
+                    types,
+                    needs: &implementation.needs,
+                    evidence: needs,
+                };
+                chosen.push(self.passed(&found.ty, &passed)?);
+            }
+            fields.push(StaticField::Number(self.static_bits(&chosen)?));
         }
         if !implementation.type_parameters.is_empty() {
             fields.push(StaticField::Number(self.static_bits(types)?));

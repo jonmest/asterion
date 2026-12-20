@@ -4,7 +4,7 @@ use asterion_core::{Arm, Definition, ExprId, Literal, Pattern, PatternId, Ty, Va
 
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
-use crate::problem::{Lowered, Problem};
+use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Block, Compared, Comparison, LabelId, LocalId, Statement, Value};
 
 impl Lowering<'_, '_> {
@@ -120,10 +120,34 @@ impl Lowering<'_, '_> {
         value: &Valued,
         fail: Option<LabelId>,
     ) -> Lowered<()> {
-        let Ty::Tuple(types) = &value.ty else {
-            return Err(Problem::Broken(
-                "a tuple pattern for a value that is not a tuple",
-            ));
+        if value.ty == Ty::Never {
+            // The code that gives the value never gets here, so its parts are never read.
+            for part in parts {
+                self.test_pattern(*part, value, fail)?;
+            }
+            return Ok(());
+        }
+        let types = match &value.ty {
+            Ty::Tuple(types) => types.to_vec(),
+            // A type that a bound fixes to a tuple: the pattern shows the types of the parts.
+            Ty::Associated(_) => self.shown_types(parts)?,
+            Ty::Integer(_)
+            | Ty::Float(_)
+            | Ty::Char
+            | Ty::Bool
+            | Ty::String
+            | Ty::Unit
+            | Ty::Never
+            | Ty::Parameter(_)
+            | Ty::Named { .. }
+            | Ty::Array(_)
+            | Ty::Function { .. }
+            | Ty::Row(_)
+            | Ty::Effect { .. } => {
+                return Err(Problem::Broken(
+                    "a tuple pattern for a value that is not a tuple",
+                ));
+            }
         };
         for (position, (part, ty)) in parts.iter().zip(types.iter()).enumerate() {
             let position = u32::try_from(position).map_err(|_| Problem::Broken("a large tuple"))?;
@@ -132,6 +156,27 @@ impl Lowering<'_, '_> {
             self.test_pattern(*part, &element, fail)?;
         }
         Ok(())
+    }
+
+    /// The types of the parts of a tuple pattern, from the variables in it.
+    fn shown_types(&self, parts: &[PatternId]) -> Lowered<Vec<Ty>> {
+        let body = self.body;
+        let mut found = Vec::new();
+        for part in parts {
+            found.push(match &body.patterns[*part] {
+                Pattern::Any => Ty::Unit,
+                Pattern::Variable(variable, _) => body.variables[*variable].ty.clone(),
+                Pattern::Tuple(inner) => Ty::Tuple(self.shown_types(inner)?.into()),
+                Pattern::Literal(_)
+                | Pattern::Array { .. }
+                | Pattern::Fields { .. }
+                | Pattern::Wrapped(_)
+                | Pattern::Or(_) => {
+                    return Err(Problem::NotYet(Feature::AssociatedType));
+                }
+            });
+        }
+        Ok(found)
     }
 
     fn test_literal(

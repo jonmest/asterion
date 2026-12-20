@@ -1,4 +1,5 @@
 //! Evidence for traits while the program runs (TYP-31, TYP-36).
 
+pub(crate) mod chosen;
 pub(crate) mod members;
 pub(crate) mod objects;

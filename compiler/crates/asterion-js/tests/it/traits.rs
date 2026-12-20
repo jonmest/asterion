@@ -69,6 +69,7 @@ impl Names {
                 needs: vec![Need { parameter: 0, of }],
             }],
             required: Vec::new(),
+            types: Vec::new(),
         }
     }
 

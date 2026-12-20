@@ -51,6 +51,11 @@ pub(crate) fn declared(
         name: project.text(id.name),
         functions,
         required,
+        types: declared
+            .types
+            .iter()
+            .map(|chosen| project.text(chosen.name))
+            .collect(),
     })
 }
 

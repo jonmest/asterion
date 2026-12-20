@@ -5,8 +5,9 @@ use asterion_core::{Body, Function as CoreFunction, Program as CoreProgram, Test
 
 use crate::lower::context::Context;
 use crate::lower::effects::{self, Written};
+use crate::lower::evidence::chosen;
 use crate::lower::function::Lowering;
-use crate::lower::types::{self, TypeScope};
+use crate::lower::types::{self, Names, TypeScope};
 use crate::problem::{Lowered, Problem};
 use crate::tree::{
     Block, Class, Convention, Function, FunctionId, GlobalId, Local, LocalId, Program, Statement,
@@ -69,7 +70,10 @@ fn lower_function<'core>(
     if !function.type_parameters.is_empty() {
         let bits = lowering.local("types", Class::Number)?;
         lowering.scope = TypeScope {
-            names: function.type_parameters.clone(),
+            names: Names {
+                parameters: function.type_parameters.clone(),
+                chosen: Vec::new(),
+            },
             bits: Some(bits),
         };
         parameters.push(bits);
@@ -79,6 +83,11 @@ fn lower_function<'core>(
         lowering.evidence.push(evidence);
         lowering.needs.push(need.of);
         parameters.push(evidence);
+    }
+    if let Some(bits) = lowering.scope.bits {
+        let names = function.type_parameters.clone();
+        let given = (&lowering.evidence.clone()[..], &function.needs[..]);
+        lowering.scope = chosen::widen(&mut lowering, names, bits, given)?;
     }
     let Parts {
         parameters,

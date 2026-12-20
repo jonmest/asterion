@@ -1,7 +1,9 @@
 //! The types of values, as far as the native target cares: whether they are objects.
 
+use std::convert::Infallible;
+
 use asterion_abi::NumberType;
-use asterion_core::{Definition, Float, Integer, Number, Ty};
+use asterion_core::{Associated, Definition, Float, Integer, Number, Ty};
 
 use crate::lower::context::Context;
 use crate::problem::{Feature, Lowered, Problem};
@@ -10,24 +12,51 @@ use crate::tree::{Class, LocalId, TypeBit};
 /// The type parameters of the function that is lowered.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct TypeScope {
-    /// Their names.
-    pub(crate) names: Vec<String>,
-    /// The local with the bits that say which of them stand for objects.
+    /// Their names, and the types that the evidence of their needs chooses.
+    pub(crate) names: Names,
+    /// The local with the bits that say which of them stand for objects: first one for each type
+    /// parameter, then one for each chosen type in `names`.
     pub(crate) bits: Option<LocalId>,
+}
+
+/// The types that the code of a function can ask about.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Names {
+    /// The type parameters.
+    pub(crate) parameters: Vec<String>,
+    /// The types that the needs of the type parameters choose, such as `I.Item` (TYP-34).
+    pub(crate) chosen: Vec<Associated>,
 }
 
 /// Replaces the type parameters with these names by these types.
 pub(crate) fn substitute(ty: &Ty, names: &[String], arguments: &[Ty]) -> Ty {
-    let all = |types: &[Ty]| -> Box<[Ty]> {
-        let types = types.iter().map(|ty| substitute(ty, names, arguments));
-        types.collect()
+    let mut leaf = |ty: &Ty| -> Result<Option<Ty>, Infallible> {
+        let Ty::Parameter(name) = ty else {
+            return Ok(None);
+        };
+        let position = names.iter().position(|other| other == name);
+        Ok(position
+            .and_then(|position| arguments.get(position))
+            .cloned())
     };
-    match ty {
-        Ty::Parameter(name) => {
-            let position = names.iter().position(|other| other == name);
-            let argument = position.and_then(|position| arguments.get(position));
-            argument.cloned().unwrap_or_else(|| ty.clone())
-        }
+    let Ok(found) = rebuild(ty, &mut leaf);
+    found
+}
+
+/// A type with every type parameter and every chosen type that `leaf` gives something for
+/// replaced. `leaf` is asked about the parts that have no parts of their own to replace first.
+pub(crate) fn rebuild<E>(
+    ty: &Ty,
+    leaf: &mut impl FnMut(&Ty) -> Result<Option<Ty>, E>,
+) -> Result<Ty, E> {
+    let mut all = |types: &[Ty]| -> Result<Box<[Ty]>, E> {
+        types.iter().map(|ty| rebuild(ty, leaf)).collect()
+    };
+    Ok(match ty {
+        Ty::Parameter(_) | Ty::Associated(_) => match leaf(ty)? {
+            Some(found) => found,
+            None => ty.clone(),
+        },
         Ty::Named {
             id,
             name,
@@ -35,20 +64,20 @@ pub(crate) fn substitute(ty: &Ty, names: &[String], arguments: &[Ty]) -> Ty {
         } => Ty::Named {
             id: *id,
             name: name.clone(),
-            arguments: all(inner),
+            arguments: all(inner)?,
         },
-        Ty::Array(element) => Ty::Array(Box::new(substitute(element, names, arguments))),
-        Ty::Tuple(parts) => Ty::Tuple(all(parts)),
+        Ty::Array(element) => Ty::Array(Box::new(rebuild(element, leaf)?)),
+        Ty::Tuple(parts) => Ty::Tuple(all(parts)?),
         Ty::Function {
             parameters,
             result,
             effects,
         } => Ty::Function {
-            parameters: all(parameters),
-            result: Box::new(substitute(result, names, arguments)),
-            effects: Box::new(substitute(effects, names, arguments)),
+            parameters: all(parameters)?,
+            result: Box::new(rebuild(result, leaf)?),
+            effects: Box::new(rebuild(effects, leaf)?),
         },
-        Ty::Row(effects) => Ty::Row(all(effects)),
+        Ty::Row(effects) => Ty::Row(all(effects)?),
         Ty::Effect {
             id,
             name,
@@ -56,17 +85,12 @@ pub(crate) fn substitute(ty: &Ty, names: &[String], arguments: &[Ty]) -> Ty {
         } => Ty::Effect {
             id: *id,
             name: name.clone(),
-            arguments: all(inner),
+            arguments: all(inner)?,
         },
-        Ty::Integer(_)
-        | Ty::Float(_)
-        | Ty::Char
-        | Ty::Bool
-        | Ty::String
-        | Ty::Unit
-        | Ty::Never
-        | Ty::Associated(_) => ty.clone(),
-    }
+        Ty::Integer(_) | Ty::Float(_) | Ty::Char | Ty::Bool | Ty::String | Ty::Unit | Ty::Never => {
+            ty.clone()
+        }
+    })
 }
 
 impl Context<'_> {
@@ -93,7 +117,11 @@ impl Context<'_> {
                 }
             }
             Ty::Parameter(name) => {
-                let position = scope.names.iter().position(|other| other == name);
+                let position = scope
+                    .names
+                    .parameters
+                    .iter()
+                    .position(|other| other == name);
                 match (position, scope.bits) {
                     (Some(position), Some(types)) => Ok(Class::Unknown {
                         types,
@@ -102,7 +130,21 @@ impl Context<'_> {
                     (None, _) | (_, None) => Err(Problem::Broken("an unknown type parameter")),
                 }
             }
-            Ty::Associated(_) => Err(Problem::NotYet(Feature::AssociatedType)),
+            Ty::Associated(chosen) => {
+                let position = scope
+                    .names
+                    .chosen
+                    .iter()
+                    .position(|other| same_type(other, chosen));
+                match (position, scope.bits) {
+                    (Some(position), Some(types)) => {
+                        let position = scope.names.parameters.len() + position;
+                        let bit = u32::try_from(position).map_err(|_| Problem::Broken("many"))?;
+                        Ok(Class::Unknown { types, bit })
+                    }
+                    (None, _) | (_, None) => Err(Problem::NotYet(Feature::AssociatedType)),
+                }
+            }
         }
     }
 
@@ -184,4 +226,10 @@ pub(crate) fn effects_of(row: &Ty) -> Lowered<&[Ty]> {
         | Ty::Function { .. }
         | Ty::Effect { .. } => Err(Problem::Broken("effects that are not a row")),
     }
+}
+
+/// Whether two ways to write a chosen type are the same: the same type parameter, the same trait
+/// that declares it, and the same name. The traits on the way from a need to that trait can differ.
+pub(crate) fn same_type(left: &Associated, right: &Associated) -> bool {
+    left.of == right.of && left.name == right.name && left.path.last() == right.path.last()
 }

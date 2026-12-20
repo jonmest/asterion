@@ -3,6 +3,7 @@
 # tests/conformance. Add a file once it passes; `cargo xtask ratchet` then lowers the number of
 # conformance files not on the native target.
 effects/EFF_01_effect_operations.ast
+effects/EFF_03_operation_versions.ast
 effects/EFF_04_function_type_rows.ast
 effects/EFF_05_pure_by_default.ast
 effects/EFF_07_one_effect_twice_in_an_implementation.ast
@@ -36,6 +37,7 @@ expressions/EXP_14_guards.ast
 expressions/EXP_17_blocks_as_conditions.ast
 expressions/EXP_17_if.ast
 expressions/EXP_18_if_without_else.ast
+expressions/EXP_19_for.ast
 expressions/EXP_20_while.ast
 expressions/EXP_22_return.ast
 expressions/EXP_23_fields_without_values_in_updates.ast
@@ -114,10 +116,12 @@ traits/TYP_23_calculations.ast
 traits/TYP_23_comparisons.ast
 traits/TYP_24_deriving_text.ast
 traits/TYP_25_deriving.ast
+traits/TYP_34_chosen_types_of_values_and_numbers.ast
 traits/TYP_34_types_of_required_traits.ast
 traits/TYP_35_bounds_of_functions.ast
 traits/TYP_36_evidence_of_required_traits.ast
 traits/TYP_36_required_traits.ast
+traits/TYP_36_types_that_required_traits_fix.ast
 traits/TYP_50_quoted_text.ast
 types/TYP_01_integers.ast
 types/TYP_02_floating_point_types.ast
