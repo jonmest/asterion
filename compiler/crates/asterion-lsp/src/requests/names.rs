@@ -53,6 +53,29 @@ pub(crate) fn references(
     Value::Array(locations.collect())
 }
 
+/// The answer to `textDocument/documentHighlight`.
+pub(crate) fn highlight(analyzed: &Analyzed<'_>, position: Position, encoding: Encoding) -> Value {
+    let Some(target) = target(analyzed, position, encoding) else {
+        return json!([]);
+    };
+    let source = analyzed.compilation.files[analyzed.file].text();
+    let mut found: Vec<TextRange> = analyzed
+        .compilation
+        .index
+        .spots(analyzed.file)
+        .iter()
+        .filter(|spot| spot.referred.as_ref().and_then(|referred| referred.place) == Some(target))
+        .map(|spot| spot.range)
+        .collect();
+    found.sort_by_key(|range| (range.start(), range.end()));
+    found.dedup();
+    let highlighted = found.into_iter().map(|range| {
+        let range = reply::range(text::range(source, range, encoding));
+        json!({ "range": range, "kind": 1 })
+    });
+    Value::Array(highlighted.collect())
+}
+
 /// Where the declaration of the name at `position` is written.
 fn target(analyzed: &Analyzed<'_>, position: Position, encoding: Encoding) -> Option<Span> {
     let source = analyzed.compilation.files[analyzed.file].text();

@@ -178,6 +178,7 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             Request::Formatting { uri } => self.format(&uri)?,
             Request::CodeAction { uri, range } => self.code_actions(&uri, range)?,
             Request::References { at, declarations } => self.references(&at, declarations)?,
+            Request::Highlight(at) => self.about(&at, Question::Highlight)?,
         };
         self.send(&reply::response(id, &result))
     }
@@ -197,6 +198,9 @@ impl<W: Write, H: Host> Server<'_, W, H> {
                     encoding: self.encoding,
                 };
                 answers::definition(&self.workspace, self.library, &asked)
+            }
+            Question::Highlight => {
+                requests::names::highlight(&analyzed, at.position, self.encoding)
             }
         })
     }
@@ -327,6 +331,7 @@ impl<W: Write, H: Host> Server<'_, W, H> {
 enum Question {
     Hover,
     Definition,
+    Highlight,
 }
 
 /// What the server can do. It says only what works.
@@ -339,6 +344,7 @@ fn capabilities(encoding: Encoding) -> Value {
             "hoverProvider": true,
             "definitionProvider": true,
             "referencesProvider": true,
+            "documentHighlightProvider": true,
             "completionProvider": { "triggerCharacters": ["."] },
             "signatureHelpProvider": { "triggerCharacters": ["(", ","] },
             "documentSymbolProvider": true,

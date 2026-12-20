@@ -58,6 +58,7 @@ pub(crate) enum Request {
     Formatting { uri: String },
     CodeAction { uri: String, range: Range },
     References { at: At, declarations: Declarations },
+    Highlight(At),
 }
 
 /// Whether `textDocument/references` includes the declaration of a name.
@@ -143,6 +144,7 @@ fn request(id: RequestId, method: &str, params: &Value) -> Incoming {
         "textDocument/signatureHelp" => at(params).map(Request::Signature),
         "textDocument/documentSymbol" => document(params).map(|uri| Request::Symbols { uri }),
         "textDocument/references" => references(params),
+        "textDocument/documentHighlight" => at(params).map(Request::Highlight),
         "textDocument/formatting" => document(params).map(|uri| Request::Formatting { uri }),
         "textDocument/codeAction" => {
             selection(params).map(|(uri, range)| Request::CodeAction { uri, range })

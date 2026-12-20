@@ -127,3 +127,78 @@ fn requests_on_a_file_that_does_not_parse_do_not_crash() {
     assert!(answer["error"].is_null(), "{answer}");
     assert!(answer["result"].is_array(), "{answer}");
 }
+
+// [PKG-24]
+#[test]
+fn document_highlight_marks_the_uses_in_one_file() {
+    let answers = ask(&[memory::at(
+        1,
+        "textDocument/documentHighlight",
+        "src/shapes.ast",
+        7,
+        12,
+    )]);
+    let ranges = memory::answer(&answers, 1)["result"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            (
+                item["range"]["start"].clone(),
+                item["range"]["end"].clone(),
+                item["kind"].clone(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let at = |start: (u32, u32), end: (u32, u32)| {
+        (
+            json!({ "line": start.0, "character": start.1 }),
+            json!({ "line": end.0, "character": end.1 }),
+            json!(1),
+        )
+    };
+    // `shape` is the parameter, used in the match on the next line.
+    assert_eq!(ranges, [at((6, 12), (6, 17)), at((7, 8), (7, 13))]);
+}
+
+// [PKG-24]
+#[test]
+fn document_highlight_counts_units_of_utf_16_on_a_line_with_other_characters() {
+    let text = "fn main() -> Unit {\n  let a = \"é𝄞\"; let b = a\n}\n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", text),
+        memory::at(1, "textDocument/documentHighlight", "src/main.ast", 1, 25),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/main.ast", text)]), &messages);
+    let result = memory::answer(&answers, 1)["result"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let starts: Vec<_> = result
+        .iter()
+        .map(|item| item["range"]["start"].clone())
+        .collect();
+    assert_eq!(
+        starts,
+        [
+            json!({ "line": 1, "character": 6 }),
+            json!({ "line": 1, "character": 25 }),
+        ]
+    );
+}
+
+// [PKG-24]
+#[test]
+fn document_highlight_on_a_file_that_does_not_parse_does_not_crash() {
+    let broken = "fn broken( -> i32 {\n  let x = \n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/broken.ast", broken),
+        memory::at(1, "textDocument/documentHighlight", "src/broken.ast", 0, 3),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/broken.ast", broken)]), &messages);
+    let answer = memory::answer(&answers, 1);
+    assert!(answer["error"].is_null(), "{answer}");
+    assert!(answer["result"].is_array(), "{answer}");
+}
