@@ -4,8 +4,10 @@
 //! `SIGSEGV`, and the handler here, which runs on a stack of its own, tells such a fault from any
 //! other one and ends the process the way a panic does. A signal handler cannot unwind, so this is
 //! the end of the process, which is what a panic is: a test runs in a process of its own. The
-//! stack of a fiber ends in such a guard area as well.
+//! stack of a fiber ends in such a guard area as well, on whichever thread its code runs: every
+//! thread that runs tasks has a stack for the handler, and notes the fiber that runs on it.
 
+use std::cell::Cell;
 use std::mem;
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -27,20 +29,57 @@ type Handler = extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_voi
 /// The lowest address of the usable stack of the program, or 0 as long as it is not known.
 static LOW: AtomicUsize = AtomicUsize::new(0);
 
-/// The lowest address of the usable stack of the fiber that runs now, or 0 outside of fibers.
-static FIBER_LOW: AtomicUsize = AtomicUsize::new(0);
-
-/// Notes that the code of a fiber with a stack whose lowest usable address is `low` runs now, or
-/// none if `low` is 0. Gives back the one before, to note again when the fiber stops running.
-pub(crate) fn enter_fiber(low: usize) -> usize {
-    FIBER_LOW.swap(low, Ordering::Relaxed)
+thread_local! {
+    /// The lowest address of the usable stack of the fiber that runs on this thread now, or 0
+    /// outside of fibers. It has no destructor, so the signal handler may read it.
+    static FIBER_LOW: Cell<usize> = const { Cell::new(0) };
 }
 
-/// Makes a full stack of the calling thread a panic. Does nothing if the system refuses.
+/// Notes that the code of a fiber with a stack whose lowest usable address is `low` runs on this
+/// thread now, or none if `low` is 0. Gives back the one before, to note again when the fiber stops
+/// running. Never inlined: the code of a fiber can go on on another thread after it waited, so the
+/// place of the value of the thread is found anew at each call.
+#[inline(never)]
+pub(crate) fn enter_fiber(low: usize) -> usize {
+    FIBER_LOW.replace(low)
+}
+
+/// Makes a full stack of the calling thread a panic, and of the fibers that run on it. Does
+/// nothing if the system refuses.
 pub(crate) fn guard_this_thread() {
     let Some(low) = stack_low() else {
         return;
     };
+    if !give_handler_a_stack() {
+        return;
+    }
+    let mut action = empty_action();
+    let handler: Handler = on_fault;
+    // SAFETY: a function pointer is never null and has the size of a `NonNull`, which holds its address.
+    let address = unsafe { mem::transmute::<Handler, NonNull<()>>(handler) };
+    action.sa_sigaction = address.addr().get();
+    action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
+    LOW.store(low, Ordering::Relaxed);
+    // SAFETY: `action` is fully set, and `on_fault` has the signature that `SA_SIGINFO` requires.
+    unsafe {
+        libc::sigaction(libc::SIGSEGV, &raw const action, ptr::null_mut());
+    }
+}
+
+/// Makes a full stack of the fibers that run on the calling thread a panic, after
+/// `guard_this_thread` ran on the first one: the handler is the same for all threads, but each
+/// one needs a stack for it.
+pub(crate) fn guard_fibers_of_this_thread() {
+    give_handler_a_stack();
+}
+
+fn empty_action() -> libc::sigaction {
+    // SAFETY: an all-zero `sigaction` is a valid value; the fields that matter are set by the caller.
+    unsafe { mem::zeroed() }
+}
+
+/// Gives the signal handler a stack of its own on the calling thread. Gives back whether it has one.
+fn give_handler_a_stack() -> bool {
     // SAFETY: an anonymous private mapping of a new region; no existing memory is touched.
     let memory = unsafe {
         libc::mmap(
@@ -53,28 +92,14 @@ pub(crate) fn guard_this_thread() {
         )
     };
     if memory == libc::MAP_FAILED {
-        return;
+        return false;
     }
     // SAFETY: an all-zero `stack_t` is a valid value.
     let mut alternate: libc::stack_t = unsafe { mem::zeroed() };
     alternate.ss_sp = memory;
     alternate.ss_size = SIGNAL_STACK;
     // SAFETY: `alternate` describes the region mapped above, which lives as long as the process.
-    if unsafe { libc::sigaltstack(&raw const alternate, ptr::null_mut()) } != 0 {
-        return;
-    }
-    // SAFETY: an all-zero `sigaction` is a valid value; the fields that matter are set below.
-    let mut action: libc::sigaction = unsafe { mem::zeroed() };
-    let handler: Handler = on_fault;
-    // SAFETY: a function pointer is never null and has the size of a `NonNull`, which holds its address.
-    let address = unsafe { mem::transmute::<Handler, NonNull<()>>(handler) };
-    action.sa_sigaction = address.addr().get();
-    action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
-    LOW.store(low, Ordering::Relaxed);
-    // SAFETY: `action` is fully set, and `on_fault` has the signature that `SA_SIGINFO` requires.
-    unsafe {
-        libc::sigaction(libc::SIGSEGV, &raw const action, ptr::null_mut());
-    }
+    unsafe { libc::sigaltstack(&raw const alternate, ptr::null_mut()) == 0 }
 }
 
 /// The lowest address of the stack of the calling thread.
@@ -117,7 +142,7 @@ extern "C" fn on_fault(
         unsafe { info.si_addr() }.addr()
     });
     if is_stack_overflow(fault, LOW.load(Ordering::Relaxed))
-        || is_stack_overflow(fault, FIBER_LOW.load(Ordering::Relaxed))
+        || is_stack_overflow(fault, FIBER_LOW.get())
     {
         failure::panic_from_signal(MESSAGE);
     }

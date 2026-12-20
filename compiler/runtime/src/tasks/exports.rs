@@ -10,7 +10,7 @@ use super::locks::{self, Acquired};
 use super::scheduler::{self, Timer};
 use super::scopes::{self, Opening, Reason};
 use super::{
-    Clock, Native, RUNNING, Running, Target, answer, closure_target, current, current_of, id_of,
+    Clock, Native, Running, Target, answer, closure_target, current, current_of, id_of, innermost,
     native, option, results, suspend, target_of, with,
 };
 use crate::fibers;
@@ -136,8 +136,7 @@ pub(crate) extern "C" fn ast_async_simulate(
     scheduler::run(
         Clock::Simulated,
         Box::new(move || {
-            let scheduler =
-                RUNNING.with_borrow(|running| running.last().map(|found| found.scheduler));
+            let scheduler = innermost(&|_| true).map(|found| found.scheduler);
             let simulated = simulated_handlers(code, scheduler.unwrap_or(0), key, handlers);
             let ended = fibers::call(body, simulated, &[]);
             objects::release(simulated);
@@ -291,7 +290,7 @@ pub(crate) extern "C" fn ast_defer_enter() {
 
 pub(crate) extern "C" fn ast_defer_leave() -> Pair {
     defers(-1);
-    let running = RUNNING.with_borrow(|running| running.last().copied());
+    let running = innermost(&|_| true);
     let stop =
         running.and_then(|running| with(|world| scopes::stop_if_cancelled(world, running.task)));
     stop.unwrap_or(answer(0))
@@ -299,7 +298,7 @@ pub(crate) extern "C" fn ast_defer_leave() -> Pair {
 
 /// Counts the deferred code that the innermost task runs.
 fn defers(change: i32) {
-    let running = RUNNING.with_borrow(|running| running.last().copied());
+    let running = innermost(&|_| true);
     if let Some(running) = running {
         with(|world| scopes::defers(world, running.task, change));
     }

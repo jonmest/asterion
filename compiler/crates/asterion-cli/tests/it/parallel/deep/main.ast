@@ -1,0 +1,28 @@
+// A task that runs out of stack ends the program with a panic, on whichever thread it runs, as
+// `main` does (EXP-48). Other tasks keep cores busy meanwhile.
+
+import std/async with Async
+
+fn deeper(n: i64) -> i64 {
+  if n == 0 { 0 } else { 1 + deeper(n + 1) }
+}
+
+fn busy() -> i64 {
+  let mut total = 0
+  let mut i = 0
+  while i < 2000000 {
+    total = (total + i) % 1000
+    i = i + 1
+  }
+  total
+}
+
+fn main() -> Unit does (Console, Async) {
+  Console.print_line("before")
+  let depth = async.scope(fn(s) {
+    for _ in 0..4 { s.start { let _ = busy() } }
+    let deep = s.spawn { deeper(1) }
+    deep.wait()
+  })
+  Console.print_line("never ${depth}")
+}

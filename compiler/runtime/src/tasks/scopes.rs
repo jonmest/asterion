@@ -41,6 +41,16 @@ pub(super) struct Task {
     pub(super) held: bool,
     /// The channel that gave it a value while it was ready (EFF-23).
     pub(super) handed: Option<Id>,
+    /// Whether its code runs on a thread now.
+    pub(super) thread: Thread,
+}
+
+/// Whether the code of a task runs on a thread now. A task of `main` that is woken while its code
+/// still runs, before it was put aside, goes on once it stopped running, and not on two threads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Thread {
+    Off,
+    On,
 }
 
 impl Task {
@@ -67,6 +77,7 @@ impl Task {
             results,
             held: false,
             handed: None,
+            thread: Thread::Off,
         }
     }
 
@@ -84,7 +95,7 @@ pub(super) enum Code {
     /// A closure of the program, which has not started.
     Closure(Closure),
     /// Code of the runtime library, which has not started.
-    Rust(Box<dyn FnOnce() -> Pair>),
+    Rust(Box<dyn FnOnce() -> Pair + Send>),
     /// The fiber that it runs on.
     Fiber(u64),
     /// It ended.

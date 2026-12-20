@@ -1,15 +1,23 @@
-//! A scheduler: the tasks that are ready, the timers, and the loop that runs them (EFF-24).
+//! A scheduler: the tasks that are ready, the timers, and what runs them (EFF-24, EFF-32).
+//!
+//! A simulation runs its tasks one after the other on the stack that started it, in a fixed order.
+//! The scheduler of `main` gives each task that becomes ready to a thread of Tokio, and each timer
+//! to the timers of Tokio; the thread that started it waits until its first task ended.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::mem;
-use std::thread;
+use std::sync::OnceLock;
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::time::{Duration, Instant};
 
-use super::scopes::{self, Code, Outcome, State, Task};
-use super::{Clock, Id, Numbered, RUNNING, Running, World, answer, lines, with};
-use crate::failure;
+use tokio::runtime::{Builder, Runtime};
+use tokio::time;
+
+use super::scopes::{self, Code, Outcome, State, Task, Thread};
+use super::{After, Clock, Id, Numbered, Running, World, answer, enter, leave, lines, with};
 use crate::fibers::{self, Results, Step};
 use crate::table::Pair;
+use crate::{failure, stack};
 
 /// A scheduler of tasks.
 pub(super) struct Scheduler {
@@ -29,6 +37,19 @@ pub(super) struct Scheduler {
     pub(super) spawned: u64,
     /// How many channels were made for it, which numbers them.
     pub(super) channels: u64,
+    /// With the clock of the machine: how many of its tasks run on a thread or are about to.
+    active: u64,
+    /// With the clock of the machine: tells the thread that started it how it ended.
+    done: Option<SyncSender<Finish>>,
+}
+
+/// How the tasks of `main` ended.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Finish {
+    /// The first task ended.
+    Ended,
+    /// Every task waits, and nothing can wake one.
+    Stuck,
 }
 
 /// When a timer is due, and the order of timers that are due at the same moment.
@@ -57,12 +78,14 @@ pub(super) enum Place {
 /// How a task starts running.
 enum Start {
     Fiber(u64),
-    New(Box<dyn FnOnce() -> Pair>),
+    New(Box<dyn FnOnce() -> Pair + Send>),
 }
 
 /// Runs `root` as the first task of a new scheduler, and every task that it starts, until `root`
 /// ended. Gives back the result of `root`.
-pub(super) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair>) -> Pair {
+pub(super) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair {
+    let (sender, receiver) = mpsc::sync_channel(1);
+    let done = (clock == Clock::Real).then_some(sender);
     let scheduler = with(|world| {
         let scheduler = world.next();
         let task = world.next();
@@ -82,6 +105,8 @@ pub(super) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair>) -> Pair {
                 root: task,
                 spawned: numbered.tasks,
                 channels: numbered.channels,
+                active: 0,
+                done,
             },
         );
         let code = Code::Rust(root);
@@ -91,6 +116,23 @@ pub(super) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair>) -> Pair {
         ready(world, scheduler, task, Place::Back);
         scheduler
     });
+    match clock {
+        Clock::Real => wait_for_threads(scheduler, &receiver),
+        Clock::Simulated => run_here(scheduler),
+    }
+    with(|world| end(world, scheduler))
+}
+
+/// Waits until the first task of a scheduler of `main` ended on the threads of Tokio.
+fn wait_for_threads(scheduler: Id, receiver: &Receiver<Finish>) {
+    match receiver.recv() {
+        Ok(Finish::Ended) => {}
+        Ok(Finish::Stuck) | Err(_) => failure::panic(&lines::stuck(scheduler)),
+    }
+}
+
+/// Runs the tasks of a simulation one after the other on this stack, until the first one ended.
+fn run_here(scheduler: Id) {
     loop {
         let next = with(|world| {
             let scheduler = world.schedulers.get_mut(&scheduler)?;
@@ -107,7 +149,84 @@ pub(super) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair>) -> Pair {
             failure::panic(&lines::stuck(scheduler));
         }
     }
-    with(|world| end(world, scheduler))
+}
+
+/// The runtime of Tokio, with a thread for each processor core, or as many as
+/// `TOKIO_WORKER_THREADS` says.
+fn tokio() -> &'static Runtime {
+    static TOKIO: OnceLock<Runtime> = OnceLock::new();
+    TOKIO.get_or_init(|| {
+        Builder::new_multi_thread()
+            .enable_time()
+            .on_thread_start(stack::guard_fibers_of_this_thread)
+            .build()
+            .unwrap_or_else(|_| failure::panic("the threads for tasks could not start"))
+    })
+}
+
+/// Does what the table put aside for the time after its lock.
+pub(super) fn after(action: After) {
+    match action {
+        After::Run { scheduler, task } => {
+            tokio().spawn(async move { run_on_thread(scheduler, task) });
+        }
+        After::Timer {
+            scheduler,
+            key,
+            millis,
+        } => {
+            tokio().spawn(async move {
+                time::sleep(Duration::from_millis(millis)).await;
+                with(|world| {
+                    let now = now(world, scheduler).max(key.due);
+                    fire(world, scheduler, now);
+                    check_end(world, scheduler);
+                });
+            });
+        }
+        After::Done(sender, finish) => {
+            sender.send(finish).ok();
+        }
+    }
+}
+
+/// Runs a task of `main` on the thread of Tokio that this is.
+fn run_on_thread(scheduler: Id, task: Id) {
+    step(scheduler, task);
+    with(|world| {
+        let found = world.tasks.get_mut(&task);
+        let again = found.is_some_and(|found| {
+            found.thread = Thread::Off;
+            matches!(found.state, State::Ready)
+        });
+        if again {
+            world.after.push(After::Run { scheduler, task });
+            return;
+        }
+        if let Some(found) = world.schedulers.get_mut(&scheduler) {
+            found.active = found.active.saturating_sub(1);
+        }
+        check_end(world, scheduler);
+    });
+}
+
+/// Tells the thread that started a scheduler of `main` when its first task ended, or when every
+/// task waits and nothing can wake one.
+fn check_end(world: &mut World, scheduler: Id) {
+    let ended = root_ended(world, scheduler);
+    let Some(found) = world.schedulers.get_mut(&scheduler) else {
+        return;
+    };
+    let finish = if ended {
+        Finish::Ended
+    } else if found.active == 0 && found.timers.is_empty() {
+        Finish::Stuck
+    } else {
+        return;
+    };
+    if let Some(sender) = found.done.take() {
+        world.after.push(After::Done(sender, finish));
+    }
 }
 
 fn root_ended(world: &World, scheduler: Id) -> bool {
@@ -137,17 +256,28 @@ fn end(world: &mut World, scheduler: Id) -> Pair {
 
 /// Puts a task into the line of those that are ready.
 pub(super) fn ready(world: &mut World, scheduler: Id, task: Id, place: Place) {
-    let Some(scheduler) = world.schedulers.get_mut(&scheduler) else {
+    let on_thread = world
+        .tasks
+        .get(&task)
+        .is_some_and(|found| found.thread == Thread::On);
+    let Some(found) = world.schedulers.get_mut(&scheduler) else {
         return;
     };
-    match place {
-        Place::Front => scheduler.ready.push_front(task),
-        Place::Back => scheduler.ready.push_back(task),
+    match (found.clock, place) {
+        (Clock::Simulated, Place::Front) => found.ready.push_front(task),
+        (Clock::Simulated, Place::Back) => found.ready.push_back(task),
+        // A task that runs goes on once it stopped running.
+        (Clock::Real, _) if on_thread => {}
+        (Clock::Real, _) => {
+            found.active += 1;
+            world.after.push(After::Run { scheduler, task });
+        }
     }
 }
 
 /// Sets a timer that is due after `millis` milliseconds.
 pub(super) fn set_timer(world: &mut World, scheduler: Id, millis: i64, timer: Timer) -> TimerKey {
+    let id = scheduler;
     let now = now(world, scheduler);
     let Some(scheduler) = world.schedulers.get_mut(&scheduler) else {
         failure::panic("a timer of a scheduler that has ended")
@@ -158,6 +288,14 @@ pub(super) fn set_timer(world: &mut World, scheduler: Id, millis: i64, timer: Ti
     };
     scheduler.set += 1;
     scheduler.timers.insert(key, timer);
+    if scheduler.clock == Clock::Real {
+        let millis = u64::try_from(millis).unwrap_or(0);
+        world.after.push(After::Timer {
+            scheduler: id,
+            key,
+            millis,
+        });
+    }
     key
 }
 
@@ -204,9 +342,9 @@ fn step(scheduler: Id, task: Id) {
     };
     let mut answer = answer;
     loop {
-        RUNNING.with_borrow_mut(|tasks| tasks.push(running));
+        enter(running);
         let stepped = fibers::step(fiber, answer);
-        RUNNING.with_borrow_mut(Vec::pop);
+        leave();
         match stepped {
             Step::Ended(ended) => {
                 with(|world| scopes::ended(world, task, ended));
@@ -232,6 +370,7 @@ fn start(world: &mut World, task: Id) -> Option<(Start, Pair, Clock)> {
         return None;
     }
     found.state = State::Running;
+    found.thread = Thread::On;
     let scheduler = found.scheduler;
     let answer = found.answer;
     found.answer = super::answer(0);
@@ -248,24 +387,16 @@ fn start(world: &mut World, task: Id) -> Option<(Start, Pair, Clock)> {
     Some((start, answer, clock))
 }
 
-/// Lets the clock go on to the next timer, and fires the timers that are due then. Gives back
-/// whether there was one.
+/// Lets the clock of a simulation go on to the next timer, and fires the timers that are due then.
+/// Gives back whether there was one.
 fn advance(scheduler: Id) -> bool {
-    let next = with(|world| {
+    with(|world| {
         let found = world.schedulers.get(&scheduler)?;
-        Some((found.timers.keys().next().copied()?, found.clock))
-    });
-    let Some((key, clock)) = next else {
-        return false;
-    };
-    if clock == Clock::Real {
-        let wait = with(|world| key.due.saturating_sub(now(world, scheduler)));
-        if let Ok(wait) = u64::try_from(wait) {
-            thread::sleep(Duration::from_millis(wait));
-        }
-    }
-    with(|world| fire(world, scheduler, key.due));
-    true
+        let key = found.timers.keys().next().copied()?;
+        fire(world, scheduler, key.due);
+        Some(())
+    })
+    .is_some()
 }
 
 /// Fires the timers that are due at `due` or before, in the order in which they were set.

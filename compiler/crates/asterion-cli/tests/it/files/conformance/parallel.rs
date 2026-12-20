@@ -1,0 +1,73 @@
+//! Runs programs whose tasks run on all processor cores many times natively, and checks that each
+//! run prints what JavaScript prints, with the lines in any order, and ends the same (EFF-32). The
+//! runtime library marks every object (`ASTERION_CHECK_OBJECTS=2`), so a count that two threads
+//! changed at once shows up as an object that was freed too early or is left alive. Needs the
+//! runtime library next to `asterion`: `just runtime`.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use crate::program;
+
+/// How many times each program runs natively.
+const RUNS: usize = 25;
+
+/// The folder of the program `name`, below `parallel`.
+fn folder(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/it/parallel")
+        .join(name)
+}
+
+/// Builds the program into a folder of its own, and gives back the executable.
+fn build(name: &str) -> PathBuf {
+    let copy = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("parallel-{name}"));
+    fs::remove_dir_all(&copy).ok();
+    fs::create_dir_all(&copy).unwrap();
+    fs::copy(folder(name).join("main.ast"), copy.join("main.ast")).unwrap();
+    let built = program::asterion(&["build", "--target", "native", copy.to_str().unwrap()]);
+    let errors = String::from_utf8_lossy(&built.stderr);
+    assert!(built.status.success(), "{errors}");
+    copy.join("dist/main")
+}
+
+/// The lines of standard output, sorted, and the exit code.
+fn seen(output: &Output) -> (Vec<String>, Option<i32>) {
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    lines.sort();
+    (lines, output.status.code())
+}
+
+/// Runs the program on JavaScript once and natively `RUNS` times, and fails with the first run
+/// that differs.
+fn same_in_every_run(name: &str) {
+    let expected = program::asterion(&["run", folder(name).to_str().unwrap()]);
+    let expected = seen(&expected);
+    let executable = build(name);
+    for run in 0..RUNS {
+        let output = Command::new(&executable)
+            .env("ASTERION_CHECK_OBJECTS", "2")
+            .output()
+            .unwrap();
+        assert_eq!(
+            seen(&output),
+            expected,
+            "run {run} of {name}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+// [EFF-32]
+#[test]
+fn tasks_that_pass_values_on_all_cores_do_what_javascript_does() {
+    same_in_every_run("messages");
+}
+
+// [EXP-48]
+#[test]
+fn a_task_that_runs_out_of_stack_on_another_thread_panics() {
+    same_in_every_run("deep");
+}

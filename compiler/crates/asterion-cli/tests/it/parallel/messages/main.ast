@@ -1,0 +1,73 @@
+// Tasks on all processor cores pass values to each other: closures, channels, a publisher, the
+// results of `wait`, and data that every task reads. Each task prints as well, so lines from
+// several cores meet in standard output. The lines of the tasks come in any order; the rest is fixed.
+
+import std/async with Async, Channel, Publisher
+import std/clock with Duration
+
+/// Work that keeps a processor core busy for a while.
+fn work(seed: usize) -> usize {
+  let mut total = seed
+  let mut i = 0
+  while i < 300000 {
+    total = (total * 31 + i) % 1000003
+    i = i + 1
+  }
+  total
+}
+
+fn main() -> Unit does (Console, Async) {
+  let shared = ["alpha", "beta", "gamma", "delta"]
+  let results = async.scope(fn(s) {
+    let lines: Channel[String] = s.channel(4)
+    let mut tasks = []
+    for n in 0..16 {
+      tasks = tasks.push(s.spawn {
+        let name = shared[n % 4]
+        let done = work(n)
+        Console.print_line("task ${n} worked on ${name}")
+        let _ = try lines.send("${name} ${done}")
+        "${n}: ${done}"
+      })
+    }
+    let collector = s.spawn {
+      let mut got: Array[String] = []
+      for _ in 0..16 {
+        if let Some(line) = lines.receive() { got = got.push(line) }
+      }
+      got.len()
+    }
+    let mut results: Array[String] = []
+    for task in tasks { results = results.push(task.wait()) }
+    (results, collector.wait())
+  })
+  let (each, collected) = results
+  for line in each { Console.print_line(line) }
+  Console.print_line("collected ${collected}")
+  let sums = async.scope(fn(s) {
+    let news: Publisher[Array[usize]] = s.publisher()
+    let mut readers = []
+    for n in 0..4usize {
+      let mine = news.subscribe(64)
+      readers = readers.push(s.spawn {
+        let mut sum = n
+        for _ in 0..50 {
+          if let Some(numbers) = mine.receive() {
+            for number in numbers { sum = sum + number }
+          }
+        }
+        sum
+      })
+    }
+    for round in 0..50 { news.publish([round, round * 2, work(round) % 7]) }
+    let mut sums: Array[usize] = []
+    for reader in readers { sums = sums.push(reader.wait()) }
+    sums
+  })
+  Console.print_line("sums ${sums.debug()}")
+  let late = async.timeout(Duration.millis(20), fn() {
+    Async.sleep(Duration.seconds(10))
+    1
+  })
+  Console.print_line("late ${late.debug()}")
+}

@@ -154,6 +154,13 @@ pub(crate) fn task(code: Box<dyn FnOnce() -> Pair>) -> u64 {
     fiber
 }
 
+/// Why a task of `main` cannot use an operation of a `handle` around its scope whose clauses go on
+/// after `resume`: the code of that `handle` waits on another thread.
+const OUTSIDE_THE_TASK: &str = "a task used an operation of a `handle` around its scope whose \
+    clauses go on after `resume`. Tasks run on threads of their own on the native target, so they \
+    cannot reach it. Put that `handle` inside the function of the task, or end its clauses with \
+    `resume`";
+
 /// Goes on with the code of a task with an answer, until it ends or waits. An operation of a
 /// `handle` around the scheduler goes out to its fiber on the way.
 pub(crate) fn step(fiber: u64, answer: Pair) -> Step {
@@ -163,6 +170,9 @@ pub(crate) fn step(fiber: u64, answer: Pair) -> Step {
             CoroutineResult::Return(ended) => return Step::Ended(ended),
             CoroutineResult::Yield(Aside::Wait(scheduler)) => return Step::Waits(scheduler),
             CoroutineResult::Yield(Aside::Passed { target, request }) => {
+                if innermost().is_none() {
+                    failure::panic(OUTSIDE_THE_TASK);
+                }
                 answer = put_aside(target, request);
             }
             CoroutineResult::Yield(Aside::Own(_)) => {
@@ -175,7 +185,7 @@ pub(crate) fn step(fiber: u64, answer: Pair) -> Step {
 /// In the code of a task: puts the fibers of the task aside until the scheduler with the number
 /// goes on with it, and gives back the answer. `None` if no fiber runs.
 pub(crate) fn wait(scheduler: u64) -> Option<Pair> {
-    let current = RUNNING.with_borrow(|running| running.last().copied())?;
+    let current = innermost()?;
     // SAFETY: a running fiber is alive, and its yielder was set when its code started.
     let yielder = unsafe { (*memory::pointer::<Fiber>(current)).yielder };
     // SAFETY: the yielder belongs to the code that runs now, the innermost fiber.
@@ -183,6 +193,7 @@ pub(crate) fn wait(scheduler: u64) -> Option<Pair> {
 }
 
 /// Goes on with the code of a fiber with an answer, until it ends or is put aside.
+#[inline(never)]
 fn resume(fiber: u64, answer: Pair) -> CoroutineResult<Aside, Pair> {
     // SAFETY: `fiber` came from `new` and is alive; only the field of the code is borrowed while
     // the code runs, and the code itself reaches only the field of the yielder.
@@ -192,12 +203,33 @@ fn resume(fiber: u64, answer: Pair) -> CoroutineResult<Aside, Pair> {
     };
     // SAFETY: as above; the field is not part of the code.
     let low = unsafe { (*memory::pointer::<Fiber>(fiber)).low };
-    RUNNING.with_borrow_mut(|running| running.push(fiber));
+    enter(fiber);
     let outer = stack::enter_fiber(low);
     let result = code.resume(answer);
     stack::enter_fiber(outer);
-    RUNNING.with_borrow_mut(Vec::pop);
+    leave();
     result
+}
+
+// The code of a task can go on on another thread after it waited, so no function that reads a
+// value of the thread may run across a wait: these functions each find it anew.
+
+/// The innermost fiber whose code runs on this thread.
+#[inline(never)]
+fn innermost() -> Option<u64> {
+    RUNNING.with_borrow(|running| running.last().copied())
+}
+
+/// Notes that the code of a fiber runs on this thread.
+#[inline(never)]
+fn enter(fiber: u64) {
+    RUNNING.with_borrow_mut(|running| running.push(fiber));
+}
+
+/// Notes that the code of the innermost fiber on this thread stopped running.
+#[inline(never)]
+fn leave() {
+    RUNNING.with_borrow_mut(Vec::pop);
 }
 
 /// Goes on with the code of a fiber with an answer, until its `handle` has a result: the value of
@@ -233,8 +265,7 @@ pub(crate) fn drive(fiber: u64, answer: Pair) -> Pair {
 /// In the code of a fiber: an operation of the `handle` of `target`. Puts the code aside until
 /// the clause resumes. The request lives until then.
 pub(crate) fn put_aside(target: u64, request: u64) -> Pair {
-    let current = RUNNING.with_borrow(|running| running.last().copied());
-    let Some(current) = current else {
+    let Some(current) = innermost() else {
         failure::panic("an operation of a `handle` that has ended")
     };
     // SAFETY: a running fiber is alive, and its yielder was set when its code started.
