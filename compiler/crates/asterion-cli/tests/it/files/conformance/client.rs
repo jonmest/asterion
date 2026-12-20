@@ -525,3 +525,110 @@ fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
     expected.push_str("\nErr(\"the end\")\n");
     assert_eq!(printed, expected);
 }
+/// A server that answers with the request line and the headers that it received, in order.
+const URLS: &str = r#"import std/clock with Duration
+import std/async with Async
+import std/http with HttpError, Http, HttpProblem, Response
+import std/net with Connection, Net, NetError
+
+fn answer(connection: Connection) -> Unit does Net, Async {
+  defer Net.close(connection)
+  let _ = try answer_one(connection)
+}
+
+fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
+  while let Some(line) = net.read_line(connection) {
+    let mut headers: Array[String] = []
+    let mut header = net.read_line(connection)
+    while header.is_some() && header != Some("") {
+      match header {
+        Some(text) => headers = headers.push(text.to_lower())
+        None => ()
+      }
+      header = net.read_line(connection)
+    }
+    let path = line.split(" ").get(1).unwrap_or("")
+    let body = "${line}\n${headers.sort().join("\n")}"
+    net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: ${body.to_bytes().len()}\r\n\r\n${body}")
+    if path == "/ready" { return }
+  }
+}
+
+fn shown(result: Result[Response, HttpError], port: String) -> String {
+  match result {
+    Ok(response) => (try http.text(response)).unwrap_or("?").replace(port, "PORT")
+    Err(error) => kind(error.problem).replace(port, "PORT")
+  }
+}
+
+fn kind(problem: HttpProblem) -> String {
+  match problem {
+    BadUrl => "BadUrl"
+    Refused(_) => "Refused"
+    NameNotFound(_) => "NameNotFound"
+    TimedOut(_) => "TimedOut"
+    Closed(_) => "Closed"
+    NoAnswer(_) => "NoAnswer"
+    NotText => "NotText"
+    InUse => "InUse"
+    NotAllowed => "NotAllowed"
+  }
+}
+
+fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
+  let ended = try async.scope(fn(scope) {
+    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
+    let address = net.address(listener)
+    let port = address.split(":").last().unwrap_or("")
+    Net.stop(listener)
+    async.start(scope, fn() { let _ = try net.serve(address, answer) })
+    let base = "http://127.0.0.1:${port}"
+    while (try http.get("${base}/ready")).is_err() {
+      Async.sleep(Duration.millis(10))
+    }
+    for url in [
+      "${base}/café",
+      "${base}/a b?q=é#x",
+      "${base}/../x/./y",
+      "http://ｌｏｃａｌｈｏｓｔ:${port}/echo#frag",
+      "http://127.0.0.1:${port}/echo#frag",
+    ] {
+      print_line("request:")
+      print_line(shown(try http.get(url), port))
+    }
+    let credentials = try http.get("http://user:pass@127.0.0.1:${port}/echo")
+    match credentials {
+      Ok(_) => print_line("credentials: ok")
+      Err(error) => print_line("credentials: ${kind(error.problem).replace(port, "PORT")}")
+    }
+    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+  })
+  print_line(ended.map_err(fn(error) error.url).debug())
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn the_client_reads_urls_as_a_browser_does_on_both_targets() {
+    let printed = same::same_on_both("native_urls", URLS);
+    let headers = "accept-encoding: gzip, deflate\n\
+                   accept-language: *\n\
+                   accept: */*\n\
+                   connection: keep-alive\n\
+                   host: 127.0.0.1:PORT\n\
+                   sec-fetch-mode: cors\n\
+                   user-agent: asterion";
+    let request = |line: &str, host: &str| {
+        format!("request:\n{line}\n{}", headers.replace("127.0.0.1", host))
+    };
+    let mut expected = [
+        request(&"GET /caf%C3%A9 HTTP/1.1", "127.0.0.1"),
+        request(&"GET /a%20b?q=%C3%A9 HTTP/1.1", "127.0.0.1"),
+        request(&"GET /x/y HTTP/1.1", "127.0.0.1"),
+        request(&"GET /echo HTTP/1.1", "localhost"),
+        request(&"GET /echo HTTP/1.1", "127.0.0.1"),
+    ]
+    .join("\n");
+    expected.push_str("\ncredentials: NoAnswer\nErr(\"the end\")\n");
+    assert_eq!(printed, expected);
+}
