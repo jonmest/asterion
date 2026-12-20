@@ -34,6 +34,14 @@ test-group = 'native-programs'
 filter = 'test(/^files::conformance::rules::.*_do_what_the_rules_say$/)'
 test-group = 'rule-programs'
 
+[[profile.default.overrides]]
+filter = 'test(/^files::conformance::rules::conformance_files_of_.*_compile_together$/)'
+test-group = 'rule-programs'
+
 [[profile.ci.overrides]]
 filter = 'test(/^files::conformance::rules::.*_do_what_the_rules_say$/)'
+test-group = 'rule-programs'
+
+[[profile.ci.overrides]]
+filter = 'test(/^files::conformance::rules::conformance_files_of_.*_compile_together$/)'
 test-group = 'rule-programs'

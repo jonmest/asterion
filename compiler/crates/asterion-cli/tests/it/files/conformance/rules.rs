@@ -2,7 +2,8 @@
 //!
 //! One test runs the files of one folder as one package, and the large folders are cut in parts, so
 //! that no test comes near the time limit of the test runner. A file that imports another file of
-//! `tests/conformance` brings it along into its package.
+//! `tests/conformance` brings it along into its package. Other tests compile all files of each
+//! folder together without running them, to find names that clash and warnings.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -117,6 +118,69 @@ fn every_conformance_file_is_run() {
     run.sort();
     on_disk.sort();
     assert_eq!(run, on_disk, "a file is in no part, or in two");
+}
+
+/// Compiles all files of `folder` as one package with `asterion audit`, which checks them without
+/// running them, and asserts that none has an error or warning.
+fn compile_together(folder: &str) {
+    let names = with_imports(&names_in(folder));
+    let package =
+        PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("compile-together-{folder}"));
+    parts::copy_package(&package, &names);
+    let output = program::asterion(&["audit", package.to_str().unwrap()]);
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(output.status.code(), Some(0), "{errors}");
+}
+
+#[test]
+fn conformance_files_of_effects_compile_together() {
+    compile_together("effects");
+}
+
+#[test]
+fn conformance_files_of_expressions_compile_together() {
+    compile_together("expressions");
+}
+
+#[test]
+fn conformance_files_of_ffi_compile_together() {
+    compile_together("ffi");
+}
+
+#[test]
+fn conformance_files_of_modes_compile_together() {
+    compile_together("modes");
+}
+
+#[test]
+fn conformance_files_of_modules_compile_together() {
+    compile_together("modules");
+}
+
+#[test]
+fn conformance_files_of_opaque_types_compile_together() {
+    compile_together("opaque_types");
+}
+
+#[test]
+fn conformance_files_of_programs_compile_together() {
+    compile_together("programs");
+}
+
+#[test]
+fn conformance_files_of_same_names_compile_together() {
+    compile_together("same_names");
+}
+
+#[test]
+fn conformance_files_of_traits_compile_together() {
+    compile_together("traits");
+}
+
+#[test]
+fn conformance_files_of_types_compile_together() {
+    compile_together("types");
 }
 
 #[test]
