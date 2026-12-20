@@ -52,8 +52,13 @@ impl Checker<'_, '_> {
             let Some(report) = self.missing_trait(one, &together) else {
                 continue;
             };
-            let mut report = self.with_eq_deriving(report, one);
-            if let Some(advice) = self.debug_instead(&one.missing) {
+            let debug = self.debug_instead(&one.missing);
+            let mut report = if debug.is_none() {
+                self.with_deriving(report, one)
+            } else {
+                report
+            };
+            if let Some(advice) = debug {
                 report = report.note(advice);
             }
             for other in group.iter().skip(1) {
@@ -103,27 +108,57 @@ impl Checker<'_, '_> {
         Some(parameter)
     }
 
-    /// Says where to add `deriving (Eq)` when `==` compares a record or variant that lacks it.
-    pub(super) fn with_eq_deriving(&self, report: Report, absent: &Absent) -> Report {
-        let Absent { id, used, need, .. } = absent;
+    /// Says where to add `deriving (Eq)`, `deriving (Ord)`, or `deriving (Debug)` when code
+    /// compares or shows a record or variant of this package that lacks it.
+    pub(super) fn with_deriving(&self, report: Report, absent: &Absent) -> Report {
         let Missing::Implementation { ty, of } = absent.missing else {
             return report;
         };
-        let content = &self.body.expressions[*id].content;
-        let is_equal = matches!(
-            content,
-            Expr::Binary {
-                operator: BinaryOperator::Equal,
-                ..
-            }
-        );
-        let whole = used
-            .arguments
-            .get(need.parameter)
-            .map(|ty| self.unifier.resolve(*ty));
+        let Some(derived) = self.derived_trait(absent, of) else {
+            return report;
+        };
         let Ty::Named(item, _) = *self.unifier.get(ty) else {
             return report;
         };
+        if !self.can_add_deriving(item, of) {
+            return report;
+        }
+        report.label(
+            self.context.name_of(item),
+            format!("add `deriving ({derived})` to this type"),
+        )
+    }
+
+    /// The trait to derive for the expression that needs `of`, if one can be added.
+    fn derived_trait(&self, absent: &Absent, of: ItemId) -> Option<&'static str> {
+        let content = &self.body.expressions[absent.id].content;
+        let is_binary = |wanted: &[BinaryOperator]| {
+            matches!(
+                content,
+                Expr::Binary { operator, .. } if wanted.contains(operator)
+            )
+        };
+        if self.context.prelude_trait("Eq") == Some(of)
+            && is_binary(&[BinaryOperator::Equal, BinaryOperator::NotEqual])
+        {
+            return Some("Eq");
+        }
+        let ordering = [
+            BinaryOperator::Less,
+            BinaryOperator::LessOrEqual,
+            BinaryOperator::Greater,
+            BinaryOperator::GreaterOrEqual,
+        ];
+        if self.context.prelude_trait("Ord") == Some(of) && is_binary(&ordering) {
+            return Some("Ord");
+        }
+        let is_display = self.context.prelude_trait("Display") == Some(of)
+            && matches!(content, Expr::Display(_));
+        is_display.then_some("Debug")
+    }
+
+    /// Whether `item` is a record or variant of this package that `deriving` can add `of` to.
+    fn can_add_deriving(&self, item: ItemId, of: ItemId) -> bool {
         let is_record_or_variant = self.context.declared(item).is_some_and(|declared| {
             matches!(
                 declared.definition,
@@ -133,25 +168,11 @@ impl Checker<'_, '_> {
         let modules = self.context.program().modules;
         let same_package = modules.package_of(item.file) != PackageId::LIBRARY
             && modules.package_of(item.file) == modules.package_of(self.item.file);
-        let is_eq_missing =
-            self.context.prelude_trait("Eq") == Some(of) && !self.context.is_hidden(of);
         let is_derived = self
             .context
             .program()
             .item(self.item)
             .is_some_and(|item| item.is_derived);
-        let wrong = !is_equal
-            || whole != Some(ty)
-            || !is_record_or_variant
-            || !same_package
-            || !is_eq_missing
-            || is_derived;
-        if wrong {
-            return report;
-        }
-        report.label(
-            self.context.name_of(item),
-            "add `deriving (Eq)` to this type",
-        )
+        is_record_or_variant && same_package && !self.context.is_hidden(of) && !is_derived
     }
 }

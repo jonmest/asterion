@@ -782,3 +782,52 @@ fn a_question_mark_on_an_option_says_to_use_ok_or_and_or_fail() {
         problems[0]
     );
 }
+
+// [TYP-23], [EXP-28]
+#[test]
+fn missing_eq_ord_or_debug_says_where_to_derive_it() {
+    let program = "\
+type Plain = { x: i32 }
+type Pair[T] = { one: T }
+impl[T: Eq] Eq for Pair[T] { fn eq(self, other: Self) -> Bool { self.one == other.one } }
+type Point = { x: i32 }
+impl Eq for Point { fn eq(self, other: Self) -> Bool { true } }
+fn differs(a: Plain, b: Plain) -> Bool { a != b }
+fn inside(a: Pair[Plain], b: Pair[Plain]) -> Bool { a == b }
+fn smaller(a: Point, b: Point) -> Bool { a < b }
+fn shown(p: Point) -> String { \"${p}\" }
+";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 4, "{problems:#?}");
+    let has = |text: &str| problems.iter().any(|problem| problem.contains(text));
+    assert!(
+        has("`a != b`: `Plain` does not implement `Eq`"),
+        "{problems:#?}"
+    );
+    assert!(
+        has(
+            "`a == b`: `Plain` does not implement `Eq` (so `Pair[Plain]` does not implement `Eq` either)"
+        ),
+        "{problems:#?}"
+    );
+    assert!(
+        has("`a < b`: `Point` does not implement `Ord`"),
+        "{problems:#?}"
+    );
+    assert!(
+        has("`p`: `Point` does not implement `Display`"),
+        "{problems:#?}"
+    );
+    assert!(
+        has("[line 1: add `deriving (Eq)` to this type]"),
+        "{problems:#?}"
+    );
+    assert!(
+        has("[line 4: add `deriving (Ord)` to this type]"),
+        "{problems:#?}"
+    );
+    assert!(
+        has("[line 4: add `deriving (Debug)` to this type]"),
+        "{problems:#?}"
+    );
+}

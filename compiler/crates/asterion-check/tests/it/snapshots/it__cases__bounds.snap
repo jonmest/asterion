@@ -59,11 +59,11 @@ fn e(x: Pair[Plain]) -> Bool { x == x }
 fn f(x: Pair[Point]) -> Bool { x == x }
 fn g(x: Point) -> Bool { x == 1 }
 fn h(x: Point) -> Point { x + x }
-=> main:6 error[TYP-23] `x < x`: `Point` does not implement `Ord`
-=> main:7 error[TYP-23] `x != x`: `Plain` does not implement `Eq`
+=> main:6 error[TYP-23] `x < x`: `Point` does not implement `Ord` [line 1: add `deriving (Ord)` to this type]
+=> main:7 error[TYP-23] `x != x`: `Plain` does not implement `Eq` [line 5: add `deriving (Eq)` to this type]
 => main:8 error[TYP-23] `x == x`: `T` does not implement `Eq` (write `T: Eq` where `T` is declared)
 => main:9 error[TYP-23] `x >= x`: `T` does not implement `Ord` (write `T: Ord` where `T` is declared)
-=> main:10 error[TYP-23] `x == x`: `Plain` does not implement `Eq` (so `Pair[Plain]` does not implement `Eq` either)
+=> main:10 error[TYP-23] `x == x`: `Plain` does not implement `Eq` (so `Pair[Plain]` does not implement `Eq` either) [line 5: add `deriving (Eq)` to this type]
 => main:12 error[TYP-23] `1`: this should be `Point`, but is `i32` [line 12: this is `Point`]
 => main:13 error[TYP-23] `x + x`: `Point` does not implement `Add`
 
