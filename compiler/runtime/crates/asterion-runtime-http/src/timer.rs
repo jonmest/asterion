@@ -34,4 +34,16 @@ impl Timer for Tokio {
         let deadline = time::Instant::from_std(deadline);
         Box::pin(Asleep(Box::pin(time::sleep_until(deadline))))
     }
+
+    /// Moves the deadline of a sleep of Tokio, which hyper does for the time limit of the head of
+    /// each request of a connection, without a new sleep.
+    fn reset(&self, sleep: &mut Pin<Box<dyn Sleep>>, deadline: Instant) {
+        match sleep.as_mut().downcast_mut_pin::<Asleep>() {
+            Some(asleep) => {
+                let deadline = time::Instant::from_std(deadline);
+                asleep.get_mut().0.as_mut().reset(deadline);
+            }
+            None => *sleep = self.sleep_until(deadline),
+        }
+    }
 }
