@@ -282,6 +282,19 @@ The executable is a copy of `asterion-start` (the runtime library, built once) f
 | Machine code and the image | `asterion-codegen-native` | MIR `Program` with `Dup` and `Drop` | the image, or a `Problem` |
 | The executable | `asterion-codegen-native` | the start program and the image | the executable |
 
+The runtime library is the Cargo workspace in `compiler/runtime/`: the start program `asterion-runtime` on top of seven crates in `compiler/runtime/crates/`. Each crate may use only the crates below it in the table. The last column counts each `unsafe {` block in the crate's `src/` with `grep`, tests included: 13 of the 35 in `asterion-runtime-objects` and 1 of the 10 in `asterion-runtime-panics` are in unit tests, and `asterion-runtime-tasks` forbids `unsafe`.
+
+| Crate | What it holds | What it may use | `unsafe` blocks |
+|---|---|---|---|
+| `asterion-runtime` | The start program `asterion-start`: loading the program image, the table of runtime functions, the functions that compiled code calls, the thread that waits for the request to stop the program, and the test runner | `asterion-abi`, the seven crates below, `libc` | 22 |
+| `asterion-runtime-http` | Web servers and the client on hyper: requests that arrive, answers whole or in parts, bodies read and written in parts, and the bytes that a reader of a stream gave back | `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`, `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `http-body-util`, `hyper`, `libc`, `tokio` | 2 |
+| `asterion-runtime-io` | System effects without HTTP: the reactor, files, connections, addresses, the clock, the environment, standard input, and random bytes | `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-panics`, `asterion-runtime-tasks`, `libc`, `tokio` | 2 |
+| `asterion-runtime-tasks` | Tasks: the table of tasks, schedulers, scopes, channels, publishers, locks, turns, waking, and how work outside the program waits for one | `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`, `asterion-runtime-panics`, `tokio` | 0 (`#![forbid(unsafe_code)]`) |
+| `asterion-runtime-panics` | Panics and failures: how they end the program, `catch_panic`, and standard output | `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`, `corosensei`, `libc` | 10 |
+| `asterion-runtime-fibers` | Fibers, their stacks and guard areas, the signal handler that turns a full stack into a panic, and the calls into compiled code | `asterion-abi`, `asterion-runtime-objects`, `corosensei`, `libc` | 42 |
+| `asterion-runtime-values` | What objects hold: text, numbers, arrays, lists, records, bytes, and the objects of handlers | `asterion-abi`, `asterion-runtime-objects` | 1 |
+| `asterion-runtime-objects` | The memory of objects: reading and writing words at addresses, their counts, the allocator, the value and stop signal that a function that can stop gives back, and the upward calls | `asterion-abi`, `libc` | 35 |
+
 The READMEs of [`asterion-mir`](../compiler/crates/asterion-mir/README.md), [`asterion-mir-lower`](../compiler/crates/asterion-mir-lower/README.md), [`asterion-mir-counts`](../compiler/crates/asterion-mir-counts/README.md), [`asterion-mir-verify`](../compiler/crates/asterion-mir-verify/README.md), [`asterion-codegen-native`](../compiler/crates/asterion-codegen-native/README.md), [`asterion-abi`](../compiler/crates/asterion-abi/README.md), and [`asterion-runtime`](../compiler/runtime/README.md) describe each step and its checks.
 
 ### Switches for people who work on the compiler
