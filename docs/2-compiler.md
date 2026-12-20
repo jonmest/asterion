@@ -230,18 +230,95 @@ This crate sees only Core. Machine code will start from Core as well, so nothing
 **Start reading at:** `code.rs`, then the files in `effects/`. `traits.rs` is about implementations.
 
 ## The Native Target
-`asterion build`, `run`, and `test` take `--target native`. The program is then turned into machine code, and not into JavaScript. It starts from Core as well. Core becomes MIR, MIR gets its reference counts, and Cranelift writes the machine code. The result is joined to the runtime, a small program that is already built, and put in one executable for x86-64 Linux. `build` writes it to `dist/` next to the package, `run` starts it from a temporary file and ends with its exit code, and `test` does the same for the tests. [Decision 0029](../design/decisions/0029-the-native-spine.md) says why.
+A program can also be built for x86-64 Linux as one executable that needs no other file. [Decision 0027](../design/decisions/0027-the-native-target.md) says why the target exists, and [decision 0029](../design/decisions/0029-the-native-spine.md) says how its crates, its runtime library, and its image fit together.
 
-For example, `asterion run --target native <folder>`.
+### Build and run
+The compiler and its runtime library are built from the root of the repository:
 
-What MIR cannot turn into machine code yet, the compiler refuses with `not yet on the native target: ...` and the name of the thing. It never makes a program that does something else.
+```sh
+cd compiler && cargo build -p asterion-cli && cd ..
+just runtime
+```
 
-**The runtime.** `asterion` looks for it in the file that `ASTERION_RUNTIME` names, and otherwise for `asterion-start` in the folder of `asterion` itself. `just runtime` builds it, and puts it in `compiler/target/debug` and `compiler/target/release`. `just install` puts it next to the installed `asterion`.
+`just runtime` builds `asterion-start` from `compiler/runtime/` for `x86_64-unknown-linux-musl` and copies it into `compiler/target/debug` and `compiler/target/release`, next to `asterion`. `just install` installs both. The commands of the target are:
 
-**Switches for people who work on the compiler.**
-- `ASTERION_CHECK_OBJECTS=1`: when the executable ends, the runtime says if a value is still alive and fails. `asterion test --target native` sets it for you. A value left alive means that a reference count is wrong. Any value except `0` turns it on.
-- `ASTERION_DEBUG_CORE=1`: the compiler prints Core to the error stream before it goes on.
-- `ASTERION_DEBUG_MIR=1`: the compiler prints MIR, with its reference counts, to the error stream.
+| Command | What it does | What it prints |
+|---|---|---|
+| `asterion build --target native <folder>` | compiles `main` and writes the executable to `<folder>/dist/<package name>` | `wrote <path>`; it exits with 0, or shows the errors and exits with 1 |
+| `asterion run --target native <folder> [-- arguments]` | writes the executable to a temporary file, runs it with the arguments, and removes it | what the program prints, and its exit code |
+| `asterion test --target native <folder>` | does the same for the tests, each in a child process of its own | `ok <module>: <name>` for each test that passes, then `<passed> of <total> tests passed`; exit 0 when all pass |
+
+For a package `hello` with a `main` that prints `Hello!` and a test named `one and one`:
+
+```text
+$ asterion build --target native hello
+wrote hello/dist/hello
+$ asterion run --target native hello
+Hello!
+$ asterion test --target native hello
+ok main: one and one
+1 of 1 tests passed
+```
+
+### What comes out
+`build` writes one static executable for x86-64 Linux. For a hello program it is 946,208 bytes (about 924 KiB); `file` calls it an `ELF 64-bit LSB pie executable, x86-64, static-pie linked`, stripped. `asterion-start` alone is 930,912 bytes, and the rest is the image of the program and a trailer that says where the image is.
+
+The executable is a copy of `asterion-start` (the runtime library, built once) followed by the image at a page boundary and the trailer. When it starts, the runtime library reads the trailer at the end of its own file (`/proc/self/exe`), maps the image privately, copies the table of runtime functions into it, adds the image base to every listed fixup, and makes the code pages executable. It then runs the values outside functions, and then `main` or the tests. [Decision 0029](../design/decisions/0029-the-native-spine.md) lists what this way of loading costs.
+
+### The path of a program
+1. **Core.** `asterion-compile` turns checked code into Core (step 4).
+2. **MIR.** `asterion-mir::lower` lowers Core into MIR: every intermediate value has a named local, steps are in a fixed order, and control flow uses only `if`, `switch`, loops, and labeled blocks, with no free jumps. Values outside functions and static objects become statics; `main` and the tests get their own starting functions. Type information, trait evidence, and effect handlers become ordinary MIR locals. A feature that the lowering cannot express yet gives `Problem::NotYet(Feature)`, which the compiler shows as `error: not yet on the native target: ...`; it never lowers such a feature to something that behaves differently. A contradiction in what the earlier steps produced gives `Problem::Broken`, a mistake in the compiler.
+3. **Reference counts.** `asterion-mir::add_counts` adds `Dup` where a new owner gets a value and `Drop` where an owner lets go of one, following the ownership rule in `asterion-mir/src/counts.rs`. Borrowed parameters, which are not `kept`, change no count. Every value is one 8-byte word: a number, or the address of an object that starts with its reference count. The runtime library handles shared counts and the last release; compiled code changes the others itself.
+4. **The check of the counts.** `asterion-mir::verify` first checks the lowered form (`Stage::Lowered`): names, labels, local definitions, and that every local has a value where it is used. After `add_counts` it checks the counted form (`Stage::Counted`), and proves that every reference is owned, handed over, or released exactly once on every way through a function, including branches, loops, returns, and calls that a handler can stop. `Ends` says which calls never return, so the count pass and its check agree. A failure here is a mistake in the compiler, not a mistake in the program: it prints `error: the compiler made a mistake: the check of MIR after the lowering found:` or `after adding reference counts`, with each mistake.
+5. **Machine code and the image.** `asterion-codegen-native::compile` translates every MIR function with Cranelift for x86-64 Linux. Each MIR function gives back two words: its value and a stop signal. Arithmetic checks overflow and division by zero, arrays check their bounds, and panics go through the runtime library. `Dup` and `Drop` change a count inline while one task owns the object or the object is static, and call the runtime library for a shared object, a freed object, or the last release. The image then holds the header page, the code, the table of runtime functions, values outside functions, static objects, tests, and a list of fixups. The layout and the list of runtime functions are the contract in `asterion-abi`.
+6. **The executable.** `asterion_codegen_native::executable(start, image)` joins a copy of the start program, the image at a page boundary, and the trailer. The compiler reads the start program from the file that `ASTERION_RUNTIME` names, or else from `asterion-start` next to `asterion`. `run` and `test` write this to a temporary file named `asterion-native-<pid>` in the system's temporary folder and remove it afterwards; `test` also sets `ASTERION_CHECK_OBJECTS=2`.
+
+The READMEs of [`asterion-mir`](../compiler/crates/asterion-mir/README.md), [`asterion-codegen-native`](../compiler/crates/asterion-codegen-native/README.md), [`asterion-abi`](../compiler/crates/asterion-abi/README.md), and [`asterion-runtime`](../compiler/runtime/README.md) describe each step and its checks.
+
+### Switches for people who work on the compiler
+| Variable | What it does |
+|---|---|
+| `ASTERION_RUNTIME` | The file of the start program, instead of `asterion-start` next to `asterion`. If it cannot be read, the compiler prints `error: cannot read the runtime library of the native target at <path>: <reason>` and tells you that `just runtime` builds it; it exits with 1. |
+| `ASTERION_CHECK_OBJECTS` | When it is set to anything other than `0`, the runtime library checks at the end whether any object is still alive: an object left alive means that a reference count is wrong, and `main` then exits with code 3 after printing `objects still alive: <alive> of <made>`. The value `2` also marks every object before it and poisons it when it is freed, so that a count changed after the free stops the program at once with `the compiler made a mistake: the reference count of an object changed after it was freed, so a count was one too low before`. `asterion test --target native` sets `ASTERION_CHECK_OBJECTS=2` for the tests; `build` and `run` do not set it. |
+| `ASTERION_DEBUG_CORE` | If it is set, even to `0`, the compiler prints Core to the error stream before lowering it to MIR. |
+| `ASTERION_DEBUG_MIR` | If it is set, even to `0`, the compiler prints MIR with its reference counts and the number of each statement to the error stream. On a failure of the check of MIR, this is shown instead of the hint to set it. |
+| `ASTERION_CHECK_MIR` | The check of MIR runs after lowering and after adding reference counts unless this variable is exactly `0`. |
+
+A debug build of `asterion` also reads `ASTERION_COUNT_SLIP` to break reference counts on purpose in tests of the checks; release builds ignore it.
+
+### What is not there yet
+The `Feature` enum in `compiler/crates/asterion-mir/src/problem.rs` lists what the native target refuses. The compiler shows the message after `not yet on the native target:` and writes no executable.
+
+| What the program uses | Message |
+|---|---|
+| A system effect other than `Console`, `Env`, `Clock`, `Random`, and `Async`, or an operation without a function in the runtime library | `the effect \`<effect>.<operation>\``, such as `the effect \`Files.open\`` or `the effect \`Http.open\`` |
+| A built-in function of `Http` (`http_call_handler`, `http_asked`, `http_answering`, `http_kept`, `http_keep`) | `the built-in function \`<name>\`` |
+| Clauses of operations with type parameters (listed in the enum) | `clauses of operations with type parameters` |
+| Clauses that do something after `resume` | `clauses that do something after \`resume\`` |
+| Operations with more than eight parameters in a `handle` whose clauses go on after `resume` | `operations with more than eight parameters in a \`handle\` whose clauses go on after \`resume\`` |
+| A `handle` around calls whose effects have a row variable (listed in the enum) | `\`handle\` around calls whose effects have a row variable` |
+| Effects whose type depends on a type parameter | `effects whose type depends on a type parameter` |
+| Types that implementations choose | `types that implementations choose` |
+| Values with more than 64 fields | `values with more than 64 fields` |
+| Closures that use variables that can change | `closures that use variables that can change` |
+| Traits that other traits require | `traits that other traits require` |
+| Foreign code | `foreign code` |
+| This kind of program | `this kind of program` |
+| Failures of `main` whose text a trait gives | `failures of \`main\` whose text a trait gives` |
+| Failures of a type that end a test (listed in the enum) | `failures of the type \`<T>\` that end a test` |
+
+Two entries of the enum, `clauses of operations with type parameters` and `failures of the type ... that end a test`, have no lowering path that returns them at the moment. An operation of a system effect for which the runtime library has no function has the message `not yet on the native target: <operation>` in `asterion-mir/src/lower/statics.rs`.
+
+### Tasks and processor cores
+`std/async` runs in the runtime library. Each task runs on a fiber, a stack of its own: 8 MiB of address space, of which only the used pages take memory. In `main`, the tasks of a scope are handed to the threads of Tokio: by default one thread for each processor core, so tasks can run at the same time on different cores. A task that waits puts its fiber aside; when it is ready again, a thread of Tokio goes on with it. Values that one task hands to another (the closure and handlers of a task, a value sent on a channel or published, the result of a task, or a value stored in a handler that tasks share) are marked shared, so from then on their reference counts change in atomic steps. In a test, or under `async.simulate`, there is one thread and a fixed order: tasks take turns one after another in the order they were started, with a simulated clock.
+
+On JavaScript, tasks take turns on one thread: a task runs until it waits, and then another one runs. A task that waits on a channel, a lock, a timer, or another task lets the others go on, but two tasks never run at the same moment. `[EFF-32]` says that a program shall not rely on either order, on either target, so a program that works on one works on the other. `async.simulate` has the same fixed order on both targets.
+
+A program can see these differences between the targets, which [decision 0029](../design/decisions/0029-the-native-spine.md) lists:
+- **The time of tasks.** On the native target tasks run at the same time on several cores; on JavaScript they take turns. `[EFF-32]` forbids a program from relying on either.
+- **A handler around a scope.** A task of `main` cannot use an operation of a `handle` around its scope whose clauses go on after `resume`, because the fiber of that `handle` waits on the thread that opened the scope. On the native target it panics with `a task used an operation of a \`handle\` around its scope whose clauses go on after \`resume\`. Tasks run on threads of their own on the native target, so they cannot reach it. Put that \`handle\` inside the function of the task, or end its clauses with \`resume\``. JavaScript allows this.
+- **Caught panics that cannot unwind.** Only a test can catch a panic, with `assert_panics`. On the native target, most panics leave the code with a stop signal and let every function release what it owns. A panic that cannot give back its message, such as running out of stack, running out of memory, or a panic inside the runtime library, throws away the code and its stack, so what that code owned leaks. The runtime library counts these panics; if any happened and objects are still alive, the check of objects at the end prints `note: <N> caught panics threw their code away, so <M> objects that it left are not counted` instead of failing. JavaScript frees those values with its collector.
+- **Running out of stack.** Both targets stop with the panic `the program ran out of stack` (`[EXP-48]`); only the amount of memory used to reach it differs.
 
 **The list of programs.** `tests/native.txt` names the conformance programs that give the same output and the same exit code on both targets, with no value left alive. The test `native_programs_do_what_javascript_does` runs each of them on both. The ratchet `conformance files not on the native target` in `compiler/ratchet.toml` counts the files that are not in the list yet. It only goes down: add a file to the list when it works, then run `cargo xtask ratchet`.
 

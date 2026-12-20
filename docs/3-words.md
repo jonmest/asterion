@@ -53,6 +53,8 @@ Every technical word we use, sorted by where you meet it.
 | **Generator** | A JavaScript function that can wait in the middle and go on later |
 | **`Fail`** | The effect of functions that can fail. `try` catches the failure |
 | **Panic** | The program ends because of a bug |
+| **Checked function** | A function such as `checked_div` or `checked_add` that gives `None` where the plain function would stop the program |
+| **Slice** | A part of an array from one position up to another, without the upper end, as `items.slice(from, to)` gives |
 | **Task** | Code that runs while other code goes on |
 | **Scope** | A place where tasks run, which ends only when all of them have ended or been cancelled |
 | **Lock** | A value that lets only one task at a time run a piece of code |
@@ -124,6 +126,8 @@ Every technical word we use, sorted by where you meet it.
 | **Interning** | Storing every name once, and using its number from then on |
 | **Target** | What a program is turned into: JavaScript or machine code |
 | **Core** | A smaller form of Asterion that a program is turned into after all checks. Every target starts from it |
+| **Stop signal** | The second of the two words that a function of machine code gives back: zero for a normal result, or the mark of a handler or a panic that stopped its code |
+| **`Dup`, `Drop`** | The two steps of a reference count in MIR: `Dup` says that one more owner holds a value, and `Drop` says that one owner lets go of it |
 | **Runtime** | The JavaScript that the compiler adds to a program, such as the checks of arithmetic and the handlers of system effects. A program gets only the parts of it that it uses. On machine code, the **runtime library**: Rust code built once by us for each kind of machine and joined to every program |
 | **Evidence** | How a type implements a trait. A function with a bound gets it from its caller |
 | **Node** | A program that runs JavaScript outside of a browser |
@@ -138,12 +142,19 @@ Every technical word we use, sorted by where you meet it.
 | **Code generator** | The part of a compiler that writes machine code |
 | **Cranelift** | A code generator written in Rust, which wasmtime uses. It is fast, and optimises less than LLVM |
 | **LLVM** | The code generator of Rust, Swift, and `clang`. It optimises more than Cranelift, and is slower and much larger |
-| **MIR** | The form of a program after Core in which every value has a name and the order of steps is fixed. It is planned, not built |
+| **MIR** | The form of a program after Core in which every value has a name and the order of steps is fixed. The native target compiles it to machine code |
 | **Object file** | Machine code of one part of a program, which is not a program yet |
 | **Linker** | The program that joins object files and libraries into one program. **libwild**, **`mold`**, and **`ld.lld`** are linkers; libwild is written in Rust and can run inside another program |
 | **Static program** | A program in one file that needs nothing else from the machine where it runs, not even its C library |
 | **musl** | A small C library that can be put into a static program. Most Linux systems use another one, glibc |
 | **Container**, **image** | A program packed with the files it needs, so that it runs the same on every server. An image built from **`scratch`** holds nothing but the program; a **distroless** image holds only a few files that programs often need |
+| **Program image** | The code, data, and list of runtime functions of a native program, put after the start program in one executable. The runtime library maps it into memory and runs it |
+| **Start program** | `asterion-start`, the part of the runtime library that starts a native program. The image of the program is appended to a copy of it, and it finds the image through a trailer at the end of the file |
+| **Trailer** | A short record at the end of a native executable that says where the program image starts and how long it is |
+| **Fixup** | A place in the program image that the start program fills with an address when it loads the program |
+| **Image base** | The address in memory where the start program maps the program image; each fixup gets this address added |
+| **Runtime function table** | The list of functions that the runtime library offers to compiled code, in a fixed order. The start program fills the table with their addresses when it loads the image |
+| **Static object** | A value that a native program has once, before it runs, such as a text or a function used as a value. It is stored in the program image |
 | **Kind of machine** | The processor and the operating system that a program is built for, such as arm64 Linux |
 | **Processor core** | One part of a processor that runs code. A server has several, and several threads run at the same time |
 | **Thread** | A line of work that the operating system runs. Threads of one program share its memory |
@@ -155,6 +166,7 @@ Every technical word we use, sorted by where you meet it.
 | **V8**, **QuickJS**, **Boa** | Programs that run JavaScript. V8 is the one of Chrome and Node |
 | **WebAssembly**, **wasmtime** | A form of machine code that runs inside another program, and a Rust program that runs it |
 | **Reference count** | A number in each value that says how many places hold it. When it reaches 0, the memory is freed |
+| **Shared value** | A value that more than one task can reach, so its reference count changes in atomic steps. In a native program, the runtime marks such a value as shared when a task hands it to another task |
 | **Atomic** | Changed in one step that no other thread can see half done. Slower than an ordinary change |
 | **Collector** | A part of a runtime that finds memory that nothing reaches any more and frees it. Boehm's collector and MMTk are two |
 | **Stack map** | What a code generator tells a collector: where on the stack each address of a value is |
