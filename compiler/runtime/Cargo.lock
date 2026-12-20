@@ -13,6 +13,7 @@ dependencies = [
  "asterion-abi",
  "asterion-runtime-fibers",
  "asterion-runtime-objects",
+ "asterion-runtime-panics",
  "asterion-runtime-values",
  "corosensei",
  "http-body-util",
@@ -36,6 +37,18 @@ name = "asterion-runtime-objects"
 version = "0.0.0"
 dependencies = [
  "asterion-abi",
+ "libc",
+]
+
+[[package]]
+name = "asterion-runtime-panics"
+version = "0.0.0"
+dependencies = [
+ "asterion-abi",
+ "asterion-runtime-fibers",
+ "asterion-runtime-objects",
+ "asterion-runtime-values",
+ "corosensei",
  "libc",
 ]
 

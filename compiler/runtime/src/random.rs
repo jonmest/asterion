@@ -4,8 +4,8 @@ use std::io::{self, ErrorKind};
 
 use asterion_abi::Kind;
 
-use crate::failure;
 use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_panics::failure;
 
 /// The size of the part that is made and put into the array at a time.
 const PART: u64 = 4096;

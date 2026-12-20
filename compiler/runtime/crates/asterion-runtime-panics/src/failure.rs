@@ -12,14 +12,14 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::text;
 
 /// The exit code of a program that panicked (PRG-05).
-pub(crate) const PANICKED: i32 = 101;
+pub const PANICKED: i32 = 101;
 
 /// The exit code of a program that failed: a failure that no handler of the program caught ended
 /// `main` (PRG-05).
-pub(crate) const FAILED: i32 = 1;
+pub const FAILED: i32 = 1;
 
 /// The exit code of a program that left objects alive while they were checked.
-pub(crate) const OBJECTS_LEFT: i32 = 3;
+pub const OBJECTS_LEFT: i32 = 3;
 
 /// The file that a test sends the message of its panic to, or -1 outside of tests.
 static TEST_PIPE: AtomicI32 = AtomicI32::new(-1);
@@ -28,22 +28,22 @@ static TEST_PIPE: AtomicI32 = AtomicI32::new(-1);
 static IN_TESTS: AtomicBool = AtomicBool::new(false);
 
 /// Notes that the program runs its tests, and not `main`.
-pub(crate) fn run_tests() {
+pub fn run_tests() {
     IN_TESTS.store(true, Ordering::Relaxed);
 }
 
 /// Whether the program runs its tests, which do not write the failures of request functions.
-pub(crate) fn in_tests() -> bool {
+pub fn in_tests() -> bool {
     IN_TESTS.load(Ordering::Relaxed)
 }
 
 /// Sends the message of a later panic to this file instead of standard error.
-pub(crate) fn report_to(file: i32) {
+pub fn report_to(file: i32) {
     TEST_PIPE.store(file, Ordering::Relaxed);
 }
 
 /// Stops the program with a message (EXP-34).
-pub(crate) fn panic(message: &str) -> ! {
+pub fn panic(message: &str) -> ! {
     caught::leave(message);
     console::flush();
     let pipe = TEST_PIPE.load(Ordering::Relaxed);
@@ -58,7 +58,7 @@ pub(crate) fn panic(message: &str) -> ! {
 /// Stops the program with a message from a signal handler. It writes the message with `write` only.
 /// Before it, it writes the text that waits in standard output, as `panic` does. The lock of
 /// standard output can be taken again by the thread that holds it, so this does not wait forever.
-pub(crate) fn panic_from_signal(message: &'static [u8]) -> ! {
+pub fn panic_from_signal(message: &'static [u8]) -> ! {
     caught::leave_from_signal(message);
     console::flush();
     let pipe = TEST_PIPE.load(Ordering::Relaxed);
@@ -76,7 +76,8 @@ pub(crate) fn panic_from_signal(message: &'static [u8]) -> ! {
 /// A panic of compiled code with a message: inside `catch_panic`, gives back the message as new
 /// text, which the compiled code passes on with the stop signal `PANICKED` (MOD-30). Otherwise it
 /// ends the program.
-pub(crate) fn raise(message: &str) -> u64 {
+#[must_use]
+pub fn raise(message: &str) -> u64 {
     if caught::active() {
         return text::new(message);
     }
@@ -85,7 +86,8 @@ pub(crate) fn raise(message: &str) -> u64 {
 
 /// `raise` as the result of a function that gives back a value and a stop signal: the message with
 /// the signal `PANICKED`.
-pub(crate) fn raised(message: &str) -> Pair {
+#[must_use]
+pub fn raised(message: &str) -> Pair {
     Pair {
         value: raise(message),
         status: PANICKED_SIGNAL,
@@ -93,7 +95,8 @@ pub(crate) fn raised(message: &str) -> Pair {
 }
 
 /// `raise` with the place in the code, if it has one.
-pub(crate) fn raise_at(message: &str, place: u64) -> u64 {
+#[must_use]
+pub fn raise_at(message: &str, place: u64) -> u64 {
     if place == 0 {
         return raise(message);
     }
@@ -102,7 +105,8 @@ pub(crate) fn raise_at(message: &str, place: u64) -> u64 {
 
 /// The message of a failure that ended `main` or a test, from what its function gave back: a
 /// stop signal, with the text of the failure as the value (ARC-26). The text is let go of.
-pub(crate) fn failed(ended: Pair) -> Option<String> {
+#[must_use]
+pub fn failed(ended: Pair) -> Option<String> {
     if ended.status == 0 {
         return None;
     }
@@ -121,18 +125,20 @@ pub(crate) fn failed(ended: Pair) -> Option<String> {
 }
 
 /// Ends the process after writing everything that waits.
-pub(crate) fn end(code: i32) -> ! {
+pub fn end(code: i32) -> ! {
     console::flush();
     process::exit(code)
 }
 
 /// Whether the objects are checked at the end, because `ASTERION_CHECK_OBJECTS` is set.
-pub(crate) fn checks_objects() -> bool {
+#[must_use]
+pub fn checks_objects() -> bool {
     env::var_os("ASTERION_CHECK_OBJECTS").is_some_and(|value| value != "0")
 }
 
 /// The message about objects that are still alive, if there are any.
-pub(crate) fn objects_left() -> Option<String> {
+#[must_use]
+pub fn objects_left() -> Option<String> {
     let (alive, made) = objects::alive();
     let thrown = caught::thrown_away();
     if thrown != 0 {
@@ -150,7 +156,7 @@ pub(crate) fn objects_left() -> Option<String> {
 }
 
 /// Writes all bytes to a file that the process has open.
-pub(crate) fn write_all(file: i32, mut bytes: &[u8]) {
+pub fn write_all(file: i32, mut bytes: &[u8]) {
     while !bytes.is_empty() {
         // SAFETY: `bytes` is a valid slice, and `write` reads at most its length from it.
         let written = unsafe { libc::write(file, bytes.as_ptr().cast(), bytes.len()) };

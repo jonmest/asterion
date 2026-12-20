@@ -5,10 +5,10 @@ use super::scheduler::Place;
 use super::scopes::cancel_task;
 use super::scopes::{Cancel, Outcome, Reason, State};
 use super::{Clock, Id, Running, World, answer, cancelled};
-use crate::{caught, failure};
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::{caught, failure};
 
 /// The message of the panic when the deferred code of a cancelled task waits for a task that did
 /// not give a value.

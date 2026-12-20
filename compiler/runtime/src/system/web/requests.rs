@@ -8,10 +8,11 @@ use std::sync::Mutex;
 
 use asterion_abi::{Kind, SHAPE, Shape};
 
-use crate::{failure, system, tasks};
+use crate::{system, tasks};
 use asterion_runtime_fibers::calls;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_panics::failure;
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{text, values};
 

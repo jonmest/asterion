@@ -22,13 +22,13 @@ use super::problems::{self, HttpProblem};
 use super::shapes;
 use super::streams::{self, Source};
 use super::timer;
-use crate::failure;
 use crate::system::addresses;
 use crate::system::race::{self, Stopper};
 use crate::system::reactor::{self, Waited};
 use crate::system::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::failure;
 use asterion_runtime_values::text;
 
 /// A server that listens.

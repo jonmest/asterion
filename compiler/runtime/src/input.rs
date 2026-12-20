@@ -3,7 +3,7 @@
 use std::io::{self, ErrorKind};
 use std::sync::{Mutex, MutexGuard};
 
-use crate::failure;
+use asterion_runtime_panics::failure;
 use asterion_runtime_values::{text, values};
 
 /// What has been read from standard input and not used yet.

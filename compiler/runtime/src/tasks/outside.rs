@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use super::cells::{self, Cell};
 use super::scopes::Reason;
 use super::{Clock, Id, Target, World, answer, cancel, current, suspend, with};
-use crate::failure;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::failure;
 
 /// The result of work outside of the program.
 pub(crate) type Outcome = Box<dyn Any + Send>;

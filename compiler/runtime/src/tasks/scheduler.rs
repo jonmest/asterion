@@ -20,10 +20,10 @@ use super::stopping;
 use super::{
     After, Clock, Id, Numbered, Running, World, answer, cancel, enter, leave, lines, outside, with,
 };
-use crate::{caught, failure};
 use asterion_runtime_fibers::fibers::{self, Results, Step};
 use asterion_runtime_fibers::stack;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::{caught, failure};
 
 /// A scheduler of tasks.
 pub(super) struct Scheduler {

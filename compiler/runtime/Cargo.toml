@@ -18,6 +18,7 @@ path = "src/main.rs"
 asterion-abi.workspace = true
 asterion-runtime-fibers.workspace = true
 asterion-runtime-objects.workspace = true
+asterion-runtime-panics.workspace = true
 asterion-runtime-values.workspace = true
 libc.workspace = true
 corosensei.workspace = true
@@ -41,6 +42,7 @@ publish = false
 asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
+asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
 asterion-runtime-values = { path = "crates/asterion-runtime-values" }
 
 libc = "=0.2.191"

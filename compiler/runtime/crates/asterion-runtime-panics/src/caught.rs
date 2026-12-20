@@ -73,14 +73,15 @@ static THROWN_AWAY: AtomicU64 = AtomicU64::new(0);
 
 /// How many caught panics threw their code away, with what it owned: then objects that it held are
 /// still alive, and the check for objects at the end cannot count exactly.
-pub(crate) fn thrown_away() -> u64 {
+pub fn thrown_away() -> u64 {
     THROWN_AWAY.load(Ordering::Relaxed)
 }
 
 /// Whether a panic of the code that runs now is caught: a call of `catch_panic` around it runs, or
 /// it is a task of a scope that was opened inside of one (MOD-30, EFF-35). Then a panic gives back
 /// its message and the code unwinds; otherwise it ends the process at once.
-pub(crate) fn active() -> bool {
+#[must_use]
+pub fn active() -> bool {
     let running =
         CATCHES.with_borrow(|catches| catches.iter().any(|catch| fibers::is_running(catch.owner)));
     running || fibers::inherits_catch()
@@ -88,7 +89,8 @@ pub(crate) fn active() -> bool {
 
 /// Whether a call of `catch_panic` has not ended on this thread. Only tests call it, and their tasks
 /// all run on the thread of the test (MOD-30).
-pub(crate) fn exists() -> bool {
+#[must_use]
+pub fn exists() -> bool {
     CATCHES.with_borrow(|catches| !catches.is_empty())
 }
 
@@ -98,12 +100,12 @@ type Call0 = extern "C" fn(u64, u64) -> Pair;
 /// Called for a panic that cannot give back its message: if code that `catch_panic` runs panics,
 /// does not come back but throws that code away. Otherwise comes back, and the panic ends the
 /// process.
-pub(crate) fn leave(message: &str) {
+pub fn leave(message: &str) {
     leave_with(Message::Text(message.to_owned()));
 }
 
 /// `leave` for a signal handler: it does not allocate.
-pub(crate) fn leave_from_signal(message: &'static [u8]) {
+pub fn leave_from_signal(message: &'static [u8]) {
     // SAFETY: an all-zero `sigset_t` is a valid value.
     let mut set: libc::sigset_t = unsafe { mem::zeroed() };
     // SAFETY: `set` is valid for writing.
@@ -139,7 +141,7 @@ fn leave_with(message: Message) {
 }
 
 /// How a call of `catch_panic` ended.
-pub(crate) enum Ended {
+pub enum Ended {
     /// A panic ended the code, with `Some(message)` as the result. The panic may have left
     /// deferred code whose end the task never saw: the caller puts back how much deferred code the
     /// task ran when the call began (`ast_catch_panic`).
@@ -152,7 +154,7 @@ pub(crate) enum Ended {
 /// panic ended it, `None` if it came to its end, or its stop signal as it is, also a panic further
 /// out that stopped it. `objects` is nonzero if the result of the closure is an object, which is
 /// let go of. It knows nothing of tasks: see `Ended::Panicked`.
-pub(crate) fn catch(body: u64, handlers: u64, objects: u64) -> Ended {
+pub fn catch(body: u64, handlers: u64, objects: u64) -> Ended {
     let stack = FiberStack::new(STACK_SIZE)
         .unwrap_or_else(|_| failure::panic("the program ran out of memory"));
     let id = CatchId(NEXT.fetch_add(1, Ordering::Relaxed));

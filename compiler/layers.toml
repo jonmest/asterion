@@ -24,6 +24,7 @@ internal = [
     "asterion-abi",
     "asterion-runtime-fibers",
     "asterion-runtime-objects",
+    "asterion-runtime-panics",
     "asterion-runtime-values",
 ]
 external = ["corosensei", "http-body-util", "hyper", "libc", "tokio"]
@@ -36,6 +37,16 @@ external = ["libc"]
 # Fibers, their stacks, the guard area of a full stack, and calls of compiled code.
 [crates.asterion-runtime-fibers]
 internal = ["asterion-abi", "asterion-runtime-objects"]
+external = ["corosensei", "libc"]
+
+# Panics, failures, catch_panic, and standard output.
+[crates.asterion-runtime-panics]
+internal = [
+    "asterion-abi",
+    "asterion-runtime-fibers",
+    "asterion-runtime-objects",
+    "asterion-runtime-values",
+]
 external = ["corosensei", "libc"]
 
 # Text, numbers, arrays, lists, records, and objects of handlers.

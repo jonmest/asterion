@@ -4,7 +4,7 @@ use std::io::{self, Write};
 
 /// What comes after the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Ending {
+pub enum Ending {
     /// A line break.
     Line,
     /// Nothing.
@@ -12,7 +12,7 @@ pub(crate) enum Ending {
 }
 
 /// Writes text to standard output. A program whose output is closed goes on without it.
-pub(crate) fn print(text: &[u8], ending: Ending) {
+pub fn print(text: &[u8], ending: Ending) {
     let mut output = io::stdout().lock();
     let written = output.write_all(text);
     let ended = match ending {
@@ -23,6 +23,6 @@ pub(crate) fn print(text: &[u8], ending: Ending) {
 }
 
 /// Writes everything that waits to standard output.
-pub(crate) fn flush() {
+pub fn flush() {
     io::stdout().lock().flush().ok();
 }

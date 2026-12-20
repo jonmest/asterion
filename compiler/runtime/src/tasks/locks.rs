@@ -5,9 +5,9 @@ use std::collections::VecDeque;
 use super::scheduler::Place;
 use super::scopes::{self, Cancel, Reason, State};
 use super::{Id, Running, World, answer, cancelled, channels};
-use crate::failure;
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::failure;
 
 /// A lock.
 #[derive(Default)]
