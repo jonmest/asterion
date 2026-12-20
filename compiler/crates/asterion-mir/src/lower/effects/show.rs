@@ -185,7 +185,7 @@ impl Context<'_> {
         let declaration = self.declaration(*id)?;
         match &declaration.definition {
             Definition::Wrapper(inner) => {
-                let inner = types::substitute(inner, &declaration.type_parameters, arguments);
+                let inner = self.declared(inner, &declaration.type_parameters, arguments)?;
                 self.show_value(code, &inner, value)
             }
             Definition::Record(_) => {

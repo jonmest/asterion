@@ -131,7 +131,8 @@ impl Context<'_> {
                 match &declaration.definition {
                     Definition::Record(_) | Definition::Sum(_) => Ok(Class::Object),
                     Definition::Wrapper(inner) => {
-                        let inner = substitute(inner, &declaration.type_parameters, arguments);
+                        let inner =
+                            self.declared(inner, &declaration.type_parameters, arguments)?;
                         self.class(&inner, scope)
                     }
                 }

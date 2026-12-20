@@ -342,11 +342,10 @@ impl Lowering<'_, '_> {
         };
         let declaration = self.context.declaration(*id)?;
         match &declaration.definition {
-            Definition::Wrapper(inner) => Ok(types::substitute(
-                inner,
-                &declaration.type_parameters,
-                arguments,
-            )),
+            Definition::Wrapper(inner) => {
+                self.context
+                    .declared(inner, &declaration.type_parameters, arguments)
+            }
             Definition::Record(_) | Definition::Sum(_) => Ok(ty.clone()),
         }
     }

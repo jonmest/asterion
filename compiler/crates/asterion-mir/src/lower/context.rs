@@ -7,6 +7,7 @@ use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::lower::effects::{Shown, Texts};
+use crate::lower::evidence::found::declared;
 use crate::lower::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Function, FunctionId, GlobalId, Static, StaticId};
@@ -226,8 +227,7 @@ impl<'core> Context<'core> {
                 (tag, &variant.fields)
             }
             (Definition::Wrapper(inner), _) => {
-                let inner =
-                    super::types::substitute(inner, &declaration.type_parameters, arguments);
+                let inner = self.declared(inner, &declaration.type_parameters, arguments)?;
                 return self.fields_of(&inner, variant);
             }
             (Definition::Sum(_), None) => return Err(Problem::Broken("a variant without a name")),
@@ -237,6 +237,7 @@ impl<'core> Context<'core> {
             fields,
             parameters: &declaration.type_parameters,
             arguments: arguments.clone(),
+            implementations: &self.core.implementations,
         })
     }
 }
@@ -260,6 +261,8 @@ pub(crate) struct Layout<'core> {
     pub(crate) parameters: &'core [String],
     /// What they stand for.
     pub(crate) arguments: Box<[Ty]>,
+    /// The implementations, which say what the chosen types in the fields are.
+    pub(crate) implementations: &'core [Implementation],
 }
 
 impl Layout<'_> {
@@ -271,7 +274,8 @@ impl Layout<'_> {
             .fields
             .get(position)
             .ok_or(Problem::Broken("no field"))?;
-        let ty = super::types::substitute(&field.ty, self.parameters, &self.arguments);
+        let given = (self.parameters, &self.arguments[..]);
+        let ty = declared(self.implementations, &field.ty, given)?;
         Ok((u32::try_from(position).map_err(|_| too_large())?, ty))
     }
 }

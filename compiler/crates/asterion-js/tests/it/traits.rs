@@ -83,6 +83,8 @@ impl Names {
         Implementation {
             id: self.id("impl Show for List[T]"),
             name: "impl Show for List[T]".to_owned(),
+            of: self.id("Show"),
+            target: Ty::Array(Box::new(item.clone())),
             type_parameters: vec!["T".to_owned()],
             needs: vec![Need {
                 parameter: 0,
@@ -103,6 +105,8 @@ impl Names {
         Implementation {
             id: self.id("impl Show for Bool"),
             name: "impl Show for Bool".to_owned(),
+            of: self.id("Show"),
+            target: Ty::Bool,
             type_parameters: Vec::new(),
             needs: Vec::new(),
             types: Vec::new(),
@@ -120,6 +124,8 @@ impl Names {
         Implementation {
             id: self.id("impl Named for Bool"),
             name: "impl Named for Bool".to_owned(),
+            of: self.id("Named"),
+            target: Ty::Bool,
             type_parameters: Vec::new(),
             needs: Vec::new(),
             types: Vec::new(),

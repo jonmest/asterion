@@ -5,7 +5,7 @@ use asterion_core::{
     ChosenType, Evidence, Implementation, Member, Required, Trait, TraitFunction, Ty, Used,
 };
 use asterion_diag::Diagnostics;
-use asterion_resolve::Signature;
+use asterion_resolve::{Signature, SignatureKind};
 use asterion_span::ItemId;
 
 use crate::code::types::Translation;
@@ -153,9 +153,14 @@ fn with_contents(
         })
     });
     let names = signature.generics.iter();
+    let SignatureKind::Impl(declared) = &signature.kind else {
+        return None;
+    };
     Some(Implementation {
         id,
         name: project.text(id.name),
+        of: declared.of.ok()?,
+        target: translation.ty(*target)?,
         type_parameters: names.map(|generic| project.text(generic.name)).collect(),
         needs: needs(&own_needs),
         types: chosen_types(chosen, &translation)?,

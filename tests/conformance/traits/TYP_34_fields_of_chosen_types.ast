@@ -1,0 +1,140 @@
+// The fields of records and variants can have types that a trait chooses, as in `I.Item`. Where the
+// type argument is known, the field has the type that the implementation for it chooses.
+
+type Firsts[I: Iter] = { first: Option[I.Item], rest: Array[I.Item] }
+
+fn firsts[I: Iter](items: I) -> Firsts[I] {
+  let mut all = []
+  for item in items {
+    all = all.push(item)
+  }
+  Firsts { first: all.first(), rest: all.skip(1) }
+}
+
+fn first_of[I: Iter](of: Firsts[I]) -> Option[I.Item] { of.first }
+
+fn with_first[I: Iter](of: Firsts[I], item: I.Item) -> Firsts[I] { { of with first: Some(item) } }
+
+fn first_or[I: Iter](of: local Firsts[I], other: I.Item) -> I.Item {
+  match of {
+    Firsts { first: Some(item), .. } => item
+    Firsts { first: None, .. } => other
+  }
+}
+
+test "a record with types that a trait chooses" {
+  let numbers: Firsts[Array[i32]] = Firsts { first: Some(1), rest: [2, 3] }
+  assert(numbers.first == Some(1))
+  assert(numbers.rest.len() == 2)
+  let Firsts { first, rest } = numbers
+  assert(first == Some(1) && rest == [2, 3])
+  let changed = { numbers with first: None }
+  assert(changed.first == None)
+}
+
+test "generic functions take such records apart" {
+  let words = firsts(["tea", "cake"])
+  assert(first_of(words) == Some("tea"))
+  assert(with_first(words, "jam").first == Some("jam"))
+  let empty: Firsts[List[Char]] = firsts([])
+  assert(first_or(empty, 'x') == 'x')
+  assert(first_or(firsts(1..4), 0) == 1)
+}
+
+// [TYP-20]
+fn total[I: Iter[Item = i32]](of: Firsts[I]) -> i32 {
+  let first = match of.first {
+    Some(number) => number
+    None => 0
+  }
+  of.rest.fold(first, fn(sum, number) sum + number)
+}
+
+test "a bound that fixes the type" {
+  assert(total(firsts([1, 2, 3])) == 6)
+  assert(total(firsts([4].to_list())) == 4)
+}
+
+type Step[I: Iter] = Done | Item(I.Item, I.State) | Named { item: I.Item }
+
+fn describe(step: Step[Array[Bool]]) -> String {
+  match step {
+    Done => "done"
+    Item(true, at) => "yes at ${at}"
+    Item(false, _) => "no"
+    Named { item: true } => "named yes"
+    Named { item: false } => "named no"
+  }
+}
+
+test "variants, and a `match` that covers all of their values" {
+  assert(describe(Done) == "done")
+  assert(describe(Item(true, 2)) == "yes at 2")
+  assert(describe(Item(false, 0)) == "no")
+  assert(describe(Named { item: false }) == "named no")
+}
+
+type Keep[I: Iter] = { keep: fn(I.Item) -> Bool, all: Array[I.Item] }
+
+fn keep[I: Iter](check: kept fn(I.Item) -> Bool, all: Array[I.Item]) -> Keep[I] {
+  Keep { keep: check, all }
+}
+
+fn kept_items[I: Iter](of: local Keep[I]) -> Array[I.Item] {
+  let Keep { keep, all } = of
+  all.filter(keep)
+}
+
+test "functions and arrays of such types in fields" {
+  let large: Keep[Array[i32]] = keep(fn(number) number > 1, [1, 2, 3])
+  assert(kept_items(large) == [2, 3])
+  assert((large.keep)(5))
+}
+
+opaque type Pick[I: Iter] = { item: I.Item }
+
+fn pick[I: Iter](item: I.Item) -> Pick[I] { Pick { item } }
+
+fn picked[I: Iter](of: Pick[I]) -> I.Item { of.item }
+
+type Picks[I: Iter] = One(Pick[I]) | Many(Array[Pick[I]])
+
+fn count(picks: Picks[Array[i32]]) -> i32 {
+  match picks {
+    One(one) => picked(one)
+    Many(all) => all.fold(0, fn(sum, one) sum + picked(one))
+  }
+}
+
+test "an opaque type, and types inside of each other" {
+  let word: Pick[List[String]] = pick("tea")
+  assert(picked(word) == "tea")
+  assert(count(Many([pick(1), pick(2)])) == 3)
+  assert(count(One(pick(4))) == 4)
+}
+
+// [TYP-25]
+// `deriving` asks for traits only of type parameters, so a field of type `I.Item` needs a bound
+// that fixes the type.
+type Totals[I: Iter[Item = i32]] = { first: I.Item, rest: Array[I.Item] } deriving (Eq, Ord, Debug)
+
+opaque type Total[I: Iter[Item = i32]] = I.Item deriving (Eq, Ord, Debug)
+
+fn total_of(number: i32) -> Total[Array[i32]] { Total(number) }
+
+test "deriving with a bound that fixes the type" {
+  let one: Totals[Array[i32]] = Totals { first: 1, rest: [2] }
+  assert(one == Totals { first: 1, rest: [2] })
+  assert(one < Totals { first: 2, rest: [] })
+  assert(one.debug() == "Totals { first: 1, rest: [2] }")
+  assert(total_of(1) < total_of(2))
+  assert(total_of(3).debug() == "3")
+}
+
+impl Eq for Firsts[Array[i32]] {
+  fn eq(self, other: Self) -> Bool { self.first == other.first && self.rest == other.rest }
+}
+
+test "an implementation by hand for the types that need it" {
+  assert(firsts([1, 2]) == Firsts { first: Some(1), rest: [2] })
+}

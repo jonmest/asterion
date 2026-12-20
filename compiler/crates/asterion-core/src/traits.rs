@@ -50,6 +50,10 @@ pub struct Implementation {
     pub id: ItemId,
     /// Its name, such as `impl Show for List[T]`.
     pub name: String,
+    /// The trait.
+    pub of: ItemId,
+    /// The type that it is for, written with its type parameters.
+    pub target: Ty,
     /// The names of its type parameters.
     pub type_parameters: Vec<String>,
     /// What its type parameters have to implement, in their order.
