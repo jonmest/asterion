@@ -8,7 +8,9 @@
 //! and the arithmetic that panics when a result does not fit (`counts::gives_signal`).
 //!
 //! The lowering checks the signal after the calls that can be stopped by a `handle`. This pass adds
-//! a check after every other one, which passes the signal on to the caller. The counts add the
+//! a check after every other one, which passes the signal on to the caller. A check of the lowering
+//! that does more than pass the signal on, because deferred code, a `handle`, or a fiber is around
+//! the call, first passes a panic on at once. The counts add the
 //! `Drop`s before its `Unwind`, as before every way out, and the check of MIR makes sure that each
 //! such value has its check.
 //!
@@ -17,11 +19,13 @@
 
 use std::mem;
 
-use asterion_abi::RuntimeFunction;
+use asterion_abi::{PANICKED, RuntimeFunction};
 
 use crate::counts;
 use crate::print;
-use crate::tree::{Block, Class, Function, Local, LocalId, Program, Statement, Value};
+use crate::tree::{
+    Block, Class, Compared, Comparison, Function, Local, LocalId, Program, Statement, Value,
+};
 
 /// Whether a program calls `catch_panic`, so that a panic can come back from a call.
 pub(crate) fn catches(program: &Program) -> bool {
@@ -92,11 +96,19 @@ impl Exits<'_> {
                 value,
                 signal,
                 then,
-            } => Statement::Stopped {
-                value,
-                signal,
-                then: self.block(then),
-            },
+            } => {
+                let Block(mut then) = self.block(then);
+                if !passes_on(&then)
+                    && let Some(panicked) = self.pass_panic(value, signal)
+                {
+                    then.splice(0..0, panicked);
+                }
+                Statement::Stopped {
+                    value,
+                    signal,
+                    then: Block(then),
+                }
+            }
             other @ (Statement::Let(..)
             | Statement::Declare(_)
             | Statement::Set(..)
@@ -125,6 +137,28 @@ impl Exits<'_> {
         })
     }
 
+    /// Statements that pass a panic on to the caller at once, without the deferred code, the
+    /// `handle`s, and the ways out of fibers that the other signals take (MODE-26).
+    fn pass_panic(&mut self, value: LocalId, signal: LocalId) -> Option<Vec<Statement>> {
+        let panicked = self.local("panicked")?;
+        let panic = self.local("panic")?;
+        let compared = Value::Compare {
+            operator: Comparison::Equal,
+            compared: Compared::Word,
+            left: signal,
+            right: panicked,
+        };
+        Some(vec![
+            Statement::Let(panicked, Value::Number(PANICKED)),
+            Statement::Let(panic, compared),
+            Statement::If {
+                condition: panic,
+                then: Block(vec![Statement::Unwind { value, signal }]),
+                otherwise: Block::default(),
+            },
+        ])
+    }
+
     fn local(&mut self, name: &str) -> Option<LocalId> {
         let id = LocalId(u32::try_from(self.locals.len()).ok()?);
         self.locals.push(Local {
@@ -133,6 +167,13 @@ impl Exits<'_> {
         });
         Some(id)
     }
+}
+
+/// Whether a block only passes a stop signal on to the caller: then a panic goes there anyway.
+fn passes_on(statements: &[Statement]) -> bool {
+    statements
+        .iter()
+        .all(|statement| matches!(statement, Statement::Unwind { .. }))
 }
 
 /// Whether the statement at `position` is the `Let` of a value that gives a stop signal, and no
