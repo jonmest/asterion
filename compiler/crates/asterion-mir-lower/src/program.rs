@@ -10,6 +10,7 @@ use crate::code::function::Lowering;
 use crate::context::Context;
 use crate::effects::{self, Written};
 use crate::evidence::chosen;
+use crate::inline;
 use crate::problem::{Lowered, Problem};
 use crate::types::{self, Names, TypeScope, TypeText};
 use asterion_mir::Value;
@@ -74,7 +75,7 @@ pub fn lower_with_standard(
         main,
         tests,
     };
-    Ok(crate::inline::inline_program(program, &pure))
+    Ok(inline::inline_program(program, &pure))
 }
 
 /// The functions of the program that have no effects, which the inliner may copy into callers.

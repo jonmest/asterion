@@ -150,15 +150,14 @@ impl<'core> Lowering<'_, 'core> {
             return Ok(found);
         }
         let handlers = self.own_handlers()?;
-        let key = match self.scope.texts.iter().find(|text| text.name == parameter) {
-            Some(text) => text.local,
-            None => {
-                let owner = self.owner()?.id;
-                let key = self.context.text(&mark_text(owner, parameter))?;
-                let local = self.local("key", Class::Number)?;
-                self.prologue(Statement::Let(local, Value::Static(key)));
-                local
-            }
+        let key = if let Some(text) = self.scope.texts.iter().find(|text| text.name == parameter) {
+            text.local
+        } else {
+            let owner = self.owner()?.id;
+            let key = self.context.text(&mark_text(owner, parameter))?;
+            let local = self.local("key", Class::Number)?;
+            self.prologue(Statement::Let(local, Value::Static(key)));
+            local
         };
         let found = Value::Runtime(RuntimeFunction::RowHandlers, vec![handlers, key]);
         let local = self.local("hidden", Class::Object)?;

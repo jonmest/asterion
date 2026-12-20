@@ -63,12 +63,11 @@ impl Lowering<'_, '_> {
         let hidden = self.member_hidden(used)?;
         let evidence = *hidden.first().ok_or(Problem::Broken("no evidence"))?;
         let position = u32::try_from(position).map_err(|_| Problem::Broken("many members"))?;
-        let member = match self.member_closure(evidence, position)? {
-            Some(local) => local,
-            None => {
-                let field = Value::Field(evidence, position);
-                self.assign("member", Ty::Unit, field)?.local
-            }
+        let member = if let Some(local) = self.member_closure(evidence, position)? {
+            local
+        } else {
+            let field = Value::Field(evidence, position);
+            self.assign("member", Ty::Unit, field)?.local
         };
         let (declared, _) = self.context.member(used.function)?;
         let wanted = declared

@@ -19,6 +19,12 @@ enum Adaptor {
     Zip,
 }
 
+/// The position and the length of an adaptor loop.
+struct Bounds {
+    length: LocalId,
+    position: LocalId,
+}
+
 /// What an adaptor loop reads its elements from.
 struct Sources {
     first: LocalId,
@@ -58,7 +64,7 @@ impl Lowering<'_, '_> {
         } else {
             return None;
         };
-        let arguments = arguments.iter().copied().collect();
+        let arguments = arguments.to_vec();
         Some((adaptor, arguments))
     }
 
@@ -105,8 +111,11 @@ impl Lowering<'_, '_> {
         let position = self.assign("position", usize.clone(), Value::Copy(zero.local))?;
         let label = self.loop_label(found.id);
         self.exits.push(Exit::Loop(label));
-        let block = self
-            .block(|this| this.adaptor_round(found, sources, length.local, position.local, label));
+        let bounds = Bounds {
+            length: length.local,
+            position: position.local,
+        };
+        let block = self.block(|this| this.adaptor_round(found, sources, &bounds, label));
         self.exits.pop();
         let (block, ()) = block?;
         self.emit(Statement::Loop(label, block));
@@ -157,16 +166,16 @@ impl Lowering<'_, '_> {
         &mut self,
         found: &ForLoop,
         sources: &Sources,
-        length: LocalId,
-        position: LocalId,
+        bounds: &Bounds,
         label: asterion_mir::LabelId,
     ) -> Lowered<()> {
         let usize = Ty::Integer(Integer::Usize);
+        let position = bounds.position;
         let inside = Value::Compare {
             operator: Comparison::Less,
             compared: Compared::Number(NumberType::Usize),
             left: position,
-            right: length,
+            right: bounds.length,
         };
         let inside = self.assign("inside", Ty::Bool, inside)?;
         self.leave_unless(inside.local, label);
@@ -229,7 +238,12 @@ impl Lowering<'_, '_> {
                 self.bind_pattern(*left, first)?;
                 self.bind_pattern(*right, second)
             }
-            _ => {
+            Pattern::Variable(..)
+            | Pattern::Literal(_)
+            | Pattern::Array { .. }
+            | Pattern::Fields { .. }
+            | Pattern::Wrapped(_)
+            | Pattern::Or(_) => {
                 let ty = Ty::Tuple(vec![first.ty.clone(), second.ty.clone()].into());
                 let fields = vec![first.local, second.local];
                 let pair = self.assign("pair", ty, Value::New { tag: 0, fields })?;

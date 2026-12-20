@@ -59,7 +59,7 @@ fn candidate_bodies(
 
 /// Whether a function is pure, small, and has nothing that cannot be copied into a caller.
 fn is_inlineable(function: &Function, id: FunctionId, pure: &UnorderedSet<FunctionId>) -> bool {
-    if function.locals.len() > LIMIT as usize {
+    if function.locals.len() > usize::try_from(LIMIT).unwrap_or(usize::MAX) {
         return false;
     }
     let mut scan = Scan {
@@ -132,7 +132,7 @@ impl Scan<'_> {
                 }
             }
             Value::CallClosure(..) | Value::Closure(..) | Value::Types(_) | Value::Token(..) => {
-                self.allowed = false
+                self.allowed = false;
             }
             Value::Copy(_)
             | Value::Number(_)
@@ -189,6 +189,14 @@ pub(super) struct Mapping {
     pub(super) exit: LabelId,
 }
 
+/// A call of a small pure function that is being inlined.
+struct InlineCall<'body> {
+    local: LocalId,
+    function: FunctionId,
+    body: &'body Body,
+    arguments: &'body [LocalId],
+}
+
 /// A function while its calls are inlined.
 pub(super) struct Caller<'bodies> {
     locals: Vec<Local>,
@@ -208,7 +216,13 @@ impl Caller<'_> {
     fn statement(&mut self, statement: Statement, output: &mut Vec<Statement>) {
         if let Statement::Let(local, Value::Call(function, arguments)) = statement {
             if let Some(body) = self.bodies.get(&function) {
-                self.inline_call(local, function, body, &arguments, output);
+                let call = InlineCall {
+                    local,
+                    function,
+                    body,
+                    arguments: &arguments,
+                };
+                self.inline_call(&call, output);
                 return;
             }
             let value = Value::Call(function, arguments);
@@ -235,18 +249,30 @@ impl Caller<'_> {
             }
             Statement::Loop(label, body) => Statement::Loop(label, self.block(body)),
             Statement::Labeled(label, body) => Statement::Labeled(label, self.block(body)),
-            other => other,
+            other @ (Statement::Let(..)
+            | Statement::Declare(_)
+            | Statement::Set(..)
+            | Statement::SetGlobal(..)
+            | Statement::SetField { .. }
+            | Statement::Break(_)
+            | Statement::Continue(_)
+            | Statement::Return(_)
+            | Statement::TailCall(..)
+            | Statement::Stopped { .. }
+            | Statement::Unwind { .. }
+            | Statement::Panic(_)
+            | Statement::Dup(_)
+            | Statement::Drop(_)) => other,
         }
     }
 
-    fn inline_call(
-        &mut self,
-        local: LocalId,
-        function: FunctionId,
-        body: &Body,
-        arguments: &[LocalId],
-        output: &mut Vec<Statement>,
-    ) {
+    fn inline_call(&mut self, call: &InlineCall<'_>, output: &mut Vec<Statement>) {
+        let InlineCall {
+            local,
+            function,
+            body,
+            arguments,
+        } = *call;
         if body.parameters.len() != arguments.len() {
             let value = Value::Call(function, arguments.to_vec());
             output.push(Statement::Let(local, value));
@@ -271,9 +297,9 @@ impl Caller<'_> {
     fn mapping(&mut self, result: LocalId, body: &Body, arguments: &[LocalId]) -> Option<Mapping> {
         let mut mapped = UnorderedMap::default();
         for (parameter, argument) in body.parameters.iter().zip(arguments) {
-            let callee = class_of(&body.locals, *parameter)?;
-            let caller = class_of(&self.locals, *argument)?;
-            if callee != caller {
+            let parameter_class = class_of(&body.locals, *parameter)?;
+            let argument_class = class_of(&self.locals, *argument)?;
+            if parameter_class != argument_class {
                 return None;
             }
             mapped.insert(*parameter, *argument);
@@ -354,8 +380,9 @@ fn max_label(block: &Block) -> u32 {
             | Statement::Unwind { .. }
             | Statement::Panic(_)
             | Statement::Dup(_)
-            | Statement::Drop(_) => {}
-            Statement::If { .. } | Statement::Switch { .. } => {}
+            | Statement::Drop(_)
+            | Statement::If { .. }
+            | Statement::Switch { .. } => {}
         }
         for inner in blocks::inner_blocks(statement) {
             largest = largest.max(max_label(inner));

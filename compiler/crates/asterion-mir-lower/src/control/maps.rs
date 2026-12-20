@@ -233,7 +233,12 @@ impl Lowering<'_, '_> {
                 self.bind_pattern(*left, first)?;
                 self.bind_pattern(*right, second)
             }
-            _ => {
+            Pattern::Variable(..)
+            | Pattern::Literal(_)
+            | Pattern::Array { .. }
+            | Pattern::Fields { .. }
+            | Pattern::Wrapped(_)
+            | Pattern::Or(_) => {
                 let ty = Ty::Tuple(vec![first.ty.clone(), second.ty.clone()].into());
                 let fields = vec![first.local, second.local];
                 let pair = self.assign("pair", ty, Value::New { tag: 0, fields })?;
