@@ -69,6 +69,7 @@ A task of `main` cannot use an operation of a `handle` around its scope whose cl
 - Cranelift needs other versions of `hashbrown` and `rustc-hash` than `rowan` does, which the check of dependencies refuses. Every version of Cranelift since 0.112 does. `compiler/deny.toml` therefore skips the two versions that `rowan` needs, and the version of `hashbrown` that `gimli` needs inside Cranelift. That is a change of a check, which a person has to approve.
 - The limit of third-party packages in `compiler/ratchet.toml` goes up by the crates of Cranelift: from 61 to 87.
 - Every call that can stop costs a compare and a branch, and every function with effects gives back one more word.
+- Passing messages between tasks on several cores is slower than on one, because every send, receive, and wake takes the lock of the table and hands a task to Tokio. Eight producers that each send 50,000 numbers through a channel to a consumer of their own (one machine with 16 cores, shared with other work): with almost no work per message, 0.22 s on one thread of Tokio and 0.72 s on 16; with 2,000 rounds of arithmetic per message, 3.2 s on one thread, 1.6 s on 2, 1.1 s on 4, 0.76 s on 8, and 0.83 s on 16. Node needs 2.25 s for the first, with `i64` as `BigInt`. A table for each scheduler, or locks for each channel, are the ways to make the first faster when a program needs it.
 
 ### What leaving out the linker costs
 `0027` expected an ordinary ELF file from libwild. The image after `asterion-start` differs from one in these ways:
