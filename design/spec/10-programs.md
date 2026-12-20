@@ -34,6 +34,7 @@
   | `Net` | Network connections |
   | `Http` | Requests to web servers |
   | `HttpServer` | Answers requests for web servers |
+  | `HttpsServer` | Answers requests for web servers over TLS |
   | `Async` | Waiting |
   | `IO` | Calls to foreign code |
 
@@ -321,6 +322,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function | Type |
   |---|---|
   | `serve[X: Display, E]` | `fn(String, kept fn(Request) -> Response does (Async, Fail[X], E)) -> Unit does (HttpServer, Async, Fail[HttpError], E)` |
+  | `serve_tls[X: Display, E]`, `serve_tls_in_parts[X: Display, E]` | `fn(String, TlsKeys, kept fn(Request) -> Response does (Async, Fail[X], E)) -> Unit does (HttpServer, HttpsServer, Async, Fail[HttpError], E)` |
   | `response` | `fn(u16, String) -> Response` |
   | `path`, `query` | `fn(Request) -> String`, and `fn(Request, String) -> Option[String]` |
   | `request_of`, `from`, `address` | `fn(local Asked) -> Request`, `fn(local Asked) -> String`, `fn(local Server) -> String` |
@@ -339,7 +341,20 @@ Each effect is in the module of the standard library with its name, such as `std
   - `serve` listens, and starts a task for each request (`[EFF-21]`) that calls the function and answers with its result. The failure `Fail[X]` of the function is handled by `serve`, so it is not one of the effects of `serve`; a function without `Fail` fits too, and `X` is then `Never` (`[EFF-09]`). If the function fails or panics, that request is answered with status 500 and an empty body; a failure is written to the standard error output with its `Display` text when that is known, and otherwise saying that a request failed and giving the path of the request; the server goes on; a panic ends the program as every panic does. `serve` ends only by being cancelled or when `listen` or `next` fails, and then stops the server.
   - `response(status, text)` makes a response with the text as UTF-8 and the header `content-type: text/plain; charset=utf-8`. The functions for headers of `[PRG-16]` work on a `Response` as on a `Request`.
   - `listen` fails with `InUse` if the port is taken, `NotAllowed` if the program may not listen, as in a browser, `BadUrl` if the address cannot be read, and `NoAnswer` with the message of the system for another reason. `HttpProblem` has these variants for it.
-  - The target takes the reading of requests, the versions of HTTP, and connections that stay open from the platform or a library that others maintain. Encryption is not part of this rule: a server that the world can reach stands behind a program that does it.
+  - The target takes the reading of requests, the versions of HTTP, and connections that stay open from the platform or a library that others maintain.
+  - A server can speak TLS for `https` URLs, with the effect `HttpsServer` and the keys of the server:
+    ```ml
+    pub effect HttpsServer {
+      fn listen(address: String, keys: TlsKeys) -> Server does Fail[HttpError]
+      fn listen_in_parts(address: String, keys: TlsKeys) -> Server does Fail[HttpError]
+    }
+
+    pub type TlsKeys = { certificate: String, key: String }
+    ```
+    Such a server is used with the operations of `HttpServer`, and its requests and answers are the same as on a server of `HttpServer.listen`; `listen_in_parts` gives the requests as `HttpParts.listen` does (`[PRG-19]`). `serve_tls(address, keys, handler)` is `serve` on such a server, and `serve_tls_in_parts` is `serve_in_parts`.
+  - `certificate` and `key` are the paths of two PEM files: the certificate of the server, followed by the certificates that lead from it to a root, and the private key of the certificate. `listen` reads both files once, before it starts to listen, so a later change to them does not reach the server. If a file cannot be read or has no certificate or no key in it, `listen` fails with ``NoAnswer("the certificate `<path>` cannot be read")`` or ``NoAnswer("the key `<path>` cannot be read")``, and if the key does not belong to the certificate, with ``NoAnswer("the key `<path>` does not belong to the certificate `<path>`")``. It does not listen then.
+  - The server speaks TLS 1.2 and 1.3, and HTTP/2 or HTTP/1.1, whichever the client chooses during the handshake. It does not ask clients for certificates. A connection whose handshake has not ended after 10 seconds is closed, and so is one that does not speak TLS, such as a request of plain HTTP; neither reaches the program. A request over HTTP/2 has the header `host` as one over HTTP/1.1 has it.
+  - In a browser, `listen` and `listen_in_parts` fail with `NotAllowed`.
 
 - **[PRG-19]** **Bodies in parts:** A web server can read the body of a request in parts and send the body of its answer in parts, and the client can send the body of a request in parts. So a large file, a long answer, or events over time are never in memory at once:
   ```ml
