@@ -1,6 +1,7 @@
 //! The threads of Tokio, one for each processor core, which run the tasks of `main` that are ready,
 //! and wait for their timers.
 
+use std::cell::Cell as StdCell;
 use std::mem;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
@@ -34,8 +35,36 @@ pub fn tokio() -> &'static Runtime {
     })
 }
 
-/// Hands a task of `main` that is ready to a thread of Tokio.
+/// How many tasks a thread of Tokio runs one after the other from `NEXT`, before it gives the next
+/// one to the queue of Tokio, so that the work of Tokio and its other tasks get their turn.
+const MOST_IN_A_ROW: u32 = 3;
+
+thread_local! {
+    /// Whether this thread runs a task of `main` (`run_on_thread`).
+    static RUNS: StdCell<bool> = const { StdCell::new(false) };
+    /// A task that a task on this thread made ready, which this thread runs once that task waits or
+    /// ended, without a turn through the queue of Tokio, as Tokio does with the task that a task
+    /// woke last. A task that waits for another often wakes it and then waits.
+    static NEXT: StdCell<Option<Arc<Cell>>> = const { StdCell::new(None) };
+}
+
+/// Hands a task of `main` that is ready to this thread, if it runs a task and has none to run next,
+/// and otherwise to the queue of Tokio.
 pub(crate) fn spawn(cell: Arc<Cell>) {
+    let kept = RUNS.get().then(|| NEXT.replace(Some(Arc::clone(&cell))));
+    match kept {
+        Some(None) => {}
+        // Another task was here first, and stays: this one goes to the queue of Tokio.
+        Some(Some(first)) => {
+            NEXT.set(Some(first));
+            to_tokio(cell);
+        }
+        None => to_tokio(cell),
+    }
+}
+
+/// Hands a task of `main` that is ready to the queue of Tokio.
+fn to_tokio(cell: Arc<Cell>) {
     tokio().spawn(async move { run_on_thread(&cell) });
 }
 
@@ -63,9 +92,30 @@ pub(crate) fn after(action: After) {
     }
 }
 
-/// Runs a task of `main` on the thread of Tokio that this is. A task that was woken while it ran
-/// goes back into the queue; when the last task that runs stops, the scheduler may have ended.
+/// Runs a task of `main` on the thread of Tokio that this is, and then the tasks that it handed
+/// this thread (`NEXT`). A task that was woken while it ran goes back into the queue; when the last
+/// task that runs stops, the scheduler may have ended.
 fn run_on_thread(cell: &Arc<Cell>) {
+    RUNS.set(true);
+    let mut cell = Arc::clone(cell);
+    let mut in_a_row = 0;
+    loop {
+        run_one(&cell);
+        let Some(next) = NEXT.take() else {
+            break;
+        };
+        in_a_row += 1;
+        if in_a_row > MOST_IN_A_ROW {
+            to_tokio(next);
+            break;
+        }
+        cell = next;
+    }
+    RUNS.set(false);
+}
+
+/// Runs a task of `main` until it waits or ended.
+fn run_one(cell: &Arc<Cell>) {
     step(cell);
     let again = {
         let mut hot = cell.hot();
@@ -74,7 +124,7 @@ fn run_on_thread(cell: &Arc<Cell>) {
         again
     };
     if again {
-        spawn(Arc::clone(cell));
+        to_tokio(Arc::clone(cell));
         return;
     }
     if cell.counts.busy.fetch_sub(1, Ordering::AcqRel) == 1 {
