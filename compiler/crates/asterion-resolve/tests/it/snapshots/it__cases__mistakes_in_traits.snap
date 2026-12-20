@@ -47,7 +47,7 @@ pub trait Shape { fn make(self) -> Hidden }
 
 trait Shape { fn area(self) -> i32 }
 fn f() -> i32 { area(1) }
-=> main:2 error[MOD-24] `area`: there is no name called `area` here (check the spelling, or declare it before this place)
+=> main:2 error[MOD-24] `area`: there is no name called `area` here
 
 trait Show { fn a(self) -> i32; fn b(self) -> i32 }
 impl[T, T] Show for Option[T] { fn a(self) -> i32 { 1 }; fn b(self) -> i32 { 2 } }

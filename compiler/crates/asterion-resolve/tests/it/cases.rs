@@ -212,15 +212,3 @@ pub let m = 3
 fn a_top_level_let_that_is_not_one_literal_needs_a_type() {
     assert_snapshot!(report(include_str!("../cases/literals_invalid.txt")));
 }
-
-// [MOD-24]
-#[test]
-fn an_unknown_name_says_to_check_the_spelling_or_declare_it() {
-    let problems = Project::new("fn f() -> i32 { missing }").problems();
-    assert_eq!(problems.len(), 1, "{problems:#?}");
-    assert!(
-        problems[0].contains("check the spelling, or declare it before this place"),
-        "{}",
-        problems[0]
-    );
-}

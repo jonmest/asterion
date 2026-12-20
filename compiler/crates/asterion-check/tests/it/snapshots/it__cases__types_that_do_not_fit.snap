@@ -133,7 +133,7 @@ fn g() -> i32 { let x = fn() return 5; x("a") }
 => main:1 error[TYP-15] `5`: this should be `Unit`, but is `i32` (a test has no result)
 => main:2 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 2: because of this type]
 => main:3 error[TYP-15] `return`: this should be `i32`, but is `Unit` [line 3: the type of the result]
-=> main:4 error[EXP-08] `"a"`: `x` needs no arguments, but gets 1 (remove an argument, or add a parameter or field where it is declared)
+=> main:4 error[EXP-08] `"a"`: `x` needs no arguments, but gets 1
 
 //! file: a
 pub type Status = | Open
@@ -149,7 +149,7 @@ fn g(x: a.Status) -> Unit { b.f(x) }
 fn f() -> i32 { let x = missing_name; x + "a" }
 fn g(x: i32) -> i32 { x.0 + x.name }
 fn h(x: (i32, i32)) -> i32 { x.2 }
-=> main:1 error[MOD-24] `missing_name`: there is no name called `missing_name` here (check the spelling, or declare it before this place)
+=> main:1 error[MOD-24] `missing_name`: there is no name called `missing_name` here
 => main:2 error[EXP-25] `x`: this is `i32`, which is not a tuple
 => main:2 error[TYP-06] `x`: this is `i32`, which is not a record
 => main:3 error[EXP-25] `x.2`: this tuple has 2 elements, so the last one is `.1`
@@ -165,5 +165,5 @@ fn d(x: List[i32]) -> List[String] { x.map(fn(n) n + 1) }
 
 fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { map(x, fn(n) n + 1) }
-=> main:1 error[MOD-24] `list`: there is no name called `list` here (check the spelling, or declare it before this place)
-=> main:2 error[MOD-24] `map`: there is no name called `map` here (check the spelling, or declare it before this place)
+=> main:1 error[MOD-24] `list`: there is no name called `list` here
+=> main:2 error[MOD-24] `map`: there is no name called `map` here

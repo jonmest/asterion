@@ -230,7 +230,7 @@ fn broken(tx: local Tx) -> Tx { let _ = unknown_name; tx }
 => main:3 error[MODE-41] `kept self`: `kept` is written only before the type of a function
 => main:5 warning[ARC-21] `current`: `current` gets values, but they are never used
 => main:5 error[MODE-04] `inner`: `inner` is `local`, so it cannot be put into `current`, which can be used for longer
-=> main:6 error[MOD-24] `unknown_name`: there is no name called `unknown_name` here (check the spelling, or declare it before this place)
+=> main:6 error[MOD-24] `unknown_name`: there is no name called `unknown_name` here
 
 type Tx = { id: i32 }
 trait Reader { fn read(self) -> i32 }

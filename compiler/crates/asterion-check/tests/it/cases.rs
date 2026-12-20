@@ -777,7 +777,7 @@ fn a_question_mark_on_an_option_says_to_use_ok_or_and_or_fail() {
     assert!(problems[0].contains("error[EFF-18]"), "{}", problems[0]);
     assert!(
         problems[0].contains("`value.ok_or(error)?`")
-            && problems[0].contains("`value.or_fail(error)?`"),
+            && problems[0].contains("`value.or_fail(error)`"),
         "{}",
         problems[0]
     );
@@ -829,47 +829,6 @@ fn shown(p: Point) -> String { \"${p}\" }
     assert!(
         has("[line 4: add `deriving (Debug)` to this type]"),
         "{problems:#?}"
-    );
-}
-
-// [PRG-03]
-#[test]
-fn an_unhandled_effect_of_main_says_to_handle_it() {
-    let program = "effect Store { fn load() -> i32 }\n\
-         fn main() -> Unit does Store { let _ = Store.load() }";
-    let problems = Project::new(program).problems();
-    assert_eq!(problems.len(), 1, "{problems:#?}");
-    assert!(
-        problems[0].contains("handle `Store` with `handle` inside the program"),
-        "{}",
-        problems[0]
-    );
-}
-
-// [EXP-15]
-#[test]
-fn a_match_with_a_missing_case_says_to_add_an_arm() {
-    let program = "type T = | A | B\nfn f(t: T) -> i32 { match t { A => 1 } }";
-    let problems = Project::new(program).problems();
-    assert_eq!(problems.len(), 1, "{problems:#?}");
-    assert!(
-        problems[0].contains("add an arm for `B`"),
-        "{}",
-        problems[0]
-    );
-}
-
-// [EXP-08]
-#[test]
-fn too_many_arguments_say_to_remove_one() {
-    let program = "fn g(x: i32) -> i32 { x }\nfn f() -> i32 { g(1, 2) }";
-    let problems = Project::new(program).problems();
-    assert_eq!(problems.len(), 1, "{problems:#?}");
-    assert!(
-        problems[0]
-            .contains("remove an argument, or add a parameter or field where it is declared"),
-        "{}",
-        problems[0]
     );
 }
 

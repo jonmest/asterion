@@ -15,7 +15,7 @@ fn i() -> i32 { add(1, 2)(3) }
 fn j() -> i32 { add(left: 1, 2) }
 => main:2 error[EXP-08] `add(1)`: `add` needs 2 arguments, but gets 1 (`right: i32` is missing)
 => main:3 error[EXP-08] `add()`: `add` needs 2 arguments, but gets none (`left: i32` is missing) (`right: i32` is missing)
-=> main:4 error[EXP-08] `3`: `add` needs 2 arguments, but gets 3 (remove an argument, or add a parameter or field where it is declared)
+=> main:4 error[EXP-08] `3`: `add` needs 2 arguments, but gets 3
 => main:5 error[EXP-08] `rights: 2`: `add` has no parameter called `rights` (did you mean `right`?)
 => main:6 error[EXP-08] `left: 2`: `left` is given twice
 => main:7 error[TYP-15] `"a"`: `left` of `add` should be `i32`, but is `String`
@@ -44,9 +44,9 @@ fn l(x: (i32, i32)) -> i32 { x.sum() }
 => main:3 error[EXP-39] `x.secret()`: `secret` is private to the module of `Order`
 => main:4 error[EXP-39] `x.run(1)`: there is no function `run` for the type `Order` (to call the function in the field, write `(value.run)(...)`)
 => main:5 error[EXP-39] `x.new()`: `new` has no parameters, so it cannot be called on a value
-=> main:6 error[EXP-08] `1`: `total` needs no arguments besides the value before the dot, but gets 1 (remove an argument, or add a parameter or field where it is declared)
+=> main:6 error[EXP-08] `1`: `total` needs no arguments besides the value before the dot, but gets 1
 => main:7 error[EXP-08] `order: x`: `order` is given twice
-=> main:8 error[EXP-08] `2`: `x` needs no arguments, but gets 1 (remove an argument, or add a parameter or field where it is declared)
+=> main:8 error[EXP-08] `2`: `x` needs no arguments, but gets 1
 => main:9 error[EXP-39] `x.sum()`: there is no function `sum` for the type `(i32, i32)`
 
 fn apply(f: fn(i32) -> String) -> String { f(1) }

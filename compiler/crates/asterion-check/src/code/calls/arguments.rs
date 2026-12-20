@@ -157,10 +157,6 @@ impl Checker<'_, '_> {
                 "a parameter with a default value is given only by its name, as in `kind: Main`",
             );
         }
-        if report.notes().is_empty() {
-            report =
-                report.note("remove an argument, or add a parameter or field where it is declared");
-        }
         self.report(report);
         None
     }
@@ -219,9 +215,6 @@ impl Checker<'_, '_> {
                 let (name, ty) = (self.text(*name), self.writer().text(*ty));
                 report = report.note(format!("`{name}: {ty}` is missing"));
             }
-        }
-        if report.notes().is_empty() {
-            report = report.note("write one argument for each parameter");
         }
         self.report(report);
     }

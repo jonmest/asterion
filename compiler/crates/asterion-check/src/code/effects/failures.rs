@@ -167,7 +167,7 @@ impl Checker<'_, '_> {
                 if is_option {
                     let report = Report::new(SpecRule::EFF_18, self.place(node), message);
                     let advice = "for an `Option`, write `value.ok_or(error)?` to turn it into a \
-                                  `Result`, or `value.or_fail(error)?` to fail on `None`";
+                                  `Result`, or `value.or_fail(error)` to fail on `None`";
                     let error = self.report(report.note(advice));
                     return self.poison(error);
                 }

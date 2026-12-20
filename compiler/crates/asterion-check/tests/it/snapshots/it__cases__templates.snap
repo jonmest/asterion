@@ -25,5 +25,5 @@ fn h() -> i32 { lists"a" }
 => main:13 error[EXP-08] `x`: this is `i32`, not a function
 => main:14 error[EXP-29] `wrong`: the function before a text takes the pieces of text and the values, as in `fn sql(text: Array[String], values: Array[SqlValue])`
 => main:15 error[TYP-15] `numbers"${1}"`: this should be `String`, but is `i32` (`i32` can be shown as text: write `value.display()` or `"${value}"`) [line 15: the type of the result]
-=> main:16 error[MOD-24] `missing`: there is no name called `missing` here (check the spelling, or declare it before this place)
+=> main:16 error[MOD-24] `missing`: there is no name called `missing` here
 => main:17 error[EXP-29] `lists`: the function before a text takes the pieces of text and the values, as in `fn sql(text: Array[String], values: Array[SqlValue])`

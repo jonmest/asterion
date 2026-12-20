@@ -227,9 +227,6 @@ impl<'program> Lowering<'program> {
         );
         let report = match note {
             Some(note) => report.note(note),
-            None if what == "name" && report.notes().is_empty() => {
-                report.note("check the spelling, or declare it before this place")
-            }
             None => report,
         };
         self.diagnostics.error(report)

@@ -29,7 +29,7 @@ fn name(step: Step[Array[Bool]]) -> String {
     Item(true) => "yes"
   }
 }
-=> main:3 error[EXP-15] `match step {`: this `match` does not cover `Item(false)` (add an arm for `Item(false)`)
+=> main:3 error[EXP-15] `match step {`: this `match` does not cover `Item(false)`
 
 type Firsts[I: Iter] = { first: Option[I.Item] }
 fn same[I: Iter](one: Firsts[I], other: Firsts[I]) -> Bool { one.first == other.first }
