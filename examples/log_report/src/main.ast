@@ -1,0 +1,194 @@
+//! Reports on a web server log: the ten most requested paths, requests per status, and the 50th
+//! and 99th percentile of the answer time. The log lines have the form
+//! `METHOD path STATUS durationms`, such as `GET /books/1 200 12ms`; other lines are skipped.
+//!
+//! Make a log with `python3 examples/log_report/generate_log.py /tmp/server.log`, then run
+//! `asterion run examples/log_report -- /tmp/server.log`.
+
+import std/console with Console
+import std/env with Env
+import std/files with Files
+import std/map with Map
+
+/// One parsed line of the log.
+pub type Entry = {
+  method: String,
+  path: String,
+  status: u16,
+  duration_ms: i64,
+} deriving (Eq, Debug)
+
+/// The numbers that the program prints.
+pub type Report = {
+  requests: usize,
+  top_paths: Array[(String, usize)],
+  statuses: Array[(u16, usize)],
+  p50: Option[i64],
+  p99: Option[i64],
+} deriving (Eq, Debug)
+
+/// Reads one line, or gives `None` if it is not four fields with a status and a time in `ms`.
+pub fn parse_line(line: String) -> Option[Entry] {
+  let fields = line.trim().split(" ")
+  let (method, path, status_text, time_text) = match (
+    fields.get(0),
+    fields.get(1),
+    fields.get(2),
+    fields.get(3),
+  ) {
+    (Some(method), Some(path), Some(status_text), Some(time_text)) =>
+      (method, path, status_text, time_text)
+    _ => return None
+  }
+  let status = match try u16.parse(status_text) {
+    Ok(value) => value
+    Err(_) => return None
+  }
+  let number = match time_text.strip_suffix("ms") {
+    Some(number) => number
+    None => return None
+  }
+  let duration = match try i64.parse(number) {
+    Ok(value) if value >= 0 => value
+    Ok(_) | Err(_) => return None
+  }
+  Some(Entry { method, path, status, duration_ms: duration })
+}
+
+/// Parses every line of `text` that fits the log format.
+pub fn parse_entries(text: local String) -> Array[Entry] {
+  text.lines().filter_map(parse_line)
+}
+
+fn count_paths(entries: local Array[Entry]) -> Map[String, usize] {
+  entries.fold(Map.new(), fn(counts, entry) {
+    counts.update(entry.path, fn(existing) existing.unwrap_or(0) + 1)
+  })
+}
+
+fn count_statuses(entries: local Array[Entry]) -> Map[u16, usize] {
+  entries.fold(Map.new(), fn(counts, entry) {
+    counts.update(entry.status, fn(existing) existing.unwrap_or(0) + 1)
+  })
+}
+
+fn most_requested(counts: Map[String, usize]) -> Array[(String, usize)] {
+  counts
+    .to_array()
+    .sort_by(fn(left, right) match Ord.compare(right.1, left.1) {
+      Equal => Ord.compare(left.0, right.0)
+      order => order
+    })
+    .take(10)
+}
+
+/// The nearest-rank percentile of an array that is already sorted, or `None` if it is empty.
+fn percentile(sorted: local Array[i64], percent: usize) -> Option[i64] {
+  if sorted.is_empty() { return None }
+  let rank = (sorted.len() * percent + 99) / 100
+  let index = if rank == 0 { 0 } else { rank - 1 }
+  sorted.get(index)
+}
+
+/// Builds the report from the parsed entries, using pipelines and `Map`.
+pub fn report_from(entries: local Array[Entry]) -> Report {
+  let times = entries.map(fn(entry) entry.duration_ms).sort()
+  Report {
+    requests: entries.len(),
+    top_paths: entries |> count_paths |> most_requested,
+    statuses: entries |> count_statuses |> Map.to_array,
+    p50: percentile(times, 50),
+    p99: percentile(times, 99),
+  }
+}
+
+fn format_time(value: Option[i64]) -> String {
+  match value {
+    Some(milliseconds) => "${milliseconds}ms"
+    None => "none"
+  }
+}
+
+/// The report as lines of text.
+pub fn format_report(report: Report) -> String {
+  let mut lines: Array[String] = ["top paths:"]
+  if report.top_paths.is_empty() {
+    lines = lines.push("  (none)")
+  } else {
+    for (path, count) in report.top_paths { lines = lines.push("  ${count} ${path}") }
+  }
+  lines = lines.push("statuses:")
+  if report.statuses.is_empty() {
+    lines = lines.push("  (none)")
+  } else {
+    for (status, count) in report.statuses { lines = lines.push("  ${status} ${count}") }
+  }
+  lines = lines.push("p50: ${format_time(report.p50)}")
+  lines = lines.push("p99: ${format_time(report.p99)}")
+  lines.join("\n")
+}
+
+fn main() -> Unit does Console, Env, Files, Fail[String] {
+  let path = match Env.args().first() {
+    Some(path) => path
+    None => Fail.raise("give the log file as the first argument")
+  }
+  let text = match try files.read_text(path) {
+    Ok(text) => text
+    Err(error) => Fail.raise(error.display())
+  }
+  Console.print_line(format_report(text |> parse_entries |> report_from))
+}
+
+test "a line is parsed when it has four fields and skipped otherwise" {
+  assert(
+    parse_line("GET /books/1 200 12ms")
+      == Some(Entry { method: "GET", path: "/books/1", status: 200, duration_ms: 12 }),
+  )
+  assert(parse_line("  POST /api/notes/add 201 0ms  ") != None)
+  assert(parse_line("GET /books/1 200") == None)
+  assert(parse_line("GET /books/1 nope 12ms") == None)
+  assert(parse_line("GET /books/1 200 12s") == None)
+  assert(parse_line("GET /books/1 200 -4ms") == None)
+  assert(parse_line("") == None)
+}
+
+test "the report counts paths and statuses and takes nearest-rank percentiles" {
+  let lines = [
+    "GET /a 200 10ms",
+    "GET /b 404 20ms",
+    "POST /a 200 30ms",
+    "GET /c 500 40ms",
+    "bad line",
+    "GET /a 200 50ms",
+  ]
+  let report = report_from(parse_entries(lines.join("\n")))
+  assert(report.requests == 5)
+  assert(report.top_paths == [("/a", 3), ("/b", 1), ("/c", 1)])
+  assert(report.statuses == [(200, 3), (404, 1), (500, 1)])
+  assert(report.p50 == Some(30))
+  assert(report.p99 == Some(50))
+}
+
+test "the report keeps only ten paths and handles an empty log" {
+  let mut lines: Array[String] = []
+  for number in 0..12 {
+    for _ in 0..number + 1 { lines = lines.push("GET /p${number} 200 1ms") }
+  }
+  let report = report_from(parse_entries(lines.join("\n")))
+  assert(report.top_paths.len() == 10)
+  assert(report.top_paths.first() == Some(("/p11", 12)))
+  assert(report.top_paths.last() == Some(("/p2", 3)))
+  let empty = report_from([])
+  assert(empty.requests == 0)
+  assert(empty.p50 == None && empty.p99 == None)
+  assert(format_report(empty) == "top paths:\n  (none)\nstatuses:\n  (none)\np50: none\np99: none")
+}
+
+test "the formatted report lists the lines in order" {
+  let report = report_from(parse_entries("GET /a 200 10ms\nGET /a 201 20ms"))
+  assert(
+    format_report(report)
+      == "top paths:\n  2 /a\nstatuses:\n  200 1\n  201 1\np50: 10ms\np99: 20ms",
+  )
+}
