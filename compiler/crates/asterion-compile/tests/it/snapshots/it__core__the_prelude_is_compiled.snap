@@ -3186,6 +3186,11 @@ fn impl Display for HttpError.display(#0 self: HttpError) {
     NotAllowed{} => join("`", #1, "` cannot be used here")
   }
 }
+fn impl Eq for TlsKeys.eq(#0 self: TlsKeys, #1 other: TlsKeys) match String.equal(#0.certificate, #1.certificate) {
+  true => String.equal(#0.key, #1.key)
+  false => false
+}
+fn impl Debug for TlsKeys.debug(#0 self: TlsKeys) join("TlsKeys { certificate: ", impl Debug for String.debug(#0.certificate), ", key: ", impl Debug for String.debug(#0.key), " }")
 fn request(#0 method: Method, #1 url: String) Request { method: #0, url: #1, headers: Array[Header].of(), body: Array[u8].of() }
 fn impl HasHeaders for Request.header_list(#0 self: Request) #0.headers
 fn impl HasHeaders for Request.with_header_list(#0 self: Request, #1 headers: Array[Header]) Request { headers: #1, method: #0.method, url: #0.url, body: #0.body }
@@ -3519,6 +3524,14 @@ fn serve_in_parts[X: Display, E](#0 address: String, #1 handler: fn(Request) -> 
   Ok{_0: #2 value: Server} => #2
   Err{_0: #3 error: HttpError} => perform Fail[HttpError].raise(#3)
 }, fn(#4 value: Request) does (E, HttpParts, Async, Fail[X]) #1(#4))
+fn serve_tls[X: Display, E](#0 address: String, #1 keys: TlsKeys, #2 handler: fn(Request) -> Response does (E, Async, Fail[X])) does (HttpServer, Fail[HttpError], E, HttpsServer, Async) serve_from[X, (E, HttpsServer)] by {#0}(fn() does (HttpServer, Fail[HttpError], E, HttpsServer) match perform HttpsServer.listen(#0, #1) {
+  Ok{_0: #3 value: Server} => #3
+  Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4)
+}, fn(#5 value: Request) does (E, HttpsServer, Async, Fail[X]) #2(#5))
+fn serve_tls_in_parts[X: Display, E](#0 address: String, #1 keys: TlsKeys, #2 handler: fn(Request) -> Response does (E, Async, Fail[X])) does (HttpServer, Fail[HttpError], E, HttpsServer, Async) serve_from[X, (E, HttpsServer)] by {#0}(fn() does (HttpServer, Fail[HttpError], E, HttpsServer) match perform HttpsServer.listen_in_parts(#0, #1) {
+  Ok{_0: #3 value: Server} => #3
+  Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4)
+}, fn(#5 value: Request) does (E, HttpsServer, Async, Fail[X]) #2(#5))
 fn serve_from[X: Display, E](#0 listen: fn() -> Server does (E, HttpServer, Fail[HttpError]), #1 handler: fn(Request) -> Response does (E, Async, Fail[X])) does (E, HttpServer, Fail[HttpError], Async) scope[Unit, (E, HttpServer, Fail[HttpError])](fn(#2 scope: Scope[(E, HttpServer, Fail[HttpError])]) does (E, HttpServer, Fail[HttpError], Async) {
   let #3 server: Server = #0()
   defer perform HttpServer.stop(#3)
@@ -8298,6 +8311,12 @@ impl Debug for HttpProblem {
 }
 impl Display for HttpError {
   display = impl Display for HttpError.display
+}
+impl Eq for TlsKeys {
+  eq = impl Eq for TlsKeys.eq
+}
+impl Debug for TlsKeys {
+  debug = impl Debug for TlsKeys.debug
 }
 impl HasHeaders for Request {
   header_list = impl HasHeaders for Request.header_list
