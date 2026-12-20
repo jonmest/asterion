@@ -101,7 +101,6 @@ impl Scan<'_> {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::Panic(_)
             | Statement::Dup(_)
             | Statement::Drop(_) => {}
             Statement::If {
@@ -116,7 +115,10 @@ impl Scan<'_> {
                 }
             }
             Statement::Loop(_, body) | Statement::Labeled(_, body) => self.block(body),
-            Statement::Stopped { .. } | Statement::Unwind { .. } | Statement::TailCall(..) => {
+            Statement::Stopped { .. }
+            | Statement::Unwind { .. }
+            | Statement::TailCall(..)
+            | Statement::Panic(_) => {
                 self.allowed = false;
             }
         }
@@ -269,6 +271,11 @@ impl Caller<'_> {
     fn mapping(&mut self, result: LocalId, body: &Body, arguments: &[LocalId]) -> Option<Mapping> {
         let mut mapped = UnorderedMap::default();
         for (parameter, argument) in body.parameters.iter().zip(arguments) {
+            let callee = class_of(&body.locals, *parameter)?;
+            let caller = class_of(&self.locals, *argument)?;
+            if callee != caller {
+                return None;
+            }
             mapped.insert(*parameter, *argument);
         }
         let base = self.locals.len();
@@ -307,6 +314,12 @@ impl Caller<'_> {
         self.next_label = self.next_label.checked_add(1)?;
         Some(id)
     }
+}
+
+/// The class of a local of a function.
+fn class_of(locals: &[Local], local: LocalId) -> Option<Class> {
+    let position = usize::try_from(local.0).ok()?;
+    locals.get(position).map(|found| found.class)
 }
 
 /// The class of a local with the types local of an inlined body mapped into the caller.
