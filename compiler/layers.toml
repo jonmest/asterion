@@ -23,6 +23,7 @@ external = []
 internal = [
     "asterion-abi",
     "asterion-runtime-fibers",
+    "asterion-runtime-io",
     "asterion-runtime-objects",
     "asterion-runtime-panics",
     "asterion-runtime-tasks",
@@ -49,6 +50,17 @@ internal = [
     "asterion-runtime-values",
 ]
 external = ["corosensei", "libc"]
+
+# Files, the network, the reactor that they wait on, and the effects that need no reactor.
+[crates.asterion-runtime-io]
+internal = [
+    "asterion-abi",
+    "asterion-runtime-objects",
+    "asterion-runtime-panics",
+    "asterion-runtime-tasks",
+    "asterion-runtime-values",
+]
+external = ["libc", "tokio"]
 
 # Tasks, schedulers, scopes, channels, publishers, locks, turns, and the park interface.
 [crates.asterion-runtime-tasks]

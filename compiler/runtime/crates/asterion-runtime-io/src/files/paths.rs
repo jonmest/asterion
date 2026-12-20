@@ -8,8 +8,8 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::{text, values};
 
 use super::problems::{self, Call, FileProblem};
-use crate::system::reactor;
-use crate::system::results;
+use crate::reactor;
+use crate::results;
 
 /// Runs work with a path on a thread for work that blocks, and makes its answer. A failure names
 /// `path`.
@@ -43,7 +43,8 @@ struct Found {
 }
 
 /// `Files.info(path)`.
-pub(crate) fn info(path: u64) -> Pair {
+#[must_use]
+pub fn info(path: u64) -> Pair {
     let work = |path: &str| {
         let found = fs::metadata(path).map_err(|error| problems::of(&error, call("stat", path)))?;
         let changed = found.modified().ok().and_then(|time| {
@@ -67,7 +68,8 @@ pub(crate) fn info(path: u64) -> Pair {
 }
 
 /// `Files.list(path)`: the names in a folder, in the order of `Ord` for `String`.
-pub(crate) fn list(path: u64) -> Pair {
+#[must_use]
+pub fn list(path: u64) -> Pair {
     let work = |path: &str| {
         let found = fs::metadata(path).map_err(|error| problems::of(&error, call("stat", path)))?;
         if !found.is_dir() {
@@ -90,7 +92,8 @@ pub(crate) fn list(path: u64) -> Pair {
 }
 
 /// `Files.create_folder(path)`, with the folders above it that are missing.
-pub(crate) fn create_folder(path: u64) -> Pair {
+#[must_use]
+pub fn create_folder(path: u64) -> Pair {
     let work = |path: &str| {
         fs::create_dir_all(path).map_err(|error| problems::of(&error, call("mkdir", path)))
     };
@@ -98,7 +101,8 @@ pub(crate) fn create_folder(path: u64) -> Pair {
 }
 
 /// `Files.rename(from, to)`. A failure names `from`.
-pub(crate) fn rename(from: u64, to: u64) -> Pair {
+#[must_use]
+pub fn rename(from: u64, to: u64) -> Pair {
     let to = text::string(to);
     let work = move |from: &str| {
         let renamed = fs::rename(from, &to);
@@ -113,7 +117,8 @@ pub(crate) fn rename(from: u64, to: u64) -> Pair {
 }
 
 /// `Files.remove(path)`: a file, or a folder that is empty.
-pub(crate) fn remove(path: u64) -> Pair {
+#[must_use]
+pub fn remove(path: u64) -> Pair {
     let work = |path: &str| {
         let found = fs::symlink_metadata(path)
             .map_err(|error| problems::of(&error, call("lstat", path)))?;

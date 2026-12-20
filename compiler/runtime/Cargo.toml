@@ -19,6 +19,7 @@ path = "src/main.rs"
 # the folders above it, so it would read `compiler/Cargo.toml` for this one and skip it.
 asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
+asterion-runtime-io = { path = "crates/asterion-runtime-io" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
 asterion-runtime-tasks = { path = "crates/asterion-runtime-tasks" }
@@ -43,6 +44,7 @@ publish = false
 [workspace.dependencies]
 asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
+asterion-runtime-io = { path = "crates/asterion-runtime-io" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
 asterion-runtime-tasks = { path = "crates/asterion-runtime-tasks" }

@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use asterion_runtime_io::reactor;
+use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
@@ -19,8 +21,6 @@ use super::gone::{Gone, Watch};
 use super::outgoing::Outgoing;
 use super::problems::HttpProblem;
 use super::streams;
-use crate::system::reactor;
-use crate::system::results;
 
 /// Why a request of the client failed, once it did, which the request and its writer share.
 pub(super) type Failed = Arc<Mutex<Option<HttpProblem>>>;

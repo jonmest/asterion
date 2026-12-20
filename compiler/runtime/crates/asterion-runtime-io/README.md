@@ -1,0 +1,43 @@
+# `asterion-runtime-io`
+
+The effects of the system for the runtime library of the native target (decisions 0029 and 0030):
+files, the network, the reactor that they wait on, and the effects that need no reactor. It uses
+`asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-panics`,
+`asterion-runtime-tasks`, `libc`, and `tokio`.
+
+## What is in it
+
+- **`reactor.rs`.** The threads of Tokio that do input and output, and the one way in which code of
+  the runtime library waits for them: `wait` runs a future there, and `wait_blocking` work that
+  blocks. A task of `main` is put aside meanwhile through the park interface of
+  `asterion-runtime-tasks`, so other tasks run; outside of tasks, the thread waits for the work
+  itself.
+- **`race.rs`.** A future that ends with the first of two, and `Stopper`, which ends the work of a
+  connection that is closed or a listener that is stopped.
+- **`results.rs`.** The `Result` values that operations of system effects give back.
+- **`addresses.rs`.** Addresses of the network as text, `host:port`, as the JavaScript target reads
+  and writes them.
+- **`files.rs` and `files/`.** The file system (PRG-13): open files, paths, and what went wrong.
+- **`net.rs` and `net/`.** Network connections and listeners (PRG-17), and what went wrong.
+- **`machine.rs` and `machine/`.** The effects that need no reactor: the clock (`clock.rs`),
+  arguments and environment variables (`env.rs`), standard input (`input.rs`), and secure random
+  bytes (`random.rs`).
+
+## What callers rely on
+
+- Asterion values never cross into a future: the caller turns its arguments into Rust values
+  before, and the result into Asterion values after, on its own thread.
+- An open file, a listener, and a connection have numbers that are never used again, so that one
+  that was closed is always noticed.
+- `asterion-runtime-http` uses `reactor`, `race`, `results`, and `addresses` for its servers and
+  its client.
+
+## `unsafe`
+
+Two blocks: reading standard input (`machine/input.rs`) and `getrandom` (`machine/random.rs`).
+
+## Tests
+
+From `compiler/runtime`: `cargo test -p asterion-runtime-io --target x86_64-unknown-linux-musl`.
+The programs that use files and the network are tested from `compiler/` with
+`cargo nextest run -p asterion-cli conformance::io`.

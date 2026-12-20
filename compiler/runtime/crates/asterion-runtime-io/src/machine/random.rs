@@ -10,7 +10,8 @@ use asterion_runtime_panics::failure;
 const PART: u64 = 4096;
 
 /// A new array of `count` bytes from the secure source of the system.
-pub(crate) fn bytes(count: u64) -> u64 {
+#[must_use]
+pub fn bytes(count: u64) -> u64 {
     if u32::try_from(count).is_err() {
         failure::panic("the array is too large");
     }

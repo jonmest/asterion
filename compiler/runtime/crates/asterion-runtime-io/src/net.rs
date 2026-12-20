@@ -6,5 +6,5 @@ mod connections;
 mod listeners;
 mod problems;
 
-pub(crate) use connections::{close, connect, read, write};
-pub(crate) use listeners::{accept, listen, stop};
+pub use connections::{close, connect, read, write};
+pub use listeners::{accept, listen, stop};

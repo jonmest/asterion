@@ -5,13 +5,16 @@ use std::net::SocketAddr;
 
 /// A host and a port.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Address {
-    pub(crate) host: String,
-    pub(crate) port: u16,
+pub struct Address {
+    /// The name or the number of the host, without brackets.
+    pub host: String,
+    /// The port.
+    pub port: u16,
 }
 
 /// Reads `host:port` or `[host]:port`. `None` if it cannot be read.
-pub(crate) fn parse(text: &str) -> Option<Address> {
+#[must_use]
+pub fn parse(text: &str) -> Option<Address> {
     let (host, port) = if let Some(rest) = text.strip_prefix('[') {
         let (host, rest) = rest.split_once(']')?;
         (host, rest.strip_prefix(':')?)
@@ -33,7 +36,8 @@ pub(crate) fn parse(text: &str) -> Option<Address> {
 }
 
 /// The text of an address of a socket.
-pub(crate) fn text(address: SocketAddr) -> String {
+#[must_use]
+pub fn text(address: SocketAddr) -> String {
     match address {
         SocketAddr::V4(address) => format!("{}:{}", address.ip(), address.port()),
         SocketAddr::V6(address) => format!("[{}]:{}", address.ip(), address.port()),

@@ -4,8 +4,8 @@
 use std::cmp::Ordering;
 
 use asterion_abi::{Kind, NumberType};
-
 use asterion_runtime_fibers::fibers;
+use asterion_runtime_io::machine::{clock, env, input, random};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::{caught, console, failure};
@@ -19,7 +19,7 @@ pub(crate) use asterion_runtime_tasks::{
 };
 use asterion_runtime_values::{arrays, handlers, lists, numbers, text};
 
-use crate::{clock, env, input, random, system};
+use crate::system;
 
 pub(crate) extern "C" fn ast_alloc(bytes: u64) -> u64 {
     objects::allocate(bytes)

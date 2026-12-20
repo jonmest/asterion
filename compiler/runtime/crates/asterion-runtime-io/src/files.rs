@@ -6,5 +6,5 @@ mod open;
 mod paths;
 mod problems;
 
-pub(crate) use open::{close, open, read, read_line, seek, write};
-pub(crate) use paths::{create_folder, info, list, remove, rename};
+pub use open::{close, open, read, read_line, seek, write};
+pub use paths::{create_folder, info, list, remove, rename};

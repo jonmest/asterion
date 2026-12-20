@@ -6,7 +6,8 @@ use std::ffi::OsStr;
 use asterion_runtime_values::{text, values};
 
 /// The arguments of the program, as an `Array[String]`, without the name of the program.
-pub(crate) fn args() -> u64 {
+#[must_use]
+pub fn args() -> u64 {
     let arguments: Vec<u64> = env::args_os()
         .skip(1)
         .map(|argument| text::new(&argument.to_string_lossy()))
@@ -16,7 +17,8 @@ pub(crate) fn args() -> u64 {
 
 /// The value of an environment variable as a `Result[String, EnvError]`, which is `Ok` with
 /// its value or `Err(Missing(name))`.
-pub(crate) fn var(name: u64) -> u64 {
+#[must_use]
+pub fn var(name: u64) -> u64 {
     let key = text::string(name);
     let value = env::var_os(&key);
     answer(&key, value.as_deref())

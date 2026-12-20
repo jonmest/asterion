@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
@@ -14,7 +15,6 @@ use super::outgoing::Outgoing;
 use super::problems::HttpProblem;
 use super::shapes::{self, Header};
 use super::writers;
-use crate::system::results;
 
 /// A request that waits for its answer.
 struct Waiting {

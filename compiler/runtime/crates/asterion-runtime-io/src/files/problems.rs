@@ -3,7 +3,7 @@
 
 use std::io;
 
-use crate::system::results;
+use crate::results;
 
 /// A variant of `FileProblem`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,9 +34,9 @@ impl FileProblem {
 /// A failed call of the system: its name, as Node names it, and the paths that it was given.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Call<'path> {
-    pub(crate) name: &'static str,
-    pub(crate) path: Option<&'path str>,
-    pub(crate) to: Option<&'path str>,
+    pub name: &'static str,
+    pub path: Option<&'path str>,
+    pub to: Option<&'path str>,
 }
 
 /// The problem of an error of the system.

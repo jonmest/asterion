@@ -21,7 +21,8 @@ static INPUT: Mutex<Input> = Mutex::new(Input {
 });
 
 /// The next line without its line end, or `None` at the end, as an `Option[String]`.
-pub(crate) fn read_line() -> u64 {
+#[must_use]
+pub fn read_line() -> u64 {
     let mut input = lock();
     match take_line(&mut input) {
         Some(line) => {
@@ -33,7 +34,8 @@ pub(crate) fn read_line() -> u64 {
 }
 
 /// The rest of the input, as a `String`.
-pub(crate) fn read_all() -> u64 {
+#[must_use]
+pub fn read_all() -> u64 {
     let mut input = lock();
     read_more_until_end(&mut input);
     let bytes: Vec<u8> = input.bytes.drain(..).collect();

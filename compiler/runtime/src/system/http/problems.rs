@@ -3,7 +3,7 @@
 use std::io;
 use std::net::SocketAddr;
 
-use crate::system::{addresses, results};
+use asterion_runtime_io::{addresses, results};
 
 /// A variant of `HttpProblem`, in the order of its declaration.
 #[derive(Debug, Clone, PartialEq, Eq)]

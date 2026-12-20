@@ -15,7 +15,7 @@ use tokio::runtime::{Handle, Runtime};
 use tokio::task;
 
 /// How waiting for a future ended.
-pub(crate) enum Waited<T> {
+pub enum Waited<T> {
     /// The future gave this.
     Done(T),
     /// The task was cancelled meanwhile, and the future was dropped: its stop signal.
@@ -24,7 +24,8 @@ pub(crate) enum Waited<T> {
 
 /// The runtime of Tokio, the one that runs the tasks of `main`. It starts at the first use, so
 /// that a test, which runs in a process of its own, starts its own.
-pub(crate) fn tokio() -> &'static Runtime {
+#[must_use]
+pub fn tokio() -> &'static Runtime {
     tasks::tokio()
 }
 
@@ -39,7 +40,7 @@ fn block_on<T>(future: impl Future<Output = T>) -> T {
 }
 
 /// Waits until `future` is done, and gives back what it gave.
-pub(crate) fn wait<T, F>(future: F) -> Waited<T>
+pub fn wait<T, F>(future: F) -> Waited<T>
 where
     T: Send + 'static,
     F: Future<Output = T> + Send + 'static,
@@ -70,7 +71,7 @@ where
 }
 
 /// Runs `work`, which blocks its thread, on a thread of Tokio for such work, and waits for it.
-pub(crate) fn wait_blocking<T, W>(work: W) -> Waited<T>
+pub fn wait_blocking<T, W>(work: W) -> Waited<T>
 where
     T: Send + 'static,
     W: FnOnce() -> T + Send + 'static,

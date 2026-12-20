@@ -3,7 +3,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The moment of the call, as the word that an `i64` uses.
-pub(crate) fn now() -> u64 {
+#[must_use]
+pub fn now() -> u64 {
     millis(SystemTime::now()).cast_unsigned()
 }
 

@@ -3,13 +3,10 @@
 //! An executable is this program, followed by the image of the compiled program (see the crate
 //! `asterion-abi`). It finds the image in its own file, maps it, and runs it.
 
-mod clock;
-mod env;
 mod exports;
-mod input;
 mod load;
-mod random;
 mod start;
+mod stopping;
 mod system;
 mod table;
 mod tests;

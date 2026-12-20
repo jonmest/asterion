@@ -15,8 +15,8 @@ use asterion_runtime_values::bytes;
 use asterion_runtime_values::text;
 
 use super::problems::{self, Call, FileProblem};
-use crate::system::reactor;
-use crate::system::results;
+use crate::reactor;
+use crate::results;
 
 /// The most that one read of the system takes.
 const PART: usize = 1 << 20;
@@ -60,7 +60,8 @@ struct Failed {
 }
 
 /// `Files.open(path, mode)`.
-pub(crate) fn open(path: u64, mode: u64) -> Pair {
+#[must_use]
+pub fn open(path: u64, mode: u64) -> Pair {
     let path = text::string(path);
     let mode = mode_of(mode);
     let given = path.clone();
@@ -176,7 +177,8 @@ fn take(file: &mut OpenFile, count: usize) -> Vec<u8> {
 }
 
 /// `Files.read(file, count)`.
-pub(crate) fn read(number: u64, count: u64) -> Pair {
+#[must_use]
+pub fn read(number: u64, count: u64) -> Pair {
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let work = move |file: &mut OpenFile| {
         if file.bytes.is_empty() && count > 0 {
@@ -190,7 +192,8 @@ pub(crate) fn read(number: u64, count: u64) -> Pair {
 }
 
 /// `Files.read_line(file)`: the next line without its line end, or `None` at the end.
-pub(crate) fn read_line(number: u64) -> Pair {
+#[must_use]
+pub fn read_line(number: u64) -> Pair {
     let work = |file: &mut OpenFile| {
         let mut end = file.bytes.iter().position(|byte| *byte == b'\n');
         while end.is_none() {
@@ -229,7 +232,8 @@ pub(crate) fn read_line(number: u64) -> Pair {
 }
 
 /// `Files.write(file, bytes)`: writes all bytes.
-pub(crate) fn write(number: u64, bytes: u64) -> Pair {
+#[must_use]
+pub fn write(number: u64, bytes: u64) -> Pair {
     let bytes = bytes::to_vec(bytes);
     let work = move |file: &mut OpenFile| {
         if file.can_read {
@@ -250,7 +254,8 @@ pub(crate) fn write(number: u64, bytes: u64) -> Pair {
 }
 
 /// `Files.seek(file, position)`.
-pub(crate) fn seek(number: u64, position: u64) -> Pair {
+#[must_use]
+pub fn seek(number: u64, position: u64) -> Pair {
     let work = move |file: &mut OpenFile| {
         file.bytes.clear();
         if file.position.is_some() {
@@ -262,7 +267,7 @@ pub(crate) fn seek(number: u64, position: u64) -> Pair {
 }
 
 /// `Files.close(file)`. Closing a file that was closed is a panic.
-pub(crate) fn close(number: u64) {
+pub fn close(number: u64) {
     let removed = OPEN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -275,7 +280,7 @@ pub(crate) fn close(number: u64) {
 #[cfg(test)]
 mod tests {
     use super::{Mode, open_file};
-    use crate::system::files::problems::FileProblem;
+    use crate::files::problems::FileProblem;
 
     #[test]
     fn a_folder_cannot_be_opened_as_a_file() {

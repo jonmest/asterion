@@ -7,10 +7,7 @@ use std::task::Poll;
 use tokio::sync::watch;
 
 /// Runs `work` until it ends, or until `stop` ends first: then `None`.
-pub(crate) async fn unless<T>(
-    work: impl Future<Output = T>,
-    stop: impl Future<Output = ()>,
-) -> Option<T> {
+pub async fn unless<T>(work: impl Future<Output = T>, stop: impl Future<Output = ()>) -> Option<T> {
     let mut work = pin!(work);
     let mut stop = pin!(stop);
     poll_fn(|context| {
@@ -26,20 +23,28 @@ pub(crate) async fn unless<T>(
 }
 
 /// Ends the work of others: a connection that is closed, or a listener that is stopped.
-pub(crate) struct Stopper(watch::Sender<bool>);
+pub struct Stopper(watch::Sender<bool>);
+
+impl Default for Stopper {
+    fn default() -> Stopper {
+        Stopper::new()
+    }
+}
 
 impl Stopper {
-    pub(crate) fn new() -> Stopper {
+    /// A stopper that has not stopped yet.
+    #[must_use]
+    pub fn new() -> Stopper {
         Stopper(watch::Sender::new(false))
     }
 
     /// Ends what waits for `stopped`, now and later.
-    pub(crate) fn stop(&self) {
+    pub fn stop(&self) {
         self.0.send_replace(true);
     }
 
     /// Ends when `stop` was called.
-    pub(crate) fn stopped(&self) -> impl Future<Output = ()> + Send + 'static {
+    pub fn stopped(&self) -> impl Future<Output = ()> + Send + 'static {
         let mut receiver = self.0.subscribe();
         async move {
             receiver.wait_for(|stopped| *stopped).await.ok();

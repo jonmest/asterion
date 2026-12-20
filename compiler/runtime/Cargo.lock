@@ -12,6 +12,7 @@ version = "0.0.0"
 dependencies = [
  "asterion-abi",
  "asterion-runtime-fibers",
+ "asterion-runtime-io",
  "asterion-runtime-objects",
  "asterion-runtime-panics",
  "asterion-runtime-tasks",
@@ -30,6 +31,19 @@ dependencies = [
  "asterion-runtime-objects",
  "corosensei",
  "libc",
+]
+
+[[package]]
+name = "asterion-runtime-io"
+version = "0.0.0"
+dependencies = [
+ "asterion-abi",
+ "asterion-runtime-objects",
+ "asterion-runtime-panics",
+ "asterion-runtime-tasks",
+ "asterion-runtime-values",
+ "libc",
+ "tokio",
 ]
 
 [[package]]

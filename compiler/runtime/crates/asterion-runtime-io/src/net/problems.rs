@@ -3,7 +3,7 @@
 
 use std::io;
 
-use crate::system::results;
+use crate::results;
 
 /// A variant of `NetProblem`.
 #[derive(Debug, Clone, PartialEq, Eq)]

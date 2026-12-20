@@ -12,10 +12,10 @@ use tokio::net::TcpListener;
 
 use super::connections;
 use super::problems::{self, NetProblem};
-use crate::system::addresses;
-use crate::system::race::{self, Stopper};
-use crate::system::reactor::{self, Waited};
-use crate::system::results;
+use crate::addresses;
+use crate::race::{self, Stopper};
+use crate::reactor::{self, Waited};
+use crate::results;
 
 /// A listener that takes connections.
 struct Listener {
@@ -31,7 +31,8 @@ static OPEN: Mutex<BTreeMap<u64, Arc<Listener>>> = Mutex::new(BTreeMap::new());
 static LAST: AtomicU64 = AtomicU64::new(0);
 
 /// `Net.listen(address)`.
-pub(crate) fn listen(address: u64) -> Pair {
+#[must_use]
+pub fn listen(address: u64) -> Pair {
     let address = text::string(address);
     let Some(parsed) = addresses::parse(&address) else {
         return results::answer(Waited::Done(()), |()| {
@@ -66,7 +67,7 @@ fn listening(listener: TcpListener, address: &str) -> u64 {
 }
 
 /// `Net.accept(listener)`: waits for the next connection.
-pub(crate) fn accept(listener: u64) -> Pair {
+pub fn accept(listener: u64) -> Pair {
     let number = objects::field(listener, 0);
     let found = {
         let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -92,7 +93,7 @@ pub(crate) fn accept(listener: u64) -> Pair {
 }
 
 /// `Net.stop(listener)`. Stopping a listener that was stopped is a panic.
-pub(crate) fn stop(listener: u64) {
+pub fn stop(listener: u64) {
     let number = objects::field(listener, 0);
     let removed = OPEN
         .lock()

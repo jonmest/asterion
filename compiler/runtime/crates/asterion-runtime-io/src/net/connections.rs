@@ -15,10 +15,10 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::Mutex as Lock;
 
 use super::problems::{self, NetProblem};
-use crate::system::addresses;
-use crate::system::race::{self, Stopper};
-use crate::system::reactor;
-use crate::system::results;
+use crate::addresses;
+use crate::race::{self, Stopper};
+use crate::reactor;
+use crate::results;
 
 /// The most that one read of the system takes.
 const PART: usize = 65536;
@@ -72,7 +72,8 @@ fn connection_of(connection: u64) -> Arc<Connection> {
 }
 
 /// `Net.connect(address)`.
-pub(crate) fn connect(address: u64) -> Pair {
+#[must_use]
+pub fn connect(address: u64) -> Pair {
     let address = text::string(address);
     let Some(parsed) = addresses::parse(&address) else {
         return results::answer(reactor::Waited::Done(()), |()| {
@@ -91,7 +92,8 @@ pub(crate) fn connect(address: u64) -> Pair {
 }
 
 /// `Net.read(connection, count)`: at most `count` bytes, and none at the end.
-pub(crate) fn read(connection: u64, count: u64) -> Pair {
+#[must_use]
+pub fn read(connection: u64, count: u64) -> Pair {
     let found = connection_of(connection);
     let peer = found.peer.clone();
     if count == 0 {
@@ -134,7 +136,8 @@ pub(crate) fn read(connection: u64, count: u64) -> Pair {
 }
 
 /// `Net.write(connection, bytes)`: writes all bytes.
-pub(crate) fn write(connection: u64, bytes: u64) -> Pair {
+#[must_use]
+pub fn write(connection: u64, bytes: u64) -> Pair {
     let found = connection_of(connection);
     let peer = found.peer.clone();
     let bytes = bytes::to_vec(bytes);
@@ -164,7 +167,7 @@ pub(crate) fn write(connection: u64, bytes: u64) -> Pair {
 }
 
 /// `Net.close(connection)`. Closing a connection that was closed is a panic.
-pub(crate) fn close(connection: u64) {
+pub fn close(connection: u64) {
     let number = objects::field(connection, 0);
     let removed = OPEN
         .lock()
