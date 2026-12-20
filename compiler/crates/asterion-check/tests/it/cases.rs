@@ -767,3 +767,18 @@ fn f() -> Unit {
         problems[0]
     );
 }
+
+// [EFF-18]
+#[test]
+fn a_question_mark_on_an_option_says_to_use_ok_or_and_or_fail() {
+    let program = "fn f(value: Option[i32]) -> i32 { value? }";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(problems[0].contains("error[EFF-18]"), "{}", problems[0]);
+    assert!(
+        problems[0].contains("`value.ok_or(error)?`")
+            && problems[0].contains("`value.or_fail(error)?`"),
+        "{}",
+        problems[0]
+    );
+}
