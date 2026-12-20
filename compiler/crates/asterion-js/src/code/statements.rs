@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use asterion_core::{Body, Expr, ExprId, Float, Function, Literal, Number, VariableId};
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
+use crate::code::iterations::Iterations;
 use crate::code::loops;
 use crate::code::loops::{Around, Frame, FrameState, Written};
 use crate::code::matches;
@@ -68,6 +69,8 @@ pub(crate) struct Shared {
     pub(crate) traits: UnorderedMap<ItemId, String>,
     pub(crate) signatures: Signatures,
     pub(crate) waiting: WaitingPlan,
+    /// The prelude implementations of `Iter` that loops know (EXP-19).
+    pub(crate) iterations: Iterations,
 }
 
 /// The code of one function or test.
@@ -204,9 +207,11 @@ impl<'program> Code<'program> {
     }
 
     pub(crate) fn statements(&self, id: ExprId, target: Target, depth: usize) -> String {
-        let space = indent(depth);
         match &self.body.expressions[id] {
             Expr::Block { steps, value } => {
+                if let Some(found) = self.known_loop(steps, *value) {
+                    return self.emit_known_loop(&found, depth) + &nothing(target, depth);
+                }
                 if let Some(list) = self.deferred.get(&id) {
                     let value = *value;
                     let block = Deferring { list, steps, value };
@@ -228,7 +233,7 @@ impl<'program> Code<'program> {
                 self.statements(*value, Target::Block, depth)
             }
             Expr::Literal(Literal::Unit) if matches!(target, Target::Result | Target::Block) => {
-                format!("{space}return;\n")
+                format!("{}return;\n", indent(depth))
             }
             Expr::Literal(_) | Expr::Variable(_) if target == Target::Ignored => String::new(),
             Expr::Assign { variable, value } => self.assign(*variable, *value, target, depth),

@@ -1,0 +1,39 @@
+---
+source: crates/asterion-js/tests/it/loops.rs
+expression: code
+---
+
+function $impl_Iter_for_Range_T_start(parameter) {
+  return;
+}
+
+function $impl_Iter_for_Range_T_next(parameter, parameter$2) {
+  return;
+}
+
+$.test([
+  {
+    name: "main: loop",
+    run: () => {
+      let sum = 0n;
+      const items = { from: 0n, to: 10n, has_end: false };
+      const $$from0 = items.from;
+      const $$to0 = items.to;
+      const $$hasEnd0 = items.has_end;
+      let $$number0 = $$from0;
+      let $$more0 = $$hasEnd0 ? $$from0 <= $$to0 : $$from0 < $$to0;
+      while ($$more0) {
+        const item = $$number0;
+        if ($$number0 === $$to0) {
+          $$more0 = false;
+        } else {
+          $$number0 = $$number0 + 1n;
+          $$more0 = $$hasEnd0 ? $$number0 <= $$to0 : $$number0 < $$to0;
+        }
+        sum = $.i64(sum + item);
+      }
+      return sum;
+    },
+  },
+], () => {
+});

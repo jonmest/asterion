@@ -4,5 +4,7 @@
 #[cfg(test)]
 mod javascript;
 #[cfg(test)]
+mod loops;
+#[cfg(test)]
 mod runtime;
 mod traits;

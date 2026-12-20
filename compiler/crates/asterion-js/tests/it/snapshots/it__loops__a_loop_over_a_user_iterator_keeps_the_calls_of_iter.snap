@@ -1,0 +1,36 @@
+---
+source: crates/asterion-js/tests/it/loops.rs
+expression: code
+---
+
+function $impl_Iter_for_Countdown_start(parameter) {
+  return;
+}
+
+function $impl_Iter_for_Countdown_next(parameter, parameter$2) {
+  return;
+}
+
+$.test([
+  {
+    name: "main: loop",
+    run: () => {
+      let sum = 0n;
+      const items = { from: 3n };
+      let state = $impl_Iter_for_Countdown_start(items);
+      while (true) {
+        const value = $impl_Iter_for_Countdown_next(items, state);
+        if (value.tag === "Some") {
+          const item = value._0[0];
+          const next = value._0[1];
+          state = next;
+          sum = $.i64(sum + item);
+        } else {
+          break;
+        }
+      }
+      return sum;
+    },
+  },
+], () => {
+});

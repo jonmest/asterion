@@ -253,12 +253,23 @@ impl Code<'_> {
     }
 
     pub(crate) fn loop_(&self, id: LoopId, body: ExprId, depth: usize) -> String {
-        let space = statements::indent(depth);
         let (condition, body) = match self.condition(id, body) {
             Some((condition, body)) => (self.expr(condition, depth), body),
             None => ("true".to_owned(), body),
         };
         let write = || self.statements(body, Target::Ignored, depth + 1);
+        self.counted_loop(id, &condition, depth, write)
+    }
+
+    /// Writes a loop with a condition that is already JavaScript text.
+    pub(crate) fn counted_loop(
+        &self,
+        id: LoopId,
+        condition: &str,
+        depth: usize,
+        write: impl FnOnce() -> String,
+    ) -> String {
+        let space = statements::indent(depth);
         let written = self.inside(Around::Loop(id), write);
         let label = if written.ways.contains(&Way::Labeled) {
             format!("loop{}: ", id.0)
