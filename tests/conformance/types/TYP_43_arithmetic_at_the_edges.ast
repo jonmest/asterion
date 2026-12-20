@@ -260,7 +260,6 @@ test "i8 divide the smallest by minus one" {
   let _ = divide8(min, minus_one)
 }
 
-// panics: the result does not fit `i8`
 test "i8 remainder of the smallest by minus one is zero" {
   let min: i8 = -128
   let minus_one: i8 = -1
@@ -275,7 +274,7 @@ test "u8 divide by zero" {
 }
 
 // panics: the result does not fit `usize`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:274
+// |   types/TYP_43_arithmetic_at_the_edges.ast:281
 test "one less than an empty array length overflows" {
   let empty: Array[i64] = []
   let length = empty.len()
