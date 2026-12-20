@@ -14,71 +14,6 @@ use crate::tree::{
     StaticId, Value,
 };
 
-/// An operation of a system effect that the native target runs with a function of the runtime.
-struct SystemOperation {
-    /// The effect that declares it.
-    effect: &'static str,
-    /// Its name in the effect.
-    name: &'static str,
-    /// The function of the runtime library that does it.
-    runtime: RuntimeFunction,
-}
-
-/// The operations of the system effects that the native target has.
-const SYSTEM_OPERATIONS: [SystemOperation; 8] = [
-    SystemOperation {
-        effect: "Console",
-        name: "print",
-        runtime: RuntimeFunction::Print,
-    },
-    SystemOperation {
-        effect: "Console",
-        name: "print_line",
-        runtime: RuntimeFunction::PrintLine,
-    },
-    SystemOperation {
-        effect: "Console",
-        name: "read_line",
-        runtime: RuntimeFunction::ReadLine,
-    },
-    SystemOperation {
-        effect: "Console",
-        name: "read_all",
-        runtime: RuntimeFunction::ReadAll,
-    },
-    SystemOperation {
-        effect: "Env",
-        name: "args",
-        runtime: RuntimeFunction::EnvArgs,
-    },
-    SystemOperation {
-        effect: "Env",
-        name: "var",
-        runtime: RuntimeFunction::EnvVar,
-    },
-    SystemOperation {
-        effect: "Clock",
-        name: "now",
-        runtime: RuntimeFunction::ClockNow,
-    },
-    SystemOperation {
-        effect: "Random",
-        name: "bytes",
-        runtime: RuntimeFunction::RandomBytes,
-    },
-];
-
-/// The effects of the system that the native target has.
-const SYSTEM_EFFECTS: [&str; 4] = ["Console", "Env", "Clock", "Random"];
-
-/// The function of the runtime library for an operation of a system effect, if there is one.
-fn system_runtime(effect: &str, operation: &str) -> Option<RuntimeFunction> {
-    SYSTEM_OPERATIONS
-        .iter()
-        .find(|known| known.effect == effect && known.name == operation)
-        .map(|known| known.runtime)
-}
-
 impl<'core> Context<'core> {
     /// A function that calls a function of the program, for its value: it gets itself, the
     /// handlers, and the parameters, and passes on the first `hidden` values that it captured.
@@ -169,7 +104,8 @@ impl<'core> Context<'core> {
                 "an operation of something that is not an effect",
             ));
         };
-        if system_runtime(name, operation).is_some() || (name == "Async" && operation == "sleep") {
+        let known = effects::system_runtime(name, operation).is_some();
+        if known || (name == "Async" && operation == "sleep") {
             return Ok(());
         }
         Err(Problem::NotYet(Feature::SystemEffect(format!(
@@ -201,7 +137,7 @@ impl<'core> Context<'core> {
                 fields.push(StaticField::Static(self.async_handler()?));
                 continue;
             }
-            if !SYSTEM_EFFECTS.contains(&name.as_str()) {
+            if !effects::SYSTEM_EFFECTS.contains(&name.as_str()) {
                 return Err(Problem::NotYet(Feature::SystemEffect(name.clone())));
             }
             let key = self.effect_key(effect)?;
@@ -222,7 +158,7 @@ impl<'core> Context<'core> {
         let declaration = self.effect(effect)?;
         let mut fields = Vec::new();
         for operation in &declaration.operations {
-            let runtime = system_runtime(&declaration.name, &operation.name);
+            let runtime = effects::system_runtime(&declaration.name, &operation.name);
             let function = self.system_clause(&declaration.name, operation, runtime)?;
             fields.push(StaticField::Static(self.static_closure(function)?));
         }
@@ -326,8 +262,20 @@ impl<'core> Context<'core> {
                     Statement::Return(unit),
                 ])
             }
-            Returns::Pair | Returns::Panic => Err(Problem::Broken(
-                "a system operation whose runtime function does not give back a word",
+            Returns::Pair => {
+                // An operation that waits: a task that was cancelled meanwhile stops (EFF-36).
+                let class = self.class(&operation.result, &types::TypeScope::default())?;
+                let result = add_local(locals, "result", class)?;
+                let stopped = add_local(locals, "stopped", Class::Number)?;
+                let signal = add_local(locals, "signal", Class::Number)?;
+                Ok(vec![
+                    Statement::Let(result, called),
+                    effects::passed_on(stopped, signal),
+                    Statement::Return(result),
+                ])
+            }
+            Returns::Panic => Err(Problem::Broken(
+                "a system operation whose runtime function only panics",
             )),
         }
     }

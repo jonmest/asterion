@@ -1,0 +1,81 @@
+//! What went wrong with the network: the variants of `NetProblem`, from the errors of the system,
+//! as the JavaScript target gives them (PRG-17).
+
+use std::io;
+
+use crate::system::results;
+
+/// A variant of `NetProblem`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum NetProblem {
+    BadAddress,
+    InUse,
+    Refused,
+    NotAllowed,
+    Closed,
+    /// Another problem, with the message of the system.
+    Other(String),
+}
+
+impl NetProblem {
+    /// The value of `NetProblem`.
+    pub(crate) fn object(&self) -> u64 {
+        match self {
+            NetProblem::BadAddress => results::problem(0, None),
+            NetProblem::InUse => results::problem(1, None),
+            NetProblem::Refused => results::problem(2, None),
+            NetProblem::NotAllowed => results::problem(3, None),
+            NetProblem::Closed => results::problem(4, None),
+            NetProblem::Other(message) => results::problem(5, Some(message)),
+        }
+    }
+
+    /// `Err` of a `NetError` with the address and this problem.
+    pub(crate) fn failure(&self, address: &str) -> u64 {
+        results::err(results::error(address, self.object()))
+    }
+}
+
+/// The problem of an error of the system for a call such as `connect` with an address.
+pub(crate) fn of(error: &io::Error, call: &str, address: &str) -> NetProblem {
+    match error.raw_os_error() {
+        Some(libc::EADDRINUSE) => NetProblem::InUse,
+        Some(libc::ECONNREFUSED) => NetProblem::Refused,
+        Some(libc::EACCES | libc::EPERM) => NetProblem::NotAllowed,
+        Some(libc::EINVAL | libc::EADDRNOTAVAIL) => NetProblem::BadAddress,
+        Some(number) => NetProblem::Other(message(number, error, call, address)),
+        // Names that cannot be found give no number of the system.
+        None if error.to_string().contains("lookup") => NetProblem::BadAddress,
+        None => NetProblem::Other(error.to_string()),
+    }
+}
+
+/// The message of Node for an error, such as `connect ETIMEDOUT 10.0.0.1:80`.
+fn message(number: i32, error: &io::Error, call: &str, address: &str) -> String {
+    let code = match number {
+        libc::ETIMEDOUT => "ETIMEDOUT",
+        libc::ECONNRESET => "ECONNRESET",
+        libc::ENETUNREACH => "ENETUNREACH",
+        libc::EHOSTUNREACH => "EHOSTUNREACH",
+        libc::EPIPE => "EPIPE",
+        libc::EMFILE => "EMFILE",
+        libc::ENFILE => "ENFILE",
+        _ => return error.to_string(),
+    };
+    format!("{call} {code} {address}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NetProblem, of};
+    use std::io;
+
+    #[test]
+    fn errors_of_the_system_are_the_problems_of_javascript() {
+        let used = io::Error::from_raw_os_error(libc::EADDRINUSE);
+        assert_eq!(of(&used, "listen", "a:1"), NetProblem::InUse);
+        let late = io::Error::from_raw_os_error(libc::ETIMEDOUT);
+        let expected = NetProblem::Other("connect ETIMEDOUT a:1".to_owned());
+        assert_eq!(of(&late, "connect", "a:1"), expected);
+    }
+}

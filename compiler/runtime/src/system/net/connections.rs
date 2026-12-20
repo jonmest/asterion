@@ -1,0 +1,174 @@
+//! Connections: opening, reading, writing, and closing them.
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::sync::Mutex as Lock;
+
+use super::problems::{self, NetProblem};
+use crate::system::addresses;
+use crate::system::race::{self, Stopper};
+use crate::system::reactor;
+use crate::system::results;
+use crate::table::Pair;
+use crate::{failure, objects, text, values, web};
+
+/// The most that one read of the system takes.
+const PART: usize = 65536;
+
+/// A connection that is open.
+pub(super) struct Connection {
+    peer: String,
+    reader: Lock<OwnedReadHalf>,
+    writer: Lock<OwnedWriteHalf>,
+    /// The other side ended its sending: writing fails from then on, as on JavaScript.
+    ended: AtomicBool,
+    /// The connection was lost: reading fails from then on.
+    lost: AtomicBool,
+    closed: Stopper,
+}
+
+/// The connections that are open, by their number.
+static OPEN: Mutex<BTreeMap<u64, Arc<Connection>>> = Mutex::new(BTreeMap::new());
+
+/// The last number that a connection got.
+static LAST: AtomicU64 = AtomicU64::new(0);
+
+/// Keeps a stream as an open connection, and gives back its `Connection`.
+pub(super) fn opened(stream: TcpStream) -> u64 {
+    let peer = stream
+        .peer_addr()
+        .map_or_else(|_| "unknown".to_owned(), addresses::text);
+    let (reader, writer) = stream.into_split();
+    let connection = Connection {
+        peer: peer.clone(),
+        reader: Lock::new(reader),
+        writer: Lock::new(writer),
+        ended: AtomicBool::new(false),
+        lost: AtomicBool::new(false),
+        closed: Stopper::new(),
+    };
+    let number = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    open.insert(number, Arc::new(connection));
+    values::fields(0, &[number, text::new(&peer)], 0b10)
+}
+
+/// The open connection of a `Connection`. Panics for one that was closed.
+fn connection_of(connection: u64) -> Arc<Connection> {
+    let number = objects::field(connection, 0);
+    let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    match open.get(&number) {
+        Some(found) => Arc::clone(found),
+        None => failure::panic("the connection was closed"),
+    }
+}
+
+/// `Net.connect(address)`.
+pub(crate) fn connect(address: u64) -> Pair {
+    let address = text::string(address);
+    let Some(parsed) = addresses::parse(&address) else {
+        return results::answer(reactor::Waited::Done(()), |()| {
+            NetProblem::BadAddress.failure(&address)
+        });
+    };
+    let target = address.clone();
+    let waited = reactor::wait(async move {
+        let connected = TcpStream::connect((parsed.host.as_str(), parsed.port)).await;
+        connected.map_err(|error| problems::of(&error, "connect", &target))
+    });
+    results::answer(waited, |connected| match connected {
+        Ok(stream) => results::ok_object(opened(stream)),
+        Err(problem) => problem.failure(&address),
+    })
+}
+
+/// `Net.read(connection, count)`: at most `count` bytes, and none at the end.
+pub(crate) fn read(connection: u64, count: u64) -> Pair {
+    let found = connection_of(connection);
+    let peer = found.peer.clone();
+    if count == 0 {
+        return results::answer(reactor::Waited::Done(()), |()| {
+            results::ok_object(web::array(&[]))
+        });
+    }
+    let count = usize::try_from(count).unwrap_or(PART).min(PART);
+    let waited = reactor::wait(async move {
+        let stopped = found.closed.stopped();
+        let reading = async {
+            if found.lost.load(Ordering::Relaxed) {
+                return Err(NetProblem::Closed);
+            }
+            let mut reader = found.reader.lock().await;
+            let mut part = vec![0; count];
+            match reader.read(&mut part).await {
+                Ok(0) => {
+                    found.ended.store(true, Ordering::Relaxed);
+                    Ok(Vec::new())
+                }
+                Ok(read) => {
+                    part.truncate(read);
+                    Ok(part)
+                }
+                Err(_) => {
+                    found.lost.store(true, Ordering::Relaxed);
+                    Err(NetProblem::Closed)
+                }
+            }
+        };
+        race::unless(reading, stopped)
+            .await
+            .unwrap_or(Err(NetProblem::Closed))
+    });
+    results::answer(waited, |read| match read {
+        Ok(bytes) => results::ok_object(web::array(&bytes)),
+        Err(problem) => problem.failure(&peer),
+    })
+}
+
+/// `Net.write(connection, bytes)`: writes all bytes.
+pub(crate) fn write(connection: u64, bytes: u64) -> Pair {
+    let found = connection_of(connection);
+    let peer = found.peer.clone();
+    let bytes = web::to_vec(bytes);
+    let waited = reactor::wait(async move {
+        if found.ended.load(Ordering::Relaxed) || found.lost.load(Ordering::Relaxed) {
+            return Err(NetProblem::Closed);
+        }
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        let stopped = found.closed.stopped();
+        let writing = async {
+            let mut writer = found.writer.lock().await;
+            writer.write_all(&bytes).await.map_err(|_| {
+                found.lost.store(true, Ordering::Relaxed);
+                NetProblem::Closed
+            })
+        };
+        race::unless(writing, stopped)
+            .await
+            .unwrap_or(Err(NetProblem::Closed))
+    });
+    results::answer(waited, |written| match written {
+        Ok(()) => results::ok_number(0),
+        Err(problem) => problem.failure(&peer),
+    })
+}
+
+/// `Net.close(connection)`. Closing a connection that was closed is a panic.
+pub(crate) fn close(connection: u64) {
+    let number = objects::field(connection, 0);
+    let removed = OPEN
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&number);
+    match removed {
+        Some(found) => found.closed.stop(),
+        None => failure::panic("the connection was closed"),
+    }
+}

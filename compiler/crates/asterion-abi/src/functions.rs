@@ -266,6 +266,46 @@ macro_rules! with_runtime_functions {
             /// Gives back bytes for a stream, which the next `ast_http_kept` gives.
             fn ast_http_keep(stream, bytes) -> Nothing = HttpKeep;
 
+            // Files and the network (PRG-13, PRG-17). An operation that can fail gives back a
+            // `Result`. One that waits gives back the stop signal of a task that was cancelled
+            // meanwhile (EFF-36).
+            /// `Files.open(path, mode)`.
+            fn ast_files_open(path, mode) -> Pair = FilesOpen;
+            /// `Files.read(file, count)`.
+            fn ast_files_read(file, count) -> Pair = FilesRead;
+            /// `Files.read_line(file)`.
+            fn ast_files_read_line(file) -> Pair = FilesReadLine;
+            /// `Files.write(file, bytes)`.
+            fn ast_files_write(file, bytes) -> Pair = FilesWrite;
+            /// `Files.seek(file, position)`.
+            fn ast_files_seek(file, position) -> Pair = FilesSeek;
+            /// `Files.close(file)`.
+            fn ast_files_close(file) -> Nothing = FilesClose;
+            /// `Files.info(path)`.
+            fn ast_files_info(path) -> Pair = FilesInfo;
+            /// `Files.list(path)`.
+            fn ast_files_list(path) -> Pair = FilesList;
+            /// `Files.create_folder(path)`.
+            fn ast_files_create_folder(path) -> Pair = FilesCreateFolder;
+            /// `Files.rename(from, to)`.
+            fn ast_files_rename(from, to) -> Pair = FilesRename;
+            /// `Files.remove(path)`.
+            fn ast_files_remove(path) -> Pair = FilesRemove;
+            /// `Net.listen(address)`.
+            fn ast_net_listen(address) -> Pair = NetListen;
+            /// `Net.accept(listener)`.
+            fn ast_net_accept(listener) -> Pair = NetAccept;
+            /// `Net.connect(address)`.
+            fn ast_net_connect(address) -> Pair = NetConnect;
+            /// `Net.read(connection, count)`.
+            fn ast_net_read(connection, count) -> Pair = NetRead;
+            /// `Net.write(connection, bytes)`.
+            fn ast_net_write(connection, bytes) -> Pair = NetWrite;
+            /// `Net.close(connection)`.
+            fn ast_net_close(connection) -> Nothing = NetClose;
+            /// `Net.stop(listener)`.
+            fn ast_net_stop(listener) -> Nothing = NetStop;
+
             // Numbers: reading them, checking that a number fits, converting, and the operations
             // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).
             /// One if the whole number in the text fits the type `number` (TYP-53).

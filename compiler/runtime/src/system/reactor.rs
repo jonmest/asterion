@@ -1,0 +1,98 @@
+//! The reactor: the threads of Tokio that do input and output, and the one way in which code of
+//! the runtime library waits for them (decision 0029).
+//!
+//! `wait` runs a future on those threads. A task of `main` is put aside meanwhile, so other tasks
+//! run (`tasks::park`); outside of tasks, the thread waits for the future itself. Asterion values
+//! never cross into a future: the caller turns its arguments into Rust values before, and the
+//! result into Asterion values after, on its own thread.
+
+use std::future::Future;
+
+use tokio::runtime::{Handle, Runtime};
+use tokio::task;
+
+use crate::failure;
+use crate::table::Pair;
+use crate::tasks::{self, Parked};
+
+/// How waiting for a future ended.
+pub(crate) enum Waited<T> {
+    /// The future gave this.
+    Done(T),
+    /// The task was cancelled meanwhile, and the future was dropped: its stop signal.
+    Stopped(Pair),
+}
+
+/// The runtime of Tokio, the one that runs the tasks of `main`. It starts at the first use, so
+/// that a test, which runs in a process of its own, starts its own.
+pub(crate) fn tokio() -> &'static Runtime {
+    tasks::tokio()
+}
+
+/// Waits for `future` on this thread. A thread of Tokio hands its other work to another thread
+/// meanwhile, as Tokio does not let a thread of it block otherwise.
+fn block_on<T>(future: impl Future<Output = T>) -> T {
+    if Handle::try_current().is_ok() {
+        task::block_in_place(|| tokio().block_on(future))
+    } else {
+        tokio().block_on(future)
+    }
+}
+
+/// Waits until `future` is done, and gives back what it gave.
+pub(crate) fn wait<T, F>(future: F) -> Waited<T>
+where
+    T: Send + 'static,
+    F: Future<Output = T> + Send + 'static,
+{
+    let mut future = Some(future);
+    let parked = tasks::park(|deliver| {
+        let Some(future) = future.take() else {
+            failure::panic("a future was started twice")
+        };
+        let handle = tokio().spawn(async move {
+            let value = future.await;
+            deliver(Box::new(value));
+        });
+        let abort = handle.abort_handle();
+        Box::new(move || abort.abort())
+    });
+    match parked {
+        Parked::Done(value) => match value.downcast::<T>() {
+            Ok(value) => Waited::Done(*value),
+            Err(_) => failure::panic("a future gave a value of another type"),
+        },
+        Parked::Stopped(stop) => Waited::Stopped(stop),
+        Parked::Outside => match future.take() {
+            Some(future) => Waited::Done(block_on(future)),
+            None => failure::panic("a future was started twice"),
+        },
+    }
+}
+
+/// Runs `work`, which blocks its thread, on a thread of Tokio for such work, and waits for it.
+pub(crate) fn wait_blocking<T, W>(work: W) -> Waited<T>
+where
+    T: Send + 'static,
+    W: FnOnce() -> T + Send + 'static,
+{
+    if !tasks::in_task() {
+        return Waited::Done(work());
+    }
+    match wait(tokio().spawn_blocking(work)) {
+        Waited::Done(Ok(value)) => Waited::Done(value),
+        Waited::Done(Err(_)) => failure::panic("work for the file system stopped"),
+        Waited::Stopped(stop) => Waited::Stopped(stop),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Waited, wait, wait_blocking};
+
+    #[test]
+    fn outside_of_tasks_the_thread_waits() {
+        assert!(matches!(wait(async { 7 }), Waited::Done(7)));
+        assert!(matches!(wait_blocking(|| 8), Waited::Done(8)));
+    }
+}

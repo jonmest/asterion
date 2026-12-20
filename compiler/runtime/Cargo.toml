@@ -18,7 +18,7 @@ path = "src/main.rs"
 asterion-abi = { path = "../crates/asterion-abi" }
 libc = "=0.2.191"
 corosensei = { version = "=0.3.4", default-features = false, features = ["unwind"] }
-tokio = { version = "=1.54.2", default-features = false, features = ["rt-multi-thread", "time"] }
+tokio = { version = "=1.54.2", default-features = false, features = ["rt-multi-thread", "net", "io-util", "time", "sync"] }
 
 [workspace]
 

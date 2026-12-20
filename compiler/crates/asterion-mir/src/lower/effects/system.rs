@@ -1,0 +1,68 @@
+//! The operations of the system effects that the native target runs with a function of the
+//! runtime library.
+
+use asterion_abi::RuntimeFunction;
+
+/// An operation of a system effect and the function of the runtime library that does it.
+struct SystemOperation {
+    /// The effect that declares it.
+    effect: &'static str,
+    /// Its name in the effect.
+    name: &'static str,
+    /// The function of the runtime library that does it.
+    runtime: RuntimeFunction,
+}
+
+/// An entry of the list.
+const fn operation(
+    effect: &'static str,
+    name: &'static str,
+    runtime: RuntimeFunction,
+) -> SystemOperation {
+    SystemOperation {
+        effect,
+        name,
+        runtime,
+    }
+}
+
+/// The operations of the system effects that the native target has.
+const SYSTEM_OPERATIONS: [SystemOperation; 26] = [
+    operation("Console", "print", RuntimeFunction::Print),
+    operation("Console", "print_line", RuntimeFunction::PrintLine),
+    operation("Console", "read_line", RuntimeFunction::ReadLine),
+    operation("Console", "read_all", RuntimeFunction::ReadAll),
+    operation("Env", "args", RuntimeFunction::EnvArgs),
+    operation("Env", "var", RuntimeFunction::EnvVar),
+    operation("Clock", "now", RuntimeFunction::ClockNow),
+    operation("Random", "bytes", RuntimeFunction::RandomBytes),
+    operation("Files", "open", RuntimeFunction::FilesOpen),
+    operation("Files", "read", RuntimeFunction::FilesRead),
+    operation("Files", "read_line", RuntimeFunction::FilesReadLine),
+    operation("Files", "write", RuntimeFunction::FilesWrite),
+    operation("Files", "seek", RuntimeFunction::FilesSeek),
+    operation("Files", "close", RuntimeFunction::FilesClose),
+    operation("Files", "info", RuntimeFunction::FilesInfo),
+    operation("Files", "list", RuntimeFunction::FilesList),
+    operation("Files", "create_folder", RuntimeFunction::FilesCreateFolder),
+    operation("Files", "rename", RuntimeFunction::FilesRename),
+    operation("Files", "remove", RuntimeFunction::FilesRemove),
+    operation("Net", "listen", RuntimeFunction::NetListen),
+    operation("Net", "accept", RuntimeFunction::NetAccept),
+    operation("Net", "connect", RuntimeFunction::NetConnect),
+    operation("Net", "read", RuntimeFunction::NetRead),
+    operation("Net", "write", RuntimeFunction::NetWrite),
+    operation("Net", "close", RuntimeFunction::NetClose),
+    operation("Net", "stop", RuntimeFunction::NetStop),
+];
+
+/// The effects of the system that the native target has.
+pub(crate) const SYSTEM_EFFECTS: [&str; 6] = ["Console", "Env", "Clock", "Random", "Files", "Net"];
+
+/// The function of the runtime library for an operation of a system effect, if there is one.
+pub(crate) fn runtime(effect: &str, operation: &str) -> Option<RuntimeFunction> {
+    SYSTEM_OPERATIONS
+        .iter()
+        .find(|known| known.effect == effect && known.name == operation)
+        .map(|known| known.runtime)
+}

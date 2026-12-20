@@ -22,6 +22,7 @@ mod channels;
 mod exports;
 mod lines;
 mod locks;
+mod outside;
 mod scheduler;
 mod scopes;
 mod turns;
@@ -44,6 +45,8 @@ pub(crate) use exports::{
     ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
     ast_defer_leave, defers_now, restore_defers,
 };
+pub(crate) use outside::{Parked, park};
+pub(crate) use scheduler::tokio;
 pub(crate) use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
 
 use crate::exports::find_handler;
@@ -99,6 +102,8 @@ struct World {
     publishers: BTreeMap<Id, channels::Publisher>,
     /// The tasks that wait for the turn of a handler, by the number of the turn.
     turns: BTreeMap<Id, VecDeque<Id>>,
+    /// The work outside of the program that tasks wait for.
+    outside: BTreeMap<Id, outside::Work>,
     /// Objects to let go of once the table is no longer locked.
     released: Vec<u64>,
     /// What to do once the table is no longer locked.
@@ -138,6 +143,7 @@ impl World {
             channels: BTreeMap::new(),
             publishers: BTreeMap::new(),
             turns: BTreeMap::new(),
+            outside: BTreeMap::new(),
             released: Vec::new(),
             after: Vec::new(),
             numbered: Numbered {
@@ -260,18 +266,24 @@ fn current(target: Target) -> Option<Running> {
 /// The task that runs on this thread, and then each task that waits for the scope of the one
 /// before. Empty outside of tasks.
 pub(crate) fn lineage() -> Vec<u64> {
-    let Some(innermost) = RUNNING.with_borrow(|running| running.last().copied()) else {
+    let Some(innermost) = RUNNING.with_borrow(|running| running.last().map(|found| found.task))
+    else {
         return Vec::new();
     };
     with(|world| {
-        let mut tasks = vec![innermost.task];
-        let mut task = innermost.task;
+        let mut tasks = vec![innermost];
+        let mut task = innermost;
         while let Some(parent) = scopes::parent_of(world, task) {
             tasks.push(parent);
             task = parent;
         }
         tasks
     })
+}
+
+/// Whether a task of `main` runs on this thread, which `park` would put aside.
+pub(crate) fn in_task() -> bool {
+    current(Target::Real).is_some()
 }
 
 /// The task that runs for the scheduler on this thread.

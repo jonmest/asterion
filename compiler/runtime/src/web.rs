@@ -5,5 +5,6 @@ mod bytes;
 mod kept;
 mod requests;
 
+pub(crate) use bytes::{array, to_vec};
 pub(crate) use kept::{keep, kept};
 pub(crate) use requests::{answering, asked, call_handler};

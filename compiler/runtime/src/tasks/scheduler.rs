@@ -17,7 +17,7 @@ use tokio::time;
 use super::cells::{self, Cell, Hot, Thread};
 use super::scopes::{self, Code, NewTask, Outcome, State, Task};
 use super::{
-    After, Clock, Id, Numbered, Running, World, answer, cancel, enter, leave, lines, with,
+    After, Clock, Id, Numbered, Running, World, answer, cancel, enter, leave, lines, outside, with,
 };
 use crate::fibers::{self, Results, Step};
 use crate::table::Pair;
@@ -181,11 +181,13 @@ fn run_here(scheduler: Id) -> Option<String> {
 
 /// The runtime of Tokio, with a thread for each processor core, or as many as
 /// `TOKIO_WORKER_THREADS` says.
-fn tokio() -> &'static Runtime {
+/// Input and output run on it as well (`system/reactor.rs`).
+pub(crate) fn tokio() -> &'static Runtime {
     static TOKIO: OnceLock<Runtime> = OnceLock::new();
     TOKIO.get_or_init(|| {
         Builder::new_multi_thread()
             .enable_time()
+            .enable_io()
             .on_thread_start(stack::guard_fibers_of_this_thread)
             .build()
             .unwrap_or_else(|_| failure::panic("the threads for tasks could not start"))
@@ -243,12 +245,13 @@ fn run_on_thread(cell: &Arc<Cell>) {
 /// task waits and nothing can wake one.
 fn check_end(world: &mut World, scheduler: Id) {
     let ended = root_ended(world, scheduler);
+    let outside = outside::is_waiting(world, scheduler);
     let Some(found) = world.schedulers.get_mut(&scheduler) else {
         return;
     };
     let finish = if ended {
         Finish::Ended
-    } else if found.active.load(Ordering::Acquire) == 0 && found.timers.is_empty() {
+    } else if found.active.load(Ordering::Acquire) == 0 && found.timers.is_empty() && !outside {
         Finish::Stuck
     } else {
         return;

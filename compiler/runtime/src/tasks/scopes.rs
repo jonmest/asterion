@@ -138,6 +138,8 @@ pub(super) enum Reason {
     Receive(Id),
     /// The turn of a handler (EFF-33), which a cancelled task still waits for.
     Turn,
+    /// Work outside of the program, such as input or output.
+    Outside(Id),
 }
 
 /// Whether a task is cancelled.

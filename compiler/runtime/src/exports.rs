@@ -15,7 +15,7 @@ pub(crate) use crate::tasks::{
 };
 use crate::{
     arrays, caught, clock, console, env, failure, fibers, input, lists, numbers, objects, random,
-    text, web,
+    system, text, web,
 };
 
 pub(crate) extern "C" fn ast_alloc(bytes: u64) -> u64 {
@@ -417,6 +417,78 @@ pub(crate) extern "C" fn ast_http_kept(stream: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_http_keep(stream: u64, bytes: u64) {
     web::keep(stream, bytes);
+}
+
+pub(crate) extern "C" fn ast_files_open(path: u64, mode: u64) -> Pair {
+    system::file_open(path, mode)
+}
+
+pub(crate) extern "C" fn ast_files_read(file: u64, count: u64) -> Pair {
+    system::file_read(file, count)
+}
+
+pub(crate) extern "C" fn ast_files_read_line(file: u64) -> Pair {
+    system::file_read_line(file)
+}
+
+pub(crate) extern "C" fn ast_files_write(file: u64, bytes: u64) -> Pair {
+    system::file_write(file, bytes)
+}
+
+pub(crate) extern "C" fn ast_files_seek(file: u64, position: u64) -> Pair {
+    system::file_seek(file, position)
+}
+
+pub(crate) extern "C" fn ast_files_close(file: u64) {
+    system::file_close(file);
+}
+
+pub(crate) extern "C" fn ast_files_info(path: u64) -> Pair {
+    system::file_info(path)
+}
+
+pub(crate) extern "C" fn ast_files_list(path: u64) -> Pair {
+    system::file_list(path)
+}
+
+pub(crate) extern "C" fn ast_files_create_folder(path: u64) -> Pair {
+    system::create_folder(path)
+}
+
+pub(crate) extern "C" fn ast_files_rename(from: u64, to: u64) -> Pair {
+    system::file_rename(from, to)
+}
+
+pub(crate) extern "C" fn ast_files_remove(path: u64) -> Pair {
+    system::file_remove(path)
+}
+
+pub(crate) extern "C" fn ast_net_listen(address: u64) -> Pair {
+    system::net_listen(address)
+}
+
+pub(crate) extern "C" fn ast_net_accept(listener: u64) -> Pair {
+    system::net_accept(listener)
+}
+
+pub(crate) extern "C" fn ast_net_connect(address: u64) -> Pair {
+    system::net_connect(address)
+}
+
+pub(crate) extern "C" fn ast_net_read(connection: u64, count: u64) -> Pair {
+    system::net_read(connection, count)
+}
+
+pub(crate) extern "C" fn ast_net_write(connection: u64, bytes: u64) -> Pair {
+    system::net_write(connection, bytes)
+}
+
+pub(crate) extern "C" fn ast_net_close(connection: u64) {
+    system::net_close(connection);
+}
+
+pub(crate) extern "C" fn ast_net_stop(listener: u64) {
+    system::net_stop(listener);
 }
 
 pub(crate) extern "C" fn ast_fits(text: u64, number: u64) -> u64 {

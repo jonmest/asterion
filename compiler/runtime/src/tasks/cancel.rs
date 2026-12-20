@@ -7,7 +7,7 @@ use super::cells::{self, Cell};
 use super::scheduler::{self, Place};
 use super::scopes::{Cancel, Closure, Code, Outcome, Phase, Reason, State, Timeout, finish};
 use super::waking::wake;
-use super::{Id, World, cancelled, locks};
+use super::{Id, World, cancelled, locks, outside};
 use asterion_abi::PANICKED;
 
 use crate::fibers::Results;
@@ -175,6 +175,7 @@ fn unhook(world: &mut World, task: Id, reason: Reason) {
         }
         Reason::Scope | Reason::Turn => {}
         Reason::Lock(lock) => locks::unhook(world, lock, task),
+        Reason::Outside(work) => outside::unhook(world, work),
         Reason::Send(channel) | Reason::Receive(channel) => {
             if let Some(found) = world.channels.get(&channel).cloned() {
                 found.unhook(task).finish_in(world);

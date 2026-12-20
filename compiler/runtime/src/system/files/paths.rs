@@ -1,0 +1,126 @@
+//! What is done with paths: describing, listing, creating, renaming, and removing files and
+//! folders.
+
+use std::fs;
+use std::time::UNIX_EPOCH;
+
+use super::problems::{self, Call, FileProblem};
+use crate::system::reactor;
+use crate::system::results;
+use crate::table::Pair;
+use crate::{text, values};
+
+/// Runs work with a path on a thread for work that blocks, and makes its answer. A failure names
+/// `path`.
+fn with_path<T: Send + 'static>(
+    path: &str,
+    work: impl FnOnce(&str) -> Result<T, FileProblem> + Send + 'static,
+    make: impl FnOnce(T) -> u64,
+) -> Pair {
+    let given = path.to_owned();
+    let waited = reactor::wait_blocking(move || work(&given));
+    results::answer(waited, |result| match result {
+        Ok(value) => make(value),
+        Err(problem) => results::err(results::error(path, problem.object())),
+    })
+}
+
+/// A call of the system with one path.
+fn call<'path>(name: &'static str, path: &'path str) -> Call<'path> {
+    Call {
+        name,
+        path: Some(path),
+        to: None,
+    }
+}
+
+/// What is known about a file or folder.
+struct Found {
+    size: u64,
+    changed: i64,
+    is_folder: bool,
+}
+
+/// `Files.info(path)`.
+pub(crate) fn info(path: u64) -> Pair {
+    let work = |path: &str| {
+        let found = fs::metadata(path).map_err(|error| problems::of(&error, call("stat", path)))?;
+        let changed = found.modified().ok().and_then(|time| {
+            let since = time.duration_since(UNIX_EPOCH).ok()?;
+            i64::try_from(since.as_millis()).ok()
+        });
+        Ok(Found {
+            size: found.len(),
+            changed: changed.unwrap_or(0),
+            is_folder: found.is_dir(),
+        })
+    };
+    with_path(&text::string(path), work, |found| {
+        let fields = [
+            found.size,
+            found.changed.cast_unsigned(),
+            u64::from(found.is_folder),
+        ];
+        results::ok_object(values::fields(0, &fields, 0))
+    })
+}
+
+/// `Files.list(path)`: the names in a folder, in the order of `Ord` for `String`.
+pub(crate) fn list(path: u64) -> Pair {
+    let work = |path: &str| {
+        let found = fs::metadata(path).map_err(|error| problems::of(&error, call("stat", path)))?;
+        if !found.is_dir() {
+            return Err(FileProblem::Other("it is not a folder".to_owned()));
+        }
+        let entries =
+            fs::read_dir(path).map_err(|error| problems::of(&error, call("scandir", path)))?;
+        let mut names = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|error| problems::of(&error, call("scandir", path)))?;
+            names.push(entry.file_name().to_string_lossy().into_owned());
+        }
+        names.sort();
+        Ok(names)
+    };
+    with_path(&text::string(path), work, |names| {
+        let names: Vec<u64> = names.iter().map(|name| text::new(name)).collect();
+        results::ok_object(values::object_array(&names))
+    })
+}
+
+/// `Files.create_folder(path)`, with the folders above it that are missing.
+pub(crate) fn create_folder(path: u64) -> Pair {
+    let work = |path: &str| {
+        fs::create_dir_all(path).map_err(|error| problems::of(&error, call("mkdir", path)))
+    };
+    with_path(&text::string(path), work, |()| results::ok_number(0))
+}
+
+/// `Files.rename(from, to)`. A failure names `from`.
+pub(crate) fn rename(from: u64, to: u64) -> Pair {
+    let to = text::string(to);
+    let work = move |from: &str| {
+        let renamed = fs::rename(from, &to);
+        let call = Call {
+            name: "rename",
+            path: Some(from),
+            to: Some(&to),
+        };
+        renamed.map_err(|error| problems::of(&error, call))
+    };
+    with_path(&text::string(from), work, |()| results::ok_number(0))
+}
+
+/// `Files.remove(path)`: a file, or a folder that is empty.
+pub(crate) fn remove(path: u64) -> Pair {
+    let work = |path: &str| {
+        let found = fs::symlink_metadata(path)
+            .map_err(|error| problems::of(&error, call("lstat", path)))?;
+        if found.is_dir() {
+            fs::remove_dir(path).map_err(|error| problems::of(&error, call("rmdir", path)))
+        } else {
+            fs::remove_file(path).map_err(|error| problems::of(&error, call("unlink", path)))
+        }
+    };
+    with_path(&text::string(path), work, |()| results::ok_number(0))
+}
