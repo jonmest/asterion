@@ -1,4 +1,4 @@
-//! TCP connections of Tokio as hyper reads and writes them.
+//! Connections of Tokio, over TCP or TLS, as hyper reads and writes them.
 
 use std::io::{self, IoSlice};
 use std::pin::Pin;
@@ -6,12 +6,11 @@ use std::task::{Context, Poll};
 
 use hyper::rt::{Read, ReadBufCursor, Write};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::net::TcpStream;
 
-/// A TCP connection that hyper uses.
-pub(super) struct Io(pub(super) TcpStream);
+/// A connection that hyper uses.
+pub(super) struct Io<S>(pub(super) S);
 
-impl Read for Io {
+impl<S: AsyncRead + Unpin> Read for Io<S> {
     fn poll_read(
         self: Pin<&mut Self>,
         context: &mut Context<'_>,
@@ -31,7 +30,7 @@ impl Read for Io {
     }
 }
 
-impl Write for Io {
+impl<S: AsyncWrite + Unpin> Write for Io<S> {
     fn poll_write(
         self: Pin<&mut Self>,
         context: &mut Context<'_>,

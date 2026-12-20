@@ -20,7 +20,7 @@ only the crates below it, as `compiler/layers.toml` says, and each has a README 
 
 ```text
 asterion-runtime (asterion-start)   the start, the table of exports, Ctrl-C        libc
-asterion-runtime-http               web servers and the client                     hyper, tokio
+asterion-runtime-http               web servers and the client                     hyper, rustls, tokio
 asterion-runtime-io                 files, the network, the reactor, the machine   tokio, libc
 asterion-runtime-tasks              schedulers, scopes, channels, locks, park      tokio
 asterion-runtime-panics             panics, catch_panic, standard output           corosensei, libc

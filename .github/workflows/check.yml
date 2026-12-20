@@ -25,6 +25,7 @@ jobs:
             compiler/target
           key: tools-${{ runner.os }}-${{ hashFiles('justfile', 'compiler/Cargo.lock', 'compiler/rust-toolchain.toml') }}
           restore-keys: tools-${{ runner.os }}-
+      - run: sudo apt-get install --yes musl-tools
       - run: command -v just || cargo install --locked just
       - run: just tools
       - run: just check

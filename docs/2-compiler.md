@@ -240,7 +240,7 @@ cd compiler && cargo build -p asterion-cli && cd ..
 just runtime
 ```
 
-`just runtime` builds `asterion-start` from `compiler/runtime/` for `x86_64-unknown-linux-musl` and copies it into `compiler/target/debug` and `compiler/target/release`, next to `asterion`. `just install` installs both. The commands of the target are:
+`just runtime` builds `asterion-start` from `compiler/runtime/` for `x86_64-unknown-linux-musl` and copies it into `compiler/target/debug` and `compiler/target/release`, next to `asterion`. `just install` installs both. Building it needs a C compiler for musl, `x86_64-linux-musl-gcc`, for the cryptography of TLS (`aws-lc-rs`): on Debian and Ubuntu, `sudo apt install musl-tools`. The commands of the target are:
 
 | Command | What it does | What it prints |
 |---|---|---|

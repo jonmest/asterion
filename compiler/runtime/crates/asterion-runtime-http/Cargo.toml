@@ -16,7 +16,10 @@ asterion-runtime-values.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 libc.workspace = true
+rustls.workspace = true
+rustls-native-certs.workspace = true
 tokio.workspace = true
+tokio-rustls.workspace = true
 
 [lints]
 workspace = true

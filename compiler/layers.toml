@@ -32,7 +32,8 @@ internal = [
 ]
 external = ["libc"]
 
-# Web servers and the client on hyper, and the request that a task of a server answers.
+# Web servers and the client on hyper, TLS of the client on rustls, and the request that a task of
+# a server answers.
 [crates.asterion-runtime-http]
 internal = [
     "asterion-abi",
@@ -43,7 +44,15 @@ internal = [
     "asterion-runtime-tasks",
     "asterion-runtime-values",
 ]
-external = ["http-body-util", "hyper", "libc", "tokio"]
+external = [
+    "http-body-util",
+    "hyper",
+    "libc",
+    "rustls",
+    "rustls-native-certs",
+    "tokio",
+    "tokio-rustls",
+]
 
 # The memory of objects, their counts, and the upward calls: the lowest layer of the runtime library.
 [crates.asterion-runtime-objects]
