@@ -142,6 +142,11 @@ impl Scanner<'_> {
         for local in ownership::taken_over(value) {
             self.note_taken(local);
         }
+        if let Value::Runtime(_, arguments) = value {
+            for local in arguments {
+                self.note_taken(*local);
+            }
+        }
     }
 
     fn statement(&mut self, statement: &Statement, position: u32) {

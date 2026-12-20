@@ -40,9 +40,10 @@ pub fn remove_borrowed_counts(mut program: Program) -> Program {
 
 fn remove_in_function(function: &mut Function) {
     let reads = scan(function);
+    let volatile = volatile_locals(function);
     let safe: BTreeSet<LocalId> = reads
         .iter()
-        .filter_map(|(local, uses)| can_remove(function, *local, uses).then_some(*local))
+        .filter_map(|(local, uses)| can_remove(function, &volatile, *local, uses).then_some(*local))
         .collect();
     let removable: BTreeSet<LocalId> = safe
         .iter()
@@ -61,11 +62,19 @@ fn remove_in_function(function: &mut Function) {
     function.body = rewrite(body, &removable);
 }
 
-fn can_remove(function: &Function, local: LocalId, uses: &Uses) -> bool {
+fn can_remove(
+    function: &Function,
+    volatile: &BTreeSet<LocalId>,
+    local: LocalId,
+    uses: &Uses,
+) -> bool {
     let (Some(base), Some(let_at), Some(dup_at)) = (uses.base, uses.let_at, uses.dup_at) else {
         return false;
     };
     if uses.bad || dup_at != let_at.saturating_add(1) || function.parameters.contains(&local) {
+        return false;
+    }
+    if volatile.contains(&base) {
         return false;
     }
     let Some(position) = usize::try_from(local.0).ok() else {
@@ -98,10 +107,36 @@ fn scan(function: &Function) -> BTreeMap<LocalId, Uses> {
     reads
 }
 
-/// The local whose field or element a value reads.
+/// The locals whose object a closure can change, and locals read from them.
+fn volatile_locals(function: &Function) -> BTreeSet<LocalId> {
+    let mut volatile = BTreeSet::new();
+    for statement in statements_in(&function.body) {
+        if let Statement::Let(_, Value::Closure(_, captured)) = statement {
+            for local in captured {
+                volatile.insert(*local);
+            }
+        }
+    }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for statement in statements_in(&function.body) {
+            if let Statement::Let(local, value) = statement
+                && let Some(base) = read_base(value)
+                && volatile.contains(&base)
+                && volatile.insert(*local)
+            {
+                changed = true;
+            }
+        }
+    }
+    volatile
+}
+
+/// The local whose field a value reads.
 fn read_base(value: &Value) -> Option<LocalId> {
     match value {
-        Value::Field(base, _) | Value::Element(base, _) => Some(*base),
+        Value::Field(base, _) => Some(*base),
         Value::Copy(_)
         | Value::Number(_)
         | Value::Static(_)
@@ -123,6 +158,7 @@ fn read_base(value: &Value) -> Option<LocalId> {
         | Value::Array(_)
         | Value::Tag(_)
         | Value::Length(_)
+        | Value::Element(..)
         | Value::Types(_)
         | Value::Token(_) => None,
     }
@@ -166,6 +202,11 @@ impl Scanner<'_> {
     fn value(&mut self, value: &Value) {
         for local in ownership::taken_over(value) {
             self.note_taken(local);
+        }
+        if let Value::Runtime(_, arguments) = value {
+            for local in arguments {
+                self.note_taken(*local);
+            }
         }
     }
 
