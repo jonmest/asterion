@@ -157,8 +157,12 @@ pub(crate) fn opposite(operator: Comparison) -> Comparison {
     }
 }
 
-/// The range of a result of `+`, `-`, or `*`, if its corners fit in 128 bits.
+/// The range of a result of `+`, `-`, or `*`, if neither input is empty and its corners fit in
+/// 128 bits.
 pub(crate) fn result_interval(operator: Operator, a: Interval, b: Interval) -> Option<Interval> {
+    if a.is_empty() || b.is_empty() {
+        return None;
+    }
     match operator {
         Operator::Add => Some(Interval {
             low: a.low.checked_add(b.low)?,
@@ -238,5 +242,23 @@ pub(crate) fn exact(value: i128) -> Interval {
     Interval {
         low: value,
         high: value,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_mir::Operator;
+
+    use super::{Interval, result_interval};
+
+    // [TYP-43]
+    #[test]
+    fn an_operation_with_an_empty_input_interval_has_no_result_interval() {
+        let empty = Interval { low: 10, high: 5 };
+        let ordinary = Interval { low: 0, high: 10 };
+        assert_eq!(result_interval(Operator::Subtract, empty, ordinary), None);
+        assert_eq!(result_interval(Operator::Subtract, ordinary, empty), None);
+        assert_eq!(result_interval(Operator::Multiply, empty, ordinary), None);
+        assert_eq!(result_interval(Operator::Multiply, ordinary, empty), None);
     }
 }
