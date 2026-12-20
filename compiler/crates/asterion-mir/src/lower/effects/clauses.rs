@@ -14,7 +14,7 @@ use crate::lower::calls;
 use crate::lower::effects::exits::{Exit, Handled};
 use crate::lower::effects::later::Resumed;
 use crate::lower::function::{Lowering, Valued};
-use crate::lower::types::TypeScope;
+use crate::lower::types::{TypeScope, TypeText};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Class, Convention, Function, LocalId, Statement, TypeBit, Value};
 
@@ -52,6 +52,8 @@ struct Outside<'clause> {
     free: &'clause [VariableId],
     /// How the clause gives back its value.
     mode: Mode,
+    /// The positions of the type parameters of the operation whose text the clause gets.
+    texts: &'clause [usize],
 }
 
 impl Lowering<'_, '_> {
@@ -142,7 +144,7 @@ impl Lowering<'_, '_> {
                 .iter()
                 .find(|clause| clause.operation == operation.name);
             let clause = clause.ok_or(Problem::Broken("an operation without a clause"))?;
-            let (closure, ty) = self.clause_closure(clause, token, Mode::Now { turn })?;
+            let (closure, ty) = self.clause_closure(*id, clause, token, Mode::Now { turn })?;
             fields.push(closure);
             if stopped == Ty::Never {
                 stopped = ty;
@@ -153,15 +155,22 @@ impl Lowering<'_, '_> {
         Ok(stopped)
     }
 
-    /// The closure of a clause, and the type of its value. Its first field is the token of the
-    /// `handle`, or its fiber.
+    /// The closure of a clause of an operation of `effect`, and the type of its value. Its first
+    /// field is the token of the `handle`, or its fiber.
     pub(crate) fn clause_closure(
         &mut self,
+        effect: ItemId,
         clause: &Clause,
         token: LocalId,
         mode: Mode,
     ) -> Lowered<(LocalId, Ty)> {
+        let texts = self
+            .context
+            .type_texts
+            .of_operation(effect, &clause.operation);
+        let texts = texts.to_vec();
         let hidden = usize::from(!clause.type_parameters.is_empty()) + clause.evidence.len();
+        let hidden = hidden + texts.len();
         if hidden + clause.parameters.len() > 8 {
             return Err(Problem::NotYet(Feature::ManyParameters));
         }
@@ -195,6 +204,7 @@ impl Lowering<'_, '_> {
             has_handlers: self.handlers.is_some(),
             free: &free,
             mode,
+            texts: &texts,
         };
         let body = self.body;
         let mut inner = Lowering::new(self.context, body);
@@ -250,7 +260,7 @@ impl Lowering<'_, '_> {
         }
         self.needs = outside.needs.to_vec();
         let mut all = vec![itself, unused];
-        all.extend(self.clause_hidden(clause)?);
+        all.extend(self.clause_hidden(clause, outside.texts)?);
         for parameter in &clause.parameters {
             let declared = &self.body.variables[*parameter];
             let local = self.local_of(&declared.name, &declared.ty.clone())?;
@@ -276,15 +286,27 @@ impl Lowering<'_, '_> {
     }
 
     /// The parameters that a clause of an operation with type parameters gets after the handlers
-    /// (EFF-02): a word with a bit for each of them, and the evidence for their bounds. The type
-    /// parameters join those of the function around the `handle`, which the clause has captured
-    /// with the bits after its own.
-    fn clause_hidden(&mut self, clause: &Clause) -> Lowered<Vec<LocalId>> {
+    /// (EFF-02): a word with a bit for each of them, the texts of those at the positions `texts`,
+    /// and the evidence for their bounds. The type parameters join those of the function around
+    /// the `handle`, which the clause has captured with the bits after its own.
+    fn clause_hidden(&mut self, clause: &Clause, texts: &[usize]) -> Lowered<Vec<LocalId>> {
         let mut hidden = Vec::new();
         if !clause.type_parameters.is_empty() {
             let own = self.local("types", Class::Number)?;
             hidden.push(own);
             self.join_types(own, &clause.type_parameters)?;
+        }
+        for position in texts {
+            let name = clause.type_parameters.get(*position);
+            let name = name.ok_or(Problem::Broken(
+                "a type parameter of an operation is missing",
+            ))?;
+            let local = self.local("text", Class::Object)?;
+            hidden.push(local);
+            self.scope.texts.push(TypeText {
+                name: name.clone(),
+                local,
+            });
         }
         for (position, of) in clause.evidence.iter().zip(&clause.traits) {
             let local = self.local("evidence", Class::Object)?;

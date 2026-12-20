@@ -14,9 +14,21 @@
 //!
 //! A row variable can also be part of a key, as `E` is in `Keep[Job[E]]`. Then the function needs
 //! the text of the row that it stands for as well, which it gets after the texts and marks.
+//!
+//! A clause of an operation with type parameters of its own can need the text of one of them, as
+//! when it handles `Keep[T]` for the `T` of the operation. Then every call of the operation passes
+//! the text, after the word with the bits of the type parameters, as on JavaScript (EFF-02).
 
 use asterion_core::{Body, Evidence, Expr, Program, Ty, Used};
+use asterion_core::{Clause, Effects};
 use asterion_span::{ItemId, UnorderedMap};
+
+/// An operation of an effect.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct Operation {
+    effect: ItemId,
+    name: String,
+}
 
 /// The positions of the type parameters whose text each function gets.
 #[derive(Debug, Default)]
@@ -24,6 +36,8 @@ pub(crate) struct Texts {
     all: UnorderedMap<ItemId, Vec<usize>>,
     /// The positions of the row variables whose text, not mark, each function gets.
     rows: UnorderedMap<ItemId, Vec<usize>>,
+    /// The positions of the type parameters of each operation whose text its calls pass.
+    operations: UnorderedMap<Operation, Vec<usize>>,
     /// Whether an effect of the program mentions a type that an implementation chooses. Only then
     /// do the objects of evidence carry real texts of their chosen types, and the functions that
     /// make such objects need the text of the type parameters that the objects depend on.
@@ -56,6 +70,11 @@ impl Texts {
                 let rows: Vec<usize> = rows.map(|(position, _)| position).collect();
                 is_changed |= texts.add_rows(function.id, &rows);
             }
+            let functions = core.functions.iter().map(|function| &function.body);
+            let bodies = functions.chain(core.tests.iter().map(|test| &test.body));
+            for body in bodies {
+                is_changed |= texts.add_clauses(body);
+            }
             let members = core.implementations.iter().flat_map(|of| &of.functions);
             for member in members {
                 // The type parameters of the function of the trait after `Self` come after those
@@ -80,6 +99,70 @@ impl Texts {
         let is_changed = all.len() > count;
         self.all.insert(function, all);
         is_changed
+    }
+
+    /// Notes the type parameters of the clauses in the code whose text they need, and says whether
+    /// something is new. The names of the type parameters of clauses are their own in the code.
+    fn add_clauses(&mut self, body: &Body) -> bool {
+        let mut is_changed = false;
+        for (_, expression) in body.expressions.iter() {
+            let Expr::Handle { handlers, .. } = expression else {
+                continue;
+            };
+            for handler in handlers {
+                let Ty::Effect { id, .. } = &body.variables[handler.variable].ty else {
+                    continue;
+                };
+                for clause in &handler.clauses {
+                    is_changed |= self.add_clause(body, *id, clause);
+                }
+            }
+        }
+        is_changed
+    }
+
+    /// Notes the type parameters of a clause whose text its code needs.
+    fn add_clause(&mut self, body: &Body, effect: ItemId, clause: &Clause) -> bool {
+        let names = clause.type_parameters.iter().enumerate();
+        let needed = names.filter(|(_, name)| self.needs(body, name));
+        let needed = needed.map(|(position, _)| position);
+        let key = Operation {
+            effect,
+            name: clause.operation.clone(),
+        };
+        let mut all = self.operations.get(&key).cloned().unwrap_or_default();
+        let count = all.len();
+        all.extend(needed);
+        all.sort_unstable();
+        all.dedup();
+        let is_changed = all.len() > count;
+        self.operations.insert(key, all);
+        is_changed
+    }
+
+    /// The positions of the type parameters of an operation whose text its calls pass.
+    pub(crate) fn of_operation(&self, effect: ItemId, name: &str) -> &[usize] {
+        let key = Operation {
+            effect,
+            name: name.to_owned(),
+        };
+        self.operations.get(&key).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether a call of an operation passes a type that mentions the type parameter with this name
+    /// as the text of a type parameter of the operation.
+    fn passes_to_operation(
+        &self,
+        operation: &str,
+        types: &[Ty],
+        effects: &Effects,
+        name: &str,
+    ) -> bool {
+        let Some(Ty::Effect { id, .. }) = effects.row.parts().next() else {
+            return false;
+        };
+        let mut needed = self.of_operation(*id, operation).iter();
+        needed.any(|position| types.get(*position).is_some_and(|ty| mentions(ty, name)))
     }
 
     /// Adds the row variables whose text a function needs, and says whether something is new.
@@ -195,9 +278,18 @@ impl Texts {
                 Expr::Function(used) => {
                     self.passes_on(used, name) || self.evidence_needs(&used.evidence, name)
                 }
-                Expr::Apply { effects, .. }
-                | Expr::BuiltIn { effects, .. }
-                | Expr::Perform { effects, .. } => mentions(&effects.row, name),
+                Expr::Perform {
+                    operation,
+                    types,
+                    effects,
+                    ..
+                } => {
+                    mentions(&effects.row, name)
+                        || self.passes_to_operation(operation, types, effects, name)
+                }
+                Expr::Apply { effects, .. } | Expr::BuiltIn { effects, .. } => {
+                    mentions(&effects.row, name)
+                }
                 // A closure keeps the mark of a row variable of its function (EFF-30).
                 Expr::Closure { effects, .. } => {
                     has_row_variable(effects, name) || mentions(effects, name)

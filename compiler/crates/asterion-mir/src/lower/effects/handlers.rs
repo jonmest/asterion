@@ -68,7 +68,17 @@ impl Lowering<'_, '_> {
         let handler = self.handler_of(effects, effect)?;
         let clause = self.local_value("clause", Class::Object, Value::Field(handler, position))?;
         let mut all = vec![self.number(Ty::Unit, 0)?.local];
-        all.extend(self.operation_hidden(own_types, evidence)?);
+        let Ty::Effect { id, .. } = effect else {
+            return Err(Problem::Broken(
+                "an operation of something that is not an effect",
+            ));
+        };
+        let texts = self
+            .context
+            .type_texts
+            .of_operation(*id, operation)
+            .to_vec();
+        all.extend(self.operation_hidden(own_types, &texts, evidence)?);
         for argument in arguments {
             all.push(self.expression(*argument)?.local);
         }
@@ -80,9 +90,15 @@ impl Lowering<'_, '_> {
     }
 
     /// What a clause of an operation with type parameters gets before the arguments: a word with a
-    /// bit for each type parameter of the operation, then the evidence for its bounds in their
-    /// order (EFF-02). An operation without type parameters has none.
-    fn operation_hidden(&mut self, own: &[Ty], evidence: &[Evidence]) -> Lowered<Vec<LocalId>> {
+    /// bit for each type parameter of the operation, the texts of those at the positions `texts`,
+    /// then the evidence for its bounds in their order (EFF-02). An operation without type
+    /// parameters has none.
+    fn operation_hidden(
+        &mut self,
+        own: &[Ty],
+        texts: &[usize],
+        evidence: &[Evidence],
+    ) -> Lowered<Vec<LocalId>> {
         let mut hidden = Vec::new();
         if !own.is_empty() {
             let mut bits = Vec::new();
@@ -90,6 +106,13 @@ impl Lowering<'_, '_> {
                 bits.push(self.context.type_bit(ty, &self.scope)?);
             }
             hidden.push(self.assign("types", Ty::Unit, Value::Types(bits))?.local);
+        }
+        for position in texts {
+            let ty = own.get(*position);
+            let ty = ty.ok_or(Problem::Broken(
+                "a type argument of an operation is missing",
+            ))?;
+            hidden.push(self.type_text(ty)?);
         }
         for found in evidence {
             hidden.push(self.evidence(found)?);

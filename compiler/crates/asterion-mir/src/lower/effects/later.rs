@@ -345,7 +345,8 @@ impl Lowering<'_, '_> {
                 .iter()
                 .find(|clause| clause.operation == operation.name);
             let clause = clause.ok_or(Problem::Broken("an operation without a clause"))?;
-            let (closure, _) = self.clause_closure(clause, fiber, Mode::Later(ty.clone()))?;
+            let mode = Mode::Later(ty.clone());
+            let (closure, _) = self.clause_closure(*id, clause, fiber, mode)?;
             let own: Vec<Ty> = clause
                 .type_parameters
                 .iter()
@@ -353,7 +354,12 @@ impl Lowering<'_, '_> {
                 .map(Ty::Parameter)
                 .collect();
             let (_, answer) = self.context.operation(effect, &operation.name, &own)?;
-            let stub = self.stub(clause, &answer)?;
+            let texts = self
+                .context
+                .type_texts
+                .of_operation(*id, &operation.name)
+                .len();
+            let stub = self.stub(clause, &answer, texts)?;
             let mut captured = vec![fiber, closure];
             captured.extend(self.scope.captured());
             fields.push(self.local_value("stub", Class::Object, Value::Closure(stub, captured))?);
@@ -365,7 +371,8 @@ impl Lowering<'_, '_> {
 
     /// The function that an operation calls: it puts the fiber aside with a request, an object
     /// with the closure of the clause and the arguments, and gives back the answer of the clause.
-    fn stub(&mut self, clause: &Clause, answer: &Ty) -> Lowered<FunctionId> {
+    /// The operation passes `texts` texts of its type parameters.
+    fn stub(&mut self, clause: &Clause, answer: &Ty, texts: usize) -> Lowered<FunctionId> {
         let id = self.context.reserve()?;
         let body = self.body;
         let scope = self.scope.clone();
@@ -377,7 +384,7 @@ impl Lowering<'_, '_> {
         let closure = inner.local_value("clause", Class::Object, Value::Field(itself, 2))?;
         let mut field = 3;
         inner.scope = inner.read_scope(&scope, itself, &mut field)?;
-        if clause.evidence.len() + clause.parameters.len() > 7 {
+        if texts + clause.evidence.len() + clause.parameters.len() > 7 {
             return Err(Problem::NotYet(Feature::ManyParameters));
         }
         let mut parameters = vec![itself, unused];
@@ -387,6 +394,11 @@ impl Lowering<'_, '_> {
             inner.join_types(types, own)?;
             parameters.push(types);
             fields.push(types);
+        }
+        for _ in 0..texts {
+            let text = inner.local("text", Class::Object)?;
+            parameters.push(text);
+            fields.push(text);
         }
         for _ in &clause.evidence {
             let evidence = inner.local("evidence", Class::Object)?;

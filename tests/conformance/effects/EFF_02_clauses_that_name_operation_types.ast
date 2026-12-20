@@ -1,0 +1,66 @@
+// A clause of an operation with a type parameter can name an effect with that type, as in
+// `Keep[T]`. Inside the clause, it is the type of the call that the clause handles.
+
+effect Store {
+  fn put[T: Debug](key: String, value: T) -> Unit
+}
+
+effect Keep[T] {
+  fn keep(value: T) -> Unit
+}
+
+fn fill() -> Unit does Store {
+  Store.put("number", 1)
+  Store.put("text", "two")
+}
+
+fn fill_with[V: Debug](value: V) -> Unit does Store { Store.put("given", value) }
+
+fn keep_any[T](value: T) -> Unit does Keep[T] { Keep.keep(value) }
+
+fn shown_all(code: fn() -> Unit does Store) -> Array[String] {
+  let mut seen: Array[String] = []
+  handle code() {
+    Store.put(key, value) => {
+      handle {
+        Keep.keep(value)
+        keep_any(value)
+      } {
+        Keep.keep(stored) => {
+          seen = seen.push("${key} ${stored.debug()}")
+          resume(())
+        }
+      }
+      resume(())
+    }
+  }
+  seen
+}
+
+fn shown_after(code: fn() -> Unit does Store) -> Array[String] {
+  let mut seen: Array[String] = []
+  handle code() {
+    Store.put(key, value) => {
+      resume(())
+      handle keep_any(value) {
+        Keep.keep(stored) => {
+          seen = seen.push("${key} ${stored.debug()}")
+          resume(())
+        }
+      }
+    }
+  }
+  seen
+}
+
+test "a clause handles an effect with the type of the operation" {
+  assert(shown_all(fill) == ["number 1", "number 1", "text \"two\"", "text \"two\""])
+}
+
+test "a generic function passes on the type of its value to the clause" {
+  assert(shown_all(fn() fill_with([true])) == ["given [true]", "given [true]"])
+}
+
+test "a clause that goes on after resume knows the type as well" {
+  assert(shown_after(fill) == ["text \"two\"", "number 1"])
+}
