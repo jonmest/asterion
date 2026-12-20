@@ -338,6 +338,15 @@ fn a_blank_line_keeps_a_block_and_an_array_on_several_lines() {
     assert_eq!(asterion_fmt::format(array_tidy).unwrap(), array_tidy);
 }
 
+// [ARC-24]
+#[test]
+fn a_field_access_stays_with_the_value_while_a_call_may_start_a_line() {
+    let field = "let a = x\n  .field\n";
+    assert_eq!(asterion_fmt::format(field).unwrap(), "let a = x.field\n");
+    let call = "let a = x\n  .f()\n";
+    assert_eq!(asterion_fmt::format(call).unwrap(), call);
+}
+
 // [PRG-21]
 #[test]
 fn the_operations_that_only_read_have_a_space_after_each_comma() {

@@ -199,7 +199,9 @@ fn calls(node: &SyntaxNode) -> Option<Doc> {
 fn link(field: &SyntaxNode, kind: LinkKind, suffixes: Vec<Doc>) -> Option<Link> {
     let dot = token(field, SyntaxKind::Dot)?;
     let Between { trailing, leading } = comments::comments_before(field, &dot)?;
-    let breaks_before = comments::breaks_before(&dot) || !trailing.is_empty();
+    let breaks_before = (kind == LinkKind::Call && comments::breaks_before(&dot))
+        || !trailing.is_empty()
+        || !leading.is_empty();
     let mut parts = leading;
     parts.push(Doc::text(format!(".{}", field.last_token()?.text())));
     parts.extend(suffixes);
