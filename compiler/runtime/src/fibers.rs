@@ -8,6 +8,9 @@
 //! fiber until it reaches its own. A clause that ends without `resume` stops the code of the fiber:
 //! the operation that waits gets the fiber itself as its stop signal, which no `handle` catches, so
 //! the code ends the way a stop signal ends it, and deferred code runs (ARC-26).
+//!
+//! A task runs on a fiber too (EFF-21). When it waits, its fiber is put aside, and so is every
+//! fiber of a `handle` inside of it, until the scheduler of the task goes on with it.
 
 use std::cell::RefCell;
 use std::mem;
@@ -34,6 +37,16 @@ enum Aside {
         /// The call of the clause.
         request: u64,
     },
+    /// A task waits, for the scheduler with this number.
+    Wait(u64),
+}
+
+/// How far a task got when it stopped running.
+pub(crate) enum Step {
+    /// Its code ended, with this result.
+    Ended(Pair),
+    /// It waits, for the scheduler with this number.
+    Waits(u64),
 }
 
 /// The code of a fiber, which gets the answer of an operation when it goes on.
@@ -123,25 +136,76 @@ pub(crate) fn start(fiber: u64, body: u64, handlers: u64, results: Results) -> P
     )
 }
 
+/// A new fiber for a task, which runs `code`.
+pub(crate) fn task(code: Box<dyn FnOnce() -> Pair>) -> u64 {
+    let fiber = new();
+    let stack = DefaultStack::new(STACK_SIZE)
+        .unwrap_or_else(|_| failure::panic("the program ran out of memory"));
+    let low = stack.limit().get();
+    let code = Coroutine::with_stack(stack, move |yielder: &Yielder<Pair, Aside>, _: Pair| {
+        // SAFETY: as in `start`.
+        unsafe { (*memory::pointer::<Fiber>(fiber)).yielder = ptr::from_ref(yielder) };
+        code()
+    });
+    // SAFETY: `fiber` was just made, and its code has not started.
+    unsafe { (*memory::pointer::<Fiber>(fiber)).code = Some(code) };
+    // SAFETY: as above.
+    unsafe { (*memory::pointer::<Fiber>(fiber)).low = low };
+    fiber
+}
+
+/// Goes on with the code of a task with an answer, until it ends or waits. An operation of a
+/// `handle` around the scheduler goes out to its fiber on the way.
+pub(crate) fn step(fiber: u64, answer: Pair) -> Step {
+    let mut answer = answer;
+    loop {
+        match resume(fiber, answer) {
+            CoroutineResult::Return(ended) => return Step::Ended(ended),
+            CoroutineResult::Yield(Aside::Wait(scheduler)) => return Step::Waits(scheduler),
+            CoroutineResult::Yield(Aside::Passed { target, request }) => {
+                answer = put_aside(target, request);
+            }
+            CoroutineResult::Yield(Aside::Own(_)) => {
+                failure::panic("an operation of a `handle` that has ended")
+            }
+        }
+    }
+}
+
+/// In the code of a task: puts the fibers of the task aside until the scheduler with the number
+/// goes on with it, and gives back the answer. `None` if no fiber runs.
+pub(crate) fn wait(scheduler: u64) -> Option<Pair> {
+    let current = RUNNING.with_borrow(|running| running.last().copied())?;
+    // SAFETY: a running fiber is alive, and its yielder was set when its code started.
+    let yielder = unsafe { (*memory::pointer::<Fiber>(current)).yielder };
+    // SAFETY: the yielder belongs to the code that runs now, the innermost fiber.
+    Some(unsafe { (*yielder).suspend(Aside::Wait(scheduler)) })
+}
+
+/// Goes on with the code of a fiber with an answer, until it ends or is put aside.
+fn resume(fiber: u64, answer: Pair) -> CoroutineResult<Aside, Pair> {
+    // SAFETY: `fiber` came from `new` and is alive; only the field of the code is borrowed while
+    // the code runs, and the code itself reaches only the field of the yielder.
+    let code = unsafe { &mut (*memory::pointer::<Fiber>(fiber)).code };
+    let Some(code) = code.as_mut().filter(|code| !code.done()) else {
+        failure::panic("`resume` after the code of its `handle` ended")
+    };
+    // SAFETY: as above; the field is not part of the code.
+    let low = unsafe { (*memory::pointer::<Fiber>(fiber)).low };
+    RUNNING.with_borrow_mut(|running| running.push(fiber));
+    let outer = stack::enter_fiber(low);
+    let result = code.resume(answer);
+    stack::enter_fiber(outer);
+    RUNNING.with_borrow_mut(Vec::pop);
+    result
+}
+
 /// Goes on with the code of a fiber with an answer, until its `handle` has a result: the value of
 /// its code, or of a clause that did not resume.
 pub(crate) fn drive(fiber: u64, answer: Pair) -> Pair {
     let mut answer = answer;
     loop {
-        // SAFETY: `fiber` came from `new` and is alive; only the field of the code is borrowed
-        // while the code runs, and the code itself reaches only the field of the yielder.
-        let code = unsafe { &mut (*memory::pointer::<Fiber>(fiber)).code };
-        let Some(code) = code.as_mut().filter(|code| !code.done()) else {
-            failure::panic("`resume` after the code of its `handle` ended")
-        };
-        // SAFETY: as above; the field is not part of the code.
-        let low = unsafe { (*memory::pointer::<Fiber>(fiber)).low };
-        RUNNING.with_borrow_mut(|running| running.push(fiber));
-        let outer = stack::enter_fiber(low);
-        let result = code.resume(answer);
-        stack::enter_fiber(outer);
-        RUNNING.with_borrow_mut(Vec::pop);
-        match result {
+        match resume(fiber, answer) {
             CoroutineResult::Return(ended) if ended.status == fiber => {
                 // SAFETY: `fiber` is alive, and its code ended.
                 let stopping = unsafe { (*memory::pointer::<Fiber>(fiber)).stopping.take() };
@@ -157,6 +221,10 @@ pub(crate) fn drive(fiber: u64, answer: Pair) -> Pair {
             }
             CoroutineResult::Yield(Aside::Passed { target, request }) => {
                 answer = put_aside(target, request);
+            }
+            CoroutineResult::Yield(Aside::Wait(scheduler)) => {
+                answer = wait(scheduler)
+                    .unwrap_or_else(|| failure::panic("a task waited outside of its fiber"));
             }
         }
     }
@@ -180,7 +248,7 @@ pub(crate) fn put_aside(target: u64, request: u64) -> Pair {
     unsafe { (*yielder).suspend(aside) }
 }
 
-/// Frees a fiber after its `handle` ended.
+/// Frees a fiber after its `handle` or task ended.
 pub(crate) fn free(fiber: u64) {
     if !is_done(fiber) {
         failure::panic("a `handle` ended while its code still waits")
@@ -239,7 +307,7 @@ fn call_request(request: u64) -> Pair {
 }
 
 /// Calls a closure with handlers and arguments.
-fn call(closure: u64, handlers: u64, arguments: &[u64]) -> Pair {
+pub(crate) fn call(closure: u64, handlers: u64, arguments: &[u64]) -> Pair {
     let code = memory::pointer::<u8>(objects::field(closure, 0)).cast_const();
     match *arguments {
         [] => code_of::<Call0>(code)(closure, handlers),

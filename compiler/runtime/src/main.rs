@@ -20,6 +20,7 @@ mod random;
 mod stack;
 mod start;
 mod table;
+mod tasks;
 mod tests;
 mod text;
 mod values;

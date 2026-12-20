@@ -47,6 +47,52 @@ macro_rules! with_runtime_functions {
             fn ast_fiber_suspend(fiber, request) -> Pair = FiberSuspend;
             /// Frees a fiber after its `handle` ended.
             fn ast_fiber_free(fiber) -> Nothing = FiberFree;
+            /// `Async.sleep(duration)` of a handler of the runtime library (EFF-41). `closure` is
+            /// the closure of the clause, which says whose scheduler it is.
+            fn ast_async_sleep(closure, millis) -> Pair = AsyncSleep;
+            /// `async.scope(body)` with the handlers of the call and the key of `Async`. `objects`
+            /// is 1 if the result is an object (EFF-21).
+            fn ast_async_scope(body, handlers, key, objects) -> Pair = AsyncScope;
+            /// `async.spawn(scope, task)`, which gives back a task. `objects` is 1 if its result is
+            /// an object.
+            fn ast_async_spawn(scope, task, objects) -> Pair = AsyncSpawn;
+            /// `async.wait(task)`.
+            fn ast_async_wait(task) -> Pair = AsyncWait;
+            /// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
+            fn ast_async_check(handlers, key) -> Pair = AsyncCheck;
+            /// `async.timeout(limit, body)`, which gives back an `Option` (EFF-46).
+            fn ast_async_timeout(millis, body, handlers, key, objects) -> Pair = AsyncTimeout;
+            /// `async.simulate(body)` (EFF-24). `system` is the handler of `Async` of the system,
+            /// whose clause it uses with a scheduler of its own.
+            fn ast_async_simulate(body, handlers, key, system) -> Pair = AsyncSimulate;
+            /// `async.lock()` (EFF-47).
+            fn ast_async_lock() -> Word = AsyncLock;
+            /// `async.alone(lock, body)` with the handlers of the call and the key of `Async`.
+            fn ast_async_alone(lock, body, handlers, key) -> Pair = AsyncAlone;
+            /// `async.channel(scope, capacity)` (EFF-23).
+            fn ast_async_channel(scope, capacity) -> Word = AsyncChannel;
+            /// `async_send(channel, value)`, which gives back whether the value went in. `objects`
+            /// is 1 if the value is an object.
+            fn ast_async_send(channel, value, objects) -> Pair = AsyncSend;
+            /// `async.receive(channel)`, which gives back an `Option`.
+            fn ast_async_receive(channel) -> Pair = AsyncReceive;
+            /// `async.close(channel)`.
+            fn ast_async_close(channel) -> Nothing = AsyncClose;
+            /// `async.try_send(channel, value)`.
+            fn ast_async_try_send(channel, value, objects) -> Word = AsyncTrySend;
+            /// `async.publisher(scope)` (EFF-48).
+            fn ast_async_publisher(scope) -> Word = AsyncPublisher;
+            /// `async.subscribe(publisher, capacity)`.
+            fn ast_async_subscribe(publisher, capacity) -> Word = AsyncSubscribe;
+            /// `async.publish(publisher, value)`.
+            fn ast_async_publish(publisher, value, objects) -> Nothing = AsyncPublish;
+            /// `async.subscribers(publisher)`.
+            fn ast_async_subscribers(publisher) -> Word = AsyncSubscribers;
+            /// Deferred code with effects starts to run: the task that runs it is not cancelled
+            /// until it ends (EFF-36).
+            fn ast_defer_enter() -> Nothing = DeferEnter;
+            /// Deferred code with effects ended.
+            fn ast_defer_leave() -> Nothing = DeferLeave;
             /// Writes text and a line break to standard output.
             fn ast_print_line(text) -> Nothing = PrintLine;
             /// Writes text to standard output.

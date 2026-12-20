@@ -17,7 +17,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
 
-use crate::{failure, memory};
+use crate::{failure, memory, tasks};
 
 /// How many objects are alive: made, and not freed or made static.
 static ALIVE: AtomicI64 = AtomicI64::new(0);
@@ -117,6 +117,11 @@ pub(crate) fn release(object: u64) {
         check(object);
         if is_last(object) {
             push_objects(object, &mut left);
+            if Shape::from_word(memory::read(object, SHAPE)).map(|shape| shape.kind)
+                == Some(Kind::Native)
+            {
+                tasks::freed(object);
+            }
             free(object);
         }
         next = left.pop();
@@ -200,7 +205,7 @@ fn push_objects(object: u64, left: &mut Vec<u64>) {
                 left.push(memory::read(object, field_offset(element)));
             }
         }
-        Kind::Text | Kind::Numbers => {}
+        Kind::Text | Kind::Numbers | Kind::Native => {}
     }
 }
 

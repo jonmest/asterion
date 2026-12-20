@@ -1,0 +1,123 @@
+//! Cancelling tasks and scopes (EFF-35, EFF-36, EFF-46).
+
+use std::mem;
+
+use super::scheduler::{self, Place};
+use super::scopes::{Cancel, Closure, Code, Outcome, Phase, Reason, State, Timeout, finish};
+use super::waking::wake;
+use super::{Id, World, cancelled, channels, locks};
+use crate::fibers::Results;
+
+/// The time of `async.timeout` is up: its body is cancelled.
+pub(super) fn time_up(world: &mut World, scope: Id) {
+    let Some(found) = world.scopes.get_mut(&scope) else {
+        return;
+    };
+    if found.phase != Phase::Open {
+        return;
+    }
+    found.timeout = Timeout::Up;
+    found.suspended = true;
+    cancel_scope(world, scope);
+}
+
+/// Cancels every task of a scope.
+pub(super) fn cancel_scope(world: &mut World, scope: Id) {
+    let Some(found) = world.scopes.get_mut(&scope) else {
+        return;
+    };
+    if found.phase != Phase::Open {
+        return;
+    }
+    found.phase = Phase::Cancelling;
+    if let Timeout::Running(key) = &mut found.timeout
+        && let Some(key) = key.take()
+    {
+        let scheduler = found.scheduler;
+        scheduler::remove_timer(world, scheduler, key);
+    }
+    let tasks: Vec<Id> = world
+        .scopes
+        .get(&scope)
+        .map(|found| found.tasks.iter().copied().collect())
+        .unwrap_or_default();
+    for task in tasks {
+        cancel_task(world, task);
+    }
+}
+
+/// Cancels a task (EFF-36): one that waits stops at once, one that runs at its next operation of
+/// `Async`, and one that has not started never does.
+pub(super) fn cancel_task(world: &mut World, task: Id) {
+    let Some(found) = world.tasks.get_mut(&task) else {
+        return;
+    };
+    if matches!(found.state, State::Done) || found.cancel == Cancel::Unwinding {
+        return;
+    }
+    found.cancel = Cancel::Asked;
+    if found.defers > 0 {
+        return;
+    }
+    let signal = found.signal();
+    match found.state {
+        State::Waiting(_) if found.child.is_some() => {
+            if let Some(child) = found.child {
+                cancel_scope(world, child);
+            }
+        }
+        State::Waiting(reason) => {
+            unhook(world, task, reason);
+            wake(
+                world,
+                task,
+                cancelled(signal),
+                Results::Numbers,
+                Place::Back,
+            );
+        }
+        State::Ready if signal == 0 => {
+            if let Code::Closure(closure) = mem::replace(&mut found.code, Code::Ended) {
+                world.released.extend(closure.parts());
+            }
+            finish(world, task, Outcome::Cancelled);
+        }
+        State::Ready => {
+            let old = mem::replace(&mut found.answer, cancelled(signal));
+            let results = mem::replace(&mut found.answer_results, Results::Numbers);
+            match found.handed.take() {
+                Some(channel) => channels::give_back(world, channel, old.value),
+                None => world.release(old.value, results),
+            }
+        }
+        State::Running | State::Done => {}
+    }
+}
+
+impl Closure {
+    /// What the task holds, to let go of when it never runs.
+    fn parts(self) -> Vec<u64> {
+        let mut parts = vec![self.function, self.handlers];
+        parts.extend(self.argument);
+        parts
+    }
+}
+
+/// Takes a task that is cancelled out of the line that it waits in.
+fn unhook(world: &mut World, task: Id, reason: Reason) {
+    match reason {
+        Reason::Timer(key) => {
+            let scheduler = world.tasks.get(&task).map_or(0, |found| found.scheduler);
+            scheduler::remove_timer(world, scheduler, key);
+        }
+        Reason::Task(target) => {
+            if let Some(target) = world.tasks.get_mut(&target) {
+                target.waiters.retain(|waiter| *waiter != task);
+            }
+        }
+        Reason::Scope => {}
+        Reason::Lock(lock) => locks::unhook(world, lock, task),
+        Reason::Send(channel) => channels::unhook_sender(world, channel, task),
+        Reason::Receive(channel) => channels::unhook_receiver(world, channel, task),
+    }
+}

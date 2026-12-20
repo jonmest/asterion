@@ -1,0 +1,277 @@
+//! Tasks, scopes, timers, locks, and channels (EFF-21 to EFF-24, EFF-36, EFF-43, EFF-46 to
+//! EFF-48), on one thread.
+//!
+//! Each task runs on a fiber of its own. A scheduler runs the tasks that are ready, one after the
+//! other, on the stack that started it: `async.simulate`, or the first `async.scope` of `main`.
+//! When a task waits, it notes what it waits for, and its fiber is put aside until the scheduler
+//! goes on with it. A scheduler can run inside a task of another one: then a wait of the outer
+//! scheduler puts the inner one aside as a whole.
+//!
+//! Everything lives in one table of the thread, under numbers, so that what the program sees does
+//! not depend on addresses. Nothing in the table is borrowed while code of the program runs.
+
+mod cancel;
+mod channels;
+mod exports;
+mod lines;
+mod locks;
+mod scheduler;
+mod scopes;
+mod waking;
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::mem;
+
+use asterion_abi::{COUNT, Kind, MASK, SHAPE, SYSTEM_ASYNC, Shape};
+
+pub(crate) use exports::{
+    ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_lock,
+    ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope, ast_async_send,
+    ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_subscribe,
+    ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
+    ast_defer_leave,
+};
+
+use crate::exports::find_handler;
+use crate::fibers::{self, Results};
+use crate::table::Pair;
+use crate::{failure, memory, objects, values};
+
+/// The number of a scheduler, task, scope, lock, channel, or publisher.
+type Id = u64;
+
+/// What a value of the runtime library is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Native {
+    Task,
+    Scope,
+    Lock,
+    Channel,
+    Publisher,
+}
+
+impl Native {
+    const ALL: [Native; 5] = [
+        Native::Task,
+        Native::Scope,
+        Native::Lock,
+        Native::Channel,
+        Native::Publisher,
+    ];
+
+    fn code(self) -> u64 {
+        match self {
+            Native::Task => 1,
+            Native::Scope => 2,
+            Native::Lock => 3,
+            Native::Channel => 4,
+            Native::Publisher => 5,
+        }
+    }
+}
+
+/// Everything that the tasks of this thread use.
+#[derive(Default)]
+struct World {
+    /// The last number given out.
+    last: Id,
+    schedulers: BTreeMap<Id, scheduler::Scheduler>,
+    tasks: BTreeMap<Id, scopes::Task>,
+    scopes: BTreeMap<Id, scopes::Scope>,
+    locks: BTreeMap<Id, locks::Lock>,
+    channels: BTreeMap<Id, channels::Channel>,
+    publishers: BTreeMap<Id, channels::Publisher>,
+    /// Objects to let go of once the table is no longer borrowed.
+    released: Vec<u64>,
+    /// The tasks and channels that the schedulers of `main` numbered, which the next one goes on
+    /// from: for the program, they are one scheduler.
+    numbered: Numbered,
+}
+
+/// How many tasks and channels were numbered.
+#[derive(Debug, Default, Clone, Copy)]
+struct Numbered {
+    tasks: u64,
+    channels: u64,
+}
+
+impl World {
+    fn next(&mut self) -> Id {
+        self.last += 1;
+        self.last
+    }
+
+    /// Lets go of a value later, if it is an object.
+    fn release(&mut self, value: u64, results: Results) {
+        if results == Results::Objects {
+            self.released.push(value);
+        }
+    }
+}
+
+/// A task that runs on this thread, and its scheduler.
+#[derive(Debug, Clone, Copy)]
+struct Running {
+    scheduler: Id,
+    task: Id,
+    clock: Clock,
+}
+
+/// Whether a scheduler has the time of the machine or of a simulation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Clock {
+    Real,
+    Simulated,
+}
+
+/// Whose `Async` an operation belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Target {
+    /// The handler of `main`: the real scheduler that runs, if any.
+    Real,
+    /// The scheduler of an `async.simulate`.
+    Simulated(Id),
+}
+
+thread_local! {
+    static WORLD: RefCell<World> = RefCell::new(World::default());
+    /// The tasks whose code runs, the innermost last.
+    static RUNNING: RefCell<Vec<Running>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Does something with the table, and then lets go of the objects that it put aside.
+fn with<R>(change: impl FnOnce(&mut World) -> R) -> R {
+    let (result, released) = WORLD.with_borrow_mut(|world| {
+        let result = change(world);
+        (result, mem::take(&mut world.released))
+    });
+    for object in released {
+        objects::release(object);
+    }
+    result
+}
+
+/// The task that runs for the target on this thread, and its scheduler.
+fn current(target: Target) -> Option<Running> {
+    RUNNING.with_borrow(|running| {
+        running.iter().rev().copied().find(|found| match target {
+            Target::Real => found.clock == Clock::Real,
+            Target::Simulated(scheduler) => found.scheduler == scheduler,
+        })
+    })
+}
+
+/// The task that runs for the scheduler on this thread.
+fn current_of(scheduler: Id) -> Option<Running> {
+    RUNNING.with_borrow(|running| {
+        running
+            .iter()
+            .rev()
+            .copied()
+            .find(|found| found.scheduler == scheduler)
+    })
+}
+
+/// Whose `Async` the handler under the key is. Panics for a handler that the program wrote.
+fn target_of(handlers: u64, key: u64) -> Target {
+    let handler = find_handler(handlers, key).unwrap_or(0);
+    if handler == 0 || shape(handler).is_none_or(|shape| shape.tag != SYSTEM_ASYNC) {
+        failure::panic("tasks cannot run under a handler for `Async` alone");
+    }
+    closure_target(objects::field(handler, 0))
+}
+
+/// Whose `Async` the closure of `sleep` is.
+fn closure_target(closure: u64) -> Target {
+    if objects::field_count(closure) > 1 {
+        Target::Simulated(objects::field(closure, 1))
+    } else {
+        Target::Real
+    }
+}
+
+fn shape(object: u64) -> Option<Shape> {
+    Shape::from_word(memory::read(object, SHAPE))
+}
+
+/// The answer that stops a task that is cancelled: its own signal (EFF-36).
+fn cancelled(fiber: u64) -> Pair {
+    Pair {
+        value: 0,
+        status: fiber,
+    }
+}
+
+/// An answer with a value.
+fn answer(value: u64) -> Pair {
+    Pair { value, status: 0 }
+}
+
+/// Puts the task aside until its scheduler goes on with it, and gives back the answer.
+fn suspend(running: Running) -> Pair {
+    let Some(answer) = fibers::wait(running.scheduler) else {
+        failure::panic("a task waited outside of its fiber")
+    };
+    with(|world| scopes::answered(world, running.task, answer));
+    answer
+}
+
+/// A new value of the runtime library.
+fn native(what: Native, id: Id) -> u64 {
+    let object = objects::allocate(40);
+    memory::write(object, COUNT, 1);
+    let shape = Shape {
+        kind: Kind::Native,
+        tag: 0,
+        fields: 2,
+    };
+    memory::write(object, SHAPE, shape.word());
+    memory::write(object, MASK, 0);
+    memory::write(object, objects::field_offset(0), what.code());
+    memory::write(object, objects::field_offset(1), id);
+    object
+}
+
+/// The number of a value of the runtime library, which has to be of the kind.
+fn id_of(object: u64, what: Native) -> Id {
+    if objects::field(object, 0) != what.code() {
+        failure::panic("a value of the runtime library of another kind");
+    }
+    objects::field(object, 1)
+}
+
+/// Lets go of what a value of the runtime library holds, when its object is freed.
+pub(crate) fn freed(object: u64) {
+    let code = objects::field(object, 0);
+    let id = objects::field(object, 1);
+    let Some(what) = Native::ALL.into_iter().find(|what| what.code() == code) else {
+        return;
+    };
+    with(|world| match what {
+        Native::Task => scopes::let_go(world, id),
+        Native::Scope => {}
+        Native::Lock => {
+            world.locks.remove(&id);
+        }
+        Native::Channel => channels::let_go(world, id),
+        Native::Publisher => channels::let_go_publisher(world, id),
+    });
+}
+
+/// An `Option`: `Some` with the value, or `None`.
+fn option(value: Option<u64>, results: Results) -> u64 {
+    match value {
+        Some(value) => values::fields(0, &[value], u64::from(results == Results::Objects)),
+        None => values::fields(1, &[], 0),
+    }
+}
+
+/// Whether a word from compiled code says that values are objects.
+fn results(objects: u64) -> Results {
+    if objects == 0 {
+        Results::Numbers
+    } else {
+        Results::Objects
+    }
+}

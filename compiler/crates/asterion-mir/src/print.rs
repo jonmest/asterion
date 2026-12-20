@@ -341,6 +341,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Text => "text",
         Kind::Numbers => "numbers",
         Kind::Objects => "objects",
+        Kind::Native => "native",
     }
 }
 

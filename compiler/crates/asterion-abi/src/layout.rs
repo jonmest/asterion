@@ -33,6 +33,11 @@ pub const FIELDS: i32 = 24;
 /// The most fields that an object can have, because the mask has one bit for each.
 pub const MAX_FIELDS: usize = 64;
 
+/// The tag of the object of a handler of `Async` that the runtime library answers itself: that of
+/// `main`, or of `async.simulate`. Its one field is the closure of `sleep`, which has the number of
+/// the scheduler of `async.simulate` as its second field (EFF-21, EFF-24).
+pub const SYSTEM_ASYNC: u16 = 0xa5;
+
 /// What kind of object a shape describes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -47,6 +52,9 @@ pub enum Kind {
     Numbers,
     /// An array whose elements are objects.
     Objects,
+    /// A value of the runtime library, such as a task or a channel: two fields, numbers that only
+    /// the runtime library reads. It lets go of what the value holds when the object is freed.
+    Native,
 }
 
 impl Kind {
@@ -59,6 +67,7 @@ impl Kind {
             Kind::Text => 3,
             Kind::Numbers => 4,
             Kind::Objects => 5,
+            Kind::Native => 6,
         }
     }
 
@@ -71,6 +80,7 @@ impl Kind {
             3 => Some(Kind::Text),
             4 => Some(Kind::Numbers),
             5 => Some(Kind::Objects),
+            6 => Some(Kind::Native),
             _ => None,
         }
     }

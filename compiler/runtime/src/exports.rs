@@ -6,6 +6,13 @@ use std::cmp::Ordering;
 use asterion_abi::{Kind, NumberType};
 
 use crate::table::Pair;
+pub(crate) use crate::tasks::{
+    ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_lock,
+    ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope, ast_async_send,
+    ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_subscribe,
+    ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
+    ast_defer_leave,
+};
 use crate::{
     arrays, clock, console, env, failure, fibers, input, lists, numbers, objects, random, text,
 };
@@ -423,7 +430,7 @@ pub(crate) extern "C" fn ast_shift_too_wide(count: u64, number: u64) -> ! {
 const PARENT: &[u8] = b"*";
 
 /// The value of the first pair with the key, also in the parents.
-fn find_handler(handlers: u64, key: u64) -> Option<u64> {
+pub(crate) fn find_handler(handlers: u64, key: u64) -> Option<u64> {
     let mut handlers = handlers;
     'objects: while handlers != 0 {
         let pairs = objects::field_count(handlers) / 2;
