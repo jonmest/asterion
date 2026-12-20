@@ -9,7 +9,7 @@ use crate::built_in::BuiltIn;
 use crate::foreign::Foreign;
 use crate::pattern::Pattern;
 use crate::traits::{Evidence, Implementation, Need, Trait, Used};
-use crate::ty::{Declared, Float, Integer, Number, Ty};
+use crate::ty::{Associated, Declared, Float, Integer, Number, Ty};
 
 /// An expression in a [`Body`].
 pub type ExprId = ArenaIndex<Expr>;
@@ -77,8 +77,19 @@ pub struct Function {
     pub outer: usize,
     /// What its type parameters have to implement, in their order. Calls have evidence for each.
     pub needs: Vec<Need>,
+    /// The types that the bounds of its type parameters fix (TYP-34).
+    pub fixed: Vec<Fixed>,
     /// Its code.
     pub body: Body,
+}
+
+/// `Action = fn() -> i32` in `R: Runner[Action = fn() -> i32]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fixed {
+    /// The type that is fixed, written as in the code: `R.Action`.
+    pub of: Associated,
+    /// What it is.
+    pub ty: Ty,
 }
 
 /// A test (MOD-22).

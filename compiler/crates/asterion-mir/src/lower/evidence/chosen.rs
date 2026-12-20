@@ -54,7 +54,7 @@ pub(crate) fn widen<'core>(
     if wanted.is_empty() {
         let names = Names {
             parameters,
-            chosen: Vec::new(),
+            ..Names::default()
         };
         return Ok(TypeScope {
             names,
@@ -95,7 +95,11 @@ pub(crate) fn widen<'core>(
     }
     let wide = builder.let_local("types", Class::Number, Value::Types(all))?;
     Ok(TypeScope {
-        names: Names { parameters, chosen },
+        names: Names {
+            parameters,
+            chosen,
+            fixed: Vec::new(),
+        },
         bits: Some(wide),
         texts,
     })
@@ -306,7 +310,8 @@ impl<'core> Lowering<'_, 'core> {
             needs: self.needs_of_called(used)?,
             evidence: &used.evidence,
         };
-        self.context.passed(ty, &passed)
+        let ty = self.context.passed(ty, &passed)?;
+        Ok(types::fix(&ty, &self.scope.names.fixed))
     }
 
     /// What the type parameters of a called function have to implement.

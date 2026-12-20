@@ -3,7 +3,7 @@
 use std::convert::Infallible;
 
 use asterion_abi::NumberType;
-use asterion_core::{Associated, Definition, Float, Integer, Number, Ty};
+use asterion_core::{Associated, Definition, Fixed, Float, Integer, Number, Ty};
 
 use crate::lower::context::Context;
 use crate::problem::{Feature, Lowered, Problem};
@@ -46,6 +46,8 @@ pub(crate) struct Names {
     pub(crate) parameters: Vec<String>,
     /// The types that the needs of the type parameters choose, such as `I.Item` (TYP-34).
     pub(crate) chosen: Vec<Associated>,
+    /// The types that the bounds of the type parameters fix (TYP-34).
+    pub(crate) fixed: Vec<Fixed>,
 }
 
 /// Replaces the type parameters with these names by these types.
@@ -58,6 +60,22 @@ pub(crate) fn substitute(ty: &Ty, names: &[String], arguments: &[Ty]) -> Ty {
         Ok(position
             .and_then(|position| arguments.get(position))
             .cloned())
+    };
+    let Ok(found) = rebuild(ty, &mut leaf);
+    found
+}
+
+/// A type with the chosen types that a bound fixes replaced by what it fixes them to.
+pub(crate) fn fix(ty: &Ty, fixed: &[Fixed]) -> Ty {
+    if fixed.is_empty() {
+        return ty.clone();
+    }
+    let mut leaf = |ty: &Ty| -> Result<Option<Ty>, Infallible> {
+        let Ty::Associated(chosen) = ty else {
+            return Ok(None);
+        };
+        let found = fixed.iter().find(|other| same_type(&other.of, chosen));
+        Ok(found.map(|found| found.ty.clone()))
     };
     let Ok(found) = rebuild(ty, &mut leaf);
     found

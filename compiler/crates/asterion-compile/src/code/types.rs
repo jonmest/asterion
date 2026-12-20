@@ -57,7 +57,7 @@ impl Translation<'_, '_> {
     }
 
     // [TYP-34]
-    fn associated(&self, ty: Associated) -> Option<asterion_core::Associated> {
+    pub(crate) fn associated(&self, ty: Associated) -> Option<asterion_core::Associated> {
         let Ty::Param(parameter) = *self.types.get(ty.of) else {
             return None;
         };

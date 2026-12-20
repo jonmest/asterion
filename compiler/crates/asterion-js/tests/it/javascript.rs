@@ -117,6 +117,7 @@ fn sum() -> Function {
         type_parameters: Vec::new(),
         outer: 0,
         needs: Vec::new(),
+        fixed: Vec::new(),
         body: code.finish(parameters, value),
     }
 }

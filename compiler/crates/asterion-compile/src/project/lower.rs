@@ -9,6 +9,7 @@ use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::lowering;
 use crate::code::lowering::{Code, Lowered, Places};
+use crate::code::types::Translation;
 use crate::code::{traits, types};
 use crate::project::checking::{FindChecked, Known};
 use crate::project::declared;
@@ -66,7 +67,8 @@ impl Project<'_> {
             };
             let Lowered { body, places: own } = lowered;
             places.insert(id, own);
-            self.add_code(declaration, &needs, body, program);
+            let fixed = self.fixed(declaration, &needs, &context);
+            self.add_code(declaration, (&needs, fixed), body, program);
         }
         LoweredAll { found, places }
     }
@@ -123,14 +125,45 @@ impl Project<'_> {
         generics
     }
 
+    /// The types that the bounds of a function fix, in Core (TYP-34).
+    fn fixed(
+        &self,
+        declaration: &Resolved<'_>,
+        needs: &[Need],
+        context: &Context<'_>,
+    ) -> Vec<asterion_core::Fixed> {
+        let (id, signature) = (declaration.item, declaration.signature);
+        let fixings = asterion_check::fixings(id, signature, context);
+        let translation = Translation {
+            project: self,
+            context,
+            generics: &signature.generics,
+            needs,
+            types: &fixings.types,
+        };
+        let found = fixings.all.iter().filter_map(|fixing| {
+            let of = asterion_check::Associated {
+                of: fixing.of,
+                by: fixing.by,
+                name: fixing.name,
+            };
+            Some(asterion_core::Fixed {
+                of: translation.associated(of)?,
+                ty: translation.ty(fixing.ty)?,
+            })
+        });
+        found.collect()
+    }
+
     /// Adds a function or test.
     fn add_code(
         &self,
         declaration: &Resolved<'_>,
-        needs: &[Need],
+        given: (&[Need], Vec<asterion_core::Fixed>),
         body: asterion_core::Body,
         program: &mut Program,
     ) {
+        let (needs, fixed) = given;
         let (id, signature) = (declaration.item, declaration.signature);
         let name = self.text(id.name);
         if signature.kind == SignatureKind::Test {
@@ -155,6 +188,7 @@ impl Project<'_> {
             type_parameters: generics.map(|generic| self.text(generic.name)).collect(),
             outer: signature.enclosing.map_or(0, |around| around.generics),
             needs: traits::needs(needs),
+            fixed,
             body,
         });
     }

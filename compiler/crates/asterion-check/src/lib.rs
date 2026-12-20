@@ -31,6 +31,7 @@ pub use program::declared::{
     DeclaredKind, DeclaredTypes, FieldType, FunctionType, OperationType, VariantType,
     declared_types,
 };
+pub use program::fixings::{Fixing, Fixings, fixings};
 pub use program::foreign::{ForeignShapes, shapes_of_foreign};
 pub use program::growth::endless_types;
 pub use program::links::{Called, called};

@@ -536,6 +536,7 @@ mod tests {
             type_parameters: Vec::new(),
             outer: 0,
             needs: Vec::new(),
+            fixed: Vec::new(),
             body: Body {
                 expressions,
                 patterns,

@@ -3,6 +3,7 @@
 pub(crate) mod callbacks;
 pub(crate) mod circles;
 pub(crate) mod declared;
+pub(crate) mod fixings;
 pub(crate) mod foreign;
 pub(crate) mod growth;
 pub(crate) mod links;

@@ -75,6 +75,7 @@ fn lower_function<'core>(
             names: Names {
                 parameters: function.type_parameters.clone(),
                 chosen: Vec::new(),
+                fixed: function.fixed.clone(),
             },
             bits: Some(bits),
             texts: Vec::new(),
@@ -104,6 +105,7 @@ fn lower_function<'core>(
         let given = (&lowering.evidence.clone()[..], &function.needs[..]);
         let texts = mem::take(&mut lowering.scope.texts);
         lowering.scope = chosen::widen(&mut lowering, names, bits, given)?;
+        lowering.scope.names.fixed.clone_from(&function.fixed);
         lowering.scope.texts.splice(0..0, texts);
     }
     let Parts {

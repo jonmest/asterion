@@ -36,6 +36,7 @@ impl Names {
             type_parameters: type_parameters.iter().map(ToString::to_string).collect(),
             outer: type_parameters.len(),
             needs,
+            fixed: Vec::new(),
             body: Body {
                 expressions,
                 patterns: Arena::default(),
