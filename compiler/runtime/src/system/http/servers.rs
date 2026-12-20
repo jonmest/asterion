@@ -11,6 +11,7 @@ use hyper::service::service_fn;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex as Lock;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 
 use super::answers;
 use super::arrived::{self, Arrival, Arrived, Bodies, Body};
@@ -30,6 +31,8 @@ struct Server {
     address: String,
     queue: Lock<mpsc::UnboundedReceiver<Arrived>>,
     stopped: Stopper,
+    /// The task of Tokio that takes connections and owns the socket that listens.
+    taking: Mutex<Option<JoinHandle<Option<()>>>>,
 }
 
 /// The servers that listen, by their number.
@@ -65,16 +68,18 @@ fn listening(listener: TcpListener, address: &str, bodies: Bodies) -> u64 {
         address: address.clone(),
         queue: Lock::new(queue),
         stopped: Stopper::new(),
+        taking: Mutex::new(None),
     });
     let arrival = Arc::new(Arrival {
         bodies,
         queue: sender,
     });
     let stopped = server.stopped.stopped();
-    reactor::tokio().spawn(race::unless(
+    let taking = reactor::tokio().spawn(race::unless(
         take(listener, arrival, Arc::clone(&server)),
         stopped,
     ));
+    *server.taking.lock().unwrap_or_else(PoisonError::into_inner) = Some(taking);
     let number = LAST.fetch_add(1, Ordering::Relaxed) + 1;
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     open.insert(number, server);
@@ -162,8 +167,18 @@ pub(crate) fn stop(server: u64) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&number);
-    match removed {
-        Some(found) => found.stopped.stop(),
-        None => failure::panic("the server was stopped"),
+    let Some(found) = removed else {
+        failure::panic("the server was stopped")
+    };
+    found.stopped.stop();
+    // The address is free again when `stop` gives back, as on JavaScript: the task that owns the
+    // socket may run on another thread.
+    let taking = found
+        .taking
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    if let Some(taking) = taking {
+        drop(reactor::wait(taking));
     }
 }

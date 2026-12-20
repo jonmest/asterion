@@ -1,5 +1,6 @@
 //! Runs a program on both targets, each in a folder of its own, and compares what they print.
 
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -22,6 +23,12 @@ pub(crate) fn package(name: &str, source: &str) -> PathBuf {
     place
 }
 
+/// How closely the runtime library checks the objects: as `ASTERION_CHECK_OBJECTS` says, or at the
+/// end at least.
+fn check_objects() -> String {
+    env::var("ASTERION_CHECK_OBJECTS").unwrap_or_else(|_| "1".to_owned())
+}
+
 /// Runs the package with `asterion run`, and the arguments after `target`, in its folder `work`.
 pub(crate) fn run(place: &Path, target: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_asterion"))
@@ -29,7 +36,7 @@ pub(crate) fn run(place: &Path, target: &[&str]) -> Output {
         .args(target)
         .arg(place)
         .current_dir(place.join("work"))
-        .env("ASTERION_CHECK_OBJECTS", "1")
+        .env("ASTERION_CHECK_OBJECTS", check_objects())
         .output()
         .unwrap()
 }

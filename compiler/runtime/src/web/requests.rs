@@ -38,6 +38,9 @@ const FAILED: u64 = 500;
 /// its text goes to the standard error output, except in tests.
 pub(crate) fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
     let task = tasks::lineage().first().copied().unwrap_or(0);
+    // The tasks that the function starts read `asked` too, on other threads: its counts change
+    // atomically.
+    objects::share(asked);
     objects::retain(asked);
     let before = lock(|running| {
         running.insert(
