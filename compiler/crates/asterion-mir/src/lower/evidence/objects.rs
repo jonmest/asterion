@@ -4,10 +4,13 @@
 //! The object of an implementation has, in this order: a closure for each function of the trait,
 //! in the order of the trait; the objects of the traits that the trait requires, in the order of
 //! its declaration (TYP-36); a word with a bit for each type that the implementation chooses, in the
-//! order of the trait, if it chooses any (TYP-34); a word with a bit for each type parameter of the
-//! implementation, if it has any; and the objects for its needs. The word of the chosen types sits
-//! right after the objects of the required traits, so that code that knows only the trait finds it. An object whose parts are all known before the program
-//! runs is static. The others are made where they are needed, and counted like any other object.
+//! order of the trait, if it chooses any (TYP-34), and after it the text of each of these types in
+//! the same order, for the keys of handlers (EFF-07); a word with a bit for each type parameter of
+//! the implementation, if it has any, and after it the text of each type parameter whose text a
+//! function of the implementation needs (`evidence/parameters.rs`); and the objects for its needs. The word of the chosen types
+//! sits right after the objects of the required traits, so that code that knows only the trait
+//! finds it, and the texts sit right after the word. An object whose parts are all known before
+//! the program runs is static. The others are made where they are needed, and counted like any other object.
 //!
 //! The closure of a function of the trait gets itself, the handlers, the object, a word with the
 //! bits of all type parameters of the function if it has its own (TYP-35), the text of each type
@@ -19,7 +22,9 @@ use asterion_core::{Evidence, Implementation, Trait, Ty};
 use asterion_span::ItemId;
 
 use crate::lower::context::Context;
+use crate::lower::effects;
 use crate::lower::evidence::chosen::Passed;
+use crate::lower::evidence::parameters;
 use crate::lower::function::Lowering;
 use crate::lower::statics;
 use crate::lower::types::{self, TypeScope};
@@ -177,13 +182,15 @@ pub(crate) fn make<'core>(
             if !implementation.types.is_empty() {
                 let arguments = Arguments { types, evidence };
                 fields.push(chosen_bits(builder, given, implementation, &arguments)?);
+                fields.extend(chosen_texts(builder, given, implementation, &arguments)?);
             }
             if !implementation.type_parameters.is_empty() {
-                let mut bits = Vec::new();
-                for ty in types {
-                    bits.push(builder.context().type_bit(ty, given.types)?);
-                }
-                fields.push(builder.let_local("types", Class::Number, Value::Types(bits))?);
+                fields.extend(parameters::make_fields(
+                    builder,
+                    given,
+                    implementation,
+                    types,
+                )?);
             }
             for need in evidence {
                 fields.push(make(builder, given, need)?);
@@ -192,6 +199,32 @@ pub(crate) fn make<'core>(
             builder.let_local("evidence", Class::Object, value)
         }
     }
+}
+
+/// The locals with the text of each type that an implementation chooses.
+fn chosen_texts<'core>(
+    builder: &mut impl Builder<'core>,
+    given: &Given<'_>,
+    implementation: &Implementation,
+    arguments: &Arguments<'_>,
+) -> Lowered<Vec<LocalId>> {
+    let passed = Passed {
+        names: &implementation.type_parameters,
+        types: arguments.types,
+        needs: &implementation.needs,
+        evidence: arguments.evidence,
+    };
+    let mut texts = Vec::new();
+    for chosen in &implementation.types {
+        if !builder.context().type_texts.is_chosen() {
+            let empty = builder.context().text("")?;
+            texts.push(builder.let_local("text", Class::Object, Value::Static(empty))?);
+            continue;
+        }
+        let ty = builder.context().passed(&chosen.ty, &passed)?;
+        texts.push(effects::text_of(builder, &ty, &given.types.texts)?);
+    }
+    Ok(texts)
 }
 
 /// The local with the word that has a bit for each type that an implementation chooses.
@@ -365,21 +398,18 @@ impl<'core> Context<'core> {
             let found = self.resolve(&required.evidence, *id, &arguments)?;
             fields.push(StaticField::Static(self.static_evidence(&found)?));
         }
-        if !implementation.types.is_empty() {
-            let mut chosen = Vec::new();
-            for found in &implementation.types {
-                let passed = Passed {
-                    names: &implementation.type_parameters,
-                    types,
-                    needs: &implementation.needs,
-                    evidence: needs,
-                };
-                chosen.push(self.passed(&found.ty, &passed)?);
-            }
-            fields.push(StaticField::Number(self.static_bits(&chosen)?));
-        }
+        let passed = Passed {
+            names: &implementation.type_parameters,
+            types,
+            needs: &implementation.needs,
+            evidence: needs,
+        };
+        fields.extend(self.static_chosen(implementation, &passed)?);
         if !implementation.type_parameters.is_empty() {
             fields.push(StaticField::Number(self.static_bits(types)?));
+            for text in self.static_parameter_texts(implementation, types)? {
+                fields.push(StaticField::Static(text));
+            }
         }
         for need in needs {
             fields.push(StaticField::Static(self.static_evidence(need)?));
@@ -399,6 +429,31 @@ impl<'core> Context<'core> {
             object,
         });
         Ok(object)
+    }
+
+    /// The word with the bits of the types that an implementation chooses and their texts.
+    fn static_chosen(
+        &mut self,
+        implementation: &Implementation,
+        passed: &Passed<'_>,
+    ) -> Lowered<Vec<StaticField>> {
+        if implementation.types.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut chosen = Vec::new();
+        for found in &implementation.types {
+            chosen.push(self.passed(&found.ty, passed)?);
+        }
+        let mut fields = vec![StaticField::Number(self.static_bits(&chosen)?)];
+        for ty in &chosen {
+            let text = if self.type_texts.is_chosen() {
+                ty.to_string()
+            } else {
+                String::new()
+            };
+            fields.push(StaticField::Static(self.text(&text)?));
+        }
+        Ok(fields)
     }
 
     /// The word with a bit for each of these types, which depend on no type parameter.

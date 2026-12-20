@@ -16,11 +16,12 @@ use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Class, LocalId, Value};
 
 /// A part of the text of a type.
-enum Part<'ty> {
+enum Part {
     /// Text that is known before the program runs.
     Known(String),
-    /// The text of what a type parameter stands for.
-    Parameter(&'ty str),
+    /// The text of what a type parameter or a chosen type (`C.Item`) stands for, by the name
+    /// that the code writes.
+    Parameter(String),
 }
 
 /// A local with the text of a type, the same as `Ty::to_string` gives once the type parameters are
@@ -57,14 +58,14 @@ pub(crate) fn text_of<'core>(
 }
 
 /// Adds the parts of the text of a type, joining text that is known.
-fn write<'ty>(ty: &'ty Ty, parts: &mut Vec<Part<'ty>>) -> Lowered<()> {
+fn write(ty: &Ty, parts: &mut Vec<Part>) -> Lowered<()> {
     if !statics::has_parameter(ty) {
         known(&ty.to_string(), parts);
         return Ok(());
     }
     let (start, inner, end) = match ty {
         Ty::Parameter(name) => {
-            parts.push(Part::Parameter(name));
+            parts.push(Part::Parameter(name.clone()));
             return Ok(());
         }
         Ty::Named {
@@ -75,7 +76,10 @@ fn write<'ty>(ty: &'ty Ty, parts: &mut Vec<Part<'ty>>) -> Lowered<()> {
         } => (format!("{name}["), &arguments[..], "]"),
         Ty::Array(element) => ("Array[".to_owned(), slice::from_ref(&**element), "]"),
         Ty::Tuple(elements) => ("(".to_owned(), &elements[..], ")"),
-        Ty::Associated(_) => return Err(Problem::NotYet(Feature::AssociatedType)),
+        Ty::Associated(_) => {
+            parts.push(Part::Parameter(ty.to_string()));
+            return Ok(());
+        }
         Ty::Function { .. } | Ty::Row(_) => {
             return Err(Problem::NotYet(Feature::EffectOfTypeParameter));
         }
@@ -95,7 +99,7 @@ fn write<'ty>(ty: &'ty Ty, parts: &mut Vec<Part<'ty>>) -> Lowered<()> {
 }
 
 /// Adds text that is known to the parts.
-fn known(text: &str, parts: &mut Vec<Part<'_>>) {
+fn known(text: &str, parts: &mut Vec<Part>) {
     if let Some(Part::Known(last)) = parts.last_mut() {
         last.push_str(text);
     } else {

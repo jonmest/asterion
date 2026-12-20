@@ -2,10 +2,11 @@
 //! objects (TYP-34).
 //!
 //! The object of an implementation has a word with a bit for each type that it chooses, in the
-//! order of the trait, after the objects of the required traits. A function that has evidence for
-//! a need reads these words when it starts and puts the bits behind those of its type parameters,
-//! so that the code asks about `I.Item` like about a type parameter, and closures that capture the
-//! bits take them along.
+//! order of the trait, after the objects of the required traits, and after the word the text of
+//! each of these types in the same order (for the keys of handlers, EFF-07). A function that has
+//! evidence for a need reads these when it starts and puts the bits behind those of its type
+//! parameters and the texts with those of its type parameters, so that the code asks about
+//! `I.Item` like about a type parameter, and closures that capture them take them along.
 
 use asterion_core::{Associated, Evidence, Need, Ty, Used};
 use asterion_span::ItemId;
@@ -13,7 +14,7 @@ use asterion_span::ItemId;
 use crate::lower::context::Context;
 use crate::lower::evidence::objects::{self, Builder, Given};
 use crate::lower::function::Lowering;
-use crate::lower::types::{self, Names, TypeScope};
+use crate::lower::types::{self, Names, TypeScope, TypeText};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Class, LocalId, TypeBit, Value};
 
@@ -34,7 +35,8 @@ pub(crate) fn word_field(functions: usize, required: usize) -> Lowered<u32> {
 }
 
 /// The scope of a function that gets `bits` for its type parameters and evidence for `needs`: the
-/// bits are extended by those of the types that the evidence chooses.
+/// bits are extended by those of the types that the evidence chooses, and `texts` has the text of
+/// each of them.
 pub(crate) fn widen<'core>(
     builder: &mut impl Builder<'core>,
     parameters: Vec<String>,
@@ -77,28 +79,49 @@ pub(crate) fn widen<'core>(
     };
     let mut loaded = Vec::new();
     let mut chosen = Vec::new();
+    let mut texts = Vec::new();
     for found in wanted {
-        let word = word_of(builder, &given, &found, &mut loaded)?;
+        let at = word_of(builder, &given, &found, &mut loaded)?;
         let position = u32::try_from(found.position).map_err(|_| Problem::Broken("many"))?;
         all.push(TypeBit::From {
-            types: word,
+            types: at.word,
             bit: position,
         });
+        let field = text_field(at.field, found.position)?;
+        let local = builder.let_local("text", Class::Object, Value::Field(at.object, field))?;
+        let name = Ty::Associated(found.key.clone()).to_string();
+        texts.push(TypeText { name, local });
         chosen.push(found.key);
     }
     let wide = builder.let_local("types", Class::Number, Value::Types(all))?;
     Ok(TypeScope {
         names: Names { parameters, chosen },
         bits: Some(wide),
-        texts: Vec::new(),
+        texts,
     })
 }
 
-/// A word with the bits of the types of one trait that the evidence of a need chooses.
+/// The position of the text of the chosen type at `position` in the object of evidence of a
+/// trait, whose word of bits is at `word`.
+pub(crate) fn text_field(word: u32, position: usize) -> Lowered<u32> {
+    let position = u32::try_from(position).map_err(|_| Problem::NotYet(Feature::LargeObject))?;
+    Ok(word + 1 + position)
+}
+
+/// The word with the bits of the types of one trait that the evidence of a need chooses, and the
+/// object that it is a field of.
+#[derive(Clone, Copy)]
+struct At {
+    object: LocalId,
+    field: u32,
+    word: LocalId,
+}
+
+/// The word of a trait that evidence of a need has, as it is loaded.
 struct Loaded {
     need: usize,
     path: Box<[ItemId]>,
-    word: LocalId,
+    at: At,
 }
 
 /// The local with the word of the trait of a wanted type, which is loaded once.
@@ -107,12 +130,12 @@ fn word_of<'core>(
     given: &Given<'_>,
     found: &Wanted,
     loaded: &mut Vec<Loaded>,
-) -> Lowered<LocalId> {
+) -> Lowered<At> {
     let known = loaded
         .iter()
         .find(|other| other.need == found.need && other.path == found.key.path);
     if let Some(known) = known {
-        return Ok(known.word);
+        return Ok(known.at);
     }
     let rest = found.key.path.get(1..).unwrap_or_default();
     let evidence = Evidence::Parameter {
@@ -125,12 +148,17 @@ fn word_of<'core>(
     let declared = builder.context().traited(last)?;
     let field = word_field(declared.functions.len(), declared.required.len())?;
     let word = builder.let_local("chosen", Class::Number, Value::Field(object, field))?;
+    let at = At {
+        object,
+        field,
+        word,
+    };
     loaded.push(Loaded {
         need: found.need,
         path: found.key.path.clone(),
-        word,
+        at,
     });
-    Ok(word)
+    Ok(at)
 }
 
 /// The types that a trait and the traits that it requires choose, for a type parameter.

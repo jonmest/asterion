@@ -7,6 +7,7 @@ use crate::lower::context::{Adapter, Context};
 use crate::lower::effects;
 use crate::lower::evidence::chosen;
 use crate::lower::evidence::objects::{self, Builder, Code, Entry, Given};
+use crate::lower::evidence::parameters;
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::{self, TypeScope};
 use crate::problem::{Feature, Lowered, Problem};
@@ -47,12 +48,17 @@ impl Context<'_> {
         let forwarded = forwarded_parameters(&mut code, wanted, count)?;
         let mut field = traited.functions.len() + implementation.required.len();
         if !implementation.types.is_empty() {
-            field += 1;
+            field += 1 + implementation.types.len();
         }
         let mut bits = None;
+        let mut own_texts = Vec::new();
         if !implementation.type_parameters.is_empty() {
             bits = Some(code.let_local("types", Class::Number, field_of(object, field)?)?);
             field += 1;
+            let first = u32::try_from(field).map_err(|_| Problem::Broken("many fields"))?;
+            let (texts, next) = parameters::read_texts(&mut code, implementation, object, first)?;
+            own_texts = texts;
+            field = usize::try_from(next).map_err(|_| Problem::Broken("many fields"))?;
         }
         let mut evidence = Vec::new();
         for _ in &implementation.needs {
@@ -64,7 +70,9 @@ impl Context<'_> {
             Some(bits) => {
                 let parameters = implementation.type_parameters.clone();
                 let given = (&evidence[..], &implementation.needs[..]);
-                chosen::widen(&mut code, parameters, bits, given)?
+                let mut scope = chosen::widen(&mut code, parameters, bits, given)?;
+                scope.texts.extend(own_texts);
+                scope
             }
             None => TypeScope::default(),
         };

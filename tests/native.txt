@@ -211,7 +211,9 @@ traits/TYP_23_calculations.ast
 traits/TYP_23_comparisons.ast
 traits/TYP_24_deriving_text.ast
 traits/TYP_25_deriving.ast
+traits/TYP_34_associated_types.ast
 traits/TYP_34_chosen_types_of_values_and_numbers.ast
+traits/TYP_34_effects_of_implementation_parameters.ast
 traits/TYP_34_types_of_required_traits.ast
 traits/TYP_35_bounds_of_functions.ast
 traits/TYP_36_evidence_of_required_traits.ast

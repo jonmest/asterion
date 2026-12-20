@@ -1,0 +1,37 @@
+trait Source {
+  type Item
+  fn pull(self) -> Unit does Fail[Self.Item]
+}
+
+impl[T] Source for Option[T] {
+  type Item = T
+  fn pull(self) -> Unit does Fail[T] {
+    match self {
+      Some(item) => Fail.raise(item)
+      None => ()
+    }
+  }
+}
+
+type Pair[T] = { first: T, second: T }
+
+impl[T] Source for Pair[T] {
+  type Item = T
+  fn pull(self) -> Unit does Fail[T] { Fail.raise(self.second) }
+}
+
+fn go[S: Source](source: S) -> Unit does Fail[S.Item] { source.pull() }
+
+fn wrap[T](value: T) -> Unit does Fail[T] { Some(value).pull() }
+
+test "an implementation fails with the type that it was given" {
+  assert((try Some(1).pull()) == Err(1))
+  assert((try Pair { first: true, second: false }.pull()) == Err(false))
+}
+
+test "generic code passes the type to the implementation" {
+  assert((try go(Some("a"))) == Err("a"))
+  assert((try go(Pair { first: 2, second: 3 })) == Err(3))
+  assert((try wrap("b")) == Err("b"))
+  assert((try wrap(Some(4))) == Err(Some(4)))
+}
