@@ -14,6 +14,11 @@
 //! `Drop`s before its `Unwind`, as before every way out, and the check of MIR makes sure that each
 //! such value has its check.
 //!
+//! A clause of a `handle` that tasks share takes a turn when it begins (EFF-33). After the take,
+//! each check gives the turn back before it leaves, as every other way out of the clause does.
+//! Giving back a turn that the task does not have changes nothing, so a check after a call that
+//! gave the turn back already for its wait needs nothing else.
+//!
 //! Only the code of tests can call `catch_panic` (MOD-30). In a program that never calls it, no
 //! panic comes back, so the pass adds nothing there, and its calls cost no check at all.
 
@@ -48,6 +53,7 @@ fn calls_catch(Block(statements): &Block) -> bool {
 pub(crate) fn add_exits(function: &mut Function) {
     let mut exits = Exits {
         locals: &mut function.locals,
+        turn: None,
     };
     let body = mem::take(&mut function.body);
     function.body = exits.block(body);
@@ -57,6 +63,8 @@ pub(crate) fn add_exits(function: &mut Function) {
 struct Exits<'function> {
     /// The locals of the function, which get two for each check.
     locals: &'function mut Vec<Local>,
+    /// The turn of the clause, once it took it.
+    turn: Option<LocalId>,
 }
 
 impl Exits<'_> {
@@ -66,6 +74,9 @@ impl Exits<'_> {
             .collect();
         let mut output = Vec::new();
         for (statement, unchecked) in statements.into_iter().zip(unchecked) {
+            if let Statement::Let(_, Value::Runtime(RuntimeFunction::TurnTake, turn)) = &statement {
+                self.turn = self.turn.or_else(|| turn.first().copied());
+            }
             output.push(self.inside(statement));
             if unchecked && let Some(check) = self.check() {
                 output.push(check);
@@ -133,8 +144,20 @@ impl Exits<'_> {
         Some(Statement::Stopped {
             value,
             signal,
-            then: Block(vec![Statement::Unwind { value, signal }]),
+            then: Block(self.leave(value, signal)?),
         })
+    }
+
+    /// The statements that leave the function with a stop: they give back the turn of the clause
+    /// first, if it has one.
+    fn leave(&mut self, value: LocalId, signal: LocalId) -> Option<Vec<Statement>> {
+        let mut statements = Vec::new();
+        if let Some(turn) = self.turn {
+            let given = Value::Runtime(RuntimeFunction::TurnGive, vec![turn]);
+            statements.push(Statement::Let(self.local("turned")?, given));
+        }
+        statements.push(Statement::Unwind { value, signal });
+        Some(statements)
     }
 
     /// Statements that pass a panic on to the caller at once, without the deferred code, the
@@ -153,7 +176,7 @@ impl Exits<'_> {
             Statement::Let(panic, compared),
             Statement::If {
                 condition: panic,
-                then: Block(vec![Statement::Unwind { value, signal }]),
+                then: Block(self.leave(value, signal)?),
                 otherwise: Block::default(),
             },
         ])
@@ -171,9 +194,13 @@ impl Exits<'_> {
 
 /// Whether a block only passes a stop signal on to the caller: then a panic goes there anyway.
 fn passes_on(statements: &[Statement]) -> bool {
-    statements
-        .iter()
-        .all(|statement| matches!(statement, Statement::Unwind { .. }))
+    statements.iter().all(|statement| {
+        matches!(
+            statement,
+            Statement::Unwind { .. }
+                | Statement::Let(_, Value::Runtime(RuntimeFunction::TurnGive, _))
+        )
+    })
 }
 
 /// Whether the statement at `position` is the `Let` of a value that gives a stop signal, and no

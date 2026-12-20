@@ -144,3 +144,42 @@ fn a_value_that_can_panic_without_a_check_is_a_mistake_where_panics_are_caught()
         "in f1 `work`, statement 2: no `Stopped` checks the stop signal that this value can give"
     );
 }
+
+// [EFF-33]
+#[test]
+fn a_clause_gives_back_its_turn_on_the_way_out_of_a_panic() {
+    let mut program = catching();
+    let clause = mir::function(
+        "clause",
+        2,
+        "closure* turn* taken looked given",
+        vec![
+            mir::define(
+                2,
+                Value::Runtime(RuntimeFunction::TurnTake, vec![mir::l(1)]),
+            ),
+            mir::define(3, mir::call(2, &[2])),
+            mir::define(
+                4,
+                Value::Runtime(RuntimeFunction::TurnGive, vec![mir::l(1)]),
+            ),
+            mir::ret(3),
+        ],
+    );
+    program.functions.push(clause);
+    assert_eq!(
+        mir::counted(program, 3),
+        "\
+clause(l0, l1)
+  locals: l0 closure (object), l1 turn (object), l2 taken (number), l3 looked (number), l4 given (number), l5 panicked (number), l6 signal (number), l7 turned (number)
+0  l2 = runtime ast_turn_take(l1)
+1  l3 = call f2(l2)
+2  if stopped l5 l6 {
+3    l7 = runtime ast_turn_give(l1)
+4    unwind l5 l6
+   }
+5  l4 = runtime ast_turn_give(l1)
+6  return l3
+"
+    );
+}
