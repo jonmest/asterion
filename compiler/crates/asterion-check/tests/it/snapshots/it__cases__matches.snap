@@ -10,11 +10,11 @@ fn e(x: Option[i32]) -> i32 { match x { Some(n) if n > 1 => n, None => 1 } }
 fn f(x: Option[i32]) -> i32 { let Some(n) = x; n }
 fn g(x: f64) -> i32 { match x { 1.5 => 1, -2.5 => 2 } }
 fn h(x: i32) -> i32 { match x { } }
-=> main:1 error[EXP-15] `match x { Some(n) => n }`: this `match` does not cover `None`
-=> main:2 error[EXP-15] `match x { None => 1, Some(Some(true)) => 2 }`: this `match` does not cover `Some(None)`, `Some(Some(false))`
+=> main:1 error[EXP-15] `match x { Some(n) => n }`: this `match` does not cover `None` (add an arm for `None`)
+=> main:2 error[EXP-15] `match x { None => 1, Some(Some(true)) => 2 }`: this `match` does not cover `Some(None)`, `Some(Some(false))` (add arms for `Some(None)`, `Some(Some(false))`)
 => main:3 error[EXP-15] `match x { 0 => 1, 1 | 2 => 2 }`: this `match` does not cover all values (add an arm for the rest, as in `_ => ...`)
-=> main:4 error[EXP-15] `match x { (true, _) => 1, (_, true) => 2 }`: this `match` does not cover `(false, false)`
-=> main:5 error[EXP-15] `match x { Some(n) if n > 1 => n, None => 1 }`: this `match` does not cover `Some(_)`
+=> main:4 error[EXP-15] `match x { (true, _) => 1, (_, true) => 2 }`: this `match` does not cover `(false, false)` (add an arm for `(false, false)`)
+=> main:5 error[EXP-15] `match x { Some(n) if n > 1 => n, None => 1 }`: this `match` does not cover `Some(_)` (add an arm for `Some(_)`)
 => main:6 error[EXP-04] `Some(n)`: this pattern does not fit `None` (use `match`, or `if let ... { } else { }`)
 => main:7 error[EXP-15] `match x { 1.5 => 1, -2.5 => 2 }`: this `match` does not cover all values (add an arm for the rest, as in `_ => ...`)
 => main:8 error[EXP-15] `match x { }`: this `match` does not cover all values (add an arm for the rest, as in `_ => ...`)
@@ -23,8 +23,8 @@ type Shape = | Circle(i32) | Square { side: i32, name: String } | Dot
 fn a(x: Shape) -> i32 { match x { Circle(1) => 1 } }
 fn b(x: Shape) -> i32 { match x { Circle(_) => 1, Square { side: 1, .. } => 2, Dot => 3 } }
 fn c(f: fn(fn(Shape) -> i32) -> i32) -> i32 { f(fn(Circle(n)) n) }
-=> main:2 error[EXP-15] `match x { Circle(1) => 1 }`: this `match` does not cover `Square { .. }`, `Dot`, `Circle(_)`
-=> main:3 error[EXP-15] `match x { Circle(_) => 1, Square { side: 1, .. } => 2, Dot => 3 }`: this `match` does not cover `Square { .. }`
+=> main:2 error[EXP-15] `match x { Circle(1) => 1 }`: this `match` does not cover `Square { .. }`, `Dot`, `Circle(_)` (add arms for `Square { .. }`, `Dot`, `Circle(_)`)
+=> main:3 error[EXP-15] `match x { Circle(_) => 1, Square { side: 1, .. } => 2, Dot => 3 }`: this `match` does not cover `Square { .. }` (add an arm for `Square { .. }`)
 => main:4 error[EXP-04] `Circle(n)`: this pattern does not fit `Square { .. }`, `Dot` (use `match`, or `if let ... { } else { }`)
 
 fn a(x: Option[i32]) -> i32 { match x { Some(_) => 1, None => 2, Some(1) => 3 } }
@@ -82,9 +82,9 @@ fn i(x: List[i32]) -> Unit { let _ = ["a", "b", 1, ..[]]; let _ = [1, ..2] }
 fn j(x: List[i32]) -> i32 { match x { Empty => 0, _ => 1 } }
 fn k() -> Unit { let f = fn([a, ..]) a; let _ = f }
 fn l() -> i32 { [1] }
-=> main:1 error[EXP-15] `match x { [] => 0 }`: this `match` does not cover `[_, ..]`
-=> main:2 error[EXP-15] `match x { [a, ..] => a }`: this `match` does not cover `[]`
-=> main:3 error[EXP-15] `match x { [] => 0, [true] => 1, [_, _, _, ..] => 2 }`: this `match` does not cover `[false]`, `[true, _]`, `[false, _]`
+=> main:1 error[EXP-15] `match x { [] => 0 }`: this `match` does not cover `[_, ..]` (add an arm for `[_, ..]`)
+=> main:2 error[EXP-15] `match x { [a, ..] => a }`: this `match` does not cover `[]` (add an arm for `[]`)
+=> main:3 error[EXP-15] `match x { [] => 0, [true] => 1, [_, _, _, ..] => 2 }`: this `match` does not cover `[false]`, `[true, _]`, `[false, _]` (add arms for `[false]`, `[true, _]`, `[false, _]`)
 => main:4 error[EXP-04] `[a, b]`: this pattern does not fit `[]`, `[_]`, `[_, _, _, ..]` (use `match`, or `if let ... { } else { }`)
 => main:5 warning[EXP-15] `[1]`: this arm is never used, because the arms before it cover it
 => main:6 error[EXP-13] `[]`: this fits only `List[_]`, but the value is `i32`

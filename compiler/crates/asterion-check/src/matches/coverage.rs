@@ -184,7 +184,12 @@ impl Checker<'_, '_> {
                             .note("add an arm for the rest, as in `_ => ...`")
                     } else if choice.kind == ChoiceKind::Match {
                         let message = format!("this `match` does not cover {examples}");
-                        Report::new(SpecRule::EXP_15, place, message)
+                        let note = if forgotten.len() == 1 {
+                            format!("add an arm for {examples}")
+                        } else {
+                            format!("add arms for {examples}")
+                        };
+                        Report::new(SpecRule::EXP_15, place, message).note(note)
                     } else {
                         let message = format!("this pattern does not fit {examples}");
                         let note = "use `match`, or `if let ... { } else { }`";

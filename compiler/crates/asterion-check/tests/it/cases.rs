@@ -845,3 +845,16 @@ fn an_unhandled_effect_of_main_says_to_handle_it() {
         problems[0]
     );
 }
+
+// [EXP-15]
+#[test]
+fn a_match_with_a_missing_case_says_to_add_an_arm() {
+    let program = "type T = | A | B\nfn f(t: T) -> i32 { match t { A => 1 } }";
+    let problems = Project::new(program).problems();
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(
+        problems[0].contains("add an arm for `B`"),
+        "{}",
+        problems[0]
+    );
+}
