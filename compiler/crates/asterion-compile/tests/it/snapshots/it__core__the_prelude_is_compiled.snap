@@ -2160,6 +2160,17 @@ fn slice_at[T](#0 place: String, #1 items: Array[T], #2 from: usize, #3 to: usiz
   }
   array_slice(#1, #2, #3)
 }
+fn checked_set[T](#0 items: Array[T], #1 position: usize, #2 item: T) match usize.less(#1, len[T](#0)) {
+  true => Option[Array[T]].Some { _0: array_with(#0, #1, #2) }
+  false => Option[Array[T]].None { }
+}
+fn checked_slice[T](#0 items: Array[T], #1 from: usize, #2 to: usize) match match usize.greater(#1, #2) {
+  true => true
+  false => usize.greater(#2, len[T](#0))
+} {
+  true => Option[Array[T]].None { }
+  false => Option[Array[T]].Some { _0: array_slice(#0, #1, #2) }
+}
 fn to_list[T](#0 items: Array[T]) before[T](#0, List[T].of())
 fn before[T](#0 items: Array[T], #1 list: List[T]) {
   let mut #2 list: List[T] = #1
@@ -2443,6 +2454,16 @@ fn seconds(#0 count: i64) Duration(match i64.less(#0, 0i64) {
   true => 0i64
   false => i64.multiply(#0, 1000i64)
 })
+fn checked_seconds(#0 count: i64) {
+  match i64.less(#0, 0i64) {
+    true => return Option[Duration].Some { _0: Duration(0i64) }
+    false => ()
+  }
+  match checked_mul(#0, 1000i64) {
+    Some{_0: #1 millis: i64} => Option[Duration].Some { _0: Duration(#1) }
+    None{} => Option[Duration].None { }
+  }
+}
 fn to_millis(#0 duration: Duration) {
   let wrapped(#1 count: i64) = #0
   #1
@@ -2509,6 +2530,10 @@ fn hours_text(#0 millis: i64) {
 }
 fn impl Add for Duration.add(#0 self: Duration, #1 other: Duration) Duration(i64.add(to_millis(#0), to_millis(#1)))
 fn plus(#0 time: Time, #1 duration: Duration) Time(i64.add(unix_millis(#0), to_millis(#1)))
+fn checked_plus(#0 time: Time, #1 duration: Duration) match checked_add(unix_millis(#0), to_millis(#1)) {
+  Some{_0: #2 millis: i64} => Option[Time].Some { _0: Time(#2) }
+  None{} => Option[Time].None { }
+}
 fn since(#0 later: Time, #1 earlier: Time) millis(i64.subtract(unix_millis(#0), unix_millis(#1)))
 fn year(#0 time: Time) small(date(days_of(#0)).year)
 fn month(#0 time: Time) small(date(days_of(#0)).month)
@@ -4624,6 +4649,10 @@ fn between_at(#0 place: String, #1 low: i32, #2 high: i32) does Random {
     None{} => panic("a random number is outside of its range")
   }
 }
+fn checked_between(#0 low: i32, #1 high: i32) does Random match i32.greater(#0, #1) {
+  true => Option[i32].None { }
+  false => Option[i32].Some { _0: between(#0, #1) }
+}
 fn float() does Random f64.divide(round_to_f64(i64.divide(number(), 8i64)), 9007199254740992.0f64)
 fn pick[T](#0 items: Array[T]) does Random {
   match usize.equal(len[T](#0), 0usize) {
@@ -4636,6 +4665,10 @@ fn pick[T](#0 items: Array[T]) does Random {
   }
 }
 fn text(#0 length: usize, #1 characters: String) does Random text_at("", #0, #1)
+fn checked_text(#0 length: usize, #1 characters: String) does Random match is_empty(#1) {
+  true => Option[String].None { }
+  false => Option[String].Some { _0: text(#0, #1) }
+}
 fn text_at(#0 place: String, #1 length: usize, #2 characters: String) does Random {
   let #3 choices: Array[Char] = chars(#2)
   match usize.equal(len[Char](#3), 0usize) {
@@ -4703,6 +4736,14 @@ fn split_once_at(#0 place: String, #1 text: String, #2 separator: String) {
     false => Option[(String, String)].None { }
   }
 }
+fn checked_split(#0 text: String, #1 separator: String) match is_empty(#1) {
+  true => Option[Array[String]].None { }
+  false => Option[Array[String]].Some { _0: text_split(#0, #1) }
+}
+fn checked_split_once(#0 text: String, #1 separator: String) match is_empty(#1) {
+  true => Option[(String, String)].None { }
+  false => split_once(#0, #1)
+}
 fn lines(#0 text: String) text_lines(#0)
 fn trim(#0 text: String) trim_end(trim_start(#0))
 fn trim_start(#0 text: String) text_trim_start(#0)
@@ -4714,6 +4755,10 @@ fn replace_at(#0 place: String, #1 text: String, #2 part: String, #3 new: String
     false => ()
   }
   text_replace(#1, #2, #3)
+}
+fn checked_replace(#0 text: String, #1 part: String, #2 new: String) match is_empty(#1) {
+  true => Option[String].None { }
+  false => Option[String].Some { _0: text_replace(#0, #1, #2) }
 }
 fn join(#0 separator: String, #1 parts: Array[String]) text_join(#0, #1)
 fn repeat(#0 text: String, #1 count: usize) text_repeat(#0, #1)
@@ -4733,6 +4778,47 @@ fn take(#0 text: String, #1 count: usize) text_take(#0, #1)
 fn skip(#0 text: String, #1 count: usize) text_skip(#0, #1)
 fn pad_start(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_start(#0, #1, #2)
 fn pad_end(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_end(#0, #1, #2)
+fn longest() 268435456usize
+fn checked_repeat(#0 text: String, #1 count: usize) {
+  let #2 size: usize = byte_len(#0)
+  match match usize.equal(#2, 0usize) {
+    true => true
+    false => usize.less_or_equal(#1, usize.divide(longest(), #2))
+  } {
+    true => Option[String].Some { _0: text_repeat(#0, #1) }
+    false => Option[String].None { }
+  }
+}
+fn checked_pad_start(#0 text: String, #1 count: usize, #2 fill: Char) match usize.greater(padded_size(#0, #1, #2), longest()) {
+  true => Option[String].None { }
+  false => Option[String].Some { _0: text_pad_start(#0, #1, #2) }
+}
+fn checked_pad_end(#0 text: String, #1 count: usize, #2 fill: Char) match usize.greater(padded_size(#0, #1, #2), longest()) {
+  true => Option[String].None { }
+  false => Option[String].Some { _0: text_pad_end(#0, #1, #2) }
+}
+fn padded_size(#0 text: String, #1 count: usize, #2 fill: Char) {
+  let #3 present: usize = char_count(#0)
+  let #4 missing: usize = match usize.greater(#1, #3) {
+    true => usize.subtract(#1, #3)
+    false => 0usize
+  }
+  match usize.greater(#4, longest()) {
+    true => return usize.add(longest(), 1usize)
+    false => ()
+  }
+  let #5 width: usize = match u32.less(code(#2), 128u32) {
+    true => 1usize
+    false => match u32.less(code(#2), 2048u32) {
+      true => 2usize
+      false => match u32.less(code(#2), 65536u32) {
+        true => 3usize
+        false => 4usize
+      }
+    }
+  }
+  usize.add(byte_len(#0), usize.multiply(#4, #5))
+}
 fn assert_panics[T, E](#0 body: fn() -> T does E) does E match catch_panic(#0) {
   Some{_0: #1 message: String} => #1
   None{} => panic("the function did not panic")
@@ -4896,6 +4982,14 @@ fn bit_xor(#0 value: i8, #1 other: i8) bit_xor_i8(#0, #1)
 fn bit_not(#0 value: i8) bit_xor(#0, -1i8)
 fn shift_left(#0 value: i8, #1 count: usize) shift_left_i8(#0, #1)
 fn shift_right(#0 value: i8, #1 count: usize) shift_right_i8(#0, #1)
+fn checked_shift_left(#0 value: i8, #1 count: usize) match usize.greater_or_equal(#1, 8usize) {
+  true => Option[i8].None { }
+  false => Option[i8].Some { _0: shift_left(#0, #1) }
+}
+fn checked_shift_right(#0 value: i8, #1 count: usize) match usize.greater_or_equal(#1, 8usize) {
+  true => Option[i8].None { }
+  false => Option[i8].Some { _0: shift_right(#0, #1) }
+}
 fn max(#0 value: i8, #1 other: i8) match i8.greater(#0, #1) {
   true => #0
   false => #1
@@ -4917,6 +5011,10 @@ fn clamp_at(#0 place: String, #1 value: i8, #2 low: i8, #3 high: i8) {
       false => #1
     }
   }
+}
+fn checked_clamp(#0 value: i8, #1 low: i8, #2 high: i8) match i8.greater(#1, #2) {
+  true => Option[i8].None { }
+  false => Option[i8].Some { _0: clamp(#0, #1, #2) }
 }
 fn abs(#0 value: i8) match i8.less(#0, 0i8) {
   true => i8.negate(#0)
@@ -5122,6 +5220,14 @@ fn bit_xor(#0 value: i16, #1 other: i16) bit_xor_i16(#0, #1)
 fn bit_not(#0 value: i16) bit_xor(#0, -1i16)
 fn shift_left(#0 value: i16, #1 count: usize) shift_left_i16(#0, #1)
 fn shift_right(#0 value: i16, #1 count: usize) shift_right_i16(#0, #1)
+fn checked_shift_left(#0 value: i16, #1 count: usize) match usize.greater_or_equal(#1, 16usize) {
+  true => Option[i16].None { }
+  false => Option[i16].Some { _0: shift_left(#0, #1) }
+}
+fn checked_shift_right(#0 value: i16, #1 count: usize) match usize.greater_or_equal(#1, 16usize) {
+  true => Option[i16].None { }
+  false => Option[i16].Some { _0: shift_right(#0, #1) }
+}
 fn max(#0 value: i16, #1 other: i16) match i16.greater(#0, #1) {
   true => #0
   false => #1
@@ -5143,6 +5249,10 @@ fn clamp_at(#0 place: String, #1 value: i16, #2 low: i16, #3 high: i16) {
       false => #1
     }
   }
+}
+fn checked_clamp(#0 value: i16, #1 low: i16, #2 high: i16) match i16.greater(#1, #2) {
+  true => Option[i16].None { }
+  false => Option[i16].Some { _0: clamp(#0, #1, #2) }
 }
 fn abs(#0 value: i16) match i16.less(#0, 0i16) {
   true => i16.negate(#0)
@@ -6218,6 +6328,14 @@ fn bit_xor(#0 value: i32, #1 other: i32) bit_xor_i32(#0, #1)
 fn bit_not(#0 value: i32) bit_xor(#0, -1i32)
 fn shift_left(#0 value: i32, #1 count: usize) shift_left_i32(#0, #1)
 fn shift_right(#0 value: i32, #1 count: usize) shift_right_i32(#0, #1)
+fn checked_shift_left(#0 value: i32, #1 count: usize) match usize.greater_or_equal(#1, 32usize) {
+  true => Option[i32].None { }
+  false => Option[i32].Some { _0: shift_left(#0, #1) }
+}
+fn checked_shift_right(#0 value: i32, #1 count: usize) match usize.greater_or_equal(#1, 32usize) {
+  true => Option[i32].None { }
+  false => Option[i32].Some { _0: shift_right(#0, #1) }
+}
 fn max(#0 value: i32, #1 other: i32) match i32.greater(#0, #1) {
   true => #0
   false => #1
@@ -6239,6 +6357,10 @@ fn clamp_at(#0 place: String, #1 value: i32, #2 low: i32, #3 high: i32) {
       false => #1
     }
   }
+}
+fn checked_clamp(#0 value: i32, #1 low: i32, #2 high: i32) match i32.greater(#1, #2) {
+  true => Option[i32].None { }
+  false => Option[i32].Some { _0: clamp(#0, #1, #2) }
 }
 fn abs(#0 value: i32) match i32.less(#0, 0i32) {
   true => i32.negate(#0)
@@ -6444,6 +6566,14 @@ fn bit_xor(#0 value: i64, #1 other: i64) bit_xor_i64(#0, #1)
 fn bit_not(#0 value: i64) bit_xor(#0, -1i64)
 fn shift_left(#0 value: i64, #1 count: usize) shift_left_i64(#0, #1)
 fn shift_right(#0 value: i64, #1 count: usize) shift_right_i64(#0, #1)
+fn checked_shift_left(#0 value: i64, #1 count: usize) match usize.greater_or_equal(#1, 64usize) {
+  true => Option[i64].None { }
+  false => Option[i64].Some { _0: shift_left(#0, #1) }
+}
+fn checked_shift_right(#0 value: i64, #1 count: usize) match usize.greater_or_equal(#1, 64usize) {
+  true => Option[i64].None { }
+  false => Option[i64].Some { _0: shift_right(#0, #1) }
+}
 fn max(#0 value: i64, #1 other: i64) match i64.greater(#0, #1) {
   true => #0
   false => #1
@@ -6465,6 +6595,10 @@ fn clamp_at(#0 place: String, #1 value: i64, #2 low: i64, #3 high: i64) {
       false => #1
     }
   }
+}
+fn checked_clamp(#0 value: i64, #1 low: i64, #2 high: i64) match i64.greater(#1, #2) {
+  true => Option[i64].None { }
+  false => Option[i64].Some { _0: clamp(#0, #1, #2) }
 }
 fn abs(#0 value: i64) match i64.less(#0, 0i64) {
   true => i64.negate(#0)
@@ -6598,6 +6732,14 @@ fn bit_xor(#0 value: u8, #1 other: u8) bit_xor_u8(#0, #1)
 fn bit_not(#0 value: u8) bit_xor(#0, 255u8)
 fn shift_left(#0 value: u8, #1 count: usize) shift_left_u8(#0, #1)
 fn shift_right(#0 value: u8, #1 count: usize) shift_right_u8(#0, #1)
+fn checked_shift_left(#0 value: u8, #1 count: usize) match usize.greater_or_equal(#1, 8usize) {
+  true => Option[u8].None { }
+  false => Option[u8].Some { _0: shift_left(#0, #1) }
+}
+fn checked_shift_right(#0 value: u8, #1 count: usize) match usize.greater_or_equal(#1, 8usize) {
+  true => Option[u8].None { }
+  false => Option[u8].Some { _0: shift_right(#0, #1) }
+}
 fn max(#0 value: u8, #1 other: u8) match u8.greater(#0, #1) {
   true => #0
   false => #1
@@ -6619,6 +6761,10 @@ fn clamp_at(#0 place: String, #1 value: u8, #2 low: u8, #3 high: u8) {
       false => #1
     }
   }
+}
+fn checked_clamp(#0 value: u8, #1 low: u8, #2 high: u8) match u8.greater(#1, #2) {
+  true => Option[u8].None { }
+  false => Option[u8].Some { _0: clamp(#0, #1, #2) }
 }
 fn pow(#0 value: u8, #1 exponent: u32) {
   let mut #2 result: u8 = 1u8
@@ -6737,6 +6883,14 @@ fn bit_xor(#0 value: u16, #1 other: u16) bit_xor_u16(#0, #1)
 fn bit_not(#0 value: u16) bit_xor(#0, 65535u16)
 fn shift_left(#0 value: u16, #1 count: usize) shift_left_u16(#0, #1)
 fn shift_right(#0 value: u16, #1 count: usize) shift_right_u16(#0, #1)
+fn checked_shift_left(#0 value: u16, #1 count: usize) match usize.greater_or_equal(#1, 16usize) {
+  true => Option[u16].None { }
+  false => Option[u16].Some { _0: shift_left(#0, #1) }
+}
+fn checked_shift_right(#0 value: u16, #1 count: usize) match usize.greater_or_equal(#1, 16usize) {
+  true => Option[u16].None { }
+  false => Option[u16].Some { _0: shift_right(#0, #1) }
+}
 fn max(#0 value: u16, #1 other: u16) match u16.greater(#0, #1) {
   true => #0
   false => #1
@@ -6758,6 +6912,10 @@ fn clamp_at(#0 place: String, #1 value: u16, #2 low: u16, #3 high: u16) {
       false => #1
     }
   }
+}
+fn checked_clamp(#0 value: u16, #1 low: u16, #2 high: u16) match u16.greater(#1, #2) {
+  true => Option[u16].None { }
+  false => Option[u16].Some { _0: clamp(#0, #1, #2) }
 }
 fn pow(#0 value: u16, #1 exponent: u32) {
   let mut #2 result: u16 = 1u16
@@ -6876,6 +7034,14 @@ fn bit_xor(#0 value: u32, #1 other: u32) bit_xor_u32(#0, #1)
 fn bit_not(#0 value: u32) bit_xor(#0, 4294967295u32)
 fn shift_left(#0 value: u32, #1 count: usize) shift_left_u32(#0, #1)
 fn shift_right(#0 value: u32, #1 count: usize) shift_right_u32(#0, #1)
+fn checked_shift_left(#0 value: u32, #1 count: usize) match usize.greater_or_equal(#1, 32usize) {
+  true => Option[u32].None { }
+  false => Option[u32].Some { _0: shift_left(#0, #1) }
+}
+fn checked_shift_right(#0 value: u32, #1 count: usize) match usize.greater_or_equal(#1, 32usize) {
+  true => Option[u32].None { }
+  false => Option[u32].Some { _0: shift_right(#0, #1) }
+}
 fn max(#0 value: u32, #1 other: u32) match u32.greater(#0, #1) {
   true => #0
   false => #1
@@ -6897,6 +7063,10 @@ fn clamp_at(#0 place: String, #1 value: u32, #2 low: u32, #3 high: u32) {
       false => #1
     }
   }
+}
+fn checked_clamp(#0 value: u32, #1 low: u32, #2 high: u32) match u32.greater(#1, #2) {
+  true => Option[u32].None { }
+  false => Option[u32].Some { _0: clamp(#0, #1, #2) }
 }
 fn pow(#0 value: u32, #1 exponent: u32) {
   let mut #2 result: u32 = 1u32
@@ -7015,6 +7185,14 @@ fn bit_xor(#0 value: u64, #1 other: u64) bit_xor_u64(#0, #1)
 fn bit_not(#0 value: u64) bit_xor(#0, 18446744073709551615u64)
 fn shift_left(#0 value: u64, #1 count: usize) shift_left_u64(#0, #1)
 fn shift_right(#0 value: u64, #1 count: usize) shift_right_u64(#0, #1)
+fn checked_shift_left(#0 value: u64, #1 count: usize) match usize.greater_or_equal(#1, 64usize) {
+  true => Option[u64].None { }
+  false => Option[u64].Some { _0: shift_left(#0, #1) }
+}
+fn checked_shift_right(#0 value: u64, #1 count: usize) match usize.greater_or_equal(#1, 64usize) {
+  true => Option[u64].None { }
+  false => Option[u64].Some { _0: shift_right(#0, #1) }
+}
 fn max(#0 value: u64, #1 other: u64) match u64.greater(#0, #1) {
   true => #0
   false => #1
@@ -7036,6 +7214,10 @@ fn clamp_at(#0 place: String, #1 value: u64, #2 low: u64, #3 high: u64) {
       false => #1
     }
   }
+}
+fn checked_clamp(#0 value: u64, #1 low: u64, #2 high: u64) match u64.greater(#1, #2) {
+  true => Option[u64].None { }
+  false => Option[u64].Some { _0: clamp(#0, #1, #2) }
 }
 fn pow(#0 value: u64, #1 exponent: u32) {
   let mut #2 result: u64 = 1u64
@@ -7154,6 +7336,14 @@ fn bit_xor(#0 value: usize, #1 other: usize) bit_xor_usize(#0, #1)
 fn bit_not(#0 value: usize) bit_xor(#0, 9007199254740991usize)
 fn shift_left(#0 value: usize, #1 count: usize) shift_left_usize(#0, #1)
 fn shift_right(#0 value: usize, #1 count: usize) shift_right_usize(#0, #1)
+fn checked_shift_left(#0 value: usize, #1 count: usize) match usize.greater_or_equal(#1, 53usize) {
+  true => Option[usize].None { }
+  false => Option[usize].Some { _0: shift_left(#0, #1) }
+}
+fn checked_shift_right(#0 value: usize, #1 count: usize) match usize.greater_or_equal(#1, 53usize) {
+  true => Option[usize].None { }
+  false => Option[usize].Some { _0: shift_right(#0, #1) }
+}
 fn max(#0 value: usize, #1 other: usize) match usize.greater(#0, #1) {
   true => #0
   false => #1
@@ -7175,6 +7365,10 @@ fn clamp_at(#0 place: String, #1 value: usize, #2 low: usize, #3 high: usize) {
       false => #1
     }
   }
+}
+fn checked_clamp(#0 value: usize, #1 low: usize, #2 high: usize) match usize.greater(#1, #2) {
+  true => Option[usize].None { }
+  false => Option[usize].Some { _0: clamp(#0, #1, #2) }
 }
 fn pow(#0 value: usize, #1 exponent: u32) {
   let mut #2 result: usize = 1usize
@@ -7280,6 +7474,10 @@ fn clamp_at(#0 place: String, #1 value: f32, #2 low: f32, #3 high: f32) {
   }
   min(max(#1, #2), #3)
 }
+fn checked_clamp(#0 value: f32, #1 low: f32, #2 high: f32) match f32.greater(#1, #2) {
+  true => Option[f32].None { }
+  false => Option[f32].Some { _0: clamp(#0, #1, #2) }
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_decimal_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -7331,6 +7529,10 @@ fn clamp_at(#0 place: String, #1 value: f64, #2 low: f64, #3 high: f64) {
     false => ()
   }
   min(max(#1, #2), #3)
+}
+fn checked_clamp(#0 value: f64, #1 low: f64, #2 high: f64) match f64.greater(#1, #2) {
+  true => Option[f64].None { }
+  false => Option[f64].Some { _0: clamp(#0, #1, #2) }
 }
 impl Eq for Option[T][T: Eq] {
   eq = impl Eq for Option[T].eq[T] by {#0}

@@ -198,7 +198,7 @@ fn a_text_that_is_too_long_panics() {
 // [PRG-04], [PRG-05]
 #[test]
 fn a_panic_in_a_value_ends_the_program() {
-    let program = "let bad: i32 = 1 / 0\n\nfn main() -> Unit { let _ = bad }\n";
+    let program = "let bad: i32 = 1 / (1 - 1)\n\nfn main() -> Unit { let _ = bad }\n";
     let outcome = run_main("run_value_panic", program);
     assert_eq!(
         outcome.errors,
