@@ -297,7 +297,7 @@ pub(crate) extern "C" fn ast_defer_leave(value: u64, signal: u64) -> Pair {
         return answer(0);
     };
     // The stop of the task goes on in place of the one that left the block.
-    if signal != 0 && stop_results(signal) == Results::Objects {
+    if signal != 0 && stop_results(Pair { value, status: signal }) == Results::Objects {
         objects::release(value);
     }
     stop

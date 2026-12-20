@@ -6,7 +6,10 @@ use super::scheduler::{self, Place};
 use super::scopes::{Cancel, Closure, Code, Outcome, Phase, Reason, State, Timeout, finish};
 use super::waking::wake;
 use super::{Id, World, cancelled, channels, locks};
+use asterion_abi::PANICKED;
+
 use crate::fibers::Results;
+use crate::table::Pair;
 
 /// The time of `async.timeout` is up: its body is cancelled.
 pub(super) fn time_up(world: &mut World, scope: Id) {
@@ -121,5 +124,14 @@ fn unhook(world: &mut World, task: Id, reason: Reason) {
         Reason::Lock(lock) => locks::unhook(world, lock, task),
         Reason::Send(channel) => channels::unhook_sender(world, channel, task),
         Reason::Receive(channel) => channels::unhook_receiver(world, channel, task),
+    }
+}
+
+/// The failure of a scope that goes on, of the one it had and a new one, and the one that does not.
+pub(super) fn first_failure(first: Option<Pair>, new: Pair) -> (Pair, Option<Pair>) {
+    match first {
+        None => (new, None),
+        Some(first) if first.status != PANICKED && new.status == PANICKED => (new, Some(first)),
+        Some(first) => (first, Some(new)),
     }
 }

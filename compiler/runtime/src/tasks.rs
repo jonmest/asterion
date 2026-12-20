@@ -30,7 +30,9 @@ use std::mem;
 use std::sync::mpsc::SyncSender;
 use std::sync::{Mutex, PoisonError};
 
-use asterion_abi::{COUNT, FAILED, FIBER_MARK, Kind, MASK, SHAPE, SYSTEM_ASYNC, Shape, TOKEN_MARK};
+use asterion_abi::{
+    COUNT, FAILED, FIBER_MARK, Kind, MASK, PANICKED, SHAPE, SYSTEM_ASYNC, Shape, TOKEN_MARK,
+};
 
 pub(crate) use exports::{
     ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_lock,
@@ -163,7 +165,7 @@ impl World {
     /// the text of a failure for the handlers of the system, or the mark in the place of a token,
     /// or the fiber of a `handle`.
     fn drop_failure(&mut self, failed: Pair) {
-        self.release(failed.value, stop_results(failed.status));
+        self.release(failed.value, stop_results(failed));
     }
 
     /// Lets go of a value later, if it is an object.
@@ -283,9 +285,18 @@ fn shape(object: u64) -> Option<Shape> {
 /// Whether the value of a stop with the signal is an object: the text of a failure for the
 /// handlers of the system, or what the mark in the place of a token, or the fiber of a `handle`,
 /// says. The signal is not 0.
-fn stop_results(signal: u64) -> Results {
+fn stop_results(stop: Pair) -> Results {
+    let signal = stop.status;
     if signal == FAILED {
         return Results::Objects;
+    }
+    // The message of a panic is text, but a panic further out has none (MOD-30).
+    if signal == PANICKED {
+        return if stop.value == 0 {
+            Results::Numbers
+        } else {
+            Results::Objects
+        };
     }
     let mark = memory::read(signal, 0);
     if mark == FIBER_MARK {

@@ -73,11 +73,13 @@ pub(crate) fn thrown_away() -> u64 {
     THROWN_AWAY.load(Ordering::Relaxed)
 }
 
-/// Whether a panic of the code that runs now is caught: a call of `catch_panic` around it runs
-/// (MOD-30). Then a panic gives back its message and the code unwinds; otherwise it ends the
-/// process at once.
+/// Whether a panic of the code that runs now is caught: a call of `catch_panic` around it runs, or
+/// it is a task of a scope that was opened inside of one (MOD-30, EFF-35). Then a panic gives back
+/// its message and the code unwinds; otherwise it ends the process at once.
 pub(crate) fn active() -> bool {
-    CATCHES.with_borrow(|catches| catches.iter().any(|catch| fibers::is_running(catch.owner)))
+    let running =
+        CATCHES.with_borrow(|catches| catches.iter().any(|catch| fibers::is_running(catch.owner)));
+    running || fibers::inherits_catch()
 }
 
 /// The type of the code of a closure that takes no arguments, with its handlers.

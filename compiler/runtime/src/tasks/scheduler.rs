@@ -15,7 +15,7 @@ use tokio::time;
 
 use super::scopes::{self, Code, Outcome, State, Task, Thread};
 use super::{After, Clock, Id, Numbered, Running, World, answer, enter, leave, lines, with};
-use crate::fibers::{self, Results, Step};
+use crate::fibers::{self, Caught, Results, Step};
 use crate::table::Pair;
 use crate::{failure, stack};
 
@@ -112,6 +112,7 @@ pub(super) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair 
         let code = Code::Rust(root);
         let mut root = Task::new(scheduler, None, 0, code, Results::Numbers);
         root.held = true;
+        root.caught = scopes::caught_now();
         world.tasks.insert(task, root);
         ready(world, scheduler, task, Place::Back);
         scheduler
@@ -326,7 +327,8 @@ fn step(scheduler: Id, task: Id) {
     let fiber = match start {
         Start::Fiber(fiber) => fiber,
         Start::New(code) => {
-            let fiber = fibers::task(code);
+            let caught = with(|world| world.tasks.get(&task).map(|found| found.caught));
+            let fiber = fibers::task(code, caught.unwrap_or(Caught::No));
             with(|world| {
                 if let Some(found) = world.tasks.get_mut(&task) {
                     found.code = Code::Fiber(fiber);

@@ -4,13 +4,14 @@
 use std::collections::BTreeSet;
 use std::mem;
 
-pub(super) use super::cancel::{cancel_scope, cancel_task, time_up};
+pub(super) use super::cancel::{cancel_scope, cancel_task, first_failure, time_up};
 use super::scheduler::{self, Place, Timer, TimerKey};
 pub(super) use super::waking::{
     answered, defers, stop_if_cancelled, take_turns, wait_for, waits, wake,
 };
 use super::{Id, Native, Running, World, answer, cancelled, channels, native, option};
-use crate::fibers::{self, Results};
+use crate::caught;
+use crate::fibers::{self, Caught, Results};
 use crate::table::Pair;
 use crate::{failure, objects};
 
@@ -41,6 +42,8 @@ pub(super) struct Task {
     pub(super) held: bool,
     /// The channel that gave it a value while it was ready (EFF-23).
     pub(super) handed: Option<Id>,
+    /// Whether it runs inside of `catch_panic`, so that its panic unwinds to its scope (MOD-30).
+    pub(super) caught: Caught,
     /// Whether its code runs on a thread now.
     pub(super) thread: Thread,
 }
@@ -78,6 +81,7 @@ impl Task {
             held: false,
             handed: None,
             thread: Thread::Off,
+            caught: Caught::No,
         }
     }
 
@@ -184,6 +188,8 @@ pub(super) struct Scope {
     failure: Option<Pair>,
     pub(super) channels: Vec<Id>,
     pub(super) publishers: Vec<Id>,
+    /// Whether it was opened inside of `catch_panic`, which its tasks then run inside of.
+    caught: Caught,
 }
 
 /// Whether a scope is the time of `async.timeout`.
@@ -237,13 +243,15 @@ pub(super) fn open(world: &mut World, running: Running, opening: &Opening) {
         argument,
     });
     let number = world.tasks.get(&running.task).map_or(0, |task| task.number);
-    let task = Task::new(
+    let mut task = Task::new(
         running.scheduler,
         Some(scope),
         number,
         code,
         opening.results,
     );
+    let caught = caught_now();
+    task.caught = caught;
     world.tasks.insert(body, task);
     world.scopes.insert(
         scope,
@@ -261,6 +269,7 @@ pub(super) fn open(world: &mut World, running: Running, opening: &Opening) {
             failure: None,
             channels: Vec::new(),
             publishers: Vec::new(),
+            caught,
         },
     );
     if let Some(parent) = world.tasks.get_mut(&running.task) {
@@ -278,6 +287,7 @@ pub(super) fn spawn(world: &mut World, scope: Id, closure: u64, results: Results
     let scheduler = found.scheduler;
     let handlers = found.handlers;
     let phase = found.phase;
+    let caught = found.caught;
     let task = world.next();
     if phase == Phase::Cancelling {
         let mut ended = Task::new(scheduler, Some(scope), 0, Code::Ended, results);
@@ -301,12 +311,22 @@ pub(super) fn spawn(world: &mut World, scope: Id, closure: u64, results: Results
     });
     let mut created = Task::new(scheduler, Some(scope), number, code, results);
     created.held = true;
+    created.caught = caught;
     world.tasks.insert(task, created);
     if let Some(found) = world.scopes.get_mut(&scope) {
         found.tasks.insert(task);
     }
     scheduler::ready(world, scheduler, task, Place::Back);
     native(Native::Task, task)
+}
+
+/// Whether the code that runs now is inside of `catch_panic`.
+pub(super) fn caught_now() -> Caught {
+    if caught::active() {
+        Caught::Yes
+    } else {
+        Caught::No
+    }
 }
 
 /// A task ended with its result or a stop signal.
@@ -347,9 +367,12 @@ pub(super) fn finish(world: &mut World, task: Id, outcome: Outcome) {
                 scope.suspended |= !scope.tasks.is_empty();
                 kept = Outcome::Cancelled;
             }
-            // The first failure goes on (EFF-35).
-            Outcome::Failed(failed) if scope.failure.is_none() => scope.failure = Some(failed),
-            Outcome::Failed(failed) => dropped = Some(failed),
+            Outcome::Failed(failed) => {
+                // The first failure goes on, but a panic goes on in place of a `Fail` (EFF-35).
+                let (first, other) = first_failure(scope.failure, failed);
+                scope.failure = Some(first);
+                dropped = other;
+            }
             Outcome::Value(_) | Outcome::Cancelled => {}
         }
     }

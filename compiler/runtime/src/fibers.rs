@@ -73,6 +73,18 @@ struct Fiber {
     low: usize,
     /// What the results of its `handle` are.
     results: Results,
+    /// For a task: whether its scope was opened inside of `catch_panic`, so that a panic of the
+    /// task unwinds to the scope (MOD-30).
+    caught: Caught,
+}
+
+/// Whether the code of a task is inside of `catch_panic`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Caught {
+    /// Its scope was opened outside of `catch_panic`.
+    No,
+    /// Its scope was opened inside of `catch_panic`.
+    Yes,
 }
 
 /// What the results of a `handle` are.
@@ -110,6 +122,7 @@ pub(crate) fn new() -> u64 {
         stopping: None,
         low: 0,
         results: Results::Numbers,
+        caught: Caught::No,
     });
     memory::address(Box::into_raw(fiber))
 }
@@ -147,8 +160,10 @@ pub(crate) fn start(fiber: u64, body: u64, handlers: u64, results: Results) -> P
 }
 
 /// A new fiber for a task, which runs `code`.
-pub(crate) fn task(code: Box<dyn FnOnce() -> Pair>) -> u64 {
+pub(crate) fn task(code: Box<dyn FnOnce() -> Pair>, caught: Caught) -> u64 {
     let fiber = new();
+    // SAFETY: `fiber` was just made, and its code has not started.
+    unsafe { (*memory::pointer::<Fiber>(fiber)).caught = caught };
     let stack = DefaultStack::new(STACK_SIZE)
         .unwrap_or_else(|_| failure::panic("the program ran out of memory"));
     let low = stack.limit().get();
@@ -411,6 +426,16 @@ pub(crate) fn truncate(depth: usize) {
 /// The fiber that runs now, or 0 outside of fibers.
 pub(crate) fn current() -> u64 {
     RUNNING.with_borrow(|running| running.last().copied().unwrap_or(0))
+}
+
+/// Whether the code that runs now is a task whose scope was opened inside of `catch_panic`.
+pub(crate) fn inherits_catch() -> bool {
+    RUNNING.with_borrow(|running| {
+        running.iter().any(|fiber| {
+            // SAFETY: a running fiber is alive.
+            unsafe { (*memory::pointer::<Fiber>(*fiber)).caught == Caught::Yes }
+        })
+    })
 }
 
 /// Whether the fiber runs now, or waits under one that runs now. A fiber that is put aside does
