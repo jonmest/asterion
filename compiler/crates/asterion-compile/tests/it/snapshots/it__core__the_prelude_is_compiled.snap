@@ -5890,30 +5890,37 @@ fn space(#0 text: Array[Char], #1 at: usize) {
   }
   #2
 }
+fn is_at(#0 text: Array[Char], #1 at: usize, #2 character: Char) match usize.less(#1, len[Char](#0)) {
+  true => Char.equal(array_element(#0, #1), #2)
+  false => false
+}
 fn value(#0 text: Array[Char], #1 at: usize, #2 depth: usize) does Fail[DecodeError] {
-  let #3 is_open: Bool = match impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #1), Option[Char].Some { _0: '[' }) {
-    true => true
-    false => impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #1), Option[Char].Some { _0: '{' })
+  match usize.greater_or_equal(#1, len[Char](#0)) {
+    true => wrong[Unit](#1, "the text ends where a value has to be")
+    false => ()
   }
-  match match #3 {
+  let #3 first: Char = array_element(#0, #1)
+  match match match Char.equal(#3, '[') {
+    true => true
+    false => Char.equal(#3, '{')
+  } {
     true => usize.greater_or_equal(#2, deepest())
     false => false
   } {
     true => wrong[Unit](#1, join("lists and objects are more than ", usize.text(deepest()), " deep"))
     false => ()
   }
-  match get[Char](#0, #1) {
-    None{} => wrong[(Json, usize)](#1, "the text ends where a value has to be")
-    Some{_0: 'n'} => (Json.Null { }, word(#0, #1, "null"))
-    Some{_0: 't'} => (Json.Boolean { _0: true }, word(#0, #1, "true"))
-    Some{_0: 'f'} => (Json.Boolean { _0: false }, word(#0, #1, "false"))
-    Some{_0: '"'} => {
+  match #3 {
+    'n' => (Json.Null { }, word(#0, #1, "null"))
+    't' => (Json.Boolean { _0: true }, word(#0, #1, "true"))
+    'f' => (Json.Boolean { _0: false }, word(#0, #1, "false"))
+    '"' => {
       let (#4 string: String, #5 end: usize) = string(#0, usize.add(#1, 1usize))
       (Json.Text { _0: #4 }, #5)
     }
-    Some{_0: '['} => list(#0, usize.add(#1, 1usize), #2)
-    Some{_0: '{'} => object(#0, usize.add(#1, 1usize), #2)
-    Some{_0: _} => number(#0, #1)
+    '[' => list(#0, usize.add(#1, 1usize), #2)
+    '{' => object(#0, usize.add(#1, 1usize), #2)
+    _ => number(#0, #1)
   }
 }
 fn word(#0 text: Array[Char], #1 at: usize, #2 expected: String) does Fail[DecodeError] {
@@ -5921,7 +5928,7 @@ fn word(#0 text: Array[Char], #1 at: usize, #2 expected: String) does Fail[Decod
   let mut #4 position: usize = 0usize
   loop0 match usize.less(#4, len[Char](#3)) {
     true => {
-      match not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, usize.add(#1, #4)), Option[Char].Some { _0: array_element(#3, #4) })) {
+      match not(is_at(#0, usize.add(#1, #4), array_element(#3, #4))) {
         true => wrong[Unit](#1, join("this is not a value. Did you mean `", #2, "`?"))
         false => ()
       }
@@ -5934,35 +5941,33 @@ fn word(#0 text: Array[Char], #1 at: usize, #2 expected: String) does Fail[Decod
 }
 fn number(#0 text: Array[Char], #1 at: usize) does Fail[DecodeError] {
   let mut #2 end: usize = #1
-  let mut #3 characters: List[Char] = List[Char].of()
   loop0 match match usize.less(#2, len[Char](#0)) {
     true => is_part_of_number(array_element(#0, #2))
     false => false
   } {
     true => {
-      #3 = List[Char].of(array_element(#0, #2)).before(#3)
       #2 = usize.add(#2, 1usize)
       ()
     }
     false => break loop0
   }
-  let #4 digits: usize = match impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #1), Option[Char].Some { _0: '-' }) {
+  let #3 digits: usize = match is_at(#0, #1, '-') {
     true => usize.add(#1, 1usize)
     false => #1
   }
-  let #5 has_zero_in_front: Bool = match match impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #4), Option[Char].Some { _0: '0' }) {
-    true => usize.greater(#2, usize.add(#4, 1usize))
+  let #4 has_zero_in_front: Bool = match match is_at(#0, #3, '0') {
+    true => usize.greater(#2, usize.add(#3, 1usize))
     false => false
   } {
-    true => is_digit(array_element(#0, usize.add(#4, 1usize)))
+    true => is_digit(array_element(#0, usize.add(#3, 1usize)))
     false => false
   }
-  let #6 written: String = from_chars(reversed[Char](#3))
-  match try #7 handler: Fail[ParseError] parse(#6) with #7 {
-    Ok{_0: #8 number: f64} if not(#5) => (Json.Number { _0: #8 }, #2)
+  let #5 written: String = from_chars(slice[Char](#0, #1, #2))
+  match try #6 handler: Fail[ParseError] parse(#5) with #6 {
+    Ok{_0: #7 number: f64} if not(#4) => (Json.Number { _0: #7 }, #2)
     Ok{_0: _} => wrong[(Json, usize)](#1, "a number has no `0` in front")
     Err{_0: _} if usize.equal(#2, #1) => wrong[(Json, usize)](#1, "this is not a value")
-    Err{_0: _} => wrong[(Json, usize)](#1, join("`", #6, "` is not a number"))
+    Err{_0: _} => wrong[(Json, usize)](#1, join("`", #5, "` is not a number"))
   }
 }
 fn is_part_of_number(#0 character: Char) match match match match match is_digit(#0) {
@@ -5982,6 +5987,29 @@ fn is_part_of_number(#0 character: Char) match match match match match is_digit(
   false => Char.equal(#0, 'E')
 }
 fn string(#0 text: Array[Char], #1 at: usize) does Fail[DecodeError] {
+  let mut #2 end: usize = #1
+  loop0 match match match match usize.less(#2, len[Char](#0)) {
+    true => Char.not_equal(array_element(#0, #2), '"')
+    false => false
+  } {
+    true => Char.not_equal(array_element(#0, #2), '\\')
+    false => false
+  } {
+    true => u32.greater_or_equal(code(array_element(#0, #2)), 32u32)
+    false => false
+  } {
+    true => {
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  match is_at(#0, #2, '"') {
+    true => (from_chars(slice[Char](#0, #1, #2)), usize.add(#2, 1usize))
+    false => escaped_string(#0, #1)
+  }
+}
+fn escaped_string(#0 text: Array[Char], #1 at: usize) does Fail[DecodeError] {
   let mut #2 at: usize = #1
   let mut #3 characters: List[Char] = List[Char].of()
   let mut #4 is_open: Bool = true
@@ -6096,69 +6124,104 @@ fn hex_digit(#0 character: Char) {
 }
 fn list(#0 text: Array[Char], #1 at: usize, #2 depth: usize) does Fail[DecodeError] {
   let mut #3 at: usize = space(#0, #1)
-  let mut #4 items: List[Json] = List[Json].of()
-  let mut #5 is_open: Bool = not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #3), Option[Char].Some { _0: ']' }))
+  let mut #4 items: Array[Json] = Array[Json].of()
+  let mut #5 is_open: Bool = not(is_at(#0, #3, ']'))
   loop0 match #5 {
     true => {
       let (#6 item: Json, #7 end: usize) = value(#0, #3, usize.add(#2, 1usize))
-      #4 = List[Json].of(#6).before(#4)
+      #4 = array_push_owned(#4, #6)
       #3 = space(#0, #7)
-      match get[Char](#0, #3) {
-        Some{_0: ','} => {
+      match is_at(#0, #3, ',') {
+        true => {
           #3 = space(#0, usize.add(#3, 1usize))
           ()
         }
-        Some{_0: ']'} => {
-          #5 = false
-          ()
+        false => match is_at(#0, #3, ']') {
+          true => {
+            #5 = false
+            ()
+          }
+          false => wrong[Unit](#3, "expected `,` or `]`")
         }
-        (Some{_0: _} | None{}) => wrong[Unit](#3, "expected `,` or `]`")
       }
     }
     false => break loop0
   }
-  (Json.List { _0: reversed[Json](#4) }, usize.add(#3, 1usize))
+  (Json.List { _0: array_share(#4) }, usize.add(#3, 1usize))
 }
 fn object(#0 text: Array[Char], #1 at: usize, #2 depth: usize) does Fail[DecodeError] {
   let mut #3 at: usize = space(#0, #1)
-  let mut #4 fields: List[(String, Json)] = List[(String, Json)].of()
+  let mut #4 fields: Array[(String, Json)] = Array[(String, Json)].of()
   let mut #5 names: Set[String] = new[String]()
-  let mut #6 is_open: Bool = not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #3), Option[Char].Some { _0: '}' }))
+  let mut #6 is_open: Bool = not(is_at(#0, #3, '}'))
   loop0 match #6 {
     true => {
-      match not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #3), Option[Char].Some { _0: '"' })) {
+      match not(is_at(#0, #3, '"')) {
         true => wrong[Unit](#3, "expected the name of a field in `\"`")
         false => ()
       }
       let (#7 name: String, #8 end: usize) = string(#0, usize.add(#3, 1usize))
-      match contains[String] by {impl Ord for String}(#5, #7) {
+      let #9 is_twice: Bool = match usize.less(len[(String, Json)](#4), few_fields()) {
+        true => has_field(#4, #7)
+        false => contains[String] by {impl Ord for String}(#5, #7)
+      }
+      match #9 {
         true => wrong[Unit](#3, join("the field `", #7, "` is there twice"))
         false => ()
       }
-      #5 = insert[String] by {impl Ord for String}(#5, #7)
+      match usize.equal(usize.add(len[(String, Json)](#4), 1usize), few_fields()) {
+        true => {
+          #5 = insert[String] by {impl Ord for String}(from_array[String] by {impl Ord for String}(map[(String, Json), String, ()](#4, fn(#10 field: (String, Json)) #10.0)), #7)
+          ()
+        }
+        false => match usize.greater(usize.add(len[(String, Json)](#4), 1usize), few_fields()) {
+          true => {
+            #5 = insert[String] by {impl Ord for String}(#5, #7)
+            ()
+          }
+          false => ()
+        }
+      }
       #3 = space(#0, #8)
-      match not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #3), Option[Char].Some { _0: ':' })) {
+      match not(is_at(#0, #3, ':')) {
         true => wrong[Unit](#3, "expected `:` after the name of a field")
         false => ()
       }
-      let (#9 field: Json, #10 end: usize) = value(#0, space(#0, usize.add(#3, 1usize)), usize.add(#2, 1usize))
-      #4 = List[(String, Json)].of((#7, #9)).before(#4)
-      #3 = space(#0, #10)
-      match get[Char](#0, #3) {
-        Some{_0: ','} => {
+      let (#11 field: Json, #12 end: usize) = value(#0, space(#0, usize.add(#3, 1usize)), usize.add(#2, 1usize))
+      #4 = array_push_owned(#4, (#7, #11))
+      #3 = space(#0, #12)
+      match is_at(#0, #3, ',') {
+        true => {
           #3 = space(#0, usize.add(#3, 1usize))
           ()
         }
-        Some{_0: '}'} => {
-          #6 = false
-          ()
+        false => match is_at(#0, #3, '}') {
+          true => {
+            #6 = false
+            ()
+          }
+          false => wrong[Unit](#3, "expected `,` or `}`")
         }
-        (Some{_0: _} | None{}) => wrong[Unit](#3, "expected `,` or `}`")
       }
     }
     false => break loop0
   }
-  (Json.Object { _0: reversed[(String, Json)](#4) }, usize.add(#3, 1usize))
+  (Json.Object { _0: array_share(#4) }, usize.add(#3, 1usize))
+}
+fn few_fields() 8usize
+fn has_field(#0 fields: Array[(String, Json)], #1 name: String) {
+  let mut #2 position: usize = 0usize
+  loop0 match match usize.less(#2, len[(String, Json)](#0)) {
+    true => String.not_equal(array_element(#0, #2).0, #1)
+    false => false
+  } {
+    true => {
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  usize.less(#2, len[(String, Json)](#0))
 }
 fn reversed[T](#0 items: List[T]) {
   let mut #1 result: List[T] = List[T].of()
@@ -6198,9 +6261,34 @@ fn number_text(#0 number: f64) match not(is_finite(#0)) {
   }
 }
 fn quoted(#0 text: String) {
+  let #1 characters: Array[Char] = chars(#0)
+  let mut #2 plain: usize = 0usize
+  loop0 match match usize.less(#2, len[Char](#1)) {
+    true => not(needs_escape(array_element(#1, #2)))
+    false => false
+  } {
+    true => {
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  match usize.equal(#2, len[Char](#1)) {
+    true => join("\"", #0, "\"")
+    false => escaped(#1)
+  }
+}
+fn needs_escape(#0 character: Char) match match Char.equal(#0, '"') {
+  true => true
+  false => Char.equal(#0, '\\')
+} {
+  true => true
+  false => u32.less(code(#0), 32u32)
+}
+fn escaped(#0 characters: Array[Char]) {
   let mut #1 parts: List[String] = List[String].of()
   {
-    let #2 items: Array[Char] = chars(#0)
+    let #2 items: Array[Char] = #0
     let mut #3 state: usize = impl Iter for Array[T].start[Char](#2)
     loop0 match impl Iter for Array[T].next[Char](#2, #3) {
       Some{_0: (#5 character: Char, #4 next: usize)} => {
