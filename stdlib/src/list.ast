@@ -390,7 +390,8 @@ fn max_by_with[T](items: local List[T], best: T, compare: fn(T, T) -> Ordering) 
   }
 }
 
-/// The total of all elements with `+`, or `None` if there are no elements.
+/// The total of all elements with `+`, or `None` if there are no elements. Panics if an addition
+/// does not fit; `checked_sum` gives `None` instead.
 pub fn sum[T: Add](items: local List[T]) -> Option[T] {
   match items {
     [] => None
@@ -402,6 +403,24 @@ fn sum_with[T: Add](items: local List[T], total: T) -> T {
   match items {
     [] => total
     [head, ..rest] => sum_with(rest, total + head)
+  }
+}
+
+/// `sum`, or `None` if an addition does not fit.
+pub fn checked_sum[T: CheckedAdd](items: local List[T]) -> Option[T] {
+  match items {
+    [] => None
+    [head, ..rest] => checked_sum_with(rest, head)
+  }
+}
+
+fn checked_sum_with[T: CheckedAdd](items: local List[T], total: T) -> Option[T] {
+  match items {
+    [] => Some(total)
+    [head, ..rest] => match total.try_add(head) {
+      Some(next) => checked_sum_with(rest, next)
+      None => None
+    }
   }
 }
 

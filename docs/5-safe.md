@@ -24,7 +24,7 @@ A panic of code that the program wrote prints its message, and then the file and
 | `clamp(value, low, high)` when `low > high` | `clamp low 3 is larger than high 1` + place | `checked_clamp(value, low, high) -> Option[T]` on every integer type, `f32`, and `f64` |
 | `Duration.seconds(count)` when its milliseconds do not fit `i64` | `the result does not fit \`i64\`` | `Duration.checked_seconds(count: i64) -> Option[Duration]` |
 | `time.plus(duration)` or `Duration + Duration` when the result does not fit `i64` | `the result does not fit \`i64\`` | `Time.checked_plus(time, duration) -> Option[Time]` (called `time.checked_plus(duration)`), and `Duration.checked_add(duration, other) -> Option[Duration]` (called `duration.checked_add(other)`) |
-| `sum()` or a `fold` with `+` that overflows | `the result does not fit \`T\`` | No checked `sum`; use `fold` with `checked_add` |
+| `sum()` or a `fold` with `+` that overflows | `the result does not fit \`T\`` | `checked_sum() -> Option[T]` on arrays and lists of whole numbers gives `None` where `sum()` panics; for a `fold` with `+`, use `checked_add` |
 | `items[i]` where `i` is not a position in the array | `there is no element at position 5 in an array with 3 elements` + place | `items.get(position) -> Option[T]`, `items.first()`, `items.last()` |
 | `items[i] = item` or `items.set(position, item)` where the position is not in the array | the same | `items.checked_set(position, item) -> Option[Array[T]]` |
 | `items.slice(from, to)` when `from > to` | `slice start 3 is larger than end 2` + place | `items.checked_slice(from, to) -> Option[Array[T]]` |

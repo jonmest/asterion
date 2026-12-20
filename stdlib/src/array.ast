@@ -397,13 +397,29 @@ pub fn max_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option
   Some(best)
 }
 
-/// The total of all elements with `+`, or `None` if there are no elements.
+/// The total of all elements with `+`, or `None` if there are no elements. Panics if an addition
+/// does not fit; `checked_sum` gives `None` instead.
 pub fn sum[T: Add](items: local Array[T]) -> Option[T] {
   if items.len() == 0 { return None }
   let mut total = items[0]
   let mut index = 1
   while index < items.len() {
     total = total + items[index]
+    index = index + 1
+  }
+  Some(total)
+}
+
+/// `sum`, or `None` if an addition does not fit.
+pub fn checked_sum[T: CheckedAdd](items: local Array[T]) -> Option[T] {
+  if items.len() == 0 { return None }
+  let mut total = items[0]
+  let mut index = 1
+  while index < items.len() {
+    match total.try_add(items[index]) {
+      Some(next) => total = next
+      None => return None
+    }
     index = index + 1
   }
   Some(total)

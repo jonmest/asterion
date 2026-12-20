@@ -47,6 +47,12 @@ pub trait Add {
   fn add(self, other: Self) -> Self
 }
 
+/// Whole numbers whose values can be added with a check for overflow.
+pub trait CheckedAdd {
+  /// The sum of two values, or `None` if it does not fit.
+  fn try_add(self, other: Self) -> Option[Self]
+}
+
 /// Types whose values can be subtracted. `-` calls it.
 pub trait Sub {
   fn sub(self, other: Self) -> Self
@@ -259,8 +265,12 @@ fn min_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
 /// empty. If several are equal, it gives the first one.
 fn max_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
 
-/// The total of all elements with `+`, or `None` if there are no elements.
+/// The total of all elements with `+`, or `None` if there are no elements. Panics if an addition
+/// does not fit; `checked_sum` gives `None` instead.
 fn sum[T: Add](items: local Array[T]) -> Option[T]
+
+/// `sum`, or `None` if an addition does not fit.
+fn checked_sum[T: CheckedAdd](items: local Array[T]) -> Option[T]
 
 /// The elements joined with `separator` between them.
 fn join(items: local Array[String], separator: local String) -> String
@@ -1794,8 +1804,12 @@ fn min_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T]
 /// empty. If several are equal, it gives the first one.
 fn max_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T]
 
-/// The total of all elements with `+`, or `None` if there are no elements.
+/// The total of all elements with `+`, or `None` if there are no elements. Panics if an addition
+/// does not fit; `checked_sum` gives `None` instead.
 fn sum[T: Add](items: local List[T]) -> Option[T]
+
+/// `sum`, or `None` if an addition does not fit.
+fn checked_sum[T: CheckedAdd](items: local List[T]) -> Option[T]
 
 /// The elements joined with `separator` between them.
 fn join(items: local List[String], separator: local String) -> String

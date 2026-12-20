@@ -60,6 +60,10 @@ pub fn checked_add(value: i16, other: i16) -> Option[i16] {
   }
 }
 
+impl CheckedAdd for i16 {
+  fn try_add(self, other: Self) -> Option[i16] { checked_add(self, other) }
+}
+
 pub fn checked_sub(value: i16, other: i16) -> Option[i16] {
   let max: i16 = 32767
   let min: i16 = -32768

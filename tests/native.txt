@@ -294,6 +294,7 @@ types/TYP_58_asking_options_and_results.ast
 types/TYP_59_options_and_results.ast
 types/TYP_60_arrays_made_from_others.ast
 types/TYP_60_checked_array_changes.ast
+types/TYP_60_checked_sums.ast
 types/TYP_60_working_with_arrays.ast
 types/TYP_60_working_with_lists.ast
 types/TYP_61_debug_of_maps_and_sets.ast

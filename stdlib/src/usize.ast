@@ -56,6 +56,10 @@ pub fn checked_add(value: usize, other: usize) -> Option[usize] {
   }
 }
 
+impl CheckedAdd for usize {
+  fn try_add(self, other: Self) -> Option[usize] { checked_add(self, other) }
+}
+
 pub fn checked_sub(value: usize, other: usize) -> Option[usize] {
   if value < other {
     None
