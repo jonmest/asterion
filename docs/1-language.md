@@ -562,7 +562,18 @@ fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
 
 `Net` is lower: a connection that carries bytes from one program to another, without HTTP. `net.serve` calls a function with each connection in a task of its own, `net.read_line` and `net.write_text` read and write lines, and `Net.close` ends the connection. `examples/echo_server` sends back every line it gets, and tests this with an own handler of `Net`.
 
-Not there yet: a server cannot encrypt, so one that the world can reach stands behind a program that does. A program in a browser can ask servers, but cannot be one: `serve` fails there with `NotAllowed`. It cannot send a body in parts either, because `fetch` in a browser cannot do that everywhere.
+A server can also speak TLS itself, for `https` URLs, with the effect `HttpsServer` and two PEM files: the certificate of the server, with those that lead from it to a root, and its private key. `http.serve_tls` reads them once, before it listens, and fails with `NoAnswer` if one cannot be read or the key does not belong to the certificate. Each client chooses HTTP/2 or HTTP/1.1, and the request function is the same as for `serve`. `http.serve_tls_in_parts` is `serve_in_parts` over TLS:
+
+```ml
+fn main() -> Unit does HttpServer, HttpsServer, Async, Fail[HttpError] {
+  let keys = TlsKeys { certificate: "server.pem", key: "server-key.pem" }
+  http.serve_tls("127.0.0.1:8443", keys, fn(request) {
+    http.response(200, "hello over TLS at ${request.url}")
+  })
+}
+```
+
+A program in a browser can ask servers, but cannot be one: `serve` and `serve_tls` fail there with `NotAllowed`. It cannot send a body in parts either, because `fetch` in a browser cannot do that everywhere.
 
 ## 8. Pages
 `asterion new --page hello` writes a page of its own, without the library of this part: `src/main.ast` has a `main` and a test, and `src/page.js` has the few lines of JavaScript that put text and a button on the page. `asterion dev hello` serves it. That is the smallest page, and it needs nothing else. The pages below are written with the library `ui` instead, which is an example package of this repository (`examples/ui`) and not a published library. A package that uses it needs `ui` as a dependency, with the `path` to that folder, and names it under `[trust]` (part 11), because the page reaches the foreign code of `ui`. In the `asterion.toml` of such a package, with this repository next to it:
