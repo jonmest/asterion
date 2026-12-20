@@ -442,6 +442,9 @@ fn checked_seconds(count: i64) -> Option[Duration]
 /// The length of time in milliseconds.
 fn to_millis(duration: local Duration) -> i64
 
+/// `Duration + Duration`, or `None` if the result does not fit an `i64`.
+fn checked_add(duration: local Duration, other: local Duration) -> Option[Duration]
+
 /// The moment that is `duration` later. Panics if the result is not a `Time`; `checked_plus` gives
 /// `None` instead.
 fn plus(time: local Time, duration: local Duration) -> Time

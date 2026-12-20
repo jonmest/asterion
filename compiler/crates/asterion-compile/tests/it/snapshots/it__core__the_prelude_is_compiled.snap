@@ -2529,6 +2529,10 @@ fn hours_text(#0 millis: i64) {
   }
 }
 fn impl Add for Duration.add(#0 self: Duration, #1 other: Duration) Duration(i64.add(to_millis(#0), to_millis(#1)))
+fn checked_add(#0 duration: Duration, #1 other: Duration) match checked_add(to_millis(#0), to_millis(#1)) {
+  Some{_0: #2 millis: i64} => Option[Duration].Some { _0: Duration(#2) }
+  None{} => Option[Duration].None { }
+}
 fn plus(#0 time: Time, #1 duration: Duration) Time(i64.add(unix_millis(#0), to_millis(#1)))
 fn checked_plus(#0 time: Time, #1 duration: Duration) match checked_add(unix_millis(#0), to_millis(#1)) {
   Some{_0: #2 millis: i64} => Option[Time].Some { _0: Time(#2) }

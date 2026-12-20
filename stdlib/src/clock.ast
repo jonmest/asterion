@@ -132,8 +132,18 @@ fn hours_text(millis: i64) -> String {
   if minutes == 0 { "${hours}h" } else { "${hours}h ${minutes}m" }
 }
 
+/// The sum of two durations. Panics if the result does not fit an `i64`; `Duration.checked_add`
+/// gives `None` instead.
 impl Add for Duration {
   fn add(self, other: Self) -> Self { Duration(to_millis(self) + to_millis(other)) }
+}
+
+/// `Duration + Duration`, or `None` if the result does not fit an `i64`.
+pub fn checked_add(duration: local Duration, other: local Duration) -> Option[Duration] {
+  match duration.to_millis().checked_add(other.to_millis()) {
+    Some(millis) => Some(Duration(millis))
+    None => None
+  }
 }
 
 /// The moment that is `duration` later. Panics if the result is not a `Time`; `checked_plus` gives
