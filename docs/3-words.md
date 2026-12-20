@@ -147,6 +147,12 @@ Every technical word we use, sorted by where you meet it.
 | **JSON-RPC** | Messages in JSON that ask a program to do something and carry its answer. The Language Server Protocol is built on it |
 | **Hover** | What an editor shows when the mouse or cursor rests on a name: for Asterion, its type and its doc comment |
 | **Code action**, **quick fix** | Something an editor offers to change code with one command, such as replacing an operation that can stop the program by its checked function. The language server offers these for hints |
+| **Reference** (of a name) | A use of a name in the code. The language server finds every use of a name across the files of the project |
+| **Highlight** (in a document) | The uses of a name in the file that is open, which an editor marks |
+| **Inlay hint** | Text that an editor shows beside code that was not written there, such as the inferred type of a `let` or the effects of a function |
+| **Folding range** | Lines of a file that an editor can hide together, such as a block, a match, a declaration, a comment of several lines, or a group of imports |
+| **Workspace symbol** | A public name of a file of the project that an editor finds by a part of the name |
+| **Semantic token** | A word of a file with the kind that its meaning gives it, such as a type, a function, or a variable, so that an editor can color it |
 | **UTF-8**, **UTF-16** | Two ways to store text as numbers. A place in a line counts bytes of UTF-8 in the compiler, and units of UTF-16 in most editors, so the language server converts them |
 | **Code generator** | The part of a compiler that writes machine code |
 | **Cranelift** | A code generator written in Rust, which wasmtime uses. It is fast, and optimises less than LLVM |

@@ -1,8 +1,9 @@
 # `asterion-lsp`
 
 `asterion-lsp` is the Asterion language server. It speaks the Language Server Protocol to an
-editor and answers with diagnostics, hover types, definitions, outlines, completion, signature
-help, formatted text, and quick fixes for operations that can stop the program.
+editor and answers with diagnostics, hover types, definitions, references, highlights in a file,
+outlines, completion, signature help, inlay hints, folding ranges, workspace symbols, semantic
+tokens, formatted text, and quick fixes for operations that can stop the program.
 
 The crate never reads the disk itself. A `Host` trait gives it packages and source files, so the
 same server runs against the real filesystem in `asterion-cli lsp` and against an in-memory
@@ -45,10 +46,38 @@ messages on the given streams.
    Where the compiler warns that a value from outside reaches the operation (`[TYP-65]`), the
    hint is left out, because the warning says more, and its quick fix is offered anywhere on the
    warning instead.
+   `requests/` answers the other requests: `textDocument/references` finds every use of a name
+   across the files of the project, `textDocument/documentHighlight` marks the uses in one file,
+   `textDocument/inlayHint` shows inferred types and effects that were not written,
+   `textDocument/foldingRange` folds blocks, matches, declarations, comments, and imports,
+   `workspace/symbol` finds public names by part of the name, and `textDocument/semanticTokens/full`
+   gives the kind of each word.
 5. **Typing in incomplete code.** Completion and signature help read the text around the cursor
    to see what is asked. If the latest analysis could not check the code before the cursor, they
    fall back to the previous analysis; offset positions are unchanged for text that did not
    change, so no wait for a new analysis is needed.
+
+## Requests
+
+The server announces these capabilities in its answer to `initialize`:
+
+| Request | What it answers |
+|---|---|
+| `textDocument/hover` | The type and declaration at a place, with its doc comment |
+| `textDocument/definition` | Where the name at a place is declared |
+| `textDocument/references` | Every use of the name at a place in the files of the project, with or without the declaration |
+| `textDocument/documentHighlight` | The uses of the name at a place in its own file |
+| `textDocument/completion` | Names and keywords that can be written at a place |
+| `textDocument/signatureHelp` | The signature of the call around a place, with the parameter at it marked |
+| `textDocument/documentSymbol` | The declarations of a file as a tree |
+| `textDocument/formatting` | The formatted text of a file, or none if it does not parse |
+| `textDocument/codeAction` | Quick fixes for the hints that a range touches |
+| `textDocument/inlayHint` | The type of a `let` and the effects of a function that were inferred but not written |
+| `textDocument/foldingRange` | The lines of blocks, matches, type and effect declarations, comments, and import groups that can be folded |
+| `workspace/symbol` | The public names of every file of the project that contain a part of a name |
+| `textDocument/semanticTokens/full` | The kind of each word in a file: keyword, type, effect, function, parameter, variable, variant, field, string, number, comment, or operator |
+
+Diagnostics are sent as `textDocument/publishDiagnostics` notifications.
 
 ## Main parts
 
@@ -57,6 +86,7 @@ messages on the given streams.
 | `src/server.rs` | The message loop, lifecycle, capabilities, dispatch |
 | `src/workspace.rs` | Open documents, package analyses, diagnostic publication |
 | `src/answers.rs` | Hover, definition, outline, formatting, and code action answers |
+| `src/requests/` | References, highlights, inlay hints, folding ranges, workspace symbols, and semantic tokens |
 | `src/typing/` | Completion candidates and signature help |
 | `src/hints/` | Hints for checked code that can panic, their fixes, and the functions of the library and their hints |
 | `src/host.rs` | The `Host` trait for packages, real paths, and standard-library files |
@@ -87,8 +117,10 @@ messages on the given streams.
 The integration tests run sessions with the server using an in-memory `Host`. `documents.rs`
 covers diagnostics, hover, definitions, and publication across edits; `hints.rs` covers the hints
 for code that can panic and the quick fixes for them; `questions.rs` covers outline and
-formatting; `completion.rs` covers completion and signature help even in broken code;
-`lifecycle.rs` covers protocol phases, encodings, malformed messages, and unknown request errors.
+formatting; `requests.rs` covers references, highlights, inlay hints, folding ranges, workspace
+symbols, and semantic tokens; `completion.rs` covers completion and signature help even in broken
+code; `lifecycle.rs` covers protocol phases, encodings, malformed messages, and unknown request
+errors.
 
 From `compiler/`:
 

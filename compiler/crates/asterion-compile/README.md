@@ -14,7 +14,8 @@ program. The command line supplies the files; targets receive the Core `Program`
 - `compile_packages(library, packages)` compiles a program and its dependencies from `Package`
   values, with names, layers, and visibility between them.
 - `analyze(library, packages)` does the same and also fills an `Index` with the type and
-  declaration at each place, for the language server.
+  declaration at each place and the hints that the editor shows without writing them, for the
+  language server.
 - `library()` returns the paths and text of the embedded standard library modules.
 
 All return a `Compilation`:
@@ -29,7 +30,7 @@ All return a `Compilation`:
 | `audit` | What the dependencies can do, and whether they contain foreign code |
 | `effects` | The system effects in the row of `main` |
 | `public_functions` | The package's public functions |
-| `index` | Types, definitions, outlines, and completion data, made by `analyze` |
+| `index` | Types, definitions, outlines, completion data, and inlay hints, made by `analyze` |
 
 ## How a compilation runs
 
@@ -48,7 +49,8 @@ All return a `Compilation`:
    implementations, tests, top-level values, and the start of `main`. Code that is valid but
    cannot become Core yet is reported by `code/unsupported.rs` instead of being dropped.
 6. **Produce extras.** The crate also builds the public surface and API description, the
-   dependency audit, unused and array-copy warnings, and optional index/outline/completion data.
+   dependency audit, unused and array-copy warnings, and optional index/outline/completion data
+   and inlay hints.
    Before that, if checking found no error, `warnings/outside/` follows values from outside the
    program through its functions, each after those it calls, and warns where one reaches an
    operation that can panic without a check (TYP-65).
@@ -60,7 +62,7 @@ If an error was reported, `program` is `None`. Warnings alone do not prevent Cor
 | Path | What is in it |
 |---|---|
 | `src/compilation.rs` | The public entry points, `Compilation`, and `Library` |
-| `src/project/` | All files of a program together; checking, reuse, lowering, index |
+| `src/project/` | All files of a program together; checking, reuse, lowering, index, and inlay hints |
 | `src/code/` | Source-level code and checked facts lowered into Core |
 | `src/files.rs` | Source, package, dependency, and origin types |
 | `src/start.rs` | Finding `main`, its failures, and lowering the program start |
