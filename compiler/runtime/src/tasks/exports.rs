@@ -27,7 +27,7 @@ pub(crate) extern "C" fn ast_async_sleep(closure: u64, millis: u64) -> Pair {
             thread::sleep(Duration::from_millis(u64::try_from(millis).unwrap_or(0)));
             return answer(0);
         }
-        failure::panic(OUTSIDE)
+        return failure::raised(OUTSIDE);
     };
     let stopped = with(|world| {
         if let Some(stop) = scopes::stop_if_cancelled(world, running.task) {
@@ -74,7 +74,7 @@ fn open(target: Target, opening: Opening) -> Pair {
         if target == Target::Real {
             return scheduler::run(Clock::Real, Box::new(move || open(target, opening)));
         }
-        failure::panic(OUTSIDE)
+        return failure::raised(OUTSIDE);
     };
     if let Some(stop) = with(|world| scopes::stop_if_cancelled(world, running.task)) {
         return stop;
@@ -104,7 +104,7 @@ pub(crate) extern "C" fn ast_async_wait(task: u64) -> Pair {
     let target = id_of(task, Native::Task);
     let scheduler = with(|world| world.tasks.get(&target).map(|found| found.scheduler));
     let Some(running) = scheduler.and_then(current_of) else {
-        failure::panic(OUTSIDE)
+        return failure::raised(OUTSIDE);
     };
     match with(|world| scopes::wait_for(world, running, target)) {
         Some(now) => now,
