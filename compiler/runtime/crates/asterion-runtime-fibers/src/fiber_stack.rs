@@ -18,7 +18,7 @@ use corosensei::stack::valgrind::ValgrindStackRegistration;
 use corosensei::stack::{Stack, StackPointer};
 
 /// How many stacks that were let go of are kept.
-const KEPT: usize = 64;
+const KEPT: usize = 256;
 
 /// A mapping of a stack that no fiber uses.
 struct Mapping {
