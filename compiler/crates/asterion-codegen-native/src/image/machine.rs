@@ -2,6 +2,7 @@
 
 use std::fmt::Write;
 
+use asterion_abi::Machine;
 use asterion_mir::Program;
 use cranelift_codegen::binemit::Reloc;
 use cranelift_codegen::control::ControlPlane;
@@ -42,21 +43,21 @@ pub(super) struct Compiled {
 /// its code in the lines that the processor fetches does not depend on the functions before it.
 pub(super) const FUNCTION_ALIGNMENT: u64 = 32;
 
-/// The image of a program: what `executable` puts after the start program.
+/// The image of a program for a machine: what `executable` puts after the start program.
 ///
 /// # Errors
 /// If Cranelift refuses the code, which is a mistake in the compiler.
-pub fn compile(program: &Program) -> Result<Vec<u8>, Problem> {
-    let isa = target()?;
+pub fn compile(program: &Program, machine: Machine) -> Result<Vec<u8>, Problem> {
+    let isa = target(machine)?;
     let mut builder_context = FunctionBuilderContext::new();
     let mut compiled = Vec::new();
     for (position, function) in program.functions.iter().enumerate() {
         let index = u32::try_from(position).map_err(problem::too_large)?;
         let func = translated(program, function, index, &mut builder_context)?;
         let context = compiled_context(&isa, func, &function.name, Disassembly::No)?;
-        compiled.push(machine_code(&context)?);
+        compiled.push(machine_code(&context, machine)?);
     }
-    Layout::new(program, &compiled)?.write(program, &compiled)
+    Layout::new(program, &compiled, machine)?.write(program, &compiled)
 }
 
 /// The function in Cranelift IR, before Cranelift changes it.
@@ -80,8 +81,8 @@ fn translated(
 ///
 /// # Errors
 /// If the MIR is not as the lowering should have made it, or Cranelift refuses the code.
-pub fn clif(program: &Program) -> Result<String, Problem> {
-    let isa = target()?;
+pub fn clif(program: &Program, machine: Machine) -> Result<String, Problem> {
+    let isa = target(machine)?;
     let mut builder_context = FunctionBuilderContext::new();
     let mut text = String::new();
     for (position, function) in program.functions.iter().enumerate() {
@@ -135,8 +136,9 @@ pub fn size(program: &Program) -> Result<Size, Problem> {
     Ok(size)
 }
 
-/// x86-64, for code that runs at any address.
-fn target() -> Made<OwnedTargetIsa> {
+/// What Cranelift makes code for: the oldest processors of the machine, and code that runs at any
+/// address.
+fn target(machine: Machine) -> Made<OwnedTargetIsa> {
     let refused = |message: String| Problem::Refused {
         function: "the target".to_owned(),
         message,
@@ -152,8 +154,11 @@ fn target() -> Made<OwnedTargetIsa> {
             .set(name, value)
             .map_err(|error| refused(error.to_string()))?;
     }
-    let builder =
-        isa::lookup_by_name("x86_64-unknown-linux").map_err(|error| refused(error.to_string()))?;
+    let name = match machine {
+        Machine::X64 => "x86_64-unknown-linux",
+        Machine::Arm64 => "aarch64-unknown-linux",
+    };
+    let builder = isa::lookup_by_name(name).map_err(|error| refused(error.to_string()))?;
     builder
         .finish(settings::Flags::new(flags))
         .map_err(|error| refused(error.to_string()))
@@ -183,10 +188,14 @@ fn compiled_context(
     Ok(context)
 }
 
-fn machine_code(context: &Context) -> Made<Compiled> {
+fn machine_code(context: &Context, machine: Machine) -> Made<Compiled> {
     let names = context.func.params.user_named_funcs();
     let code = context.compiled_code().ok_or(Problem::Broken("code"))?;
-    let lead = alignment_lead(code);
+    // The places of loops matter to processors whose instructions have different lengths.
+    let lead = match machine {
+        Machine::X64 => alignment_lead(code),
+        Machine::Arm64 => 0,
+    };
     let mut bytes = no_operations(lead);
     bytes.extend_from_slice(code.code_buffer());
     let mut references = Vec::new();

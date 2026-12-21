@@ -4,17 +4,19 @@
 
 use std::mem;
 
-use asterion_abi::{HEADER_SIZE, Header, PAGE, RuntimeFunction, TRAILER_SIZE, Trailer};
+use asterion_abi::{HEADER_SIZE, Header, Machine, RuntimeFunction, TRAILER_SIZE, Trailer};
 use asterion_mir::{Program, Static};
-use cranelift_codegen::binemit::Reloc;
 
 use super::machine::{Compiled, FUNCTION_ALIGNMENT, Reference};
+use super::references::{self, Resolved};
 use crate::image_statics::{self, Word};
 use crate::problem::{self, Made, Problem};
 use crate::symbols::Symbol;
 
 /// Where everything is in the image.
 pub(super) struct Layout {
+    /// The size of a page, which the header takes, and which the code and the data start at.
+    page: u64,
     /// Where each function starts.
     functions: Vec<u64>,
     code_size: u64,
@@ -29,16 +31,17 @@ pub(super) struct Layout {
 }
 
 impl Layout {
-    pub(super) fn new(program: &Program, compiled: &[Compiled]) -> Made<Layout> {
-        let mut at = PAGE;
+    pub(super) fn new(program: &Program, compiled: &[Compiled], machine: Machine) -> Made<Layout> {
+        let page = machine.page();
+        let mut at = page;
         let mut functions = Vec::new();
         for function in compiled {
             at = at.next_multiple_of(FUNCTION_ALIGNMENT);
             functions.push(at);
             at += u64::try_from(function.bytes.len()).map_err(problem::too_large)?;
         }
-        let code_size = at - PAGE;
-        let data = at.next_multiple_of(PAGE);
+        let code_size = at - page;
+        let data = at.next_multiple_of(page);
         let table = data;
         let globals = table + 8 * count(RuntimeFunction::ALL.len())?;
         let statics_start = globals + 8 * u64::from(program.globals);
@@ -51,6 +54,7 @@ impl Layout {
         let tests = at;
         let end = tests + 24 * count(program.tests.len())?;
         Ok(Layout {
+            page,
             functions,
             code_size,
             data,
@@ -100,18 +104,11 @@ impl Layout {
     fn resolve(&self, image: &mut Image, start: u64, reference: &Reference) -> Made<()> {
         let at = start + reference.offset;
         let target = self.place(reference.symbol)?.cast_signed() + reference.addend;
-        let kind = reference.kind;
-        if matches!(
-            kind,
-            Reloc::X86PCRel4 | Reloc::X86CallPCRel4 | Reloc::X86CallPLTRel4
-        ) {
-            let distance = i32::try_from(target - at.cast_signed()).map_err(problem::too_large)?;
-            return image.put(at, &distance.to_le_bytes());
+        match references::resolve(reference.kind, at.cast_signed(), target)? {
+            Resolved::Distance(distance) => image.put(at, &distance.to_le_bytes()),
+            Resolved::Address => image.address(at, target.cast_unsigned()),
+            Resolved::Bits(bits) => image.add_bits(at, bits),
         }
-        if kind == Reloc::Abs8 {
-            return image.address(at, target.cast_unsigned());
-        }
-        Err(Problem::Relocation(format!("{kind:?}")))
     }
 
     fn write_static(&self, image: &mut Image, start: u64, object: &Static) -> Made<()> {
@@ -137,7 +134,7 @@ impl Layout {
             function.map_or(Ok(0), |function| self.place(Symbol::Function(function)))
         };
         let header = Header {
-            code: PAGE,
+            code: self.page,
             code_size: self.code_size,
             data: self.data,
             data_size: count(image.bytes.len())? - self.data,
@@ -156,7 +153,7 @@ impl Layout {
         let size = image
             .bytes
             .len()
-            .next_multiple_of(usize::try_from(PAGE).map_err(problem::too_large)?);
+            .next_multiple_of(usize::try_from(self.page).map_err(problem::too_large)?);
         image.bytes.resize(size, 0);
         Ok(image.bytes)
     }
@@ -175,6 +172,17 @@ impl Image {
         place
             .ok_or(Problem::Broken("a place outside the image"))?
             .copy_from_slice(bytes);
+        Ok(())
+    }
+
+    /// Sets bits of the instruction at a place, which are zero in it.
+    fn add_bits(&mut self, at: u64, bits: u32) -> Made<()> {
+        let at = usize::try_from(at).map_err(problem::too_large)?;
+        let place = self.bytes.get_mut(at..at + 4);
+        let place = place.ok_or(Problem::Broken("a place outside the image"))?;
+        for (byte, set) in place.iter_mut().zip(bits.to_le_bytes()) {
+            *byte |= set;
+        }
         Ok(())
     }
 
@@ -198,10 +206,10 @@ fn index(number: u32) -> Made<usize> {
     usize::try_from(number).map_err(problem::too_large)
 }
 
-/// The executable: the start program, the image at the next page, and the trailer.
+/// The executable for a machine: the start program, the image at the next page, and the trailer.
 #[must_use]
-pub fn executable(start: &[u8], image: &[u8]) -> Vec<u8> {
-    let page = usize::try_from(PAGE).unwrap_or(4096);
+pub fn executable(start: &[u8], image: &[u8], machine: Machine) -> Vec<u8> {
+    let page = usize::try_from(machine.page()).unwrap_or(4096);
     let mut bytes = start.to_vec();
     bytes.resize(bytes.len().next_multiple_of(page), 0);
     let trailer = Trailer {

@@ -1,5 +1,5 @@
 [toolchain]
 channel = "1.93"
 components = ["clippy", "rustfmt"]
-# The runtime library of the native target is built for this target (decision 0029).
-targets = ["x86_64-unknown-linux-musl"]
+# The runtime library of the native target is built for these targets (decisions 0029 and 0031).
+targets = ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"]

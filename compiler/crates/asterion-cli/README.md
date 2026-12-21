@@ -13,7 +13,7 @@ files, look at the environment or clock, and print (STD-12, STD-13).
   checks them. **`explain`** prints a specification rule. **`audit`** reports what dependencies
   can do and where the program reaches their foreign code.
 - **`build`, `run`, `test`** compile the package in a folder. The default target is JavaScript;
-  `--target native` selects machine code.
+  `--target native` selects machine code, and `linux-x64` or `linux-arm64` names the machine.
 - **`dev`** builds and serves a page, watches its files, rebuilds after changes, and reloads
   connected pages or shows their errors. It can pass requests to a backend under `--api`.
 - **`api describe|check|accept`**, **`publish --check`**, and **`update`** compare public
@@ -70,7 +70,8 @@ and the native runner start external programs.
   reviewable and the language server can use its own `Host`.
 - **Native builds need the runtime library.** `asterion` finds `asterion-start` or
   `asterion-start-plain` next to itself, as `build/starts.rs` chooses, or the file at the path in
-  `ASTERION_RUNTIME`. `just runtime` puts both in `target/debug` and `target/release`.
+  `ASTERION_RUNTIME`. `just runtime` puts both in `target/debug` and `target/release`. Those for
+  another machine have its name at the end (`just runtime-for`).
 - **Debug switches are read here.** `ASTERION_DEBUG_CORE`, `ASTERION_DEBUG_MIR`,
   `ASTERION_DEBUG_CLIF`, `ASTERION_CHECK_MIR`, `ASTERION_CHECK_OBJECTS`, and debug-only `ASTERION_COUNT_SLIP` affect
   compiler or runtime checks without changing the language.

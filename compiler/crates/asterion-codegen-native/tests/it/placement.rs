@@ -1,6 +1,6 @@
 //! Where the code of functions is in the image.
 
-use asterion_abi::{Header, NumberType};
+use asterion_abi::{Header, Machine, NumberType};
 
 use asterion_mir::{Block, Class, Comparison, Convention, Function, FunctionId, Local, LocalId};
 use asterion_mir::{Compared, Operator, Program, Statement, Static, Test, Value};
@@ -107,7 +107,7 @@ fn every_function_starts_at_a_multiple_of_32_bytes() {
         functions.push(constant("plain", position));
         functions.push(counting("loop", 100 + position));
     }
-    let image = asterion_codegen_native::compile(&program(functions)).unwrap();
+    let image = asterion_codegen_native::compile(&program(functions), Machine::X64).unwrap();
     let places = places(&image);
     assert_eq!(places.len(), 18);
     for place in places {

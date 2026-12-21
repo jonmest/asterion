@@ -1,7 +1,7 @@
 # `asterion-codegen-native`
 
-`asterion-codegen-native` turns verified MIR into machine code for x86-64 Linux and lays out the
-image of the program.
+`asterion-codegen-native` turns verified MIR into machine code for Linux, on x86-64 or arm64, and
+lays out the image of the program.
 
 It uses Cranelift for instruction selection. The result is an image that `asterion-abi` defines
 and that the prebuilt native runtime library loads. This crate does not run programs, find the
@@ -9,10 +9,10 @@ runtime library, or read files.
 
 ## The two entry points
 
-- `compile(&Program) -> Result<Vec<u8>, Problem>` compiles every MIR function, applies
+- `compile(&Program, Machine) -> Result<Vec<u8>, Problem>` compiles every MIR function, applies
   relocations, and lays out the header, code, runtime function table, globals, static objects,
   tests, and fixup list into one image.
-- `executable(start, image) -> Vec<u8>` joins the bytes of the runtime start program, the image
+- `executable(start, image, machine) -> Vec<u8>` joins the bytes of the runtime start program, the image
   at a page boundary, and the trailer that says where the image is.
 
 `asterion-cli` calls `compile`, reads the runtime binary, calls `executable`, and writes or runs
@@ -55,13 +55,19 @@ the result.
   multiple of 32 bytes, and a function with a loop starts with no-operation instructions that put
   the header of its innermost loop at a multiple of 32 bytes, because Cranelift aligns neither
   and the same loop runs at very different speeds at different places. Costs: about 16 bytes
-  per function, plus at most 31 bytes for a function with a loop.
-- **Relocation support is deliberately small.** The image resolves PC-relative x86-64 calls and
-  branches and absolute 8-byte addresses. A new instruction shape that produces another
+  per function, plus at most 31 bytes for a function with a loop. On arm64 every instruction has
+  4 bytes and no such instructions are added.
+- **Relocation support is deliberately small.** `image/references.rs` resolves PC-relative x86-64
+  calls and branches, `bl` and `adrp` with `add` of arm64, and absolute 8-byte addresses. A new instruction shape that produces another
   relocation must be handled or refused with a clear `Problem`.
 - **Inline counts must match the runtime.** The fast path for a positive count is part of the
   memory contract; when a count is shared, negative, or reaches zero, the runtime owns the
   decision.
+- **Counts of shared objects are only looked at here.** Compiled code reads a count with a plain
+  load of 8 aligned bytes, which both machines do in one step, and uses only whether it is
+  negative; the runtime changes a negative count with atomic instructions. A new access to a word
+  that another thread changes at the same time needs an atomic instruction, which x86-64 does not
+  show when it is missing (decision 0031).
 - **All failures are `Problem`, not panics.** Cranelift errors and internal inconsistencies are
   reported as values so the caller can show a compiler bug instead of crashing.
 - **Keep code generation deterministic.** Functions, static objects, tests, and fixups follow

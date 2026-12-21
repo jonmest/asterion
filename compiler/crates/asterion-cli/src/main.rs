@@ -24,6 +24,7 @@ use asterion_compile::Library;
 use asterion_lsp::Ending;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
+use crate::build::target::{self, Target};
 use crate::packages::new::{self, Kind};
 use crate::packages::{editor, update, workspace};
 use crate::run::Replace;
@@ -87,13 +88,13 @@ fn main() -> io::Result<ExitCode> {
 
 /// Runs `asterion build`, for the target that the arguments choose.
 fn build_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
-    let target = target(arguments);
+    let target = target::chosen(arguments);
     each(
         program_path(arguments),
         Heading::Errors,
         |path, std, _, err| match target {
             Target::JavaScript => build::run(path, std, err),
-            Target::Native => build::native::build(path, std, err),
+            Target::Native(machine) => build::native::build(path, machine, std, err),
         },
     )
 }
@@ -103,19 +104,19 @@ fn run_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let passed = arguments.get_many::<String>("arguments");
     let passed: Vec<String> = passed.into_iter().flatten().cloned().collect();
     let (path, err) = (program_path(arguments), &mut io::stderr().lock());
-    match target(arguments) {
+    match target::chosen(arguments) {
         Target::JavaScript => run::run(path, &passed, err),
-        Target::Native => build::native::run(path, &passed, err),
+        Target::Native(machine) => build::native::run(path, machine, &passed, err),
     }
 }
 
 /// Runs `asterion test`, on the target that the arguments choose.
 fn test_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let path = program_path(arguments);
-    match target(arguments) {
+    match target::chosen(arguments) {
         Target::JavaScript => each(path, Heading::Output, test::run),
-        Target::Native => each(path, Heading::Output, |path, std, _, err| {
-            build::native::test(path, std, err)
+        Target::Native(machine) => each(path, Heading::Output, |path, std, _, err| {
+            build::native::test(path, machine, std, err)
         }),
     }
 }
@@ -260,7 +261,7 @@ fn command() -> Command {
                 "build",
                 "Writes a program as JavaScript that a page can load, or as an executable, into `dist`",
             )
-            .arg(target_argument()),
+            .arg(target::argument()),
         )
         .subcommand(dev_command())
         .subcommand(
@@ -297,7 +298,7 @@ fn command() -> Command {
             Command::new("run")
                 .about("Runs a program")
                 .arg(program_argument())
-                .arg(target_argument())
+                .arg(target::argument())
                 .arg(
                     Arg::new("arguments")
                         .num_args(0..)
@@ -306,7 +307,7 @@ fn command() -> Command {
                         .help("What the program gets as its arguments"),
                 ),
         )
-        .subcommand(about_program("test", "Runs the tests of a program").arg(target_argument()))
+        .subcommand(about_program("test", "Runs the tests of a program").arg(target::argument()))
         .subcommand(update_command())
 }
 
@@ -453,30 +454,6 @@ fn program_argument() -> Arg {
         .default_value(".")
         .value_parser(value_parser!(PathBuf))
         .help("The folder of the program, or a single file")
-}
-
-/// What a program is compiled to.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Target {
-    /// JavaScript, for Node and browsers.
-    JavaScript,
-    /// An executable for x86-64 Linux (decision 0027).
-    Native,
-}
-
-fn target_argument() -> Arg {
-    Arg::new("target")
-        .long("target")
-        .value_parser(["javascript", "native"])
-        .default_value("javascript")
-        .help("What the program is compiled to: JavaScript, or an executable for x86-64 Linux")
-}
-
-fn target(arguments: &ArgMatches) -> Target {
-    match arguments.get_one::<String>("target").map(String::as_str) {
-        Some("native") => Target::Native,
-        Some(_) | None => Target::JavaScript,
-    }
 }
 
 fn program_path(arguments: &ArgMatches) -> &Path {

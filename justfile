@@ -1,5 +1,8 @@
 set working-directory := "compiler"
 
+# What the runtime library of the native target is built for: this machine, as static executables.
+musl := arch() + "-unknown-linux-musl"
+
 # Everything that must pass before a change is merged.
 default: check
 
@@ -19,7 +22,7 @@ quick:
 
 lint:
     cargo clippy --workspace --all-targets --locked -- -D warnings
-    cd runtime && cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-musl -- -D warnings
+    cd runtime && cargo clippy --workspace --all-targets --locked --target {{musl}} -- -D warnings
     cargo deny check bans licenses sources
     cargo machete
 
@@ -27,7 +30,7 @@ lint:
 test: runtime
     rm -f target/tmp/browser-test.txt
     cargo nextest run --workspace --locked
-    cd runtime && cargo test --workspace --locked --target x86_64-unknown-linux-musl --quiet
+    cd runtime && cargo test --workspace --locked --target {{musl}} --quiet
     cargo test --workspace --locked --doc --quiet
     @cat target/tmp/browser-test.txt 2>/dev/null || echo "the browser test did not run: it wrote no report"
 
@@ -36,17 +39,43 @@ fmt:
     cd runtime && cargo fmt --all
 
 # The runtime library of the native target, next to `asterion` in `target/debug` and `target/release`
-# (decision 0029). Needs the target `x86_64-unknown-linux-musl`, which `rust-toolchain.toml` lists.
+# (decision 0029). Needs the target `musl`, which `rust-toolchain.toml` lists.
 # There are two start programs: `asterion-start-plain` without TLS and HTTP/2, for a program that
 # sends no requests, and `asterion-start` with them.
 runtime:
-    cd runtime && cargo build --release --target x86_64-unknown-linux-musl --no-default-features
+    cd runtime && cargo build --release --target {{musl}} --no-default-features
     mkdir -p target/debug target/release
-    cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start target/debug/asterion-start-plain
-    cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start target/release/asterion-start-plain
-    cd runtime && cargo build --release --target x86_64-unknown-linux-musl
-    cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start target/debug/
-    cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start target/release/
+    cp runtime/target/{{musl}}/release/asterion-start target/debug/asterion-start-plain
+    cp runtime/target/{{musl}}/release/asterion-start target/release/asterion-start-plain
+    cd runtime && cargo build --release --target {{musl}}
+    cp runtime/target/{{musl}}/release/asterion-start target/debug/
+    cp runtime/target/{{musl}}/release/asterion-start target/release/
+
+# The runtime library for the other machine, `linux-arm64` or `linux-x64`, for `asterion build
+# --target` with that name (decision 0031). It goes next to the `asterion` in each of the folders.
+# Needs `clang`, which compiles the C of `ring` for every machine.
+runtime-for machine *folders="target/debug target/release":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{machine}}" in
+        linux-x64) arch=x86_64 ;;
+        linux-arm64) arch=aarch64 ;;
+        *) echo "there is no machine named {{machine}}: the names are linux-x64 and linux-arm64"; exit 1 ;;
+    esac
+    if [ "$arch" = "{{arch()}}" ]; then echo "this machine is {{machine}}: use \`just runtime\`"; exit 1; fi
+    command -v clang >/dev/null || { echo "clang is needed for this and was not found"; exit 1; }
+    triple=$arch-unknown-linux-musl
+    linker=CARGO_TARGET_$(echo "$triple" | tr 'a-z-' 'A-Z_')_LINKER
+    export "CC_${triple//-/_}=clang" "$linker=rust-lld"
+    build() {
+        (cd runtime && cargo build --release --target "$triple" "${@:2}")
+        for folder in {{folders}}; do
+            mkdir -p "$folder"
+            cp "runtime/target/$triple/release/asterion-start" "$folder/$1-{{machine}}"
+        done
+    }
+    build asterion-start-plain --no-default-features
+    build asterion-start
 
 # Runs random programs on JavaScript and on the native target and compares them (not nextest, whose time limit would stop a long run).
 random-native seed="1" count="500":
@@ -80,10 +109,10 @@ advisories:
 # Installs `asterion` for this user, and `ast` as a short name for it.
 install:
     cargo install --locked --path crates/asterion-cli
-    cd runtime && cargo build --release --target x86_64-unknown-linux-musl --no-default-features
-    cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/asterion-start-plain"
-    cd runtime && cargo build --release --target x86_64-unknown-linux-musl
-    cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/"
+    cd runtime && cargo build --release --target {{musl}} --no-default-features
+    cp runtime/target/{{musl}}/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/asterion-start-plain"
+    cd runtime && cargo build --release --target {{musl}}
+    cp runtime/target/{{musl}}/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/"
     ln -sf asterion "${CARGO_HOME:-$HOME/.cargo}/bin/ast"
 
 # Installs the tools that the other commands need.

@@ -230,7 +230,7 @@ This crate sees only Core. Machine code will start from Core as well, so nothing
 **Start reading at:** `code.rs`, then the files in `effects/`. `traits.rs` is about implementations.
 
 ## The Native Target
-A program can also be built for x86-64 Linux as one executable that needs no other file. [Decision 0027](../design/decisions/0027-the-native-target.md) says why the target exists, and [decision 0029](../design/decisions/0029-the-native-spine.md) says how its crates, its runtime library, and its image fit together.
+A program can also be built for Linux, on x86-64 or arm64, as one executable that needs no other file. [Decision 0027](../design/decisions/0027-the-native-target.md) says why the target exists, and [decision 0029](../design/decisions/0029-the-native-spine.md) says how its crates, its runtime library, and its image fit together. [Decision 0031](../design/decisions/0031-native-programs-for-arm64.md) is about arm64.
 
 ### Build and run
 The compiler and its runtime library are built from the root of the repository:
@@ -240,13 +240,22 @@ cd compiler && cargo build -p asterion-cli && cd ..
 just runtime
 ```
 
-`just runtime` builds two start programs from `compiler/runtime/` for `x86_64-unknown-linux-musl` and copies them into `compiler/target/debug` and `compiler/target/release`, next to `asterion`: `asterion-start` with TLS and HTTP/2 for the client, and `asterion-start-plain` without them, for a program that cannot send requests. `just install` installs `asterion` and both. Building it needs the C compiler of the system, `cc`, for the cryptography of TLS (`ring`). The commands of the target are:
+`just runtime` builds two start programs from `compiler/runtime/` for this machine (`x86_64-unknown-linux-musl`, or `aarch64-unknown-linux-musl` on arm64) and copies them into `compiler/target/debug` and `compiler/target/release`, next to `asterion`: `asterion-start` with TLS and HTTP/2 for the client, and `asterion-start-plain` without them, for a program that cannot send requests. `just install` installs `asterion` and both. Building it needs the C compiler of the system, `cc`, for the cryptography of TLS (`ring`). The commands of the target are:
 
 | Command | What it does | What it prints |
 |---|---|---|
 | `asterion build --target native <folder>` | compiles `main` and writes the executable to `<folder>/dist/<package name>` | `wrote <path>`; it exits with 0, or shows the errors and exits with 1 |
 | `asterion run --target native <folder> [-- arguments]` | writes the executable to a temporary file, runs it with the arguments, and removes it | what the program prints, and its exit code |
 | `asterion test --target native <folder>` | does the same for the tests, each in a child process of its own | `ok <module>: <name>` for each test that passes, then `<passed> of <total> tests passed`; exit 0 when all pass |
+
+`--target linux-x64` and `--target linux-arm64` name the machine instead of taking this one. The start programs for the other machine are built by `just runtime-for linux-arm64` (or `linux-x64`), which needs `clang`, and lie next to `asterion` with the name of the machine at the end, as `asterion-start-linux-arm64`. After `just install`, `just runtime-for linux-arm64 ~/.cargo/bin` installs them. `build` then works like for this machine. `run` and `test` need something that runs the program, which `ASTERION_RUN_WITH` names:
+
+```text
+$ asterion build --target linux-arm64 hello
+wrote hello/dist/hello
+$ ASTERION_RUN_WITH=qemu-aarch64-static asterion run --target linux-arm64 hello
+Hello!
+```
 
 For a package `hello` with a `main` that prints `Hello!` and a test named `one and one`:
 
@@ -261,7 +270,7 @@ ok main: one and one
 ```
 
 ### What comes out
-`build` writes one static executable for x86-64 Linux. For a hello program it is 2,076,704 bytes (about 2 MiB); `file` calls it an `ELF 64-bit LSB pie executable, x86-64, static-pie linked`, stripped. `asterion-start-plain` alone is 2,061,504 bytes, and the rest is the image of the program and a trailer that says where the image is. A program that sends requests gets `asterion-start`, which is 3,765,680 bytes.
+`build` writes one static executable. For a hello program on x86-64 it is 2,076,704 bytes (about 2 MiB); `file` calls it an `ELF 64-bit LSB pie executable, x86-64, static-pie linked`, stripped. `asterion-start-plain` alone is 2,061,504 bytes, and the rest is the image of the program and a trailer that says where the image is. A program that sends requests gets `asterion-start`, which is 3,765,680 bytes.
 
 The executable is a copy of `asterion-start` (the runtime library, built once) followed by the image at a page boundary and the trailer. When it starts, the runtime library reads the trailer at the end of its own file (`/proc/self/exe`), maps the image privately, copies the table of runtime functions into it, adds the image base to every listed fixup, and makes the code pages executable. It then runs the values outside functions, and then `main` or the tests. [Decision 0029](../design/decisions/0029-the-native-spine.md) lists what this way of loading costs.
 
@@ -270,7 +279,7 @@ The executable is a copy of `asterion-start` (the runtime library, built once) f
 2. **MIR.** `asterion-mir-lower::lower` lowers Core into MIR: every intermediate value has a named local, steps are in a fixed order, and control flow uses only `if`, `switch`, loops, and labeled blocks, with no free jumps. Values outside functions and static objects become statics; `main` and the tests get their own starting functions. Type information, trait evidence, and effect handlers become ordinary MIR locals. A feature that the lowering cannot express yet gives `Problem::NotYet(Feature)`, which the compiler shows as `error: not yet on the native target: ...`; it never lowers such a feature to something that behaves differently. A contradiction in what the earlier steps produced gives `Problem::Broken`, a mistake in the compiler.
 3. **Reference counts.** `asterion-mir-counts::add_counts` adds `Dup` where a new owner gets a value and `Drop` where an owner lets go of one, following the ownership rule in `asterion-mir-counts/src/counts.rs`. Borrowed parameters, which are not `kept`, change no count. Every value is one 8-byte word: a number, or the address of an object that starts with its reference count. The runtime library handles shared counts and the last release; compiled code changes the others itself. `release_early` moves each `Drop` to the last use of its local. `remove_copies` and `remove_borrowed_counts` remove a count from a read that happens before the value it came from changes, and `reuse_in_place` lets a new object take the memory of an old one of the same tag and shape when its count is one and nothing can read the old value after it is replaced.
 4. **The check of the counts.** `asterion-mir-verify::verify` first checks the lowered form (`Stage::Lowered`): names, labels, local definitions, and that every local has a value where it is used. After `add_counts` it checks the counted form (`Stage::Counted`), and proves that every reference is owned, handed over, or released exactly once on every way through a function, including branches, loops, returns, and calls that a handler can stop. `Ends` says which calls never return, so the count pass and its check agree. A failure here is a mistake in the compiler, not a mistake in the program: it prints `error: the compiler made a mistake: the check of MIR after the lowering found:` or `after adding reference counts`, with each mistake.
-5. **Machine code and the image.** `asterion-codegen-native::compile` translates every MIR function with Cranelift for x86-64 Linux. Each MIR function gives back two words: its value and a stop signal. Arithmetic checks overflow and division by zero, arrays check their bounds, and panics go through the runtime library. `Dup` and `Drop` change a count inline while one task owns the object or the object is static, and call the runtime library for a shared object, a freed object, or the last release. The image then holds the header page, the code, the table of runtime functions, values outside functions, static objects, tests, and a list of fixups. The layout and the list of runtime functions are the contract in `asterion-abi`.
+5. **Machine code and the image.** `asterion-codegen-native::compile` translates every MIR function with Cranelift for the machine that is asked for. Each MIR function gives back two words: its value and a stop signal. Arithmetic checks overflow and division by zero, arrays check their bounds, and panics go through the runtime library. `Dup` and `Drop` change a count inline while one task owns the object or the object is static, and call the runtime library for a shared object, a freed object, or the last release. The image then holds the header page, the code, the table of runtime functions, values outside functions, static objects, tests, and a list of fixups. The layout and the list of runtime functions are the contract in `asterion-abi`.
 6. **The executable.** `asterion_codegen_native::executable(start, image)` joins a copy of the start program, the image at a page boundary, and the trailer. The compiler reads the start program from the file that `ASTERION_RUNTIME` names, or else from the one next to `asterion` that the program needs: `asterion-start` if code that the program can reach performs `Http.open` or `HttpParts.send`, and `asterion-start-plain` if not (`build/starts.rs`). `run` and `test` write this to a temporary file named `asterion-native-<pid>` in the system's temporary folder and remove it afterwards; `test` also sets `ASTERION_CHECK_OBJECTS=2`.
 
 | Stage | Crate | What goes in | What comes out |
@@ -301,6 +310,7 @@ The READMEs of [`asterion-mir`](../compiler/crates/asterion-mir/README.md), [`as
 | Variable | What it does |
 |---|---|
 | `ASTERION_RUNTIME` | The file of the start program for every program, instead of `asterion-start` or `asterion-start-plain` next to `asterion`. If it cannot be read, the compiler prints `error: cannot read the runtime library of the native target at <path>: <reason>` and tells you that `just runtime` builds it; it exits with 1. |
+| `ASTERION_RUN_WITH` | The program that `asterion run` and `asterion test` start for an executable that is for another machine, with the executable and its arguments after it, such as `qemu-aarch64-static`. Without it they start the executable itself, which works only if the system knows how to run it. For a program for this machine it has no effect. |
 | `ASTERION_CHECK_OBJECTS` | When it is set to anything other than `0`, the runtime library checks at the end whether any object is still alive: an object left alive means that a reference count is wrong, and `main` then exits with code 3 after printing `objects still alive: <alive> of <made>`. The value `2` also marks every object before it and poisons it when it is freed, so that a count changed after the free stops the program at once with `the compiler made a mistake: the reference count of an object changed after it was freed, so a count was one too low before`. `asterion test --target native` sets `ASTERION_CHECK_OBJECTS=2` for the tests; `build` and `run` do not set it. When the value is `1` and no object is left alive, `main` writes `objects made: <made>` to standard error before it ends. |
 | `ASTERION_DEBUG_CORE` | If it is set, even to `0`, the compiler prints Core to the error stream before lowering it to MIR. |
 | `ASTERION_DEBUG_MIR` | If it is set, even to `0`, the compiler prints MIR with its reference counts and the number of each statement to the error stream. On a failure of the check of MIR, this is shown instead of the hint to set it. |

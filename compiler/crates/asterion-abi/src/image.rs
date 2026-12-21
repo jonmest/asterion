@@ -6,12 +6,9 @@
 //! and runs the code.
 //!
 //! The image starts with a header of one page. Then come the code and then the data, each starting
-//! at a page. The code refers to the data and to itself by distances, so these need no change. The
+//! at a page, whose size depends on the machine ([`Machine::page`](crate::Machine::page)). The code refers to the data and to itself by distances, so these need no change. The
 //! runtime library fills in two things: the table of its own functions, which the code calls through,
 //! and the words in the data that hold addresses in the image, which the image lists as fixups.
-
-/// The size of a page of memory, which the parts of an image start at.
-pub const PAGE: u64 = 4096;
 
 /// The first bytes of an image.
 pub const IMAGE_MAGIC: u64 = u64::from_le_bytes(*b"ASTIMG01");
@@ -116,7 +113,7 @@ impl Header {
 /// The end of the executable, which says where the image is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Trailer {
-    /// Where the image starts in the file. It is a multiple of [`PAGE`].
+    /// Where the image starts in the file. It is a multiple of the size of a page.
     pub image: u64,
     /// The length of the image, in bytes.
     pub size: u64,

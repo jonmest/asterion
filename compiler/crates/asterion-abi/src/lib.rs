@@ -6,10 +6,12 @@
 mod functions;
 mod image;
 mod layout;
+mod machine;
 
 pub use functions::{FAILED, FIBER_MARK, PANICKED, Returns, RuntimeFunction, TOKEN_MARK};
-pub use image::{HEADER_SIZE, Header, IMAGE_MAGIC, PAGE, TRAILER_MAGIC, TRAILER_SIZE, Trailer};
+pub use image::{HEADER_SIZE, Header, IMAGE_MAGIC, TRAILER_MAGIC, TRAILER_SIZE, Trailer};
 pub use layout::{
     COUNT, FIELDS, Kind, LENGTH, MASK, MAX_FIELDS, NumberType, SHAPE, STATIC, SYSTEM_ASYNC, Shape,
     WORD,
 };
+pub use machine::Machine;

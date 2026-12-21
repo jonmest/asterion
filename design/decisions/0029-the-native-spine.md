@@ -95,7 +95,7 @@ A task of `main` cannot use an operation of a `handle` around its scope whose cl
 - **Start time.** Each start reads the trailer, maps the image, fills in the table and the addresses, and changes the protection of the code: one `mmap` and one `mprotect`, plus a loop over those addresses. For the programs of the tests this is far below a millisecond; it grows with the number of those addresses, not the size of the code.
 - **Memory shared between processes.** The image is a private mapping that the start writes to (the table and those addresses), so the pages it writes are copied for each process. The code pages are not written, so they stay shared. An ELF file would share its data pages until written, too, so the difference is the pages of the table and of those addresses.
 - **Writable, then executable memory.** The pages of the code are first writable and then executable. A few hardened systems (SELinux with `execmod` refused, PaX `MPROTECT`) forbid that.
-- **No other tools on the file.** `strip`, `objdump`, `readelf`, and signing tools see only `asterion-start`; something that rewrites the file can drop the image. Only Linux on x86-64 is done; each further system needs its own loader.
+- **No other tools on the file.** `strip`, `objdump`, `readelf`, and signing tools see only `asterion-start`; something that rewrites the file can drop the image. Only Linux is done, on x86-64 and, since `0031-native-programs-for-arm64.md`, on arm64; each further system needs its own loader.
 - **No foreign code yet.** Calling C libraries from a native program needs a linker in any case; the loader can only open them with `dlopen` at the start, which a static musl executable does not support.
 
 ### Ways out

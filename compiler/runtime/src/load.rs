@@ -9,7 +9,7 @@ use std::os::unix::fs::FileExt;
 use std::ptr;
 use std::slice;
 
-use asterion_abi::{HEADER_SIZE, Header, PAGE, RuntimeFunction, TRAILER_SIZE, Trailer};
+use asterion_abi::{HEADER_SIZE, Header, RuntimeFunction, TRAILER_SIZE, Trailer};
 use asterion_runtime_objects::memory;
 use asterion_runtime_objects::pair::Pair;
 
@@ -113,8 +113,10 @@ impl Image {
     /// Lets the processor run the code, and nobody change it.
     fn protect(&self) -> Result<(), Problem> {
         let start = memory::pointer::<libc::c_void>(self.base + self.header.code);
-        let length = self.header.code_size.div_ceil(PAGE) * PAGE;
-        let length = usize::try_from(length).map_err(|_| Problem::NoImage)?;
+        // The data starts at the page after the code.
+        let length = self.header.data.checked_sub(self.header.code);
+        let length = length.and_then(|length| usize::try_from(length).ok());
+        let length = length.ok_or(Problem::NoImage)?;
         // SAFETY: the code starts at a page of the mapping and its pages belong to it.
         let result = unsafe { libc::mprotect(start, length, libc::PROT_READ | libc::PROT_EXEC) };
         if result != 0 {

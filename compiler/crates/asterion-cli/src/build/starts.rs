@@ -4,6 +4,7 @@
 //! The handlers of `main` hold every operation of an effect, so the compiled image says less than
 //! the program does.
 
+use asterion_codegen_native::Machine;
 use asterion_compile::Program;
 use asterion_core::{Body, Expr, Ty};
 
@@ -25,11 +26,17 @@ pub(crate) enum Start {
 }
 
 impl Start {
-    /// The name of its file next to `asterion`.
-    pub(crate) fn file(self) -> &'static str {
-        match self {
+    /// The name of its file next to `asterion`. The files for another machine than the one that
+    /// `asterion` runs on end with the name of the machine.
+    pub(crate) fn file(self, machine: Machine) -> String {
+        let name = match self {
             Start::Plain => "asterion-start-plain",
             Start::Full => "asterion-start",
+        };
+        if Machine::here() == Some(machine) {
+            name.to_owned()
+        } else {
+            format!("{name}-{}", machine.name())
         }
     }
 }

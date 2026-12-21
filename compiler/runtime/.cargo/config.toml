@@ -1,5 +1,7 @@
 # `ring` compiles a little C and assembly for the musl target. Its C calls only `memset` and
 # `__stack_chk_fail` of the C library, which musl has as well, so the C compiler of the system does
-# and no compiler for musl is needed (decision 0029). A value in the environment comes first.
+# and no compiler for musl is needed (decision 0029). A value in the environment comes first:
+# `just runtime-for` names `clang` there, to build for the other machine.
 [env]
 CC_x86_64_unknown_linux_musl = { value = "cc", force = false }
+CC_aarch64_unknown_linux_musl = { value = "cc", force = false }

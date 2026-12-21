@@ -29,7 +29,7 @@ asterion-spec = { path = "crates/asterion-spec" }
 asterion-syntax = { path = "crates/asterion-syntax" }
 
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context"] }
-cranelift-codegen = { version = "=0.132.3", default-features = false, features = ["std", "x86"] }
+cranelift-codegen = { version = "=0.132.3", default-features = false, features = ["std", "x86", "arm64"] }
 cranelift-frontend = { version = "=0.132.3", default-features = false, features = ["std"] }
 insta = { version = "1", default-features = false }
 proptest = { version = "1", default-features = false, features = ["std"] }
