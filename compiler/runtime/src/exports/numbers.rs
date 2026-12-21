@@ -5,7 +5,7 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::{numbers, text};
 
 pub(crate) extern "C" fn ast_integer_text(value: u64, number: u64) -> u64 {
-    text::new(&numbers::integer_text(value, number))
+    text::new(numbers::integer_text(value, number).as_str())
 }
 
 pub(crate) extern "C" fn ast_float_text(bits: u64, number: u64) -> u64 {

@@ -1,20 +1,47 @@
 //! The text of numbers (TYP-50), the same as the JavaScript target writes it.
 
+use std::str;
+
 use asterion_abi::NumberType;
 
 use super::words;
 
+/// The digits of a whole number, with its sign, written on the stack, so that making its text
+/// needs no other memory than the text.
+pub struct Digits {
+    /// The digits at the end, after `start`: a sign and up to 20 digits.
+    bytes: [u8; 21],
+    start: usize,
+}
+
+impl Digits {
+    /// The digits as text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        let written = self.bytes.get(self.start..).unwrap_or_default();
+        str::from_utf8(written).unwrap_or_default()
+    }
+
+    /// Writes a byte before the others.
+    fn put(&mut self, byte: u8) {
+        self.start = self.start.saturating_sub(1);
+        if let Some(place) = self.bytes.get_mut(self.start) {
+            *place = byte;
+        }
+    }
+}
+
 /// The digits of a whole number of the type with this code.
 #[must_use]
-pub fn integer_text(value: u64, number: u64) -> String {
-    match NumberType::from_code(number) {
+pub fn integer_text(value: u64, number: u64) -> Digits {
+    let signed = match NumberType::from_code(number) {
         Some(
             NumberType::U8
             | NumberType::U16
             | NumberType::U32
             | NumberType::U64
             | NumberType::Usize,
-        ) => value.to_string(),
+        ) => false,
         Some(
             NumberType::I8
             | NumberType::I16
@@ -23,8 +50,29 @@ pub fn integer_text(value: u64, number: u64) -> String {
             | NumberType::F32
             | NumberType::F64,
         )
-        | None => value.cast_signed().to_string(),
+        | None => true,
+    };
+    let negative = signed && value.cast_signed() < 0;
+    let mut left = if negative {
+        value.cast_signed().unsigned_abs()
+    } else {
+        value
+    };
+    let mut digits = Digits {
+        bytes: [0; 21],
+        start: 21,
+    };
+    loop {
+        digits.put(b'0' + u8::try_from(left % 10).unwrap_or_default());
+        left /= 10;
+        if left == 0 {
+            break;
+        }
     }
+    if negative {
+        digits.put(b'-');
+    }
+    digits
 }
 
 /// The text of a floating-point number, given by its bits: the shortest text that gives the same
@@ -232,7 +280,7 @@ pub fn float_remainder(left: u64, right: u64, number: u64) -> u64 {
 mod tests {
     use asterion_abi::NumberType;
 
-    use super::{float_shown, float_text};
+    use super::{float_shown, float_text, integer_text};
 
     fn double(value: f64) -> String {
         float_text(value.to_bits(), NumberType::F64.code())
@@ -240,6 +288,21 @@ mod tests {
 
     fn single(bits: u32) -> String {
         float_text(u64::from(bits), NumberType::F32.code())
+    }
+
+    // [TYP-50]
+    #[test]
+    fn whole_numbers_are_their_digits_with_a_sign_if_negative() {
+        let signed = |value: i64| integer_text(value.cast_unsigned(), NumberType::I64.code());
+        let unsigned = |value: u64| integer_text(value, NumberType::U64.code());
+        for value in [0, 7, -7, 42, -10, 1_000_000, i64::MAX, i64::MIN] {
+            assert_eq!(signed(value).as_str(), value.to_string());
+        }
+        for value in [0, 9, 10, 99, 100, u64::MAX] {
+            assert_eq!(unsigned(value).as_str(), value.to_string());
+        }
+        let small = integer_text(u64::MAX, NumberType::I32.code());
+        assert_eq!(small.as_str(), "-1");
     }
 
     // [MOD-23]

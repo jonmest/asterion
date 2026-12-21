@@ -12,4 +12,4 @@ pub use floats::{
     float_cos, float_exp, float_ln, float_pow, float_round, float_sin, float_tan, shift_too_wide,
 };
 pub use reading::{fits, read_float, read_integer};
-pub use text::{float_remainder, float_shown, float_text, integer_text};
+pub use text::{Digits, float_remainder, float_shown, float_text, integer_text};
