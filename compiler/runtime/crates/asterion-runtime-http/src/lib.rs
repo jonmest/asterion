@@ -21,6 +21,7 @@ pub use client::{close_all as close_connections, open, send};
 pub use kept::{keep, kept};
 pub use server::answers::{answer, answer_parts};
 pub use server::arrived::Bodies;
+pub use server::freeing::unused;
 pub use server::requests::{answering, asked, call_handler};
 pub use server::servers::{listen, listen_tls, next, stop};
 pub use streams::{close, end_body, read};

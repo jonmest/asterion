@@ -1,0 +1,25 @@
+//! What a value of the runtime library lets go of when its last reference goes: a file, a
+//! connection, or a server that the program did not close is closed, and a task, a lock, or a
+//! channel ends.
+
+use asterion_runtime_http as http;
+use asterion_runtime_io as io;
+use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_tasks as tasks;
+
+/// Called for each value of the runtime library that is freed.
+pub(crate) fn freed(object: u64) {
+    let Some((handle, number)) = handles::freed(object) else {
+        tasks::freed(object);
+        return;
+    };
+    match handle {
+        Handle::File => io::file_unused(number),
+        Handle::Connection => io::net_unused_connection(number),
+        Handle::Listener => io::net_unused_listener(number),
+        Handle::Server | Handle::Stream | Handle::Asked | Handle::Writer => {
+            http::unused(handle, number);
+        }
+    }
+    handles::let_go(handle, number);
+}

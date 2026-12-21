@@ -1,8 +1,7 @@
 //! Bodies that the program reads in parts: the answers of the client, and the bodies of requests
-//! of a server in parts, which have the number of their request. A number is never used again.
+//! of a server in parts, which have the number of their request.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_runtime_io::reactor::{self, Waited};
@@ -16,6 +15,7 @@ use hyper::body::{Bytes, Incoming};
 use tokio::sync::Mutex as Lock;
 
 use crate::client::AnswerBody;
+use crate::kept;
 use crate::problems::{self, HttpProblem};
 use crate::server::answers;
 
@@ -53,14 +53,6 @@ struct Open {
 
 /// The streams that are open, by their number.
 static OPEN: Mutex<BTreeMap<u64, Arc<Open>>> = Mutex::new(BTreeMap::new());
-
-/// The last number that a stream or a waiting request got.
-static LAST: AtomicU64 = AtomicU64::new(0);
-
-/// A new number for a stream or a waiting request.
-pub(super) fn next_number() -> u64 {
-    LAST.fetch_add(1, Ordering::Relaxed) + 1
-}
 
 /// Keeps `body` as the open stream `number`.
 pub(super) fn keep(number: u64, url: &str, body: Incoming, source: Source) {
@@ -168,6 +160,16 @@ pub fn close(stream: u64) {
     if removed.is_none() {
         failure::panic("the stream was closed")
     }
+}
+
+/// Closes the stream `number` if it is open, when the last reference to its `Stream` went.
+pub(crate) fn unused(number: u64) {
+    let removed = OPEN
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&number);
+    drop(removed);
+    kept::forget(number);
 }
 
 /// Forgets the body of the request `number` of a server in parts, when its request function ends.

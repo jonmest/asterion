@@ -1,7 +1,7 @@
 //! Connections: opening, reading, writing, and closing them.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_runtime_objects::objects;
@@ -16,6 +16,7 @@ use tokio::sync::Mutex as Lock;
 
 use super::problems::{self, NetProblem};
 use crate::addresses;
+use crate::handles::{self, Handle};
 use crate::race::{self, Stopper};
 use crate::reactor;
 use crate::results;
@@ -38,9 +39,6 @@ pub(super) struct Connection {
 /// The connections that are open, by their number.
 static OPEN: Mutex<BTreeMap<u64, Arc<Connection>>> = Mutex::new(BTreeMap::new());
 
-/// The last number that a connection got.
-static LAST: AtomicU64 = AtomicU64::new(0);
-
 /// Keeps a stream as an open connection, and gives back its `Connection`.
 pub(super) fn opened(stream: TcpStream) -> u64 {
     let peer = stream
@@ -55,10 +53,11 @@ pub(super) fn opened(stream: TcpStream) -> u64 {
         lost: AtomicBool::new(false),
         closed: Stopper::new(),
     };
-    let number = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+    let number = handles::number(Handle::Connection);
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     open.insert(number, Arc::new(connection));
-    values::fields(0, &[number, text::new(&peer)], 0b10)
+    let held = handles::held(Handle::Connection, number);
+    values::fields(0, &[number, text::new(&peer), held], 0b110)
 }
 
 /// The open connection of a `Connection`. Panics for one that was closed.
@@ -168,13 +167,25 @@ pub fn write(connection: u64, bytes: u64) -> Pair {
 
 /// `Net.close(connection)`. Closing a connection that was closed is a panic.
 pub fn close(connection: u64) {
-    let number = objects::field(connection, 0);
+    if !remove(objects::field(connection, 0)) {
+        failure::panic("the connection was closed");
+    }
+}
+
+/// Closes the connection with a number if it is open, when the last reference to its `Connection`
+/// went.
+pub fn unused(number: u64) {
+    remove(number);
+}
+
+/// Closes the connection with a number, and says whether it was open.
+fn remove(number: u64) -> bool {
     let removed = OPEN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&number);
-    match removed {
-        Some(found) => found.closed.stop(),
-        None => failure::panic("the connection was closed"),
-    }
+    removed.is_some_and(|found| {
+        found.closed.stop();
+        true
+    })
 }

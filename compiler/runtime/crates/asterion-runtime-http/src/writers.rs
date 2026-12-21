@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::reactor;
 use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
@@ -20,7 +21,6 @@ use crate::client;
 use crate::outgoing::Outgoing;
 use crate::problems::HttpProblem;
 use crate::server::gone::{Gone, Watch};
-use crate::streams;
 
 /// Why a request of the client failed, once it did, which the request and its writer share.
 pub(super) type Failed = Arc<Mutex<Option<HttpProblem>>>;
@@ -71,7 +71,7 @@ fn writer(url: &str, gone: Option<Arc<Gone>>) -> (Outgoing, Writer) {
 
 /// Keeps a writer, and gives back its number.
 fn keep(writer: Writer) -> u64 {
-    let number = streams::next_number();
+    let number = handles::number(Handle::Writer);
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     open.insert(number, writer);
     number
@@ -96,6 +96,8 @@ pub(super) fn for_client(url: &str) -> (Outgoing, impl FnOnce(Client) -> u64) {
 pub(super) fn forget(number: u64) {
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     open.remove(&number);
+    drop(open);
+    handles::let_go(Handle::Writer, number);
 }
 
 /// Uses the open writer of a `Writer`. Panics for one that was stopped.
@@ -196,13 +198,24 @@ pub fn reply(writer: u64) -> Pair {
 /// `HttpParts.stop(writer)`: a body that was not ended is broken off. Stopping a writer that was
 /// stopped is a panic.
 pub fn stop(writer: u64) {
-    let number = objects::field(writer, 0);
+    if !remove(objects::field(writer, 0)) {
+        failure::panic("the writer was stopped")
+    }
+}
+
+/// Stops the writer `number` if it is open, when the last reference to its `Writer` went.
+pub(crate) fn unused(number: u64) {
+    remove(number);
+}
+
+/// Stops the writer `number`, and says whether it was open.
+fn remove(number: u64) -> bool {
     let removed = OPEN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&number);
     let Some(removed) = removed else {
-        failure::panic("the writer was stopped")
+        return false;
     };
     if removed.parts.is_some() {
         removed.broken.store(true, Ordering::Relaxed);
@@ -210,6 +223,7 @@ pub fn stop(writer: u64) {
     if let Some(client) = removed.client {
         client.abort.abort();
     }
+    true
 }
 
 #[cfg(test)]

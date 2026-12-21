@@ -4,6 +4,7 @@
 use std::sync::OnceLock;
 
 use asterion_abi::{SHAPE, Shape};
+use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{arrays, text, values};
@@ -224,24 +225,29 @@ pub(super) fn into_map_of(array: u64, map: &mut HeaderMap) -> Option<()> {
     Some(())
 }
 
-/// A `Server` or another value of a number and an address.
-pub(super) fn numbered(number: u64, address: &str) -> u64 {
-    values::fields(0, &[number, text::new(address)], 0b10)
+/// A `Server`.
+pub(super) fn server(number: u64, address: &str) -> u64 {
+    let held = handles::held(Handle::Server, number);
+    values::fields(0, &[number, text::new(address), held], 0b110)
 }
 
 /// An `Asked`.
 pub(super) fn asked(number: u64, request: u64, from: &str) -> u64 {
-    values::fields(0, &[number, request, text::new(from)], 0b110)
+    let held = handles::held(Handle::Asked, number);
+    values::fields(0, &[number, request, text::new(from), held], 0b1110)
 }
 
 /// A `Stream`.
 pub(super) fn stream(number: u64, status: u16, list: &[Header]) -> u64 {
-    values::fields(0, &[number, u64::from(status), headers(list)], 0b100)
+    let held = handles::held(Handle::Stream, number);
+    let made = [number, u64::from(status), headers(list), held];
+    values::fields(0, &made, 0b1100)
 }
 
 /// A `Writer`.
 pub(super) fn writer(number: u64) -> u64 {
-    values::fields(0, &[number], 0)
+    let held = handles::held(Handle::Writer, number);
+    values::fields(0, &[number, held], 0b10)
 }
 
 #[cfg(test)]

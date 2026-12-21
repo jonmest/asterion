@@ -3,19 +3,23 @@
 import std/async with Async
 
 /// A listener that takes connections. `Net.stop` ends its use.
-pub opaque type Listener = { number: i32, address: String }
+pub opaque type Listener = { number: i32, address: String, held: Held }
 
 /// A connection to another program. `Net.close` ends its use.
-pub opaque type Connection = { number: i32, peer: String }
+pub opaque type Connection = { number: i32, peer: String, held: Held }
+
+/// What keeps a listener or a connection in use. The native target puts a value of its own here, and
+/// closes what it stands for when the last reference to it goes.
+type Held = { number: i32 }
 
 /// Makes a listener from its number and address, so an own handler of `Net` can return one.
 pub fn listener(number: i32, address: String) -> Listener {
-  Listener { number, address }
+  Listener { number, address, held: Held { number } }
 }
 
 /// Makes a connection from its number and peer address, so an own handler of `Net` can return one.
 pub fn connection(number: i32, peer: String) -> Connection {
-  Connection { number, peer }
+  Connection { number, peer, held: Held { number } }
 }
 
 /// The number of a connection, which the handler of `Net` gave it.

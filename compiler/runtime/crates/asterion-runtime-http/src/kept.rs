@@ -37,6 +37,13 @@ pub fn keep(stream: u64, array: u64) {
     }
 }
 
+/// Forgets the bytes given back for the stream `number`, which is closed.
+pub(crate) fn forget(number: u64) {
+    if let Ok(mut kept) = KEPT.lock() {
+        kept.remove(&number);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use asterion_runtime_objects::objects;

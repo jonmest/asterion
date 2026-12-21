@@ -17,6 +17,8 @@ files, the network, the reactor that they wait on, and the effects that need no 
 - **`results.rs`.** The `Result` values that operations of system effects give back.
 - **`addresses.rs`.** Addresses of the network as text, `host:port`, as the JavaScript target reads
   and writes them.
+- **`handles.rs`.** The numbers of files, connections, and the values of `std/http`, and the object
+  `Held` in each of these values, which tells the runtime library when its last reference goes.
 - **`files.rs` and `files/`.** The file system (PRG-13): open files, paths, and what went wrong.
 - **`net.rs` and `net/`.** Network connections and listeners (PRG-17), and what went wrong.
 - **`machine.rs` and `machine/`.** The effects that need no reactor: the clock (`clock.rs`),
@@ -27,8 +29,8 @@ files, the network, the reactor that they wait on, and the effects that need no 
 
 - Asterion values never cross into a future: the caller turns its arguments into Rust values
   before, and the result into Asterion values after, on its own thread.
-- An open file, a listener, and a connection have numbers that are never used again, so that one
-  that was closed is always noticed.
+- An open file, a listener, and a connection have numbers that no other one gets while the program
+  holds a reference to them, so that one that was closed is always noticed.
 - `asterion-runtime-http` uses `reactor`, `race`, `results`, and `addresses` for its servers and
   its client.
 

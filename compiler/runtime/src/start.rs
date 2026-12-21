@@ -5,8 +5,8 @@ use std::thread;
 use asterion_runtime_fibers::stack;
 use asterion_runtime_objects::upward::{self, Upward};
 use asterion_runtime_panics::failure;
-use asterion_runtime_tasks as tasks;
 
+use crate::freeing;
 use crate::load::{self, Image};
 use crate::stopping;
 use crate::tests;
@@ -21,7 +21,7 @@ pub(crate) fn run() -> ! {
     upward::install(Upward {
         panic: failure::panic,
         panic_from_signal: failure::panic_from_signal,
-        native_freed: tasks::freed,
+        native_freed: freeing::freed,
     });
     let image = match load::load() {
         Ok(image) => image,

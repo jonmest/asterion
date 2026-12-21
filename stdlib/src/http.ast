@@ -12,26 +12,30 @@ extern "intrinsic" {
 }
 
 /// An answer whose body is read in parts. `Http.close` ends its use.
-pub opaque type Stream = { number: i32, status: u16, headers: Array[Header] }
+pub opaque type Stream = { number: i32, status: u16, headers: Array[Header], held: Held }
 
 /// A web server that waits for requests. `HttpServer.stop` ends its use.
-pub opaque type Server = { number: i32, address: String }
+pub opaque type Server = { number: i32, address: String, held: Held }
 
 /// A request that waits to be answered.
-pub opaque type Asked = { number: i32, request: Request, from: String }
+pub opaque type Asked = { number: i32, request: Request, from: String, held: Held }
 
 /// A body that is sent in parts. `HttpParts.stop` ends its use.
-pub opaque type Writer = { number: i32 }
+pub opaque type Writer = { number: i32, held: Held }
+
+/// What keeps a server, a request, or a body in use. The native target puts a value of its own here, and
+/// closes what it stands for when the last reference to it goes.
+type Held = { number: i32 }
 
 /// Makes a writer from its number, so an own handler of `HttpParts` can return one.
-pub fn writer(number: i32) -> Writer { Writer { number } }
+pub fn writer(number: i32) -> Writer { Writer { number, held: Held { number } } }
 
 /// The number of a writer, which the handler of `HttpParts` gave it.
 pub fn writer_number(writer: local Writer) -> i32 { writer.number }
 
 /// Makes a stream from its number, status, and headers, so an own handler of `Http` can return one.
 pub fn stream(number: i32, status: u16, headers: Array[Header]) -> Stream {
-  Stream { number, status, headers }
+  Stream { number, status, headers, held: Held { number } }
 }
 
 /// The number of a stream, which the handler of `Http` gave it.
@@ -44,11 +48,13 @@ pub fn status(stream: local Stream) -> u16 { stream.status }
 pub fn headers(stream: local Stream) -> Array[Header] { stream.headers }
 
 /// Makes a server from its number and address, so an own handler of `HttpServer` can return one.
-pub fn server(number: i32, address: String) -> Server { Server { number, address } }
+pub fn server(number: i32, address: String) -> Server {
+  Server { number, address, held: Held { number } }
+}
 
 /// Makes a waiting request from its number, a request, and the address it came from.
 pub fn asked(number: i32, request: Request, from: String) -> Asked {
-  Asked { number, request, from }
+  Asked { number, request, from, held: Held { number } }
 }
 
 /// The request of a waiting request.
@@ -342,7 +348,7 @@ pub fn body_stream(request: Request) -> Stream {
       if asked.request.method != request.method || asked.request.url != request.url {
         panic("`body_stream` was given another request than the one of this task")
       }
-      Stream { number: asked.number, status: 0, headers: asked.request.headers }
+      Stream { number: asked.number, status: 0, headers: asked.request.headers, held: asked.held }
     }
     None => panic("`body_stream` needs the task of a request function of a server")
   }

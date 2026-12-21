@@ -4,17 +4,17 @@ use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::FileExt;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_abi::{SHAPE, Shape};
-use asterion_runtime_objects::memory;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::bytes;
-use asterion_runtime_values::text;
+use asterion_runtime_values::{text, values};
 
 use super::problems::{self, Call, FileProblem};
+use crate::handles::{self, Handle};
 use crate::reactor;
 use crate::results;
 
@@ -41,9 +41,6 @@ static OPEN: Mutex<BTreeMap<u64, Shared>> = Mutex::new(BTreeMap::new());
 /// An open file that work on several threads can use.
 type Shared = Arc<Mutex<OpenFile>>;
 
-/// The last number that a file got.
-static LAST: AtomicU64 = AtomicU64::new(0);
-
 /// What a file is opened for: the variants of `Mode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -68,10 +65,11 @@ pub fn open(path: u64, mode: u64) -> Pair {
     let opened = reactor::wait_blocking(move || open_file(given, mode));
     results::answer(opened, |result| match result {
         Ok(file) => {
-            let number = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+            let number = handles::number(Handle::File);
             let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
             open.insert(number, Arc::new(Mutex::new(file)));
-            results::ok_number(number)
+            let held = handles::held(Handle::File, number);
+            results::ok_object(values::fields(0, &[number, held], 0b10))
         }
         Err(problem) => results::err(results::error(&path, problem.object())),
     })
@@ -116,8 +114,9 @@ fn open_file(path: String, mode: Mode) -> Result<OpenFile, FileProblem> {
     })
 }
 
-/// The open file with a number. Panics for a file that was closed.
-fn file_of(number: u64) -> Shared {
+/// The open file of a `File`. Panics for a file that was closed.
+fn file_of(file: u64) -> Shared {
+    let number = objects::field(file, 0);
     let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     match open.get(&number) {
         Some(file) => Arc::clone(file),
@@ -127,11 +126,11 @@ fn file_of(number: u64) -> Shared {
 
 /// Runs work on an open file on a thread for work that blocks, and makes its answer.
 fn with_file<T: Send + 'static>(
-    number: u64,
+    file: u64,
     work: impl FnOnce(&mut OpenFile) -> Result<T, Failed> + Send + 'static,
     make: impl FnOnce(T) -> u64,
 ) -> Pair {
-    let file = file_of(number);
+    let file = file_of(file);
     let waited = reactor::wait_blocking(move || {
         let mut file = file.lock().unwrap_or_else(PoisonError::into_inner);
         work(&mut file)
@@ -178,7 +177,7 @@ fn take(file: &mut OpenFile, count: usize) -> Vec<u8> {
 
 /// `Files.read(file, count)`.
 #[must_use]
-pub fn read(number: u64, count: u64) -> Pair {
+pub fn read(file: u64, count: u64) -> Pair {
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let work = move |file: &mut OpenFile| {
         if file.bytes.is_empty() {
@@ -186,9 +185,7 @@ pub fn read(number: u64, count: u64) -> Pair {
         }
         Ok(take(file, count))
     };
-    with_file(number, work, |bytes| {
-        results::ok_object(bytes::array(&bytes))
-    })
+    with_file(file, work, |bytes| results::ok_object(bytes::array(&bytes)))
 }
 
 /// Reads up to `count` bytes when none wait in the file, without copying them again.
@@ -211,7 +208,7 @@ fn read_direct(file: &mut OpenFile, count: usize) -> Result<Vec<u8>, Failed> {
 
 /// `Files.read_line(file)`: the next line without its line end, or `None` at the end.
 #[must_use]
-pub fn read_line(number: u64) -> Pair {
+pub fn read_line(file: u64) -> Pair {
     let work = |file: &mut OpenFile| {
         let mut end = file.bytes.iter().position(|byte| *byte == b'\n');
         while end.is_none() {
@@ -243,7 +240,7 @@ pub fn read_line(number: u64) -> Pair {
             }),
         }
     };
-    with_file(number, work, |line| match line {
+    with_file(file, work, |line| match line {
         Some(line) => results::ok_object(text::some_object(text::new(&line))),
         None => results::ok_object(text::none()),
     })
@@ -251,7 +248,7 @@ pub fn read_line(number: u64) -> Pair {
 
 /// `Files.write(file, bytes)`: writes all bytes.
 #[must_use]
-pub fn write(number: u64, bytes: u64) -> Pair {
+pub fn write(file: u64, bytes: u64) -> Pair {
     let bytes = bytes::to_vec(bytes);
     let work = move |file: &mut OpenFile| {
         if file.can_read {
@@ -268,12 +265,12 @@ pub fn write(number: u64, bytes: u64) -> Pair {
         }
         Ok(())
     };
-    with_file(number, work, |()| results::ok_number(0))
+    with_file(file, work, |()| results::ok_number(0))
 }
 
 /// `Files.seek(file, position)`.
 #[must_use]
-pub fn seek(number: u64, position: u64) -> Pair {
+pub fn seek(file: u64, position: u64) -> Pair {
     let work = move |file: &mut OpenFile| {
         file.bytes.clear();
         if file.position.is_some() {
@@ -281,18 +278,28 @@ pub fn seek(number: u64, position: u64) -> Pair {
         }
         Ok(())
     };
-    with_file(number, work, |()| results::ok_number(0))
+    with_file(file, work, |()| results::ok_number(0))
 }
 
 /// `Files.close(file)`. Closing a file that was closed is a panic.
-pub fn close(number: u64) {
+pub fn close(file: u64) {
+    if !remove(objects::field(file, 0)) {
+        failure::panic("the file was closed");
+    }
+}
+
+/// Closes the file with a number if it is open, when the last reference to its `File` went.
+pub fn unused(number: u64) {
+    remove(number);
+}
+
+/// Closes the file with a number, and says whether it was open.
+fn remove(number: u64) -> bool {
     let removed = OPEN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&number);
-    if removed.is_none() {
-        failure::panic("the file was closed");
-    }
+    removed.is_some()
 }
 
 #[cfg(test)]

@@ -408,6 +408,15 @@ const $ = (() => {
     for (const close of closers) close();
   };
 
+  // The number for the next open file, stream, or connection: one more than the last one, and after
+  // the largest `i32` again from 1, without those in `open`.
+  const newNumber = (last, open) => {
+    let number = last;
+    do number = number === 2147483647 ? 1 : number + 1;
+    while (open.has(number));
+    return number;
+  };
+
   // The handlers for the effects of the system, and those that wait for promises instead of
   // blocking. A browser has no arguments and no environment.
   const system = {};
@@ -3079,8 +3088,8 @@ const $ = (() => {
   closers.push(stopInput);
 
   // part: files needs: core, text
-  // The file system, which only Node has. An open file has a number, which is never used again,
-  // so that a closed file is always noticed. `bytes` were read for `read_line`, and not used yet.
+  // The file system, which only Node has. An open file has a number, so that a closed file is
+  // always noticed. `bytes` were read for `read_line`, and not used yet.
   // `position` is where the system reads or writes next, and `undefined` if it writes at the end.
   const openFiles = new Map();
   let lastFile = 0;
@@ -3106,8 +3115,8 @@ const $ = (() => {
       return fileError(path, tag === undefined ? { tag: "Other", _0: error.message } : { tag });
     }
   };
-  const withFile = (id, run) => {
-    const file = openFiles.get(id);
+  const withFile = (opened, run) => {
+    const file = openFiles.get(opened.number);
     if (file === undefined) panic("the file was closed");
     return withFiles(file.path, (files) => run(file, files));
   };
@@ -3119,11 +3128,11 @@ const $ = (() => {
         files.closeSync(handle);
         return fileError(path, { tag: "IsFolder" });
       }
-      lastFile += 1;
+      lastFile = newNumber(lastFile, openFiles);
       const position = mode.tag === "Append" ? undefined : 0;
       const canRead = mode.tag === "Read";
       openFiles.set(lastFile, { handle, path, canRead, position, bytes: new Uint8Array(0) });
-      return ok(lastFile);
+      return ok({ number: lastFile });
     });
   // Reads up to `count` bytes from the system into the bytes that wait. Returns how many came.
   const fillFile = (file, files, count) => {
@@ -3142,13 +3151,13 @@ const $ = (() => {
     file.bytes = file.bytes.subarray(count);
     return bytes;
   };
-  const readFile = (id, count) =>
-    withFile(id, (file, files) => {
+  const readFile = (opened, count) =>
+    withFile(opened, (file, files) => {
       if (file.bytes.length === 0 && count > 0) fillFile(file, files, count);
       return ok(Array.from(takeBytes(file, count)));
     });
-  const readFileLine = (id) =>
-    withFile(id, (file, files) => {
+  const readFileLine = (opened) =>
+    withFile(opened, (file, files) => {
       let end = file.bytes.indexOf(10);
       while (end < 0) {
         const from = file.bytes.length;
@@ -3165,8 +3174,8 @@ const $ = (() => {
         return fileError(file.path, { tag: "NotText" });
       }
     });
-  const writeFile = (id, bytes) =>
-    withFile(id, (file, files) => {
+  const writeFile = (opened, bytes) =>
+    withFile(opened, (file, files) => {
       if (file.canRead) throw Object.assign(new Error(), { code: "EBADF" });
       const all = Uint8Array.from(bytes);
       let written = 0;
@@ -3177,16 +3186,16 @@ const $ = (() => {
       }
       return ok(undefined);
     });
-  const seekFile = (id, position) =>
-    withFile(id, (file) => {
+  const seekFile = (opened, position) =>
+    withFile(opened, (file) => {
       file.bytes = new Uint8Array(0);
       if (file.position !== undefined) file.position = Number(position);
       return ok(undefined);
     });
-  const closeFile = (id) => {
-    const file = openFiles.get(id);
+  const closeFile = (opened) => {
+    const file = openFiles.get(opened.number);
     if (file === undefined) panic("the file was closed");
-    openFiles.delete(id);
+    openFiles.delete(opened.number);
     // A file that cannot be closed is a problem of the system, which a program cannot handle.
     globalThis.process.getBuiltinModule("node:fs").closeSync(file.handle);
   };
@@ -3248,8 +3257,8 @@ const $ = (() => {
       return fileError(path, tag === undefined ? { tag: "Other", _0: error.message } : { tag });
     }
   };
-  const withFileOperation = (id, run) => {
-    const file = openFiles.get(id);
+  const withFileOperation = (opened, run) => {
+    const file = openFiles.get(opened.number);
     if (file === undefined) panic("the file was closed");
     return fileOperation(file.path, (files) => run(file, files));
   };
@@ -3284,7 +3293,7 @@ const $ = (() => {
           await handle.close();
           return fileError(path, { tag: "Other", _0: "the program ended" });
         }
-        lastFile += 1;
+        lastFile = newNumber(lastFile, openFiles);
         const position = mode.tag === "Append" ? undefined : 0;
         const canRead = mode.tag === "Read";
         openFiles.set(lastFile, {
@@ -3295,21 +3304,21 @@ const $ = (() => {
           bytes: new Uint8Array(0),
           isAsync: true,
         });
-        return ok(lastFile);
+        return ok({ number: lastFile });
       }),
     );
   });
-  const readFileWaiting = waiting(function* (id, count) {
+  const readFileWaiting = waiting(function* (opened, count) {
     return yield waitForFile(
-      withFileOperation(id, async (file) => {
+      withFileOperation(opened, async (file) => {
         if (file.bytes.length === 0 && count > 0) await fillFileAsync(file, count);
         return ok(Array.from(takeBytes(file, count)));
       }),
     );
   });
-  const readFileLineWaiting = waiting(function* (id) {
+  const readFileLineWaiting = waiting(function* (opened) {
     return yield waitForFile(
-      withFileOperation(id, async (file) => {
+      withFileOperation(opened, async (file) => {
         let end = file.bytes.indexOf(10);
         while (end < 0) {
           const from = file.bytes.length;
@@ -3328,9 +3337,9 @@ const $ = (() => {
       }),
     );
   });
-  const writeFileWaiting = waiting(function* (id, bytes) {
+  const writeFileWaiting = waiting(function* (opened, bytes) {
     return yield waitForFile(
-      withFileOperation(id, async (file) => {
+      withFileOperation(opened, async (file) => {
         if (file.canRead) throw Object.assign(new Error(), { code: "EBADF" });
         const all = Uint8Array.from(bytes);
         let written = 0;
@@ -3344,21 +3353,21 @@ const $ = (() => {
       }),
     );
   });
-  const seekFileWaiting = waiting(function* (id, position) {
+  const seekFileWaiting = waiting(function* (opened, position) {
     return yield waitForFile(
-      withFileOperation(id, async (file) => {
+      withFileOperation(opened, async (file) => {
         file.bytes = new Uint8Array(0);
         if (file.position !== undefined) file.position = Number(position);
         return ok(undefined);
       }),
     );
   });
-  const closeFileWaiting = waiting(function* (id) {
+  const closeFileWaiting = waiting(function* (opened) {
     return yield waitForFile(
       (async () => {
-        const file = openFiles.get(id);
+        const file = openFiles.get(opened.number);
         if (file === undefined) panic("the file was closed");
-        openFiles.delete(id);
+        openFiles.delete(opened.number);
         if (file.isAsync) await file.handle.close();
         else globalThis.process.getBuiltinModule("node:fs").closeSync(file.handle);
       })(),
@@ -3433,12 +3442,17 @@ const $ = (() => {
 
   // part: http needs: core
   // The web client, which uses the `fetch` of the platform. A stream is a request whose answer is
-  // read in parts. An open stream has a number, which is never used again, like a file.
+  // read in parts. An open stream has a number, like a file.
   const openStreams = new Map();
   let lastStream = 0;
   // The requests of servers that wait for an answer, by number. A request in parts has a stream
   // with the same number for its body.
   const openAsked = new Map();
+  const newStreamNumber = () => {
+    let number = newNumber(lastStream, openStreams);
+    while (openAsked.has(number)) number = newNumber(number, openStreams);
+    return number;
+  };
   const httpError = (url, problem) => ({ tag: "Err", _0: { url, problem } });
   const systemMessage = (error) => {
     const cause = error?.cause;
@@ -3555,7 +3569,7 @@ const $ = (() => {
   });
   // Keeps the answer of `fetch` as an open stream of the current task, whose body is read later.
   const answerStream = (response, controller, url) => {
-    lastStream += 1;
+    lastStream = newStreamNumber();
     const number = lastStream;
     const headers = [];
     response.headers.forEach((value, name) => headers.push({ name, value }));
@@ -4021,7 +4035,7 @@ const $ = (() => {
         const host = typeof bound === "object" && bound !== null ? bound.address : parsed.host;
         const port = typeof bound === "object" && bound !== null ? bound.port : parsed.port;
         server.address = netAddressText(host, port);
-        lastServer += 1;
+        lastServer = newNumber(lastServer, openServers);
         server.number = lastServer;
         openServers.set(server.number, server);
         resolve(ok({ number: server.number, address: server.address }));
@@ -4045,7 +4059,7 @@ const $ = (() => {
         }
         server.queue.shift();
         if (entry.skipped || entry.dropped) continue;
-        lastStream += 1;
+        lastStream = newStreamNumber();
         const number = lastStream;
         openAsked.set(number, { number, server, entry });
         if (entry.parts) openStreams.set(number, bodyStream(number, entry));
@@ -4326,7 +4340,7 @@ const $ = (() => {
     openAsked.delete(askedArg.number);
     const entry = state.entry;
     entry.answered = true;
-    lastWriter += 1;
+    lastWriter = newNumber(lastWriter, openWriters);
     const res = entry.res;
     const writer = { number: lastWriter, isServer: true, res, entry, url: askedArg.from };
     writer.ended = false;
@@ -4472,7 +4486,7 @@ const $ = (() => {
         _0: `no answer came, because a ${method} request has no body`,
       });
     }
-    lastWriter += 1;
+    lastWriter = newNumber(lastWriter, openWriters);
     const writer = { number: lastWriter, isServer: false, url, ended: false, replied: false };
     writer.failure = null;
     writer.answered = false;
@@ -4548,8 +4562,8 @@ const $ = (() => {
 
   // part: net needs: addresses, core
   // The network, which only Node has. A listener keeps connections that arrive while nobody waits
-  // for them, in order. A connection keeps bytes that arrived in parts until they are read. Numbers
-  // are never used again, like files.
+  // for them, in order. A connection keeps bytes that arrived in parts until they are read. Both
+  // have numbers, like files.
   const openListeners = new Map();
   const openConnections = new Map();
   let lastListener = 0;
@@ -4600,7 +4614,7 @@ const $ = (() => {
     return socket.remotePort === undefined ? host : netAddressText(host, socket.remotePort);
   };
   const makeConnection = (socket, peer) => {
-    lastConnection += 1;
+    lastConnection = newNumber(lastConnection, openConnections);
     const number = lastConnection;
     const state = {
       number,
@@ -4732,7 +4746,7 @@ const $ = (() => {
         const host = typeof bound === "object" && bound !== null ? bound.address : parsed.host;
         const port = typeof bound === "object" && bound !== null ? bound.port : parsed.port;
         listener.address = netAddressText(host, port);
-        lastListener += 1;
+        lastListener = newNumber(lastListener, openListeners);
         listener.number = lastListener;
         openListeners.set(listener.number, listener);
         resolve(ok({ number: listener.number, address: listener.address }));

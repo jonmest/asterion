@@ -3,6 +3,7 @@
 
 pub(crate) mod answers;
 pub(crate) mod arrived;
+pub(crate) mod freeing;
 pub(crate) mod gone;
 pub(crate) mod requests;
 #[cfg(feature = "tls")]

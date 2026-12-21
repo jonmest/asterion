@@ -59,8 +59,8 @@ uses `brotli-decompressor` and `ruzstd` for answers of the client (decision 0031
 
 ## What callers rely on
 
-- Servers, streams, and writers have numbers that are never used again, so that one that was
-  closed is always noticed.
+- Servers, streams, and writers have numbers from `handles` of `asterion-runtime-io`, so that one
+  that was closed is always noticed. `unused` closes one whose last reference goes.
 - The work runs on the threads of the reactor of `asterion-runtime-io`; a task that waits for it is
   put aside, so other tasks run.
 

@@ -3,16 +3,17 @@
 import std/clock with Time
 
 /// A file that is open. `Files.close` ends its use.
-pub opaque type File = i32
+pub opaque type File = { number: i32, held: Held }
+
+/// What keeps a file in use. The native target puts a value of its own here, and
+/// closes what it stands for when the last reference to it goes.
+type Held = { number: i32 }
 
 /// The file with a number. An own handler of `Files` makes its files with it.
-pub fn file(number: i32) -> File { File(number) }
+pub fn file(number: i32) -> File { File { number, held: Held { number } } }
 
 /// The number of a file, which the handler of `Files` gave it.
-pub fn number(file: local File) -> i32 {
-  let File(number) = file
-  number
-}
+pub fn number(file: local File) -> i32 { file.number }
 
 /// What a file is opened for.
 pub type Mode =

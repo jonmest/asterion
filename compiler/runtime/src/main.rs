@@ -4,6 +4,7 @@
 //! `asterion-abi`). It finds the image in its own file, maps it, and runs it.
 
 mod exports;
+mod freeing;
 mod load;
 mod start;
 mod stopping;

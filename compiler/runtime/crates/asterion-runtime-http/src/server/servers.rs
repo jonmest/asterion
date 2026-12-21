@@ -3,11 +3,11 @@
 
 use std::collections::BTreeMap;
 use std::future::Future;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use asterion_runtime_io::addresses;
+use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::race::{self, Stopper};
 use asterion_runtime_io::reactor::{self, Waited};
 use asterion_runtime_io::results;
@@ -53,9 +53,6 @@ const AFTER_A_REFUSAL: Duration = Duration::from_millis(50);
 
 /// The servers that listen, by their number.
 static OPEN: Mutex<BTreeMap<u64, Arc<Server>>> = Mutex::new(BTreeMap::new());
-
-/// The last number that a server got.
-static LAST: AtomicU64 = AtomicU64::new(0);
 
 /// `HttpServer.listen(address)`, or `HttpParts.listen(address)` for bodies in parts.
 #[must_use]
@@ -114,10 +111,10 @@ fn listening(listener: TcpListener, address: &str, keys: Option<Keys>, bodies: B
         stopped,
     ));
     *server.taking.lock().unwrap_or_else(PoisonError::into_inner) = Some(taking);
-    let number = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+    let number = handles::number(Handle::Server);
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     open.insert(number, server);
-    shapes::numbered(number, &address)
+    shapes::server(number, &address)
 }
 
 /// Takes the connections of a listener, each into a task of Tokio, until the server stops.
@@ -199,7 +196,7 @@ pub fn next(server: u64) -> Pair {
 
 /// The `Asked` of a request that arrived, which then waits for its answer.
 fn asked(arrived: Arrived) -> u64 {
-    let number = streams::next_number();
+    let number = handles::number(Handle::Asked);
     if let Some(in_parts) = arrived.in_parts {
         streams::keep(number, &in_parts.url, in_parts.body, Source::Request);
     }
@@ -216,6 +213,17 @@ fn server_of(server: u64) -> Arc<Server> {
     match open.get(&number) {
         Some(found) => Arc::clone(found),
         None => failure::panic("the server was stopped"),
+    }
+}
+
+/// Stops the server `number` if it listens, when the last reference to its `Server` went.
+pub(crate) fn unused(number: u64) {
+    let removed = OPEN
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&number);
+    if let Some(found) = removed {
+        found.stopped.stop();
     }
 }
 

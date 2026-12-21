@@ -4,6 +4,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::reactor::{self, Waited};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
@@ -194,7 +195,7 @@ fn fetched_headers(response: &Response<Incoming>) -> Vec<Header> {
 
 /// Keeps the answer as an open stream, and gives back its `Stream`.
 pub(crate) fn stream_of(response: Response<Incoming>, url: &str) -> u64 {
-    let number = streams::next_number();
+    let number = handles::number(Handle::Stream);
     let status = response.status().as_u16();
     let headers = fetched_headers(&response);
     let encodings = decoding::encodings_of(&response);

@@ -1,7 +1,6 @@
 //! Listeners: listening, taking connections, and stopping.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_runtime_objects::objects;
@@ -13,6 +12,7 @@ use tokio::net::TcpListener;
 use super::connections;
 use super::problems::{self, NetProblem};
 use crate::addresses;
+use crate::handles::{self, Handle};
 use crate::race::{self, Stopper};
 use crate::reactor::{self, Waited};
 use crate::results;
@@ -26,9 +26,6 @@ struct Listener {
 
 /// The listeners that listen, by their number.
 static OPEN: Mutex<BTreeMap<u64, Arc<Listener>>> = Mutex::new(BTreeMap::new());
-
-/// The last number that a listener got.
-static LAST: AtomicU64 = AtomicU64::new(0);
 
 /// `Net.listen(address)`.
 #[must_use]
@@ -55,7 +52,7 @@ fn listening(listener: TcpListener, address: &str) -> u64 {
     let address = listener
         .local_addr()
         .map_or_else(|_| address.to_owned(), addresses::text);
-    let number = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+    let number = handles::number(Handle::Listener);
     let kept = Listener {
         address: address.clone(),
         taking: listener,
@@ -63,7 +60,8 @@ fn listening(listener: TcpListener, address: &str) -> u64 {
     };
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     open.insert(number, Arc::new(kept));
-    values::fields(0, &[number, text::new(&address)], 0b10)
+    let held = handles::held(Handle::Listener, number);
+    values::fields(0, &[number, text::new(&address), held], 0b110)
 }
 
 /// `Net.accept(listener)`: waits for the next connection.
@@ -94,13 +92,24 @@ pub fn accept(listener: u64) -> Pair {
 
 /// `Net.stop(listener)`. Stopping a listener that was stopped is a panic.
 pub fn stop(listener: u64) {
-    let number = objects::field(listener, 0);
+    if !remove(objects::field(listener, 0)) {
+        failure::panic("the listener was stopped");
+    }
+}
+
+/// Stops the listener with a number if it listens, when the last reference to its `Listener` went.
+pub fn unused(number: u64) {
+    remove(number);
+}
+
+/// Stops the listener with a number, and says whether it listened.
+fn remove(number: u64) -> bool {
     let removed = OPEN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&number);
-    match removed {
-        Some(found) => found.stopped.stop(),
-        None => failure::panic("the listener was stopped"),
-    }
+    removed.is_some_and(|found| {
+        found.stopped.stop();
+        true
+    })
 }
