@@ -1,0 +1,41 @@
+fn hand_written_reads_state() -> Unit {
+  let items = 0..10
+  let mut state = Iter.start(items)
+  while let Some((i, next)) = Iter.next(items, state) {
+    state = next
+    {
+      let _ = items
+      assert(state == Some(i + 1))
+    }
+  }
+}
+
+fn hand_written_changes_items() -> Unit {
+  let mut items = 0..10
+  let mut state = Iter.start(items)
+  while let Some((i, next)) = Iter.next(items, state) {
+    state = next
+    {
+      if i == 2 { items = 0..0 }
+      assert(i <= 2)
+    }
+  }
+}
+
+fn hand_written_changes_state() -> Unit {
+  let items = 0..10
+  let mut state = Iter.start(items)
+  while let Some((i, next)) = Iter.next(items, state) {
+    state = next
+    {
+      if i == 1 { state = Iter.start(7..9) }
+      assert(i == 0 || i == 1 || i == 7 || i == 8 || i == 9)
+    }
+  }
+}
+
+test "a hand-written loop of the shape of a for can read its items and state" {
+  hand_written_reads_state()
+  hand_written_changes_items()
+  hand_written_changes_state()
+}

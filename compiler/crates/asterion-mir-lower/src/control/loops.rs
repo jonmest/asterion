@@ -11,6 +11,7 @@ use asterion_core::{Arm, Definition, Expr, ExprId, Integer, LoopId, Pattern, Pat
 use asterion_core::{Program, Ty, Used, VariableId};
 use asterion_span::{FileId, ItemId, UnorderedSet};
 
+use crate::code::children;
 use crate::code::function::{Lowering, Valued};
 use crate::problem::Lowered;
 
@@ -88,7 +89,8 @@ impl<'core> Lowering<'_, 'core> {
         let ends = matches!(body.patterns[others.pattern], Pattern::Any)
             && others.condition.is_none()
             && matches!(&body.expressions[others.value], Expr::Break(ends) if ends == id);
-        ends.then_some(ForLoop {
+        let free = !children::mentions(body, round, &[*items, *state]);
+        (ends && free).then_some(ForLoop {
             items: kept.value,
             item,
             round,

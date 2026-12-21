@@ -12,6 +12,7 @@ use asterion_core::{
 };
 use asterion_span::ItemId;
 
+use crate::code::children;
 use crate::code::statements::Code;
 
 /// What a `for` loop goes through, if it is something that the prelude implements `Iter` for.
@@ -71,7 +72,8 @@ impl Code<'_> {
         let ends = matches!(self.body.patterns[others.pattern], Pattern::Any)
             && others.condition.is_none()
             && matches!(&self.body.expressions[others.value], Expr::Break(ends) if ends == id);
-        ends.then_some(ForLoop {
+        let free = !children::mentions(self.body, round, &[*items, *state]);
+        (ends && free).then_some(ForLoop {
             kept: *kept,
             items: *items,
             item,

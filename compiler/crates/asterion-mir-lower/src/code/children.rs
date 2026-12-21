@@ -1,6 +1,6 @@
 //! The expressions directly inside an expression.
 
-use asterion_core::{Expr, ExprId, Handler, Return};
+use asterion_core::{Body, Expr, ExprId, Handler, Return, VariableId};
 
 /// The expressions directly inside an expression.
 pub(crate) fn children(expression: &Expr) -> Vec<ExprId> {
@@ -72,4 +72,25 @@ fn handled(handlers: &[Handler], value: ExprId, on_return: Option<&Return>, all:
     let clauses = handlers.iter().flat_map(|handler| handler.clauses.iter());
     all.extend(clauses.map(|clause| clause.value));
     all.extend(on_return.map(|on_return| on_return.value));
+}
+
+/// Whether `expr` reads or changes any of `variables`, including inside closures and clauses.
+pub(crate) fn mentions(body: &Body, expr: ExprId, variables: &[VariableId]) -> bool {
+    let mut pending = vec![expr];
+    while let Some(id) = pending.pop() {
+        let expression = &body.expressions[id];
+        if let Expr::Variable(variable) = expression {
+            if variables.contains(variable) {
+                return true;
+            }
+        } else if let Expr::Assign { variable, value } = expression {
+            if variables.contains(variable) {
+                return true;
+            }
+            pending.push(*value);
+        } else {
+            pending.extend(children(expression));
+        }
+    }
+    false
 }
