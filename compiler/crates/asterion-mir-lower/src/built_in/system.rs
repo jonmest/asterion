@@ -27,7 +27,7 @@ const fn operation(
 }
 
 /// The operations of the system effects that the native target has.
-const SYSTEM_OPERATIONS: [SystemOperation; 43] = [
+const SYSTEM_OPERATIONS: [SystemOperation; 44] = [
     operation("Console", "print", RuntimeFunction::Print),
     operation("Console", "print_line", RuntimeFunction::PrintLine),
     operation("Console", "read_line", RuntimeFunction::ReadLine),
@@ -74,11 +74,12 @@ const SYSTEM_OPERATIONS: [SystemOperation; 43] = [
         "listen_in_parts",
         RuntimeFunction::HttpsListenInParts,
     ),
+    operation("HttpsClient", "open", RuntimeFunction::HttpsOpen),
     operation("HttpSetup", "listen", RuntimeFunction::HttpSetupListen),
 ];
 
 /// The effects of the system that the native target has.
-pub(crate) const SYSTEM_EFFECTS: [&str; 11] = [
+pub(crate) const SYSTEM_EFFECTS: [&str; 12] = [
     "Console",
     "Env",
     "Clock",
@@ -87,6 +88,7 @@ pub(crate) const SYSTEM_EFFECTS: [&str; 11] = [
     "Net",
     "HttpServer",
     "HttpsServer",
+    "HttpsClient",
     "HttpSetup",
     "HttpParts",
     "Http",

@@ -33,6 +33,7 @@
   | `Files` | File system |
   | `Net` | Network connections |
   | `Http` | Requests to web servers |
+  | `HttpsClient` | Requests that present a certificate |
   | `HttpServer` | Answers requests for web servers |
   | `HttpsServer` | Answers requests for web servers over TLS |
   | `HttpSetup` | Answers requests for web servers with settings |
@@ -238,6 +239,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `send` | `fn(Request) -> Response does (Http, Fail[HttpError])` |
   | `get` | `fn(String) -> Response does (Http, Fail[HttpError])` |
   | `post` | `fn(String, String) -> Response does (Http, Fail[HttpError])` |
+  | `with_certificate[T, E]` | `fn(TlsKeys, fn() -> T does (Http, E)) -> T does (Http, HttpsClient, E)` |
   | `opened[T, E]` | `fn(Request, fn(local Stream) -> T does (Http, E)) -> T does (Http, Fail[HttpError], E)` |
   | `is_ok` | `fn(Response) -> Bool` |
   | `header[T: HasHeaders]` | `fn(T, String) -> Option[String]` |
@@ -264,6 +266,16 @@ Each effect is in the module of the standard library with its name, such as `std
   - Unless the request has a header `user-agent`, the target sends one with the value `asterion`.
   - Unless the request has them, the target sends the headers `accept: */*` and `accept-language: *`; over HTTP/1.1 it also sends `connection: keep-alive`, and over HTTP/2 it sends no `connection` header. The header `host` has the host in lower case and the port only when it is not the default port of the scheme. The JavaScript target also sends `sec-fetch-mode: cors`, which the `fetch` of Node adds and a program cannot take away; the native target does not send it.
   - The operations wait (`[EFF-20]`): other tasks run meanwhile, a request ends when its task is cancelled, and `async.timeout` gives a request a time limit.
+  - **A certificate of the client:** The effect `HttpsClient` sends a request as `Http.open` does, and presents a certificate if the server asks for one during the handshake:
+    ```ml
+    pub effect HttpsClient {
+      fn open(request: Request, keys: TlsKeys) -> Stream does Fail[HttpError]
+    }
+    ```
+    The stream is used with the operations of `Http`. `with_certificate(keys, body)` runs `body` so that each of its requests is sent this way, as in `http.with_certificate(keys, fn() http.get(url))`. A request of `HttpParts.send` presents none.
+    - `keys` is that of `[PRG-18]`, and `open` fails with the messages there if the files cannot be used. They are read for each request, so new files are used at once. An answer that points to another scheme, host, or port is followed without the certificate.
+    - If the server says that it needs a certificate, the request fails with ``NoAnswer("no answer came (the server asks for a certificate of the client)")``, and if it says that it does not accept the one presented, with ``NoAnswer("no answer came (the server did not accept the certificate of the client)")``. A server MAY close the connection without a reason, as Node does with a certificate that it does not accept, which is `Closed`.
+    - In a browser, which chooses certificates itself, `open` fails with `NotAllowed` for an `https` URL.
   - The target decides the version of HTTP, the encryption, and compression, and takes them from the platform or a library that others maintain. A target MAY refuse or add headers, as a browser does.
   - An answer whose status line and headers are larger than 16 KB fails with `NoAnswer`.
   - `stream`, `number`, `status`, and `headers` let an own handler of `Http` make and read its streams, as a test does.
@@ -335,6 +347,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | `response`, `json`, `redirect` | `fn(u16, String) -> Response` |
   | `path`, `query` | `fn(Request) -> String`, and `fn(Request, String) -> Option[String]` |
   | `request_of`, `from`, `address` | `fn(local Asked) -> Request`, `fn(local Asked) -> String`, `fn(local Server) -> String` |
+  | `client_name` | `fn(Request) -> Option[String]` |
+  | `client`, `with_client` | `fn(local Asked) -> Option[String]`, `fn(Asked, String) -> Asked` |
   | `server`, `asked` | For an own handler of `HttpServer`: make a server from a number and an address, and a waiting request from a number, a request, and the address it came from |
 
   ```ml
@@ -363,7 +377,7 @@ Each effect is in the module of the standard library with its name, such as `std
     Such a server is used with the operations of `HttpServer`, and its requests and answers are the same as on a server of `HttpServer.listen`; `listen_in_parts` gives the requests as `HttpParts.listen` does (`[PRG-19]`). `serve_tls(address, keys, handler)` is `serve` on such a server, and `serve_tls_in_parts` is `serve_in_parts`.
   - `certificate` and `key` are the paths of two PEM files: the certificate of the server, followed by the certificates that lead from it to a root, and the private key of the certificate. `listen` reads both files before it starts to listen. If a file cannot be read or has no certificate or no key in it, `listen` fails with ``NoAnswer("the certificate `<path>` cannot be read")`` or ``NoAnswer("the key `<path>` cannot be read")``, and if the key does not belong to the certificate, with ``NoAnswer("the key `<path>` does not belong to the certificate `<path>`")``. It does not listen then.
   - **New keys:** The server looks at both files again when a connection arrives, at most once a second, so that a new certificate needs no restart. If what is in them changed, new connections get the new keys, and open connections go on. If the new files cannot be used, for one of the reasons above, the server goes on with the keys that it has and writes one line with the reason to the standard error output, once for each change of the files. A program that writes new keys SHOULD write new files and rename them over the old ones, so that the server never sees a part of one.
-  - The server speaks TLS 1.2 and 1.3, and HTTP/2 or HTTP/1.1, whichever the client chooses during the handshake. It does not ask clients for certificates. A connection whose handshake has not ended after 10 seconds is closed, and so is one that does not speak TLS, such as a request of plain HTTP; neither reaches the program. A request over HTTP/2 has the header `host` as one over HTTP/1.1 has it.
+  - The server speaks TLS 1.2 and 1.3, and HTTP/2 or HTTP/1.1, whichever the client chooses during the handshake. A connection whose handshake has not ended after 10 seconds is closed, and so is one that does not speak TLS, such as a request of plain HTTP; neither reaches the program. A request over HTTP/2 has the header `host` as one over HTTP/1.1 has it.
   - In a browser, `listen` and `listen_in_parts` fail with `NotAllowed`.
   - **Settings:** The effect `HttpSetup` listens with settings, and such a server is used with the operations of `HttpServer`:
     ```ml
@@ -372,10 +386,14 @@ Each effect is in the module of the standard library with its name, such as `std
     }
 
     pub type Settings = { connections: usize, in_parts: Bool, tls: Option[Tls] }
-    pub type Tls = { keys: TlsKeys }
+    pub type Tls = { keys: TlsKeys, clients: Clients }
+    pub type Clients = NotAsked | Optional(String) | Required(String)
     ```
     `settings()` gives the usual ones: 10000 connections, whole bodies, and no TLS. The other servers of this rule and of `[PRG-19]` have these too, except for what their function says. `serve_with(address, settings, handler)` is `serve` on such a server, as in `http.serve_with(address, { http.settings() with connections: 500 }, answer)`. A server with `in_parts` gives the requests as `HttpParts.listen` does.
   - **Open connections:** A server has at most `connections` connections open at once, and at least one. While it has that many, more connections wait until one closes, and then are answered. This is not a failure. The native target leaves them in the system and allows the program as many open files as the system lets it have; Node takes them and does not read them.
+  - **Certificates of clients:** With `Optional(roots)` or `Required(roots)`, a server asks its clients for a certificate that leads to a certificate in the PEM file `roots`, is valid now, and is meant for clients. With `Required`, a client without one gets no answer. With `Optional`, a client may present none. In both cases, a certificate that is not accepted ends the connection, and no request of it reaches the program. If the file cannot be read or has no certificate in it, `listen` fails as for `certificate`, and the server looks at it again as at the files of its keys.
+    - `client_name(request)` gives the common name (`CN`) of the subject of the certificate that the client of the request presented, the first one if there are more. It is `None` if the client presented none, the server did not ask, or the certificate has no common name. It works where `body_stream` does (`[PRG-19]`), and panics elsewhere.
+    - `client(asked)` gives the same for an `Asked`, and `with_client(asked, name)` gives the `Asked` of an own handler such a name.
   - **Unused connections:** A connection on which no request was open for 5 seconds is closed, over HTTP/1.1 and HTTP/2. A request is open until its answer was sent whole. On JavaScript, a connection of HTTP/1.1 on which no request came yet MAY stay open longer. Over HTTP/2, the client hears first that the server takes no more requests, and a client has at most 100 requests open at once on one connection.
 
 - **[PRG-19]** **Bodies in parts:** A web server can read the body of a request in parts and send the body of its answer in parts, and the client can send the body of a request in parts. So a large file, a long answer, or events over time are never in memory at once:

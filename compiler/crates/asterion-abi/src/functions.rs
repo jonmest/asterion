@@ -356,6 +356,8 @@ macro_rules! with_runtime_functions {
             fn ast_https_listen(address, keys) -> Pair = HttpsListen;
             /// `HttpsServer.listen_in_parts(address, keys)`.
             fn ast_https_listen_in_parts(address, keys) -> Pair = HttpsListenInParts;
+            /// `HttpsClient.open(request, keys)`.
+            fn ast_https_open(request, keys) -> Pair = HttpsOpen;
             /// `HttpSetup.listen(address, settings)`.
             fn ast_http_setup_listen(address, settings) -> Pair = HttpSetupListen;
 

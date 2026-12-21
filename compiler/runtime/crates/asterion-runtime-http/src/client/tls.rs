@@ -4,35 +4,99 @@
 //! and curl do, or else from the usual places of the system. The client offers HTTP/2 and
 //! HTTP/1.1, and the server chooses.
 
+use std::collections::BTreeMap;
 use std::io;
-use std::sync::{Arc, OnceLock};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use rustls::client::ClientConfig;
+use rustls::client::{ClientConfig, WantsClientCert};
 use rustls::crypto::ring;
 use rustls::pki_types::ServerName;
-use rustls::{CertificateError, RootCertStore};
+use rustls::{CertificateError, ConfigBuilder, RootCertStore};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 
-use crate::problems::HttpProblem;
+use crate::problems::{self, HttpProblem};
+use crate::server::keys::{self, KeyFiles};
+use crate::shapes::TlsKeys;
 
 /// The settings of every TLS connection of the client, or why there are none.
 static CONFIG: OnceLock<Result<Arc<ClientConfig>, HttpProblem>> = OnceLock::new();
 
-/// The settings of TLS, made the first time they are needed.
-pub(super) fn config() -> Result<Arc<ClientConfig>, HttpProblem> {
-    let made = CONFIG.get_or_init(|| {
-        let roots = roots()?;
-        let provider = Arc::new(ring::default_provider());
-        let builder = ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .map_err(|error| no_answer(&error.to_string()))?;
-        let mut config = builder.with_root_certificates(roots).with_no_client_auth();
-        config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
-        Ok(Arc::new(config))
-    });
+/// The settings of TLS: those of the certificate that the client presents, or those that every
+/// request without one shares, made the first time they are needed.
+pub(super) fn config(identity: Option<&Identity>) -> Result<Arc<ClientConfig>, HttpProblem> {
+    if let Some(identity) = identity {
+        return Ok(Arc::clone(&identity.config));
+    }
+    let made = CONFIG.get_or_init(|| Ok(finished(builder()?.with_no_client_auth())));
     made.clone()
+}
+
+/// The settings of TLS before they say whether the client presents a certificate.
+fn builder() -> Result<ConfigBuilder<ClientConfig, WantsClientCert>, HttpProblem> {
+    static ROOTS: OnceLock<Result<Arc<RootCertStore>, HttpProblem>> = OnceLock::new();
+    let roots = ROOTS.get_or_init(|| roots().map(Arc::new)).clone()?;
+    let provider = Arc::new(ring::default_provider());
+    let builder = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|error| no_answer(&error.to_string()))?;
+    Ok(builder.with_root_certificates(roots))
+}
+
+/// The settings of TLS, which offer HTTP/2 and HTTP/1.1.
+fn finished(mut config: ClientConfig) -> Arc<ClientConfig> {
+    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    Arc::new(config)
+}
+
+/// A certificate that the client presents, with a number that no other one has, so that a
+/// connection is only kept for requests with the same one.
+#[derive(Clone)]
+pub(super) struct Identity {
+    number: u64,
+    config: Arc<ClientConfig>,
+}
+
+impl Identity {
+    pub(super) fn number(&self) -> u64 {
+        self.number
+    }
+}
+
+/// A certificate that was read, with what was in its files.
+struct Read {
+    files: KeyFiles,
+    identity: Identity,
+}
+
+/// The certificates that were read, by their paths.
+static READ: Mutex<BTreeMap<TlsKeys, Read>> = Mutex::new(BTreeMap::new());
+
+/// The certificate and the key in two files. The files are read for each request, so that new
+/// ones are used at once, but the settings of TLS are only made again when they changed.
+pub(super) fn identity(keys: &TlsKeys) -> Result<Identity, HttpProblem> {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let files = KeyFiles::read(keys);
+    let kept = || READ.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(before) = kept().get(keys)
+        && before.files == files
+    {
+        return Ok(before.identity.clone());
+    }
+    let pair = files.pair(keys)?;
+    let config = builder()?.with_client_auth_cert(pair.chain, pair.private);
+    let identity = Identity {
+        number: LAST.fetch_add(1, Ordering::Relaxed) + 1,
+        config: finished(config.map_err(|error| keys::refused(&error, keys))?),
+    };
+    let read = Read {
+        files,
+        identity: identity.clone(),
+    };
+    kept().insert(keys.clone(), read);
+    Ok(identity)
 }
 
 /// The root certificates that the certificates of servers must lead to.
@@ -81,6 +145,9 @@ fn of_handshake(error: &io::Error, host: &str) -> HttpProblem {
     let inner = error.get_ref().and_then(|inner| inner.downcast_ref());
     if let Some(rustls::Error::InvalidCertificate(certificate)) = inner {
         return no_answer(&of_certificate(certificate, host));
+    }
+    if let Some(problem) = problems::of_alert(error) {
+        return problem;
     }
     if inner.is_some() {
         return no_answer(&error.to_string());

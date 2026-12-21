@@ -1,5 +1,6 @@
 //! What went wrong with a request or a server, as `HttpProblem` says, with the messages of Node.
 
+use std::error::Error;
 use std::io;
 use std::net::SocketAddr;
 
@@ -83,9 +84,65 @@ pub(super) fn name_not_found(host: &str) -> HttpProblem {
     HttpProblem::NameNotFound(format!("getaddrinfo ENOTFOUND {host}"))
 }
 
+/// The words before the name of an alert of TLS in a message of rustls.
+const ALERT: &str = "received fatal alert: ";
+
+/// The alerts with which a server refuses the certificate of its client.
+const REFUSALS: [&str; 7] = [
+    "AccessDenied",
+    "BadCertificate",
+    "CertificateExpired",
+    "CertificateRevoked",
+    "CertificateUnknown",
+    "UnknownCA",
+    "UnsupportedCertificate",
+];
+
+/// The problem of a server that wants another certificate of the client, if an alert of TLS that
+/// led to `error` says so. A server says it after the handshake with TLS 1.3, so the alert is the
+/// cause of an error of hyper, and hyper only keeps its text for HTTP/2.
+pub(super) fn of_alert(error: &(dyn Error + 'static)) -> Option<HttpProblem> {
+    let mut cause = Some(error);
+    while let Some(error) = cause {
+        let text = error.to_string();
+        if let Some((_, alert)) = text.split_once(ALERT) {
+            if alert == "CertificateRequired" {
+                let message = "no answer came (the server asks for a certificate of the client)";
+                return Some(HttpProblem::NoAnswer(message.to_owned()));
+            }
+            let message =
+                "no answer came (the server did not accept the certificate of the client)";
+            let refused = REFUSALS.contains(&alert);
+            return refused.then(|| HttpProblem::NoAnswer(message.to_owned()));
+        }
+        cause = error.source();
+    }
+    None
+}
+
+/// Whether the other side closed the connection without ending it, as Node does when it does not
+/// accept the certificate of a client.
+fn is_reset(error: &hyper::Error) -> bool {
+    let cause = error
+        .source()
+        .and_then(|cause| cause.downcast_ref::<io::Error>());
+    cause.is_some_and(|cause| {
+        matches!(
+            cause.kind(),
+            io::ErrorKind::ConnectionReset
+                | io::ErrorKind::BrokenPipe
+                | io::ErrorKind::UnexpectedEof
+        )
+    })
+}
+
 /// The problem of a request or an answer that broke off.
 pub(super) fn of_hyper(error: &hyper::Error) -> HttpProblem {
-    if error.is_incomplete_message() || error.is_closed() || error.is_canceled() {
+    if let Some(problem) = of_alert(error) {
+        return problem;
+    }
+    if error.is_incomplete_message() || error.is_closed() || error.is_canceled() || is_reset(error)
+    {
         return HttpProblem::Closed("other side closed".to_owned());
     }
     if error.is_timeout() {

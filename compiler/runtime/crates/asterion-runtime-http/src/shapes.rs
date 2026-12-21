@@ -10,7 +10,7 @@ use asterion_runtime_values::bytes;
 use asterion_runtime_values::{arrays, text, values};
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 
-use crate::server::arrived::Bodies;
+use crate::server::arrived::{Bodies, Peer};
 
 /// The names of the variants of `Method`, in the order of its declaration.
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
@@ -38,15 +38,45 @@ pub(super) struct Settings {
     pub(super) tls: Option<Tls>,
 }
 
-/// The paths of the keys of a server that speaks TLS.
+/// How a server speaks TLS.
 #[derive(Clone)]
 #[cfg_attr(
     not(feature = "tls"),
     expect(dead_code, reason = "a server without TLS reads no keys")
 )]
 pub(super) struct Tls {
+    pub(super) keys: TlsKeys,
+    pub(super) clients: Clients,
+}
+
+/// The paths of a certificate and its key.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct TlsKeys {
     pub(super) certificate: String,
     pub(super) key: String,
+}
+
+/// Whether a server asks its clients for certificates, with the path of the roots of these.
+#[derive(Clone)]
+#[cfg_attr(
+    not(feature = "tls"),
+    expect(dead_code, reason = "a server without TLS asks nobody")
+)]
+pub(super) enum Clients {
+    NotAsked,
+    Optional(String),
+    Required(String),
+}
+
+#[cfg(feature = "tls")]
+impl Clients {
+    /// The path of the roots of the certificates.
+    pub(super) fn roots(&self) -> Option<&str> {
+        match self {
+            Clients::NotAsked => None,
+            Clients::Optional(roots) | Clients::Required(roots) => Some(roots),
+        }
+    }
 }
 
 /// A `Settings` as Rust values.
@@ -62,14 +92,35 @@ pub(super) fn settings(settings: u64) -> Settings {
         bodies,
         tls: (tag(tls) == 0).then(|| {
             let tls = objects::field(tls, 0);
-            tls_keys(objects::field(tls, 0))
+            Tls {
+                keys: tls_keys(objects::field(tls, 0)),
+                clients: clients(objects::field(tls, 1)),
+            }
         }),
     }
 }
 
-/// A `TlsKeys` as Rust values.
-pub(super) fn tls_keys(keys: u64) -> Tls {
+/// A `Clients` as Rust values.
+fn clients(clients: u64) -> Clients {
+    let roots = || text::string(objects::field(clients, 0));
+    match tag(clients) {
+        1 => Clients::Optional(roots()),
+        2 => Clients::Required(roots()),
+        _ => Clients::NotAsked,
+    }
+}
+
+/// How a server with the keys of a `TlsKeys` speaks TLS that does not ask for certificates.
+pub(super) fn tls_without_clients(keys: u64) -> Tls {
     Tls {
+        keys: tls_keys(keys),
+        clients: Clients::NotAsked,
+    }
+}
+
+/// A `TlsKeys` as Rust values.
+pub(super) fn tls_keys(keys: u64) -> TlsKeys {
+    TlsKeys {
         certificate: text::string(objects::field(keys, 0)),
         key: text::string(objects::field(keys, 1)),
     }
@@ -165,6 +216,8 @@ struct Shared {
     methods: [u64; METHODS.len()],
     /// The empty body.
     empty: u64,
+    /// `None`, for a client without a name.
+    none: u64,
     /// The text of each of `COMMON_NAMES`.
     names: [u64; COMMON_NAMES.len()],
 }
@@ -184,6 +237,7 @@ fn shared() -> &'static Shared {
         Shared {
             methods,
             empty: made(bytes::array(&[])),
+            none: made(text::none()),
             names: COMMON_NAMES.map(|name| made(text::new(name))),
         }
     })
@@ -279,9 +333,17 @@ pub(super) fn server(number: u64, address: &str) -> u64 {
 }
 
 /// An `Asked`.
-pub(super) fn asked(number: u64, request: u64, from: &str) -> u64 {
+pub(super) fn asked(number: u64, request: u64, peer: &Peer) -> u64 {
+    let client = match &peer.client {
+        Some(name) => text::some_object(text::new(name)),
+        None => shared().none,
+    };
     let held = handles::held(Handle::Asked, number);
-    values::fields(0, &[number, request, text::new(from), held], 0b1110)
+    values::fields(
+        0,
+        &[number, request, text::new(&peer.from), client, held],
+        0b11110,
+    )
 }
 
 /// A `Stream`.

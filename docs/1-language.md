@@ -573,6 +573,20 @@ fn main() -> Unit does HttpServer, HttpsServer, Async, Fail[HttpError] {
 }
 ```
 
+A server can also ask its clients for certificates, so that it knows which program calls it. The setting `clients` of `Tls` is `Required` or `Optional`, with the PEM file of the root that the certificates must lead to, and `http.client_name(request)` gives the name in the certificate:
+
+```ml
+fn main() -> Unit does HttpServer, HttpSetup, Async, Fail[HttpError] {
+  let keys = TlsKeys { certificate: "server.pem", key: "server-key.pem" }
+  let tls = Tls { keys, clients: Required("clients.pem") }
+  http.serve_with("127.0.0.1:8443", { http.settings() with tls: Some(tls) }, fn(request) {
+    http.response(200, "hello ${http.client_name(request).unwrap_or("nobody")}")
+  })
+}
+```
+
+A client presents its certificate with `http.with_certificate(keys, fn() http.get(url))`, which has the effect `HttpsClient`.
+
 A server has at most 10000 connections open at once, and more wait until one closes. `http.serve_with` takes this number as a setting, next to bodies in parts and TLS: `http.serve_with(address, { http.settings() with connections: 500 }, answer)` has at most 500, with the effect `HttpSetup`. A connection on which no request was open for 5 seconds is closed.
 
 A program in a browser can ask servers, but cannot be one: `serve` and `serve_tls` fail there with `NotAllowed`. It cannot send a body in parts either, because `fetch` in a browser cannot do that everywhere.

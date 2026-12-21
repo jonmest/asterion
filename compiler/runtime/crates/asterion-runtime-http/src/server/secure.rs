@@ -1,6 +1,6 @@
 //! Web servers that speak TLS (PRG-18): the keys, whose files the server looks at again, and
 //! connections that speak HTTP/2 or HTTP/1.1, as the client chose during the handshake. The server
-//! speaks TLS 1.2 and 1.3 and does not ask clients for certificates.
+//! speaks TLS 1.2 and 1.3, and asks clients for certificates if its settings say so.
 
 use std::fs;
 use std::future::Future;
@@ -8,21 +8,24 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use rustls::crypto::ring;
-use rustls::pki_types::pem::PemObject;
-use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-use rustls::server::ServerConfig;
-use rustls::{Error, InconsistentKeys};
+use rustls::server::{ServerConfig, WebPkiClientVerifier};
+use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::{task, time};
 use tokio_rustls::TlsAcceptor;
+use tokio_rustls::server::TlsStream;
 
-use super::arrived::Arrival;
-use super::{idle, servers};
+use super::arrived::{Arrival, Peer};
+use super::keys::{self, KeyFiles};
+use super::{idle, names, servers};
 use crate::problems::HttpProblem;
-use crate::shapes::Tls;
+use crate::shapes::{Clients, Tls};
 
 /// How long a connection may take for its handshake: then it is closed.
 const HANDSHAKE: Duration = Duration::from_secs(10);
+
+/// How long a client whose handshake failed may take to read why.
+const REFUSING: Duration = Duration::from_secs(1);
 
 /// How long the server uses its keys before it looks at their files again.
 const LOOKING_AGAIN: Duration = Duration::from_secs(1);
@@ -41,24 +44,26 @@ struct Kept {
     looked: Instant,
 }
 
-/// What is in the files of a server, or nothing for a file that cannot be read.
+/// What is in the files of a server.
 #[derive(PartialEq, Eq)]
 struct Files {
-    certificate: Option<Vec<u8>>,
-    key: Option<Vec<u8>>,
+    keys: KeyFiles,
+    /// The roots of the certificates of clients, if the server asks for them and the file can be
+    /// read.
+    roots: Option<Vec<u8>>,
 }
 
 impl Files {
     fn read(tls: &Tls) -> Files {
         Files {
-            certificate: fs::read(&tls.certificate).ok(),
-            key: fs::read(&tls.key).ok(),
+            keys: KeyFiles::read(&tls.keys),
+            roots: tls.clients.roots().and_then(|path| fs::read(path).ok()),
         }
     }
 }
 
-/// Reads the certificates and the key of a server from two PEM files, and checks that the key
-/// belongs to the first certificate.
+/// Reads the certificates and the key of a server, and the roots of its clients, from their files,
+/// and checks that the key belongs to the first certificate.
 pub(crate) fn keys(tls: &Tls) -> Result<Keys, HttpProblem> {
     let files = Files::read(tls);
     let acceptor = acceptor(tls, &files)?;
@@ -120,46 +125,51 @@ impl Keys {
 
 /// The settings of TLS for what is in the files of a server, or why they cannot be used.
 fn acceptor(tls: &Tls, files: &Files) -> Result<TlsAcceptor, HttpProblem> {
-    let Tls { certificate, key } = tls;
-    let unreadable = |what: &str, path: &str| {
-        HttpProblem::NoAnswer(format!("the {what} `{path}` cannot be read"))
-    };
-    let no_certificate = || unreadable("certificate", certificate);
-    let found = files.certificate.as_deref().ok_or_else(no_certificate)?;
-    let chain: Result<Vec<_>, _> = CertificateDer::pem_slice_iter(found).collect();
-    let chain = chain.map_err(|_| no_certificate())?;
-    if chain.is_empty() {
-        return Err(no_certificate());
-    }
-    let no_key = || unreadable("key", key);
-    let found = files.key.as_deref().ok_or_else(no_key)?;
-    let private = PrivateKeyDer::from_pem_slice(found).map_err(|_| no_key())?;
+    let pair = files.keys.pair(&tls.keys)?;
     let provider = Arc::new(ring::default_provider());
-    let builder = ServerConfig::builder_with_provider(provider)
+    let builder = ServerConfig::builder_with_provider(Arc::clone(&provider))
         .with_safe_default_protocol_versions()
         .map_err(|error| HttpProblem::NoAnswer(error.to_string()))?;
-    let config = builder
-        .with_no_client_auth()
-        .with_single_cert(chain, private);
-    let mut config = config.map_err(|error| {
-        if matches!(
-            error,
-            Error::InconsistentKeys(InconsistentKeys::KeyMismatch)
-        ) {
-            let message =
-                format!("the key `{key}` does not belong to the certificate `{certificate}`");
-            return HttpProblem::NoAnswer(message);
+    let builder = match tls.clients.roots() {
+        None => builder.with_no_client_auth(),
+        Some(path) => {
+            let roots = Arc::new(keys::roots(path, files.roots.as_deref())?);
+            let checking = WebPkiClientVerifier::builder_with_provider(roots, provider);
+            let checking = if matches!(tls.clients, Clients::Optional(_)) {
+                checking.allow_unauthenticated()
+            } else {
+                checking
+            };
+            let checking = checking.build();
+            builder.with_client_cert_verifier(
+                checking.map_err(|error| HttpProblem::NoAnswer(error.to_string()))?,
+            )
         }
-        if matches!(
-            error,
-            Error::InvalidCertificate(_) | Error::NoCertificatesPresented
-        ) {
-            return no_certificate();
-        }
-        no_key()
-    })?;
+    };
+    let config = builder.with_single_cert(pair.chain, pair.private);
+    let mut config = config.map_err(|error| keys::refused(&error, &tls.keys))?;
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Ok(TlsAcceptor::from(Arc::new(config)))
+}
+
+/// The most bytes that are read of a client whose handshake failed.
+const REST: u64 = 64 * 1024;
+
+/// Ends a connection whose handshake failed, after the alert that says why: what the client sent
+/// meanwhile is read first, because the system would otherwise throw the alert away.
+async fn refuse(mut stream: TcpStream) {
+    if stream.shutdown().await.is_ok() {
+        let mut rest = stream.take(REST);
+        let mut nowhere = io::sink();
+        let read = io::copy(&mut rest, &mut nowhere);
+        drop(time::timeout(REFUSING, read).await);
+    }
+}
+
+/// The name in the certificate that a client presented, which rustls has checked.
+fn client_name(secure: &TlsStream<TcpStream>) -> Option<String> {
+    let certificate = secure.get_ref().1.peer_certificates()?.first()?;
+    names::common_name(certificate)
 }
 
 /// Answers the requests of one connection over TLS, with HTTP/2 or HTTP/1.1. A connection that does
@@ -173,15 +183,21 @@ pub(crate) fn serve(
     drop(stream.set_nodelay(true));
     let keys = Arc::clone(keys);
     async move {
-        let accepting = keys.current().await.accept(stream);
-        let Ok(Ok(secure)) = time::timeout(HANDSHAKE, accepting).await else {
-            return;
+        let accepting = keys.current().await.accept(stream).into_fallible();
+        let secure = match time::timeout(HANDSHAKE, accepting).await {
+            Ok(Ok(secure)) => secure,
+            Ok(Err((_, stream))) => return refuse(stream).await,
+            Err(_) => return,
         };
+        let peer = Arc::new(Peer {
+            from,
+            client: client_name(&secure),
+        });
         let http2 = secure.get_ref().1.alpn_protocol() == Some(b"h2");
         if !http2 {
-            servers::serve_http1(secure, from, arrival).await;
+            servers::serve_http1(secure, peer, arrival).await;
             return;
         }
-        idle::serve_http2(secure, from, arrival).await;
+        idle::serve_http2(secure, peer, arrival).await;
     }
 }

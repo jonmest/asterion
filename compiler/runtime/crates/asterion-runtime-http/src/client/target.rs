@@ -3,6 +3,7 @@
 //! characters are written in their ASCII form, the path is %-encoded and without dots, and the
 //! fragment is left out.
 
+use super::tls::Identity;
 use crate::problems::HttpProblem;
 
 /// The ports that `fetch` refuses to send requests to, from the standard of `fetch`.
@@ -47,6 +48,8 @@ pub(super) struct Target {
     pub(super) authority: String,
     /// The path and the query.
     pub(super) path: String,
+    /// The certificate that the client presents, if the server asks for one.
+    pub(super) identity: Option<Identity>,
 }
 
 /// A host as it is written in a URL: a name, or an IPv6 address between brackets.
@@ -118,6 +121,7 @@ pub(super) fn target(url: &str) -> Result<Target, HttpProblem> {
         port,
         authority: authority_text(&host, port, default_port),
         path: request_path(remainder),
+        identity: None,
     })
 }
 

@@ -34,11 +34,19 @@ pub(crate) struct InParts {
     pub(crate) url: String,
 }
 
+/// The other side of a connection of a server.
+pub(crate) struct Peer {
+    /// Its address.
+    pub(crate) from: Arc<str>,
+    /// The name in the certificate that it presented and that was checked.
+    pub(crate) client: Option<String>,
+}
+
 /// A request that arrived, with the way to answer it.
 pub(crate) struct Arrived {
     pub(crate) request: Held,
     pub(crate) in_parts: Option<InParts>,
-    pub(crate) from: Arc<str>,
+    pub(crate) peer: Arc<Peer>,
     pub(crate) answer: oneshot::Sender<Response<Outgoing>>,
     pub(crate) gone: Arc<Gone>,
 }
@@ -97,7 +105,7 @@ fn url_and_headers<B>(request: &Request<B>) -> (String, u64) {
 /// gets 501, and a body that is too large 413.
 pub(crate) async fn arrived(
     request: Request<Incoming>,
-    from: Arc<str>,
+    peer: Arc<Peer>,
     arrival: Arc<Arrival>,
 ) -> Result<Response<Outgoing>, Broken> {
     let Some(method) = shapes::method_tag(request.method().as_str()) else {
@@ -130,7 +138,7 @@ pub(crate) async fn arrived(
     let arrived = Arrived {
         request: Held(shapes::arrived_request(method, &url, headers, &whole)),
         in_parts: in_parts.map(|body| InParts { body, url }),
-        from,
+        peer,
         answer,
         gone: Arc::clone(&gone),
     };

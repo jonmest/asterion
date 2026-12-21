@@ -14,6 +14,7 @@ use tokio::time;
 
 use super::connections::Connection;
 use super::target::{Scheme, Target};
+use super::tls::Identity;
 
 /// How long a connection is kept without a request. `fetch` of Node keeps one for 4 seconds, which
 /// is less than servers usually wait (5 seconds for Node, 60 or more for most others).
@@ -25,12 +26,14 @@ const IDLE_PER_ORIGIN: usize = 32;
 /// How often idle connections that are too old are closed.
 const SWEEP: Duration = Duration::from_secs(1);
 
-/// The scheme, host, and port of a server.
+/// The scheme, host, and port of a server, and the certificate that the client presents to it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Origin {
     scheme: Scheme,
     host: String,
     port: u16,
+    /// The number of the certificate that the client presents, or 0.
+    identity: u64,
 }
 
 impl Origin {
@@ -39,6 +42,7 @@ impl Origin {
             scheme: target.scheme,
             host: target.host.clone(),
             port: target.port,
+            identity: target.identity.as_ref().map_or(0, Identity::number),
         }
     }
 }

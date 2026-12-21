@@ -1,6 +1,6 @@
 //! Which start program a native program gets (decision 0029). The one with TLS and HTTP/2 is
-//! almost twice the size, so a program gets it only if code that it can reach performs `Http.open`
-//! or `HttpParts.send`, which can send requests to `https` URLs, or an operation of `HttpsServer`
+//! almost twice the size, so a program gets it only if code that it can reach performs `Http.open`,
+//! `HttpsClient.open`, or `HttpParts.send`, which can send requests to `https` URLs, or an operation of `HttpsServer`
 //! or `HttpSetup`, whose settings may have keys.
 //! The handlers of `main` hold every operation of an effect, so the compiled image says less than
 //! the program does.
@@ -10,12 +10,13 @@ use asterion_compile::Program;
 use asterion_core::{Body, Expr, Ty};
 
 /// The operations that need TLS, with their effects.
-const WITH_TLS: [(&str, &str); 5] = [
+const WITH_TLS: [(&str, &str); 6] = [
     ("Http", "open"),
     ("HttpParts", "send"),
     ("HttpsServer", "listen"),
     ("HttpsServer", "listen_in_parts"),
     ("HttpSetup", "listen"),
+    ("HttpsClient", "open"),
 ];
 
 /// A start program.

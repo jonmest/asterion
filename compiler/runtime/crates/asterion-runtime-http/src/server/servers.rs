@@ -25,7 +25,7 @@ use tokio::task::JoinHandle;
 use tokio::time;
 
 use super::answers;
-use super::arrived::{self, Arrival, Arrived, Bodies};
+use super::arrived::{self, Arrival, Arrived, Bodies, Peer};
 use super::open_files;
 use super::secure::{self, Keys};
 use crate::io::Io;
@@ -68,7 +68,10 @@ pub fn listen(address: u64, bodies: Bodies) -> Pair {
 /// `HttpsServer.listen(address, keys)`, or `HttpsServer.listen_in_parts(address, keys)`.
 #[must_use]
 pub fn listen_tls(address: u64, keys: u64, bodies: Bodies) -> Pair {
-    listen_settings(address, &settings(bodies, Some(shapes::tls_keys(keys))))
+    listen_settings(
+        address,
+        &settings(bodies, Some(shapes::tls_without_clients(keys))),
+    )
 }
 
 /// `HttpSetup.listen(address, settings)`.
@@ -195,20 +198,21 @@ async fn until_closed(
 /// Answers the requests of one connection.
 fn serve(stream: TcpStream, from: Arc<str>, arrival: Arc<Arrival>) -> impl Future<Output = ()> {
     drop(stream.set_nodelay(true));
-    serve_http1(stream, from, arrival)
+    let peer = Peer { from, client: None };
+    serve_http1(stream, Arc::new(peer), arrival)
 }
 
 /// Answers the requests of one connection with HTTP/1.1, also over TLS.
 pub(crate) fn serve_http1<S>(
     stream: S,
-    from: Arc<str>,
+    peer: Arc<Peer>,
     arrival: Arc<Arrival>,
 ) -> impl Future<Output = ()> + use<S>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let service = service_fn(move |request| {
-        arrived::arrived(request, Arc::clone(&from), Arc::clone(&arrival))
+        arrived::arrived(request, Arc::clone(&peer), Arc::clone(&arrival))
     });
     let connection = http1::Builder::new()
         .timer(timer::Tokio)
@@ -251,8 +255,8 @@ fn asked(arrived: Arrived) -> u64 {
         streams::keep(number, &in_parts.url, in_parts.body, Source::Request);
     }
     let request = arrived.request.take();
-    let asked = shapes::asked(number, request, &arrived.from);
-    answers::waits(number, arrived.answer, arrived.gone, arrived.from);
+    let asked = shapes::asked(number, request, &arrived.peer);
+    answers::waits(number, arrived.answer, arrived.gone, arrived.peer);
     asked
 }
 

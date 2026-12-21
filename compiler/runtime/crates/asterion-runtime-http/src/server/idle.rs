@@ -13,7 +13,7 @@ use hyper::service::service_fn;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time;
 
-use super::arrived::{self, Arrival};
+use super::arrived::{self, Arrival, Peer};
 use super::servers::WAITING_FOR_A_HEAD;
 use crate::executor::Reactor;
 use crate::io::Io;
@@ -101,7 +101,7 @@ async fn unused(requests: &Shared, limit: Duration) {
 /// Answers the requests of one connection with HTTP/2, until the client closes it or no request
 /// was open for `WAITING_FOR_A_HEAD`. Then the client hears that no more are taken; if it does not
 /// close the connection, it is closed after the same time again.
-pub(super) async fn serve_http2<S>(stream: S, from: Arc<str>, arrival: Arc<Arrival>)
+pub(super) async fn serve_http2<S>(stream: S, peer: Arc<Peer>, arrival: Arc<Arrival>)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -112,7 +112,7 @@ where
     let counted = Arc::clone(&requests);
     let service = service_fn(move |request| {
         let busy = Busy::new(&counted);
-        let answer = arrived::arrived(request, Arc::clone(&from), Arc::clone(&arrival));
+        let answer = arrived::arrived(request, Arc::clone(&peer), Arc::clone(&arrival));
         async move {
             let answer = answer.await?;
             Ok::<_, Broken>(answer.map(|body| Answer { body, _busy: busy }))

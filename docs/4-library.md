@@ -975,8 +975,9 @@ pub effect HttpParts {
   fn stop(writer: Writer) -> Unit
 }
 
-/// The keys of a server that speaks TLS: the paths of two PEM files, with the certificate of the
-/// server and those that lead from it to a root, and with its private key.
+/// The keys of a server that speaks TLS, or of a client that presents a certificate: the paths of
+/// two PEM files, with the certificate and those that lead from it to a root, and with its private
+/// key.
 pub type TlsKeys = { certificate: String, key: String }
   deriving (Eq, Debug)
 // Traits: Eq, Debug
@@ -1006,9 +1007,29 @@ pub type Settings = {
 // Traits: Eq, Debug
 
 /// How a server speaks TLS.
-pub type Tls = { keys: TlsKeys }
+pub type Tls = { keys: TlsKeys, clients: Clients }
   deriving (Eq, Debug)
 // Traits: Eq, Debug
+
+/// Whether a server asks its clients for certificates. The path is that of a PEM file with the
+/// roots that the certificates must lead to.
+pub type Clients =
+  /// The server does not ask.
+  | NotAsked
+  /// A client may present a certificate. One that is not accepted ends the connection.
+  | Optional(String)
+  /// A client without a certificate that is accepted gets no answer.
+  | Required(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Requests that present a certificate of the client. Its operation waits, so other tasks can run
+/// meanwhile.
+pub effect HttpsClient {
+  /// Sends a request as `Http.open` does, and presents the certificate `keys` if the server asks
+  /// for one.
+  fn open(request: Request, keys: TlsKeys) -> Stream does Fail[HttpError]
+}
 
 /// Web servers with settings. They are used with the operations of `HttpServer`. Its operation
 /// waits, so other tasks can run meanwhile.
@@ -1051,6 +1072,13 @@ fn server(number: i32, address: String) -> Server
 /// Makes a waiting request from its number, a request, and the address it came from.
 fn asked(number: i32, request: Request, from: String) -> Asked
 
+/// The waiting request with the name in the certificate of its client.
+fn with_client(asked: Asked, name: String) -> Asked
+
+/// The name in the certificate that the client of a waiting request presented, as `client_name`
+/// gives it.
+fn client(asked: local Asked) -> Option[String]
+
 /// The request of a waiting request.
 fn request_of(asked: local Asked) -> Request
 
@@ -1090,6 +1118,13 @@ fn opened[T, E](
 /// Sends `request`, reads its whole body, and closes the stream.
 fn send(request: Request) -> Response does Http, Fail[HttpError]
 
+/// Runs `body`, and presents the certificate `keys` to each server that asks for one during its
+/// requests.
+fn with_certificate[T, E](
+  keys: TlsKeys,
+  body: fn() -> T does (Http, E),
+) -> T does Http, HttpsClient, E
+
 /// Sends the head of `request`, lets `body` write the body of the request in parts, and reads the
 /// whole answer. The `body` field of `request` is not sent.
 fn send_stream[E](
@@ -1106,6 +1141,11 @@ fn write_text(out: local Writer, text: String) -> Unit does HttpParts, Fail[Http
 /// The body of the request whose function runs in this task, as a stream to read with
 /// `Http.read`. Panics outside of a request function, or for another request.
 fn body_stream(request: Request) -> Stream
+
+/// The name in the certificate that the client of the request presented: the common name of its
+/// subject. `None` if the client presented none, or the server did not ask. `request` is the one
+/// whose function runs in this task. Panics outside of a request function, or for another request.
+fn client_name(request: Request) -> Option[String]
 
 /// Answers the request whose function runs in this task: sends `status` and `headers` at once,
 /// lets `body` write the body in parts, and ends it. Gives a response with an empty body, which

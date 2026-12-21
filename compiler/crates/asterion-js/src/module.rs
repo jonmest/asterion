@@ -95,6 +95,7 @@ fn system_handlers(
             && name != "HttpServer"
             && name != "HttpsServer"
             && name != "HttpSetup"
+            && name != "HttpsClient"
             && name != "HttpParts"
             && name != "Net"
         {

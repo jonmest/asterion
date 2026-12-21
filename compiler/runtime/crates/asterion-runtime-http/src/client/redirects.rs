@@ -1,7 +1,8 @@
 //! Answers that point to another address, which the client follows as `fetch` does (PRG-16): the
 //! statuses 301, 302, 303, 307, and 308 with a header `location`, at most 20 times. 303, and 301
 //! or 302 after a `POST`, go on as a `GET` without a body; the others keep the method and the
-//! body. To another origin, the headers that carry credentials are left out.
+//! body. To another origin, the headers that carry credentials are left out, and
+//! no certificate of the client is presented.
 
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{
@@ -125,7 +126,7 @@ pub(super) fn next(
     let invalid = || HttpProblem::NoAnswer("no answer came (Invalid URL)".into());
     let location = location.to_str().map_err(|_| invalid())?;
     let url = resolve(&asked.url, location).ok_or_else(invalid)?;
-    let next = match target(&url) {
+    let mut next = match target(&url) {
         Ok(next) => next,
         Err(HttpProblem::BadUrl) if has_scheme(&url) && !is_http(&url) => {
             let message = "no answer came (URL scheme must be a HTTP(S) scheme)";
@@ -146,7 +147,9 @@ pub(super) fn next(
         let message = "no answer came (a body in parts cannot be sent again to another address)";
         return Err(HttpProblem::NoAnswer(message.into()));
     }
+    next.identity.clone_from(&asked.target.identity);
     if Origin::of(&next) != Origin::of(&asked.target) {
+        next.identity = None;
         asked
             .headers
             .retain(|header| !is_one_of(header, &OF_CREDENTIALS));

@@ -11,6 +11,7 @@ use asterion_runtime_values::bytes;
 use hyper::{Response, StatusCode};
 use tokio::sync::oneshot;
 
+use super::arrived::Peer;
 use super::gone::Gone;
 use crate::outgoing::Outgoing;
 use crate::problems::HttpProblem;
@@ -21,7 +22,7 @@ use crate::writers;
 struct Waiting {
     answer: oneshot::Sender<Response<Outgoing>>,
     gone: Arc<Gone>,
-    from: Arc<str>,
+    peer: Arc<Peer>,
 }
 
 /// How many parts the table of waiting requests has, each with a lock of its own, so that the
@@ -46,9 +47,9 @@ pub(crate) fn waits(
     number: u64,
     answer: oneshot::Sender<Response<Outgoing>>,
     gone: Arc<Gone>,
-    from: Arc<str>,
+    peer: Arc<Peer>,
 ) {
-    let waiting = Waiting { answer, gone, from };
+    let waiting = Waiting { answer, gone, peer };
     part(number).insert(number, waiting);
 }
 
@@ -120,7 +121,7 @@ fn unsendable(from: &str) -> Pair {
 pub fn answer(asked: u64, response: u64) -> Pair {
     let waiting = take(asked);
     let Some(made) = whole_response(response) else {
-        return unsendable(&waiting.from);
+        return unsendable(&waiting.peer.from);
     };
     drop(waiting.answer.send(made));
     Pair {
@@ -135,10 +136,10 @@ pub fn answer(asked: u64, response: u64) -> Pair {
 pub fn answer_parts(asked: u64, status: u64, headers: u64) -> Pair {
     let waiting = take(asked);
     let headers = shapes::header_list(headers);
-    let (body, writer) = writers::for_server(&waiting.from, Arc::clone(&waiting.gone));
+    let (body, writer) = writers::for_server(&waiting.peer.from, Arc::clone(&waiting.gone));
     let Some(made) = response(status, &headers, body) else {
         writers::forget(writer);
-        return unsendable(&waiting.from);
+        return unsendable(&waiting.peer.from);
     };
     drop(waiting.answer.send(made));
     Pair {

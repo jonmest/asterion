@@ -84,6 +84,10 @@ pub(crate) extern "C" fn ast_http_open(request: u64) -> Pair {
     http::open(request)
 }
 
+pub(crate) extern "C" fn ast_https_open(request: u64, keys: u64) -> Pair {
+    http::open_tls(request, keys)
+}
+
 pub(crate) extern "C" fn ast_http_read(stream: u64, count: u64) -> Pair {
     http::read(stream, count)
 }

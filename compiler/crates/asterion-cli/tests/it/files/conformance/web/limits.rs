@@ -98,7 +98,7 @@ fn route(request: Request) -> Response does Async {
 
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
-  let settings = { http.settings() with tls: Some(Tls { keys }) }
+  let settings = { http.settings() with tls: Some(Tls { keys, clients: NotAsked }) }
   let probe = HttpSetup.listen("127.0.0.1:0", settings)
   let address = http.address(probe)
   HttpServer.stop(probe)

@@ -104,6 +104,7 @@ pub(crate) fn waiting_effects(program: &Program, context: &Context<'_>) -> Vec<I
         context.http_server_effect(),
         context.https_server_effect(),
         context.http_setup_effect(),
+        context.https_client_effect(),
         context.http_parts_effect(),
     ]
     .into_iter()

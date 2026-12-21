@@ -23,6 +23,10 @@ files), `rustls` with `ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`
     second when a connection arrives, and speak TLS on each connection, with HTTP/2 or HTTP/1.1 on top (`secure.rs`). A handshake may take 10 seconds.
     HTTP/2 gives a request its host in the URL; the server gives the program the path and a
     header `host`, as over HTTP/1.1 (`arrived.rs`).
+  - A server that asks its clients for certificates lets rustls check them against its roots, and
+    gives the program the common name (`names.rs`). `keys.rs` reads certificates and keys for
+    servers and for the client. If a handshake fails, the server reads what the client still sends
+    for up to a second, so that the client gets the alert that says why.
   - A server has as many connections open as its settings say, 10000 if they say nothing, and leaves
     the others in the system (`servers.rs`). It lets the program have as many files open as the
     system allows (`open_files.rs`). A connection of HTTP/2 is closed when no request was open for
@@ -45,6 +49,8 @@ files), `rustls` with `ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`
     connection did not send, or a `GET`, `HEAD`, `OPTIONS`, `PUT`, or `DELETE` with a whole body
     whose kept connection was closed by the server, goes once more on a new connection. The
     start program closes the kept connections when `main` ends.
+  - A request can present a certificate (`tls.rs`). Its files are read for each request, and a kept
+    connection is only used for requests with the same certificate.
   - The certificate of the server and its name are always checked, against the root certificates
     of the system: the file that `SSL_CERT_FILE` names or the folders of `SSL_CERT_DIR`, as
     OpenSSL and curl read them, or else the usual places of Linux, such as

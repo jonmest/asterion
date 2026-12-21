@@ -18,7 +18,13 @@ pub opaque type Stream = { number: i32, status: u16, headers: Array[Header], hel
 pub opaque type Server = { number: i32, address: String, held: Held }
 
 /// A request that waits to be answered.
-pub opaque type Asked = { number: i32, request: Request, from: String, held: Held }
+pub opaque type Asked = {
+  number: i32,
+  request: Request,
+  from: String,
+  client: Option[String],
+  held: Held,
+}
 
 /// A body that is sent in parts. `HttpParts.stop` ends its use.
 pub opaque type Writer = { number: i32, held: Held }
@@ -54,8 +60,15 @@ pub fn server(number: i32, address: String) -> Server {
 
 /// Makes a waiting request from its number, a request, and the address it came from.
 pub fn asked(number: i32, request: Request, from: String) -> Asked {
-  Asked { number, request, from, held: Held { number } }
+  Asked { number, request, from, client: None, held: Held { number } }
 }
+
+/// The waiting request with the name in the certificate of its client.
+pub fn with_client(asked: Asked, name: String) -> Asked { { asked with client: Some(name) } }
+
+/// The name in the certificate that the client of a waiting request presented, as `client_name`
+/// gives it.
+pub fn client(asked: local Asked) -> Option[String] { asked.client }
 
 /// The request of a waiting request.
 pub fn request_of(asked: local Asked) -> Request { asked.request }
@@ -209,8 +222,9 @@ pub effect HttpParts {
   fn stop(writer: Writer) -> Unit
 }
 
-/// The keys of a server that speaks TLS: the paths of two PEM files, with the certificate of the
-/// server and those that lead from it to a root, and with its private key.
+/// The keys of a server that speaks TLS, or of a client that presents a certificate: the paths of
+/// two PEM files, with the certificate and those that lead from it to a root, and with its private
+/// key.
 pub type TlsKeys = { certificate: String, key: String }
   deriving (Eq, Debug)
 
@@ -238,8 +252,27 @@ pub type Settings = {
   deriving (Eq, Debug)
 
 /// How a server speaks TLS.
-pub type Tls = { keys: TlsKeys }
+pub type Tls = { keys: TlsKeys, clients: Clients }
   deriving (Eq, Debug)
+
+/// Whether a server asks its clients for certificates. The path is that of a PEM file with the
+/// roots that the certificates must lead to.
+pub type Clients =
+  /// The server does not ask.
+  | NotAsked
+  /// A client may present a certificate. One that is not accepted ends the connection.
+  | Optional(String)
+  /// A client without a certificate that is accepted gets no answer.
+  | Required(String)
+  deriving (Eq, Debug)
+
+/// Requests that present a certificate of the client. Its operation waits, so other tasks can run
+/// meanwhile.
+pub effect HttpsClient {
+  /// Sends a request as `Http.open` does, and presents the certificate `keys` if the server asks
+  /// for one.
+  fn open(request: Request, keys: TlsKeys) -> Stream does Fail[HttpError]
+}
 
 /// Web servers with settings. They are used with the operations of `HttpServer`. Its operation
 /// waits, so other tasks can run meanwhile.
@@ -344,6 +377,19 @@ pub fn send(request: Request) -> Response does Http, Fail[HttpError] {
   opened(request, read_whole)
 }
 
+/// Runs `body`, and presents the certificate `keys` to each server that asks for one during its
+/// requests.
+pub fn with_certificate[T, E](
+  keys: TlsKeys,
+  body: fn() -> T does (Http, E),
+) -> T does Http, HttpsClient, E {
+  handle body() {
+    Http.open(request) => resume(try HttpsClient.open(request, keys))
+    Http.read(stream, count) => resume(try Http.read(stream, count))
+    Http.close(stream) => resume(Http.close(stream))
+  }
+}
+
 /// Sends the head of `request`, lets `body` write the body of the request in parts, and reads the
 /// whole answer. The `body` field of `request` is not sent.
 pub fn send_stream[E](
@@ -379,6 +425,21 @@ pub fn body_stream(request: Request) -> Stream {
       Stream { number: asked.number, status: 0, headers: asked.request.headers, held: asked.held }
     }
     None => panic("`body_stream` needs the task of a request function of a server")
+  }
+}
+
+/// The name in the certificate that the client of the request presented: the common name of its
+/// subject. `None` if the client presented none, or the server did not ask. `request` is the one
+/// whose function runs in this task. Panics outside of a request function, or for another request.
+pub fn client_name(request: Request) -> Option[String] {
+  match http_asked() {
+    Some(asked) => {
+      if asked.request.method != request.method || asked.request.url != request.url {
+        panic("`client_name` was given another request than the one of this task")
+      }
+      asked.client
+    }
+    None => panic("`client_name` needs the task of a request function of a server")
   }
 }
 

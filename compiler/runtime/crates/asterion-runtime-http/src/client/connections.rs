@@ -107,7 +107,7 @@ pub(super) async fn open(target: &Target) -> Result<Connection, HttpProblem> {
 /// TLS on a connection, and HTTP/2 or HTTP/1.1 on top, as the server chose.
 #[cfg(feature = "tls")]
 async fn secure(target: &Target, stream: TcpStream) -> Result<Connection, HttpProblem> {
-    let secure = tls::connect(tls::config()?, &target.host, stream).await?;
+    let secure = tls::connect(tls::config(target.identity.as_ref())?, &target.host, stream).await?;
     if tls::is_http2(&secure) {
         http2_on(Io(secure)).await
     } else {
@@ -119,7 +119,7 @@ async fn secure(target: &Target, stream: TcpStream) -> Result<Connection, HttpPr
 /// start program with TLS, so this happens only when it is chosen by hand.
 #[cfg(not(feature = "tls"))]
 fn secure(_: &Target, _: TcpStream) -> Ready<Result<Connection, HttpProblem>> {
-    future::ready(tls::config().map(|never| match never {}))
+    future::ready(tls::config(None).map(|never| match never {}))
 }
 
 /// Connects to the target, trying each of its addresses.

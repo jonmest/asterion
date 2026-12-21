@@ -21,7 +21,7 @@ use super::redirects::{self, Asked, Sent};
 use super::target::{Scheme, Target, target};
 use super::tls;
 use crate::problems::HttpProblem;
-use crate::shapes::{self, Header};
+use crate::shapes::{self, Header, TlsKeys};
 use crate::streams;
 use crate::writers::{self, Client};
 
@@ -87,11 +87,16 @@ fn drain(response: Response<Incoming>) {
 
 /// The target of a URL, with the settings of TLS read before the request waits, if it needs them:
 /// reading the root certificates the first time takes a few milliseconds of files.
-fn prepared(url: &str) -> Result<Target, HttpProblem> {
-    let target = target(url)?;
+///
+/// With `keys`, the client presents a certificate, if the server asks for one.
+fn prepared(url: &str, keys: Option<&TlsKeys>) -> Result<Target, HttpProblem> {
+    let mut target = target(url)?;
     match target.scheme {
         Scheme::Plain => Ok(target),
-        Scheme::Tls => tls::config().map(|_| target),
+        Scheme::Tls => {
+            target.identity = keys.map(tls::identity).transpose()?;
+            tls::config(target.identity.as_ref()).map(|_| target)
+        }
     }
 }
 
@@ -103,9 +108,20 @@ fn method(name: &str) -> Method {
 /// `Http.open(request)`: sends a request, and waits for the status and headers of the answer.
 #[must_use]
 pub fn open(request: u64) -> Pair {
+    open_with(request, None)
+}
+
+/// `HttpsClient.open(request, keys)`: the same, and presents the certificate in the files `keys`.
+#[must_use]
+pub fn open_tls(request: u64, keys: u64) -> Pair {
+    open_with(request, Some(&shapes::tls_keys(keys)))
+}
+
+/// Sends a request, and waits for the status and headers of the answer.
+fn open_with(request: u64, keys: Option<&TlsKeys>) -> Pair {
     let request = shapes::request_of(request);
     let url = request.url.clone();
-    let target = match prepared(&url) {
+    let target = match prepared(&url, keys) {
         Ok(target) => target,
         Err(problem) => return results::answer(Waited::Done(()), |()| problem.failure(&url)),
     };
@@ -134,7 +150,7 @@ pub fn open(request: u64) -> Pair {
 pub fn send(request: u64) -> Pair {
     let request = shapes::request_of(request);
     let url = request.url.clone();
-    let checked = prepared(&url).and_then(|target| match request.method {
+    let checked = prepared(&url, None).and_then(|target| match request.method {
         "GET" | "HEAD" => Err(HttpProblem::NoAnswer(format!(
             "no answer came, because a {} request has no body",
             request.method

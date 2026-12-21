@@ -17,4 +17,4 @@ mod tls;
 pub(crate) use decoding::AnswerBody;
 pub use pool::close_all;
 pub(crate) use requests::stream_of;
-pub use requests::{open, send};
+pub use requests::{open, open_tls, send};

@@ -3460,6 +3460,15 @@ const $ = (() => {
     if (typeof error?.message === "string" && error.message !== "") return error.message;
     return "the request failed";
   };
+  // Whether the server wants another certificate of the client, from an alert of TLS.
+  const aboutCertificate = (error) => {
+    const code = String(error?.cause?.code ?? error?.code);
+    if (code.endsWith("ALERT_CERTIFICATE_REQUIRED")) {
+      return "the server asks for a certificate of the client";
+    }
+    const refused = /ALERT_(ACCESS_DENIED|UNKNOWN_CA|\w*CERTIFICATE)/.test(code);
+    return refused ? "the server did not accept the certificate of the client" : null;
+  };
   // What went wrong with a request, from the code that the platform gives. A browser gives none.
   const httpProblem = (error) => {
     const cause = error?.cause;
@@ -3487,7 +3496,7 @@ const $ = (() => {
       case "UND_ERR_CLOSED":
         return { tag: "Closed", _0: message };
       default:
-        return { tag: "NoAnswer", _0: `no answer came (${message})` };
+        return { tag: "NoAnswer", _0: `no answer came (${aboutCertificate(error) ?? message})` };
     }
   };
   // A URL with `http` or `https`. In a browser, one without a scheme is relative to the page, as
@@ -3535,6 +3544,10 @@ const $ = (() => {
     return ok(Array.from(part));
   };
   const openStream = waiting(function* (request) {
+    return yield* sendRequest(request, {});
+  });
+  // Sends a request with `fetch`, and more options for it.
+  function* sendRequest(request, more) {
     const url = request.url;
     const target = httpUrl(url);
     if (target === null) return httpError(url, { tag: "BadUrl" });
@@ -3555,6 +3568,7 @@ const $ = (() => {
       headers,
       redirect: "follow",
       signal: controller.signal,
+      ...more,
     };
     if (request.body.length > 0 && method !== "GET" && method !== "HEAD") {
       options.body = Uint8Array.from(request.body);
@@ -3566,7 +3580,7 @@ const $ = (() => {
       return httpError(url, httpProblem(error));
     }
     return answerStream(response, controller, url);
-  });
+  }
   // Keeps the answer of `fetch` as an open stream of the current task, whose body is read later.
   const answerStream = (response, controller, url) => {
     lastStream = newStreamNumber();
@@ -3684,7 +3698,111 @@ const $ = (() => {
     return { host, port: value };
   };
 
-  // part: server needs: addresses, core, http, tasks
+  // part: keys
+  // Certificates and keys in PEM files, of a server and of a client that presents a certificate.
+  // What is in the files, with the roots of the certificates of clients, or `null` for a file that
+  // cannot be read.
+  const tlsFiles = (keys, roots) => {
+    const fs = globalThis.process.getBuiltinModule("node:fs");
+    const read = (path) => {
+      try {
+        return fs.readFileSync(path);
+      } catch {
+        return null;
+      }
+    };
+    const files = { cert: read(keys.certificate), key: read(keys.key) };
+    if (roots !== undefined) files.ca = read(roots);
+    return files;
+  };
+  const sameFile = (left, right) => (left === null ? right === null : right !== null && left.equals(right));
+  const sameFiles = (left, right) =>
+    Object.keys(left).every((name) => sameFile(left[name], right[name]));
+  // The certificates and the key in the files, or the problem with them.
+  const tlsKeys = (keys, files, roots) => {
+    const crypto = globalThis.process?.getBuiltinModule?.("node:crypto");
+    const unreadable = (what, path) => ({
+      problem: { tag: "NoAnswer", _0: `the ${what} \`${path}\` cannot be read` },
+    });
+    const { cert, key } = files;
+    try {
+      new crypto.X509Certificate(cert);
+    } catch {
+      return unreadable("certificate", keys.certificate);
+    }
+    let privateKey;
+    try {
+      privateKey = crypto.createPrivateKey(key);
+    } catch {
+      return unreadable("key", keys.key);
+    }
+    if (!new crypto.X509Certificate(cert).checkPrivateKey(privateKey)) {
+      const message = `the key \`${keys.key}\` does not belong to the certificate \`${keys.certificate}\``;
+      return { problem: { tag: "NoAnswer", _0: message } };
+    }
+    if (roots === undefined) return { cert, key };
+    try {
+      new crypto.X509Certificate(files.ca);
+    } catch {
+      return unreadable("certificate", roots);
+    }
+    return { cert, key, ca: files.ca };
+  };
+
+  // part: certificates needs: core, http, keys
+  // Requests that present a certificate of the client (PRG-16). `fetch` of Node takes the
+  // connections for a request from a dispatcher; the class of the one that it uses anyway makes
+  // one with a certificate. A certificate is read for each request, and its connections are kept
+  // while its files stay the same.
+  const certificateAgents = new Map();
+  const usualDispatcher = () => {
+    // The first use of a class of `fetch` makes the dispatcher.
+    new globalThis.Headers();
+    return (
+      globalThis[Symbol.for("undici.globalDispatcher.2")] ??
+      globalThis[Symbol.for("undici.globalDispatcher.1")]
+    );
+  };
+  const certificateAgent = (keys) => {
+    const files = tlsFiles(keys);
+    const name = JSON.stringify([keys.certificate, keys.key]);
+    const kept = certificateAgents.get(name);
+    if (kept !== undefined && sameFiles(files, kept.files)) return kept;
+    const read = tlsKeys(keys, files);
+    if (read.problem !== undefined) return read;
+    const Agent = usualDispatcher().constructor;
+    const made = { files, agent: new Agent({ connect: read }) };
+    certificateAgents.set(name, made);
+    kept?.agent.close();
+    return made;
+  };
+  const systemHttpsClient = {
+    open: waiting(function* (request, keys) {
+      const target = httpUrl(request.url);
+      if (target === null || !target.startsWith("https:")) return yield* sendRequest(request, {});
+      if (globalThis.process?.getBuiltinModule === undefined) {
+        return httpError(request.url, { tag: "NotAllowed" });
+      }
+      const found = certificateAgent(keys);
+      if (found.problem !== undefined) return httpError(request.url, found.problem);
+      // An answer that points to another server is followed without the certificate.
+      const { origin } = new URL(target);
+      const dispatch = (options, handler) => {
+        const chosen = String(options.origin) === origin ? found.agent : usualDispatcher();
+        return chosen.dispatch(options, handler);
+      };
+      return yield* sendRequest(request, { dispatcher: { dispatch } });
+    }),
+  };
+  Object.assign(system, {
+    HttpsClient: systemHttpsClient,
+  });
+  closers.push(() => {
+    for (const { agent } of certificateAgents.values()) agent.destroy();
+    certificateAgents.clear();
+  });
+
+  // part: server needs: addresses, core, http, keys, tasks
   // The web server, which only Node has. A server keeps requests that arrive while nobody waits
   // for them, in order. Each request body is read whole, at most 16 MB; a larger one is answered
   // with 413 without reaching the program.
@@ -3754,6 +3872,13 @@ const $ = (() => {
   const httpFrom = (socket) => {
     const host = socket?.remoteAddress ?? "unknown";
     return socket?.remotePort === undefined ? host : netAddressText(host, socket.remotePort);
+  };
+  const hasCertificate = (socket) => socket.getPeerCertificate().raw !== undefined;
+  // The common name in the certificate that a client presented and that was accepted.
+  const clientName = (server, socket) => {
+    if (!server.asksClients || !socket.authorized) return NONE;
+    const name = [socket.getPeerCertificate().subject?.CN].flat()[0];
+    return name === undefined ? NONE : { tag: "Some", _0: name };
   };
   const flattenChunks = (chunks, total) => {
     const all = new Array(total);
@@ -3834,6 +3959,7 @@ const $ = (() => {
     }
     const entry = {
       from: httpFrom(req.socket),
+      client: clientName(server, req.socket),
       request: {
         method,
         url: req.url ?? "/",
@@ -3941,68 +4067,32 @@ const $ = (() => {
   // The settings of a server that the program gave none.
   const NONE = { tag: "None" };
   const serverSettings = (in_parts, tls) => ({ connections: 10000, in_parts, tls });
-  const tlsOf = (keys) => ({ tag: "Some", _0: { keys } });
-  // What is in the files of a server that speaks TLS, or `null` for one that cannot be read.
-  const tlsFiles = (keys) => {
-    const fs = globalThis.process.getBuiltinModule("node:fs");
-    const read = (path) => {
-      try {
-        return fs.readFileSync(path);
-      } catch {
-        return null;
-      }
-    };
-    return { cert: read(keys.certificate), key: read(keys.key) };
-  };
-  const sameFile = (left, right) => (left === null ? right === null : right !== null && left.equals(right));
+  const tlsOf = (keys) => ({ tag: "Some", _0: { keys, clients: { tag: "NotAsked" } } });
   // Looks at the files of a server again, at most once a second, when a connection arrives. If
   // they changed, new connections get the new keys. If those cannot be used, the server goes on
   // with the keys that it has, and says so once for each change.
-  const keepKeys = (server, keys, first) => {
+  const keepKeys = (server, { keys, clients }, first) => {
     let files = first;
     let looked = Date.now();
     server.lookAgain = () => {
       if (Date.now() - looked < 1000) return;
       looked = Date.now();
-      const found = tlsFiles(keys);
-      if (Object.keys(found).every((name) => sameFile(found[name], files[name]))) return;
+      const found = tlsFiles(keys, clients._0);
+      if (sameFiles(found, files)) return;
       files = found;
-      const read = tlsKeys(keys, found);
+      const read = tlsKeys(keys, found, clients._0);
       if (read.problem === undefined) server.server.setSecureContext(read);
       else console.error(`error: the server goes on with the keys that it has, because ${read.problem._0}`);
     };
   };
-  // The keys in the files of a server that speaks TLS, or the problem with them.
-  const tlsKeys = (keys, files) => {
-    const crypto = globalThis.process?.getBuiltinModule?.("node:crypto");
-    const unreadable = (what, path) => ({
-      problem: { tag: "NoAnswer", _0: `the ${what} \`${path}\` cannot be read` },
-    });
-    const { cert, key } = files;
-    try {
-      new crypto.X509Certificate(cert);
-    } catch {
-      return unreadable("certificate", keys.certificate);
-    }
-    let privateKey;
-    try {
-      privateKey = crypto.createPrivateKey(key);
-    } catch {
-      return unreadable("key", keys.key);
-    }
-    if (!new crypto.X509Certificate(cert).checkPrivateKey(privateKey)) {
-      const message = `the key \`${keys.key}\` does not belong to the certificate \`${keys.certificate}\``;
-      return { problem: { tag: "NoAnswer", _0: message } };
-    }
-    return { cert, key };
-  };
   // A server of HTTP, or of HTTP/2 and HTTP/1.1 over TLS with `keys` (PRG-18).
-  const createNodeServer = (http, read) => {
+  const createNodeServer = (http, read, clients) => {
     if (read === null) return http.createServer();
     const http2 = globalThis.process.getBuiltinModule("node:http2");
     return http2.createSecureServer({
-      cert: read.cert,
-      key: read.key,
+      ...read,
+      requestCert: clients.tag !== "NotAsked",
+      rejectUnauthorized: clients.tag === "Required",
       allowHTTP1: true,
       handshakeTimeout: 10000,
       settings: { maxConcurrentStreams: 100 },
@@ -4064,15 +4154,16 @@ const $ = (() => {
     if (http === undefined) return httpError(address, { tag: "NotAllowed" });
     const parsed = parseNetAddress(address);
     if (parsed === null) return httpError(address, { tag: "BadUrl" });
-    const files = settings.tls.tag === "None" ? null : tlsFiles(settings.tls._0.keys);
-    const read = settings.tls.tag === "None" ? null : tlsKeys(settings.tls._0.keys, files);
+    const tls = settings.tls.tag === "None" ? null : settings.tls._0;
+    const files = tls === null ? null : tlsFiles(tls.keys, tls.clients._0);
+    const read = tls === null ? null : tlsKeys(tls.keys, files, tls.clients._0);
     if (read?.problem !== undefined) return httpError(address, read.problem);
     let nodeServer = null;
     let server = null;
     let settled = false;
     let canceled = false;
     const promise = new Promise((resolve) => {
-      nodeServer = createNodeServer(http, read);
+      nodeServer = createNodeServer(http, read, tls?.clients);
       server = {
         number: 0,
         address,
@@ -4084,6 +4175,7 @@ const $ = (() => {
         parts: settings.in_parts,
         dropWaiting: () => {},
         lookAgain: () => {},
+        asksClients: tls !== null && tls.clients.tag !== "NotAsked",
       };
       limitConnections(server, Math.max(1, settings.connections));
       const onError = (error) => {
@@ -4094,7 +4186,11 @@ const $ = (() => {
       };
       nodeServer.once("error", onError);
       if (read !== null) {
-        keepKeys(server, settings.tls._0.keys, files);
+        keepKeys(server, tls, files);
+        // Node leaves it to the server what to do with a certificate that is not accepted.
+        nodeServer.prependListener("secureConnection", (socket) => {
+          if (server.asksClients && !socket.authorized && hasCertificate(socket)) socket.destroy();
+        });
         nodeServer.on("session", closeUnusedSession);
       }
       nodeServer.on("request", (req, res) => {
@@ -4146,7 +4242,7 @@ const $ = (() => {
         const number = lastStream;
         openAsked.set(number, { number, server, entry });
         if (entry.parts) openStreams.set(number, bodyStream(number, entry));
-        return ok({ number, request: entry.request, from: entry.from });
+        return ok({ number, request: entry.request, from: entry.from, client: entry.client });
       }
       if (server.closed) {
         return httpError(server.address, { tag: "NoAnswer", _0: "the server was stopped" });
