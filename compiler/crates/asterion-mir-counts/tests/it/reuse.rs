@@ -226,3 +226,106 @@ fn a_dead_branch_that_never_returns_does_not_make_old_owned() {
         .unwrap_or_default();
     assert!(!text.contains("reusable"), "{text}");
 }
+
+// [ARC-14]
+#[test]
+fn a_late_dup_does_not_hide_a_borrowed_read_after_reuse() {
+    let main = mir::function(
+        "main",
+        1,
+        "flag child* old* borrowed* copy* fresh* length",
+        vec![
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::define(
+                2,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(1)],
+                },
+            ),
+            mir::define(3, Value::Field(mir::l(2), 0)),
+            mir::define(4, Value::Field(mir::l(2), 0)),
+            mir::dup(4),
+            mir::when(
+                0,
+                vec![
+                    mir::dup(3),
+                    mir::release(2),
+                    mir::release(4),
+                    Statement::Panic(mir::l(3)),
+                ],
+                vec![],
+            ),
+            mir::define(
+                5,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(4)],
+                },
+            ),
+            mir::define(6, Value::Length(mir::l(3))),
+            mir::release(2),
+            mir::set(2, 5),
+            mir::ret(2),
+        ],
+    );
+    let program = asterion_mir_counts::reuse_in_place(mir::program(vec![main]));
+    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
+    assert!(mistakes.is_empty(), "{}\n{program}", mir::lines(&mistakes));
+    let text = program
+        .functions
+        .first()
+        .map(ToString::to_string)
+        .unwrap_or_default();
+    assert!(!text.contains("reusable"), "{text}");
+}
+
+// [ARC-14]
+#[test]
+fn a_number_is_never_a_fresh_object_to_reuse() {
+    let main = mir::function(
+        "main",
+        0,
+        "child* old* read* fresh",
+        vec![
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0)],
+                },
+            ),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::dup(2),
+            mir::define(
+                3,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(2)],
+                },
+            ),
+            mir::set(1, 3),
+            mir::ret(1),
+        ],
+    );
+    let program = asterion_mir_counts::reuse_in_place(mir::program(vec![main]));
+    let text = program
+        .functions
+        .first()
+        .map(ToString::to_string)
+        .unwrap_or_default();
+    assert!(!text.contains("reusable"), "{text}");
+}

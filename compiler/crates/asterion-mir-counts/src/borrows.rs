@@ -87,7 +87,7 @@ fn can_remove(
     {
         return false;
     }
-    !flow::changes_before_read(&function.body, local, base)
+    !flow::changes_before_read(&function.body, &function.parameters, local, base)
 }
 
 fn scan(function: &Function) -> BTreeMap<LocalId, Uses> {
@@ -112,19 +112,28 @@ fn scan(function: &Function) -> BTreeMap<LocalId, Uses> {
 /// `SetField` changes.
 fn volatile_locals(function: &Function) -> BTreeSet<LocalId> {
     let mut volatile = BTreeSet::new();
-    for (position, local) in function.locals.iter().enumerate() {
-        if (local.name == "closure" || local.name == "cell")
-            && let Ok(id) = u32::try_from(position)
-        {
-            volatile.insert(LocalId(id));
+    for parameter in &function.parameters {
+        if class_of(function, *parameter) == Some(asterion_mir::Class::Object) {
+            volatile.insert(*parameter);
         }
     }
     for statement in statements_in(&function.body) {
-        if let Statement::Let(_, Value::Closure(_, captured)) = statement {
-            volatile.extend(captured.iter().copied());
-        }
-        if let Statement::SetField { object, .. } = statement {
-            volatile.insert(*object);
+        match statement {
+            Statement::Let(_, Value::Closure(_, captured)) => {
+                volatile.extend(captured.iter().copied());
+            }
+            Statement::Let(
+                _,
+                Value::Call(_, arguments)
+                | Value::CallClosure(_, arguments)
+                | Value::Runtime(_, arguments),
+            ) => {
+                volatile.extend(arguments.iter().copied());
+            }
+            Statement::SetField { object, .. } => {
+                volatile.insert(*object);
+            }
+            _ => {}
         }
     }
     let mut changed = true;
@@ -141,6 +150,13 @@ fn volatile_locals(function: &Function) -> BTreeSet<LocalId> {
         }
     }
     volatile
+}
+
+fn class_of(function: &Function, local: LocalId) -> Option<asterion_mir::Class> {
+    usize::try_from(local.0)
+        .ok()
+        .and_then(|position| function.locals.get(position))
+        .map(|local| local.class)
 }
 
 /// The local whose field or element a value reads, or that it copies.
@@ -242,7 +258,10 @@ impl Scanner<'_> {
         for local in ownership::taken_over(value) {
             self.note_taken(local);
         }
-        if let Value::Runtime(_, arguments) = value {
+        if let Value::Runtime(_, arguments)
+        | Value::Call(_, arguments)
+        | Value::CallClosure(_, arguments) = value
+        {
             for local in arguments {
                 self.note_taken(*local);
             }

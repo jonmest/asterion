@@ -80,7 +80,7 @@ fn can_remove(function: &Function, local: LocalId, uses: &Uses) -> Option<LocalI
     if !class.is_counted() {
         return None;
     }
-    if flow::changes_before_read(&function.body, local, source) {
+    if flow::changes_before_read(&function.body, &function.parameters, local, source) {
         return None;
     }
     Some(source)
@@ -142,7 +142,10 @@ impl Scanner<'_> {
         for local in ownership::taken_over(value) {
             self.note_taken(local);
         }
-        if let Value::Runtime(_, arguments) = value {
+        if let Value::Runtime(_, arguments)
+        | Value::Call(_, arguments)
+        | Value::CallClosure(_, arguments) = value
+        {
             for local in arguments {
                 self.note_taken(*local);
             }

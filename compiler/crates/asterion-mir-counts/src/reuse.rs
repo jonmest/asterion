@@ -263,7 +263,7 @@ impl Reuser<'_> {
         if old == fresh || self.parameters.contains(&old) || !self.uses.owns(position, old) {
             return false;
         }
-        if self.class(old) != Some(Class::Object) {
+        if self.class(old) != Some(Class::Object) || self.class(fresh) != Some(Class::Object) {
             return false;
         }
         if fields

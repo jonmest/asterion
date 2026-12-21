@@ -46,11 +46,11 @@ pub(crate) fn scan(
         next: 0,
         reads: BTreeMap::new(),
         loops: Vec::new(),
-        dups: BTreeSet::new(),
+        owned: BTreeSet::new(),
         fields: BTreeMap::new(),
     };
     scan.block(body);
-    let borrowed = borrowed_locals(&scan.fields, &scan.dups, locals, definitions, set_targets);
+    let borrowed = borrowed_locals(&scan.fields, &scan.owned, locals, definitions, set_targets);
     Reads {
         positions: scan.reads,
         loops: scan.loops,
@@ -61,14 +61,14 @@ pub(crate) fn scan(
 /// A borrowed field read that has no `Dup`, with the locals whose objects it was read through.
 fn borrowed_locals(
     fields: &BTreeMap<LocalId, LocalId>,
-    dups: &BTreeSet<LocalId>,
+    owned: &BTreeSet<LocalId>,
     locals: &[Local],
     definitions: &BTreeMap<LocalId, Definition>,
     set_targets: &BTreeSet<LocalId>,
 ) -> Vec<BorrowedUse> {
     let mut borrowed = Vec::new();
     for local in fields.keys() {
-        if dups.contains(local) || !counted(locals, *local) {
+        if owned.contains(local) || !counted(locals, *local) {
             continue;
         }
         let mut ancestors = BTreeSet::new();
@@ -104,17 +104,20 @@ fn counted(locals: &[Local], local: LocalId) -> bool {
         .is_some_and(|local| local.class.is_counted())
 }
 
-/// The scan that numbers the statements and finds reads, loops, dups, and field reads.
+/// The scan that numbers the statements and finds reads, loops, owned field reads, and field
+/// reads.
 struct Scan {
     next: u32,
     reads: BTreeMap<LocalId, Vec<u32>>,
     loops: Vec<LoopRange>,
-    dups: BTreeSet<LocalId>,
+    /// Field reads followed directly by `Dup`, which own a reference on every way from there.
+    owned: BTreeSet<LocalId>,
     fields: BTreeMap<LocalId, LocalId>,
 }
 
 impl Scan {
     fn block(&mut self, Block(statements): &Block) {
+        let mut field: Option<LocalId> = None;
         for statement in statements {
             let position = self.next;
             self.next = self.next.saturating_add(1);
@@ -123,9 +126,14 @@ impl Scan {
             }
             if let Statement::Let(local, Value::Field(base, _)) = statement {
                 self.fields.insert(*local, *base);
-            }
-            if let Statement::Dup(local) = statement {
-                self.dups.insert(*local);
+                field = Some(*local);
+            } else {
+                if let Statement::Dup(local) = statement
+                    && field == Some(*local)
+                {
+                    self.owned.insert(*local);
+                }
+                field = None;
             }
             if let Statement::Loop(_, body) = statement {
                 let start = self.next;

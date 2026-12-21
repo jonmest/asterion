@@ -13,8 +13,13 @@ use asterion_mir::{Block, LabelId, LocalId, Statement, Value};
 
 /// Whether a way through the block changes `written` before it reads `read`.
 #[must_use]
-pub(crate) fn changes_before_read(block: &Block, read: LocalId, written: LocalId) -> bool {
-    let aliases = aliases_of(block, written);
+pub(crate) fn changes_before_read(
+    block: &Block,
+    parameters: &[LocalId],
+    read: LocalId,
+    written: LocalId,
+) -> bool {
+    let aliases = aliases_of(block, parameters, written);
     let mut flow = Flow {
         jumps: BTreeMap::new(),
         bad: false,
@@ -37,18 +42,35 @@ fn changes_argument(function: RuntimeFunction) -> bool {
     )
 }
 
-/// The locals that copy `written`, directly or through other copies, on any way.
-fn aliases_of(block: &Block, written: LocalId) -> BTreeSet<LocalId> {
+/// The locals that can hold the same object as `written`: copies both ways, `Set` both ways,
+/// and all parameters together because a caller can pass one object for two parameters.
+fn aliases_of(block: &Block, parameters: &[LocalId], written: LocalId) -> BTreeSet<LocalId> {
     let mut aliases = BTreeSet::new();
     aliases.insert(written);
+    if parameters.contains(&written) {
+        aliases.extend(parameters.iter().copied());
+    }
     let mut changed = true;
     while changed {
         changed = false;
+        if aliases.iter().any(|local| parameters.contains(local))
+            && parameters.iter().any(|local| aliases.insert(*local))
+        {
+            changed = true;
+        }
         for statement in statements_in(block) {
-            if let Statement::Let(local, Value::Copy(source)) = statement
-                && aliases.contains(source)
-                && aliases.insert(*local)
-            {
+            let edge = match statement {
+                Statement::Let(local, Value::Copy(source)) => Some((*local, *source)),
+                Statement::Set(target, source) => Some((*target, *source)),
+                _ => None,
+            };
+            let Some((one, other)) = edge else {
+                continue;
+            };
+            if aliases.contains(&one) && aliases.insert(other) {
+                changed = true;
+            }
+            if aliases.contains(&other) && aliases.insert(one) {
                 changed = true;
             }
         }
@@ -218,7 +240,7 @@ impl Flow {
             }
             Statement::Set(target, value) => {
                 self.check(*value, state);
-                if *target == self.written {
+                if self.aliases.contains(target) {
                     state = state.write();
                 }
             }
@@ -261,6 +283,9 @@ impl Flow {
             Value::Runtime(function, arguments) if changes_argument(*function) => arguments
                 .first()
                 .is_some_and(|first| self.aliases.contains(first)),
+            Value::Call(_, arguments) | Value::CallClosure(_, arguments) => arguments
+                .iter()
+                .any(|argument| self.aliases.contains(argument)),
             Value::Copy(_)
             | Value::Number(_)
             | Value::Static(_)
@@ -273,8 +298,6 @@ impl Flow {
             | Value::Wrapping { .. }
             | Value::Bits { .. }
             | Value::Float { .. }
-            | Value::Call(..)
-            | Value::CallClosure(..)
             | Value::Runtime(..)
             | Value::New { .. }
             | Value::Reusable { .. }

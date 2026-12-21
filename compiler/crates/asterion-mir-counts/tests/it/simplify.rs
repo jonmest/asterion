@@ -188,3 +188,145 @@ fn a_change_in_a_stopped_block_that_falls_through_keeps_the_count() {
     let text = simplified(mir::program(vec![main, make]), 0);
     assert!(text.contains("dup l2"), "{text}");
 }
+
+// [ARC-14]
+#[test]
+fn an_argument_of_a_call_keeps_its_count() {
+    let dummy = mir::function(
+        "dummy",
+        0,
+        "result",
+        vec![mir::define(0, Value::Number(0)), mir::ret(0)],
+    );
+    let main = mir::function(
+        "main",
+        0,
+        "child* old* read* made length",
+        vec![
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0)],
+                },
+            ),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(3, mir::call(1, &[2])),
+            mir::define(4, Value::Length(mir::l(2))),
+            mir::ret(4),
+        ],
+    );
+    let text = simplified(mir::program(vec![main, dummy]), 0);
+    assert!(text.contains("dup l2"), "{text}");
+}
+
+// [ARC-14]
+#[test]
+fn an_argument_of_a_closure_call_keeps_its_count() {
+    let body = mir::function(
+        "body",
+        0,
+        "result",
+        vec![mir::define(0, Value::Number(0)), mir::ret(0)],
+    );
+    let main = mir::function(
+        "main",
+        0,
+        "child* old* read* function* made length",
+        vec![
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0)],
+                },
+            ),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(3, Value::Closure(asterion_mir::FunctionId(1), vec![])),
+            mir::define(4, Value::CallClosure(mir::l(3), vec![mir::l(2)])),
+            mir::define(5, Value::Length(mir::l(2))),
+            mir::ret(5),
+        ],
+    );
+    let text = simplified(mir::program(vec![main, body]), 0);
+    assert!(text.contains("dup l2"), "{text}");
+}
+
+// [ARC-14]
+#[test]
+fn an_alias_made_through_set_keeps_the_count() {
+    let main = mir::function(
+        "main",
+        0,
+        "old* alias* read* zero taken length",
+        vec![
+            mir::define(0, Value::Array(vec![])),
+            mir::define(1, Value::Array(vec![])),
+            mir::define(2, Value::Field(mir::l(0), 0)),
+            mir::define(3, Value::Number(0)),
+            mir::set(1, 0),
+            mir::define(
+                4,
+                Value::Runtime(RuntimeFunction::ArrayTakeOwned, vec![mir::l(1), mir::l(3)]),
+            ),
+            mir::define(5, Value::Length(mir::l(2))),
+            mir::ret(5),
+        ],
+    );
+    let text = simplified(mir::program(vec![main]), 0);
+    assert!(text.contains("dup l2"), "{text}");
+}
+
+// [ARC-14]
+#[test]
+fn aliased_parameters_change_each_other() {
+    let main = mir::function(
+        "main",
+        2,
+        "one* two* read* zero taken length",
+        vec![
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(3, Value::Number(0)),
+            mir::define(
+                4,
+                Value::Runtime(RuntimeFunction::ArrayTakeOwned, vec![mir::l(0), mir::l(3)]),
+            ),
+            mir::define(5, Value::Length(mir::l(2))),
+            mir::ret(5),
+        ],
+    );
+    let text = simplified(mir::program(vec![main]), 0);
+    assert!(text.contains("dup l2"), "{text}");
+}
+
+// [ARC-14]
+#[test]
+fn a_field_read_from_an_object_parameter_keeps_its_count() {
+    let main = mir::function(
+        "main",
+        1,
+        "thing* box* read* length",
+        vec![
+            mir::define(1, Value::Field(mir::l(0), 0)),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(3, Value::Length(mir::l(2))),
+            mir::ret(3),
+        ],
+    );
+    let text = simplified(mir::program(vec![main]), 0);
+    assert!(text.contains("dup l2"), "{text}");
+}
