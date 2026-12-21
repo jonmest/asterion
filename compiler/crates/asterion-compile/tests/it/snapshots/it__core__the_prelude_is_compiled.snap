@@ -3834,7 +3834,9 @@ fn number(#0 stream: Stream) #0.number
 fn status(#0 stream: Stream) #0.status
 fn headers(#0 stream: Stream) #0.headers
 fn server(#0 number: i32, #1 address: String) Server { number: #0, address: #1, held: Held { number: #0 } }
-fn asked(#0 number: i32, #1 request: Request, #2 from: String) Asked { number: #0, request: #1, from: #2, held: Held { number: #0 } }
+fn asked(#0 number: i32, #1 request: Request, #2 from: String) Asked { number: #0, request: #1, from: #2, client: Option[String].None { }, held: Held { number: #0 } }
+fn with_client(#0 asked: Asked, #1 name: String) Asked { client: Option[String].Some { _0: #1 }, number: #0.number, request: #0.request, from: #0.from, held: #0.held }
+fn client(#0 asked: Asked) #0.client
 fn request_of(#0 asked: Asked) #0.request
 fn from(#0 asked: Asked) #0.from
 fn address(#0 server: Server) #0.address
@@ -4007,8 +4009,30 @@ fn impl Eq for Settings.eq(#0 self: Settings, #1 other: Settings) match usize.eq
   false => false
 }
 fn impl Debug for Settings.debug(#0 self: Settings) join("Settings { connections: ", impl Debug for usize.debug(#0.connections), ", in_parts: ", impl Debug for Bool.debug(#0.in_parts), ", tls: ", impl Debug for Option[T].debug[Tls] by {impl Debug for Tls}(#0.tls), " }")
-fn impl Eq for Tls.eq(#0 self: Tls, #1 other: Tls) impl Eq for TlsKeys.eq(#0.keys, #1.keys)
-fn impl Debug for Tls.debug(#0 self: Tls) join("Tls { keys: ", impl Debug for TlsKeys.debug(#0.keys), " }")
+fn impl Eq for Tls.eq(#0 self: Tls, #1 other: Tls) match impl Eq for TlsKeys.eq(#0.keys, #1.keys) {
+  true => impl Eq for Clients.eq(#0.clients, #1.clients)
+  false => false
+}
+fn impl Debug for Tls.debug(#0 self: Tls) join("Tls { keys: ", impl Debug for TlsKeys.debug(#0.keys), ", clients: ", impl Debug for Clients.debug(#0.clients), " }")
+fn impl Eq for Clients.eq(#0 self: Clients, #1 other: Clients) match #0 {
+  NotAsked{} => match #1 {
+    NotAsked{} => true
+    _ => false
+  }
+  Optional{_0: #2 left_0: String} => match #1 {
+    Optional{_0: #3 right_0: String} => String.equal(#2, #3)
+    _ => false
+  }
+  Required{_0: #4 left_0: String} => match #1 {
+    Required{_0: #5 right_0: String} => String.equal(#4, #5)
+    _ => false
+  }
+}
+fn impl Debug for Clients.debug(#0 self: Clients) match #0 {
+  NotAsked{} => join("NotAsked")
+  Optional{_0: #1 part_0: String} => join("Optional(", impl Debug for String.debug(#1), ")")
+  Required{_0: #2 part_0: String} => join("Required(", impl Debug for String.debug(#2), ")")
+}
 fn settings() Settings { connections: 10000usize, in_parts: false, tls: Option[Tls].None { } }
 fn request(#0 method: Method, #1 url: String) Request { method: #0, url: #1, headers: Array[Header].of(), body: Array[u8].of() }
 fn impl HasHeaders for Request.header_list(#0 self: Request) #0.headers
@@ -4088,6 +4112,18 @@ fn read_whole(#0 stream: Stream) does (Http, Fail[HttpError]) {
   Response { status: status(#0), headers: headers(#0), body: #8 }
 }
 fn send(#0 request: Request) does (Http, Fail[HttpError]) opened[Response, Fail[HttpError]](#0, read_whole)
+fn with_certificate[T, E](#0 keys: TlsKeys, #1 body: fn() -> T does (E, Http)) does (E, Http, HttpsClient) handle #1() with #6 {
+  #6 handler: Http
+    open(#2 request: Request) => resume(try #3 handler: Fail[HttpError] match perform HttpsClient.open(#2, #0) {
+      Ok{_0: #4 value: Stream} => #4
+      Err{_0: #5 error: HttpError} => perform Fail[HttpError].raise(#5) with #3
+    })
+    read(#7 stream: Stream, #8 count: usize) => resume(try #9 handler: Fail[HttpError] match perform Http.read(#7, #8) {
+      Ok{_0: #10 value: Array[u8]} => #10
+      Err{_0: #11 error: HttpError} => perform Fail[HttpError].raise(#11) with #9
+    })
+    close(#12 stream: Stream) => resume(perform Http.close(#12))
+}
 fn send_stream[E](#0 request: Request, #1 body: fn(Writer) -> Unit does (HttpParts, Fail[HttpError], E)) does (HttpParts, Fail[HttpError], E, Http) {
   let #4 out: Writer = match perform HttpParts.send(#0) {
     Ok{_0: #2 value: Writer} => #2
@@ -4122,6 +4158,19 @@ fn body_stream(#0 request: Request) match http_asked() {
     Stream { number: #1.number, status: 0u16, headers: #1.request.headers, held: #1.held }
   }
   None{} => panic("`body_stream` needs the task of a request function of a server")
+}
+fn client_name(#0 request: Request) match http_asked() {
+  Some{_0: #1 asked: Asked} => {
+    match match not(impl Eq for Method.eq(#1.request.method, #0.method)) {
+      true => true
+      false => String.not_equal(#1.request.url, #0.url)
+    } {
+      true => panic("`client_name` was given another request than the one of this task")
+      false => ()
+    }
+    #1.client
+  }
+  None{} => panic("`client_name` needs the task of a request function of a server")
 }
 fn response_stream[E](#0 status: u16, #1 headers: Array[Header], #2 body: fn(Writer) -> Unit does (HttpParts, Fail[HttpError], E)) does (HttpParts, Fail[HttpError], E) {
   let #4 asked: Asked = match http_answering() {
@@ -9141,6 +9190,12 @@ impl Eq for Tls {
 }
 impl Debug for Tls {
   debug = impl Debug for Tls.debug
+}
+impl Eq for Clients {
+  eq = impl Eq for Clients.eq
+}
+impl Debug for Clients {
+  debug = impl Debug for Clients.debug
 }
 impl HasHeaders for Request {
   header_list = impl HasHeaders for Request.header_list
