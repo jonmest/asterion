@@ -2000,7 +2000,7 @@ fn from_array[T: Ord](#0 items: Array[T]) match sorted_items[T] by {#0}(#0) {
 }
 fn insert[T: Ord](#0 set: Set[T], #1 item: T) {
   let wrapped(#2 map: Map[T, Unit]) = #0
-  Set[T](insert_unit[T] by {#0}(#2, #1))
+  Set[T](insert[T, Unit] by {#0}(#2, #1, ()))
 }
 fn contains[T: Ord](#0 set: Set[T], #1 item: T) {
   let wrapped(#2 map: Map[T, Unit]) = #0
