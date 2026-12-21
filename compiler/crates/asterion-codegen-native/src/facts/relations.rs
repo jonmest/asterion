@@ -58,6 +58,12 @@ impl Relations {
         Relations { known }
     }
 
+    /// Forgets every relation that mentions any of `keys`.
+    pub(crate) fn forget(&mut self, keys: &BTreeSet<ValueKey>) {
+        self.known
+            .retain(|relation| !keys.contains(&relation.left) && !keys.contains(&relation.right));
+    }
+
     /// Whether a comparison follows from a relation that holds, or from its opposite.
     pub(crate) fn truth(
         &self,

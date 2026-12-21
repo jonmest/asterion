@@ -28,7 +28,8 @@ the result.
   and panics through the runtime. A check is left out when local facts (`facts/`) from constants,
   conversions, array lengths, and comparisons show that it cannot fail. A comparison or branch
   that those facts prove is left out too, and two lengths of the same unchanged array are the
-  same value. Conversions, wrapping
+  same value. A call that changes an array in place forgets its length and the comparisons
+  about it, also when the call is in a loop body. Conversions, wrapping
   operations, bit operations, and floating-point operations follow the language's number rules,
   including `NaN` ordering.
 - **Objects and counts (`objects.rs`, `counts.rs`).** New records, variants, tuples, closures,

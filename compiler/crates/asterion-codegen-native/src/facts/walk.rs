@@ -7,7 +7,8 @@ use asterion_mir::blocks;
 use asterion_mir::ownership;
 use asterion_mir::{Block, Function, LabelId, LocalId, Statement, Value};
 
-use super::key::{Facts, Safety, Truth, TruthSource};
+use super::key::{Facts, Truth, TruthSource};
+use super::safety::Safety;
 
 /// Finds the facts of one function.
 pub(crate) fn analyze(function: &Function) -> Safety {
@@ -181,7 +182,13 @@ impl Analysis {
 
     fn loop_body(&mut self, label: LabelId, body: &Block) {
         let assigned = assigned_in(body);
+        let arrays = changed_arrays_in(body);
         let mut entry = self.facts.clone();
+        for array in &arrays {
+            if let Some(key) = self.facts.key_of(*array) {
+                entry.changed_array(key);
+            }
+        }
         entry.forget(&assigned);
         self.labels.push(LabelScope {
             label,
@@ -242,6 +249,7 @@ impl Analysis {
     /// after it forget everything that it or the `Stopped` changed.
     fn stopped(&mut self, value: LocalId, signal: LocalId, then: &Block) {
         let call = self.last_call.take();
+        let arrays = changed_arrays_in(then);
         let mut given = BTreeSet::new();
         given.insert(value);
         given.insert(signal);
@@ -259,6 +267,11 @@ impl Analysis {
         let next = self.facts.next;
         self.facts = before;
         self.facts.ensure_next(next);
+        for array in &arrays {
+            if let Some(key) = self.facts.key_of(*array) {
+                self.facts.changed_array(key);
+            }
+        }
         self.facts.forget(&changed);
         drop(saved);
     }
@@ -304,13 +317,13 @@ impl Analysis {
                 left: _,
                 right,
             } => self.bits(local, *operator, *number, *right),
+            Value::Runtime(..) => self.runtime_value(local, value),
             Value::Wrapping { .. }
             | Value::Float { .. }
             | Value::Static(_)
             | Value::Global(_)
             | Value::Call(..)
             | Value::CallClosure(..)
-            | Value::Runtime(..)
             | Value::New { .. }
             | Value::Reusable { .. }
             | Value::Closure(..)
@@ -324,6 +337,16 @@ impl Analysis {
                 self.facts.set_local(local, key);
             }
         }
+    }
+
+    fn runtime_value(&mut self, local: LocalId, value: &Value) {
+        if let Some(array) = ownership::changes_array_argument(value)
+            && let Some(key) = self.facts.key_of(array)
+        {
+            self.facts.changed_array(key);
+        }
+        let key = self.facts.fresh_key();
+        self.facts.set_local(local, key);
     }
 }
 
@@ -341,11 +364,27 @@ fn assigned_in(block: &Block) -> BTreeSet<LocalId> {
     assigned
 }
 
+/// The arrays that a call anywhere in a block changes in place.
+fn changed_arrays_in(block: &Block) -> BTreeSet<LocalId> {
+    let mut changed = BTreeSet::new();
+    for statement in &block.0 {
+        if let Statement::Let(_, value) = statement
+            && let Some(array) = ownership::changes_array_argument(value)
+        {
+            changed.insert(array);
+        }
+        for inner in blocks::inner_blocks(statement) {
+            changed.extend(changed_arrays_in(inner));
+        }
+    }
+    changed
+}
+
 #[cfg(test)]
 mod tests {
     use super::analyze;
     use crate::facts::Truth;
-    use asterion_abi::NumberType;
+    use asterion_abi::{NumberType, RuntimeFunction};
     use asterion_mir::{
         BitOperator, Block, Class, Compared, Comparison, Convention, Function, Local, LocalId,
         Operator, Statement, Value,
@@ -678,6 +717,109 @@ mod tests {
         assert_eq!(safety.of(LocalId(4)).known(), Some(Truth::Holds));
         assert_eq!(safety.of(LocalId(5)).known(), Some(Truth::Fails));
         assert_eq!(safety.of(LocalId(6)).known(), Some(Truth::Fails));
+    }
+
+    // [EXP-42]
+    #[test]
+    fn a_call_that_changes_an_array_forgets_its_length_and_relations() {
+        let function = function(
+            10,
+            vec![
+                Statement::Let(LocalId(2), Value::Number(0)),
+                Statement::Let(LocalId(3), Value::Length(LocalId(0))),
+                Statement::Let(
+                    LocalId(4),
+                    compare(Comparison::Less, NumberType::Usize, LocalId(1), LocalId(3)),
+                ),
+                Statement::If {
+                    condition: LocalId(4),
+                    then: Block(vec![
+                        Statement::Let(
+                            LocalId(5),
+                            Value::Runtime(
+                                RuntimeFunction::ArrayTakeOwned,
+                                vec![LocalId(0), LocalId(2)],
+                            ),
+                        ),
+                        Statement::Let(LocalId(6), Value::Length(LocalId(0))),
+                        Statement::Let(
+                            LocalId(7),
+                            compare(Comparison::Less, NumberType::Usize, LocalId(1), LocalId(6)),
+                        ),
+                        Statement::Let(LocalId(8), Value::Element(LocalId(0), LocalId(1))),
+                    ]),
+                    otherwise: Block::default(),
+                },
+            ],
+        );
+        let safety = analyze(&function);
+        assert_eq!(safety.of(LocalId(7)).known(), None);
+    }
+
+    // [EXP-42]
+    #[test]
+    fn a_call_that_changes_an_array_in_place_forgets_the_length_of_an_alias() {
+        let function = function(
+            8,
+            vec![
+                Statement::Let(LocalId(2), Value::Number(0)),
+                Statement::Let(LocalId(3), Value::Copy(LocalId(0))),
+                Statement::Let(LocalId(4), Value::Length(LocalId(0))),
+                Statement::Let(
+                    LocalId(5),
+                    Value::Runtime(
+                        RuntimeFunction::ArrayPushOwned,
+                        vec![LocalId(0), LocalId(2)],
+                    ),
+                ),
+                Statement::Let(LocalId(6), Value::Length(LocalId(3))),
+                Statement::Let(
+                    LocalId(7),
+                    compare(Comparison::Equal, NumberType::Usize, LocalId(4), LocalId(6)),
+                ),
+            ],
+        );
+        let safety = analyze(&function);
+        assert_eq!(safety.of(LocalId(7)).known(), None);
+    }
+
+    // [EXP-42]
+    #[test]
+    fn a_loop_that_holds_a_call_that_changes_an_array_forgets_its_length() {
+        let function = function(
+            8,
+            vec![
+                Statement::Let(LocalId(2), Value::Number(0)),
+                Statement::Let(LocalId(3), Value::Length(LocalId(0))),
+                Statement::Let(
+                    LocalId(4),
+                    compare(Comparison::Less, NumberType::Usize, LocalId(1), LocalId(3)),
+                ),
+                Statement::If {
+                    condition: LocalId(4),
+                    then: Block(vec![
+                        Statement::Loop(
+                            asterion_mir::LabelId(0),
+                            Block(vec![Statement::Let(
+                                LocalId(5),
+                                Value::Runtime(
+                                    RuntimeFunction::ArrayTakeOwned,
+                                    vec![LocalId(0), LocalId(2)],
+                                ),
+                            )]),
+                        ),
+                        Statement::Let(LocalId(6), Value::Length(LocalId(0))),
+                        Statement::Let(
+                            LocalId(7),
+                            compare(Comparison::Less, NumberType::Usize, LocalId(1), LocalId(6)),
+                        ),
+                    ]),
+                    otherwise: Block::default(),
+                },
+            ],
+        );
+        let safety = analyze(&function);
+        assert_eq!(safety.of(LocalId(7)).known(), None);
     }
 
     // [EXP-42]

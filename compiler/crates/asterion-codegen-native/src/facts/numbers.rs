@@ -4,7 +4,8 @@ use asterion_abi::NumberType;
 use asterion_mir::{Compared, LocalId, Operator, Value};
 
 use super::interval::{fits, negate_interval, result_interval, signed_min, whole};
-use super::key::{SafetyEntry, TruthSource};
+use super::key::TruthSource;
+use super::safety::SafetyEntry;
 use super::walk::Analysis;
 
 impl Analysis {
