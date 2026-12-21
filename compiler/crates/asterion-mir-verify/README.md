@@ -17,11 +17,13 @@ and the numbered statement that it is about; it prints nothing. The parts:
   are unique and around the `Break` and `Continue` that name them. Once the counts are added to a
   program that calls `catch_panic`, every value that gives a stop signal is checked by a
   `Stopped`.
-- `src/walk.rs` and `src/owners.rs`: the checks along the ways through a function. The walk keeps
-  what each local holds on all ways that reach a statement, meets the ways at `if`, `switch`,
-  labeled blocks, and the start of each round of a loop, and walks a loop again until what holds at
-  its start settles. `owners.rs` is what each local holds: how many references it owns, and what
-  taking, handing over, and letting go of one does to it.
+- `src/walk.rs`, `src/changes.rs`, and `src/owners.rs`: the checks along the ways through a
+  function. The walk keeps what each local holds on all ways that reach a statement, meets the ways
+  at `if`, `switch`, labeled blocks, and the start of each round of a loop, and walks a loop again
+  until what holds at its start settles. `owners.rs` is what each local holds: how many references
+  it owns, and what taking, handing over, and letting go of one does to it. `changes.rs` invalidates
+  borrowed values when a base is handed over, an array function changes it, or a call can change a
+  cell, and records when an object was changed in place.
 - `src/guards.rs`: finds the `Reusable` checks that guard a branch, and the cells whose one
   field may change at any time.
 - `src/state.rs`: what a local can hold, and how two ways that meet are compared.
@@ -35,9 +37,12 @@ and the numbered statement that it is about; it prints nothing. The parts:
 - `Stage::Counted`: the counts were added. Also, every reference is owned, handed over, or let go
   of exactly once on every way through a function, including around branches, loops, returns, and
   stopped calls. A local that holds a borrowed value depends on the local it was read from, and
-  using it after a `Drop`, `Set`, or `SetField` of that base is a mistake. A `SetField` of an
-  object that is not a cell sits under a `Reusable` check of the same object with the same fields,
-  on a value that the function owns.
+  using it after a `Drop`, `Set`, or `SetField` of that base is a mistake, and so is using it
+  after the base is handed over, an array function changes it, or a call can change its cell. A
+  loop whose ways do not settle is a mistake. A `SetField` of an object that is not a cell sits
+  under a `Reusable` check of the same object with the same fields, on a value that the function
+  owns. A cell field gets a value of the same class, a reuse check does not survive an alias or a
+  call of its object, and reading an object after a guarded field write is a mistake.
 
 ## What callers rely on
 
