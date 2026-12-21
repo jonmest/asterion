@@ -98,6 +98,11 @@ pub fn allocate(bytes: usize) -> *mut u8 {
 }
 
 /// A block of a class: one that the thread keeps, else a new one. Null if there is none.
+///
+/// This and `free` are the places that find `CACHE`. On arm64 the address of a value of the thread
+/// is a word like any other, so if they were part of a function that waits, it could be used again
+/// on the thread that goes on after the wait. On x86-64 each use finds it anew.
+#[cfg_attr(target_arch = "aarch64", inline(never))]
 fn allocate_in(class: usize) -> *mut u8 {
     let taken = with_kept(class, |kept| {
         let block = kept.first;
@@ -153,7 +158,8 @@ fn refill(class: usize, kept: &mut Kept) -> *mut u8 {
     block
 }
 
-/// Lets go of memory from `allocate`.
+/// Lets go of memory from `allocate`. Not part of its callers on arm64, as `allocate_in`.
+#[cfg_attr(target_arch = "aarch64", inline(never))]
 pub fn free(block: *mut u8) {
     let Some(class) = slabs::class_of(block) else {
         // SAFETY: a block outside of the slabs came from `malloc` and is still allocated.

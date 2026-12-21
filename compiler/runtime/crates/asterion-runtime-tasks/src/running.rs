@@ -93,12 +93,14 @@ pub(super) fn current(target: Target) -> Option<Running> {
 }
 
 /// The cell of the task that runs on this thread, if one does.
+#[inline(never)]
 pub(super) fn running_cell() -> Option<Arc<cells::Cell>> {
     RUNNING.with_borrow(|running| running.last().map(|found| Arc::clone(&found.cell)))
 }
 
 /// The task that runs on this thread, if one does, without the lock of the table.
 #[must_use]
+#[inline(never)]
 pub fn running_task() -> Option<u64> {
     RUNNING.with_borrow(|running| running.last().map(|found| found.task))
 }

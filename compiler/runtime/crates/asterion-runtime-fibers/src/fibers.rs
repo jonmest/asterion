@@ -371,23 +371,27 @@ fn call_request(request: u64) -> Pair {
 }
 
 /// How many fibers of `handle` run now.
+#[inline(never)]
 pub fn depth() -> usize {
     RUNNING.with_borrow(Vec::len)
 }
 
 /// Forgets the fibers that run above `depth`, whose code `catch_panic` left.
+#[inline(never)]
 pub fn truncate(depth: usize) {
     RUNNING.with_borrow_mut(|running| running.truncate(depth));
 }
 
 /// The fiber that runs now, or 0 outside of fibers.
 #[must_use]
+#[inline(never)]
 pub fn current() -> u64 {
     RUNNING.with_borrow(|running| running.last().copied().unwrap_or(0))
 }
 
 /// Whether the code that runs now is a task whose scope was opened inside of `catch_panic`.
 #[must_use]
+#[inline(never)]
 pub fn inherits_catch() -> bool {
     RUNNING.with_borrow(|running| {
         running.iter().any(|fiber| {
@@ -408,6 +412,7 @@ pub fn is_innermost(fiber: u64) -> bool {
 /// Whether the fiber runs now, or waits under one that runs now. A fiber that is put aside does
 /// not.
 #[must_use]
+#[inline(never)]
 pub fn is_running(fiber: u64) -> bool {
     fiber == 0 || RUNNING.with_borrow(|running| running.contains(&fiber))
 }
