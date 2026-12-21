@@ -10,6 +10,15 @@ use crate::types::TypeScope;
 use asterion_mir::Value;
 use asterion_mir::{Block, Class, LabelId, Local, LocalId, Statement, StaticId};
 
+/// Whether a chain of handlers has a mark of the function's own row variable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HandlersMark {
+    /// No mark of the function is in the chain.
+    Plain,
+    /// The function put its own row variable's handlers at the front of the chain.
+    Marked,
+}
+
 /// The row variable whose handlers a function keeps as they are, and their local.
 #[derive(Debug, Clone)]
 pub(crate) struct DirectRow {
@@ -79,7 +88,7 @@ pub(crate) struct Lowering<'context, 'core> {
     /// Whether the function may keep the handlers of a lone row variable directly.
     pub(crate) direct_row_allowed: bool,
     /// Whether the current chain of handlers has a mark of this function's own row variable.
-    pub(crate) marked_handlers: bool,
+    pub(crate) marked_handlers: HandlersMark,
 }
 
 /// The closure of a function of a trait in an object of evidence.
@@ -130,7 +139,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             members: Vec::new(),
             direct_row: None,
             direct_row_allowed: true,
-            marked_handlers: false,
+            marked_handlers: HandlersMark::Plain,
         }
     }
 

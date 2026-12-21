@@ -11,7 +11,7 @@ use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return, Ty, VariableId}
 use asterion_span::ItemId;
 
 use crate::code::children;
-use crate::code::function::{Lowering, Valued};
+use crate::code::function::{HandlersMark, Lowering, Valued};
 use crate::effects::Resumed;
 use crate::effects::exits::{Exit, Handled};
 use crate::problem::{Feature, Lowered, Problem};
@@ -47,10 +47,9 @@ struct Outside<'clause> {
     needs: &'clause [ItemId],
     /// How many evidence objects the function has.
     evidence: usize,
-    /// Whether the function has handlers, which the clause uses for its own operations.
-    has_handlers: bool,
-    /// Whether those handlers have a mark of the function's own row variable.
-    marked_handlers: bool,
+    /// The handlers of the function, which the clause uses for its own operations, and whether
+    /// they have a mark of the function's own row variable.
+    handlers: Option<HandlersMark>,
     /// The variables from outside that the clause uses: values, cells, and handlers.
     free: &'clause [VariableId],
     /// How the clause gives back its value.
@@ -206,8 +205,7 @@ impl Lowering<'_, '_> {
             scope: &scope,
             needs: &needs,
             evidence: self.evidence.len(),
-            has_handlers: self.handlers.is_some(),
-            marked_handlers: self.marked_handlers,
+            handlers: self.handlers.map(|_| self.marked_handlers),
             free: &free,
             mode,
             texts: &texts,
@@ -244,15 +242,10 @@ impl Lowering<'_, '_> {
             local
         };
         let token = next(self, "token", Class::Number, &mut field)?;
-        if let Mode::Later(ty) = &outside.mode {
-            self.resumed = Some(Resumed {
-                fiber: token,
-                ty: ty.clone(),
-            });
-        }
-        if outside.has_handlers {
+        self.keep_later(token, &outside.mode);
+        if let Some(marked) = outside.handlers {
             self.handlers = Some(next(self, "handlers", Class::Number, &mut field)?);
-            self.marked_handlers = outside.marked_handlers;
+            self.marked_handlers = marked;
         }
         self.scope = self.read_scope(outside.scope, itself, &mut field)?;
         for _ in 0..outside.evidence {
@@ -296,6 +289,16 @@ impl Lowering<'_, '_> {
             Mode::Later(_) => self.emit(Statement::Return(value.local)),
         }
         Ok((all, value.ty))
+    }
+
+    /// Remembers the fiber of a clause that goes on after `resume`.
+    fn keep_later(&mut self, token: LocalId, mode: &Mode) {
+        if let Mode::Later(ty) = mode {
+            self.resumed = Some(Resumed {
+                fiber: token,
+                ty: ty.clone(),
+            });
+        }
     }
 
     /// The parameters that a clause of an operation with type parameters gets after the handlers

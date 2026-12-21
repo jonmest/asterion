@@ -20,7 +20,7 @@ use asterion_abi::RuntimeFunction;
 use asterion_core::{Body, Effects, Expr, Function as CoreFunction, Ty, Used};
 use asterion_span::ItemId;
 
-use crate::code::function::{DirectRow, Lowering};
+use crate::code::function::{DirectRow, HandlersMark, Lowering};
 use crate::evidence::builder::Builder;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::{self, TypeText};
@@ -60,7 +60,7 @@ impl<'core> Lowering<'_, 'core> {
         if parameter.is_none()
             && marks.is_empty()
             && effects.handlers.is_empty()
-            && !self.marked_handlers
+            && self.marked_handlers == HandlersMark::Plain
         {
             return self.handlers.ok_or(Problem::Broken(
                 "a call with effects in a function without them",
@@ -146,7 +146,7 @@ impl<'core> Lowering<'_, 'core> {
                 parameter: parameter.clone(),
                 local: given,
             });
-            self.marked_handlers = false;
+            self.marked_handlers = HandlersMark::Plain;
             return Ok(());
         }
         let key = self.own_mark(parameter)?;
@@ -155,7 +155,7 @@ impl<'core> Lowering<'_, 'core> {
         let fields = vec![key, given, parent, got];
         let started = self.local_value("handlers", Class::Object, Value::New { tag: 0, fields })?;
         self.handlers = Some(started);
-        self.marked_handlers = true;
+        self.marked_handlers = HandlersMark::Marked;
         Ok(())
     }
 
