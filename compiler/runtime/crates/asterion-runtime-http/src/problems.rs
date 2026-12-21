@@ -33,6 +33,19 @@ impl HttpProblem {
         }
     }
 
+    /// The message of the system in the problem, if it has one.
+    #[cfg(feature = "tls")]
+    pub(super) fn message(&self) -> &str {
+        match self {
+            HttpProblem::Refused(message)
+            | HttpProblem::NameNotFound(message)
+            | HttpProblem::TimedOut(message)
+            | HttpProblem::Closed(message)
+            | HttpProblem::NoAnswer(message) => message,
+            HttpProblem::BadUrl | HttpProblem::InUse | HttpProblem::NotAllowed => "",
+        }
+    }
+
     /// `Err(HttpError { url, problem })`.
     pub(super) fn failure(&self, url: &str) -> u64 {
         results::err(results::error(url, self.object()))

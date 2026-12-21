@@ -19,8 +19,8 @@ files), `rustls` with `ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`
   (`answers.rs`); the request that a task of a server answers, which the tasks that it starts know
   too (`requests.rs`); and a client that goes away before its answer is whole, which cancels the
   task of its request function so that its `defer` expressions run (`gone.rs`).
-  - Servers of `HttpsServer` read their keys once, before they listen, and speak TLS on each
-    connection, with HTTP/2 or HTTP/1.1 on top (`secure.rs`). A handshake may take 10 seconds.
+  - Servers with keys read them before they listen, look at their files again at most once a
+    second when a connection arrives, and speak TLS on each connection, with HTTP/2 or HTTP/1.1 on top (`secure.rs`). A handshake may take 10 seconds.
     HTTP/2 gives a request its host in the URL; the server gives the program the path and a
     header `host`, as over HTTP/1.1 (`arrived.rs`).
   - A server has as many connections open as its settings say, 10000 if they say nothing, and leaves

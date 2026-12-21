@@ -217,7 +217,7 @@ pub type TlsKeys = { certificate: String, key: String }
 /// Web servers that speak TLS, for `https` URLs. Their servers are used with the operations of
 /// `HttpServer`. Its operations wait, so other tasks can run meanwhile.
 pub effect HttpsServer {
-  /// Reads the keys once, and starts to take requests at `address` over TLS, with HTTP/2 or
+  /// Reads the keys, and starts to take requests at `address` over TLS, with HTTP/2 or
   /// HTTP/1.1 as each client chooses. Port 0 lets the system choose.
   fn listen(address: String, keys: TlsKeys) -> Server does Fail[HttpError]
   /// Like `listen`, but `HttpServer.next` gives each request as soon as its head has come, with an

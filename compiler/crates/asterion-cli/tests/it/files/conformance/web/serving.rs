@@ -1,7 +1,7 @@
 //! Programs that serve until the test ends, on either target.
 
-use std::io::{BufRead, BufReader};
-use std::process::{Child, Command, Stdio};
+use std::io::{BufRead, BufReader, Read};
+use std::process::{Child, ChildStderr, Command, Stdio};
 
 use crate::files::conformance::same;
 use crate::files::conformance::tls;
@@ -12,8 +12,19 @@ pub(super) const TARGETS: [&str; 2] = ["javascript", "native"];
 /// A program that serves, which is killed when the test ends.
 pub(super) struct Serving {
     process: Child,
+    problems: ChildStderr,
     /// The port in the first line that it printed, which is its address.
     pub(super) port: String,
+}
+
+impl Serving {
+    /// Ends the program, and gives back what it wrote to its standard error output.
+    pub(super) fn problems(mut self) -> String {
+        drop(self.process.kill());
+        let mut text = String::new();
+        self.problems.read_to_string(&mut text).unwrap();
+        text
+    }
 }
 
 impl Drop for Serving {
@@ -53,14 +64,20 @@ pub(super) fn serving(name: &str, target: &str, source: &str) -> Serving {
         .env("SSL_CERT_FILE", &root)
         .env("NODE_EXTRA_CA_CERTS", &root)
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
+    let problems = process.stderr.take().unwrap();
     let mut output = BufReader::new(process.stdout.take().unwrap());
     let mut address = String::new();
     output.read_line(&mut address).unwrap();
     let port = address.trim_end().rsplit(':').next().unwrap_or("");
     let port = port.to_owned();
-    Serving { process, port }
+    Serving {
+        process,
+        problems,
+        port,
+    }
 }
 
 /// Runs `script` with Node, with the port of a server in `PORT` and the folder of the certificates

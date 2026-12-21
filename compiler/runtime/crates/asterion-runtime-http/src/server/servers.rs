@@ -90,7 +90,7 @@ fn settings(bodies: Bodies, tls: Option<Tls>) -> Settings {
 fn listen_settings(address: u64, settings: &Settings) -> Pair {
     let address = text::string(address);
     let keys = match settings.tls.as_ref().map(secure::keys).transpose() {
-        Ok(keys) => keys,
+        Ok(keys) => keys.map(Arc::new),
         Err(problem) => {
             return results::answer(Waited::Done(()), |()| problem.failure(&address));
         }
@@ -108,7 +108,7 @@ struct Setup {
     connections: usize,
     bodies: Bodies,
     /// The keys of a server that speaks TLS.
-    keys: Option<Keys>,
+    keys: Option<Arc<Keys>>,
 }
 
 /// Listens at `address`.

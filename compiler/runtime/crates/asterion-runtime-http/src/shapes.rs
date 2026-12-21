@@ -39,6 +39,7 @@ pub(super) struct Settings {
 }
 
 /// The paths of the keys of a server that speaks TLS.
+#[derive(Clone)]
 #[cfg_attr(
     not(feature = "tls"),
     expect(dead_code, reason = "a server without TLS reads no keys")

@@ -11,7 +11,6 @@ use crate::problems::HttpProblem;
 use crate::shapes::Tls;
 
 /// The keys of a server, which there cannot be.
-#[derive(Clone)]
 pub(crate) enum Keys {}
 
 /// Why there are no keys.
@@ -21,6 +20,6 @@ pub(crate) fn keys(_: &Tls) -> Result<Keys, HttpProblem> {
 }
 
 /// Never called, as there are no keys.
-pub(crate) fn serve(keys: &Keys, _: TcpStream, _: Arc<str>, _: Arc<Arrival>) -> Ready<()> {
-    match *keys {}
+pub(crate) fn serve(keys: &Arc<Keys>, _: TcpStream, _: Arc<str>, _: Arc<Arrival>) -> Ready<()> {
+    match **keys {}
 }

@@ -3942,24 +3942,50 @@ const $ = (() => {
   const NONE = { tag: "None" };
   const serverSettings = (in_parts, tls) => ({ connections: 10000, in_parts, tls });
   const tlsOf = (keys) => ({ tag: "Some", _0: { keys } });
-  // The keys of a server that speaks TLS, read once, or the problem with them.
-  const tlsKeys = (keys) => {
-    const fs = globalThis.process?.getBuiltinModule?.("node:fs");
+  // What is in the files of a server that speaks TLS, or `null` for one that cannot be read.
+  const tlsFiles = (keys) => {
+    const fs = globalThis.process.getBuiltinModule("node:fs");
+    const read = (path) => {
+      try {
+        return fs.readFileSync(path);
+      } catch {
+        return null;
+      }
+    };
+    return { cert: read(keys.certificate), key: read(keys.key) };
+  };
+  const sameFile = (left, right) => (left === null ? right === null : right !== null && left.equals(right));
+  // Looks at the files of a server again, at most once a second, when a connection arrives. If
+  // they changed, new connections get the new keys. If those cannot be used, the server goes on
+  // with the keys that it has, and says so once for each change.
+  const keepKeys = (server, keys, first) => {
+    let files = first;
+    let looked = Date.now();
+    server.lookAgain = () => {
+      if (Date.now() - looked < 1000) return;
+      looked = Date.now();
+      const found = tlsFiles(keys);
+      if (Object.keys(found).every((name) => sameFile(found[name], files[name]))) return;
+      files = found;
+      const read = tlsKeys(keys, found);
+      if (read.problem === undefined) server.server.setSecureContext(read);
+      else console.error(`error: the server goes on with the keys that it has, because ${read.problem._0}`);
+    };
+  };
+  // The keys in the files of a server that speaks TLS, or the problem with them.
+  const tlsKeys = (keys, files) => {
     const crypto = globalThis.process?.getBuiltinModule?.("node:crypto");
     const unreadable = (what, path) => ({
       problem: { tag: "NoAnswer", _0: `the ${what} \`${path}\` cannot be read` },
     });
-    let cert;
-    let key;
+    const { cert, key } = files;
     try {
-      cert = fs.readFileSync(keys.certificate);
       new crypto.X509Certificate(cert);
     } catch {
       return unreadable("certificate", keys.certificate);
     }
     let privateKey;
     try {
-      key = fs.readFileSync(keys.key);
       privateKey = crypto.createPrivateKey(key);
     } catch {
       return unreadable("key", keys.key);
@@ -4017,6 +4043,7 @@ const $ = (() => {
     const waiting = [];
     const take = (socket) => {
       server.sockets.add(socket);
+      server.lookAgain();
       for (const taker of takers) taker.call(nodeServer, socket);
       socket.on("close", () => {
         server.sockets.delete(socket);
@@ -4037,7 +4064,8 @@ const $ = (() => {
     if (http === undefined) return httpError(address, { tag: "NotAllowed" });
     const parsed = parseNetAddress(address);
     if (parsed === null) return httpError(address, { tag: "BadUrl" });
-    const read = settings.tls.tag === "None" ? null : tlsKeys(settings.tls._0.keys);
+    const files = settings.tls.tag === "None" ? null : tlsFiles(settings.tls._0.keys);
+    const read = settings.tls.tag === "None" ? null : tlsKeys(settings.tls._0.keys, files);
     if (read?.problem !== undefined) return httpError(address, read.problem);
     let nodeServer = null;
     let server = null;
@@ -4055,6 +4083,7 @@ const $ = (() => {
         closed: false,
         parts: settings.in_parts,
         dropWaiting: () => {},
+        lookAgain: () => {},
       };
       limitConnections(server, Math.max(1, settings.connections));
       const onError = (error) => {
@@ -4064,7 +4093,10 @@ const $ = (() => {
         else resolve(httpError(address, httpListenProblem(error)));
       };
       nodeServer.once("error", onError);
-      if (read !== null) nodeServer.on("session", closeUnusedSession);
+      if (read !== null) {
+        keepKeys(server, settings.tls._0.keys, files);
+        nodeServer.on("session", closeUnusedSession);
+      }
       nodeServer.on("request", (req, res) => {
         if (server.closed) {
           res.destroy();
