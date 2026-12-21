@@ -69,6 +69,9 @@ pub(crate) fn body(
             let definition = (!is_wrapper).then_some(&definition);
             writer.checked(definition, *value, check, &json)
         }
+        (Derivable::FromRow, [row]) => {
+            writer.read_row(&definition, *row, signature::column(&lowering.names)?)
+        }
         _ => return None,
     };
     Some(Body {

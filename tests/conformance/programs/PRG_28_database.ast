@@ -1,0 +1,240 @@
+import std/clock with Time
+import std/decimal with Decimal
+import std/postgres with
+  Cell,
+  Column,
+  Database,
+  DatabaseError,
+  FromColumn,
+  Migration,
+  Query,
+  Rows,
+  ToPart,
+  Value,
+  sql
+import std/uuid
+
+opaque type OrderId = i64
+  deriving (Eq, Debug, ToPart)
+
+impl FromColumn for OrderId {
+  fn from_column(cell: Cell) -> Self does Fail[String] {
+    let number = i64.from_column(cell)
+    if number < 1 { Fail.raise("${number} is not the number of an order") }
+    OrderId(number)
+  }
+}
+
+type Order = { id: OrderId, note: Option[String], tags: Array[String] }
+  deriving (Eq, Debug, FromRow)
+
+fn column(name: String, kind: String) -> Column { Column { name, kind } }
+
+/// What reading a value of a type gives.
+fn read[T: FromColumn](value: Value, kind: String) -> Result[T, String] {
+  try T.from_column(Cell { value, kind })
+}
+
+/// Reads one order from a row.
+fn order(columns: Array[Column], row: Array[Value]) -> Result[Order, DatabaseError] {
+  try postgres.answered(fn(_) postgres.rows(columns, [row])) {
+    postgres.one(sql"select * from orders")
+  }
+}
+
+test "a value in a query is a parameter whatever is in it" {
+  let name = "'; drop table orders; --"
+  let query = sql"select * from orders where name = ${name} and id = ${7}"
+  assert(query.text() == "select * from orders where name = $1 and id = $2")
+  assert(query.values() == [Text(name), Whole(7)])
+  assert(sql"select 1".text() == "select 1" && sql"".text() == "")
+}
+
+test "queries are put together from pieces that keep their values" {
+  let limit = sql"limit ${10}"
+  let rules = [sql"a = ${1}", sql"b is null", sql"c = ${"x"}"]
+  let query = sql"select ${postgres.name("odd \"name\"")} from t where ${postgres.join(rules, sql" and ")} ${limit}"
+  assert(
+    query.text()
+      == "select \"odd \"\"name\"\"\" from t where a = $1 and b is null and c = $2 limit $3",
+  )
+  assert(query.values() == [Whole(1), Text("x"), Whole(10)])
+  let rows = [("a", 1), ("b", 2)].map(fn(row) sql"(${row.0}, ${row.1})")
+  let insert = sql"insert into t values ${rows}"
+  assert(insert.text() == "insert into t values ($1, $2), ($3, $4)")
+  assert(insert.values() == [Text("a"), Whole(1), Text("b"), Whole(2)])
+}
+
+test "each type becomes the value of its kind" {
+  let nothing: Option[i32] = None
+  let bytes: Array[u8] = [1, 2]
+  let query = sql"${true}${18446744073709551615_u64}${0.5}${nothing}${Some(3)}${bytes}${[Some("a"), None]}${Decimal.from(5)}"
+  assert(
+    query.values()
+      == [
+        Flag(true),
+        Exact("18446744073709551615"),
+        Float(0.5),
+        Null,
+        Whole(3),
+        Bytes([1, 2]),
+        Items([Text("a"), Null]),
+        Exact("5"),
+      ],
+  )
+}
+
+test "a row becomes a record by the names of its columns" {
+  let columns = [column("more", "date"), column("tags", "text[]"), column("note", "text")]
+    .push(column("id", "int8"))
+  let row: Array[Value] = [Unread, Items([Text("a")]), Null, Whole(7)]
+  assert(order(columns, row) == Ok(Order { id: OrderId(7), note: None, tags: ["a"] }))
+}
+
+test "a column that does not fit is a failure with its name and the types" {
+  let id = column("id", "int8")
+  let note = column("note", "text")
+  let tags = column("tags", "text[]")
+  let problem = fn(columns: Array[Column], row: Array[Value]) {
+    match order(columns, row) {
+      Err(BadColumn { column, problem }) => "${column}: ${problem}"
+      other => other.debug()
+    }
+  }
+  assert(problem([id, tags], [Whole(1), Items([])]) == "note: the answer has no such column")
+  assert(problem([id, id], [Whole(1), Whole(1)]) == "id: the answer has more than one")
+  assert(problem([column("id", "text")], [Text("1")]) == "id: `i64` cannot be read from `text`")
+  assert(problem([id], [Null]) == "id: it is null, and `i64` cannot be; an `Option` can")
+  assert(problem([id], [Whole(0)]) == "id: 0 is not the number of an order")
+  let nulls = problem([id, note, tags], [Whole(1), Null, Items([Null])])
+  assert(nulls == "tags: it is null, and `String` cannot be; an `Option` can")
+}
+
+test "a number is read only from a type that always fits, or checked" {
+  let small: Result[i32, String] = read(Whole(1), "int4")
+  assert(small == Ok(1))
+  let large: Result[i32, String] = read(Whole(1), "int8")
+  assert(large == Err("`i32` cannot be read from `int8`"))
+  let unsigned: Result[usize, String] = read(Whole(-1), "int8")
+  assert(unsigned == Err("-1 does not fit `usize`"))
+  let price: Result[Decimal, String] = read(Exact("12.50"), "numeric")
+  assert(price.debug() == "Ok(12.5)")
+  let whole: Result[Decimal, String] = read(Whole(3), "int4")
+  assert(whole.debug() == "Ok(3)")
+  let half: Result[f64, String] = read(Exact("0.5"), "numeric")
+  assert(half == Err("`f64` cannot be read from `numeric`"))
+  let bytes: Result[Array[u8], String] = read(Bytes([1]), "bytea")
+  assert(bytes == Ok([1]))
+  let day: Result[Time, String] = read(Unread, "date")
+  assert(
+    day
+      == Err(
+        "`Time` cannot be read from `date`, but a cast in the query can make it another type, as in `::text`",
+      ),
+  )
+}
+
+/// As many rows as the first value of a query says.
+fn counted(query: Query) -> Rows {
+  let numbers: Array[Array[Value]] = [[Whole(0)], [Whole(1)]]
+  let count = match query.values() {
+    [Whole(1)] => 1
+    [Whole(2)] => 2
+    _ => 0
+  }
+  postgres.rows([column("n", "int8")], numbers.take(count))
+}
+
+test "one, maybe, value, and execute look at the number of rows" {
+  let results = postgres.answered(counted) {
+    let none: Result[i64, DatabaseError] = try postgres.value(sql"${0}")
+    let one: Result[i64, DatabaseError] = try postgres.value(sql"${1}")
+    let two: Result[i64, DatabaseError] = try postgres.value(sql"${2}")
+    let all: Result[Array[i64], DatabaseError] = try postgres.column_of(sql"${2}")
+    (none, one, two, all, try postgres.execute(sql"${2}"))
+  }
+  assert(results == (Err(NoRow), Ok(0), Err(ManyRows(2)), Ok([0, 1]), Ok(2)))
+}
+
+/// Runs `body` with a database that writes down what it is asked, and gives that.
+fn log[T](body: fn() -> T does Database) -> (T, String) {
+  let mut log = ""
+  let mut last: i64 = 0
+  let place = fn(within: Option[postgres.Transaction]) {
+    match within {
+      Some(transaction) => "${transaction.number()}"
+      None => "-"
+    }
+  }
+  handle body() {
+    Database.run(within, query) => {
+      log = "${log}${place(within)}:${query.text()} "
+      resume(Ok(postgres.changed(1)))
+    }
+    Database.begin(within, _) => {
+      last = last + 1
+      log = "${log}${place(within)}:begin${last} "
+      resume(Ok(postgres.transaction_of(last)))
+    }
+    Database.commit(transaction) => {
+      log = "${log}commit${transaction.number()} "
+      resume(Ok(()))
+    }
+    Database.finish(transaction) => {
+      log = "${log}finish${transaction.number()} "
+      resume(())
+    }
+    return value => (value, log)
+  }
+}
+
+test "a transaction is committed at its end and only finished after a failure" {
+  let (result, asked) = log {
+    try postgres.transaction {
+      let _ = postgres.execute(sql"a")
+      let inner = try postgres.transaction {
+        let _ = postgres.execute(sql"b")
+        if true { Fail.raise(DatabaseError.NoRow) }
+      }
+      assert(inner == Err(NoRow))
+      let _ = postgres.execute(sql"c")
+      5
+    }
+  }
+  assert(result == Ok(5))
+  assert(asked == "-:begin1 1:a 1:begin2 2:b finish2 1:c commit1 finish1 ")
+}
+
+/// A database that has applied one migration.
+fn applied(query: Query) -> Rows {
+  if query.text().starts_with("select name") {
+    let columns = [column("name", "text"), column("statements", "text[]")]
+    postgres.rows(columns, [[Text("first"), Items([Text("create table a ()")])]])
+  } else {
+    postgres.changed(1)
+  }
+}
+
+test "migrations that are new are applied, and the others have to be the same" {
+  let first = Migration { name: "first", statements: [sql"create table a ()"] }
+  let second = Migration { name: "second", statements: [sql"create table b ()"] }
+  let other = Migration { name: "first", statements: [sql"create table c ()"] }
+  let migrate = fn(migrations: Array[Migration]) {
+    try postgres.answered(applied, fn() postgres.migrate(migrations))
+  }
+  assert(migrate([first]) == Ok([]))
+  assert(migrate([first, second]) == Ok(["second"]))
+  let changed = "was changed after it was applied"
+  assert(migrate([other]) == Err(BadMigration { name: "first", problem: changed }))
+  let moved = "was applied, but is not at the same place in the list"
+  assert(migrate([second, first]) == Err(BadMigration { name: "first", problem: moved }))
+  assert(migrate([]) == Err(BadMigration { name: "first", problem: moved }))
+}
+
+test "a UUID is read from its text and shown in small letters" {
+  let id = try uuid.parse("0192F3C1-7C4E-7B0A-9D53-0C6A2B1E4F88")
+  assert(id.map(fn(id) "${id}") == Ok("0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88"))
+  for wrong in ["", "0192f3c17c4e7b0a9d530c6a2b1e4f88", "g192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88"] {
+    assert((try uuid.parse(wrong)).is_err())
+  }
+}

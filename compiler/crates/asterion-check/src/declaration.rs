@@ -259,13 +259,15 @@ fn problem_of_derived(
         let message = format!("`{name}` cannot have a function in parentheses");
         (message, "only `Decode` has one, as in `Decode(parse)`")
     } else {
-        let is_written =
-            ["Eq", "Ord", "Debug", "Display", "Encode", "Decode"].contains(&name.as_str());
+        let is_written = [
+            "Eq", "Ord", "Debug", "Display", "Encode", "Decode", "FromRow",
+        ]
+        .contains(&name.as_str());
         if is_written || matches!(definition, TypeDefinition::Wrapper(_)) {
             return None;
         }
-        let note = "`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, and `Decode`, and an \
-                    `opaque` type around another type passes on the other traits of that type";
+        let note = "`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, and `FromRow`, \
+                    and an `opaque` type around another type passes on the other traits of that type";
         (format!("`{name}` cannot be derived"), note)
     };
     Some((message, note))

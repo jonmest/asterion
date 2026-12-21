@@ -294,7 +294,8 @@ fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> S
         | Derivable::Ord
         | Derivable::Debug
         | Derivable::Display
-        | Derivable::Encode => !is_wrapper && !has_function,
+        | Derivable::Encode
+        | Derivable::FromRow => !is_wrapper && !has_function,
     });
     match of {
         Some(of) => Source::Written(of),

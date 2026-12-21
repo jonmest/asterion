@@ -8,5 +8,6 @@ pub(crate) mod remote;
 pub(crate) mod remote_rules;
 pub(crate) mod remote_short;
 mod remote_streams;
+mod rows;
 pub(crate) mod signature;
 mod text;

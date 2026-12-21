@@ -21,7 +21,7 @@ pub struct Context<'program> {
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
-const SYSTEM_EFFECTS: [SystemEffect; 14] = [
+const SYSTEM_EFFECTS: [SystemEffect; 15] = [
     FILES,
     NET,
     HTTP,
@@ -30,6 +30,7 @@ const SYSTEM_EFFECTS: [SystemEffect; 14] = [
     HTTP_SETUP,
     HTTPS_CLIENT,
     HTTP_PARTS,
+    POSTGRES,
     SystemEffect {
         module: "std/random",
         name: "Random",
@@ -99,6 +100,12 @@ const HTTPS_CLIENT: SystemEffect = SystemEffect {
 const HTTP_SETUP: SystemEffect = SystemEffect {
     module: "std/http",
     name: "HttpSetup",
+};
+
+/// The client of Postgres (PRG-28).
+const POSTGRES: SystemEffect = SystemEffect {
+    module: "std/postgres",
+    name: "Postgres",
 };
 
 /// Bodies in parts, for web servers and requests (PRG-19).
@@ -315,6 +322,12 @@ impl<'program> Context<'program> {
     #[must_use]
     pub fn http_parts_effect(&self) -> Option<ItemId> {
         self.effect_item(&HTTP_PARTS)
+    }
+
+    /// The standard effect `Postgres` from `std/postgres`, if loaded (PRG-28).
+    #[must_use]
+    pub fn postgres_effect(&self) -> Option<ItemId> {
+        self.effect_item(&POSTGRES)
     }
 
     /// The declaration of a standard effect, if its module is loaded.

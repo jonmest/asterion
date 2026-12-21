@@ -37,6 +37,29 @@ fn warnings_do_not_stop_the_program() {
     assert!(compilation.program.is_some());
 }
 
+// [PRG-28], [TYP-24]
+#[test]
+fn only_an_open_record_of_columns_can_derive_from_row() {
+    for (code, message) in [
+        (
+            "type A = | B deriving (FromRow)",
+            "a row is read as a record that is not `opaque`",
+        ),
+        (
+            "opaque type A = { b: i32 } deriving (FromRow)",
+            "a row is read as a record that is not `opaque`",
+        ),
+        (
+            "type B = { c: i32 }\ntype A = { b: B } deriving (FromRow)",
+            "FromColumn",
+        ),
+        ("opaque type A = i32 deriving (FromRow)", "FromRow"),
+    ] {
+        let problems = problems(code);
+        assert!(problems.contains(message), "{code}\n{problems}");
+    }
+}
+
 // [EFF-07]
 #[test]
 fn an_implementation_with_one_effect_twice_is_only_warned_about() {

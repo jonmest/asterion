@@ -105,7 +105,7 @@ impl Writer<'_> {
         match definition {
             Definition::Record(fields) => {
                 let constructor = Constructor::Type(self.ty);
-                self.record(constructor, fields.iter().copied(), of, json)
+                self.record(constructor, fields.iter().copied(), of, json.decode_field)
             }
             Definition::Variants(all) => {
                 let mut arms = Vec::new();
@@ -132,7 +132,7 @@ impl Writer<'_> {
         };
         if let Some(labels) = &parts.labels {
             let fields = labels.iter().copied().zip(parts.nodes.iter().copied());
-            return self.record(constructor, fields, of, json);
+            return self.record(constructor, fields, of, json.decode_field);
         }
         let function = self.add(Expr::Constructor(constructor), self.node);
         if parts.nodes.is_empty() {
@@ -160,20 +160,20 @@ impl Writer<'_> {
         self.add(call, self.node)
     }
 
-    /// A record whose fields are read from the fields of an object.
-    fn record(
+    /// A record whose fields are read by `read`, which takes the whole and the name of the field.
+    pub(super) fn record(
         &mut self,
         constructor: Constructor,
         fields: impl Iterator<Item = (Symbol, NodeId)>,
         of: LocalId,
-        json: &Json,
+        read: ItemId,
     ) -> ExprId {
         let mut values = Vec::new();
         for (name, node) in fields {
             let whole = self.read(of);
             let text = self.string(&self.symbols.text(name));
             // At the field, so that a type without `Decode` is reported there.
-            let function = self.add(Expr::Function(json.decode_field), node);
+            let function = self.add(Expr::Function(read), node);
             let value = self.apply(function, &[whole, text], node);
             values.push(FieldValue { name, value, node });
         }

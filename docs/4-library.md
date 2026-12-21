@@ -15,7 +15,7 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
-// Traits: Eq, Debug, Encode, Decode
+// Traits: Eq, Debug, Encode, Decode, ToPart, FromColumn
 
 /// The result of something that can fail.
 pub type Result[T, E] =
@@ -394,7 +394,7 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
 - `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`.
 
 ```ml
@@ -523,7 +523,7 @@ fn print_line[T: Display](value: local T) -> Unit does Console
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Encode`, `Decode`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -975,9 +975,8 @@ pub effect HttpParts {
   fn stop(writer: Writer) -> Unit
 }
 
-/// The keys of a server that speaks TLS, or of a client that presents a certificate: the paths of
-/// two PEM files, with the certificate and those that lead from it to a root, and with its private
-/// key.
+/// The keys of a server that speaks TLS: the paths of two PEM files, with the certificate of the
+/// server and those that lead from it to a root, and with its private key.
 pub type TlsKeys = { certificate: String, key: String }
   deriving (Eq, Debug)
 // Traits: Eq, Debug
@@ -985,57 +984,12 @@ pub type TlsKeys = { certificate: String, key: String }
 /// Web servers that speak TLS, for `https` URLs. Their servers are used with the operations of
 /// `HttpServer`. Its operations wait, so other tasks can run meanwhile.
 pub effect HttpsServer {
-  /// Reads the keys, and starts to take requests at `address` over TLS, with HTTP/2 or
+  /// Reads the keys once, and starts to take requests at `address` over TLS, with HTTP/2 or
   /// HTTP/1.1 as each client chooses. Port 0 lets the system choose.
   fn listen(address: String, keys: TlsKeys) -> Server does Fail[HttpError]
   /// Like `listen`, but `HttpServer.next` gives each request as soon as its head has come, with an
   /// empty body that is read in parts.
   fn listen_in_parts(address: String, keys: TlsKeys) -> Server does Fail[HttpError]
-}
-
-/// How a server listens. `settings()` gives the usual ones, to change with `with`.
-pub type Settings = {
-  /// How many connections the server has open at once. More wait until one closes.
-  connections: usize,
-  /// Whether `HttpServer.next` gives each request as soon as its head has come, with an empty
-  /// body that is read in parts.
-  in_parts: Bool,
-  /// What a server needs to speak TLS, for `https` URLs.
-  tls: Option[Tls],
-}
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How a server speaks TLS.
-pub type Tls = { keys: TlsKeys, clients: Clients }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Whether a server asks its clients for certificates. The path is that of a PEM file with the
-/// roots that the certificates must lead to.
-pub type Clients =
-  /// The server does not ask.
-  | NotAsked
-  /// A client may present a certificate. One that is not accepted ends the connection.
-  | Optional(String)
-  /// A client without a certificate that is accepted gets no answer.
-  | Required(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Requests that present a certificate of the client. Its operation waits, so other tasks can run
-/// meanwhile.
-pub effect HttpsClient {
-  /// Sends a request as `Http.open` does, and presents the certificate `keys` if the server asks
-  /// for one.
-  fn open(request: Request, keys: TlsKeys) -> Stream does Fail[HttpError]
-}
-
-/// Web servers with settings. They are used with the operations of `HttpServer`. Its operation
-/// waits, so other tasks can run meanwhile.
-pub effect HttpSetup {
-  /// Starts to take requests at `address`. Port 0 lets the system choose.
-  fn listen(address: String, settings: Settings) -> Server does Fail[HttpError]
 }
 
 /// A request or an answer, which has headers.
@@ -1072,13 +1026,6 @@ fn server(number: i32, address: String) -> Server
 /// Makes a waiting request from its number, a request, and the address it came from.
 fn asked(number: i32, request: Request, from: String) -> Asked
 
-/// The waiting request with the name in the certificate of its client.
-fn with_client(asked: Asked, name: String) -> Asked
-
-/// The name in the certificate that the client of a waiting request presented, as `client_name`
-/// gives it.
-fn client(asked: local Asked) -> Option[String]
-
 /// The request of a waiting request.
 fn request_of(asked: local Asked) -> Request
 
@@ -1087,9 +1034,6 @@ fn from(asked: local Asked) -> String
 
 /// The address that a server listens on, with the port that the system chose.
 fn address(server: local Server) -> String
-
-/// The usual settings: 10000 connections, whole bodies, and no TLS.
-fn settings() -> Settings
 
 /// A request with no headers and an empty body.
 fn request(method: Method, url: String) -> Request
@@ -1118,13 +1062,6 @@ fn opened[T, E](
 /// Sends `request`, reads its whole body, and closes the stream.
 fn send(request: Request) -> Response does Http, Fail[HttpError]
 
-/// Runs `body`, and presents the certificate `keys` to each server that asks for one during its
-/// requests.
-fn with_certificate[T, E](
-  keys: TlsKeys,
-  body: fn() -> T does (Http, E),
-) -> T does Http, HttpsClient, E
-
 /// Sends the head of `request`, lets `body` write the body of the request in parts, and reads the
 /// whole answer. The `body` field of `request` is not sent.
 fn send_stream[E](
@@ -1141,11 +1078,6 @@ fn write_text(out: local Writer, text: String) -> Unit does HttpParts, Fail[Http
 /// The body of the request whose function runs in this task, as a stream to read with
 /// `Http.read`. Panics outside of a request function, or for another request.
 fn body_stream(request: Request) -> Stream
-
-/// The name in the certificate that the client of the request presented: the common name of its
-/// subject. `None` if the client presented none, or the server did not ask. `request` is the one
-/// whose function runs in this task. Panics outside of a request function, or for another request.
-fn client_name(request: Request) -> Option[String]
 
 /// Answers the request whose function runs in this task: sends `status` and `headers` at once,
 /// lets `body` write the body in parts, and ends it. Gives a response with an empty body, which
@@ -1231,13 +1163,6 @@ fn serve_tls_in_parts[X: Display, E](
   keys: TlsKeys,
   handler: kept fn(Request) -> Response does (Async, Fail[X], E),
 ) -> Unit does HttpServer, HttpsServer, Async, Fail[HttpError], E
-
-/// Like `serve`, but with settings.
-fn serve_with[X: Display, E](
-  address: String,
-  settings: Settings,
-  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
-) -> Unit does HttpServer, HttpSetup, Async, Fail[HttpError], E
 ```
 
 ## `std/i16`
@@ -1693,7 +1618,7 @@ pub type Json =
   | List(Array[Json])
   | Object(Array[(String, Json)])
   deriving (Eq, Debug)
-// Traits: Eq, Debug, Encode, Decode
+// Traits: Eq, Debug, Encode, Decode, ToPart, FromColumn
 
 /// Why JSON could not be read, or does not fit a type.
 pub type DecodeError = {
@@ -2190,17 +2115,302 @@ fn flatten[T](option: local Option[Option[T]]) -> Option[T]
 fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
 ```
 
-## `std/password`
-What a service keeps of a password.
+## `std/postgres`
+Postgres as an effect: queries whose values are always parameters, rows as records, transactions, and migrations.
+
+- `Query`, an opaque type. A statement and its values, which go to the server apart from its text. `sql` makes one. Traits: `Eq`, `Debug`, `ToPart`.
+- `Rows`, an opaque type. The answer of the server to a statement. Traits: `Eq`, `Debug`.
+- `Row`, an opaque type. One row of an answer. Traits: `Eq`, `Debug`.
+- `Transaction`, an opaque type. A transaction that has begun. `Database.finish` ends its use.
+- `Pool`, an opaque type. Connections to a server. `Postgres.close` ends their use.
 
 ```ml
-/// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
-/// gives another text each time. It takes about a tenth of a second on purpose.
-fn hash(password: local String) -> String does Random
+/// A value of Postgres, as it goes to the server and comes back.
+pub type Value =
+  | Null
+  | Flag(Bool)
+  /// `int2`, `int4`, `int8`, or `oid`.
+  | Whole(i64)
+  /// `float4` or `float8`.
+  | Float(f64)
+  /// The digits of a `numeric`.
+  | Exact(String)
+  | Text(String)
+  /// `timestamptz`.
+  | Moment(Time)
+  | Id(Uuid)
+  /// The text of a `json` or `jsonb`.
+  | Document(String)
+  /// `bytea`.
+  | Bytes(Array[u8])
+  /// An array.
+  | Items(Array[Value])
+  /// A value of a type that this module does not read. A cast in the query makes it one that it
+  /// does, as in `day::text`.
+  | Unread
+  deriving (Eq, Debug)
+// Traits: Eq, Debug, ToPart
 
-/// Whether `hash` was made of `password`. It is `false` for a text that `hash` did not make. It takes
-/// about a tenth of a second on purpose.
-fn matches(password: local String, hash: local String) -> Bool
+/// What a `${}` of `sql` stands for: a value, or a piece of a query.
+pub type Part =
+  | Single(Value)
+  | Piece(Query)
+
+/// Types whose values can stand in a `${}` of `sql`.
+pub trait ToPart {
+  /// The part that `self` stands for.
+  fn to_part(self) -> Part
+
+  /// The part that an array of the type stands for: one value, which is an array of Postgres.
+  fn array_to_part(items: Array[Self]) -> Part {
+    Single(Items(items.map(fn(item) item.to_part().single())))
+  }
+}
+
+/// A value in a row, and the name of its type in Postgres, such as `int4` or `text[]`.
+pub type Cell = { value: Value, kind: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Types whose values can be read from a column. A failure says why, such as
+/// `` `i32` cannot be read from `text` ``.
+pub trait FromColumn {
+  /// Reads a value of this type.
+  fn from_column(cell: Cell) -> Self does Fail[String]
+
+  /// Reads an array of values of this type, which is an array of Postgres.
+  fn array_from_column(cell: Cell) -> Array[Self] does Fail[String] {
+    let kind = cell.kind.strip_suffix("[]").unwrap_or(cell.kind)
+    match cell.value {
+      Items(items) => items.map(fn(value) Self.from_column(Cell { value, kind }))
+      _ => unfit(cell, "an array")
+    }
+  }
+}
+
+/// The name of a column of an answer, and the name of its type in Postgres.
+pub type Column = { name: String, kind: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The rule that a change broke.
+pub type Constraint =
+  /// `unique` or `primary key`.
+  | Unique
+  | ForeignKey
+  | Check
+  | NotNull
+  | Exclusion
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why Postgres did not do what was asked.
+pub type DatabaseError =
+  /// No connection could be opened, with the reason.
+  | NotConnected(String)
+  /// The connection was lost. Whether the last statement had an effect is not known.
+  | ConnectionLost(String)
+  /// A time limit ran out: that of `Options`, or one of the server.
+  | TimedOut(String)
+  /// A change broke a rule of a table. `name` is the name of the constraint, or of the column for
+  /// `NotNull`.
+  | Violated { constraint: Constraint, name: String, table: String, message: String }
+  /// Another transaction came in between, or two waited for each other. The same transaction can
+  /// succeed when it runs again.
+  | Conflict(String)
+  /// The server refused the statement for another reason, with the code of Postgres (SQLSTATE).
+  | Rejected { code: String, message: String }
+  /// A value does not fit the place in the statement where it stands.
+  | BadValue(String)
+  /// A column cannot be read as the type of its field, or is not there.
+  | BadColumn { column: String, problem: String }
+  /// `one` or `value` found no row.
+  | NoRow
+  /// `one`, `maybe`, or `value` found this many rows.
+  | ManyRows(usize)
+  /// The migrations that were applied are not the first ones of the list.
+  | BadMigration { name: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// What a transaction sees of others that run at the same time.
+pub type Isolation =
+  /// What the database is set to, which is `read committed` unless somebody changed it.
+  | AsSet
+  /// The data as it was when the transaction began.
+  | RepeatableRead
+  /// As if the transactions ran one after the other. A transaction for which that is not possible
+  /// fails with `Conflict`.
+  | Serializable
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A database. Its operations wait, so other tasks can run meanwhile. Programs use the functions
+/// of this module, which perform them.
+pub effect Database {
+  /// Runs a statement inside a transaction, or on its own.
+  fn run(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
+  /// Begins a transaction, or a part of `within` that can be taken back alone.
+  fn begin(
+    within: Option[Transaction],
+    isolation: Isolation,
+  ) -> Transaction does Fail[DatabaseError]
+  /// Keeps the changes of a transaction.
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+  /// Ends the use of a transaction, and takes its changes back if it was not committed. It does
+  /// not wait.
+  fn finish(transaction: Transaction) -> Unit
+}
+
+/// How to reach a database, and how much of it to use.
+pub type Options = {
+  /// The address, such as `postgres://user:password@host:5432/name`. The connection is encrypted
+  /// and the certificate of the server checked, unless the address ends with `?sslmode=disable`.
+  url: String,
+  /// The largest number of connections that are open at the same time.
+  connections: usize,
+  /// How long to wait for a connection.
+  wait: Duration,
+  /// How long one statement can take.
+  limit: Duration,
+}
+
+/// The client of Postgres, which only the native target has. `connect` performs its operations.
+pub effect Postgres {
+  /// Opens a first connection, so that a wrong address or password is a failure at once.
+  fn open(options: Options) -> Pool does Fail[DatabaseError]
+  /// Like `Database.run`.
+  fn run(
+    pool: local Pool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> Rows does Fail[DatabaseError]
+  /// Like `Database.begin`.
+  fn begin(
+    pool: local Pool,
+    within: Option[Transaction],
+    isolation: Isolation,
+  ) -> Transaction does Fail[DatabaseError]
+  /// Like `Database.commit`.
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+  /// Like `Database.finish`.
+  fn finish(transaction: Transaction) -> Unit
+  /// Closes the connections.
+  fn close(pool: Pool) -> Unit
+}
+
+/// Types that a whole row can be read as. `deriving (FromRow)` writes it for a record: each field
+/// is read from the column with its name.
+pub trait FromRow {
+  /// Reads a value of this type.
+  fn from_row(row: Row) -> Self does Fail[DatabaseError]
+}
+
+/// A change of the tables, with a name that no other one in its list has.
+pub type Migration = { name: String, statements: Array[Query] }
+```
+
+```ml
+/// Makes a query of a template such as `sql"select name from users where id = ${id}"`. A value
+/// becomes a parameter, and never a part of the text. A query in a `${}` becomes a piece of the
+/// new one, with its own values.
+fn sql(text: Array[String], parts: Array[Part]) -> Query
+
+/// Makes a part of what stands in a `${}` of `sql`.
+fn embed[T: ToPart](value: T) -> Part
+
+/// The text of a query for the server, with `$1` for its first value.
+fn text(query: local Query) -> String
+
+/// The values of a query, in order.
+fn values(query: local Query) -> Array[Value]
+
+/// The pieces with `between` between them, as in `join(conditions, sql" and ")`.
+fn join(pieces: Array[Query], between: Query) -> Query
+
+/// The name of a table, a column, or something else as a piece of a query, in quotes, so that
+/// any text is only a name.
+fn name(name: local String) -> Query
+
+/// Fails because a value cannot be read as the type `wanted`.
+fn unfit[T](cell: local Cell, wanted: local String) -> T does Fail[String]
+
+/// Makes an answer with rows, for an own handler of `Database`. Each row has a value for each
+/// column.
+fn rows(columns: Array[Column], rows: Array[Array[Value]]) -> Rows
+
+/// Makes the answer of a statement that changed `count` rows, for an own handler of `Database`.
+fn changed(count: usize) -> Rows
+
+/// Makes a transaction from a number, so an own handler of `Database` can return one.
+fn transaction_of(number: i64) -> Transaction
+
+/// The number of a transaction, which the handler of `Database` gave it.
+fn number(transaction: local Transaction) -> i64
+
+/// The options for an address: at most 10 connections, 10 seconds to wait for one, and 30 seconds
+/// for a statement.
+fn options(url: String) -> Options
+
+/// Connects to the database at `url`, runs `body` with it, and closes the connections however
+/// `body` ends.
+fn connect[T, E](
+  url: String,
+  body: fn() -> T does (Database, E),
+) -> T does Postgres, Fail[DatabaseError], E
+
+/// `connect` with options.
+fn connect_with[T, E](
+  options: Options,
+  body: fn() -> T does (Database, E),
+) -> T does Postgres, Fail[DatabaseError], E
+
+/// Runs `body` with a database that is only a function from a statement to its answer, for tests.
+/// Transactions do nothing.
+fn answered[T, E](
+  answer: kept fn(Query) -> Rows does (Fail[DatabaseError], E),
+  body: fn() -> T does (Database, E),
+) -> T does E
+
+/// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if
+/// it fails, panics, or is cancelled. Inside another transaction, only the changes of `body` are
+/// taken back.
+fn transaction[T, E](
+  body: fn() -> T does (Database, E),
+) -> T does Database, Fail[DatabaseError], E
+
+/// `transaction` with a level. Only the outermost transaction can have one.
+fn transaction_at[T, E](
+  isolation: Isolation,
+  body: fn() -> T does (Database, E),
+) -> T does Database, Fail[DatabaseError], E
+
+/// Reads the column `name` of a row. Fails with `BadColumn` if there is none, or more than one.
+fn column[T: FromColumn](row: local Row, name: local String) -> T does Fail[DatabaseError]
+
+/// Runs a query and reads each row of its answer.
+fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one row. Fails with `NoRow` or `ManyRows` if it is not.
+fn one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one row or none. Fails with `ManyRows` if it is not.
+fn maybe[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer has one column, and reads it for each row.
+fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one value, as in `postgres.value(sql"select count(*) from orders")`.
+fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError]
+
+/// Runs a statement and gives the number of rows that it changed, or found.
+fn execute(query: Query) -> usize does Database, Fail[DatabaseError]
+
+/// Applies the migrations that the database does not have yet, in order and in one transaction,
+/// and gives their names. Programs that start at the same time wait for each other. The table
+/// `asterion_migrations` remembers the applied ones. Fails with `BadMigration` if they are not
+/// the first ones of the list, or if a statement of one has changed since.
+fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fail[DatabaseError]
 ```
 
 ## `std/random`
@@ -2503,7 +2713,7 @@ fn send_within[C: Encode + Call](
 ) -> Answer does Http, Async, Fail[CallProblem]
 
 /// The request for the one call that `body` makes, and the function that makes a message of its
-/// response, for a page that keeps its requests as values. `through` is the handler of
+/// response, for a page whose `update` gives back requests as values. `through` is the handler of
 /// the API that turns an operation into a call. The message gets the result of the operation, or
 /// the problem on the way or the failure that the operation declares, as one `Problem[X]`.
 ///
@@ -2520,7 +2730,7 @@ fn exchange[C: Encode + Call, T, X, R, Msg](
 ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
 
 /// The request for the stream that `body` asks for, and the function that makes a message of each
-/// thing that a page hears on it, for a page that keeps what it sends as values.
+/// thing that a page hears on it, for a page whose `update` gives back what it wants as values.
 /// `through` is the handler of the API that turns an operation into a call. `follow` reads the
 /// stream and gives what it hears to the function.
 ///
@@ -3282,4 +3492,25 @@ fn pow(value: usize, exponent: u32) -> usize
 
 /// `value` raised to `exponent`, or `None` if a result does not fit.
 fn checked_pow(value: usize, exponent: u32) -> Option[usize]
+```
+
+## `std/uuid`
+UUIDs: 128 bits that name something, such as the row of a table.
+
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+
+```ml
+/// Text that is not a UUID.
+pub type UuidError = { text: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// Reads a UUID: 32 digits and letters from `a` to `f`, large or small, in groups of 8, 4, 4, 4,
+/// and 12 with `-` between them.
+fn parse(text: String) -> Uuid does Fail[UuidError]
+
+/// A new UUID of random bits (version 4).
+fn new_random() -> Uuid does Random
 ```
