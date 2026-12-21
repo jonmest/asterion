@@ -27,7 +27,8 @@ Hidden parameters of functions become ordinary MIR locals, in this order: a word
 each type parameter that says whether it stands for objects, the text of each type parameter that
 the keys of the function's handlers need, the evidence for its needs, the handlers of its effects,
 and its own parameters. A closure, and every function as a value, gets itself, then handlers (zero
-if it has no effects), then its parameters.
+if it has no effects), then its parameters. A call does not pass a mark for a row variable that
+stands for no effects.
 
 ## What callers rely on
 

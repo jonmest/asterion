@@ -1,0 +1,14 @@
+// A function whose effect row variable is filled with no effects still runs its closure and
+// forwards the handlers it was given.
+
+fn run[T, E](body: fn() -> T does E) -> T does E { body() }
+
+fn twice[T, E](body: fn() -> T does E) -> T does E { run(body) }
+
+test "a row variable filled with no effects calls its closure" {
+  assert(run(fn() 41) == 41)
+  assert(twice(fn() 6 * 7) == 42)
+  let mut total = 0
+  for i in 0..4 { total = total + run(fn() i + 1) }
+  assert(total == 10)
+}

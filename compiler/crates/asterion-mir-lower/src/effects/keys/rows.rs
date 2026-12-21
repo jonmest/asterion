@@ -115,7 +115,7 @@ impl<'core> Lowering<'_, 'core> {
             let argument = argument.ok_or(Problem::Broken("a type argument is missing"))?;
             let value = match types::effects_of(argument)? {
                 [Ty::Parameter(own)] => self.row_handlers(own)?,
-                _ => self.number(Ty::Unit, 0)?.local,
+                _ => continue,
             };
             let key = self.context.text(CALLEE)?;
             let key = self.local_value("key", Class::Number, Value::Static(key))?;
