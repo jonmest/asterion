@@ -20,11 +20,11 @@
   [workspace]
   packages = ["shop", "shop_api", "tools/check"]
   ```
-  - Each entry is a directory inside the workspace that holds a package. The file of a workspace has this list and nothing else, so a workspace is not a package, and a workspace is not in the list of another one. A package in the list is not below another workspace inside of this one, because it would belong to that one.
+  - Each entry is a directory inside the workspace that holds a package. The file of a workspace has this list and, for an app, `[app]` (`[PKG-30]`), and nothing else, so a workspace is not a package, and a workspace is not in the list of another one. A package in the list is not below another workspace inside of this one, because it would belong to that one.
   - A package belongs to the nearest workspace above it, if that one lists it. The `asterion.lock` of all packages of a workspace is the one next to the file of the workspace (`[PKG-08]`); they have none of their own.
   - A package from Git has one commit in the whole workspace. Packages of the workspace that name different commits of it are an error.
   - `asterion update` writes the lock file for all packages of the workspace, wherever it is started.
-  - `asterion test`, `asterion build`, and `asterion audit` for the directory of the workspace run for each of its packages, in the order of the list. The other commands need one package.
+  - `asterion test`, `asterion build`, and `asterion audit` for the directory of the workspace run for each of its packages, in the order of the list. The other commands need one package. For an app, `asterion build` and `asterion dev` do what `[PKG-30]` says instead.
   - The packages of a workspace use each other by `path`, like other packages. `[trust]` stays with each program (`[PKG-11]`).
 - **[PKG-20]** **A new package:** `asterion new <name>` makes the directory `<name>` with a package of that name in it. `asterion init` makes one in the current directory, and the name of the directory is the name of the package. Either writes:
   - `asterion.toml` with `name` and the version `0.1.0`, and no dependencies;
@@ -109,9 +109,29 @@
   - A path is a file in the directory. `/` is `index.html`; if the package has none, `/` leads to `/dist/` (`[PKG-21]`). A path to a directory is its `index.html`. A path that leaves the directory, with `..` or through a link, is refused with the status 403, and a file or directory whose name starts with `.` is not served. The type of a file is said by its extension, and the browser is told not to keep a copy.
   - Every HTML file is served with a short script added, which no file on disk contains. It keeps a connection open to the server, so that the page loads again after each good build, and shows the messages of a failed build over the page.
   - The server watches `asterion.toml` and the files in `src/` of the package and of every dependency from a directory (`[PKG-13]`), and the files directly in the directory of the package, such as `index.html`. Files whose names start with `.` or end with `~`, as editors keep them, are not watched. It compares their times of change and sizes several times a second. After a change it builds again. A good build loads open pages again. A failed build prints its messages as `asterion build` does and shows them in open pages until the next good build; meanwhile the files of the last good build are served.
-  - `--api <url>` names a server, such as `http://127.0.0.1:8082`, that gets every request that the directory has no file for, and every request other than `GET` and `HEAD`, with the path of the request after the path of `<url>`. Its answer is passed back as it is. So a page can use relative URLs (`[PRG-16]`) for both its files and its server. Without `--api`, such a request gets the status 404 or 405. If the server cannot be reached, the status is 502.
-  - The command needs one package, not a workspace (`[PKG-04]`). It starts no other program, and when it ends, nothing is left of it but what the builds wrote into `dist`.
+  - `--api <url>` names a server, such as `http://127.0.0.1:8082`, that gets every request that the directory has no file for, and every request other than `GET` and `HEAD`, with the path of the request after the path of `<url>`. Its answer is passed back as it is, each part as it comes, so that a stream (`[PRG-24]`) arrives while it is open. So a page can use relative URLs (`[PRG-16]`) for both its files and its server. Without `--api`, such a request gets the status 404 or 405. If the server cannot be reached, the status is 502.
+  - The command needs one package, or a workspace that is an app (`[PKG-30]`), and no other workspace (`[PKG-04]`). For a package, it starts no other program. When it ends, nothing is left of it but what the builds wrote into `dist`.
 - **[PKG-23]** **Only the runtime that is used:** The JavaScript that the compiler writes for a program, for `asterion build`, `run`, `dev`, and `test`, contains only the parts of the runtime that the compiled program can use, without the comments of the runtime. A program that starts no task has no scheduler of tasks, and one without `Http` has no web client, so a page with a button is not as large as a web server. The parts follow from the compiled program alone, so the output stays the same for the same program (`[ARC-25]`), and what a program does is the same as with the whole runtime. Foreign code (`[FFI-01]`) cannot reach the runtime, only the values that the program passes it, so it needs no part of its own.
+
+- **[PKG-30]** **A page and its service:** A workspace whose file has `[app]` is an **app**: one of its packages is a page, another one the service that the page talks to, and the two are built and started together.
+  ```toml
+  [workspace]
+  packages = ["board_api", "board_page", "board_service"]
+
+  [app]
+  page = "board_page"
+  service = "board_service"
+  address = "BOARD_ADDRESS"
+  files = "BOARD_FILES"
+  assets = ["icon.svg", "images"]
+  ```
+  - `page` and `service` are two entries of `packages`, each with a `main`. The page needs a file `index.html` in its directory, because the service sends that file too.
+  - `address` and `files` are the names of two variables of the environment that the service reads (`[PRG-12]`): the address to listen at, such as `127.0.0.1:8082`, and the directory with the files of the page. Whoever starts the service sets them, and nothing else is passed to it. The service serves the files itself, `/` as `index.html`, as any other route.
+  - `assets` MAY name more files and directories in the directory of the page that belong to it. The files of the page are `index.html`, the JavaScript in `dist`, and these.
+  - `asterion build <workspace>` writes a directory `dist` in the workspace that can be put on a server as it is: the executable of the service, named after its package, and `page` with the files of the page. The service is built for the native target, or as JavaScript if the runtime library of the native target is not next to `asterion`, and `--target` chooses one of the two. As JavaScript, it is a directory with that name, whose `main.js` Node runs. The command prints how to start it. The two packages have their own `dist` as well, with `build.json` (`[PKG-19]`).
+  - `asterion dev <workspace>` serves the files of the page as `[PKG-22]` says, starts the service at a free port of `127.0.0.1`, with the workspace as its working directory, and passes every other request on to it. An HTML answer of the service gets the script of `asterion dev` too. `--api` cannot be given, because the app has its own service.
+  - After a change, only the package is built again that the changed file belongs to, itself or through its dependencies, and the service is started again only when it was built again. Files in the directory of the service outside of `src/`, such as its data, are not watched. The errors of both builds are shown over the page. A service that ends by itself is a problem that is shown there too, and it starts again after the next good build of it.
+  - When the command ends, in whatever way, the service gets the signal `SIGTERM`, and is ended after five seconds if it still runs.
 
 
 ## 8. Editors

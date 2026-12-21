@@ -212,7 +212,7 @@ internal = [
   "asterion-mir-verify",
   "asterion-render",
 ]
-external = ["clap", "sha2", "toml"]
+external = ["clap", "rustix", "sha2", "toml"]
 
 [crates.xtask]
 internal = ["asterion-syntax"]

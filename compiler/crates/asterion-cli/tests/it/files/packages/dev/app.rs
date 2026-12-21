@@ -1,0 +1,332 @@
+//! `asterion dev` and `asterion build` for an app: a page and its service (PKG-30). The runtime
+//! library of the native target has to be next to `asterion`: `just runtime`.
+
+use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::thread::sleep;
+use std::time::Duration;
+
+use crate::files::packages::dev::helpers::{self, DEADLINE, Dev, Events};
+
+const MANIFEST: &str = "[workspace]\npackages = [\"shared\", \"page\", \"service\"]\n\n\
+                        [app]\npage = \"page\"\nservice = \"service\"\naddress = \"APP_ADDRESS\"\n\
+                        files = \"APP_FILES\"\nassets = [\"style.css\"]\n";
+
+const SERVICE: &str = r#"import shared
+import std/async with Async
+import std/clock with Duration
+import std/env with Env, EnvError
+import std/http with HttpError, HttpParts, HttpServer, Request, Response
+
+fn route(files: String, request: Request) -> Response
+  does Async, HttpParts, Fail[HttpError] {
+  match http.path(request) {
+    "/api/word" => http.response(200, "${shared.word()}, ${files}")
+    "/about" => http.response(200, "<p>about</p></body>").with_header("content-type", "text/html")
+    "/api/stream" => http.response_stream(200, [], fn(out) {
+      out.write_text("one\n")
+      Async.sleep(Duration.seconds(600))
+    })
+    "/api/end" => panic("asked to end")
+    _ => http.response(404, "nothing here")
+  }
+}
+
+fn main() -> Unit does Env, Async, HttpParts, HttpServer, Fail[EnvError], Fail[HttpError] {
+  let files = Env.var("APP_FILES")
+  http.serve(Env.var("APP_ADDRESS"), fn(request) route(files, request))
+}
+"#;
+
+fn write(folder: &Path, file: &str, text: &str) {
+    let path = folder.join(file);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// The word that the page and the service share.
+fn shared(word: &str) -> String {
+    format!("pub fn word() -> String {{ \"{word}\" }}\n")
+}
+
+/// An app whose page and service use the package `shared`.
+fn app(name: &str) -> PathBuf {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("app")
+        .join(name);
+    if folder.exists() {
+        fs::remove_dir_all(&folder).unwrap();
+    }
+    write(&folder, "asterion.toml", MANIFEST);
+    write(
+        &folder,
+        "shared/asterion.toml",
+        "[package]\nname = \"shared\"\n",
+    );
+    write(&folder, "shared/src/lib.ast", &shared("first"));
+    for name in ["page", "service"] {
+        let manifest = format!(
+            "[package]\nname = \"{name}\"\n\n[dependencies]\nshared = {{ path = \"../shared\" }}\n"
+        );
+        write(&folder, &format!("{name}/asterion.toml"), &manifest);
+    }
+    let page = "import shared\n\nfn main() -> Unit does Console { print_line(shared.word()) }\n";
+    write(&folder, "page/src/main.ast", page);
+    write(&folder, "page/index.html", "<p>mine</p></body>\n");
+    write(&folder, "page/style.css", "p {}\n");
+    write(&folder, "service/src/main.ast", SERVICE);
+    folder
+}
+
+const STEP: Duration = Duration::from_millis(10);
+
+/// How many steps `DEADLINE` has.
+fn steps() -> u128 {
+    DEADLINE.as_millis() / STEP.as_millis()
+}
+
+/// The port of the service that `dev` started last. The line can come a moment after the page.
+fn service_port(dev: &Dev) -> u16 {
+    let mut ports = (0..steps()).filter_map(|_| {
+        let printed = dev.printed();
+        let (_, after) = printed
+            .rsplit_once("the service listens at 127.0.0.1:")
+            .or_else(|| {
+                sleep(STEP);
+                None
+            })?;
+        after.lines().next().map(|port| port.parse().unwrap())
+    });
+    ports.next().unwrap()
+}
+
+/// Waits until nothing listens on `port`.
+fn closed(port: u16) -> bool {
+    (0..steps()).any(|_| {
+        sleep(STEP);
+        TcpStream::connect(("127.0.0.1", port)).is_err()
+    })
+}
+
+// [PKG-30]
+#[test]
+fn a_page_and_its_service_are_served_at_one_address() {
+    let folder = app("served");
+    let dev = helpers::start(&folder, &[]);
+    let index = helpers::get(dev.port, "/");
+    assert!(
+        index.body.starts_with("<p>mine</p><script"),
+        "{}",
+        index.body
+    );
+    let script = helpers::get(dev.port, "/dist/main.js");
+    assert!(script.body.contains("\"first\""), "{}", script.body);
+    assert_eq!(helpers::get(dev.port, "/style.css").body, "p {}\n");
+    let page = fs::canonicalize(folder.join("page")).unwrap();
+    let word = helpers::get(dev.port, "/api/word").body;
+    assert_eq!(word, format!("first, {}", page.display()));
+    // The sources are no files of the page, so the service answers.
+    assert_eq!(helpers::get(dev.port, "/src/main.ast").body, "nothing here");
+    // A page of the service shows the messages of the builds too.
+    let about = helpers::get(dev.port, "/about");
+    assert!(about.body.contains("EventSource"), "{}", about.body);
+    assert!(
+        about
+            .head
+            .contains(&format!("content-length: {}", about.body.len())),
+        "{}",
+        about.head
+    );
+    // What comes on a stream arrives while it is open.
+    let mut stream = TcpStream::connect(("127.0.0.1", dev.port)).unwrap();
+    stream.set_read_timeout(Some(DEADLINE)).unwrap();
+    stream
+        .write_all(b"GET /api/stream HTTP/1.1\r\nhost: here\r\n\r\n")
+        .unwrap();
+    let mut came = String::new();
+    while !came.contains("one\n") {
+        let mut buffer = [0; 1024];
+        let count = stream.read(&mut buffer).unwrap();
+        assert!(count > 0, "the stream ended: {came}");
+        came.push_str(&String::from_utf8_lossy(&buffer[..count]));
+    }
+}
+
+// [PKG-30]
+#[test]
+fn only_what_a_change_touches_is_built_again() {
+    let folder = app("changing");
+    let dev = helpers::start(&folder, &[]);
+    let first = service_port(&dev);
+    let mut events = Events::open(dev.port);
+
+    // The page alone: the service goes on.
+    write(&folder, "page/style.css", "p { color: red; }\n");
+    assert_eq!(events.next().0, "reload");
+    assert_eq!(service_port(&dev), first);
+    let written = |file: &str| fs::metadata(folder.join(file)).unwrap().modified().unwrap();
+    let page = written("page/dist/main.js");
+
+    // The service alone, broken and mended. The one that runs goes on until the mended one starts.
+    write(&folder, "service/src/main.ast", "fn main( {\n");
+    let (event, messages) = events.next();
+    assert!(
+        event == "errors" && messages.contains("service/src/main.ast"),
+        "{messages}"
+    );
+    assert!(
+        helpers::get(dev.port, "/api/word")
+            .body
+            .starts_with("first, ")
+    );
+    write(
+        &folder,
+        "service/src/main.ast",
+        &SERVICE.replace("nothing", "nobody"),
+    );
+    assert_eq!(events.next().0, "reload");
+    assert_eq!(helpers::get(dev.port, "/none").body, "nobody here");
+    assert!(closed(first));
+    assert_eq!(written("page/dist/main.js"), page);
+
+    // What both use.
+    write(&folder, "shared/src/lib.ast", &shared("second"));
+    assert_eq!(events.next().0, "reload");
+    assert!(
+        helpers::get(dev.port, "/api/word")
+            .body
+            .starts_with("second, ")
+    );
+    let script = helpers::get(dev.port, "/dist/main.js").body;
+    assert!(script.contains("\"second\""), "{script}");
+}
+
+// [PKG-30]
+#[test]
+fn a_service_that_ends_is_said_and_starts_again_after_a_change() {
+    let folder = app("ending_service");
+    let dev = helpers::start(&folder, &[]);
+    let mut events = Events::open(dev.port);
+    helpers::get(dev.port, "/api/end");
+    let (event, messages) = events.next();
+    assert!(
+        event == "errors" && messages.contains("the service ended"),
+        "{messages}"
+    );
+    let answer = helpers::get(dev.port, "/api/word");
+    assert_eq!(answer.status, "HTTP/1.1 502 Bad Gateway");
+    write(
+        &folder,
+        "service/src/main.ast",
+        &format!("{SERVICE}\n// Again.\n"),
+    );
+    assert_eq!(events.next().0, "reload");
+    assert!(
+        helpers::get(dev.port, "/api/word")
+            .body
+            .starts_with("first, ")
+    );
+}
+
+// [PKG-30]
+#[test]
+fn the_service_ends_with_asterion_dev_however_it_ends() {
+    let folder = app("ending");
+    for signal in ["INT", "TERM", "KILL"] {
+        let mut dev = helpers::start(&folder, &[]);
+        let port = service_port(&dev);
+        assert!(TcpStream::connect(("127.0.0.1", port)).is_ok());
+        let sent = Command::new("kill")
+            .args(["-s", signal, &dev.child.id().to_string()])
+            .status()
+            .unwrap();
+        assert!(sent.success());
+        dev.child.wait().unwrap();
+        assert!(closed(port), "the service still runs after {signal}");
+    }
+}
+
+/// What `asterion` with `arguments` writes on the standard error, and whether it went well.
+/// `ASTERION_RUNTIME` is `runtime`, if one is given.
+fn asterion(arguments: &[&str], runtime: Option<&str>) -> (bool, String) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+    command.args(arguments);
+    if let Some(runtime) = runtime {
+        command.env("ASTERION_RUNTIME", runtime);
+    }
+    let output = command.output().unwrap();
+    (
+        output.status.success(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
+// [PKG-30]
+#[test]
+fn a_build_is_one_folder_with_the_service_and_the_page() {
+    let folder = app("built");
+    let path = folder.to_str().unwrap();
+    let (is_good, native) = asterion(&["build", path], None);
+    assert!(is_good, "{native}");
+    assert!(
+        native.contains("with APP_ADDRESS=127.0.0.1:8080 APP_FILES=page ./service\n"),
+        "{native}"
+    );
+    let dist = folder.join("dist");
+    assert!(
+        fs::read(dist.join("service"))
+            .unwrap()
+            .starts_with(b"\x7fELF")
+    );
+    for file in ["index.html", "style.css", "dist/main.js"] {
+        assert!(dist.join("page").join(file).is_file(), "{file}");
+    }
+    assert!(!dist.join("page/src").exists() && !dist.join("page/asterion.toml").exists());
+
+    // Without the runtime library of the native target, the service is JavaScript.
+    let (is_good, script) = asterion(&["build", path], Some("/nowhere"));
+    assert!(is_good, "{script}");
+    assert!(
+        script.contains("with APP_ADDRESS=127.0.0.1:8080 APP_FILES=page node service/main.js\n"),
+        "{script}"
+    );
+    assert!(dist.join("service/main.js").is_file());
+}
+
+// [PKG-30], [PKG-04]
+#[test]
+fn an_app_that_is_not_whole_is_refused() {
+    let folder = app("refused");
+    let path = folder.to_str().unwrap();
+    let refused = |from: &str, to: &str| {
+        write(&folder, "asterion.toml", &MANIFEST.replace(from, to));
+        let (is_good, message) = asterion(&["build", path], None);
+        assert!(!is_good);
+        message
+    };
+    let unknown = refused("page = \"page\"", "page = \"site\"");
+    assert!(
+        unknown.contains("the page `site` is not in `packages`"),
+        "{unknown}"
+    );
+    let missing = refused("address = \"APP_ADDRESS\"\n", "");
+    assert!(missing.contains("`[app]` needs `address`"), "{missing}");
+    let asset = refused("style.css", "../secret");
+    assert!(asset.contains("has no `../secret`"), "{asset}");
+    let same = refused("service = \"service\"", "service = \"page\"");
+    assert!(same.contains("is both the page and the service"), "{same}");
+    let key = refused("files =", "folder =");
+    assert!(key.contains("`folder` is not a key of `[app]`"), "{key}");
+    write(&folder, "asterion.toml", MANIFEST);
+    let (is_good, api) = asterion(&["dev", path, "--api", "http://127.0.0.1:1"], None);
+    assert!(!is_good && api.contains("a service of its own"), "{api}");
+    fs::remove_file(folder.join("page/index.html")).unwrap();
+    let (is_good, index) = asterion(&["dev", path], None);
+    assert!(
+        !is_good && index.contains("needs a file `index.html`"),
+        "{index}"
+    );
+}

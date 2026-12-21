@@ -25,6 +25,7 @@ asterion-render.workspace = true
 asterion-span.workspace = true
 asterion-spec.workspace = true
 clap.workspace = true
+rustix.workspace = true
 sha2.workspace = true
 toml.workspace = true
 

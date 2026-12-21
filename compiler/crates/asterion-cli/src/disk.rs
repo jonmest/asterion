@@ -263,8 +263,13 @@ pub(crate) fn stamp(path: &Path) -> io::Result<Stamp> {
     })
 }
 
-/// Writes a file that the system may run, and creates the folders around it.
+/// Writes a file that the system may run, and creates the folders around it. A program that runs
+/// from an earlier one goes on with it.
 pub(crate) fn write_executable(path: &Path, content: &[u8]) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        Ok(()) | Err(_) => {}
+    }
     write(path, content)?;
     let mut permissions = fs::metadata(path)?.permissions();
     permissions.set_mode(0o755);
@@ -284,10 +289,14 @@ pub(crate) fn variable(name: &str) -> Option<OsString> {
     env::var_os(name)
 }
 
+/// The running `asterion`.
+pub(crate) fn self_path() -> io::Result<PathBuf> {
+    env::current_exe()
+}
+
 /// A file named `name` in the folder of the running `asterion`.
 pub(crate) fn next_to_self(name: &str) -> io::Result<PathBuf> {
-    let program = env::current_exe()?;
-    Ok(program
+    Ok(self_path()?
         .parent()
         .map_or_else(PathBuf::new, Path::to_owned)
         .join(name))

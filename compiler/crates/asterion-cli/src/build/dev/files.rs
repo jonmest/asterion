@@ -1,6 +1,6 @@
 //! Answers a request with a file of the folder that `asterion dev` serves (PKG-22).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str;
 
 use crate::build::dev::request::Request;
@@ -13,19 +13,37 @@ pub(crate) enum Answer {
     Response(Vec<u8>),
     /// Keep the connection open for the events of the builds.
     Events,
-    /// Pass the request on to the server of `--api`, as there is no file for it.
+    /// Pass the request on to the server of `--api` or the service of the app, as there is no file for it.
     Forward,
 }
 
-/// Whether requests that no file answers go to the server of `--api`.
+/// Whether requests that no file answers go to the server of `--api` or the service of the app.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Api {
     Given,
     None,
 }
 
-/// What answers `request`, in the folder `root`, which is a full path.
-pub(crate) fn answer(request: &Request, root: &Path, api: Api) -> Answer {
+/// The files that are served.
+pub(crate) struct Folder {
+    /// The folder, as a full path.
+    pub(crate) root: PathBuf,
+    /// The names in it that are served, for the page of an app (PKG-30), or `None` for all.
+    pub(crate) only: Option<Vec<String>>,
+}
+
+impl Folder {
+    /// Whether the file with the path of these parts is one to serve.
+    fn has(&self, parts: &[String]) -> bool {
+        match (&self.only, parts.first()) {
+            (Some(only), Some(first)) => only.contains(first),
+            (None, _) | (_, None) => true,
+        }
+    }
+}
+
+/// What answers `request`, with the files of `folder`.
+pub(crate) fn answer(request: &Request, folder: &Folder, api: Api) -> Answer {
     let path = request.target.split(['?', '#']).next().unwrap_or_default();
     let is_read = matches!(request.method.as_str(), "GET" | "HEAD");
     if path == page::EVENTS && is_read {
@@ -40,9 +58,13 @@ pub(crate) fn answer(request: &Request, root: &Path, api: Api) -> Answer {
             Api::None => Answer::Response(status("405 Method Not Allowed", "only files are here")),
         };
     }
+    let root = &folder.root;
     let mut file = parts
         .iter()
-        .fold(root.to_owned(), |file, part| file.join(part));
+        .fold(root.clone(), |file, part| file.join(part));
+    if !folder.has(&parts) {
+        return missing(path, api);
+    }
     if disk::is_folder(&file) {
         if !path.ends_with('/') {
             return Answer::Response(moved(&format!("{path}/")));
@@ -57,17 +79,22 @@ pub(crate) fn answer(request: &Request, root: &Path, api: Api) -> Answer {
         Found::Outside => {
             Answer::Response(status("403 Forbidden", "this file is outside the folder"))
         }
-        Found::Missing if api == Api::Given => Answer::Forward,
-        Found::Missing => {
-            let page = page::not_found(path).into_bytes();
-            Answer::Response(response(
-                "404 Not Found",
-                "text/html; charset=utf-8",
-                "",
-                &page,
-            ))
-        }
+        Found::Missing => missing(path, api),
     }
+}
+
+/// What answers a request for `path`, which no file does.
+fn missing(path: &str, api: Api) -> Answer {
+    if api == Api::Given {
+        return Answer::Forward;
+    }
+    let page = page::not_found(path).into_bytes();
+    Answer::Response(response(
+        "404 Not Found",
+        "text/html; charset=utf-8",
+        "",
+        &page,
+    ))
 }
 
 /// The parts of `path` after decoding, or `None` if one is `..` or `.`, or could lead elsewhere.

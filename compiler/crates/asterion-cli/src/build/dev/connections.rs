@@ -2,11 +2,13 @@
 //! makes the others wait: each is read as far as it came, and answered once it is whole.
 
 use std::io::{ErrorKind, Read};
+use std::mem;
 use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
-use crate::build::dev::command::{self, Server};
+use crate::build::dev::command::{self, Behind, Server};
 use crate::build::dev::files::{self, Answer};
+use crate::build::dev::proxy::Forwarded;
 use crate::build::dev::request::{self, Request};
 
 /// How many turns a connection may wait for its request: about half a minute. A browser opens
@@ -95,15 +97,28 @@ fn respond(stream: TcpStream, request: &Request, server: &mut Server) {
     if !is_ready {
         return;
     }
-    match files::answer(request, &server.root, command::api_of(server)) {
+    match files::answer(request, &server.folder, command::api_of(server)) {
         Answer::Response(response) => command::send(stream, &response),
         Answer::Events => server.pages.add(stream, &server.outcome),
-        Answer::Forward => {
-            let response = match &server.api {
-                Some(api) => api.forward(request),
-                None => files::status("404 Not Found", "there is no file here"),
-            };
-            command::send(stream, &response);
-        }
+        Answer::Forward => match &server.behind {
+            Behind::Api(api) => {
+                let forwarded = api.forward(request, stream);
+                server.forwarded.extend(forwarded);
+            }
+            Behind::Down => {
+                let why = "the service does not run: the terminal of `asterion dev` says why";
+                command::send(stream, &files::status("502 Bad Gateway", why));
+            }
+            Behind::Nobody => {
+                let missing = files::status("404 Not Found", "there is no file here");
+                command::send(stream, &missing);
+            }
+        },
     }
+}
+
+/// Passes on what the server of `--api` or the service sent since the last turn.
+pub(crate) fn pass_on(server: &mut Server) {
+    let forwarded = mem::take(&mut server.forwarded);
+    server.forwarded = forwarded.into_iter().filter_map(Forwarded::turn).collect();
 }

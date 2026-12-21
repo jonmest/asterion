@@ -25,7 +25,7 @@ pub(crate) enum WorkspaceError {
         path: PathBuf,
         error: io::Error,
     },
-    /// The file has more than `[workspace]`.
+    /// The file has more than `[workspace]` and `[app]`.
     Mixed {
         path: PathBuf,
         key: String,
@@ -159,7 +159,10 @@ fn listed(file: &Path) -> Result<Option<Vec<String>>, WorkspaceError> {
     let Some(workspace) = table.get("workspace") else {
         return Ok(None);
     };
-    if let Some(key) = table.keys().find(|key| *key != "workspace") {
+    if let Some(key) = table
+        .keys()
+        .find(|key| !["workspace", "app"].contains(&key.as_str()))
+    {
         return Err(WorkspaceError::Mixed {
             path: file.to_owned(),
             key: key.clone(),

@@ -95,6 +95,7 @@ Every technical word we use, sorted by where you meet it.
 | **Component** | A part of a page that keeps its own state, loads its own data, and says what happens when people use it, as a function with the effect `View` of `ui/components`. `examples/notes_components` is a page of them |
 | **State** (of a component) | A value that a component keeps from one draw to the next, as a `Cell` that `state` gives: read with `now`, changed with `set`, `change`, or `send` |
 | **Draw** | One run of the components of a page, which says what is on it. A draw only reads; it changes nothing |
+| **App** | A workspace whose `asterion.toml` has `[app]`: a page and the service that it talks to, which `asterion dev` and `asterion build` put together |
 | **Session** | Everything that the components of a page keep, as one value, with the *log* of the changes that made it. Each change is a value that a pure function applies |
 | **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `ui/data`, loaded again when its request changes. Live data also follows a stream of changes |
 | **Route**, **link** | An address of an app and the page that it shows, as a value: `route("/", notes_page)`. A link goes to another address of the app without loading the page again |

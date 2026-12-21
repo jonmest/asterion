@@ -22,8 +22,10 @@ use std::process::ExitCode;
 
 use asterion_compile::Library;
 use asterion_lsp::Ending;
+use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
+use crate::build::app;
 use crate::build::target::{self, Target};
 use crate::packages::new::{self, Kind};
 use crate::packages::{editor, update, workspace};
@@ -58,6 +60,9 @@ fn main() -> io::Result<ExitCode> {
     if let Some(("dev", arguments)) = matches.subcommand() {
         return dev(arguments);
     }
+    if let Some((app::COMMAND, arguments)) = matches.subcommand() {
+        return app::keep(arguments, &mut io::stderr().lock());
+    }
     if let Some(("lsp", _)) = matches.subcommand() {
         return lsp();
     }
@@ -89,14 +94,17 @@ fn main() -> io::Result<ExitCode> {
 /// Runs `asterion build`, for the target that the arguments choose.
 fn build_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let target = target::chosen(arguments);
-    each(
-        program_path(arguments),
-        Heading::Errors,
-        |path, std, _, err| match target {
-            Target::JavaScript => build::run(path, std, err),
-            Target::Native(machine) => build::native::build(path, machine, std, err),
-        },
-    )
+    // The page and the service of an app are built together (PKG-30).
+    let is_chosen = arguments.value_source("target") == Some(ValueSource::CommandLine);
+    let service = is_chosen.then_some(target);
+    let path = program_path(arguments);
+    if let Some(code) = app::build_at(path, service, &mut io::stderr().lock())? {
+        return Ok(code);
+    }
+    each(path, Heading::Errors, |path, std, _, err| match target {
+        Target::JavaScript => build::run(path, std, err),
+        Target::Native(machine) => build::native::build(path, machine, std, err),
+    })
 }
 
 /// Runs `asterion run`, on the target that the arguments choose.
@@ -263,16 +271,8 @@ fn command() -> Command {
             )
             .arg(target::argument()),
         )
-        .subcommand(dev_command())
-        .subcommand(
-            Command::new("explain")
-                .about("Shows a rule of the language, such as MODE-41")
-                .arg(
-                    Arg::new("rule")
-                        .required(true)
-                        .help("The ID from an error message"),
-                ),
-        )
+        .subcommand(build::dev::command())
+        .subcommand(explain::command())
         .subcommand(
             Command::new("fmt")
                 .about("Formats Asterion code in the official style")
@@ -291,6 +291,7 @@ fn command() -> Command {
                 ),
         )
         .subcommand(init_command())
+        .subcommand(app::command())
         .subcommand(lsp_command())
         .subcommand(new_command())
         .subcommand(publish_command())
@@ -414,28 +415,6 @@ fn audit_command() -> Command {
             .action(ArgAction::SetTrue)
             .help("Also follows the tests of the package"),
     )
-}
-
-fn dev_command() -> Command {
-    Command::new("dev")
-        .about("Serves a page, and builds and loads it again after each change")
-        .arg(
-            Arg::new("path")
-                .default_value(".")
-                .value_parser(value_parser!(PathBuf))
-                .help("The folder of the package"),
-        )
-        .arg(
-            Arg::new("port")
-                .long("port")
-                .value_parser(value_parser!(u16))
-                .help("The port to listen on; otherwise 8080, or the next free one"),
-        )
-        .arg(
-            Arg::new("api")
-                .long("api")
-                .help("A server, such as http://127.0.0.1:8082, for what no file answers"),
-        )
 }
 
 fn lsp_command() -> Command {

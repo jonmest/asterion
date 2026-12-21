@@ -26,6 +26,14 @@ enum Purpose {
     Tests,
 }
 
+/// Whether the runtime library for a machine is there, which `asterion build` puts into each
+/// executable.
+pub(crate) fn is_available(machine: Machine) -> bool {
+    [Start::Plain, Start::Full]
+        .into_iter()
+        .all(|start| runtime_path(start, machine).is_ok_and(|path| disk::is_file(&path)))
+}
+
 /// Writes the executable of the program at `path` into `dist`, named after the package.
 pub(crate) fn build(
     path: &Path,
@@ -33,9 +41,20 @@ pub(crate) fn build(
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
+    let made = built(path, machine, library, err)?;
+    Ok(made.map_or(ExitCode::FAILURE, |_| ExitCode::SUCCESS))
+}
+
+/// Writes the executable as `build` does, and gives its path. `None` after its problems were shown.
+pub(crate) fn built(
+    path: &Path,
+    machine: Machine,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<Option<PathBuf>> {
     let Some(Executable { bytes, name }) = executable(path, machine, library, Purpose::Main, err)?
     else {
-        return Ok(ExitCode::FAILURE);
+        return Ok(None);
     };
     let folder = if disk::is_folder(path) {
         path.to_owned()
@@ -45,7 +64,7 @@ pub(crate) fn build(
     let to = folder.join("dist").join(name);
     disk::write_executable(&to, &bytes)?;
     writeln!(err, "wrote {}", to.display())?;
-    Ok(ExitCode::SUCCESS)
+    Ok(Some(to))
 }
 
 /// Runs the program at `path` with `arguments`, and ends with its exit code (PRG-05).
@@ -326,13 +345,18 @@ fn slip() -> Option<Slip> {
     }
 }
 
-/// The start program of the runtime library: the file that `ASTERION_RUNTIME` names, or the one
-/// next to `asterion` that the program needs on the machine. `None` after the problem was shown.
+/// Where the start program for a machine is: the file that `ASTERION_RUNTIME` names, or the one
+/// next to `asterion` that the program needs.
+fn runtime_path(start: Start, machine: Machine) -> io::Result<PathBuf> {
+    match disk::variable("ASTERION_RUNTIME") {
+        Some(path) => Ok(PathBuf::from(path)),
+        None => disk::next_to_self(&start.file(machine)),
+    }
+}
+
+/// The start program of the runtime library for a machine. `None` after the problem was shown.
 fn runtime(start: Start, machine: Machine, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
-    let path = match disk::variable("ASTERION_RUNTIME") {
-        Some(path) => PathBuf::from(path),
-        None => disk::next_to_self(&start.file(machine))?,
-    };
+    let path = runtime_path(start, machine)?;
     match disk::read(&path) {
         Ok(bytes) if Machine::of_executable(&bytes) == Some(machine) => Ok(Some(bytes)),
         Ok(_) => {

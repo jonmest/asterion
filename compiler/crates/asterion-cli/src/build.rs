@@ -1,5 +1,6 @@
 //! `asterion build`, and `asterion dev`, which builds again after each change.
 
+pub(crate) mod app;
 mod command;
 pub(crate) mod dev;
 pub(crate) mod native;

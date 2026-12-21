@@ -7,10 +7,19 @@ use std::path::{Path, PathBuf};
 use crate::disk::{self, Stamp};
 use crate::packages::search;
 
+/// Whether the files directly in the folder of a package are watched too, such as `index.html`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Directly {
+    Watched,
+    /// They are not, as a service can keep its data there.
+    Left,
+}
+
 /// The files of a program, and what they were like when they were last looked at.
 pub(crate) struct Watched {
-    /// The package that is served.
+    /// The package that is built.
     package: PathBuf,
+    directly: Directly,
     /// The folders of the packages that the program is made of, which can change.
     folders: Vec<PathBuf>,
     seen: Vec<Seen>,
@@ -26,9 +35,10 @@ struct Seen {
 
 impl Watched {
     /// Starts to watch the package in `package` and the packages that it uses.
-    pub(crate) fn new(package: &Path) -> Self {
+    pub(crate) fn new(package: &Path, directly: Directly) -> Self {
         let mut watched = Self {
             package: package.to_owned(),
+            directly,
             folders: Vec::new(),
             seen: Vec::new(),
         };
@@ -67,7 +77,10 @@ impl Watched {
 
     /// The files and their stamps now.
     fn look(&self) -> Vec<Seen> {
-        let mut paths = files(&self.package, &self.folders);
+        let mut paths = files(&self.folders);
+        if self.directly == Directly::Watched {
+            paths.extend(files_directly_in(&self.package));
+        }
         paths.sort();
         paths.dedup();
         let seen = paths.into_iter().map(|path| Seen {
@@ -78,11 +91,16 @@ impl Watched {
     }
 }
 
-/// The files to watch: those directly in the folder of the package that is served, and
-/// `asterion.toml` and those in `src` of every package.
-fn files(package: &Path, folders: &[PathBuf]) -> Vec<PathBuf> {
+/// The files directly in the folder of `package` that are watched.
+fn files_directly_in(package: &Path) -> Vec<PathBuf> {
     let mut found = disk::files_in(package).unwrap_or_default();
     found.retain(|path| is_seen(path, package));
+    found
+}
+
+/// The files to watch in every package: `asterion.toml`, and those in `src`.
+fn files(folders: &[PathBuf]) -> Vec<PathBuf> {
+    let mut found = Vec::new();
     for folder in folders {
         found.push(folder.join("asterion.toml"));
         let inside = disk::all_files(&folder.join("src")).unwrap_or_default();
