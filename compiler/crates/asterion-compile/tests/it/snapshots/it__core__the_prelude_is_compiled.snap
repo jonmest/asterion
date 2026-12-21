@@ -3999,6 +3999,17 @@ fn impl Eq for TlsKeys.eq(#0 self: TlsKeys, #1 other: TlsKeys) match String.equa
   false => false
 }
 fn impl Debug for TlsKeys.debug(#0 self: TlsKeys) join("TlsKeys { certificate: ", impl Debug for String.debug(#0.certificate), ", key: ", impl Debug for String.debug(#0.key), " }")
+fn impl Eq for Settings.eq(#0 self: Settings, #1 other: Settings) match usize.equal(#0.connections, #1.connections) {
+  true => match Bool.equal(#0.in_parts, #1.in_parts) {
+    true => impl Eq for Option[T].eq[Tls] by {impl Eq for Tls}(#0.tls, #1.tls)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Settings.debug(#0 self: Settings) join("Settings { connections: ", impl Debug for usize.debug(#0.connections), ", in_parts: ", impl Debug for Bool.debug(#0.in_parts), ", tls: ", impl Debug for Option[T].debug[Tls] by {impl Debug for Tls}(#0.tls), " }")
+fn impl Eq for Tls.eq(#0 self: Tls, #1 other: Tls) impl Eq for TlsKeys.eq(#0.keys, #1.keys)
+fn impl Debug for Tls.debug(#0 self: Tls) join("Tls { keys: ", impl Debug for TlsKeys.debug(#0.keys), " }")
+fn settings() Settings { connections: 10000usize, in_parts: false, tls: Option[Tls].None { } }
 fn request(#0 method: Method, #1 url: String) Request { method: #0, url: #1, headers: Array[Header].of(), body: Array[u8].of() }
 fn impl HasHeaders for Request.header_list(#0 self: Request) #0.headers
 fn impl HasHeaders for Request.with_header_list(#0 self: Request, #1 headers: Array[Header]) Request { headers: #1, method: #0.method, url: #0.url, body: #0.body }
@@ -4342,6 +4353,10 @@ fn serve_tls_in_parts[X: Display, E](#0 address: String, #1 keys: TlsKeys, #2 ha
   Ok{_0: #3 value: Server} => #3
   Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4)
 }, fn(#5 value: Request) does (E, HttpsServer, Async, Fail[X]) #2(#5))
+fn serve_with[X: Display, E](#0 address: String, #1 settings: Settings, #2 handler: fn(Request) -> Response does (E, Async, Fail[X])) does (HttpServer, Fail[HttpError], E, HttpSetup, Async) serve_from[X, (E, HttpSetup)] by {#0}(fn() does (HttpServer, Fail[HttpError], E, HttpSetup) match perform HttpSetup.listen(#0, #1) {
+  Ok{_0: #3 value: Server} => #3
+  Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4)
+}, fn(#5 value: Request) does (E, HttpSetup, Async, Fail[X]) #2(#5))
 fn serve_from[X: Display, E](#0 listen: fn() -> Server does (E, HttpServer, Fail[HttpError]), #1 handler: fn(Request) -> Response does (E, Async, Fail[X])) does (E, HttpServer, Fail[HttpError], Async) scope[Unit, (E, HttpServer, Fail[HttpError])](fn(#2 scope: Scope[(E, HttpServer, Fail[HttpError])]) does (E, HttpServer, Fail[HttpError], Async) {
   let #3 server: Server = #0()
   defer perform HttpServer.stop(#3)
@@ -9114,6 +9129,18 @@ impl Eq for TlsKeys {
 }
 impl Debug for TlsKeys {
   debug = impl Debug for TlsKeys.debug
+}
+impl Eq for Settings {
+  eq = impl Eq for Settings.eq
+}
+impl Debug for Settings {
+  debug = impl Debug for Settings.debug
+}
+impl Eq for Tls {
+  eq = impl Eq for Tls.eq
+}
+impl Debug for Tls {
+  debug = impl Debug for Tls.debug
 }
 impl HasHeaders for Request {
   header_list = impl HasHeaders for Request.header_list
