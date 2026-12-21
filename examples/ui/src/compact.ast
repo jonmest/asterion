@@ -43,12 +43,13 @@ fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
   match piece {
     Field { label, value, size, on_change } => {
       let tag = match size {
-        OneLine => "input"
+        OneLine | Secret => "input"
         Long => "textarea"
       }
       page.element(tag) {
         page.class("c-field")
         page.attribute("name", intent.name_of(label))
+        if let Secret = size { page.attribute("type", "password") }
         page.placeholder(label)
         page.attribute("aria-label", label)
         page.value(value)

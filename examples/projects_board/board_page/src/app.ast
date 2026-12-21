@@ -1,0 +1,194 @@
+//! The page: a form to sign in, and the projects, which stay current while others change them.
+
+import board_api with AccountProblem, Board, Change, Project, Stage
+import std/remote with CallProblem, Problem, Versioned
+import ui/components with
+  Cell,
+  Listen,
+  Run,
+  Updates,
+  View,
+  ask,
+  button,
+  field,
+  keyed,
+  listen,
+  secret_field,
+  state
+import ui/data with live, load
+import ui/intent
+import ui/named with state_with
+import ui/routes with Routes, route
+import entry
+
+pub fn app() -> Routes { routes.routes([route("/", board_page)]) }
+
+/// The changes of the projects, as the service tells every page that listens.
+pub fn changes() -> Listen[Versioned[Change]] { listen(Board.listen) { Board.changes() } }
+
+fn board_page() -> Unit does View {
+  let me = load(Board.exchange) { Board.me() }
+  intent.screen("Projects") {
+    match me.now() {
+      Loading => intent.state("One moment...")
+      Failed(problem) => {
+        intent.problem(on_the_way(problem))
+        button("Try again", kind: Plain) { me.reload() }
+      }
+      Loaded(None) => sign_in_form(on_signed_in: fn() me.reload())
+      Loaded(Some(name)) => {
+        intent.line("Signed in as ${name}")
+        button("Sign out", kind: Plain) {
+          let _: Result[Unit, Problem[Never]] = ask(Board.exchange) { Board.sign_out() }
+          me.reload()
+        }
+        add_form()
+        projects_part(on_signed_out: fn() me.reload())
+      }
+    }
+  }
+}
+
+/// The form for a name and a password, which are checked here before anything is sent, with the
+/// functions that the service checks them with.
+fn sign_in_form(on_signed_in: Run) -> Unit does View {
+  let form = state_with(entry.empty(), entry.edited)
+  let shown = form.now()
+  intent.section("Sign in") {
+    field("Name", shown.name, fn(text) form.send(Name(text)))
+    if let Some(reason) = shown.errors.name { intent.problem(reason) }
+    secret_field("Password", shown.password, fn(text) form.send(Password(text)))
+    if let Some(reason) = shown.errors.password { intent.problem(reason) }
+    let enter = fn(
+      call: kept fn(entry.Account) -> Result[Unit, Problem[AccountProblem]] does (
+        components.Action,
+      ),
+    ) {
+      match entry.checked(form.now()) {
+        Err(errors) => form.send(Refused(errors))
+        Ok(account) => match call(account) {
+          Ok(()) => on_signed_in()
+          Err(problem) => form.send(Refused(entry.errors_of(problem)))
+        }
+      }
+    }
+    intent.actions {
+      button("Sign in") {
+        enter(fn(account) ask(Board.exchange) { Board.sign_in(account.name, account.password) })
+      }
+      button("Make an account", kind: Plain) {
+        enter(fn(account) ask(Board.exchange) { Board.sign_up(account.name, account.password) })
+      }
+    }
+    if let Some(reason) = shown.errors.other { intent.problem(reason) }
+  }
+}
+
+fn add_form() -> Unit does View {
+  let title = state("")
+  let problem: Cell[Option[String]] = state(None)
+  intent.section("New project") {
+    field("Title", title.now(), fn(text) title.set(text))
+    button("Add") {
+      match try board_api.title(title.now()) {
+        Err(reason) => problem.set(Some(reason))
+        Ok(checked) => {
+          let added: Result[Project, Problem[Never]] = ask(Board.exchange) { Board.add(checked) }
+          if added.is_ok() { title.set("") }
+          problem.set(added.err().map(described))
+        }
+      }
+    }
+    if let Some(reason) = problem.now() { intent.problem(reason) }
+  }
+}
+
+/// The projects. Nothing here asks for them again after a change: every page that is open, this one
+/// too, hears each change on the stream.
+fn projects_part(on_signed_out: Run) -> Unit does View {
+  let after = fn(projects, change) Some(after_change(projects, change))
+  let projects = live(Board.exchange, changes(), after) { Board.projects() }
+  updates_line(data.updates(changes()))
+  match projects.now() {
+    Loading => intent.state("Loading the projects...")
+    Failed(Denied(_)) => {
+      intent.problem("You are signed out.")
+      button("Sign in again") { on_signed_out() }
+    }
+    Failed(problem) => {
+      intent.problem(on_the_way(problem))
+      button("Try again", kind: Plain) { projects.reload() }
+    }
+    Loaded(projects) if projects.is_empty() => intent.state("No projects yet.")
+    Loaded(projects) => intent.list {
+      for project in projects {
+        keyed("${project.id}") { project_row(project) }
+      }
+    }
+  }
+}
+
+fn project_row(project: Project) -> Unit does View {
+  let problem: Cell[Option[String]] = state(None)
+  intent.row("${project.id}", project.title) {
+    intent.line("${project.owner}, ${stage_name(project.stage)}")
+    intent.actions {
+      let (label, next) = next_stage(project.stage)
+      button(label, kind: Plain) {
+        let moved = ask(Board.exchange) { Board.move_to(project.id, next) }
+        problem.set(moved.err().map(described))
+      }
+      button("Delete", kind: Danger) {
+        let deleted = ask(Board.exchange) { Board.delete(project.id) }
+        problem.set(deleted.err().map(described))
+      }
+    }
+    if let Some(reason) = problem.now() { intent.problem(reason) }
+  }
+}
+
+fn stage_name(stage: Stage) -> String {
+  match stage {
+    Planned => "planned"
+    Active => "active"
+    Done => "done"
+  }
+}
+
+/// The button of a project, and the stage that it leads to.
+fn next_stage(stage: Stage) -> (String, Stage) {
+  match stage {
+    Planned => ("Start", Active)
+    Active => ("Finish", Done)
+    Done => ("Open again", Active)
+  }
+}
+
+/// Whether the page hears the changes of others: nothing while it does.
+fn updates_line(updates: Updates) -> Unit does View {
+  match updates {
+    Listening => ()
+    Paused(_) => intent.state("Live updates start again in a moment.")
+    Stopped(problem) => intent.problem(on_the_way(problem))
+  }
+}
+
+/// `projects` after `change`.
+pub fn after_change(projects: Array[Project], change: Change) -> Array[Project] {
+  match change {
+    Gone(id) => projects.filter(fn(project) project.id != id)
+    Put(changed) if projects.any(fn(project) project.id == changed.id) => {
+      projects.map(fn(project) if project.id == changed.id { changed } else { project })
+    }
+    Put(added) => projects.push(added)
+  }
+}
+
+fn described[X: Display](problem: Problem[X]) -> String {
+  match problem {
+    OnTheWay(problem) => on_the_way(problem)
+    Failed(problem) => "${problem}"
+  }
+}
+
+fn on_the_way(problem: CallProblem) -> String { entry.on_the_way(problem) }

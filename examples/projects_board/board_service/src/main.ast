@@ -1,0 +1,63 @@
+//! The service of the projects board: the API `Board`, and the files of the page. It reads these
+//! variables of the environment:
+//!
+//! - `BOARD_ADDRESS`, the address to listen at, and `BOARD_FILES`, the folder with the files of the
+//!   page: `asterion.toml` of the workspace names them, so `asterion dev` sets both;
+//! - `BOARD_DATA`, the file to keep everything in, or `board.json` in the current folder;
+//! - `BOARD_CERTIFICATE` and `BOARD_KEY`, the PEM files to speak TLS with. Without them the service
+//!   speaks HTTP, as behind `asterion dev`.
+
+import board_api with Change
+import std/async with Async, Publisher
+import std/clock with Clock
+import std/console with Console
+import std/env with Env, EnvError
+import std/files with FileError, Files
+import std/http with Http, HttpError, HttpParts, HttpServer, HttpsServer, Request, Response, TlsKeys
+import std/json
+import std/random with Random
+import std/remote with Versioned
+import routes with Connection
+import site
+import store with Store
+
+/// The keys for TLS, if both files are named.
+fn keys() -> Option[TlsKeys] does Env {
+  match (try Env.var("BOARD_CERTIFICATE"), try Env.var("BOARD_KEY")) {
+    (Ok(certificate), Ok(key)) => Some(TlsKeys { certificate, key })
+    _ => None
+  }
+}
+
+fn route(
+  folder: String,
+  request: Request,
+  connection: Connection,
+) -> Response does Store, Clock, Random, Files, Http, HttpParts, Async {
+  match routes.answer(request, connection) {
+    Some(response) => response
+    None => site.answer(folder, request).unwrap_or(http.response(404, "not found"))
+  }
+}
+
+fn main() -> Unit
+  does Env, Console, Clock, Random, Files, Http, HttpParts, HttpServer, HttpsServer, Async,
+    Fail[EnvError], Fail[FileError], Fail[HttpError] {
+  let address = Env.var("BOARD_ADDRESS")
+  let folder = Env.var("BOARD_FILES")
+  let data = (try Env.var("BOARD_DATA")).unwrap_or("board.json")
+  let start = store.read(data)
+  with scope = async.scope
+  let changes: Publisher[Versioned[Change]] = scope.publisher()
+  with store.holding(start, fn(stored) files.save_text(data, json.encode_text(stored)), changes)
+  match keys() {
+    Some(keys) => {
+      Console.print_line("the board is at https://${address}")
+      http.serve_tls(address, keys, fn(request) route(folder, request, Tls))
+    }
+    None => {
+      Console.print_line("the board is at http://${address}")
+      http.serve(address, fn(request) route(folder, request, Plain))
+    }
+  }
+}

@@ -1,0 +1,146 @@
+//! The rules of the board: who may do what, as the handler of `Board`.
+
+import board_api with AccountProblem, Board
+import std/async with Async
+import std/clock with Clock
+import std/http with Http, HttpParts, Request, Response
+import std/password
+import std/random with Random
+import std/remote with Caller, Versioned
+import store with Account, Session, Store
+
+/// The cookie of an answer.
+effect Cookies {
+  /// Sets the cookie `session` for `seconds`. With 0, the browser drops it.
+  fn set(value: String, seconds: i32) -> Unit
+}
+
+/// How long somebody stays signed in: 30 days.
+fn session_seconds() -> i32 { 30 * 24 * 60 * 60 }
+
+/// The value of the cookie `session` of the caller.
+fn token() -> Option[String] does Caller {
+  let pairs = Caller.header("cookie").unwrap_or("").split(";")
+  pairs.find_map(fn(pair) pair.trim().strip_prefix("session="))
+}
+
+fn who() -> Option[String] does Caller, Store, Clock {
+  let now_ms = Clock.now().unix_millis()
+  token().and_then(fn(token) store.name_of(Store.now().value, token, now_ms))
+}
+
+/// The name of the caller. The call is denied if nobody is signed in.
+fn signed_in() -> String does Caller, Store, Clock {
+  match who() {
+    Some(name) => name
+    None => Caller.deny("Sign in first.")
+  }
+}
+
+/// Signs `name` in: a new session, whose token only the browser of the caller gets.
+fn enter(name: String) -> Unit does Store, Clock, Random, Cookies {
+  let token = random.text(43, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+  let now_ms = Clock.now().unix_millis()
+  let session = Session { token, name, ends_ms: now_ms + session_seconds().to_i64() * 1000 }
+  Store.change(fn(stored) (store.with_session(stored, session, now_ms), ()))
+  Cookies.set(token, session_seconds())
+}
+
+fn sign_up(
+  name: String,
+  secret: String,
+) -> Unit does Store, Clock, Random, Cookies, Fail[AccountProblem] {
+  let account = Account { name, password: password.hash(secret) }
+  let is_new = Store.change(fn(stored) match store.with_account(stored, account) {
+    Some(changed) => (changed, true)
+    None => (stored, false)
+  })
+  if !is_new { Fail.raise(NameTaken) }
+  enter(name)
+}
+
+fn sign_in(
+  name: String,
+  secret: String,
+) -> Unit does Store, Clock, Random, Cookies, Fail[AccountProblem] {
+  let account = Store.now().value.accounts.find(fn(account) account.name == name)
+  let fits = match account {
+    Some(account) => password.matches(secret, account.password)
+    None => {
+      // An unknown name takes as long as a wrong password, so that the time does not tell them apart.
+      let _ = password.hash(secret)
+      false
+    }
+  }
+  if !fits { Fail.raise(WrongPassword) }
+  enter(name)
+}
+
+/// Runs `body` with `Board` done by what is stored, for one caller.
+fn serving[T, E](
+  body: fn() -> T does (Board, E),
+) -> T does Store, Clock, Random, Cookies, Caller, E {
+  handle body() {
+    Board.me() => resume(who())
+    Board.sign_up(name, password) => resume(try sign_up("${name}", board_api.secret(password)))
+    Board.sign_in(name, password) => resume(try sign_in("${name}", board_api.secret(password)))
+    Board.sign_out() => {
+      if let Some(token) = token() {
+        Store.change(fn(stored) (store.without_session(stored, token), ()))
+      }
+      Cookies.set("", 0)
+      resume(())
+    }
+    Board.projects() => {
+      let _ = signed_in()
+      let { version, value } = Store.now()
+      resume(Versioned { version, value: value.projects })
+    }
+    Board.add(title) => {
+      let owner = signed_in()
+      resume(Store.change(fn(stored) store.with_project(stored, "${title}", owner)))
+    }
+    Board.move_to(id, stage) => {
+      let _ = signed_in()
+      let moved = Store.change(fn(stored) store.moved(stored, id, stage))
+      resume(moved.ok_or(NoProject { id }))
+    }
+    Board.delete(id) => {
+      let _ = signed_in()
+      let was_there = Store.change(fn(stored) store.deleted(stored, id))
+      resume(if was_there { Ok(()) } else { Err(NoProject { id }) })
+    }
+    Board.changes() => {
+      let _ = signed_in()
+      resume(remote.stream(Store.subscribe()))
+    }
+  }
+}
+
+/// Whether the service speaks TLS, so that the browser sends its cookie over TLS only.
+pub type Connection =
+  | Plain
+  | Tls
+
+/// The answer to a call of the API, or `None` for another request.
+pub fn answer(
+  request: Request,
+  connection: Connection,
+) -> Option[Response] does Store, Clock, Random, Http, HttpParts, Async {
+  let mut cookie: Option[String] = None
+  let response = handle Board.receive(request, serving) {
+    Cookies.set(value, seconds) => {
+      let secure = match connection {
+        Plain => ""
+        Tls => "; Secure"
+      }
+      let rules = "HttpOnly; SameSite=Strict; Path=/; Max-Age=${seconds}${secure}"
+      cookie = Some("session=${value}; ${rules}")
+      resume(())
+    }
+  }
+  match cookie {
+    Some(cookie) => response.map(fn(response) http.with_header(response, "set-cookie", cookie))
+    None => response
+  }
+}

@@ -1,0 +1,85 @@
+//! Tests of the page, used as a person uses it, with a pretend service in this process.
+
+import app
+import board_api with Board, Project
+import std/http with Http, Request, Response
+import std/remote with Versioned
+import ui/visit
+
+/// A service with the account Ada, whose password is `correct horse`. A stream is not opened by a
+/// test, which says itself what the page hears.
+fn pretend[T, E](name: Option[String], body: fn() -> T does (Http, E)) -> T does E {
+  let mut who = name
+  let mut projects = [Project { id: 1, title: "Tea", owner: "Bo", stage: Planned }]
+  handle remote.service(route, body) {
+    Board.me() => resume(who)
+    Board.sign_in(name, password) => {
+      let fits = "${name}" == "Ada" && board_api.secret(password) == "correct horse"
+      if fits { who = Some("Ada") }
+      resume(if fits { Ok(()) } else { Err(WrongPassword) })
+    }
+    Board.sign_up(_, _) => resume(Err(NameTaken))
+    Board.sign_out() => {
+      who = None
+      resume(())
+    }
+    Board.projects() => resume(Versioned { version: 0, value: projects })
+    Board.add(title) => {
+      let project = Project { id: 2, title: "${title}", owner: "Ada", stage: Planned }
+      projects = projects.push(project)
+      resume(project)
+    }
+    Board.move_to(id, _) => resume(Err(NoProject { id }))
+    Board.delete(id) => resume(Err(NoProject { id }))
+    Board.changes() => panic("a test makes what the page hears itself")
+  }
+}
+
+fn route(request: Request) -> Response does Board {
+  remote.answer(board_api.api(), request, Board.serve).unwrap_or(http.response(404, "not found"))
+}
+
+test "a person signs in, and sees the projects" {
+  pretend(None) {
+    let page = visit.open(app.app(), "/")
+    assert(page.shows("Sign in") && !page.shows("Tea"))
+    assert(page.written().contains("type=\"password\""))
+    let filled = page.type_into("Name", "Ada").type_into("Password", "correct horse")
+    let inside = filled.click("Sign in")
+    assert(inside.shows("Signed in as Ada") && inside.shows("Bo, planned"))
+    assert(inside.click("Sign out").shows("Password"))
+  }
+}
+
+test "a form that is wrong sends nothing, and a refused one says why" {
+  pretend(None) {
+    let page = visit.open(app.app(), "/").type_into("Name", "Ada").type_into("Password", "short")
+    let wrong = page.halfway("Sign in", [])
+    assert(wrong.waiting == None)
+    assert(wrong.visit.shows("a password has at least 10 characters"))
+    let refused = page.type_into("Password", "wrong horse").click("Sign in")
+    assert(refused.shows("The name or the password is wrong."))
+    assert(refused.click("Make an account").shows("This name is taken."))
+  }
+}
+
+test "the changes of others appear in the list, and leave it" {
+  pretend(Some("Ada")) {
+    let page = visit.open(app.app(), "/")
+    let cake = Project { id: 2, title: "Cake", owner: "Bo", stage: Active }
+    let added = page.hear(app.changes(), Next(Versioned { version: 1, value: Put(cake) }))
+    assert(added.shows("Cake") && added.shows("Bo, active"))
+    let gone = added.hear(app.changes(), Next(Versioned { version: 2, value: Gone(1) }))
+    assert(!gone.shows("Tea") && gone.shows("Cake"))
+  }
+}
+
+test "a new project needs a title, and a project that is gone says so in its row" {
+  pretend(Some("Ada")) {
+    let page = visit.open(app.app(), "/")
+    assert(page.click("Add").shows("a project needs a title"))
+    let added = page.type_into("Title", "Cake").click("Add")
+    assert(!added.shows("a project needs a title"))
+    assert(page.click_in("1", "Start").shows("There is no project 1 any more."))
+  }
+}

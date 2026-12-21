@@ -1,0 +1,45 @@
+//! The files of the page, which the service sends itself: the folder that `asterion build` made, or
+//! the one of the page while `asterion dev` runs.
+
+import std/files with Files
+import std/http with Request, Response
+
+/// The path in the folder and the content type of the file for `path`.
+fn file_for(path: String) -> Option[(String, String)] {
+  if path == "/" { return Some(("index.html", "text/html; charset=utf-8")) }
+  let is_script = path.starts_with("/dist/") && path.ends_with(".js") && !path.contains("..")
+  if is_script {
+    Some((path.strip_prefix("/").unwrap_or(path), "text/javascript; charset=utf-8"))
+  } else {
+    None
+  }
+}
+
+/// The file of the page in `folder` that `request` asks for, or `None` if it asks for none.
+pub fn answer(folder: String, request: Request) -> Option[Response] does Files {
+  if request.method != Get && request.method != Head { return None }
+  let (name, kind) = match file_for(http.path(request)) {
+    Some(found) => found
+    None => return None
+  }
+  match try files.read_text("${folder}/${name}") {
+    // `no-cache` lets the browser keep a copy, and ask each time whether it is still right.
+    Ok(text) => Some(
+      http
+        .response(200, text)
+        .with_header("content-type", kind)
+        .with_header("cache-control", "no-cache"),
+    )
+    Err(_) => None
+  }
+}
+
+test "only the page and its scripts are files" {
+  assert(file_for("/") == Some(("index.html", "text/html; charset=utf-8")))
+  assert(
+    file_for("/dist/foreign-ui/page.js").map(fn(file) file.0) == Some("dist/foreign-ui/page.js"),
+  )
+  for path in ["/dist/../board.json", "/board.json", "/dist/build.json", "/src/app.ast"] {
+    assert(file_for(path) == None)
+  }
+}

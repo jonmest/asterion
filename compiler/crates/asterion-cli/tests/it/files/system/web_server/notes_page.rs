@@ -14,7 +14,7 @@ use crate::files::folder;
 const BROWSERS: [&str; 3] = ["google-chrome", "chromium", "chromium-browser"];
 
 /// Chrome: `ASTERION_CHROME`, or the first of `BROWSERS` on the `PATH`.
-pub(super) fn chrome() -> Option<PathBuf> {
+pub(crate) fn chrome() -> Option<PathBuf> {
     if let Some(chosen) = env::var_os("ASTERION_CHROME") {
         return Some(PathBuf::from(chosen));
     }
@@ -38,7 +38,7 @@ fn report(line: &str) {
 }
 
 /// Copies `from` into `to`, without what a build wrote.
-pub(super) fn copy(from: &Path, to: &Path) {
+pub(crate) fn copy(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for entry in fs::read_dir(from).unwrap() {
         let path = entry.unwrap().path();

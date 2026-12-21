@@ -1,0 +1,119 @@
+//! What the page can ask of the service of the projects board, and the checks that both do.
+
+import std/remote with Api, Stream, Versioned
+
+/// The name of an account: 1 to 40 characters, without spaces around it.
+pub opaque type Name = String deriving (Eq, Debug, Display, Encode, Decode(name))
+
+/// The name that `text` is, or why it cannot be one.
+pub fn name(text: String) -> Name does Fail[String] {
+  let text = text.trim()
+  if text.is_empty() { Fail.raise("a name is needed") }
+  if text.chars().len() > 40 { Fail.raise("a name has at most 40 characters") }
+  Name(text)
+}
+
+/// A password: 10 to 200 characters. It has no `Display`, and its `Debug` text hides it, so that it
+/// is not printed by mistake.
+pub opaque type Password = String deriving (Eq, Encode, Decode(password))
+
+impl Debug for Password {
+  fn debug(self) -> String { "Password(...)" }
+}
+
+/// The password that `text` is, or why it cannot be one.
+pub fn password(text: String) -> Password does Fail[String] {
+  let count = text.chars().len()
+  if count < 10 { Fail.raise("a password has at least 10 characters") }
+  if count > 200 { Fail.raise("a password has at most 200 characters") }
+  Password(text)
+}
+
+/// The text of a password, for the function that hashes it.
+pub fn secret(password: Password) -> String {
+  let Password(text) = password
+  text
+}
+
+/// The title of a project: 1 to 80 characters.
+pub opaque type Title = String deriving (Eq, Debug, Display, Encode, Decode(title))
+
+/// The title that `text` is, or why it cannot be one.
+pub fn title(text: String) -> Title does Fail[String] {
+  if text.trim().is_empty() { Fail.raise("a project needs a title") }
+  if text.chars().len() > 80 { Fail.raise("a title has at most 80 characters") }
+  Title(text)
+}
+
+/// How far a project is.
+pub type Stage =
+  | Planned
+  | Active
+  | Done
+  deriving (Eq, Debug, Codec)
+
+pub type Project = { id: i32, title: String, owner: String, stage: Stage }
+  deriving (Eq, Debug, Codec)
+
+/// Why nobody was signed in.
+pub type AccountProblem =
+  /// The name or the password is wrong. The service does not say which one.
+  | WrongPassword
+  /// Somebody has an account with this name.
+  | NameTaken
+  deriving (Eq, Debug, Codec)
+
+impl Display for AccountProblem {
+  fn display(self) -> String {
+    match self {
+      WrongPassword => "The name or the password is wrong."
+      NameTaken => "This name is taken."
+    }
+  }
+}
+
+/// Why a project was not changed.
+pub type ProjectProblem = | NoProject { id: i32 } deriving (Eq, Debug, Codec)
+
+impl Display for ProjectProblem {
+  fn display(self) -> String {
+    match self { NoProject { id } => "There is no project ${id} any more." }
+  }
+}
+
+/// What changed, as the service tells every page that listens.
+pub type Change =
+  /// A project was added or changed, and this is how it is now.
+  | Put(Project)
+  /// The project with this id was deleted.
+  | Gone(i32)
+  deriving (Eq, Debug, Codec)
+
+/// What the service can do. Everything about projects is denied to who is not signed in.
+pub effect Board {
+  /// The name of who is signed in.
+  fn me() -> Option[String]
+  /// Makes an account, and signs in.
+  fn sign_up(name: Name, password: Password) -> Unit does Fail[AccountProblem]
+  fn sign_in(name: Name, password: Password) -> Unit does Fail[AccountProblem]
+  fn sign_out() -> Unit
+  /// The projects, oldest first.
+  fn projects() -> Versioned[Array[Project]]
+  fn add(title: Title) -> Project
+  fn move_to(id: i32, stage: Stage) -> Project does Fail[ProjectProblem]
+  fn delete(id: i32) -> Unit does Fail[ProjectProblem]
+  /// Every change of the projects from now on, as it happens.
+  fn changes() -> Stream[Versioned[Change]]
+} deriving (Remote(me, projects))
+
+/// Where the service answers calls of `Board`.
+pub fn api() -> Api { Api { path: "/api/board", version: "1" } }
+
+test "a name, a password, and a title are checked" {
+  assert((try name("  ")) == Err("a name is needed"))
+  assert((try name(" Ada ")).map(fn(name) "${name}") == Ok("Ada"))
+  assert((try password("short")) == Err("a password has at least 10 characters"))
+  assert((try password("correct horse")).is_ok())
+  assert((try title("")) == Err("a project needs a title"))
+  assert((try title("å".repeat(81))) == Err("a title has at most 80 characters"))
+}

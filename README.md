@@ -45,7 +45,7 @@ asterion new --page hello
 cd hello
 asterion dev
 ```
-`asterion dev examples/counter` serves a page with a counter from the root of the repository, and `examples/cart`, a small shop with a cart, is started in the same way.
+`asterion dev examples/counter` serves a page with a counter from the root of the repository, and `examples/cart`, a small shop with a cart, is started in the same way. `asterion dev examples/projects_board` starts a page together with its own service, with accounts and a list that stays current on every open page.
 
 A web server, which then answers `curl 'http://127.0.0.1:8081/hello?name=Ada'` with `hello Ada`:
 ```text

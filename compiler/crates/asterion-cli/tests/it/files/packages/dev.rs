@@ -3,6 +3,8 @@
 mod api;
 #[cfg(unix)]
 mod app;
+#[cfg(unix)]
+mod board;
 mod building;
 #[cfg(unix)]
 mod ending;

@@ -303,6 +303,16 @@ pub fn long_field(
   intent.long_field(label, value, fn(text) Act { key, overlap: Beside, run: fn() changed(text) })
 }
 
+/// A field for one line that is not shown, such as a password, as `field`.
+pub fn secret_field(
+  label: String,
+  value: String,
+  changed: kept fn(String) -> Unit does Action,
+) -> Unit does View {
+  let key = inside(Parts.here(), label)
+  intent.secret_field(label, value, fn(text) Act { key, overlap: Beside, run: fn() changed(text) })
+}
+
 /// The code that runs for each change of the text of the element that is open, such as a search
 /// box made of elements of `Page`.
 pub fn on_input(changed: kept fn(String) -> Unit does Action) -> Unit does View {

@@ -1,0 +1,9 @@
+[workspace]
+packages = ["board_api", "board_page", "board_service"]
+
+# The page and the service of the app, which `asterion dev` and `asterion build` put together.
+[app]
+page = "board_page"
+service = "board_service"
+address = "BOARD_ADDRESS"
+files = "BOARD_FILES"

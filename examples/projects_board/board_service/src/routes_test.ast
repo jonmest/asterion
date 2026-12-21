@@ -1,0 +1,114 @@
+//! Tests of the rules of the board, with the calls that a page sends and what is stored in memory.
+
+import board_api with Board, Name, Password, Project, Title
+import std/async with Async
+import std/clock with Clock, from_unix_millis
+import std/http with Http, HttpError, HttpParts, Request, Response
+import std/random with Random
+import std/remote with Problem
+import routes
+import store with Store
+
+/// `Http` and `HttpParts` for calls whose answers come whole.
+fn whole[T, E](body: fn() -> T does (Http, HttpParts, E)) -> T does E {
+  handle body() {
+    Http.open(_) => panic("the service asks nobody")
+    Http.read(_, _) => panic("the service asks nobody")
+    Http.close(_) => panic("the service asks nobody")
+    HttpParts.listen(_) => panic("nothing listens")
+    HttpParts.answer(_, _, _) => panic("no answer comes in parts")
+    HttpParts.send(_) => panic("nothing is sent")
+    HttpParts.write(_, _) => panic("nothing is sent")
+    HttpParts.end(_) => panic("nothing is sent")
+    HttpParts.reply(_) => panic("nothing is sent")
+    HttpParts.stop(_) => panic("nothing is sent")
+  }
+}
+
+/// Runs `body` with an empty board in memory, at one moment, with random bytes that count up.
+fn board[T](body: kept fn() -> T does (Store, Clock, Random, Http, HttpParts, Async)) -> T {
+  async.simulate {
+    async.scope(fn(scope) {
+      let mut count = 0
+      with store.holding(store.nothing(), fn(_) (), scope.publisher())
+      whole {
+        handle body() {
+          Clock.now() => resume(from_unix_millis(1000))
+          Random.bytes(length) => {
+            let mut bytes: Array[u8] = []
+            while bytes.len() < length {
+              count = (count + 1) % 251
+              bytes = bytes.push(count.try_to_u8().unwrap_or(0))
+            }
+            resume(bytes)
+          }
+        }
+      }
+    })
+  }
+}
+
+/// What a call of the page gives, and the cookie that the browser has after it.
+type Called[T, X] = { result: Result[T, Problem[X]], cookie: String }
+
+/// Sends the call of `exchange` with `cookie`, as a browser does.
+fn called[T, X](
+  cookie: String,
+  exchange: (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]]),
+) -> Called[T, X] does Store, Clock, Random, Http, HttpParts, Async {
+  let (request, read) = exchange
+  let response = routes.answer(request.with_header("cookie", cookie), Tls).expect("an answer")
+  let set = response.header("set-cookie").map(fn(set) {
+    assert(set.contains("HttpOnly; SameSite=Strict") && set.ends_with("; Secure"))
+    set.split_once(";").map(fn(split) split.0).unwrap_or("")
+  })
+  Called { result: read(Ok(response)), cookie: set.unwrap_or(cookie) }
+}
+
+fn name(text: String) -> Name { (try board_api.name(text)).expect("a name") }
+
+fn password(text: String) -> Password { (try board_api.password(text)).expect("a password") }
+
+fn title(text: String) -> Title { (try board_api.title(text)).expect("a title") }
+
+test "an account is made once, and only its password signs in" {
+  board {
+    let sign_up = fn() Board.sign_up(name("Ada"), password("correct horse"))
+    let made = called("", Board.exchange(sign_up, fn(result) result))
+    assert(made.result == Ok(()) && made.cookie.starts_with("session="))
+    let me = called(made.cookie, Board.exchange(fn() Board.me(), fn(result) result))
+    let who: Result[Option[String], Problem[Never]] = me.result
+    assert(who == Ok(Some("Ada")))
+    assert(called("", Board.exchange(sign_up, fn(result) result)).result == Err(Failed(NameTaken)))
+    let enter = fn(name_text: String, secret: String) {
+      let sign_in = fn() Board.sign_in(name(name_text), password(secret))
+      called("", Board.exchange(sign_in, fn(result) result))
+    }
+    assert(enter("Ada", "wrong horses").result == Err(Failed(WrongPassword)))
+    assert(enter("Bo", "correct horse").result == Err(Failed(WrongPassword)))
+    let again = enter("Ada", "correct horse")
+    assert(again.result == Ok(()) && again.cookie != made.cookie)
+    // The password itself is stored nowhere.
+    assert(!Store.now().value.debug().contains("correct horse"))
+  }
+}
+
+test "the projects are for those who are signed in" {
+  board {
+    let add = Board.exchange(fn() Board.add(title("Tea")), fn(result) result)
+    let denied: Result[Project, Problem[Never]] = called("session=guess", add).result
+    assert(denied == Err(OnTheWay(Denied("Sign in first."))))
+    let sign_up = fn() Board.sign_up(name("Ada"), password("correct horse"))
+    let ada = called("", Board.exchange(sign_up, fn(result) result)).cookie
+    assert(called(ada, add).result.map(fn(project) project.owner) == Ok("Ada"))
+    let start = Board.exchange(fn() Board.move_to(1, Active), fn(result) result)
+    assert(called(ada, start).result.map(fn(project) project.stage) == Ok(Active))
+    let gone = Board.exchange(fn() Board.delete(9), fn(result) result)
+    assert(called(ada, gone).result == Err(Failed(NoProject { id: 9 })))
+    let sign_out = Board.exchange(fn() Board.sign_out(), fn(result) result)
+    let out: Called[Unit, Never] = called(ada, sign_out)
+    assert(out.cookie == "session=")
+    // The old cookie is worth nothing any more.
+    assert(called(ada, start).result == Err(OnTheWay(Denied("Sign in first."))))
+  }
+}

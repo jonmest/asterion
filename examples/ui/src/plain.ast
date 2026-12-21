@@ -52,12 +52,13 @@ fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
         page.class("field")
         page.span { page.text(label) }
         let tag = match size {
-          OneLine => "input"
+          OneLine | Secret => "input"
           Long => "textarea"
         }
         page.element(tag) {
           page.class(intent.name_of(label))
           page.attribute("name", intent.name_of(label))
+          if let Secret = size { page.attribute("type", "password") }
           page.value(value)
           page.on_input(on_change)
         }

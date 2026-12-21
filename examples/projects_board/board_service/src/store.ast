@@ -1,0 +1,158 @@
+//! What the service keeps: accounts, sessions, and projects, as one value in one file.
+//!
+//! Every change is a pure function from the stored value to the next one, so the rules of the board
+//! are tested without files. `main` writes the whole value to a new file and puts it in place of
+//! the old one, and tells every page that listens what changed.
+
+import board_api with Change, Project, Stage
+import std/async with Async, Channel, Publisher
+import std/files with FileError, Files
+import std/json
+import std/remote with Versioned
+
+/// An account, with the hash of its password (`std/password`).
+pub type Account = { name: String, password: String } deriving (Eq, Debug, Codec)
+
+/// Somebody who is signed in, until `ends_ms`, in milliseconds since the start of 1970.
+pub type Session = { token: String, name: String, ends_ms: i64 } deriving (Eq, Debug, Codec)
+
+pub type Stored = {
+  accounts: Array[Account],
+  sessions: Array[Session],
+  projects: Array[Project],
+  next_id: i32,
+} deriving (Eq, Debug, Codec)
+
+pub fn nothing() -> Stored { Stored { accounts: [], sessions: [], projects: [], next_id: 1 } }
+
+pub effect Store {
+  /// What is stored now, and its version: the number of changes of projects so far.
+  fn now() -> Versioned[Stored]
+  /// Stores the first part of what `next` gives for what is stored, in one step, and gives the
+  /// second part.
+  fn change[T](next: kept fn(Stored) -> (Stored, T)) -> T
+  /// A channel that gets every change of the projects from now on.
+  fn subscribe() -> Channel[Versioned[Change]]
+}
+
+/// Adds an account. `None` if its name is taken.
+pub fn with_account(stored: Stored, account: Account) -> Option[Stored] {
+  if stored.accounts.any(fn(other) other.name == account.name) { return None }
+  Some({ stored with accounts: stored.accounts.push(account) })
+}
+
+/// Adds a session, and drops those that ended before `now_ms`.
+pub fn with_session(stored: Stored, session: Session, now_ms: i64) -> Stored {
+  let current = stored.sessions.filter(fn(other) other.ends_ms > now_ms)
+  { stored with sessions: current.push(session) }
+}
+
+pub fn without_session(stored: Stored, token: String) -> Stored {
+  { stored with sessions: stored.sessions.filter(fn(session) session.token != token) }
+}
+
+/// The name of whoever has the session `token` at `now_ms`.
+pub fn name_of(stored: Stored, token: String, now_ms: i64) -> Option[String] {
+  let session = stored.sessions.find(fn(session) session.token == token)
+  session.filter(fn(session) session.ends_ms > now_ms).map(fn(session) session.name)
+}
+
+pub fn with_project(stored: Stored, title: String, owner: String) -> (Stored, Project) {
+  let project = Project { id: stored.next_id, title, owner, stage: Planned }
+  let projects = stored.projects.push(project)
+  ({ stored with projects, next_id: stored.next_id + 1 }, project)
+}
+
+/// Moves the project `id` to `stage`, and gives it, or `None` if there is none.
+pub fn moved(stored: Stored, id: i32, stage: Stage) -> (Stored, Option[Project]) {
+  match stored.projects.find(fn(project) project.id == id) {
+    None => (stored, None)
+    Some(found) => {
+      let project = { found with stage }
+      let projects = stored.projects.map(fn(other) if other.id == id { project } else { other })
+      ({ stored with projects }, Some(project))
+    }
+  }
+}
+
+/// Deletes the project `id`, and says whether there was one.
+pub fn deleted(stored: Stored, id: i32) -> (Stored, Bool) {
+  let projects = stored.projects.filter(fn(project) project.id != id)
+  ({ stored with projects }, projects.len() < stored.projects.len())
+}
+
+/// What a page has to hear so that it has the projects of `after` instead of those of `before`.
+pub fn changes_between(before: Array[Project], after: Array[Project]) -> Array[Change] {
+  let gone = before.filter(fn(project) !after.any(fn(other) other.id == project.id))
+  let put = after.filter(fn(project) !before.contains(project))
+  gone.map(fn(project) Change.Gone(project.id)).concat(put.map(fn(project) Change.Put(project)))
+}
+
+/// How many changes wait for a page that reads them slowly. A page that falls further behind loses
+/// its stream, and loads the projects again when it listens again.
+fn waiting_changes() -> usize { 64 }
+
+/// Runs `body` with `start` as what is stored, and `save` called with each new value before it
+/// counts. Changes are made one at a time.
+pub fn holding[T, E](
+  start: Stored,
+  save: fn(Stored) -> Unit does E,
+  changes: Publisher[Versioned[Change]],
+  body: fn() -> T does (Store, E),
+) -> T does Async, E {
+  let mut stored = start
+  let mut version: u64 = 0
+  let changing = async.lock()
+  handle body() {
+    Store.now() => resume(Versioned { version, value: stored })
+    Store.change(next) => resume(
+      async.alone(changing) {
+        let (changed, learned) = next(stored)
+        if changed != stored { save(changed) }
+        let all = changes_between(stored.projects, changed.projects)
+        stored = changed
+        for change in all {
+          version = version + 1
+          changes.publish(Versioned { version, value: change })
+        }
+        learned
+      },
+    )
+    Store.subscribe() => resume(changes.subscribe(waiting_changes()))
+  }
+}
+
+/// What the file at `path` holds, or nothing if there is no file yet.
+pub fn read(path: String) -> Stored does Files, Fail[FileError] {
+  match try files.read_text(path) {
+    Ok(text) => match try json.decode_text(text) {
+      Ok(stored) => stored
+      Err(error) => Fail.raise(FileError { path, problem: Other("not a board: ${error}") })
+    }
+    Err({ path: _, problem: NotFound }) => nothing()
+    Err(error) => Fail.raise(error)
+  }
+}
+
+test "the changes between two states are what a page needs to follow" {
+  let (one, tea) = with_project(nothing(), "Tea", "Ada")
+  let (two, _) = with_project(one, "Cake", "Ada")
+  let (three, active) = moved(two, tea.id, Active)
+  let (four, was_there) = deleted(three, 2)
+  assert(changes_between([], one.projects) == [Put(tea)])
+  assert(changes_between(two.projects, three.projects) == [Put(active.expect("the project"))])
+  assert(was_there && changes_between(three.projects, four.projects) == [Gone(2)])
+  assert(moved(four, 9, Done) == (four, None) && !deleted(four, 9).1)
+}
+
+test "a session ends at its time, and a name is taken once" {
+  let session = Session { token: "t", name: "Ada", ends_ms: 100 }
+  let stored = with_session(nothing(), session, 0)
+  assert(name_of(stored, "t", 99) == Some("Ada"))
+  assert(name_of(stored, "t", 100) == None && name_of(stored, "u", 0) == None)
+  assert(with_session(stored, { session with token: "u", ends_ms: 300 }, 200).sessions.len() == 1)
+  assert(without_session(stored, "t").sessions == [])
+  let account = Account { name: "Ada", password: "" }
+  let added = with_account(stored, account).expect("the account")
+  assert(with_account(added, account) == None)
+}

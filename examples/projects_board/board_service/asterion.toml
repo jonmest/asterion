@@ -1,0 +1,5 @@
+[package]
+name = "board_service"
+
+[dependencies]
+board_api = { path = "../board_api" }

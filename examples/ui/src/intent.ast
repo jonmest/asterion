@@ -35,6 +35,8 @@ pub type Part =
 pub type Size =
   | OneLine
   | Long
+  /// One line that nobody can read over a shoulder, as a password.
+  | Secret
 
 /// A part without parts inside.
 pub type Piece[Event] =
@@ -105,6 +107,15 @@ pub fn long_field[Event](
   on_change: kept fn(String) -> Event,
 ) -> Unit does Ui[Event] {
   Ui.show(Field { label, value, size: Long, on_change })
+}
+
+/// A field for one line that is not shown, such as a password.
+pub fn secret_field[Event](
+  label: String,
+  value: String,
+  on_change: kept fn(String) -> Event,
+) -> Unit does Ui[Event] {
+  Ui.show(Field { label, value, size: Secret, on_change })
 }
 
 pub fn action[Event](label: String, kind: Kind, on_press: Event) -> Unit does Ui[Event] {

@@ -1,0 +1,28 @@
+# projects_board
+
+A page and its service in one project: accounts, a form whose checks both sides share, and a list of projects that stays current on every open page.
+
+| Package | What it is |
+|---|---|
+| `board_api` | What the page can ask of the service, and the checks of a name, a password, and a title |
+| `board_page` | The page, made of components of `examples/ui` |
+| `board_service` | The service: accounts, sessions, and projects in one file, and the files of the page |
+
+From the root of the repository:
+
+```sh
+asterion dev examples/projects_board
+asterion test examples/projects_board
+asterion build examples/projects_board
+```
+
+`asterion dev` keeps the data in `examples/projects_board/board.json`, or in the file that `BOARD_DATA` names. Open the page in two tabs to see a change of one appear in the other.
+
+The build is the folder `dist`. With a certificate, such as one that `examples/https_server/README.md` makes, the service speaks TLS:
+
+```sh
+cd examples/projects_board/dist
+BOARD_ADDRESS=127.0.0.1:8443 BOARD_FILES=page BOARD_CERTIFICATE=cert.pem BOARD_KEY=key.pem ./board_service
+```
+
+The file with the data holds the tokens of those who are signed in, so only the user of the service should be able to read it. Nothing limits how often a password can be tried.

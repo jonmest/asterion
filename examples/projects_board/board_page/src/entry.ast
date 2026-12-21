@@ -1,0 +1,72 @@
+//! The form to sign in: what is typed, why it is wrong, and what can happen to it.
+
+import board_api with AccountProblem
+import std/remote with CallProblem, Problem
+
+/// What is wrong with the form: the reason beside each field, and one for the form as a whole.
+pub type Errors = { name: Option[String], password: Option[String], other: Option[String] }
+  deriving (Eq, Debug, Codec)
+
+pub type Entry = { name: String, password: String, errors: Errors } deriving (Eq, Debug, Codec)
+
+/// A name and a password that fit.
+pub type Account = { name: board_api.Name, password: board_api.Password }
+
+/// What happens to the form.
+pub type Edit =
+  | Name(String)
+  | Password(String)
+  /// Nobody was signed in, for these reasons.
+  | Refused(Errors)
+  deriving (Eq, Debug, Codec)
+
+fn no_errors() -> Errors { Errors { name: None, password: None, other: None } }
+
+pub fn empty() -> Entry { Entry { name: "", password: "", errors: no_errors() } }
+
+/// The form after `edit`. A reason goes away when its field changes.
+pub fn edited(entry: Entry, edit: Edit) -> Entry {
+  match edit {
+    Name(name) => { entry with name, errors: { entry.errors with name: None } }
+    Password(password) => { entry with password, errors: { entry.errors with password: None } }
+    Refused(errors) => { entry with errors }
+  }
+}
+
+/// The account that the form holds, or the reason beside each field that is wrong.
+pub fn checked(entry: Entry) -> Result[Account, Errors] {
+  match (try board_api.name(entry.name), try board_api.password(entry.password)) {
+    (Ok(name), Ok(password)) => Ok(Account { name, password })
+    (name, password) => Err(Errors { name: name.err(), password: password.err(), other: None })
+  }
+}
+
+/// The reasons of a call that signed nobody in.
+pub fn errors_of(problem: Problem[AccountProblem]) -> Errors {
+  let other = match problem {
+    OnTheWay(problem) => on_the_way(problem)
+    Failed(problem) => "${problem}"
+  }
+  { no_errors() with other: Some(other) }
+}
+
+/// The text of the page for a problem on the way to the service.
+pub fn on_the_way(problem: CallProblem) -> String {
+  match problem {
+    Unreachable(_) => "The service cannot be reached."
+    OtherVersion { caller: _, service: _ } => "The service was updated. Load the page again."
+    Denied(reason) => reason
+    Invalid { at: _, reason } => "The service refused it: ${reason}."
+    Refused { status: _, message } => "The service failed: ${message}."
+    Unreadable(message) => "The answer of the service cannot be read: ${message}."
+  }
+}
+
+test "a form that is wrong says why beside each field, and typing takes the reason away" {
+  let errors = checked({ empty() with password: "short" }).err().expect("the errors")
+  assert(errors.name == Some("a name is needed"))
+  assert(errors.password == Some("a password has at least 10 characters"))
+  let refused = edited(empty(), Refused(errors))
+  let named = edited(refused, Name("Ada"))
+  assert(named.errors.name == None && named.errors.password == errors.password)
+}

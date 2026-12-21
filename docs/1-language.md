@@ -809,6 +809,33 @@ The last draw is the HTML. The answers that were used go after it, as JSON in `<
 
 A page that comes from a server of files has no answers in it, and loads its data with its script as before. A page that is written on the server has to obey two things: its first calls are reads, and what a component draws comes from its state and its loads, not from the browser. The effects of `View` see to the second one. A click before the script has run does nothing. The page still loads the list once when its stream of changes opens, because the stream starts at that moment and a note added between the first page and the stream would otherwise be missing.
 
+### A page and its service in one project
+A page and the service behind it are two programs. An **app** builds and starts them together. It is a workspace (part 11) whose `asterion.toml` says which package is the page and which one the service, and through which variables of the environment the service learns its address and where the files of the page are. This is the one of `examples/projects_board`, a board with accounts and a list of projects that stays current on every open page:
+
+```toml
+[workspace]
+packages = ["board_api", "board_page", "board_service"]
+
+[app]
+page = "board_page"
+service = "board_service"
+address = "BOARD_ADDRESS"
+files = "BOARD_FILES"
+```
+
+`asterion dev examples/projects_board` builds the page as JavaScript and the service as an executable, starts the service, and serves both at one address. A change builds only what it touches, and starts the service again only if the service changed; the errors of either build are shown over the page. The service ends with `asterion dev`, however that ends.
+
+`asterion build examples/projects_board` writes the folder `dist` to put on a server: the executable `board_service`, and `page` with the files of the page, which the service sends itself. It listens where `BOARD_ADDRESS` says, and with a certificate it speaks TLS:
+
+```sh
+asterion build examples/projects_board
+cd examples/projects_board/dist
+export BOARD_ADDRESS=0.0.0.0:8443 BOARD_FILES=page BOARD_DATA=/var/lib/board.json
+BOARD_CERTIFICATE=cert.pem BOARD_KEY=key.pem ./board_service
+```
+
+The example also shows accounts. `password.hash` of `std/password` makes the text to keep instead of a password, and `password.matches` compares a password with it. Whoever signs in gets a random token in a cookie that scripts cannot read, and the service finds the name for it with `Caller` in each call. The checks of a name, a password, and a title are functions of `board_api`, so the page says at once what the service would refuse.
+
 ### A service that calls another service
 `examples/orders` is a service whose own code calls another service, `examples/stock`. Each of the two APIs is an effect in a package of its own, `stock_api` and `orders_api`, next to its `api`:
 

@@ -11,5 +11,5 @@ mod signals;
 mod stops;
 mod tasks;
 mod waiting;
-mod web_server;
+pub(crate) mod web_server;
 mod whole_files;
