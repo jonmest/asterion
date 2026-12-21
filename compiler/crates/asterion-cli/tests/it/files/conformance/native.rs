@@ -4,7 +4,11 @@
 //!
 //! One test runs the listed files of one folder, and the three large folders are cut in four parts,
 //! so that no test comes near the time limit of the test runner.
+//!
+//! `just native-on` runs them for another machine: `ASTERION_TEST_TARGET` names its target, and
+//! `ASTERION_RUN_WITH` what runs its programs here.
 
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -102,7 +106,8 @@ fn difference(path: &Path) -> Option<String> {
             "{subject}\nthe JavaScript run did not run the tests:\n{text}"
         ));
     }
-    let native = program::asterion(&["test", "--target", "native", subject]);
+    let target = env::var("ASTERION_TEST_TARGET").unwrap_or_else(|_| "native".to_owned());
+    let native = program::asterion(&["test", "--target", &target, subject]);
     let printed = |output: &Output| String::from_utf8_lossy(&output.stdout).into_owned();
     if printed(&native) == printed(&expected) && native.status.code() == expected.status.code() {
         return None;

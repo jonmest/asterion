@@ -81,6 +81,11 @@ runtime-for machine *folders="target/debug target/release":
 random-native seed="1" count="500":
     ASTERION_RANDOM_SEED={{seed}} ASTERION_RANDOM_COUNT={{count}} cargo test -p asterion-cli --locked random_programs_do_the_same -- --nocapture
 
+# Runs the programs of tests/native.txt for the other machine and compares them with JavaScript.
+# `emulator` is a program that runs them here, such as `qemu-aarch64-static`. Needs `just runtime-for`.
+native-on machine emulator:
+    ASTERION_TEST_TARGET={{machine}} ASTERION_RUN_WITH={{emulator}} cargo test -p asterion-cli --locked --test it conformance::native -- --test-threads 3
+
 # Runs the programs of tests/native.txt under valgrind, which follows the program that `asterion test` starts.
 native-memory:
     #!/usr/bin/env bash

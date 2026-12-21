@@ -257,6 +257,8 @@ $ ASTERION_RUN_WITH=qemu-aarch64-static asterion run --target linux-arm64 hello
 Hello!
 ```
 
+`just native-on linux-arm64 qemu-aarch64-static` runs all programs of `tests/native.txt` that way and compares them with JavaScript.
+
 For a package `hello` with a `main` that prints `Hello!` and a test named `one and one`:
 
 ```text
