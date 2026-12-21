@@ -204,6 +204,16 @@ Each effect is in the module of the standard library with its name, such as `std
   - `float` returns a number that is at least 0 and less than 1.
   - `pick(items)` returns one of the elements, or `None` for an empty array.
   - `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty. `checked_text` gives `None` for that.
+- **[PRG-30]** **Passwords:** `std/password` makes what a service keeps of a password, so that whoever reads the stored text cannot learn the password from it:
+
+  | Function | Type |
+  |---|---|
+  | `hash` | `fn(String) -> String does Random` |
+  | `matches` | `fn(String, String) -> Bool` |
+
+  - `hash(password)` gives the text `pbkdf2-sha512:210000:<salt>:<key>`: the 16 random bytes of its salt, and the 64 bytes that PBKDF2 (RFC 8018) makes of the password in UTF-8 with HMAC-SHA-512 in 210,000 rounds, both as hexadecimal digits. The same password gives another text each time.
+  - `matches(password, hash)` says whether `hash` was made of `password`. It compares every byte, whatever the first ones are. For a text that `hash` did not make it is `false`.
+  - Both take about a tenth of a second on purpose, so that trying many passwords is slow. A program in a browser cannot use them: there they are a panic.
 - **[PRG-16]** **`Http`:**
   ```ml
   pub effect Http {

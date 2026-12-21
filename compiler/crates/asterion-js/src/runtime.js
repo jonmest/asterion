@@ -1205,6 +1205,18 @@ const $ = (() => {
     json_text: jsonText,
   });
 
+  // part: passwords needs: core
+  // The key that PBKDF2 makes of a password. Only Node has it, not a browser.
+  const passwordKey = (password, salt) => {
+    const crypto = globalThis.process?.getBuiltinModule?.("node:crypto");
+    if (crypto === undefined) panic("a password cannot be hashed in a browser");
+    return Array.from(crypto.pbkdf2Sync(password, Uint8Array.from(salt), 210_000, 64, "sha512"));
+  };
+
+  Object.assign(exported, {
+    password_key: passwordKey,
+  });
+
   // part: arrays needs: core
   const checkedPosition = (array, position, place) => {
     if (position < array.length) return position;

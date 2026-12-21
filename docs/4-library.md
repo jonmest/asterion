@@ -2190,6 +2190,19 @@ fn flatten[T](option: local Option[Option[T]]) -> Option[T]
 fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
 ```
 
+## `std/password`
+What a service keeps of a password.
+
+```ml
+/// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
+/// gives another text each time. It takes about a tenth of a second on purpose.
+fn hash(password: local String) -> String does Random
+
+/// Whether `hash` was made of `password`. It is `false` for a text that `hash` did not make. It takes
+/// about a tenth of a second on purpose.
+fn matches(password: local String, hash: local String) -> Bool
+```
+
 ## `std/random`
 Random values.
 

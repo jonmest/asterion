@@ -37,6 +37,12 @@ impl Lowering<'_, '_> {
                 let written = Value::Runtime(RuntimeFunction::JsonText, vec![json.local]);
                 self.assign("written", Ty::String, written)
             }
+            (BuiltIn::PasswordKey, [password, salt]) => {
+                let ty = Ty::Array(Box::new(Ty::Integer(Integer::U8)));
+                let locals = vec![password.local, salt.local];
+                let key = Value::Runtime(RuntimeFunction::PasswordKey, locals);
+                self.assign("key", ty, key)
+            }
             (BuiltIn::QuoteCharacter, [character]) => {
                 let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);
                 self.assign("quoted", Ty::String, quoted)

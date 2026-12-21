@@ -85,6 +85,7 @@ dependencies = [
  "asterion-runtime-tasks",
  "asterion-runtime-values",
  "libc",
+ "ring",
  "tokio",
 ]
 
