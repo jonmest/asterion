@@ -208,7 +208,8 @@ fn a_mistake_in_the_file_of_a_package_is_reported() {
     );
     assert_eq!(
         version,
-        "shop/asterion.toml: versions are not supported yet: write `json = { path = \"...\" }`\n"
+        "shop/asterion.toml: a version needs the repository that has it: write `json = { git = \
+         \"...\", version = \"...\" }`\n"
     );
     let syntax = helpers::problem(
         "packages_syntax",
