@@ -76,7 +76,7 @@ impl SafetyEntry {
             bits: self.bits & other.bits,
             known: match (self.known, other.known) {
                 (Some(one), Some(other)) if one == other => Some(one),
-                (Some(_), Some(_) | None) | (None, Some(_) | None) => None,
+                (Some(_) | None, Some(_) | None) => None,
             },
         }
     }

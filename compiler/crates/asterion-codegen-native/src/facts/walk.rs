@@ -227,16 +227,13 @@ impl Analysis {
             });
         }
         drop(saved);
-        match merged {
-            Some(facts) => {
-                self.facts = facts;
-                self.facts.ensure_next(next);
-                Flow::Continues
-            }
-            None => {
-                self.facts.ensure_next(next);
-                Flow::Stops
-            }
+        if let Some(facts) = merged {
+            self.facts = facts;
+            self.facts.ensure_next(next);
+            Flow::Continues
+        } else {
+            self.facts.ensure_next(next);
+            Flow::Stops
         }
     }
 
