@@ -669,7 +669,7 @@ fn a_borrowed_local_of_a_cell_is_not_used_after_a_call() {
     let main = mir::function(
         "main",
         0,
-        "child* cell* borrow* called length",
+        "child* cell* borrow* called length other*",
         vec![
             mir::define(
                 0,
@@ -688,6 +688,18 @@ fn a_borrowed_local_of_a_cell_is_not_used_after_a_call() {
             mir::define(2, Value::Field(mir::l(1), 0)),
             mir::define(3, mir::call(1, &[])),
             mir::define(4, Value::Length(mir::l(2))),
+            mir::define(
+                5,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            Statement::SetField {
+                object: mir::l(1),
+                field: 0,
+                value: mir::l(5),
+            },
             mir::release(1),
             mir::ret(4),
         ],
@@ -949,7 +961,7 @@ fn a_borrowed_chain_in_a_loop_is_not_used_after_a_call() {
     let main = mir::function(
         "main",
         0,
-        "child* cell* one* two* three* four* five* called length",
+        "child* cell* one* two* three* four* five* called length other*",
         vec![
             mir::define(
                 0,
@@ -978,6 +990,18 @@ fn a_borrowed_chain_in_a_loop_is_not_used_after_a_call() {
                     mir::leave(1),
                 ],
             ),
+            mir::define(
+                9,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            Statement::SetField {
+                object: mir::l(1),
+                field: 0,
+                value: mir::l(9),
+            },
             mir::release(1),
             mir::ret(8),
         ],

@@ -57,6 +57,15 @@ impl<'core> Lowering<'_, 'core> {
             [Ty::Parameter(name)] => Some(name.as_str()),
             [..] => return Err(Problem::NotYet(Feature::HiddenEffects)),
         };
+        if parameter.is_none()
+            && marks.is_empty()
+            && effects.handlers.is_empty()
+            && !self.marked_handlers
+        {
+            return self.handlers.ok_or(Problem::Broken(
+                "a call with effects in a function without them",
+            ));
+        }
         let mut fields = Vec::new();
         for effect in &named {
             fields.push(self.type_text(effect)?);
@@ -137,6 +146,7 @@ impl<'core> Lowering<'_, 'core> {
                 parameter: parameter.clone(),
                 local: given,
             });
+            self.marked_handlers = false;
             return Ok(());
         }
         let key = self.own_mark(parameter)?;
@@ -145,6 +155,7 @@ impl<'core> Lowering<'_, 'core> {
         let fields = vec![key, given, parent, got];
         let started = self.local_value("handlers", Class::Object, Value::New { tag: 0, fields })?;
         self.handlers = Some(started);
+        self.marked_handlers = true;
         Ok(())
     }
 

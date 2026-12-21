@@ -143,3 +143,49 @@ pub fn changes_array_argument(value: &Value) -> Option<LocalId> {
         | Value::Token(_) => None,
     }
 }
+
+/// Whether a runtime function can call code of the program, such as a closure.
+#[must_use]
+pub fn calls_closure(value: &Value) -> bool {
+    match value {
+        Value::Runtime(function, _) => matches!(
+            function,
+            RuntimeFunction::ArraySortBy
+                | RuntimeFunction::CatchPanic
+                | RuntimeFunction::FiberStart
+                | RuntimeFunction::FiberSuspend
+                | RuntimeFunction::AsyncSleep
+                | RuntimeFunction::AsyncScope
+                | RuntimeFunction::AsyncSpawn
+                | RuntimeFunction::AsyncStart
+                | RuntimeFunction::AsyncCheck
+                | RuntimeFunction::AsyncTimeout
+                | RuntimeFunction::AsyncSimulate
+                | RuntimeFunction::AsyncAlone
+        ),
+        Value::Copy(_)
+        | Value::Number(_)
+        | Value::Static(_)
+        | Value::Global(_)
+        | Value::Arithmetic { .. }
+        | Value::Negate { .. }
+        | Value::Compare { .. }
+        | Value::Not(_)
+        | Value::Convert { .. }
+        | Value::Wrapping { .. }
+        | Value::Bits { .. }
+        | Value::Float { .. }
+        | Value::Call(..)
+        | Value::CallClosure(..)
+        | Value::New { .. }
+        | Value::Reusable { .. }
+        | Value::Closure(..)
+        | Value::Array(_)
+        | Value::Field(..)
+        | Value::Tag(_)
+        | Value::Length(_)
+        | Value::Element(..)
+        | Value::Types(_)
+        | Value::Token(_) => false,
+    }
+}

@@ -170,6 +170,7 @@ impl Lowering<'_, '_> {
         let itself = inner.local("closure", Class::Object)?;
         let handlers = inner.local("handlers", Class::Number)?;
         inner.handlers = Some(handlers);
+        inner.marked_handlers = self.marked_handlers;
         inner.read_captured(itself, captured)?;
         inner.setup_handlers_done();
         let mut result = inner.expression(value)?;

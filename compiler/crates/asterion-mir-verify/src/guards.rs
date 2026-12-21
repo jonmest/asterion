@@ -42,6 +42,7 @@ struct Scanning<'code> {
     set_targets: BTreeSet<LocalId>,
     field_reads: BTreeSet<LocalId>,
     from_field: BTreeSet<LocalId>,
+    captured: BTreeSet<LocalId>,
 }
 
 /// Finds the reuse checks and the cells of a function.
@@ -60,6 +61,7 @@ pub(crate) fn scan(function: &Function) -> Guards {
         set_targets: BTreeSet::new(),
         field_reads: BTreeSet::new(),
         from_field: BTreeSet::new(),
+        captured: BTreeSet::new(),
     };
     scanning.block(&function.body);
     let Scanning {
@@ -68,6 +70,7 @@ pub(crate) fn scan(function: &Function) -> Guards {
         set_targets,
         field_reads,
         from_field,
+        captured,
         classes,
         ..
     } = scanning;
@@ -75,9 +78,12 @@ pub(crate) fn scan(function: &Function) -> Guards {
         conditions.remove(target);
     }
     cells.retain(|cell, _| {
-        let closure =
-            from_field.contains(cell) && (field_reads.contains(cell) || set_targets.contains(cell));
-        (!from_field.contains(cell) && field_reads.contains(cell)) || closure
+        let written = set_targets.contains(cell);
+        let read = field_reads.contains(cell);
+        if from_field.contains(cell) {
+            return read || written;
+        }
+        (written && read) || (captured.contains(cell) && (read || written))
     });
     let mut usage = BTreeMap::new();
     collect_classes(&function.body, &classes, &cells, &mut usage);
@@ -108,6 +114,9 @@ impl Scanning<'_> {
                     fields: fields.clone(),
                 },
             );
+        }
+        if let Statement::Let(_, Value::Closure(_, captured)) = statement {
+            self.captured.extend(captured.iter().copied());
         }
         if let Statement::Let(local, value) = statement {
             match self.cell_field(value) {

@@ -49,6 +49,8 @@ struct Outside<'clause> {
     evidence: usize,
     /// Whether the function has handlers, which the clause uses for its own operations.
     has_handlers: bool,
+    /// Whether those handlers have a mark of the function's own row variable.
+    marked_handlers: bool,
     /// The variables from outside that the clause uses: values, cells, and handlers.
     free: &'clause [VariableId],
     /// How the clause gives back its value.
@@ -205,6 +207,7 @@ impl Lowering<'_, '_> {
             needs: &needs,
             evidence: self.evidence.len(),
             has_handlers: self.handlers.is_some(),
+            marked_handlers: self.marked_handlers,
             free: &free,
             mode,
             texts: &texts,
@@ -249,6 +252,7 @@ impl Lowering<'_, '_> {
         }
         if outside.has_handlers {
             self.handlers = Some(next(self, "handlers", Class::Number, &mut field)?);
+            self.marked_handlers = outside.marked_handlers;
         }
         self.scope = self.read_scope(outside.scope, itself, &mut field)?;
         for _ in 0..outside.evidence {

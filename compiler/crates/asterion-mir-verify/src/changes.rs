@@ -68,7 +68,9 @@ impl Walker<'_, '_> {
                 if let Some(first) = ownership::changes_array_argument(value) {
                     self.invalidate(first, place);
                 }
-                self.invalidate_cells(place);
+                if ownership::calls_closure(value) {
+                    self.invalidate_cells(place);
+                }
             }
             Value::Call(..) | Value::CallClosure(..) => self.invalidate_cells(place),
             Value::Copy(_)
