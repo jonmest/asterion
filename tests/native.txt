@@ -9,6 +9,7 @@ effects/EFF_02_generic_effects.ast
 effects/EFF_02_operation_type_parameters.ast
 effects/EFF_02_operation_types_from_bounds.ast
 effects/EFF_03_operation_versions.ast
+effects/EFF_04_calling_a_function_with_an_empty_row_variable.ast
 effects/EFF_04_function_type_rows.ast
 effects/EFF_05_pure_by_default.ast
 effects/EFF_07_kinds_of_failure.ast
@@ -89,6 +90,8 @@ expressions/EXP_18_if_without_else.ast
 expressions/EXP_19_for.ast
 expressions/EXP_19_for_over_maps_sets_and_adaptors.ast
 expressions/EXP_19_range_bounds_and_jumps.ast
+expressions/EXP_19_range_edges_and_types.ast
+expressions/EXP_19_range_form_unchanged_bounds.ast
 expressions/EXP_19_walking_arrays_and_lists.ast
 expressions/EXP_20_while.ast
 expressions/EXP_21_break_and_continue.ast
@@ -118,6 +121,8 @@ expressions/EXP_38_calls_before_cleanup.ast
 expressions/EXP_39_method_calls.ast
 expressions/EXP_39_traits_that_a_module_can_name.ast
 expressions/EXP_42_array_elements.ast
+expressions/EXP_42_array_position_in_loops.ast
+expressions/EXP_42_array_position_when_length_changes.ast
 expressions/EXP_46_if_let.ast
 expressions/EXP_47_logic.ast
 expressions/EXP_48_stack_of_a_handle.ast
@@ -329,8 +334,3 @@ types/TYP_63_integer_functions.ast
 types/TYP_64_zero_divisors.ast
 types/TYP_65_values_from_outside.ast
 types/messages.ast
-expressions/EXP_19_range_form_unchanged_bounds.ast
-expressions/EXP_19_range_edges_and_types.ast
-expressions/EXP_42_array_position_in_loops.ast
-expressions/EXP_42_array_position_when_length_changes.ast
-effects/EFF_04_calling_a_function_with_an_empty_row_variable.ast
