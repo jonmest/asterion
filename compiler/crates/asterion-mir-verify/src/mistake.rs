@@ -286,69 +286,56 @@ fn reuse(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
 
 /// The text of a mistake in the counts.
 fn counts(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
-    match what {
-        What::ReleaseWithoutValue => formatter.write_str(
+    if let What::ReleaseWithoutValue = what {
+        return formatter.write_str(
             "it lets go of a value that it does not have yet, which would crash the program",
-        ),
-        What::CountTooEarly => formatter.write_str("a count is changed before counts are added"),
-        What::CountOfNumber => {
-            formatter.write_str("a count is changed of a local that holds no objects")
-        }
-        What::ReleaseNotOwned(since) => write!(
+        );
+    }
+    if let What::CountTooEarly = what {
+        return formatter.write_str("a count is changed before counts are added");
+    }
+    if let What::CountOfNumber = what {
+        return formatter.write_str("a count is changed of a local that holds no objects");
+    }
+    if let What::ReleaseNotOwned(since) = what {
+        return write!(
             formatter,
             "it lets go of a reference that it does not own, so a count is one too low (it last \
              changed {since})"
-        ),
-        What::HandOverNotOwned(since) => write!(
+        );
+    }
+    if let What::HandOverNotOwned(since) = what {
+        return write!(
             formatter,
             "it hands over a reference that it does not own, so a count is one too low (it last \
              changed {since})"
-        ),
-        What::LeftOwned { owned, since } => write!(
+        );
+    }
+    if let What::LeftOwned { owned, since } = what {
+        return write!(
             formatter,
             "the function ends here while it still owns {} (it last changed {since}), so an \
              object is left alive",
             references(*owned)
-        ),
-        What::Overwritten { owned, since } => write!(
+        );
+    }
+    if let What::Overwritten { owned, since } = what {
+        return write!(
             formatter,
             "it gets a new value while it still owns {} to the old one (it last changed \
              {since}), so an object is left alive",
             references(*owned)
-        ),
-        What::Unbalanced { one, other } => write!(
+        );
+    }
+    if let What::Unbalanced { one, other } = what {
+        return write!(
             formatter,
             "ways meet here on which it owns a different number of references: {} on the way \
              on which it last changed {}, and {} on the way on which it last changed {}",
             one.count, one.since, other.count, other.since
-        ),
-        What::UsedAfterBaseChanged { .. }
-        | What::UsedAfterInPlaceChange
-        | What::CellFieldMismatch
-        | What::LoopNotSettled
-        | What::ReusableNotObject
-        | What::ReusableParameter
-        | What::ReusableNotOwned(_)
-        | What::SetFieldWithoutReusable
-        | What::SetFieldMismatch
-        | What::NoSuchLocal(_)
-        | What::NoSuchFunction(_)
-        | What::NoSuchStatic(_)
-        | What::NoSuchGlobal(_)
-        | What::NoSuchLabel(_)
-        | What::NotALoop(_)
-        | What::LabelTwice(_)
-        | What::ParameterTwice
-        | What::ParameterDefined
-        | What::DefinedTwice { .. }
-        | What::NoReturn
-        | What::StoppedAfterNoCall
-        | What::UncheckedSignal
-        | What::NumberAsObject
-        | What::NoValue
-        | What::MaybeNoValue(_)
-        | What::UsedAfterRelease(_) => Ok(()),
+        );
     }
+    Ok(())
 }
 
 impl Display for Since {

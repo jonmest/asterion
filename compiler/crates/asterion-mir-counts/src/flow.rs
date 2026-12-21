@@ -62,7 +62,23 @@ fn aliases_of(block: &Block, parameters: &[LocalId], written: LocalId) -> BTreeS
             let edge = match statement {
                 Statement::Let(local, Value::Copy(source)) => Some((*local, *source)),
                 Statement::Set(target, source) => Some((*target, *source)),
-                _ => None,
+                Statement::Let(..)
+                | Statement::Declare(_)
+                | Statement::SetGlobal(..)
+                | Statement::If { .. }
+                | Statement::Switch { .. }
+                | Statement::Loop(..)
+                | Statement::Labeled(..)
+                | Statement::Break(_)
+                | Statement::Continue(_)
+                | Statement::Return(_)
+                | Statement::TailCall(..)
+                | Statement::Stopped { .. }
+                | Statement::Unwind { .. }
+                | Statement::SetField { .. }
+                | Statement::Panic(_)
+                | Statement::Dup(_)
+                | Statement::Drop(_) => None,
             };
             let Some((one, other)) = edge else {
                 continue;

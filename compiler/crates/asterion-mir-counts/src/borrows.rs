@@ -133,7 +133,23 @@ fn volatile_locals(function: &Function) -> BTreeSet<LocalId> {
             Statement::SetField { object, .. } => {
                 volatile.insert(*object);
             }
-            _ => {}
+            Statement::Let(..)
+            | Statement::Declare(_)
+            | Statement::Set(..)
+            | Statement::SetGlobal(..)
+            | Statement::If { .. }
+            | Statement::Switch { .. }
+            | Statement::Loop(..)
+            | Statement::Labeled(..)
+            | Statement::Break(_)
+            | Statement::Continue(_)
+            | Statement::Return(_)
+            | Statement::TailCall(..)
+            | Statement::Stopped { .. }
+            | Statement::Unwind { .. }
+            | Statement::Panic(_)
+            | Statement::Dup(_)
+            | Statement::Drop(_) => {}
         }
     }
     let mut changed = true;

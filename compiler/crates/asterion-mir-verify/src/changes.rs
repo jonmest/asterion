@@ -37,7 +37,27 @@ impl Walker<'_, '_> {
                     self.touch(*argument, place);
                 }
             }
-            _ => {}
+            Value::Number(_)
+            | Value::Static(_)
+            | Value::Global(_)
+            | Value::Arithmetic { .. }
+            | Value::Negate { .. }
+            | Value::Compare { .. }
+            | Value::Not(_)
+            | Value::Convert { .. }
+            | Value::Wrapping { .. }
+            | Value::Bits { .. }
+            | Value::Float { .. }
+            | Value::New { .. }
+            | Value::Reusable { .. }
+            | Value::Closure(..)
+            | Value::Array(_)
+            | Value::Field(..)
+            | Value::Tag(_)
+            | Value::Length(_)
+            | Value::Element(..)
+            | Value::Types(_)
+            | Value::Token(_) => {}
         }
     }
 
@@ -51,7 +71,28 @@ impl Walker<'_, '_> {
                 self.invalidate_cells(place);
             }
             Value::Call(..) | Value::CallClosure(..) => self.invalidate_cells(place),
-            _ => {}
+            Value::Copy(_)
+            | Value::Number(_)
+            | Value::Static(_)
+            | Value::Global(_)
+            | Value::Arithmetic { .. }
+            | Value::Negate { .. }
+            | Value::Compare { .. }
+            | Value::Not(_)
+            | Value::Convert { .. }
+            | Value::Wrapping { .. }
+            | Value::Bits { .. }
+            | Value::Float { .. }
+            | Value::New { .. }
+            | Value::Reusable { .. }
+            | Value::Closure(..)
+            | Value::Array(_)
+            | Value::Field(..)
+            | Value::Tag(_)
+            | Value::Length(_)
+            | Value::Element(..)
+            | Value::Types(_)
+            | Value::Token(_) => {}
         }
     }
 

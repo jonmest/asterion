@@ -23,6 +23,16 @@ pub(crate) struct Guards {
     pub(crate) cells: BTreeMap<LocalId, Option<Class>>,
 }
 
+/// What kind of cell a value makes.
+enum CellField {
+    /// Not a cell.
+    None,
+    /// A cell whose field class will be found from its uses.
+    Unknown,
+    /// A cell whose one field has this class.
+    Known(Class),
+}
+
 /// The locals found while scanning, and the classes of the function.
 struct Scanning<'code> {
     classes: BTreeMap<LocalId, Class>,
@@ -100,8 +110,14 @@ impl Scanning<'_> {
             );
         }
         if let Statement::Let(local, value) = statement {
-            if let Some(field_class) = self.cell_field(value) {
-                self.cells.entry(*local).or_insert(field_class);
+            match self.cell_field(value) {
+                CellField::None => {}
+                CellField::Unknown => {
+                    self.cells.entry(*local).or_insert(None);
+                }
+                CellField::Known(class) => {
+                    self.cells.entry(*local).or_insert(Some(class));
+                }
             }
             if let Value::Field(base, _) = value {
                 self.field_reads.insert(*base);
@@ -120,18 +136,38 @@ impl Scanning<'_> {
             } => {
                 self.set_targets.insert(*object);
             }
-            _ => {}
+            Statement::Let(..)
+            | Statement::Declare(_)
+            | Statement::SetGlobal(..)
+            | Statement::If { .. }
+            | Statement::Switch { .. }
+            | Statement::Loop(..)
+            | Statement::Labeled(..)
+            | Statement::Break(_)
+            | Statement::Continue(_)
+            | Statement::Return(_)
+            | Statement::TailCall(..)
+            | Statement::Stopped { .. }
+            | Statement::Unwind { .. }
+            | Statement::SetField { .. }
+            | Statement::Panic(_)
+            | Statement::Dup(_)
+            | Statement::Drop(_) => {}
         }
     }
 
-    fn cell_field(&self, value: &Value) -> Option<Option<Class>> {
+    fn cell_field(&self, value: &Value) -> CellField {
         match value {
-            Value::New { tag: 0, fields } if fields.len() == 1 => Some(
-                fields
+            Value::New { tag: 0, fields } if fields.len() == 1 => {
+                match fields
                     .first()
-                    .and_then(|field| self.classes.get(field).copied()),
-            ),
-            Value::Field(base, _) if self.parameters.contains(base) => Some(None),
+                    .and_then(|field| self.classes.get(field).copied())
+                {
+                    Some(class) => CellField::Known(class),
+                    None => CellField::Unknown,
+                }
+            }
+            Value::Field(base, _) if self.parameters.contains(base) => CellField::Unknown,
             Value::Copy(_)
             | Value::Number(_)
             | Value::Static(_)
@@ -156,7 +192,7 @@ impl Scanning<'_> {
             | Value::Length(_)
             | Value::Element(..)
             | Value::Types(_)
-            | Value::Token(_) => None,
+            | Value::Token(_) => CellField::None,
         }
     }
 }
@@ -184,7 +220,24 @@ fn collect_classes(
                     found.entry(*object).or_insert(*class);
                 }
             }
-            _ => {}
+            Statement::Let(..)
+            | Statement::Declare(_)
+            | Statement::Set(..)
+            | Statement::SetGlobal(..)
+            | Statement::If { .. }
+            | Statement::Switch { .. }
+            | Statement::Loop(..)
+            | Statement::Labeled(..)
+            | Statement::Break(_)
+            | Statement::Continue(_)
+            | Statement::Return(_)
+            | Statement::TailCall(..)
+            | Statement::Stopped { .. }
+            | Statement::Unwind { .. }
+            | Statement::SetField { .. }
+            | Statement::Panic(_)
+            | Statement::Dup(_)
+            | Statement::Drop(_) => {}
         }
         for inner in blocks::inner_blocks(statement) {
             collect_classes(inner, classes, cells, found);
