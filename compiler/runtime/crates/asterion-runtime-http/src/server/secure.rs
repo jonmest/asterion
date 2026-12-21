@@ -6,8 +6,6 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use hyper::server::conn::http2;
-use hyper::service::service_fn;
 use rustls::crypto::ring;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
@@ -17,12 +15,10 @@ use tokio::net::TcpStream;
 use tokio::time;
 use tokio_rustls::TlsAcceptor;
 
-use super::arrived::{self, Arrival};
-use super::servers;
-use crate::executor::Reactor;
-use crate::io::Io;
+use super::arrived::Arrival;
+use super::{idle, servers};
 use crate::problems::HttpProblem;
-use crate::timer;
+use crate::shapes::Tls;
 
 /// How long a connection may take for its handshake: then it is closed.
 const HANDSHAKE: Duration = Duration::from_secs(10);
@@ -33,7 +29,8 @@ pub(crate) struct Keys(TlsAcceptor);
 
 /// Reads the certificates and the key of a server from two PEM files, and checks that the key
 /// belongs to the first certificate.
-pub(crate) fn keys(certificate: &str, key: &str) -> Result<Keys, HttpProblem> {
+pub(crate) fn keys(tls: &Tls) -> Result<Keys, HttpProblem> {
+    let Tls { certificate, key } = tls;
     let unreadable = |what: &str, path: &str| {
         HttpProblem::NoAnswer(format!("the {what} `{path}` cannot be read"))
     };
@@ -93,12 +90,6 @@ pub(crate) fn serve(
             servers::serve_http1(secure, from, arrival).await;
             return;
         }
-        let service = service_fn(move |request| {
-            arrived::arrived(request, Arc::clone(&from), Arc::clone(&arrival))
-        });
-        let connection = http2::Builder::new(Reactor)
-            .timer(timer::Tokio)
-            .serve_connection(Io(secure), service);
-        drop(connection.await);
+        idle::serve_http2(secure, from, arrival).await;
     }
 }

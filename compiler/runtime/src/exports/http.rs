@@ -48,6 +48,10 @@ pub(crate) extern "C" fn ast_https_listen_in_parts(address: u64, keys: u64) -> P
     http::listen_tls(address, keys, http::Bodies::InParts)
 }
 
+pub(crate) extern "C" fn ast_http_setup_listen(address: u64, settings: u64) -> Pair {
+    http::listen_setup(address, settings)
+}
+
 pub(crate) extern "C" fn ast_http_parts_listen(address: u64) -> Pair {
     http::listen(address, http::Bodies::InParts)
 }

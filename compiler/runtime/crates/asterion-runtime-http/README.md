@@ -6,9 +6,10 @@ the client chooses during the handshake. The client speaks
 HTTP/1.1, and for `https` TLS, with HTTP/2 when the server chooses it during the handshake. It uses
 `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`,
 `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `flate2`, `http-body-util`,
-`hyper`, `libc` (for the numbers of the errors of the system in `problems.rs`), `rustls` with
-`ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`. With the feature `compression` it also
-uses `brotli-decompressor` and `ruzstd` for answers of the client (decision 0031).
+`hyper`, `libc` (for the numbers of the errors of the system in `problems.rs`, and the limit of open
+files), `rustls` with `ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`. With the feature
+`compression` it also uses `brotli-decompressor` and `ruzstd` for answers of the client (decision
+0035).
 
 ## What is in it
 
@@ -22,9 +23,13 @@ uses `brotli-decompressor` and `ruzstd` for answers of the client (decision 0031
     connection, with HTTP/2 or HTTP/1.1 on top (`secure.rs`). A handshake may take 10 seconds.
     HTTP/2 gives a request its host in the URL; the server gives the program the path and a
     header `host`, as over HTTP/1.1 (`arrived.rs`).
+  - A server has as many connections open as its settings say, 10000 if they say nothing, and leaves
+    the others in the system (`servers.rs`). It lets the program have as many files open as the
+    system allows (`open_files.rs`). A connection of HTTP/2 is closed when no request was open for
+    5 seconds, as hyper does for HTTP/1.1, and carries at most 100 requests at once (`idle.rs`).
 - **The features `tls` and `compression`.** TLS and HTTP/2, for the client and for servers, which
   the start program without them leaves out (`client/without_tls.rs`, `server/without_tls.rs`),
-  and brotli and zstd for answers of the client (decision 0031). `executor.rs` runs the work of
+  and brotli and zstd for answers of the client (decision 0035). `executor.rs` runs the work of
   HTTP/2 on the threads of the reactor.
 - **`client.rs` and `client/`.** Requests to web servers, whose answers are read in parts
   (PRG-16, PRG-19): where a URL goes (`target.rs`); the requests (`requests.rs`); connections over
@@ -66,7 +71,8 @@ uses `brotli-decompressor` and `ruzstd` for answers of the client (decision 0031
 
 ## `unsafe`
 
-Two blocks in `io.rs`, which let Tokio fill the buffers of hyper.
+Two blocks in `io.rs`, which let Tokio fill the buffers of hyper, and two in
+`server/open_files.rs`, which read and raise the limit of open files.
 
 ## Tests
 

@@ -992,6 +992,31 @@ pub effect HttpsServer {
   fn listen_in_parts(address: String, keys: TlsKeys) -> Server does Fail[HttpError]
 }
 
+/// How a server listens. `settings()` gives the usual ones, to change with `with`.
+pub type Settings = {
+  /// How many connections the server has open at once. More wait until one closes.
+  connections: usize,
+  /// Whether `HttpServer.next` gives each request as soon as its head has come, with an empty
+  /// body that is read in parts.
+  in_parts: Bool,
+  /// What a server needs to speak TLS, for `https` URLs.
+  tls: Option[Tls],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How a server speaks TLS.
+pub type Tls = { keys: TlsKeys }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Web servers with settings. They are used with the operations of `HttpServer`. Its operation
+/// waits, so other tasks can run meanwhile.
+pub effect HttpSetup {
+  /// Starts to take requests at `address`. Port 0 lets the system choose.
+  fn listen(address: String, settings: Settings) -> Server does Fail[HttpError]
+}
+
 /// A request or an answer, which has headers.
 pub trait HasHeaders {
   /// The headers, in order.
@@ -1034,6 +1059,9 @@ fn from(asked: local Asked) -> String
 
 /// The address that a server listens on, with the port that the system chose.
 fn address(server: local Server) -> String
+
+/// The usual settings: 10000 connections, whole bodies, and no TLS.
+fn settings() -> Settings
 
 /// A request with no headers and an empty body.
 fn request(method: Method, url: String) -> Request
@@ -1163,6 +1191,13 @@ fn serve_tls_in_parts[X: Display, E](
   keys: TlsKeys,
   handler: kept fn(Request) -> Response does (Async, Fail[X], E),
 ) -> Unit does HttpServer, HttpsServer, Async, Fail[HttpError], E
+
+/// Like `serve`, but with settings.
+fn serve_with[X: Display, E](
+  address: String,
+  settings: Settings,
+  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
+) -> Unit does HttpServer, HttpSetup, Async, Fail[HttpError], E
 ```
 
 ## `std/i16`

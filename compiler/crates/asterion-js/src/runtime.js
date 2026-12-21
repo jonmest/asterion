@@ -3794,6 +3794,7 @@ const $ = (() => {
       if (asked.server === server) asked.entry.dropped = true;
     }
     wakeServer(server);
+    server.dropWaiting();
     for (const socket of [...server.sockets]) socket.destroy();
     server.sockets.clear();
     try {
@@ -3935,8 +3936,12 @@ const $ = (() => {
     if (Number.isFinite(declared) && declared > MAX_REQUEST_BODY) skip(413);
   };
   const listenHttp = waiting(function* (address) {
-    return yield* listenServer(address, false, null);
+    return yield* listenServer(address, serverSettings(false, NONE));
   });
+  // The settings of a server that the program gave none.
+  const NONE = { tag: "None" };
+  const serverSettings = (in_parts, tls) => ({ connections: 10000, in_parts, tls });
+  const tlsOf = (keys) => ({ tag: "Some", _0: { keys } });
   // The keys of a server that speaks TLS, read once, or the problem with them.
   const tlsKeys = (keys) => {
     const fs = globalThis.process?.getBuiltinModule?.("node:fs");
@@ -3974,14 +3979,65 @@ const $ = (() => {
       key: read.key,
       allowHTTP1: true,
       handshakeTimeout: 10000,
+      settings: { maxConcurrentStreams: 100 },
     });
   };
-  function* listenServer(address, parts, keys) {
+  // Closes a session of HTTP/2 on which no request was open for 5 seconds, as Node does with a
+  // connection of HTTP/1.1. A client that does not close it after that hears no more.
+  const UNUSED_SESSION = 5000;
+  const closeUnusedSession = (session) => {
+    let open = 0;
+    let since = Date.now();
+    let timer = null;
+    const check = () => {
+      const left = open > 0 ? UNUSED_SESSION : since + UNUSED_SESSION - Date.now();
+      if (left > 0) {
+        timer = setTimeout(check, left);
+        return;
+      }
+      session.close();
+      timer = setTimeout(() => session.destroy(), UNUSED_SESSION);
+    };
+    timer = setTimeout(check, UNUSED_SESSION);
+    session.on("stream", (stream) => {
+      open += 1;
+      stream.on("close", () => {
+        open -= 1;
+        since = Date.now();
+      });
+    });
+    session.on("close", () => clearTimeout(timer));
+  };
+  // Lets at most `most` connections of a server be open at once. More wait, without being read,
+  // until one closes: Node cannot leave them in the system.
+  const limitConnections = (server, most) => {
+    const nodeServer = server.server;
+    const takers = nodeServer.listeners("connection");
+    nodeServer.removeAllListeners("connection");
+    const waiting = [];
+    const take = (socket) => {
+      server.sockets.add(socket);
+      for (const taker of takers) taker.call(nodeServer, socket);
+      socket.on("close", () => {
+        server.sockets.delete(socket);
+        while (waiting.length > 0 && server.sockets.size < most) take(waiting.shift());
+      });
+    };
+    nodeServer.on("connection", (socket) => {
+      if (server.closed) socket.destroy();
+      else if (server.sockets.size < most) take(socket);
+      else waiting.push(socket);
+    });
+    server.dropWaiting = () => {
+      for (const socket of waiting.splice(0)) socket.destroy();
+    };
+  };
+  function* listenServer(address, settings) {
     const http = httpModule();
     if (http === undefined) return httpError(address, { tag: "NotAllowed" });
     const parsed = parseNetAddress(address);
     if (parsed === null) return httpError(address, { tag: "BadUrl" });
-    const read = keys === null ? null : tlsKeys(keys);
+    const read = settings.tls.tag === "None" ? null : tlsKeys(settings.tls._0.keys);
     if (read?.problem !== undefined) return httpError(address, read.problem);
     let nodeServer = null;
     let server = null;
@@ -3997,8 +4053,10 @@ const $ = (() => {
         waiters: [],
         sockets: new Set(),
         closed: false,
-        parts,
+        parts: settings.in_parts,
+        dropWaiting: () => {},
       };
+      limitConnections(server, Math.max(1, settings.connections));
       const onError = (error) => {
         if (settled) return;
         settled = true;
@@ -4006,14 +4064,7 @@ const $ = (() => {
         else resolve(httpError(address, httpListenProblem(error)));
       };
       nodeServer.once("error", onError);
-      nodeServer.on("connection", (socket) => {
-        if (server.closed) {
-          socket.destroy();
-          return;
-        }
-        server.sockets.add(socket);
-        socket.on("close", () => server.sockets.delete(socket));
-      });
+      if (read !== null) nodeServer.on("session", closeUnusedSession);
       nodeServer.on("request", (req, res) => {
         if (server.closed) {
           res.destroy();
@@ -4138,14 +4189,19 @@ const $ = (() => {
   };
   const systemHttpsServer = {
     listen: waiting(function* (address, keys) {
-      return yield* listenServer(address, false, keys);
+      return yield* listenServer(address, serverSettings(false, tlsOf(keys)));
     }),
     listen_in_parts: waiting(function* (address, keys) {
-      return yield* listenServer(address, true, keys);
+      return yield* listenServer(address, serverSettings(true, tlsOf(keys)));
     }),
   };
 
-  const NONE = { tag: "None" };
+  const systemHttpSetup = {
+    listen: waiting(function* (address, settings) {
+      return yield* listenServer(address, settings);
+    }),
+  };
+
   // The request functions that run, by their task.
   const runningRequests = new WeakMap();
   const requestOfTask = () => {
@@ -4311,6 +4367,7 @@ const $ = (() => {
   Object.assign(system, {
     HttpServer: systemHttpServer,
     HttpsServer: systemHttpsServer,
+    HttpSetup: systemHttpSetup,
   });
   closers.push(closeOpenHttp);
   Object.assign(exported, {
@@ -4332,7 +4389,7 @@ const $ = (() => {
   const clientGone = (writer) => httpError(writer.url, closedProblem("the client went away"));
   const isNode = () => typeof globalThis.process?.versions?.node === "string";
   const listenParts = waiting(function* (address) {
-    return yield* listenServer(address, true, null);
+    return yield* listenServer(address, serverSettings(true, NONE));
   });
   const answerParts = (askedArg, status, headers) => {
     const state = openAsked.get(askedArg.number);

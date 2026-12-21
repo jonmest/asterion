@@ -560,7 +560,7 @@ fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
 
 `http.serve_in_parts` gives each request to the function as soon as its head has come, and `http.body_stream(request)` reads its body in parts with `Http.read`, so an upload can be as large as the program allows. `http.send_stream` sends the body of a request in parts. `examples/web_server` sends files and events this way.
 
-`Net` is lower: a connection that carries bytes from one program to another, without HTTP. `net.serve` calls a function with each connection in a task of its own, `net.read_line` and `net.write_text` read and write lines, and `Net.close` ends the connection. `examples/echo_server` sends back every line it gets, and tests this with an own handler of `Net`.
+`Net` is lower: a connection that carries bytes from one program to another, without HTTP. `net.serve` calls a function with each connection in a task of its own, `net.read_line` and `net.write_text` read and write lines, and `Net.close` ends the connection. A program should close what it opens, with `defer`. If it forgets, a native program closes a file, a connection, or a server when nothing refers to it anymore, and a JavaScript program when it ends. `examples/echo_server` sends back every line it gets, and tests this with an own handler of `Net`.
 
 A server can also speak TLS itself, for `https` URLs, with the effect `HttpsServer` and two PEM files: the certificate of the server, with those that lead from it to a root, and its private key. `http.serve_tls` reads them once, before it listens, and fails with `NoAnswer` if one cannot be read or the key does not belong to the certificate. Each client chooses HTTP/2 or HTTP/1.1, and the request function is the same as for `serve`. `http.serve_tls_in_parts` is `serve_in_parts` over TLS:
 
@@ -572,6 +572,8 @@ fn main() -> Unit does HttpServer, HttpsServer, Async, Fail[HttpError] {
   })
 }
 ```
+
+A server has at most 10000 connections open at once, and more wait until one closes. `http.serve_with` takes this number as a setting, next to bodies in parts and TLS: `http.serve_with(address, { http.settings() with connections: 500 }, answer)` has at most 500, with the effect `HttpSetup`. A connection on which no request was open for 5 seconds is closed.
 
 A program in a browser can ask servers, but cannot be one: `serve` and `serve_tls` fail there with `NotAllowed`. It cannot send a body in parts either, because `fetch` in a browser cannot do that everywhere.
 

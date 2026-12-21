@@ -23,6 +23,6 @@ pub use server::answers::{answer, answer_parts};
 pub use server::arrived::Bodies;
 pub use server::freeing::unused;
 pub use server::requests::{answering, asked, call_handler};
-pub use server::servers::{listen, listen_tls, next, stop};
+pub use server::servers::{listen, listen_setup, listen_tls, next, stop};
 pub use streams::{close, end_body, read};
 pub use writers::{end, reply, stop as stop_writer, write};

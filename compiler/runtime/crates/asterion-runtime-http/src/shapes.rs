@@ -10,6 +10,8 @@ use asterion_runtime_values::bytes;
 use asterion_runtime_values::{arrays, text, values};
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 
+use crate::server::arrived::Bodies;
+
 /// The names of the variants of `Method`, in the order of its declaration.
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 
@@ -26,6 +28,50 @@ pub(super) struct Request {
     pub(super) url: String,
     pub(super) headers: Vec<Header>,
     pub(super) body: Vec<u8>,
+}
+
+/// The settings of a server.
+pub(super) struct Settings {
+    /// How many connections it has open at once.
+    pub(super) connections: usize,
+    pub(super) bodies: Bodies,
+    pub(super) tls: Option<Tls>,
+}
+
+/// The paths of the keys of a server that speaks TLS.
+#[cfg_attr(
+    not(feature = "tls"),
+    expect(dead_code, reason = "a server without TLS reads no keys")
+)]
+pub(super) struct Tls {
+    pub(super) certificate: String,
+    pub(super) key: String,
+}
+
+/// A `Settings` as Rust values.
+pub(super) fn settings(settings: u64) -> Settings {
+    let bodies = if objects::field(settings, 1) == 0 {
+        Bodies::Whole
+    } else {
+        Bodies::InParts
+    };
+    let tls = objects::field(settings, 2);
+    Settings {
+        connections: usize::try_from(objects::field(settings, 0)).unwrap_or(usize::MAX),
+        bodies,
+        tls: (tag(tls) == 0).then(|| {
+            let tls = objects::field(tls, 0);
+            tls_keys(objects::field(tls, 0))
+        }),
+    }
+}
+
+/// A `TlsKeys` as Rust values.
+pub(super) fn tls_keys(keys: u64) -> Tls {
+    Tls {
+        certificate: text::string(objects::field(keys, 0)),
+        key: text::string(objects::field(keys, 1)),
+    }
 }
 
 /// The variant of an object.

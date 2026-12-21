@@ -5,6 +5,9 @@ pub(crate) mod answers;
 pub(crate) mod arrived;
 pub(crate) mod freeing;
 pub(crate) mod gone;
+#[cfg(feature = "tls")]
+mod idle;
+mod open_files;
 pub(crate) mod requests;
 #[cfg(feature = "tls")]
 pub(crate) mod secure;

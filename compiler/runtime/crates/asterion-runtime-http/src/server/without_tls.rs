@@ -8,13 +8,14 @@ use tokio::net::TcpStream;
 
 use super::arrived::Arrival;
 use crate::problems::HttpProblem;
+use crate::shapes::Tls;
 
 /// The keys of a server, which there cannot be.
 #[derive(Clone)]
 pub(crate) enum Keys {}
 
 /// Why there are no keys.
-pub(crate) fn keys(_: &str, _: &str) -> Result<Keys, HttpProblem> {
+pub(crate) fn keys(_: &Tls) -> Result<Keys, HttpProblem> {
     let message = "this start program has no TLS";
     Err(HttpProblem::NoAnswer(message.into()))
 }

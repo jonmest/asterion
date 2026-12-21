@@ -356,6 +356,8 @@ macro_rules! with_runtime_functions {
             fn ast_https_listen(address, keys) -> Pair = HttpsListen;
             /// `HttpsServer.listen_in_parts(address, keys)`.
             fn ast_https_listen_in_parts(address, keys) -> Pair = HttpsListenInParts;
+            /// `HttpSetup.listen(address, settings)`.
+            fn ast_http_setup_listen(address, settings) -> Pair = HttpSetupListen;
 
             // Numbers: reading them, checking that a number fits, converting, and the operations
             // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).

@@ -35,6 +35,7 @@
   | `Http` | Requests to web servers |
   | `HttpServer` | Answers requests for web servers |
   | `HttpsServer` | Answers requests for web servers over TLS |
+  | `HttpSetup` | Answers requests for web servers with settings |
   | `Async` | Waiting |
   | `IO` | Calls to foreign code |
 
@@ -329,6 +330,8 @@ Each effect is in the module of the standard library with its name, such as `std
   |---|---|
   | `serve[X: Display, E]` | `fn(String, kept fn(Request) -> Response does (Async, Fail[X], E)) -> Unit does (HttpServer, Async, Fail[HttpError], E)` |
   | `serve_tls[X: Display, E]`, `serve_tls_in_parts[X: Display, E]` | `fn(String, TlsKeys, kept fn(Request) -> Response does (Async, Fail[X], E)) -> Unit does (HttpServer, HttpsServer, Async, Fail[HttpError], E)` |
+  | `settings` | `fn() -> Settings` |
+  | `serve_with[X: Display, E]` | `fn(String, Settings, kept fn(Request) -> Response does (Async, Fail[X], E)) -> Unit does (HttpServer, HttpSetup, Async, Fail[HttpError], E)` |
   | `response`, `json`, `redirect` | `fn(u16, String) -> Response` |
   | `path`, `query` | `fn(Request) -> String`, and `fn(Request, String) -> Option[String]` |
   | `request_of`, `from`, `address` | `fn(local Asked) -> Request`, `fn(local Asked) -> String`, `fn(local Server) -> String` |
@@ -361,6 +364,18 @@ Each effect is in the module of the standard library with its name, such as `std
   - `certificate` and `key` are the paths of two PEM files: the certificate of the server, followed by the certificates that lead from it to a root, and the private key of the certificate. `listen` reads both files once, before it starts to listen, so a later change to them does not reach the server. If a file cannot be read or has no certificate or no key in it, `listen` fails with ``NoAnswer("the certificate `<path>` cannot be read")`` or ``NoAnswer("the key `<path>` cannot be read")``, and if the key does not belong to the certificate, with ``NoAnswer("the key `<path>` does not belong to the certificate `<path>`")``. It does not listen then.
   - The server speaks TLS 1.2 and 1.3, and HTTP/2 or HTTP/1.1, whichever the client chooses during the handshake. It does not ask clients for certificates. A connection whose handshake has not ended after 10 seconds is closed, and so is one that does not speak TLS, such as a request of plain HTTP; neither reaches the program. A request over HTTP/2 has the header `host` as one over HTTP/1.1 has it.
   - In a browser, `listen` and `listen_in_parts` fail with `NotAllowed`.
+  - **Settings:** The effect `HttpSetup` listens with settings, and such a server is used with the operations of `HttpServer`:
+    ```ml
+    pub effect HttpSetup {
+      fn listen(address: String, settings: Settings) -> Server does Fail[HttpError]
+    }
+
+    pub type Settings = { connections: usize, in_parts: Bool, tls: Option[Tls] }
+    pub type Tls = { keys: TlsKeys }
+    ```
+    `settings()` gives the usual ones: 10000 connections, whole bodies, and no TLS. The other servers of this rule and of `[PRG-19]` have these too, except for what their function says. `serve_with(address, settings, handler)` is `serve` on such a server, as in `http.serve_with(address, { http.settings() with connections: 500 }, answer)`. A server with `in_parts` gives the requests as `HttpParts.listen` does.
+  - **Open connections:** A server has at most `connections` connections open at once, and at least one. While it has that many, more connections wait until one closes, and then are answered. This is not a failure. The native target leaves them in the system and allows the program as many open files as the system lets it have; Node takes them and does not read them.
+  - **Unused connections:** A connection on which no request was open for 5 seconds is closed, over HTTP/1.1 and HTTP/2. A request is open until its answer was sent whole. On JavaScript, a connection of HTTP/1.1 on which no request came yet MAY stay open longer. Over HTTP/2, the client hears first that the server takes no more requests, and a client has at most 100 requests open at once on one connection.
 
 - **[PRG-19]** **Bodies in parts:** A web server can read the body of a request in parts and send the body of its answer in parts, and the client can send the body of a request in parts. So a large file, a long answer, or events over time are never in memory at once:
   ```ml

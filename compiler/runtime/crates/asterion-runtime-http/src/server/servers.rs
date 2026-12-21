@@ -20,16 +20,17 @@ use hyper::service::service_fn;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex as Lock;
-use tokio::sync::mpsc;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::task::JoinHandle;
 use tokio::time;
 
 use super::answers;
 use super::arrived::{self, Arrival, Arrived, Bodies};
+use super::open_files;
 use super::secure::{self, Keys};
 use crate::io::Io;
 use crate::problems::{self, HttpProblem};
-use crate::shapes;
+use crate::shapes::{self, Settings, Tls};
 use crate::streams::{self, Source};
 use crate::timer;
 
@@ -44,8 +45,12 @@ struct Server {
 
 /// How long a connection may wait for the head of a request, between requests and before the
 /// first one: then it is closed. Node, under the JavaScript target, closes a connection that waits
-/// between requests after 5 seconds as well, but waits 60 seconds for a head that has begun.
-const WAITING_FOR_A_HEAD: Duration = Duration::from_secs(5);
+/// between requests after 5 seconds as well, but waits 60 seconds for the first head and for one
+/// that has begun. The same time holds between the requests of HTTP/2 (`idle.rs`).
+pub(super) const WAITING_FOR_A_HEAD: Duration = Duration::from_secs(5);
+
+/// How many connections a server has open at once, unless its settings say another number.
+const MOST_CONNECTIONS: usize = 10_000;
 
 /// How long the server waits before it takes connections again after the system refused one, as
 /// when the program has as many files open as it may.
@@ -57,24 +62,57 @@ static OPEN: Mutex<BTreeMap<u64, Arc<Server>>> = Mutex::new(BTreeMap::new());
 /// `HttpServer.listen(address)`, or `HttpParts.listen(address)` for bodies in parts.
 #[must_use]
 pub fn listen(address: u64, bodies: Bodies) -> Pair {
-    listen_with(&text::string(address), None, bodies)
+    listen_settings(address, &settings(bodies, None))
 }
 
-/// `HttpsServer.listen(address, keys)`, or `HttpsServer.listen_in_parts(address, keys)`: reads the
-/// keys before it listens.
+/// `HttpsServer.listen(address, keys)`, or `HttpsServer.listen_in_parts(address, keys)`.
 #[must_use]
 pub fn listen_tls(address: u64, keys: u64, bodies: Bodies) -> Pair {
-    let address = text::string(address);
-    let certificate = text::string(objects::field(keys, 0));
-    let key = text::string(objects::field(keys, 1));
-    match secure::keys(&certificate, &key) {
-        Ok(keys) => listen_with(&address, Some(keys), bodies),
-        Err(problem) => results::answer(Waited::Done(()), |()| problem.failure(&address)),
+    listen_settings(address, &settings(bodies, Some(shapes::tls_keys(keys))))
+}
+
+/// `HttpSetup.listen(address, settings)`.
+#[must_use]
+pub fn listen_setup(address: u64, settings: u64) -> Pair {
+    listen_settings(address, &shapes::settings(settings))
+}
+
+/// The settings of a server that the program gave none.
+fn settings(bodies: Bodies, tls: Option<Tls>) -> Settings {
+    Settings {
+        connections: MOST_CONNECTIONS,
+        bodies,
+        tls,
     }
 }
 
-/// Listens at `address`, with TLS if there are keys.
-fn listen_with(address: &str, keys: Option<Keys>, bodies: Bodies) -> Pair {
+/// Listens at an address with these settings. Reads the keys, if there are any, before.
+fn listen_settings(address: u64, settings: &Settings) -> Pair {
+    let address = text::string(address);
+    let keys = match settings.tls.as_ref().map(secure::keys).transpose() {
+        Ok(keys) => keys,
+        Err(problem) => {
+            return results::answer(Waited::Done(()), |()| problem.failure(&address));
+        }
+    };
+    let setup = Setup {
+        connections: settings.connections,
+        bodies: settings.bodies,
+        keys,
+    };
+    listen_with(&address, setup)
+}
+
+/// How a server listens.
+struct Setup {
+    connections: usize,
+    bodies: Bodies,
+    /// The keys of a server that speaks TLS.
+    keys: Option<Keys>,
+}
+
+/// Listens at `address`.
+fn listen_with(address: &str, setup: Setup) -> Pair {
     let Some(parsed) = addresses::parse(address) else {
         return results::answer(Waited::Done(()), |()| HttpProblem::BadUrl.failure(address));
     };
@@ -84,13 +122,14 @@ fn listen_with(address: &str, keys: Option<Keys>, bodies: Bodies) -> Pair {
         bound.map_err(|error| problems::of_listening(&error, &target))
     });
     results::answer(waited, |bound| match bound {
-        Ok(listener) => results::ok_object(listening(listener, address, keys, bodies)),
+        Ok(listener) => results::ok_object(listening(listener, address, setup)),
         Err(problem) => problem.failure(address),
     })
 }
 
 /// Keeps a server that listens, starts to take its connections, and gives back its `Server`.
-fn listening(listener: TcpListener, address: &str, keys: Option<Keys>, bodies: Bodies) -> u64 {
+fn listening(listener: TcpListener, address: &str, setup: Setup) -> u64 {
+    open_files::allow_more();
     let address = listener
         .local_addr()
         .map_or_else(|_| address.to_owned(), addresses::text);
@@ -102,12 +141,12 @@ fn listening(listener: TcpListener, address: &str, keys: Option<Keys>, bodies: B
         taking: Mutex::new(None),
     });
     let arrival = Arc::new(Arrival {
-        bodies,
+        bodies: setup.bodies,
         queue: sender,
     });
     let stopped = server.stopped.stopped();
     let taking = reactor::tokio().spawn(race::unless(
-        take(listener, keys, arrival, Arc::clone(&server)),
+        take(listener, setup, arrival, Arc::clone(&server)),
         stopped,
     ));
     *server.taking.lock().unwrap_or_else(PoisonError::into_inner) = Some(taking);
@@ -117,14 +156,15 @@ fn listening(listener: TcpListener, address: &str, keys: Option<Keys>, bodies: B
     shapes::server(number, &address)
 }
 
-/// Takes the connections of a listener, each into a task of Tokio, until the server stops.
-async fn take(
-    listener: TcpListener,
-    keys: Option<Keys>,
-    arrival: Arc<Arrival>,
-    server: Arc<Server>,
-) {
+/// Takes the connections of a listener, each into a task of Tokio, until the server stops. While
+/// as many are open as may be, it takes no more: they wait in the system until one closes.
+async fn take(listener: TcpListener, setup: Setup, arrival: Arc<Arrival>, server: Arc<Server>) {
+    let most = setup.connections.clamp(1, Semaphore::MAX_PERMITS);
+    let places = Arc::new(Semaphore::new(most));
     loop {
+        let Ok(place) = Arc::clone(&places).acquire_owned().await else {
+            return;
+        };
         let Ok((stream, peer)) = listener.accept().await else {
             time::sleep(AFTER_A_REFUSAL).await;
             continue;
@@ -132,14 +172,24 @@ async fn take(
         let from: Arc<str> = Arc::from(addresses::text(peer));
         let arrival = Arc::clone(&arrival);
         let stopped = server.stopped.stopped();
-        if let Some(keys) = &keys {
+        if let Some(keys) = &setup.keys {
             let connection = secure::serve(keys, stream, from, arrival);
-            reactor::tokio().spawn(race::unless(connection, stopped));
+            reactor::tokio().spawn(until_closed(connection, stopped, place));
         } else {
             let connection = serve(stream, from, arrival);
-            reactor::tokio().spawn(race::unless(connection, stopped));
+            reactor::tokio().spawn(until_closed(connection, stopped, place));
         }
     }
+}
+
+/// Runs a connection until it closes or the server stops, and then gives its place to another one.
+async fn until_closed(
+    connection: impl Future<Output = ()>,
+    stopped: impl Future<Output = ()>,
+    place: OwnedSemaphorePermit,
+) {
+    race::unless(connection, stopped).await;
+    drop(place);
 }
 
 /// Answers the requests of one connection.
