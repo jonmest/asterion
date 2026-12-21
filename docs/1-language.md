@@ -680,22 +680,23 @@ fn route(request: Request) -> Response does Notes {
   remote.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "not found"))
 }
 
-/// The page: the request for a call, and the message that its answer becomes.
-type Msg =
-  | Listed(Result[Array[String], Problem[Never]])
-  | Added(Result[Unit, Problem[String]])
-  deriving (Eq, Debug)
+/// The page: the request for a call, and what reads its answer.
+type Call[T, X] = (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]])
 
-fn load(query: String) -> (Request, fn(Result[Response, HttpError]) -> Msg) {
-  remote.exchange(api(), Notes.through, fn() Notes.list(query), Listed)
+fn load(query: String) -> Call[Array[String], Never] {
+  remote.exchange(api(), Notes.through, fn() Notes.list(query), fn(result) result)
+}
+
+fn save(title: String) -> Call[Unit, String] {
+  remote.exchange(api(), Notes.through, fn() Notes.add(title), fn(result) result)
 }
 
 test "the page's calls are answered by the service's code in this process" {
   let (request, answer) = load("t")
   let response = stored(["tea", "cake", "toast"]) { route(request) }
-  assert(answer(Ok(response)) == Listed(Ok(["tea", "toast"])))
-  let (request, answer) = remote.exchange(api(), Notes.through, fn() Notes.add(""), Added)
-  assert(answer(Ok(stored([]) { route(request) })) == Added(Err(Failed("a note needs a title"))))
+  assert(answer(Ok(response)) == Ok(["tea", "toast"]))
+  let (request, answer) = save("")
+  assert(answer(Ok(stored([]) { route(request) })) == Err(Failed("a note needs a title")))
 }
 ```
 
