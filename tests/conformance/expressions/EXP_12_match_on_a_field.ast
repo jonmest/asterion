@@ -1,0 +1,21 @@
+type Value =
+  | Whole(i64)
+  | Digits(String)
+  | Nothing
+
+type Cell = { value: Value, kind: String }
+
+/// The variants of a field hold a number and an object at the same place.
+fn shown(cell: Cell) -> String {
+  match cell.value {
+    Whole(number) => "${cell.kind} ${number + 1}"
+    Digits(digits) => "${cell.kind} ${digits.reverse()}"
+    Nothing => cell.kind
+  }
+}
+
+test "a match on a field of a parameter reads what each variant holds" {
+  assert(shown(Cell { value: Whole(1), kind: "whole" }) == "whole 2")
+  assert(shown(Cell { value: Digits("12"), kind: "digits" }) == "digits 21")
+  assert(shown(Cell { value: Nothing, kind: "nothing" }) == "nothing")
+}

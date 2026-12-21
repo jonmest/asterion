@@ -43,6 +43,8 @@ struct Scanning<'code> {
     field_reads: BTreeSet<LocalId>,
     from_field: BTreeSet<LocalId>,
     captured: BTreeSet<LocalId>,
+    /// The locals whose variant is asked for: a cell has none, so they hold values of the program.
+    matched: BTreeSet<LocalId>,
 }
 
 /// Finds the reuse checks and the cells of a function.
@@ -62,6 +64,7 @@ pub(crate) fn scan(function: &Function) -> Guards {
         field_reads: BTreeSet::new(),
         from_field: BTreeSet::new(),
         captured: BTreeSet::new(),
+        matched: BTreeSet::new(),
     };
     scanning.block(&function.body);
     let Scanning {
@@ -71,6 +74,7 @@ pub(crate) fn scan(function: &Function) -> Guards {
         field_reads,
         from_field,
         captured,
+        matched,
         classes,
         ..
     } = scanning;
@@ -78,6 +82,9 @@ pub(crate) fn scan(function: &Function) -> Guards {
         conditions.remove(target);
     }
     cells.retain(|cell, _| {
+        if matched.contains(cell) {
+            return false;
+        }
         let written = set_targets.contains(cell);
         let read = field_reads.contains(cell);
         if from_field.contains(cell) {
@@ -114,6 +121,9 @@ impl Scanning<'_> {
                     fields: fields.clone(),
                 },
             );
+        }
+        if let Statement::Let(_, Value::Tag(matched)) = statement {
+            self.matched.insert(*matched);
         }
         if let Statement::Let(_, Value::Closure(_, captured)) = statement {
             self.captured.extend(captured.iter().copied());

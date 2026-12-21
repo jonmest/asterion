@@ -82,6 +82,7 @@ expressions/EXP_07_changes_in_place_in_arrays_of_records.ast
 expressions/EXP_07_changes_in_place_in_records.ast
 expressions/EXP_08_default_values.ast
 expressions/EXP_12_match.ast
+expressions/EXP_12_match_on_a_field.ast
 expressions/EXP_13_patterns.ast
 expressions/EXP_14_guards.ast
 expressions/EXP_17_blocks_as_conditions.ast
