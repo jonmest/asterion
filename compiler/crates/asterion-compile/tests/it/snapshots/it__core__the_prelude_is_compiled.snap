@@ -3550,11 +3550,8 @@ fn impl Debug for EnvError.debug(#0 self: EnvError) match #0 {
 fn impl Display for EnvError.display(#0 self: EnvError) match #0 {
   Missing{_0: #1 name: String} => join("the environment variable `", #1, "` is not set")
 }
-fn file(#0 number: i32) File(#0)
-fn number(#0 file: File) {
-  let wrapped(#1 number: i32) = #0
-  #1
-}
+fn file(#0 number: i32) File { number: #0, held: Held { number: #0 } }
+fn number(#0 file: File) #0.number
 fn impl Eq for Mode.eq(#0 self: Mode, #1 other: Mode) match #0 {
   Read{} => match #1 {
     Read{} => true
@@ -3830,14 +3827,14 @@ fn write_and_close(#0 file: File, #1 bytes: Array[u8]) does (Files, Fail[FileErr
     Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
   }
 }
-fn writer(#0 number: i32) Writer { number: #0 }
+fn writer(#0 number: i32) Writer { number: #0, held: Held { number: #0 } }
 fn writer_number(#0 writer: Writer) #0.number
-fn stream(#0 number: i32, #1 status: u16, #2 headers: Array[Header]) Stream { number: #0, status: #1, headers: #2 }
+fn stream(#0 number: i32, #1 status: u16, #2 headers: Array[Header]) Stream { number: #0, status: #1, headers: #2, held: Held { number: #0 } }
 fn number(#0 stream: Stream) #0.number
 fn status(#0 stream: Stream) #0.status
 fn headers(#0 stream: Stream) #0.headers
-fn server(#0 number: i32, #1 address: String) Server { number: #0, address: #1 }
-fn asked(#0 number: i32, #1 request: Request, #2 from: String) Asked { number: #0, request: #1, from: #2 }
+fn server(#0 number: i32, #1 address: String) Server { number: #0, address: #1, held: Held { number: #0 } }
+fn asked(#0 number: i32, #1 request: Request, #2 from: String) Asked { number: #0, request: #1, from: #2, held: Held { number: #0 } }
 fn request_of(#0 asked: Asked) #0.request
 fn from(#0 asked: Asked) #0.from
 fn address(#0 server: Server) #0.address
@@ -4111,7 +4108,7 @@ fn body_stream(#0 request: Request) match http_asked() {
       true => panic("`body_stream` was given another request than the one of this task")
       false => ()
     }
-    Stream { number: #1.number, status: 0u16, headers: #1.request.headers }
+    Stream { number: #1.number, status: 0u16, headers: #1.request.headers, held: #1.held }
   }
   None{} => panic("`body_stream` needs the task of a request function of a server")
 }
@@ -4371,8 +4368,8 @@ fn serve_from[X: Display, E](#0 listen: fn() -> Server does (E, HttpServer, Fail
     false => break loop0
   }
 })
-fn listener(#0 number: i32, #1 address: String) Listener { number: #0, address: #1 }
-fn connection(#0 number: i32, #1 peer: String) Connection { number: #0, peer: #1 }
+fn listener(#0 number: i32, #1 address: String) Listener { number: #0, address: #1, held: Held { number: #0 } }
+fn connection(#0 number: i32, #1 peer: String) Connection { number: #0, peer: #1, held: Held { number: #0 } }
 fn number(#0 connection: Connection) #0.number
 fn address(#0 listener: Listener) #0.address
 fn peer(#0 connection: Connection) #0.peer
