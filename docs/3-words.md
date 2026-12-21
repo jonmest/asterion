@@ -87,6 +87,11 @@ Every technical word we use, sorted by where you meet it.
 | **PEM**, **private key** | PEM is the form of text in which certificates and keys are kept in files, between lines such as `-----BEGIN CERTIFICATE-----`. The private key of a certificate is the secret part of its key: whoever has it can show the certificate as their own, so a server keeps it in a file that only it reads |
 | **HTTP/2**, **ALPN** | A newer form of HTTP that sends many requests over one connection at once, with the same methods, headers, and bodies. Over TLS, client and server pick HTTP/2 or HTTP/1.1 during the handshake, which is called ALPN |
 | **Hash of a password**, **salt**, **PBKDF2** | What a service keeps instead of a password: a text made from it by a function that is slow on purpose, PBKDF2, and that nobody can turn back. The *salt* is random bytes that go into it, so that two people with the same password have different hashes |
+| **Postgres**, **SQL** | A database server that many services use, and the language in which it is asked. `std/postgres` is its client |
+| **Parameter** (of a statement) | A value that goes to a database apart from the text of the statement, so that it cannot change what the statement does. The text has `$1` in its place |
+| **Transaction** | Several changes of a database that are kept together or not at all. A *savepoint* is a point inside one to which it can go back |
+| **Migration** | A change of the tables of a database, applied once and remembered there |
+| **Pool** | Connections that are kept open and used again |
 | **rustls**, **ring** | A Rust library for TLS, and the library of cryptography in Rust, C, and assembly under it |
 | **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |

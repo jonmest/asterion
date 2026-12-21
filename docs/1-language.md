@@ -591,6 +591,38 @@ A server has at most 10000 connections open at once, and more wait until one clo
 
 A program in a browser can ask servers, but cannot be one: `serve` and `serve_tls` fail there with `NotAllowed`. It cannot send a body in parts either, because `fetch` in a browser cannot do that everywhere.
 
+### A Database
+`std/postgres` asks a Postgres database. Code performs the effect `Database`, and `postgres.connect` connects it to a server:
+
+```ml
+import std/env with Env, EnvError
+import std/postgres with Database, DatabaseError, Postgres, sql
+
+type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
+
+fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
+  postgres.query(sql"select id, customer, note from orders where customer = ${customer}")
+}
+
+fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseError] {
+  postgres.transaction {
+    let changed = postgres.execute(sql"update orders set customer = ${customer} where id = ${id}")
+    if changed == 0 { Fail.raise(DatabaseError.NoRow) }
+    let _ = postgres.execute(sql"insert into moves (order_id) values (${id})")
+  }
+}
+
+fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
+  with postgres.connect(Env.var("DATABASE_URL"))
+  move_order(7, "Ada")
+  Console.print_line("${orders_of("Ada").len()} orders")
+}
+```
+
+A value in a `${}` goes to the server apart from the text, so no input can change what a statement does. A query in a `${}` becomes a piece of the new one, which is how conditions are put together. `deriving (FromRow)` reads each field from the column with its name, and a column that is missing or has another type is a failure that names it. The changes of a `transaction` are kept together at its end, or taken back if it fails or is cancelled. A broken rule of a table comes back as `Violated` with the name of the constraint.
+
+The address looks like `postgres://user:password@host:5432/name`. The connection uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. Only the native target can connect, so such a program is run with `--target native`. A test needs no server: `postgres.answered` handles `Database` with a function that gives the rows for each query. `examples/orders_database` is a web service with all of this and with migrations, which `postgres.migrate` applies once.
+
 ## 8. Pages
 `asterion new --page hello` writes a page of its own, without the library of this part: `src/main.ast` has a `main` and a test, and `src/page.js` has the few lines of JavaScript that put text and a button on the page. `asterion dev hello` serves it. That is the smallest page, and it needs nothing else. The pages below are written with the library `ui` instead, which is an example package of this repository (`examples/ui`) and not a published library. A package that uses it needs `ui` as a dependency, with the `path` to that folder, and names it under `[trust]` (part 11), because the page reaches the foreign code of `ui`. In the `asterion.toml` of such a package, with this repository next to it:
 
