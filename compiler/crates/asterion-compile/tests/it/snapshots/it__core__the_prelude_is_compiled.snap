@@ -5559,6 +5559,95 @@ fn service[T, E](#0 route: fn(Request) -> Response does E, #1 body: fn() -> T do
       close(#13 value: Stream) => resume(())
   }
 }
+fn start() "pbkdf2-sha512:210000:"
+fn hash(#0 password: String) does Random {
+  let #1 salt: Array[u8] = perform Random.bytes(16usize)
+  join(start(), written(#1), ":", written(password_key(#0, #1)))
+}
+fn matches(#0 password: String, #1 hash: String) match and_then[String, (String, String), ()](strip_prefix(#1, start()), fn(#2 rest: String) split_once(#2, ":")) {
+  None{} => false
+  Some{_0: (#3 salt: String, #4 key: String)} => match (read(#3), read(#4)) {
+    (Some{_0: #5 salt: Array[u8]}, Some{_0: #6 key: Array[u8]}) if match usize.equal(len[u8](#5), 16usize) {
+      true => usize.equal(len[u8](#6), 64usize)
+      false => false
+    } => {
+      let #7 made: Array[u8] = password_key(#0, #5)
+      let mut #8 are_same: Bool = true
+      {
+        let #9 items: Array[(u8, u8)] = zip[u8, u8](#7, #6)
+        let mut #10 state: usize = impl Iter for Array[T].start[(u8, u8)](#9)
+        loop0 match impl Iter for Array[T].next[(u8, u8)](#9, #10) {
+          Some{_0: ((#12 left: u8, #13 right: u8), #11 next: usize)} => {
+            #10 = #11
+            {
+              #8 = match u8.equal(#12, #13) {
+                true => #8
+                false => false
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #8
+    }
+    _ => false
+  }
+}
+fn digits() chars("0123456789abcdef")
+fn written(#0 bytes: Array[u8]) {
+  let #1 all: Array[Char] = digits()
+  let mut #2 text: Array[Char] = Array[Char].of()
+  {
+    let #3 items: Array[u8] = #0
+    let mut #4 state: usize = impl Iter for Array[T].start[u8](#3)
+    loop0 match impl Iter for Array[T].next[u8](#3, #4) {
+      Some{_0: (#6 byte: u8, #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = push[Char](push[Char](#2, array_element(#1, to_usize(u8.divide(#6, 16u8)))), array_element(#1, to_usize(u8.remainder(#6, 16u8))))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  from_chars(#2)
+}
+fn read(#0 text: String) {
+  let mut #1 bytes: Array[u8] = Array[u8].of()
+  let mut #2 high: Option[u8] = Option[u8].None { }
+  {
+    let #3 items: Array[Char] = chars(#0)
+    let mut #4 state: usize = impl Iter for Array[T].start[Char](#3)
+    loop0 match impl Iter for Array[T].next[Char](#3, #4) {
+      Some{_0: (#6 character: Char, #5 next: usize)} => {
+        #4 = #5
+        {
+          let #8 digit: u8 = match value_of(#6) {
+            Some{_0: #7 digit: u8} => #7
+            None{} => return Option[Array[u8]].None { }
+          }
+          match #2 {
+            None{} => #2 = Option[u8].Some { _0: #8 }
+            Some{_0: #9 first: u8} => {
+              #1 = array_push_owned(#1, u8.add(u8.multiply(#9, 16u8), #8))
+              #2 = Option[u8].None { }
+              ()
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match is_some[u8](#2) {
+    true => Option[Array[u8]].None { }
+    false => Option[Array[u8]].Some { _0: array_share(#1) }
+  }
+}
+fn value_of(#0 character: Char) and_then[usize, u8, ()](position[Char, ()](digits(), fn(#1 digit: Char) Char.equal(#1, #0)), fn(#2 place: usize) try_to_u8(#2))
 fn between(#0 low: i32, #1 high: i32) does Random between_at("", #0, #1)
 fn between_at(#0 place: String, #1 low: i32, #2 high: i32) does Random {
   match i32.greater(#1, #2) {
