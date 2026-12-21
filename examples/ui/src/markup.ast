@@ -26,7 +26,7 @@ pub fn escaped_value(content: String) -> String {
   escaped_text(content).replace("\"", "&quot;")
 }
 
-fn written[Msg](attribute: Attribute[Msg]) -> String {
+fn written[Event](attribute: Attribute[Event]) -> String {
   match attribute {
     Property { name, value } => " ${name}=\"${escaped_value(value)}\""
     Flag { name, is_on } => if is_on { " ${name}" } else { "" }
@@ -41,7 +41,7 @@ fn top_of(stack: Array[Open]) -> Option[Open] = stack.last()
 fn without_top(stack: Array[Open]) -> Array[Open] = stack.take(stack.len() - 1)
 
 /// The HTML text of what `body` emits.
-pub fn markup[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> String does E {
+pub fn markup[Event, E](body: fn() -> Unit does (Page[Event], E)) -> String does E {
   let mut out = ""
   let mut stack: Array[Open] = []
   // Completes the start tag of the element that is open, before a child of it.

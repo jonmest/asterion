@@ -2490,7 +2490,7 @@ fn send_within[C: Encode + Call](
 ) -> Answer does Http, Async, Fail[CallProblem]
 
 /// The request for the one call that `body` makes, and the function that makes a message of its
-/// response, for a page whose `update` gives back requests as values. `through` is the handler of
+/// response, for a page that keeps its requests as values. `through` is the handler of
 /// the API that turns an operation into a call. The message gets the result of the operation, or
 /// the problem on the way or the failure that the operation declares, as one `Problem[X]`.
 ///
@@ -2507,7 +2507,7 @@ fn exchange[C: Encode + Call, T, X, R, Msg](
 ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
 
 /// The request for the stream that `body` asks for, and the function that makes a message of each
-/// thing that a page hears on it, for a page whose `update` gives back what it wants as values.
+/// thing that a page hears on it, for a page that keeps what it sends as values.
 /// `through` is the handler of the API that turns an operation into a call. `follow` reads the
 /// stream and gives what it hears to the function.
 ///

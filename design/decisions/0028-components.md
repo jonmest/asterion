@@ -2,10 +2,10 @@
 
 **Date:** 2026-12-19
 
-**Status:** proposed. `examples/notes_components` is the notes page; it replaced `examples/notes_web` (a model, messages, and `update`) and `examples/notes_flow` (flows), which are gone. Three small changes of the language came from it (see "What the language lacked").
+**Status:** decided. Components are the way to write a page: every page of `examples` is made of them, and the older shape of `examples/ui`, with a model, messages, and commands, is gone. `examples/notes_components` is the notes page; it replaced `examples/notes_web` (a model, messages, and `update`) and `examples/notes_flow` (flows), which are gone. Three small changes of the language came from it (see "What the language lacked").
 
 ## Context
-A page of `examples/ui` keeps everything in one model, and every change is a message that one `update` handles. The notes page has 20 messages, and the story of one action is cut into several arms of `update`. Flows (0026) put the story of one action back into one piece of code, but the model, the messages, and `update` stay.
+Before this record, a page of `examples/ui` kept everything in one model, and every change was a message that one `update` handled. The notes page had 20 messages, and the story of one action was cut into several arms of `update`. Flows (0026) put the story of one action back into one piece of code, but the model, the messages, and `update` stayed.
 
 Most pages that people build today are rich and interactive. We wanted the part of a page to be the thing that a developer writes: a *component* that keeps what only it needs, loads its own data, and says in plain code what happens when people use it, with no `Msg`, `Cmd`, `Model`, or `update` in sight, and with pages and their addresses as values above it.
 
@@ -81,6 +81,7 @@ The library is in `examples/ui`: `components` (the words), `named` (`state_with`
 10. **Other handlers.** The same components run to HTML text (`screen.written`), to `Html` values for tests, and to lines for a terminal (`screen.lines`, where the text of an element of `Page` is a line). State is then the first values and the loads.
 
 ## What it costs
+- **One time limit for every call**, 30 seconds. The older shape could set another one for each command, which no page of `examples` did.
 - **Every state needs `Codec`**, and is decoded at each read. For the notes page this is not measurable; a state with a large list read many times per draw would be.
 - **Places are numbers in the log**: `visit.changes()` writes `/#1` for the second state or load that the page makes, by the order of the last draw, so that a log does not change when the code moves. A name for each state would make the log readable, at the price of a name at every `state`.
 - **Behaviour that changed against `notes_web`**: a delete that fails says why in the row of the note, not above the list; several notes can be in edit at once, because each row keeps its own; Add, Save, and Delete load the list and the stats again.

@@ -2,7 +2,7 @@
 /// the script of the page takes them from there instead of sending the calls again.
 ///
 /// A call is found by its whole request: method, URL, headers, and body. The page and the server
-/// run the same `update` from the same start, so the page asks for the same requests in the same
+/// draw the same components from the same start, so the page asks for the same requests in the same
 /// order, and each recorded answer is used once, for the first request that is the same.
 
 import std/http with Header, Method, Request, Response

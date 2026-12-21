@@ -16,17 +16,11 @@ import screen
 import session with Session
 import visit with Visit
 
-fn no_calls[T, E](body: fn() -> T does (Http, E)) -> T does E {
-  handle body() {
-    Http.open(_) => panic("no request was asked for")
-    Http.read(_, _) => panic("no request was asked for")
-    Http.close(_) => panic("no request was asked for")
-  }
-}
-
 fn app(view: kept fn() -> Unit does View) -> Routes { routes.routes([route("/", view)]) }
 
-fn opened(view: kept fn() -> Unit does View) -> Visit { no_calls { visit.open(app(view), "/") } }
+fn opened(view: kept fn() -> Unit does View) -> Visit {
+  visit.without_calls { visit.open(app(view), "/") }
+}
 
 /// A component with a state of its own, which a plain function keeps.
 fn counter(name: String) -> Unit does View {
@@ -35,7 +29,7 @@ fn counter(name: String) -> Unit does View {
   button("More ${name}", kind: Plain) { count.change(fn(old) old + 1) }
 }
 
-fn pressed(page: Visit, label: String) -> Visit { no_calls { page.click(label) } }
+fn pressed(page: Visit, label: String) -> Visit { visit.without_calls { page.click(label) } }
 
 test "each state is found by where it is made, inside the parts with a key around it" {
   let page = pressed(
@@ -105,7 +99,7 @@ test "a function with state that is drawn twice in one part is an error that say
     })
   }
   assert(message.contains("is drawn inside `keyed(key) { ... }` with a key of its own"))
-  assert(message.starts_with("the code at `src/components_test.ast:33:15` made two states in `/`"))
+  assert(message.starts_with("the code at `src/components_test.ast:27:15` made two states in `/`"))
 }
 
 /// A call of `/x` that gives nothing.
@@ -147,9 +141,8 @@ test "a second press while the code of the first runs does nothing" {
   let again = screen.as_flow("/Ask", Once, fn() {
     let _ = components.wait_for(nothing())
   })
-  let started: flow.Cmd[Session, components.Event] = flow.run(again)
-  let second = flow.answered(first.visit.current, started, [])
-  assert(second.waiting == None && second.model.log == first.visit.current.log)
+  let second = flow.answered(first.visit.current, again, [])
+  assert(second.waiting == None && second.state.log == first.visit.current.log)
 }
 
 test "a change of a state that is gone is dropped" {

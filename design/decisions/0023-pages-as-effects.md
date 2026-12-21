@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-18
 
+**Later:** pages are written as components ([0028](0028-components.md)). The runners with a model, messages, and commands that this record names (`ui.run`, `ui.run_page`, `ui.call`, and `Cmd`) are gone.
+
 ## Context
 A page of `examples/ui` was a pure function that returns a tree:
 

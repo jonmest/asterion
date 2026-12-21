@@ -12,11 +12,11 @@ fn kind_class(kind: Kind) -> String {
   }
 }
 
-fn heading[Msg](name: String, title: String) -> Unit does Page[Msg] {
+fn heading[Event](name: String, title: String) -> Unit does Page[Event] {
   page.element(name) { page.text(title) }
 }
 
-fn begin[Msg](part: Part) -> Unit does Page[Msg] {
+fn begin[Event](part: Part) -> Unit does Page[Event] {
   match part {
     Screen(title) => {
       Page.open("div")
@@ -45,7 +45,7 @@ fn begin[Msg](part: Part) -> Unit does Page[Msg] {
   }
 }
 
-fn show[Msg](piece: Piece[Msg]) -> Unit does Page[Msg] {
+fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
   match piece {
     Field { label, value, size, on_change } => {
       page.label {
@@ -66,7 +66,7 @@ fn show[Msg](piece: Piece[Msg]) -> Unit does Page[Msg] {
     Action { label, kind, on_press } => page.button {
       if kind != Plain { page.class(kind_class(kind)) }
       match on_press {
-        Some(message) => page.on_click(message)
+        Some(event) => page.on_click(event)
         None => page.disabled()
       }
       page.text(label)
@@ -85,7 +85,9 @@ fn show[Msg](piece: Piece[Msg]) -> Unit does Page[Msg] {
 
 /// Shows what `body` says with `Ui` as elements of `Page`. The elements that `body` emits itself
 /// pass through, in their place.
-pub fn design[Msg, E](body: fn() -> Unit does (Ui[Msg], Page[Msg], E)) -> Unit does Page[Msg], E {
+pub fn design[Event, E](
+  body: fn() -> Unit does (Ui[Event], Page[Event], E),
+) -> Unit does Page[Event], E {
   handle body() {
     Ui.begin(part) => {
       begin(part)

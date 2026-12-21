@@ -12,7 +12,6 @@ import notes_shared with Notes
 import page
 import routes with Changes, Requests
 import storage with Store
-import ui
 import ui/routes as pages
 import ui/screen
 
@@ -39,7 +38,7 @@ fn answered(
   call: Request,
 ) -> Option[Response] does Store, Requests, Changes, Http, HttpParts, Async {
   let _ = Requests.next()
-  Notes.receive(ui.sent_by(page, call), routes.serving)
+  Notes.receive(screen.sent_by(page, call), routes.serving)
 }
 
 /// The element `<main id="app">` with the first page of the address of `request`, and the answers

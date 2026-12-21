@@ -46,15 +46,12 @@ fn keys(node: Html[String]) -> Array[String] {
   }
 }
 
-test "the tree of an emitted view is the value that the old functions return" {
+test "the tree of an emitted view has its elements, and their events" {
   let emitted = tree.tree { form([], false) }
-  let returned: Html[String] = html.div([html.class("form")], [
-    html.p([], [html.text("a < b & \"c\"")]),
-    html.input([html.class("title wide"), html.value("it's \"x\" & <y>")]),
-    html.ul([], []),
-    html.button([], [html.text("Add")]),
-  ])
-  assert(html.render(emitted) == html.render(returned))
+  assert(
+    html.render(emitted)
+      == "<div class=\"form\"><p>a &lt; b &amp; &quot;c&quot;</p><input class=\"title wide\" value=\"it's &quot;x&quot; &amp; &lt;y&gt;\"></input><ul></ul><button>Add</button></div>",
+  )
   assert(html.click(emitted, "Add") == Some("add"))
   assert(html.type_into(emitted, "wide", "y") == Some("typed y"))
   assert(html.click(tree.tree { form([], true) }, "Add") == None)
@@ -117,58 +114,6 @@ test "markup writes what is at the top, as many nodes as there are" {
     text("b")
   }
   assert(two == "<span>a</span>b")
-}
-
-type Counter =
-  | Up
-  | Down
-  deriving (Eq, Debug)
-
-type Shop =
-  | Counted(Counter)
-  | Typed(String)
-  | Left
-  deriving (Eq, Debug)
-
-/// A part with its own messages.
-fn counter(count: i32) -> Unit does Page[Counter] {
-  span {
-    button {
-      page.on_click(Down)
-      text("-")
-    }
-    text("${count}")
-    button {
-      page.on_click(Up)
-      text("+")
-    }
-    input {
-      page.class("count")
-      page.on_input(fn(_) Up)
-    }
-  }
-}
-
-test "a part with messages of its own is used through wrap" {
-  let shop = tree.tree {
-    div {
-      button {
-        page.on_click(Left)
-        text("Back")
-      }
-      page.wrap(Shop.Counted) { counter(2) }
-      input {
-        page.class("name")
-        page.on_input(Shop.Typed)
-      }
-    }
-  }
-  assert(html.text_of(shop) == "Back-2+")
-  assert(html.click(shop, "+") == Some(Counted(Up)))
-  assert(html.click(shop, "-") == Some(Counted(Down)))
-  assert(html.click(shop, "Back") == Some(Left))
-  assert(html.type_into(shop, "count", "x") == Some(Counted(Up)))
-  assert(html.type_into(shop, "name", "x") == Some(Typed("x")))
 }
 
 test "an attribute whose value is an empty text is still written" {

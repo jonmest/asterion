@@ -1,8 +1,8 @@
-// Shows values of the type `Html` in the page, and sends messages when people click.
+// Shows values of the type `Html` in the page, and gives an event when people click.
 
-// The messages that people sent and that `next` has not given yet.
+// The events of the page that `next` has not given yet.
 let inbox = [];
-// Resolves the promise that `next` gave, while the program waits for a message.
+// Resolves the promise that `next` gave, while the program waits for an event.
 let wake = null;
 
 // Whether the next `show` is the first, which takes over the elements that the server wrote.
@@ -108,12 +108,12 @@ export const show = (view) => {
 };
 
 const take = () => {
-  const messages = inbox;
+  const events = inbox;
   inbox = [];
-  return messages;
+  return events;
 };
 
-// The messages that are there, or a promise of the next ones.
+// The events that are there, or a promise of the next ones.
 export const next = (_view) => {
   if (inbox.length > 0) return take();
   return new Promise((resolve) => {
@@ -121,8 +121,8 @@ export const next = (_view) => {
   });
 };
 
-export const post = (message) => {
-  inbox.push(message);
+export const post = (event) => {
+  inbox.push(event);
   if (wake !== null) {
     const resolve = wake;
     wake = null;

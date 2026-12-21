@@ -5,12 +5,12 @@
 import intent with Kind, Part, Piece, Ui
 import page with Page
 
-fn open[Msg](name: String, class: String) -> Unit does Page[Msg] {
+fn open[Event](name: String, class: String) -> Unit does Page[Event] {
   Page.open(name)
   page.class(class)
 }
 
-fn begin[Msg](part: Part) -> Unit does Page[Msg] {
+fn begin[Event](part: Part) -> Unit does Page[Event] {
   match part {
     Screen(title) => {
       open("div", "c-screen")
@@ -39,7 +39,7 @@ fn button_class(kind: Kind) -> String {
   }
 }
 
-fn show[Msg](piece: Piece[Msg]) -> Unit does Page[Msg] {
+fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
   match piece {
     Field { label, value, size, on_change } => {
       let tag = match size {
@@ -58,7 +58,7 @@ fn show[Msg](piece: Piece[Msg]) -> Unit does Page[Msg] {
     Action { label, kind, on_press } => page.button {
       page.class(button_class(kind))
       match on_press {
-        Some(message) => page.on_click(message)
+        Some(event) => page.on_click(event)
         None => page.disabled()
       }
       page.text(label)
@@ -80,7 +80,9 @@ fn show[Msg](piece: Piece[Msg]) -> Unit does Page[Msg] {
 
 /// Shows what `body` says with `Ui` in the compact design. The elements that `body` emits itself
 /// pass through, in their place.
-pub fn design[Msg, E](body: fn() -> Unit does (Ui[Msg], Page[Msg], E)) -> Unit does Page[Msg], E {
+pub fn design[Event, E](
+  body: fn() -> Unit does (Ui[Event], Page[Event], E),
+) -> Unit does Page[Event], E {
   handle body() {
     Ui.begin(part) => {
       begin(part)

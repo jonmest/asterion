@@ -1,9 +1,0 @@
-[package]
-name = "shop_frontend"
-version = "1.0.0"
-asterion = "1.0"
-targets = ["browser"]
-
-[dependencies]
-shop_api = { path = "../shop_api" }
-ui = "1.0"

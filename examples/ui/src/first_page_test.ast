@@ -1,43 +1,35 @@
-//! Tests of the first page that a server writes: its commands are done in the server, and the page
-//! starts from the same model with the answers that the server wrote into it.
+//! Tests of the first page that a server writes: its loads are done in the server, and the page
+//! starts from the same session with the answers that the server wrote into it.
 
 import std/http with Header, HttpError, Request, Response
+import std/remote
 import answers
-import lib with Cmd
-import page with Page
+import components with Call, View, keyed
+import data with load_call
+import page
+import routes with Routes, route
+import screen
+import session
 
-/// A page that loads `/api/count?n=1`, then each next number, until the service says `stop`.
-type Msg =
-  | Counted(String)
-  | Saved
-  | Tick
-  deriving (Eq, Debug)
-
-fn text_of(result: Result[Response, HttpError]) -> String {
+fn read(result: Result[Response, HttpError]) -> Result[String, remote.Problem[Never]] {
   match result {
-    Ok(response) => String.from_bytes(response.body).unwrap_or("?")
-    Err(_) => "unreachable"
+    Ok(response) => Ok(String.from_bytes(response.body).unwrap_or("?"))
+    Err(problem) => Err(OnTheWay(Unreachable(problem.url)))
   }
 }
 
-fn ask(n: i32) -> Cmd[Msg] {
-  lib.send(http.request(Get, "/api/count?n=${n}"), fn(result) Counted(text_of(result)))
-}
-
-fn update(model: Array[String], msg: Msg) -> (Array[String], Cmd[Msg]) {
-  match msg {
-    Counted("stop") => (model.push("stop"), lib.after(1000) { Tick })
-    Counted(text) => (model.push(text), ask(model.len().try_to_i32().unwrap_or(0) + 2))
-    Saved => (model.push("saved"), lib.none())
-    Tick => (model, lib.none())
+/// Loads `/api/count?n=1`, then each next number, until the service says `stop`.
+fn counts(n: i32) -> Unit does View {
+  keyed("${n}") {
+    let count = load_call(Call { request: http.request(Get, "/api/count?n=${n}"), read })
+    if let Loaded(text) = count.now() {
+      page.li { page.text(text) }
+      if text != "stop" { counts(n + 1) }
+    }
   }
 }
 
-fn view(model: Array[String]) -> Unit does Page[Msg] {
-  page.ul {
-    for item in model { page.li { page.text(item) } }
-  }
-}
+fn app() -> Routes { routes.routes([route("/", fn() page.ul { counts(1) })]) }
 
 /// A service that counts up to `last` and then says `stop`, and refuses every other request.
 fn counting(last: i32) -> fn(Request) -> Option[Response] {
@@ -47,33 +39,29 @@ fn counting(last: i32) -> fn(Request) -> Option[Response] {
   }
 }
 
-fn kind(cmd: Cmd[Msg]) -> String {
-  match cmd {
-    Nothing => "nothing"
-    After { time, message: _ } => "after ${time}"
-    Send { request, answer: _, limit: _ } => request.url
-  }
+/// The page after `answer` did its loads, and the requests of the loads that are left for the page.
+fn settled(answer: fn(Request) -> Option[Response]) -> (String, Array[String]) {
+  let (current, shown) = screen.shown(app(), screen.settled(app(), session.start("/"), answer))
+  let left = session.pending(current, shown.drawing).map(fn(load) load.load.request.url)
+  (screen.written(app(), current), left)
 }
 
 // [PRG-23]
-test "settle answers the requests at once, and leaves a time for the page" {
-  let (model, left) = lib.settle([], ask(1), update, counting(2))
-  assert(model == ["<1>", "<2>", "stop"])
-  assert(left.map(kind) == ["after 1000"])
+test "a server does the loads of the first page at once" {
+  assert(settled(counting(2)) == ("<ul><li>&lt;1&gt;</li><li>&lt;2&gt;</li><li>stop</li></ul>", []))
 }
 
 // [PRG-23]
-test "a request without an answer, and every one after the most, is left for the page" {
-  let (model, left) = lib.settle([], ask(1), update, fn(_) None)
-  assert(model == [] && left.map(kind) == ["/api/count?n=1"])
-  let (model, left) = lib.settle([], ask(1), update, counting(1000))
-  assert(model.len() == lib.most_first_calls())
-  assert(left.map(kind) == ["/api/count?n=17"])
+test "a load without an answer, and every one after the most, is left for the page" {
+  assert(settled(fn(_) None) == ("<ul></ul>", ["/api/count?n=1"]))
+  let (written, left) = settled(counting(1000))
+  assert(written.split("<li>").len() == screen.most_first_calls() + 1)
+  assert(left == ["/api/count?n=17"])
 }
 
 // [PRG-23]
-test "the first page has the view of the model at the end, and the answers that the page needs" {
-  let first = lib.first_page([], ask(1), update, view, counting(1))
+test "the first page has the view at the end, and the answers that the page needs" {
+  let first = screen.first_page(app(), "/", counting(1))
   assert(first.content == "<ul><li>&lt;1&gt;</li><li>stop</li></ul>")
   let start = "<script type=\"application/json\" id=\"ui-answers\">"
   let json = first.answers.strip_prefix(start).and_then(fn(rest) rest.strip_suffix("</script>"))
@@ -81,19 +69,25 @@ test "the first page has the view of the model at the end, and the answers that 
   assert(recorded.map(fn(answered) answered.url) == ["/api/count?n=1", "/api/count?n=2"])
   // The page asks for the same requests, and finds each answer in what the server wrote.
   let mut found = recorded
-  let (model, left) = lib.settle([], ask(1), update, fn(request) {
+  let taken = screen.settled(app(), session.start("/"), fn(request) {
     let (response, rest) = answers.take(found, request)
     found = rest
     response
   })
-  assert(model == ["<1>", "stop"] && left.map(kind) == ["after 1000"] && found == [])
+  assert(screen.written(app(), taken) == first.content && found == [])
+}
+
+/// A page whose load is not a `GET`, so that the service may change something for it.
+fn saving() -> Unit does View {
+  let saved = load_call(Call { request: http.request(Post, "/api/save"), read })
+  page.p { page.text(if let Loaded(_) = saved.now() { "saved" } else { "not saved" }) }
 }
 
 // [PRG-21]
 test "a first page sends no call that changes something" {
-  let save = lib.send(http.request(Post, "/api/save"), fn(_) Saved)
-  let first = lib.first_page([], save, update, view, fn(_) Some(http.response(200, "")))
-  assert(first.content == "<ul></ul>" && first.answers == "")
+  let app = routes.routes([route("/", saving)])
+  let first = screen.first_page(app, "/", fn(_) Some(http.response(200, "")))
+  assert(first.content == "<p>not saved</p>" && first.answers == "")
 }
 
 // [PRG-22]
@@ -109,7 +103,7 @@ test "a call of the first page carries the cookie and the authorization of the p
     body: [],
   }
   let call = http.request(Get, "/api/count?n=1").with_header("api-version", "1")
-  let sent = lib.sent_by(page_request, call)
+  let sent = screen.sent_by(page_request, call)
   assert(http.header(sent, "cookie") == Some("who=ada"))
   assert(http.header(sent, "authorization") == Some("Bearer 7"))
   assert(http.header(sent, "accept") == None)

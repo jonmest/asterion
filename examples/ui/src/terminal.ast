@@ -16,7 +16,7 @@ fn begun(part: Part) -> Option[String] {
   }
 }
 
-fn shown[Msg](piece: Piece[Msg]) -> String {
+fn shown[Event](piece: Piece[Event]) -> String {
   match piece {
     Field { label, value, size: _, on_change: _ } => "${label}: [${value}]"
     Action { label, kind, on_press } => {
@@ -38,7 +38,7 @@ fn shown[Msg](piece: Piece[Msg]) -> String {
 
 /// The lines that `body` says, with two spaces for each part with a title that they are in. The
 /// actions of one `Actions` part are on one line.
-pub fn lines[Msg](body: fn() -> Unit does Ui[Msg]) -> Array[String] {
+pub fn lines[Event](body: fn() -> Unit does Ui[Event]) -> Array[String] {
   let mut out: Array[String] = []
   let mut open: Array[Part] = []
   // The actions of the `Actions` part that is open.

@@ -9,14 +9,14 @@ import plain
 import terminal
 import tree
 
-type Msg =
+type Used =
   | Named(String)
   | Save
   | Drop(i32)
   deriving (Eq, Debug)
 
 /// Only words of intent, so every handler of `Ui` can show it.
-fn form(name: String, rows: Array[i32]) -> Unit does Ui[Msg] {
+fn form(name: String, rows: Array[i32]) -> Unit does Ui[Used] {
   intent.section("Person") {
     intent.field("Name", name, Named)
     if name.is_empty() { intent.problem("a person needs a name") }
@@ -34,7 +34,7 @@ fn form(name: String, rows: Array[i32]) -> Unit does Ui[Msg] {
 }
 
 /// Words of intent with elements of `Page` between them.
-fn mixed() -> Unit does Ui[Msg], Page[Msg] {
+fn mixed() -> Unit does Ui[Used], Page[Used] {
   page.p { page.text("before") }
   intent.section("Mixed") {
     page.span { page.text("first") }
@@ -57,7 +57,7 @@ test "the plain design shows a section with a title, a labelled field, and the r
   assert(html.text_of(shown).contains("a person needs a name"))
 }
 
-test "the compact design shows the same view with other elements, and the same messages" {
+test "the compact design shows the same view with other elements, and the same events" {
   assert(
     markup.markup { compact.design { form("Ann", [4]) } }
       == "<fieldset class=\"c-section\"><legend>Person</legend><input class=\"c-field\" name=\"name\" placeholder=\"Name\" aria-label=\"Name\" value=\"Ann\"><div class=\"c-list\"><div class=\"c-row\"><strong>Row 4</strong><span class=\"c-actions\"><button class=\"c-button c-danger\">Drop</button><button class=\"c-button c-main\" disabled>Save</button></span></div></div></fieldset>",
@@ -107,7 +107,7 @@ test "a design passes on what it does not handle, such as Fail" {
 }
 
 /// A view that a test handles with a design of its own, as a test of a part would.
-fn counted(body: fn() -> Unit does Ui[Msg]) -> i32 {
+fn counted(body: fn() -> Unit does Ui[Used]) -> i32 {
   let mut count = 0
   handle body() {
     Ui.begin(_) => resume(())

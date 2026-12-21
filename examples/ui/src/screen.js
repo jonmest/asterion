@@ -14,8 +14,8 @@ export const push_address = (address) => {
 const isPlain = (event) =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
-export const on_back = (message) => {
-  globalThis.addEventListener("popstate", () => post(message));
+export const on_back = (back) => {
+  globalThis.addEventListener("popstate", () => post(back));
   document.addEventListener("click", (event) => {
     const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
     if (link === null || link.onclick === null) return;

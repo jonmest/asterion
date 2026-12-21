@@ -3,7 +3,7 @@
 /// decides what it looks like, by handling `Ui` with elements of `Page`. `plain` and `compact` are
 /// two such designs, and `terminal` is a handler that writes lines of text instead.
 ///
-/// A view MAY use both effects, `does Ui[Msg], Page[Msg]`: elements of `Page` then stand between
+/// A view MAY use both effects, `does Ui[Event], Page[Event]`: elements of `Page` then stand between
 /// the parts of `Ui`, in the order in which the view emits them. A design handles only `Ui`, so
 /// those elements pass through it.
 
@@ -37,11 +37,11 @@ pub type Size =
   | Long
 
 /// A part without parts inside.
-pub type Piece[Msg] =
-  /// A field for text. `on_change` makes the message for the new text.
-  | Field { label: String, value: String, size: Size, on_change: fn(String) -> Msg }
-  /// A button. Without a message it is there but cannot be used now, as while a form is sent.
-  | Action { label: String, kind: Kind, on_press: Option[Msg] }
+pub type Piece[Event] =
+  /// A field for text. `on_change` gives the event for the new text.
+  | Field { label: String, value: String, size: Size, on_change: fn(String) -> Event }
+  /// A button. Without an event it is there but cannot be used now, as while a form is sent.
+  | Action { label: String, kind: Kind, on_press: Option[Event] }
   /// A line of ordinary text.
   | Line(String)
   /// What the screen is doing or why it is empty, such as "Loading notes...".
@@ -49,75 +49,78 @@ pub type Piece[Msg] =
   /// Something that went wrong, for people to read.
   | Problem(String)
 
-pub effect Ui[Msg] {
+pub effect Ui[Event] {
   fn begin(part: Part) -> Unit
   fn end() -> Unit
-  fn show(piece: Piece[Msg]) -> Unit
+  fn show(piece: Piece[Event]) -> Unit
 }
 
-fn part[Msg, E](part: Part, body: fn() -> Unit does (Ui[Msg], E)) -> Unit does Ui[Msg], E {
+fn part[Event, E](part: Part, body: fn() -> Unit does (Ui[Event], E)) -> Unit does Ui[Event], E {
   Ui.begin(part)
   body()
   Ui.end()
 }
 
-pub fn screen[Msg, E](title: String, body: fn() -> Unit does (Ui[Msg], E)) -> Unit does Ui[Msg], E {
+pub fn screen[Event, E](
+  title: String,
+  body: fn() -> Unit does (Ui[Event], E),
+) -> Unit does Ui[Event], E {
   part(Screen(title), body)
 }
 
-pub fn section[Msg, E](
+pub fn section[Event, E](
   title: String,
-  body: fn() -> Unit does (Ui[Msg], E),
-) -> Unit does Ui[Msg], E {
+  body: fn() -> Unit does (Ui[Event], E),
+) -> Unit does Ui[Event], E {
   part(Section(title), body)
 }
 
-pub fn list[Msg, E](body: fn() -> Unit does (Ui[Msg], E)) -> Unit does Ui[Msg], E {
+pub fn list[Event, E](body: fn() -> Unit does (Ui[Event], E)) -> Unit does Ui[Event], E {
   part(List, body)
 }
 
-pub fn row[Msg, E](
+pub fn row[Event, E](
   key: String,
   title: String,
-  body: fn() -> Unit does (Ui[Msg], E),
-) -> Unit does Ui[Msg], E {
+  body: fn() -> Unit does (Ui[Event], E),
+) -> Unit does Ui[Event], E {
   part(Row { key, title }, body)
 }
 
-pub fn actions[Msg, E](body: fn() -> Unit does (Ui[Msg], E)) -> Unit does Ui[Msg], E {
+pub fn actions[Event, E](body: fn() -> Unit does (Ui[Event], E)) -> Unit does Ui[Event], E {
   part(Actions, body)
 }
 
-pub fn field[Msg](
+pub fn field[Event](
   label: String,
   value: String,
-  on_change: kept fn(String) -> Msg,
-) -> Unit does Ui[Msg] {
+  on_change: kept fn(String) -> Event,
+) -> Unit does Ui[Event] {
   Ui.show(Field { label, value, size: OneLine, on_change })
 }
 
-pub fn long_field[Msg](
+pub fn long_field[Event](
   label: String,
   value: String,
-  on_change: kept fn(String) -> Msg,
-) -> Unit does Ui[Msg] {
+  on_change: kept fn(String) -> Event,
+) -> Unit does Ui[Event] {
   Ui.show(Field { label, value, size: Long, on_change })
 }
 
-pub fn action[Msg](label: String, kind: Kind, on_press: Msg) -> Unit does Ui[Msg] {
+pub fn action[Event](label: String, kind: Kind, on_press: Event) -> Unit does Ui[Event] {
   Ui.show(Action { label, kind, on_press: Some(on_press) })
 }
 
 /// An action that is there but cannot be used now.
-pub fn waiting[Msg](label: String, kind: Kind) -> Unit does Ui[Msg] {
+pub fn waiting[Event](label: String, kind: Kind) -> Unit does Ui[Event] {
   Ui.show(Action { label, kind, on_press: None })
 }
 
-pub fn line[Msg](content: String) -> Unit does Ui[Msg] { Ui.show(Line(content)) }
+pub fn line[Event](content: String) -> Unit does Ui[Event] { Ui.show(Line(content)) }
 
-pub fn state[Msg](content: String) -> Unit does Ui[Msg] { Ui.show(State(content)) }
+pub fn state[Event](content: String) -> Unit does Ui[Event] { Ui.show(State(content)) }
 
-pub fn problem[Msg](message: String) -> Unit does Ui[Msg] { Ui.show(Problem(message)) }
+pub fn problem[Event](message: String) -> Unit does Ui[Event] { Ui.show(Problem(message)) }
 
 /// The name of a field with `label`, for its attribute `name` and for tests: `"New title"` gives
 /// `"new-title"`.

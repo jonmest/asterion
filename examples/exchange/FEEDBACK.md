@@ -24,7 +24,7 @@ a codec for collections, and a few small library hooks.
 | 6 | Opaque newtypes need hand-written accessors and cannot carry `Add`/`Mul`/`Sub` or number literals; arithmetic on validated prices is noisy | language/ergonomics | medium |
 | 7 | A handler with state that waits on files needs `async.alone(lock, ...)` around every clause; forgetting the lock is subtle and not diagnosed | design/documentation | medium |
 | 8 | Fieldless enum variants encode as `{"type":"Buy"}` rather than `"Buy"`, and there is no simple option for either form | JSON design | medium-low |
-| 9 | Plain `ui` has no command batch, and `ui/visit` page tests need stub handlers for `Http` and `HttpParts` that the in-process route never calls | library | medium-low |
+| 9 | `ui/visit` page tests need stub handlers for `Http` and `HttpParts` that the in-process route never calls | library | medium-low |
 | 10 | Tests cannot use `Files`; file persistence is tested only by hand or with a fake `Files` handler | testing | medium-low |
 | 11 | `try` around nested effects needs type annotations on the inner `Result`, producing verbose nested matches | ergonomics | low-medium |
 | 12 | Types and variants share names (`Resting`, `Price`, `Trade`, ...), so imports and constructors sometimes need qualification that reads inconsistently | syntax | low |
@@ -264,11 +264,6 @@ the language guide would save the surprise.
 
 ## 9. Page and UI friction
 
-- **No command batch in plain `ui`.** `ui.run_page` takes one `first: Cmd[Msg]`, and `update`
-  returns one `Cmd[Msg]`; `Cmd` has only `Nothing`, `After`, and `Send`. A page that wants to
-  load four things at once either chains each answer into the next command or moves to
-  components (`live`/`load`, which register separately through `Parts`). We used components,
-  which was the right tool, but a `Cmd.batch` in `ui` would keep simple pages simple.
 - **`data.live` and component `state_with` both want `Codec` everywhere.** `state_with` needs the
   edit/message type to implement `Encode`; we added `deriving (Codec)` to `forms.Edit` only after
   the error `Edit does not implement Encode` pointed at `form.send(...)`. That message is clear

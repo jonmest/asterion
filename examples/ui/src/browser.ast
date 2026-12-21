@@ -1,0 +1,130 @@
+/// What the runner of `ui/screen` needs of the browser: showing elements, hearing what people do,
+/// sending the requests of the page, and keeping its streams open.
+
+import std/async with Async, Channel, Scope
+import std/clock with Duration
+import std/foreign with IO
+import std/http with Http, HttpError, Request, Response
+import std/remote with Event
+import html with Html
+
+extern "js" from "./page.js" {
+  /// Makes the container of the page hold `view`, which are the nodes at its top.
+  pub(pkg) fn show[E](view: Array[Html[E]]) -> Unit does IO
+  /// The events of the page since the last call, oldest first. Waits until there is at least one.
+  pub(pkg) fn next[E](view: Array[Html[E]]) -> Array[E] does IO, Async
+  /// Puts an event after the ones that `next` gives, and wakes it if it waits.
+  pub(pkg) fn post[E](event: E) -> Unit does IO
+  /// 16 hex digits from the random source of the browser.
+  fn random_id() -> String does IO
+  /// The answer that the server wrote into the page for `request`, which is used up then, or none.
+  /// It is found as `answers.take` finds it, and read in JavaScript, so that a page needs no
+  /// decoder of JSON for it.
+  pub(pkg) fn take_answer(request: Request) -> Array[Response] does IO
+}
+
+/// How long the page waits for the answer to a request.
+pub fn waiting_time() -> Duration { Duration.seconds(30) }
+
+/// Sends `request` with a `request-id`, so that a problem that a person reports can be found in the
+/// log of the service (PRG-21), and waits for the answer as `answered` does.
+pub(pkg) fn exchanged(request: Request) -> Result[Response, HttpError] does IO, Http, Async {
+  answered(identified(request, random_id()))
+}
+
+/// The response to `request`, or `TimedOut` if no whole answer came within `waiting_time()`, with a
+/// text that says how long the page waited, and names the `request-id` if the request has one.
+pub(pkg) fn answered(request: Request) -> Result[Response, HttpError] does Http, Async {
+  match async.timeout(waiting_time(), fn() try http.send(request)) {
+    Some(result) => result
+    None => {
+      // Without the `Display` of `Duration`, which would bring the functions for texts of the
+      // runtime into every page.
+      let waited = "no answer within ${waiting_time().to_millis() / 1000}s"
+      let text = match http.header(request, "request-id") {
+        Some(id) => "${waited}, request ${id}"
+        None => waited
+      }
+      Err(HttpError { url: request.url, problem: TimedOut(text) })
+    }
+  }
+}
+
+fn identified(request: Request, id: String) -> Request {
+  http.add_header(request, "request-id", id)
+}
+
+/// A stream that the page wants open: the request that opens it, and the event for each thing that
+/// the page hears on it.
+pub(pkg) type Wanted[E] = { request: Request, heard: fn(Event) -> E }
+
+/// A stream that is open, and the channel that stops its task.
+pub(pkg) type Open = { request: Request, stop: Channel[Unit] }
+
+/// What changes when the page wants the streams of `wanted` open and those of `open` are: the
+/// requests to stop and the streams to start. Two streams with the same request are the same, so a
+/// stream stays open as long as the page wants its request.
+pub(pkg) fn compare[E](
+  open: Array[Request],
+  wanted: Array[Wanted[E]],
+) -> (Array[Request], Array[Wanted[E]]) {
+  let stop = open.filter(fn(request) !wanted.any(fn(stream) stream.request == request))
+  let mut start: Array[Wanted[E]] = []
+  for stream in wanted {
+    let is_known =
+      open.contains(stream.request) || start.any(fn(other) other.request == stream.request)
+    if !is_known { start = start.push(stream) }
+  }
+  (stop, start)
+}
+
+/// Reads `stream`, and gives `each` the event for each thing that the page hears on it, until the
+/// stream ends or breaks.
+pub(pkg) fn follow[T, E](stream: Wanted[T], each: fn(T) -> Unit does E) -> Unit does Http, E {
+  remote.follow(stream.request, fn(event) each((stream.heard)(event)))
+}
+
+/// What stops the task of a stream.
+type Stopped =
+  | Stopped
+
+/// Follows `stream` in a task of `scope` until the channel that it gives through `handles` is
+/// closed.
+fn open_stream[E](
+  scope: local Scope[(IO, Http)],
+  handles: Channel[Channel[Unit]],
+  stream: Wanted[E],
+) -> Open does IO, Http, Async {
+  scope.start {
+    let _ = try async.scope(fn(inner) {
+      let stop: Channel[Unit] = inner.channel(1)
+      let _ = try handles.send(stop)
+      inner.start {
+        follow({ stream with request: identified(stream.request, random_id()) }, post)
+      }
+      let _ = stop.receive()
+      Fail.raise(Stopped)
+    })
+  }
+  match handles.receive() {
+    Some(stop) => Open { request: stream.request, stop }
+    None => panic("the runner of the page ended")
+  }
+}
+
+/// Stops the streams of `open` that `wanted` does not ask for, and opens in `scope` those that it
+/// asks for and are not open. Gives the streams that are open afterwards.
+pub(pkg) fn keep_open[E](
+  scope: local Scope[(IO, Http)],
+  handles: Channel[Channel[Unit]],
+  open: Array[Open],
+  wanted: Array[Wanted[E]],
+) -> Array[Open] does IO, Http, Async {
+  let (stop, start) = compare(open.map(fn(entry) entry.request), wanted)
+  for entry in open {
+    if stop.contains(entry.request) { entry.stop.close() }
+  }
+  let mut still = open.filter(fn(entry) !stop.contains(entry.request))
+  for stream in start { still = still.push(open_stream(scope, handles, stream)) }
+  still
+}

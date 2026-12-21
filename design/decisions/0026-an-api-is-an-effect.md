@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-19
 
+**Later:** pages are written as components ([0028](0028-components.md)). The runners with a model, messages, and commands that this record names (`ui.run`, `ui.run_page`, `ui.call`, and `Cmd`) are gone.
+
 ## Context
 The notes page and the notes service share their types (`examples/notes_shared`, with `deriving (Codec)`), and everything else was written twice by hand. Before this record, the page had 91 lines in `src/api.ast` of `examples/notes_web`: URLs as text, methods, encoding, three kinds of problems, and decoding. The service had 217 lines in `src/routes.ast` of `examples/notes_api`: matching paths, decoding, status codes, and encoding. Nothing checked that the two agree on a path, a method, a name in a query, or which type comes back.
 

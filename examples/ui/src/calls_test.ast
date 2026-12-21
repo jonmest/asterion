@@ -3,8 +3,8 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/http with Http, HttpError, Response
-import lib with Cmd
+import std/http with Http, HttpError, Request, Response
+import browser
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
@@ -25,31 +25,25 @@ fn answering_after[T](delay: Duration, body: fn() -> T does (Http, Async)) -> T 
   }
 }
 
-fn performed(cmd: Cmd[String], delay: Duration) -> String does Async {
-  answering_after(delay) { lib.perform(cmd) }.unwrap_or("no message")
+fn sent(request: Request, delay: Duration) -> String does Async {
+  answering_after(delay) { shown(browser.answered(request)) }
 }
 
 // [PRG-23]
 test "a request without an answer within 30 seconds gives TimedOut" {
-  let cmd = lib.send(http.request(Get, "/api/notes/stats"), shown)
-  let message = async.simulate { performed(cmd, Duration.seconds(31)) }
+  let request = http.request(Get, "/api/notes/stats")
   assert(
-    message == "`/api/notes/stats`: the time to wait for an answer ran out (no answer within 30s)",
+    async.simulate { sent(request, Duration.seconds(31)) }
+      == "`/api/notes/stats`: the time to wait for an answer ran out (no answer within 30s)",
   )
-  assert(async.simulate { performed(cmd, Duration.seconds(29)) } == "200")
+  assert(async.simulate { sent(request, Duration.seconds(29)) } == "200")
 }
 
 // [PRG-23]
-test "within gives a command another time limit, and the text names its request-id" {
-  // A page in a browser names the request-id that it gave the request.
+test "the text of TimedOut names the request-id, which a page in a browser gives each request" {
   let request = http.request(Get, "/api/notes/stats").with_header("request-id", "3fa9c0d2")
-  let cmd = lib.within(Duration.seconds(5), lib.send(request, lib.naming(shown, "3fa9c0d2")))
-  assert(async.simulate { performed(cmd, Duration.seconds(4)) } == "200")
-  let message = async.simulate { performed(cmd, Duration.seconds(6)) }
   assert(
-    message
-      == "`/api/notes/stats`: the time to wait for an answer ran out (no answer within 5s, request 3fa9c0d2)",
+    async.simulate { sent(request, Duration.seconds(31)) }
+      == "`/api/notes/stats`: the time to wait for an answer ran out (no answer within 30s, request 3fa9c0d2)",
   )
-  let other = lib.within(Duration.seconds(5), lib.after(10) { "later" })
-  assert(async.simulate { performed(other, Duration.seconds(0)) } == "later")
 }

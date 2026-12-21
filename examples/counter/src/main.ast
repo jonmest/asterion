@@ -1,41 +1,39 @@
 import std/async with Async
 import std/foreign with IO
 import std/http with Http
-import ui with Cmd
-import ui/html with Html
+import ui/components with View, button, state
+import ui/page
+import ui/routes with Routes, route
+import ui/screen
+import ui/visit
 
-type Model = { count: i32 } deriving (Eq, Debug)
-
-type Msg =
-  | Increase
-  | Decrease
-  | Reset
-
-fn change(model: Model, msg: Msg) -> Model {
-  match msg {
-    Increase => { model with count: model.count + 1 }
-    Decrease => { model with count: model.count - 1 }
-    Reset => Model { count: 0 }
+/// A number, and the buttons that change it.
+fn counter() -> Unit does View {
+  let count = state(0)
+  page.div {
+    page.class("counter")
+    page.h1 { page.text("Counter") }
+    page.p {
+      page.class("count")
+      page.text("${count.now()}")
+    }
+    button("-", kind: Plain) { count.change(fn(old) old - 1) }
+    button("+", kind: Plain) { count.change(fn(old) old + 1) }
+    button("Reset", kind: Plain, disabled: count.now() == 0) { count.set(0) }
   }
 }
 
-fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) { (change(model, msg), ui.none()) }
+fn app() -> Routes { routes.routes([route("/", counter)]) }
 
-fn view(model: Model) -> Html[Msg] {
-  html.div([html.class("counter")], [
-    html.h1([], [html.text("Counter")]),
-    html.p([html.class("count")], [html.text("${model.count}")]),
-    html.button([html.on_click(Decrease)], [html.text("-")]),
-    html.button([html.on_click(Increase)], [html.text("+")]),
-    html.button([html.on_click(Reset), html.disabled(model.count == 0)], [html.text("Reset")]),
-  ])
-}
-
-fn main() -> Unit does IO, Http, Async { ui.run(Model { count: 0 }, ui.none(), update, view) }
+fn main() -> Unit does IO, Http, Async { screen.run(app()) }
 
 test "clicks change the number" {
-  let model = change(change(Model { count: 0 }, Increase), Increase)
-  assert(model == Model { count: 2 })
-  assert(change(model, Decrease) == Model { count: 1 })
-  assert(change(model, Reset) == Model { count: 0 })
+  visit.without_calls {
+    let page = visit.open(app(), "/").click("+").click("+")
+    assert(page.state_in("/") == Some(2) && page.shows("Counter2"))
+    assert(page.click("-").state_in("/") == Some(1))
+    let reset = page.click("Reset")
+    assert(reset.state_in("/") == Some(0))
+    assert(reset.written().contains("<button disabled>Reset</button>"))
+  }
 }

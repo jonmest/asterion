@@ -17,7 +17,7 @@ type Problem =
 type Ready = | Ready
 ```
 
-A sum type with one variant writes `|` before it, as `Ready` does. Without the `|`, `type Msg = AddName` would make `Msg` another name for an existing type, so the compiler asks for the `|`.
+A sum type with one variant writes `|` before it, as `Ready` does. Without the `|`, `type Step = Ready` would make `Step` another name for an existing type, so the compiler asks for the `|`.
 
 There is no `null`. A value that may be missing is an `Option`: `Some(5)` or `None`.
 
@@ -611,48 +611,46 @@ A page is a function that says what is on the screen, one element after another,
 import std/async with Async
 import std/foreign with IO
 import std/http with Http
-import ui with Cmd
-import ui/html with Html
-import ui/page with Page
-import ui/tree
+import ui/components with View, button, state
+import ui/page
+import ui/routes with Routes, route
+import ui/screen
+import ui/visit
 
-type Msg =
-  | AddName
-  deriving (Eq, Debug)
-
-fn view(names: Array[String]) -> Unit does Page[Msg] {
+/// A list of names that a button makes longer.
+fn names_page() -> Unit does View {
+  let names = state(["Ada"])
+  let shown = names.now()
   page.div {
-    page.h1 { page.text("${names.len()} names") }
+    page.h1 { page.text("${shown.len()} names") }
     page.ul {
-      for name in names { page.li { page.text(name) } }
+      for name in shown { page.li { page.text(name) } }
     }
-    if names.len() < 3 {
-      page.button {
-        page.on_click(AddName)
-        page.text("Add")
-      }
+    if shown.len() < 3 {
+      button("Add") { names.change(fn(old) old.push("Name ${old.len() + 1}")) }
     }
   }
 }
 
-fn update(names: Array[String], msg: Msg) -> (Array[String], Cmd[Msg]) {
-  match msg {
-    AddName => (names.push("Name ${names.len() + 1}"), ui.none())
-  }
-}
+fn app() -> Routes { routes.routes([route("/", names_page)]) }
 
-fn main() -> Unit does IO, Http, Async { ui.run_page(["Ada"], ui.none(), update, view) }
+fn main() -> Unit does IO, Http, Async { screen.run(app()) }
 
 test "the button is there while there are fewer than three names" {
-  let shown: Html[Msg] = tree.tree { view(["Ada", "Grace"]) }
-  assert(html.click(shown, "Add") == Some(AddName))
-  assert(html.click(tree.tree { view(["a", "b", "c"]) }, "Add") == None)
+  visit.without_calls {
+    let two = visit.open(app(), "/").click("Add")
+    assert(two.shows("2 names") && two.written().contains("<li>Name 2</li>"))
+    let three = two.click("Add")
+    assert(three.shows("3 names") && !three.written().contains("<button"))
+  }
 }
 ```
 
-`ui.run_page(model, first, update, view)` shows such a view in the browser and gives each message of the page to `update`. A view may have any number of elements and texts at the top: they are the content of the page. `tree.tree` puts them into a `div` when there is not exactly one, and `tree.nodes` gives them as they are. For forms, lists, and buttons, a view can instead say what is there with `Ui` of `ui/intent`, such as `intent.section("New note") { intent.field("Title", model.title, Msg.Title) }`. That is intent only: how it looks is decided by a **design**, a handler of `Ui` that emits elements, such as `plain.design { view(model) }` or `compact.design { view(model) }`. A test is a handler too. `tree.tree` collects the elements into a value that the test compares or clicks, and `markup.markup` writes them as HTML text, so a test needs no browser. `examples/ui/src/intent_test.ast` does this for the words of `Ui`.
+A page is made of **components**. A component is a function with the effect `View` that draws: it says what is there now, and changes nothing. `state(["Ada"])` is what it keeps from one draw to the next, read with `now`. The block of a `button` runs when a person presses it, and only such a block can change a state, with `set` or `change`; the page is then drawn again. A component that a loop draws for each item is drawn inside `keyed(key) { ... }`, so that each one keeps its own state. `routes` says which component is the page of which address, and `screen.run` shows them in the browser.
 
-A page and its service talk through an effect. A package that both depend on declares what the page can ask, and `deriving (Remote)` writes what carries each operation over HTTP with JSON: the type `NotesCall`, `Notes.through`, which turns each operation of the page into a request, and `Notes.serve`, which turns a request back into the operation for the service. Only `api`, the path and a version that a person changes when an older page can no longer use the effect, is written by hand. The service handles `Notes` with its real code, and `remote.answer` gives each request to it. The page gets a request and a function for its answer from `remote.exchange`, and the message gets the result of the operation or a `Problem` that says what went wrong. In one file, with a test that runs the page's calls against the service's code in one process, without a network:
+For forms, lists, and buttons, a component can say what is there with the words of `ui/intent` instead of elements, such as `intent.section("New note") { ... }`. That is intent only: how it looks is decided by a **design**, a handler of the effect `Ui` that emits elements, such as `plain.design` or `compact.design`. A test uses the page as a person does, without a browser: `visit.open(app(), "/").type_into("Title", "Tea").click("Add")` of `ui/visit`, and then asks what it shows.
+
+A page and its service talk through an effect. A package that both depend on declares what the page can ask, and `deriving (Remote)` writes what carries each operation over HTTP with JSON: the type `NotesCall`, `Notes.through`, which turns each operation of the page into a request, and `Notes.serve`, which turns a request back into the operation for the service. Only `api`, the path and a version that a person changes when an older page can no longer use the effect, is written by hand. The service handles `Notes` with its real code, and `remote.answer` gives each request to it. The page gets a request and a function that reads its answer from `remote.exchange`, and the answer is the result of the operation or a `Problem` that says what went wrong. In one file, with a test that runs the page's calls against the service's code in one process, without a network:
 
 <!-- file: tests/conformance/programs/PRG_20_a_page_and_its_service.ast -->
 ```ml
@@ -700,9 +698,9 @@ test "the page's calls are answered by the service's code in this process" {
 }
 ```
 
-A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Failed` with the failure of that one call. A problem of the call itself, as a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place), is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/remote`, so the message has one `Result`, and the body of the call needs no `try`. For an operation that cannot fail, as `list`, the message says `Problem[Never]`.
+A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Failed` with the failure of that one call. A problem of the call itself, as a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place), is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/remote`, so the answer is one `Result`, and the body of the call needs no `try`. For an operation that cannot fail, as `list`, its type says `Problem[Never]`.
 
-Next to `api`, `deriving (Remote)` also writes `Notes.exchange(body, message)`, which is `remote.exchange` with `api()` and `Notes.through` filled in. In a page of components, `ask` takes it and waits for the answer, so that each call is one line, and `live` loads data with it. From `examples/notes_components/src/app.ast`:
+Next to `api`, `deriving (Remote)` also writes `Notes.exchange(body, answer)`, which is `remote.exchange` with `api()` and `Notes.through` filled in. In a page of components, `ask` takes it and waits for the answer, so that each call is one line, and `live` loads data with it. From `examples/notes_components/src/app.ast`:
 
 ```ml
 button("Add") {
@@ -741,13 +739,13 @@ curl -s http://127.0.0.1:8082/api/notes/add
 
 A text in the query has its quotes, `%22`, because each value is its JSON; `curl -G --data-urlencode 'query="tea"'` writes them. A read with `POST` and the arguments in the body works as well.
 
-A call of a page waits at most 30 seconds for its answer. A service that takes the connection and never answers then gives the message `OnTheWay(Unreachable(...))`, as a service that is not running does, and the notes page says, after 30.2 seconds:
+A call of a page waits at most 30 seconds for its answer. A service that takes the connection and never answers then gives `OnTheWay(Unreachable(...))`, as a service that is not running does, and the notes page says, after 30.2 seconds:
 
 ```text
 The notes service cannot be reached (`/api/notes/list?query=%22%22`: the time to wait for an answer ran out (no answer within 30s, request bdb96a53f2a8e71f)).
 ```
 
-In a browser, each request of a page has a `request-id`, which the text names and the log of the service shows beside the operation, so a person who reports the text gives what finds the call: `GET /api/notes/list 200 1ms list request bdb96a53f2a8e71f`. A page that wants another limit for a call sets it around the command, as `ui.within(Duration.seconds(5), ui.call(...))`. Nothing is sent again by itself. A read can be asked for again by returning the same command, at once or later with `ui.after`, as the "Try again" of the notes page does. A call that changes something is left to the person, because the service may have done it although no answer came.
+In a browser, each request of a page has a `request-id`, which the text names and the log of the service shows beside the operation, so a person who reports the text gives what finds the call: `GET /api/notes/list 200 1ms list request bdb96a53f2a8e71f`. Nothing is sent again by itself. Data that was loaded is asked for again with `reload`, as the "Try again" of the notes page does. A call that changes something is left to the person, because the service may have done it although no answer came.
 
 A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion api check examples/notes_shared` says when that version has to change: it compares the API with `api.lock`, the one that was accepted last, and fails with each change that an older page cannot use if the version stayed the same. `asterion api accept examples/notes_shared` writes `api.lock` once the API is as it should be, and `asterion build` and `asterion test` warn about such a change at once. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
 
@@ -776,21 +774,17 @@ handle body() {
 }
 ```
 
-The page says which streams it wants as a value, from its model, and `ui.run_page_subscribed` opens the ones that are new and closes the ones that the model no longer asks for. What the page hears is a message for `update`:
+The page says which stream its data follows where it loads the data, with `live` of `ui/data`, and says in one function what a change does to what it shows. The runner of the page opens the stream while a component wants it, and closes it when none does:
 
 ```ml
-pub fn subscriptions(model: Model) -> Array[Sub[Msg]] {
-  match model.updates {
-    On => [ui.listen(Notes.listen(fn() Notes.changes(), Live))]
-    Paused(_) | Off(_) => []
-  }
-}
+let after = fn(notes, change) listed_after(notes, change, searched)
+let list = live(Notes.exchange, changes(), after) { Notes.list(searched) }
 ```
 
-`Opened` comes first, and the page loads the list then, so that it misses no change. `Next(change)` puts a note into the list or takes it out. The list comes with the version at which the service made it, so the page keeps a `remote.Live` that drops a list that is older than a change that it applied already, and applies the changes that came before the list on top of it. During a search, a new note loads the list for the search again, because only the service knows what matches. `Lost(problem)` and `Ended` pause the updates, and `ui.after` listens again two seconds later, so a page recovers by itself when the service is back. A subscriber that reads too slowly is dropped, and loads the list again when it listens again. To see it, open the page in two tabs, or watch the changes with `curl -N -X POST http://127.0.0.1:8082/api/notes/changes`.
+`Opened` comes first, and the page loads the list then, so that it misses no change. `Next(change)` puts a note into the list or takes it out. The list comes with the version at which the service made it, so `live` keeps a `remote.Live` that drops a list that is older than a change that it applied already, and applies the changes that came before the list on top of it. During a search, a new note loads the list for the search again, because only the service knows what matches. `Lost(problem)` and `Ended` pause the updates, and the page listens again two seconds later, so it recovers by itself when the service is back. A subscriber that reads too slowly is dropped, and loads the list again when it listens again. To see it, open the page in two tabs, or watch the changes with `curl -N -X POST http://127.0.0.1:8082/api/notes/changes`.
 
 ### The first page comes from the server
-A page that loads its data with its script shows nothing until the script has run and its first calls have come back. The notes service sends the first page complete instead: it runs the page's own `start`, `update`, and view, answers the first calls itself, and sends the HTML with the notes in it. The script then takes the page over without a flash and without asking again for what it has. The page's code does not change for it. The service writes, in `examples/notes_api/src/first_page.ast`:
+A page that loads its data with its script shows nothing until the script has run and its first calls have come back. The notes service sends the first page complete instead: it draws the page's own components, answers their first loads itself, and sends the HTML with the notes in it. The script then takes the page over without a flash and without asking again for what it has. The page's code does not change for it. The service writes, in `examples/notes_api/src/components_page.ast`:
 
 ```ml
 fn answered(
@@ -798,30 +792,22 @@ fn answered(
   call: Request,
 ) -> Option[Response] does Store, Requests, Changes, Http, HttpParts, Async {
   let _ = Requests.next()
-  Notes.receive(ui.sent_by(page, call), routes.serving)
+  Notes.receive(screen.sent_by(page, call), routes.serving)
 }
 
 pub fn for_request(
   request: Request,
 ) -> String does Store, Requests, Changes, Http, HttpParts, Async {
-  let design = http.query(request, "design")
-  let (model, first) = app.start()
-  let page = ui.first_page(
-    model,
-    first,
-    app.update,
-    fn(current) view.designed(design, current),
-    fn(call) answered(request, call),
-  )
+  let page = screen.first_page(app.app(), http.path(request), fn(call) answered(request, call))
   "<main id=\"app\">${page.content}</main>${page.answers}"
 }
 ```
 
-`ui.first_page` does the commands of `start` with `ui.settle`: each request goes to `answered`, and its answer goes through `update` at once, until no command is left that the server should do. A time (`ui.after`), a stream, a call that changes something (only `GET` is answered), and every request after the sixteenth are left for the page. Here the API being an effect pays off: `routes.serving`, the handler that answers the calls that come over HTTP, answers these in the same process, and no request leaves it. `ui.sent_by` gives each call the cookies of the request for the page, so a handler that asks `Caller` who calls sees the person who asked for the page.
+`screen.first_page` draws the page of the address, and does the loads that the draw wants with `screen.settled`: each request goes to `answered`, and the page is drawn again with its answer, until no load is left that the server should do. A stream, a call that changes something (only `GET` is answered), and every request after the sixteenth are left for the page. Here the API being an effect pays off: `routes.serving`, the handler that answers the calls that come over HTTP, answers these in the same process, and no request leaves it. `screen.sent_by` gives each call the cookies of the request for the page, so a handler that asks `Caller` who calls sees the person who asked for the page.
 
-The view of the model at the end is the HTML. The answers that were used go after it, as JSON in `<script type="application/json" id="ui-answers">`, with every `<` written as `\u003c`, so that no text of a note can end the element. In the browser, `ui.run_page` and its forms play the same start again with `ui.settle`, and each request that is the same as one in the page, with the same method, URL, headers, and body, gets its answer from there instead of from the network. So the page ends with the model of the server, and does what is left. The first time it draws, it takes over the elements that the server wrote, one by one, so an element keeps its place, its focus, and the text that a person typed into it before the script ran, and the page hears that text as typing. The service sends such a page with `cache-control: no-store`, because it holds the notes of the moment.
+The last draw is the HTML. The answers that were used go after it, as JSON in `<script type="application/json" id="ui-answers">`, with every `<` written as `\u003c`, so that no text of a note can end the element. In the browser, `screen.run` plays the same first draws again with `screen.settled`, and each request that is the same as one in the page, with the same method, URL, headers, and body, gets its answer from there instead of from the network. So the page starts with what the server had, and does what is left. The first time it draws, it takes over the elements that the server wrote, one by one, so an element keeps its place, its focus, and the text that a person typed into it before the script ran, and the page hears that text as typing. The service sends such a page with `cache-control: no-store`, because it holds the notes of the moment.
 
-A page that comes from a server of files has no answers in it, and loads its data with its script as before. A page that is written on the server has to obey three things: its start and `update` give the same model on both sides, which they do because they are pure; its first calls are reads; and what the view needs comes from the model, not from the browser, apart from what the server can see as well, such as `?design=compact`. A click before the script has run does nothing. The page still loads the list once when its stream of changes opens, because the stream starts at that moment and a note added between the first page and the stream would otherwise be missing.
+A page that comes from a server of files has no answers in it, and loads its data with its script as before. A page that is written on the server has to obey two things: its first calls are reads, and what a component draws comes from its state and its loads, not from the browser. The effects of `View` see to the second one. A click before the script has run does nothing. The page still loads the list once when its stream of changes opens, because the stream starts at that moment and a note added between the first page and the stream would otherwise be missing.
 
 ### A service that calls another service
 `examples/orders` is a service whose own code calls another service, `examples/stock`. Each of the two APIs is an effect in a package of its own, `stock_api` and `orders_api`, next to its `api`:
@@ -1026,7 +1012,7 @@ fn is_read(method: Method) -> Bool { method == Get || method == Head }
 let first: Method = Method.Get
 ```
 
-A variant written alone can also take its type from the effects of a call. In a view with `does Page[Msg]`, `page.on_click(AddName)` finds that `AddName` is a `Msg` from `Page[Msg]`. If the effects do not decide it, write the type, as `Method.Get`.
+A variant written alone can also take its type from the effects of a call. In a function with `does Page[Event]`, `page.on_click(Back)` finds that `Back` is an `Event` from `Page[Event]`. If the effects do not decide it, write the type, as `Method.Get`.
 
 `asterion.toml` names the package and what it uses:
 

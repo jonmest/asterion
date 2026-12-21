@@ -5,9 +5,9 @@ import std/async with Async, Channel
 import std/clock with Duration
 import std/http with HttpError, Request, Response
 import std/remote
-import flow with Cmd, Flow, Input, Started
+import flow with Flow, Input, Started
 
-/// Counts in the model: 1 at the start, 10 after the answer, and 100 in a `defer` at the end.
+/// Counts in the state: 1 at the start, 10 after the answer, and 100 in a `defer` at the end.
 fn counting() -> Unit does Flow[i32] {
   defer flow.change(fn(count) count + 100)
   flow.change(fn(count) count + 1)
@@ -17,24 +17,17 @@ fn counting() -> Unit does Flow[i32] {
 
 fn ok() -> Result[Response, HttpError] { Ok(http.response(200, "")) }
 
-fn update(count: i32, step: i32) -> (i32, Cmd[i32, i32]) {
-  if step == 0 { (count, flow.run { counting() }) } else { (count + step, flow.none()) }
-}
-
-test "play runs a flow to its end, defer included" {
-  let count = async.simulate {
-    remote.service(fn(_) http.response(200, "")) { flow.play(0, [0, 1000], update) }
-  }
+test "finished runs a flow to its end, defer included" {
+  let count = remote.service(fn(_) http.response(200, "")) { flow.finished(1000, counting) }
   assert(count == 1111)
 }
 
 test "answered stops a flow at the wait that has no answer, without the changes of its defers" {
-  let cmd: Cmd[i32, i32] = flow.run { counting() }
-  let waiting = flow.answered(0, cmd, [])
-  assert(waiting.model == 1 && waiting.waiting.map(fn(request) request.url) == Some("/slow"))
-  let done = flow.answered(0, cmd, [ok()])
-  assert(done.model == 111 && done.waiting == None)
-  assert(flow.answered_while(0, cmd, [ok()], fn(count) count * 2).model == 112)
+  let waiting = flow.answered(0, counting, [])
+  assert(waiting.state == 1 && waiting.waiting.map(fn(request) request.url) == Some("/slow"))
+  let done = flow.answered(0, counting, [ok()])
+  assert(done.state == 111 && done.waiting == None)
+  assert(flow.answered_while(0, counting, [ok()], fn(count) count * 2).state == 112)
 }
 
 /// A service that answers after a minute.
@@ -66,7 +59,7 @@ test "a flow that the runner stops ends at its wait, and its defers run" {
             seen = seen.push("ended ${id}")
             inbox.close()
           }
-          Message(_) => ()
+          Happened(_) => ()
         }
       }
       seen
