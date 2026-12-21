@@ -202,7 +202,7 @@ pub enum FloatOperator {
 }
 
 /// What a comparison asks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Comparison {
     /// `==`
     Equal,

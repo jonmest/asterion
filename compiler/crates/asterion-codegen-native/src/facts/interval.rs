@@ -245,6 +245,50 @@ pub(crate) fn exact(value: i128) -> Interval {
     }
 }
 
+/// The truth of a comparison from the intervals of its two sides.
+pub(crate) fn comparison_truth(
+    operator: Comparison,
+    a: Interval,
+    b: Interval,
+) -> Option<super::key::Truth> {
+    use super::key::Truth;
+    if a.is_empty() || b.is_empty() {
+        return None;
+    }
+    match operator {
+        Comparison::Equal => {
+            if a.high < b.low || b.high < a.low {
+                Some(Truth::Fails)
+            } else if a.low == a.high && b.low == b.high && a.low == b.low {
+                Some(Truth::Holds)
+            } else {
+                None
+            }
+        }
+        Comparison::NotEqual => comparison_truth(Comparison::Equal, a, b).map(Truth::flip),
+        Comparison::Less => {
+            if a.high < b.low {
+                Some(Truth::Holds)
+            } else if a.low >= b.high {
+                Some(Truth::Fails)
+            } else {
+                None
+            }
+        }
+        Comparison::LessOrEqual => {
+            if a.high <= b.low {
+                Some(Truth::Holds)
+            } else if a.low > b.high {
+                Some(Truth::Fails)
+            } else {
+                None
+            }
+        }
+        Comparison::Greater => comparison_truth(Comparison::Less, b, a),
+        Comparison::GreaterOrEqual => comparison_truth(Comparison::LessOrEqual, b, a),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use asterion_mir::Operator;

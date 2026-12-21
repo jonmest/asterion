@@ -1,10 +1,11 @@
 //! Translates the values that `Let` gives locals.
 
 use asterion_abi::{FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE, TOKEN_MARK};
-use asterion_mir::{Class, Compared, LocalId, Statement, TypeBit, Value as MirValue};
+use asterion_mir::{Class, Compared, Comparison, LocalId, Statement, TypeBit, Value as MirValue};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{Inst, InstBuilder, StackSlotData, StackSlotKind, Value};
 
+use crate::facts::Truth;
 use crate::function::{self, Given, LastCall, RESULTS, Translator, signature};
 use crate::numbers::Operands;
 use crate::problem::{Made, Problem};
@@ -35,7 +36,7 @@ impl Translator<'_, '_> {
                 compared,
                 left,
                 right,
-            } => self.compare(*operator, *compared, *left, *right),
+            } => self.compare_value(*operator, *compared, *left, *right),
             MirValue::Not(operand) => {
                 let operand = self.get(*operand)?;
                 Ok(self.builder.ins().bxor_imm(operand, 1))
@@ -70,6 +71,24 @@ impl Translator<'_, '_> {
             MirValue::Types(bits) => self.types(bits),
             MirValue::Token(class) => self.token(*class),
         }
+    }
+
+    /// A comparison, or its constant value when local facts prove it.
+    fn compare_value(
+        &mut self,
+        operator: Comparison,
+        compared: Compared,
+        left: LocalId,
+        right: LocalId,
+    ) -> Made<Value> {
+        if let Some(truth) = self.current_safety().known() {
+            let word = match truth {
+                Truth::Holds => 1,
+                Truth::Fails => 0,
+            };
+            return Ok(self.builder.ins().iconst(I64, word));
+        }
+        self.compare(operator, compared, left, right)
     }
 
     /// A new token: the address of a place on the stack, which holds its mark and whether the
@@ -260,7 +279,7 @@ impl Translator<'_, '_> {
 
     fn compare(
         &mut self,
-        operator: asterion_mir::Comparison,
+        operator: Comparison,
         compared: Compared,
         left: LocalId,
         right: LocalId,

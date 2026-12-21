@@ -6,11 +6,13 @@ use asterion_abi::NumberType;
 use asterion_mir::{Comparison, LocalId};
 
 use super::interval::{Interval, canonical, interpret, range_of};
+use super::relations::Relations;
 
 /// What the code generator may leave out for a value that a `Let` defines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct SafetyEntry {
     bits: u8,
+    known: Option<Truth>,
 }
 
 impl SafetyEntry {
@@ -20,7 +22,21 @@ impl SafetyEntry {
 
     /// No check can be left out.
     pub(crate) fn none() -> Self {
-        SafetyEntry { bits: 0 }
+        SafetyEntry {
+            bits: 0,
+            known: None,
+        }
+    }
+
+    /// The value of a comparison is always this truth.
+    pub(crate) fn mark_known(mut self, truth: Truth) -> Self {
+        self.known = Some(truth);
+        self
+    }
+
+    /// Whether the value of a comparison is always known.
+    pub(crate) fn known(self) -> Option<Truth> {
+        self.known
     }
 
     /// The overflow or division-overflow check cannot fail.
@@ -59,6 +75,11 @@ impl SafetyEntry {
     pub(crate) fn union(self, other: Self) -> Self {
         SafetyEntry {
             bits: self.bits | other.bits,
+            known: match (self.known, other.known) {
+                (Some(one), Some(other)) if one == other => Some(one),
+                (Some(one), None) | (None, Some(one)) => Some(one),
+                (Some(_), Some(_)) | (None, None) => None,
+            },
         }
     }
 }
@@ -80,11 +101,16 @@ impl Safety {
         let current = self.entries.entry(local).or_default();
         *current = current.union(entry);
     }
+
+    /// Forgets what was true about the value of `local` before a new value goes into it.
+    pub(crate) fn clear(&mut self, local: LocalId) {
+        self.entries.remove(&local);
+    }
 }
 
 /// Which value a local holds now. A copy shares the key of the local it copied, and a `Set` gives
 /// its local the key of the source, so old facts stay attached to the values that still hold them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct ValueKey(pub(crate) usize);
 
 /// Whether a condition is assumed to hold or to fail.
@@ -137,6 +163,10 @@ pub(crate) struct Facts {
     pub(crate) locals: Vec<ValueKey>,
     pub(crate) info: Vec<KeyInfo>,
     pub(crate) next: usize,
+    /// The key of the length of each array value key.
+    pub(crate) lengths: BTreeMap<ValueKey, ValueKey>,
+    /// The comparisons that hold between value keys.
+    pub(crate) relations: Relations,
 }
 
 impl Facts {
@@ -145,6 +175,8 @@ impl Facts {
             locals: Vec::with_capacity(locals),
             info: Vec::new(),
             next: 0,
+            lengths: BTreeMap::new(),
+            relations: Relations::default(),
         };
         for _ in 0..locals {
             let key = facts.fresh_key();
@@ -253,6 +285,40 @@ impl Facts {
         }
     }
 
+    /// The key of the length of the array with this value key, made once.
+    pub(crate) fn length_key(&mut self, array: ValueKey) -> ValueKey {
+        if let Some(key) = self.lengths.get(&array) {
+            return *key;
+        }
+        let key = self.fresh_key();
+        self.lengths.insert(array, key);
+        key
+    }
+
+    /// The truth of a comparison when the facts already prove it, or `None`.
+    pub(crate) fn comparison_truth(
+        &self,
+        operator: Comparison,
+        number: NumberType,
+        left: ValueKey,
+        right: ValueKey,
+    ) -> Option<Truth> {
+        if left == right {
+            return Some(match operator {
+                Comparison::Equal | Comparison::LessOrEqual | Comparison::GreaterOrEqual => {
+                    Truth::Holds
+                }
+                Comparison::NotEqual | Comparison::Less | Comparison::Greater => Truth::Fails,
+            });
+        }
+        if let Some(truth) = self.relations.truth(operator, number.code(), left, right) {
+            return Some(truth);
+        }
+        let a = self.interval(left, number)?;
+        let b = self.interval(right, number)?;
+        super::interval::comparison_truth(operator, a, b)
+    }
+
     pub(crate) fn forget(&mut self, assigned: &BTreeSet<LocalId>) {
         for local in assigned {
             let key = self.fresh_key();
@@ -281,6 +347,7 @@ impl Facts {
                     Truth::Holds => operator,
                     Truth::Fails => super::interval::opposite(operator),
                 };
+                self.relations.insert(operator, number.code(), left, right);
                 self.constrain(operator, number, left, right);
             }
             Some(TruthSource::Not(inner)) => self.assume_key(inner, truth.flip()),
@@ -400,6 +467,8 @@ impl Facts {
             locals: left.locals.clone(),
             info: Vec::with_capacity(length),
             next: left.next.max(right.next),
+            lengths: super::relations::shared_lengths(&left.lengths, &right.lengths),
+            relations: left.relations.merge(&right.relations),
         };
         for position in 0..length {
             let info = match (left.info.get(position), right.info.get(position)) {

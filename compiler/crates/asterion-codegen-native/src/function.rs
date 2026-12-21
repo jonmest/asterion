@@ -351,6 +351,11 @@ impl<'program, 'builder> Translator<'program, 'builder> {
     }
 
     fn branch(&mut self, condition: LocalId, then: &MirBlock, otherwise: &MirBlock) -> Made<()> {
+        match self.safety.of(condition).known() {
+            Some(facts::Truth::Holds) => return self.block(then),
+            Some(facts::Truth::Fails) => return self.block(otherwise),
+            None => {}
+        }
         let condition = self.get(condition)?;
         let (yes, no, after) = (self.new_block(), self.new_block(), self.new_block());
         self.builder.ins().brif(condition, yes, &[], no, &[]);

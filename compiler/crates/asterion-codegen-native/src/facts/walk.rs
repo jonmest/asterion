@@ -5,7 +5,7 @@ use std::mem;
 
 use asterion_abi::NumberType;
 use asterion_mir::blocks;
-use asterion_mir::{Block, Compared, Function, LocalId, Operator, Statement, Value};
+use asterion_mir::{Block, Compared, Function, LabelId, LocalId, Operator, Statement, Value};
 
 use super::interval::{fits, negate_interval, result_interval, signed_min, whole};
 use super::key::{Facts, Safety, SafetyEntry, Truth, TruthSource};
@@ -15,6 +15,7 @@ pub(crate) fn analyze(function: &Function) -> Safety {
     let mut analysis = Analysis {
         facts: Facts::new(function.locals.len()),
         safety: Safety::default(),
+        labels: Vec::new(),
     };
     analysis.block(&function.body);
     analysis.safety
@@ -31,6 +32,9 @@ enum Flow {
 struct Analysis {
     facts: Facts,
     safety: Safety,
+    /// The labels around the current statement; `Some` collects the facts at each break of a
+    /// labeled block, and `None` is a loop.
+    labels: Vec<(LabelId, Option<Vec<Facts>>)>,
 }
 
 impl Analysis {
@@ -47,10 +51,12 @@ impl Analysis {
         match statement {
             Statement::Let(local, value) => self.let_value(*local, value),
             Statement::Declare(local) => {
+                self.safety.clear(*local);
                 let key = self.facts.fresh_key();
                 self.facts.set_local(*local, key);
             }
             Statement::Set(local, from) => {
+                self.safety.clear(*local);
                 let key = match self.facts.key_of(*from) {
                     Some(key) => key,
                     None => self.facts.fresh_key(),
@@ -63,15 +69,18 @@ impl Analysis {
                 otherwise,
             } => return self.split(*condition, then, otherwise),
             Statement::Switch { value: _, cases } => return self.switch(cases),
-            Statement::Loop(_, body) => self.loop_body(body),
-            Statement::Labeled(_, body) => self.labeled_body(body),
+            Statement::Loop(label, body) => self.loop_body(*label, body),
+            Statement::Labeled(label, body) => self.labeled_body(*label, body),
             Statement::Stopped {
                 value,
                 signal,
                 then,
             } => self.stopped(*value, *signal, then),
-            Statement::Break(_)
-            | Statement::Continue(_)
+            Statement::Break(label) => {
+                self.break_facts(*label);
+                return Flow::Stops;
+            }
+            Statement::Continue(_)
             | Statement::Return(_)
             | Statement::TailCall(..)
             | Statement::Unwind { .. }
@@ -157,26 +166,52 @@ impl Analysis {
         }
     }
 
-    fn loop_body(&mut self, body: &Block) {
+    fn loop_body(&mut self, label: LabelId, body: &Block) {
         let assigned = assigned_in(body);
         let mut entry = self.facts.clone();
         entry.forget(&assigned);
+        self.labels.push((label, None));
         let saved = mem::replace(&mut self.facts, entry.clone());
         let _flow = self.block(body);
         self.facts = entry;
+        self.labels.pop();
         drop(saved);
     }
 
-    /// A labeled block runs once; a break can leave it from any `Set` inside. After it, only the
-    /// facts that held before it about locals that it never changes are kept.
-    fn labeled_body(&mut self, body: &Block) {
-        let assigned = assigned_in(body);
+    /// A labeled block runs once. The facts after it are those that reach its end or a break out
+    /// of it, on every such way.
+    fn labeled_body(&mut self, label: LabelId, body: &Block) {
         let before = self.facts.clone();
+        self.labels.push((label, Some(Vec::new())));
         let saved = mem::replace(&mut self.facts, before.clone());
-        let _flow = self.block(body);
-        let _body = mem::replace(&mut self.facts, before);
-        self.facts.forget(&assigned);
+        let flow = self.block(body);
+        let fallthrough = (flow == Flow::Continues).then(|| self.facts.clone());
+        let collected = self.labels.pop().and_then(|(_, states)| states);
+        self.facts = before.clone();
+        let breaks = collected.unwrap_or_default();
+        let mut merged = fallthrough;
+        for state in breaks {
+            merged = Some(match merged {
+                Some(current) => Facts::merge(&current, &state),
+                None => state,
+            });
+        }
+        if let Some(facts) = merged {
+            self.facts = facts;
+        }
         drop(saved);
+    }
+
+    /// Records the facts at a `break` of the labeled block with `label`, if one is around it.
+    fn break_facts(&mut self, label: LabelId) {
+        let found = self
+            .labels
+            .iter_mut()
+            .rev()
+            .find(|(other, _)| *other == label);
+        if let Some((_, Some(states))) = found {
+            states.push(self.facts.clone());
+        }
     }
 
     /// A `Stopped` may fall through from its `then` block, which can change any local that it
@@ -226,6 +261,13 @@ impl Analysis {
                 self.facts.set_local(local, key);
             }
             Value::Convert { from, to, operand } => self.convert(local, *from, *to, *operand),
+            Value::Length(array) => {
+                let key = match self.facts.key_of(*array) {
+                    Some(array) => self.facts.length_key(array),
+                    None => self.facts.fresh_key(),
+                };
+                self.facts.set_local(local, key);
+            }
             Value::Bits {
                 operator,
                 number,
@@ -245,7 +287,6 @@ impl Analysis {
             | Value::Array(_)
             | Value::Field(..)
             | Value::Tag(_)
-            | Value::Length(_)
             | Value::Element(..)
             | Value::Types(_)
             | Value::Token(_) => {
@@ -267,13 +308,17 @@ impl Analysis {
         };
         let key = self.facts.fresh_key();
         let (left_key, right_key) = (self.facts.key_of(*left), self.facts.key_of(*right));
+        let mut known = None;
         let truth = match (compared, left_key, right_key) {
-            (Compared::Number(number), Some(left), Some(right)) => Some(TruthSource::Number {
-                operator: *operator,
-                number: *number,
-                left,
-                right,
-            }),
+            (Compared::Number(number), Some(left), Some(right)) => {
+                known = self.facts.comparison_truth(*operator, *number, left, right);
+                Some(TruthSource::Number {
+                    operator: *operator,
+                    number: *number,
+                    left,
+                    right,
+                })
+            }
             (Compared::Word, Some(left), Some(right)) => Some(TruthSource::Word {
                 operator: *operator,
                 left,
@@ -284,6 +329,10 @@ impl Analysis {
         };
         self.facts.set_truth(key, truth);
         self.facts.set_local(local, key);
+        if let Some(truth) = known {
+            self.safety
+                .record(local, SafetyEntry::none().mark_known(truth));
+        }
     }
 
     fn arithmetic(&mut self, local: LocalId, value: &Value) {
@@ -718,6 +767,150 @@ mod tests {
         );
         let safety = analyze(&function);
         assert!(!safety.of(LocalId(3)).overflow_safe());
+    }
+
+    // [EXP-19]
+    #[test]
+    fn a_comparison_that_already_holds_is_known_in_the_arm() {
+        let function = function(
+            7,
+            vec![
+                Statement::Let(
+                    LocalId(2),
+                    compare(Comparison::Less, I64, LocalId(0), LocalId(1)),
+                ),
+                Statement::If {
+                    condition: LocalId(2),
+                    then: Block(vec![
+                        Statement::Let(
+                            LocalId(3),
+                            compare(Comparison::Less, I64, LocalId(0), LocalId(1)),
+                        ),
+                        Statement::Let(
+                            LocalId(4),
+                            compare(Comparison::LessOrEqual, I64, LocalId(0), LocalId(1)),
+                        ),
+                        Statement::Let(
+                            LocalId(5),
+                            compare(Comparison::Greater, I64, LocalId(0), LocalId(1)),
+                        ),
+                    ]),
+                    otherwise: Block(vec![Statement::Let(
+                        LocalId(6),
+                        compare(Comparison::Less, I64, LocalId(0), LocalId(1)),
+                    )]),
+                },
+            ],
+        );
+        let safety = analyze(&function);
+        assert_eq!(
+            safety.of(LocalId(3)).known(),
+            Some(crate::facts::Truth::Holds)
+        );
+        assert_eq!(
+            safety.of(LocalId(4)).known(),
+            Some(crate::facts::Truth::Holds)
+        );
+        assert_eq!(
+            safety.of(LocalId(5)).known(),
+            Some(crate::facts::Truth::Fails)
+        );
+        assert_eq!(
+            safety.of(LocalId(6)).known(),
+            Some(crate::facts::Truth::Fails)
+        );
+    }
+
+    // [EXP-42]
+    #[test]
+    fn two_lengths_of_the_same_array_are_the_same_value() {
+        let first = function(
+            7,
+            vec![
+                Statement::Let(LocalId(1), Value::Number(1)),
+                Statement::Let(LocalId(2), Value::Length(LocalId(0))),
+                Statement::Let(
+                    LocalId(3),
+                    compare(Comparison::Less, NumberType::Usize, LocalId(1), LocalId(2)),
+                ),
+                Statement::If {
+                    condition: LocalId(3),
+                    then: Block(vec![
+                        Statement::Let(LocalId(4), Value::Length(LocalId(0))),
+                        Statement::Let(
+                            LocalId(5),
+                            compare(Comparison::Less, NumberType::Usize, LocalId(1), LocalId(4)),
+                        ),
+                    ]),
+                    otherwise: Block::default(),
+                },
+            ],
+        );
+        let safety = analyze(&first);
+        assert_eq!(
+            safety.of(LocalId(5)).known(),
+            Some(crate::facts::Truth::Holds)
+        );
+
+        let changed = function(
+            8,
+            vec![
+                Statement::Let(LocalId(1), Value::Number(1)),
+                Statement::Let(LocalId(2), Value::Length(LocalId(0))),
+                Statement::Let(
+                    LocalId(6),
+                    Value::New {
+                        tag: 0,
+                        fields: vec![],
+                    },
+                ),
+                Statement::Set(LocalId(0), LocalId(6)),
+                Statement::Let(
+                    LocalId(3),
+                    compare(Comparison::Less, NumberType::Usize, LocalId(1), LocalId(2)),
+                ),
+                Statement::If {
+                    condition: LocalId(3),
+                    then: Block(vec![
+                        Statement::Let(LocalId(4), Value::Length(LocalId(0))),
+                        Statement::Let(
+                            LocalId(5),
+                            compare(Comparison::Less, NumberType::Usize, LocalId(1), LocalId(4)),
+                        ),
+                    ]),
+                    otherwise: Block::default(),
+                },
+            ],
+        );
+        let safety = analyze(&changed);
+        assert_eq!(safety.of(LocalId(5)).known(), None);
+    }
+
+    // [EXP-19]
+    #[test]
+    fn a_labeled_block_keeps_the_facts_that_reach_its_break() {
+        let function = function(
+            7,
+            vec![
+                Statement::Labeled(
+                    asterion_mir::LabelId(0),
+                    Block(vec![
+                        Statement::Let(LocalId(1), Value::Length(LocalId(0))),
+                        Statement::Break(asterion_mir::LabelId(0)),
+                    ]),
+                ),
+                Statement::Let(LocalId(2), Value::Length(LocalId(0))),
+                Statement::Let(
+                    LocalId(3),
+                    compare(Comparison::Equal, NumberType::Usize, LocalId(1), LocalId(2)),
+                ),
+            ],
+        );
+        let safety = analyze(&function);
+        assert_eq!(
+            safety.of(LocalId(3)).known(),
+            Some(crate::facts::Truth::Holds)
+        );
     }
 
     // [TYP-43]
