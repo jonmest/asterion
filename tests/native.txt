@@ -41,8 +41,8 @@ effects/EFF_26_js_waiting.ast
 effects/EFF_30_hidden_effects.ast
 effects/EFF_30_hidden_handlers.ast
 effects/EFF_30_nearest_handler_after_a_call_as_a_value.ast
-effects/EFF_30_nearest_handler_through_a_helper.ast
 effects/EFF_30_nearest_handler_three_levels_deep.ast
+effects/EFF_30_nearest_handler_through_a_helper.ast
 effects/EFF_30_rows_of_values_and_traits.ast
 effects/EFF_30_rows_through_handles.ast
 effects/EFF_30_stored_closures.ast
@@ -167,6 +167,7 @@ opaque_types/MOD_13_opaque_declaration.ast
 opaque_types/MOD_21_reading_opaque_types.ast
 opaque_types/TYP_27_deriving.ast
 opaque_types/ids.ast
+programs/ARC_14_borrowed_fields_stay_alive.ast
 programs/PRG_04_value_forms.ast
 programs/PRG_04_values.ast
 programs/PRG_07_own_handlers.ast
@@ -328,4 +329,3 @@ types/TYP_63_integer_functions.ast
 types/TYP_64_zero_divisors.ast
 types/TYP_65_values_from_outside.ast
 types/messages.ast
-programs/ARC_14_borrowed_fields_stay_alive.ast
