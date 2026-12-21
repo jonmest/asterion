@@ -152,7 +152,12 @@ pub extern "C" fn ast_async_wait(task: u64) -> Pair {
     let Some(running) = scheduler.and_then(current_of) else {
         return failure::raised(OUTSIDE);
     };
-    match with(|world| scopes::wait_for(world, &running, target)) {
+    let now = if running.cell.clock == Clock::Real {
+        scopes::wait_for_alone(&running, target)
+    } else {
+        with(|world| scopes::wait_for(world, &running, target))
+    };
+    match now {
         Some(now) => now,
         None => suspend(&running),
     }

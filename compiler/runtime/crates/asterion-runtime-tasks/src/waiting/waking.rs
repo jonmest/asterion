@@ -87,6 +87,79 @@ pub(crate) fn wake_cell(
     }
 }
 
+/// `async.wait(task)` for a task of `main`, without the table, which tasks on other threads would
+/// wait for. The waiter notes that it waits before it looks at the task, unless it was cancelled,
+/// and adds itself to the waiters under the lock of the task, where the task notes that it ended.
+/// So a task that ends later finds the waiter waiting and wakes it, also while its code still runs
+/// until it stops (`Cell::queue`), and a task that ended before gives its value at once. A cancel in
+/// between finds the waiter waiting and wakes it with its stop signal, which it then takes.
+pub(crate) fn wait_for_alone(running: &Running, target: Id) -> Option<Pair> {
+    let Some(found) = registry::task(target) else {
+        failure::panic("a task that no longer exists")
+    };
+    if let Err(stop) = running.cell.waits_unless_cancelled(Reason::Task(target)) {
+        return Some(stop);
+    }
+    let mut hot = found.hot();
+    if !matches!(hot.state, State::Done) {
+        hot.waiters.push(running.task);
+        return None;
+    }
+    let outcome = hot.outcome;
+    drop(hot);
+    let mut waiter = running.cell.hot();
+    if !matches!(waiter.state, State::Waiting(Reason::Task(on)) if on == target) {
+        // A cancel woke it already: it stops with its answer.
+        return None;
+    }
+    waiter.state = State::Running;
+    if let Some(Outcome::Value(value)) = outcome {
+        drop(waiter);
+        if found.results == Results::Objects {
+            objects::retain(value);
+        }
+        return Some(answer(value));
+    }
+    if waiter.cancel == Cancel::Unwinding || waiter.defers > 0 {
+        drop(waiter);
+        return Some(failure::raised(WAITED_ON_CANCELLED));
+    }
+    waiter.cancel = Cancel::Unwinding;
+    Some(cancelled(waiter.fiber))
+}
+
+/// Wakes a task of `main` that waits for a task that ended with a value, without the table, as
+/// `wake_waiter` does for a value.
+pub(crate) fn wake_waiter_alone(waiter: Id, value: u64, results: Results) {
+    let Some(found) = registry::task(waiter) else {
+        return;
+    };
+    let (signal, cancel) = {
+        let hot = found.hot();
+        if !matches!(hot.state, State::Waiting(Reason::Task(_))) {
+            return;
+        }
+        (hot.fiber, hot.cancel)
+    };
+    let asked = cancel == Cancel::Asked && found.hot().defers == 0;
+    let (answered, results) = if asked {
+        (cancelled(signal), Results::Numbers)
+    } else {
+        if results == Results::Objects {
+            objects::retain(value);
+        }
+        (answer(value), results)
+    };
+    match found.wake_at(answered, results, Place::Back) {
+        Ok(woken) => cells::schedule(woken.into_iter().collect()),
+        Err(answered) => {
+            if results == Results::Objects {
+                objects::release(answered.value);
+            }
+        }
+    }
+}
+
 /// `async.wait(task)`: gives back the answer at once, or notes that the task waits. Only under the
 /// table, as the end of a task that has waiters is, so that the task ends either before the waiter
 /// looks or after it notes that it waits.

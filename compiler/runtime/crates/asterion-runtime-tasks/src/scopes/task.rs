@@ -15,7 +15,7 @@ use asterion_runtime_objects::pair::Pair;
 use super::super::cells::{self, Cell, NewTask};
 use super::super::kept;
 use super::super::scheduler::{Place, TimerKey};
-use super::super::waking::wake_waiter;
+use super::super::waking::{wake_waiter, wake_waiter_alone};
 use super::super::{Clock, Id, Native, World, hand_over, native, registry, with};
 use super::cancel::{cancel_scope, first_failure};
 use super::scope::{Scope, finish_scope};
@@ -192,10 +192,11 @@ pub(crate) fn ended(task: &Arc<Cell>, ended: Pair) {
     });
 }
 
-/// Ends a task of `main` with its value without the table, if nothing waits for it and it is not
-/// the body of its scope. Gives back whether it did. The table is locked only if it was the last
-/// task of its scope. A task that waits for it takes the lock of the task to look whether it ended
-/// and to note that it waits, so it either finds the value or is found here.
+/// Ends a task of `main` with its value without the table, if it is not the body of its scope, and
+/// wakes the tasks that wait for it. Gives back whether it did. The table is locked only if it was
+/// the last task of its scope. A task that waits for it notes that it waits, and then takes the lock
+/// of the task to look whether it ended or to add itself to the waiters, so it either finds the
+/// value or is found here, waiting (`wait_for_alone`).
 fn end_alone(task: &Cell, value: u64) -> bool {
     let Some(scope) = &task.scope else {
         return false;
@@ -204,20 +205,20 @@ fn end_alone(task: &Cell, value: u64) -> bool {
         return false;
     }
     hand_over(task.clock, value, task.results);
-    let kept = {
+    let (kept, waiters) = {
         let mut hot = task.hot();
-        if !hot.waiters.is_empty() {
-            return false;
-        }
         hot.state = State::Done;
         hot.code = Code::Ended;
         hot.child = None;
         if hot.held {
             hot.outcome = Some(Outcome::Value(value));
         }
-        hot.held
+        (hot.held, mem::take(&mut hot.waiters))
     };
     let left = scope.leave(task.id);
+    for waiter in waiters {
+        wake_waiter_alone(waiter, value, task.results);
+    }
     if !kept {
         registry::remove_task(task.id);
         if task.results == Results::Objects {

@@ -5,7 +5,8 @@ pub(crate) mod cancel;
 mod scope;
 mod task;
 
-pub(crate) use super::waking::{suspended, take_turns, wait_for, waits, waits_cell, wake};
+pub(crate) use super::waking::{suspended, take_turns, wait_for, wait_for_alone};
+pub(crate) use super::waking::{waits, waits_cell, wake};
 pub(crate) use cancel::{cancel_task, time_up};
 pub(crate) use scope::{
     Opening, Scope, Timeout, caught_now, open, open_on_fiber, set_waiting_timers,
