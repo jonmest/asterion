@@ -38,7 +38,7 @@ pub(crate) struct InParts {
 pub(crate) struct Arrived {
     pub(crate) request: Held,
     pub(crate) in_parts: Option<InParts>,
-    pub(crate) from: String,
+    pub(crate) from: Arc<str>,
     pub(crate) answer: oneshot::Sender<Response<Outgoing>>,
     pub(crate) gone: Arc<Gone>,
 }
@@ -130,7 +130,7 @@ pub(crate) async fn arrived(
     let arrived = Arrived {
         request: Held(shapes::arrived_request(method, &url, headers, &whole)),
         in_parts: in_parts.map(|body| InParts { body, url }),
-        from: from.to_string(),
+        from,
         answer,
         gone: Arc::clone(&gone),
     };

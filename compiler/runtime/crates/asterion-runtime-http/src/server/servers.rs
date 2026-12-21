@@ -204,8 +204,9 @@ fn asked(arrived: Arrived) -> u64 {
         streams::keep(number, &in_parts.url, in_parts.body, Source::Request);
     }
     let request = arrived.request.take();
-    answers::waits(number, arrived.answer, arrived.gone, &arrived.from);
-    shapes::asked(number, request, &arrived.from)
+    let asked = shapes::asked(number, request, &arrived.from);
+    answers::waits(number, arrived.answer, arrived.gone, arrived.from);
+    asked
 }
 
 /// The server of a `Server`. Panics for one that was stopped.

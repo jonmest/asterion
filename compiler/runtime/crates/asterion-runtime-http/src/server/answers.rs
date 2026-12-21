@@ -21,7 +21,7 @@ use crate::writers;
 struct Waiting {
     answer: oneshot::Sender<Response<Outgoing>>,
     gone: Arc<Gone>,
-    from: String,
+    from: Arc<str>,
 }
 
 /// How many parts the table of waiting requests has, each with a lock of its own, so that the
@@ -46,13 +46,9 @@ pub(crate) fn waits(
     number: u64,
     answer: oneshot::Sender<Response<Outgoing>>,
     gone: Arc<Gone>,
-    from: &str,
+    from: Arc<str>,
 ) {
-    let waiting = Waiting {
-        answer,
-        gone,
-        from: from.to_owned(),
-    };
+    let waiting = Waiting { answer, gone, from };
     part(number).insert(number, waiting);
 }
 
