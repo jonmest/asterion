@@ -6033,21 +6033,7 @@ fn parse(#0 text: String) does Fail[DecodeError] {
   }
   #2
 }
-fn to_text(#0 json: Json) match #0 {
-  Null{} => "null"
-  Boolean{_0: true} => "true"
-  Boolean{_0: false} => "false"
-  Number{_0: #1 number: f64} => number_text(#1)
-  Text{_0: #2 text: String} => quoted(#2)
-  List{_0: #3 items: Array[Json]} => join("[", join(",", map[Json, String, ()](#3, fn(#4 item: Json) to_text(#4))), "]")
-  Object{_0: #5 fields: Array[(String, Json)]} => {
-    let #9 written: Array[String] = map[(String, Json), String, ()](#5, fn(#6 field: (String, Json)) {
-      let (#7 name: String, #8 value: Json) = #6
-      join(quoted(#7), ":", to_text(#8))
-    })
-    join("{", join(",", #9), "}")
-  }
-}
+fn to_text(#0 json: Json) json_text(#0)
 fn field(#0 json: Json, #1 name: String) match #0 {
   Object{_0: #2 fields: Array[(String, Json)]} => {
     let mut #3 found: Option[Json] = Option[Json].None { }
@@ -6812,94 +6798,7 @@ fn reversed[T](#0 items: List[T]) {
   }
   to_array[T](#1)
 }
-fn number_text(#0 number: f64) match not(is_finite(#0)) {
-  true => "null"
-  false => match match f64.equal(#0, 0.0f64) {
-    true => f64.less(f64.divide(1.0f64, #0), 0.0f64)
-    false => false
-  } {
-    true => "-0"
-    false => match match f64.equal(#0, trunc(#0)) {
-      true => f64.less(abs(#0), 1000000000000000.0f64)
-      false => false
-    } {
-      true => match try_to_i64(#0) {
-        Some{_0: #1 whole: i64} => join(i64.text(#1))
-        None{} => join(f64.text(#0))
-      }
-      false => join(f64.text(#0))
-    }
-  }
-}
-fn quoted(#0 text: String) {
-  let #1 characters: Array[Char] = chars(#0)
-  let mut #2 plain: usize = 0usize
-  loop0 match match usize.less(#2, len[Char](#1)) {
-    true => not(needs_escape(array_element(#1, #2)))
-    false => false
-  } {
-    true => {
-      #2 = usize.add(#2, 1usize)
-      ()
-    }
-    false => break loop0
-  }
-  match usize.equal(#2, len[Char](#1)) {
-    true => join("\"", #0, "\"")
-    false => escaped(#1)
-  }
-}
-fn needs_escape(#0 character: Char) match match Char.equal(#0, '"') {
-  true => true
-  false => Char.equal(#0, '\\')
-} {
-  true => true
-  false => u32.less(code(#0), 32u32)
-}
-fn escaped(#0 characters: Array[Char]) {
-  let mut #1 parts: List[String] = List[String].of()
-  {
-    let #2 items: Array[Char] = #0
-    let mut #3 state: usize = impl Iter for Array[T].start[Char](#2)
-    loop0 match impl Iter for Array[T].next[Char](#2, #3) {
-      Some{_0: (#5 character: Char, #4 next: usize)} => {
-        #3 = #4
-        {
-          let #6 part: String = match Char.equal(#5, '"') {
-            true => "\\\""
-            false => match Char.equal(#5, '\\') {
-              true => "\\\\"
-              false => match Char.equal(#5, '\n') {
-                true => "\\n"
-                false => match Char.equal(#5, '\r') {
-                  true => "\\r"
-                  false => match Char.equal(#5, '\t') {
-                    true => "\\t"
-                    false => match u32.less(code(#5), 32u32) {
-                      true => join("\\u00", hex(u32.divide(code(#5), 16u32)), hex(u32.remainder(code(#5), 16u32)))
-                      false => join(Char.text(#5))
-                    }
-                  }
-                }
-              }
-            }
-          }
-          #1 = List[String].of(#6).before(#1)
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  join("\"", join("", reversed[String](#1)), "\"")
-}
-fn hex(#0 digit: u32) match from_code(match u32.less(#0, 10u32) {
-  true => u32.add(#0, 48u32)
-  false => u32.add(#0, 87u32)
-}) {
-  Some{_0: #1 character: Char} => join(Char.text(#1))
-  None{} => ""
-}
+fn quoted(#0 text: String) join("\"", text_json_escaped(#0), "\"")
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
