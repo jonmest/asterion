@@ -1,0 +1,210 @@
+//! The body of an answer, decoded as its parts arrive.
+
+use std::io::{self, BufRead, Read};
+
+use http_body_util::BodyExt;
+use hyper::body::{Bytes, Frame, Incoming};
+
+use super::codings::{Decoder, Encoding};
+use crate::problems::{self, HttpProblem};
+
+/// How large the buffer of one read from a decoder is.
+pub(super) const BUFFER: usize = 32 * 1024;
+
+/// The body of an answer of the client, decoded if its `content-encoding` says so.
+pub(crate) enum AnswerBody {
+    /// The body as it came.
+    Plain(Incoming),
+    /// The body as its decoder gives it.
+    Decoded(Box<Decoded>),
+}
+
+impl AnswerBody {
+    /// The body of `body`, decoded according to `encodings`, in the order that they were applied.
+    pub(crate) fn new(body: Incoming, encodings: Vec<Encoding>) -> AnswerBody {
+        if encodings.is_empty() {
+            AnswerBody::Plain(body)
+        } else {
+            AnswerBody::Decoded(Box::new(Decoded::new(body, encodings)))
+        }
+    }
+
+    /// The next part of the body, or why it could not be read.
+    pub(crate) async fn frame(&mut self) -> Option<Result<Frame<Bytes>, HttpProblem>> {
+        match self {
+            AnswerBody::Plain(body) => match body.frame().await {
+                None => None,
+                Some(Ok(frame)) => Some(Ok(frame)),
+                Some(Err(error)) => Some(Err(problems::of_body(&error))),
+            },
+            AnswerBody::Decoded(decoded) => decoded.frame().await,
+        }
+    }
+}
+
+/// The bytes that a decoder may read, which returns `WouldBlock` while more have not come yet.
+pub(super) struct Available {
+    data: Vec<u8>,
+    start: usize,
+    ended: bool,
+}
+
+impl Available {
+    /// A reader with no bytes yet.
+    pub(super) fn new() -> Available {
+        Available {
+            data: Vec::new(),
+            start: 0,
+            ended: false,
+        }
+    }
+
+    /// Adds `bytes` after the bytes not read yet.
+    pub(super) fn feed(&mut self, bytes: &[u8]) {
+        if self.start == self.data.len() {
+            self.data.clear();
+            self.start = 0;
+        }
+        self.data.extend_from_slice(bytes);
+    }
+
+    /// The bytes not read yet.
+    pub(super) fn peek(&self) -> &[u8] {
+        self.data.get(self.start..).unwrap_or(&[])
+    }
+
+    /// Says that no more bytes will come.
+    pub(super) fn finish(&mut self) {
+        self.ended = true;
+    }
+
+    /// Whether no more bytes will come.
+    pub(super) fn is_ended(&self) -> bool {
+        self.ended
+    }
+
+    /// Leaves out the next `amount` bytes.
+    pub(super) fn skip(&mut self, amount: usize) {
+        self.start = self.start.saturating_add(amount).min(self.data.len());
+        if self.start == self.data.len() {
+            self.data.clear();
+            self.start = 0;
+        }
+    }
+}
+
+impl Read for Available {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        let available = self.fill_buf()?;
+        let count = available.len().min(into.len());
+        let Some(some) = available.get(..count) else {
+            return Ok(0);
+        };
+        let Some(target) = into.get_mut(..count) else {
+            return Ok(0);
+        };
+        target.copy_from_slice(some);
+        self.consume(count);
+        Ok(count)
+    }
+}
+
+impl BufRead for Available {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        if self.start < self.data.len() {
+            return Ok(self.peek());
+        }
+        if self.ended {
+            return Ok(&[]);
+        }
+        Err(io::Error::from(io::ErrorKind::WouldBlock))
+    }
+
+    fn consume(&mut self, amount: usize) {
+        self.skip(amount);
+    }
+}
+
+/// A body that is decoded as it arrives.
+pub(crate) struct Decoded {
+    inner: Incoming,
+    decoder: Decoder,
+    scratch: Vec<u8>,
+    draining: bool,
+}
+
+impl Decoded {
+    /// The body `inner` decoded according to `encodings`.
+    fn new(inner: Incoming, encodings: Vec<Encoding>) -> Decoded {
+        Decoded {
+            inner,
+            decoder: Decoder::new(encodings),
+            scratch: vec![0; BUFFER],
+            draining: false,
+        }
+    }
+
+    /// The next decoded part of the body, or why it could not be read.
+    async fn frame(&mut self) -> Option<Result<Frame<Bytes>, HttpProblem>> {
+        loop {
+            if self.draining {
+                return self.drain().await;
+            }
+            match self.decoder.read(&mut self.scratch) {
+                Ok(0) => self.end_stream(),
+                Ok(count) => {
+                    let bytes = Bytes::copy_from_slice(self.scratch.get(..count).unwrap_or(&[]));
+                    return Some(Ok(Frame::data(bytes)));
+                }
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    match self.pull().await {
+                        Ok(()) => {}
+                        Err(problem) => return Some(Err(problem)),
+                    }
+                }
+                Err(error) => {
+                    self.end_stream();
+                    let message = format!("no answer came ({error})");
+                    return Some(Err(HttpProblem::NoAnswer(message)));
+                }
+            }
+        }
+    }
+
+    /// Reads the next part of the answer of the server into the decoder.
+    async fn pull(&mut self) -> Result<(), HttpProblem> {
+        match self.inner.frame().await {
+            None => {
+                self.decoder.finish();
+                Ok(())
+            }
+            Some(Ok(frame)) => {
+                if let Ok(data) = frame.into_data() {
+                    self.decoder.feed(&data);
+                }
+                Ok(())
+            }
+            Some(Err(error)) => {
+                self.end_stream();
+                Err(problems::of_body(&error))
+            }
+        }
+    }
+
+    /// Ends the decoder, and lets the rest of the answer go.
+    fn end_stream(&mut self) {
+        self.decoder.end();
+        self.draining = true;
+    }
+
+    /// Lets the rest of the answer go, so that its connection can be kept.
+    async fn drain(&mut self) -> Option<Result<Frame<Bytes>, HttpProblem>> {
+        loop {
+            match self.inner.frame().await {
+                None => return None,
+                Some(Ok(_)) => {}
+                Some(Err(error)) => return Some(Err(problems::of_body(&error))),
+            }
+        }
+    }
+}

@@ -9,7 +9,8 @@ compiler is not allowed to do: it uses `unsafe` code, reads and writes files and
 and ends the process. `just runtime` builds it twice and copies both next to the compiler in
 `target/debug` and `target/release`, and `just install` next to the installed `asterion`:
 
-- `asterion-start`, with the feature `tls` (the default): TLS and HTTP/2 for the client.
+- `asterion-start`, with the features `tls` and `compression` (the default): TLS and HTTP/2, and
+  brotli and zstd for answers of the client.
 - `asterion-start-plain`, built with `--no-default-features`: without them, a little over half
   the size. `asterion build --target native` takes it for a program that cannot send requests:
   one whose code never performs `Http.open` or `HttpParts.send` (`build/starts.rs` of
@@ -26,7 +27,7 @@ only the crates below it, as `compiler/layers.toml` says, and each has a README 
 
 ```text
 asterion-runtime (asterion-start)   the start, the table of exports, Ctrl-C        libc
-asterion-runtime-http               web servers and the client                     hyper, rustls, tokio
+asterion-runtime-http               web servers and the client                     hyper, rustls, compression, tokio
 asterion-runtime-io                 files, the network, the reactor, the machine   tokio, libc
 asterion-runtime-tasks              schedulers, scopes, channels, locks, park      tokio
 asterion-runtime-panics             panics, catch_panic, standard output           corosensei, libc

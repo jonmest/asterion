@@ -7,7 +7,8 @@ HTTP/1.1, and for `https` TLS, with HTTP/2 when the server chooses it during the
 `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`,
 `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `flate2`, `http-body-util`,
 `hyper`, `libc` (for the numbers of the errors of the system in `problems.rs`), `rustls` with
-`ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`.
+`ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`. With the feature `compression` it also
+uses `brotli-decompressor` and `ruzstd` for answers of the client (decision 0031).
 
 ## What is in it
 
@@ -21,9 +22,10 @@ HTTP/1.1, and for `https` TLS, with HTTP/2 when the server chooses it during the
     connection, with HTTP/2 or HTTP/1.1 on top (`secure.rs`). A handshake may take 10 seconds.
     HTTP/2 gives a request its host in the URL; the server gives the program the path and a
     header `host`, as over HTTP/1.1 (`arrived.rs`).
-- **The feature `tls`.** TLS and HTTP/2, for the client and for servers, which the start program
-  without it leaves out (`client/without_tls.rs`, `server/without_tls.rs`). `executor.rs` runs the
-  work of HTTP/2 on the threads of the reactor.
+- **The features `tls` and `compression`.** TLS and HTTP/2, for the client and for servers, which
+  the start program without them leaves out (`client/without_tls.rs`, `server/without_tls.rs`),
+  and brotli and zstd for answers of the client (decision 0031). `executor.rs` runs the work of
+  HTTP/2 on the threads of the reactor.
 - **`client.rs` and `client/`.** Requests to web servers, whose answers are read in parts
   (PRG-16, PRG-19): where a URL goes (`target.rs`); the requests (`requests.rs`); connections over
   TCP, TLS for `https` (`tls.rs`), and HTTP/1.1 or HTTP/2 on top (`connections.rs`); the connections that
@@ -31,7 +33,8 @@ HTTP/1.1, and for `https` TLS, with HTTP/2 when the server chooses it during the
   `fetch` follows them (`redirects.rs`).
   - The client offers HTTP/2 and HTTP/1.1 during the TLS handshake (ALPN), as `fetch` of Node
     does; over plain TCP it speaks HTTP/1.1. It asks for `gzip` and `deflate` encodings and
-    decodes them as the parts of a body arrive (`decoding.rs`).
+    decodes `gzip`, `deflate`, `br`, and `zstd`, also when they are stacked, as the parts of a
+    body arrive (`decoding.rs`).
   - Connections are kept for each scheme, host, and port: idle ones of HTTP/1.1 for at most 4
     seconds and at most 32 for each, and one of HTTP/2 that requests share. A request that a kept
     connection did not send, or a `GET`, `HEAD`, `OPTIONS`, `PUT`, or `DELETE` with a whole body

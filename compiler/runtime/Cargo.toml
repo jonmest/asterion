@@ -27,11 +27,13 @@ asterion-runtime-tasks = { path = "crates/asterion-runtime-tasks" }
 asterion-runtime-values = { path = "crates/asterion-runtime-values" }
 libc = "=0.2.191"
 
-# `tls` gives the start program TLS and HTTP/2 (decision 0029). `asterion` uses the start program
-# without it for a program that needs neither, which is a third of the size.
+# `tls` gives the start program TLS and HTTP/2, and `compression` gives it brotli and zstd for the
+# answers of the client (decisions 0029 and 0031). `asterion` uses the start program without them
+# for a program that cannot send requests, which is about half the size.
 [features]
-default = ["tls"]
+default = ["tls", "compression"]
 tls = ["asterion-runtime-http/tls"]
+compression = ["asterion-runtime-http/compression"]
 
 # The start program and the crates of the runtime library under it, in layers (decision 0030).
 # The profiles and lints below apply to all of them.
@@ -61,6 +63,8 @@ tokio = { version = "=1.54.2", default-features = false, features = ["rt-multi-t
 hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server", "client"] }
 http-body-util = { version = "=0.1.5", default-features = false }
 flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
+brotli-decompressor = { version = "=6.4.2", default-features = false, features = ["std"] }
+ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
 rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "=0.8.5"
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }

@@ -197,8 +197,8 @@ pub(crate) fn stream_of(response: Response<Incoming>, url: &str) -> u64 {
     let number = streams::next_number();
     let status = response.status().as_u16();
     let headers = fetched_headers(&response);
-    let encoding = decoding::encoding_of(&response);
-    let body = AnswerBody::new(response.into_body(), encoding);
+    let encodings = decoding::encodings_of(&response);
+    let body = AnswerBody::new(response.into_body(), encodings);
     streams::keep_answer(number, url, body);
     shapes::stream(number, status, &headers)
 }

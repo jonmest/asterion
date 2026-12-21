@@ -45,12 +45,14 @@ internal = [
     "asterion-runtime-values",
 ]
 external = [
+    "brotli-decompressor",
     "flate2",
     "http-body-util",
     "hyper",
     "libc",
     "rustls",
     "rustls-native-certs",
+    "ruzstd",
     "tokio",
     "tokio-rustls",
 ]

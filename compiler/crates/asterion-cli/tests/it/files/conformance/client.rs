@@ -730,3 +730,311 @@ fn the_client_reports_a_body_cut_short_and_large_headers_as_fetch_does() {
          Err(\"the end\")\n"
     );
 }
+/// A server that answers with bodies compressed with gzip, deflate, raw deflate, brotli, zstd, or
+/// several of them one after another, in whole or in parts, and says which `accept-encoding` the
+/// client sent.
+const CODINGS: &str = r#"import std/clock with Duration
+import std/async with Async
+import std/http with HttpError, Http, HttpProblem, Response
+import std/net with Connection, Net, NetError
+
+fn body_for(path: String) -> Array[u8] {
+  if path == "/gzip" {
+    let body: Array[u8] = [31, 139, 8, 0, 0, 0, 0, 0, 0, 3, 203, 72, 205, 201, 201, 7, 0, 134, 166, 16, 54, 5, 0, 0, 0]
+    body
+  } else if path == "/deflate" {
+    let body: Array[u8] = [120, 156, 203, 72, 205, 201, 201, 7, 0, 6, 44, 2, 21]
+    body
+  } else if path == "/raw" {
+    let body: Array[u8] = [203, 72, 205, 201, 201, 7, 0]
+    body
+  } else if path == "/br" || path == "/parts-br" {
+    let body: Array[u8] = [11, 2, 128, 104, 101, 108, 108, 111, 3]
+    body
+  } else if path == "/zstd" || path == "/parts-zstd" {
+    let body: Array[u8] = [40, 181, 47, 253, 32, 5, 41, 0, 0, 104, 101, 108, 108, 111]
+    body
+  } else if path == "/stacked" || path == "/parts-stacked" {
+    let body: Array[u8] = [40, 181, 47, 253, 32, 33, 9, 1, 0, 11, 14, 128, 120, 156, 147, 239, 230, 96, 0, 3, 230, 211, 30, 103, 79, 158, 100, 103, 104, 91, 38, 96, 198, 10, 20, 0, 0, 71, 223, 5, 166, 3]
+    body
+  } else if path == "/br-gzip" {
+    let body: Array[u8] = [31, 139, 8, 0, 0, 0, 0, 0, 0, 3, 227, 102, 106, 200, 72, 205, 201, 201, 103, 6, 0, 219, 78, 75, 80, 9, 0, 0, 0]
+    body
+  } else {
+    "hello".to_bytes()
+  }
+}
+
+fn coding_for(path: String) -> String {
+  if path == "/gzip" {
+    "gzip"
+  } else if path == "/deflate" || path == "/raw" {
+    "deflate"
+  } else if path == "/br" || path == "/parts-br" {
+    "br"
+  } else if path == "/zstd" || path == "/parts-zstd" {
+    "zstd"
+  } else if path == "/stacked" || path == "/parts-stacked" {
+    "gzip, deflate, br, zstd"
+  } else if path == "/br-gzip" {
+    "br, gzip"
+  } else {
+    "-"
+  }
+}
+
+fn head_for(body: Array[u8], coding: String) -> String {
+  if coding == "-" {
+    "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: ${body.len()}\r\n\r\n"
+  } else {
+    "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-encoding: ${coding}\r\ncontent-length: ${body.len()}\r\n\r\n"
+  }
+}
+
+fn answer(connection: Connection) -> Unit does Net, Async {
+  defer Net.close(connection)
+  let _ = try answer_one(connection)
+}
+
+fn answer_one(connection: local Connection) -> Unit does Net, Async, Fail[NetError] {
+  while let Some(line) = net.read_line(connection) {
+    let mut headers: Array[String] = []
+    let mut header = net.read_line(connection)
+    while header.is_some() && header != Some("") {
+      match header {
+        Some(text) => headers = headers.push(text)
+        None => ()
+      }
+      header = net.read_line(connection)
+    }
+    let path = line.split(" ").get(1).unwrap_or("")
+    if path == "/accept-encoding" {
+      let lowered = headers.map(fn(h) h.to_lower())
+      let found = lowered.find(fn(h) h.starts_with("accept-encoding:")).unwrap_or("none")
+      let value = found.strip_prefix("accept-encoding:").unwrap_or("none").trim()
+      net.write_text(connection, "HTTP/1.1 200 OK\r\ncontent-length: ${value.to_bytes().len()}\r\n\r\n${value}")
+    } else {
+      let body = body_for(path)
+      let head = head_for(body, coding_for(path))
+      if path.starts_with("/parts-") {
+        net.write_text(connection, head)
+        Net.write(connection, body.slice(0, 2))
+        Async.sleep(Duration.millis(20))
+        Net.write(connection, body.slice(2, body.len()))
+      } else {
+        Net.write(connection, head.to_bytes().concat(body))
+      }
+    }
+    if path == "/ready" { return }
+  }
+}
+
+fn kind(problem: HttpProblem) -> String {
+  match problem {
+    BadUrl => "BadUrl"
+    Refused(_) => "Refused"
+    NameNotFound(_) => "NameNotFound"
+    TimedOut(_) => "TimedOut"
+    Closed(_) => "Closed"
+    NoAnswer(message) => if message.starts_with("no answer came (") { "NoAnswer" } else { message }
+    NotText => "NotText"
+    InUse => "InUse"
+    NotAllowed => "NotAllowed"
+  }
+}
+
+fn shown(result: Result[Response, HttpError]) -> String {
+  match result {
+    Ok(response) => "${response.status} ${(try http.text(response)).unwrap_or("?")}"
+    Err(error) => kind(error.problem)
+  }
+}
+
+fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
+  let ended = try async.scope(fn(scope) {
+    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
+    let address = net.address(listener)
+    Net.stop(listener)
+    async.start(scope, fn() { let _ = try net.serve(address, answer) })
+    let base = "http://${address}"
+    while (try http.get("${base}/ready")).is_err() {
+      Async.sleep(Duration.millis(10))
+    }
+    print_line("gzip: ${shown(try http.get("${base}/gzip"))}")
+    print_line("deflate: ${shown(try http.get("${base}/deflate"))}")
+    print_line("raw deflate: ${shown(try http.get("${base}/raw"))}")
+    print_line("br: ${shown(try http.get("${base}/br"))}")
+    print_line("zstd: ${shown(try http.get("${base}/zstd"))}")
+    print_line("stacked: ${shown(try http.get("${base}/stacked"))}")
+    print_line("br then gzip: ${shown(try http.get("${base}/br-gzip"))}")
+    let custom = http.request(Get, "${base}/accept-encoding").with_header("accept-encoding", "gzip, deflate, br, zstd")
+    print_line("custom accept-encoding: ${shown(try http.send(custom))}")
+    for path in ["/parts-br", "/parts-zstd", "/parts-stacked"] {
+      http.opened(http.request(Get, "${base}${path}"), fn(stream) {
+        let mut text = ""
+        let mut part = Http.read(stream, 2)
+        while part.len() > 0 {
+          text = "${text}${String.from_bytes(part).unwrap_or("?")}"
+          part = Http.read(stream, 2)
+        }
+        print_line("${path}: ${http.status(stream)} ${text}")
+      })
+    }
+    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+  })
+  print_line(ended.map_err(fn(error) error.url).debug())
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn the_client_decodes_brotli_and_zstd_as_fetch_does_on_both_targets() {
+    let printed = same::same_on_both("native_codings", CODINGS);
+    assert_eq!(
+        printed,
+        "gzip: 200 hello\n\
+         deflate: 200 hello\n\
+         raw deflate: 200 hello\n\
+         br: 200 hello\n\
+         zstd: 200 hello\n\
+         stacked: 200 hello\n\
+         br then gzip: 200 hello\n\
+         custom accept-encoding: 200 gzip, deflate, br, zstd\n\
+         /parts-br: 200 hello\n\
+         /parts-zstd: 200 hello\n\
+         /parts-stacked: 200 hello\n\
+         Err(\"the end\")\n"
+    );
+}
+/// A server that answers with broken or cut-off bodies for each encoding.
+const BROKEN_ANSWERS: &str = r#"import std/clock with Duration
+import std/async with Async
+import std/http with HttpError, Http, HttpProblem, Response
+import std/net with Connection, Net, NetError
+
+fn body_for(path: String) -> Array[u8] {
+  if path == "/cut-gzip" {
+    let body: Array[u8] = [31, 139, 8, 0, 0, 0, 0, 0, 0, 3, 203, 72, 205, 201, 201, 7, 0, 134, 166, 16, 54]
+    body
+  } else if path == "/cut-deflate" {
+    let body: Array[u8] = [120, 156, 203, 72, 205, 201, 201, 7, 0]
+    body
+  } else if path == "/cut-br" {
+    let body: Array[u8] = [11, 2, 128, 104, 101]
+    body
+  } else if path == "/cut-zstd" {
+    let body: Array[u8] = [40, 181, 47, 253, 32, 5, 41, 0, 0, 104]
+    body
+  } else if path == "/ready" {
+    "hello".to_bytes()
+  } else {
+    "hello".to_bytes()
+  }
+}
+
+fn coding_for(path: String) -> String {
+  if path == "/bad-gzip" || path == "/cut-gzip" {
+    "gzip"
+  } else if path == "/bad-deflate" || path == "/cut-deflate" {
+    "deflate"
+  } else if path == "/bad-br" || path == "/cut-br" {
+    "br"
+  } else if path == "/bad-zstd" || path == "/cut-zstd" {
+    "zstd"
+  } else {
+    "-"
+  }
+}
+
+fn answer(connection: Connection) -> Unit does Net, Async {
+  defer Net.close(connection)
+  let _ = try answer_one(connection)
+}
+
+fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
+  while let Some(line) = net.read_line(connection) {
+    let mut header = net.read_line(connection)
+    while header.is_some() && header != Some("") {
+      header = net.read_line(connection)
+    }
+    let path = line.split(" ").get(1).unwrap_or("")
+    let body = body_for(path)
+    let coding = coding_for(path)
+    let head = if coding == "-" {
+      "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: ${body.len()}\r\n\r\n"
+    } else {
+      "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-encoding: ${coding}\r\ncontent-length: ${body.len()}\r\n\r\n"
+    }
+    Net.write(connection, head.to_bytes().concat(body))
+    if path == "/ready" { return }
+  }
+}
+
+fn kind(problem: HttpProblem) -> String {
+  match problem {
+    BadUrl => "BadUrl"
+    Refused(_) => "Refused"
+    NameNotFound(_) => "NameNotFound"
+    TimedOut(_) => "TimedOut"
+    Closed(_) => "Closed"
+    NoAnswer(message) => if message.starts_with("no answer came (") { "NoAnswer" } else { message }
+    NotText => "NotText"
+    InUse => "InUse"
+    NotAllowed => "NotAllowed"
+  }
+}
+
+fn shown(result: Result[Response, HttpError]) -> String {
+  match result {
+    Ok(response) => "${response.status} ${(try http.text(response)).unwrap_or("?")}"
+    Err(error) => kind(error.problem)
+  }
+}
+
+fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
+  let ended = try async.scope(fn(scope) {
+    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
+    let address = net.address(listener)
+    Net.stop(listener)
+    async.start(scope, fn() { let _ = try net.serve(address, answer) })
+    let base = "http://${address}"
+    while (try http.get("${base}/ready")).is_err() {
+      Async.sleep(Duration.millis(10))
+    }
+    print_line("bad gzip: ${shown(try http.get("${base}/bad-gzip"))}")
+    print_line("cut gzip: ${shown(try http.get("${base}/cut-gzip"))}")
+    print_line("bad deflate: ${shown(try http.get("${base}/bad-deflate"))}")
+    print_line("cut deflate: ${shown(try http.get("${base}/cut-deflate"))}")
+    print_line("bad br: ${shown(try http.get("${base}/bad-br"))}")
+    print_line("cut br: ${shown(try http.get("${base}/cut-br"))}")
+    print_line("bad zstd: ${shown(try http.get("${base}/bad-zstd"))}")
+    print_line("cut zstd: ${shown(try http.get("${base}/cut-zstd"))}")
+    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+  })
+  print_line(ended.map_err(fn(error) error.url).debug())
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn the_client_fails_on_broken_and_cut_off_answers_as_it_does_for_gzip() {
+    let place = same::package("native_broken_answers_native", BROKEN_ANSWERS);
+    let output = same::run(&place, &["--target", "native"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "bad gzip: NoAnswer\n\
+         cut gzip: NoAnswer\n\
+         bad deflate: NoAnswer\n\
+         cut deflate: NoAnswer\n\
+         bad br: NoAnswer\n\
+         cut br: NoAnswer\n\
+         bad zstd: NoAnswer\n\
+         cut zstd: NoAnswer\n\
+         Err(\"the end\")\n"
+    );
+}

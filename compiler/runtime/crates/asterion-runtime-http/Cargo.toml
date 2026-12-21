@@ -13,19 +13,23 @@ asterion-runtime-objects.workspace = true
 asterion-runtime-panics.workspace = true
 asterion-runtime-tasks.workspace = true
 asterion-runtime-values.workspace = true
+brotli-decompressor = { workspace = true, optional = true }
 flate2.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 libc.workspace = true
 rustls = { workspace = true, optional = true }
 rustls-native-certs = { workspace = true, optional = true }
+ruzstd = { workspace = true, optional = true }
 tokio.workspace = true
 tokio-rustls = { workspace = true, optional = true }
 
-# TLS and HTTP/2, which a program needs only for `https` (decision 0029).
+# TLS and HTTP/2, which a program needs only for `https` (decision 0029), and brotli and zstd for
+# answers of the client, which only the start program with the client has (decision 0031).
 [features]
-default = ["tls"]
+default = ["tls", "compression"]
 tls = ["dep:rustls", "dep:rustls-native-certs", "dep:tokio-rustls", "hyper/http2"]
+compression = ["dep:brotli-decompressor", "dep:ruzstd"]
 
 [lints]
 workspace = true
