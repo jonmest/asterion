@@ -166,7 +166,7 @@ impl Analysis {
         let safe = self
             .facts
             .key_of(right)
-            .and_then(|right| self.facts.interval(right, NumberType::Usize))
+            .and_then(|right| self.facts.shift_count(right))
             .is_some_and(|range| {
                 !range.is_empty() && range.low >= 0 && range.high < i128::from(bits)
             });

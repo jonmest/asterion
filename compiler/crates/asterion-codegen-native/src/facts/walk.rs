@@ -84,7 +84,7 @@ impl Analysis {
             } => return self.split(*condition, then, otherwise),
             Statement::Switch { value: _, cases } => return self.switch(cases),
             Statement::Loop(label, body) => self.loop_body(*label, body),
-            Statement::Labeled(label, body) => self.labeled_body(*label, body),
+            Statement::Labeled(label, body) => return self.labeled_body(*label, body),
             Statement::Stopped {
                 value,
                 signal,
@@ -196,14 +196,16 @@ impl Analysis {
         });
         let saved = mem::replace(&mut self.facts, entry.clone());
         let _flow = self.block(body);
+        let next = self.facts.next;
         self.facts = entry;
+        self.facts.ensure_next(next);
         self.labels.pop();
         drop(saved);
     }
 
     /// A labeled block runs once. The facts after it are those that reach its end or a break out
     /// of it, on every such way.
-    fn labeled_body(&mut self, label: LabelId, body: &Block) {
+    fn labeled_body(&mut self, label: LabelId, body: &Block) -> Flow {
         let before = self.facts.clone();
         self.labels.push(LabelScope {
             label,
@@ -211,21 +213,31 @@ impl Analysis {
         });
         let saved = mem::replace(&mut self.facts, before.clone());
         let flow = self.block(body);
+        let mut next = self.facts.next.max(before.next);
         let fallthrough = (flow == Flow::Continues).then(|| self.facts.clone());
         let collected = self.labels.pop().and_then(|scope| scope.breaks);
         self.facts = before.clone();
         let breaks = collected.unwrap_or_default();
         let mut merged = fallthrough;
         for state in breaks {
+            next = next.max(state.next);
             merged = Some(match merged {
                 Some(current) => Facts::merge(&current, &state),
                 None => state,
             });
         }
-        if let Some(facts) = merged {
-            self.facts = facts;
-        }
         drop(saved);
+        match merged {
+            Some(facts) => {
+                self.facts = facts;
+                self.facts.ensure_next(next);
+                Flow::Continues
+            }
+            None => {
+                self.facts.ensure_next(next);
+                Flow::Stops
+            }
+        }
     }
 
     /// Records the facts at a `break` of the labeled block with `label`, if one is around it.
@@ -382,7 +394,9 @@ fn changed_arrays_in(block: &Block) -> BTreeSet<LocalId> {
 
 #[cfg(test)]
 mod tests {
-    use super::analyze;
+    use super::super::key::Facts;
+    use super::super::safety::Safety;
+    use super::{Analysis, Flow, analyze};
     use crate::facts::Truth;
     use asterion_abi::{NumberType, RuntimeFunction};
     use asterion_mir::{
@@ -396,6 +410,15 @@ mod tests {
         Local {
             name: name.to_owned(),
             class: Class::Number,
+        }
+    }
+
+    fn analysis(locals: usize) -> Analysis {
+        Analysis {
+            facts: Facts::new(locals),
+            safety: Safety::default(),
+            labels: Vec::new(),
+            last_call: None,
         }
     }
 
@@ -620,6 +643,65 @@ mod tests {
         assert!(safety.of(LocalId(7)).overflow_safe());
         assert!(safety.of(LocalId(1)).overflow_safe());
         assert!(safety.of(LocalId(1)).divisor_nonzero());
+    }
+
+    // [EXP-19]
+    #[test]
+    fn a_loop_body_and_a_stopped_block_leave_the_key_counter_past_their_keys() {
+        let mut looped = analysis(0);
+        let body = Block(vec![Statement::Let(LocalId(0), Value::Number(1))]);
+        let _ = looped.block(&Block(vec![Statement::Loop(
+            asterion_mir::LabelId(0),
+            body,
+        )]));
+        assert_eq!(looped.facts.next, 1);
+        let mut stopped = analysis(0);
+        let then = Block(vec![Statement::Let(LocalId(0), Value::Number(1))]);
+        let _ = stopped.block(&Block(vec![Statement::Stopped {
+            value: LocalId(1),
+            signal: LocalId(2),
+            then,
+        }]));
+        assert_eq!(stopped.facts.next, 5);
+    }
+
+    // [EXP-19]
+    #[test]
+    fn a_labeled_block_with_no_way_out_stops_the_flow() {
+        let mut analysis = analysis(1);
+        let body = Block(vec![
+            Statement::Let(LocalId(0), Value::Number(1)),
+            Statement::Return(LocalId(0)),
+        ]);
+        let flow = analysis.block(&Block(vec![Statement::Labeled(
+            asterion_mir::LabelId(0),
+            body,
+        )]));
+        assert_eq!(flow, Flow::Stops);
+        assert_eq!(analysis.facts.next, 2);
+    }
+
+    // [TYP-48]
+    #[test]
+    fn a_shift_count_reads_the_whole_word_of_a_raw_constant() {
+        let function = function(
+            3,
+            vec![
+                Statement::Let(LocalId(0), Value::Number(0)),
+                Statement::Let(LocalId(1), Value::Number(1 << 53)),
+                Statement::Let(
+                    LocalId(2),
+                    Value::Bits {
+                        operator: BitOperator::ShiftLeft,
+                        number: NumberType::U8,
+                        left: LocalId(0),
+                        right: LocalId(1),
+                    },
+                ),
+            ],
+        );
+        let safety = analyze(&function);
+        assert!(!safety.of(LocalId(2)).shift_safe());
     }
 
     // [TYP-48]

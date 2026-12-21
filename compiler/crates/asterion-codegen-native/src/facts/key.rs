@@ -205,6 +205,22 @@ impl Facts {
         self.relations.forget(&keys);
     }
 
+    /// The range of a shift count: its own recorded type, or the 64-bit word that the check reads
+    /// when no type was recorded.
+    pub(crate) fn shift_count(&self, key: ValueKey) -> Option<Interval> {
+        let info = self.info.get(key.0)?;
+        let constant = info.constant.map(|raw| Interval {
+            low: i128::from(raw),
+            high: i128::from(raw),
+        });
+        match (constant, info.range) {
+            (Some(raw), Some((_, range))) => Some(raw.intersect(range)),
+            (Some(raw), None) => Some(raw),
+            (None, Some((_, range))) => Some(range),
+            (None, None) => None,
+        }
+    }
+
     /// The truth of a comparison when the facts already prove it, or `None`.
     pub(crate) fn comparison_truth(
         &self,
