@@ -4,7 +4,7 @@
 
 **Why later:** It depends on `backends.md`.
 
-**Come back when:** A program needs more than `../spec/07-ffi.md` has. Step 6 of `plan.md` started with that part.
+**Come back when:** A program needs more than `../spec/07-ffi.md` has.
 
 ## Rules
 - `[FFI-22]` gives the effects that an `extern` declaration may name: `IO`, `Async`, and those of the functions it passes to foreign code. The rules below would also allow `Fail` (`[FFI-07]`) in the effect row.

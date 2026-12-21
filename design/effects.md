@@ -7,7 +7,7 @@ The rules are in `spec/04-effects.md` and `spec/10-programs.md`. This page lists
 | **done** | Works in JavaScript, and has tests |
 | **partial** | Works, but something is missing |
 | **planned** | Has a rule in `spec/`, but does not work yet |
-| **deferred** | Comes later. The last column says what it waits for. Steps are in `plan.md` |
+| **deferred** | Comes later. The last column says what it waits for. The order of work is in `plan.md` |
 | **open** | Only an idea. There is no rule, and it needs a decision first |
 
 ## 1. Effects in the Language
