@@ -106,7 +106,19 @@ fn marked() -> bool {
 /// Reserves memory for an object of `bytes` bytes.
 #[must_use]
 pub fn allocate(bytes: u64) -> u64 {
-    let marks = if marked() { MARKS } else { 0 };
+    let checking = checking();
+    if checking == Checking::No {
+        let pointer = reuse::allocate(usize::try_from(bytes.max(8)).unwrap_or(usize::MAX));
+        if pointer.is_null() {
+            upward::panic("there is no memory left");
+        }
+        return memory::address(pointer);
+    }
+    let marks = if checking == Checking::Marked {
+        MARKS
+    } else {
+        0
+    };
     let size = usize::try_from(bytes.max(8).saturating_add(marks)).unwrap_or(usize::MAX);
     let pointer = reuse::allocate(size);
     if pointer.is_null() {
@@ -159,6 +171,10 @@ pub fn new_array(length: u64, kind: Kind) -> u64 {
 
 /// Lets go of a reference whose count is not above one.
 pub fn release(object: u64) {
+    if checking() == Checking::No {
+        release_unchecked(object);
+        return;
+    }
     let mut left = Left::new();
     let mut next = Some(object);
     while let Some(object) = next {
@@ -174,6 +190,58 @@ pub fn release(object: u64) {
         }
         next = left.pop();
     }
+}
+
+/// `release` while objects are not checked: the same objects are freed, in the same order, but
+/// what is checked or counted for the check is left out, the shape of an object is read once, only
+/// the fields that hold objects are visited, and the list of objects that are left is made only
+/// for an object that holds others. Most objects that are freed hold none.
+fn release_unchecked(object: u64) {
+    if !is_last(object) {
+        return;
+    }
+    let mut left: Option<Left> = None;
+    let mut next = object;
+    loop {
+        let shape = memory::read(next, SHAPE);
+        match Kind::from_code(shape & 0xff) {
+            Some(Kind::Fields | Kind::Closure) => {
+                let fields = u32::try_from(shape >> 32).unwrap_or(u32::MAX);
+                let mut mask = memory::read(next, MASK) & fields_mask(fields);
+                while mask != 0 {
+                    let field = mask.trailing_zeros();
+                    mask &= mask - 1;
+                    left.get_or_insert_with(Left::new)
+                        .push(memory::read(next, field_offset(field)));
+                }
+            }
+            Some(Kind::Objects) => {
+                let length = memory::read(next, LENGTH);
+                for element in 0..u32::try_from(length).unwrap_or(0) {
+                    left.get_or_insert_with(Left::new)
+                        .push(memory::read(next, field_offset(element)));
+                }
+            }
+            Some(Kind::Native) => upward::native_freed(next),
+            Some(Kind::Text | Kind::Numbers) | None => {}
+        }
+        reuse::free(memory::pointer(next));
+        next = loop {
+            let Some(object) = left.as_mut().and_then(Left::pop) else {
+                return;
+            };
+            if is_last(object) {
+                break object;
+            }
+        };
+    }
+}
+
+/// The bits of a mask of fields that stand for the first `fields` fields, of at most 64.
+fn fields_mask(fields: u32) -> u64 {
+    u64::MAX
+        .checked_shr(64_u32.saturating_sub(fields))
+        .unwrap_or(0)
 }
 
 /// Lets go of one reference to any object, as compiled code does inline: a count above one goes
@@ -365,9 +433,53 @@ fn free(object: u64) {
 
 #[cfg(test)]
 mod tests {
-    use asterion_abi::Kind;
+    use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 
-    use super::{alive, count, drop_reference, make_static, new_array, retain, share};
+    use super::{Checking, checking, field_offset};
+    use super::{alive, allocate, count, drop_reference, make_static, new_array, release};
+    use super::{retain, share};
+    use crate::memory;
+
+    /// A new object of three fields, with these values, of which those in `mask` are objects.
+    fn three(values: [u64; 3], mask: u64) -> u64 {
+        let object = allocate(THREE);
+        memory::write(object, COUNT, 1);
+        let shape = Shape {
+            kind: Kind::Fields,
+            tag: 0,
+            fields: 3,
+        };
+        memory::write(object, SHAPE, shape.word());
+        memory::write(object, MASK, mask);
+        for (field, value) in (0..3).zip(values) {
+            memory::write(object, field_offset(field), value);
+        }
+        object
+    }
+
+    /// The bytes of an object of three fields.
+    const THREE: u64 = 48;
+
+    // [ARC-18]
+    #[test]
+    fn freeing_without_the_check_frees_the_same_objects_in_the_same_order() {
+        if checking() != Checking::No {
+            // The check keeps freed memory for a while, so the order cannot be seen here.
+            return;
+        }
+        let first = three([1, 2, 3], 0);
+        let held = three([4, 5, 6], 0);
+        let last = three([7, 8, 9], 0);
+        retain(held);
+        let parent = three([first, held, last], 0b111);
+        release(parent);
+        assert_eq!(count(held), 1);
+        // A thread takes back the blocks that it freed the last one first. The parent goes first,
+        // then the objects that it held, from its last field to its first, as with the check.
+        assert_eq!(allocate(THREE), first);
+        assert_eq!(allocate(THREE), last);
+        assert_eq!(allocate(THREE), parent);
+    }
 
     // [ARC-19]
     #[test]
