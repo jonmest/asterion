@@ -1,0 +1,42 @@
+//! The tables of the service, as changes that are applied once and in order. A change that was
+//! applied is never edited: a new one is added at the end.
+
+import std/postgres with Migration, sql
+
+/// All changes of the tables.
+pub fn migrations() -> Array[Migration] {
+  [
+    Migration {
+      name: "stock and orders",
+      statements: [
+        sql"""
+        create table stock (
+          item text primary key,
+          available int4 not null constraint enough_stock check (available >= 0)
+        )
+        """,
+        sql"""
+        create table orders (
+          id int8 generated always as identity primary key,
+          customer text not null,
+          placed_at timestamptz not null default now()
+        )
+        """,
+        sql"""
+        create table order_lines (
+          order_id int8 not null references orders (id),
+          item text not null constraint known_item references stock (item),
+          quantity int4 not null constraint some_quantity check (quantity > 0),
+          primary key (order_id, item)
+        )
+        """,
+      ],
+    },
+    Migration {
+      name: "first stock",
+      statements: [
+        sql"insert into stock (item, available) values (${"tea"}, ${10}), (${"cups"}, ${2})",
+      ],
+    },
+  ]
+}

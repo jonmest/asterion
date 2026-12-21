@@ -1,0 +1,73 @@
+//! Orders in the database. The functions perform `Database`, so a test can answer them.
+
+import std/clock with Time
+import std/postgres with Database, DatabaseError, FromRow, sql
+
+/// An item and how many of it.
+pub type Line = { item: String, quantity: i32 }
+  deriving (Eq, Debug, Codec, FromRow)
+
+/// What a customer asks for.
+pub type NewOrder = { customer: String, lines: Array[Line] }
+  deriving (Eq, Debug, Codec)
+
+type Placed = { id: i64, customer: String, placed_at: Time }
+  deriving (Eq, Debug, FromRow)
+
+/// An order with its lines.
+pub type Order = { id: i64, customer: String, placed_at: String, lines: Array[Line] }
+  deriving (Eq, Debug, Encode)
+
+/// Why an order cannot be placed.
+pub type OrderError =
+  | NoLines
+  | WrongQuantity
+  | UnknownItem
+  | NotEnough
+  deriving (Eq, Debug)
+
+/// Takes the lines from the stock and keeps the order, both or neither, and gives its number.
+pub fn place(order: NewOrder) -> i64 does Database, Fail[OrderError], Fail[DatabaseError] {
+  if order.lines.is_empty() { Fail.raise(NoLines) }
+  let placed = try postgres.transaction {
+    let id: i64 =
+      postgres.value(sql"insert into orders (customer) values (${order.customer}) returning id")
+    let lines = order.lines.map(fn(line) sql"(${id}, ${line.item}, ${line.quantity})")
+    let _ =
+      postgres.execute(sql"insert into order_lines (order_id, item, quantity) values ${lines}")
+    // In the order of the items, so that two orders never wait for each other.
+    for line in order.lines.sort_by_key(fn(line) line.item) {
+      let _ = postgres.execute(
+        sql"update stock set available = available - ${line.quantity} where item = ${line.item}",
+      )
+    }
+    id
+  }
+  match placed {
+    Ok(id) => id
+    Err(Violated { name: "enough_stock", .. }) => Fail.raise(NotEnough)
+    Err(Violated { name: "known_item", .. }) => Fail.raise(UnknownItem)
+    Err(Violated { name: "some_quantity", .. }) => Fail.raise(WrongQuantity)
+    Err(error) => Fail.raise(error)
+  }
+}
+
+/// The order with this number.
+pub fn find(id: i64) -> Option[Order] does Database, Fail[DatabaseError] {
+  let found: Option[Placed] =
+    postgres.maybe(sql"select id, customer, placed_at from orders where id = ${id}")
+  match found {
+    None => None
+    Some(placed) => {
+      let lines: Array[Line] = postgres.query(
+        sql"select item, quantity from order_lines where order_id = ${id} order by item",
+      )
+      Some(Order {
+        id: placed.id,
+        customer: placed.customer,
+        placed_at: "${placed.placed_at}",
+        lines,
+      })
+    }
+  }
+}

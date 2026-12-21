@@ -1,0 +1,94 @@
+//! A web service that keeps orders in Postgres. `README.md` says how to run it.
+
+import std/async with Async
+import std/env with Env, EnvError
+import std/http with HttpError, HttpServer, Request, Response
+import std/json with DecodeError
+import std/postgres with Column, Database, DatabaseError, Postgres, Query, Rows
+
+import orders with NewOrder, OrderError
+import tables
+
+/// Answers `POST /orders` and `GET /orders/<number>`.
+fn answer(request: Request) -> Response does Database, Fail[DatabaseError] {
+  let path = request.path()
+  if request.method == Post && path == "/orders" { return place(request) }
+  match (request.method, path.strip_prefix("/orders/")) {
+    (Get, Some(number)) => match try i64.parse(number) {
+      Ok(id) => find(id)
+      Err(_) => http.response(404, "not found")
+    }
+    _ => http.response(404, "not found")
+  }
+}
+
+fn place(request: Request) -> Response does Database, Fail[DatabaseError] {
+  let read: Result[NewOrder, DecodeError] =
+    try json.decode_text(String.from_bytes(request.body).unwrap_or(""))
+  match read {
+    Err(problem) => http.response(400, "${problem}")
+    Ok(order) => {
+      let placed: Result[i64, OrderError] = try orders.place(order)
+      match placed {
+        Ok(id) => http.json(201, "{\"id\":\"${id}\"}")
+        Err(NoLines) => http.response(400, "an order needs lines")
+        Err(WrongQuantity) => http.response(400, "a quantity has to be more than 0")
+        Err(UnknownItem) => http.response(400, "there is no such item")
+        Err(NotEnough) => http.response(409, "there is not enough in stock")
+      }
+    }
+  }
+}
+
+fn find(id: i64) -> Response does Database, Fail[DatabaseError] {
+  match orders.find(id) {
+    Some(order) => http.json(200, json.encode_text(order))
+    None => http.response(404, "there is no order ${id}")
+  }
+}
+
+fn main() -> Unit
+  does Env, Console, Postgres, HttpServer, Async, Fail[EnvError], Fail[DatabaseError],
+    Fail[HttpError] {
+  with postgres.connect(Env.var("DATABASE_URL"))
+  for name in postgres.migrate(tables.migrations()) {
+    Console.print_line("applied `${name}`")
+  }
+  Console.print_line("the service is at http://127.0.0.1:8084")
+  http.serve("127.0.0.1:8084", answer)
+}
+
+/// Answers as a database would that has 10 of each item and no order.
+fn small_database(query: Query) -> Rows does Fail[DatabaseError] {
+  if query.text().starts_with("insert into orders ") {
+    postgres.rows([Column { name: "id", kind: "int8" }], [[Whole(7)]])
+  } else if query.text().starts_with("update stock") && query.values().first() == Some(Whole(11)) {
+    Fail.raise(DatabaseError.Violated {
+      constraint: Check,
+      name: "enough_stock",
+      table: "stock",
+      message: "too few",
+    })
+  } else {
+    postgres.rows([], [])
+  }
+}
+
+fn posted(text: String) -> Response {
+  let request = http.request(Post, "/orders").with_text(text)
+  match try postgres.answered(small_database, fn() answer(request)) {
+    Ok(response) => response
+    Err(error) => panic("${error}")
+  }
+}
+
+test "an order is placed with its number, or refused with the reason" {
+  let order = fn(quantity: i32) {
+    posted("{\"customer\":\"Ada\",\"lines\":[{\"item\":\"tea\",\"quantity\":${quantity}}]}")
+  }
+  assert(order(2).status == 201)
+  assert((try order(2).text()) == Ok("{\"id\":\"7\"}"))
+  assert(order(11).status == 409)
+  assert(posted("{\"customer\":\"Ada\",\"lines\":[]}").status == 400)
+  assert((try posted("{}").text()) == Ok("the field `customer` is missing"))
+}
