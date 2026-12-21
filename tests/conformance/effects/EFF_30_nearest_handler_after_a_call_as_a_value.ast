@@ -1,0 +1,25 @@
+// The nearest handler catches an operation also when the function with a row variable is
+// entered again through a function value whose row variable stands for a named effect.
+
+effect Ask { fn get() -> i32 }
+
+fn outer[R](depth: i32, cb: fn() -> i32 does R) -> i32 does (Ask, R) {
+  if depth == 0 {
+    let c = fn() -> i32 does R { cb() }
+    c()
+  } else if depth == 1 {
+    let f: fn(i32, fn() -> i32 does Ask) -> i32 does Ask = outer
+    f(0, fn() -> i32 does Ask { Ask.get() })
+  } else {
+    handle outer(1, cb) {
+      Ask.get() => resume(1)
+    }
+  }
+}
+
+test "the nearest handler wins after a call as a value" {
+  let got = handle outer(2, fn() -> i32 does Ask { Ask.get() }) {
+    Ask.get() => resume(0)
+  }
+  assert(got == 1)
+}

@@ -1,0 +1,25 @@
+// The nearest handler catches an operation three levels deep through a function value whose row
+// variable stands for a named effect.
+
+effect Ask { fn get() -> i32 }
+
+fn deep[R](depth: i32, cb: fn() -> i32 does R) -> i32 does (Ask, R) {
+  if depth == 0 {
+    let c = fn() -> i32 does R { cb() }
+    c()
+  } else if depth == 1 {
+    let f: fn(i32, fn() -> i32 does Ask) -> i32 does Ask = deep
+    f(0, fn() -> i32 does Ask { Ask.get() })
+  } else {
+    handle deep(depth - 1, cb) {
+      Ask.get() => resume(depth)
+    }
+  }
+}
+
+test "the nearest handler wins three levels deep" {
+  let got = handle deep(3, fn() -> i32 does Ask { Ask.get() }) {
+    Ask.get() => resume(0)
+  }
+  assert(got == 2)
+}

@@ -57,11 +57,6 @@ impl<'core> Lowering<'_, 'core> {
             [Ty::Parameter(name)] => Some(name.as_str()),
             [..] => return Err(Problem::NotYet(Feature::HiddenEffects)),
         };
-        if parameter.is_none() && marks.is_empty() && effects.handlers.is_empty() {
-            return self.handlers.ok_or(Problem::Broken(
-                "a call with effects in a function without them",
-            ));
-        }
         let mut fields = Vec::new();
         for effect in &named {
             fields.push(self.type_text(effect)?);

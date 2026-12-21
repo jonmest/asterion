@@ -40,6 +40,9 @@ effects/EFF_24_simulate.ast
 effects/EFF_26_js_waiting.ast
 effects/EFF_30_hidden_effects.ast
 effects/EFF_30_hidden_handlers.ast
+effects/EFF_30_nearest_handler_after_a_call_as_a_value.ast
+effects/EFF_30_nearest_handler_through_a_helper.ast
+effects/EFF_30_nearest_handler_three_levels_deep.ast
 effects/EFF_30_rows_of_values_and_traits.ast
 effects/EFF_30_rows_through_handles.ast
 effects/EFF_30_stored_closures.ast
