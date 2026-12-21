@@ -8,18 +8,20 @@
 //! references each local owns; what else they disagree on becomes `Mixed`, which may not be used.
 //! A loop is walked again until what holds at its start no longer changes.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::mem;
 
 use crate::check::{Reporter, Stage};
 use crate::guards::{self, Guard};
 use crate::mistake::{Place, Since, What};
 use crate::owners;
+
+use crate::changes;
 use crate::state::{self, Disagreement, Flow, Held, Slot};
 use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ownership;
-use asterion_mir::{Block, LabelId, LocalId, Statement};
+use asterion_mir::{Block, Class, LabelId, LocalId, Statement};
 
 /// How often a loop is walked at most until what holds at its start settles.
 const ROUNDS: usize = 4;
@@ -32,6 +34,7 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
         held: Held::Nothing,
         since: Since(None),
         base: None,
+        in_place: false,
     };
     let mut slots = vec![nothing; code.locals.len()];
     for parameter in &code.parameters {
@@ -71,7 +74,7 @@ struct Frame {
 }
 
 /// The state of the walk.
-pub(super) struct Walker<'reporter, 'program> {
+pub(crate) struct Walker<'reporter, 'program> {
     pub(super) reporter: &'reporter mut Reporter<'program>,
     pub(super) stage: Stage,
     /// What holds before the current statement.
@@ -86,21 +89,21 @@ pub(super) struct Walker<'reporter, 'program> {
     ending: bool,
     /// The reuse checks of the function, by the condition local that holds them.
     guards: BTreeMap<LocalId, Guard>,
-    /// The locals that hold cells.
-    cells: BTreeSet<LocalId>,
+    /// The locals that hold cells, and the class of the value in the field if known.
+    pub(crate) cells: BTreeMap<LocalId, Option<Class>>,
     /// Where the object of each reuse check last changed when the check was made.
     pending: BTreeMap<LocalId, Since>,
     /// The reuse checks whose true branch is being walked, innermost last.
-    active: Vec<ActiveGuard>,
+    pub(crate) active: Vec<ActiveGuard>,
 }
 
 /// A reuse check whose true branch is being walked.
 #[derive(Debug, Clone)]
-struct ActiveGuard {
+pub(crate) struct ActiveGuard {
     /// The check.
-    guard: Guard,
+    pub(crate) guard: Guard,
     /// Where its object last changed when the check was made.
-    since: Since,
+    pub(crate) since: Since,
 }
 
 impl Walker<'_, '_> {
@@ -182,11 +185,17 @@ impl Walker<'_, '_> {
     }
 
     fn set_field(&mut self, object: LocalId, field: u32, value: LocalId, place: Place) {
-        self.use_local(object, place);
+        let cell = field == 0
+            && self.cells.contains_key(&object)
+            && self.reporter.class(object) == Some(Class::Object);
+        self.use_local_for_count(object, place);
         self.check_set_field(object, field, value, place);
         self.hand_over(value, place);
         if self.stage == Stage::Counted {
             self.invalidate(object, place);
+            if !cell {
+                self.mark_in_place(object, place);
+            }
         }
     }
 
@@ -219,6 +228,16 @@ impl Walker<'_, '_> {
                 self.use_local(operand, place);
             }
         }
+        self.note_escapes(value, place);
+        self.invalidate_changed(value, place);
+        if let Value::Field(object, 0) = value
+            && let Some(expected) = self.cells.get(object).copied().flatten()
+            && let Some(actual) = self.reporter.class(local)
+            && expected != actual
+        {
+            self.reporter
+                .about(Some(local), Some(place), What::CellFieldMismatch);
+        }
         if let Value::Reusable { object, fields, .. } = value {
             self.check_reusable(local, *object, fields, place);
         }
@@ -236,7 +255,7 @@ impl Walker<'_, '_> {
         };
         self.give(local, held, place);
         if self.stage == Stage::Counted {
-            remember_base(self, local, value);
+            changes::remember_base(self, local, value);
         }
         if ownership::gives_signal(value) {
             self.last_call = Some(local);
@@ -253,7 +272,7 @@ impl Walker<'_, '_> {
     ) {
         let since = self.slot(object).map_or(Since(None), |slot| slot.since);
         self.pending.insert(condition, since);
-        if self.reporter.class(object) != Some(asterion_mir::Class::Object) {
+        if self.reporter.class(object) != Some(Class::Object) {
             self.reporter
                 .about(Some(object), Some(place), What::ReusableNotObject);
         }
@@ -288,9 +307,17 @@ impl Walker<'_, '_> {
     /// an owned object with the same shape and mask.
     fn check_set_field(&mut self, object: LocalId, field: u32, value: LocalId, place: Place) {
         if field == 0
-            && self.cells.contains(&object)
-            && self.reporter.class(object) == Some(asterion_mir::Class::Object)
+            && self.cells.contains_key(&object)
+            && self.reporter.class(object) == Some(Class::Object)
         {
+            let expected = self.cells.get(&object).copied().flatten();
+            let actual = self.reporter.class(value);
+            if let (Some(expected), Some(actual)) = (expected, actual)
+                && expected != actual
+            {
+                self.reporter
+                    .about(Some(object), Some(place), What::CellFieldMismatch);
+            }
             return;
         }
         let held = self.slot(object).map(|slot| (slot.held, slot.since));
@@ -381,7 +408,8 @@ impl Walker<'_, '_> {
         let entry = self.flow.take();
         let (start, found) = (self.next, self.reporter.mistakes.len());
         let mut head = entry.clone();
-        for round in 1..=ROUNDS {
+        let mut breaks = None;
+        for _ in 1..=ROUNDS {
             self.next = start;
             self.reporter.mistakes.truncate(found);
             self.frames.push(Frame {
@@ -393,17 +421,20 @@ impl Walker<'_, '_> {
             self.flow.clone_from(&head);
             self.block(body);
             let frame = self.frames.pop();
-            let (breaks, continues) =
+            let (found_breaks, continues) =
                 frame.map_or((None, None), |frame| (frame.breaks, frame.continues));
+            breaks = found_breaks;
             let fallen = self.flow.take();
             let again = self.meet(fallen, continues, place);
             let next = self.meet(entry.clone(), again, place);
-            if state::same_holdings(&next, &head) || round == ROUNDS {
+            if state::same_holdings(&next, &head) {
                 self.flow = breaks;
                 return;
             }
             head = next;
         }
+        self.reporter.about(None, Some(place), What::LoopNotSettled);
+        self.flow = breaks;
     }
 
     /// `Break` or `Continue`: what holds goes to the end or the start of the loop or block.
@@ -445,39 +476,5 @@ impl Walker<'_, '_> {
             };
             self.reporter.about(Some(LocalId(id)), Some(place), what);
         }
-    }
-}
-
-/// Remembers the base of a borrowed field, element, or copy that the counts kept borrowed.
-fn remember_base(walker: &mut Walker<'_, '_>, local: LocalId, value: &Value) {
-    let base = match value {
-        Value::Field(base, _) | Value::Element(base, _) | Value::Copy(base) => Some(*base),
-        Value::Number(_)
-        | Value::Static(_)
-        | Value::Global(_)
-        | Value::Arithmetic { .. }
-        | Value::Negate { .. }
-        | Value::Compare { .. }
-        | Value::Not(_)
-        | Value::Convert { .. }
-        | Value::Wrapping { .. }
-        | Value::Bits { .. }
-        | Value::Float { .. }
-        | Value::Call(..)
-        | Value::CallClosure(..)
-        | Value::Runtime(..)
-        | Value::New { .. }
-        | Value::Reusable { .. }
-        | Value::Closure(..)
-        | Value::Array(_)
-        | Value::Tag(_)
-        | Value::Length(_)
-        | Value::Types(_)
-        | Value::Token(_) => None,
-    };
-    if let Some(base) = base
-        && walker.is_counted(local)
-    {
-        walker.set_base(local, base);
     }
 }

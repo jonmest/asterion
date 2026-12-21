@@ -1,6 +1,6 @@
 //! What each value does with references, which the counts and the check of MIR both follow (ARC-14).
 
-use asterion_abi::Returns;
+use asterion_abi::{Returns, RuntimeFunction};
 
 use crate::tree::LocalId;
 use crate::values::{BitOperator, Value};
@@ -101,5 +101,49 @@ pub fn is_borrowed(value: &Value) -> bool {
         | Value::Length(_)
         | Value::Types(_)
         | Value::Token(_) => false,
+    }
+}
+
+/// The array whose elements or length a runtime function changes in place, if this value calls
+/// one.
+#[must_use]
+pub fn changes_array_argument(value: &Value) -> Option<LocalId> {
+    match value {
+        Value::Runtime(function, arguments)
+            if matches!(
+                function,
+                RuntimeFunction::ArrayPushOwned
+                    | RuntimeFunction::ArrayConcatOwned
+                    | RuntimeFunction::ArrayWithOwned
+                    | RuntimeFunction::ArrayTakeOwned
+            ) =>
+        {
+            arguments.first().copied()
+        }
+        Value::Copy(_)
+        | Value::Number(_)
+        | Value::Static(_)
+        | Value::Global(_)
+        | Value::Arithmetic { .. }
+        | Value::Negate { .. }
+        | Value::Compare { .. }
+        | Value::Not(_)
+        | Value::Convert { .. }
+        | Value::Wrapping { .. }
+        | Value::Bits { .. }
+        | Value::Float { .. }
+        | Value::Call(..)
+        | Value::CallClosure(..)
+        | Value::Runtime(..)
+        | Value::New { .. }
+        | Value::Reusable { .. }
+        | Value::Closure(..)
+        | Value::Array(_)
+        | Value::Field(..)
+        | Value::Tag(_)
+        | Value::Length(_)
+        | Value::Element(..)
+        | Value::Types(_)
+        | Value::Token(_) => None,
     }
 }

@@ -41,6 +41,25 @@ impl Walker<'_, '_> {
         let Some(slot) = self.slot(local) else {
             return;
         };
+        if slot.in_place {
+            self.reporter
+                .about(Some(local), Some(place), What::UsedAfterInPlaceChange);
+            return;
+        }
+        self.use_local_held(local, place);
+    }
+
+    /// Reads a local for a count or a write of its object, which does not read its value.
+    pub(super) fn use_local_for_count(&mut self, local: LocalId, place: Place) {
+        if self.slot(local).is_some() {
+            self.use_local_held(local, place);
+        }
+    }
+
+    fn use_local_held(&mut self, local: LocalId, place: Place) {
+        let Some(slot) = self.slot(local) else {
+            return;
+        };
         let what = match slot.held {
             Held::Borrowed | Held::Owned(_) => return,
             Held::Nothing => What::NoValue,
@@ -52,6 +71,13 @@ impl Walker<'_, '_> {
             },
         };
         self.reporter.about(Some(local), Some(place), what);
+    }
+
+    /// Records that a local may have changed or escaped at this statement.
+    pub(super) fn touch(&mut self, local: LocalId, place: Place) {
+        if let Some(slot) = self.slot(local) {
+            slot.since = Since(Some(place));
+        }
     }
 
     /// Hands over a reference that the local owns: to an object, `Set`, or the caller.
@@ -68,25 +94,28 @@ impl Walker<'_, '_> {
         let what = match slot.held {
             Held::Owned(count) => {
                 *slot = Slot::at(fewer(count, left), place);
-                return;
+                None
             }
-            Held::Borrowed => What::HandOverNotOwned(slot.since),
-            Held::Nothing => What::NoValue,
-            Held::Mixed => What::MaybeNoValue(slot.since),
-            Held::Released => What::UsedAfterRelease(slot.since),
-            Held::Invalidated(base) => What::UsedAfterBaseChanged {
+            Held::Borrowed => Some(What::HandOverNotOwned(slot.since)),
+            Held::Nothing => Some(What::NoValue),
+            Held::Mixed => Some(What::MaybeNoValue(slot.since)),
+            Held::Released => Some(What::UsedAfterRelease(slot.since)),
+            Held::Invalidated(base) => Some(What::UsedAfterBaseChanged {
                 base,
                 since: slot.since,
-            },
+            }),
         };
-        self.reporter.about(Some(local), Some(place), what);
+        match what {
+            Some(what) => self.reporter.about(Some(local), Some(place), what),
+            None => self.invalidate(local, place),
+        }
     }
 
     pub(super) fn dup(&mut self, local: LocalId, place: Place) {
         if !self.may_count(local, place) {
             return;
         }
-        self.use_local(local, place);
+        self.use_local_for_count(local, place);
         let Some(slot) = self.slot(local) else {
             return;
         };

@@ -1,5 +1,6 @@
 //! The check of MIR (ARC-19).
 
+mod changes;
 mod check;
 mod guards;
 mod mistake;

@@ -44,6 +44,8 @@ pub(crate) struct Slot {
     pub(crate) since: Since,
     /// For a borrowed value, the local whose object it was read from.
     pub(crate) base: Option<LocalId>,
+    /// Whether a field of the object was changed in place under a reuse check.
+    pub(crate) in_place: bool,
 }
 
 impl Slot {
@@ -53,6 +55,7 @@ impl Slot {
             held,
             since: Since(Some(place)),
             base: None,
+            in_place: false,
         }
     }
 
@@ -95,12 +98,15 @@ pub(crate) fn meet(one: Flow, other: Flow, disagreements: &mut Vec<Disagreement>
             });
             met.push(*left);
         } else if left.held == right.held && left.base == right.base {
-            met.push(*left);
+            let mut met_slot = *left;
+            met_slot.in_place |= right.in_place;
+            met.push(met_slot);
         } else {
             met.push(Slot {
                 held: Held::Mixed,
                 since: left.since,
                 base: None,
+                in_place: left.in_place || right.in_place,
             });
         }
     }
@@ -111,10 +117,9 @@ pub(crate) fn meet(one: Flow, other: Flow, disagreements: &mut Vec<Disagreement>
 pub(crate) fn same_holdings(one: &Flow, other: &Flow) -> bool {
     match (one, other) {
         (None, None) => true,
-        (Some(one), Some(other)) => one
-            .iter()
-            .zip(other.iter())
-            .all(|(left, right)| left.held == right.held && left.base == right.base),
+        (Some(one), Some(other)) => one.iter().zip(other.iter()).all(|(left, right)| {
+            left.held == right.held && left.base == right.base && left.in_place == right.in_place
+        }),
         (None, Some(_)) | (Some(_), None) => false,
     }
 }

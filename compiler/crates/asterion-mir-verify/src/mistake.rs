@@ -99,6 +99,12 @@ pub enum What {
     SetFieldWithoutReusable,
     /// A field is changed under a reuse check that does not match it.
     SetFieldMismatch,
+    /// A local is read after a field of its object was changed in place.
+    UsedAfterInPlaceChange,
+    /// The class of a value does not match the field of the cell it is written to.
+    CellFieldMismatch,
+    /// The ways through a loop do not settle after the check's number of rounds.
+    LoopNotSettled,
     /// `Dup` or `Drop` before the counts are added.
     CountTooEarly,
     /// `Dup` or `Drop` of a local that never holds objects.
@@ -200,6 +206,9 @@ impl Display for What {
                 "it is used after it let go of its reference {since}"
             ),
             What::UsedAfterBaseChanged { .. }
+            | What::UsedAfterInPlaceChange
+            | What::CellFieldMismatch
+            | What::LoopNotSettled
             | What::ReusableNotObject
             | What::ReusableParameter
             | What::ReusableNotOwned(_)
@@ -220,6 +229,13 @@ impl Display for What {
 /// The text of a mistake in the counts.
 fn reuse(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
     match what {
+        What::UsedAfterInPlaceChange => {
+            formatter.write_str("it is read after a field of its object changed in place")
+        }
+        What::CellFieldMismatch => {
+            formatter.write_str("its class does not match the field of the cell")
+        }
+        What::LoopNotSettled => formatter.write_str("the ways through this loop do not settle"),
         What::UsedAfterBaseChanged { base, since } => write!(
             formatter,
             "it is used after the base {} it was read from changed {since}, which may have freed it",
@@ -307,6 +323,9 @@ fn counts(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
             one.count, one.since, other.count, other.since
         ),
         What::UsedAfterBaseChanged { .. }
+        | What::UsedAfterInPlaceChange
+        | What::CellFieldMismatch
+        | What::LoopNotSettled
         | What::ReusableNotObject
         | What::ReusableParameter
         | What::ReusableNotOwned(_)

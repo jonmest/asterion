@@ -1,6 +1,7 @@
 //! What the check of MIR finds in functions with mistakes, written by hand. Each message names the
 //! function, the local, and the statement by its number in the printed form.
 
+use asterion_abi::RuntimeFunction;
 use asterion_mir::{FunctionId, Program, Statement, Value};
 use asterion_mir_counts::Slip;
 use asterion_mir_verify::Stage;
@@ -576,5 +577,414 @@ fn a_reuse_check_whose_mask_and_shape_do_not_match_the_set_field_is_a_mistake() 
     assert_eq!(
         found(&mir::program(vec![main]), Stage::Counted),
         "in f0 `main`, local l0 `old`, statement 4: its reuse check does not match the object, shape, or mask"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn a_borrowed_local_is_not_used_after_its_base_is_handed_over() {
+    let main = mir::function(
+        "main",
+        0,
+        "child* old* borrow* next* length",
+        vec![
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0)],
+                },
+            ),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(
+                3,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(1)],
+                },
+            ),
+            mir::release(3),
+            mir::define(4, Value::Length(mir::l(2))),
+            mir::ret(4),
+        ],
+    );
+    let text = found(&mir::program(vec![main]), Stage::Counted);
+    assert!(
+        text.contains("local l2 `borrow`, statement 5: it is used after the base l1 it was read from changed at statement 3"),
+        "{text}"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn a_borrowed_local_is_not_used_after_an_array_function_changes_its_base() {
+    let main = mir::function(
+        "main",
+        0,
+        "child* array* zero borrow* taken* length",
+        vec![
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::define(1, Value::Number(0)),
+            mir::define(2, Value::Array(vec![mir::l(0)])),
+            mir::define(3, Value::Element(mir::l(2), mir::l(1))),
+            mir::define(
+                4,
+                Value::Runtime(RuntimeFunction::ArrayTakeOwned, vec![mir::l(2), mir::l(1)]),
+            ),
+            mir::define(5, Value::Length(mir::l(3))),
+            mir::release(4),
+            mir::release(2),
+            mir::ret(5),
+        ],
+    );
+    let text = found(&mir::program(vec![main]), Stage::Counted);
+    assert!(
+        text.contains("local l3 `borrow`, statement 5: it is used after the base l2 it was read from changed at statement 4"),
+        "{text}"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn a_borrowed_local_of_a_cell_is_not_used_after_a_call() {
+    let dummy = mir::function(
+        "dummy",
+        0,
+        "result",
+        vec![mir::define(0, Value::Number(0)), mir::ret(0)],
+    );
+    let main = mir::function(
+        "main",
+        0,
+        "child* cell* borrow* called length",
+        vec![
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0)],
+                },
+            ),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(3, mir::call(1, &[])),
+            mir::define(4, Value::Length(mir::l(2))),
+            mir::release(1),
+            mir::ret(4),
+        ],
+    );
+    let text = found(&mir::program(vec![main, dummy]), Stage::Counted);
+    assert!(
+        text.contains("local l2 `borrow`, statement 4: it is used after the base l1 it was read from changed at statement 3"),
+        "{text}"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn an_object_cannot_be_written_into_a_number_cell() {
+    let main = mir::function(
+        "main",
+        0,
+        "zero cell* read value*",
+        vec![
+            mir::define(0, Value::Number(0)),
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0)],
+                },
+            ),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(
+                3,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            Statement::SetField {
+                object: mir::l(1),
+                field: 0,
+                value: mir::l(3),
+            },
+            mir::release(1),
+            mir::ret(0),
+        ],
+    );
+    let text = found(&mir::program(vec![main]), Stage::Counted);
+    assert!(
+        text.contains(
+            "local l1 `cell`, statement 4: its class does not match the field of the cell"
+        ),
+        "{text}"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn a_number_cannot_be_written_into_an_object_cell() {
+    let main = mir::function(
+        "main",
+        0,
+        "child* cell* read zero",
+        vec![
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::define(3, Value::Number(0)),
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0)],
+                },
+            ),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            Statement::SetField {
+                object: mir::l(1),
+                field: 0,
+                value: mir::l(3),
+            },
+            mir::release(1),
+            mir::ret(3),
+        ],
+    );
+    let text = found(&mir::program(vec![main]), Stage::Counted);
+    assert!(
+        text.contains(
+            "local l1 `cell`, statement 4: its class does not match the field of the cell"
+        ),
+        "{text}"
+    );
+}
+
+/// A counted `main` with a reuse check of `old`, a statement between the check and the branch,
+/// and a guarded `SetField`.
+fn guarded_between(statement: Statement, extra: &str, statements: Vec<Statement>) -> Program {
+    let mut locals = String::from("child* old* value* condition ");
+    locals.push_str(extra);
+    let mut body = vec![
+        mir::define(
+            0,
+            Value::New {
+                tag: 0,
+                fields: vec![],
+            },
+        ),
+        mir::define(
+            1,
+            Value::New {
+                tag: 0,
+                fields: vec![mir::l(0)],
+            },
+        ),
+        mir::define(
+            2,
+            Value::New {
+                tag: 0,
+                fields: vec![],
+            },
+        ),
+        mir::define(
+            3,
+            Value::Reusable {
+                object: mir::l(1),
+                tag: 0,
+                fields: vec![mir::l(2)],
+            },
+        ),
+        statement,
+    ];
+    body.extend(statements);
+    body.push(mir::when(
+        3,
+        vec![Statement::SetField {
+            object: mir::l(1),
+            field: 0,
+            value: mir::l(2),
+        }],
+        vec![mir::release(2)],
+    ));
+    body.push(mir::release(1));
+    body.push(Statement::Let(mir::l(6), Value::Number(0)));
+    body.push(mir::ret(6));
+    let main = mir::function("main", 0, &locals, body);
+    mir::program(vec![main])
+}
+
+// [ARC-19]
+#[test]
+fn a_reuse_check_does_not_survive_an_alias_of_its_object() {
+    let statement = mir::define(4, Value::Copy(mir::l(1)));
+    let program = {
+        let mut program =
+            guarded_between(statement, "alias* zero", vec![mir::dup(4), mir::release(4)]);
+        // `alias` is borrowed, then owned, then released on both ways.
+        program.main = Some(FunctionId(0));
+        program
+    };
+    let text = found(&program, Stage::Counted);
+    assert!(
+        text.contains("its reuse check does not match the object, shape, or mask"),
+        "{text}"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn a_reuse_check_does_not_survive_a_call_that_can_keep_its_object() {
+    let dummy = mir::function(
+        "dummy",
+        0,
+        "result",
+        vec![mir::define(0, Value::Number(0)), mir::ret(0)],
+    );
+    let program = guarded_between(mir::define(4, mir::call(1, &[1])), "called", vec![]);
+    let mut program = program;
+    program.functions.push(dummy);
+    let text = found(&program, Stage::Counted);
+    assert!(
+        text.contains("its reuse check does not match the object, shape, or mask"),
+        "{text}"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn an_object_is_not_read_after_a_field_changes_in_place() {
+    let main = mir::function(
+        "main",
+        0,
+        "child* old* value* condition length zero",
+        vec![
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0)],
+                },
+            ),
+            mir::define(
+                2,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::define(
+                3,
+                Value::Reusable {
+                    object: mir::l(1),
+                    tag: 0,
+                    fields: vec![mir::l(2)],
+                },
+            ),
+            mir::when(
+                3,
+                vec![
+                    Statement::SetField {
+                        object: mir::l(1),
+                        field: 0,
+                        value: mir::l(2),
+                    },
+                    mir::define(4, Value::Length(mir::l(1))),
+                ],
+                vec![mir::release(2)],
+            ),
+            mir::release(1),
+            mir::define(5, Value::Number(0)),
+            mir::ret(5),
+        ],
+    );
+    let text = found(&mir::program(vec![main]), Stage::Counted);
+    assert!(
+        text.contains(
+            "local l1 `old`, statement 6: it is read after a field of its object changed in place"
+        ),
+        "{text}"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn a_borrowed_chain_in_a_loop_is_not_used_after_a_call() {
+    let dummy = mir::function(
+        "dummy",
+        0,
+        "result",
+        vec![mir::define(0, Value::Number(0)), mir::ret(0)],
+    );
+    let main = mir::function(
+        "main",
+        0,
+        "child* cell* one* two* three* four* five* called length",
+        vec![
+            mir::define(
+                0,
+                Value::New {
+                    tag: 0,
+                    fields: vec![],
+                },
+            ),
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0)],
+                },
+            ),
+            mir::define(2, Value::Field(mir::l(1), 0)),
+            mir::define(3, Value::Copy(mir::l(2))),
+            mir::define(4, Value::Copy(mir::l(3))),
+            mir::define(5, Value::Copy(mir::l(4))),
+            mir::define(6, Value::Copy(mir::l(5))),
+            mir::repeat(
+                1,
+                vec![
+                    mir::define(7, mir::call(1, &[])),
+                    mir::define(8, Value::Length(mir::l(6))),
+                    mir::leave(1),
+                ],
+            ),
+            mir::release(1),
+            mir::ret(8),
+        ],
+    );
+    let text = found(&mir::program(vec![main, dummy]), Stage::Counted);
+    assert!(
+        text.contains("local l6 `five`, statement 9: it is used after the base"),
+        "{text}"
     );
 }
