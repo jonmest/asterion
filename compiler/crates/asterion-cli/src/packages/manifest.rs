@@ -8,7 +8,7 @@ use asterion_compile::Layer;
 use toml::de::Error;
 
 use crate::packages::layers;
-use crate::packages::version::Version;
+use crate::packages::version::{Requirement, Version};
 use toml::{Table, Value};
 
 /// The name of the file.
@@ -45,6 +45,19 @@ pub(crate) enum Source {
     Path(String),
     /// A commit of a Git repository.
     Git(Commit),
+    /// A version that a Git tag of a repository names.
+    Version(Versioned),
+}
+
+/// The versions of a package in a Git repository that another package asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Versioned {
+    /// The address of the repository.
+    pub(crate) url: String,
+    /// The folder of the package in the repository, if it is not the repository itself: names
+    /// with `/` between them.
+    pub(crate) folder: Option<String>,
+    pub(crate) version: Requirement,
 }
 
 /// A commit of a Git repository, and a package in it.
@@ -73,8 +86,13 @@ pub(crate) enum ManifestError {
     Name(String),
     /// A `version` of a package that is not three numbers.
     Number(String),
-    /// A dependency that is given by a version and not by a path.
+    /// A dependency that is only a version, without the repository that has it.
     Version(String),
+    /// A `version` of a dependency that is not one to three numbers.
+    Asked {
+        name: String,
+        version: String,
+    },
     /// A dependency that is neither a path nor a commit.
     NoPath(String),
     /// A dependency from Git without the full ID of a commit, or with an address that Git would
@@ -139,18 +157,25 @@ impl Display for ManifestError {
             ),
             Self::Version(name) => write!(
                 f,
-                "versions are not supported yet: write `{name} = {{ path = \"...\" }}`"
+                "a version needs the repository that has it: write `{name} = {{ git = \"...\", \
+                 version = \"...\" }}`"
+            ),
+            Self::Asked { name, version } => write!(
+                f,
+                "the dependency `{name}` cannot ask for the version `{version}`: write one to \
+                 three numbers, such as `2.1`, which means 2.1.0 or a later version that is \
+                 compatible with it. Before 1.0.0, two numbers are needed, such as `0.4`"
             ),
             Self::NoPath(name) => write!(
                 f,
-                "the dependency `{name}` needs `{{ path = \"...\" }}` or `{{ git = \"...\", commit \
-                 = \"...\" }}`"
+                "the dependency `{name}` needs `{{ path = \"...\" }}`, `{{ git = \"...\", version \
+                 = \"...\" }}`, or `{{ git = \"...\", commit = \"...\" }}`"
             ),
             Self::Commit(name) => write!(
                 f,
-                "the dependency `{name}` needs the address of a repository after `git`, and the \
-                 full ID of a commit after `commit`: 40 or 64 of the characters `0` to `9` and \
-                 `a` to `f`"
+                "the dependency `{name}` needs the address of a repository after `git`, and \
+                 either `version` or `commit`. After `commit` comes the full ID of a commit: 40 \
+                 or 64 of the characters `0` to `9` and `a` to `f`"
             ),
             Self::GitPath(name) => write!(
                 f,
@@ -344,25 +369,53 @@ fn source(name: &str, value: &Value) -> Result<Source, ManifestError> {
         | Value::Datetime(_)
         | Value::Array(_) => return Err(ManifestError::NoPath(name.to_owned())),
     };
-    only_keys(table, &["path", "git", "commit"])?;
+    only_keys(table, &["path", "git", "version", "commit"])?;
     let text = |key: &str| match table.get(key) {
         Some(Value::String(text)) => Ok(Some(text.clone())),
         Some(_) => Err(ManifestError::Value(key.to_owned())),
         None => Ok(None),
     };
-    match (text("git")?, text("commit")?, text("path")?) {
-        (None, None, Some(path)) => Ok(Source::Path(path)),
-        (Some(url), Some(id), folder) if is_address(&url) && is_commit(&id) => {
-            if let Some(folder) = &folder
-                && !is_inside_repository(folder)
+    let (version, commit) = (text("version")?, text("commit")?);
+    match (text("git")?, text("path")?) {
+        (None, Some(path)) if version.is_none() && commit.is_none() => Ok(Source::Path(path)),
+        (None, _) if commit.is_none() => Err(ManifestError::NoPath(name.to_owned())),
+        (Some(url), folder) if is_address(&url) => {
+            if folder
+                .as_deref()
+                .is_some_and(|path| !is_inside_repository(path))
             {
                 return Err(ManifestError::GitPath(name.to_owned()));
             }
-            Ok(Source::Git(Commit { url, id, folder }))
+            match (version, commit) {
+                (Some(version), None) => Ok(Source::Version(Versioned {
+                    url,
+                    folder: folder.as_deref().and_then(plain_folder),
+                    version: requirement(name, version)?,
+                })),
+                (None, Some(id)) if is_commit(&id) => Ok(Source::Git(Commit { url, id, folder })),
+                (Some(_) | None, _) => Err(ManifestError::Commit(name.to_owned())),
+            }
         }
-        (Some(_), _, _) | (_, Some(_), _) => Err(ManifestError::Commit(name.to_owned())),
-        (None, None, None) => Err(ManifestError::NoPath(name.to_owned())),
+        (Some(_) | None, _) => Err(ManifestError::Commit(name.to_owned())),
     }
+}
+
+/// The versions that a dependency asks for.
+fn requirement(name: &str, version: String) -> Result<Requirement, ManifestError> {
+    Requirement::parse(&version).ok_or_else(|| ManifestError::Asked {
+        name: name.to_owned(),
+        version,
+    })
+}
+
+/// A folder in a repository as names with `/` between them. `None` for the repository itself.
+fn plain_folder(folder: &str) -> Option<String> {
+    let parts = Path::new(folder).components();
+    let names = parts.filter(|part| matches!(part, Component::Normal(_)));
+    let names: Vec<_> = names
+        .map(|name| name.as_os_str().to_string_lossy())
+        .collect();
+    (!names.is_empty()).then(|| names.join("/"))
 }
 
 /// Whether Git reads the text as the address of a repository, and not as an option or a remote
@@ -414,7 +467,8 @@ pub(crate) fn check_name(name: &str) -> Result<(), ManifestError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Commit, Dependency, Manifest, ManifestError, Source, parse};
+    use super::{Commit, Dependency, Manifest, ManifestError, Source, Versioned, parse};
+    use crate::packages::version::Requirement;
 
     // [PKG-01]
     #[test]
@@ -542,6 +596,49 @@ mod tests {
         }
         let local = format!("git = \"https://[::1]/json.git\", commit = \"{id}\"");
         assert!(dependency(&local).is_ok());
+    }
+
+    // [PKG-13]
+    #[test]
+    fn a_dependency_from_git_can_ask_for_a_version() {
+        let dependency = |text: &str| {
+            let git = "git = \"https://example.com/json.git\"";
+            let text =
+                format!("[package]\nname = \"shop\"\n[dependencies]\njson = {{ {git}, {text} }}\n");
+            parse(&text).map(|file| file.dependencies)
+        };
+        let version = |folder: Option<&str>| {
+            Ok(vec![Dependency {
+                name: "json".to_owned(),
+                source: Source::Version(Versioned {
+                    url: "https://example.com/json.git".to_owned(),
+                    folder: folder.map(str::to_owned),
+                    version: Requirement::parse("2.1").unwrap(),
+                }),
+            }])
+        };
+        assert_eq!(dependency("version = \"2.1\""), version(None));
+        assert_eq!(dependency("version = \"2.1\", path = \".\""), version(None));
+        assert_eq!(
+            dependency("version = \"2.1\", path = \"./packages/json/\""),
+            version(Some("packages/json"))
+        );
+        assert_eq!(
+            dependency("version = \"^2.1\""),
+            Err(ManifestError::Asked {
+                name: "json".to_owned(),
+                version: "^2.1".to_owned(),
+            })
+        );
+        let both = format!("version = \"2.1\", commit = \"{}\"", "4f2a9c0d".repeat(5));
+        assert_eq!(
+            dependency(&both),
+            Err(ManifestError::Commit("json".to_owned()))
+        );
+        assert_eq!(
+            parse("[package]\nname = \"a\"\n[dependencies]\nb = { version = \"2.1\" }\n"),
+            Err(ManifestError::NoPath("b".to_owned()))
+        );
     }
 
     // [PKG-13]

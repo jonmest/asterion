@@ -13,6 +13,15 @@ pub(crate) struct Version {
     tag: Vec<String>,
 }
 
+/// The versions that a package asks for, such as `2.1`: this version, and the later ones that are
+/// compatible with it (PKG-13).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Requirement {
+    /// As it is written in `asterion.toml`.
+    text: String,
+    least: Version,
+}
+
 /// The three numbers of a version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Numbers {
@@ -98,8 +107,57 @@ impl Version {
         }
     }
 
+    /// The shortest text that asks for the versions that this one is compatible with, such as `2`.
+    pub(crate) fn shortest(&self) -> String {
+        let line = self.line();
+        line.strip_suffix(".x").map_or(line.clone(), str::to_owned)
+    }
+
+    /// Whether code that works with the lower one of the two works with the other one (PKG-14).
+    pub(crate) fn is_compatible(&self, other: &Self) -> bool {
+        self.line() == other.line()
+    }
+
+    /// Whether the version has no tag. One with a tag promises nothing (PKG-14).
+    pub(crate) fn is_finished(&self) -> bool {
+        self.tag.is_empty()
+    }
+
     pub(crate) fn numbers(&self) -> Numbers {
         self.numbers
+    }
+}
+
+impl Requirement {
+    /// Reads one, two, or three numbers, or a whole version with a tag. `0` alone is not enough,
+    /// because `0.4.0` and `0.5.0` are not compatible (PKG-14).
+    pub(crate) fn parse(text: &str) -> Option<Self> {
+        let least = match text.split('.').count() {
+            _ if text.contains('-') => Version::parse(text),
+            1 if text != "0" => Version::parse(&format!("{text}.0.0")),
+            2 => Version::parse(&format!("{text}.0")),
+            _ => Version::parse(text),
+        };
+        Some(Self {
+            text: text.to_owned(),
+            least: least?,
+        })
+    }
+
+    /// Whether `version` is one of the versions.
+    pub(crate) fn allows(&self, version: &Version) -> bool {
+        version.is_compatible(&self.least) && *version >= self.least
+    }
+
+    /// Whether one version can be enough for both.
+    pub(crate) fn agrees_with(&self, other: &Self) -> bool {
+        self.least.is_compatible(&other.least)
+    }
+}
+
+impl Display for Requirement {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.text)
     }
 }
 
@@ -184,7 +242,7 @@ impl Display for Version {
 mod tests {
     use asterion_compile::Number;
 
-    use super::Version;
+    use super::{Requirement, Version};
 
     fn version(text: &str) -> Version {
         Version::parse(text).unwrap()
@@ -231,6 +289,29 @@ mod tests {
         for pair in order.windows(2) {
             let [lower, higher] = pair else { continue };
             assert!(version(lower) < version(higher), "{lower} < {higher}");
+        }
+    }
+
+    // [PKG-13]
+    #[test]
+    fn a_dependency_asks_for_a_version_and_the_compatible_ones_after_it() {
+        let allows = |asked: &str, text: &str| {
+            let asked = Requirement::parse(asked).unwrap();
+            asked.allows(&version(text))
+        };
+        for (asked, fits, does_not) in [
+            ("2", "2.9.0", "3.0.0"),
+            ("2.1", "2.1.0", "2.0.9"),
+            ("2.1.3", "2.2.0", "2.1.2"),
+            ("0.4", "0.4.7", "0.5.0"),
+            ("2.1", "2.1.0", "2.2.0-beta.1"),
+            ("2.0.0-beta.1", "2.0.0-beta.1", "2.0.0"),
+        ] {
+            assert!(allows(asked, fits), "{asked} {fits}");
+            assert!(!allows(asked, does_not), "{asked} {does_not}");
+        }
+        for wrong in ["0", "", "2.x", "^2.1", "2.1.3.4", "2-beta", "02.1", "2."] {
+            assert_eq!(Requirement::parse(wrong), None, "{wrong}");
         }
     }
 

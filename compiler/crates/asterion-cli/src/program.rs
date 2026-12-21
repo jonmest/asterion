@@ -316,7 +316,7 @@ fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Opt
     // The packages of a workspace have to agree before one of them is built, or the first one
     // that is built would decide what `asterion.lock` says.
     let disagreement = match target {
-        Target::Program(path) => update::two_commits(path),
+        Target::Program(path) => update::sharing_problem(path),
         Target::Fetched { .. } => None,
     };
     if let Some(problem) = disagreement {

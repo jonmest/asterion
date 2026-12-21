@@ -27,8 +27,9 @@ use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::build::app;
 use crate::build::target::{self, Target};
+use crate::changes::commands;
 use crate::packages::new::{self, Kind};
-use crate::packages::{editor, update, workspace};
+use crate::packages::{editor, workspace};
 use crate::run::Replace;
 
 fn main() -> io::Result<ExitCode> {
@@ -73,7 +74,7 @@ fn main() -> io::Result<ExitCode> {
         return run_program(arguments);
     }
     if let Some(("publish", arguments)) = matches.subcommand() {
-        return publish(arguments);
+        return commands::publish(program_path(arguments), arguments);
     }
     if let Some(("api", arguments)) = matches.subcommand() {
         return api(arguments);
@@ -82,10 +83,7 @@ fn main() -> io::Result<ExitCode> {
         return test_program(arguments);
     }
     if let Some(("update", arguments)) = matches.subcommand() {
-        let accepted = arguments.get_many::<String>("accept");
-        let accepted: Vec<String> = accepted.into_iter().flatten().cloned().collect();
-        let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
-        return update::run(program_path(arguments), &accepted, out, err);
+        return commands::update(arguments);
     }
     write!(io::stderr().lock(), "{}", command().render_help())?;
     Ok(ExitCode::from(2))
@@ -148,21 +146,6 @@ fn start(matches: &ArgMatches) -> io::Result<Option<ExitCode>> {
         }
         Some(("init", arguments)) => new::init(kind(arguments), out, err).map(Some),
         _ => Ok(None),
-    }
-}
-
-/// Runs `asterion publish`, which can only compare versions so far.
-fn publish(arguments: &ArgMatches) -> io::Result<ExitCode> {
-    let earlier = arguments.get_one::<PathBuf>("against");
-    let err = &mut io::stderr().lock();
-    match earlier.filter(|_| arguments.get_flag("check")) {
-        Some(earlier) => changes::publish::check(
-            program_path(arguments),
-            earlier,
-            &mut io::stdout().lock(),
-            err,
-        ),
-        None => changes::publish::not_yet(err),
     }
 }
 
@@ -294,7 +277,7 @@ fn command() -> Command {
         .subcommand(app::command())
         .subcommand(lsp_command())
         .subcommand(new_command())
-        .subcommand(publish_command())
+        .subcommand(commands::publish_command().arg(program_argument()))
         .subcommand(
             Command::new("run")
                 .about("Runs a program")
@@ -309,7 +292,7 @@ fn command() -> Command {
                 ),
         )
         .subcommand(about_program("test", "Runs the tests of a program").arg(target::argument()))
-        .subcommand(update_command())
+        .subcommand(commands::update_command())
 }
 
 /// Whether messages have colors, for every command.
@@ -325,16 +308,6 @@ fn color_argument() -> Arg {
 /// A command that gets only the folder of a program.
 fn about_program(name: &'static str, about: &'static str) -> Command {
     Command::new(name).about(about).arg(program_argument())
-}
-
-fn update_command() -> Command {
-    let about = "Writes `asterion.lock` anew from the `asterion.toml` files";
-    about_program("update", about).arg(
-        Arg::new("accept")
-            .long("accept")
-            .action(ArgAction::Append)
-            .help("A package that may change more than its version says"),
-    )
 }
 
 fn api_command() -> Command {
@@ -362,24 +335,6 @@ fn about_package(name: &'static str, about: &'static str) -> Command {
         .value_parser(value_parser!(PathBuf))
         .help("The folder of the package");
     Command::new(name).about(about).arg(path)
-}
-
-fn publish_command() -> Command {
-    Command::new("publish")
-        .about("Says which number of the version a change to a package needs")
-        .arg(program_argument())
-        .arg(
-            Arg::new("check")
-                .long("check")
-                .action(ArgAction::SetTrue)
-                .help("Only reports, and publishes nothing"),
-        )
-        .arg(
-            Arg::new("against")
-                .long("against")
-                .value_parser(value_parser!(PathBuf))
-                .help("A folder with an earlier state of the package"),
-        )
 }
 
 fn init_command() -> Command {

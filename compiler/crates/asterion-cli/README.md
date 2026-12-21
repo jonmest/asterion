@@ -17,14 +17,15 @@ files, look at the environment or clock, and print (STD-12, STD-13).
 - **`dev`** builds and serves a page, watches its files, rebuilds after changes, and reloads
   connected pages or shows their errors. It can pass requests to a backend under `--api`.
 - **`api describe|check|accept`**, **`publish --check`**, and **`update`** compare public
-  surfaces and APIs, keep `api.lock`, and update locked packages from Git.
+  surfaces and APIs, keep `api.lock`, and move packages from Git to newer versions.
 - **`lsp`** starts the language server on the standard streams, giving it the disk-backed
   `Host` from `packages/editor.rs`.
 
 ## How a build or run is driven
 
 1. **Find packages.** `packages/` reads `asterion.toml`, workspaces, dependency paths,
-   `asterion.lock`, and fetched Git checkouts. `search.rs` finds the full package graph.
+   `asterion.lock`, and fetched Git checkouts. `search/find.rs` finds the full package graph, and
+   `search/choices.rs` chooses one version of each package that is asked for by version.
 2. **Compile to Core.** `program.rs` collects `Source` values and calls
    `asterion_compile::compile_packages` (including test files when compiling tests), then prints
    diagnostics with `asterion-render`. It records foreign folders, packages, trust checks, and
@@ -44,7 +45,7 @@ files, look at the environment or clock, and print (STD-12, STD-13).
 4. **Finish.** The exit code is the program's, or failure if diagnostics prevented a program.
 
 The only places that touch the filesystem or processes are the modules under this crate: `disk.rs`
-is the single module allowed to read and write files, and `run.rs`, `build/dev/`, `packages/git.rs`
+is the single module allowed to read and write files, and `run.rs`, `build/dev/`, `packages/git/`
 and the native runner start external programs.
 
 ## Main parts

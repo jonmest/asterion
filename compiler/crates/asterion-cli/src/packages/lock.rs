@@ -20,6 +20,8 @@ pub(crate) const FILE: &str = "asterion.lock";
 pub(crate) struct Fetched {
     pub(crate) name: String,
     pub(crate) commit: Commit,
+    /// The Git tag of its version, if it was chosen by version (PKG-15).
+    pub(crate) tag: Option<String>,
     /// The folder with the files of the commit.
     pub(crate) checkout: PathBuf,
     /// The folder of the package in it.
@@ -34,6 +36,8 @@ pub(crate) struct Entry {
     /// The version that the package had at the commit.
     pub(crate) version: Option<String>,
     pub(crate) commit: Commit,
+    /// The Git tag of the version, if the package was chosen by version (PKG-15).
+    pub(crate) tag: Option<String>,
     /// The hash of all files of the commit.
     pub(crate) sha256: String,
 }
@@ -145,7 +149,14 @@ pub(crate) fn check(folder: &Path, fetched: &[Fetched], mode: Mode) -> Result<()
     };
     let mut fetched = fetched.to_vec();
     fetched.sort();
-    fetched.dedup();
+    // One package can ask for a version and another one for the commit of it.
+    fetched.dedup_by(|other, kept| {
+        let is_same = other.name == kept.name && other.commit == kept.commit;
+        if is_same && kept.tag.is_none() {
+            kept.tag = other.tag.take();
+        }
+        is_same
+    });
     for package in fetched {
         let sha256 = hash_of_folder(&package.checkout, &package.name, &path)?;
         let version = package.version.to_string();
@@ -171,6 +182,7 @@ pub(crate) fn check(folder: &Path, fetched: &[Fetched], mode: Mode) -> Result<()
                 name: package.name,
                 version: Some(version),
                 commit: package.commit,
+                tag: package.tag,
                 sha256,
             }),
         }
@@ -281,6 +293,7 @@ fn entry(package: &Value, path: &Path) -> Result<Entry, LockError> {
         name,
         version: text("version"),
         commit,
+        tag: text("tag"),
         sha256: text("sha256").ok_or_else(|| missing("sha256"))?,
     })
 }
@@ -299,6 +312,9 @@ fn written(entries: &[Entry]) -> String {
             line("version", version);
         }
         line("git", &entry.commit.url);
+        if let Some(tag) = &entry.tag {
+            line("tag", tag);
+        }
         line("commit", &entry.commit.id);
         if let Some(folder) = &entry.commit.folder {
             line("path", folder);

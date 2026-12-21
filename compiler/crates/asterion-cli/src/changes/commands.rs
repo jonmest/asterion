@@ -1,0 +1,69 @@
+//! The command lines of `asterion publish` and `asterion update`.
+
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
+
+use crate::changes::publish;
+use crate::packages::update;
+
+/// Runs `asterion publish`, which can only compare versions so far.
+pub(crate) fn publish(path: &Path, arguments: &ArgMatches) -> io::Result<ExitCode> {
+    let earlier = arguments.get_one::<PathBuf>("against");
+    let err = &mut io::stderr().lock();
+    match earlier.filter(|_| arguments.get_flag("check")) {
+        Some(earlier) => publish::check(path, earlier, &mut io::stdout().lock(), err),
+        None => publish::not_yet(err),
+    }
+}
+
+/// Runs `asterion update` (PKG-15).
+pub(crate) fn update(arguments: &ArgMatches) -> io::Result<ExitCode> {
+    let all = |id| {
+        let texts = arguments.get_many::<String>(id).into_iter().flatten();
+        texts.cloned().collect::<Vec<_>>()
+    };
+    let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
+    match update::Wanted::read(all("packages"), all("accept")) {
+        Ok(wanted) => update::run(&wanted, out, err),
+        Err(error) => {
+            writeln!(err, "{error}")?;
+            Ok(ExitCode::from(2))
+        }
+    }
+}
+
+/// Its path comes from the caller.
+pub(crate) fn publish_command() -> Command {
+    Command::new("publish")
+        .about("Says which number of the version a change to a package needs")
+        .arg(
+            Arg::new("check")
+                .long("check")
+                .action(ArgAction::SetTrue)
+                .help("Only reports, and publishes nothing"),
+        )
+        .arg(
+            Arg::new("against")
+                .long("against")
+                .value_parser(value_parser!(PathBuf))
+                .help("A folder with an earlier state of the package"),
+        )
+}
+
+pub(crate) fn update_command() -> Command {
+    Command::new("update")
+        .about("Moves packages from Git to their newest compatible versions, and compares them")
+        .arg(Arg::new("packages").num_args(0..).help(
+            "The packages, such as `json`, or `json@2` for a version that is not compatible; \
+             otherwise all. An argument with `/` is the folder of the program",
+        ))
+        .arg(
+            Arg::new("accept")
+                .long("accept")
+                .action(ArgAction::Append)
+                .help("A package that may change more than its version says"),
+        )
+}

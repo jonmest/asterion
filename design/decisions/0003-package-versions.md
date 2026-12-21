@@ -13,6 +13,8 @@ Two dependencies can need incompatible versions of a third package.
 ## Choice
 Option 3 (`[PKG-07]`). Signatures in Asterion show all types and effects, so the compiler can tell exactly what a package sees. Version numbers are checked against the public declarations (`[PKG-14]`), so "compatible" can be trusted.
 
+Since 2026-12-22, a version that does not fit is an error (option 1, `[PKG-07]`), until a real program needs two versions side by side. The rest of option 3 is in `design/later/packages.md`.
+
 ## Costs
 - Programs can contain the same code twice, which matters most for downloads to the browser.
 - A package that shows a dependency's types in its own public declarations still has to move together with its users.

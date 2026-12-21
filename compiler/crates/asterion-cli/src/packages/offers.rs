@@ -44,6 +44,14 @@ fn of(found: &[Found], index: usize) -> Vec<Offer> {
                     commit.url, commit.id
                 )
             }
+            Source::Version(wanted) => {
+                let folder = wanted.folder.as_ref();
+                let folder = folder.map_or_else(String::new, |path| format!(", path = \"{path}\""));
+                format!(
+                    "{name} = {{ git = \"{}\", version = \"{}\"{folder} }}",
+                    wanted.url, wanted.version
+                )
+            }
         };
         offers.push(Offer {
             name: name.clone(),

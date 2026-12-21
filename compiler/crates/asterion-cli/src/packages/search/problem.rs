@@ -1,0 +1,333 @@
+//! Why the packages of a program cannot be used.
+
+use std::fmt::{self, Display, Formatter};
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::packages::git::GitError;
+use crate::packages::lock;
+use crate::packages::manifest::{self, ManifestError};
+use crate::packages::version::{Requirement, Version};
+use crate::packages::workspace::WorkspaceError;
+
+/// Why the packages of a program cannot be used.
+#[derive(Debug)]
+pub(crate) enum PackageError {
+    Read {
+        path: PathBuf,
+        error: io::Error,
+    },
+    Manifest {
+        path: PathBuf,
+        error: ManifestError,
+    },
+    /// A dependency cannot be fetched with Git.
+    Git {
+        from: PathBuf,
+        name: String,
+        error: GitError,
+    },
+    /// `asterion.lock` cannot be used.
+    Lock(lock::LockError),
+    Workspace(WorkspaceError),
+    /// A path dependency of a package from Git leaves the fetched commit.
+    Outside {
+        from: PathBuf,
+        name: String,
+    },
+    /// A path dependency of a package from Git goes through a link.
+    Link {
+        from: PathBuf,
+        name: String,
+        link: PathBuf,
+    },
+    /// A package from Git says no version.
+    NoVersion {
+        from: PathBuf,
+        name: String,
+    },
+    /// The folder of a dependency is not a package.
+    NoPackage {
+        /// The `asterion.toml` that names the dependency.
+        from: PathBuf,
+        name: String,
+        folder: PathBuf,
+    },
+    /// The package of a dependency has another name than the dependency.
+    WrongName {
+        from: PathBuf,
+        name: String,
+        found: String,
+    },
+    /// Packages ask for versions of one package that no single version is enough for (PKG-07).
+    Disagree(Vec<Asked>),
+    /// `asterion.lock` has another version of a package than the one that is asked for.
+    Stale(Box<Stale>),
+    /// No version of a package is chosen yet, where none may be chosen.
+    NotChosen {
+        from: PathBuf,
+        name: String,
+    },
+    /// The Git tags of a repository cannot be read.
+    Tags {
+        from: PathBuf,
+        name: String,
+        error: GitError,
+    },
+    /// No Git tag of the repository names a version that is asked for.
+    NoRelease(Box<NoRelease>),
+    /// The package at a Git tag has another version than the Git tag says.
+    WrongTag {
+        name: String,
+        tag: String,
+        version: Version,
+    },
+    /// The Git tag of a version points to another commit than `asterion.lock` says.
+    TagMoved(Box<TagMoved>),
+    TwoWithOneName {
+        name: String,
+        first: PathBuf,
+        second: PathBuf,
+    },
+    /// Packages that depend on each other. The first name is also the last one.
+    Circle(Vec<String>),
+}
+
+impl Display for PackageError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read { path, error } => write!(f, "{}: {error}", path.display()),
+            Self::Manifest { path, error } => write!(f, "{}: {error}", path.display()),
+            Self::Git { from, name, error } => write!(
+                f,
+                "{}: the dependency `{name}` cannot be fetched: {error}",
+                from.display()
+            ),
+            Self::Lock(error) => write!(f, "{error}"),
+            Self::Workspace(error) => write!(f, "{error}"),
+            Self::Outside { from, name } => write!(
+                f,
+                "{}: the dependency `{name}` of a package from Git has to stay inside its commit",
+                from.display()
+            ),
+            Self::Link { from, name, link } => write!(
+                f,
+                "{}: the dependency `{name}` of a package from Git goes through a link: {}",
+                from.display(),
+                link.display()
+            ),
+            Self::NoVersion { from, name } => no_version(f, from, name),
+            Self::NoPackage { from, name, folder } => write!(
+                f,
+                "{}: the dependency `{name}` is not a package: there is no `{}` in {}",
+                from.display(),
+                manifest::FILE,
+                folder.display()
+            ),
+            Self::WrongName { from, name, found } => write!(
+                f,
+                "{}: the dependency `{name}` is the package `{found}`. A dependency has the name \
+                 of its package",
+                from.display()
+            ),
+            Self::Disagree(asked) => disagree(f, asked),
+            Self::Stale(stale) => write!(f, "{stale}"),
+            Self::NotChosen { from, name } => not_chosen(f, from, name),
+            Self::Tags { from, name, error } => write!(
+                f,
+                "{}: the versions of the dependency `{name}` cannot be read: {error}",
+                from.display()
+            ),
+            Self::NoRelease(missing) => write!(f, "{missing}"),
+            Self::WrongTag { name, tag, version } => wrong_tag(f, name, tag, version),
+            Self::TagMoved(moved) => write!(f, "{moved}"),
+            Self::TwoWithOneName {
+                name,
+                first,
+                second,
+            } => write!(
+                f,
+                "two packages are called `{name}`: {} and {}",
+                first.display(),
+                second.display()
+            ),
+            Self::Circle(names) => circle(f, names),
+        }
+    }
+}
+
+/// A package from Git whose `asterion.toml` has no version.
+fn no_version(f: &mut Formatter<'_>, from: &Path, name: &str) -> fmt::Result {
+    write!(
+        f,
+        "{}: the dependency `{name}` comes from Git, so its `asterion.toml` needs a `version`, \
+         such as `version = \"0.1.0\"`",
+        from.display()
+    )
+}
+
+/// A package whose version still has to be chosen.
+fn not_chosen(f: &mut Formatter<'_>, from: &Path, name: &str) -> fmt::Result {
+    write!(
+        f,
+        "{}: `{}` has no version of `{name}` yet: `asterion test` or `asterion build` chooses one",
+        from.display(),
+        lock::FILE
+    )
+}
+
+/// A Git tag that says another version than the package at its commit.
+fn wrong_tag(f: &mut Formatter<'_>, name: &str, tag: &str, version: &Version) -> fmt::Result {
+    write!(
+        f,
+        "the Git tag `{tag}` of `{name}` is on a commit whose `{}` says the version {version}: \
+         ask its author for a correct release, or use another version",
+        manifest::FILE
+    )
+}
+
+/// Packages that depend on each other.
+fn circle(f: &mut Formatter<'_>, names: &[String]) -> fmt::Result {
+    match names {
+        [only, _] => write!(f, "the package `{only}` depends on itself"),
+        _ => write!(
+            f,
+            "these packages depend on each other: {}",
+            names.join(" -> ")
+        ),
+    }
+}
+
+/// What one package asks for of another one (PKG-07).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Asked {
+    /// The way from the program to the package that asks, such as `shop -> invoices`.
+    pub(crate) by: String,
+    /// Whether the program itself asks, and not one of its dependencies.
+    pub(crate) is_direct: bool,
+    pub(crate) name: String,
+    /// The address of the repository.
+    pub(crate) url: String,
+    pub(crate) what: What,
+}
+
+/// A part of what a repository has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum What {
+    /// One of these versions.
+    Version(Requirement),
+    /// The commit with this ID.
+    Commit(String),
+}
+
+/// Shows which packages ask for what, and the way to each.
+fn disagree(f: &mut Formatter<'_>, asked: &[Asked]) -> fmt::Result {
+    let Some(first) = asked.first() else {
+        return Ok(());
+    };
+    write!(
+        f,
+        "a program has one version of each package, and no version of `{}` is enough for all \
+         that need it:",
+        first.name
+    )?;
+    let is_one_repository = asked.iter().all(|other| other.url == first.url);
+    for Asked { by, url, what, .. } in asked {
+        match what {
+            What::Version(version) => write!(f, "\n  {by} needs {version}")?,
+            What::Commit(id) => write!(f, "\n  {by} needs the commit {id}")?,
+        }
+        if !is_one_repository {
+            write!(f, " from {url}")?;
+        }
+    }
+    Ok(())
+}
+
+/// A version in `asterion.lock` that is not one of those that a package asks for.
+#[derive(Debug)]
+pub(crate) struct Stale {
+    pub(crate) from: PathBuf,
+    pub(crate) name: String,
+    pub(crate) asked: Requirement,
+    /// The version in the file. `None` if the file has a commit that no version chose, or one of
+    /// another repository.
+    pub(crate) locked: Option<String>,
+}
+
+impl Display for Stale {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let Self {
+            from,
+            name,
+            asked,
+            locked,
+        } = self;
+        let from = from.display();
+        write!(
+            f,
+            "{from}: `{name}` is needed in the version {asked}, but `{}` has ",
+            lock::FILE
+        )?;
+        match locked {
+            Some(version) => write!(f, "{version}")?,
+            None => write!(f, "a commit of it that was not chosen by this version")?,
+        }
+        write!(f, ". To choose again, run `asterion update {name}`")
+    }
+}
+
+/// A version that no Git tag of the repository names.
+#[derive(Debug)]
+pub(crate) struct NoRelease {
+    pub(crate) from: PathBuf,
+    pub(crate) name: String,
+    pub(crate) asked: Requirement,
+    /// The Git tag of the highest version.
+    pub(crate) newest: Option<String>,
+}
+
+impl Display for NoRelease {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let Self {
+            from,
+            name,
+            asked,
+            newest,
+        } = self;
+        let from = from.display();
+        write!(f, "{from}: there is no version of `{name}` for {asked}: ")?;
+        match newest {
+            Some(tag) => write!(f, "the newest Git tag of a version is `{tag}`"),
+            None => write!(f, "the repository has no Git tag for one, such as `v1.4.0`"),
+        }
+    }
+}
+
+/// A Git tag that was moved to another commit after its version was chosen.
+#[derive(Debug)]
+pub(crate) struct TagMoved {
+    pub(crate) name: String,
+    pub(crate) tag: String,
+    /// The commit in `asterion.lock`.
+    pub(crate) locked: String,
+    /// The commit that the Git tag points to now.
+    pub(crate) now: String,
+}
+
+impl Display for TagMoved {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let Self {
+            name,
+            tag,
+            locked,
+            now,
+        } = self;
+        write!(
+            f,
+            "the Git tag `{tag}` of `{name}` was moved: it was at the commit {locked}, and is at \
+             {now} now. A version never changes, so ask the author of `{name}` why. To use the \
+             new commit anyway, run `asterion update --accept {name}`"
+        )
+    }
+}

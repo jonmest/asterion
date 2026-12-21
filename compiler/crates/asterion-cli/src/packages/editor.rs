@@ -12,7 +12,7 @@ use crate::disk;
 use crate::packages::lock;
 use crate::packages::manifest;
 use crate::packages::offers;
-use crate::packages::search;
+use crate::packages::search::{self, Keep};
 use crate::packages::version::Version;
 use crate::packages::workspace;
 use crate::program::{self, Files};
@@ -121,10 +121,10 @@ fn package_of(path: &Path) -> Result<PathBuf, Unreadable> {
 }
 
 /// The packages of the program at `root` with the test files of its own package (MOD-03), as
-/// `asterion test` reads them. `asterion.lock` is neither read nor written: the editor only shows
-/// the code. `None` if they cannot be read, which is then written to `err`.
+/// `asterion test` reads them. `asterion.lock` says which versions are used, and is not written: the
+/// editor only shows the code. `None` if they cannot be read, which is then written to `err`.
 fn read(root: &Path, err: &mut Vec<u8>) -> io::Result<Option<Vec<Package>>> {
-    let found = match search::find(root) {
+    let found = match search::find_with(root, Keep::Only) {
         Ok(packages) => packages.found,
         Err(error) => {
             err.extend(error.to_string().into_bytes());
