@@ -34,7 +34,7 @@ A `local` value may be used, but not kept. Ordinary code does not need this word
   fn button(text: String, on_click: kept fn() -> Unit) -> Button
   ```
   - This holds for the parameters of functions, effect operations, trait functions, and function types. An alias of a function type counts as a function type.
-  - (Proposed by Claude.) An alias MAY write `kept` before its function type, as in `type Handler[T] = kept fn(T) -> Unit does Action`. A parameter of the type of such an alias keeps its argument without the word, so a library gives a name to a function that is kept, and the signatures that use it read `on_added: Handler[NoteView]`. Elsewhere, as in a field or a result, the alias is the function type, and `kept` means nothing there. No other mode can be written in an alias, and `kept` only before a function type.
+  - An alias MAY write `kept` before its function type, as in `type Handler[T] = kept fn(T) -> Unit does Action`. A parameter of the type of such an alias keeps its argument without the word, so a library gives a name to a function that is kept, and the signatures that use it read `on_added: Handler[NoteView]`. Elsewhere, as in a field or a result, the alias is the function type, and `kept` means nothing there. No other mode can be written in an alias, and `kept` only before a function type.
   - Function types elsewhere, such as in a field, a result, or `List[fn() -> Unit]`, are ordinary.
   - `kept` is written only before the function type of a parameter, and `local` never is.
 
