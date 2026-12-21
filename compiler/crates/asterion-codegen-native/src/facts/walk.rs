@@ -32,9 +32,15 @@ enum Flow {
 struct Analysis {
     facts: Facts,
     safety: Safety,
-    /// The labels around the current statement; `Some` collects the facts at each break of a
-    /// labeled block, and `None` is a loop.
-    labels: Vec<(LabelId, Option<Vec<Facts>>)>,
+    /// The labels around the current statement.
+    labels: Vec<LabelScope>,
+}
+
+/// A label around the current statement; a labeled block collects the facts at each break, and a
+/// loop does not.
+struct LabelScope {
+    label: LabelId,
+    breaks: Option<Vec<Facts>>,
 }
 
 impl Analysis {
@@ -170,7 +176,10 @@ impl Analysis {
         let assigned = assigned_in(body);
         let mut entry = self.facts.clone();
         entry.forget(&assigned);
-        self.labels.push((label, None));
+        self.labels.push(LabelScope {
+            label,
+            breaks: None,
+        });
         let saved = mem::replace(&mut self.facts, entry.clone());
         let _flow = self.block(body);
         self.facts = entry;
@@ -182,11 +191,14 @@ impl Analysis {
     /// of it, on every such way.
     fn labeled_body(&mut self, label: LabelId, body: &Block) {
         let before = self.facts.clone();
-        self.labels.push((label, Some(Vec::new())));
+        self.labels.push(LabelScope {
+            label,
+            breaks: Some(Vec::new()),
+        });
         let saved = mem::replace(&mut self.facts, before.clone());
         let flow = self.block(body);
         let fallthrough = (flow == Flow::Continues).then(|| self.facts.clone());
-        let collected = self.labels.pop().and_then(|(_, states)| states);
+        let collected = self.labels.pop().and_then(|scope| scope.breaks);
         self.facts = before.clone();
         let breaks = collected.unwrap_or_default();
         let mut merged = fallthrough;
@@ -208,8 +220,12 @@ impl Analysis {
             .labels
             .iter_mut()
             .rev()
-            .find(|(other, _)| *other == label);
-        if let Some((_, Some(states))) = found {
+            .find(|scope| scope.label == label);
+        if let Some(LabelScope {
+            breaks: Some(states),
+            ..
+        }) = found
+        {
             states.push(self.facts.clone());
         }
     }
@@ -474,6 +490,7 @@ fn assigned_in(block: &Block) -> BTreeSet<LocalId> {
 #[cfg(test)]
 mod tests {
     use super::analyze;
+    use crate::facts::Truth;
     use asterion_abi::NumberType;
     use asterion_mir::{
         BitOperator, Block, Class, Compared, Comparison, Convention, Function, Local, LocalId,
@@ -803,22 +820,10 @@ mod tests {
             ],
         );
         let safety = analyze(&function);
-        assert_eq!(
-            safety.of(LocalId(3)).known(),
-            Some(crate::facts::Truth::Holds)
-        );
-        assert_eq!(
-            safety.of(LocalId(4)).known(),
-            Some(crate::facts::Truth::Holds)
-        );
-        assert_eq!(
-            safety.of(LocalId(5)).known(),
-            Some(crate::facts::Truth::Fails)
-        );
-        assert_eq!(
-            safety.of(LocalId(6)).known(),
-            Some(crate::facts::Truth::Fails)
-        );
+        assert_eq!(safety.of(LocalId(3)).known(), Some(Truth::Holds));
+        assert_eq!(safety.of(LocalId(4)).known(), Some(Truth::Holds));
+        assert_eq!(safety.of(LocalId(5)).known(), Some(Truth::Fails));
+        assert_eq!(safety.of(LocalId(6)).known(), Some(Truth::Fails));
     }
 
     // [EXP-42]
@@ -847,10 +852,7 @@ mod tests {
             ],
         );
         let safety = analyze(&first);
-        assert_eq!(
-            safety.of(LocalId(5)).known(),
-            Some(crate::facts::Truth::Holds)
-        );
+        assert_eq!(safety.of(LocalId(5)).known(), Some(Truth::Holds));
 
         let changed = function(
             8,
@@ -907,10 +909,7 @@ mod tests {
             ],
         );
         let safety = analyze(&function);
-        assert_eq!(
-            safety.of(LocalId(3)).known(),
-            Some(crate::facts::Truth::Holds)
-        );
+        assert_eq!(safety.of(LocalId(3)).known(), Some(Truth::Holds));
     }
 
     // [TYP-43]

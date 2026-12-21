@@ -237,6 +237,15 @@ impl Iterations {
     }
 }
 
+/// The function of the prelude with this name, if it is there.
+fn prelude_function(core: &Program, prelude: FileId, name: &str) -> Option<ItemId> {
+    let found = core
+        .functions
+        .iter()
+        .find(|found| found.name == name && found.id.file == prelude);
+    found.map(|found| found.id)
+}
+
 /// The functions of the implementations of `Iter` for `Range`, `Array`, and `List` that are in the
 /// same file as `Option`, which is the prelude: a type of the program with the same name is not it.
 /// Implementations that nothing uses are not in the program, but their functions are, as the calls
@@ -251,12 +260,6 @@ pub(crate) fn find_iterations(core: &Program, standard: &UnorderedSet<FileId>) -
         return Iterations::default();
     };
     let prelude = option.id.file;
-    let prelude_function = |name: &str| {
-        core.functions
-            .iter()
-            .find(|found| found.name == name && found.id.file == prelude)
-            .map(|found| found.id)
-    };
     let find = |name: &str, standard_only: Option<&UnorderedSet<FileId>>| {
         let member = |function: &str| {
             let wanted = format!("impl Iter for {name}.{function}");
@@ -302,8 +305,8 @@ pub(crate) fn find_iterations(core: &Program, standard: &UnorderedSet<FileId>) -
         list: find("List[T]", None),
         map: find("Map[K,V]", Some(standard)),
         set: find("Set[T]", Some(standard)),
-        range_without_end: prelude_function("range"),
-        range_with_end: prelude_function("range_with_end"),
+        range_without_end: prelude_function(core, prelude, "range"),
+        range_with_end: prelude_function(core, prelude, "range_with_end"),
         array_enumerate: array_function("enumerate", 1),
         array_zip: array_function("zip", 2),
     }

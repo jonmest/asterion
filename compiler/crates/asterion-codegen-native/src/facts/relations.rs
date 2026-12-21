@@ -75,35 +75,27 @@ impl Relations {
     }
 
     fn holds(&self, operator: Comparison, number: u64, left: ValueKey, right: ValueKey) -> bool {
-        self.known.iter().any(|relation| {
-            relation.number == number
-                && relation_makes(
-                    relation.operator,
-                    relation.left,
-                    relation.right,
-                    operator,
-                    left,
-                    right,
-                )
-        })
+        let wanted = Relation {
+            number,
+            operator,
+            left,
+            right,
+        };
+        self.known
+            .iter()
+            .any(|relation| relation_makes(*relation, wanted))
     }
 }
 
-/// Whether `known` on `(known_left, known_right)` makes `wanted` on `(left, right)` true.
-fn relation_makes(
-    known: Comparison,
-    known_left: ValueKey,
-    known_right: ValueKey,
-    wanted: Comparison,
-    left: ValueKey,
-    right: ValueKey,
-) -> bool {
-    let same = known_left == left && known_right == right;
-    let reversed = known_left == right && known_right == left;
-    if same && implies(known, wanted) {
-        return true;
+/// Whether `known` makes `wanted` true.
+fn relation_makes(known: Relation, wanted: Relation) -> bool {
+    if known.number != wanted.number {
+        return false;
     }
-    reversed && implies(reverse(known), wanted)
+    let same = known.left == wanted.left && known.right == wanted.right;
+    let reversed = known.left == wanted.right && known.right == wanted.left;
+    (same && implies(known.operator, wanted.operator))
+        || (reversed && implies(reverse(known.operator), wanted.operator))
 }
 
 /// Whether a comparison makes another one true when both compare the same two values.
