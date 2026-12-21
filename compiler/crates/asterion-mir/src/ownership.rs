@@ -109,17 +109,13 @@ pub fn is_borrowed(value: &Value) -> bool {
 #[must_use]
 pub fn changes_array_argument(value: &Value) -> Option<LocalId> {
     match value {
-        Value::Runtime(function, arguments)
-            if matches!(
-                function,
-                RuntimeFunction::ArrayPushOwned
-                    | RuntimeFunction::ArrayConcatOwned
-                    | RuntimeFunction::ArrayWithOwned
-                    | RuntimeFunction::ArrayTakeOwned
-            ) =>
-        {
-            arguments.first().copied()
-        }
+        Value::Runtime(
+            RuntimeFunction::ArrayPushOwned
+            | RuntimeFunction::ArrayConcatOwned
+            | RuntimeFunction::ArrayWithOwned
+            | RuntimeFunction::ArrayTakeOwned,
+            arguments,
+        ) => arguments.first().copied(),
         Value::Copy(_)
         | Value::Number(_)
         | Value::Static(_)
