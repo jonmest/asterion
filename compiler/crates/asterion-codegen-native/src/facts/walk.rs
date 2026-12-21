@@ -3,12 +3,11 @@
 use std::collections::BTreeSet;
 use std::mem;
 
-use asterion_abi::NumberType;
 use asterion_mir::blocks;
-use asterion_mir::{Block, Compared, Function, LabelId, LocalId, Operator, Statement, Value};
+use asterion_mir::ownership;
+use asterion_mir::{Block, Function, LabelId, LocalId, Statement, Value};
 
-use super::interval::{fits, negate_interval, result_interval, signed_min, whole};
-use super::key::{Facts, Safety, SafetyEntry, Truth, TruthSource};
+use super::key::{Facts, Safety, Truth, TruthSource};
 
 /// Finds the facts of one function.
 pub(crate) fn analyze(function: &Function) -> Safety {
@@ -16,6 +15,7 @@ pub(crate) fn analyze(function: &Function) -> Safety {
         facts: Facts::new(function.locals.len()),
         safety: Safety::default(),
         labels: Vec::new(),
+        last_call: None,
     };
     analysis.block(&function.body);
     analysis.safety
@@ -29,11 +29,13 @@ enum Flow {
 }
 
 /// The facts while walking one function; the safety entries are collected for every `Let`.
-struct Analysis {
-    facts: Facts,
-    safety: Safety,
+pub(super) struct Analysis {
+    pub(super) facts: Facts,
+    pub(super) safety: Safety,
     /// The labels around the current statement.
     labels: Vec<LabelScope>,
+    /// The local of the last value that gives a stop signal, which a `Stopped` zeroes.
+    last_call: Option<LocalId>,
 }
 
 /// A label around the current statement; a labeled block collects the facts at each break, and a
@@ -55,7 +57,12 @@ impl Analysis {
 
     fn statement(&mut self, statement: &Statement) -> Flow {
         match statement {
-            Statement::Let(local, value) => self.let_value(*local, value),
+            Statement::Let(local, value) => {
+                if ownership::gives_signal(value) {
+                    self.last_call = Some(*local);
+                }
+                self.let_value(*local, value);
+            }
             Statement::Declare(local) => {
                 self.safety.clear(*local);
                 let key = self.facts.fresh_key();
@@ -234,9 +241,14 @@ impl Analysis {
     /// sets, and it gives new values to `value` and `signal`. Walk `then` for its own facts, and
     /// after it forget everything that it or the `Stopped` changed.
     fn stopped(&mut self, value: LocalId, signal: LocalId, then: &Block) {
+        let call = self.last_call.take();
         let mut given = BTreeSet::new();
         given.insert(value);
         given.insert(signal);
+        if let Some(call) = call {
+            given.insert(call);
+            self.safety.clear(call);
+        }
         let mut changed = assigned_in(then);
         changed.extend(given.iter().copied());
         let before = self.facts.clone();
@@ -244,7 +256,9 @@ impl Analysis {
         entry.forget(&given);
         let saved = mem::replace(&mut self.facts, entry);
         let _flow = self.block(then);
+        let next = self.facts.next;
         self.facts = before;
+        self.facts.ensure_next(next);
         self.facts.forget(&changed);
         drop(saved);
     }
@@ -309,166 +323,6 @@ impl Analysis {
                 let key = self.facts.fresh_key();
                 self.facts.set_local(local, key);
             }
-        }
-    }
-
-    fn compare(&mut self, local: LocalId, value: &Value) {
-        let Value::Compare {
-            operator,
-            compared,
-            left,
-            right,
-        } = value
-        else {
-            return;
-        };
-        let key = self.facts.fresh_key();
-        let (left_key, right_key) = (self.facts.key_of(*left), self.facts.key_of(*right));
-        let mut known = None;
-        let truth = match (compared, left_key, right_key) {
-            (Compared::Number(number), Some(left), Some(right)) => {
-                known = self.facts.comparison_truth(*operator, *number, left, right);
-                Some(TruthSource::Number {
-                    operator: *operator,
-                    number: *number,
-                    left,
-                    right,
-                })
-            }
-            (Compared::Word, Some(left), Some(right)) => Some(TruthSource::Word {
-                operator: *operator,
-                left,
-                right,
-            }),
-            (Compared::Number(_) | Compared::Word, Some(_) | None, Some(_) | None)
-            | (Compared::Text, _, _) => None,
-        };
-        self.facts.set_truth(key, truth);
-        self.facts.set_local(local, key);
-        if let Some(truth) = known {
-            self.safety
-                .record(local, SafetyEntry::none().mark_known(truth));
-        }
-    }
-
-    fn arithmetic(&mut self, local: LocalId, value: &Value) {
-        let Value::Arithmetic {
-            operator,
-            number,
-            left,
-            right,
-            place: _,
-        } = value
-        else {
-            return;
-        };
-        let (left_key, right_key) = (self.facts.key_of(*left), self.facts.key_of(*right));
-        let (overflow_safe, divisor_nonzero) = match operator {
-            Operator::Add | Operator::Subtract | Operator::Multiply => {
-                let range = match (left_key, right_key) {
-                    (Some(left), Some(right)) => match (
-                        self.facts.interval(left, *number),
-                        self.facts.interval(right, *number),
-                    ) {
-                        (Some(a), Some(b)) => result_interval(*operator, a, b),
-                        _ => None,
-                    },
-                    _ => None,
-                };
-                let safe = range.is_some_and(|range| fits(*number, range));
-                let key = self.facts.fresh_key();
-                self.facts.record_range(key, *number, range);
-                self.facts.set_local(local, key);
-                (safe, false)
-            }
-            Operator::Divide | Operator::Remainder => {
-                let left_interval = left_key.and_then(|key| self.facts.interval(key, *number));
-                let right_interval = right_key.and_then(|key| self.facts.interval(key, *number));
-                let nonzero =
-                    right_interval.is_some_and(|range| !range.is_empty() && !range.contains(0));
-                let may_trap = match signed_min(*number) {
-                    None => false,
-                    Some(min) => match (left_interval, right_interval) {
-                        (Some(a), Some(b)) => {
-                            !a.is_empty() && !b.is_empty() && a.contains(min) && b.contains(-1)
-                        }
-                        (Some(_) | None, None) | (None, Some(_)) => true,
-                    },
-                };
-                let key = self.facts.fresh_key();
-                self.facts.set_local(local, key);
-                (!may_trap, nonzero)
-            }
-        };
-        let mut entry = SafetyEntry::none();
-        if overflow_safe {
-            entry = entry.mark_overflow();
-        }
-        if divisor_nonzero {
-            entry = entry.mark_divisor();
-        }
-        self.safety.record(local, entry);
-    }
-
-    fn negate(&mut self, local: LocalId, number: NumberType, operand: LocalId) {
-        let range = self
-            .facts
-            .key_of(operand)
-            .and_then(|key| self.facts.interval(key, number))
-            .and_then(negate_interval);
-        let safe = range.is_some_and(|range| fits(number, range));
-        let key = self.facts.fresh_key();
-        self.facts.record_range(key, number, range);
-        self.facts.set_local(local, key);
-        let entry = if safe {
-            SafetyEntry::none().mark_overflow()
-        } else {
-            SafetyEntry::none()
-        };
-        self.safety.record(local, entry);
-    }
-
-    fn convert(&mut self, local: LocalId, from: NumberType, to: NumberType, operand: LocalId) {
-        let key = self.facts.fresh_key();
-        if whole(from).is_some()
-            && whole(to).is_some()
-            && let Some(operand) = self.facts.key_of(operand)
-            && let Some(range) = self.facts.interval(operand, from)
-            && fits(to, range)
-        {
-            self.facts.record_range(key, to, Some(range));
-        }
-        self.facts.set_local(local, key);
-    }
-
-    fn bits(
-        &mut self,
-        local: LocalId,
-        operator: asterion_mir::BitOperator,
-        number: NumberType,
-        right: LocalId,
-    ) {
-        let key = self.facts.fresh_key();
-        self.facts.set_local(local, key);
-        let shifts = matches!(
-            operator,
-            asterion_mir::BitOperator::ShiftLeft | asterion_mir::BitOperator::ShiftRight
-        );
-        if !shifts {
-            return;
-        }
-        let Some(bits) = whole(number).map(|shape| shape.bits) else {
-            return;
-        };
-        let safe = self
-            .facts
-            .key_of(right)
-            .and_then(|right| self.facts.interval(right, NumberType::Usize))
-            .is_some_and(|range| {
-                !range.is_empty() && range.low >= 0 && range.high < i128::from(bits)
-            });
-        if safe {
-            self.safety.record(local, SafetyEntry::none().mark_shift());
         }
     }
 }
@@ -910,6 +764,47 @@ mod tests {
         );
         let safety = analyze(&function);
         assert_eq!(safety.of(LocalId(3)).known(), Some(Truth::Holds));
+    }
+
+    // [TYP-43]
+    #[test]
+    fn a_stopped_block_forgets_the_call_it_zeroes() {
+        let function = function(
+            10,
+            vec![
+                Statement::Let(LocalId(2), Value::Number(0)),
+                Statement::Let(
+                    LocalId(3),
+                    compare(Comparison::Greater, NumberType::I8, LocalId(0), LocalId(2)),
+                ),
+                Statement::If {
+                    condition: LocalId(3),
+                    then: Block(vec![
+                        Statement::Let(LocalId(4), Value::Number(1)),
+                        Statement::Let(
+                            LocalId(5),
+                            arithmetic(Operator::Add, NumberType::I8, LocalId(0), LocalId(4)),
+                        ),
+                        Statement::Stopped {
+                            value: LocalId(6),
+                            signal: LocalId(7),
+                            then: Block(vec![Statement::Let(
+                                LocalId(8),
+                                compare(Comparison::Less, NumberType::I8, LocalId(5), LocalId(2)),
+                            )]),
+                        },
+                        Statement::Let(
+                            LocalId(9),
+                            compare(Comparison::Less, NumberType::I8, LocalId(5), LocalId(2)),
+                        ),
+                    ]),
+                    otherwise: Block::default(),
+                },
+            ],
+        );
+        let safety = analyze(&function);
+        assert_eq!(safety.of(LocalId(8)).known(), None);
+        assert_eq!(safety.of(LocalId(9)).known(), None);
     }
 
     // [TYP-43]
