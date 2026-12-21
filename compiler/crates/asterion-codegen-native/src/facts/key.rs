@@ -72,13 +72,13 @@ impl SafetyEntry {
         self.bits & Self::SHIFT != 0
     }
 
-    pub(crate) fn union(self, other: Self) -> Self {
+    /// Keeps only what both entries prove safe.
+    pub(crate) fn intersection(self, other: Self) -> Self {
         SafetyEntry {
-            bits: self.bits | other.bits,
+            bits: self.bits & other.bits,
             known: match (self.known, other.known) {
                 (Some(one), Some(other)) if one == other => Some(one),
-                (Some(one), None) | (None, Some(one)) => Some(one),
-                (Some(_), Some(_)) | (None, None) => None,
+                (Some(_), Some(_) | None) | (None, Some(_) | None) => None,
             },
         }
     }
@@ -96,10 +96,10 @@ impl Safety {
         self.entries.get(&local).copied().unwrap_or_default()
     }
 
-    /// Records a safety entry for `local`, adding to what is already true.
+    /// Records a safety entry for `local`, keeping what every visit to it proves.
     pub(crate) fn record(&mut self, local: LocalId, entry: SafetyEntry) {
-        let current = self.entries.entry(local).or_default();
-        *current = current.union(entry);
+        let current = self.entries.entry(local).or_insert(entry);
+        *current = current.intersection(entry);
     }
 
     /// Forgets what was true about the value of `local` before a new value goes into it.
@@ -489,5 +489,38 @@ impl Facts {
             }
         }
         merged
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_mir::LocalId;
+
+    use super::{Safety, SafetyEntry, Truth};
+
+    // [TYP-43]
+    #[test]
+    fn merging_safety_entries_keeps_only_what_both_prove() {
+        let mut safety = Safety::default();
+        let all = SafetyEntry::none()
+            .mark_overflow()
+            .mark_divisor()
+            .mark_shift();
+        safety.record(LocalId(0), all);
+        assert!(safety.of(LocalId(0)).overflow_safe());
+        assert!(safety.of(LocalId(0)).divisor_nonzero());
+        assert!(safety.of(LocalId(0)).shift_safe());
+        safety.record(LocalId(0), SafetyEntry::none().mark_overflow());
+        assert!(safety.of(LocalId(0)).overflow_safe());
+        assert!(!safety.of(LocalId(0)).divisor_nonzero());
+        assert!(!safety.of(LocalId(0)).shift_safe());
+        let holds = SafetyEntry::none().mark_known(Truth::Holds);
+        safety.record(LocalId(1), holds);
+        assert_eq!(safety.of(LocalId(1)).known(), Some(Truth::Holds));
+        safety.record(LocalId(1), SafetyEntry::none().mark_known(Truth::Fails));
+        assert_eq!(safety.of(LocalId(1)).known(), None);
+        safety.record(LocalId(2), holds);
+        safety.record(LocalId(2), holds);
+        assert_eq!(safety.of(LocalId(2)).known(), Some(Truth::Holds));
     }
 }
