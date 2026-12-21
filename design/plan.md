@@ -35,10 +35,7 @@ The order is the order of the table. Parts that do not touch each other are buil
 | 5. PostgreSQL | An effect with typed rows, transactions, and migrations |
 | 6. Kafka and DynamoDB | The same, once PostgreSQL has shown the shape |
 
-Speed is work beside these parts, not a part of its own. What is slower than Node on the same program is worth fixing. Longer measurements need a reason.
-
-## Open Questions
-- **One runtime for each core.** The web server spends about 30 percent more processor time per request than one written by hand in Rust when it uses four cores, because requests move between cores. A separate runtime for each core would end that. Then one slow request holds up every connection of its core, and the tasks of a request cannot use other cores.
+Speed is good enough for now, and the parts above come first. A program that got much slower, or needs far more time than it should, is a mistake to fix. The web server keeps one runtime for all cores: one for each core would be faster for short answers, but one slow request would hold up every connection of its core.
 
 ## Then
 We decide from what we learned. `later/` contains ideas that are already worked out. None of them is promised, so nothing that ordinary programs need may be only there: it has a step in this plan. The trait `Hash` is there as well, because only hash collections need it.
