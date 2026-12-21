@@ -1,0 +1,54 @@
+// A `for` over a range reads its bounds once, so changing the variables that hold them in the
+// body does not change how many rounds it has. The same holds for a bound that is a field or the
+// length of an array.
+
+type RangeBound = { stop: i64, start: i64 }
+
+test "a mutable bound that the body changes does not change the loop" {
+  let mut first: i64 = 0
+  let mut last: i64 = 4
+  let mut seen = ""
+  let mut total: i64 = 0
+  for i in first..last {
+    first = first + 10
+    last = last + 10
+    total = total + i
+    seen = "${seen}${i}"
+  }
+  assert(seen == "0123" && total == 6)
+  assert(first == 40 && last == 44)
+  let mut inclusive_last: i64 = 2
+  let mut rounds = 0
+  for _ in 0..=inclusive_last {
+    inclusive_last = inclusive_last - 1
+    rounds = rounds + 1
+  }
+  assert(rounds == 3 && inclusive_last == -1)
+}
+
+test "a bound that is a field is read once" {
+  let mut bound = RangeBound { stop: 4, start: 0 }
+  let mut total: i64 = 0
+  for i in bound.start..bound.stop {
+    bound.stop = 100
+    total = total + i
+  }
+  assert(total == 6 && bound.stop == 100)
+  let mut with_end = RangeBound { stop: 2, start: 0 }
+  let mut count = 0
+  for _ in with_end.start..=with_end.stop {
+    with_end.start = 50
+    count = count + 1
+  }
+  assert(count == 3 && with_end.start == 50)
+}
+
+test "a bound that is an array length is read once" {
+  let mut items = [1, 2, 3, 4]
+  let mut total: i64 = 0
+  for i in 0..items.len() {
+    if i == 1 { items = items.push(9) }
+    total = total + items[i]
+  }
+  assert(total == 10 && items.len() == 5)
+}

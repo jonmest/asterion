@@ -329,3 +329,7 @@ types/TYP_63_integer_functions.ast
 types/TYP_64_zero_divisors.ast
 types/TYP_65_values_from_outside.ast
 types/messages.ast
+expressions/EXP_19_range_form_unchanged_bounds.ast
+expressions/EXP_19_range_edges_and_types.ast
+expressions/EXP_42_array_position_in_loops.ast
+expressions/EXP_42_array_position_when_length_changes.ast

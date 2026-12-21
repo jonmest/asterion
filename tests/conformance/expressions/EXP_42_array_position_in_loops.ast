@@ -1,0 +1,23 @@
+// A position check of `items[i]` is not needed when `i` is the number of a range up to
+// `items.len()` and `items` does not change in the loop. A loop over an array reads each element
+// by position without a check too.
+
+test "a sum over an array by index, by element, and over a matrix" {
+  let items: Array[i64] = [1, 2, 3, 4, 5]
+  let mut by_index: i64 = 0
+  for i in 0..items.len() { by_index = by_index + items[i] }
+  assert(by_index == 15)
+  let mut by_element: i64 = 0
+  for item in items { by_element = by_element + item }
+  assert(by_element == 15)
+  let matrix: Array[Array[i64]] = [[1, 2], [3, 4, 5], []]
+  let mut total: i64 = 0
+  for row in matrix {
+    for item in row { total = total + item }
+  }
+  for r in 0..matrix.len() {
+    let row = matrix[r]
+    for c in 0..row.len() { total = total + row[c] }
+  }
+  assert(total == 30)
+}

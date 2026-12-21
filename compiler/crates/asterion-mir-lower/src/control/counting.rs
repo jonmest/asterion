@@ -16,15 +16,26 @@
 //! no program lives to run them. The loop calls nothing and makes no object.
 
 use asterion_abi::NumberType;
-use asterion_core::{Integer, Ty};
+use asterion_core::{Expr, ExprId, Integer, Ty};
 
 use crate::code::function::{Lowering, Valued};
-use crate::control::loops::ForLoop;
+use crate::control::loops::{ForLoop, RangeEnd};
 use crate::effects::Exit;
 use crate::problem::Lowered;
 use crate::types;
 use asterion_mir::{Block, LocalId, Statement};
 use asterion_mir::{Compared, Comparison, Operator, Value};
+
+/// The locals of a range without its upper end, which counts from one number to the other.
+#[derive(Debug, Clone, Copy)]
+struct Counting {
+    /// The number of this round, which goes up by one after each.
+    item: LocalId,
+    /// The upper end, which is not counted.
+    to: LocalId,
+    /// The type of the numbers.
+    integer: Integer,
+}
 
 /// The locals of a counting loop.
 #[derive(Debug, Clone, Copy)]
@@ -42,6 +53,9 @@ struct Counter {
 impl Lowering<'_, '_> {
     /// The loop of a `for` over a range of whole numbers.
     pub(super) fn counting_loop(&mut self, found: &ForLoop, integer: Integer) -> Lowered<Valued> {
+        if let Some((from, to)) = self.excluded_range(found.items) {
+            return self.direct_counting_loop(found, integer, from, to);
+        }
         let ty = Ty::Integer(integer);
         let items = self.expression(found.items)?;
         let layout = self.context.fields_of(&items.ty, None)?;
@@ -62,6 +76,76 @@ impl Lowering<'_, '_> {
         let (block, ()) = block?;
         self.emit(Statement::Loop(label, block));
         self.unit()
+    }
+
+    /// `a..b`, as the two expressions of its ends, when its items are a call of the prelude's
+    /// `range`.
+    fn excluded_range(&self, items: ExprId) -> Option<(ExprId, ExprId)> {
+        let Expr::Call {
+            used, arguments, ..
+        } = &self.body.expressions[items]
+        else {
+            return None;
+        };
+        if used.member.is_some()
+            || self.context.iterations.range_end(used.function) != Some(RangeEnd::Excluded)
+        {
+            return None;
+        }
+        let [from, to] = &arguments[..] else {
+            return None;
+        };
+        Some((*from, *to))
+    }
+
+    /// A range without its upper end, as a loop with the number as its own counter. The two ends
+    /// are copied before the loop, so changing their variables in the body changes nothing.
+    fn direct_counting_loop(
+        &mut self,
+        found: &ForLoop,
+        integer: Integer,
+        from: ExprId,
+        to: ExprId,
+    ) -> Lowered<Valued> {
+        let ty = Ty::Integer(integer);
+        let from = self.expression(from)?;
+        let from = self.assign("from", ty.clone(), Value::Copy(from.local))?;
+        let to = self.expression(to)?;
+        let to = self.assign("to", ty.clone(), Value::Copy(to.local))?;
+        let item = self.assign("item", ty, Value::Copy(from.local))?;
+        let counting = Counting {
+            item: item.local,
+            to: to.local,
+            integer,
+        };
+        let label = self.loop_label(found.id);
+        self.exits.push(Exit::Loop(label));
+        let block = self.block(|this| this.counting_round(found, &counting));
+        self.exits.pop();
+        let (block, ()) = block?;
+        self.emit(Statement::Loop(label, block));
+        self.unit()
+    }
+
+    /// One round of a range without its upper end: leaves at the end, gives the number to the
+    /// pattern, counts on without a check, and runs the body.
+    fn counting_round(&mut self, found: &ForLoop, counting: &Counting) -> Lowered<()> {
+        let label = self.loop_label(found.id);
+        let ty = Ty::Integer(counting.integer);
+        let inside = self.compare_numbers(
+            Comparison::Less,
+            counting.integer,
+            counting.item,
+            counting.to,
+        )?;
+        self.leave_unless(inside, label);
+        let item = self.assign("number", ty.clone(), Value::Copy(counting.item))?;
+        let one = self.number(ty, 1)?;
+        let next = self.wrapping_one(Operator::Add, counting.integer, counting.item, one.local)?;
+        self.emit(Statement::Set(counting.item, next));
+        self.bind_pattern(found.item, &item)?;
+        self.expression(found.round)?;
+        Ok(())
     }
 
     /// The locals before the loop: `index` is 0 and `remaining` is the distance to the last

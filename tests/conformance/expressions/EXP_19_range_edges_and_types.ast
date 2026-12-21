@@ -1,0 +1,73 @@
+// Empty and backwards ranges have no round, and a range whose bound is the largest number of its
+// type stops without counting past it. Every whole-number type can form a range.
+
+test "empty and backwards ranges have no round" {
+  let mut rounds = 0
+  for _ in 3..3 { rounds = rounds + 1 }
+  for _ in 4..2 { rounds = rounds + 1 }
+  for _ in 3..=2 { rounds = rounds + 1 }
+  for _ in 0u8..0u8 { rounds = rounds + 1 }
+  for _ in 5usize..2usize { rounds = rounds + 1 }
+  for _ in -1i16..-5i16 { rounds = rounds + 1 }
+  for _ in -2i32..=-3i32 { rounds = rounds + 1 }
+  assert(rounds == 0)
+}
+
+test "a range stops at the largest value of each type without wrapping" {
+  let mut last8: u8 = 0
+  let mut rounds = 0
+  for i in 252u8..255u8 {
+    last8 = i
+    rounds = rounds + 1
+  }
+  assert(rounds == 3 && last8 == 254)
+  let mut last_end8: u8 = 0
+  for i in 253u8..=255u8 {
+    last_end8 = i
+    rounds = rounds + 1
+  }
+  assert(last_end8 == 255)
+  let mut last16: i16 = 32767
+  for i in 32764i16..=32767i16 { last16 = i }
+  assert(last16 == 32767)
+  let mut last32: i32 = 0
+  for i in 2147483645i32..2147483647i32 { last32 = i }
+  assert(last32 == 2147483646)
+  let mut last32_end: i32 = 0
+  for i in 2147483645i32..=2147483647i32 { last32_end = i }
+  assert(last32_end == 2147483647)
+  let mut last64: i64 = 0
+  for i in 9223372036854775805i64..9223372036854775807i64 { last64 = i }
+  assert(last64 == 9223372036854775806)
+  let mut last64_end: i64 = 0
+  for i in 9223372036854775805i64..=9223372036854775807i64 { last64_end = i }
+  assert(last64_end == 9223372036854775807)
+  let mut last_u64: u64 = 0
+  for i in 18446744073709551613u64..18446744073709551615u64 { last_u64 = i }
+  assert(last_u64 == 18446744073709551614)
+  let mut last_u64_end: u64 = 0
+  for i in 18446744073709551613u64..=18446744073709551615u64 { last_u64_end = i }
+  assert(last_u64_end == 18446744073709551615)
+  let mut last_size: usize = 0
+  for i in 9007199254740989usize..9007199254740991usize { last_size = i }
+  assert(last_size == 9007199254740990)
+  let mut last_size_end: usize = 0
+  for i in 9007199254740989usize..=9007199254740991usize { last_size_end = i }
+  assert(last_size_end == 9007199254740991)
+}
+
+test "a range works for every whole-number type and a count in the body" {
+  let mut sum: i64 = 0
+  for i in -2i8..3i8 { sum = sum + i.to_i64() }
+  for i in -2i16..3i16 { sum = sum + i.to_i64() }
+  for i in -2i32..3i32 { sum = sum + i.to_i64() }
+  for i in -2i64..3i64 { sum = sum + i }
+  for i in 254u8..=255u8 { sum = sum + i.to_i64() }
+  for i in 2u16..5u16 { sum = sum + i.to_i64() }
+  for i in 2u32..5u32 { sum = sum + i.to_i64() }
+  let mut big: u64 = 0
+  for i in 2u64..5u64 { big = big + i }
+  let mut count: usize = 0
+  for i in 2usize..5usize { count = count + i }
+  assert(sum == 509 + 9 + 9 && big == 9 && count == 9)
+}

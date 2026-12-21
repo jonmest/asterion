@@ -194,6 +194,15 @@ impl<'core> Lowering<'_, 'core> {
     }
 }
 
+/// Whether a range includes its upper end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum RangeEnd {
+    /// `a..b`, without the upper end.
+    Excluded,
+    /// `a..=b`, with the upper end.
+    Included,
+}
+
 /// The functions `start` and `next` of an implementation of `Iter`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Pair {
@@ -209,8 +218,23 @@ pub(crate) struct Iterations {
     list: Option<Pair>,
     map: Option<Pair>,
     set: Option<Pair>,
+    range_without_end: Option<ItemId>,
+    range_with_end: Option<ItemId>,
     pub(crate) array_enumerate: Option<ItemId>,
     pub(crate) array_zip: Option<ItemId>,
+}
+
+impl Iterations {
+    /// Which range constructor a function is, if it is one of the prelude's.
+    pub(super) fn range_end(&self, function: ItemId) -> Option<RangeEnd> {
+        if self.range_without_end == Some(function) {
+            Some(RangeEnd::Excluded)
+        } else if self.range_with_end == Some(function) {
+            Some(RangeEnd::Included)
+        } else {
+            None
+        }
+    }
 }
 
 /// The functions of the implementations of `Iter` for `Range`, `Array`, and `List` that are in the
@@ -227,6 +251,12 @@ pub(crate) fn find_iterations(core: &Program, standard: &UnorderedSet<FileId>) -
         return Iterations::default();
     };
     let prelude = option.id.file;
+    let prelude_function = |name: &str| {
+        core.functions
+            .iter()
+            .find(|found| found.name == name && found.id.file == prelude)
+            .map(|found| found.id)
+    };
     let find = |name: &str, standard_only: Option<&UnorderedSet<FileId>>| {
         let member = |function: &str| {
             let wanted = format!("impl Iter for {name}.{function}");
@@ -272,6 +302,8 @@ pub(crate) fn find_iterations(core: &Program, standard: &UnorderedSet<FileId>) -
         list: find("List[T]", None),
         map: find("Map[K,V]", Some(standard)),
         set: find("Set[T]", Some(standard)),
+        range_without_end: prelude_function("range"),
+        range_with_end: prelude_function("range_with_end"),
         array_enumerate: array_function("enumerate", 1),
         array_zip: array_function("zip", 2),
     }
