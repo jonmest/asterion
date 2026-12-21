@@ -2,7 +2,12 @@
 
 use asterion_span::TextSize;
 
+mod aliases;
+mod checks;
 pub(crate) mod inlay;
+pub(crate) mod rename;
+mod special;
+mod uses;
 
 /// A type or effect that was not written, shown after code for `textDocument/inlayHint`.
 #[derive(Debug, Clone, PartialEq, Eq)]

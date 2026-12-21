@@ -22,6 +22,16 @@ pub trait Host {
     /// The folder with the sources of the standard library that this program brings, each written
     /// where [`library_file`] says, so that the editor can show them. `None` if there is none.
     fn library_folder(&mut self) -> Option<PathBuf>;
+
+    /// Whether a file belongs to a package that came from a Git repository (PKG-13).
+    fn is_git_file(&self, _path: &Path) -> bool {
+        false
+    }
+
+    /// A file in each package of the same workspace that may use the package of `path`.
+    fn workspace_files(&mut self, _path: &Path) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 /// Where the source of a module of the standard library, such as `std/list` or `prelude`, is in

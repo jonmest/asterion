@@ -2,8 +2,8 @@
 
 `asterion-lsp` is the Asterion language server. It speaks the Language Server Protocol to an
 editor and answers with diagnostics, hover types, definitions, references, highlights in a file,
-outlines, completion, signature help, inlay hints, folding ranges, workspace symbols, semantic
-tokens, formatted text, and quick fixes for operations that can stop the program.
+outlines, completion, signature help, rename, inlay hints, folding ranges, workspace symbols,
+semantic tokens, formatted text, and quick fixes for operations that can stop the program.
 
 The crate never reads the disk itself. A `Host` trait gives it packages and source files, so the
 same server runs against the real filesystem in `asterion-cli lsp` and against an in-memory
@@ -26,12 +26,13 @@ messages on the given streams.
    package. A change only marks its package. Analysis runs when no other message is already
    waiting, or before a request needs it, so several edits become one analysis. The server calls
    `asterion_compile::analyze` and publishes diagnostics per file, clearing old ones when a file
-   is fixed or closed.
+   is fixed or closed. For a rename, it also analyzes the other packages of the workspace that
+   depend on the package of the declaration, so that their uses change too.
 4. **Answers.** `answers.rs` uses the analysis `Index` and `Compilation` for hover (type, name,
    declaration header, doc comment), definition (including files of the standard library that
    the host wrote to disk), outline, and formatting through `asterion-fmt`. `typing/` handles
-   completion after a dot, variants in patterns, and names and keywords in scope, plus signature
-   help for the innermost open call. `hints/` walks the checked code of each file without errors
+   completion after a dot, variants in patterns, fields of record literals, modules and names in
+   imports, and names and keywords in scope, plus signature help for the innermost open call. `hints/` walks the checked code of each file without errors
    and adds quiet hints, with severity Hint and code `can-panic`, where an operation can stop the
    program, such as a division by a variable, an index, or a call of `expect`. These hints are
    sent after the ordinary diagnostics of the file and never appear in the compiler's own output.
@@ -50,8 +51,10 @@ messages on the given streams.
    across the files of the project, `textDocument/documentHighlight` marks the uses in one file,
    `textDocument/inlayHint` shows inferred types and effects that were not written,
    `textDocument/foldingRange` folds blocks, matches, declarations, comments, and imports,
-   `workspace/symbol` finds public names by part of the name, and `textDocument/semanticTokens/full`
-   gives the kind of each word.
+   `workspace/symbol` finds public names by part of the name, `textDocument/semanticTokens/full`
+   gives the kind of each word, and `textDocument/rename` with `textDocument/prepareRename`
+   changes a name in every file that uses it, refusing a new name that is invalid, taken, or
+   would hide another, and refusing declarations of the standard library or a package from Git.
 5. **Typing in incomplete code.** Completion and signature help read the text around the cursor
    to see what is asked. If the latest analysis could not check the code before the cursor, they
    fall back to the previous analysis; offset positions are unchanged for text that did not
@@ -67,7 +70,9 @@ The server announces these capabilities in its answer to `initialize`:
 | `textDocument/definition` | Where the name at a place is declared |
 | `textDocument/references` | Every use of the name at a place in the files of the project, with or without the declaration |
 | `textDocument/documentHighlight` | The uses of the name at a place in its own file |
-| `textDocument/completion` | Names and keywords that can be written at a place |
+| `textDocument/prepareRename` | The range and text of the name at a place, when it can be renamed |
+| `textDocument/rename` | Every edit that changes the name at a place, across the package and the workspace packages that use it |
+| `textDocument/completion` | Names and keywords that can be written at a place, fields in a record, modules and names in an import, variants in a match, and operations of an effect |
 | `textDocument/signatureHelp` | The signature of the call around a place, with the parameter at it marked |
 | `textDocument/documentSymbol` | The declarations of a file as a tree |
 | `textDocument/formatting` | The formatted text of a file, or none if it does not parse |
@@ -86,10 +91,10 @@ Diagnostics are sent as `textDocument/publishDiagnostics` notifications.
 | `src/server.rs` | The message loop, lifecycle, capabilities, dispatch |
 | `src/workspace.rs` | Open documents, package analyses, diagnostic publication |
 | `src/answers.rs` | Hover, definition, outline, formatting, and code action answers |
-| `src/requests/` | References, highlights, inlay hints, folding ranges, workspace symbols, and semantic tokens |
+| `src/requests/` | References, highlights, rename, inlay hints, folding ranges, workspace symbols, capabilities, and semantic tokens |
 | `src/typing/` | Completion candidates and signature help |
 | `src/hints/` | Hints for checked code that can panic, their fixes, and the functions of the library and their hints |
-| `src/host.rs` | The `Host` trait for packages, real paths, and standard-library files |
+| `src/host.rs` | The `Host` trait for packages, real paths, standard-library files, and workspace packages |
 | `src/diagnostics.rs` | Converting compiler diagnostics to editor diagnostics |
 | `src/decode.rs`, `src/reply.rs`, `src/wire.rs` | JSON-RPC and LSP message encoding |
 | `src/text.rs`, `src/uri.rs` | Positions, encodings, and file URIs |
@@ -119,8 +124,9 @@ covers diagnostics, hover, definitions, and publication across edits; `hints.rs`
 for code that can panic and the quick fixes for them; `questions.rs` covers outline and
 formatting; `requests.rs` covers references, highlights, inlay hints, folding ranges, workspace
 symbols, and semantic tokens; `completion.rs` covers completion and signature help even in broken
-code; `lifecycle.rs` covers protocol phases, encodings, malformed messages, and unknown request
-errors.
+code; `rename.rs` covers prepareRename and rename of every kind of name; `more.rs` covers completion in
+imports and records and questions across packages and the standard library; `lifecycle.rs` covers
+protocol phases, encodings, malformed messages, and unknown request errors.
 
 From `compiler/`:
 

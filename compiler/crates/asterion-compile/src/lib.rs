@@ -25,7 +25,8 @@ pub use code_view::Code;
 pub use compilation::{Compilation, Library, analyze, compile, compile_packages, library};
 pub use files::{Dependency, Origin, Package, Source, Used};
 pub use project::{
-    Candidate, CandidateKind, Index, Inlay, InlayKind, Outline, OutlineKind, Referred, Spot,
+    Candidate, CandidateKind, Index, Inlay, InlayKind, Outline, OutlineKind, Referred, RenameEdit,
+    RenameKind, RenamePlan, RenameProblem, RenameTarget, Spot,
 };
 pub use surface::{
     ApiChange, ApiChanges, Apis, Change, Number, ReadError, ReadProblem, Surface, VersionChange,

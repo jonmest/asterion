@@ -5,8 +5,10 @@ use asterion_span::{FileId, Span, TextRange};
 use serde_json::{Value, json};
 
 use crate::decode::Declarations;
+use crate::host;
 use crate::reply;
 use crate::text::{self, Encoding, Position};
+use crate::uri;
 use crate::workspace::{Analyzed, Workspace};
 
 /// The answer to `textDocument/references`.
@@ -47,6 +49,13 @@ pub(crate) fn references(
             .then(left.1.end().cmp(&right.1.end()))
     });
     found.dedup_by(|left, right| left.0 == right.0 && left.1 == right.1);
+    if declarations == Declarations::Included
+        && !found
+            .iter()
+            .any(|(file, range)| *file == target.file && *range == target.range)
+    {
+        found.push((target.file, target.range));
+    }
     let locations = found
         .into_iter()
         .map(|(file, range)| location(workspace, compilation, file, range, encoding));
@@ -93,7 +102,13 @@ fn location(
     encoding: Encoding,
 ) -> Value {
     let source = &compilation.files[file];
-    let uri = workspace.address(source.path());
+    let uri = match (compilation.is_library(file), workspace.library.as_ref()) {
+        (true, Some(folder)) => {
+            let module = compilation.module_of(file).unwrap_or_default();
+            uri::from_path(&host::library_file(folder, module))
+        }
+        (true, None) | (false, _) => workspace.address(source.path()),
+    };
     let range = reply::range(text::range(source.text(), range, encoding));
     json!({ "uri": uri, "range": range })
 }

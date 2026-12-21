@@ -18,6 +18,8 @@ pub(crate) enum Failure {
     InvalidParams,
     /// A request came before `initialize`.
     ServerNotInitialized,
+    /// A request failed for a reason that its message says.
+    RequestFailed,
 }
 
 impl Failure {
@@ -28,6 +30,7 @@ impl Failure {
             Self::MethodNotFound => -32601,
             Self::InvalidParams => -32602,
             Self::ServerNotInitialized => -32002,
+            Self::RequestFailed => -32803,
         }
     }
 }

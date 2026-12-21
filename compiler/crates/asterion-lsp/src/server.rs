@@ -5,6 +5,7 @@
 //! once, for the latest text.
 
 use std::io::{self, Read, Write};
+use std::path::Path;
 
 use asterion_compile::Library;
 use serde_json::{Value, json};
@@ -152,13 +153,19 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         if let Some((failure, message)) = refused {
             return self.send(&reply::failure(Some(id), failure, message));
         }
+        if let Request::PrepareRename(at) = &request {
+            return self.prepare_rename(id, at);
+        }
+        if let Request::Rename { at, new_name } = &request {
+            return self.rename(id, at, new_name);
+        }
         let result = match request {
             Request::Initialize { encoding } => {
                 self.phase = Phase::Running;
                 self.encoding = encoding;
                 let folder = self.host.library_folder();
                 self.workspace.library = folder.map(|folder| self.host.real_path(&folder));
-                capabilities(encoding)
+                requests::capabilities::answer(encoding)
             }
             Request::Shutdown => {
                 self.phase = Phase::ShutDown;
@@ -183,6 +190,7 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             Request::Folding { uri } => self.folding(&uri),
             Request::WorkspaceSymbols { query } => self.workspace_symbols(&query)?,
             Request::SemanticTokens { uri } => self.semantic_tokens(&uri)?,
+            Request::PrepareRename(_) | Request::Rename { .. } => Value::Null,
         };
         self.send(&reply::response(id, &result))
     }
@@ -327,6 +335,98 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         ))
     }
 
+    /// The answer to `textDocument/prepareRename`: the range and text of a name that can change.
+    fn prepare_rename(&mut self, id: &RequestId, at: &At) -> io::Result<()> {
+        self.refresh()?;
+        let Some(analyzed) = self.workspace.analyzed(&at.uri) else {
+            return self.send(&reply::failure(
+                Some(id),
+                Failure::RequestFailed,
+                "there is no name to rename here",
+            ));
+        };
+        let source = analyzed.compilation.files[analyzed.file].text();
+        let offset = text::offset(source, at.position, self.encoding);
+        let Some(target) = analyzed.compilation.rename_target(analyzed.file, offset) else {
+            return self.send(&reply::failure(
+                Some(id),
+                Failure::RequestFailed,
+                "there is no name to rename here",
+            ));
+        };
+        if let Some(message) =
+            requests::rename::refused(analyzed.compilation, &target, self.library, self.host)
+        {
+            return self.send(&reply::failure(Some(id), Failure::RequestFailed, &message));
+        }
+        let source = analyzed.compilation.files[target.file].text();
+        let range = reply::range(text::range(source, target.range, self.encoding));
+        let result = json!({ "range": range, "placeholder": target.name });
+        self.send(&reply::response(id, &result))
+    }
+
+    /// The answer to `textDocument/rename`: every edit that changes a name.
+    fn rename(&mut self, id: &RequestId, at: &At, new_name: &str) -> io::Result<()> {
+        self.refresh()?;
+        let Some(analyzed) = self.workspace.analyzed(&at.uri) else {
+            return self.send(&reply::failure(
+                Some(id),
+                Failure::RequestFailed,
+                "there is no name to rename here",
+            ));
+        };
+        let source = analyzed.compilation.files[analyzed.file].text();
+        let offset = text::offset(source, at.position, self.encoding);
+        let Some(target) = analyzed.compilation.rename_target(analyzed.file, offset) else {
+            return self.send(&reply::failure(
+                Some(id),
+                Failure::RequestFailed,
+                "there is no name to rename here",
+            ));
+        };
+        if let Some(message) =
+            requests::rename::refused(analyzed.compilation, &target, self.library, self.host)
+        {
+            return self.send(&reply::failure(Some(id), Failure::RequestFailed, &message));
+        }
+        let target_path = analyzed.compilation.files[target.file].path().to_owned();
+        let target_offset = target.range.start();
+        let first = match analyzed.compilation.rename(analyzed.file, offset, new_name) {
+            Ok(plan) => plan,
+            Err(problem) => {
+                let message = requests::rename::problem(&problem);
+                return self.send(&reply::failure(Some(id), Failure::RequestFailed, &message));
+            }
+        };
+        let mut raw = requests::rename::raw_edits(analyzed.compilation, &first, self.encoding);
+        let siblings = self.host.workspace_files(Path::new(&target_path));
+        for sibling in siblings {
+            let Some(compilation) = self
+                .workspace
+                .analyze_path(&sibling, self.host, self.library)
+            else {
+                continue;
+            };
+            let Some(file) = compilation
+                .files
+                .iter()
+                .find(|(_, source)| source.path() == target_path)
+                .map(|(id, _)| id)
+            else {
+                continue;
+            };
+            if let Ok(plan) = compilation.rename(file, target_offset, new_name) {
+                raw.extend(requests::rename::raw_edits(
+                    &compilation,
+                    &plan,
+                    self.encoding,
+                ));
+            }
+        }
+        let result = requests::rename::answer(&self.workspace, raw);
+        self.send(&reply::response(id, &result))
+    }
+
     fn format(&mut self, uri: &str) -> io::Result<Value> {
         let Some(text) = self.workspace.text(uri) else {
             return Ok(Value::Null);
@@ -372,33 +472,4 @@ enum Question {
     Hover,
     Definition,
     Highlight,
-}
-
-/// What the server can do. It says only what works.
-fn capabilities(encoding: Encoding) -> Value {
-    let token_types = requests::tokens::TYPES;
-    json!({
-        "capabilities": {
-            "positionEncoding": encoding.name(),
-            // The whole text with each change.
-            "textDocumentSync": { "openClose": true, "change": 1, "save": { "includeText": false } },
-            "hoverProvider": true,
-            "definitionProvider": true,
-            "referencesProvider": true,
-            "documentHighlightProvider": true,
-            "inlayHintProvider": true,
-            "foldingRangeProvider": true,
-            "workspaceSymbolProvider": true,
-            "semanticTokensProvider": {
-                "legend": { "tokenTypes": token_types, "tokenModifiers": [] },
-                "full": true,
-            },
-            "completionProvider": { "triggerCharacters": ["."] },
-            "signatureHelpProvider": { "triggerCharacters": ["(", ","] },
-            "documentSymbolProvider": true,
-            "documentFormattingProvider": true,
-            "codeActionProvider": true,
-        },
-        "serverInfo": { "name": "asterion", "version": env!("CARGO_PKG_VERSION") },
-    })
 }

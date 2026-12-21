@@ -5,6 +5,8 @@
 //! a place in the text that did not change since is the same place in theirs, so the editor does
 //! not wait for its last change to be analyzed.
 
+use asterion_compile::asterion_syntax::ast::{self, AstNode};
+use asterion_compile::asterion_syntax::{SyntaxKind, parse};
 use asterion_compile::{Candidate, CandidateKind, Library};
 use asterion_span::TextSize;
 use serde_json::{Value, json};
@@ -32,6 +34,12 @@ enum Asked {
     Variant(usize),
     /// A name that starts at this offset, and whether a keyword can be there.
     Name(usize, Keywords),
+    /// A module path after `import` with the prefix already written.
+    ImportPaths(String),
+    /// The names after `import path with`.
+    ImportNames(String),
+    /// The fields of the record whose constructor or base ends at this offset.
+    Fields(usize),
 }
 
 /// Which keywords can be at a place.
@@ -66,15 +74,24 @@ impl Question {
             let compilation = analyzed.compilation;
             let file = analyzed.file;
             let at = |offset| place_in(compilation.files[file].text(), source, offset);
-            match self.asked {
+            match &self.asked {
                 Asked::Member(end, _) => {
-                    at(end).and_then(|end| compilation.members(library, file, end))
+                    at(*end).and_then(|end| compilation.members(library, file, end))
                 }
                 Asked::Variant(end) => {
-                    at(end).and_then(|end| compilation.variants(library, file, end))
+                    at(*end).and_then(|end| compilation.variants(library, file, end))
                 }
                 Asked::Name(start, _) => {
-                    at(start).map(|start| compilation.names(library, file, start))
+                    at(*start).map(|start| compilation.names(library, file, start))
+                }
+                Asked::ImportPaths(prefix) => {
+                    Some(compilation.import_paths(library, file, prefix.as_str()))
+                }
+                Asked::ImportNames(path) => {
+                    Some(compilation.import_names(library, file, path.as_str()))
+                }
+                Asked::Fields(end) => {
+                    at(*end).and_then(|end| compilation.record_fields(library, file, end))
                 }
             }
         })
@@ -83,10 +100,14 @@ impl Question {
     /// The text without the dot and the name after it, in which the code before the dot is
     /// complete, if a dot is asked about.
     pub(crate) fn without_member(&self, source: &str) -> Option<String> {
-        let Asked::Member(end, word_end) = self.asked else {
+        let Asked::Member(end, word_end) = &self.asked else {
             return None;
         };
-        Some(format!("{}{}", source.get(..end)?, source.get(word_end..)?))
+        Some(format!(
+            "{}{}",
+            source.get(..*end)?,
+            source.get(*word_end..)?
+        ))
     }
 
     /// The answer, with the candidates that were found and the keywords that can be there, in
@@ -119,6 +140,12 @@ fn asked(source: &str, offset: usize) -> Asked {
         .unwrap_or_default();
     let start = before.len() - word.len();
     let ahead = before.get(..start).unwrap_or_default();
+    if let Some(found) = import_asked(before) {
+        return found;
+    }
+    if let Some(end) = record_end(source, offset) {
+        return Asked::Fields(end);
+    }
     if let Some(dot) = ahead.strip_suffix('.')
         && !dot.ends_with('.')
         && dot.ends_with(|character: char| is_name(character) || ")]}\"'".contains(character))
@@ -142,6 +169,51 @@ fn asked(source: &str, offset: usize) -> Asked {
         (true, None) => Keywords::AtTop,
     };
     Asked::Name(start, keywords)
+}
+
+/// What an import asks, if the line before `before` is an import.
+fn import_asked(before: &str) -> Option<Asked> {
+    let line = before.rsplit('\n').next().unwrap_or_default();
+    let line = line.trim_start();
+    let rest = line.strip_prefix("import ")?;
+    if let Some((path, after)) = rest.split_once(" with ") {
+        let _ = after;
+        let path = path.trim();
+        if path.is_empty() {
+            return None;
+        }
+        return Some(Asked::ImportNames(path.to_owned()));
+    }
+    let path = rest.trim_start();
+    path.contains('/')
+        .then(|| Asked::ImportPaths(path.to_owned()))
+}
+
+/// Where the constructor or base of the record around `offset` ends.
+fn record_end(source: &str, offset: usize) -> Option<usize> {
+    if offset == 0 {
+        return None;
+    }
+    let parsed = parse(source);
+    let at = TextSize::try_from(offset).ok()?;
+    let node = parsed
+        .syntax()
+        .descendants()
+        .filter(|node| {
+            matches!(node.kind(), SyntaxKind::RecordExpr | SyntaxKind::UpdateExpr)
+                && node.text_range().start() < at
+                && at <= node.text_range().end()
+        })
+        .min_by_key(|node| node.text_range().len())?;
+    if let Some(record) = ast::RecordExpr::cast(node.clone()) {
+        return record
+            .name()
+            .map(|name| usize::from(name.syntax().text_range().end()));
+    }
+    let update = ast::UpdateExpr::cast(node)?;
+    update
+        .base()
+        .map(|base| usize::from(base.syntax().text_range().end()))
 }
 
 pub(crate) fn is_name(character: char) -> bool {

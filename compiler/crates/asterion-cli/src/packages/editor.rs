@@ -52,6 +52,25 @@ impl Host for Disk {
         disk::full_path(path).unwrap_or_else(|_| path.to_owned())
     }
 
+    fn is_git_file(&self, path: &Path) -> bool {
+        let full = disk::full_path(path).unwrap_or_else(|_| path.to_owned());
+        disk::cache().is_some_and(|cache| full.starts_with(cache.join("git")))
+    }
+
+    fn workspace_files(&mut self, path: &Path) -> Vec<PathBuf> {
+        let Ok(root) = package_of(path) else {
+            return Vec::new();
+        };
+        let root = disk::full_path(&root).unwrap_or(root);
+        let Ok(members) = workspace::sharing(&root) else {
+            return Vec::new();
+        };
+        let files = members
+            .into_iter()
+            .filter(|member| disk::full_path(member).map_or(true, |full| full != root));
+        files.map(|member| member.join(manifest::FILE)).collect()
+    }
+
     /// `<cache>/<version>/stdlib`, such as `~/.cache/asterion/0.1.0-3fa2c91b07de/stdlib`. The
     /// version is that of the program and the start of a hash of all modules of the library, so
     /// that a program with other sources writes them into another folder. A file that is missing

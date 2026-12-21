@@ -11,6 +11,10 @@ mod lifecycle;
 #[cfg(test)]
 mod memory;
 #[cfg(test)]
+mod more;
+#[cfg(test)]
 mod questions;
+#[cfg(test)]
+mod rename;
 #[cfg(test)]
 mod requests;

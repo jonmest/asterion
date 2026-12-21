@@ -55,7 +55,7 @@ fn wrong_messages_get_errors_and_the_session_goes_on() {
     let mut messages = vec![
         hover,
         memory::initialize(&[]),
-        memory::request(4, "textDocument/rename", &json!({})),
+        memory::request(4, "textDocument/unknown", &json!({})),
         memory::request(
             5,
             "textDocument/hover",

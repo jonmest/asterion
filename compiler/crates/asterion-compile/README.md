@@ -17,6 +17,8 @@ program. The command line supplies the files; targets receive the Core `Program`
   declaration at each place and the hints that the editor shows without writing them, for the
   language server.
 - `library()` returns the paths and text of the embedded standard library modules.
+- `Compilation::rename_target` and `Compilation::rename` find the name at a place and the edits
+  that change every use of it, with checks for an invalid, taken, or hidden name.
 
 All return a `Compilation`:
 
@@ -62,7 +64,7 @@ If an error was reported, `program` is `None`. Warnings alone do not prevent Cor
 | Path | What is in it |
 |---|---|
 | `src/compilation.rs` | The public entry points, `Compilation`, and `Library` |
-| `src/project/` | All files of a program together; checking, reuse, lowering, index, and inlay hints |
+| `src/project/` | All files of a program together; checking, reuse, lowering, index, rename, and inlay hints |
 | `src/code/` | Source-level code and checked facts lowered into Core |
 | `src/files.rs` | Source, package, dependency, and origin types |
 | `src/start.rs` | Finding `main`, its failures, and lowering the program start |
@@ -92,7 +94,7 @@ If an error was reported, `program` is `None`. Warnings alone do not prevent Cor
 `tests/it/project.rs` compiles small programs from text, reusing one standard library per test
 thread. The test modules cover Core output, valid and invalid programs, standard-library reuse
 and statelessness, packages, APIs and version changes, remote effects, in-place array warnings,
-and index/completion data.
+index/completion data, and rename.
 
 From `compiler/`:
 

@@ -136,6 +136,87 @@ impl Compilation {
         (!found.is_empty()).then_some(found)
     }
 
+    /// The modules that `import` can write with the prefix that is already there.
+    #[must_use]
+    pub fn import_paths(&self, library: &Library, file: FileId, prefix: &str) -> Vec<Candidate> {
+        let Some(asked) = Asked::new(self, library, file) else {
+            return Vec::new();
+        };
+        let paths = asked.kept.modules.importable_from(file);
+        let paths: Vec<_> = paths.filter(|path| path.starts_with(prefix)).collect();
+        paths
+            .into_iter()
+            .map(|path| {
+                let label = path.strip_prefix(prefix).unwrap_or(&path).to_owned();
+                Candidate {
+                    label,
+                    kind: CandidateKind::Module,
+                    detail: format!("import {path}"),
+                    doc: String::new(),
+                }
+            })
+            .collect()
+    }
+
+    /// The names that `import path with` can bring into `file`.
+    #[must_use]
+    pub fn import_names(&self, library: &Library, file: FileId, path: &str) -> Vec<Candidate> {
+        let Some(asked) = Asked::new(self, library, file) else {
+            return Vec::new();
+        };
+        let Some(target) = asked.kept.modules.find_from(file, path) else {
+            return Vec::new();
+        };
+        if target == file {
+            return Vec::new();
+        }
+        let items = asked.tree(target).items.iter();
+        let usable = items.filter(|item| {
+            completion_has_name(item)
+                && item.visible_to(file, &asked.kept.modules)
+                && item.id.file != file
+        });
+        usable
+            .filter_map(|item| {
+                let kind = item_kind(&item.kind)?;
+                asked.candidate(item.id, None, kind)
+            })
+            .collect()
+    }
+
+    /// The fields of the record literal or update at `offset`, if it is one.
+    #[must_use]
+    pub fn record_fields(
+        &self,
+        library: &Library,
+        file: FileId,
+        offset: TextSize,
+    ) -> Option<Vec<Candidate>> {
+        let asked = Asked::new(self, library, file)?;
+        let mut owners: Vec<_> = asked
+            .spots
+            .iter()
+            .filter(|spot| {
+                spot.range.contains_inclusive(offset)
+                    && spot
+                        .owner
+                        .is_some_and(|owner| matches!(owner, Owner::Named(_)))
+            })
+            .filter_map(|spot| match spot.owner? {
+                Owner::Named(item) => Some((spot.range.len(), item)),
+                Owner::Primitive(_) | Owner::Array => None,
+            })
+            .collect();
+        owners.sort_by_key(|(len, _)| *len);
+        for (_, item) in owners {
+            let found = members::fields(&asked, item);
+            if !found.is_empty() {
+                return Some(found);
+            }
+        }
+        None
+    }
+
     /// The names that code at `offset` in `file` can use: its variables and parameters, the
     /// declarations and imports of its module, and the prelude. A later name hides an earlier one
     /// with the same text.
@@ -391,5 +472,20 @@ pub(crate) fn has_own_name(item: &Item) -> bool {
         | ItemKind::Trait
         | ItemKind::Effect(_)
         | ItemKind::EffectAlias => true,
+    }
+}
+
+fn completion_has_name(item: &Item) -> bool {
+    has_own_name(item)
+}
+
+fn item_kind(kind: &ItemKind) -> Option<CandidateKind> {
+    match kind {
+        ItemKind::Function | ItemKind::ExternFunction(_) => Some(CandidateKind::Function),
+        ItemKind::Const => Some(CandidateKind::Value),
+        ItemKind::Type(..) => Some(CandidateKind::Type),
+        ItemKind::Trait => Some(CandidateKind::Trait),
+        ItemKind::Effect(_) | ItemKind::EffectAlias => Some(CandidateKind::Effect),
+        ItemKind::TraitFunction | ItemKind::ImplFunction | ItemKind::Impl | ItemKind::Test => None,
     }
 }

@@ -59,6 +59,8 @@ pub(crate) enum Request {
     CodeAction { uri: String, range: Range },
     References { at: At, declarations: Declarations },
     Highlight(At),
+    PrepareRename(At),
+    Rename { at: At, new_name: String },
     Inlay { uri: String, range: Option<Range> },
     Folding { uri: String },
     WorkspaceSymbols { query: String },
@@ -149,6 +151,8 @@ fn request(id: RequestId, method: &str, params: &Value) -> Incoming {
         "textDocument/documentSymbol" => document(params).map(|uri| Request::Symbols { uri }),
         "textDocument/references" => references(params),
         "textDocument/documentHighlight" => at(params).map(Request::Highlight),
+        "textDocument/prepareRename" => at(params).map(Request::PrepareRename),
+        "textDocument/rename" => rename(params),
         "textDocument/inlayHint" => document(params).map(|uri| Request::Inlay {
             uri,
             range: params.get("range").and_then(range_value),
@@ -170,6 +174,12 @@ fn request(id: RequestId, method: &str, params: &Value) -> Incoming {
         Some(request) => Incoming::Request { id, request },
         None => invalid(Some(id), Problem::Parameters),
     }
+}
+
+fn rename(params: &Value) -> Option<Request> {
+    let at = at(params)?;
+    let new_name = text(params.get("newName"))?;
+    Some(Request::Rename { at, new_name })
 }
 
 fn references(params: &Value) -> Option<Request> {
@@ -296,7 +306,7 @@ mod tests {
             decode(exit.as_bytes()),
             Incoming::Notification(Notification::Exit)
         );
-        let unknown = r#"{"jsonrpc":"2.0","id":"a","method":"textDocument/rename","params":{}}"#;
+        let unknown = r#"{"jsonrpc":"2.0","id":"a","method":"textDocument/unknown","params":{}}"#;
         assert_eq!(
             decode(unknown.as_bytes()),
             Incoming::Unknown {

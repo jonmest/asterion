@@ -6,7 +6,7 @@ use asterion_core::Program;
 use asterion_diag::{Diagnostic, Diagnostics, ErrorReported, Location};
 use asterion_resolve::{PackageId, SourceMap};
 use asterion_span::{
-    Anchor, FileId, ItemId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap,
+    Anchor, FileId, ItemId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap, UnorderedSet,
 };
 
 use crate::files::{File, Origin, Package, Source};
@@ -123,6 +123,8 @@ pub struct Compilation {
     maps: UnorderedMap<FileId, SourceMap>,
     /// The path of the module in each file, such as `ui/page`.
     modules: UnorderedMap<FileId, String>,
+    /// The files of the standard library.
+    library_files: UnorderedSet<FileId>,
 }
 
 impl Compilation {
@@ -132,6 +134,12 @@ impl Compilation {
         let file = anchor.item.file;
         let range = self.maps.get(&file)?.find(anchor)?;
         Some(Span { file, range })
+    }
+
+    /// Whether a file belongs to the standard library.
+    #[must_use]
+    pub fn is_library(&self, file: FileId) -> bool {
+        self.library_files.contains(&file)
     }
 
     /// The path of the module in a file, such as `ui/page`, as other modules import it.
@@ -258,6 +266,9 @@ fn run(library: &Library, packages: Vec<Package>, wanted: Wanted) -> Compilation
         files: library.files.clone(),
         ..Compilation::default()
     };
+    for (file, _) in library.files.iter() {
+        compilation.library_files.insert(file);
+    }
     let mut syntax = library.syntax.clone();
     let parsed = library.prepared.as_ref().ok().map(|prepared| {
         let project = parse(

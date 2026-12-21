@@ -128,7 +128,7 @@ fn effect(asked: &Asked<'_>, effect: ItemId) -> Vec<Candidate> {
 }
 
 /// The fields of a record that the file that asks can see.
-fn fields(asked: &Asked<'_>, item: ItemId) -> Vec<Candidate> {
+pub(crate) fn fields(asked: &Asked<'_>, item: ItemId) -> Vec<Candidate> {
     let is_open = asked
         .item(item)
         .is_some_and(|declared| declared.is_open_to(asked.from));

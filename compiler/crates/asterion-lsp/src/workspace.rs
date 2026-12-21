@@ -239,6 +239,17 @@ impl Workspace {
         Some(self.analyze(loaded, library, Some(&instead)))
     }
 
+    /// Compiles the package at `path`, with the open documents in place of their files.
+    pub(crate) fn analyze_path(
+        &self,
+        path: &Path,
+        host: &mut impl Host,
+        library: &Library,
+    ) -> Option<Compilation> {
+        let loaded = host.packages(path).ok()?;
+        Some(self.analyze(loaded, library, None))
+    }
+
     /// The document in a compilation of its package.
     pub(crate) fn find<'analysis>(
         &self,
