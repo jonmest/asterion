@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use asterion_compile::Library;
 
+use crate::build::starts;
 use crate::disk;
 use crate::program::{self, Wanted};
 
@@ -24,13 +25,18 @@ pub(crate) enum Replace {
 
 /// Runs the program at `path` with `arguments` (PRG-12), and ends with its exit code (PRG-05).
 pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io::Result<ExitCode> {
-    let compiled = program::compile(path, &Library::new(), err)?;
+    let library = Library::new();
+    let compiled = program::compile(path, &library, err)?;
     let Some((Some(program), places)) =
         compiled.map(|compiled| (compiled.compilation.program, compiled.places))
     else {
         return Ok(ExitCode::FAILURE);
     };
     let program = program.for_main();
+    if let Some(problem) = starts::only_native(&program, &library) {
+        writeln!(err, "error: {problem}")?;
+        return Ok(ExitCode::FAILURE);
+    }
     let functions = program.foreign.iter().map(|function| Wanted {
         name: &function.name,
         file: &function.file,

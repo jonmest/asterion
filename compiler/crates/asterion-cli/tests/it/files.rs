@@ -4,7 +4,7 @@ mod build;
 mod conformance;
 mod file_system;
 mod fmt;
-mod folder;
+pub(crate) mod folder;
 mod foreign;
 mod git;
 mod packages;

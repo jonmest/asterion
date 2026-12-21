@@ -363,6 +363,19 @@ macro_rules! with_runtime_functions {
             fn ast_https_open(request, keys) -> Pair = HttpsOpen;
             /// `HttpSetup.listen(address, settings)`.
             fn ast_http_setup_listen(address, settings) -> Pair = HttpSetupListen;
+            // The client of Postgres (PRG-28).
+            /// `Postgres.open(options)`.
+            fn ast_postgres_open(options) -> Pair = PostgresOpen;
+            /// `Postgres.run(pool, within, query)`.
+            fn ast_postgres_run(pool, within, query) -> Pair = PostgresRun;
+            /// `Postgres.begin(pool, within, isolation)`.
+            fn ast_postgres_begin(pool, within, isolation) -> Pair = PostgresBegin;
+            /// `Postgres.commit(transaction)`.
+            fn ast_postgres_commit(transaction) -> Pair = PostgresCommit;
+            /// `Postgres.finish(transaction)`.
+            fn ast_postgres_finish(transaction) -> Nothing = PostgresFinish;
+            /// `Postgres.close(pool)`.
+            fn ast_postgres_close(pool) -> Nothing = PostgresClose;
 
             // Numbers: reading them, checking that a number fits, converting, and the operations
             // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).

@@ -7,6 +7,7 @@ mod http;
 mod numbers;
 mod objects;
 mod panics;
+mod postgres;
 mod system;
 mod text;
 
@@ -44,6 +45,10 @@ pub(crate) use objects::{
     ast_retain, ast_retain_shared, ast_row_handlers, ast_share,
 };
 pub(crate) use panics::{ast_division_by_zero, ast_no_element, ast_overflow, ast_panic};
+pub(crate) use postgres::{
+    ast_postgres_begin, ast_postgres_close, ast_postgres_commit, ast_postgres_finish,
+    ast_postgres_open, ast_postgres_run,
+};
 pub(crate) use system::{
     ast_clock_now, ast_env_args, ast_env_var, ast_files_close, ast_files_create_folder,
     ast_files_info, ast_files_list, ast_files_open, ast_files_read, ast_files_read_line,

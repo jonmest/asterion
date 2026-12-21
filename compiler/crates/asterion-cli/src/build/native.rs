@@ -187,7 +187,7 @@ fn executable(
     let Some(image) = image(&program, machine, &standard, err)? else {
         return Ok(None);
     };
-    let Some(start) = runtime(starts::needed(&program), machine, err)? else {
+    let Some(start) = runtime(starts::needed(&program, library), machine, err)? else {
         return Ok(None);
     };
     let bytes = asterion_codegen_native::executable(&start, &image, machine);

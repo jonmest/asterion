@@ -8,6 +8,8 @@ mod explain;
 #[expect(clippy::disallowed_methods, reason = "these tests need source files")]
 mod files;
 #[cfg(test)]
+mod postgres;
+#[cfg(test)]
 mod program;
 #[cfg(test)]
 mod random;

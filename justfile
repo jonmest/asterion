@@ -40,8 +40,9 @@ fmt:
 
 # The runtime library of the native target, next to `asterion` in `target/debug` and `target/release`
 # (decision 0029). Needs the target `musl`, which `rust-toolchain.toml` lists.
-# There are two start programs: `asterion-start-plain` without TLS and HTTP/2, for a program that
-# sends no requests, and `asterion-start` with them.
+# There are three start programs: `asterion-start-plain` without TLS and HTTP/2, for a program that
+# sends no requests, `asterion-start` with them, and `asterion-start-postgres` with the client of
+# Postgres as well (decision 0034).
 runtime:
     cd runtime && cargo build --release --target {{musl}} --no-default-features
     mkdir -p target/debug target/release
@@ -50,6 +51,9 @@ runtime:
     cd runtime && cargo build --release --target {{musl}}
     cp runtime/target/{{musl}}/release/asterion-start target/debug/
     cp runtime/target/{{musl}}/release/asterion-start target/release/
+    cd runtime && cargo build --release --target {{musl}} --features postgres
+    cp runtime/target/{{musl}}/release/asterion-start target/debug/asterion-start-postgres
+    cp runtime/target/{{musl}}/release/asterion-start target/release/asterion-start-postgres
 
 # The runtime library for the other machine, `linux-arm64` or `linux-x64`, for `asterion build
 # --target` with that name (decision 0031). It goes next to the `asterion` in each of the folders.
@@ -76,6 +80,7 @@ runtime-for machine *folders="target/debug target/release":
     }
     build asterion-start-plain --no-default-features
     build asterion-start
+    build asterion-start-postgres --features postgres
 
 # Runs random programs on JavaScript and on the native target and compares them (not nextest, whose time limit would stop a long run).
 random-native seed="1" count="500":
@@ -118,6 +123,8 @@ install:
     cp runtime/target/{{musl}}/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/asterion-start-plain"
     cd runtime && cargo build --release --target {{musl}}
     cp runtime/target/{{musl}}/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/"
+    cd runtime && cargo build --release --target {{musl}} --features postgres
+    cp runtime/target/{{musl}}/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/asterion-start-postgres"
     ln -sf asterion "${CARGO_HOME:-$HOME/.cargo}/bin/ast"
 
 # Installs the tools that the other commands need.

@@ -8,6 +8,7 @@ use asterion_compile::Library;
 
 use crate::build::page;
 use crate::build::record::{self, Build, Earlier, File};
+use crate::build::starts;
 use crate::changes;
 use crate::disk;
 use crate::packages::lock::{self, Entry};
@@ -29,6 +30,10 @@ pub(crate) fn run(path: &Path, library: &Library, err: &mut impl Write) -> io::R
     };
     changes::api::warn(path, &compiled.compilation.apis, err)?;
     let program = program.for_main();
+    if let Some(problem) = starts::only_native(&program, library) {
+        writeln!(err, "error: {problem}")?;
+        return Ok(ExitCode::FAILURE);
+    }
     let places = &compiled.places;
     let folders = places.iter().enumerate();
     let folders: Vec<_> = folders.map(|(index, place)| folder(index, place)).collect();

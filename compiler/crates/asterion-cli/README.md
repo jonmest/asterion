@@ -68,10 +68,11 @@ and the native runner start external programs.
   analysis belong in compiler crates; reading packages and choosing targets belong here.
 - **Only `disk.rs` should do file I/O.** New file access goes through it so the exception stays
   reviewable and the language server can use its own `Host`.
-- **Native builds need the runtime library.** `asterion` finds `asterion-start` or
-  `asterion-start-plain` next to itself, as `build/starts.rs` chooses, or the file at the path in
-  `ASTERION_RUNTIME`. `just runtime` puts both in `target/debug` and `target/release`. Those for
-  another machine have its name at the end (`just runtime-for`).
+- **Native builds need the runtime library.** `asterion` finds `asterion-start`,
+  `asterion-start-plain`, or `asterion-start-postgres` next to itself, as `build/starts.rs`
+  chooses, or the file at the path in `ASTERION_RUNTIME`. `just runtime` puts them in
+  `target/debug` and `target/release`. Those for another machine have its name at the end
+  (`just runtime-for`).
 - **Debug switches are read here.** `ASTERION_DEBUG_CORE`, `ASTERION_DEBUG_MIR`,
   `ASTERION_DEBUG_CLIF`, `ASTERION_CHECK_MIR`, `ASTERION_CHECK_OBJECTS`, and debug-only `ASTERION_COUNT_SLIP` affect
   compiler or runtime checks without changing the language.

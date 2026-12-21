@@ -1,0 +1,179 @@
+//! Programs that use Postgres (PRG-28), on the native target. A server of the tests speaks the
+//! protocol, so they need no Postgres. One more test runs only when `ASTERION_TEST_POSTGRES` holds
+//! the address of a real one, in which it makes and removes the schema `asterion_test`.
+//! Needs the start programs next to `asterion`: `just runtime`.
+
+use std::env;
+use std::path::Path;
+use std::process::{Command, Output};
+
+use super::server::Server;
+use crate::files::folder;
+
+/// Runs `asterion` with these arguments, and `url` as the address of the database.
+fn asterion(arguments: &[&str], url: &str) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(arguments)
+        .env("DATABASE_URL", url)
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap()
+}
+
+/// A program next to this file.
+fn program(name: &str) -> String {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/postgres");
+    folder.join(name).to_str().unwrap().to_owned()
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// What a program prints on the native target.
+fn printed(name: &str, url: &str) -> String {
+    let output = asterion(&["run", "--target", "native", &program(name)], url);
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    text(&output.stdout)
+}
+
+/// What `scripted/main.ast` prints.
+fn expected_output() -> String {
+    let duplicate = "Violated { constraint: Unique, name: \"orders_customer_key\", \
+                     table: \"orders\", message: \"duplicate key\" }";
+    let expected = [
+        "[Order { id: 7, customer: \"Ada\", note: None }]",
+        "BadColumn { column: \"id\", problem: \"`String` cannot be read from `int4`\" }",
+        "1",
+        duplicate,
+        "1",
+        duplicate,
+        "1",
+        duplicate,
+        "TimedOut(\"a statement took longer than 500ms\")",
+        "1",
+    ];
+    format!("{}\n", expected.join("\n"))
+}
+
+/// What `scripted/main.ast` asks until its statement that takes too long.
+fn expected_statements() -> Vec<String> {
+    let select = "select * from orders where customer = $1";
+    let insert = "insert into orders (customer) values ($1)";
+    vec![
+        "connection".to_owned(),
+        format!("{select} ['; drop table orders; --]"),
+        format!("{select} [Ada]"),
+        format!("{insert} [Ada]"),
+        format!("{insert} [twice]"),
+        "begin".to_owned(),
+        format!("{insert} [Ada]"),
+        "commit".to_owned(),
+        "begin".to_owned(),
+        "savepoint s1".to_owned(),
+        format!("{insert} [twice]"),
+        "rollback to savepoint s1; release savepoint s1".to_owned(),
+        format!("{insert} [Bob]"),
+        "commit".to_owned(),
+        "begin".to_owned(),
+        format!("{insert} [twice]"),
+        "rollback".to_owned(),
+        "select sleep".to_owned(),
+    ]
+}
+
+// [PRG-28]
+#[test]
+fn a_program_asks_a_server_and_takes_back_what_failed() {
+    Server::during(|server| {
+        assert_eq!(
+            printed("scripted/main.ast", &server.url()),
+            expected_output()
+        );
+        let mut asked = server.asked();
+        let expected = expected_statements();
+        let mut last = asked.split_off(expected.len());
+        assert_eq!(asked, expected);
+        // The server hears of the stop and of the next connection at about the same time.
+        last.sort();
+        let insert = "insert into orders (customer) values ($1) [Eve]";
+        assert_eq!(last, ["connection", insert, "stop"]);
+    });
+}
+
+// [PRG-28]
+#[test]
+fn a_connection_that_cannot_be_made_says_why_without_the_password() {
+    let run = |url: &str| {
+        let output = asterion(
+            &["run", "--target", "native", &program("scripted/main.ast")],
+            url,
+        );
+        assert!(!output.status.success());
+        text(&output.stderr)
+    };
+    let refused = run("postgres://ada:secret@127.0.0.1:1/shop?sslmode=disable");
+    assert!(
+        refused.contains("no connection to the database: "),
+        "{refused}"
+    );
+    assert!(refused.contains("refused"), "{refused}");
+    let wrong = run("postgres://ada:secret@127.0.0.1:port/shop");
+    assert!(wrong.contains("the address cannot be read"), "{wrong}");
+    assert!(!refused.contains("secret") && !wrong.contains("secret"));
+}
+
+/// The executable of a program.
+fn built(name: &str, source: &str) -> Vec<u8> {
+    let folder = folder::empty(name);
+    let file = folder.join("src/main.ast");
+    folder::write(&file, source);
+    let output = asterion(
+        &["build", "--target", "native", folder.to_str().unwrap()],
+        "",
+    );
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    folder::read(&folder.join("dist/main"))
+}
+
+// [PRG-28]
+#[test]
+fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
+    let start = Path::new(env!("CARGO_BIN_EXE_asterion"));
+    let start = |name: &str| folder::read(&start.with_file_name(name));
+    let client = built("postgres_client", include_str!("scripted/main.ast"));
+    assert!(client.starts_with(&start("asterion-start-postgres")));
+    let answered = "import std/postgres with sql\n\n\
+                    fn main() -> Unit does Console {\n  \
+                    let done = postgres.answered(fn(_) postgres.changed(1)) {\n    \
+                    try postgres.execute(sql\"delete from orders\")\n  }\n  \
+                    Console.print_line(done.debug())\n}\n";
+    assert!(built("postgres_answered", answered).starts_with(&start("asterion-start-plain")));
+}
+
+// [PRG-28]
+#[test]
+fn a_program_that_connects_cannot_become_javascript() {
+    let expected = "error: this program connects to Postgres, which only the native target can: \
+                    use `--target native`\n";
+    for command in ["build", "run"] {
+        let output = asterion(&[command, &program("scripted/main.ast")], "");
+        assert!(!output.status.success());
+        assert_eq!(text(&output.stderr), expected);
+    }
+}
+
+// [PRG-28]
+#[test]
+fn a_program_works_with_a_real_server_if_there_is_one() {
+    let Some(url) = env::var_os("ASTERION_TEST_POSTGRES") else {
+        return;
+    };
+    let url = url.into_string().unwrap();
+    let mark = if url.contains('?') { '&' } else { '?' };
+    let url = format!("{url}{mark}options=-csearch_path%3Dasterion_test");
+    assert_eq!(
+        printed("real/main.ast", &url),
+        include_str!("real/printed.txt")
+    );
+}

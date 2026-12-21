@@ -1,7 +1,7 @@
 //! Folders for tests.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// An empty folder for one test, with a folder `src` in it.
 pub(crate) fn empty(name: &str) -> PathBuf {
@@ -11,4 +11,14 @@ pub(crate) fn empty(name: &str) -> PathBuf {
     }
     fs::create_dir_all(folder.join("src")).unwrap();
     folder
+}
+
+/// The content of a file.
+pub(crate) fn read(path: &Path) -> Vec<u8> {
+    fs::read(path).unwrap()
+}
+
+/// Writes a file.
+pub(crate) fn write(path: &Path, text: &str) {
+    fs::write(path, text).unwrap();
 }

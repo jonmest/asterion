@@ -27,7 +27,7 @@ const fn operation(
 }
 
 /// The operations of the system effects that the native target has.
-const SYSTEM_OPERATIONS: [SystemOperation; 44] = [
+const SYSTEM_OPERATIONS: [SystemOperation; 50] = [
     operation("Console", "print", RuntimeFunction::Print),
     operation("Console", "print_line", RuntimeFunction::PrintLine),
     operation("Console", "read_line", RuntimeFunction::ReadLine),
@@ -76,10 +76,16 @@ const SYSTEM_OPERATIONS: [SystemOperation; 44] = [
     ),
     operation("HttpsClient", "open", RuntimeFunction::HttpsOpen),
     operation("HttpSetup", "listen", RuntimeFunction::HttpSetupListen),
+    operation("Postgres", "open", RuntimeFunction::PostgresOpen),
+    operation("Postgres", "run", RuntimeFunction::PostgresRun),
+    operation("Postgres", "begin", RuntimeFunction::PostgresBegin),
+    operation("Postgres", "commit", RuntimeFunction::PostgresCommit),
+    operation("Postgres", "finish", RuntimeFunction::PostgresFinish),
+    operation("Postgres", "close", RuntimeFunction::PostgresClose),
 ];
 
 /// The effects of the system that the native target has.
-pub(crate) const SYSTEM_EFFECTS: [&str; 12] = [
+pub(crate) const SYSTEM_EFFECTS: [&str; 13] = [
     "Console",
     "Env",
     "Clock",
@@ -92,6 +98,7 @@ pub(crate) const SYSTEM_EFFECTS: [&str; 12] = [
     "HttpSetup",
     "HttpParts",
     "Http",
+    "Postgres",
 ];
 
 /// The function of the runtime library for an operation of a system effect, if there is one.

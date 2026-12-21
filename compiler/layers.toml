@@ -27,6 +27,7 @@ internal = [
     "asterion-runtime-io",
     "asterion-runtime-objects",
     "asterion-runtime-panics",
+    "asterion-runtime-postgres",
     "asterion-runtime-tasks",
     "asterion-runtime-values",
 ]
@@ -54,6 +55,23 @@ external = [
     "rustls-native-certs",
     "ruzstd",
     "tokio",
+    "tokio-rustls",
+]
+
+# The client of Postgres on tokio-postgres, its pool, and its transactions (decision 0031).
+[crates.asterion-runtime-postgres]
+internal = [
+    "asterion-abi",
+    "asterion-runtime-io",
+    "asterion-runtime-objects",
+    "asterion-runtime-panics",
+    "asterion-runtime-values",
+]
+external = [
+    "rustls",
+    "rustls-native-certs",
+    "tokio",
+    "tokio-postgres",
     "tokio-rustls",
 ]
 

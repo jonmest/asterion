@@ -1,0 +1,35 @@
+2 migrations
+BadMigration { name: "create links", problem: "was applied, but is not at the same place in the list" }
+1
+[0, 0.05, 12345.678, 10000, -0.00001234]
+[]
+Rejected { code: "22008", message: "date/time field value out of range: \"2026-02-29\"" }
+1
+Violated { constraint: Unique, name: "things_name_key", table: "things", message: "duplicate key value violates unique constraint \"things_name_key\"" }
+Violated { constraint: Check, name: "things_positive_check", table: "things", message: "new row for relation \"things\" violates check constraint \"things_positive_check\"" }
+Violated { constraint: ForeignKey, name: "links_thing_fkey", table: "links", message: "insert or update on table \"links\" violates foreign key constraint \"links_thing_fkey\"" }
+Violated { constraint: NotNull, name: "thing", table: "links", message: "null value in column \"thing\" of relation \"links\" violates not-null constraint" }
+BadValue("the value $1 is a `String`, which does not fit `int4`")
+BadValue("the value $1 is the whole number 40000, which does not fit `int2`")
+BadValue("the statement has 0 places for values, and 1 were given; a `\${}` cannot stand inside of quotes")
+Rejected { code: "42601", message: "syntax error at or near \"nonsense\"" }
+BadColumn { column: "name", problem: "`String` cannot be read from `int4`" }
+BadColumn { column: "name", problem: "it is null, and `String` cannot be; an `Option` can" }
+BadColumn { column: "name", problem: "the answer has no such column" }
+BadColumn { column: "name", problem: "the answer has more than one" }
+BadColumn { column: "name", problem: "`String` cannot be read from `date`, but a cast in the query can make it another type, as in `::text`" }
+NoRow
+ManyRows(2)
+NoRow
+Violated { constraint: Unique, name: "things_name_key", table: "things", message: "duplicate key value violates unique constraint \"things_name_key\"" }
+1
+Rejected { code: "25P02", message: "the changes were taken back, because a statement of the transaction failed: duplicate key value violates unique constraint \"things_name_key\"" }
+"serializable"
+Rejected { code: "25001", message: "a transaction inside another one cannot have an isolation level of its own" }
+["after", "outer"]
+Conflict("could not serialize access due to concurrent update")
+None
+TimedOut("a statement took longer than 1s")
+40 and 0
+ConnectionLost("terminating connection due to administrator command")
+1

@@ -23,6 +23,7 @@ asterion-runtime-http = { path = "crates/asterion-runtime-http", default-feature
 asterion-runtime-io = { path = "crates/asterion-runtime-io" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
+asterion-runtime-postgres = { path = "crates/asterion-runtime-postgres", optional = true }
 asterion-runtime-tasks = { path = "crates/asterion-runtime-tasks" }
 asterion-runtime-values = { path = "crates/asterion-runtime-values" }
 libc = "=0.2.191"
@@ -34,6 +35,9 @@ libc = "=0.2.191"
 default = ["tls", "compression"]
 tls = ["asterion-runtime-http/tls"]
 compression = ["asterion-runtime-http/compression"]
+# `postgres` gives it the client of Postgres as well, which only a program that performs an
+# operation of `Postgres` needs (decision 0034).
+postgres = ["tls", "dep:asterion-runtime-postgres"]
 
 # The start program and the crates of the runtime library under it, in layers (decision 0030).
 # The profiles and lints below apply to all of them.
@@ -54,6 +58,7 @@ asterion-runtime-http = { path = "crates/asterion-runtime-http" }
 asterion-runtime-io = { path = "crates/asterion-runtime-io" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
+asterion-runtime-postgres = { path = "crates/asterion-runtime-postgres" }
 asterion-runtime-tasks = { path = "crates/asterion-runtime-tasks" }
 asterion-runtime-values = { path = "crates/asterion-runtime-values" }
 
@@ -68,6 +73,7 @@ ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
 ring = { version = "=0.17.14", default-features = false }
 rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "=0.8.5"
+tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 
 [lints]

@@ -1,0 +1,259 @@
+//! What a real server of Postgres and `std/postgres` make of each other. The address says that
+//! names are looked up in the schema `asterion_test`.
+
+import std/async with Async
+import std/clock with Clock, Duration, Time
+import std/decimal with Decimal
+import std/env with Env, EnvError
+import std/json with Json
+import std/postgres with Database, DatabaseError, FromRow, Migration, Postgres, Query, sql
+import std/uuid with Uuid
+
+type Everything = {
+  small: i16,
+  whole: i32,
+  big: i64,
+  unsigned: u8,
+  half: f32,
+  double: f64,
+  flag: Bool,
+  name: String,
+  missing: Option[String],
+  price: Decimal,
+  at: Time,
+  id: Uuid,
+  data: Json,
+  raw: Array[u8],
+  raws: Array[Array[u8]],
+  tags: Array[String],
+  numbers: Array[Option[i32]],
+  mood: String,
+} deriving (Eq, Debug, FromRow)
+
+type Named = { name: String }
+  deriving (Eq, Debug, FromRow)
+
+fn migrations(last: String) -> Array[Migration] {
+  let create = [
+    sql"create type mood as enum ('good', 'bad')",
+    sql"""
+    create table things (
+      small int2, whole int4, big int8, unsigned int4, half float4, double float8, flag bool,
+      name varchar unique, missing text, price numeric(12, 2), at timestamptz, id uuid,
+      data jsonb, raw bytea, raws bytea[], tags text[], numbers int4[], mood mood,
+      positive int4 check (positive > 0), day date
+    )
+    """,
+  ]
+  let links = sql"create table links (thing varchar not null references things (name))"
+  [
+    Migration { name: "create things", statements: create },
+    Migration { name: last, statements: [links] },
+  ]
+}
+
+fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
+  Console.print_line(match result {
+    Ok(value) => value.debug()
+    Err(error) => error.debug()
+  })
+}
+
+fn add(name: String) -> usize does Database, Fail[DatabaseError] {
+  postgres.execute(sql"insert into things (name) values (${name})")
+}
+
+fn named(query: Query) -> Array[Named] does Database, Fail[DatabaseError] { postgres.query(query) }
+
+/// The connection has prepared the statement before the table gets another column.
+fn changed() -> Unit does Database, Fail[DatabaseError] {
+  let _ = postgres.execute(sql"select * from links")
+  let _ = postgres.execute(sql"alter table links add column note text")
+  let _ = postgres.execute(sql"select * from links")
+}
+
+fn values() -> Unit does Database, Console, Fail[DatabaseError] {
+  let everything = Everything {
+    small: -7,
+    whole: 8,
+    big: 9223372036854775807,
+    unsigned: 200,
+    half: 0.1,
+    double: -1.5e300,
+    flag: true,
+    name: "it's \"q\" \\ å",
+    missing: None,
+    price: Decimal.from(-1234),
+    at: clock.from_unix_millis(-62135596800001),
+    id: match try uuid.parse("0192F3C1-7c4e-7b0a-9d53-0c6a2b1e4f88") {
+      Ok(id) => id
+      Err(error) => panic("${error}")
+    },
+    data: Json.Object([("a", Json.List([Json.Null, Json.Text("b")]))]),
+    raw: [0, 92, 255],
+    raws: [[], [92, 34]],
+    tags: ["a,b", "c\"d\\", "NULL", ""],
+    numbers: [Some(1), None, Some(-3)],
+    mood: "good",
+  }
+  let it = everything
+  let columns = ["small", "whole", "big", "unsigned", "half", "double", "flag", "name", "missing"]
+    .concat(["price", "at", "id", "data", "raw", "raws", "tags", "numbers", "mood"])
+    .map(fn(column) postgres.name(column))
+  let row = [
+    sql"${it.small}, ${it.whole}, ${it.big}, ${it.unsigned}, ${it.half}, ${it.double}",
+    sql"${it.flag}, ${it.name}, ${it.missing}, ${it.price}, ${it.at}, ${it.id}, ${it.data}",
+    sql"${it.raw}, ${it.raws}, ${it.tags}, ${it.numbers}, ${it.mood}",
+  ]
+  show(try postgres.execute(sql"insert into things (${columns}) values (${row})"))
+  let read: Everything = postgres.one(sql"select * from things where name = any(${[it.name]})")
+  assert(read == everything)
+  let digits: Array[Decimal] =
+    postgres.column_of(sql"select unnest(array[0, 0.05, 12345.678, 10000, -0.00001234]::numeric[])")
+  Console.print_line(digits.debug())
+  let none: Array[i64] = postgres.value(sql"select array[]::int8[]")
+  Console.print_line(none.debug())
+  show(try postgres.execute(sql"update things set day = ${"2026-02-29"}"))
+}
+
+fn failures() -> Unit does Database, Console {
+  show(try add("a"))
+  show(try add("a"))
+  show(try postgres.execute(sql"insert into things (positive) values (${-1})"))
+  show(try postgres.execute(sql"insert into links values (${"nobody"})"))
+  show(try postgres.execute(sql"insert into links values (null)"))
+  show(try postgres.execute(sql"insert into things (positive) values (${"x"})"))
+  show(try postgres.execute(sql"insert into things (small) values (${40000})"))
+  show(try postgres.execute(sql"insert into things (name) values ('${"x"}')"))
+  show(try postgres.execute(sql"nonsense 1"))
+  show(try named(sql"select 1 as name"))
+  show(try named(sql"select null::text as name"))
+  show(try named(sql"select 'a' as other"))
+  show(try named(sql"select 'a' as name, 'b' as name"))
+  show(try named(sql"select current_date as name"))
+  let none: Result[Named, DatabaseError] =
+    try postgres.one(sql"select name from things where false")
+  show(none)
+  let two: Result[Option[Named], DatabaseError] =
+    try postgres.maybe(sql"select 'a' as name union select 'b'")
+  show(two)
+}
+
+fn transactions() -> Unit does Database, Console, Fail[DatabaseError] {
+  show(
+    try postgres.transaction {
+      let _ = add("lost")
+      Fail.raise(DatabaseError.NoRow)
+    },
+  )
+  show(
+    try postgres.transaction {
+      let _ = add("outer")
+      show(
+        try postgres.transaction {
+          let _ = add("inner")
+          add("outer")
+        },
+      )
+      add("after")
+    },
+  )
+  // The failure is caught, but Postgres has given up the transaction.
+  show(try postgres.transaction { let _ = try add("outer") })
+  show(
+    try postgres.transaction_at(Serializable, fn() {
+      let level: String = postgres.value(sql"show transaction_isolation")
+      level
+    }),
+  )
+  show(try postgres.transaction { postgres.transaction_at(Serializable, fn() ()) })
+  let found: Array[String] = postgres.column_of(
+    sql"select name from things where name = any(${["lost", "inner", "outer", "after"]}) order by name",
+  )
+  Console.print_line(found.debug())
+}
+
+/// Adds to a number after `wait`, in a transaction that has seen the number before.
+fn increase(wait: i64) -> Unit does Database, Async, Fail[DatabaseError] {
+  postgres.transaction_at(RepeatableRead, fn() {
+    let before: i32 = postgres.value(sql"select whole from things where name = 'a'")
+    Async.sleep(Duration.millis(wait))
+    let _ = postgres.execute(sql"update things set whole = ${before + 1} where name = 'a'")
+  })
+}
+
+fn conflict() -> Unit does Database, Async, Console, Fail[DatabaseError] {
+  let _ = postgres.execute(sql"update things set whole = 100 where name = 'a'")
+  let second = async.scope(fn(scope) {
+    scope.start(fn() increase(50))
+    let second = scope.spawn(fn() try increase(300))
+    second.wait()
+  })
+  show(second)
+}
+
+fn stopped() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
+  let start = Clock.now()
+  let cut = async.timeout(
+    Duration.millis(200),
+    fn() postgres.transaction {
+      let _ = add("cancelled")
+      postgres.execute(sql"select pg_sleep(20)")
+    },
+  )
+  Console.print_line(cut.debug())
+  show(try postgres.execute(sql"select pg_sleep(20)"))
+  assert(Clock.now().unix_millis() - start.unix_millis() < 5000)
+  async.scope(fn(scope) {
+    for number in 0..30 {
+      scope.start(fn() {
+        let _ = postgres.execute(sql"insert into things (whole) values (${number})")
+      })
+    }
+  })
+  // Tasks of one transaction take turns on its connection.
+  postgres.transaction {
+    async.scope(fn(scope) {
+      for number in 30..40 {
+        scope.start(fn() {
+          let _ = postgres.transaction {
+            postgres.execute(sql"insert into things (whole) values (${number})")
+          }
+        })
+      }
+    })
+  }
+  let count: i64 =
+    postgres.value(sql"select count(*) from things where whole < 40 and name is null")
+  let cancelled: i64 = postgres.value(sql"select count(*) from things where name = 'cancelled'")
+  Console.print_line("${count} and ${cancelled}")
+  show(try postgres.execute(sql"select pg_terminate_backend(pg_backend_pid())"))
+  let one: i32 = postgres.value(sql"select 1")
+  Console.print_line("${one}")
+}
+
+fn work() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
+  let _ = postgres.execute(sql"drop schema if exists asterion_test cascade")
+  let _ = postgres.execute(sql"create schema asterion_test")
+  defer {
+    let _ = try postgres.execute(sql"drop schema asterion_test cascade")
+  }
+  let names = async.scope(fn(scope) {
+    let first = scope.spawn(fn() postgres.migrate(migrations("create links")))
+    let second = scope.spawn(fn() postgres.migrate(migrations("create links")))
+    first.wait().len() + second.wait().len()
+  })
+  Console.print_line("${names} migrations")
+  show(try postgres.migrate(migrations("another name")))
+  changed()
+  values()
+  failures()
+  transactions()
+  conflict()
+  stopped()
+}
+
+fn main() -> Unit does Postgres, Env, Clock, Async, Console, Fail[EnvError], Fail[DatabaseError] {
+  let options = postgres.options(Env.var("DATABASE_URL"))
+  postgres.connect_with({ options with connections: 4, limit: Duration.seconds(1) }, work)
+}
