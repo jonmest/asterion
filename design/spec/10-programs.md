@@ -37,6 +37,7 @@
   | `HttpServer` | Answers requests for web servers |
   | `HttpsServer` | Answers requests for web servers over TLS |
   | `HttpSetup` | Answers requests for web servers with settings |
+  | `Postgres` | Connections to a Postgres database, on the native target only |
   | `Async` | Waiting |
   | `IO` | Calls to foreign code |
 
@@ -801,3 +802,51 @@ Each effect is in the module of the standard library with its name, such as `std
 
   So `check` fails until `api.lock` is the API as it is, and an accepted API that is out of date is noticed where `check` runs. `accept` writes `api.lock` in every case except the fourth, which it refuses with the same error. An effect that is gone can be used by no caller, which no version helps: `accept` refuses it too, and a person removes its lines from `api.lock` when no caller is left. A package without an effect with `deriving (Remote)` has nothing to accept, which is an error of `accept`; without `api.lock` as well, `check` says so and passes.
 - **[PRG-27]** **The check during work:** When a package has an `api.lock`, `asterion build` and `asterion test` compare its API with it after a compilation without errors, and write a warning on the standard error for each change that an older caller cannot use while the version stayed the same, as `check` would. They say nothing about other differences, and their exit code stays the same, so work that is not finished is not stopped, and a change that needs a new version is heard about at the first build. `asterion api check` is the command that fails, for a release and for the checks of a repository.
+- **[PRG-28]** **Postgres:** `std/postgres` has the application effect `Database`, which code that asks a database performs, and the system effect `Postgres`, with which `connect` handles it:
+  ```ml
+  type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
+
+  fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
+    postgres.query(sql"select id, customer, note from orders where customer = ${customer}")
+  }
+
+  fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
+    postgres.connect(Env.var("DATABASE_URL")) {
+      Console.print_line("${orders_of("Ada").len()} orders")
+    }
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `connect[T, E]` | `fn(String, fn() -> T does (Database, E)) -> T does (Postgres, Fail[DatabaseError], E)` |
+  | `connect_with[T, E]` | The same with `Options`: `url`, `connections`, `wait`, and `limit` |
+  | `query[T: FromRow]`, `one[T: FromRow]`, `maybe[T: FromRow]` | `fn(Query) -> Array[T]`, `T`, or `Option[T]`, `does (Database, Fail[DatabaseError])` |
+  | `value[T: FromColumn]`, `column_of[T: FromColumn]` | `fn(Query) -> T` or `Array[T]`, for an answer with one column |
+  | `execute` | `fn(Query) -> usize`, the number of rows that were changed or found |
+  | `transaction[T, E]`, `transaction_at[T, E]` | `fn(fn() -> T does (Database, E)) -> T does (Database, Fail[DatabaseError], E)`, and the same with an `Isolation` first |
+  | `migrate` | `fn(Array[Migration]) -> Array[String] does (Database, Fail[DatabaseError])` |
+  | `join`, `name` | `fn(Array[Query], Query) -> Query`, and `fn(local String) -> Query` for the name of a table or a column |
+  | `answered[T, E]`, `rows`, `changed` | For tests: a handler of `Database` that is a function from a `Query` to its `Rows`, and two ways to make `Rows` |
+
+  - **Queries:** `sql` is a tag (`[EXP-29]`). Each `${}` becomes a parameter that the server gets apart from the text, whatever is in it, so no value can become a part of a statement. A `Query` in a `${}` becomes a piece of the new one with its own values, an array of them the pieces with a comma between them, and `name(text)` a name in quotes.
+  - **Values** are of the types with `ToPart` and `FromColumn`:
+
+    | Asterion | Postgres |
+    |---|---|
+    | `i16`, `i32`, `i64` | `int2`, `int4`, `int8`; reading takes a smaller type too |
+    | `i8`, `u8`, `u16`, `u32`, `u64`, `usize` | Any of them, if the number fits |
+    | `f32`, `f64` | `float4`, `float8`; `f64` reads both |
+    | `Bool`, `String`, `Decimal`, `Uuid` of `std/uuid`, `Json` | `bool`, a type of text or an enum, `numeric`, `uuid`, `json` or `jsonb` |
+    | `Time` | `timestamptz`; reading leaves out what is smaller than a millisecond |
+    | `Array[u8]` | `bytea` |
+    | `Option[T]`, `Array[T]` | `T` or null, and an array of one dimension |
+
+    A value goes only to a place of its type: a whole number also to `numeric`, and a `String` also to a type that is not in the table, such as `date`. Otherwise the operation fails with `BadValue`, which names the value and the type, before the statement runs. A type that is not in the table is read after a cast in the query, as in `day::text`.
+  - **Rows:** `deriving (FromRow)` reads each field of a record that is not `opaque` from the column with its name. The name `FromRow` after `deriving` needs no import, as `[TYP-39]` says for `Decode`. Other columns are ignored. A column that is missing, is there twice, has another type, or is null where the field is not an `Option` fails with `BadColumn`, which names the column, and for another type both types.
+  - **Transactions:** The changes of the body of `transaction` are kept when it ends, and taken back when it fails, panics, or is cancelled. Inside another transaction, it is a savepoint: only its own changes are taken back, and statements of the outer one from other tasks wait for its end. After a statement in a transaction failed, Postgres takes no other one, so a transaction whose body goes on and ends still fails; a body that goes on after a failure puts the statement that can fail into a transaction of its own. `transaction_at` takes `RepeatableRead` or `Serializable`, only for the outermost one.
+  - **Failures** are the variants of `DatabaseError`: `NotConnected`, `ConnectionLost`, `TimedOut`, `Violated` with the kind of constraint (`Unique`, `ForeignKey`, `Check`, `NotNull`, `Exclusion`), its name, and the table, `Conflict` for a transaction that can succeed when it runs again, `Rejected` with the code of Postgres for every other one, `BadValue`, `BadColumn`, `NoRow`, `ManyRows`, and `BadMigration`. No message holds the password.
+  - **Connections:** `connect` opens one at once, so that a wrong address fails there, and more when they are needed, at most `connections` (10). A statement waits for a free one for at most `wait` (10 seconds), and may take `limit` (30 seconds). A statement that takes longer, or whose task is cancelled, is stopped on the server, and its connection closed. A connection goes back to the others however its use ends.
+  - **Encryption:** Connections use TLS, and the certificate of the server and its name are checked against the root certificates of the system, or those that `SSL_CERT_FILE` names. Only `?sslmode=disable` in the address turns this off; a server without TLS is a failure otherwise.
+  - **Migrations:** `migrate` applies those of its list that the database does not have, in order, in one transaction and under a lock, so that programs that start together wait for each other. The table `asterion_migrations` remembers their names and statements. If the applied ones are not the first of the list, or one was changed since, it fails with `BadMigration` and changes nothing.
+  - Only the native target has `Postgres`. A program that can reach one of its operations is an error for `asterion build` and `asterion run` on JavaScript. `Database` with another handler works on every target.

@@ -49,6 +49,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Random` | Secure random numbers | yes | yes | yes | done | |
 | `Files` | File system | yes | no | yes | done | |
 | `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
+| `Postgres` | Connections to a Postgres database | no | no | yes | done | |
 | `Process` | Starting other programs | yes | no | yes | deferred | `Async` |
 | `Async` | Tasks, channels, and timers | yes | yes | yes | partial | Replies and saved `resume` (`later/tasks.md`) |
 | `IO` | Calls to foreign code | yes | yes | yes | partial | C (`later/foreign-code.md`); a foreign function with `Async` waits for its promise (`FFI-12`) |
@@ -97,6 +98,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `HttpsServer` | Answer requests over TLS, with HTTP/2 or HTTP/1.1 | `listen`, `listen_in_parts`, and `serve_tls`, `serve_tls_in_parts` of `std/http` | `PRG-18` | done | Servers are used with `HttpServer`. |
 | `Http` | Send a request and read the answer, also in parts | `open`, `read`, `close`, and `send`, `get`, `post`, `opened` of `std/http` | `PRG-16` | done | |
 | `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time, and the client sends a request body in parts | `listen`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `serve_in_parts`, `body_stream`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19` | done | Node only. A browser cannot send a request body in parts |
+| `Postgres` | Ask a Postgres database, with transactions | `open`, `run`, `begin`, `commit`, `finish`, `close`, and `connect`, `connect_with` of `std/postgres`, which handle `Database` | `PRG-28` | done | Machine code only |
 | `Process` | Start a program, and wait for its exit code | | `later/backends.md` | deferred | `Async` |
 | | Its input and output | | | open | The same |
 | | Stop it | | | open | The same |
