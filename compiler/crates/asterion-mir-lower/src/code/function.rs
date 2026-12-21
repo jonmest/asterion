@@ -49,6 +49,8 @@ pub(crate) struct Lowering<'context, 'core> {
     variables: UnorderedMap<VariableId, LocalId>,
     /// The label of each Core loop.
     loops: UnorderedMap<usize, LabelId>,
+    /// Blocks whose end is where a `continue` of a loop goes, instead of its header.
+    continue_blocks: Vec<(LoopId, LabelId)>,
     /// How many labels there are.
     labels: u32,
     /// The type parameters of the function.
@@ -121,6 +123,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             blocks: vec![Vec::new()],
             variables: UnorderedMap::default(),
             loops: UnorderedMap::default(),
+            continue_blocks: Vec::new(),
             labels: 0,
             scope: TypeScope::default(),
             evidence: Vec::new(),
@@ -233,6 +236,26 @@ impl<'context, 'core> Lowering<'context, 'core> {
         let label = self.label();
         self.loops.insert(id.0, label);
         label
+    }
+
+    /// Where a `continue` of the loop `id` goes, if a block stands at its end instead of the
+    /// loop's header.
+    pub(crate) fn continue_block(&self, id: LoopId) -> Option<LabelId> {
+        self.continue_blocks
+            .iter()
+            .rev()
+            .find(|(other, _)| *other == id)
+            .map(|(_, label)| *label)
+    }
+
+    /// Makes `label` the block that a `continue` of the loop `id` leaves.
+    pub(crate) fn push_continue_block(&mut self, id: LoopId, label: LabelId) {
+        self.continue_blocks.push((id, label));
+    }
+
+    /// Ends the innermost block that a `continue` leaves.
+    pub(crate) fn pop_continue_block(&mut self) {
+        self.continue_blocks.pop();
     }
 
     /// Remembers the local of a Core variable.

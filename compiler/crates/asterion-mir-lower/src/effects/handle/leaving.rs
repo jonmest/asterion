@@ -114,7 +114,11 @@ impl Lowering<'_, '_> {
             LeaveTarget::Continue(id) => {
                 let label = self.loop_label(id);
                 self.leave_deferred(Target::Loop(label))?;
-                Statement::Continue(label)
+                if let Some(block) = self.continue_block(id) {
+                    Statement::Break(block)
+                } else {
+                    Statement::Continue(label)
+                }
             }
         };
         self.emit(statement);

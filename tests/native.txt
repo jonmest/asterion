@@ -90,6 +90,7 @@ expressions/EXP_18_if_without_else.ast
 expressions/EXP_19_for.ast
 expressions/EXP_19_for_over_maps_sets_and_adaptors.ast
 expressions/EXP_19_hand_written_for_shape.ast
+expressions/EXP_19_inclusive_range_edges.ast
 expressions/EXP_19_range_bounds_and_jumps.ast
 expressions/EXP_19_range_edges_and_types.ast
 expressions/EXP_19_range_form_unchanged_bounds.ast

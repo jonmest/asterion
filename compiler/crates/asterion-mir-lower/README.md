@@ -30,6 +30,10 @@ and its own parameters. A closure, and every function as a value, gets itself, t
 if it has no effects), then its parameters. A call does not pass a mark for a row variable that
 stands for no effects.
 
+A `for` over a range written with two ends counts directly with its number: without the upper
+end the round tests the number before the body, and with the upper end the round tests whether
+it was the last number before it adds one.
+
 ## What callers rely on
 
 - `lower` returns a valid MIR program or says why it cannot. It never silently lowers a feature to
