@@ -38,9 +38,10 @@ pub use exports::{
     ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
     ast_defer_leave, defers_now, restore_defers,
 };
+pub use kept::{Kept, find_kept, keep};
 pub use natives::freed;
 pub use outside::{Parked, cancel_task, park, stop_main};
-pub use running::{in_task, lineage, running_task};
+pub use running::{in_task, running_task};
 pub use scheduler::tokio;
 pub use stopping::{ask, asked, is_stopped};
 pub use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
@@ -54,6 +55,6 @@ use running::{
     hand_fiber_to, innermost, is_innermost_task, leave, suspend, target_of,
 };
 use scopes::cancel;
-use shared::{channels, locks, publishers, turns};
+use shared::{channels, kept, locks, publishers, turns};
 use waiting::{lines, outside, waking};
 use world::{After, Id, Numbered, World, hand_over, with};

@@ -16,6 +16,7 @@ use std::time::Instant;
 use asterion_runtime_fibers::fibers::{Caught, Results};
 use asterion_runtime_objects::pair::Pair;
 
+use super::kept::{self, Keeping};
 use super::outside::Slot;
 use super::scheduler::{self, Place};
 use super::scopes::{Cancel, Code, Outcome, Reason, Scope, State};
@@ -41,6 +42,8 @@ pub(super) struct Cell {
     /// Whether it was ever asked to cancel, which `hot` says more about: most operations of
     /// `Async` look here first, and take the lock only when it was.
     asked: AtomicBool,
+    /// The nearest task above it that kept something for the tasks below it when it was made.
+    pub(super) kept_by: Option<Arc<Cell>>,
     hot: Mutex<Hot>,
 }
 
@@ -122,6 +125,8 @@ pub(super) struct Hot {
     pub(super) held: bool,
     /// The work outside of the program that it waits for.
     pub(super) outside: Option<Arc<Slot>>,
+    /// What the runtime library keeps with it (`kept`).
+    pub(super) kept: Keeping,
 }
 
 /// Whether a task panics when it goes on. One word less than the message, which keeps a task in the
@@ -162,6 +167,7 @@ impl Cell {
             results: new.results,
             caught: new.caught,
             asked: AtomicBool::new(false),
+            kept_by: kept::kept_by_new(),
             hot: Mutex::new(Hot {
                 state: State::Ready,
                 answer: answer(0),
@@ -178,6 +184,7 @@ impl Cell {
                 outcome: None,
                 held: new.held,
                 outside: None,
+                kept: Keeping::default(),
             }),
         })
     }

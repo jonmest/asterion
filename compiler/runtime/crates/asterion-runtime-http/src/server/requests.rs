@@ -2,9 +2,7 @@
 //! server runs, its task, and the tasks that it starts, know the request: `body_stream` reads its
 //! body, and `response_stream` answers it in parts.
 
-use std::collections::BTreeMap;
 use std::mem;
-use std::sync::Mutex;
 
 use asterion_abi::{Kind, SHAPE, Shape};
 use asterion_runtime_fibers::calls;
@@ -18,18 +16,6 @@ use asterion_runtime_values::{text, values};
 use super::answers;
 use crate::streams;
 
-/// A request that a request function answers.
-#[derive(Debug, Clone, Copy)]
-struct Running {
-    /// The value of `Asked`, which this holds a reference to.
-    asked: u64,
-    /// Whether `response_stream` answered it, so that the response of the function is not sent.
-    answered: bool,
-}
-
-/// The requests whose function runs, by the task that runs it, or 0 outside of tasks.
-static RUNNING: Mutex<BTreeMap<u64, Running>> = Mutex::new(BTreeMap::new());
-
 /// The field of `Asked` with the request.
 const REQUEST: u32 = 1;
 
@@ -37,7 +23,9 @@ const REQUEST: u32 = 1;
 const FAILED: u64 = 500;
 
 /// `http_call_handler(asked, handler)`: calls the request function `handler` with the request of
-/// `asked` and `handlers`, while the task knows its request. Gives back `Some(response)`, `None`
+/// `asked` and `handlers`, while the task keeps its request (`tasks::keep`), with a mark for
+/// whether `response_stream` answered it, so that the response of the function is not sent. The
+/// request is shared only if the function starts tasks. Gives back `Some(response)`, `None`
 /// if the function answered in parts, or the stop signal of the function, after which the request
 /// waits no more. A failure of the
 /// function, which the closure gives as `Err` with its text, is an answer with the status 500, and
@@ -45,19 +33,11 @@ const FAILED: u64 = 500;
 #[must_use]
 pub fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
     let task = tasks::running_task().unwrap_or(0);
-    // The tasks that the function starts read `asked` too, on other threads: its counts change
-    // atomically.
-    objects::share(asked);
     objects::retain(asked);
-    let before = lock(|running| {
-        running.insert(
-            task,
-            Running {
-                asked,
-                answered: false,
-            },
-        )
-    });
+    let before = tasks::keep(Some(tasks::Kept {
+        value: asked,
+        flag: false,
+    }));
     let request = objects::field(asked, REQUEST);
     let watch = answers::watch_of(objects::field(asked, 0));
     if let Some(watch) = &watch {
@@ -67,11 +47,7 @@ pub fn call_handler(asked: u64, handler: u64, handlers: u64) -> Pair {
     if let Some(watch) = &watch {
         watch.answered_by(0);
     }
-    let after = lock(|running| match before.flatten() {
-        Some(before) => running.insert(task, before),
-        None => running.remove(&task),
-    });
-    let answered = after.flatten().is_some_and(|after| after.answered);
+    let answered = tasks::keep(before).is_some_and(|after| after.flag);
     let number = objects::field(asked, 0);
     streams::end_body(number);
     objects::release(asked);
@@ -128,31 +104,15 @@ pub fn asked() -> u64 {
 
 /// `http_answering()`: the same, if it is not answered in parts yet; it is from now on.
 pub fn answering() -> u64 {
-    find(|running| !mem::replace(&mut running.answered, true)).map_or_else(text::none, |found| {
+    find(|kept| !mem::replace(&mut kept.flag, true)).map_or_else(text::none, |found| {
         objects::retain(found);
         text::some_object(found)
     })
 }
 
 /// The `Asked` of the nearest task with a request, if `take` agrees to give it.
-fn find(take: impl FnOnce(&mut Running) -> bool) -> Option<u64> {
-    let mut lineage = tasks::lineage();
-    if lineage.is_empty() {
-        lineage.push(0);
-    }
-    lock(|running| {
-        let found = lineage
-            .iter()
-            .find_map(|task| running.get_mut(task).map(|_| *task))?;
-        let entry = running.get_mut(&found)?;
-        take(entry).then_some(entry.asked)
-    })
-    .flatten()
-}
-
-/// Does something with the requests that run.
-fn lock<R>(change: impl FnOnce(&mut BTreeMap<u64, Running>) -> R) -> Option<R> {
-    RUNNING.lock().ok().map(|mut running| change(&mut running))
+fn find(take: impl FnOnce(&mut tasks::Kept) -> bool) -> Option<u64> {
+    tasks::find_kept(take)
 }
 
 #[cfg(test)]

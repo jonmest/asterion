@@ -11,8 +11,8 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::handlers;
 
+use super::Id;
 use super::shape;
-use super::{Id, registry};
 use super::{cells, scopes};
 
 /// A task that runs on this thread, and its scheduler.
@@ -92,22 +92,9 @@ pub(super) fn current(target: Target) -> Option<Running> {
     })
 }
 
-/// The task that runs on this thread, and then each task that waits for the scope of the one
-/// before. Empty outside of tasks.
-#[must_use]
-pub fn lineage() -> Vec<u64> {
-    let innermost =
-        RUNNING.with_borrow(|running| running.last().map(|found| Arc::clone(&found.cell)));
-    let Some(innermost) = innermost else {
-        return Vec::new();
-    };
-    let mut tasks = vec![innermost.id];
-    let mut parent = scopes::parent_of(&innermost);
-    while let Some(task) = parent {
-        tasks.push(task);
-        parent = registry::task(task).and_then(|found| scopes::parent_of(&found));
-    }
-    tasks
+/// The cell of the task that runs on this thread, if one does.
+pub(super) fn running_cell() -> Option<Arc<cells::Cell>> {
+    RUNNING.with_borrow(|running| running.last().map(|found| Arc::clone(&found.cell)))
 }
 
 /// The task that runs on this thread, if one does, without the lock of the table.

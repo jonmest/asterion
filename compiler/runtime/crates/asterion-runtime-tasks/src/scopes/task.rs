@@ -13,6 +13,7 @@ use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 
 use super::super::cells::{self, Cell, NewTask};
+use super::super::kept;
 use super::super::scheduler::{Place, TimerKey};
 use super::super::waking::wake_waiter;
 use super::super::{Clock, Id, Native, World, hand_over, native, registry, with};
@@ -98,11 +99,6 @@ pub(crate) enum Outcome {
     Failed(Pair),
 }
 
-/// The task that waits for the scope of a task: the one that opened it.
-pub(crate) fn parent_of(task: &Cell) -> Option<Id> {
-    task.scope.as_ref().map(|scope| scope.parent)
-}
-
 /// Starts a task in a scope, and gives back its object. A scope whose tasks are cancelled gets a
 /// task that never starts.
 pub(crate) fn spawn(scope: &Arc<Scope>, closure: u64, results: Results) -> u64 {
@@ -152,6 +148,7 @@ fn begin(scope: &Arc<Scope>, closure: u64, results: Results, held: Held) -> Id {
     });
     new.number = origin.counts.spawned.fetch_add(1, Ordering::Relaxed) + 1;
     let created = Cell::new(task, origin, new);
+    kept::spread(&created);
     registry::add_task(&created);
     if scope.join(task) {
         let woken = created.queue(&mut created.hot(), Place::Back);
