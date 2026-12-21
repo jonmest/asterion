@@ -1,7 +1,7 @@
 //! Reuse of an object in place, on small counted functions written by hand. Each test checks that
 //! the check of MIR finds nothing in the result.
 
-use asterion_mir::Value;
+use asterion_mir::{Statement, Value};
 use asterion_mir_verify::Stage;
 
 use crate::mir;
@@ -171,4 +171,58 @@ fn an_old_object_not_owned_on_every_way_is_not_reused() {
         .unwrap_or_default();
     assert!(!text.contains("reusable"), "{text}");
     assert!(text.contains("l4 = new 0 {l2}"), "{text}");
+}
+
+// [ARC-14]
+#[test]
+fn a_dead_branch_that_never_returns_does_not_make_old_owned() {
+    let boom = mir::function(
+        "boom",
+        0,
+        "message*",
+        vec![
+            mir::define(0, mir::static_text()),
+            Statement::Panic(mir::l(0)),
+        ],
+    );
+    let main = mir::function(
+        "main",
+        1,
+        "flag s* old* child* call fresh*",
+        vec![
+            mir::define(1, mir::static_text()),
+            mir::define(
+                2,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(1)],
+                },
+            ),
+            mir::define(3, Value::Field(mir::l(2), 0)),
+            mir::dup(3),
+            mir::when(
+                0,
+                vec![mir::define(4, mir::call(1, &[]))],
+                vec![mir::release(2)],
+            ),
+            mir::define(
+                5,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(3)],
+                },
+            ),
+            mir::set(2, 5),
+            mir::ret(2),
+        ],
+    );
+    let program = asterion_mir_counts::reuse_in_place(mir::program(vec![main, boom]));
+    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
+    assert!(mistakes.is_empty(), "{}\n{program}", mir::lines(&mistakes));
+    let text = program
+        .functions
+        .first()
+        .map(ToString::to_string)
+        .unwrap_or_default();
+    assert!(!text.contains("reusable"), "{text}");
 }

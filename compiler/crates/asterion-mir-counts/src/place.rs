@@ -145,6 +145,9 @@ impl FlowWalker<'_> {
             self.next = self.next.saturating_add(1);
             flow = self.statement(statement, flow, position, mode);
         }
+        if mem::take(&mut self.ending) {
+            return None;
+        }
         flow
     }
 
