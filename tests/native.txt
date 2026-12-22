@@ -255,6 +255,7 @@ programs/PRG_36_bytes_as_text.ast
 programs/PRG_66_settings.ast
 programs/PRG_67_yaml.ast
 programs/PRG_67_toml.ast
+programs/PRG_67_toml_cases.ast
 programs/PRG_65_cache.ast
 programs/PRG_64_resilience.ast
 programs/PRG_42_exit_codes.ast

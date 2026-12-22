@@ -21,8 +21,22 @@ type Node =
 pub fn parse(text: local String) -> Json does Fail[DecodeError] {
   let normalized = text.replace("\r\n", "\n")
   let characters = normalized.chars()
+  check_controls(characters)
   let root = document(characters)
   to_json(root)
+}
+
+/// Fails on a raw control character that TOML does not allow, such as a carriage return that is
+/// not part of a line end or a DEL.
+fn check_controls(characters: local Array[Char]) -> Unit does Fail[DecodeError] {
+  let mut position = 0
+  while position < characters.len() {
+    let code = characters[position].code()
+    if (code < 32 && characters[position] != '\t' && characters[position] != '\n') || code == 127 {
+      fail(characters, position, "a control character is not allowed here")
+    }
+    position = position + 1
+  }
 }
 
 /// Reads a value of a type from TOML text through `Decode`.
@@ -955,6 +969,11 @@ fn number(text: local Array[Char], at: usize) -> (Node, usize) does Fail[DecodeE
   if unsigned.contains(".") || unsigned.contains("e") || unsigned.contains("E") {
     check_float_syntax(text, at, written)
     let cleaned = written.replace("_", "")
+    let cleaned = if cleaned.starts_with("+") {
+      String.from_chars(cleaned.chars().skip(1))
+    } else {
+      cleaned
+    }
     match try f64.parse(cleaned) {
       Ok(value) => (Scalar(Number(value)), end)
       Err(_) => fail(text, at, "this is not a number")
