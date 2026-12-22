@@ -229,6 +229,29 @@ fn a_library_cannot_run() {
     assert_eq!(outcome.code, Some(1));
 }
 
+// [PRG-01]
+#[test]
+fn a_single_file_runs_whatever_its_name_is() {
+    let folder = folder::empty("run_single_file");
+    let file = folder.join("hello_test.ast");
+    fs::write(&file, "fn main() -> Unit does Console { print_line(7) }\n").unwrap();
+    let outcome = run(&file);
+    assert_eq!((outcome.output.as_str(), outcome.code), ("7\n", Some(0)));
+    fs::write(&file, "fn other() -> Unit {}\n").unwrap();
+    let errors = run(&file).errors;
+    assert!(
+        errors.ends_with("hello_test.ast: a program needs a function `main`\n"),
+        "{errors}"
+    );
+    let data = folder.join("data.csv");
+    fs::write(&data, "a,b\n").unwrap();
+    let errors = run(&data).errors;
+    assert!(
+        errors.contains("as in `asterion run . file.txt`"),
+        "{errors}"
+    );
+}
+
 #[test]
 fn nothing_runs_if_there_is_an_error() {
     let outcome = run_main("run_error", "fn main() -> i32 { 1 }\n");

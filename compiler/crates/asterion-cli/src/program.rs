@@ -298,6 +298,15 @@ fn reachable(found: &[Found], starts: impl IntoIterator<Item = usize>) -> BTreeS
 /// Finds the packages of `target`, and compares those from Git with `asterion.lock` (PKG-08).
 /// `None` if something is wrong with them, which is then reported.
 fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Option<Vec<Found>>> {
+    if let Target::Program(path) = target
+        && disk::is_file(path)
+        && !disk::is_source(path)
+    {
+        let message = "this is not an `.ast` file or the folder of a program, which comes first: \
+                       what the program gets comes after it, as in `asterion run . file.txt`";
+        writeln!(err, "{}: {message}", path.display())?;
+        return Ok(None);
+    }
     let packages = match target {
         Target::Program(path) => packages::search::find(path),
         Target::Fetched {
@@ -363,11 +372,15 @@ pub(crate) fn sources(
             }
         };
         for file in &found {
-            let module = module(file, root);
-            // A single file is the program, whatever it is called.
+            // A single file is the program, whatever it is called (PRG-01).
+            let is_program = files == Files::Program && file == folder;
+            let module = if is_program {
+                "main".to_owned()
+            } else {
+                module(file, root)
+            };
             let test_module = *origin == Origin::Tests || has_test_name(&module);
-            let is_left_out = files == Files::Program && disk::is_folder(folder) && test_module;
-            if is_left_out {
+            if files == Files::Program && test_module {
                 continue;
             }
             let Some(text) = text::read(file, err)? else {
@@ -476,10 +489,12 @@ pub(crate) fn has_foreign_files<'program>(
 
 /// Reports that a program cannot start, because it is a library (PRG-01).
 pub(crate) fn no_main(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
+    let place = if disk::is_file(path) {
+        ""
+    } else {
+        " in `main.ast`"
+    };
     let path = path.display();
-    writeln!(
-        err,
-        "{path}: a program needs a function `main` in `main.ast`"
-    )?;
+    writeln!(err, "{path}: a program needs a function `main`{place}")?;
     Ok(ExitCode::FAILURE)
 }

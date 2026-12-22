@@ -145,8 +145,7 @@ pub(crate) fn source_files(path: &Path) -> io::Result<Vec<PathBuf>> {
             // Links to folders are not followed, because they can form circles.
             if entry.file_type()?.is_dir() && !is_hidden {
                 folders.push(path);
-            } else if path.extension().is_some_and(|extension| extension == "ast") && path.is_file()
-            {
+            } else if is_source(&path) && path.is_file() {
                 found.push(path);
             }
         }
@@ -179,6 +178,11 @@ pub(crate) fn arguments() -> env::ArgsOs {
 
 pub(crate) fn is_folder(path: &Path) -> bool {
     path.is_dir()
+}
+
+/// Whether the name of a file is that of Asterion code.
+pub(crate) fn is_source(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| extension == "ast")
 }
 
 pub(crate) fn is_file(path: &Path) -> bool {

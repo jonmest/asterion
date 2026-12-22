@@ -1,7 +1,7 @@
 # 10 — Programs & System Effects
 
 ## 1. The `main` Function
-- **[PRG-01]** A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library.
+- **[PRG-01]** A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library. A single file that `asterion run` or `asterion build` is given is the module `main`, whatever its name.
   ```ml
   fn main() -> Unit does Console {
     print_line("Hello!")
