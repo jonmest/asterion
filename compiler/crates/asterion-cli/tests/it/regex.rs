@@ -69,7 +69,7 @@ fn patterns_find_capture_replace_and_split_with_character_offsets() {
 #[test]
 fn a_wrong_pattern_in_a_tag_is_reported_where_it_is_written() {
     let source = "import std/regex as re with regex\n\nlet bad = regex\"[\"\n\ntest \"a\" {}\n";
-    for target in ["javascript", "native"] {
+    for target in ["browser", "native"] {
         let output = run("regex_bad_tag", target, source);
         assert_eq!(output.status.code(), Some(1), "{target}");
         let errors = String::from_utf8_lossy(&output.stderr).into_owned();
@@ -100,7 +100,7 @@ test "another pattern says it needs the native target" {
 }
 "#;
     folder::write(&file, source);
-    let output = program::asterion(&["test", file.to_str().unwrap()]);
+    let output = program::asterion(&["test", "--target", "browser", file.to_str().unwrap()]);
     let errors = String::from_utf8_lossy(&output.stderr).into_owned();
     let results = String::from_utf8_lossy(&output.stdout).into_owned();
     assert_eq!(output.status.code(), Some(0), "{errors}\n{results}");

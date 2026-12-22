@@ -222,43 +222,53 @@ fn native_effects_6_of_6_do_what_javascript_does() {
 }
 
 #[test]
-fn native_expressions_1_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 0, 8));
+fn native_expressions_1_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 0, 10));
 }
 
 #[test]
-fn native_expressions_2_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 1, 8));
+fn native_expressions_2_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 1, 10));
 }
 
 #[test]
-fn native_expressions_3_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 2, 8));
+fn native_expressions_3_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 2, 10));
 }
 
 #[test]
-fn native_expressions_4_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 3, 8));
+fn native_expressions_4_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 3, 10));
 }
 
 #[test]
-fn native_expressions_5_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 4, 8));
+fn native_expressions_5_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 4, 10));
 }
 
 #[test]
-fn native_expressions_6_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 5, 8));
+fn native_expressions_6_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 5, 10));
 }
 
 #[test]
-fn native_expressions_7_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 6, 8));
+fn native_expressions_7_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 6, 10));
 }
 
 #[test]
-fn native_expressions_8_of_8_do_what_javascript_does() {
-    same_as_javascript(&part("expressions", 7, 8));
+fn native_expressions_8_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 7, 10));
+}
+
+#[test]
+fn native_expressions_9_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 8, 10));
+}
+
+#[test]
+fn native_expressions_10_of_10_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 9, 10));
 }
 
 #[test]
@@ -287,33 +297,48 @@ fn native_opaque_types_do_what_javascript_does() {
 }
 
 #[test]
-fn native_programs_1_of_6_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 0, 6));
+fn native_programs_1_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 0, 9));
 }
 
 #[test]
-fn native_programs_2_of_6_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 1, 6));
+fn native_programs_2_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 1, 9));
 }
 
 #[test]
-fn native_programs_3_of_6_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 2, 6));
+fn native_programs_3_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 2, 9));
 }
 
 #[test]
-fn native_programs_4_of_6_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 3, 6));
+fn native_programs_4_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 3, 9));
 }
 
 #[test]
-fn native_programs_5_of_6_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 4, 6));
+fn native_programs_5_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 4, 9));
 }
 
 #[test]
-fn native_programs_6_of_6_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 5, 6));
+fn native_programs_6_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 5, 9));
+}
+
+#[test]
+fn native_programs_7_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 6, 9));
+}
+
+#[test]
+fn native_programs_8_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 7, 9));
+}
+
+#[test]
+fn native_programs_9_of_9_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 8, 9));
 }
 
 #[test]
