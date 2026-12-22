@@ -23,10 +23,18 @@ test "lengths of time are subtracted and multiplied" {
 
 test "a length of time is never negative" {
   let expected = "a length of time cannot be negative, as -1 is: `time.minus(duration)` goes back"
-  for make in [Duration.millis, Duration.seconds, Duration.minutes, Duration.hours, Duration.days] {
+  for make in [
+    Duration.millis,
+    Duration.seconds,
+    Duration.minutes,
+    Duration.hours,
+    Duration.days,
+  ] {
     assert(assert_panics { let _ = make(-1) } == expected)
   }
+
   assert(assert_panics { let _ = Duration.seconds(1).times(-1) } == expected)
+
   let longer = assert_panics { let _ = Duration.millis(1) - Duration.millis(2) }
   assert(longer == "a longer length of time was taken from a shorter one")
 }

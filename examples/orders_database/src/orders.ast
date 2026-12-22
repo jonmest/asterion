@@ -4,19 +4,20 @@ import std/clock with Time
 import std/database with Database, DatabaseError, FromRow, sql
 
 /// An item and how many of it.
-pub type Line = { item: String, quantity: i32 }
-  deriving (Eq, Debug, Codec, FromRow)
+pub type Line = { item: String, quantity: i32 } deriving (Eq, Debug, Codec, FromRow)
 
 /// What a customer asks for.
-pub type NewOrder = { lines: Array[Line] }
-  deriving (Eq, Debug, Codec)
+pub type NewOrder = { lines: Array[Line] } deriving (Eq, Debug, Codec)
 
-type Placed = { id: i64, customer: String, placed_at: Time }
-  deriving (Eq, Debug, FromRow)
+type Placed = { id: i64, customer: String, placed_at: Time } deriving (Eq, Debug, FromRow)
 
 /// An order with its lines.
-pub type Order = { id: i64, customer: String, placed_at: String, lines: Array[Line] }
-  deriving (Eq, Debug, Codec)
+pub type Order = {
+  id: i64,
+  customer: String,
+  placed_at: String,
+  lines: Array[Line],
+} deriving (Eq, Debug, Codec)
 
 /// Why an order cannot be placed.
 pub type OrderError =
@@ -32,6 +33,7 @@ pub fn place(
   order: NewOrder,
 ) -> i64 does Database, Fail[OrderError], Fail[DatabaseError] {
   if order.lines.is_empty() { Fail.raise(NoLines) }
+
   let placed = try database.transaction {
     let id: i64 =
       Database.value(sql"insert into orders (customer) values (${customer}) returning id")
@@ -39,12 +41,11 @@ pub fn place(
     Database.execute(sql"insert into order_lines (order_id, item, quantity) values ${lines}")
     // In the order of the items, so that two orders never wait for each other.
     for line in order.lines.sort_by_key(fn(line) line.item) {
-      Database.execute(
-        sql"update stock set available = available - ${line.quantity} where item = ${line.item}",
-      )
+      Database.execute(sql"update stock set available = available - ${line.quantity} where item = ${line.item}")
     }
     id
   }
+
   match placed {
     Ok(id) => id
     Err(Violated { name: "enough_stock", .. }) => Fail.raise(NotEnough)
@@ -61,9 +62,7 @@ pub fn find(id: i64) -> Option[Order] does Database, Fail[DatabaseError] {
   match found {
     None => None
     Some(placed) => {
-      let lines: Array[Line] = Database.query(
-        sql"select item, quantity from order_lines where order_id = ${id} order by item",
-      )
+      let lines: Array[Line] = Database.query(sql"select item, quantity from order_lines where order_id = ${id} order by item")
       Some(Order {
         id: placed.id,
         customer: placed.customer,

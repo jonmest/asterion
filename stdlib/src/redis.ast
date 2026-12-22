@@ -14,12 +14,16 @@ import std/redis/wire with Broken, Incoming, Reply
 pub type RedisError =
   /// No connection could be opened, with the reason.
   | NotConnected(String)
+
   /// The connection was lost. Whether the last commands had an effect is not known.
   | ConnectionLost(String)
+
   /// A time limit of `Options` ran out. Whether the last commands had an effect is not known.
   | TimedOut(String)
+
   /// The server refused a command, with its word for the reason, such as `WRONGTYPE`.
   | Rejected { code: String, message: String }
+
   /// A value or a reply cannot be read as the type that was asked for.
   | Unreadable(String)
   deriving (Eq, Debug)
@@ -37,8 +41,7 @@ impl Display for RedisError {
 }
 
 /// A command as a list of parts, which go to the server apart from each other. `cmd` makes one.
-pub opaque type Command = Array[Array[u8]]
-  deriving (Eq, Debug)
+pub opaque type Command = Array[Array[u8]] deriving (Eq, Debug)
 
 /// What a `${}` of `cmd` stands for: one part, or several.
 pub opaque type Parts = Array[Array[u8]]
@@ -48,6 +51,7 @@ pub opaque type Parts = Array[Array[u8]]
 /// parts as it has elements.
 pub fn cmd(text: Array[String], values: Array[Parts]) -> Command {
   let mut parts: Array[Array[u8]] = []
+
   // The part that has begun: a value can come right after a word, as in `user:${id}`.
   let mut open: Option[Array[u8]] = None
   for (index, piece) in text.enumerate() {
@@ -56,8 +60,11 @@ pub fn cmd(text: Array[String], values: Array[Parts]) -> Command {
         if let Some(part) = open { parts = parts.push(part) }
         open = None
       }
-      if !word.is_empty() { open = Some(open.unwrap_or([]).concat(word.to_bytes())) }
+      if !word.is_empty() {
+        open = Some(open.unwrap_or([]).concat(word.to_bytes()))
+      }
     }
+
     if let Some(Parts(value)) = values.get(index) {
       match (open, value) {
         (_, [only]) => open = Some(open.unwrap_or([]).concat(only))
@@ -66,6 +73,7 @@ pub fn cmd(text: Array[String], values: Array[Parts]) -> Command {
       }
     }
   }
+
   Command(match open {
     Some(part) => parts.push(part)
     None => parts
@@ -73,7 +81,9 @@ pub fn cmd(text: Array[String], values: Array[Parts]) -> Command {
 }
 
 /// Makes the parts of what stands in a `${}` of `cmd`.
-pub fn embed[T: ToParts](value: T) -> Parts { Parts(value.to_parts()) }
+pub fn embed[T: ToParts](value: T) -> Parts {
+  Parts(value.to_parts())
+}
 
 /// The parts of a command, for an own handler of `Redis`.
 pub fn parts(command: local Command) -> Array[Array[u8]] {
@@ -115,11 +125,15 @@ impl[T: ToParts] ToParts for Array[T] {
 
 /// A time of day as Redis takes it: the milliseconds since the start of 1970.
 impl ToParts for Time {
-  fn to_parts(self) -> Array[Array[u8]] { self.unix_millis().to_parts() }
+  fn to_parts(self) -> Array[Array[u8]] {
+    self.unix_millis().to_parts()
+  }
 }
 
 /// The milliseconds of a duration.
-impl ToParts for Duration { fn to_parts(self) -> Array[Array[u8]] { self.to_millis().to_parts() } }
+impl ToParts for Duration {
+  fn to_parts(self) -> Array[Array[u8]] { self.to_millis().to_parts() }
+}
 
 impl ToParts for Command { fn to_parts(self) -> Array[Array[u8]] { self.parts() } }
 
@@ -162,7 +176,9 @@ pub fn listener(number: i32) -> Listener {
 }
 
 /// The number of a listener, which the handler of `Redis` gave it.
-pub fn number(listener: local Listener) -> i32 { listener.connection.number() }
+pub fn number(listener: local Listener) -> i32 {
+  listener.connection.number()
+}
 
 /// A server of Redis. Its operations wait, so other tasks can run meanwhile. Programs use the
 /// functions of this module and of those below it, which perform them.
@@ -305,7 +321,9 @@ pub fn increase(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError] {
 
 /// Removes a key with everything in it, and says whether it was there.
 /// also: del, delete
-pub fn remove(key: String) -> Bool does Redis, Fail[RedisError] { ask(cmd"unlink ${key}") }
+pub fn remove(key: String) -> Bool does Redis, Fail[RedisError] {
+  ask(cmd"unlink ${key}")
+}
 
 /// Removes several keys, and gives the number of those that were there.
 pub fn remove_all(keys: Array[String]) -> usize does Redis, Fail[RedisError] {
@@ -313,7 +331,9 @@ pub fn remove_all(keys: Array[String]) -> usize does Redis, Fail[RedisError] {
 }
 
 /// Whether a key is there.
-pub fn has(key: String) -> Bool does Redis, Fail[RedisError] { ask(cmd"exists ${key}") }
+pub fn has(key: String) -> Bool does Redis, Fail[RedisError] {
+  ask(cmd"exists ${key}")
+}
 
 /// Says when a key is gone, and gives whether it is there now.
 /// also: expire
@@ -344,6 +364,7 @@ pub fn each_key[E](
 ) -> Unit does Redis, Fail[RedisError], E {
   let mut place = "0"
   let mut is_first = true
+
   while is_first || place != "0" {
     is_first = false
     let scanned: Reply = ask(cmd"scan ${place} match ${pattern} count 200")
@@ -385,7 +406,9 @@ pub fn listen[E](
   each: fn(Heard) -> Unit does E,
 ) -> Unit does Redis, Async, Fail[RedisError], E {
   if topics.is_empty() { panic("there is nothing to listen to") }
+
   let mut pause = 100
+
   // The first connection shows whether the server is there at all.
   let mut next = Ok(Redis.listen(topics))
   while true {
@@ -396,12 +419,15 @@ pub fn listen[E](
         pause = 100
         hear_until_lost(listener, each)
       }
+
       Err(NotConnected(_)) | Err(TimedOut(_)) | Err(ConnectionLost(_)) => {
         Async.sleep(Duration.millis(pause))
         pause = (pause * 2).min(5000)
       }
+
       Err(error) => Fail.raise(error)
     }
+
     next = try Redis.listen(topics)
   }
 }
@@ -425,12 +451,16 @@ pub type Options = {
   /// The address, such as `rediss://user:password@host:6379/0`. With `rediss`, the connection is
   /// encrypted and the certificate of the server checked; with `redis`, it is neither.
   url: String,
+
   /// The largest number of connections that are open at the same time. One that listens is one more.
   connections: usize,
+
   /// How long to wait for a connection.
   wait: Duration,
+
   /// How long commands that are sent together can take.
   limit: Duration,
+
   /// The most bytes that the replies to them can have.
   most: usize,
 }
@@ -455,20 +485,24 @@ fn read_address(url: String) -> Target does Fail[RedisError] {
   let wrong =
     NotConnected("the address cannot be read; it looks like `rediss://user:password@host:6379/0`")
   let (scheme, rest) = url.split_once("://").or_fail(wrong)
+
   let is_encrypted = match scheme {
     "redis" => false
     "rediss" => true
     _ => Fail.raise(wrong)
   }
+
   // The password can have an `@` in it, but the host cannot.
   let at = rest.split("@")
   let (host, database) = match at[at.len() - 1].split_once("/") {
     Some((host, database)) => (host, database)
     None => (at[at.len() - 1], "")
   }
+
   if host.is_empty() || (!database.is_empty() && (try i64.parse(database)).is_err()) {
     Fail.raise(wrong)
   }
+
   let mut login: Array[Command] = []
   if at.len() > 1 {
     let account = at.take(at.len() - 1).join("@")
@@ -479,9 +513,17 @@ fn read_address(url: String) -> Target does Fail[RedisError] {
       [cmd"auth ${decode_segment(user)} ${decode_segment(password)}"]
     }
   }
-  if !database.is_empty() && database != "0" { login = login.push(cmd"select ${database}") }
+
+  if !database.is_empty() && database != "0" {
+    login = login.push(cmd"select ${database}")
+  }
+
   let has_port = host.ends_with("]") == false && host.split("]").last().unwrap_or("").contains(":")
-  Target { address: if has_port { host } else { "${host}:6379" }, is_encrypted, login }
+  Target {
+    address: if has_port { host } else { "${host}:6379" },
+    is_encrypted,
+    login,
+  }
 }
 
 /// A connection that is ready for commands, and when it was used last.
@@ -515,8 +557,10 @@ pub fn connect_with[T, E](
   with scope = async.scope
   let places: Channel[Unit] = scope.channel(count)
   for _ in 0..count { let _ = places.try_send(()) }
+
   let pool = Pool { options: { options with connections: count }, target, places }
   with keeping_links
+
   // A wrong address or password shows at once.
   let _ = send(pool, [cmd"ping"], Duration.millis(0))
   handle body() {
@@ -538,10 +582,12 @@ fn keeping_links[T, E](body: fn() -> T does (Links, E)) -> T does Net, E {
       }
       None => resume(None)
     }
+
     Links.give(link) => {
       free = free.push(link)
       resume(())
     }
+
     return value => {
       for link in free { Net.close(link.connection) }
       value
@@ -560,9 +606,12 @@ fn send(
   if (async.timeout(options.wait) { pool.places.receive() }).is_none() {
     Fail.raise(TimedOut("all ${options.connections} connections were in use for ${options.wait}"))
   }
+
   defer { let _ = pool.places.try_send(()) }
+
   let connection = ready(pool)
   let mut is_whole = false
+
   defer {
     if is_whole {
       Links.give(Link { connection, used: Clock.now() })
@@ -570,6 +619,7 @@ fn send(
       Net.close(connection)
     }
   }
+
   let limit = options.limit + wait
   let answered = async.timeout(limit) { exchange(connection, commands, options.most) }
   let replies = answered.or_fail(TimedOut("no reply came within ${limit}"))
@@ -581,13 +631,18 @@ fn send(
 /// on the way, so it is asked first.
 fn ready(pool: local Pool) -> Connection does Net, Async, Clock, Links, Fail[RedisError] {
   while let Some(link) = Links.next() {
-    if Clock.now().since(link.used).to_millis() < 1000 { return link.connection }
+    if Clock.now().since(link.used).to_millis() < 1000 {
+      return link.connection
+    }
     let answered = async.timeout(Duration.seconds(1)) {
       try exchange(link.connection, [cmd"ping"], 1000)
     }
-    if answered.map(fn(result) result.is_ok()) == Some(true) { return link.connection }
+    if answered.map(fn(result) result.is_ok()) == Some(true) {
+      return link.connection
+    }
     Net.close(link.connection)
   }
+
   opened(pool)
 }
 
@@ -595,6 +650,7 @@ fn ready(pool: local Pool) -> Connection does Net, Async, Clock, Links, Fail[Red
 fn opened(pool: local Pool) -> Connection does Net, Async, Fail[RedisError] {
   let wait = pool.options.wait
   let target = pool.target
+
   let connected = async.timeout(wait) {
     try if target.is_encrypted {
       Net.connect_tls(target.address)
@@ -602,23 +658,29 @@ fn opened(pool: local Pool) -> Connection does Net, Async, Fail[RedisError] {
       Net.connect(target.address)
     }
   }
+
   let connection = match connected {
     Some(Ok(connection)) => connection
     Some(Err(error)) => Fail.raise(NotConnected("${error}"))
     None => Fail.raise(NotConnected("the server did not answer within ${wait}"))
   }
+
   let mut is_ready = false
   defer if !is_ready { Net.close(connection) }
+
   if !target.login.is_empty() {
     let answered = async.timeout(wait) { try exchange(connection, target.login, 10000) }
     match answered {
       Some(Ok(replies)) => for reply in replies {
-        if let Refused { message, .. } = reply { Fail.raise(NotConnected(message)) }
+        if let Refused { message, .. } = reply {
+          Fail.raise(NotConnected(message))
+        }
       }
       Some(Err(error)) => Fail.raise(NotConnected("${error}"))
       None => Fail.raise(NotConnected("the server did not answer within ${wait}"))
     }
   }
+
   is_ready = true
   connection
 }
@@ -633,7 +695,9 @@ fn exchange(
   let (replies, rest) = reading(connection, [], most) {
     commands.map(fn(_) wire.reply())
   }
-  if !rest.is_empty() { Fail.raise(ConnectionLost("more came than was asked for")) }
+  if !rest.is_empty() {
+    Fail.raise(ConnectionLost("more came than was asked for"))
+  }
   replies
 }
 
@@ -676,6 +740,7 @@ fn reading[T](
   let mut buffer = start
   let mut at: usize = 0
   let mut count = start.len()
+
   let ended = handle try body() {
     Incoming.line() => {
       let mut end = at
@@ -690,16 +755,19 @@ fn reading[T](
           at = 0
         }
       }
+
       let line = buffer.slice(at, end)
       at = end + 1
       resume(if line.last() == Some(13) { line.take(line.len() - 1) } else { line })
     }
+
     Incoming.exactly(wanted) => {
       if wanted > most {
         Fail.raise(
           ConnectionLost("the replies have more than ${most} bytes, so they were not read"),
         )
       }
+
       let end = at + wanted + 2
       if end > buffer.len() {
         let mut parts = [buffer.skip(at)]
@@ -713,12 +781,15 @@ fn reading[T](
         buffer = parts.flatten()
         at = 0
       }
+
       let bytes = buffer.slice(at, at + wanted)
       at += wanted + 2
       resume(bytes)
     }
+
     return result => (result, buffer.skip(at))
   }
+
   match ended {
     (Ok(value), rest) => (value, rest)
     (Err(Broken(problem)), _) => Fail.raise(ConnectionLost("the server sent ${problem}"))
@@ -734,6 +805,7 @@ fn begin_to_listen(
   let connection = opened(pool)
   let mut is_ready = false
   defer if !is_ready { Net.close(connection) }
+
   let commands = topics.map(fn(topic) {
     match topic {
       Named(name) => cmd"subscribe ${name}"
@@ -741,11 +813,16 @@ fn begin_to_listen(
     }
   })
   write(connection, commands)
+
   let answered = async.timeout(pool.options.limit) {
     reading(connection, [], pool.options.most) { commands.map(fn(_) wire.reply()) }
   }
+
   let (replies, left) = answered.or_fail(TimedOut("no reply came within ${pool.options.limit}"))
-  if let Some(error) = replies.find_map(fn(reply) refusal(reply)) { Fail.raise(error) }
+  if let Some(error) = replies.find_map(fn(reply) refusal(reply)) {
+    Fail.raise(error)
+  }
+
   let _ = rest.try_send(left)
   is_ready = true
   Listener { connection, rest: Some(rest) }
@@ -766,6 +843,7 @@ fn hear(
     Some(rest) => rest
     None => panic("the listener is not one of this server")
   }
+
   let start = kept_bytes.receive().unwrap_or([])
   let heard: Option[Result[Unit, Hearing]] = async.timeout(Duration.seconds(40)) {
     try async.scope(fn(scope) {
@@ -777,6 +855,7 @@ fn hear(
       Fail.raise(Hearing(message(reply), rest))
     })
   }
+
   match heard {
     Some(Err(Hearing(messages, rest))) => {
       let _ = kept_bytes.try_send(rest)

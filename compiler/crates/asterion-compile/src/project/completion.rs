@@ -19,46 +19,10 @@ use crate::files::File;
 use crate::library::Library;
 use crate::project::checking::CheckedCode;
 use crate::project::declarations::Resolution;
+use crate::project::editor::candidate::{Candidate, CandidateKind, Found};
+use crate::project::editor::importing;
 use crate::project::index::Spot;
 use crate::project::{Prepared, members, places};
-
-/// Something that can be written at a place.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Candidate {
-    /// The name, as it is written.
-    pub label: String,
-    /// What it is.
-    pub kind: CandidateKind,
-    /// The declaration as it is written, or the type of a variable.
-    pub detail: String,
-    /// Its doc comment, without the `///`.
-    pub doc: String,
-}
-
-/// What a [`Candidate`] is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CandidateKind {
-    /// A variable or parameter.
-    Variable,
-    /// A function.
-    Function,
-    /// A field of a record.
-    Field,
-    /// A variant of a sum type.
-    Variant,
-    /// An operation of an effect.
-    Operation,
-    /// A type.
-    Type,
-    /// A trait.
-    Trait,
-    /// An effect.
-    Effect,
-    /// A top-level `let`.
-    Value,
-    /// An imported module.
-    Module,
-}
 
 /// What completion needs to know of the type of some code: the declaration or built-in type
 /// whose module has its functions (EXP-39).
@@ -117,7 +81,11 @@ impl Compilation {
             return Some(found);
         }
         let owner = asked.owner_ending_at(end)?;
-        Some(members::of_value(&asked, owner))
+        let mut found = members::of_value(&asked, owner);
+        let mut others = importing::functions_to_import(&asked, owner);
+        others.retain(|other| !found.iter().any(|known| known.label == other.label));
+        found.extend(others);
+        Some(found)
     }
 
     /// The variants of the sum type of the code that ends at `end` in `file`, as for the patterns
@@ -149,12 +117,7 @@ impl Compilation {
             .into_iter()
             .map(|path| {
                 let label = path.strip_prefix(prefix).unwrap_or(&path).to_owned();
-                Candidate {
-                    label,
-                    kind: CandidateKind::Module,
-                    detail: format!("import {path}"),
-                    doc: String::new(),
-                }
+                Candidate::module(label, &path)
             })
             .collect()
     }
@@ -240,20 +203,6 @@ impl Compilation {
     }
 }
 
-/// Candidates without two of the same name: the first one counts.
-#[derive(Default)]
-pub(crate) struct Found {
-    pub(crate) all: Vec<Candidate>,
-}
-
-impl Found {
-    pub(crate) fn add(&mut self, candidate: Candidate) {
-        if !self.all.iter().any(|found| found.label == candidate.label) {
-            self.all.push(candidate);
-        }
-    }
-}
-
 /// A question about a file of an analysis.
 pub(crate) struct Asked<'analysis> {
     pub(crate) kept: &'analysis Kept,
@@ -266,7 +215,7 @@ pub(crate) struct Asked<'analysis> {
 }
 
 impl<'analysis> Asked<'analysis> {
-    fn new(
+    pub(crate) fn new(
         compilation: &'analysis Compilation,
         library: &'analysis Library,
         from: FileId,
@@ -286,6 +235,21 @@ impl<'analysis> Asked<'analysis> {
             spots,
             text: file.text(),
         })
+    }
+
+    /// The same question about another file, whose spots are not looked at.
+    pub(crate) fn about(&self, from: FileId) -> Option<Self> {
+        self.file(from)?;
+        Some(Self {
+            from,
+            spots: &[],
+            text: "",
+            ..*self
+        })
+    }
+
+    pub(crate) fn spots(&self) -> &'analysis [Spot] {
+        self.spots
     }
 
     pub(crate) fn file(&self, id: FileId) -> Option<&'analysis File> {
@@ -321,9 +285,13 @@ impl<'analysis> Asked<'analysis> {
 
     /// The names of the file that asks.
     fn scope(&self) -> Option<&'analysis ModuleScope> {
-        let mut files = self.kept.files.iter();
-        let position = files.position(|file| file.id == self.from)?;
-        self.kept.scopes.get(position)
+        let position = |files: &[File]| files.iter().position(|file| file.id == self.from);
+        if let Some(position) = position(&self.kept.files) {
+            return self.kept.scopes.get(position);
+        }
+        // The prelude comes before the other modules of the library.
+        let in_library = position(&self.prepared.modules)?;
+        self.prepared.scopes.get(in_library + 1)
     }
 
     /// Runs `question` with the names that the file that asks can use.
@@ -356,6 +324,8 @@ impl<'analysis> Asked<'analysis> {
             kind,
             detail: referred.header,
             doc: referred.doc,
+            written: None,
+            import: None,
         })
     }
 
@@ -389,6 +359,8 @@ impl<'analysis> Asked<'analysis> {
             kind: CandidateKind::Variable,
             detail: spot.ty.clone().unwrap_or_default(),
             doc: String::new(),
+            written: None,
+            import: None,
         });
         candidates.collect()
     }
@@ -437,12 +409,7 @@ impl<'analysis> Asked<'analysis> {
             if let Definition::Module(file) = definition {
                 if least == Visibility::Private {
                     let path = self.kept.modules.path_of(file).unwrap_or_default();
-                    found.add(Candidate {
-                        label,
-                        kind: CandidateKind::Module,
-                        detail: format!("import {path}"),
-                        doc: String::new(),
-                    });
+                    found.add(Candidate::module(label, &path));
                 }
                 continue;
             }
@@ -466,7 +433,7 @@ impl<'analysis> Asked<'analysis> {
     }
 }
 
-fn item_kind(kind: &ItemKind) -> Option<CandidateKind> {
+pub(crate) fn item_kind(kind: &ItemKind) -> Option<CandidateKind> {
     match kind {
         ItemKind::Function | ItemKind::ExternFunction(_) => Some(CandidateKind::Function),
         ItemKind::Const => Some(CandidateKind::Value),

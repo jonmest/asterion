@@ -17,7 +17,7 @@ use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Definition, Names, Primitive};
 use crate::modules::other_names::Parts;
 use crate::modules::suggest::Listing;
-use crate::modules::{module_scope, other_names, suggest};
+use crate::modules::{names, other_names, suggest};
 use crate::signature::Binding;
 use crate::source_map::{Declaration, Numbers, Parent};
 use crate::types::{ParamId, TypeId, TypeRef};
@@ -259,8 +259,8 @@ impl<'program> Lowering<'program> {
         {
             return Some(report);
         }
-        if let Some(advice) = foreign {
-            return Some(report.clone().note(advice));
+        if foreign.is_some() {
+            return Some(suggest::with_foreign(report.clone(), text));
         }
         Some(missing.other_name()?.on(report.clone()))
     }
@@ -290,7 +290,7 @@ impl<'program> Lowering<'program> {
         let (program, from, written) = (self.names.program, self.item.file, token.text());
         let missing = Missing::used(program, from, self.symbol(token));
         if let Some(called) = other_names::called_in(file, written, &program, from) {
-            return report.note(called);
+            return called.on(report);
         }
         if let Some(advice) = missing.operation_of(file) {
             return advice.on(report);
@@ -329,9 +329,9 @@ impl<'program> Lowering<'program> {
         };
         if !item.visible_to(self.item.file, modules) {
             let report = if item.visibility == Visibility::Private {
-                module_scope::private(item, token.text(), place)
+                names::private(item, token.text(), place)
             } else {
-                module_scope::other_package(item, token.text(), place)
+                names::other_package(item, token.text(), place)
             };
             return Err(self.diagnostics.error(report));
         }
@@ -456,8 +456,5 @@ pub(crate) fn not_imported(
     };
     let report = advice.on(Report::new(SpecRule::MOD_24, place, message).once());
     // `console.log` is written differently, and not a missing import.
-    Some(match suggest::foreign(&text) {
-        Some(advice) => report.note(advice),
-        None => report,
-    })
+    Some(suggest::with_foreign(report, &text))
 }

@@ -39,15 +39,18 @@ fn fake_server[T, E](
   let mut stopped = false
   let mut listens = 0
   let mut address = "127.0.0.1:8081"
+
   let result = handle body() {
     HttpServer.listen(wanted) => {
       listens = listens + 1
       address = if wanted == "127.0.0.1:0" { "127.0.0.1:8081" } else { wanted }
       resume(Ok(http.server(listens, address)))
     }
+
     HttpServer.next(server) => {
       let listening = http.address(server)
       if listening != address { panic("unknown server") }
+
       if index < pending.len() {
         let entry = pending[index]
         index = index + 1
@@ -58,7 +61,9 @@ fn fake_server[T, E](
         resume(Err(HttpError { url: listening, problem: NoAnswer("no more requests") }))
       }
     }
+
     HttpServer.read(_, _) => resume(Ok([]))
+
     HttpServer.answer(asked, response) => {
       let request = http.request_of(asked)
       answers = answers.push(Answer {
@@ -68,6 +73,7 @@ fn fake_server[T, E](
       })
       resume(Ok(()))
     }
+
     HttpServer.stop(server) => {
       if stopped { panic("the server was stopped") }
       stopped = true
@@ -75,6 +81,7 @@ fn fake_server[T, E](
       resume(())
     }
   }
+
   (result, FakeLog { answers, stopped, listens, address })
 }
 
@@ -84,8 +91,11 @@ fn failing(request: Request) -> Response does Fail[String] {
 }
 
 test "path and query read the url, with %20, +, names twice, and no ?" {
-  let request = http
-    .request(Get, "/books/a%20b?name=first&name=second&spaced=one%20two+three&plus=a%2Bb&flag")
+  let request = http.request(
+    Get,
+    "/books/a%20b?name=first&name=second&spaced=one%20two+three&plus=a%2Bb&flag",
+  )
+
   assert(http.path(request) == "/books/a%20b")
   assert(http.path(http.request(Get, "/plain")) == "/plain")
   assert(http.query(request, "name") == Some("first"))
@@ -105,19 +115,25 @@ test "response makes text with a content type, and with_header replaces one by n
   assert(made.status == 201)
   assert(made.body == "hello".to_bytes())
   assert(http.header(made, "CONTENT-TYPE") == Some("text/plain; charset=utf-8"))
+
   let replaced = made
     .with_header("Content-Type", "text/html; charset=utf-8")
     .with_header("X-One", "1")
+
   assert(replaced.headers.len() == 2)
   assert(http.header(replaced, "content-type") == Some("text/html; charset=utf-8"))
   assert(http.header(replaced, "x-one") == Some("1"))
+
   let again = replaced.with_header("x-one", "2")
   assert(again.headers.len() == 2)
   assert(http.header(again, "X-One") == Some("2"))
+
   let built = http.request(Get, "/a").with_header("X-One", "1")
   assert(built.headers.len() == 1 && built.headers[0].name == "X-One")
+
   let explicit = http.with_header(made, "Content-Type", "text/csv")
   assert(http.header(explicit, "CONTENT-TYPE") == Some("text/csv"))
+
   let explicit_request = http.with_header(http.request(Get, "/a"), "X-One", "1")
   assert(explicit_request.headers.len() == 1 && explicit_request.headers[0].value == "1")
 }
@@ -147,22 +163,22 @@ test "serve starts one task per request and stops the server when cancelled" {
     (http.request(Get, "/slow"), "10.0.0.1:1"),
     (http.request(Get, "/fast"), "10.0.0.2:2"),
   ]
+
   let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
     try fake_server(requests, fn() {
       async.timeout(Duration.millis(20), fn() {
-        http.serve("127.0.0.1:0", [
-          route.all(fn(request) {
-            if request.path() == "/slow" {
-              Async.sleep(Duration.millis(100))
-              http.response(200, "slow")
-            } else {
-              http.response(200, "fast")
-            }
-          }),
-        ])
+        http.serve("127.0.0.1:0", [route.all(fn(request) {
+          if request.path() == "/slow" {
+            Async.sleep(Duration.millis(100))
+            http.response(200, "slow")
+          } else {
+            http.response(200, "fast")
+          }
+        })])
       })
     })
   })
+
   match outcome {
     Err(_) => assert(false)
     Ok((timed_out, log)) => {
@@ -182,6 +198,7 @@ test "a failing request function gives 500 and the next request is still answere
     (http.request(Get, "/fail"), "10.0.0.1:1"),
     (http.request(Get, "/ok"), "10.0.0.2:2"),
   ]
+
   let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
     try fake_server(requests, fn() {
       async.timeout(Duration.millis(50), fn() {
@@ -189,8 +206,10 @@ test "a failing request function gives 500 and the next request is still answere
       })
     })
   })
+
   match outcome {
     Err(_) => assert(false)
+
     Ok((timed_out, log)) => {
       assert(timed_out == None)
       assert(log.stopped && log.answers.len() == 2)

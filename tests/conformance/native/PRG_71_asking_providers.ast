@@ -43,6 +43,7 @@ fn routes() -> Array[Route[All]] {
     text("jwks_uri", "keys"),
     text("revocation_endpoint", "revoke"),
   ])
+
   [
     route.get("/.well-known/oauth-authorization-server", fn(_) {
       World.note("told")
@@ -58,12 +59,17 @@ fn routes() -> Array[Route[All]] {
       World.note("tokens ${String.from_bytes(request.body).unwrap_or("")}")
       Async.sleep(Duration.millis(100))
       if World.is_away() { return http.empty(500) }
+
       let fields = [
-        ("access_token", Json.Text("${World.key_name()} ${Clock.now().unix_millis() / 1000}")),
+        (
+          "access_token",
+          Json.Text("${World.key_name()} ${Clock.now().unix_millis() / 1000}"),
+        ),
         ("token_type", Json.Text("bearer")),
         ("expires_in", Json.Number(300.0)),
         ("refresh_token", Json.Text("next")),
       ]
+
       http.json(200, Json.Object(fields))
     }),
     route.post("/revoke", fn(request) {
@@ -83,6 +89,7 @@ fn world[T](body: fn() -> T does (All, Http, HttpParts, OAuth, Fail[OAuthError])
   let mut lines: Array[String] = []
   let mut key = "a"
   let mut away = false
+
   let run: Result[T, OAuthError] = async.simulate {
     handle try {
       with http.answered(fn(request) http.answer(routes(), request))
@@ -91,38 +98,50 @@ fn world[T](body: fn() -> T does (All, Http, HttpParts, OAuth, Fail[OAuthError])
     } {
       Clock.now() => resume(now)
       Clock.elapsed_nanos() => resume(0)
+
       World.pass(time) => {
         now = now.plus(time)
         resume(())
       }
+
       World.note(line) => {
         lines = lines.push(line)
         resume(())
       }
+
       World.notes() => {
         let noted = lines
         lines = []
         resume(noted)
       }
+
       World.set_key(name) => {
         key = name
         resume(())
       }
+
       World.key_name() => resume(key)
+
       World.set_away(is_away) => {
         away = is_away
         resume(())
       }
+
       World.is_away() => resume(away)
       Random.bytes(count) => resume("7".repeat(count).to_bytes())
     }
   }
+
   run.expect("the test itself did not work")
 }
 
-fn app() -> App { oauth.app(providers.openid("https://id.test"), "shop", "s") }
+fn app() -> App {
+  oauth.app(providers.openid("https://id.test"), "shop", "s")
+}
 
-fn orders() -> Service { access.service(app(), "https://api.test", ["read", "write"]) }
+fn orders() -> Service {
+  access.service(app(), "https://api.test", ["read", "write"])
+}
 
 fn asked() -> String {
   "tokens grant_type=client_credentials&scope=read%20write"
@@ -131,10 +150,9 @@ fn asked() -> String {
 /// Whether a token with the key `name`, signed now, holds.
 fn holds(name: String) -> Result[Unit, OAuthError] does OAuth, Clock, Random {
   let key = token.signing_key(key_of(name)).expect("a key").named(name)
-  let claims = {
-    token.claims("7", Clock.now().plus(Duration.hours(1))) with
-      issuer: Some("https://id.test"),
-      audience: ["shop"],
+  let claims = { token.claims("7", Clock.now().plus(Duration.hours(1))) with
+    issuer: Some("https://id.test"),
+    audience: ["shop"],
   }
   let made = token.sign(claims, key)
   (try api.check(providers.openid("https://id.test"), made, token.rules("shop"))).map(fn(_) ())
@@ -144,6 +162,7 @@ test "keys are kept for an hour, and an unknown one is asked for once a minute" 
   world {
     assert(holds("a") == Ok(()) && holds("a") == Ok(()))
     assert(World.notes() == ["told", "keys"])
+
     // Somebody who makes up names of keys does not make us ask each time.
     assert(holds("b") == Err(BadToken(NotGenuine)) && World.notes() == [])
     World.set_key("b")
@@ -152,6 +171,7 @@ test "keys are kept for an hour, and an unknown one is asked for once a minute" 
     assert(holds("a") == Err(BadToken(NotGenuine)) && World.notes() == [])
     World.pass(Duration.hours(1))
     assert(holds("b") == Ok(()) && World.notes() == ["keys"])
+
     // While the provider is away, the keys that are there go on.
     World.set_away(true)
     World.pass(Duration.hours(1))
@@ -165,11 +185,13 @@ test "many tasks share one token, and the next one comes before its end" {
       let tasks = [1, 2, 3].map(fn(_) scope.spawn(fn() access.token(orders()).access))
       tasks.map(fn(task) task.wait())
     })
+
     assert(all == ["a 0", "a 0", "a 0"] && World.notes() == ["told", asked()])
     World.pass(Duration.seconds(239))
     assert(access.token(orders()).access == "a 0" && World.notes() == [])
     World.pass(Duration.seconds(1))
     assert(access.token(orders()).access == "a 240" && World.notes() == [asked()])
+
     // Other scopes are another token.
     let less = access.token({ orders() with scopes: [] })
     assert(less.scopes == [] && World.notes() == ["tokens grant_type=client_credentials"])
@@ -199,9 +221,11 @@ test "requests to the service have a token, and no others" {
     with access.to(orders())
     assert(got("https://api.test/orders") == "200 Bearer a 0")
     assert(got("https://api.test/orders?page=2") == "200 Bearer a 0")
+
     for other in ["https://api.test.evil.test/orders", "https://evil.test/orders"] {
       assert(got(other) == "401 nobody")
     }
+
     // The service takes the token no more: a new one is asked for once, but not for a new token.
     World.pass(Duration.seconds(60))
     World.set_key("b")
@@ -226,12 +250,22 @@ test "the tokens of a person are renewed once for all tasks" {
     let app = app()
     assert(access.renewed(app, tokens()) == tokens() && World.notes() == [])
     World.pass(Duration.seconds(30))
+
     let all = async.scope(fn(scope) {
       let tasks = [1, 2].map(fn(_) scope.spawn(fn() access.renewed(app, tokens())))
       tasks.map(fn(task) task.wait())
     })
-    let new = { tokens() with access: "a 30", ends: Some(Time.from_unix_millis(330000)) }
-    assert(all == [{ new with refresh: Some("next") }, { new with refresh: Some("next") }])
+
+    let new = { tokens() with
+      access: "a 30",
+      ends: Some(Time.from_unix_millis(330000)),
+    }
+
+    assert(all == [
+      { new with refresh: Some("next") },
+      { new with refresh: Some("next") },
+    ])
+
     let asked = "tokens grant_type=refresh_token&refresh_token=first"
     assert(World.notes() == ["told", asked])
     access.revoke(app, all[0])

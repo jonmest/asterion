@@ -11,6 +11,7 @@ test "tasks can copy a mutable value, keep their own mutable state, and return r
   let mut outside = 10
   let first_snapshot = outside
   outside = 25
+
   let second_snapshot = outside
   let sum = async.simulate(fn() {
     async.scope(fn(s) {
@@ -24,6 +25,7 @@ test "tasks can copy a mutable value, keep their own mutable state, and return r
       a.wait() + b.wait() + c
     })
   })
+
   assert(outside == 25)
   assert(sum == 66)
 }

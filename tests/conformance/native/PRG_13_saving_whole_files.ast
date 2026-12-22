@@ -8,23 +8,29 @@ fn watched[E](code: fn() -> Unit does (Files, E)) -> Array[String] does E {
   let mut done: Array[String] = []
   let mut content: Array[u8] = [104, 105]
   let mut name = ""
+
   handle code() {
     Files.open(path, mode) => {
       name = path
       done = done.push("open ${path} ${mode.debug()}")
       resume(Ok(files.file(1)))
     }
+
     Files.read(_, _) => {
       let bytes = content
       content = []
       resume(Ok(bytes))
     }
+
     Files.read_line(_) => resume(Ok(None))
+
     Files.write(_, bytes) => {
       done = done.push("write ${bytes.debug()}")
       resume(Ok(()))
     }
+
     Files.seek(_, _) => resume(Ok(()))
+
     Files.keep(_) => {
       done = done.push("keep")
       if name == "locked" {
@@ -33,10 +39,12 @@ fn watched[E](code: fn() -> Unit does (Files, E)) -> Array[String] does E {
         resume(Ok(()))
       }
     }
+
     Files.close(_) => {
       done = done.push("close")
       resume(())
     }
+
     Files.info(path) => resume(Err(FileError { path, problem: NotFound }))
     Files.list(_) => resume(Ok([]))
     Files.create_folder(_) => resume(Ok(()))

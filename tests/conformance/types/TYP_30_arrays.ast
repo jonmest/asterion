@@ -1,4 +1,6 @@
-fn first_or[T](items: Array[T], other: T) -> T { if items.len() == 0 { other } else { items[0] } }
+fn first_or[T](items: Array[T], other: T) -> T {
+  if items.len() == 0 { other } else { items[0] }
+}
 
 test "functions of arrays" {
   let items = [1, 2, 3, 4]

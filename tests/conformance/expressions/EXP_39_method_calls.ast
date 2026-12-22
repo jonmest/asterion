@@ -1,6 +1,8 @@
 type Order = { total: i32 }
 
-fn minus(order: Order, discount: i32, fee: i32) -> i32 { order.total - discount + fee }
+fn minus(order: Order, discount: i32, fee: i32) -> i32 {
+  order.total - discount + fee
+}
 
 test "the value before the dot is the first argument" {
   let order = Order { total: 10 }

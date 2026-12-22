@@ -2,16 +2,15 @@
 /// records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
 
 import std/clock with Time
-import std/date with Date, DateTime, TimeOfDay
 import std/database/types with Cell, FromColumn, Value
+import std/date with Date, DateTime, TimeOfDay
 import std/decimal with Decimal
 import std/json with Json
 import std/uuid with Uuid
 import std/zone with Zone
 
 /// A statement and its values, which go to the server apart from its text. `sql` makes one.
-pub opaque type Query = { text: Array[String], values: Array[Value] }
-  deriving (Eq, Debug)
+pub opaque type Query = { text: Array[String], values: Array[Value] } deriving (Eq, Debug)
 
 /// What a `${}` of `sql` stands for: a value, or a piece of a query.
 pub type Part =
@@ -44,6 +43,7 @@ pub fn sql(text: Array[String], parts: Array[Part]) -> Query {
   let mut pieces: Array[String] = []
   let mut values: Array[Value] = []
   let mut last = text.first().unwrap_or("")
+
   for (index, part) in parts.enumerate() {
     let after = text.get(index + 1).unwrap_or("")
     match part {
@@ -52,6 +52,7 @@ pub fn sql(text: Array[String], parts: Array[Part]) -> Query {
         values = values.push(value)
         last = after
       }
+
       Piece(piece) => {
         let count = piece.text.len()
         if count == 1 {
@@ -64,6 +65,7 @@ pub fn sql(text: Array[String], parts: Array[Part]) -> Query {
       }
     }
   }
+
   Query { text: pieces.push(last), values }
 }
 
@@ -102,7 +104,9 @@ impl ToPart for Query {
   fn to_part(self) -> Part { Piece(self) }
 
   /// The pieces with a comma between them.
-  fn array_to_part(items: Array[Query]) -> Part { Piece(join(items, sql", ")) }
+  fn array_to_part(items: Array[Query]) -> Part {
+    Piece(join(items, sql", "))
+  }
 }
 
 impl ToPart for Value { fn to_part(self) -> Part { Single(self) } }
@@ -154,7 +158,9 @@ impl ToPart for Date { fn to_part(self) -> Part { Single(Day(self)) } }
 impl ToPart for TimeOfDay { fn to_part(self) -> Part { Single(Hours(self)) } }
 
 impl ToPart for DateTime {
-  fn to_part(self) -> Part { Single(Shown { date: self.date, time: self.time }) }
+  fn to_part(self) -> Part {
+    Single(Shown { date: self.date, time: self.time })
+  }
 }
 
 impl ToPart for Uuid { fn to_part(self) -> Part { Single(Id(self)) } }
@@ -179,16 +185,17 @@ impl[T: ToPart] ToPart for Option[T] {
 impl[T: ToPart] ToPart for Array[T] { fn to_part(self) -> Part { T.array_to_part(self) } }
 
 /// The name of a column of an answer, and the name of its type in the database, as in `Cell`.
-pub type Column = { name: String, kind: String }
-  deriving (Eq, Debug)
+pub type Column = { name: String, kind: String } deriving (Eq, Debug)
 
 /// The answer of the database to a statement.
-pub opaque type Rows = { columns: Array[Column], rows: Array[Array[Value]], count: usize }
-  deriving (Eq, Debug)
+pub opaque type Rows = {
+  columns: Array[Column],
+  rows: Array[Array[Value]],
+  count: usize,
+} deriving (Eq, Debug)
 
 /// One row of an answer.
-pub opaque type Row = { columns: Array[Column], values: Array[Value] }
-  deriving (Eq, Debug)
+pub opaque type Row = { columns: Array[Column], values: Array[Value] } deriving (Eq, Debug)
 
 /// Makes an answer with rows, for an own handler of `Database`. Each row has a value for each
 /// column.
@@ -197,7 +204,9 @@ pub fn rows(columns: Array[Column], rows: Array[Array[Value]]) -> Rows {
 }
 
 /// Makes the answer of a statement that changed `count` rows, for an own handler of `Database`.
-pub fn changed(count: usize) -> Rows { Rows { columns: [], rows: [], count } }
+pub fn changed(count: usize) -> Rows {
+  Rows { columns: [], rows: [], count }
+}
 
 /// The rule that a change broke.
 pub type Constraint =
@@ -213,28 +222,43 @@ pub type Constraint =
 pub type DatabaseError =
   /// No connection could be opened, or no file, with the reason.
   | NotConnected(String)
+
   /// The connection was lost. Whether the last statement had an effect is not known.
   | ConnectionLost(String)
+
   /// A time limit ran out: that of `Options`, one of the server, or that for other programs that
   /// use the same file.
   | TimedOut(String)
+
   /// A change broke a rule of a table. `name` is the name of the constraint, or of the column for
   /// `NotNull`. SQLite names no table for `Check` and `ForeignKey`, and no `ForeignKey`.
-  | Violated { constraint: Constraint, name: String, table: String, message: String }
+  | Violated {
+    constraint: Constraint,
+    name: String,
+    table: String,
+    message: String,
+  }
+
   /// Another transaction came in between, or two waited for each other. The same transaction can
   /// succeed when it runs again.
   | Conflict(String)
+
   /// The database refused the statement for another reason, with the code of Postgres (SQLSTATE)
   /// or the name that SQLite gives its code, such as `SQLITE_FULL`.
   | Rejected { code: String, message: String }
+
   /// A value does not fit the place in the statement where it stands.
   | BadValue(String)
+
   /// A column cannot be read as the type of its field, or is not there.
   | BadColumn { column: String, problem: String }
+
   /// `one` or `value` found no row.
   | NoRow
+
   /// `one`, `maybe`, `value`, or `maybe_value` found this many rows.
   | ManyRows(usize)
+
   /// The migrations that were applied are not the first ones of the list.
   | BadMigration { name: String, problem: String }
   deriving (Eq, Debug)
@@ -263,14 +287,18 @@ pub type Isolation =
   /// What the database is set to. In Postgres that is `read committed` unless somebody changed it:
   /// each statement sees what others have kept by then.
   | AsSet
+
   /// The data as it was when the transaction began.
   | RepeatableRead
+
   /// As if the transactions ran one after the other. A transaction for which that is not possible
   /// fails with `Conflict`.
   | Serializable
+
   /// The data as it was when the transaction began, for several queries that belong together. It
   /// can change nothing, and in SQLite it does not wait for those that do.
   | ReadOnly
+
   /// For changes of the tables, as `migrate` makes them: one after the other among all programs.
   /// SQLite looks at the references between tables at its end instead of meanwhile, so that a table
   /// can be made anew under its old name.
@@ -290,20 +318,25 @@ pub fn transaction_of(number: i64) -> Transaction {
 }
 
 /// The number of a transaction, which the handler of `Database` gave it.
-pub fn number(transaction: local Transaction) -> i64 { transaction.number }
+pub fn number(transaction: local Transaction) -> i64 {
+  transaction.number
+}
 
 /// A database. Its operations wait, so other tasks can run meanwhile. Programs use the functions
 /// of this module, which perform them.
 pub effect Database {
   /// Runs a statement inside a transaction, or on its own.
   fn run(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
+
   /// Begins a transaction, or a part of `within` that can be taken back alone.
   fn begin(
     within: Option[Transaction],
     isolation: Isolation,
   ) -> Transaction does Fail[DatabaseError]
+
   /// Keeps the changes of a transaction.
   fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+
   /// Ends the use of a transaction, and takes its changes back if it was not committed. It does
   /// not wait.
   fn finish(transaction: Transaction) -> Unit
@@ -462,21 +495,27 @@ pub fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fai
         applied_at text not null default current_timestamp
       )
       """)
+
     let known = Database.run(
       None,
       sql"select name, statements from asterion_migrations order by position",
     ).each()
+
     for (position, row) in known.enumerate() {
-      check_applied(migrations.get(position), column(row, "name"), column(row, "statements"))
+      check_applied(
+        migrations.get(position),
+        column(row, "name"),
+        column(row, "statements"),
+      )
     }
+
     let new = migrations.skip(known.len())
     for (position, migration) in new.enumerate() {
       for statement in migration.statements { execute(statement) }
       let place = known.len() + position
-      execute(
-        sql"insert into asterion_migrations (position, name, statements) values (${place}, ${migration.name}, ${written(migration)})",
-      )
+      execute(sql"insert into asterion_migrations (position, name, statements) values (${place}, ${migration.name}, ${written(migration)})")
     }
+
     new.map(fn(migration) migration.name)
   }
 }

@@ -9,8 +9,7 @@ import std/json
 import std/log with Entry, Log, Shape
 import std/secret with Secret
 
-type Order = { item: String, count: i32 }
-  deriving (Debug)
+type Order = { item: String, count: i32 } deriving (Debug)
 
 /// The lines that `body` writes to a standard error that is a terminal or not. Each look at the
 /// clock is a second after the last one, and each measurement a millisecond and a half.
@@ -21,23 +20,28 @@ fn lines[E](
   let mut written: Array[String] = []
   let mut seconds: i64 = 0
   let mut nanos: i64 = 0
+
   handle body() {
     StandardError.print_line(line) => {
       written = written.push(line)
       resume(())
     }
+
     StandardError.print(_) => resume(())
     StandardError.is_terminal() => resume(is_terminal)
+
     Clock.now() => {
       let time = Time.from_unix_millis(1766000000000 + seconds * 1000)
       seconds = seconds + 1
       resume(time)
     }
+
     Clock.elapsed_nanos() => {
       nanos = nanos + 1500900
       resume(nanos)
     }
   }
+
   written
 }
 
@@ -51,6 +55,7 @@ fn place(order: Order) -> Unit does Log {
 test "a test sees the entries with their levels and fields" {
   let ((), entries) = log.collected(fn() place(Order { item: "tea", count: 2 }))
   assert(entries.map(fn(entry) entry.level) == [Debug, Info, Warning, Error])
+
   let expected = Entry {
     level: Warning,
     message: "the stock is low",
@@ -59,6 +64,7 @@ test "a test sees the entries with their levels and fields" {
       log.field("share", 0.5),
     ],
   }
+
   assert(entries[2] == expected)
   assert(entries[3].debug() == "Entry { level: Error, message: \"no more\", fields: [item=tea] }")
   assert(entries[3].fields[0].name() == "item" && entries[3].fields[0].value() == Text("tea"))
@@ -69,14 +75,11 @@ test "lines are JSON where no person reads them, and leave out what matters less
     with log.to_standard_error(Info, ByTerminal)
     place(Order { item: "tea", count: 2 })
   }
-  assert(
-    written
-      == [
-        "{\"time\":\"2025-12-17T19:33:20.000Z\",\"level\":\"info\",\"message\":\"order placed\",\"fields\":{\"order\":{\"item\":\"tea\",\"count\":2},\"customer\":\"Ada B\"}}",
-        "{\"time\":\"2025-12-17T19:33:21.000Z\",\"level\":\"warning\",\"message\":\"the stock is low\",\"fields\":{\"left\":2,\"share\":0.5}}",
-        "{\"time\":\"2025-12-17T19:33:22.000Z\",\"level\":\"error\",\"message\":\"no more\",\"fields\":{\"item\":\"tea\"}}",
-      ],
-  )
+  assert(written == [
+    "{\"time\":\"2025-12-17T19:33:20.000Z\",\"level\":\"info\",\"message\":\"order placed\",\"fields\":{\"order\":{\"item\":\"tea\",\"count\":2},\"customer\":\"Ada B\"}}",
+    "{\"time\":\"2025-12-17T19:33:21.000Z\",\"level\":\"warning\",\"message\":\"the stock is low\",\"fields\":{\"left\":2,\"share\":0.5}}",
+    "{\"time\":\"2025-12-17T19:33:22.000Z\",\"level\":\"error\",\"message\":\"no more\",\"fields\":{\"item\":\"tea\"}}",
+  ])
 }
 
 test "lines are easy to read in a terminal" {
@@ -85,14 +88,11 @@ test "lines are easy to read in a terminal" {
     place(Order { item: "tea", count: 2 })
     log.error("two\nlines", [log.field("text", "a \"b\"\nc"), log.field("none", "")])
   }
-  assert(
-    written
-      == [
-        "2025-12-17T19:33:20.000Z WARNING the stock is low left=2 share=0.5",
-        "2025-12-17T19:33:21.000Z ERROR no more item=tea",
-        "2025-12-17T19:33:22.000Z ERROR \"two\\nlines\" text=\"a \\\"b\\\"\\nc\" none=\"\"",
-      ],
-  )
+  assert(written == [
+    "2025-12-17T19:33:20.000Z WARNING the stock is low left=2 share=0.5",
+    "2025-12-17T19:33:21.000Z ERROR no more item=tea",
+    "2025-12-17T19:33:22.000Z ERROR \"two\\nlines\" text=\"a \\\"b\\\"\\nc\" none=\"\"",
+  ])
 }
 
 test "the code can choose how lines look, whatever reads them" {
@@ -108,7 +108,9 @@ test "the code can choose how lines look, whatever reads them" {
 type Costly = { panics: Bool }
 
 impl Debug for Costly {
-  fn debug(self) -> String { if self.panics { panic("this was written") } else { "" } }
+  fn debug(self) -> String {
+    if self.panics { panic("this was written") } else { "" }
+  }
 }
 
 test "a value does not become JSON for an entry that is left out" {
@@ -133,17 +135,14 @@ test "fields of a block come first, hold in its tasks, and give way to a later o
       log.info("outside", [log.field("step", 2)])
     }
   }
-  assert(
-    written
-      == [
-        "2025-12-17T19:33:20.000Z INFO outside user=ada step=2",
-        "2025-12-17T19:33:21.000Z INFO in a task user=ada step=1 task=slow",
-      ],
-  )
+
+  assert(written == [
+    "2025-12-17T19:33:20.000Z INFO outside user=ada step=2",
+    "2025-12-17T19:33:21.000Z INFO in a task user=ada step=1 task=slow",
+  ])
 }
 
-type SignIn = { name: String, password: Secret[String] }
-  deriving (Decode, Debug)
+type SignIn = { name: String, password: Secret[String] } deriving (Decode, Debug)
 
 test "a secret is read from JSON, shows nothing, and gives its value where it is needed" {
   let read = try json.decode_text("{\"name\":\"ada\",\"password\":\"hunter2\"}")
@@ -171,6 +170,7 @@ test "a request has one entry with what was asked and answered, and its ID is in
     http.response(404, "no")
   }
   assert(response.status == 404)
+
   let id = log.field("request_id", "f00d-1")
   let expected = [
     Entry { level: Info, message: "looking", fields: [id] },
@@ -186,6 +186,7 @@ test "a request has one entry with what was asked and answered, and its ID is in
       ],
     },
   ]
+
   assert(entries == expected)
 }
 
@@ -210,5 +211,6 @@ test "a request that is stopped has an entry too" {
       entries = written
     }
   }
+
   assert(entries.map(fn(entry) entry.message) == ["request stopped"])
 }

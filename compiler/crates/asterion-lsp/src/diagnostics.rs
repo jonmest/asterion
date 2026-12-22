@@ -86,7 +86,7 @@ pub(crate) fn at_start(message: &str) -> Value {
     })
 }
 
-fn place(compilation: &Compilation, location: Location) -> Option<Span> {
+pub(crate) fn place(compilation: &Compilation, location: Location) -> Option<Span> {
     match location {
         Location::Text(span) => Some(span),
         Location::Node(anchor) => compilation.find(anchor),

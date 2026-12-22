@@ -11,7 +11,9 @@ pub fn is_ok[T, E](result: local Result[T, E]) -> Bool {
 
 /// Whether the value is `Err`.
 /// also: is_error, is_failure
-pub fn is_err[T, E](result: local Result[T, E]) -> Bool { !result.is_ok() }
+pub fn is_err[T, E](result: local Result[T, E]) -> Bool {
+  !result.is_ok()
+}
 
 /// Changes the value if it is `Ok`.
 ///

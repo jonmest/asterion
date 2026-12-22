@@ -279,7 +279,9 @@ pub fn api() -> Api { Api { path: "/api/guests", version: "1" } }
 pub fn checked(text: String) -> String does Fail[String] {
   let name = text.trim()
   if name.is_empty() { Fail.raise("Write a name first.") }
-  if name.char_count() > 40 { Fail.raise("A name has at most 40 characters.") }
+  if name.char_count() > 40 {
+    Fail.raise("A name has at most 40 characters.")
+  }
   name
 }
 
@@ -302,17 +304,19 @@ guests_api = { path = "../guests_api" }
 ```ml
 /// The page: the names in the guest book, and a field for one more.
 
-import guests_api with Guests
 import std/page/components with View, ask, field, form, state, submit
 import std/page/data with load
 import std/page/intent
 import std/page/routes with Routes, route
 import std/page/screen
 
+import guests_api with Guests
+
 fn guest_book() -> Unit does View {
   let guests = load(Guests.exchange) { Guests.all() }
   let name = state("")
   let problem = state("")
+
   let sign = fn() {
     let written = name.now()
     let signed = ask(Guests.exchange) { Guests.sign(written) }
@@ -325,6 +329,7 @@ fn guest_book() -> Unit does View {
       Err(reason) => problem.set("${reason}")
     }
   }
+
   intent.screen("Guest book") {
     match guests.now() {
       Loading => intent.state("One moment...")
@@ -352,11 +357,12 @@ It also needs a file `guests_page/index.html`. Copy [the one of the example](../
 ```ml
 /// The service: keeps the names while it runs, and sends the files of the page.
 
-import guests_api with Guests
 import std/env with Env
 import std/http
 import std/http/route
 import std/remote
+
+import guests_api with Guests
 
 /// Runs `body` with a guest book in memory.
 fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
@@ -405,11 +411,12 @@ A test uses the page as a person does, without a browser. It is `guests_page/src
 ```ml
 /// The page as a person uses it, with a service that is only a handler in this process.
 
+import std/http with Request, Response
+import std/page/visit
+import std/remote
+
 import guests_api with Guests
 import main
-import std/http with Request, Response
-import std/remote
-import std/page/visit
 
 fn answer(request: Request) -> Response does Guests {
   remote.answer(guests_api.api(), request, Guests.serve).unwrap_or(http.response(404, ""))

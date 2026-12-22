@@ -2,8 +2,9 @@
 
 use std::ops::RangeInclusive;
 
-use asterion_diag::ErrorReported;
-use asterion_span::{FileId, ItemId, Symbol, SymbolTable};
+use asterion_diag::{Edge, Edit, ErrorReported, Fix, Location, Report};
+use asterion_span::{FileId, ItemId, NodeId, Symbol, SymbolTable};
+use asterion_spec::SpecRule;
 
 use crate::modules::item_tree::{Item, ItemTree, Visibility};
 use crate::modules::module_scope::ModuleScope;
@@ -306,4 +307,36 @@ impl Names<'_> {
             owner == "Option" || owner == "Result"
         })
     }
+}
+
+/// The report about using a declaration that belongs to another module alone.
+pub(crate) fn private(item: &Item, name: &str, place: Location) -> Report {
+    let declared = Location::node(item.id, item.name);
+    Report::new(
+        SpecRule::MOD_10,
+        place,
+        format!("`{name}` is private to its module"),
+    )
+    .label(declared, "declared here without `pub`")
+    .note("to use it in other modules of this package, write `pub(pkg)` before it")
+    .fix(Fix::new(
+        format!("write `pub(pkg)` before `{name}` where it is declared"),
+        Edit::Insert {
+            location: Location::node(item.id, NodeId::ROOT),
+            side: Edge::Before,
+            text: "pub(pkg) ".to_owned(),
+        },
+    ))
+}
+
+/// The report about using a declaration that belongs to another package alone (PKG-06).
+pub(crate) fn other_package(item: &Item, name: &str, place: Location) -> Report {
+    let declared = Location::node(item.id, item.name);
+    Report::new(
+        SpecRule::PKG_06,
+        place,
+        format!("`{name}` can only be used inside of its package"),
+    )
+    .label(declared, "declared here with `pub(pkg)`")
+    .note("to use it in other packages, write `pub` before it")
 }

@@ -1,5 +1,7 @@
 //! `asterion new` and `asterion init`: a new package (PKG-20).
 
+use std::borrow::Cow;
+use std::ffi::OsStr;
 use std::fmt::{self, Display, Formatter};
 use std::io::{self, Write};
 use std::path::Path;
@@ -284,6 +286,15 @@ fn files(name: &str, kind: Kind) -> Vec<File> {
     ]
 }
 
+/// The text of a file as `asterion fmt` writes it: the order of the imports depends on the name.
+fn tidy(file: &File) -> Cow<'_, str> {
+    let is_code = Path::new(&file.path).extension() == Some(OsStr::new("ast"));
+    let formatted = is_code.then(|| asterion_fmt::format(&file.text).ok());
+    formatted
+        .flatten()
+        .map_or(Cow::Borrowed(&file.text), Cow::Owned)
+}
+
 /// Writes the files that are not there yet into `folder`, and says which it wrote and which it
 /// kept. `shown` is the folder as the user named it, if it is not the current one.
 fn write(
@@ -293,7 +304,8 @@ fn write(
     out: &mut impl Write,
 ) -> io::Result<()> {
     for file in files {
-        let was_written = disk::write_new(folder, &file.path, file.text.as_bytes())?;
+        let text = tidy(file);
+        let was_written = disk::write_new(folder, &file.path, text.as_bytes())?;
         let what = if was_written { "wrote" } else { "kept" };
         match shown {
             Some(shown) => writeln!(out, "{what} {shown}/{}", file.path)?,

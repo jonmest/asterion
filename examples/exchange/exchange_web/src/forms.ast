@@ -5,22 +5,11 @@
 /// quantity never leaves the page, and if an older page sends one anyway, the service's answer
 /// names the field with `Invalid { at, reason }`, which `errors_of` puts beside it.
 
-import exchange_api with
-  ClientId,
-  OrderInput,
-  OrderKind,
-  OrderProblem,
-  Price,
-  Quantity,
-  Side,
-  Symbol,
-  Trader,
-  client_id,
-  known_symbols,
-  parse_price,
-  parse_quantity,
-  trader
 import std/remote with CallProblem, Problem
+
+import exchange_api with
+  ClientId, OrderInput, OrderKind, OrderProblem, Price, Quantity, Side, Symbol, Trader, client_id,
+  known_symbols, parse_price, parse_quantity, trader
 
 /// What the form holds before it is checked.
 pub type Draft = {
@@ -75,20 +64,28 @@ pub fn initial() -> Form {
 pub type Edit =
   /// The client id was typed.
   | ClientId(String)
+
   /// The price was typed.
   | Price(String)
+
   /// The quantity was typed.
   | Quantity(String)
+
   /// Another symbol was picked.
   | UseSymbol(Symbol)
+
   /// Another side was picked.
   | UseSide(Side)
+
   /// Another kind was picked.
   | UseKind(OrderKind)
+
   /// The fields fit, and the order is on its way.
   | Sending
+
   /// The order was not sent, or the service refused it.
   | Refused(DraftErrors)
+
   /// The order was accepted: the form clears and takes the next client id.
   | Cleared
   deriving (Eq, Debug, Codec)
@@ -105,6 +102,7 @@ pub fn edited(form: Form, edit: Edit) -> Form {
       }
       { form with draft: { form.draft with client_id: text }, errors }
     }
+
     Price(text) => {
       let errors = if form.errors.price.is_none() {
         form.errors
@@ -113,6 +111,7 @@ pub fn edited(form: Form, edit: Edit) -> Form {
       }
       { form with draft: { form.draft with price: text }, errors }
     }
+
     Quantity(text) => {
       let errors = if form.errors.quantity.is_none() {
         form.errors
@@ -121,23 +120,23 @@ pub fn edited(form: Form, edit: Edit) -> Form {
       }
       { form with draft: { form.draft with quantity: text }, errors }
     }
+
     UseSymbol(symbol) => { form with draft: { form.draft with symbol } }
     UseSide(side) => { form with draft: { form.draft with side } }
     UseKind(kind) => { form with draft: { form.draft with kind } }
     Sending => { form with errors: no_errors() }
     Refused(errors) => { form with errors }
+
     Cleared => {
       let made = form.made + 1
-      {
-        form with
-          draft: {
-            form.draft with
-              client_id: "order-${made + 1}",
-              price: "",
-              quantity: "",
-          },
-          errors: no_errors(),
-          made,
+      { form with
+        draft: { form.draft with
+          client_id: "order-${made + 1}",
+          price: "",
+          quantity: "",
+        },
+        errors: no_errors(),
+        made,
       }
     }
   }
@@ -148,6 +147,7 @@ pub fn checked(draft: Draft, trader: Trader) -> Result[OrderInput, DraftErrors] 
   let id: Result[ClientId, String] = try client_id(draft.client_id)
   let price: Result[Price, String] = parse_price(draft.price)
   let quantity: Result[Quantity, String] = parse_quantity(draft.quantity)
+
   match (id, price, quantity) {
     (Ok(client_id), Ok(price), Ok(quantity)) => Ok(OrderInput {
       client_id,
@@ -158,6 +158,7 @@ pub fn checked(draft: Draft, trader: Trader) -> Result[OrderInput, DraftErrors] 
       price,
       quantity,
     })
+
     _ => Err(DraftErrors {
       client_id: id.err(),
       price: price.err(),
@@ -212,6 +213,7 @@ test "a price with three decimals and an empty client id are refused beside thei
     price: "1.234",
     quantity: "2",
   }
+
   let result = checked(draft, trader_for_test())
   match result {
     Ok(_) => panic("the form should refuse three decimal places and an empty client id")
@@ -234,8 +236,10 @@ test "a refused field is checked again when it is typed, and Cleared moves to th
       other: None,
     }),
   )
+
   let fixed = edited(refused, Price("12.50"))
   assert(fixed.errors.price.is_none())
+
   let cleared = edited(fixed, Cleared)
   assert(cleared.draft.client_id == "order-2")
   assert(cleared.draft.price == "" && cleared.draft.quantity == "")

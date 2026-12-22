@@ -7,8 +7,7 @@ import std/env with Env
 import std/process with Command, Finished, ProcessError, ProcessProblem, Processes
 
 /// What the program shows of a repository.
-type Repository = { branch: String, changed: usize, last: String }
-  deriving (Eq, Debug)
+type Repository = { branch: String, changed: usize, last: String } deriving (Eq, Debug)
 
 /// What `git` writes for some arguments in a folder. Without `--no-optional-locks` it could be in
 /// the way of a `git` that somebody else runs there.
@@ -35,7 +34,12 @@ fn line(folder: String, repository: Repository) -> String {
 fn main() -> ExitCode does Env, Processes, Console, StandardError {
   let folders = Env.args()
   let mut failed = false
-  for folder in if folders.is_empty() { ["."] } else { folders } {
+
+  for folder in if folders.is_empty() {
+    ["."]
+  } else {
+    folders
+  } {
     match try read(folder) {
       Ok(repository) => print_line(line(folder, repository))
       Err(error) => {
@@ -44,6 +48,7 @@ fn main() -> ExitCode does Env, Processes, Console, StandardError {
       }
     }
   }
+
   exit_code(if failed { 1 } else { 0 })
 }
 

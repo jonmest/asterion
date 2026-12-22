@@ -33,10 +33,16 @@ test "a file is written, read by lines, and read in parts" {
     Files.seek(file, 0)
     file.write_text("O")
   })
+
   Files.append_text("a.txt", "!")
+
   with file = files.opened("a.txt", Read)
   let mut lines: Array[String] = []
-  while let Some(line) = Files.read_line(file) { lines = lines.push(line) }
+
+  while let Some(line) = Files.read_line(file) {
+    lines = lines.push(line)
+  }
+
   assert(lines == ["One", "two", "", "last!"])
   assert(Files.read(file, 5).is_empty())
   Files.seek(file, 1)
@@ -60,12 +66,15 @@ test "a file that is not kept leaves no trace" {
     file.write_text("half")
     Fail.raise("no more")
   })
+
   assert(failed == Err("no more"))
   assert(Files.read_text("a") == "old" && Files.list(".") == ["a"])
+
   Files.save("a", fn(file) {
     file.write_text("whole")
     assert(Files.read_text("a") == "old")
   })
+
   assert(Files.read_text("a") == "whole")
 }
 
@@ -82,6 +91,7 @@ test "operations fail as on a disk" {
   assert(shown(try Files.create_folder("a.txt")) == "`a.txt` exists already")
   assert(shown(try Files.create_folder("a.txt/b")) == "`a.txt/b` does not exist")
   assert(shown(try Files.info("none")) == "`none` does not exist")
+
   let full = "`in`: ENOTEMPTY: directory not empty, rmdir 'in'"
   assert(shown(try Files.remove("in")) == full)
   assert(shown(try Files.remove("none")) == "`none` does not exist")
@@ -107,21 +117,21 @@ test "files and folders move" {
 test "sizes, dates, and permissions" {
   with files.in_memory([("a", "four"), ("b", "")])
   let before = Files.info("a")
-  assert(
-    before
-      == Info {
-        size: 4,
-        changed: before.changed,
-        is_folder: false,
-        is_file: true,
-        is_link: false,
-      },
-  )
+
+  assert(before == Info {
+    size: 4,
+    changed: before.changed,
+    is_folder: false,
+    is_file: true,
+    is_link: false,
+  })
+
   assert(Files.info(".").is_folder)
   FileSystem.set_permissions("a", 0o755)
   Files.save_text("a", "changed")
   assert(FileSystem.permissions("a") == 0o755 && FileSystem.permissions("b") == 0o644)
   assert(Files.info("a").changed > before.changed)
+
   let refused = shown(try FileSystem.set_permissions("a", 0o1777))
   assert(refused == "`a`: 0o1777 is more than the permissions 0o777")
 }
@@ -133,6 +143,7 @@ test "a folder is walked, copied into, and removed" {
     Entry { path: "tree/a/c", kind: PlainFile },
     Entry { path: "tree/b", kind: PlainFile },
   ]
+
   assert(FileSystem.walk("tree") == entries)
   Files.copy("other", "tree/a/c")
   assert(Files.read_text("tree/a/c") == "o")
@@ -144,6 +155,7 @@ test "a folder is walked, copied into, and removed" {
 test "one closed folder does not end the walk" {
   with files.in_memory([("a/1", ""), ("b/2", ""), ("b/.git/3", ""), ("c/4", "")])
   with files.failing("b/", NotAllowed)
+
   let mut found: Array[String] = []
   FileSystem.each(".", fn(entry) {
     found = found.push(match entry {
@@ -151,7 +163,15 @@ test "one closed folder does not end the walk" {
       Err(error) => "${error}"
     })
   })
-  assert(found == ["./a", "./a/1", "./b", "there is no permission to use `./b`", "./c", "./c/4"])
+
+  assert(found == [
+    "./a",
+    "./a/1",
+    "./b",
+    "there is no permission to use `./b`",
+    "./c",
+    "./c/4",
+  ])
 }
 
 test "names are left out with everything in them" {

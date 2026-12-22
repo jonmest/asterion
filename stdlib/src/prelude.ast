@@ -27,12 +27,13 @@ pub type Result[T, E] =
   deriving (Eq, Debug)
 
 /// The code a program ends with, from 0 to 255. `main` may return it.
-pub opaque type ExitCode = i32
-  deriving (Eq)
+pub opaque type ExitCode = i32 deriving (Eq)
 
 /// The exit code with this number, which is from 0 to 255. Panics for another number.
 pub fn exit_code(code: i32) -> ExitCode {
-  if code < 0 || code > 255 { panic("an exit code is a number from 0 to 255") }
+  if code < 0 || code > 255 {
+    panic("an exit code is a number from 0 to 255")
+  }
   ExitCode(code)
 }
 
@@ -147,7 +148,11 @@ pub fn panic(message: local String) -> Never { stop(message) }
 /// Stops the program with a message, and then the path of the file and the line at `place`. Without
 /// a place, which is the empty text, there is only the message.
 pub(pkg) fn panic_at(place: local String, message: local String) -> Never {
-  if byte_length(place) == 0 { stop(message) } else { stop("${message}\n  ${place}") }
+  if byte_length(place) == 0 {
+    stop(message)
+  } else {
+    stop("${message}\n  ${place}")
+  }
 }
 
 /// Writes a value to the standard error and gives it back, to find a mistake: the place and the code
@@ -170,7 +175,9 @@ fn echo_at[T: Debug](place: local String, value: T) -> T {
 /// also: unimplemented, not_implemented
 pub fn todo() -> Never { stop("this still has to be written") }
 
-fn todo_at(place: local String) -> Never { panic_at(place, "this still has to be written") }
+fn todo_at(place: local String) -> Never {
+  panic_at(place, "this still has to be written")
+}
 
 // The compiler calls `assertion_failed` or `comparison_failed` when the condition of `assert` is
 // false (MOD-23).
@@ -185,7 +192,9 @@ pub fn assert(condition: Bool) -> Unit {
 
 /// Stops the program because the assertion at `place` does not hold: the path of its file, its
 /// line, and its code.
-fn assertion_failed(place: local String) -> Never { stop("an assertion does not hold\n  ${place}") }
+fn assertion_failed(place: local String) -> Never {
+  stop("an assertion does not hold\n  ${place}")
+}
 
 /// The same for a comparison, with the two values that it compared. If one of them is long, both
 /// are on lines of their own.
@@ -212,9 +221,13 @@ fn comparison_in_test_failed[T: Debug](place: local String, left: T, right: T) -
 }
 
 /// Whether a value in the message of an assertion goes on lines of its own.
-fn is_long(value: local String) -> Bool { byte_length(value) > 50 || text_contains(value, "\n") }
+fn is_long(value: local String) -> Bool {
+  byte_length(value) > 50 || text_contains(value, "\n")
+}
 
-fn indented(value: local String) -> String { text_replace(value, "\n", "\n      ") }
+fn indented(value: local String) -> String {
+  text_replace(value, "\n", "\n      ")
+}
 
 impl Eq for i8 { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for i16 { fn eq(self, other: Self) -> Bool { self == other } }
@@ -253,62 +266,83 @@ impl Debug for i8 {
   fn debug(self) -> String { "${self}" }
   fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
 }
+
 impl Debug for i16 {
   fn debug(self) -> String { "${self}" }
   fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
 }
+
 impl Debug for i32 {
   fn debug(self) -> String { "${self}" }
   fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
 }
+
 impl Debug for i64 {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> debug.DebugParts { debug.of_whole(self.round_to_f64(), "${self}") }
+  fn debug_parts(self) -> debug.DebugParts {
+    debug.of_whole(self.round_to_f64(), "${self}")
+  }
 }
+
 impl Debug for u8 {
   fn debug(self) -> String { "${self}" }
   fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
 }
+
 impl Debug for u16 {
   fn debug(self) -> String { "${self}" }
   fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
 }
+
 impl Debug for u32 {
   fn debug(self) -> String { "${self}" }
   fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
 }
+
 impl Debug for u64 {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> debug.DebugParts { debug.of_whole(self.round_to_f64(), "${self}") }
+  fn debug_parts(self) -> debug.DebugParts {
+    debug.of_whole(self.round_to_f64(), "${self}")
+  }
 }
+
 impl Debug for usize {
   fn debug(self) -> String { "${self}" }
   fn debug_parts(self) -> debug.DebugParts { Number(self.to_f64()) }
 }
+
 impl Debug for f32 {
   fn debug(self) -> String { "${self}" }
-  fn debug_parts(self) -> debug.DebugParts { debug.of_float(self.to_f64()) }
+  fn debug_parts(self) -> debug.DebugParts {
+    debug.of_float(self.to_f64())
+  }
 }
+
 impl Debug for f64 {
   fn debug(self) -> String { "${self}" }
   fn debug_parts(self) -> debug.DebugParts { debug.of_float(self) }
 }
+
 impl Debug for Bool {
   fn debug(self) -> String { "${self}" }
   fn debug_parts(self) -> debug.DebugParts { Boolean(self) }
 }
+
 impl Debug for Char {
   fn debug(self) -> String { quote_character(self) }
   fn debug_parts(self) -> debug.DebugParts { Text("${self}") }
 }
+
 impl Debug for String {
   fn debug(self) -> String { quote(self) }
   fn debug_parts(self) -> debug.DebugParts { Text("${self}") }
 }
+
 impl Debug for Unit {
   fn debug(self) -> String { "()" }
   fn debug_parts(self) -> debug.DebugParts { Null }
 }
+
 impl Debug for Never { fn debug(self) -> String { match self {} } }
 
 /// `false` comes before `true`.
@@ -599,7 +633,9 @@ impl[T: Ord] Ord for Array[T] {
 }
 
 impl[A: Eq, B: Eq] Eq for (A, B) {
-  fn eq(self, other: Self) -> Bool { self.0 == other.0 && self.1 == other.1 }
+  fn eq(self, other: Self) -> Bool {
+    self.0 == other.0 && self.1 == other.1
+  }
 }
 
 impl[A: Ord, B: Ord] Ord for (A, B) {
@@ -612,7 +648,9 @@ impl[A: Ord, B: Ord] Ord for (A, B) {
 }
 
 impl[A: Eq, B: Eq, C: Eq] Eq for (A, B, C) {
-  fn eq(self, other: Self) -> Bool { self.0 == other.0 && self.1 == other.1 && self.2 == other.2 }
+  fn eq(self, other: Self) -> Bool {
+    self.0 == other.0 && self.1 == other.1 && self.2 == other.2
+  }
 }
 
 impl[A: Ord, B: Ord, C: Ord] Ord for (A, B, C) {
@@ -671,6 +709,7 @@ impl[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord] Ord for (A, B, C, D, E) {
         }
         result => result
       }
+
       result => result
     }
   }
@@ -701,8 +740,10 @@ impl[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord] Ord for (A, B, C, D, E, F) 
           }
           result => result
         }
+
         result => result
       }
+
       result => result
     }
   }
@@ -736,7 +777,9 @@ impl[T: Debug] Debug for List[T] {
     }
   }
 
-  fn debug_parts(self) -> debug.DebugParts { Debug.debug_parts(self.to_array()) }
+  fn debug_parts(self) -> debug.DebugParts {
+    Debug.debug_parts(self.to_array())
+  }
 }
 
 fn debug_rest[T: Debug](before: local String, list: local List[T]) -> String {
@@ -748,11 +791,15 @@ fn debug_rest[T: Debug](before: local String, list: local List[T]) -> String {
 
 impl[T: Debug] Debug for Array[T] {
   fn debug(self) -> String { Debug.debug(self.to_list()) }
-  fn debug_parts(self) -> debug.DebugParts { List(self.map(fn(item) Debug.debug_parts(item))) }
+  fn debug_parts(self) -> debug.DebugParts {
+    List(self.map(fn(item) Debug.debug_parts(item)))
+  }
 }
 
 impl[A: Debug, B: Debug] Debug for (A, B) {
-  fn debug(self) -> String { "(${Debug.debug(self.0)}, ${Debug.debug(self.1)})" }
+  fn debug(self) -> String {
+    "(${Debug.debug(self.0)}, ${Debug.debug(self.1)})"
+  }
 
   fn debug_parts(self) -> debug.DebugParts {
     List([Debug.debug_parts(self.0), Debug.debug_parts(self.1)])
@@ -765,7 +812,11 @@ impl[A: Debug, B: Debug, C: Debug] Debug for (A, B, C) {
   }
 
   fn debug_parts(self) -> debug.DebugParts {
-    List([Debug.debug_parts(self.0), Debug.debug_parts(self.1), Debug.debug_parts(self.2)])
+    List([
+      Debug.debug_parts(self.0),
+      Debug.debug_parts(self.1),
+      Debug.debug_parts(self.2),
+    ])
   }
 }
 
@@ -833,30 +884,42 @@ impl Step for i8 {
   fn number_after(self) -> Self { self + 1 }
   fn number_before(self) -> Self { self - 1 }
   fn place_of_number(self) -> u64 { whole(self.to_i64() + 128) }
-  fn number_at(place: u64) -> Self { (narrow(place) - 128).try_to_i8().unwrap_or(0) }
+  fn number_at(place: u64) -> Self {
+    (narrow(place) - 128).try_to_i8().unwrap_or(0)
+  }
 }
 
 impl Step for i16 {
   fn number_after(self) -> Self { self + 1 }
   fn number_before(self) -> Self { self - 1 }
   fn place_of_number(self) -> u64 { whole(self.to_i64() + 32768) }
-  fn number_at(place: u64) -> Self { (narrow(place) - 32768).try_to_i16().unwrap_or(0) }
+  fn number_at(place: u64) -> Self {
+    (narrow(place) - 32768).try_to_i16().unwrap_or(0)
+  }
 }
 
 impl Step for i32 {
   fn number_after(self) -> Self { self + 1 }
   fn number_before(self) -> Self { self - 1 }
   fn place_of_number(self) -> u64 { whole(self.to_i64() + 2147483648) }
-  fn number_at(place: u64) -> Self { (narrow(place) - 2147483648).try_to_i32().unwrap_or(0) }
+  fn number_at(place: u64) -> Self {
+    (narrow(place) - 2147483648).try_to_i32().unwrap_or(0)
+  }
 }
 
 impl Step for i64 {
   fn number_after(self) -> Self { self + 1 }
   fn number_before(self) -> Self { self - 1 }
+
   // The first half of the numbers is below 0.
   fn place_of_number(self) -> u64 {
-    if self < 0 { whole(self + 9223372036854775807 + 1) } else { whole(self) + 9223372036854775808 }
+    if self < 0 {
+      whole(self + 9223372036854775807 + 1)
+    } else {
+      whole(self) + 9223372036854775808
+    }
   }
+
   fn number_at(place: u64) -> Self {
     if place < 9223372036854775808 {
       narrow(place) - 9223372036854775807 - 1
@@ -942,10 +1005,15 @@ pub(pkg) fn range_with_step[T: Step](range: Range[T], count: usize) -> Range[T] 
   let count = count.to_u64()
   let rounds = distance / range.step / count
   if rounds == 0 { return { range with last: range.first } }
+
   // It is not larger than the distance.
   let step = range.step * count
   let way = rounds * step
-  { range with last: T.number_at(if first < last { first + way } else { first - way }), step }
+
+  { range with
+    last: T.number_at(if first < last { first + way } else { first - way }),
+    step,
+  }
 }
 
 /// `Range.contains` of `std/range`.
@@ -964,7 +1032,11 @@ pub(pkg) fn is_in_range[T: Step](range: Range[T], number: T) -> Bool {
 impl[T: Step] Iter for Range[T] {
   type Item = T
   type State = Option[T]
-  fn start(self) -> Option[T] { if self.is_empty { None } else { Some(self.first) } }
+
+  fn start(self) -> Option[T] {
+    if self.is_empty { None } else { Some(self.first) }
+  }
+
   fn next(self, state: Option[T]) -> Option[(T, Option[T])] {
     match state {
       Some(number) if !self.is_empty => match Ord.compare(number, self.last) {

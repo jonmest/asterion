@@ -8,34 +8,17 @@ import std/crypto/digest with hex, sha256
 import std/env with Env
 import std/http with Http, Method, Request, Response
 import std/objects with
-  About,
-  Condition,
-  Info,
-  Item,
-  Link,
-  Object,
-  ObjectError,
-  Objects,
-  Page,
-  Part,
-  Purpose,
-  Search,
+  About, Condition, Info, Item, Link, Object, ObjectError, Objects, Page, Part, Purpose, Search,
   Upload
 import std/objects/requests with
-  Client,
-  Options,
-  call,
-  element,
-  elements,
-  headers_of,
-  info_of,
-  time_of,
-  version_of
+  Client, Options, call, element, elements, headers_of, info_of, time_of, version_of
 import std/random with Random
 import std/uuid
 
 /// Keys that the server gave this program: the name of the key, and the secret.
-pub fn given_keys(id: String, secret: String) -> Source { Given(aws.keys(id, secret)) }
+pub fn given_keys(id: String, secret: String) -> Source {
+  Given(aws.keys(id, secret))
+}
 
 /// The options for a bucket on the server at `address`, such as `https://storage.example.com`: the
 /// bucket in the path, the region `us-east-1`, 4 tries, and a minute for each.
@@ -61,10 +44,9 @@ pub fn options_from_env() -> Options does Env, Fail[ObjectError] {
   }
   let keys = given_keys(needed("OBJECTS_KEY"), needed("OBJECTS_SECRET"))
   let usual = options(needed("OBJECTS_ADDRESS"), needed("OBJECTS_BUCKET"), keys)
-  {
-    usual with
-      region: set("OBJECTS_REGION").unwrap_or(usual.region),
-      link_address: set("OBJECTS_LINK_ADDRESS"),
+  { usual with
+    region: set("OBJECTS_REGION").unwrap_or(usual.region),
+    link_address: set("OBJECTS_LINK_ADDRESS"),
   }
 }
 
@@ -84,11 +66,13 @@ pub fn keep[T, E](
     Objects.copy(from, to, about) => resume(try copy(options, from, to, about))
     Objects.link(purpose, lasting) => resume(try link(options, purpose, lasting))
     Objects.begin(key, about) => resume(try begin(options, key, about))
+
     Objects.add(upload, number, bytes) => {
       let request =
         request(options, Put, upload.key, part_query(upload, number), []).with_body(bytes)
       resume(try add(options, upload, number, request, bytes.len()))
     }
+
     Objects.parts(upload) => resume(try parts(options, upload))
     Objects.finish(upload, parts, only) => resume(try finish(options, upload, parts, only))
     Objects.cancel(upload) => resume(try cancel(options, upload))
@@ -130,13 +114,19 @@ fn put(
   only: Condition,
 ) -> Unit does Client, Fail[ObjectError] {
   check(options, key, only)
+
   // If a condition does not hold, `written` says whether it was this write that came before.
   let written = "${uuid.new_random()}"
-  let own = [("x-amz-meta-sha256", hex(sha256(bytes))), ("x-amz-meta-written", written)]
+  let own = [
+    ("x-amz-meta-sha256", hex(sha256(bytes))),
+    ("x-amz-meta-written", written),
+  ]
+
   let headers = headers_of(about).concat(own).concat(condition_of(only))
   let request = request(options, Put, key, [], headers).with_body(bytes)
   let response = call(options, request, most(), [404, 409, 412])
   if response.status == 404 { Fail.raise(missing(key, response)) }
+
   if !response.is_ok() {
     if only == Always { Fail.raise(requests.refusal(response)) }
     check_written(options, key, only, written)
@@ -148,16 +138,19 @@ fn put(
 /// at the same time go wrong.
 fn check(options: Options, key: String, only: Condition) -> Unit does Client, Fail[ObjectError] {
   if only == Always { return }
+
   let version = match try head(options, key) {
     Ok(response) => Some(version_of(response.header("etag").unwrap_or("")))
     Err(NotFound(_)) => None
     Err(error) => Fail.raise(error)
   }
+
   let holds = match only {
     Always => true
     IfAbsent => version.is_none()
     IfVersion(wanted) => version == Some(wanted)
   }
+
   if !holds { Fail.raise(Changed(key)) }
 }
 
@@ -188,19 +181,26 @@ fn read(
 ) -> Object does Client, Fail[ObjectError] {
   // No object is that large, and the last position still has to be a number.
   let is_far = from > 4611686018427387904
-  if count == 0 || is_far { return Object { info: info(options, key), bytes: [] } }
+  if count == 0 || is_far {
+    return Object { info: info(options, key), bytes: [] }
+  }
+
   let last = from + count.to_u64() - 1
   let condition = version.map(fn(version) condition_of(IfVersion(version))).unwrap_or([])
   let headers = condition.push(("range", "bytes=${from}-${last}"))
   let request = request(options, Get, key, [], headers)
+
   // A failure has a text of its own, which can be longer than a few bytes.
   let limit = if count < 65536 { 65536 } else { count }
   let response = call(options, request, limit, [404, 412, 416])
+
   match response.status {
     404 => Fail.raise(missing(key, response))
     412 => Fail.raise(Changed(key))
+
     // There are no bytes from there on, or none at all.
     416 => Object { info: info(options, key), bytes: [] }
+
     _ => {
       let size = match response.header("content-range").and_then(fn(range) range.split_once("/")) {
         Some((_, size)) => (try u64.parse(size)).unwrap_or(0)
@@ -244,25 +244,35 @@ fn list(options: Options, search: Search) -> Page does Client, Fail[ObjectError]
     ("max-keys", "${search.limit}"),
     ("prefix", search.prefix),
   ]
-    .concat(if search.by_folder { [("delimiter", "/")] } else { [] })
-    .concat(search.start.map(fn(start) [("continuation-token", start)]).unwrap_or([]))
+  .concat(if search.by_folder { [("delimiter", "/")] } else { [] })
+  .concat(search.start.map(fn(start) [("continuation-token", start)]).unwrap_or([]))
+
   let xml = text_of(call(options, request(options, Get, "", query, []), most(), []))
   let is_encoded = element(xml, "EncodingType") == Some("url")
+
   let key_of = fn(text: String) {
-    if is_encoded { http.decode_segment(text.replace("+", "%20")) } else { text }
+    if is_encoded {
+      http.decode_segment(text.replace("+", "%20"))
+    } else {
+      text
+    }
   }
+
   let items = elements(xml, "Contents").map(fn(entry) Item {
     key: key_of(element(entry, "Key").unwrap_or("")),
     size: (try u64.parse(element(entry, "Size").unwrap_or(""))).unwrap_or(0),
     changed: time_of(element(entry, "LastModified").unwrap_or("")),
     version: version_of(element(entry, "ETag").unwrap_or("")),
   })
+
   let folders = elements(xml, "CommonPrefixes").filter_map(fn(entry) element(entry, "Prefix"))
   let next = element(xml, "NextContinuationToken").map(fn(start) { search with start: Some(start) })
   Page { items, folders: folders.map(key_of), next }
 }
 
-fn text_of(response: Response) -> String { String.from_bytes(response.body).unwrap_or("") }
+fn text_of(response: Response) -> String {
+  String.from_bytes(response.body).unwrap_or("")
+}
 
 /// The most bytes that a server copies with one request: 5 GiB.
 fn most_of_copy() -> u64 { 5368709120 }
@@ -274,18 +284,27 @@ fn copy(
   about: Option[About],
 ) -> Unit does Client, Fail[ObjectError] {
   let found = info(options, from)
-  let path = from.split("/").map(fn(segment) http.encode_segment(segment)).join("/")
+  let path = from
+    .split("/")
+    .map(fn(segment) http.encode_segment(segment))
+    .join("/")
+
   let source = [
     ("x-amz-copy-source", "/${options.bucket}/${path}"),
     ("x-amz-copy-source-if-match", "\"${found.version}\""),
   ]
+
   let about = about.unwrap_or(found.about)
-  if found.size > most_of_copy() { return copy_parts(options, found, to, about, source) }
+  if found.size > most_of_copy() {
+    return copy_parts(options, found, to, about, source)
+  }
+
   let digest = found.sha256.map(fn(sha256) [("x-amz-meta-sha256", sha256)]).unwrap_or([])
   let headers = headers_of(about)
     .concat(digest)
     .concat(source)
     .push(("x-amz-metadata-directive", "REPLACE"))
+
   let request = request(options, Put, to, [], headers)
   let response = call(options, request, most(), [404, 412])
   if response.status == 404 { Fail.raise(missing(from, response)) }
@@ -303,9 +322,11 @@ fn copy_parts(
   let upload = begin(options, to, about)
   let mut is_done = false
   defer if !is_done { let _ = try cancel(options, upload) }
+
   let size: u64 = 1073741824
   let mut parts: List[Part] = []
   let mut from: u64 = 0
+
   while from < found.size {
     let end = if from + size < found.size { from + size } else { found.size }
     let number = parts.len() + 1
@@ -314,6 +335,7 @@ fn copy_parts(
     parts = [add(options, upload, number, request, 0), ..parts]
     from = end
   }
+
   finish(options, upload, parts.reverse().to_array(), Always)
   is_done = true
 }
@@ -363,21 +385,23 @@ fn add(
 fn parts(options: Options, upload: Upload) -> Array[Part] does Client, Fail[ObjectError] {
   let mut found: Array[Part] = []
   let mut next = Some("0")
+
   while let Some(start) = next {
     let query = [("part-number-marker", start), ("uploadId", ids_of(upload).1)]
     let response = call(options, request(options, Get, upload.key, query, []), most(), [404])
     if response.status == 404 { Fail.raise(unknown(upload)) }
+
     let xml = text_of(response)
-    found = found.concat(
-      elements(xml, "Part").map(fn(part) Part {
-        number: (try usize.parse(element(part, "PartNumber").unwrap_or(""))).unwrap_or(0),
-        version: version_of(element(part, "ETag").unwrap_or("")),
-        size: (try u64.parse(element(part, "Size").unwrap_or(""))).unwrap_or(0),
-      }),
-    )
+    found = found.concat(elements(xml, "Part").map(fn(part) Part {
+      number: (try usize.parse(element(part, "PartNumber").unwrap_or(""))).unwrap_or(0),
+      version: version_of(element(part, "ETag").unwrap_or("")),
+      size: (try u64.parse(element(part, "Size").unwrap_or(""))).unwrap_or(0),
+    }))
+
     let is_whole = element(xml, "IsTruncated") != Some("true")
     next = if is_whole { None } else { element(xml, "NextPartNumberMarker") }
   }
+
   found
 }
 
@@ -388,15 +412,18 @@ fn finish(
   only: Condition,
 ) -> Unit does Client, Fail[ObjectError] {
   check(options, upload.key, only)
+
   let (written, id) = ids_of(upload)
   let list = parts.map(fn(part) {
     let version = requests.escaped("\"${part.version}\"")
     "<Part><PartNumber>${part.number}</PartNumber><ETag>${version}</ETag></Part>"
   })
+
   let body = "<CompleteMultipartUpload>${list.join("")}</CompleteMultipartUpload>"
   let headers = condition_of(only).push(("content-type", "application/xml"))
   let request = request(options, Post, upload.key, [("uploadId", id)], headers).with_text(body)
   let response = call(options, request, most(), [400, 404, 409, 412])
+
   if response.status == 400 {
     let error = requests.refusal(response)
     Fail.raise(match error {
@@ -406,6 +433,7 @@ fn finish(
       _ => error
     })
   }
+
   if !response.is_ok() {
     let is_gone = text_of(response).contains("NoSuchUpload")
     match try check_written(options, upload.key, only, written) {
@@ -433,23 +461,29 @@ fn link(
       }
       (Method.Get, key, query, [], None)
     }
+
     UploadWhole { key, about, only, size } => {
       (Put, key, [], headers_of(about).concat(condition_of(only)), size)
     }
+
     UploadPart { upload, number, size } => (Put, upload.key, part_query(upload, number), [], size)
   }
+
   let keys = match try AwsKeys.current() {
     Ok(keys) => keys
     Err(error) => Fail.raise(NotAllowed("${error}"))
   }
+
   let address = options.link_address.unwrap_or(options.address)
   let plain = http.request(method, requests.url(options, address, key, query))
   let request = with_headers(plain, headers)
+
   // Who sends the request sends this header on its own, so the link does not name it.
   let sized = match size {
     Some(size) => request.with_header("content-length", "${size}")
     None => request
   }
+
   let url = aws.sign_url(sized, keys, options.region, "s3", Clock.now(), lasting)
   Link { method, url, headers: request.headers }
 }

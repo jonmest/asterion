@@ -9,7 +9,9 @@ import std/number with ParseError
 import std/proto with Kind, ProtoError
 import std/proto/wire with Field, Wire
 
-fn failed[T](problem: String) -> T does Fail[ProtoError] { wire.broken(problem) }
+fn failed[T](problem: String) -> T does Fail[ProtoError] {
+  wire.broken(problem)
+}
 
 /// Whether the JSON of a message is something else than an object with its fields.
 pub fn is_special(name: local String) -> Bool {
@@ -46,6 +48,7 @@ pub fn plain_written(kind: String, value: Wire) -> Json {
   let whole =
     fn(kind: Kind[u32]) value_of(fields, 1, kind).map(fn(value) Json.Number(value.to_f64()))
   let huge = fn(kind: Kind[u64]) value_of(fields, 1, kind).map(fn(value) Json.Text("${value}"))
+
   let found = match kind {
     "int32" => small(proto.int32)
     "sint32" => small(proto.sint32)
@@ -61,12 +64,15 @@ pub fn plain_written(kind: String, value: Wire) -> Json {
     "string" => value_of(fields, 1, proto.string).map(fn(value) Text(value))
     "bytes" => value_of(fields, 1, proto.bytes).map(fn(value) Text(encoding.base64(value)))
     "double" => value_of(fields, 1, proto.double).map(float_written)
+
     "float" => value_of(fields, 1, proto.float).map(fn(value) {
       // The shortest text of the `f32`, so that 0.1 is not 0.10000000149011612.
       float_written((try f64.parse("${value}")).unwrap_or(value.to_f64()))
     })
+
     _ => None
   }
+
   found.unwrap_or(Null)
 }
 
@@ -80,12 +86,15 @@ pub fn plain_read(kind: String, json: Json) -> Wire does Fail[ProtoError] {
     Some(field) => field.value
     None => Varint(0)
   }
+
   let small = fn(json: Json) {
     whole(json).try_to_i32().or_fail(ProtoError { place: "", problem: "the number does not fit" })
   }
+
   let natural = fn(json: Json) {
     whole(json).try_to_u32().or_fail(ProtoError { place: "", problem: "the number does not fit" })
   }
+
   one(match kind {
     "int32" => proto.always(1, proto.int32, small(json))
     "sint32" => proto.always(1, proto.sint32, small(json))
@@ -99,14 +108,17 @@ pub fn plain_read(kind: String, json: Json) -> Wire does Fail[ProtoError] {
     "fixed64" => proto.always(1, proto.fixed64, huge(json))
     "double" => proto.always(1, proto.double, float_read(json))
     "float" => proto.always(1, proto.float, single(float_read(json)))
+
     "bool" => match json {
       Boolean(value) => proto.always(1, proto.bool, value)
       _ => failed("expected `true` or `false`")
     }
+
     "string" => match json {
       Text(text) => proto.always(1, proto.string, text)
       _ => failed("expected a text")
     }
+
     "bytes" => proto.always(1, proto.bytes, bytes_read(json))
     _ => failed("the type `${kind}` is not known")
   })
@@ -129,9 +141,11 @@ fn whole(json: Json) -> i64 does Fail[ProtoError] {
     Number(number) => number
     _ => failed("expected a whole number")
   }
+
   if number != number.trunc() || number.abs() > 9007199254740991.0 {
     failed("expected a whole number")
   }
+
   number.try_to_i64().unwrap_or(0)
 }
 
@@ -140,6 +154,7 @@ fn huge(json: Json) -> u64 does Fail[ProtoError] {
     Text(text) => try u64.parse(text)
     _ => Err(NotANumber)
   }
+
   match read {
     Ok(value) => value
     Err(_) => whole(json).try_to_u64().or_fail(ProtoError {
@@ -165,7 +180,9 @@ fn float_read(json: Json) -> f64 does Fail[ProtoError] {
 
 fn single(value: f64) -> f32 does Fail[ProtoError] {
   let single = value.round_to_f32()
-  if value.is_finite() && !single.is_finite() { failed("the number does not fit") }
+  if value.is_finite() && !single.is_finite() {
+    failed("the number does not fit")
+  }
   single
 }
 
@@ -174,21 +191,25 @@ pub fn written(name: String, fields: Array[Field]) -> Option[Json] {
   let short = name.strip_prefix("google.protobuf.").unwrap_or("")
   let seconds = value_of(fields, 1, proto.int64).unwrap_or(0)
   let nanos = value_of(fields, 2, proto.int32).unwrap_or(0)
+
   match short {
     "Timestamp" => {
       let moment = "${Time.from_unix_millis(seconds.saturating_mul(1000))}"
       let start = moment.split(".").first().unwrap_or(moment)
       Some(Text("${start}${fraction(nanos)}Z"))
     }
+
     "Duration" => {
       let sign = if seconds < 0 || nanos < 0 { "-" } else { "" }
       let seconds = "${seconds}".strip_prefix("-").unwrap_or("${seconds}")
       Some(Text("${sign}${seconds}${fraction(nanos)}s"))
     }
+
     "FieldMask" => {
       let paths = (try proto.fields_of(fields).read_repeated(1, proto.string)).unwrap_or([])
       Some(Text(paths.map(camel).join(",")))
     }
+
     _ => match wrapped(short) {
       Some(kind) => {
         let found = fields.filter(fn(field) field.number == 1).last()
@@ -221,6 +242,7 @@ fn fraction(nanos: i32) -> String {
 fn camel(path: String) -> String {
   let mut out: Array[Char] = []
   let mut is_after = false
+
   for letter in path.chars() {
     if letter == '_' {
       is_after = true
@@ -230,6 +252,7 @@ fn camel(path: String) -> String {
       is_after = false
     }
   }
+
   String.from_chars(out)
 }
 
@@ -258,6 +281,7 @@ pub fn read(name: String, json: Json) -> Option[Array[Field]] does Fail[ProtoErr
       }
       Some(seconds_and_nanos(time.unix_millis() / 1000, nanos))
     }
+
     "Duration" => {
       let Text(text) = json else { failed("expected a length of time such as `1.5s`") }
       let (rest, nanos) = without_fraction(text)
@@ -269,11 +293,13 @@ pub fn read(name: String, json: Json) -> Option[Array[Field]] does Fail[ProtoErr
       })
       Some(seconds_and_nanos(seconds, if text.starts_with("-") { -nanos } else { nanos }))
     }
+
     "FieldMask" => {
       let Text(text) = json else { failed("expected names of fields with `,` between them") }
       if text.is_empty() { return Some([]) }
       Some(proto.repeated(1, proto.string, text.split(",").map(snake)))
     }
+
     _ => match wrapped(short) {
       Some(kind) => Some([Field { number: 1, value: plain_read(kind, json) }])
       None => None
@@ -289,11 +315,16 @@ fn seconds_and_nanos(seconds: i64, nanos: i32) -> Array[Field] {
 fn without_fraction(text: String) -> (String, i32) does Fail[ProtoError] {
   let Some((start, rest)) = text.split_once(".") else { return (text, 0) }
   let mut count = 0_usize
+
   for letter in rest.chars() {
     if !letter.is_digit() { break }
     count += 1
   }
-  if count == 0 || count > 9 { failed("expected at most nine digits after the point") }
+
+  if count == 0 || count > 9 {
+    failed("expected at most nine digits after the point")
+  }
+
   let nanos = (try i32.parse(rest.take(count).pad_end(9, '0'))).unwrap_or(0)
   ("${start}${rest.skip(count)}", nanos)
 }

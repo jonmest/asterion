@@ -1,11 +1,11 @@
 /// What the shop can do with orders, independent of database and network.
 
-import domain/order with Command, Event
-import shop_api with Item, NewOrder, OrderError, OrderId, OrderStatus
 import std/decimal with Decimal
 
-pub type StoreError = Unavailable(String) | Conflict
-  deriving (Eq, Debug)
+import domain/order with Command, Event
+import shop_api with Item, NewOrder, OrderError, OrderId, OrderStatus
+
+pub type StoreError = Unavailable(String) | Conflict deriving (Eq, Debug)
 
 pub effect OrderStore {
   fn new_id() -> OrderId
@@ -36,12 +36,15 @@ pub fn execute(id: OrderId, command: Command) -> Unit does Store, Fail[OrderErro
 pub fn in_memory[T, E](body: fn() -> T does (OrderStore, E)) -> T does E {
   let mut saved: Map[OrderId, Array[Event]] = Map.new()
   let mut count = 0
+
   handle body() {
     OrderStore.new_id() => {
       count += 1
       resume(test_id(count))
     }
+
     OrderStore.load(id) => resume(Ok(saved.get(id).unwrap_or([])))
+
     OrderStore.append(id, seen, events) => {
       let history = saved.get(id).unwrap_or([])
       if history.len() == seen {

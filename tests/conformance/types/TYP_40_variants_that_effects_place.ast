@@ -16,9 +16,13 @@ effect Tick {
   fn tick() -> Unit
 }
 
-fn on_click[M](message: M) -> Unit does Page[M] { Page.click(message) }
+fn on_click[M](message: M) -> Unit does Page[M] {
+  Page.click(message)
+}
 
-fn on_input[M](make: fn(String) -> M) -> Unit does Page[M] { Page.typed(make) }
+fn on_input[M](make: fn(String) -> M) -> Unit does Page[M] {
+  Page.typed(make)
+}
 
 fn note[N](value: N) -> Unit does Note[N] { Note.note(value) }
 
@@ -39,10 +43,13 @@ fn collect[M, E](body: fn() -> Unit does (Page[M], E)) -> Array[M] does E {
       resume(())
     }
   }
+
   found
 }
 
-fn values(body: fn() -> Unit does Page[Msg]) -> Array[i32] { collect(body).map(messages.value) }
+fn values(body: fn() -> Unit does Page[Msg]) -> Array[i32] {
+  collect(body).map(messages.value)
+}
 
 fn ticks() -> Unit does Tick {
   Tick.tick()

@@ -6,11 +6,17 @@ import std/console with Console
 
 effect Store { fn load(key: String) -> String }
 
-fn greet(name: String) -> Unit does Console { Console.print_line("hello, ${name}") }
+fn greet(name: String) -> Unit does Console {
+  Console.print_line("hello, ${name}")
+}
 
-fn stamp(label: String) -> String does Clock { "${label}@${Clock.now().display()}" }
+fn stamp(label: String) -> String does Clock {
+  "${label}@${Clock.now().display()}"
+}
 
-fn read_pair(a: String, b: String) -> String does Store { "${Store.load(a)}:${Store.load(b)}" }
+fn read_pair(a: String, b: String) -> String does Store {
+  "${Store.load(a)}:${Store.load(b)}"
+}
 
 fn run_with_store[T, E](body: fn() -> T does (Store, E)) -> T does E {
   handle body() { Store.load(key) => resume("lib:${key}") }
@@ -22,10 +28,12 @@ fn capture_console[T, E](body: fn() -> T does (Console, E)) -> (T, List[String])
       let (result, rest) = resume(())
       (result, [text, ..rest])
     }
+
     Console.print_line(line) => {
       let (result, rest) = resume(())
       (result, [line, ..rest])
     }
+
     Console.is_terminal() => resume(false)
     Console.read_line() => resume(None)
     Console.read_all() => resume("")
@@ -73,7 +81,10 @@ test "effects hidden in a row variable pass through a library handler untouched"
 }
 
 fn call_twice[T, E](f: fn() -> T does (Store, E)) -> (T, T) does E {
-  (run_with_store(f), handle f() { Store.load(key) => resume("second:${key}") })
+  (
+    run_with_store(f),
+    handle f() { Store.load(key) => resume("second:${key}") },
+  )
 }
 
 test "a callback sees the handlers around the call site, not where it was created" {

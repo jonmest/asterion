@@ -209,7 +209,15 @@ fn without_a_dot_the_names_in_scope_and_the_keywords_are_offered() {
     assert!(names.contains(&"Some".to_owned()), "{names:?}");
     assert!(names.contains(&"print_line".to_owned()), "{names:?}");
     assert!(!names.contains(&"radius".to_owned()), "{names:?}");
-    assert_eq!(names.last().unwrap(), "try");
+    // After them, there are only names that need an import.
+    let last = names.iter().position(|name| name == "try").unwrap();
+    let items = answer["result"]["items"].as_array().unwrap();
+    let rest = items[last + 1..].iter();
+    assert!(rest.clone().count() > 0);
+    assert!(
+        rest.clone()
+            .all(|item| !item["additionalTextEdits"].is_null())
+    );
     assert!(names.contains(&"let".to_owned()), "{names:?}");
     assert_eq!(item(&answer, "size")["detail"], "f64");
     // In the middle of a line, there are no keywords.

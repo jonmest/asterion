@@ -6,7 +6,10 @@ type Tree = { name: String, children: Array[Tree] }
 
 type Node = { value: i32, next: Option[Node] }
 
-type Handlers = { on_shape: fn(Shape) -> String, on_pair: fn((i32, String)) -> Option[i32] }
+type Handlers = {
+  on_shape: fn(Shape) -> String,
+  on_pair: fn((i32, String)) -> Option[i32],
+}
 
 extern "js" from "./page.js" {
   fn pair() -> (i32, String) does ()
@@ -25,6 +28,7 @@ fn length(node: Node) -> i32 {
   let mut count = 0
   let mut next = Some(node)
   let mut going = true
+
   while going {
     match next {
       Some(inside) => {
@@ -36,6 +40,7 @@ fn length(node: Node) -> i32 {
       }
     }
   }
+
   count
 }
 

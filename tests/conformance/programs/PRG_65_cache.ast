@@ -1,8 +1,8 @@
 //! Values in memory by key: an end, a most number, least used first, and one computation shared.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/cache
+import std/clock with Clock, Duration, Time
 import std/testing with assert_panics
 
 fn check(condition: Bool, message: String) -> Unit {
@@ -30,6 +30,7 @@ test "a cache keeps a value until its end" {
     }
     Clock.elapsed_nanos() => resume(0)
   }
+
   // The first ask starts at 0 ms and keeps the value until 16 s, so 12 s is a hit and 18 s is not.
   check(values == (1, 1, 777), values.debug())
 }
@@ -52,6 +53,7 @@ test "the least used value goes first when the cache is full" {
     Clock.now() => resume(Time.from_unix_millis(0))
     Clock.elapsed_nanos() => resume(0)
   }
+
   let (a, a2, b, a3, c, again_a, again_b, again_c) = values
   check(
     a == 1
@@ -64,6 +66,7 @@ test "the least used value goes first when the cache is full" {
       && again_c == 30,
     "${a} ${again_a} ${again_b} ${again_c}",
   )
+
   let after_forget = handle {
     async.simulate(fn() {
       with cache.in_memory(2, Duration.seconds(10))
@@ -78,6 +81,7 @@ test "the least used value goes first when the cache is full" {
     Clock.now() => resume(Time.from_unix_millis(0))
     Clock.elapsed_nanos() => resume(0)
   }
+
   check(after_forget == (1, 2, 3), after_forget.debug())
 }
 
@@ -94,18 +98,21 @@ test "many callers for one key share one computation" {
             42
           })
         }
+
         let second = scope.spawn {
           cache.get_or_compute("x", fn() {
             Count.made()
             99
           })
         }
+
         let third = scope.spawn {
           cache.get_or_compute("x", fn() {
             Count.made()
             98
           })
         }
+
         (first.wait(), second.wait(), third.wait())
       })
     })
@@ -117,6 +124,7 @@ test "many callers for one key share one computation" {
       resume(())
     }
   }
+
   check(values == (42, 42, 42), values.debug())
   check(computations == 1, "${computations}")
 }
@@ -124,6 +132,7 @@ test "many callers for one key share one computation" {
 test "a computation that fails is tried again by a waiting caller" {
   let mut computations = 0
   let stop = true
+
   let values = handle {
     async.simulate(fn() {
       with cache.in_memory(4, Duration.seconds(10))
@@ -139,6 +148,7 @@ test "a computation that fails is tried again by a waiting caller" {
             }
           })
         }
+
         let second = scope.spawn {
           try cache.get_or_compute("x", fn() -> i32 does (Async, Count, Fail[String]) {
             Count.made()
@@ -146,6 +156,7 @@ test "a computation that fails is tried again by a waiting caller" {
             5
           })
         }
+
         let one: Result[i32, String] = first.wait()
         let two: Result[i32, String] = second.wait()
         (one, two)
@@ -159,6 +170,7 @@ test "a computation that fails is tried again by a waiting caller" {
       resume(())
     }
   }
+
   check(values == (Err("disk full"), Ok(5)), values.debug())
   check(computations == 2, "${computations}")
 }

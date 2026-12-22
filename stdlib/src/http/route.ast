@@ -109,20 +109,25 @@ fn steps(path: String) -> Array[Step] {
   let Some(rest) = path.strip_prefix("/") else {
     return panic("the path `${path}` of a route has to start with `/`")
   }
+
   let words = rest.split("/")
   let mut names: Array[String] = []
   let mut steps: Array[Step] = []
+
   for (at, word) in words.enumerate() {
     let step = match (word.strip_prefix(":"), word.strip_prefix("*")) {
       (Some(name), _) => Step.Named(name)
       (None, Some(name)) => Step.Rest(name)
       (None, None) => Step.Word(http.decode_segment(word))
     }
+
     match step {
       Word(_) => ()
+
       Rest(_) if at + 1 < words.len() => {
         panic("in the path `${path}` of a route, `${word}` has to be the last step")
       }
+
       Named(name) | Rest(name) => {
         let is_name = !name.is_empty()
           && name.chars().all(fn(one) {
@@ -134,8 +139,10 @@ fn steps(path: String) -> Array[Step] {
         names = names.push(name)
       }
     }
+
     steps = steps.push(step)
   }
+
   steps
 }
 

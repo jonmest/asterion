@@ -5,11 +5,12 @@
 /// `ClearingProblem.Unreachable`, so the engine sees one failure type and can leave a trade
 /// unsettled for the next message to retry.
 
-import clearing_api with Clearing, ClearingProblem
-import exchange_api with AccountView
 import std/async with Async
 import std/http with Http
 import std/remote with CallProblem
+
+import clearing_api with Clearing, ClearingProblem
+import exchange_api with AccountView
 
 /// Runs `body` with every `Clearing` operation sent to the service at `url`.
 pub fn through_http[T, E](
@@ -28,6 +29,7 @@ pub fn through_http[T, E](
         Err(call) => Err(ClearingProblem.Unreachable { reason: "${call}" })
       })
     }
+
     Clearing.settle(trade) => {
       let outcome: Result[Result[Unit, ClearingProblem], CallProblem] = try Clearing.at(url) {
         let inside: Result[Unit, ClearingProblem] = try Clearing.settle(trade)
@@ -38,6 +40,7 @@ pub fn through_http[T, E](
         Err(call) => Err(ClearingProblem.Unreachable { reason: "${call}" })
       })
     }
+
     Clearing.release(order) => {
       let outcome: Result[Result[Unit, ClearingProblem], CallProblem] = try Clearing.at(url) {
         let inside: Result[Unit, ClearingProblem] = try Clearing.release(order)
@@ -48,6 +51,7 @@ pub fn through_http[T, E](
         Err(call) => Err(ClearingProblem.Unreachable { reason: "${call}" })
       })
     }
+
     Clearing.account(trader) => {
       let outcome: Result[Result[AccountView, ClearingProblem], CallProblem] = try Clearing.at(
         url,
@@ -60,6 +64,7 @@ pub fn through_http[T, E](
         Err(call) => Err(ClearingProblem.Unreachable { reason: "${call}" })
       })
     }
+
     Clearing.ledger() => {
       let outcome: Result[
         Result[Array[AccountView], ClearingProblem],
@@ -68,6 +73,7 @@ pub fn through_http[T, E](
         let inside: Result[Array[AccountView], ClearingProblem] = try Clearing.ledger()
         inside
       }
+
       resume(match outcome {
         Ok(inner) => inner
         Err(call) => Err(ClearingProblem.Unreachable { reason: "${call}" })

@@ -4,7 +4,9 @@ import std/clock with Duration
 import std/http with Cookie, Response
 import std/testing with assert_panics
 
-fn cookie_of(response: Response) -> String { response.header("set-cookie").unwrap_or("") }
+fn cookie_of(response: Response) -> String {
+  response.header("set-cookie").unwrap_or("")
+}
 
 test "a cookie is safe unless the program says otherwise" {
   let token = http.empty(204).with_cookie(http.new_cookie("session", "a b;c=ö"))
@@ -15,17 +17,18 @@ test "a cookie is safe unless the program says otherwise" {
 }
 
 test "a cookie has every attribute, and can be forgotten" {
-  let all: Cookie = {
-    http.new_cookie("a", "1") with
-      path: "/shop",
-      domain: Some("example.com"),
-      lives: Some(Duration.seconds(90)),
-      same_site: Anywhere,
-      is_secure: false,
-      is_http_only: false,
+  let all: Cookie = { http.new_cookie("a", "1") with
+    path: "/shop",
+    domain: Some("example.com"),
+    lives: Some(Duration.seconds(90)),
+    same_site: Anywhere,
+    is_secure: false,
+    is_http_only: false,
   }
+
   let text = "a=1; Path=/shop; Domain=example.com; Max-Age=90; SameSite=None; Secure"
   assert(cookie_of(http.empty(204).with_cookie(all)) == text)
+
   let gone = cookie_of(http.empty(204).without_cookie("a"))
   assert(gone == "a=; Path=/; Max-Age=0; SameSite=Lax; Secure; HttpOnly")
 }

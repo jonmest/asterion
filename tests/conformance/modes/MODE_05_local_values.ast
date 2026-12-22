@@ -2,7 +2,9 @@ type Tx = { id: i32, name: String }
 
 type Loaded = { id: i32, by: String } deriving (Eq)
 
-fn load(tx: local Tx, id: i32) -> Loaded { Loaded { id: tx.id + id, by: tx.name } }
+fn load(tx: local Tx, id: i32) -> Loaded {
+  Loaded { id: tx.id + id, by: tx.name }
+}
 
 trait Named { fn name(local self) -> String }
 
@@ -43,7 +45,9 @@ test "an ordinary value fits where a `local` one is expected" {
   assert(tx.load(1).id == 5 && twice(tx) == 11 && tx.id == 4)
 }
 
-fn ordinary[T](body: fn(Tx) -> T) -> T { body(Tx { id: 2, name: "second" }) }
+fn ordinary[T](body: fn(Tx) -> T) -> T {
+  body(Tx { id: 2, name: "second" })
+}
 
 fn kept_name(tx: Tx) -> Tx { tx }
 
@@ -55,7 +59,9 @@ test "a function that does not keep its argument fits where one may keep it" {
 
 effect Storage { fn with_tx(tx: local Tx) -> i32 }
 
-fn stored() -> i32 does Storage { Storage.with_tx(Tx { id: 20, name: "sent" }) + 1 }
+fn stored() -> i32 does Storage {
+  Storage.with_tx(Tx { id: 20, name: "sent" }) + 1
+}
 
 test "a clause of `handle` can use a `local` argument" {
   let found = handle stored() {

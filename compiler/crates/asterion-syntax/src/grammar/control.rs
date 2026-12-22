@@ -13,10 +13,8 @@ pub(super) fn if_expr(p: &mut Parser<'_>) -> Completed {
     condition(p);
     statements::block(p);
     if p.at_elif() {
-        p.error(
-            SpecRule::GRM_21,
-            format!("there is no `{}`; write `else if`", p.current_text()),
-        );
+        let message = format!("there is no `{}`; write `else if`", p.current_text());
+        p.error_meant(SpecRule::GRM_21, message, "else if");
         p.nested(|p| Some(self::if_expr(p)));
     } else if p.eat(SyntaxKind::ElseKw) {
         if p.at(SyntaxKind::IfKw) {

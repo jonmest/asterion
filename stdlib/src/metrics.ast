@@ -15,8 +15,12 @@ pub opaque type Gauge = { of: Metric }
 pub opaque type Histogram = { of: Metric }
 
 /// What is measured, as its page describes it.
-pub opaque type Metric = { name: String, help: String, labels: Array[String], kind: Kind }
-  deriving (Eq)
+pub opaque type Metric = {
+  name: String,
+  help: String,
+  labels: Array[String],
+  kind: Kind,
+} deriving (Eq)
 
 type Kind =
   | Counting
@@ -61,7 +65,9 @@ pub fn histogram(name: String, help: String, labels: Array[String], ends: Array[
       panic("the ends of the ranges of the histogram `${name}` do not grow")
     }
   }
-  if labels.contains("le") { panic("a histogram cannot have the label `le`") }
+  if labels.contains("le") {
+    panic("a histogram cannot have the label `le`")
+  }
   Histogram { of: metric(name, help, labels, Sorting(ends)) }
 }
 
@@ -73,7 +79,9 @@ pub fn count(counter: Counter, labels: Array[String]) -> Unit does Metrics {
 
 /// Adds `amount` to the number of `counter`, as `count` adds 1. Panics if it is negative.
 pub fn add(counter: Counter, labels: Array[String], amount: f64) -> Unit does Metrics {
-  if !(amount >= 0.0) { panic("the counter `${counter.of.name}` cannot go down") }
+  if !(amount >= 0.0) {
+    panic("the counter `${counter.of.name}` cannot go down")
+  }
   changed(counter.of, labels, Added(amount))
 }
 
@@ -115,15 +123,21 @@ pub fn in_memory[T, E](body: fn() -> T does (Metrics, E)) -> T does E {
         Some(family) => family
         None => Family { metric, series: Map.new() }
       }
-      if family.metric != metric { panic("two metrics have the name `${metric.name}`") }
+
+      if family.metric != metric {
+        panic("two metrics have the name `${metric.name}`")
+      }
+
       let before = match family.series.get(labels) {
         Some(series) => series
         None => fresh(metric)
       }
+
       let series = family.series.insert(labels, after(before, metric, change))
       families = families.insert(metric.name, { family with series: series })
       resume(())
     }
+
     Metrics.text() => {
       let written = families.values().map(family_text)
       resume(written.join(""))
@@ -144,8 +158,10 @@ pub fn request[X, E](
     let seconds = (Clock.elapsed_nanos() - start).round_to_f64() / 1000000000.0
     observe(request_seconds(), ["${request.method}", "${status}"], seconds)
   }
+
   move_by(requests_running(), [], 1.0)
   defer move_by(requests_running(), [], -1.0)
+
   let answered: Result[Response, X] = try http.or_refused(body)
   match answered {
     Ok(response) => {
@@ -179,9 +195,7 @@ type Series = { number: f64, counts: Array[u64] }
 fn metric(name: String, help: String, labels: Array[String], kind: Kind) -> Metric {
   for name in [name].concat(labels) {
     if !is_name(name) {
-      panic(
-        "`${name}` cannot name a metric or a label: that takes letters of English, digits, and `_`",
-      )
+      panic("`${name}` cannot name a metric or a label: that takes letters of English, digits, and `_`")
     }
   }
   Metric { name, help, labels, kind }
@@ -217,6 +231,7 @@ fn after(series: Series, metric: Metric, change: Change) -> Series {
   match change {
     Added(amount) => { series with number: series.number + amount }
     Set(number) => { series with number: number }
+
     Observed(number) => {
       let last = series.counts.len() - 1
       let range = match metric.kind {
@@ -236,6 +251,7 @@ fn family_text(family: Family) -> String {
     Measuring => "gauge"
     Sorting(_) => "histogram"
   }
+
   let help = help.replace("\\", "\\\\").replace("\n", "\\n")
   let lines = family.series.to_array().map(fn((values, series)) {
     let pairs = labels.zip(values)
@@ -244,6 +260,7 @@ fn family_text(family: Family) -> String {
       Sorting(ends) => histogram_text(name, pairs, ends, series)
     }
   })
+
   "# HELP ${name} ${help}\n# TYPE ${name} ${word}\n${lines.join("")}"
 }
 
@@ -256,6 +273,7 @@ fn histogram_text(
 ) -> String {
   let mut total: u64 = 0
   let mut lines: Array[String] = []
+
   for (position, count) in series.counts.enumerate() {
     total += count
     let end = match ends.get(position) {
@@ -264,6 +282,7 @@ fn histogram_text(
     }
     lines = lines.push("${name}_bucket${label_text(pairs.push(("le", end)))} ${total}\n")
   }
+
   let labels = label_text(pairs)
   let sum = "${name}_sum${labels} ${number_text(series.number)}\n"
   "${lines.join("")}${sum}${name}_count${labels} ${total}\n"

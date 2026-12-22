@@ -15,9 +15,20 @@ fn echo(chat: Socket) -> Unit does HttpParts, Async, Fail[SocketError] {
 
 test "messages of every length come and go" {
   let long = "a".repeat(70000)
-  let given = [Message.Text("tea"), Bytes([1, 2]), Text(long), Text("ö".repeat(100))]
+  let given = [
+    Message.Text("tea"),
+    Bytes([1, 2]),
+    Text(long),
+    Text("ö".repeat(100)),
+  ]
+
   let sent = async.simulate { try socket.tried(given, echo) }
-  assert(sent == Ok([Text("TEA"), Bytes([1, 2]), Text(long.to_upper()), Text("Ö".repeat(100))]))
+  assert(sent == Ok([
+    Text("TEA"),
+    Bytes([1, 2]),
+    Text(long.to_upper()),
+    Text("Ö".repeat(100)),
+  ]))
 }
 
 test "a message that is too large ends the socket" {
@@ -41,6 +52,7 @@ fn status(request: Request) -> Option[u16] {
 test "a request that is not for a socket, or comes from another site, is refused" {
   let plain = http.request(Get, "/")
   assert(status(plain) == Some(426))
+
   let asks = [
     ("upgrade", "websocket"),
     ("connection", "keep-alive, Upgrade"),
@@ -49,6 +61,7 @@ test "a request that is not for a socket, or comes from another site, is refused
     ("host", "shop.example"),
   ].fold(plain, fn(request, header) http.with_header(request, header.0, header.1))
   assert(status(asks |> http.with_header("origin", "https://evil.example")) == Some(403))
+
   // Without a server, there is no connection to go on with.
   assert(status(asks |> http.with_header("origin", "https://shop.example")) == Some(501))
 }

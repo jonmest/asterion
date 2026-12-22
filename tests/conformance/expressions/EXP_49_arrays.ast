@@ -25,7 +25,12 @@ test "arrays inside of other patterns" {
     Some(([..], _)) | None => "other"
   }
   assert(found == "a")
-  if let [[first], ..] = [["x"], ["y", "z"]] { assert(first == "x") } else { assert(false) }
+
+  if let [[first], ..] = [["x"], ["y", "z"]] {
+    assert(first == "x")
+  } else {
+    assert(false)
+  }
 }
 
 test "what is expected decides between lists and arrays" {

@@ -19,6 +19,7 @@ test "the text of a length of time" {
   assert(text(7500000) == "2h 5m")
   assert(text(86400000) == "1d")
   assert(text(273600000) == "3d 4h")
+
   let largest = Duration.millis(9223372036854775807)
   assert("${largest}" == "106751991167d 7h")
   assert(largest.to_millis() == 9223372036854775807)

@@ -17,11 +17,13 @@ import std/uuid with Uuid
 pub type Attribute =
   | Null
   | Boolean(Bool)
+
   /// The digits of a number. DynamoDB keeps 38 of them.
   | Number(String)
   | Text(String)
   | Binary(Array[u8])
   | List(Array[Attribute])
+
   /// A map from names to values.
   | Object(Array[(String, Attribute)])
   | TextSet(Array[String])
@@ -66,8 +68,7 @@ type Fragment =
 
 /// A condition or a change in the language of DynamoDB. `expr` makes one. Names of attributes and
 /// values go to the server apart from its text.
-pub opaque type Expression = { fragments: Array[Fragment] }
-  deriving (Eq, Debug)
+pub opaque type Expression = { fragments: Array[Fragment] } deriving (Eq, Debug)
 
 /// Makes an expression of a template such as `expr"set visits = visits + ${1}"`. Every word that is
 /// not a keyword or a function is the name of an attribute. An expression in a `${}` becomes a
@@ -76,17 +77,23 @@ pub fn expr(text: Array[String], values: Array[Expression]) -> Expression {
   let mut fragments: Array[Fragment] = []
   for (index, piece) in text.enumerate() {
     fragments = followed(fragments, names_in(piece))
-    if let Some(value) = values.get(index) { fragments = followed(fragments, value.fragments) }
+    if let Some(value) = values.get(index) {
+      fragments = followed(fragments, value.fragments)
+    }
   }
   Expression { fragments }
 }
 
 /// Makes a piece of an expression of what stands in a `${}` of `expr`.
-pub fn embed[T: ToAttribute](value: T) -> Expression { value.to_expression() }
+pub fn embed[T: ToAttribute](value: T) -> Expression {
+  value.to_expression()
+}
 
 /// The name of an attribute as a piece of an expression, for one that is only known at run time,
 /// is not a word, or is a keyword such as `set`.
-pub fn name(name: String) -> Expression { Expression { fragments: [Name(name)] } }
+pub fn name(name: String) -> Expression {
+  Expression { fragments: [Name(name)] }
+}
 
 /// The pieces with `between` between them, as in `join(conditions, expr" and ")`.
 pub fn join(pieces: Array[Expression], between: Expression) -> Expression {
@@ -102,8 +109,10 @@ pub fn join(pieces: Array[Expression], between: Expression) -> Expression {
 /// with the same meaning are equal however they were put together.
 fn followed(fragments: Array[Fragment], more: Array[Fragment]) -> Array[Fragment] {
   match (fragments.last(), more.first()) {
-    (Some(Words(last)), Some(Words(first))) =>
-      fragments.take(fragments.len() - 1).push(Words("${last}${first}")).concat(more.skip(1))
+    (Some(Words(last)), Some(Words(first))) => fragments
+      .take(fragments.len() - 1)
+      .push(Words("${last}${first}"))
+      .concat(more.skip(1))
     _ => fragments.concat(more)
   }
 }
@@ -114,9 +123,11 @@ fn names_in(text: local String) -> Array[Fragment] {
   let mut fragments: Array[Fragment] = []
   let mut from = 0
   let mut at = 0
+
   while at < characters.len() {
     let start = at
     while at < characters.len() && is_in_word(characters[at]) { at += 1 }
+
     if at == start {
       at += 1
     } else {
@@ -130,6 +141,7 @@ fn names_in(text: local String) -> Array[Fragment] {
       }
     }
   }
+
   fragments = fragments.push(Words(String.from_chars(characters.slice(from, characters.len()))))
   fragments.filter(fn(fragment) fragment != Words(""))
 }
@@ -140,7 +152,18 @@ fn is_in_word(character: Char) -> Bool {
 
 /// Whether a word is the name of an attribute, and not a keyword, a function, or a number.
 fn is_name(word: local String, next: Option[Char]) -> Bool {
-  let keywords = ["and", "or", "not", "between", "in", "set", "remove", "add", "delete"]
+  let keywords = [
+    "and",
+    "or",
+    "not",
+    "between",
+    "in",
+    "set",
+    "remove",
+    "add",
+    "delete",
+  ]
+
   let is_number = word.chars().first().map(fn(first) first.is_digit()).unwrap_or(false)
   !is_number && !keywords.contains(word.to_lower()) && next != Some('(')
 }
@@ -157,7 +180,9 @@ pub trait ToAttribute {
   }
 
   /// What `self` stands for in a `${}` of `expr`: a value.
-  fn to_expression(self) -> Expression { Expression { fragments: [Value(self.to_attribute())] } }
+  fn to_expression(self) -> Expression {
+    Expression { fragments: [Value(self.to_attribute())] }
+  }
 }
 
 /// Types whose values can be read from attributes. `deriving (FromAttribute)` writes it for a
@@ -199,6 +224,7 @@ pub fn unfit[T](wanted: local String, found: local Attribute) -> T does Fail[Dec
     NumberSet(_) => "a set of numbers"
     BinarySet(_) => "a set of bytes"
   }
+
   failed("expected ${wanted}, found ${kind}")
 }
 
@@ -258,7 +284,9 @@ impl ToAttribute for Expression {
 impl ToAttribute for Attribute { fn to_attribute(self) -> Attribute { self } }
 
 impl FromAttribute for Attribute {
-  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] { attribute }
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    attribute
+  }
 }
 
 impl ToAttribute for Bool { fn to_attribute(self) -> Attribute { Boolean(self) } }
@@ -293,21 +321,25 @@ fn plain(number: String) -> String {
     None => return number
     Some((digits, power)) => (digits, try i32.parse(power.strip_prefix("+").unwrap_or(power)))
   }
+
   // DynamoDB has no number with a larger one.
   let power = match power {
     Ok(power) if power.abs() < 200 => power
     _ => return number
   }
+
   let (sign, digits) = match digits.strip_prefix("-") {
     Some(rest) => ("-", rest)
     None => ("", digits)
   }
+
   let (whole, rest) = digits.split_once(".").unwrap_or((digits, ""))
   let (zeros, point) = match (power.try_to_usize(), (-power).try_to_usize()) {
     (Some(up), _) => ("", whole.char_count() + up)
     (None, Some(down)) => ("0".repeat(down), whole.char_count())
     (None, None) => ("", whole.char_count())
   }
+
   let all = "${zeros}${whole}${rest}".pad_end(point, '0')
   let (before, after) = (all.take(point), all.skip(point))
   "${sign}${before}${if after.is_empty() { "" } else { ".${after}" }}"
@@ -433,7 +465,9 @@ fn text(attribute: Attribute) -> String does Fail[DecodeError] {
 impl ToAttribute for String { fn to_attribute(self) -> Attribute { Text(self) } }
 
 impl FromAttribute for String {
-  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] { text(attribute) }
+  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
+    text(attribute)
+  }
 }
 
 /// The text of the time, such as `2026-12-18T19:31:52.004Z`, so that a key is in the order of time.
@@ -465,7 +499,11 @@ impl[T: ToAttribute] ToAttribute for Option[T] {
 
 impl[T: FromAttribute] FromAttribute for Option[T] {
   fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
-    if attribute == Null { None } else { Some(T.from_attribute(attribute)) }
+    if attribute == Null {
+      None
+    } else {
+      Some(T.from_attribute(attribute))
+    }
   }
   fn missing() -> Option[Self] { Some(None) }
 }
@@ -485,9 +523,21 @@ impl[T: FromAttribute] FromAttribute for Array[T] {
 impl[T: ToAttribute] ToAttribute for Set[T] {
   fn to_attribute(self) -> Attribute {
     let items = self.to_array().map(fn(item) item.to_attribute())
-    let texts = items.filter_map(fn(item) match item { Text(text) => Some(text), _ => None })
-    let numbers = items.filter_map(fn(item) match item { Number(text) => Some(text), _ => None })
-    let bytes = items.filter_map(fn(item) match item { Binary(bytes) => Some(bytes), _ => None })
+    let texts = items.filter_map(fn(item) match item {
+      Text(text) => Some(text)
+      _ => None
+    })
+
+    let numbers = items.filter_map(fn(item) match item {
+      Number(text) => Some(text)
+      _ => None
+    })
+
+    let bytes = items.filter_map(fn(item) match item {
+      Binary(bytes) => Some(bytes)
+      _ => None
+    })
+
     if items.is_empty() {
       Null
     } else if texts.len() == items.len() {
@@ -514,6 +564,7 @@ impl[T: FromAttribute + Ord] FromAttribute for Set[T] {
     }
     Set.from_array(items.map(fn(item) T.from_attribute(item)))
   }
+
   fn missing() -> Option[Self] { Some(Set.new()) }
 }
 
@@ -526,12 +577,10 @@ impl[T: ToAttribute] ToAttribute for Map[String, T] {
 impl[T: FromAttribute] FromAttribute for Map[String, T] {
   fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError] {
     match attribute {
-      Object(fields) => Map.from_array(
-        fields.map(fn(field) {
-          let (name, value) = field
-          (name, inside(name, fn() T.from_attribute(value)))
-        }),
-      )
+      Object(fields) => Map.from_array(fields.map(fn(field) {
+        let (name, value) = field
+        (name, inside(name, fn() T.from_attribute(value)))
+      }))
       _ => unfit("a map", attribute)
     }
   }
@@ -546,8 +595,7 @@ pub type Write = {
   action: Action,
   /// What has to be true of the item that is there, or the change does not happen.
   only_if: Option[Expression],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// What a `Write` does.
 pub type Action =
@@ -596,26 +644,34 @@ pub fn only_if(write: Write, condition: Expression) -> Write {
 /// `each`, and `all` read it.
 pub type Search = {
   table: String,
+
   /// The name of the index to search in, in place of the table.
   index: Option[String],
+
   /// The condition on the key. Without one, the whole table is read.
   key: Option[Expression],
+
   /// What else has to be true. DynamoDB reads the other items too, and only does not send them.
   filter: Option[Expression],
+
   /// Whether the largest sort key comes first.
   backwards: Bool,
+
   /// How many items a page looks at. Without a number, it is as many as fit 1 MB.
   limit: Option[i32],
+
   /// Whether every write that has ended before is seen. It costs twice as much.
   consistent: Bool,
+
   /// The key after which the search goes on.
   start: Option[Attribute],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// The items whose key fits, in the order of the sort key, as in
 /// `query("orders", expr"customer = ${customer} and placed > ${day}")`.
-pub fn query(table: String, key: Expression) -> Search { { scan(table) with key: Some(key) } }
+pub fn query(table: String, key: Expression) -> Search {
+  { scan(table) with key: Some(key) }
+}
 
 /// All items of a table, in no order.
 pub fn scan(table: String) -> Search {
@@ -640,33 +696,40 @@ pub type KeyType =
 
 /// The attributes of the key of a table or an index. `partition` is what `=` asks for in a query,
 /// and `sort` is what the items are in the order of.
-pub type KeyShape = { partition: (String, KeyType), sort: Option[(String, KeyType)] }
-  deriving (Eq, Debug)
+pub type KeyShape = {
+  partition: (String, KeyType),
+  sort: Option[(String, KeyType)],
+} deriving (Eq, Debug)
 
 /// A table for `create_table`, with its indexes by name.
-pub type Table = { name: String, key: KeyShape, indexes: Array[(String, KeyShape)] }
-  deriving (Eq, Debug)
+pub type Table = {
+  name: String,
+  key: KeyShape,
+  indexes: Array[(String, KeyShape)],
+} deriving (Eq, Debug)
 
 /// What a program asks DynamoDB for. An own handler of `Dynamo` matches on it.
 pub type Request =
   /// The answer has one item or `None` for each key, in their order.
   | Get { table: String, keys: Array[Attribute], consistent: Bool }
+
   /// Like `Get`, for keys with their tables, and as they all are at one moment.
   | TransactGet(Array[(String, Attribute)])
   | Find(Search)
+
   /// With `wants_item`, the answer has the item as it is after an update, or as it was before a put
   /// or a delete.
   | Change { write: Write, wants_item: Bool }
   | PutAll { table: String, items: Array[Attribute] }
   | DeleteAll { table: String, keys: Array[Attribute] }
   | TransactWrite(Array[Write])
+
   /// The answer has an item if the table is new.
   | Create(Table)
   deriving (Eq, Debug)
 
 /// What DynamoDB answers: items, and for a search the key after which the next page begins.
-pub type Answer = { items: Array[Option[Attribute]], next: Option[Attribute] }
-  deriving (Eq, Debug)
+pub type Answer = { items: Array[Option[Attribute]], next: Option[Attribute] } deriving (Eq, Debug)
 
 /// An answer with these items, for an own handler of `Dynamo`.
 pub fn found[T: ToAttribute](items: Array[T]) -> Answer {
@@ -681,20 +744,28 @@ pub type DynamoError =
   /// A condition was not true, so nothing was changed. `write` is the position of its write in the
   /// transaction, and 0 outside of one.
   | ConditionFailed { write: usize }
+
   /// The table or the account got more requests than it takes, until the time limit ran out.
   | Throttled(String)
+
   /// Another transaction used an item at the same time, until the time limit ran out.
   | Conflict(String)
+
   /// There is no such table or index.
   | NoTable(String)
+
   /// The keys are wrong, or may not do this.
   | NotAllowed(String)
+
   /// There are no keys or no region.
   | NotSetUp(AwsError)
+
   /// No answer came. Whether a change happened is not known.
   | NoAnswer(String)
+
   /// DynamoDB refused the request for another reason, with its name for it.
   | Rejected { code: String, message: String }
+
   /// An attribute cannot be read as the type of its field, or is not there. `place` is where it is
   /// in the item, such as `lines[2].price`.
   | BadAttribute { place: String, problem: String }
@@ -803,8 +874,7 @@ pub fn delete_all(table: String, keys: Array[Attribute]) -> Unit does Dynamo, Fa
 }
 
 /// One page of a search, and the search for the next one, if there can be more.
-pub type Page[T] = { items: Array[T], next: Option[Search] }
-  deriving (Eq, Debug)
+pub type Page[T] = { items: Array[T], next: Option[Search] } deriving (Eq, Debug)
 
 /// Reads one page of a search. A page with few items or none can have a next one, because `filter`
 /// leaves items out after a page is full.
@@ -918,8 +988,10 @@ fn run(options: Options, request: Request) -> Answer does Client, Fail[DynamoErr
       let answer = call(options, "GetItem", input, true)
       Answer { items: [answer.field("Item").map(item_from)], next: None }
     }
+
     Get { table, keys, consistent } =>
       in_parts(keys, 100, fn(keys) get_part(options, table, keys, consistent))
+
     TransactGet(keys) => {
       let gets = keys.map(fn(key) {
         let get = Json.Object([("TableName", Text(key.0)), ("Key", item_json(key.1))])
@@ -927,8 +999,12 @@ fn run(options: Options, request: Request) -> Answer does Client, Fail[DynamoErr
       })
       let answer = call(options, "TransactGetItems", [("TransactItems", List(gets))], true)
       let items = elements(answer.field("Responses"))
-      Answer { items: items.map(fn(item) item.field("Item").map(item_from)), next: None }
+      Answer {
+        items: items.map(fn(item) item.field("Item").map(item_from)),
+        next: None,
+      }
     }
+
     Find(search) => {
       let action = if search.key.is_some() { "Query" } else { "Scan" }
       let answer = call(options, action, search_json(search), true)
@@ -937,15 +1013,19 @@ fn run(options: Options, request: Request) -> Answer does Client, Fail[DynamoErr
         next: answer.field("LastEvaluatedKey").map(item_from),
       }
     }
+
     Change { write, wants_item } => change(options, write, wants_item)
+
     PutAll { table, items } => in_parts(items, 25, fn(items) {
       let puts = items.map(fn(item) wrapped("PutRequest", "Item", item))
       write_part(options, table, puts)
     })
+
     DeleteAll { table, keys } => in_parts(keys, 25, fn(keys) {
       let deletes = keys.map(fn(key) wrapped("DeleteRequest", "Key", key))
       write_part(options, table, deletes)
     })
+
     TransactWrite(writes) => {
       let changes = writes.map(fn(write) {
         let (name, input) = write_json(write)
@@ -957,6 +1037,7 @@ fn run(options: Options, request: Request) -> Answer does Client, Fail[DynamoErr
       let _ = call(options, "TransactWriteItems", input, true)
       nothing()
     }
+
     Create(table) => create(options, table)
   }
 }
@@ -985,8 +1066,11 @@ fn get_part(
 ) -> Array[Option[Attribute]] does Client, Fail[DynamoError] {
   let mut different: Array[Attribute] = []
   for key in keys {
-    if !different.any(fn(other) has_key(other, key)) { different = different.push(key) }
+    if !different.any(fn(other) has_key(other, key)) {
+      different = different.push(key)
+    }
   }
+
   let mut items: Array[Attribute] = []
   until_done(options, different.map(item_json), fn(keys) {
     let asked = Json.Object([("Keys", List(keys)), ("ConsistentRead", Boolean(consistent))])
@@ -997,6 +1081,7 @@ fn get_part(
     let left = answer.field("UnprocessedKeys").and_then(fn(tables) tables.field(table))
     elements(left.and_then(fn(left) left.field("Keys")))
   })
+
   keys.map(fn(key) items.find(fn(item) has_key(item, key)))
 }
 
@@ -1058,24 +1143,28 @@ fn change(
     Put => ("PutItem", "ALL_OLD")
     Update(_) => ("UpdateItem", "ALL_NEW")
     Delete => ("DeleteItem", "ALL_OLD")
+
     Check => {
       let _ = call(
         options,
         "TransactWriteItems",
-        [
-          ("TransactItems", Json.List([Object([("ConditionCheck", Object(input))])])),
-        ],
+        [(
+          "TransactItems",
+          Json.List([Object([("ConditionCheck", Object(input))])]),
+        )],
         true,
       )
       return nothing()
     }
   }
+
   // An update can add to a number, a condition can be false because of the first try, and the old
   // item can be the new one, so only the other writes are the same when they are done twice.
   let is_repeatable = match write.action {
     Put | Delete => write.only_if.is_none() && !wants_item
     Update(_) | Check => false
   }
+
   let returned = ("ReturnValues", Json.Text(if wants_item { wanted } else { "NONE" }))
   let answer = call(options, action, input.push(returned), is_repeatable)
   Answer { items: [answer.field("Attributes").map(item_from)], next: None }
@@ -1092,16 +1181,25 @@ fn write_json(write: Write) -> (String, Array[(String, Json)]) {
     }
     None => []
   }
+
   let item = item_json(write.item)
   let (name, input) = match write.action {
     Put => ("Put", [("Item", item)])
-    Update(change) => ("Update", [("Key", item)].concat(place("UpdateExpression", Some(change))))
+    Update(change) => (
+      "Update",
+      [("Key", item)].concat(place("UpdateExpression", Some(change))),
+    )
     Delete => ("Delete", [("Key", item)])
     Check => ("ConditionCheck", [("Key", item)])
   }
+
   let condition = place("ConditionExpression", write.only_if)
   let table = [("TableName", Json.Text(write.table))]
-  (name, table.concat(input).concat(condition).concat(places_json(places)))
+
+  (
+    name,
+    table.concat(input).concat(condition).concat(places_json(places)),
+  )
 }
 
 /// What a search consists of.
@@ -1111,22 +1209,32 @@ fn search_json(search: Search) -> Array[(String, Json)] {
     ("TableName", Json.Text(search.table)),
     ("ConsistentRead", Json.Boolean(search.consistent)),
   ]
-  if let Some(index) = search.index { input = input.push(("IndexName", Text(index))) }
-  if let Some(limit) = search.limit { input = input.push(("Limit", Number(limit.to_f64()))) }
+
+  if let Some(index) = search.index {
+    input = input.push(("IndexName", Text(index)))
+  }
+
+  if let Some(limit) = search.limit {
+    input = input.push(("Limit", Number(limit.to_f64())))
+  }
+
   if let Some(start) = search.start {
     input = input.push(("ExclusiveStartKey", item_json(start)))
   }
+
   if let Some(key) = search.key {
     let (text, after) = placed(key, places)
     places = after
     input = input.push(("KeyConditionExpression", Text(text)))
     input = input.push(("ScanIndexForward", Boolean(!search.backwards)))
   }
+
   if let Some(filter) = search.filter {
     let (text, after) = placed(filter, places)
     places = after
     input = input.push(("FilterExpression", Text(text)))
   }
+
   input.concat(places_json(places))
 }
 
@@ -1139,6 +1247,7 @@ fn placed(expression: Expression, places: Places) -> (String, Places) {
   let mut names = places.names
   let mut values = places.values
   let mut text = ""
+
   for fragment in expression.fragments {
     match fragment {
       Words(words) => { text = "${text}${words}" }
@@ -1153,6 +1262,7 @@ fn placed(expression: Expression, places: Places) -> (String, Places) {
       }
     }
   }
+
   (text, Places { names, values })
 }
 
@@ -1173,44 +1283,61 @@ fn create(options: Options, table: Table) -> Answer does Client, Fail[DynamoErro
       attributes = attributes.insert(name, kind)
     }
   }
+
   let types = attributes.to_array().map(fn(attribute) {
-    let kind = match attribute.1 { TextKey => "S", NumberKey => "N", BinaryKey => "B" }
+    let kind = match attribute.1 {
+      TextKey => "S"
+      NumberKey => "N"
+      BinaryKey => "B"
+    }
     Json.Object([("AttributeName", Text(attribute.0)), ("AttributeType", Text(kind))])
   })
+
   let shape = fn(key: KeyShape) {
     let sort = key.sort.to_array().map(fn(sort) ("RANGE", sort.0))
     (
       "KeySchema",
-      Json.List(
-        [("HASH", key.partition.0)].concat(sort).map(fn(part) {
-          Json.Object([("AttributeName", Text(part.1)), ("KeyType", Text(part.0))])
-        }),
-      ),
+      Json.List([("HASH", key.partition.0)].concat(sort).map(fn(part) {
+        Json.Object([("AttributeName", Text(part.1)), ("KeyType", Text(part.0))])
+      })),
     )
   }
+
   let indexes = table.indexes.map(fn(index) {
     let everything = Json.Object([("ProjectionType", Text("ALL"))])
-    Json.Object([("IndexName", Text(index.0)), shape(index.1), ("Projection", everything)])
+    Json.Object([
+      ("IndexName", Text(index.0)),
+      shape(index.1),
+      ("Projection", everything),
+    ])
   })
+
   let named = [("TableName", Json.Text(table.name))]
   let input = named.concat([
     ("AttributeDefinitions", Json.List(types)),
     shape(table.key),
     ("BillingMode", Text("PAY_PER_REQUEST")),
   ])
-  let input =
-    if indexes.is_empty() { input } else { input.push(("GlobalSecondaryIndexes", List(indexes))) }
+
+  let input = if indexes.is_empty() {
+    input
+  } else {
+    input.push(("GlobalSecondaryIndexes", List(indexes)))
+  }
+
   let is_new = match try call(options, "CreateTable", input, false) {
     Ok(_) => true
     Err(Rejected { code: "ResourceInUseException", .. }) => false
     Err(error) => Fail.raise(error)
   }
+
   // DynamoDB takes some seconds to make a table, and says at first that there is none.
   let ready = async.timeout(Duration.seconds(120), fn() {
     while !is_ready(try call(options, "DescribeTable", named, true)) {
       Async.sleep(Duration.millis(500))
     }
   })
+
   ready.or_fail(NoAnswer("the table `${table.name}` cannot be used after 2 minutes"))
   if is_new { Answer { items: [None], next: None } } else { nothing() }
 }
@@ -1249,14 +1376,19 @@ fn call(
   let body = Json.Object(input).to_text().to_bytes()
   let unknown = NoAnswer("none came within ${options.limit}")
   let mut problem = unknown
+
   let answer = async.timeout(options.limit, fn() {
     let mut round = 0
     let mut answer: Option[Json] = None
+
     while answer.is_none() {
       match try send(options, action, body) {
         Ok(json) => { answer = Some(json) }
+
         Err(Problem { error, again }) => {
-          if again == Never || again == IfRepeatable && !is_repeatable { Fail.raise(error) }
+          if again == Never || again == IfRepeatable && !is_repeatable {
+            Fail.raise(error)
+          }
           problem = error
           pause(round)
           round += 1
@@ -1265,15 +1397,21 @@ fn call(
         }
       }
     }
+
     answer
   })
+
   answer.flatten().or_fail(problem)
 }
 
 /// Waits before a request is sent again: a random time below a limit that grows from 50
 /// milliseconds to 2 seconds, so that programs that failed together do not come back together.
 fn pause(round: i32) -> Unit does Async, Random {
-  let longest = if round > 5 { 2000 } else { 50 * 2.pow(round.try_to_u32().unwrap_or(0)) }
+  let longest = if round > 5 {
+    2000
+  } else {
+    50 * 2.pow(round.try_to_u32().unwrap_or(0))
+  }
   Async.sleep(Duration.millis(random.between(0, longest).to_i64()))
 }
 
@@ -1284,23 +1422,34 @@ fn send(options: Options, action: String, body: Array[u8]) -> Json does Client, 
     Ok(keys) => keys
     Err(error) => stop(NotSetUp(error), Never)
   }
+
   let region = options.region
   if !aws.is_region(region) {
-    stop(NotSetUp(AwsError.NotSet("${region.debug()} is not a region of AWS")), Never)
+    stop(
+      NotSetUp(AwsError.NotSet("${region.debug()} is not a region of AWS")),
+      Never,
+    )
   }
-  let domain = if region.starts_with("cn-") { "amazonaws.com.cn" } else { "amazonaws.com" }
+
+  let domain = if region.starts_with("cn-") {
+    "amazonaws.com.cn"
+  } else {
+    "amazonaws.com"
+  }
+
   let url = options.endpoint.unwrap_or("https://dynamodb.${region}.${domain}/")
-  let request = http
-    .request(Post, url)
+  let request = http.request(Post, url)
     .with_body(body)
     .with_header("content-type", "application/x-amz-json-1.0")
     .with_header("x-amz-target", "DynamoDB_20120810.${action}")
+
   let signed = aws.sign(request, keys, region, "dynamodb", Clock.now())
   let response = match async.timeout(options.request_limit, fn() try http.send(signed)) {
     Some(Ok(response)) => response
     Some(Err(error)) => stop(NoAnswer("${error}"), after(error))
     None => stop(NoAnswer("none came within ${options.request_limit}"), IfRepeatable)
   }
+
   let text = String.from_bytes(response.body).unwrap_or("")
   let answer = match try json.parse(text) {
     Ok(answer) => answer
@@ -1308,10 +1457,12 @@ fn send(options: Options, action: String, body: Array[u8]) -> Json does Client, 
     Err(_) => Json.Null
   }
   if response.is_ok() { return answer }
+
   let problem = problem_of(response.status, answer)
   if problem.error == NotAllowed(ended()) {
     stop(problem.error, if AwsKeys.refused(keys) { Always } else { Never })
   }
+
   Fail.raise(problem)
 }
 
@@ -1329,11 +1480,26 @@ fn ended() -> String { "the time of the keys is over" }
 
 /// What an answer with a failure means.
 fn problem_of(status: u16, answer: Json) -> Problem {
-  let text = fn(name: String) match answer.field(name) { Some(Text(text)) => text, _ => "" }
+  let text = fn(name: String) match answer.field(name) {
+    Some(Text(text)) => text
+    _ => ""
+  }
+
   let kind = text("__type")
   let code = kind.split("#").last().unwrap_or(kind)
-  let message = if text("message").is_empty() { text("Message") } else { text("message") }
-  let said = if message.is_empty() { "status ${status} ${code}".trim() } else { message }
+
+  let message = if text("message").is_empty() {
+    text("Message")
+  } else {
+    text("message")
+  }
+
+  let said = if message.is_empty() {
+    "status ${status} ${code}".trim()
+  } else {
+    message
+  }
+
   match code {
     "ConditionalCheckFailedException" =>
       Problem { error: ConditionFailed { write: 0 }, again: Never }
@@ -1358,19 +1524,26 @@ fn canceled(reasons: Array[Json], message: String) -> Problem {
     Some(Text(code)) => code
     _ => "None"
   })
+
   let conflicts = ["TransactionConflict"]
   let limits = ["ThrottlingError", "ProvisionedThroughputExceeded"]
   let passing = ["None"].concat(conflicts).concat(limits)
+
   match (codes.position(fn(code) code == "ConditionalCheckFailed"), codes) {
     (Some(write), _) => Problem { error: ConditionFailed { write }, again: Never }
+
     (None, codes) => match codes.position(fn(code) !passing.contains(code)) {
       Some(position) => {
         let said = match reasons[position].field("Message") {
           Some(Text(text)) => text
           _ => message
         }
-        Problem { error: Rejected { code: codes[position], message: said }, again: Never }
+        Problem {
+          error: Rejected { code: codes[position], message: said },
+          again: Never,
+        }
       }
+
       None if codes.any(fn(code) limits.contains(code)) =>
         Problem { error: Throttled(message), again: Always }
       None => Problem { error: Conflict(message), again: Always }
@@ -1422,11 +1595,14 @@ fn to_json(attribute: Attribute) -> Json {
     NumberSet(items) => ("NS", texts(items))
     BinarySet(items) => ("BS", texts(items.map(fn(bytes) crypto.base64(bytes))))
   }
+
   Json.Object([(kind, value)])
 }
 
 /// The bytes that text in base64 stands for.
-fn bytes_of(text: local String) -> Array[u8] { crypto.from_base64(text).unwrap_or([]) }
+fn bytes_of(text: local String) -> Array[u8] {
+  crypto.from_base64(text).unwrap_or([])
+}
 
 /// Reads what `to_json` writes. DynamoDB sends nothing else, so another form is read as `Null`.
 fn from_json(json: Json) -> Attribute {
@@ -1434,6 +1610,7 @@ fn from_json(json: Json) -> Attribute {
     Text(text) => text
     _ => ""
   })
+
   match json {
     Object([("BOOL", Boolean(value))]) => Boolean(value)
     Object([("N", Text(digits))]) => Number(digits)

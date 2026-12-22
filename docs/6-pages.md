@@ -205,22 +205,30 @@ Works only in the browser.
 pub effect Browser {
   /// Makes the container of the page, the element with the id `app`, hold `view`.
   fn show(view: Array[Html[Event]]) -> Unit
+
   /// The events of the page since the last call, oldest first. Waits until there is at least one.
   fn next() -> Array[Event]
+
   /// Puts an event after the ones that `next` gives.
   fn post(event: Event) -> Unit
+
   /// Puts the focus on the field or the button with this label that is nearest to what has it now.
   /// Gives whether there is one.
   fn focus(label: String) -> Bool
+
   /// The path and the query of the address of the page, such as `/notes/3?show=text`.
   fn address() -> String
+
   /// Changes the address without loading the page. `is_new` makes a new entry in the history of the
   /// browser, to which its button for back leads.
   fn go(address: String, is_new: Bool) -> Unit
+
   /// The texts that the browser keeps for this server, by name.
   fn stored() -> Array[(String, String)]
+
   /// Keeps `text` as `name`, or nothing for `None`.
   fn store(name: String, text: Option[String]) -> Unit
+
   /// The answer that the server wrote into the page for `request`, which is used up then. It is
   /// found as `answers.take` finds it, and read in JavaScript, so that a page needs no decoder of
   /// JSON for it.
@@ -600,12 +608,16 @@ pub type Spot[Event] = {
 pub type Use =
   /// Type text into it.
   | Typed
+
   /// Tick it, or take the tick away.
   | Ticked
+
   /// Choose one of its options.
   | Chosen
+
   /// Press it.
   | Pressed
+
   /// Follow it to another address.
   | Followed
   deriving (Eq, Debug)
@@ -778,25 +790,36 @@ use them; for components it is `Event` of `std/page/components`.
 ```ml
 pub type Html[Event] =
   | Text(String)
-  | Element { name: String, attributes: Array[Attribute[Event]], children: Array[Html[Event]] }
+  | Element {
+    name: String,
+    attributes: Array[Attribute[Event]],
+    children: Array[Html[Event]],
+  }
 
 /// What an element of `Html` has besides its name and children: an ordinary attribute, a flag, an
 /// event, or the key that names the item of a list that the element shows.
 pub type Attribute[Event] =
   | Property { name: String, value: String }
+
   /// Something that is either there or not, such as `disabled`.
   | Flag { name: String, is_on: Bool }
   | OnClick(Event)
+
   /// Gives the event for the new text of a field each time people change it.
   | OnInput(fn(String) -> Event)
+
   /// Gives the event for a box that people tick (`true`) or take the tick from.
   | OnCheck(fn(Bool) -> Event)
+
   /// The event for a form that people send.
   | OnSubmit(Event)
+
   /// The event for a key that people press while the focus is inside of the element, or nowhere.
   | OnKey { key: String, event: Event }
+
   /// The event for the focus going from the inside of the element to something outside.
   | OnLeave(Event)
+
   /// Which item of a list the element shows. It is not written into HTML; the page uses it to
   /// keep the element of the same item when the list changes.
   | Key(String)
@@ -838,13 +861,17 @@ pub type Kind =
 pub type Part =
   /// The whole screen, with its title.
   | Screen(String)
+
   /// A group with a title, such as a form.
   | Section(String)
+
   /// Rows of the same kind, such as the notes.
   | List
+
   /// One row of a `List`. The key says which item it shows, as `page.key` does, and the title is
   /// its heading.
   | Row { key: String, title: String }
+
   /// Actions that belong together, side by side.
   | Actions
   deriving (Eq, Debug)
@@ -876,17 +903,33 @@ pub type Ready =
 /// A part without parts inside.
 pub type Piece[Event] =
   /// A field for text. `on_change` gives the event for the new text.
-  | Field { label: String, value: String, size: Size, on_change: fn(String) -> Event }
+  | Field {
+    label: String,
+    value: String,
+    size: Size,
+    on_change: fn(String) -> Event,
+  }
+
   /// A box that is ticked or not. `on_change` gives the event for the new state.
   | Check { label: String, is_on: Bool, on_change: fn(Bool) -> Event }
+
   /// A list of texts in which `value` is chosen. `on_change` gives the event for another one.
-  | Choice { label: String, value: String, all: Array[String], on_change: fn(String) -> Event }
+  | Choice {
+    label: String,
+    value: String,
+    all: Array[String],
+    on_change: fn(String) -> Event,
+  }
+
   /// A button.
   | Action { label: String, kind: Kind, press: Press[Event], ready: Ready }
+
   /// A line of ordinary text.
   | Line(String)
+
   /// What the screen is doing or why it is empty, such as "Loading notes...".
   | State(String)
+
   /// Something that went wrong, for people to read.
   | Problem(String)
 
@@ -1078,14 +1121,19 @@ pub type Run = fn() -> Unit does (Changes, State, Async, Clock, Random)
 pub type Event =
   /// Runs `run`. With `Once`, a second event with the same key does nothing while the first runs.
   | Act { key: String, overlap: Overlap, run: Run }
+
   /// Goes to an address of the page, as a link does.
   | Go(String)
+
   /// The browser went to another address, with its buttons for back and forward.
   | Back
+
   /// The page heard something on the stream with this key.
   | Streamed { stream: String, heard: Heard[Versioned[Json]] }
+
   /// The browser keeps another text under this name, or none, as another tab changed it.
   | Kept { name: String, text: Option[String] }
+
   /// Listens to the stream with this key again, after a pause.
   | ListenAgain(String)
 
@@ -1102,17 +1150,23 @@ pub type Overlap =
 pub effect Parts {
   /// Starts the part with `key` inside the one that is drawn.
   fn enter(key: String) -> Unit
+
   /// Ends the part that was entered last.
   fn leave() -> Unit
+
   /// The place of the state or load that the code at `at` makes in the part that is drawn.
   fn place(at: String) -> String
+
   /// The draw reads the state at `place`, which has a name of its own (`in_address`, `in_storage`),
   /// and `first` as its first value.
   fn name(place: String, first: Json) -> Unit
+
   /// The part that is drawn, as its path from the page, such as `/` or `/3`.
   fn here() -> String
+
   /// Asks for a load. The runner starts it when the request or the round of the place changed.
   fn want(wanted: Wanted) -> Unit
+
   /// Whether the code of the event with this key runs now.
   fn running(key: String) -> Bool
 }
@@ -1132,14 +1186,19 @@ pub effect Changes {
   /// Makes the state at `place` what `next` gives for its value now (`None` while it has its first
   /// value). `named` is the change that was sent to a state with named changes (`state_with`).
   fn change(place: String, next: kept fn(Option[Json]) -> Json, named: Option[Json]) -> Unit
+
   /// Loads the data of `place` again.
   fn reload(place: String) -> Unit
+
   /// Sends `request`, and waits for its response.
   fn send(request: Request) -> Result[Response, HttpError]
+
   /// Goes to `address`, as a link does.
   fn go(address: String) -> Unit
+
   /// Puts the focus on the field or the button `label`.
   fn focus(label: String) -> Unit
+
   /// Runs `run` beside the code that asks for it.
   fn start(run: kept Run) -> Unit
 }
@@ -1161,7 +1220,10 @@ pub type Got = { value: Json, version: Option[u64] } deriving (Eq, Debug)
 pub type Follow = { stream: Stream, apply: fn(Json, Json) -> Option[Json] }
 
 /// A stream of changes: the request that opens it, and how what is heard on it is read.
-pub type Stream = { request: Request, heard: fn(remote.Event) -> Heard[Versioned[Json]] }
+pub type Stream = {
+  request: Request,
+  heard: fn(remote.Event) -> Heard[Versioned[Json]],
+}
 
 /// What the page knows of a load: what it asked last, what came, and the versions of the stream.
 pub type Slot = {
@@ -1329,7 +1391,10 @@ fresh, and so does the page of another note.
 ```ml
 /// One page: the function that gives the view of an address, or `None` if the address is not this
 /// page's.
-pub type Route = { pattern: String, view: fn(String) -> Option[fn() -> Unit does View] }
+pub type Route = {
+  pattern: String,
+  view: fn(String) -> Option[fn() -> Unit does View],
+}
 
 /// All pages of an app, with the pattern of the address of each one.
 pub type Routes = { all: Array[Route] }
@@ -1397,54 +1462,78 @@ changes of a session, and the same changes on the same draws give the same sessi
 pub type Session = {
   /// The address of the page that is shown with its query, such as `/notes/3?show=text`.
   address: String,
+
   /// The texts that the browser keeps, by name.
   stored: Map[String, String],
+
   /// The states that were changed, by place. A state that is not here has its first value.
   cells: Map[String, Json],
+
   /// What was loaded, by place.
   slots: Map[String, Slot],
+
   /// The streams that do not listen as usual, by key.
   streams: Map[String, Updates],
+
   /// The places of the states and loads that the last draw made.
   places: Array[String],
+
   /// The first value of each state with a name of its own that the last draw read, by place.
   named: Map[String, Json],
+
   /// The keys of the events whose code runs.
   running: Array[String],
+
   /// How the loads of the last draw apply the changes of their streams.
   follows: Array[Watch],
+
   /// The request and round that the last draw wants for each load, by place. An answer for another
   /// one, as for a search that was typed before the last one, is dropped.
   wanted: Map[String, String],
+
   /// The changes, oldest first.
   log: Array[Change],
 }
 
 /// A load that follows a stream: its place, the key of the stream, and how a change is applied.
-pub type Watch = { place: String, stream: String, apply: fn(Json, Json) -> Option[Json] }
+pub type Watch = {
+  place: String,
+  stream: String,
+  apply: fn(Json, Json) -> Option[Json],
+}
 
 /// One change of a session.
 pub type Change =
   /// The state at `place` is now `value`. `named` is the change that was sent, for `state_with`.
   | Set { place: String, value: Json, named: Option[Json] }
+
   /// The browser keeps another text as `name`, or none, because another tab changed it.
   | Kept { name: String, text: Option[String] }
+
   /// The load at `place`, for the request and round `asked`, came.
   | Loaded { place: String, asked: String, got: Result[Got, CallProblem] }
+
   /// The load at the place is to be done again.
   | Reload(String)
+
   /// The page heard something on the stream with this key.
   | Streamed { stream: String, heard: Heard[Versioned[Json]] }
+
   /// The page listens to the stream with this key again.
   | ListenAgain(String)
+
   /// The page shows another address.
   | Went(String)
+
   /// The focus is to go to the field or button with this label.
   | Focused(String)
+
   /// The code of the event with this key started.
   | Began(String)
+
   /// The code of the event with this key ended.
   | Finished(String)
+
   /// The last draw did not make the states and loads at these places, which are gone.
   | Forgot(Array[String])
   deriving (Eq, Debug)
@@ -1553,13 +1642,17 @@ pub type Visit = {
   app: Routes,
   current: Session,
   shown: Shown,
+
   /// What has the focus.
   focus: Option[Focus],
+
   /// The code that `start` began, which `later` runs.
   started: Array[Story[Session]],
+
   /// The time that the page sees: noon on the first of January 2026 at first, and later with
   /// everything that waits. A test can set it.
   time: Time,
+
   /// What the next random numbers follow from.
   seed: u64,
 }

@@ -39,6 +39,7 @@ test "variables" {
   let once = 10
   effect += type
   assert(type + opaque + trait + impl[1] + effect + extern + pub + unique + once == 52)
+
   let import = 1
   import.max(2) |> test(_, 1) |> print_nothing()
 }
@@ -85,16 +86,19 @@ test "`handle` with a value in parentheses still handles" {
     Ask.handle(local) => resume(local * 10)
   }
   assert(answer == 30)
+
   let all = handle [1, 2].map(fn(n) Ask.handle(n)) {
     Ask.handle(local) => resume(local * 10)
   }
   assert(all == [10, 20])
+
   let block = handle (with_block(1) { Ask.handle(1) }) {
     Ask.handle(_) => {
       let event = event_of(resume: 5)
       event.resume
     }
   }
+
   assert(block == 5)
 }
 

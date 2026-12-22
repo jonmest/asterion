@@ -2,7 +2,9 @@
 
 import std/json with DecodeError, Json
 
-fn parsed(text: String) -> Json { (try json.parse(text)).expect("JSON") }
+fn parsed(text: String) -> Json {
+  (try json.parse(text)).expect("JSON")
+}
 
 test "a value inside of others" {
   let order =
@@ -52,6 +54,7 @@ test "text for people has a line for each value" {
     }
     """,
   )
+
   assert(json.encode_text([Line { count: 1 }], indent: 1) == "[\n {\n  \"count\": 1\n }\n]")
   assert(parsed(order.to_text(indent: 4)) == order)
   assert(order.to_text() == "{\"a\":1,\"b\\n\":[true,{\"c\":null}],\"d\":[],\"e\":{}}")

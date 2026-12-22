@@ -5,10 +5,13 @@ test "checked functions give `None` if the result does not fit" {
   assert(large.checked_add(1) == None && large.checked_add(-1) == Some(2147483646))
   assert(byte.checked_sub(201) == None && byte.checked_sub(200) == Some(0))
   assert(byte.checked_mul(2) == None && byte.checked_mul(1) == Some(200))
+
   assert(
     small.checked_sub(1) == None && small.checked_mul(-1) == None && small.checked_neg() == None,
   )
+
   assert(large.checked_neg() == Some(-2147483647))
+
   let size: usize = 9007199254740991
   assert(size.checked_add(1) == None && size.checked_mul(9007199254740991) == None)
 }
@@ -33,10 +36,13 @@ test "wrapping functions go on at the other end" {
   let long: i64 = 9223372036854775807
   let size: usize = 9007199254740991
   assert(large.wrapping_add(1) == -2147483648 && (-2147483648).wrapping_sub(1) == 2147483647)
+
   assert(
     byte.wrapping_add(100) == 44 && byte.wrapping_sub(201) == 255 && byte.wrapping_mul(3) == 88,
   )
+
   assert(small.wrapping_neg() == -128 && long.wrapping_add(1) == -9223372036854775808)
+
   // With floating-point numbers, the last digits would be lost.
   assert(large.wrapping_mul(2147483647) == 1 && (123456789).wrapping_mul(987654321) == -67153019)
   assert(size.wrapping_add(1) == 0 && size.wrapping_mul(3) == 9007199254740989)

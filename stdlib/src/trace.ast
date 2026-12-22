@@ -10,8 +10,7 @@ import std/random with Random
 
 /// A place in a trace, as the header `traceparent` names it: the ID of the trace with 32 hex
 /// digits, the ID of a span with 16, and whether the trace is kept.
-pub type Place = { trace: String, span: String, is_kept: Bool }
-  deriving (Eq, Debug)
+pub type Place = { trace: String, span: String, is_kept: Bool } deriving (Eq, Debug)
 
 /// What a span stands for.
 pub type SpanKind =
@@ -32,8 +31,7 @@ pub type Span = {
   start: Time,
   /// Whether it was left by a failure or stopped, or its answer has a status from 500 on.
   has_failed: Bool,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// Following the work of a program, wherever its handler sends the spans.
 pub effect Trace {
@@ -66,6 +64,7 @@ pub fn span[T, E](
     Some(begun) => begun
     None => return body()
   }
+
   let mut has_failed = true
   defer Trace.end(Span {
     name,
@@ -76,6 +75,7 @@ pub fn span[T, E](
     start,
     has_failed,
   })
+
   let result = at(place, body)
   has_failed = false
   result
@@ -92,16 +92,19 @@ pub fn request[E](
     Some(text) => read_place(text)
     None => None
   }
+
   let (place, start) = match (Trace.begin(parent), parent) {
     (Some(begun), _) => begun
     (None, Some(parent)) => return at(parent, body)
     (None, None) => return body()
   }
+
   let path = http.path(request)
   let mut fields = [
     log.field("http.request.method", "${request.method}"),
     log.field("url.path", path),
   ]
+
   let mut has_failed = true
   defer Trace.end(Span {
     name: "${request.method} ${path}",
@@ -112,6 +115,7 @@ pub fn request[E](
     start,
     has_failed,
   })
+
   let response = at(place, body)
   fields = fields.push(log.field("http.response.status_code", response.status))
   has_failed = response.status >= 500
@@ -146,9 +150,11 @@ pub fn sent_to[T, E](
 ) -> T does Http, Async, Clock, Random, Log, E {
   with waiting_spans
   with scope = async.scope
+
   let is_over: Channel[Unit] = scope.channel(1)
   scope.start(fn() send_often(url, service, is_over))
   defer is_over.close()
+
   handle body() {
     Trace.current() => resume(None)
     Trace.begin(parent) => {
@@ -177,8 +183,10 @@ pub fn ignored[T, E](body: fn() -> T does (Trace, E)) -> T does E {
 pub fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E {
   let mut spans: Array[Span] = []
   let mut last: u64 = 0
+
   let result = handle body() {
     Trace.current() => resume(None)
+
     Trace.begin(parent) => {
       last += 1
       let trace = match parent {
@@ -188,11 +196,13 @@ pub fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does
       let place = Place { trace, span: "${last}".pad_start(16, '0'), is_kept: true }
       resume(Some((place, Time.from_unix_millis(0))))
     }
+
     Trace.end(span) => {
       spans = spans.push(span)
       resume(())
     }
   }
+
   (result, spans)
 }
 
@@ -231,22 +241,32 @@ fn read_place(text: String) -> Option[Place] {
     (Some(version), Some(trace), Some(span), Some(flags)) => (version, trace, span, flags)
     _ => return None
   }
+
   let has_form = is_hex(version, 2) && is_hex(trace, 32) && is_hex(span, 16) && is_hex(flags, 2)
-  if !has_form || version == "ff" || version == "00" && parts.len() != 4 { return None }
+  if !has_form || version == "ff" || version == "00" && parts.len() != 4 {
+    return None
+  }
+
   if is_zero(trace) || is_zero(span) { return None }
+
   let last = flags.chars()[1]
-  Some(Place { trace, span, is_kept: ['1', '3', '5', '7', '9', 'b', 'd', 'f'].contains(last) })
+  Some(Place {
+    trace,
+    span,
+    is_kept: ['1', '3', '5', '7', '9', 'b', 'd', 'f'].contains(last),
+  })
 }
 
 fn is_hex(text: String, length: usize) -> Bool {
   let characters = text.chars()
-  characters.len() == length
-    && characters.all(fn(character) {
-      character.is_digit() || character >= 'a' && character <= 'f'
-    })
+  characters.len() == length && characters.all(fn(character) {
+    character.is_digit() || character >= 'a' && character <= 'f'
+  })
 }
 
-fn is_zero(text: String) -> Bool { text.chars().all(fn(character) character == '0') }
+fn is_zero(text: String) -> Bool {
+  text.chars().all(fn(character) character == '0')
+}
 
 /// A span with its end.
 type Ended = { span: Span, end: Time }
@@ -266,6 +286,7 @@ fn waiting_spans[T, E](body: fn() -> T does (Waiting, E)) -> T does E {
   let mut waiting: List[Ended] = []
   let mut count = 0_usize
   let mut left_out = 0_usize
+
   handle body() {
     Waiting.add(ended) => {
       if count < most_waiting() {
@@ -276,6 +297,7 @@ fn waiting_spans[T, E](body: fn() -> T does (Waiting, E)) -> T does E {
       }
       resume(())
     }
+
     Waiting.take() => {
       let taken = Taken { spans: waiting.reverse().to_array(), left_out }
       waiting = []
@@ -309,11 +331,13 @@ fn send(url: String, service: String, was_broken: Bool) -> Bool does Waiting, Ht
       log.field("most", most_waiting()),
     ])
   }
+
   if spans.is_empty() { return was_broken }
-  let request = http
-    .request(Post, url)
+
+  let request = http.request(Post, url)
     .with_header("content-type", "application/json")
     .with_text(spans_json(service, spans).to_text())
+
   let sent: Option[Result[Response, HttpError]] =
     async.timeout(patience(), fn() try http.send(request))
   let problem = match sent {
@@ -322,6 +346,7 @@ fn send(url: String, service: String, was_broken: Bool) -> Bool does Waiting, Ht
     Some(Err(error)) => Some("${error}")
     None => Some("`${url}` did not answer in ${patience()}")
   }
+
   match problem {
     Some(problem) if !was_broken => {
       log.warning("traces cannot be sent and are lost", [log.field("problem", problem)])
@@ -329,6 +354,7 @@ fn send(url: String, service: String, was_broken: Bool) -> Bool does Waiting, Ht
     None if was_broken => log.info("traces are sent again", [])
     _ => ()
   }
+
   problem.is_some()
 }
 
@@ -348,6 +374,7 @@ fn span_json(ended: Ended) -> Json {
     Internal => 1.0
     Server => 2.0
   }
+
   let attributes = span.fields.map(fn(field) attribute(field.name(), field.value()))
   let mut fields = [
     ("traceId", Text(span.place.trace)),
@@ -358,8 +385,15 @@ fn span_json(ended: Ended) -> Json {
     ("endTimeUnixNano", nanos(ended.end)),
     ("attributes", List(attributes)),
   ]
-  if let Some(parent) = span.parent { fields = fields.push(("parentSpanId", Text(parent))) }
-  if span.has_failed { fields = fields.push(("status", Object([("code", Number(2.0))]))) }
+
+  if let Some(parent) = span.parent {
+    fields = fields.push(("parentSpanId", Text(parent)))
+  }
+
+  if span.has_failed {
+    fields = fields.push(("status", Object([("code", Number(2.0))])))
+  }
+
   Object(fields)
 }
 

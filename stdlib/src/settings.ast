@@ -34,8 +34,7 @@ import std/yaml
 /// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
 /// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
 /// it is `settings`.
-pub type Problem = { source: String, place: String, problem: String }
-  deriving (Eq, Debug)
+pub type Problem = { source: String, place: String, problem: String } deriving (Eq, Debug)
 
 impl Display for Problem {
   fn display(self) -> String {
@@ -46,11 +45,12 @@ impl Display for Problem {
 
 /// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
 /// a setting.
-pub type SettingsError = { problems: Array[Problem] }
-  deriving (Eq, Debug)
+pub type SettingsError = { problems: Array[Problem] } deriving (Eq, Debug)
 
 impl Display for SettingsError {
-  fn display(self) -> String { self.problems.map(fn(problem) "${problem}").join("\n") }
+  fn display(self) -> String {
+    self.problems.map(fn(problem) "${problem}").join("\n")
+  }
 }
 
 /// The sources so far, for a record of type `T`.
@@ -58,13 +58,17 @@ pub opaque type Sources[T] = {
   /// What they say together.
   value: Json,
   shape: Shape,
+
   /// Where the value at each place came from.
   origins: Map[String, String],
   problems: Array[Problem],
+
   /// The places whose value could not be read, which are not missing as well.
   unread: Array[Array[String]],
+
   /// Whether a whole source could not be read. Then nobody knows what is missing.
   is_incomplete: Bool,
+
   /// The prefix of the environment variables, if they are a source.
   prefix: Option[String],
   has_arguments: Bool,
@@ -94,8 +98,10 @@ pub fn new[T: Decode]() -> Sources[T] {
 /// `pool`. A setting without a default has to come from another source, unless its field is an
 /// `Option`.
 pub fn default[T, V: Encode](sources: Sources[T], name: String, value: V) -> Sources[T] {
-  let layer =
-    name.split(".").reverse().fold(value.encode(), fn(inside, field) Object([(field, inside)]))
+  let layer = name
+    .split(".")
+    .reverse()
+    .fold(value.encode(), fn(inside, field) Object([(field, inside)]))
   with_layer(sources, "defaults", Ok(layer))
 }
 
@@ -120,6 +126,7 @@ pub fn with_optional_file[T](sources: Sources[T], path: String) -> Sources[T] do
 pub fn with_text[T](sources: Sources[T], name: String, text: local String) -> Sources[T] {
   let small = name.to_lower()
   let is_yaml = small.ends_with(".yaml") || small.ends_with(".yml")
+
   if small.ends_with(".toml") {
     with_layer(sources, name, try toml.parse(text))
   } else if is_yaml {
@@ -154,37 +161,44 @@ pub fn with_args[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
   let settings = settings_in(sources.shape, [])
   let mut sources = { sources with has_arguments: true }
   let mut position = 0
+
   while position < arguments.len() {
     let argument = arguments[position]
     let (option, written) = match argument.split_once("=") {
       Some((option, value)) => (option, Some(value))
       None => (argument, None)
     }
+
     let next = arguments.get(position + 1).filter(fn(next) !next.starts_with("--"))
     let source = "command line `${option}`"
     position += 1
+
     if !option.starts_with("--") {
       let problem = "argument ${position} is no setting, which begins with `--`"
       sources = with_problem(sources, "command line", problem)
       continue
     }
+
     let Some(setting) =
       settings.find(fn(setting) flag(setting.at) == option.replace("_", "-")) else {
       let near = args.nearest(option, settings.map(fn(setting) flag(setting.at)))
       sources = with_problem(sources, "command line", unknown(option, near))
       continue
     }
+
     let is_next = written.is_none() && next.is_some()
     let value = match written.or(next) {
       None if is_flag(setting.shape) => Some("true")
       value => value
     }
     if is_next { position += 1 }
+
     sources = match value {
       Some(text) => given(sources, setting, text, source)
       None => with_problem(sources, source, "the value is missing")
     }
   }
+
   sources
 }
 
@@ -193,7 +207,9 @@ pub fn read[T: Decode](sources: Sources[T]) -> T does Fail[SettingsError] {
   let whole = with_records(sources.value, sources.shape, 0)
   match try T.decode(whole) {
     Ok(value) => {
-      if !sources.problems.is_empty() { Fail.raise(SettingsError { problems: sources.problems }) }
+      if !sources.problems.is_empty() {
+        Fail.raise(SettingsError { problems: sources.problems })
+      }
       value
     }
     Err(error) => {
@@ -227,7 +243,9 @@ fn variable(prefix: local String, at: Array[String]) -> String {
 }
 
 /// The option of the command line for a setting.
-fn flag(at: Array[String]) -> String { "--${at.join("-").replace("_", "-")}" }
+fn flag(at: Array[String]) -> String {
+  "--${at.join("-").replace("_", "-")}"
+}
 
 fn is_flag(shape: Shape) -> Bool {
   match shape {
@@ -272,15 +290,20 @@ fn with_layer[T](
       let unknown = unknown_names(value, sources.shape, "")
       let unknown =
         unknown.map(fn(mistake) Problem { source, place: mistake.0, problem: mistake.1 })
-      {
-        sources with
-          value: merged(sources.value, value),
-          origins: origins_of(value, source, [], sources.origins),
-          problems: sources.problems.concat(unknown),
+      { sources with
+        value: merged(sources.value, value),
+        origins: origins_of(value, source, [], sources.origins),
+        problems: sources.problems.concat(unknown),
       }
     }
-    Ok(_) =>
-      without_source(sources, source, "", "the settings have to have names, as in `port = 80`")
+
+    Ok(_) => without_source(
+      sources,
+      source,
+      "",
+      "the settings have to have names, as in `port = 80`",
+    )
+
     Err(error) => without_source(sources, source, error.place, error.problem)
   }
 }
@@ -297,12 +320,12 @@ fn given[T](sources: Sources[T], setting: Setting, text: String, source: String)
   match value_of(text, setting.shape) {
     Ok(value) => {
       let layer = setting.at.reverse().fold(value, fn(inside, name) Object([(name, inside)]))
-      {
-        sources with
-          value: merged(sources.value, layer),
-          origins: origins_of(layer, source, [], sources.origins),
+      { sources with
+        value: merged(sources.value, layer),
+        origins: origins_of(layer, source, [], sources.origins),
       }
     }
+
     Err(problem) => {
       let sources = with_problem(sources, source, problem)
       { sources with unread: sources.unread.push(setting.at) }
@@ -317,13 +340,16 @@ fn value_of(text: String, shape: Shape) -> Result[Json, String] {
     Nullable(_) if text.is_empty() => Ok(Null)
     Nullable(inside) => value_of(text, inside())
     AnyText | FormedText => Ok(Text(text))
+
     Flag => match text {
       "true" | "1" => Ok(Boolean(true))
       "false" | "0" => Ok(Boolean(false))
       _ => Err("expected `true` or `false`")
     }
+
     Numeric =>
       (try f64.parse(text)).map(fn(number) Json.Number(number)).map_err(fn(_) "expected a number")
+
     Variants(variants) if variants().all(fn(variant) variant.1.is_empty()) => {
       let names = variants().map(fn(variant) variant.0)
       match names.find(fn(name) args.dashed(name) == args.dashed(text)) {
@@ -331,6 +357,7 @@ fn value_of(text: String, shape: Shape) -> Result[Json, String] {
         None => Err("expected ${args.listed(names.map(args.dashed))}")
       }
     }
+
     _ => (try yaml.parse(text)).map_err(fn(error) "this is not YAML, at ${error.place}")
   }
 }
@@ -339,14 +366,18 @@ fn value_of(text: String, shape: Shape) -> Result[Json, String] {
 fn unknown_names(value: Json, shape: Shape, place: String) -> Array[(String, String)] {
   match (shape, value) {
     (Nullable(inside), _) => unknown_names(value, inside(), place)
+
     (Elements(inside), List(items)) => items.enumerate().flat_map(fn(numbered) {
       let (position, item) = numbered
       unknown_names(item, inside(), "${place}[${position}]")
     })
+
     (Entries(inside), Object(fields)) => fields.flat_map(fn(field) {
       unknown_names(field.1, inside(), json.place_of_field(place, field.0))
     })
+
     (Fields(fields), Object(found)) => unknown_fields(found, fields(), place)
+
     (Variants(variants), Object(found)) => {
       let chosen = variants().find(fn(variant) value.field("type") == Some(Text(variant.0)))
       match chosen {
@@ -354,6 +385,7 @@ fn unknown_names(value: Json, shape: Shape, place: String) -> Array[(String, Str
         None => []
       }
     }
+
     _ => []
   }
 }
@@ -368,7 +400,10 @@ fn unknown_fields(
     let place = json.place_of_field(place, name)
     match fields.find(fn(field) field.0 == name) {
       Some((_, shape)) => unknown_names(value, shape, place)
-      None => [(place, unknown(name, args.nearest(name, fields.map(fn(field) field.0))))]
+      None => [(
+        place,
+        unknown(name, args.nearest(name, fields.map(fn(field) field.0))),
+      )]
     }
   })
 }
@@ -391,6 +426,7 @@ fn with_records(value: Json, shape: Shape, depth: usize) -> Json {
         _ => value
       }
     })
+
     _ => value
   }
 }
@@ -401,6 +437,7 @@ fn told[T](sources: Sources[T], whole: Json, mistake: DecodeError) -> Option[Pro
   let at = mistake.at
   let settings = settings_in(sources.shape, [])
   let is_missing = !at.is_empty() && whole.at(at).is_none()
+
   if sources.unread.contains(at) || is_missing && sources.is_incomplete {
     None
   } else if is_missing && settings.any(fn(setting) setting.at == at) {
@@ -419,15 +456,13 @@ fn told[T](sources: Sources[T], whole: Json, mistake: DecodeError) -> Option[Pro
 /// `old` with what `new` says. Objects are put together field by field.
 fn merged(old: Json, new: Json) -> Json {
   match (old, new) {
-    (Object(before), Object(after)) => Object(
-      after.fold(before, fn(fields, field) {
-        let (name, value) = field
-        match fields.position(fn(other) other.0 == name) {
-          Some(position) => fields.set(position, (name, merged(fields[position].1, value)))
-          None => fields.push(field)
-        }
-      }),
-    )
+    (Object(before), Object(after)) => Object(after.fold(before, fn(fields, field) {
+      let (name, value) = field
+      match fields.position(fn(other) other.0 == name) {
+        Some(position) => fields.set(position, (name, merged(fields[position].1, value)))
+        None => fields.push(field)
+      }
+    }))
     _ => new
   }
 }

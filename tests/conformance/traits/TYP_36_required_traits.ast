@@ -16,12 +16,20 @@ impl Size for Box { fn size(self) -> i32 { self.side } }
 
 impl[T: Cost] Cost for List[T] {}
 impl[T: Weight] Weight for List[T] { fn weight(self) -> i32 { self.size() + 1 } }
+
 impl[T: Size] Size for List[T] {
-  fn size(self) -> i32 { match self { [first, ..rest] => first.size() + rest.size(), [] => 0 } }
+  fn size(self) -> i32 {
+    match self {
+      [first, ..rest] => first.size() + rest.size()
+      [] => 0
+    }
+  }
 }
 
 fn size_of[T: Size](value: T) -> i32 { value.size() }
+
 fn through[T: Cost](value: T) -> i32 { size_of(value) + value.size() }
+
 fn in_list[T: Cost](value: T) -> i32 {
   let list: List[T] = [value, value]
   size_of(list) + list.cost()
@@ -44,4 +52,6 @@ test "implementations with bounds find the required traits" {
 trait Twice: Size + Size { fn twice(self) -> i32 { self.size() * 2 } }
 impl Twice for Box {}
 
-test "a trait can be required twice" { assert(Box { side: 2 }.twice() == 4) }
+test "a trait can be required twice" {
+  assert(Box { side: 2 }.twice() == 4)
+}

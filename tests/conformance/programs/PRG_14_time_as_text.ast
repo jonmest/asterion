@@ -62,6 +62,7 @@ test "every day of four hundred years goes there and back" {
   let mut millis: i64 = -62167219200000
   let end: i64 = millis + 146097 * day
   let mut previous = at(millis - day)
+
   while millis < end {
     let time = at(millis + 43200001)
     assert(time.day() == 1 || time.day() == previous.day() + 1)
@@ -103,8 +104,10 @@ test "other text fails" {
   assert(problem("2026-12-18T19:31:52+24:00") == "OutOfRange")
   assert(problem("+292278994-08-17T07:12:55.808Z") == "OutOfRange")
   assert(problem("-999999999-01-01T00:00:00Z") == "OutOfRange")
+
   let expected = "`2026-12-18` is not a time such as `2026-12-18T19:31:52.004Z`"
   assert(read("2026-12-18") == Err(expected))
+
   let large = "a part of `2026-13-01T00:00:00Z` is out of range"
   assert(read("2026-13-01T00:00:00Z") == Err(large))
 }
@@ -124,8 +127,7 @@ test "an error says what it is" {
   assert(error.debug() == "TimeError { text: \"x\", problem: NotATime }")
 }
 
-type Note = { id: i32, at: Time }
-  deriving (Debug)
+type Note = { id: i32, at: Time } deriving (Debug)
 
 test "the debug text of a time is its text, also inside of other values" {
   assert(at(-1).debug() == "1969-12-31T23:59:59.999Z")

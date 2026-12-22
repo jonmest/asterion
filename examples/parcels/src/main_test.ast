@@ -1,14 +1,15 @@
 /// The caller and the service together, without a server and without a wait.
 
-import carrier
-import main
-import parcels with Parcel, Parcels, Receipt
 import std/async
 import std/clock with Clock, Time
 import std/console
 import std/grpc with Status
 import std/grpc/details with BadRequest
 import std/proto
+
+import carrier
+import main
+import parcels with Parcel, Parcels, Receipt
 
 /// Runs `body` with the carrier of the service, at one moment, and gives the lines that it writes.
 fn with_carrier[T](body: fn() -> T does (Parcels, async.Async, Console)) -> (T, Array[String]) {
@@ -23,21 +24,19 @@ fn with_carrier[T](body: fn() -> T does (Parcels, async.Async, Console)) -> (T, 
       Clock.elapsed_nanos() => resume(0)
     }
   }
+
   (result, written.output.lines())
 }
 
 test "a parcel is sent and followed" {
   let (sent, lines) = with_carrier { try main.send("Lund", 500) }
   assert(sent == Ok(()))
-  assert(
-    lines
-      == [
-        "parcel 1 costs 600 cents",
-        "1970-01-01T00:00:00.000Z Taken",
-        "1970-01-01T00:00:00.000Z OnTheWay",
-        "1970-01-01T00:00:00.000Z Delivered",
-      ],
-  )
+  assert(lines == [
+    "parcel 1 costs 600 cents",
+    "1970-01-01T00:00:00.000Z Taken",
+    "1970-01-01T00:00:00.000Z OnTheWay",
+    "1970-01-01T00:00:00.000Z Delivered",
+  ])
 }
 
 test "a caller hears which field is wrong" {

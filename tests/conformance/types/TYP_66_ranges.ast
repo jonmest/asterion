@@ -22,8 +22,12 @@ test "a range goes backwards" {
   assert(collected((5..5).reverse()) == [])
   assert(collected((5..1).reverse()) == [])
   assert(sum_without_3((0..5).reverse()) == 7)
+
   let mut seen: Array[usize] = []
-  for position in ("abc".chars().len()..5).reverse() { seen = seen.push(position) }
+  for position in ("abc".chars().len()..5).reverse() {
+    seen = seen.push(position)
+  }
+
   assert(seen == [4, 3])
 }
 
@@ -49,24 +53,32 @@ test "ranges of every type work up to their ends" {
   assert(collected(i8s.reverse().step_by(100)) == [127, 27, -73])
   assert(collected(i8s.step_by(255)) == [-128, 127])
   assert(collected(i8s.step_by(256)) == [-128])
+
   let u8s: Range[u8] = 0..=255
   assert(collected(u8s.reverse().step_by(85)) == [255, 170, 85, 0])
+
   let i16s: Range[i16] = -32768..=32767
   assert(collected(i16s.step_by(30000)) == [-32768, -2768, 27232])
+
   let u16s: Range[u16] = 65000..=65535
   assert(collected(u16s.reverse().step_by(500)) == [65535, 65035])
+
   let i32s: Range[i32] = -2147483648..=2147483647
   assert(collected(i32s.step_by(4294967295)) == [-2147483648, 2147483647])
+
   let u32s: Range[u32] = 0..=4294967295
   assert(collected(u32s.reverse().step_by(4294967295)) == [4294967295, 0])
+
   let usizes: Range[usize] = 0..=9007199254740991
   assert(
     collected(usizes.reverse().step_by(4503599627370496)) == [9007199254740991, 4503599627370495],
   )
+
   let i64s: Range[i64] = -9223372036854775808..=9223372036854775807
   let far = i64s.step_by(9007199254740991).step_by(1024)
   assert(collected(far) == [-9223372036854775808, -1024, 9223372036854773760])
   assert(collected(far.reverse()) == [9223372036854773760, -1024, -9223372036854775808])
+
   let u64s: Range[u64] = 0..=18446744073709551615
   let farther = u64s.reverse().step_by(9007199254740991).step_by(1025)
   assert(collected(farther) == [18446744073709551615, 9214364837600035840])
@@ -102,11 +114,14 @@ test "a function that a range calls can have effects" {
     seen = seen.push(number)
     number == 2
   })
+
   assert(found)
   assert(seen == [0, 1, 2])
+
   let failed = try (0..3).map(fn(number) {
     if number == 1 { Fail.raise("one") }
     number
   })
+
   assert(failed == Err("one"))
 }

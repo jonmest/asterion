@@ -1,15 +1,19 @@
 import std/testing with assert_panics
 
 /// Compared only by its number, so that two different ones can be equal.
-type Card = { number: i32, name: String }
-  deriving (Debug)
+type Card = { number: i32, name: String } deriving (Debug)
 
 impl Eq for Card { fn eq(self, other: Self) -> Bool { self.number == other.number } }
+
 impl Ord for Card {
-  fn compare(self, other: Self) -> Ordering { self.number.compare(other.number) }
+  fn compare(self, other: Self) -> Ordering {
+    self.number.compare(other.number)
+  }
 }
 
-fn names(cards: Array[Card]) -> Array[String] { cards.map(fn(card) card.name) }
+fn names(cards: Array[Card]) -> Array[String] {
+  cards.map(fn(card) card.name)
+}
 
 test "an array of one element that is repeated" {
   assert(Array.repeat(0, 3) == [0, 0, 0])
@@ -38,8 +42,11 @@ test "one large group takes no longer than many small ones" {
 }
 
 test "the first of equal keys stays" {
-  let cards =
-    [Card { number: 2, name: "a" }, Card { number: 1, name: "b" }, Card { number: 2, name: "c" }]
+  let cards = [
+    Card { number: 2, name: "a" },
+    Card { number: 1, name: "b" },
+    Card { number: 2, name: "c" },
+  ]
   let grouped = cards.group_by(fn(card) card)
   assert(names(grouped.keys()) == ["b", "a"])
   assert(names(cards.count_by(fn(card) card).keys()) == ["b", "a"])
@@ -52,12 +59,15 @@ test "a function for keys is called once for each element, in order, and can fai
     seen = seen.push(number)
     number % 2
   })
+
   assert(seen == [3, 1, 2])
   assert(grouped.to_array() == [(0, [2]), (1, [3, 1])])
+
   let failed = try [1, 2].count_by(fn(number) {
     if number == 2 { Fail.raise("two") }
     number
   })
+
   assert(failed == Err("two"))
 }
 
@@ -100,6 +110,7 @@ test "lists have the same groups" {
     items.group_by(fn(number) number % 2).to_array()
       == [(0, [4].to_list()), (1, [3, 1, 1, 5].to_list())],
   )
+
   assert(items.count_by(fn(number) number % 2).to_array() == [(0, 1), (1, 4)])
   assert(items.distinct().to_array() == [3, 1, 4, 5])
   assert(items.chunks(2).map(fn(part) part.to_array()).to_array() == [[3, 1], [4, 1], [5]])

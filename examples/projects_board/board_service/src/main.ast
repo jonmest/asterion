@@ -12,7 +12,6 @@
 ///   people open, such as `https://board.example.com`. The provider has to have that address with
 ///   `/sign-in/back` in its list.
 
-import board_api with Change
 import std/async with Async, Publisher
 import std/clock with Clock
 import std/console with Console
@@ -27,6 +26,8 @@ import std/oauth with OAuth
 import std/random with Random
 import std/remote with Versioned
 import std/session with Session
+
+import board_api with Change
 import elsewhere with Provider
 import routes
 import site
@@ -64,6 +65,7 @@ fn main() {
   let address = Env.var("BOARD_ADDRESS")
   let folder = Env.var("BOARD_FILES")
   let data = (try Env.var("BOARD_DATA")).unwrap_or("board.json")
+
   // It seals what a browser keeps while somebody signs in at the provider, so a new one for each
   // start is enough.
   let key = crypto.new_key()
@@ -71,26 +73,30 @@ fn main() {
   let start = store.read(data)
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
+
   with store.holding(start, fn(stored) save(data, stored), changes)
   with oauth.connect
   with elsewhere.named(plan)
+
   let (scheme, settings) = match keys() {
     Some(keys) => ("https", http.settings().with_keys(keys))
     None => ("http", http.settings())
   }
+
   let is_open = plan.map(fn(plan) plan.back.starts_with("https://")).unwrap_or(false)
   let sessions = { session.settings(key) with is_secure: is_open || scheme == "https" }
   Console.print_line("the board is at ${scheme}://${address}")
+
   let board = [route.all(fn(request) answer(folder, request))].concat(elsewhere.routes(plan))
   http.serve_with(
     address,
     settings,
     board
-      |> route.around_all(fn(request, next) {
-        with log.request(request)
-        with store.sessions
-        with session.stored(sessions, request)
-        next()
-      }),
+    |> route.around_all(fn(request, next) {
+      with log.request(request)
+      with store.sessions
+      with session.stored(sessions, request)
+      next()
+    }),
   )
 }

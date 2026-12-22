@@ -79,13 +79,35 @@ test "a long line is cut" {
 }
 
 // panics: an assertion does not hold
-// |   modules/MOD_23_differences_of_long_values.ast:90: assert(items != items)
+// |   modules/MOD_23_differences_of_long_values.ast:112: assert(items != items)
 // |     left:
 // |       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
 // |     right:
 // |       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
-// |   modules/MOD_23_differences_of_long_values.ast:90 in test "values that are the same have no differences"
+// |   modules/MOD_23_differences_of_long_values.ast:112 in test "values that are the same have no differences"
 test "values that are the same have no differences" {
-  let items = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+  let items = [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+  ]
+
   assert(items != items)
 }

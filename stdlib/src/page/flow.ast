@@ -43,6 +43,7 @@ pub fn change[S](change: kept fn(S) -> S) -> Unit does Flow[S] {
 pub fn finished[S](state: S, body: Story[S]) -> Done[S] does Http, Async, Clock, Random {
   let mut current = state
   let mut started: Array[Story[S]] = []
+
   handle body() {
     Flow.decide(change) => {
       let (changed, learned) = change(current)
@@ -55,6 +56,7 @@ pub fn finished[S](state: S, body: Story[S]) -> Done[S] does Http, Async, Clock,
       resume(())
     }
   }
+
   Done { state: current, started }
 }
 
@@ -84,6 +86,7 @@ pub fn answered_while[S](
   let mut current = state
   let mut started: Array[Story[S]] = []
   let mut given: usize = 0
+
   // Once the flow waits, the handler stops it, and the changes of its `defer`s are not counted.
   let mut is_waiting = false
   let waiting = handle {
@@ -95,6 +98,7 @@ pub fn answered_while[S](
       if !is_waiting { current = changed }
       resume(learned)
     }
+
     Flow.send(request) => match answers.get(given) {
       Some(answer) => {
         given += 1
@@ -106,11 +110,13 @@ pub fn answered_while[S](
         Some(request)
       }
     }
+
     Flow.start(body) => {
       if !is_waiting { started = started.push(body) }
       resume(())
     }
   }
+
   Point { state: current, waiting, started }
 }
 
@@ -150,6 +156,7 @@ pub fn story[S, X, E](
     let stop: Channel[Unit] = inner.channel(1)
     let before: Channel[S] = inner.channel(1)
     let _ = try handles.send(stop)
+
     handle body() {
       Flow.decide(change) => {
         let step = Step { id, key, change: fn(state) change(state).0, before }
@@ -159,15 +166,18 @@ pub fn story[S, X, E](
           None => ()
         }
       }
+
       Flow.send(request) => match waited(stop, request, send) {
         Some(response) => resume(response)
         None => ()
       }
+
       Flow.start(body) => {
         let _ = try inbox.send(Started(body))
         resume(())
       }
     }
+
     let _ = try inbox.send(Ended(id))
   })
 }
@@ -188,6 +198,7 @@ fn waited[E](
     // The first one decides, and raising it stops the other task.
     Fail.raise(Decided { first: first.receive() })
   })
+
   match raced {
     Err(Decided { first: Some(Some(response)) }) => Some(response)
     Err(Decided { first: Some(None) | None }) => None

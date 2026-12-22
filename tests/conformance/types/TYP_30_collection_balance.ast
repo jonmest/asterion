@@ -75,6 +75,7 @@ test "a map and a set keep their order when keys rise" {
     31,
     32,
   ]
+
   check_map(map_from(keys), keys)
   check_set(set_from(keys), keys)
 }
@@ -114,6 +115,7 @@ test "a map and a set keep their order when keys fall" {
     2,
     1,
   ]
+
   let expected = ascending(1, 33)
   check_map(map_from(keys), expected)
   check_set(set_from(keys), expected)
@@ -162,17 +164,21 @@ test "a removed key can be added again and a missing key changes nothing" {
   let map = map_from([10, 20, 30, 40, 50])
   let removed = map.remove(30)
   assert(removed.len() == 4 && removed.get(30) == None)
+
   let added = removed.insert(30, 300)
   assert(added.len() == 5 && added.get(30) == Some(300))
   assert(added.keys() == [10, 20, 30, 40, 50])
+
   let missing = map.remove(99)
   assert(missing.len() == 5 && missing == map && missing.keys() == [10, 20, 30, 40, 50])
 
   let set = set_from([10, 20, 30, 40, 50])
   let fewer = set.remove(30)
   assert(fewer.len() == 4 && !fewer.contains(30))
+
   let again = fewer.insert(30)
   assert(again.len() == 5 && again.to_array() == [10, 20, 30, 40, 50])
+
   let absent = set.remove(99)
   assert(absent.len() == 5 && absent == set)
 }

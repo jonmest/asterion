@@ -62,5 +62,6 @@ test "values are evaluated from left to right" {
       (result, "${text}${after}")
     }
   }
+
   assert(text == "12" && order == "ab")
 }

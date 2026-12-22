@@ -33,14 +33,18 @@ test "the failure of one call can be caught" {
   assert(result == 110)
 }
 
-test "the handler can stop the code" { assert(run(fn() Db.query(5)) == -1) }
+test "the handler can stop the code" {
+  assert(run(fn() Db.query(5)) == -1)
+}
 
-test "the failure can leave the handle" { assert(seconds(try run(fn() Db.query(4))) == 4) }
+test "the failure can leave the handle" {
+  assert(seconds(try run(fn() Db.query(4))) == 4)
+}
 
 // panics: it failed with NoTable
-// |   effects/EFF_44_operations_that_fail.ast:45 in a function in test "nothing catches the failure"
+// |   effects/EFF_44_operations_that_fail.ast:49 in a function in test "nothing catches the failure"
 // |   effects/EFF_44_operations_that_fail.ast:10 in EFF_44_operations_that_fail.run
-// |   effects/EFF_44_operations_that_fail.ast:45 in test "nothing catches the failure"
+// |   effects/EFF_44_operations_that_fail.ast:49 in test "nothing catches the failure"
 test "nothing catches the failure" {
   let _ = run(fn() Db.query(3))
 }

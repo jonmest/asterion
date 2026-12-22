@@ -5,7 +5,7 @@ use asterion_spec::SpecRule;
 
 use super::{Context, Parser, Spacing};
 use crate::kind::TokenSet;
-use crate::{SyntaxFix, SyntaxKind};
+use crate::{Said, SyntaxFix, SyntaxKind};
 
 const OPENING: TokenSet = TokenSet::new(&[
     SyntaxKind::LParen,
@@ -116,6 +116,7 @@ impl Parser<'_> {
             message: format!("put {found} on a line of its own"),
             range: TextRange::new(before, self.input.range(self.position).start()),
             text: format!("\n{}", self.input.indentation(before)),
+            said: Said::Below,
         }
     }
 

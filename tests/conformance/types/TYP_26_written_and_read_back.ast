@@ -22,8 +22,10 @@ fn comes_back[T: Encode + Decode + Ord + Debug](value: T) -> Unit {
   same(Map.from_array([(value, 1)]))
   same(Map.from_array([(1, value)]))
   same(Set.from_array([value]))
+
   let empty: Map[T, i32] = Map.new()
   same(empty)
+
   let none: Option[T] = None
   same(none)
 }
@@ -66,16 +68,20 @@ test "times and dates" {
   forall(fn(length: Duration) comes_back(length))
   assert(json.encode_text(Duration.minutes(90)) == "\"1h 30m\"")
   assert(json.encode_text(Duration.millis(3_600_001)) == "\"1h 1ms\"")
+
   forall(fn(date: Date) {
     let time: TimeOfDay = dates.in_utc(clock.from_unix_millis(37_815_250)).time
     comes_back(date)
     comes_back(time)
     comes_back(DateTime { date, time })
   })
+
   comes_back(try_zone("Europe/Stockholm"))
 }
 
-fn try_zone(name: String) -> Zone { (try zone.named(name)).expect("a zone") }
+fn try_zone(name: String) -> Zone {
+  (try zone.named(name)).expect("a zone")
+}
 
 test "a URL" {
   for text in ["https://shop.example:8080/a%20b/?q=%26#top", "http://[::1]"] {
@@ -94,7 +100,11 @@ test "a UUID" {
 opaque type Name = String deriving (Eq, Ord, Debug, Encode, Decode(name))
 
 fn name(text: String) -> Name does Fail[String] {
-  if text.is_empty() { Fail.raise("a name has a letter") } else { Name(text) }
+  if text.is_empty() {
+    Fail.raise("a name has a letter")
+  } else {
+    Name(text)
+  }
 }
 
 /// An opaque type around another opaque type.
@@ -105,7 +115,11 @@ fn owner(name: Name) -> Owner does Fail[String] { Owner(name) }
 opaque type Port = i32 deriving (Eq, Ord, Debug, Encode, Decode(port))
 
 fn port(number: i32) -> Port does Fail[String] {
-  if number > 0 { Port(number) } else { Fail.raise("a port is above 0") }
+  if number > 0 {
+    Port(number)
+  } else {
+    Fail.raise("a port is above 0")
+  }
 }
 
 /// `null` is a value of it, so `Some` of it needs another form.

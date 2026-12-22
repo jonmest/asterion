@@ -16,19 +16,24 @@ test "closures infer types, effects, and returns from context and captures" {
   let items: List[Item] = [Item { price: 1 }, Item { price: 2 }]
   let prices = map(items, fn(item) item.price * tax)
   assert(prices == [2, 4])
+
   let make = fn(x: i32) -> fn(i32) -> i32 does Ask { fn(y) x + y + Ask.ask() }
   let f = make(1)
   let value = handle f(3) { Ask.ask() => resume(10) }
   assert(value == 14)
+
   let tuple_fn = fn((a, b): (i32, String)) "${a}${b}"
   assert(tuple_fn((1, "x")) == "1x")
+
   let captured = 10
   let result = handle apply_effect(fn() captured + Ask.ask()) { Ask.ask() => resume(5) }
   assert(result == 15)
+
   let stored = fn() {
     let _ = Ask.ask()
     7
   }
+
   let inferred = handle stored() { Ask.ask() => resume(0) }
   assert(inferred == 7)
 }

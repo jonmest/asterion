@@ -116,6 +116,22 @@ fn a_new_program_is_formatted_and_builds() {
     assert!(hello.join("dist/hello").is_file());
 }
 
+// [PKG-20], [ARC-24]
+#[test]
+fn what_new_writes_is_formatted_whatever_the_name_is() {
+    let base = empty_for_new("formatted");
+    // The imports of an app are sorted by its name.
+    for name in ["aaa", "zoo"] {
+        for kind in [None, Some("--page"), Some("--app"), Some("--library")] {
+            let folder = format!("{name}{}", kind.unwrap_or("").replace("--", "_"));
+            let arguments: Vec<&str> = ["new", &folder].into_iter().chain(kind).collect();
+            assert_eq!(asterion_in(&base, &arguments).errors, "");
+            let checked = asterion_in(&base, &["fmt", "--check", &folder]);
+            assert_eq!(checked.code, Some(0), "{}", checked.output);
+        }
+    }
+}
+
 // [PKG-20], [PKG-21]
 #[test]
 fn a_new_page_builds_and_its_test_passes() {

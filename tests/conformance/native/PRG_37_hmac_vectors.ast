@@ -27,7 +27,11 @@ fn hash(name: String) -> Hash {
 
 /// The bytes of a field, which is `-` when it is empty.
 fn bytes(field: String) -> Array[u8] {
-  if field == "-" { [] } else { from_hex(field).expect("a field is not hexadecimal: ${field}") }
+  if field == "-" {
+    []
+  } else {
+    from_hex(field).expect("a field is not hexadecimal: ${field}")
+  }
 }
 
 fn rows() -> Array[Array[String]] {
@@ -41,5 +45,9 @@ fn rows() -> Array[Array[String]] {
     Sha512 1e225cafb90339bba1b24076d4206c3e79c355805d851682bc818baa4f5a7779 - 23d482a05c907eeb346ba98f83db0f63c2adfbd5b2940f33c7964c7f1799f180 valid
     Sha512 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f - d39b9e3f87809686f34109fbc718d6abbb09c278cf05a206adf21463e1170362 invalid
     """
-  text.lines().map(fn(line) line.trim().split(" ")).filter(fn(row) row.len() > 1)
+
+  text
+    .lines()
+    .map(fn(line) line.trim().split(" "))
+    .filter(fn(row) row.len() > 1)
 }

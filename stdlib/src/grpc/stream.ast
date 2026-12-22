@@ -67,7 +67,9 @@ pub opaque type Out[T] = { channel: Channel[Result[T, Status]] }
 /// any more, which ends the code that sends them.
 pub fn send[T](out: Out[T], item: T) -> Unit does Async, Fail[Status] {
   let sent: Result[Unit, Closed] = try out.channel.send(Ok(item))
-  if sent.is_err() { Fail.raise(statuses.status(Cancelled, "nobody wants the messages any more")) }
+  if sent.is_err() {
+    Fail.raise(statuses.status(Cancelled, "nobody wants the messages any more"))
+  }
 }
 
 /// A stream of what `body` sends, which runs as a task of the scope. The stream ends when `body`
@@ -84,11 +86,13 @@ pub fn stream[T, E](
       let _: Result[Unit, Closed] = try channel.send(Err(status))
     }
   })
+
   let pull = fn() match channel.receive() {
     Some(Ok(item)) => Some(item)
     Some(Err(status)) => Fail.raise(status)
     None => None
   }
+
   Stream { pull, stop: fn() channel.close() }
 }
 

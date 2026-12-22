@@ -64,12 +64,16 @@ pub fn alone[T, E](
   body: fn(i64) -> T does (Async, E),
 ) -> T does Redis, Async, Clock, Fail[LockError], Fail[RedisError], E {
   let (number, since) = taken(name, ends, wait)
-  defer { let _: Result[Unit, RedisError] = try script(giving(), [key(name)], ["${number}"]) }
+  defer {
+    let _: Result[Unit, RedisError] = try script(giving(), [key(name)], ["${number}"])
+  }
+
   let ended: Result[Never, Done[T]] = try async.scope(fn(scope) {
     scope.start { keep(name, number, ends, since) }
     // The failure ends the task that keeps the lock.
     Fail.raise(Done(body(number)))
   })
+
   match ended {
     Err(Done(value)) => value
   }
@@ -89,16 +93,19 @@ fn taken(
 ) -> (i64, Time) does Redis, Async, Clock, Fail[LockError], Fail[RedisError] {
   let start = Clock.now()
   let mut pause: i64 = 10
+
   while true {
     let asked_at = Clock.now()
-    let got: Option[i64] =
-      script(taking(), [key(name), "{${name}}:number"], ["${ends.to_millis().max(1)}"])
+    let got: Option[i64] = script(taking(), [key(name), "{${name}}:number"], [
+      "${ends.to_millis().max(1)}",
+    ])
     if let Some(number) = got { return (number, asked_at) }
     let left = wait.to_millis() - Clock.now().since(start).to_millis()
     if left <= 0 { Fail.raise(NotFree(name)) }
     Async.sleep(Duration.millis(pause.min(left)))
     pause = (pause * 2).min(250)
   }
+
   panic("the loop does not end")
 }
 
@@ -111,13 +118,17 @@ fn keep(
 ) -> Unit does Redis, Async, Clock, Fail[LockError] {
   let third = Duration.millis((ends.to_millis() / 3).max(1))
   let mut kept_at = since
+
   while true {
     Async.sleep(third)
+
     let now = Clock.now()
     let left = ends.checked_sub(now.since(kept_at)).unwrap_or(Duration.millis(0))
+
     let kept_now: Option[Result[Bool, RedisError]] = async.timeout(left) {
       try script(keeping(), [key(name)], ["${number}", "${ends.to_millis().max(1)}"])
     }
+
     let has_time = Clock.now().since(kept_at).to_millis() + third.to_millis() < ends.to_millis()
     match kept_now {
       Some(Ok(true)) => kept_at = now

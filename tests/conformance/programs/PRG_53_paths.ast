@@ -15,20 +15,18 @@ test "the folder and the name of a path" {
   let parts = ["a/b", "a/b/", "/a", "/", "a", "", "a//b", "//a", "../a"].map(fn(text) {
     (path.parent(text), path.name(text))
   })
-  assert(
-    parts
-      == [
-        (Some("a"), "b"),
-        (Some("a"), "b"),
-        (Some("/"), "a"),
-        (None, ""),
-        (None, "a"),
-        (None, ""),
-        (Some("a"), "b"),
-        (Some("/"), "a"),
-        (Some(".."), "a"),
-      ],
-  )
+
+  assert(parts == [
+    (Some("a"), "b"),
+    (Some("a"), "b"),
+    (Some("/"), "a"),
+    (None, ""),
+    (None, "a"),
+    (None, ""),
+    (Some("a"), "b"),
+    (Some("/"), "a"),
+    (Some(".."), "a"),
+  ])
 }
 
 test "the extension is what comes after the last dot of the name" {

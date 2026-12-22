@@ -7,9 +7,13 @@ import std/clock with Duration
 
 type Sorted[T: Ord] = { items: Array[T] } deriving (Debug, Eq, Ord)
 
-fn sorted[T: Ord](items: Array[T]) -> Sorted[T] { Sorted { items: items.sort() } }
+fn sorted[T: Ord](items: Array[T]) -> Sorted[T] {
+  Sorted { items: items.sort() }
+}
 
-fn insert[T: Ord](into: Sorted[T], item: T) -> Sorted[T] { sorted(into.items.push(item)) }
+fn insert[T: Ord](into: Sorted[T], item: T) -> Sorted[T] {
+  sorted(into.items.push(item))
+}
 
 fn smallest[T: Ord](of: Sorted[T]) -> Option[T] { of.items.first() }
 
@@ -48,8 +52,11 @@ type Tree[K: Ord] = Leaf | Node(Tree[K], K, Tree[K])
 fn add[K: Ord](tree: Tree[K], key: K) -> Tree[K] {
   match tree {
     Leaf => Node(Leaf, key, Leaf)
-    Node(left, here, right) =>
-      if key < here { Node(add(left, key), here, right) } else { Node(left, here, add(right, key)) }
+    Node(left, here, right) => if key < here {
+      Node(add(left, key), here, right)
+    } else {
+      Node(left, here, add(right, key))
+    }
   }
 }
 
@@ -64,9 +71,13 @@ type Numbers = Tree[i32]
 
 type Ordered[K: Ord] = Tree[K]
 
-fn build(keys: Array[i32]) -> Numbers { keys.fold(Leaf, fn(tree, key) add(tree, key)) }
+fn build(keys: Array[i32]) -> Numbers {
+  keys.fold(Leaf, fn(tree, key) add(tree, key))
+}
 
-fn largest[K: Ord](tree: Ordered[K]) -> Option[K] { keys(tree).last() }
+fn largest[K: Ord](tree: Ordered[K]) -> Option[K] {
+  keys(tree).last()
+}
 
 test "a sum type with bounds, and aliases for it" {
   let tree = build([5, 2, 8, 1])
@@ -108,6 +119,7 @@ fn cached[K: Ord + Debug, R, E](code: fn() -> R does (Cache[K], E)) -> (R, Array
   let empty: Map[K, String] = Map.new()
   let mut saved = empty
   let mut log: Array[String] = []
+
   let result = handle code() {
     Cache.get(key) => {
       log = log.push("get ${key.debug()}")
@@ -120,6 +132,7 @@ fn cached[K: Ord + Debug, R, E](code: fn() -> R does (Cache[K], E)) -> (R, Array
       rest
     }
   }
+
   (result, log)
 }
 

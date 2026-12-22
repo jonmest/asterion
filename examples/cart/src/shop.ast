@@ -1,12 +1,13 @@
 /// A pretend shop in the page itself. It keeps nothing. Orders reach it as requests with JSON, as
 /// they would over a network.
 
-import shop_api with Money, NewOrder, OrderApi, OrderError, OrderId, money, no_money, order_id
 import std/async with Async
 import std/clock with Duration
 import std/decimal with Decimal
 import std/http with Http, Request, Response
 import std/remote
+
+import shop_api with Money, NewOrder, OrderApi, OrderError, OrderId, money, no_money, order_id
 
 pub type Product = { name: String, price: Money } deriving (Eq, Debug, Codec)
 
@@ -90,8 +91,7 @@ test "money is shown with two decimals" {
 
 /// What the shop answers to the call with the JSON `order`.
 fn answered(order: String) -> (u16, String) {
-  let request = http
-    .request(Post, "/api/shop/place")
+  let request = http.request(Post, "/api/shop/place")
     .with_text("{\"order\":${order}}")
     .with_header("api-version", "1")
   let response = open { try Http.send(request) }.expect("an answer")

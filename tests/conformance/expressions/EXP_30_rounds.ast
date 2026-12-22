@@ -24,13 +24,19 @@ fn deferring(count: i64, name: String) -> i64 does Log {
 // The `try` still catches the failure of the call in it.
 fn failing(count: i64, text: String) -> String does Fail[String] {
   if count == 0 { Fail.raise(text) }
+
   let inner: Result[String, String] = try {
     if count < 9 { return failing(count - 1, "${text}${count}") }
     "none"
   }
+
   match inner {
     Ok(found) => found
-    Err(error) => if count == 3 { failing(9, "${error}.") } else { Fail.raise("(${error})") }
+    Err(error) => if count == 3 {
+      failing(9, "${error}.")
+    } else {
+      Fail.raise("(${error})")
+    }
   }
 }
 

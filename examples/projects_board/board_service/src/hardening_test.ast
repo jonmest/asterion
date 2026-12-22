@@ -1,7 +1,6 @@
 /// Tests of the rules that keep the board safe: only owners change projects, sessions are kept as
 /// hashes, and a name may try a password only a few times a minute.
 
-import board_api with Board, Name, Password
 import std/async with Async
 import std/clock with Clock, Duration, from_unix_millis
 import std/crypto with Key
@@ -9,6 +8,8 @@ import std/http with Http, HttpError, HttpParts, Request, Response
 import std/random with Random
 import std/remote with Problem
 import std/session with SessionStore
+
+import board_api with Board, Name, Password
 import elsewhere
 import routes
 import store with Store
@@ -28,6 +29,7 @@ fn board[T](
     async.scope(fn(scope) {
       let mut count = 0
       with store.holding(store.nothing(), fn(_) (), scope.publisher())
+
       whole {
         handle body() {
           Clock.now() => resume(from_unix_millis(1000))
@@ -54,30 +56,40 @@ fn called[T, X](
 ) -> Called[T, X] does Store, Clock, Random, Http, HttpParts, Async, Fail[String] {
   let (request, read) = exchange
   let request = request.with_header("cookie", cookie)
+
   let response = {
     with store.sessions
     with elsewhere.named(None)
     with session.stored(session.settings(key()), request)
     routes.answer(request).expect("an answer")
   }
+
   let set = response.header("set-cookie").map(fn(set) {
     set.split_once(";").map(fn(split) split.0).unwrap_or("")
   })
+
   Called { result: read(Ok(response)), cookie: set.unwrap_or(cookie) }
 }
 
-fn key() -> Key { crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes") }
+fn key() -> Key {
+  crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes")
+}
 
-fn name(text: String) -> Name { (try board_api.name(text)).expect("a name") }
+fn name(text: String) -> Name {
+  (try board_api.name(text)).expect("a name")
+}
 
-fn password(text: String) -> Password { (try board_api.password(text)).expect("a password") }
+fn password(text: String) -> Password {
+  (try board_api.password(text)).expect("a password")
+}
 
 fn account(
   prefix: String,
   text: String,
   secret: String,
 ) -> Called[Unit, board_api.AccountProblem]
-  does Store, Clock, Random, Http, HttpParts, Async, Fail[String] {
+  does Store, Clock, Random, Http, HttpParts, Async, Fail[String]
+{
   let sign_up = fn() Board.sign_up(name(text), password(secret))
   called(prefix, Board.exchange(sign_up, fn(result) result))
 }
@@ -95,12 +107,15 @@ test "a session is kept as a hash, not as the token of the cookie" {
 }
 
 /// The digest that the store has of a token.
-fn hashed(token: String) -> String { crypto.hex(crypto.sha256(token.to_bytes())) }
+fn hashed(token: String) -> String {
+  crypto.hex(crypto.sha256(token.to_bytes()))
+}
 
 fn enter_ada(
   secret: String,
 ) -> Called[Unit, board_api.AccountProblem]
-  does Store, Clock, Random, Http, HttpParts, Async, Fail[String] {
+  does Store, Clock, Random, Http, HttpParts, Async, Fail[String]
+{
   let sign_in = fn() Board.sign_in(name("Ada"), password(secret))
   called("", Board.exchange(sign_in, fn(result) result))
 }
@@ -123,7 +138,9 @@ test "a name cannot try passwords without end" {
   board {
     let made: Called[Unit, board_api.AccountProblem] = account("", "Ada", "correct horse")
     assert(made.result.is_ok())
-    for _ in 0..5 { assert(enter_ada("wrong horse").result == Err(Failed(WrongPassword))) }
+    for _ in 0..5 {
+      assert(enter_ada("wrong horse").result == Err(Failed(WrongPassword)))
+    }
     assert(enter_ada("correct horse").result == Err(Failed(WrongPassword)))
   }
 }

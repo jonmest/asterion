@@ -1,5 +1,5 @@
 import std/decimal with Decimal
-import std/json with Encode, Decode, Json
+import std/json with Decode, Encode, Json
 import std/map with Map
 import std/set with Set
 
@@ -23,19 +23,24 @@ test "small whole numbers at their limits" {
   let min8: i8 = -128
   let max8: i8 = 127
   assert(back("-128") == Ok(min8) && back("127") == Ok(max8))
+
   let below8: Result[i8, String] = back("-129")
   let above8: Result[i8, String] = back("128")
   assert(below8 == Err("the number does not fit `i8`"))
   assert(above8 == Err("the number does not fit `i8`"))
+
   let maxByte: u8 = 255
   assert(back("0") == Ok(0u8) && back("255") == Ok(maxByte))
+
   let belowByte: Result[u8, String] = back("-1")
   let aboveByte: Result[u8, String] = back("256")
   assert(belowByte == Err("the number does not fit `u8`"))
   assert(aboveByte == Err("the number does not fit `u8`"))
+
   let min32: i32 = -2147483648
   let max32: i32 = 2147483647
   assert(back("-2147483648") == Ok(min32) && back("2147483647") == Ok(max32))
+
   let below32: Result[i32, String] = back("-2147483649")
   let above32: Result[i32, String] = back("2147483648")
   assert(below32 == Err("the number does not fit `i32`"))
@@ -47,12 +52,15 @@ test "long whole numbers at their limits" {
   let max64: i64 = 9223372036854775807
   assert(back("\"-9223372036854775808\"") == Ok(min64))
   assert(back("\"9223372036854775807\"") == Ok(max64))
+
   let below64: Result[i64, String] = back("\"-9223372036854775809\"")
   let above64: Result[i64, String] = back("\"9223372036854775808\"")
   assert(below64 == Err("expected a string of digits that fits `i64`, found a string"))
   assert(above64 == Err("expected a string of digits that fits `i64`, found a string"))
+
   let maxU64: u64 = 18446744073709551615
   assert(back("\"0\"") == Ok(0u64) && back("\"18446744073709551615\"") == Ok(maxU64))
+
   let belowU64: Result[u64, String] = back("\"-1\"")
   let aboveU64: Result[u64, String] = back("\"18446744073709551616\"")
   assert(belowU64 == Err("expected a string of digits that fits `u64`, found a string"))
@@ -71,16 +79,19 @@ test "a number with a fraction is not a whole number" {
 
 test "floating-point numbers of 32 bits" {
   assert(back("-12.5") == Ok(-12.5f32))
+
   let tenth: f32 = 0.1
   let largest: f32 = 3.4028235e38
   assert(back(text(tenth)) == Ok(tenth))
   assert(back(text(largest)) == Ok(largest))
+
   let nan: f32 = 0.0 / 0.0
   let infinity: f32 = 1.0 / 0.0
   let negative_infinity: f32 = -1.0 / 0.0
   assert(back("\"NaN\"") == Ok(nan))
   assert(back("\"Infinity\"") == Ok(infinity))
   assert(back("\"-Infinity\"") == Ok(negative_infinity))
+
   let too_large: Result[f32, String] = back("1e40")
   assert(too_large == Err("the number does not fit `f32`"))
 }
@@ -108,12 +119,16 @@ test "maps with whole-number keys" {
   let map = Map.new().insert(2, 30).insert(-1, 10).insert(0, 20)
   assert(text(map) == "[[-1,10],[0,20],[2,30]]")
   assert(back("[[-1,10],[0,20],[2,30]]") == Ok(map))
+
   let empty: Map[i32, i32] = Map.new()
   assert(text(empty) == "[]" && back("[]") == Ok(empty))
+
   let wrong_shape: Result[Map[i32, i32], String] = back("{\"1\":2}")
   assert(wrong_shape == Err("expected a list, found an object"))
+
   let short_pair: Result[Map[i32, i32], String] = back("[[1], [2,3]]")
   assert(short_pair == Err("[0]: expected a list with 2 values, found a list"))
+
   let wrong_value: Result[Map[i32, i32], String] = back("[[1,\"x\"]]")
   assert(wrong_value == Err("[0][1]: expected a whole number, found a string"))
 }
@@ -142,12 +157,16 @@ test "the other whole-number types go back" {
   let min16: i16 = -32768
   let max16: i16 = 32767
   assert(back(text(min16)) == Ok(min16) && back(text(max16)) == Ok(max16))
+
   let maxU16: u16 = 65535
   assert(back(text(maxU16)) == Ok(maxU16))
+
   let maxU32: u32 = 4294967295
   assert(back(text(maxU32)) == Ok(maxU32))
+
   let largest: usize = 9007199254740991
   assert(back(text(largest)) == Ok(largest))
+
   let maxByte: u8 = 255
   assert(back(text(maxByte)) == Ok(maxByte))
 }
@@ -155,18 +174,24 @@ test "the other whole-number types go back" {
 test "other values go back" {
   let json = Json.Object([("a", Json.List([Json.Number(1.0), Json.Text("x"), Json.Null]))])
   assert(back(text(json)) == Ok(json))
+
   let nan: f64 = 0.0 / 0.0
   let infinity: f64 = 1.0 / 0.0
   assert(back(text(nan)) == Ok(nan))
   assert(back(text(infinity)) == Ok(infinity) && back(text(-infinity)) == Ok(-infinity))
+
   let tuple = (1, true, "x")
   assert(back(text(tuple)) == Ok(tuple))
+
   let decimal = exact("12.50")
   assert(back(text(decimal)) == Ok(decimal))
+
   let some_unit: Option[Unit] = Some(())
   assert(back(text(some_unit)) == Ok(some_unit))
+
   let escaped = "a\"b\\c\n\t"
   assert(back(text(escaped)) == Ok(escaped))
+
   let character: Char = 'å'
   assert(back(text(character)) == Ok(character))
 }

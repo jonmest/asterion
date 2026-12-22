@@ -31,15 +31,16 @@ test "the keys of the RFCs, and nothing that does not check a signature" {
     {"kty":"RSA"}, 7
   ]}
   """
-  assert(
-    names(read(set, None))
-      == [
-        "CheckingKey(ES256, hidden) 2",
-        "CheckingKey(RS256, hidden) 2011-04-29",
-        "CheckingKey(EdDSA, hidden) nameless",
-      ],
-  )
-  for nothing in ["{}", "[]", "{\"keys\":7}"] { assert(read(nothing, None).is_empty()) }
+
+  assert(names(read(set, None)) == [
+    "CheckingKey(ES256, hidden) 2",
+    "CheckingKey(RS256, hidden) 2011-04-29",
+    "CheckingKey(EdDSA, hidden) nameless",
+  ])
+
+  for nothing in ["{}", "[]", "{\"keys\":7}"] {
+    assert(read(nothing, None).is_empty())
+  }
 }
 
 /// Keys whose bytes count up.
@@ -65,15 +66,18 @@ test "a key that is written and read checks what its other half signs, for its o
       let set = key_set.write([("one", keys.public_key(key))])
       let known = key_set.read(set, Some("https://a.test"))
       let signer = token.signing_key(key).expect("it signs").named("one")
+
       let claims = fn(issuer: String) {
         { token.claims("7", Time.from_unix_millis(9000)) with issuer: Some(issuer) }
       }
+
       let rules = { token.rules("") with audience: None }
       let check =
         fn(issuer: String) try token.check(token.sign(claims(issuer), signer), known, rules)
       assert(check("https://a.test").is_ok())
       assert(check("https://b.test").is_err())
     }
+
     assert(
       key_set.write([("one", keys.public_key(keys.new_x25519()))]).to_text() == "{\"keys\":[]}",
     )

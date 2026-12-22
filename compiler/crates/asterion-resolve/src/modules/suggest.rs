@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use asterion_diag::Report;
+use asterion_diag::{Fix, Report};
 
 /// Words that people write who know other languages, and what to write instead.
 const FOREIGN: &[(&str, &str)] = &[
@@ -68,6 +68,30 @@ pub(crate) fn foreign(written: &str) -> Option<&'static str> {
     found.map(|(_, advice)| *advice)
 }
 
+/// The type of this language for one of another language, if one is meant most of the time.
+const TYPES: &[(&str, &str)] = &[
+    ("Int", "i32"),
+    ("Integer", "i32"),
+    ("Long", "i64"),
+    ("Float", "f64"),
+    ("Double", "f64"),
+    ("Boolean", "Bool"),
+    ("Str", "String"),
+    ("Text", "String"),
+    ("Void", "Unit"),
+    ("Vec", "Array"),
+];
+
+/// Adds what to write instead of a name that another language has.
+pub(crate) fn with_foreign(report: Report, written: &str) -> Report {
+    let Some(advice) = foreign(written) else {
+        return report;
+    };
+    let ty = TYPES.iter().find(|(word, _)| *word == written);
+    let names: Vec<_> = ty.map(|(_, name)| (*name).to_owned()).into_iter().collect();
+    with_names(report.note(advice), written, &names)
+}
+
 /// Adds the most similar candidate to a report, if one is similar enough.
 pub fn did_you_mean(
     report: Report,
@@ -75,9 +99,20 @@ pub fn did_you_mean(
     candidates: impl Iterator<Item = String>,
 ) -> Report {
     match similar(written, candidates) {
-        Some(name) => report.note(format!("did you mean `{name}`?")),
+        Some(name) => {
+            let report = report.note(format!("did you mean `{name}`?"));
+            with_names(report, written, &[name])
+        }
         None => report,
     }
+}
+
+/// Offers to write one of `names` instead of `written`, which is at the place of the report.
+#[must_use]
+pub fn with_names(report: Report, written: &str, names: &[String]) -> Report {
+    let place = report.location();
+    let fixes = names.iter().map(|name| Fix::rename(place, written, name));
+    fixes.fold(report, Report::fix)
 }
 
 /// The most names that a message lists when none of them is close to what was written.
@@ -113,11 +148,13 @@ pub fn nearest(report: Report, written: &str, names: &[String], listing: Listing
     names.sort();
     names.dedup();
     if let Some(name) = similar(written, names.iter().cloned()) {
-        return report.note(format!("did you mean `{name}`?"));
+        let report = report.note(format!("did you mean `{name}`?"));
+        return with_names(report, written, &[name]);
     }
     let close = with_same_words(written, &names);
     if !close.is_empty() {
-        return report.note(format!("did you mean {}?", either(&close)));
+        let report = report.note(format!("did you mean {}?", either(&close)));
+        return with_names(report, written, &close);
     }
     if listing == Listing::Close || names.is_empty() || names.len() > FEW {
         return report;

@@ -24,6 +24,7 @@ test "a task whose deferred code panicked inside of a catch can still be cancell
       1
     })
   })
+
   assert(result.is_none())
   assert(!went_on)
 }
@@ -39,6 +40,7 @@ test "a panic inside of a timeout is caught" {
       })
     })
   }
+
   assert(message.starts_with("inside of the timeout"))
 }
 
@@ -53,6 +55,7 @@ test "a panic after a timeout ran out is caught" {
       if ran.is_none() { panic("after the timeout") }
     })
   }
+
   assert(message.starts_with("after the timeout"))
 }
 
@@ -70,6 +73,7 @@ test "a panic in a task inside of a timeout is caught" {
       })
     })
   }
+
   assert(message.starts_with("in a task"))
 }
 
@@ -84,6 +88,7 @@ test "a lock that the task already holds is a panic that is caught" {
       held
     })
   }
+
   assert(message.starts_with("this task already holds the lock"))
 }
 
@@ -118,17 +123,20 @@ test "tasks that all wait are stopped by a panic that is caught" {
       async.scope(fn(s) {
         let numbers: Channel[i32] = s.channel(1)
         let lock = async.lock()
+
         s.start(fn() {
           let held = ["waits", "for", "a", "value"]
           defer { let _deferred = "not run" }
           let _ = numbers.receive()
           let _ = held
         })
+
         s.start(fn() {
           async.alone(lock, fn() {
             let _ = numbers.receive()
           })
         })
+
         s.start(fn() {
           Async.sleep(Duration.millis(5))
           async.alone(lock, fn() ())
@@ -136,6 +144,7 @@ test "tasks that all wait are stopped by a panic that is caught" {
       })
     })
   }
+
   assert(message.starts_with("`async.simulate` cannot go on"))
 }
 
@@ -154,9 +163,11 @@ test "the deadlock of a simulation inside of a task is caught there" {
           })
         }
       })
+
       outer.wait()
     })
   })
+
   assert(result.starts_with("`async.simulate` cannot go on"))
 }
 
@@ -182,6 +193,7 @@ test "deferred code that waits on a cancelled task is a panic that is caught" {
       })
     })
   }
+
   assert(message.starts_with("waited on a task that was cancelled"))
 }
 

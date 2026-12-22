@@ -3,10 +3,10 @@
 /// `cargo xtask codegen` makes its first part from the `.proto` files in
 /// `compiler/crates/asterion-proto/protos/`.
 
-import std/proto/schema
 import std/async with Async
 import std/grpc
 import std/proto
+import std/proto/schema
 
 /// A question about the services of a server.
 pub type ServerReflectionRequest = {
@@ -136,8 +136,12 @@ pub fn server_reflection_service[E](
 }
 
 impl proto.Message for ServerReflectionRequest {
-  fn full_name() -> String { "grpc.reflection.v1.ServerReflectionRequest" }
+  fn full_name() -> String {
+    "grpc.reflection.v1.ServerReflectionRequest"
+  }
+
   fn file() -> proto.File { reflection_file }
+
   fn empty() -> ServerReflectionRequest {
     ServerReflectionRequest {
       host: "",
@@ -145,6 +149,7 @@ impl proto.Message for ServerReflectionRequest {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -161,27 +166,29 @@ impl proto.Message for ServerReflectionRequest {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> ServerReflectionRequest does Fail[proto.ProtoError] {
     ServerReflectionRequest {
       host: read.read_one(1, proto.string),
       message_request: match read.read_which([3, 4, 5, 6, 7]) {
         3 =>
           Some(ServerReflectionRequestMessageRequest.FileByFilename(read.read_one(3, proto.string)))
-        4 => Some(
-          ServerReflectionRequestMessageRequest.FileContainingSymbol(
-            read.read_one(4, proto.string),
-          ),
-        )
-        5 => Some(
-          ServerReflectionRequestMessageRequest.FileContainingExtension(
-            read.read_one(5, proto.message()),
-          ),
-        )
-        6 => Some(
-          ServerReflectionRequestMessageRequest.AllExtensionNumbersOfType(
-            read.read_one(6, proto.string),
-          ),
-        )
+
+        4 => Some(ServerReflectionRequestMessageRequest.FileContainingSymbol(read.read_one(
+          4,
+          proto.string,
+        )))
+
+        5 => Some(ServerReflectionRequestMessageRequest.FileContainingExtension(read.read_one(
+          5,
+          proto.message(),
+        )))
+
+        6 => Some(ServerReflectionRequestMessageRequest.AllExtensionNumbersOfType(read.read_one(
+          6,
+          proto.string,
+        )))
+
         7 =>
           Some(ServerReflectionRequestMessageRequest.ListServices(read.read_one(7, proto.string)))
         _ => None
@@ -194,6 +201,7 @@ impl proto.Message for ServerReflectionRequest {
 impl proto.Message for ExtensionRequest {
   fn full_name() -> String { "grpc.reflection.v1.ExtensionRequest" }
   fn file() -> proto.File { reflection_file }
+
   fn empty() -> ExtensionRequest {
     ExtensionRequest {
       containing_type: "",
@@ -201,6 +209,7 @@ impl proto.Message for ExtensionRequest {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -210,6 +219,7 @@ impl proto.Message for ExtensionRequest {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> ExtensionRequest does Fail[proto.ProtoError] {
     ExtensionRequest {
       containing_type: read.read_one(1, proto.string),
@@ -220,8 +230,12 @@ impl proto.Message for ExtensionRequest {
 }
 
 impl proto.Message for ServerReflectionResponse {
-  fn full_name() -> String { "grpc.reflection.v1.ServerReflectionResponse" }
+  fn full_name() -> String {
+    "grpc.reflection.v1.ServerReflectionResponse"
+  }
+
   fn file() -> proto.File { reflection_file }
+
   fn empty() -> ServerReflectionResponse {
     ServerReflectionResponse {
       valid_host: "",
@@ -230,6 +244,7 @@ impl proto.Message for ServerReflectionResponse {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -248,29 +263,32 @@ impl proto.Message for ServerReflectionResponse {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> ServerReflectionResponse does Fail[proto.ProtoError] {
     ServerReflectionResponse {
       valid_host: read.read_one(1, proto.string),
       original_request: read.read_optional(2, proto.message()),
       message_response: match read.read_which([4, 5, 6, 7]) {
-        4 => Some(
-          ServerReflectionResponseMessageResponse.FileDescriptorResponse(
-            read.read_one(4, proto.message()),
-          ),
-        )
-        5 => Some(
-          ServerReflectionResponseMessageResponse.AllExtensionNumbersResponse(
-            read.read_one(5, proto.message()),
-          ),
-        )
-        6 => Some(
-          ServerReflectionResponseMessageResponse.ListServicesResponse(
-            read.read_one(6, proto.message()),
-          ),
-        )
-        7 => Some(
-          ServerReflectionResponseMessageResponse.ErrorResponse(read.read_one(7, proto.message())),
-        )
+        4 => Some(ServerReflectionResponseMessageResponse.FileDescriptorResponse(read.read_one(
+          4,
+          proto.message(),
+        )))
+
+        5 => Some(ServerReflectionResponseMessageResponse.AllExtensionNumbersResponse(read.read_one(
+          5,
+          proto.message(),
+        )))
+
+        6 => Some(ServerReflectionResponseMessageResponse.ListServicesResponse(read.read_one(
+          6,
+          proto.message(),
+        )))
+
+        7 => Some(ServerReflectionResponseMessageResponse.ErrorResponse(read.read_one(
+          7,
+          proto.message(),
+        )))
+
         _ => None
       },
       unknown: read.read_unknown([1, 2, 4, 5, 6, 7]),
@@ -279,22 +297,26 @@ impl proto.Message for ServerReflectionResponse {
 }
 
 impl proto.Message for FileDescriptorResponse {
-  fn full_name() -> String { "grpc.reflection.v1.FileDescriptorResponse" }
+  fn full_name() -> String {
+    "grpc.reflection.v1.FileDescriptorResponse"
+  }
+
   fn file() -> proto.File { reflection_file }
+
   fn empty() -> FileDescriptorResponse {
     FileDescriptorResponse {
       file_descriptor_proto: [],
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
-      [
-        proto.repeated(1, proto.bytes, self.file_descriptor_proto),
-      ],
+      [proto.repeated(1, proto.bytes, self.file_descriptor_proto)],
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> FileDescriptorResponse does Fail[proto.ProtoError] {
     FileDescriptorResponse {
       file_descriptor_proto: read.read_repeated(1, proto.bytes),
@@ -304,8 +326,12 @@ impl proto.Message for FileDescriptorResponse {
 }
 
 impl proto.Message for ExtensionNumberResponse {
-  fn full_name() -> String { "grpc.reflection.v1.ExtensionNumberResponse" }
+  fn full_name() -> String {
+    "grpc.reflection.v1.ExtensionNumberResponse"
+  }
+
   fn file() -> proto.File { reflection_file }
+
   fn empty() -> ExtensionNumberResponse {
     ExtensionNumberResponse {
       base_type_name: "",
@@ -313,6 +339,7 @@ impl proto.Message for ExtensionNumberResponse {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -322,6 +349,7 @@ impl proto.Message for ExtensionNumberResponse {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> ExtensionNumberResponse does Fail[proto.ProtoError] {
     ExtensionNumberResponse {
       base_type_name: read.read_one(1, proto.string),
@@ -334,20 +362,18 @@ impl proto.Message for ExtensionNumberResponse {
 impl proto.Message for ListServiceResponse {
   fn full_name() -> String { "grpc.reflection.v1.ListServiceResponse" }
   fn file() -> proto.File { reflection_file }
+
   fn empty() -> ListServiceResponse {
     ListServiceResponse {
       service: [],
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.repeated(1, proto.message(), self.service),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.repeated(1, proto.message(), self.service)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> ListServiceResponse does Fail[proto.ProtoError] {
     ListServiceResponse {
       service: read.read_repeated(1, proto.message()),
@@ -359,20 +385,18 @@ impl proto.Message for ListServiceResponse {
 impl proto.Message for ServiceResponse {
   fn full_name() -> String { "grpc.reflection.v1.ServiceResponse" }
   fn file() -> proto.File { reflection_file }
+
   fn empty() -> ServiceResponse {
     ServiceResponse {
       name: "",
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.one(1, proto.string, self.name),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.one(1, proto.string, self.name)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> ServiceResponse does Fail[proto.ProtoError] {
     ServiceResponse {
       name: read.read_one(1, proto.string),
@@ -384,6 +408,7 @@ impl proto.Message for ServiceResponse {
 impl proto.Message for ErrorResponse {
   fn full_name() -> String { "grpc.reflection.v1.ErrorResponse" }
   fn file() -> proto.File { reflection_file }
+
   fn empty() -> ErrorResponse {
     ErrorResponse {
       error_code: 0,
@@ -391,6 +416,7 @@ impl proto.Message for ErrorResponse {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -400,6 +426,7 @@ impl proto.Message for ErrorResponse {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> ErrorResponse does Fail[proto.ProtoError] {
     ErrorResponse {
       error_code: read.read_one(1, proto.int32),
@@ -437,20 +464,15 @@ fn answering(
 ) -> grpc.Answered does Async {
   with scope = async.scope
   handle body() {
-    ServerReflection.server_reflection_info(requests) => resume(
-      Ok(
-        grpc.stream(scope, fn(out) {
-          while let Some(request) = requests.next() {
-            out.send({
-              ServerReflectionResponse.empty() with
-                valid_host: request.host,
-                original_request: Some(request),
-                message_response: Some(answer(names, files, request)),
-            })
-          }
-        }),
-      ),
-    )
+    ServerReflection.server_reflection_info(requests) => resume(Ok(grpc.stream(scope, fn(out) {
+      while let Some(request) = requests.next() {
+        out.send({ ServerReflectionResponse.empty() with
+          valid_host: request.host,
+          original_request: Some(request),
+          message_response: Some(answer(names, files, request)),
+        })
+      }
+    })))
   }
 }
 
@@ -462,36 +484,38 @@ fn answer(
   let file = fn(is_wanted: fn(proto.File) -> Bool) match found(files, is_wanted) {
     Some(file) => {
       let all = with_imports([], file).map(fn(file) schema.description(file))
-      ServerReflectionResponseMessageResponse.FileDescriptorResponse({
-        FileDescriptorResponse.empty() with
-          file_descriptor_proto: all,
-      })
+      ServerReflectionResponseMessageResponse.FileDescriptorResponse(
+        { FileDescriptorResponse.empty() with file_descriptor_proto: all },
+      )
     }
     None => missing("the server has no such file")
   }
+
   match request.message_request {
     Some(ListServices(_)) => {
       let services = names.map(fn(name) { ServiceResponse.empty() with name: name })
       ListServicesResponse({ ListServiceResponse.empty() with service: services })
     }
+
     Some(FileByFilename(path)) => file(fn(file) schema.path(file) == path)
     Some(FileContainingSymbol(name)) => file(fn(file) schema.declares(file, name))
+
     Some(AllExtensionNumbersOfType(name)) => {
       if found(files, fn(file) schema.declares(file, name)).is_none() {
         return missing("the server has no such type")
       }
       AllExtensionNumbersResponse({ ExtensionNumberResponse.empty() with base_type_name: name })
     }
+
     Some(FileContainingExtension(_)) => missing("the server has no extensions")
     None => missing("the request asks for nothing")
   }
 }
 
 fn missing(message: String) -> ServerReflectionResponseMessageResponse {
-  let error = {
-    ErrorResponse.empty() with
-      error_code: 5,
-      error_message: message,
+  let error = { ErrorResponse.empty() with
+    error_code: 5,
+    error_message: message,
   }
   ServerReflectionResponseMessageResponse.ErrorResponse(error)
 }
@@ -499,14 +523,22 @@ fn missing(message: String) -> ServerReflectionResponseMessageResponse {
 /// The first file that is wanted, of these and those that they import.
 fn found(files: Array[proto.File], is_wanted: fn(proto.File) -> Bool) -> Option[proto.File] {
   files.find_map(fn(file) {
-    if is_wanted(file) { Some(file) } else { found(schema.imports(file), is_wanted) }
+    if is_wanted(file) {
+      Some(file)
+    } else {
+      found(schema.imports(file), is_wanted)
+    }
   })
 }
 
 /// The files with one more and all that it imports, each once.
 fn with_imports(files: Array[proto.File], file: proto.File) -> Array[proto.File] {
-  if files.any(fn(known) schema.path(known) == schema.path(file)) { return files }
+  if files.any(fn(known) schema.path(known) == schema.path(file)) {
+    return files
+  }
   let mut all = files.push(file)
-  for imported in schema.imports(file) { all = with_imports(all, imported) }
+  for imported in schema.imports(file) {
+    all = with_imports(all, imported)
+  }
   all
 }

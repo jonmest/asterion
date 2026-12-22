@@ -15,22 +15,34 @@ fn started[T, E](arguments: Array[String], code: fn() -> T does (Env, E)) -> T d
   handle code() {
     Env.args() => resume(arguments)
     Env.zone() => resume(try zone.named("Asia/Tokyo"))
-    Env.var(name) => if name == "PORT" { resume(Ok("80")) } else { resume(Err(Missing(name))) }
+    Env.var(name) => if name == "PORT" {
+      resume(Ok("80"))
+    } else {
+      resume(Err(Missing(name)))
+    }
   }
 }
 
-test "the arguments come first" { assert(try started(["8080"], port) == Ok("8080")) }
+test "the arguments come first" {
+  assert(try started(["8080"], port) == Ok("8080"))
+}
 
-test "a variable is read" { assert(try started([], port) == Ok("80")) }
+test "a variable is read" {
+  assert(try started([], port) == Ok("80"))
+}
 
 test "a variable that is not set is a failure" {
   let found = try started([], fn() Env.var("HOME"))
   assert(found == Err(Missing("HOME")))
 }
 
-fn hour() -> i32 does Env, Fail[ZoneError] { Env.zone().at(Time.from_unix_millis(0)).time.hour() }
+fn hour() -> i32 does Env, Fail[ZoneError] {
+  Env.zone().at(Time.from_unix_millis(0)).time.hour()
+}
 
-test "times are shown in the zone that the test chooses" { assert(try started([], hour) == Ok(9)) }
+test "times are shown in the zone that the test chooses" {
+  assert(try started([], hour) == Ok(9))
+}
 
 test "the failure says which variable" {
   assert(EnvError.Missing("HOME").display() == "the environment variable `HOME` is not set")

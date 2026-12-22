@@ -27,8 +27,10 @@ program. The command line supplies the files; targets receive the Core `Program`
   declaration at each place and the hints that the editor shows without writing them, for the
   language server.
 - `library()` returns the paths and text of the embedded standard library modules.
-- `Compilation::rename_target` and `Compilation::rename` find the name at a place and the edits
-  that change every use of it, with checks for an invalid, taken, or hidden name.
+- `Compilation::declared` says what the name at a place stands for, `Compilation::uses_in` what each
+  name in a file stands for, and `Compilation::can_rename` whether a declaration can have another
+  name. `project/editor/names.rs` is the one search behind all of them.
+- `Compilation::importable` finds names that a file could use after an import, for completion.
 
 All return a `Compilation`:
 

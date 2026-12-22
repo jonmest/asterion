@@ -17,8 +17,11 @@ fn quantity(count: i32) -> Quantity does Fail[String] {
 
 type Item = { product: String, count: Quantity } deriving (Eq, Debug, Codec)
 
-type Config = { name: String, items: Array[Item], limits: Map[String, Quantity] }
-  deriving (Eq, Debug, Codec)
+type Config = {
+  name: String,
+  items: Array[Item],
+  limits: Map[String, Quantity],
+} deriving (Eq, Debug, Codec)
 
 type Shape =
   | Circle { radius: i32 }
@@ -78,15 +81,22 @@ test "a place outside of every value is empty as data" {
 fn config_file[T, E](content: String, body: fn() -> T does (Files, E)) -> T does E {
   let mut left = content.to_bytes()
   let missing = fn(path: String) FileError { path, problem: NotFound }
+
   handle body() {
     Files.open(path, _) => {
-      if path == "config.json" { resume(Ok(files.file(1))) } else { resume(Err(missing(path))) }
+      if path == "config.json" {
+        resume(Ok(files.file(1)))
+      } else {
+        resume(Err(missing(path)))
+      }
     }
+
     Files.read(_, _) => {
       let bytes = left
       left = []
       resume(Ok(bytes))
     }
+
     Files.read_line(_) => resume(Ok(None))
     Files.write(_, _) => resume(Err(FileError { path: "config.json", problem: NotAllowed }))
     Files.seek(_, _) => resume(Ok(()))

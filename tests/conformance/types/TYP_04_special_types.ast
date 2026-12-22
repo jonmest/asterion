@@ -11,7 +11,9 @@ fn early(flag: Bool) -> String {
 
 fn fail() -> String does Fail[String] { Fail.raise("boom") }
 
-fn as_function(flag: Bool) -> fn() -> i32 { if flag { fn() 1 } else { never() } }
+fn as_function(flag: Bool) -> fn() -> i32 {
+  if flag { fn() 1 } else { never() }
+}
 
 test "Unit and Never fit anywhere" {
   let empty: Unit = {}

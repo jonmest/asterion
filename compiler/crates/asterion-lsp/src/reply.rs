@@ -51,6 +51,11 @@ pub(crate) fn notification(method: &str, params: &Value) -> String {
     json!({ "jsonrpc": "2.0", "method": method, "params": params }).to_string()
 }
 
+/// A request of the server, whose answer says nothing.
+pub(crate) fn request(id: &str, method: &str, params: &Value) -> String {
+    json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string()
+}
+
 /// A line for the log of the editor (`window/logMessage`).
 pub(crate) fn log(message: &str) -> String {
     // 3 is the type of an information.

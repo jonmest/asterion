@@ -6,6 +6,7 @@ effect Tick { fn tick(n: i32) -> Unit }
 fn summed() -> i32 does Tick {
   let mut sum = 0
   let mut i = 0
+
   while i < 5 {
     i = i + 1
     let _: Result[Unit, String] = try {
@@ -16,6 +17,7 @@ fn summed() -> i32 does Tick {
       sum = sum + i
     }
   }
+
   sum
 }
 

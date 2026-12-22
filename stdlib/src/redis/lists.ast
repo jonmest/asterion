@@ -57,8 +57,14 @@ pub fn items[T: Decode](
 
 /// Keeps only the last `count` values, as for a log that must not grow.
 pub fn keep_last(list: String, count: usize) -> Unit does Redis, Fail[RedisError] {
-  if count == 0 { ask(cmd"unlink ${list}") } else { ask(cmd"ltrim ${list} -${count} -1") }
+  if count == 0 {
+    ask(cmd"unlink ${list}")
+  } else {
+    ask(cmd"ltrim ${list} -${count} -1")
+  }
 }
 
 /// How many values there are.
-pub fn len(list: String) -> usize does Redis, Fail[RedisError] { ask(cmd"llen ${list}") }
+pub fn len(list: String) -> usize does Redis, Fail[RedisError] {
+  ask(cmd"llen ${list}")
+}

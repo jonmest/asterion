@@ -4,6 +4,7 @@ expression: json
 ---
 {
   "difference": null,
+  "fixes": [],
   "hints": [
     {
       "edits": [

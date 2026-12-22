@@ -317,14 +317,14 @@ impl Checker<'_, '_> {
         if let Some(advice) = self.advice_for_answer(found, want.ty) {
             return report.note(advice);
         }
+        let repair = self.repair(want.ty, found, node);
+        let report = repair.into_iter().fold(report, Report::fix);
         if are_numbers {
             let report = self.where_fixed(report, found, node);
             return self.number_advice(report, found, want.ty, node);
         }
-        match self.advice(want.ty, found, node) {
-            Some(advice) => report.note(advice),
-            None => report,
-        }
+        let advice = self.advice(want.ty, found, node);
+        advice.into_iter().fold(report, Report::note)
     }
 
     pub(crate) fn subject(&self, because: Because) -> String {

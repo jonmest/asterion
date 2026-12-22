@@ -10,6 +10,7 @@ use asterion_span::{TextRange, TextSize};
 use crate::hints::reported::Change;
 
 /// An import of the file, and the names that it will have.
+#[derive(Clone)]
 struct Written {
     range: TextRange,
     path: String,
@@ -19,6 +20,7 @@ struct Written {
     state: State,
 }
 
+#[derive(Clone)]
 struct Name {
     text: String,
     /// Where it is, unless it is new.
@@ -33,7 +35,8 @@ enum State {
 }
 
 /// The imports of a file, and the changes that were asked for.
-pub(super) struct Imports<'source> {
+#[derive(Clone)]
+pub(crate) struct Imports<'source> {
     source: &'source str,
     written: Vec<Written>,
     /// New imports, each as its whole line.
@@ -43,7 +46,7 @@ pub(super) struct Imports<'source> {
 }
 
 impl<'source> Imports<'source> {
-    pub(super) fn new(source: &'source str) -> Self {
+    pub(crate) fn new(source: &'source str) -> Self {
         let mut imports = Self {
             source,
             written: Vec::new(),
@@ -60,7 +63,7 @@ impl<'source> Imports<'source> {
     }
 
     /// Takes the name at `range` out of its import, or the whole import that is there.
-    pub(super) fn drop(&mut self, range: TextRange) {
+    pub(crate) fn drop(&mut self, range: TextRange) {
         for import in &mut self.written {
             if import.range == range {
                 import.state = State::Dropped;
@@ -76,7 +79,7 @@ impl<'source> Imports<'source> {
     }
 
     /// Imports the module `path`, and `name` of it if there is one.
-    pub(super) fn add(&mut self, path: &str, name: Option<&str>) {
+    pub(crate) fn add(&mut self, path: &str, name: Option<&str>) {
         let mut written = self.written.iter_mut();
         let Some(import) = written.find(|import| import.path == path) else {
             let names = name.map_or_else(String::new, |name| format!(" with {name}"));
@@ -86,16 +89,21 @@ impl<'source> Imports<'source> {
         if let Some(name) = name
             && !import.names.iter().any(|other| other.text == name)
         {
-            import.names.push(Name {
+            let is_sorted = import.names.is_sorted_by_key(|other| other.text.as_str());
+            let mut others = import.names.iter();
+            let later = others.position(|other| is_sorted && *other.text > *name);
+            let new = Name {
                 text: name.to_owned(),
                 range: None,
-            });
+            };
+            let at = later.unwrap_or(import.names.len());
+            import.names.insert(at, new);
         }
         import.state = State::Changed;
     }
 
     /// What changes in the text.
-    pub(super) fn changes(self) -> Vec<Change> {
+    pub(crate) fn changes(self) -> Vec<Change> {
         let mut changes = Vec::new();
         let mut new = self.new.join("\n");
         for import in &self.written {
@@ -122,14 +130,23 @@ impl<'source> Imports<'source> {
         changes
     }
 
-    /// Puts a new import before the first one that the formatter puts after it, or after all of them.
+    /// Puts a new import where the formatter puts it: in the group of the standard library, which is
+    /// first, or in that of the others, and there before the first one with a later path.
     fn inserted(&self, new: &str) -> Change {
-        let mut written = self.written.iter();
-        let later = written.find(|import| place(&import.start) > place(new));
+        let is_standard = is_standard(new);
+        let group = self.written.iter();
+        let mut group = group.filter(|import| self::is_standard(&import.start) == is_standard);
+        let later = group
+            .clone()
+            .find(|import| words(&import.start).gt(words(new)));
         let (at, text) = if let Some(later) = later {
             (later.range.start(), format!("{new}\n"))
-        } else if let Some(last) = self.written.last() {
+        } else if let Some(last) = group.next_back() {
             (last.range.end(), format!("\n{new}"))
+        } else if let (true, Some(first)) = (is_standard, self.written.first()) {
+            (first.range.start(), format!("{new}\n\n"))
+        } else if let Some(last) = self.written.last() {
+            (last.range.end(), format!("\n\n{new}"))
         } else {
             (self.declarations, format!("{new}\n\n"))
         };
@@ -148,10 +165,14 @@ impl<'source> Imports<'source> {
     }
 }
 
-/// What the order of an import depends on: those of the standard library are first, and then the
-/// path counts.
-fn place(import: &str) -> (bool, &str) {
-    (!import.starts_with("import std/"), import)
+fn is_standard(import: &str) -> bool {
+    import.starts_with("import std/")
+}
+
+/// The words of the path of an import, by which the formatter sorts.
+fn words(import: &str) -> impl Iterator<Item = &str> {
+    let path = import.split(' ').nth(1).unwrap_or_default();
+    path.split('/')
 }
 
 impl Written {
@@ -160,7 +181,10 @@ impl Written {
         if names.is_empty() {
             return self.start.clone();
         }
-        format!("{} with {}", self.start, names.join(", "))
+        let line = format!("{} with {}", self.start, names.join(", "));
+        // Many names are written below each other.
+        let written = asterion_fmt::format(&line);
+        written.map_or(line, |written| written.trim_end().to_owned())
     }
 }
 

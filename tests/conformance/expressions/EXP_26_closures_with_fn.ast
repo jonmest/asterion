@@ -10,10 +10,23 @@ test "closures are written with fn" {
   let pair = fn((a, b)) a + b
   let zero = fn() 0
   assert(apply(double, 2) == 4 && typed(1) == 2 && pair((1, 2)) == 3 && zero() == 0)
-  assert(apply(fn(n) { let m = n * 2; m + 1 }, 2) == 5)
+
+  assert(
+    apply(
+      fn(n) {
+        let m = n * 2
+        m + 1
+      },
+      2,
+    )
+      == 5,
+  )
+
   assert(twice(fn() 3) == 6)
+
   let all = [1, 2, 3].map(fn(n) n + 1).filter(fn(n) n > 2)
   assert(all == [3, 4])
+
   let long = apply(
     fn(number) {
       let more = number + 1
@@ -21,6 +34,7 @@ test "closures are written with fn" {
     },
     1,
   )
+
   assert(long == 4 && (fn(n) n)(1) == 1)
   assert(long_list() == 10)
 }

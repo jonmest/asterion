@@ -43,10 +43,12 @@ test "a handler function connects an effect and may use another" {
         resume(())
       }
     }
+
     logged
   } {
     Fail.raise(Missing) => -1
   }
+
   assert(value == 14 && prints == 1)
 }
 

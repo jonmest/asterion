@@ -4,8 +4,8 @@
 /// Handlers of events and keys are left out: they need the script. The field `textarea` has its
 /// text as content, because the attribute `value` means nothing there in HTML.
 
-import std/page/html with Attribute
 import std/page with Page
+import std/page/html with Attribute
 
 /// An element whose end tag is not written yet.
 type Open = {
@@ -18,7 +18,10 @@ type Open = {
 
 /// `content` with the characters that mean something in HTML text as references.
 pub fn escaped_text(content: String) -> String {
-  content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+  content
+    .replace("&", "&amp;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
 }
 
 /// `content` for an attribute value between double quotes.
@@ -42,6 +45,7 @@ fn without_top(stack: Array[Open]) -> Array[Open] = stack.take(stack.len() - 1)
 pub fn markup[Event, E](body: fn() -> Unit does (Page[Event], E)) -> String does E {
   let mut out = ""
   let mut stack: Array[Open] = []
+
   // Completes the start tag of the element that is open, before a child of it.
   let start = fn() {
     match top_of(stack) {
@@ -53,6 +57,7 @@ pub fn markup[Event, E](body: fn() -> Unit does (Page[Event], E)) -> String does
       _ => ()
     }
   }
+
   handle body() {
     Page.open(name) => {
       start()
@@ -60,15 +65,20 @@ pub fn markup[Event, E](body: fn() -> Unit does (Page[Event], E)) -> String does
       stack = stack.push(Open { name, is_started: false, content: "" })
       resume(())
     }
+
     Page.close() => {
       let Some(top) = top_of(stack) else { panic("`Page.close` without an element that is open") }
       stack = without_top(stack)
       let started = if top.is_started { "" } else { ">" }
-      let end =
-        if page.is_void(top.name) { "" } else { "${escaped_text(top.content)}</${top.name}>" }
+      let end = if page.is_void(top.name) {
+        ""
+      } else {
+        "${escaped_text(top.content)}</${top.name}>"
+      }
       out = "${out}${started}${end}"
       resume(())
     }
+
     Page.attribute(attribute) => {
       match top_of(stack) {
         None => panic("an attribute outside of every element")
@@ -81,13 +91,16 @@ pub fn markup[Event, E](body: fn() -> Unit does (Page[Event], E)) -> String does
           _ => out = "${out}${written(attribute)}"
         }
       }
+
       resume(())
     }
+
     Page.text(content) => {
       start()
       out = "${out}${escaped_text(content)}"
       resume(())
     }
   }
+
   out
 }

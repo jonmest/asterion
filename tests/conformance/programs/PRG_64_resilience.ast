@@ -22,11 +22,14 @@ effect Track {
 
 fn zeros(count: usize) -> Array[u8] { bytes(0, count) }
 
-fn bytes(byte: u8, count: usize) -> Array[u8] { " ".repeat(count).to_bytes().map(fn(_) byte) }
+fn bytes(byte: u8, count: usize) -> Array[u8] {
+  " ".repeat(count).to_bytes().map(fn(_) byte)
+}
 
 test "retry tries named failures again with growing waits" {
   let mut events: Array[String] = []
   let mut now: i64 = 0
+
   let result: Result[i32, String] = handle {
     try async.simulate(fn() {
       let mut tries = 0
@@ -39,6 +42,7 @@ test "retry tries named failures again with growing waits" {
         },
         report: Some(fn(event: resilience.RetryEvent) Saw.note(event.debug())),
       )
+
       tries = tries + 1
       if tries < 3 { Fail.raise("busy") } else { tries }
     })
@@ -48,15 +52,19 @@ test "retry tries named failures again with growing waits" {
       now = now + 1000
       resume(at)
     }
+
     Clock.elapsed_nanos() => resume(0)
     Random.bytes(count) => resume(zeros(count))
+
     Saw.note(text) => {
       events = events.push(text)
       resume(())
     }
   }
+
   assert(result == Ok(3))
   check(events.len() == 2, events.debug())
+
   let wait = events[0]
   check(wait.contains("WillRetry { next: 2, wait: 100ms }"), wait)
 }
@@ -82,6 +90,7 @@ test "retry stops on a failure that the program does not name and after most tri
     Random.bytes(count) => resume(zeros(count))
   }
   check(stopped == Err("fatal") && fired == 1, stopped.debug())
+
   let mut tried = 0
   let spent: Result[i32, String] = handle {
     try async.simulate(fn() {
@@ -97,20 +106,21 @@ test "retry stops on a failure that the program does not name and after most tri
     Clock.elapsed_nanos() => resume(0)
     Random.bytes(count) => resume(zeros(count))
   }
+
   check(spent == Err("busy") && tried == 3, spent.debug())
 }
 
 test "retry limits all tries together and respects retry-after" {
   let mut looks = 0
   let mut tried = 0
+
   let spent: Result[i32, String] = handle {
     try async.simulate(fn() {
       with resilience.retry(
-        {
-          resilience.retry_policy() with
-            most: 9,
-            chance: 0.0,
-            limit: Duration.seconds(5),
+        { resilience.retry_policy() with
+          most: 9,
+          chance: 0.0,
+          limit: Duration.seconds(5),
         },
         fn(_problem: String) resilience.Decision.Again,
       )
@@ -132,13 +142,18 @@ test "retry limits all tries together and respects retry-after" {
     try async.simulate(fn() {
       let mut tries = 0
       with resilience.retry(
-        { resilience.retry_policy() with most: 3, first: Duration.millis(1), chance: 0.0 },
+        { resilience.retry_policy() with
+          most: 3,
+          first: Duration.millis(1),
+          chance: 0.0,
+        },
         fn(_problem: String) resilience.Decision.After(Duration.seconds(7)),
         report: Some(fn(event: resilience.RetryEvent) match event {
           WillRetry { wait, .. } => Saw.note("${wait.to_millis()}")
           GaveUp { .. } => ()
         }),
       )
+
       tries = tries + 1
       if tries < 2 { Fail.raise("busy") } else { 4 }
     })
@@ -146,6 +161,7 @@ test "retry limits all tries together and respects retry-after" {
     Clock.now() => resume(Time.from_unix_millis(0))
     Clock.elapsed_nanos() => resume(0)
     Random.bytes(count) => resume(zeros(count))
+
     Saw.note(text) => {
       let number = match try i64.parse(text) {
         Ok(number) => number
@@ -156,14 +172,17 @@ test "retry limits all tries together and respects retry-after" {
     }
   }
   check(delivered == Ok(4) && waits == [7000], waits.debug())
+
   let response = http.response(503, "").with_header("retry-after", "3")
   assert(resilience.retry_after(response, Time.from_unix_millis(0)) == Some(Duration.seconds(3)))
+
   let dated = http.response(503, "").with_header("retry-after", "Sun, 06 Nov 1994 08:49:37 GMT")
   let before = match try Time.parse("1994-11-06T08:48:37Z") {
     Ok(at) => at
     Err(_) => panic("time")
   }
   assert(resilience.retry_after(dated, before) == Some(Duration.seconds(60)))
+
   let bad = http.response(503, "").with_header("retry-after", "soon")
   assert(resilience.retry_after(bad, before) == None)
 }
@@ -191,6 +210,7 @@ fn waits(chance: f64, byte: u8, decision: resilience.Decision) -> Array[Duration
       resume(())
     }
   }
+
   assert(result == Err("busy"))
   waits
 }
@@ -207,6 +227,7 @@ test "a request is tried again if it can work a moment later" {
   let after = fn(problem: HttpProblem) clock.at(Time.from_unix_millis(784111717000)) {
     resilience.for_http(HttpError { url: "http://service", problem })
   }
+
   let status = fn(status: u16) HttpProblem.Unexpected(http.response(status, ""))
   let later =
     fn(text: String) HttpProblem.Unexpected(http.response(503, "").with_header("retry-after", text))
@@ -228,6 +249,7 @@ test "a program tries its requests again with one line" {
     }
     http.response(200, "")
   }
+
   let start = Time.from_unix_millis(0)
   let (response, took) = handle {
     async.simulate_at(start) {
@@ -237,6 +259,7 @@ test "a program tries its requests again with one line" {
   } {
     Random.bytes(count) => resume(zeros(count))
   }
+
   assert(response.is_ok() && asked == 3 && took == Duration.seconds(4))
 }
 
@@ -257,6 +280,7 @@ test "retry policies with impossible values are panics" {
     }
   }
   assert(one.contains("at least one try"))
+
   let two = assert_panics {
     handle async.simulate(fn() {
       let _: Result[Unit, String] = try resilience.retry(
@@ -272,6 +296,7 @@ test "retry policies with impossible values are panics" {
     }
   }
   assert(two.contains("growth"))
+
   let three = assert_panics {
     handle async.simulate(fn() {
       let _: Result[Unit, String] = try resilience.retry(
@@ -286,18 +311,25 @@ test "retry policies with impossible values are panics" {
       Random.bytes(count) => resume(zeros(count))
     }
   }
+
   assert(three.contains("chance"))
 }
 
 test "breaker opens after failures, waits, and closes after success" {
   let mut events: Array[String] = []
   let mut now: i64 = 0
+
   let outcome = handle {
     async.simulate(fn() {
       with resilience.shared
-      let policy = { resilience.breaker_policy() with failures: 2, open_for: Duration.seconds(10) }
+      let policy = { resilience.breaker_policy() with
+        failures: 2,
+        open_for: Duration.seconds(10),
+      }
+
       let counts = fn(problem: String) problem == "down"
       let report = Some(fn(event: resilience.BreakerEvent) Saw.note(event.debug()))
+
       let first: Result[i32, String] = try resilience.breaker(
         "service",
         policy,
@@ -306,6 +338,7 @@ test "breaker opens after failures, waits, and closes after success" {
       ) {
         Fail.raise("down")
       }
+
       let second: Result[i32, String] = try resilience.breaker(
         "service",
         policy,
@@ -314,6 +347,7 @@ test "breaker opens after failures, waits, and closes after success" {
       ) {
         Fail.raise("down")
       }
+
       let ignored: Result[i32, String] = try resilience.breaker(
         "service",
         policy,
@@ -323,6 +357,7 @@ test "breaker opens after failures, waits, and closes after success" {
         Fail.raise("other")
       }
       now = 1000
+
       let third: Result[i32, String] = try resilience.breaker(
         "service",
         policy,
@@ -331,6 +366,7 @@ test "breaker opens after failures, waits, and closes after success" {
       ) {
         7
       }
+
       (first, second, ignored, third)
     })
   } {
@@ -341,6 +377,7 @@ test "breaker opens after failures, waits, and closes after success" {
       resume(())
     }
   }
+
   let (first, second, ignored, third) = outcome
   assert(first == Err("down") && second == Err("down") && ignored == Err("other") && third == Ok(7))
   check(events.len() >= 3, events.debug())
@@ -352,6 +389,7 @@ test "breaker opens after failures, waits, and closes after success" {
 test "at_most lets only so many run at once, and can refuse" {
   let mut running = 0
   let mut most_seen = 0
+
   let value = handle {
     async.simulate(fn() {
       with resilience.shared
@@ -368,10 +406,12 @@ test "at_most lets only so many run at once, and can refuse" {
               Async.sleep(Duration.millis(10))
               1
             }
+
             assert(answer.is_ok())
           }
         }
       })
+
       9
     })
   } {
@@ -395,16 +435,19 @@ test "at_most lets only so many run at once, and can refuse" {
           Async.sleep(Duration.millis(50))
         }
       }
+
       let other = scope.spawn {
         Async.sleep(Duration.millis(1))
         resilience.at_most("one", 1, resilience.Full.Refuse) { 5 }
       }
+
       let first = holder.wait()
       let second = other.wait()
       (first.is_ok(), second.is_err())
     })
   })
   assert(refused == (true, true))
+
   assert(
     assert_panics {
       async.simulate(fn() {
@@ -441,8 +484,13 @@ test "rate allows so many in a time for each key" {
     }
     Clock.elapsed_nanos() => resume(0)
   }
+
   let (a, b, c, other, waited) = outcome
-  check(a == Ok(1) && b == Ok(2) && other == Ok(4) && waited == Ok(5), "${a.debug()} ${c.debug()}")
+  check(
+    a == Ok(1) && b == Ok(2) && other == Ok(4) && waited == Ok(5),
+    "${a.debug()} ${c.debug()}",
+  )
+
   check(c.is_err(), c.debug())
 }
 
@@ -476,6 +524,7 @@ test "at_most serves waiters in the order in which they came" {
               Saw.note("${name}-end")
               name
             }
+
             assert(answer.is_ok())
           })
         }
@@ -487,7 +536,11 @@ test "at_most serves waiters in the order in which they came" {
       resume(())
     }
   }
-  check(order == ["a-begin", "a-end", "b-begin", "b-end", "c-begin", "c-end"], order.debug())
+
+  check(
+    order == ["a-begin", "a-end", "b-begin", "b-end", "c-begin", "c-end"],
+    order.debug(),
+  )
 }
 
 test "a cancelled at_most waiter leaves the queue" {
@@ -507,6 +560,7 @@ test "a cancelled at_most waiter leaves the queue" {
             1
           }
         })
+
         scope.start(fn() {
           let stopped: Option[Result[i32, resilience.Busy]] = async.timeout(
             Duration.millis(5),
@@ -517,11 +571,13 @@ test "a cancelled at_most waiter leaves the queue" {
               }
             },
           )
+
           match stopped {
             None => Saw.note("timed-out")
             Some(_) => Saw.note("not-cancelled")
           }
         })
+
         scope.start(fn() {
           let result: Result[i32, resilience.Busy] = resilience.at_most(
             "cancel",
@@ -541,18 +597,25 @@ test "a cancelled at_most waiter leaves the queue" {
       resume(())
     }
   }
+
   check(order == ["holder", "timed-out", "next", "next-done"], order.debug())
 }
 
 test "after the open time one call tries the breaker and the others wait for its answer" {
   let mut now: i64 = 0
   let mut order: Array[String] = []
+
   let outcome = handle {
     async.simulate(fn() {
       with resilience.shared
-      let policy = { resilience.breaker_policy() with failures: 1, open_for: Duration.seconds(10) }
+      let policy = { resilience.breaker_policy() with
+        failures: 1,
+        open_for: Duration.seconds(10),
+      }
+
       let counts = fn(problem: String) problem == "down"
       let report = Some(fn(event: resilience.BreakerEvent) Saw.note(event.debug()))
+
       let first: Result[i32, String] = try resilience.breaker(
         "half",
         policy,
@@ -562,6 +625,7 @@ test "after the open time one call tries the breaker and the others wait for its
         Fail.raise("down")
       }
       now = 20000
+
       async.scope(fn(scope) {
         scope.start(fn() {
           let result: Result[i32, String] = try resilience.breaker(
@@ -575,8 +639,10 @@ test "after the open time one call tries the breaker and the others wait for its
             Saw.note("probe-end")
             10
           }
+
           if result.is_ok() { Saw.note("probe-ok") }
         })
+
         scope.start(fn() {
           let result: Result[i32, String] = try resilience.breaker(
             "half",
@@ -589,6 +655,7 @@ test "after the open time one call tries the breaker and the others wait for its
           }
           if result.is_ok() { Saw.note("other-ok") }
         })
+
         scope.start(fn() {
           let result: Result[i32, String] = try resilience.breaker(
             "half",
@@ -602,6 +669,7 @@ test "after the open time one call tries the breaker and the others wait for its
           if result.is_ok() { Saw.note("other-ok") }
         })
       })
+
       first
     })
   } {
@@ -612,12 +680,18 @@ test "after the open time one call tries the breaker and the others wait for its
       resume(())
     }
   }
+
   assert(outcome == Err("down"))
   check(order.count(fn(text) text == "probe-start") == 1, order.debug())
   check(order.count(fn(text) text == "probe-end") == 1, order.debug())
-  match (order.position(fn(text) text == "probe-end"), order.position(fn(text) text == "other")) {
+
+  match (
+    order.position(fn(text) text == "probe-end"),
+    order.position(fn(text) text == "other"),
+  ) {
     (Some(end), Some(other)) => check(end < other, order.debug())
     _ => panic(order.debug())
   }
+
   check(order.count(fn(text) text == "other-ok") == 2, order.debug())
 }

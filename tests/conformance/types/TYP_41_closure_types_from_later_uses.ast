@@ -10,7 +10,9 @@ fn apply_to[A, B](a: A, f: fn(A) -> B) -> B { f(a) }
 
 effect Ask { fn ask() -> i32 }
 
-fn apply_effect[A, B, E](a: A, f: fn(A) -> B does E) -> B does E { f(a) }
+fn apply_effect[A, B, E](a: A, f: fn(A) -> B does E) -> B does E {
+  f(a)
+}
 
 test "a call after the closure gives its parameter a type" {
   let at_least = fn(x) x.max(5)

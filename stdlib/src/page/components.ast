@@ -27,11 +27,11 @@ import std/async with Async
 import std/clock with Clock
 import std/http with HttpError, Request, Response
 import std/json with Decode, Encode, Json
+import std/page with Page
+import std/page/intent with Intent, Kind, Ready
+import std/page/parts with Changes, Event, Parts, State
 import std/random with Random
 import std/remote with Problem
-import std/page/intent with Kind, Ready, Intent
-import std/page with Page
-import std/page/parts with Changes, Event, Parts, State
 
 /// What a component can do while it is drawn: say what is on the page, keep state, and load data.
 pub effect View = Intent[Event], Page[Event], Parts, State
@@ -186,12 +186,16 @@ pub fn wait_for[T, X](call: Call[T, X]) -> Result[T, Problem[X]] does Changes {
 }
 
 /// Goes to `address` of the page, from the code of an event.
-pub fn go(address: String) -> Unit does Changes { Changes.go(address) }
+pub fn go(address: String) -> Unit does Changes {
+  Changes.go(address)
+}
 
 /// Puts the focus on the field or the button `label`, from the code of an event, once the page
 /// shows it: `is_editing.set(true)` and then `focus("Title")`. If several have this label, it is the
 /// one nearest to what has the focus now.
-pub fn focus(label: String) -> Unit does Changes { Changes.focus(label) }
+pub fn focus(label: String) -> Unit does Changes {
+  Changes.focus(label)
+}
 
 /// Runs `run` beside the code of this event, which goes on at once. So a button is not busy while a
 /// message waits to go away:
@@ -214,7 +218,9 @@ pub fn focus(label: String) -> Unit does Changes { Changes.focus(label) }
 ///   intent.line(message.now())
 /// }
 /// ```
-pub fn start(run: kept fn() -> Unit does Action) -> Unit does Changes { Changes.start(run) }
+pub fn start(run: kept fn() -> Unit does Action) -> Unit does Changes {
+  Changes.start(run)
+}
 
 /// A button that runs `run` when it is pressed. While that code runs, as while it waits for a
 /// service, a second press does nothing, and the button keeps the focus. With `disabled`, it cannot
@@ -226,7 +232,12 @@ pub fn button(
   run: kept fn() -> Unit does Action,
 ) -> Unit does View {
   let key = key_of(label)
-  intent.action(label, kind, Gives(Event.Act { key, overlap: Once, run }), ready(key, disabled))
+  intent.action(
+    label,
+    kind,
+    Gives(Event.Act { key, overlap: Once, run }),
+    ready(key, disabled),
+  )
 }
 
 fn ready(key: String, disabled: Bool) -> Ready does Parts {
@@ -266,7 +277,9 @@ pub fn submit(label: String, kind: Kind = Main, disabled: Bool = false) -> Unit 
 }
 
 /// The key of the event of `label` in the part that is drawn.
-fn key_of(label: String) -> String does Parts { inside(Parts.here(), label) }
+fn key_of(label: String) -> String does Parts {
+  inside(Parts.here(), label)
+}
 
 /// The event with `key` for each value that people put into a field.
 fn changes[T](key: String, changed: kept fn(T) -> Unit does Action) -> fn(T) -> Event {
@@ -321,9 +334,17 @@ pub fn choice[T: Eq + Display](
   changed: kept fn(T) -> Unit does Action,
 ) -> Unit does View {
   let chosen = fn(text: String) -> Unit does Action {
-    if let Some(value) = all.find(fn(value) "${value}" == text) { changed(value) }
+    if let Some(value) = all.find(fn(value) "${value}" == text) {
+      changed(value)
+    }
   }
-  intent.choice(label, "${value}", all.map(fn(value) "${value}"), changes(key_of(label), chosen))
+
+  intent.choice(
+    label,
+    "${value}",
+    all.map(fn(value) "${value}"),
+    changes(key_of(label), chosen),
+  )
 }
 
 /// The code that runs for each change of the text of the element that is open, such as a search

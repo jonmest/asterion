@@ -6,11 +6,13 @@
 //! not wait for its last change to be analyzed.
 
 use asterion_compile::asterion_syntax::ast::{self, AstNode};
-use asterion_compile::asterion_syntax::{SyntaxKind, parse};
+use asterion_compile::asterion_syntax::{SyntaxKind, SyntaxToken, parse};
 use asterion_compile::{Candidate, CandidateKind, Library};
 use asterion_span::TextSize;
 use serde_json::{Value, json};
 
+use crate::hints::Imports;
+use crate::reply;
 use crate::text::{self, Encoding, Position};
 use crate::workspace::Analyzed;
 
@@ -27,6 +29,8 @@ const AT_TOP: [&str; 11] = [
 /// What is asked at a place.
 #[derive(Debug, PartialEq, Eq)]
 enum Asked {
+    /// The place is in a comment or in text, or a new name is written there.
+    Nothing,
     /// What follows a dot after the code that ends at the first offset, up to the end of the name
     /// at the second.
     Member(usize, usize),
@@ -53,14 +57,52 @@ enum Keywords {
 /// What is asked at a place in a document.
 pub(crate) struct Question {
     asked: Asked,
+    /// What was typed of the name at the place.
+    word: String,
 }
 
 impl Question {
     pub(crate) fn new(source: &str, position: Position, encoding: Encoding) -> Self {
         let offset = usize::from(text::offset(source, position, encoding));
+        let before = source.get(..offset).unwrap_or_default();
         Self {
             asked: asked(source, offset),
+            word: last_word(before).to_owned(),
         }
+    }
+
+    /// Names that the file does not import yet, if a name is asked for. They are those of the
+    /// letters that were typed, so the editor has to ask again after the next one.
+    pub(crate) fn importable(
+        &self,
+        analyses: &[Analyzed<'_>],
+        library: &Library,
+    ) -> Vec<Candidate> {
+        let (Asked::Name(_, Keywords::None | Keywords::InCode), Some(analyzed)) =
+            (&self.asked, analyses.first())
+        else {
+            return Vec::new();
+        };
+        let compilation = analyzed.compilation;
+        compilation.importable(library, analyzed.file, &self.word)
+    }
+
+    /// What can follow a dot after a name that nothing in the file has, but another module.
+    pub(crate) fn importable_members(
+        &self,
+        analyses: &[Analyzed<'_>],
+        library: &Library,
+        source: &str,
+    ) -> Option<Vec<Candidate>> {
+        let (Asked::Member(end, _), Some(analyzed)) = (&self.asked, analyses.first()) else {
+            return None;
+        };
+        let before = source.get(..*end)?;
+        let name = last_word(before);
+        let ahead = before.strip_suffix(name)?;
+        let compilation = analyzed.compilation;
+        let is_alone = !name.is_empty() && !ahead.ends_with('.');
+        is_alone.then(|| compilation.importable_members(library, analyzed.file, name))?
     }
 
     /// The candidates of the first analysis that knows what is asked, or `None` if none does.
@@ -75,6 +117,7 @@ impl Question {
             let file = analyzed.file;
             let at = |offset| place_in(compilation.files[file].text(), source, offset);
             match &self.asked {
+                Asked::Nothing => Some(Vec::new()),
                 Asked::Member(end, _) => {
                     at(*end).and_then(|end| compilation.members(library, file, end))
                 }
@@ -110,10 +153,19 @@ impl Question {
         ))
     }
 
-    /// The answer, with the candidates that were found and the keywords that can be there, in
-    /// this order.
-    pub(crate) fn answer(&self, candidates: &[Candidate]) -> Value {
-        let mut items: Vec<_> = candidates.iter().map(item).collect();
+    /// The answer, with the candidates that were found, the keywords that can be there, and the
+    /// names to import, in this order. `source` is the text that gets the imports.
+    pub(crate) fn answer(
+        &self,
+        candidates: &[Candidate],
+        importable: &[Candidate],
+        source: &str,
+        encoding: Encoding,
+    ) -> Value {
+        let imports = Imports::new(source);
+        let written = |candidate| item(candidate, &imports, source, encoding);
+        let mut items: Vec<_> = candidates.iter().map(written).collect();
+        let is_name = matches!(self.asked, Asked::Name(..));
         if let Asked::Name(_, keywords) = self.asked {
             let words = match keywords {
                 Keywords::None => &[][..],
@@ -122,22 +174,66 @@ impl Question {
             };
             items.extend(words.iter().map(|word| keyword(word)));
         }
+        // A variable hides a module, so what the module has cannot be written there.
+        let is_hidden = |other: &&Candidate| {
+            let name = other.written.as_ref().unwrap_or(&other.label);
+            let first = name.split('.').next().unwrap_or_default();
+            let mut known = candidates.iter();
+            known.any(|known| known.label == first && known.kind != CandidateKind::Module)
+        };
+        let importable = importable.iter().filter(|other| !is_hidden(other));
+        items.extend(importable.map(written));
         for (number, item) in items.iter_mut().enumerate() {
             if let Some(fields) = item.as_object_mut() {
                 fields.insert("sortText".to_owned(), json!(format!("{number:04}")));
             }
         }
-        json!({ "isIncomplete": false, "items": items })
+        json!({ "isIncomplete": is_name, "items": items })
     }
+}
+
+/// The letters before the place that are one name.
+fn last_word(before: &str) -> &str {
+    let mut words = before.rsplit(|character: char| !is_name(character));
+    words.next().unwrap_or_default()
+}
+
+/// Whether the place is in a comment, in text, or in a name that the code gives to something new,
+/// where no other name helps.
+fn needs_no_name(source: &str, offset: usize, word: &str) -> bool {
+    let root = parse(source).syntax();
+    let Ok(at) = TextSize::try_from(offset) else {
+        return true;
+    };
+    let tokens = root.token_at_offset(at);
+    let is_quote =
+        |token: &SyntaxToken| matches!(token.kind(), SyntaxKind::Quote | SyntaxKind::RawQuote);
+    let is_empty_text = tokens.clone().count() == 2 && tokens.clone().all(|token| is_quote(&token));
+    let is_inside = tokens.left_biased().is_some_and(|token| {
+        let kind = token.kind();
+        let is_open = matches!(
+            kind,
+            SyntaxKind::LineComment | SyntaxKind::DocComment | SyntaxKind::StringText
+        );
+        let is_before_end = kind == SyntaxKind::BlockComment && at < token.text_range().end();
+        token.text_range().start() < at && (is_open || is_before_end)
+    });
+    if is_empty_text || is_inside {
+        return true;
+    }
+    let ahead = source.get(..offset - word.len()).unwrap_or_default();
+    let declaring = last_word(ahead.trim_end_matches(' '));
+    let is_lower = !word.starts_with(|first: char| first.is_uppercase());
+    is_lower && ahead.ends_with(' ') && matches!(declaring, "let" | "mut" | "fn")
 }
 
 /// What is asked at `offset` of `source`.
 fn asked(source: &str, offset: usize) -> Asked {
     let before = source.get(..offset).unwrap_or_default();
-    let word = before
-        .rsplit(|character: char| !is_name(character))
-        .next()
-        .unwrap_or_default();
+    let word = last_word(before);
+    if needs_no_name(source, offset, word) {
+        return Asked::Nothing;
+    }
     let start = before.len() - word.len();
     let ahead = before.get(..start).unwrap_or_default();
     if let Some(found) = import_asked(before) {
@@ -275,18 +371,36 @@ pub(crate) fn place_in(analyzed: &str, source: &str, offset: usize) -> Option<Te
     TextSize::try_from(place).ok()
 }
 
-/// A candidate as the protocol writes it.
-fn item(candidate: &Candidate) -> Value {
+/// A candidate as the protocol writes it, with the change of the imports that it needs.
+fn item(candidate: &Candidate, imports: &Imports<'_>, source: &str, encoding: Encoding) -> Value {
+    let label = candidate.written.as_ref().unwrap_or(&candidate.label);
     let mut item = json!({
-        "label": candidate.label,
+        "label": label,
         "kind": kind(candidate.kind),
         "detail": candidate.detail,
     });
-    if !candidate.doc.is_empty()
-        && let Some(fields) = item.as_object_mut()
-    {
+    let Some(fields) = item.as_object_mut() else {
+        return item;
+    };
+    let mut add = |name: &str, value: Value| fields.insert(name.to_owned(), value);
+    if !candidate.doc.is_empty() {
         let doc = json!({ "kind": "markdown", "value": candidate.doc });
-        fields.insert("documentation".to_owned(), doc);
+        add("documentation", doc);
+    }
+    if candidate.written.is_some() {
+        // `req` finds `http.request`.
+        add("filterText", json!(candidate.label));
+        add("insertText", json!(label));
+    }
+    if let Some(import) = &candidate.import {
+        let mut imports = imports.clone();
+        imports.add(&import.path, import.name.as_deref());
+        let changes = imports.changes().into_iter().map(|change| {
+            let range = reply::range(text::range(source, change.range, encoding));
+            json!({ "range": range, "newText": change.text })
+        });
+        add("additionalTextEdits", changes.collect());
+        add("labelDetails", json!({ "description": import.path }));
     }
     item
 }

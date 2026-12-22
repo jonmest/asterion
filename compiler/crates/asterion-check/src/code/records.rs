@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use asterion_diag::{Difference, Item, List, Part, Report, Side};
+use asterion_diag::{Difference, Edit, Fix, Item, List, Part, Report, Side};
 use asterion_resolve::{Constructor, Expr, ExprId, FieldValue, TypeDefinition};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -154,7 +154,8 @@ impl Checker<'_, '_> {
         let missing_here = format!("{} {verb} missing", headline::listed(&texts));
         if unknown.is_empty() {
             let message = format!("{missing_here} in this `{owner}`");
-            self.fail(SpecRule::TYP_06, node, message);
+            let report = Report::new(SpecRule::TYP_06, self.place(node), message);
+            self.report(report.fix(self.fields_to_add(missing, node)));
             return;
         }
         let name = |name: &Symbol| format!("`{}`", self.text(*name));
@@ -172,7 +173,25 @@ impl Checker<'_, '_> {
         let difference = self.compare_fields(record, missing, unknown, &meant);
         let mut report = Report::new(SpecRule::TYP_06, self.place(node), message);
         report = report.difference(difference);
+        for (field, meant) in unknown.iter().zip(&meant) {
+            let (from, to) = (self.text(field.name), self.text(*meant));
+            report = report.fix(Fix::rename(self.place(field.node), from, to));
+        }
         self.report(report);
+    }
+
+    fn fields_to_add(&self, missing: &[TypedField], node: NodeId) -> Fix {
+        let names: Vec<_> = missing.iter().map(|field| self.text(field.name)).collect();
+        let title = match &names[..] {
+            [only] => format!("add the field `{only}`"),
+            _ => "add the missing fields".to_owned(),
+        };
+        let fields = names.iter().map(|name| format!("{name}: todo()"));
+        let edit = Edit::Fields {
+            location: self.place(node),
+            fields: fields.collect(),
+        };
+        Fix::new(title, edit)
     }
 
     /// `name: Type`
@@ -227,7 +246,12 @@ impl Checker<'_, '_> {
         let report = Report::new(SpecRule::TYP_06, self.place(node), message);
         let names: Vec<_> = fields.iter().map(|field| self.text(field.name)).collect();
         let report = match asterion_resolve::similar(&name, names.iter().cloned()) {
-            Some(similar) => report.note(format!("did you mean `{similar}`?")),
+            Some(similar) => {
+                let question = format!("did you mean `{similar}`?");
+                report
+                    .note(question)
+                    .fix(Fix::rename(self.place(node), name, similar))
+            }
             None if (1..=MANY).contains(&names.len()) => {
                 let names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
                 report.note(format!("`{owner}` has {}", headline::listed(&names)))
@@ -383,22 +407,30 @@ impl Checker<'_, '_> {
         let mut report = Report::new(SpecRule::TYP_06, self.place(node), message);
         if let Some(advice) = self.advice_for_wrapped(ty) {
             report = report.note(advice);
-        } else if let Some(name) = self.field_of(node) {
+        } else if let Some((name, whole)) = self.field_of(node) {
             let advice = self.advice_for_field(ty, name);
             report = advice.map_or(report.clone(), |advice| report.note(advice));
+            if self.has_function(ty, name) {
+                let edit = Edit::Follow {
+                    location: self.place(whole),
+                    text: "()".to_owned(),
+                };
+                report = report.fix(Fix::new("call the function", edit));
+            }
         }
         let error = self.report(report);
         self.poison(error)
     }
 
-    /// The name after the dot, if the code at `node` is what stands before it.
-    fn field_of(&self, node: NodeId) -> Option<Symbol> {
+    /// The name after the dot, if the code at `node` is what stands before it, and the place of the
+    /// whole.
+    fn field_of(&self, node: NodeId) -> Option<(Symbol, NodeId)> {
         let mut expressions = self.body.expressions.iter();
         expressions.find_map(|(_, expr)| {
             let Expr::Field { value, name } = expr.content else {
                 return None;
             };
-            (self.node(value) == node).then_some(name)
+            (self.node(value) == node).then_some((name, expr.node))
         })
     }
 

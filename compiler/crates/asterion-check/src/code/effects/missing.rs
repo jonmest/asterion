@@ -6,7 +6,9 @@
 
 use std::mem;
 
-use asterion_diag::{Diagnostics, Difference, ErrorReported, Item, List, Part, Report, Side};
+use asterion_diag::{
+    Diagnostics, Difference, Edit, ErrorReported, Fix, Item, List, Part, Report, Side,
+};
 use asterion_resolve::{SignatureKind, Visibility};
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
@@ -117,12 +119,40 @@ impl Checker<'_, '_> {
         }
         report = report.note(self.advice_for_signature(&effects, &shown));
         report = self.with_tag_advice(report, first.source.node);
+        report = self.with_effects_to_add(report, &effects);
+        report = self.with_try_to_add(report, &effects, first);
         let is_main = self.text(self.item.name) == asterion_resolve::MAIN;
         self.report(if is_main {
             self.with_advice_for_main(report)
         } else {
             self.with_echo(report, &first.source)
         });
+    }
+
+    /// Offers to catch the failure of a call, if that is all that is missing.
+    fn with_try_to_add(&self, report: Report, effects: &[TyId], missing: &Missing) -> Report {
+        let source = &missing.source;
+        let can_be_caught = source.name.is_some() && self.error_of(missing.effect).is_some();
+        if effects.len() != 1 || !can_be_caught {
+            return report;
+        }
+        let edit = Edit::Try(self.place(source.node));
+        report.fix(Fix::new("catch the failure with `try`", edit))
+    }
+
+    /// Offers to write these effects into the type of the function, with the imports that they need.
+    fn with_effects_to_add(&self, report: Report, effects: &[TyId]) -> Report {
+        let texts = effects.iter().map(|effect| self.writer().text(*effect));
+        let function = self.text(self.item.name);
+        let title = format!(
+            "add {} to the effects of `{function}`",
+            self.quoted(effects)
+        );
+        let edit = Edit::Effects {
+            function: self.context.name_of(self.item),
+            effects: texts.collect(),
+        };
+        report.fix(self.with_imports(Fix::new(title, edit), effects))
     }
 
     /// Names `echo` if what is performed is `print` or `print_line`, which many write only to look

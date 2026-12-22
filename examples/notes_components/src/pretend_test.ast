@@ -1,24 +1,27 @@
 /// What the tests share: a pretend notes service in this process, a service that is down, and
 /// ways to read the page and the calls that it makes.
 
-import notes_shared with NoteProblem, NotesCall, NoteView, Notes, Stats
 import std/http with Http, HttpError, Request, Response
 import std/json
-import std/remote with Versioned
-import std/page/parts with Event
 import std/page/html with Html
+import std/page/parts with Event
 import std/page/visit with Visit
+import std/remote with Versioned
+
+import notes_shared with NoteProblem, NoteView, Notes, NotesCall, Stats
 
 /// A pretend service: the notes in memory, and a count of the requests.
 pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, E)) -> T does E {
   let mut stored = notes
   let mut requests = 0
+
   handle body() {
     Notes.list(query) => {
       requests += 1
       let found = stored.filter(fn(note) note.title.contains(query) || note.text.contains(query))
       resume(Versioned { version: 0, value: found.sort_by(fn(a, b) Ord.compare(b.id, a.id)) })
     }
+
     // The title and the text were checked when the call was read.
     Notes.add(input) => {
       let note = NoteView {
@@ -30,6 +33,7 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
       stored = stored.push(note)
       resume(Ok(note))
     }
+
     Notes.change(id, input) => match stored.position(fn(note) note.id == id) {
       Some(at) => {
         let changed = { stored[at] with title: "${input.title}", text: "${input.text}" }
@@ -38,6 +42,7 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
       }
       None => resume(Err(NoNote { id }))
     }
+
     Notes.remove(id) => match stored.position(fn(note) note.id == id) {
       Some(at) => {
         let gone = stored[at]
@@ -46,10 +51,12 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
       }
       None => resume(Err(NoNote { id }))
     }
+
     Notes.stats() => {
       requests += 1
       resume(Versioned { version: 0, value: Stats { notes: stored.len(), requests } })
     }
+
     Notes.changes() => panic("the pretend service sends no changes")
   }
 }
@@ -80,7 +87,12 @@ pub fn service_down[T, E](body: fn() -> T does (Http, E)) -> T does E {
 pub fn saved() -> Array[NoteView] {
   [
     NoteView { id: 1, title: "Shopping", text: "tea, milk", created_ms: 1000.0 },
-    NoteView { id: 2, title: "Holiday", text: "book the train", created_ms: 2000.0 },
+    NoteView {
+      id: 2,
+      title: "Holiday",
+      text: "book the train",
+      created_ms: 2000.0,
+    },
   ]
 }
 

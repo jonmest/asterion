@@ -1,6 +1,6 @@
 //! `let`, assignments, loops, and what leaves them (sections 2 and 5 of the expressions chapter).
 
-use asterion_diag::Report;
+use asterion_diag::{Edge, Edit, Fix, Report};
 use asterion_resolve::{
     Expr, ExprId, LocalId, Mutability, Pattern, PatternId, Primitive, Statement, TypeId,
 };
@@ -81,7 +81,24 @@ impl Checker<'_, '_> {
         };
         let report = Report::new(SpecRule::EXP_45, place, message);
         let advice = self.ignored_advice(value, ty);
-        self.report(report.note(advice));
+        let before = |title: String, text: String| {
+            let edit = Edit::Insert {
+                location: place,
+                side: Edge::Before,
+                text,
+            };
+            Fix::new(title, edit)
+        };
+        let variable = self.changed_variable(value, ty).map(|name| {
+            let title = format!("give the new array to `{name}`");
+            before(title, format!("{name} = "))
+        });
+        let ignored = before(
+            "ignore it with `let _ = `".to_owned(),
+            "let _ = ".to_owned(),
+        );
+        let report = variable.into_iter().fold(report.note(advice), Report::fix);
+        self.report(report.fix(ignored));
     }
 
     /// Whether an expression is a call of `echo`.
@@ -319,7 +336,15 @@ impl Checker<'_, '_> {
         } else {
             format!("`mut` cannot be written here; copy it first, as in `let mut new = {name}`")
         };
-        let report = report.label(self.place(declared.node), advice);
+        let mut report = report.label(self.place(declared.node), advice);
+        if self.can_be_mutable(local) {
+            let edit = Edit::Insert {
+                location: self.place(declared.node),
+                side: Edge::Before,
+                text: "mut ".to_owned(),
+            };
+            report = report.fix(Fix::new(format!("declare `{name}` with `mut`"), edit));
+        }
         self.report(report);
         true
     }

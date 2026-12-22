@@ -11,6 +11,7 @@ effect Tally {
 fn counted(work: fn() -> Unit does (Async, Tally)) -> (i32, i32) does Async {
   let mut count = 0
   let mut reads = 0
+
   let total = handle work() {
     Tally.add(amount) => {
       count = count + amount
@@ -22,6 +23,7 @@ fn counted(work: fn() -> Unit does (Async, Tally)) -> (i32, i32) does Async {
     }
     return () => count
   }
+
   (total, reads)
 }
 
@@ -36,6 +38,7 @@ test "tasks share a handler that keeps a mut variable, and the count is read whe
       assert(seen >= 0)
     }
   }
+
   assert(total == 6)
   assert(reads == 1)
 }
@@ -43,6 +46,7 @@ test "tasks share a handler that keeps a mut variable, and the count is read whe
 test "a clause that waits gives up its turn, so another clause can run in between" {
   let mut log: Array[String] = []
   let mut stock = 1
+
   async.simulate {
     handle {
       with s = async.scope
@@ -61,6 +65,7 @@ test "a clause that waits gives up its turn, so another clause can run in betwee
       Tally.read() => resume(stock)
     }
   }
+
   // Both clauses read the stock before either changed it.
   assert(log == ["1->0", "1->-1"])
 }
@@ -79,6 +84,7 @@ test "code that cannot run tasks may use the variable of a clause" {
     }
     Tally.read() => resume(count)
   }
+
   assert(seen == 2)
   assert(count == 5)
 }

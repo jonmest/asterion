@@ -122,7 +122,9 @@ impl[T: FromReply] FromReply for Option[T] {
 }
 
 impl[T: FromReply] FromReply for Array[T] {
-  fn from_reply(reply: Reply) -> Self does Fail[String] { T.array_from_reply(reply) }
+  fn from_reply(reply: Reply) -> Self does Fail[String] {
+    T.array_from_reply(reply)
+  }
 }
 
 /// The bytes that stand for a value in Redis: text as it is, a number as its digits, and everything
@@ -159,6 +161,7 @@ pub fn value_of[T: Decode](bytes: Array[u8]) -> T does Fail[String] {
       Err(_) => try T.decode(Json.Text(text))
     }
   }
+
   match read {
     Ok(value) => value
     Err(error) => Fail.raise("the value cannot be read: ${error}")

@@ -6,21 +6,23 @@ import std/async with Async
 import std/clock with Clock, Time
 import std/http with Http, HttpError, Response
 import std/json with Json
-import std/random with Random
-import std/testing
+import std/page
 import std/page/components with Call, View, button, keyed, state
 import std/page/data with Data, load_call
 import std/page/flow
-import std/page
-import std/page/parts
-import std/remote
 import std/page/intent
-import std/page/routes with Routes, route
+import std/page/parts
 import std/page/render
+import std/page/routes with Routes, route
 import std/page/session with Session
 import std/page/visit with Visit
+import std/random with Random
+import std/remote
+import std/testing
 
-fn app(view: kept fn() -> Unit does View) -> Routes { routes.routes([route("/", view)]) }
+fn app(view: kept fn() -> Unit does View) -> Routes {
+  routes.routes([route("/", view)])
+}
 
 fn opened(view: kept fn() -> Unit does View) -> Visit {
   visit.without_calls { visit.open(app(view), "/") }
@@ -38,7 +40,9 @@ fn counter(name: String) -> Unit does View {
   button("More ${name}", kind: Plain) { count.change(fn(old) old + 1) }
 }
 
-fn pressed(page: Visit, label: String) -> Visit { visit.without_calls { page.click(label) } }
+fn pressed(page: Visit, label: String) -> Visit {
+  visit.without_calls { page.click(label) }
+}
 
 test "each state is found by where it is made, inside the parts with a key around it" {
   let page = pressed(
@@ -52,6 +56,7 @@ test "each state is found by where it is made, inside the parts with a key aroun
     "More b",
   )
   assert(page.shows("a 0") && page.shows("b 2"))
+
   let a: Option[i32] = page.state_in("/a")
   assert(page.state_in("/b") == Some(2) && a == None)
 }
@@ -82,8 +87,10 @@ test "a state inside `if` is its own, whatever the other states are" {
     intent.line("after ${after.now()}")
     button("More after", kind: Plain) { after.change(fn(old) old + 1) }
   }
+
   let page = pressed(pressed(opened(view), "More after"), "Open")
   assert(page.shows("extra 10") && page.shows("after 6"))
+
   let more = pressed(page, "More extra")
   assert(more.shows("extra 11") && more.shows("after 6"))
   assert(pressed(more, "Open").shows("after 6"))
@@ -109,7 +116,7 @@ test "a function with state that is drawn twice in one part is an error that say
   }
   assert(message.contains("is drawn inside `keyed(key) { ... }` with a key of its own"))
   assert(message.starts_with("the code at `"))
-  assert(message.contains("PRG_90_components.ast:36:15` made two states in `/`"))
+  assert(message.contains("PRG_90_components.ast:38:15` made two states in `/`"))
 }
 
 /// A call of `/x` that gives nothing.
@@ -128,22 +135,27 @@ fn asking() -> Unit does View {
   }
 }
 
-fn answered() -> Result[Response, HttpError] { Ok(http.response(200, "")) }
+fn answered() -> Result[Response, HttpError] {
+  Ok(http.response(200, ""))
+}
 
 test "the code of an event reads the state at that moment, also after a wait" {
   let page = opened(asking)
   let waiting = page.halfway("Ask", [])
   assert(waiting.waiting.map(fn(request) request.url) == Some("/x"))
+
   assert(
-    waiting.visit.written().contains(
-      "<button class=\"main\" type=\"button\" aria-disabled=\"true\" aria-busy=\"true\">Ask</button>",
-    ),
+    waiting.visit
+      .written()
+      .contains("<button class=\"main\" type=\"button\" aria-disabled=\"true\" aria-busy=\"true\">Ask</button>"),
   )
+
   // While the code waits, another event changes the other state.
   let other = page.current.places.get(1).unwrap_or("")
   let meanwhile = fn(current: Session) -> Session {
     session.applied(current, Set { place: other, value: Json.Number(7.0), named: None })
   }
+
   let done = page.halfway_while("Ask", [answered()], meanwhile)
   assert(done.waiting == None && done.visit.shows("seen other was 7"))
 }
@@ -161,8 +173,11 @@ test "a second press while the code of the first runs does nothing" {
 
 test "a change of a state that is gone is dropped" {
   let page = opened(fn() counter("a"))
-  let gone =
-    session.applied(page.current, Set { place: "/b@x", value: Json.Number(1.0), named: None })
+  let gone = session.applied(page.current, Set {
+    place: "/b@x",
+    value: Json.Number(1.0),
+    named: None,
+  })
   assert(gone.log == page.current.log && gone.cells == page.current.cells)
 }
 
@@ -175,6 +190,7 @@ fn searching() -> Unit does View {
       Err(problem) => Err(OnTheWay(Unreachable(problem.url)))
     }
   }
+
   let items: Data[String] =
     load_call(Call { request: http.request(Get, "/items?q=${query.now()}"), read })
   intent.line("items ${match items.now() {
@@ -182,6 +198,7 @@ fn searching() -> Unit does View {
     Loading => "loading"
     Failed(_) => "failed"
   }}")
+
   page.input {
     page.placeholder("Search")
     components.on_input(fn(text) query.set(text))

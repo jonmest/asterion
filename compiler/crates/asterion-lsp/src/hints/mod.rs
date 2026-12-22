@@ -3,6 +3,7 @@
 
 mod fix;
 mod imports;
+mod layout;
 mod record;
 mod reported;
 mod scan;
@@ -11,5 +12,6 @@ mod walk;
 mod warned;
 
 pub(crate) use fix::{Place, actions};
+pub(crate) use imports::Imports;
 pub(crate) use reported::actions as reported_actions;
 pub(crate) use walk::of;

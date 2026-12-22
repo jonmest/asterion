@@ -60,12 +60,15 @@ fn hex_parts(text: local String) -> (Bool, u64) does Fail[ParseError] {
   let is_negative = characters.first() == Some('-')
   let digits = if is_negative { characters.skip(1) } else { characters }
   if digits.is_empty() { Fail.raise(ParseError.NotANumber) }
+
   let values = digits.map(fn(digit) hex_value(digit).or_fail(ParseError.NotANumber))
   let mut size: u64 = 0
+
   for value in values {
     if size > 1152921504606846975 { Fail.raise(ParseError.OutOfRange) }
     size = size * 16 + value.to_u64()
   }
+
   (is_negative, size)
 }
 
@@ -96,7 +99,9 @@ pub(pkg) fn without_exponent(text: String) -> String {
 }
 
 /// The count that an exponent has.
-fn count_of(digits: String) -> usize { (try usize.parse(digits)).unwrap_or(1) }
+fn count_of(digits: String) -> usize {
+  (try usize.parse(digits)).unwrap_or(1)
+}
 
 /// The text of a number without an exponent, with `places` digits after the `.`. In the middle
 /// between two, it is the number that is further from 0.
@@ -125,6 +130,7 @@ fn after(digits: String) -> String {
   let start = digits.chars()
   let mut changed = start
   let mut position = start.len()
+
   while position > 0 {
     position -= 1
     if start[position] != '9' {
@@ -133,5 +139,6 @@ fn after(digits: String) -> String {
     }
     changed[position] = '0'
   }
+
   "1${String.from_chars(changed)}"
 }

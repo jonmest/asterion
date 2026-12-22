@@ -22,8 +22,7 @@ type Options = {
 
 /// What the types do not say about the options.
 fn program() -> Program {
-  args
-    .program("word_count")
+  args.program("word_count")
     .short("lines", 'l')
     .short("words", 'w')
     .short("bytes", 'c')
@@ -71,8 +70,10 @@ fn count(options: Options) -> ExitCode does Console, StandardError, Files {
     print_line(format_line(count_text(Console.read_all()), "", options))
     return exit_code(0)
   }
+
   let mut total = Counts { lines: 0, words: 0, bytes: 0 }
   let mut code = exit_code(0)
+
   for path in options.files {
     match try Files.read_text(path) {
       Ok(text) => {
@@ -86,6 +87,7 @@ fn count(options: Options) -> ExitCode does Console, StandardError, Files {
       }
     }
   }
+
   print_line(format_line(total, "total", options))
   code
 }

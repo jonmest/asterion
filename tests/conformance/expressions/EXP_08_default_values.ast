@@ -32,9 +32,13 @@ fn scaled(value: f64, by: f64 = 2.0, unit: String = "m", mark: Char = '*') -> St
 
 type Counter = { start: i32 }
 
-fn add(counter: Counter, step: i32 = 1) -> Counter { Counter { start: counter.start + step } }
+fn add(counter: Counter, step: i32 = 1) -> Counter {
+  Counter { start: counter.start + step }
+}
 
-fn noted(log: Array[String], text: String) -> Array[String] { log.push(text) }
+fn noted(log: Array[String], text: String) -> Array[String] {
+  log.push(text)
+}
 
 fn logged(log: Array[String], first: String, second: String = "second") -> Array[String] {
   noted(noted(log, first), second)
@@ -74,7 +78,7 @@ test "a method call fills in defaults too" {
 test "caller is the place of each call" {
   let one = place()
   let two = place()
-  assert(one.contains("EXP_08_default_values.ast:75:"))
+  assert(one.contains("EXP_08_default_values.ast:79:"))
   assert(one != two)
   assert(place(at: "here") == "here")
 }

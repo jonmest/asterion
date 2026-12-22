@@ -13,6 +13,8 @@ use crate::text::{self, Encoding};
 pub(crate) struct Place<'ask> {
     /// The address of the document.
     pub(crate) uri: &'ask str,
+    /// The address of another file of the program, by its path.
+    pub(crate) address_of: &'ask dyn Fn(&str) -> String,
     /// The selected range, in bytes.
     pub(crate) range: TextRange,
     /// How positions are counted in the answer.

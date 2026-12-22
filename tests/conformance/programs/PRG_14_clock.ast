@@ -20,9 +20,13 @@ fn at[T, E](times: Array[i64], code: fn() -> T does (Clock, E)) -> T does E {
   }
 }
 
-test "a handler sets the clock" { assert(at([1000, 4500], passed) == 3500) }
+test "a handler sets the clock" {
+  assert(at([1000, 4500], passed) == 3500)
+}
 
-test "the clock can go back" { assert(at([2000, 500], passed) == -1500) }
+test "the clock can go back" {
+  assert(at([2000, 500], passed) == -1500)
+}
 
 test "the clock stands still at a time that a test chooses" {
   let noon = Time.from_unix_millis(43200000)

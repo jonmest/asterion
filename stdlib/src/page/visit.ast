@@ -14,8 +14,6 @@ import std/async
 import std/clock with Clock, Time
 import std/http with Http, HttpError, Request, Response
 import std/json with Decode, Encode, Json
-import std/random
-import std/remote with Heard, Versioned
 import std/page/components
 import std/page/data with Listen
 import std/page/find with Spot, Use
@@ -26,19 +24,25 @@ import std/page/parts with Event
 import std/page/render with Shown
 import std/page/routes with Routes
 import std/page/session with Session
+import std/random
+import std/remote with Heard, Versioned
 
 /// A page in a test: the app, the session, and what the page shows.
 pub type Visit = {
   app: Routes,
   current: Session,
   shown: Shown,
+
   /// What has the focus.
   focus: Option[Focus],
+
   /// The code that `start` began, which `later` runs.
   started: Array[Story[Session]],
+
   /// The time that the page sees: noon on the first of January 2026 at first, and later with
   /// everything that waits. A test can set it.
   time: Time,
+
   /// What the next random numbers follow from.
   seed: u64,
 }
@@ -60,13 +64,16 @@ fn most_loads() -> usize { 64 }
 
 /// The page at `address`, such as `/notes/3?show=text`, after its first draw and every load that it
 /// wants.
-pub fn open(app: Routes, address: String) -> Visit does Http { open_with(app, address, []) }
+pub fn open(app: Routes, address: String) -> Visit does Http {
+  open_with(app, address, [])
+}
 
 /// `open` in a browser that keeps `kept` from an earlier visit: the name and the JSON of each state
 /// of `components.stored`.
 pub fn open_with(app: Routes, address: String, kept: Array[(String, String)]) -> Visit does Http {
   let start = { session.start(address) with stored: Map.from_array(kept) }
   let (current, shown) = render.shown(app, start)
+
   loaded_all(Visit {
     app,
     current,
@@ -110,7 +117,9 @@ fn loaded_all(visit: Visit) -> Visit does Http {
   let mut count: usize = 0
   while let Some(next) = session.pending(current.current, current.shown.drawing).first() {
     count += 1
-    if count > most_loads() { panic("the page wants more than ${most_loads()} loads in a row") }
+    if count > most_loads() {
+      panic("the page wants more than ${most_loads()} loads in a row")
+    }
     current = ran(current, render.loading(next))
   }
   current
@@ -128,14 +137,20 @@ pub fn written(visit: Visit) -> String { html.render(page_of(visit)) }
 pub fn text(visit: Visit) -> String { html.text_of(page_of(visit)) }
 
 /// The page as lines of text, as a terminal shows it (`render.lines`).
-pub fn lines(visit: Visit) -> Array[String] { render.lines(visit.app, visit.current) }
+pub fn lines(visit: Visit) -> Array[String] {
+  render.lines(visit.app, visit.current)
+}
 
 /// The JSON of the state that the browser keeps as `name` (`components.stored`), or `None` while it
 /// has its first value.
-pub fn stored(visit: Visit, name: String) -> Option[String] { visit.current.stored.get(name) }
+pub fn stored(visit: Visit, name: String) -> Option[String] {
+  visit.current.stored.get(name)
+}
 
 /// Whether the page shows `content` somewhere in its text.
-pub fn shows(visit: Visit, content: String) -> Bool { text(visit).contains(content) }
+pub fn shows(visit: Visit, content: String) -> Bool {
+  text(visit).contains(content)
+}
 
 /// `visit` after the event and the code that it runs, and after the loads that follow.
 fn happened(visit: Visit, event: Event) -> Visit does Http {
@@ -148,11 +163,13 @@ fn happened(visit: Visit, event: Event) -> Visit does Http {
     Streamed { stream, heard } => changed(visit, Streamed { stream, heard })
     ListenAgain(stream) => changed(visit, ListenAgain(stream))
   }
+
   let next = loaded_all(next)
   let asked = next.current.log.skip(before).filter_map(fn(change) match change {
     Focused(label) => Some(label)
     _ => None
   })
+
   match asked.last() {
     Some(label) => moved(next, Some(nearest(next, label)))
     None => next
@@ -166,27 +183,38 @@ fn changed(visit: Visit, change: session.Change) -> Visit {
 /// `visit` after the code that `start` began ran to its end, as when time goes by.
 pub fn later(visit: Visit) -> Visit does Http {
   let mut current = { visit with started: [] }
-  for story in visit.started { current = loaded_all(ran(current, story)) }
+  for story in visit.started {
+    current = loaded_all(ran(current, story))
+  }
   current
 }
 
-fn spots(visit: Visit) -> Array[Spot[Event]] { find.all(page_of(visit)) }
+fn spots(visit: Visit) -> Array[Spot[Event]] {
+  find.all(page_of(visit))
+}
 
 /// The elements that can be used in one of the ways `uses`, in the row `row` if there is one.
 fn usable(visit: Visit, row: Option[String], uses: Array[Use]) -> Array[Spot[Event]] {
   let all = spots(visit)
   let inside = match row {
     None => all
+
     Some(key) => {
       let of_row = all.filter(fn(spot) spot.within.any(fn(node) find.key_of(node) == Some(key)))
       if of_row.is_empty() {
         let keys = all.filter_map(fn(spot) find.key_of(spot.node)).map(fn(key) "`${key}`")
-        let there = if keys.is_empty() { "it has none" } else { "it has ${", ".join(keys)}" }
+        let there = if keys.is_empty() {
+          "it has none"
+        } else {
+          "it has ${", ".join(keys)}"
+        }
         panic("the page has no element with the key `${key}`: ${there}")
       }
+
       of_row
     }
   }
+
   find.usable(inside, uses)
 }
 
@@ -201,17 +229,25 @@ fn wanted(
   let all = spots(visit)
   let some = usable(visit, row, uses)
   let found = find.called(all, some, label)
+
   // Of two buttons with one text, the one that can be used is meant.
   match found.find(fn(spot) !find.is_off(spot.node)).or(found.first()) {
     Some(spot) if find.is_off(spot.node) => panic("the ${what} `${label}` cannot be used now")
     Some(spot) => spot
+
     None => {
       let place = match row {
         Some(key) => "the row `${key}`"
         None => "the page"
       }
+
       let names = find.best_names(all, some).map(fn(name) "`${name}`")
-      let there = if names.is_empty() { "it has none" } else { "it has ${", ".join(names)}" }
+      let there = if names.is_empty() {
+        "it has none"
+      } else {
+        "it has ${", ".join(names)}"
+      }
+
       panic("${place} has no ${what} `${label}`: ${there}")
     }
   }
@@ -233,12 +269,24 @@ pub fn focused(visit: Visit) -> Option[String] {
 /// The element `label` that `focus` means: the one that shares most elements around it with what has
 /// the focus now.
 fn nearest(visit: Visit, label: String) -> Spot[Event] {
-  let first = wanted(visit, None, [Typed, Ticked, Chosen, Pressed], label, "field or button")
+  let first = wanted(
+    visit,
+    None,
+    [Typed, Ticked, Chosen, Pressed],
+    label,
+    "field or button",
+  )
+
   let Some(from) = focused_spot(visit) else { return first }
   let all = spots(visit)
   let named = find.called(all, find.usable(all, [Typed, Ticked, Chosen, Pressed]), label)
+
   named.fold(first, fn(best, spot) {
-    if find.shared(from, spot) > find.shared(from, best) { spot } else { best }
+    if find.shared(from, spot) > find.shared(from, best) {
+      spot
+    } else {
+      best
+    }
   })
 }
 
@@ -247,15 +295,18 @@ fn moved(visit: Visit, to: Option[Spot[Event]]) -> Visit does Http {
   let focus = to.map(fn(spot) Focus { row: find.row_of(spot), label: name_of(visit, spot) })
   let after = { visit with focus }
   let Some(from) = focused_spot(visit) else { return after }
+
   let kept = match to {
     Some(to) => find.shared(from, to)
     None => 0
   }
   if to.map(fn(to) to.path) == Some(from.path) { return after }
+
   let left = from.within.skip(kept).reverse()
   let events = left.flat_map(fn(node) find.attributes(node)).filter_map(fn(attribute) {
     if let OnLeave(event) = attribute { Some(event) } else { None }
   })
+
   events.fold(after, happened)
 }
 
@@ -281,7 +332,9 @@ fn clicked(visit: Visit, row: Option[String], label: String) -> Visit does Http 
 }
 
 /// `visit` after a click on the button or the box to tick that is called `label`.
-pub fn click(visit: Visit, label: String) -> Visit does Http { clicked(visit, None, label) }
+pub fn click(visit: Visit, label: String) -> Visit does Http {
+  clicked(visit, None, label)
+}
 
 /// `click` for what is inside the element with the key `key`, such as the row of one note.
 pub fn click_in(visit: Visit, key: String, label: String) -> Visit does Http {
@@ -311,6 +364,7 @@ fn chosen(visit: Visit, row: Option[String], label: String, option: String) -> V
       Element { name: "option", attributes: _, children: _ } => Some(spot.node)
       _ => None
     })
+
     match options.find(fn(node) html.text_of(node) == option) {
       Some(node) => find.input_events(spot, find.value_of(node, "value").unwrap_or(option))
       None => {
@@ -336,28 +390,36 @@ pub fn choose_in(visit: Visit, key: String, label: String, option: String) -> Vi
 /// field sends its form, `Enter` presses a button, and `Tab` goes to the next field or button. A key
 /// that nothing hears is a mistake of the test.
 pub fn press(visit: Visit, key: String) -> Visit does Http {
-  if let Some(better) = keys.mistake(key) { panic("there is no key `${key}`: ${better}") }
+  if let Some(better) = keys.mistake(key) {
+    panic("there is no key `${key}`: ${better}")
+  }
+
   let from = focused_spot(visit)
   let around = match from {
     Some(spot) => spot.within.reverse()
     None => visit.shown.nodes
   }
+
   let heard = around.flat_map(fn(node) find.attributes(node)).find_map(fn(attribute) {
     match attribute {
       OnKey { key: name, event } if name == key => Some(event)
       _ => None
     }
   })
+
   let is_text = from.and_then(fn(spot) find.use_of(spot.node)) == Some(Typed)
   match (heard, key, from) {
     (Some(event), _, _) if !(is_text && keys.is_letter(key)) => happened(visit, event)
     (_, "Tab", _) => moved(visit, Some(next_of(visit, from)))
+
     (_, "Enter", Some(spot)) if find.use_of(spot.node) == Some(Pressed) => {
       find.press_events(spot).fold(visit, happened)
     }
+
     (_, "Enter", Some(spot)) if find.is_line(spot) && find.is_in_form(spot) => {
       find.sent_by_enter(spot).fold(visit, happened)
     }
+
     _ => {
       let place = visit.focused().map(fn(label) "the focus is on `${label}`")
       panic("nothing hears the key `${key}`: ${place.unwrap_or("nothing has the focus")}")
@@ -370,7 +432,10 @@ fn next_of(visit: Visit, from: Option[Spot[Event]]) -> Spot[Event] {
   let all = usable(visit, None, [Typed, Ticked, Chosen, Pressed, Followed])
   let able = all.filter(fn(spot) !find.has_flag(spot.node, "disabled"))
   let position = from.and_then(fn(from) able.position(fn(spot) spot.path == from.path))
-  let after = position.map(fn(position) able.get(position + 1)).flatten().or(able.first())
+  let after = position
+    .map(fn(position) able.get(position + 1))
+    .flatten()
+    .or(able.first())
   after.expect("a field or a button on the page")
 }
 
@@ -435,11 +500,16 @@ pub fn halfway_while(
     [Act { key, overlap, run }] => render.as_flow(key, overlap, run)
     _ => panic("the button `${label}` does not run code of its own")
   }
+
   let (point, visit) = alone(visit) {
     flow.answered_while(visit.current, story, answers, meanwhile)
   }
+
   let started = visit.started.concat(point.started)
-  Halfway { visit: drawn({ visit with started }, point.state), waiting: point.waiting }
+  Halfway {
+    visit: drawn({ visit with started }, point.state),
+    waiting: point.waiting,
+  }
 }
 
 /// The changes of the session so far, oldest first, as lines for people. A place is written as its
@@ -449,6 +519,7 @@ pub fn halfway_while(
 pub fn changes(visit: Visit) -> Array[String] {
   let mut known = visit.current.places
   let mut lines: Array[String] = []
+
   for change in visit.current.log {
     let mut line = session.said(change)
     for place in session.places_of(change) {
@@ -457,6 +528,7 @@ pub fn changes(visit: Visit) -> Array[String] {
     }
     lines = lines.push(line)
   }
+
   lines
 }
 
@@ -480,10 +552,16 @@ pub fn state_in[T: Decode](visit: Visit, part: String) -> Option[T] {
   let mut found: Array[T] = []
   for (place, json) in visit.current.cells.to_array() {
     if place.starts_with("${part}@") {
-      if let Ok(value) = try Decode.decode(json) { found = found.push(value) }
+      if let Ok(value) = try Decode.decode(json) {
+        found = found.push(value)
+      }
     }
   }
-  if found.len() > 1 { panic("the part `${part}` has ${found.len()} states of this type") }
+
+  if found.len() > 1 {
+    panic("the part `${part}` has ${found.len()} states of this type")
+  }
+
   found.first()
 }
 

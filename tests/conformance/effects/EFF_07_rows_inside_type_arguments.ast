@@ -17,15 +17,23 @@ type Job[E] = { name: String, run: fn() -> Unit does E }
 
 fn store[E](job: Job[E]) -> Unit does Keep[Job[E]] { Keep.keep(job) }
 
-fn store_through[E](job: Job[E]) -> Unit does Keep[Job[E]] { store(job) }
+fn store_through[E](job: Job[E]) -> Unit does Keep[Job[E]] {
+  store(job)
+}
 
 fn store_any[T](value: T) -> Unit does Keep[T] { Keep.keep(value) }
 
-fn store_later[E](job: Job[E]) -> fn() -> Unit does Keep[Job[E]] { fn() store(job) }
+fn store_later[E](job: Job[E]) -> fn() -> Unit does Keep[Job[E]] {
+  fn() store(job)
+}
 
-fn logging(name: String) -> Job[Log] { Job { name, run: fn() Log.write(name) } }
+fn logging(name: String) -> Job[Log] {
+  Job { name, run: fn() Log.write(name) }
+}
 
-fn counting(name: String) -> Job[Count] { Job { name, run: fn() { let _ = Count.next() } } }
+fn counting(name: String) -> Job[Count] {
+  Job { name, run: fn() { let _ = Count.next() } }
+}
 
 fn both(log: Job[Log], count: Job[Count]) -> Array[String] {
   let mut names: Array[String] = []
@@ -45,6 +53,7 @@ fn both(log: Job[Log], count: Job[Count]) -> Array[String] {
       resume(())
     }
   }
+
   names
 }
 

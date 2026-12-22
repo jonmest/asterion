@@ -68,11 +68,14 @@ impl Parser<'_> {
 
     /// Reports the word that [`Parser::foreign_let`] found, and reads it as `let` or `let mut`.
     pub(crate) fn read_foreign_let(&mut self, word: LetWord) {
-        let message = match word {
-            LetWord::Changing => "a variable that can change is made with `let mut`",
-            LetWord::Fixed => "a variable is made with `let`",
+        let (meant, message) = match word {
+            LetWord::Changing => (
+                "let mut",
+                "a variable that can change is made with `let mut`",
+            ),
+            LetWord::Fixed => ("let", "a variable is made with `let`"),
         };
-        self.error(SpecRule::GRM_21, message);
+        self.error_meant(SpecRule::GRM_21, message.to_owned(), meant);
         self.bump_as(match word {
             LetWord::Changing => SyntaxKind::MutKw,
             LetWord::Fixed => SyntaxKind::LetKw,

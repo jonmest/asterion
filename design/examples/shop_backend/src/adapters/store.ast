@@ -1,11 +1,12 @@
 /// Stores orders in Postgres.
 
+import std/json
+import std/random with Random
+
 import app/orders with OrderStore, StoreError
 import domain/order with Event
 import postgres with Db, DbError, sql
 import shop_api with OrderId
-import std/json
-import std/random with Random
 
 pub fn postgres_orders[T, E](body: fn() -> T does (OrderStore, E)) -> T does Db, Random, E {
   handle body() {
@@ -17,16 +18,14 @@ pub fn postgres_orders[T, E](body: fn() -> T does (OrderStore, E)) -> T does Db,
 
 fn load(id: OrderId) -> Array[Event] does Db, Fail[DbError] {
   Db.query(sql"select event from order_events where order_id = ${id.display()} order by position")
-    |> postgres.decode_rows()
+  |> postgres.decode_rows()
 }
 
 /// The table's primary key is (order_id, position), so two writers cannot both succeed.
 fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit does Db, Fail[DbError] {
   postgres.transaction(fn(tx) {
     for (index, event) in events.enumerate() {
-      tx.run(
-        sql"insert into order_events values (${id.display()}, ${seen + index}, ${json.encode_text(event)})",
-      )
+      tx.run(sql"insert into order_events values (${id.display()}, ${seen + index}, ${json.encode_text(event)})")
     }
   })
 }

@@ -58,15 +58,40 @@ pub fn parse_hex(text: local String) -> u64 does Fail[ParseError] {
 }
 
 pub fn round_to_f64(value: u64) -> f64 { convert_u64_to_f64(value) }
+
 pub fn round_to_f32(value: u64) -> f32 { convert_u64_to_f32(value) }
-pub fn try_to_i8(value: u64) -> Option[i8] { try_convert_u64_to_i8(value) }
-pub fn try_to_i16(value: u64) -> Option[i16] { try_convert_u64_to_i16(value) }
-pub fn try_to_i32(value: u64) -> Option[i32] { try_convert_u64_to_i32(value) }
-pub fn try_to_i64(value: u64) -> Option[i64] { try_convert_u64_to_i64(value) }
-pub fn try_to_u8(value: u64) -> Option[u8] { try_convert_u64_to_u8(value) }
-pub fn try_to_u16(value: u64) -> Option[u16] { try_convert_u64_to_u16(value) }
-pub fn try_to_u32(value: u64) -> Option[u32] { try_convert_u64_to_u32(value) }
-pub fn try_to_usize(value: u64) -> Option[usize] { try_convert_u64_to_usize(value) }
+
+pub fn try_to_i8(value: u64) -> Option[i8] {
+  try_convert_u64_to_i8(value)
+}
+
+pub fn try_to_i16(value: u64) -> Option[i16] {
+  try_convert_u64_to_i16(value)
+}
+
+pub fn try_to_i32(value: u64) -> Option[i32] {
+  try_convert_u64_to_i32(value)
+}
+
+pub fn try_to_i64(value: u64) -> Option[i64] {
+  try_convert_u64_to_i64(value)
+}
+
+pub fn try_to_u8(value: u64) -> Option[u8] {
+  try_convert_u64_to_u8(value)
+}
+
+pub fn try_to_u16(value: u64) -> Option[u16] {
+  try_convert_u64_to_u16(value)
+}
+
+pub fn try_to_u32(value: u64) -> Option[u32] {
+  try_convert_u64_to_u32(value)
+}
+
+pub fn try_to_usize(value: u64) -> Option[usize] {
+  try_convert_u64_to_usize(value)
+}
 
 pub fn checked_add(value: u64, other: u64) -> Option[u64] {
   if value > 18446744073709551615 - other {
@@ -77,7 +102,9 @@ pub fn checked_add(value: u64, other: u64) -> Option[u64] {
 }
 
 impl CheckedAdd for u64 {
-  fn try_add(self, other: Self) -> Option[u64] { checked_add(self, other) }
+  fn try_add(self, other: Self) -> Option[u64] {
+    checked_add(self, other)
+  }
 }
 
 pub fn checked_sub(value: u64, other: u64) -> Option[u64] {
@@ -129,20 +156,45 @@ pub fn saturating_mul(value: u64, other: u64) -> u64 {
   }
 }
 
-pub fn wrapping_add(value: u64, other: u64) -> u64 { wrapping_add_u64(value, other) }
-pub fn wrapping_sub(value: u64, other: u64) -> u64 { wrapping_sub_u64(value, other) }
-pub fn wrapping_mul(value: u64, other: u64) -> u64 { wrapping_mul_u64(value, other) }
+pub fn wrapping_add(value: u64, other: u64) -> u64 {
+  wrapping_add_u64(value, other)
+}
 
-pub fn bit_and(value: u64, other: u64) -> u64 { bit_and_u64(value, other) }
-pub fn bit_or(value: u64, other: u64) -> u64 { bit_or_u64(value, other) }
-pub fn bit_xor(value: u64, other: u64) -> u64 { bit_xor_u64(value, other) }
-pub fn bit_not(value: u64) -> u64 { bit_xor(value, 18446744073709551615) }
+pub fn wrapping_sub(value: u64, other: u64) -> u64 {
+  wrapping_sub_u64(value, other)
+}
+
+pub fn wrapping_mul(value: u64, other: u64) -> u64 {
+  wrapping_mul_u64(value, other)
+}
+
+pub fn bit_and(value: u64, other: u64) -> u64 {
+  bit_and_u64(value, other)
+}
+
+pub fn bit_or(value: u64, other: u64) -> u64 {
+  bit_or_u64(value, other)
+}
+
+pub fn bit_xor(value: u64, other: u64) -> u64 {
+  bit_xor_u64(value, other)
+}
+
+pub fn bit_not(value: u64) -> u64 {
+  bit_xor(value, 18446744073709551615)
+}
+
 /// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
 /// `count` is 64 or more, the width of `u64`; `checked_shift_left` gives `None` instead.
-pub fn shift_left(value: u64, count: usize) -> u64 { shift_left_u64(value, count) }
+pub fn shift_left(value: u64, count: usize) -> u64 {
+  shift_left_u64(value, count)
+}
+
 /// `value` moved `count` bits to the right. Panics if `count` is 64 or more, the width of `u64`;
 /// `checked_shift_right` gives `None` instead.
-pub fn shift_right(value: u64, count: usize) -> u64 { shift_right_u64(value, count) }
+pub fn shift_right(value: u64, count: usize) -> u64 {
+  shift_right_u64(value, count)
+}
 
 /// `shift_left`, or `None` if `count` is 64 or more, the width of `u64`.
 pub fn checked_shift_left(value: u64, count: usize) -> Option[u64] {
@@ -155,18 +207,26 @@ pub fn checked_shift_right(value: u64, count: usize) -> Option[u64] {
 }
 
 /// The larger of `value` and `other`.
-pub fn max(value: u64, other: u64) -> u64 { if value > other { value } else { other } }
+pub fn max(value: u64, other: u64) -> u64 {
+  if value > other { value } else { other }
+}
 
 /// The smaller of `value` and `other`.
-pub fn min(value: u64, other: u64) -> u64 { if value < other { value } else { other } }
+pub fn min(value: u64, other: u64) -> u64 {
+  if value < other { value } else { other }
+}
 
 /// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
 /// `None` instead.
-pub fn clamp(value: u64, low: u64, high: u64) -> u64 { clamp_at("", value, low, high) }
+pub fn clamp(value: u64, low: u64, high: u64) -> u64 {
+  clamp_at("", value, low, high)
+}
 
 /// `clamp`, for a caller that says where the call is (MODE-26).
 fn clamp_at(place: local String, value: u64, low: u64, high: u64) -> u64 {
-  if low > high { panic_at(place, "clamp low ${low} is larger than high ${high}") }
+  if low > high {
+    panic_at(place, "clamp low ${low} is larger than high ${high}")
+  }
   if value < low { low } else if value > high { high } else { value }
 }
 
@@ -194,6 +254,7 @@ pub fn checked_pow(value: u64, exponent: u32) -> Option[u64] {
   let mut result: u64 = 1
   let mut base = value
   let mut remaining = exponent
+
   while remaining > 0 {
     if remaining % 2 == 1 {
       match checked_mul(result, base) {
@@ -201,6 +262,7 @@ pub fn checked_pow(value: u64, exponent: u32) -> Option[u64] {
         None => return None
       }
     }
+
     remaining /= 2
     if remaining > 0 {
       match checked_mul(base, base) {
@@ -209,5 +271,6 @@ pub fn checked_pow(value: u64, exponent: u32) -> Option[u64] {
       }
     }
   }
+
   Some(result)
 }

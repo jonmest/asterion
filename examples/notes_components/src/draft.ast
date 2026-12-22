@@ -1,19 +1,25 @@
 /// The form of a note: what is typed, why it is wrong, and what can happen to it, as named changes
 /// that one pure function applies. The words for problems with the service are here too.
 
-import notes_shared with NoteInput
 import std/remote with CallProblem, Problem
+
+import notes_shared with NoteInput
 
 /// What is typed into a form for a note, before it is checked.
 pub type Draft = { title: String, text: String } deriving (Eq, Debug, Codec)
 
 /// What is wrong with a form for a note: the reason beside each field, and a problem with the
 /// note as a whole, such as a service that cannot be reached, below the form.
-pub type DraftErrors = { title: Option[String], text: Option[String], other: Option[String] }
-  deriving (Eq, Debug, Codec)
+pub type DraftErrors = {
+  title: Option[String],
+  text: Option[String],
+  other: Option[String],
+} deriving (Eq, Debug, Codec)
 
 /// A form without errors.
-pub fn no_errors() -> DraftErrors { DraftErrors { title: None, text: None, other: None } }
+pub fn no_errors() -> DraftErrors {
+  DraftErrors { title: None, text: None, other: None }
+}
 
 /// A form for a note.
 pub type Form = { draft: Draft, errors: DraftErrors } deriving (Eq, Debug, Codec)
@@ -27,12 +33,16 @@ pub fn filled(title: String, text: String) -> Form {
 pub type Edit =
   /// The title was typed.
   | Title(String)
+
   /// The text was typed.
   | Text(String)
+
   /// The fields fit, and the note is on its way: no reason is shown.
   | Sending
+
   /// The note was not sent, or the service did not take it, for these reasons.
   | Refused(DraftErrors)
+
   /// The service has the note: the form is empty again.
   | Cleared
   deriving (Eq, Debug, Codec)
@@ -49,6 +59,7 @@ pub fn edited(form: Form, edit: Edit) -> Form {
       }
       Form { draft: { form.draft with title }, errors }
     }
+
     Text(text) => {
       let errors = if form.errors.text.is_none() {
         form.errors
@@ -57,6 +68,7 @@ pub fn edited(form: Form, edit: Edit) -> Form {
       }
       Form { draft: { form.draft with text }, errors }
     }
+
     Sending => { form with errors: no_errors() }
     Refused(errors) => { form with errors }
     Cleared => filled("", "")

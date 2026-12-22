@@ -2,6 +2,7 @@
 
 import std/async with Async, Channel
 import std/clock with Duration
+
 import account with Message, Refused
 
 /// Runs `body` with an account, and closes its inbox when `body` is done.
@@ -46,6 +47,7 @@ test "deposits from a hundred tasks at once are all counted" {
     })
     account.balance(inbox)
   })
+
   assert(total == Some(5050))
 }
 

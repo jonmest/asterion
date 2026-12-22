@@ -24,6 +24,7 @@ pub fn new[T]() -> Set[T] { Set(Map.new()) }
 fn sorted_items[T: Ord](items: local Array[T]) -> Option[Array[T]] {
   let mut keys: Array[T] = array_from_list([])
   let mut position = 0
+
   while position < items.len() {
     let key = items[position]
     position += 1
@@ -36,6 +37,7 @@ fn sorted_items[T: Ord](items: local Array[T]) -> Option[Array[T]] {
     }
     keys = array_grow(keys, key)
   }
+
   Some(keys)
 }
 
@@ -126,9 +128,11 @@ pub fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T] {
   if set.is_empty() || other.is_empty() {
     return new()
   }
+
   if set.len() <= other.len() / 16 {
     return set.filter(fn(item) other.contains(item))
   }
+
   let Set(mine) = set
   if other.len() <= set.len() / 16 {
     let chosen = other.fold(array_from_list([]), fn(acc, item) match mine.find_key(item) {
@@ -137,11 +141,13 @@ pub fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T] {
     })
     return Set(map_mod.from_sorted_keys(chosen))
   }
+
   let left = set.to_array()
   let right = other.to_array()
   let mut chosen: Array[T] = array_from_list([])
   let mut i: usize = 0
   let mut j: usize = 0
+
   while i < left.len() && j < right.len() {
     match Ord.compare(left[i], right[j]) {
       Less => i += 1
@@ -153,6 +159,7 @@ pub fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T] {
       }
     }
   }
+
   Set(map_mod.from_sorted_keys(chosen))
 }
 
@@ -162,17 +169,21 @@ pub fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T] {
   if set.is_empty() || other.is_empty() {
     return set
   }
+
   if set.len() <= other.len() / 16 {
     return set.filter(fn(item) !other.contains(item))
   }
+
   if other.len() <= set.len() / 16 {
     return other.fold(set, fn(acc, item) acc.remove(item))
   }
+
   let left = set.to_array()
   let right = other.to_array()
   let mut chosen: Array[T] = array_from_list([])
   let mut i: usize = 0
   let mut j: usize = 0
+
   while i < left.len() && j < right.len() {
     match Ord.compare(left[i], right[j]) {
       Less => {
@@ -186,10 +197,12 @@ pub fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T] {
       }
     }
   }
+
   while i < left.len() {
     chosen = array_grow(chosen, left[i])
     i += 1
   }
+
   Set(map_mod.from_sorted_keys(chosen))
 }
 
@@ -252,8 +265,12 @@ impl[T: Eq] Eq for Set[T] {
 
 /// The code that makes the set, such as `Set.from_array([1, 2])` (TYP-61).
 impl[T: Debug] Debug for Set[T] {
-  fn debug(self) -> String { "Set.from_array(${Debug.debug(self.to_array())})" }
-  fn debug_parts(self) -> debug.DebugParts { Debug.debug_parts(self.to_array()) }
+  fn debug(self) -> String {
+    "Set.from_array(${Debug.debug(self.to_array())})"
+  }
+  fn debug_parts(self) -> debug.DebugParts {
+    Debug.debug_parts(self.to_array())
+  }
 }
 
 /// The state is the position of the next element in the sorted array of elements.

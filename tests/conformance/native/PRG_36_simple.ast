@@ -23,6 +23,7 @@ test "what is sealed comes back with the same key and the same bound text only" 
     let key = crypto.new_key()
     let clear = "a letter".to_bytes()
     let sealed = crypto.seal(key, clear, bound: "customer 7")
+
     // The version, the nonce, the letter, and the bytes that protect it.
     assert(sealed.len() == 1 + 12 + clear.len() + 16 && sealed[0] == 1)
     assert(crypto.open(key, sealed, bound: "customer 7") == Some(clear))
@@ -79,11 +80,14 @@ test "keys are text and back, and are not shown" {
     assert(key.debug() == "Key(hidden)")
     assert(crypto.key_from_text("tea").is_none())
     assert(crypto.key_from_bytes(crypto.key_to_bytes(key).take(31)).is_none())
+
     let signing = crypto.new_signing_key()
     assert(signing.debug() == "SigningKey(hidden)")
+
     let again = crypto.signing_key_from_text(crypto.signing_key_to_text(signing))
     let public = again.map(fn(again) crypto.verifying_key(again))
     assert(public == Some(crypto.verifying_key(signing)))
+
     let text = crypto.verifying_key_to_text(crypto.verifying_key(signing))
     assert(crypto.verifying_key_from_text(text) == public)
     assert(crypto.verifying_key_from_text(text.skip(1)) == None)

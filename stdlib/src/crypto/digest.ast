@@ -5,16 +5,19 @@ import std/crypto/encoding
 
 extern "intrinsic" {
   fn crypto_digest(algorithm: local String, bytes: local Array[u8]) -> Array[u8] does ()
+
   fn crypto_hmac(
     algorithm: local String,
     key: local Array[u8],
     bytes: local Array[u8],
   ) -> Array[u8] does ()
+
   fn crypto_digest_start(
     algorithm: local String,
     key: local Array[u8],
     has_key: Bool,
   ) -> Held does ()
+
   fn crypto_digest_add(digest: local Held, bytes: local Array[u8]) -> Held does ()
   fn crypto_digest_end(digest: local Held) -> Array[u8] does ()
 }
@@ -53,7 +56,9 @@ pub fn length(hash: Hash) -> usize {
 }
 
 /// The digest of `bytes`. It is fast, so it is not for passwords, which `std/crypto/password` is for.
-pub fn of(hash: Hash, bytes: local Array[u8]) -> Array[u8] { crypto_digest(name(hash), bytes) }
+pub fn of(hash: Hash, bytes: local Array[u8]) -> Array[u8] {
+  crypto_digest(name(hash), bytes)
+}
 
 /// The HMAC of `bytes` with the secret `key`, which can have any length. Only who knows the key can
 /// make it. Compare it with `is_same`.
@@ -83,10 +88,14 @@ pub fn add(digest: local Unfinished, bytes: local Array[u8]) -> Unfinished {
 }
 
 /// The digest of all the bytes, the same as if they had come at once.
-pub fn finish(digest: local Unfinished) -> Array[u8] { crypto_digest_end(digest.held) }
+pub fn finish(digest: local Unfinished) -> Array[u8] {
+  crypto_digest_end(digest.held)
+}
 
 /// The 32 bytes that SHA-256 makes of `bytes`.
-pub fn sha256(bytes: local Array[u8]) -> Array[u8] { of(Sha256, bytes) }
+pub fn sha256(bytes: local Array[u8]) -> Array[u8] {
+  of(Sha256, bytes)
+}
 
 /// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
 /// webhook. Compare them with `is_same`.

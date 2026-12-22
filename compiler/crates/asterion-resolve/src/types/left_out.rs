@@ -1,7 +1,7 @@
 //! Types that a declaration leaves out: of the result of `main` (PRG-78), of a `let` with a literal
 //! (TYP-16), and those that have to be written.
 
-use asterion_diag::Report;
+use asterion_diag::{Edge, Edit, Fix, Report};
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 use asterion_syntax::SyntaxKind;
@@ -30,7 +30,8 @@ impl Lowering<'_> {
         if self.is_main(function, parent) {
             return self.add_type(TypeRef::Primitive(Primitive::Unit), NodeId::ROOT);
         }
-        let message = match types::of_result(function) {
+        let shown = types::of_result(function);
+        let message = match &shown {
             Some(ty) => format!(
                 "a function needs the type of its result: write `-> {ty}` after the parameters"
             ),
@@ -39,11 +40,25 @@ impl Lowering<'_> {
         let at = function.params().map(|params| params.syntax().clone());
         let node = at.map_or(NodeId::ROOT, |at| self.node(at));
         let mut report = Report::new(SpecRule::TYP_16, self.place(node), message);
+        if let Some(ty) = shown {
+            report = report.fix(self.type_to_write(node, format!(" -> {ty}")));
+        }
         if self.is_called_main(function, parent) {
             report = report.note(PUBLIC_MAIN);
         }
         let error = self.diagnostics.error(report);
         self.add_type(TypeRef::Error(error), NodeId::ROOT)
+    }
+
+    /// Writes a type after the code at `node`, such as ` -> Unit` after parameters.
+    fn type_to_write(&self, node: NodeId, text: String) -> Fix {
+        let title = format!("write `{}`", text.trim_start_matches([' ', ':']));
+        let edit = Edit::Insert {
+            location: self.place(node),
+            side: Edge::After,
+            text,
+        };
+        Fix::new(title, edit)
     }
 
     /// The type of a top-level `let`. Without one, the person is told what to write.
@@ -54,12 +69,17 @@ impl Lowering<'_> {
         let name = item.name();
         let written = name.as_ref().map_or("limit", |name| name.text());
         let value = item.value();
-        let message = match types::of_constant(value.as_ref()) {
+        let needs = match types::of_constant(value.as_ref()) {
             Ok(primitive) => return self.add_type(TypeRef::Primitive(primitive), NodeId::ROOT),
-            Err(needs) => needs.message(written),
+            Err(needs) => needs,
         };
+        let message = needs.message(written);
         let node = name.map_or(NodeId::ROOT, |name| self.node(name));
-        let error = self.error(SpecRule::TYP_16, node, message);
+        let mut report = Report::new(SpecRule::TYP_16, self.place(node), message);
+        for ty in needs.types() {
+            report = report.fix(self.type_to_write(node, format!(": {ty}")));
+        }
+        let error = self.diagnostics.error(report);
         self.add_type(TypeRef::Error(error), NodeId::ROOT)
     }
 

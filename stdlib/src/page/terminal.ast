@@ -2,7 +2,7 @@
 /// terminal would show it. A view that also emits elements of `Page` cannot run here, and the
 /// compiler says so.
 
-import std/page/intent with Part, Piece, Intent
+import std/page/intent with Intent, Part, Piece
 
 fn indent(depth: usize) -> String = "  ".repeat(depth)
 
@@ -21,6 +21,7 @@ fn shown[Event](piece: Piece[Event]) -> String {
     Field { label, value, size: _, on_change: _ } => "${label}: [${value}]"
     Check { label, is_on, on_change: _ } => "[${if is_on { "x" } else { " " }}] ${label}"
     Choice { label, value, all: _, on_change: _ } => "${label}: <${value}>"
+
     Action { label, kind, press: _, ready } => {
       let mark = match kind {
         Main => "*"
@@ -32,6 +33,7 @@ fn shown[Event](piece: Piece[Event]) -> String {
         Busy | Off => "(${label})"
       }
     }
+
     Line(content) => content
     State(content) => "(${content})"
     Problem(message) => "Problem: ${message}"
@@ -43,9 +45,11 @@ fn shown[Event](piece: Piece[Event]) -> String {
 pub fn lines[Event](body: fn() -> Unit does Intent[Event]) -> Array[String] {
   let mut out: Array[String] = []
   let mut open: Array[Part] = []
+
   // The actions of the `Actions` part that is open.
   let mut together: Array[String] = []
   let depth = fn() open.count(fn(part) begun(part).is_some())
+
   handle body() {
     Intent.begin(part) => {
       match begun(part) {
@@ -55,6 +59,7 @@ pub fn lines[Event](body: fn() -> Unit does Intent[Event]) -> Array[String] {
       open = open.push(part)
       resume(())
     }
+
     Intent.end() => {
       let ended = open.last()
       open = open.take(open.len() - 1)
@@ -64,6 +69,7 @@ pub fn lines[Event](body: fn() -> Unit does Intent[Event]) -> Array[String] {
       }
       resume(())
     }
+
     Intent.show(piece) => {
       if open.last() == Some(Actions) {
         together = together.push(shown(piece))
@@ -73,5 +79,6 @@ pub fn lines[Event](body: fn() -> Unit does Intent[Event]) -> Array[String] {
       resume(())
     }
   }
+
   out
 }

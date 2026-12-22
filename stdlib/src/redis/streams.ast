@@ -8,11 +8,12 @@ import std/redis/values with stored
 import std/redis/wire with Reply
 
 /// A value in a stream, with the name that the server gave it, such as `1798104600250-0`.
-pub type Entry = { id: String, content: Array[u8] }
-  deriving (Eq, Debug)
+pub type Entry = { id: String, content: Array[u8] } deriving (Eq, Debug)
 
 /// Reads the value of an entry.
-pub fn decode[T: Decode](entry: local Entry) -> T does Fail[RedisError] { read(entry.content) }
+pub fn decode[T: Decode](entry: local Entry) -> T does Fail[RedisError] {
+  read(entry.content)
+}
 
 /// Adds a value at the end, and gives its name. With `most`, the oldest values go when there are
 /// about that many.
@@ -26,7 +27,9 @@ pub fn add[T: Encode](
 }
 
 /// How many values there are.
-pub fn len(stream: String) -> usize does Redis, Fail[RedisError] { ask(cmd"xlen ${stream}") }
+pub fn len(stream: String) -> usize does Redis, Fail[RedisError] {
+  ask(cmd"xlen ${stream}")
+}
 
 /// The values after the one with the name `after`, or from the first one, the oldest first.
 pub fn entries(
@@ -62,7 +65,14 @@ pub type Group = {
 /// A member of the group `name`, which begins with the oldest value, takes 10 at once, and gets what
 /// another member was not done with for a minute.
 pub fn group(stream: String, name: String, member: String) -> Group {
-  Group { stream, name, member, start: Oldest, at_once: 10, again: Duration.seconds(60) }
+  Group {
+    stream,
+    name,
+    member,
+    start: Oldest,
+    at_once: 10,
+    again: Duration.seconds(60),
+  }
 }
 
 /// Calls `handle` with each value that comes to this member, one after the other, until the task is
@@ -76,6 +86,7 @@ pub fn consume[E](
     Oldest => "0"
     Newest => "$"
   }
+
   let made: Result[Unit, RedisError] =
     try ask(cmd"xgroup create ${group.stream} ${group.name} ${start} mkstream")
   match made {
@@ -83,18 +94,21 @@ pub fn consume[E](
     Err(error) => Fail.raise(error)
     Ok(()) => ()
   }
+
   let each = fn(entries: Array[Entry]) {
     for entry in entries {
       handle_entry(entry)
       let _: Unit = ask(cmd"xack ${group.stream} ${group.name} ${entry.id}")
     }
   }
+
   // What this member got before it was started again.
   let mut old = came(group, "0", Duration.millis(0))
   while !old.is_empty() {
     each(old)
     old = came(group, "0", Duration.millis(0))
   }
+
   while true {
     let (left, gone) = left_behind(group)
     if !gone.is_empty() {
@@ -125,9 +139,7 @@ fn came(
 /// What a member has not been done with for too long, and the names of values that are not in the
 /// stream any more.
 fn left_behind(group: local Group) -> (Array[Entry], Array[String]) does Redis, Fail[RedisError] {
-  let reply: Reply = ask(
-    cmd"xautoclaim ${group.stream} ${group.name} ${group.member} ${group.again} 0 count ${group.at_once}",
-  )
+  let reply: Reply = ask(cmd"xautoclaim ${group.stream} ${group.name} ${group.member} ${group.again} 0 count ${group.at_once}")
   match reply {
     Several([_, found, gone]) => (entries_of(found), names_of(gone))
     Several([_, found]) => (entries_of(found), [])

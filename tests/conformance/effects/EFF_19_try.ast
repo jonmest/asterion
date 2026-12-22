@@ -19,7 +19,9 @@ test "a value is in Ok, and an error in Err" {
   assert(checked(500) == 100)
 }
 
-fn both(first: i32, second: i32) -> i32 does Fail[Problem] { check(first) + check(second) }
+fn both(first: i32, second: i32) -> i32 does Fail[Problem] {
+  check(first) + check(second)
+}
 
 test "a failure passes through functions without try" {
   match try both(1, 101) {
@@ -47,6 +49,7 @@ test "the innermost try catches" {
       Err(error) => Fail.raise(error + 1)
     }
   }
+
   match outer {
     Err(error) => assert(error == 2)
     Ok(_) => panic("expected a failure")
@@ -67,6 +70,7 @@ fn kind(number: i32) -> i32 {
       Err(_) => 20
     }
   }
+
   match outer {
     Ok(result) => result
     Err(_) => 30

@@ -14,23 +14,28 @@ pub type Entry = {
   packed: u64,
   /// When it was changed last, if the zip file says so. Old programs write their local time.
   changed: Option[Time],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// Why a zip file could not be read or written.
 pub type ZipError =
   /// The bytes are not a whole zip file, with the reason.
   | NotZip(String)
+
   /// The name leads out of the folder, or is one that no file can have.
   | BadName(String)
+
   /// The name is there twice.
   | Twice(String)
+
   /// There is no file with this name.
   | NotThere(String)
+
   /// The file with this name is kept in a way that this module does not read.
   | Unknown { name: String, reason: String }
+
   /// The bytes of the file with this name are broken.
   | Damaged { name: String, reason: String }
+
   /// The files have more bytes than the limit.
   | TooLarge { most: usize }
   deriving (Eq, Debug)
@@ -50,7 +55,14 @@ impl Display for ZipError {
 }
 
 /// Where the bytes of a file are, and how they are kept.
-type Place = { entry: Entry, method: u64, is_hidden: Bool, is_link: Bool, crc: u32, start: u64 }
+type Place = {
+  entry: Entry,
+  method: u64,
+  is_hidden: Bool,
+  is_link: Bool,
+  crc: u32,
+  start: u64,
+}
 
 /// A zip file that is read. `E` is what reading its bytes needs.
 pub opaque type Archive[E] = {
@@ -127,6 +139,7 @@ pub fn open_parts[E](
   let tail = smaller(size, 65557)
   let last = read_at(size - tail, tail.try_to_usize().unwrap_or(0))
   let mut end: Option[usize] = None
+
   for step in 22..=last.len() {
     let at = last.len() - step
     if last[at] == 80 && number(last, at, 4) == 101010256 && length(last, at + 20) + 22 <= step {
@@ -134,46 +147,69 @@ pub fn open_parts[E](
       break
     }
   }
+
   let end = end.or_fail(NotZip("its end is missing"))
   let mut count = number(last, end + 10, 2)
   let mut list_size = number(last, end + 12, 4)
   let mut start = number(last, end + 16, 4)
+
   // Large ones have an end with larger numbers, and 20 bytes before the usual one say where.
   if (count == 65535 || start == 4294967295 || list_size == 4294967295)
     && end >= 20
     && number(last, end - 20, 4) == 117853008 {
     let at = number(last, end - 12, 8)
-    if at > size || size - at < 56 { Fail.raise(NotZip("its end is broken")) }
+    if at > size || size - at < 56 {
+      Fail.raise(NotZip("its end is broken"))
+    }
+
     let large = read_at(at, 56)
-    if number(large, 0, 4) != 101075792 { Fail.raise(NotZip("its end is broken")) }
+    if number(large, 0, 4) != 101075792 {
+      Fail.raise(NotZip("its end is broken"))
+    }
+
     count = number(large, 32, 8)
     list_size = number(large, 40, 8)
     start = number(large, 48, 8)
   }
-  if start > size || list_size > size - start { Fail.raise(NotZip("its list is not whole")) }
-  if list_size > most_of_list() { Fail.raise(NotZip("it has too many files")) }
+
+  if start > size || list_size > size - start {
+    Fail.raise(NotZip("its list is not whole"))
+  }
+
+  if list_size > most_of_list() {
+    Fail.raise(NotZip("it has too many files"))
+  }
+
   let list = read_at(start, list_size.try_to_usize().unwrap_or(0))
   Archive { places: places(list, count), size, read_at }
 }
 
-fn smaller(left: u64, right: u64) -> u64 { if left < right { left } else { right } }
+fn smaller(left: u64, right: u64) -> u64 {
+  if left < right { left } else { right }
+}
 
 /// Reads the list of a zip file, which has `count` files.
 fn places(list: local Array[u8], count: u64) -> Map[String, Place] does Fail[ZipError] {
   let mut found: Map[String, Place] = Map.new()
   let mut at: usize = 0
+
   while found.len().to_u64() < count {
-    if number(list, at, 4) != 33639248 { Fail.raise(NotZip("its list is broken")) }
+    if number(list, at, 4) != 33639248 {
+      Fail.raise(NotZip("its list is broken"))
+    }
+
     let name_end = at + 46 + length(list, at + 28)
     let extra_end = name_end + length(list, at + 30)
     let next = extra_end + length(list, at + 32)
     if next > list.len() { Fail.raise(NotZip("its list is not whole")) }
+
     let name = name_of(list.slice(at + 46, name_end))
     if !is_inside(name) { Fail.raise(BadName(name)) }
     if found.contains(name) { Fail.raise(Twice(name)) }
     found = found.insert(name, place(list, at, name, list.slice(name_end, extra_end)))
     at = next
   }
+
   found
 }
 
@@ -184,9 +220,11 @@ fn place(list: local Array[u8], at: usize, name: String, extra: local Array[u8])
   let mut start = number(list, at + 42, 4)
   let mut changed = time_of(number(list, at + 14, 2), number(list, at + 12, 2))
   let mut from: usize = 0
+
   while from + 4 <= extra.len() {
     let kind = number(extra, from, 2)
     let mut field = from + 4
+
     // The numbers that do not fit into four bytes.
     if kind == 1 {
       for (wanted, value) in [size, packed, start].enumerate() {
@@ -201,13 +239,16 @@ fn place(list: local Array[u8], at: usize, name: String, extra: local Array[u8])
         }
       }
     }
+
     // The time in seconds since 1970.
     if kind == 21589 && number(extra, field, 1) % 2 == 1 {
       changed =
         Some(Time.from_unix_millis(number(extra, field + 1, 4).try_to_i64().unwrap_or(0) * 1000))
     }
+
     from += 4 + length(extra, from + 2)
   }
+
   let mode = number(list, at + 40, 2)
   Place {
     entry: Entry { name, size, packed, changed },
@@ -232,17 +273,16 @@ fn name_of(bytes: Array[u8]) -> String {
   let old = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{a0}"
   match String.from_bytes(bytes) {
     Some(name) => name
+
     None => {
       let letters = old.chars()
-      String.from_chars(
-        bytes.map(fn(byte) {
-          if byte < 128 {
-            Char.from_code(byte.to_u32()).unwrap_or('_')
-          } else {
-            letters[byte.to_usize() - 128]
-          }
-        }),
-      )
+      String.from_chars(bytes.map(fn(byte) {
+        if byte < 128 {
+          Char.from_code(byte.to_u32()).unwrap_or('_')
+        } else {
+          letters[byte.to_usize() - 128]
+        }
+      }))
     }
   }
 }
@@ -284,16 +324,24 @@ pub fn read_parts[E](
 ) -> Unit does Fail[ZipError], E {
   let place = archive.places.get(name).or_fail(NotThere(name))
   if place.entry.size > most.to_u64() { Fail.raise(TooLarge { most }) }
-  if place.is_hidden { Fail.raise(Unknown { name, reason: "it has a password" }) }
+
+  if place.is_hidden {
+    Fail.raise(Unknown { name, reason: "it has a password" })
+  }
+
   let damaged = fn(reason: String) Fail.raise(Damaged { name, reason })
   let mut size: u64 = 0
   let mut crc: u32 = 0
+
   let take = fn(part: Array[u8]) {
     size += part.len().to_u64()
-    if size > place.entry.size { damaged("it has more bytes than the list says") }
+    if size > place.entry.size {
+      damaged("it has more bytes than the list says")
+    }
     crc = compress.crc32(part, before: crc)
     out(part)
   }
+
   let done: Result[Unit, CompressError] = try match place.method {
     0 => packed_parts(archive, place, take)
     8 => {
@@ -307,7 +355,11 @@ pub fn read_parts[E](
     method => Fail.raise(Unknown { name, reason: "the form ${method} is not known" })
   }
   if let Err(error) = done { damaged("${error}") }
-  if size != place.entry.size { damaged("it has fewer bytes than the list says") }
+
+  if size != place.entry.size {
+    damaged("it has fewer bytes than the list says")
+  }
+
   if crc != place.crc { damaged("its bytes were changed") }
 }
 
@@ -319,13 +371,19 @@ fn packed_parts[E](
 ) -> Unit does Fail[ZipError], Fail[CompressError], E {
   let name = place.entry.name
   let broken = NotZip("`${name}` is not where the list says")
-  if place.start > archive.size || archive.size - place.start < 30 { Fail.raise(broken) }
+
+  if place.start > archive.size || archive.size - place.start < 30 {
+    Fail.raise(broken)
+  }
+
   let head = (archive.read_at)(place.start, 30)
   let mut start = place.start + 30 + number(head, 26, 2) + number(head, 28, 2)
   let mut left = place.entry.packed
+
   if number(head, 0, 4) != 67324752 || start > archive.size || archive.size - start < left {
     Fail.raise(broken)
   }
+
   while left > 0 {
     let count = smaller(left, 65536)
     out((archive.read_at)(start, count.try_to_usize().unwrap_or(0)))
@@ -349,11 +407,16 @@ pub fn extract[E](
     size: archive.size,
     read_at: archive.read_at,
   }
+
   let mut left = most
   Files.create_folder(folder)
+
   for place in archive.places.values() {
     let name = place.entry.name
-    if place.is_link { Fail.raise(Unknown { name, reason: "it is a link" }) }
+    if place.is_link {
+      Fail.raise(Unknown { name, reason: "it is a link" })
+    }
+
     let path = "${folder}/${name}"
     if name.ends_with("/") {
       Files.create_folder(path)
@@ -362,7 +425,9 @@ pub fn extract[E](
         let segments = path.split("/")
         Files.create_folder(segments.take(segments.len() - 1).join("/"))
       }
+
       if place.entry.size > left.to_u64() { Fail.raise(TooLarge { most }) }
+
       with file = files.opened(path, Write)
       read_parts(
         whole,
@@ -394,35 +459,45 @@ pub fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[ZipError] 
 pub fn pack_parts[T, E](
   out: fn(Array[u8]) -> Unit does (Fail[ZipError], E),
   changed: Option[Time] = None,
-  body: fn(
-    fn(
-      String,
-      fn(fn(Array[u8]) -> Unit does (Fail[ZipError], E)) -> Unit does (Fail[ZipError], E),
-    ) -> Unit does (Fail[ZipError], E)
-  ) -> T does (Fail[ZipError], E),
+  body: fn(fn(
+    String,
+    fn(fn(Array[u8]) -> Unit does (Fail[ZipError], E)) -> Unit does (Fail[ZipError], E),
+  ) -> Unit does (Fail[ZipError], E)) -> T does (Fail[ZipError], E),
 ) -> T does Fail[ZipError], E {
   let time = dos_time(changed)
   let mut at: u64 = 0
   let mut names: Set[String] = Set.new()
   let mut list: List[Array[u8]] = []
+
   let give = fn(part: Array[u8]) {
     at += part.len().to_u64()
     out(part)
   }
+
   let result = body(fn(name, content) {
     if !is_inside(name) { Fail.raise(BadName(name)) }
     if names.contains(name) { Fail.raise(Twice(name)) }
     names = names.insert(name)
+
     let start = at
     let mut size: u64 = 0
     let mut crc: u32 = 0
+
     // The check and the sizes come after the bytes, and the name is in UTF-8.
     let kind = numbers(2056, 2).concat(numbers(8, 2)).concat(time)
     let named = name.to_bytes()
     let name_length = numbers(named.len().to_u64(), 2)
-    let head =
-      [numbers(67324752, 4), numbers(20, 2), kind, numbers(0, 12), name_length, numbers(0, 2)]
+
+    let head = [
+      numbers(67324752, 4),
+      numbers(20, 2),
+      kind,
+      numbers(0, 12),
+      name_length,
+      numbers(0, 2),
+    ]
     give(head.flatten().concat(named))
+
     let begin = at
     {
       with write = compress.pack_parts(Deflate, give)
@@ -432,24 +507,50 @@ pub fn pack_parts[T, E](
         write(part)
       })
     }
+
     let packed = at - begin
     let is_large = !fits(size) || !fits(packed)
     let width: usize = if is_large { 8 } else { 4 }
     let sizes = numbers(packed, width).concat(numbers(size, width))
     let check = numbers(crc.to_u64(), 4)
     give([numbers(134695760, 4), check, sizes].flatten())
+
     // What does not fit into four bytes comes in a part of its own.
     let is_large = is_large || !fits(start)
-    let large =
-      [numbers(1, 2), numbers(24, 2), numbers(size, 8), numbers(packed, 8), numbers(start, 8)]
+    let large = [
+      numbers(1, 2),
+      numbers(24, 2),
+      numbers(size, 8),
+      numbers(packed, 8),
+      numbers(start, 8),
+    ]
+
     let extra = if is_large { large.flatten() } else { [] }
     let shown = fn(value: u64) numbers(if is_large { 4294967295 } else { value }, 4)
     let version = numbers(if is_large { 45 } else { 20 }, 2)
-    let first = [numbers(33639248, 4), version, version, kind, check, shown(packed), shown(size)]
-    let second =
-      [name_length, numbers(extra.len().to_u64(), 2), numbers(0, 10), shown(start), named, extra]
+
+    let first = [
+      numbers(33639248, 4),
+      version,
+      version,
+      kind,
+      check,
+      shown(packed),
+      shown(size),
+    ]
+
+    let second = [
+      name_length,
+      numbers(extra.len().to_u64(), 2),
+      numbers(0, 10),
+      shown(start),
+      named,
+      extra,
+    ]
+
     list = [first.concat(second).flatten(), ..list]
   })
+
   let start = at
   for line in list.reverse() { give(line) }
   give(end_of(list.len().to_u64(), at - start, start))
@@ -481,10 +582,20 @@ fn end_of(count: u64, size: u64, start: u64) -> Array[u8] {
   } else {
     []
   }
+
   let count = numbers(if is_large { 65535 } else { count }, 2)
   let shown = fn(value: u64) numbers(if is_large { 4294967295 } else { value }, 4)
-  let usual =
-    [numbers(101010256, 4), numbers(0, 4), count, count, shown(size), shown(start), numbers(0, 2)]
+
+  let usual = [
+    numbers(101010256, 4),
+    numbers(0, 4),
+    count,
+    count,
+    shown(size),
+    shown(start),
+    numbers(0, 2),
+  ]
+
   large.concat(usual).flatten()
 }
 

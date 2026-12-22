@@ -20,11 +20,13 @@ test "each value is one part of a command whatever is in it" {
   let bytes: Array[u8] = [13, 10, 255]
   assert(words(cmd"set ${key} ${1} ex  ${60}") == ["set", key, "1", "ex", "60"])
   assert(cmd"set a ${bytes}".parts()[2] == bytes)
+
   let keys = ["x y", "z"]
   let none: Array[String] = []
   assert(words(cmd"mget ${keys} ${none} last") == ["mget", "x y", "z", "last"])
   assert(words(cmd"get user:${7}:${"n"}") == ["get", "user:7:n"])
   assert(words(cmd"${"get"} ${""}") == ["get", ""])
+
   assert(
     words(cmd"""
     eval ${"return 1"}
@@ -32,6 +34,7 @@ test "each value is one part of a command whatever is in it" {
     """)
       == ["eval", "return 1", "0"],
   )
+
   let two = cmd"${[cmd"a b", cmd"c"]}"
   assert(words(two) == ["a", "b", "c"])
 }
@@ -71,15 +74,19 @@ test "every kind of reply is read, and what is none is a failure" {
   assert(parsed("$-1\r\n") == Ok(Nothing) && parsed("*-1\r\n") == Ok(Nothing))
   assert(parsed("$3\r\na\r\n\r\n") == Ok(Data("a\r\n".to_bytes())))
   assert(parsed("*2\r\n:1\r\n*0\r\n") == Ok(Several([Count(1), Several([])])))
+
   let refused = Reply.Refused { code: "WRONGTYPE", message: "Operation against a key" }
   assert(parsed("-WRONGTYPE Operation against a key\r\n") == Ok(refused))
+
   assert(
     parsed("-something went wrong\r\n")
       == Ok(Refused { code: "ERR", message: "something went wrong" }),
   )
+
   assert(
     parsed("$-5\r\n").is_err() && parsed(":x\r\n").is_err() && parsed("HTTP/1.1 400\r\n").is_err(),
   )
+
   assert(parsed("*1\r\n".repeat(40)).is_err())
 }
 
@@ -92,11 +99,17 @@ fn scripted[T](
   let mut opened: usize = 0
   let mut waiting: Array[(i32, Array[Array[u8]])] = []
   let mut written: Array[String] = []
-  let options = { redis.options("redis://ada:se%20cret@cache/2") with connections: 1, most: 100 }
+
+  let options = { redis.options("redis://ada:se%20cret@cache/2") with
+    connections: 1,
+    most: 100,
+  }
+
   let work = fn() {
     with async.simulate_at(Time.from_unix_millis(0))
     try redis.connect_with(options, body)
   }
+
   let result = handle work() {
     Net.connect(address) => {
       written = written.push("open ${address}")
@@ -110,46 +123,53 @@ fn scripted[T](
         None => resume(Err(NetError { address, problem: Refused }))
       }
     }
+
     Net.write(_, bytes) => {
       let text = String.from_bytes(bytes).unwrap_or("?")
       written = written.push(text.replace("\r\n", " ").trim())
       resume(Ok(()))
     }
+
     Net.read(connection, _) => {
       let mine = connection.number()
       let left = waiting.find(fn(one) one.0 == mine).map(fn(one) one.1).unwrap_or([])
       waiting = waiting.map(fn(one) if one.0 == mine { (mine, one.1.skip(1)) } else { one })
       resume(Ok(left.first().unwrap_or([])))
     }
+
     Net.close(connection) => {
       written = written.push("close ${connection.number()}")
       resume(())
     }
+
     Net.connect_tls(address) => resume(Err(NetError { address, problem: Refused }))
     Net.listen(address) => resume(Err(NetError { address, problem: NotAllowed }))
     Net.accept(_) => resume(Err(NetError { address: "", problem: NotAllowed }))
     Net.stop(_) => resume(())
   }
+
   (result, written)
 }
 
 /// The number under the key `n`, or why there is none.
-fn asked() -> Result[i64, RedisError] does Redis { try redis.ask(cmd"get n") }
+fn asked() -> Result[i64, RedisError] does Redis {
+  try redis.ask(cmd"get n")
+}
 
 test "a program logs in, chooses a database, and reads replies that come in pieces" {
-  let (result, written) =
-    scripted([["+OK\r\n+O", "K\r\n", "+PONG\r\n", "$", "2\r", "\n4", "2\r\n"]], asked)
-  assert(result == Ok(Ok(42)))
-  assert(
-    written
-      == [
-        "open cache:6379",
-        "*3 $4 auth $3 ada $7 se cret *2 $6 select $1 2",
-        "*1 $4 ping",
-        "*2 $3 get $1 n",
-        "close 1",
-      ],
+  let (result, written) = scripted(
+    [["+OK\r\n+O", "K\r\n", "+PONG\r\n", "$", "2\r", "\n4", "2\r\n"]],
+    asked,
   )
+  assert(result == Ok(Ok(42)))
+
+  assert(written == [
+    "open cache:6379",
+    "*3 $4 auth $3 ada $7 se cret *2 $6 select $1 2",
+    "*1 $4 ping",
+    "*2 $3 get $1 n",
+    "close 1",
+  ])
 }
 
 test "a connection that was lost is replaced by the next command" {
@@ -225,6 +245,7 @@ test "who waits for work in memory gets it when it comes, or nothing after the t
     let none: Option[String] = lists.wait_for_first("work", Duration.seconds(5))
     (got, none, Clock.now().since(start))
   }
+
   assert(seen == (Some("tea"), None, Duration.seconds(5)))
 }
 
@@ -240,12 +261,15 @@ test "a listener hears what is published while it listens" {
         })
         ended
       }
+
       let first = heard.receive()
       assert(redis.publish("news", "now") == 1 && redis.publish("others", "now") == 0)
+
       let _ = listening.wait()
       [first, heard.receive()].filter_map(fn(one) one)
     })
   }
+
   assert(seen == [Listening, Message { topic: "news", content: "now".to_bytes() }])
 }
 
@@ -263,6 +287,7 @@ test "a lock is kept while its code runs, and lost when the server forgets it" {
       },
     )
     assert(long == Ok(()))
+
     let mut is_over = false
     let lost: Result[Unit, LockError] = try locks.alone(
       "a",
@@ -274,6 +299,7 @@ test "a lock is kept while its code runs, and lost when the server forgets it" {
         is_over = true
       },
     )
+
     assert(lost == Err(Lost("a")) && !is_over)
   }
 }
@@ -281,12 +307,20 @@ test "a lock is kept while its code runs, and lost when the server forgets it" {
 test "sessions are kept until they end, change, and are deleted together" {
   let record = fn(person: String, used: i64, ends: i64) {
     let (started, used) = (Time.from_unix_millis(0), Time.from_unix_millis(used))
-    Kept { person, value: "1", started, used, ends: Time.from_unix_millis(ends) }
+    Kept {
+      person,
+      value: "1",
+      started,
+      used,
+      ends: Time.from_unix_millis(ends),
+    }
   }
+
   let ended: Result[Unit, RedisError] = try {
     with async.simulate_at(Time.from_unix_millis(0))
     with memory.keep
     with sessions.keep
+
     SessionStore.add("a", record("Ada", 0, 1000))
     SessionStore.add("b", record("Ada", 0, 5000))
     SessionStore.add("c", record("Bo", 0, 9000))
@@ -294,6 +328,7 @@ test "sessions are kept until they end, change, and are deleted together" {
     SessionStore.renew("a", Time.from_unix_millis(10), Time.from_unix_millis(3000))
     assert(SessionStore.find("a") == Some({ record("Ada", 10, 3000) with value: "2" }))
     Async.sleep(Duration.millis(4000))
+
     // One that has ended does not come back.
     SessionStore.change("a", "3")
     SessionStore.renew("a", Time.from_unix_millis(4000), Time.from_unix_millis(8000))
@@ -306,6 +341,7 @@ test "sessions are kept until they end, change, and are deleted together" {
     Async.sleep(Duration.millis(5000))
     redis.each_key("*", fn(key) panic("${key} is left"))
   }
+
   assert(ended == Ok(()))
 }
 

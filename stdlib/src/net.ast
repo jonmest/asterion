@@ -23,30 +23,40 @@ pub fn connection(number: i32, peer: String) -> Connection {
 }
 
 /// The number of a connection, which the handler of `Net` gave it.
-pub fn number(connection: local Connection) -> i32 { connection.number }
+pub fn number(connection: local Connection) -> i32 {
+  connection.number
+}
 
 /// The address that a listener listens on, with the port that the system chose.
-pub fn address(listener: local Listener) -> String { listener.address }
+pub fn address(listener: local Listener) -> String {
+  listener.address
+}
 
 /// The address of the other side of a connection.
-pub fn peer(connection: local Connection) -> String { connection.peer }
+pub fn peer(connection: local Connection) -> String {
+  connection.peer
+}
 
 /// Why a network operation failed.
-pub type NetError = { address: String, problem: NetProblem }
-  deriving (Eq, Debug)
+pub type NetError = { address: String, problem: NetProblem } deriving (Eq, Debug)
 
 /// What went wrong with a network operation.
 pub type NetProblem =
   /// The address cannot be read, or its name was not found.
   | BadAddress
+
   /// The port is used by another listener.
   | InUse
+
   /// Nobody listens at the address.
   | Refused
+
   /// The program may not use this address or the network.
   | NotAllowed
+
   /// The connection was lost.
   | Closed
+
   /// Another problem, with the message of the system.
   | Other(String)
   deriving (Eq, Debug)
@@ -69,21 +79,28 @@ impl Display for NetError {
 pub effect Net {
   /// Starts to take connections at `address`. Port 0 lets the system choose.
   fn listen(address: String) -> Listener does Fail[NetError]
+
   /// Waits for the next connection of `listener`.
   fn accept(listener: local Listener) -> Connection does Fail[NetError]
+
   /// Opens a connection to another program at `address`.
   fn connect(address: String) -> Connection does Fail[NetError]
+
   /// Opens an encrypted connection (TLS) to a server at `address`. Its certificate has to be for the
   /// host in the address and lead to a root certificate of the system, or of the file that
   /// `SSL_CERT_FILE` names.
   fn connect_tls(address: String) -> Connection does Fail[NetError]
+
   /// The next bytes, at most `count`, and at least one unless the other side has ended its
   /// sending. At the end, the array is empty.
   fn read(connection: local Connection, count: usize) -> Array[u8] does Fail[NetError]
+
   /// Writes all bytes, and returns when the system has taken them.
   fn write(connection: local Connection, bytes: Array[u8]) -> Unit does Fail[NetError]
+
   /// Ends the use of a connection. Using it afterwards, or closing it twice, is a panic.
   fn close(connection: Connection) -> Unit
+
   /// Ends the use of a listener. Using it afterwards, or stopping it twice, is a panic.
   fn stop(listener: Listener) -> Unit
 }
@@ -125,6 +142,7 @@ pub fn read_line(connection: local Connection) -> Option[String] does Net, Fail[
       }
       return Some(line_text(connection, bytes))
     }
+
     let byte = part[0]
     if byte == 10 {
       let without_end = if bytes.len() > 0 && bytes[bytes.len() - 1] == 13 {
@@ -134,8 +152,10 @@ pub fn read_line(connection: local Connection) -> Option[String] does Net, Fail[
       }
       return Some(line_text(connection, without_end))
     }
+
     bytes = bytes.push(byte)
   }
+
   panic("the loop does not end")
 }
 

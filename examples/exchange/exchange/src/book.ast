@@ -6,16 +6,7 @@
 /// itself, and the invariants below are checked after every scenario of the whole system.
 
 import exchange_api with
-  BookLevel,
-  BookView,
-  OrderKind,
-  OrderProblem,
-  Price,
-  Side,
-  Symbol,
-  Trader,
-  parse_price,
-  trader
+  BookLevel, BookView, OrderKind, OrderProblem, Price, Side, Symbol, Trader, parse_price, trader
 
 /// An order that rests on the book. Its side is the array it is in: bids or asks.
 pub type Resting = {
@@ -27,8 +18,7 @@ pub type Resting = {
 
 /// A book: bids from highest price to lowest, and asks from lowest to highest. At one price,
 /// the order that came first is first.
-pub type Book = { bids: Array[Resting], asks: Array[Resting] }
-  deriving (Eq, Debug, Codec)
+pub type Book = { bids: Array[Resting], asks: Array[Resting] } deriving (Eq, Debug, Codec)
 
 /// One fill of an incoming order against a resting order.
 pub type Fill = {
@@ -58,6 +48,7 @@ fn before(side: Side, a: Resting, b: Resting) -> Bool {
 fn add_sorted(orders: Array[Resting], order: Resting, side: Side) -> Array[Resting] {
   let mut result: Array[Resting] = []
   let mut placed = false
+
   for existing in orders {
     if !placed && before(side, order, existing) {
       result = result.push(order)
@@ -65,6 +56,7 @@ fn add_sorted(orders: Array[Resting], order: Resting, side: Side) -> Array[Resti
     }
     result = result.push(existing)
   }
+
   if !placed { result = result.push(order) }
   result
 }
@@ -97,9 +89,11 @@ pub fn execute(
   if kind == AllOrNothing && available < quantity {
     return Err(CannotFill { wanted: quantity, available })
   }
+
   let mut book = book
   let mut fills: Array[Fill] = []
   let mut remaining = quantity
+
   while remaining > 0 {
     match side {
       Buy => match book.asks.first() {
@@ -111,17 +105,22 @@ pub fn execute(
             price: ask.price,
             quantity: taken,
           })
+
           remaining -= taken
+
           let rest = ask.remaining - taken
           let asks = if rest == 0 {
             book.asks.skip(1)
           } else {
             [{ ask with remaining: rest }].concat(book.asks.skip(1))
           }
+
           book = { book with asks }
         }
+
         _ => break
       }
+
       Sell => match book.bids.first() {
         Some(bid) if bid.price >= limit => {
           let taken = if remaining < bid.remaining { remaining } else { bid.remaining }
@@ -131,19 +130,24 @@ pub fn execute(
             price: bid.price,
             quantity: taken,
           })
+
           remaining -= taken
+
           let rest = bid.remaining - taken
           let bids = if rest == 0 {
             book.bids.skip(1)
           } else {
             [{ bid with remaining: rest }].concat(book.bids.skip(1))
           }
+
           book = { book with bids }
         }
+
         _ => break
       }
     }
   }
+
   Ok(Match { book, fills, remaining })
 }
 
@@ -183,6 +187,7 @@ fn levels_of(orders: Array[Resting]) -> Array[BookLevel] {
         }
         levels = levels.set(levels.len() - 1, merged)
       }
+
       _ => levels = levels.push(BookLevel {
         price: order.price,
         quantity: order.remaining,
@@ -190,6 +195,7 @@ fn levels_of(orders: Array[Resting]) -> Array[BookLevel] {
       })
     }
   }
+
   levels
 }
 
@@ -214,6 +220,7 @@ pub fn resting_count(book: Book) -> i32 {
 test "a buy crosses asks from the best price down, and the maker sets the price" {
   let ask1 = price_ok("10.00")
   let ask2 = price_ok("11.00")
+
   let book = Book {
     bids: [],
     asks: [
@@ -221,19 +228,28 @@ test "a buy crosses asks from the best price down, and the maker sets the price"
       Resting { id: 2, trader: trader_ok("ben"), price: ask2, remaining: 5 },
     ],
   }
+
   let result = execute(book, Buy, price_ok("10.50"), 7, OrderKind.Resting)
   match result {
     Ok(found) => {
       assert(found.fills.len() == 1)
+
       let fill = match found.fills.first() {
         Some(fill) => fill
-        None => Fill { maker_id: 0, maker_trader: trader_ok("ada"), price: ask1, quantity: 0 }
+        None => Fill {
+          maker_id: 0,
+          maker_trader: trader_ok("ada"),
+          price: ask1,
+          quantity: 0,
+        }
       }
+
       assert(fill.maker_id == 1 && fill.quantity == 5 && fill.price == ask1)
       assert(found.remaining == 2)
       assert(found.book.asks.len() == 1)
       assert(!is_crossed(found.book))
     }
+
     Err(_) => panic("a resting buy to 10.50 should fill against the ask at 10")
   }
 }
@@ -241,8 +257,14 @@ test "a buy crosses asks from the best price down, and the maker sets the price"
 test "a fill-or-kill order that cannot fill all at once leaves the book alone" {
   let book = Book {
     bids: [],
-    asks: [Resting { id: 1, trader: trader_ok("ada"), price: price_ok("10"), remaining: 4 }],
+    asks: [Resting {
+      id: 1,
+      trader: trader_ok("ada"),
+      price: price_ok("10"),
+      remaining: 4,
+    }],
   }
+
   let result = execute(book, Buy, price_ok("10"), 5, OrderKind.AllOrNothing)
   assert(result == Err(CannotFill { wanted: 5, available: 4 }))
 }
@@ -251,10 +273,21 @@ test "fill-or-kill takes several asks when together they cover it" {
   let book = Book {
     bids: [],
     asks: [
-      Resting { id: 1, trader: trader_ok("ada"), price: price_ok("9"), remaining: 3 },
-      Resting { id: 2, trader: trader_ok("ben"), price: price_ok("10"), remaining: 4 },
+      Resting {
+        id: 1,
+        trader: trader_ok("ada"),
+        price: price_ok("9"),
+        remaining: 3,
+      },
+      Resting {
+        id: 2,
+        trader: trader_ok("ben"),
+        price: price_ok("10"),
+        remaining: 4,
+      },
     ],
   }
+
   let result = execute(book, Buy, price_ok("10"), 6, OrderKind.AllOrNothing)
   match result {
     Ok(found) => {
@@ -266,7 +299,9 @@ test "fill-or-kill takes several asks when together they cover it" {
   }
 }
 
-fn book_is_empty_side(book: Book) -> Bool { book.asks.len() == 1 && book.bids.is_empty() }
+fn book_is_empty_side(book: Book) -> Bool {
+  book.asks.len() == 1 && book.bids.is_empty()
+}
 
 fn price_ok(text: String) -> Price {
   match parse_price(text) {

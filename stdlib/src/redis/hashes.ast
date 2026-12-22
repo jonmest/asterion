@@ -30,10 +30,15 @@ pub fn all[T: Decode](key: String) -> Map[String, T] does Redis, Fail[RedisError
   let parts: Array[Array[u8]] = ask(cmd"hgetall ${key}")
   let mut fields: Map[String, T] = Map.new()
   let mut index: usize = 0
+
   while index + 1 < parts.len() {
-    fields = fields.insert(String.from_bytes(parts[index]).unwrap_or(""), read(parts[index + 1]))
+    fields = fields.insert(
+      String.from_bytes(parts[index]).unwrap_or(""),
+      read(parts[index + 1]),
+    )
     index += 2
   }
+
   fields
 }
 
@@ -53,4 +58,6 @@ pub fn has(key: String, field: String) -> Bool does Redis, Fail[RedisError] {
 }
 
 /// How many fields there are.
-pub fn len(key: String) -> usize does Redis, Fail[RedisError] { ask(cmd"hlen ${key}") }
+pub fn len(key: String) -> usize does Redis, Fail[RedisError] {
+  ask(cmd"hlen ${key}")
+}

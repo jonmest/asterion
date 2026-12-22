@@ -20,7 +20,9 @@ impl[T] Source for Pair[T] {
   fn pull(self) -> Unit does Fail[T] { Fail.raise(self.second) }
 }
 
-fn go[S: Source](source: S) -> Unit does Fail[S.Item] { source.pull() }
+fn go[S: Source](source: S) -> Unit does Fail[S.Item] {
+  source.pull()
+}
 
 fn wrap[T](value: T) -> Unit does Fail[T] { Some(value).pull() }
 

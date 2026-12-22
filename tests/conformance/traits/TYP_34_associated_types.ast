@@ -14,7 +14,9 @@ impl Container for Numbers {
       [first, ..] => Some(first)
     }
   }
-  fn put(self, item: i32) -> Numbers { Numbers { all: [item, ..self.all] } }
+  fn put(self, item: i32) -> Numbers {
+    Numbers { all: [item, ..self.all] }
+  }
 }
 
 impl[T] Container for Option[T] {
@@ -30,7 +32,9 @@ fn first_or[C: Container](items: C, other: C.Item) -> C.Item {
   }
 }
 
-fn plus_one[C: Container[Item = i32]](items: C) -> i32 { first_or(items, 0) + 1 }
+fn plus_one[C: Container[Item = i32]](items: C) -> i32 {
+  first_or(items, 0) + 1
+}
 
 test "an implementation chooses the type" {
   let numbers = Numbers { all: [] }

@@ -19,7 +19,9 @@ effect Page {
   fn close() -> Unit
 }
 
-fn open(name: String) -> Open { Open { name, children: [], count: 0 } }
+fn open(name: String) -> Open {
+  Open { name, children: [], count: 0 }
+}
 
 /// A stack with two open elements, whose arrays were each changed once.
 fn started() -> Array[Open] {
@@ -45,16 +47,19 @@ fn closed() -> (Array[Open], Array[usize]) {
   let mut stack = [open("")]
   let mut done: Array[Open] = []
   let mut seen: Array[Array[Open]] = []
+
   handle page() {
     Page.open(name) => {
       stack = stack.push(open(name))
       resume(())
     }
+
     Page.text(value) => {
       let last = stack.len() - 1
       stack[last] = { stack[last] with children: stack[last].children.push(value) }
       resume(())
     }
+
     Page.close() => {
       let top = stack[stack.len() - 1]
       seen = seen.push(stack)
@@ -65,6 +70,7 @@ fn closed() -> (Array[Open], Array[usize]) {
       resume(())
     }
   }
+
   let lengths = seen.map(fn(old) old[old.len() - 1].children.len())
   (done.push(stack[0]), lengths)
 }
@@ -86,6 +92,7 @@ test "the same record at two positions" {
   stack[0] = { stack[0] with children: stack[0].children.push(3) }
   stack[2] = { stack[2] with children: stack[2].children.push(4) }
   assert(stack[0].children == [1, 3] && stack[1].children == [2] && stack[2].children == [1, 4])
+
   let same = open("c")
   let mut pair = [same, same]
   pair[0] = { pair[0] with children: pair[0].children.push(5) }
@@ -99,6 +106,7 @@ test "an element read into a variable, then changed through the array" {
   stack[0].children = stack[0].children.concat([])
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
+
   let first = stack[0]
   let children = stack[1].children
   let name = stack[1].name
@@ -107,6 +115,7 @@ test "an element read into a variable, then changed through the array" {
   stack[1].children[0] = 5
   assert(first.children == [1] && children == [2] && name == "b")
   assert(stack[0].children == [1, 3] && stack[1].children == [5, 4])
+
   let length = stack[0].children.len()
   let empty = stack[0].children.is_empty()
   stack[0] = { stack[0] with children: stack[0].children.push(6) }
@@ -118,6 +127,7 @@ test "the array of records copied to another variable, then changed" {
   stack[0].children = stack[0].children.concat([])
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
+
   let copy = stack
   let mut other = stack
   stack[0] = { stack[0] with children: stack[0].children.push(3) }
@@ -126,6 +136,7 @@ test "the array of records copied to another variable, then changed" {
   other[0] = { other[0] with children: other[0].children.push(6) }
   assert(copy[0].children == [1] && stack[0].children == [1, 3, 5])
   assert(other[0].children == [1, 4, 6])
+
   let mut inner = copy[1].children
   inner = inner.push(7)
   inner[0] = 8
@@ -151,6 +162,7 @@ test "a record moved from one array to another" {
   stack[0].children = stack[0].children.concat([])
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
+
   let mut other = [open("x")]
   other[0] = { other[0] with children: other[0].children.push(0) }
   other[0] = { other[0] with children: other[0].children.concat([]) }
@@ -168,15 +180,14 @@ test "a record moved from one array to another" {
 test "nested three deep" {
   let mut branches = [Branch { leaves: [Leaf { values: [] }] }]
   for i in 0..3 {
-    branches[0] = {
-      branches[0] with
-        leaves: branches[0].leaves.set(0, {
-          branches[0].leaves[0] with
-            values: branches[0].leaves[0].values.push(i),
-        }),
+    branches[0] = { branches[0] with
+      leaves: branches[0].leaves.set(0, { branches[0].leaves[0] with
+        values: branches[0].leaves[0].values.push(i),
+      }),
     }
     branches[0].leaves = branches[0].leaves.push(Leaf { values: [i] })
   }
+
   let before = branches
   let leaf = branches[0].leaves[0]
   branches[0].leaves[0] =
@@ -192,16 +203,25 @@ test "a closure does the changes" {
   stack[0].children = stack[0].children.concat([])
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
+
   let add = fn(n: i32) {
     let last = stack.len() - 1
     stack[last] = { stack[last] with children: stack[last].children.push(n) }
   }
   add(3)
+
   let held = stack
   let top = fn() stack[stack.len() - 1]
   let seen = top()
   add(4)
-  stack[1] = { stack[1] with children: stack[1].children.push({ add(5); 6 }) }
+
+  stack[1] = { stack[1] with
+    children: stack[1].children.push({
+      add(5)
+      6
+    }),
+  }
+
   assert(held[1].children == [2, 3] && seen.children == [2, 3])
   assert(stack[1].children == [2, 3, 4, 6])
 }
@@ -211,17 +231,17 @@ test "equality and Debug afterwards" {
   stack[0].children = stack[0].children.concat([])
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
+
   let copy = stack
   stack[1] = { stack[1] with children: stack[1].children.push(3) }
   stack[1].children = stack[1].children.push(4)
   assert(stack != copy && stack[0] == copy[0])
-  assert(
-    stack
-      == [
-        Open { name: "a", children: [1], count: 0 },
-        Open { name: "b", children: [2, 3, 4], count: 0 },
-      ],
-  )
+
+  assert(stack == [
+    Open { name: "a", children: [1], count: 0 },
+    Open { name: "b", children: [2, 3, 4], count: 0 },
+  ])
+
   assert(stack[1].debug() == "Open { name: \"b\", children: [2, 3, 4], count: 0 }")
   assert(copy[1].debug() == "Open { name: \"b\", children: [2], count: 0 }")
 }
@@ -233,10 +253,12 @@ test "a variant as the element" {
       Element(tag, children) => Element(tag, children.push(i))
     }
   }
+
   let before = nodes[0]
   nodes[0] = match nodes[0] {
     Element(tag, children) => Element(tag, children.push(3))
   }
+
   assert(before == Element("a", [0, 1, 2]) && nodes[0] == Element("a", [0, 1, 2, 3]))
 }
 
@@ -248,15 +270,17 @@ test "the new record goes to another position" {
   stack[1] = { stack[0] with children: stack[0].children.push(3) }
   stack[0] = { stack[0] with children: stack[0].children.push(4) }
   assert(stack[0].children == [1, 4] && stack[1].children == [1, 3])
+
   let mut i = 0
   let mut at = stack
-  at[i] = {
-    at[i] with
-      children: {
-        i = 1
-        at[i].children.push(5)
-      },
+
+  at[i] = { at[i] with
+    children: {
+      i = 1
+      at[i].children.push(5)
+    },
   }
+
   assert(at[0].children == [1, 3, 5] && at[1].children == [1, 3] && stack[0].children == [1, 4])
 }
 
@@ -265,11 +289,13 @@ test "the index is a call" {
   stack[0].children = stack[0].children.concat([])
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
+
   let mut calls = 0
   let next = fn() {
     calls = calls + 1
     calls % 2
   }
+
   stack[next()] = { stack[next()] with children: stack[next()].children.push(3) }
   assert(calls == 3 && stack[1].children == [2, 3] && stack[1].name == "a")
   assert(stack[0].children == [1])
@@ -280,18 +306,23 @@ test "the changed field read again after the change" {
   stack[0].children = stack[0].children.concat([])
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
-  stack[0] =
-    { stack[0] with children: stack[0].children.set(0, 9), name: "${stack[0].children[0]}" }
-  assert(stack[0].name == "1" && stack[0].children == [9])
-  let mut saved: Array[Open] = []
-  stack[1] = {
-    stack[1] with
-      children: stack[1].children.push(3),
-      name: {
-        saved = stack
-        "c"
-      },
+
+  stack[0] = { stack[0] with
+    children: stack[0].children.set(0, 9),
+    name: "${stack[0].children[0]}",
   }
+
+  assert(stack[0].name == "1" && stack[0].children == [9])
+
+  let mut saved: Array[Open] = []
+  stack[1] = { stack[1] with
+    children: stack[1].children.push(3),
+    name: {
+      saved = stack
+      "c"
+    },
+  }
+
   assert(saved[1].children == [2] && stack[1].children == [2, 3])
 }
 
@@ -300,13 +331,14 @@ test "a loop leaves the step after the change" {
   stack[0].children = stack[0].children.concat([])
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
+
   for i in 0..3 {
-    stack[0] = {
-      stack[0] with
-        children: stack[0].children.push(i + 10),
-        name: if i == 1 { break } else { "x" },
+    stack[0] = { stack[0] with
+      children: stack[0].children.push(i + 10),
+      name: if i == 1 { break } else { "x" },
     }
   }
+
   assert(stack[0].children == [1, 10])
 }
 
@@ -316,9 +348,14 @@ test "a panic after the change" {
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
   stack[0].count = 255
+
   let _ = assert_panics(fn() {
-    stack[0] = { stack[0] with children: stack[0].children.push(3), count: stack[0].count + 1 }
+    stack[0] = { stack[0] with
+      children: stack[0].children.push(3),
+      count: stack[0].count + 1,
+    }
   })
+
   assert(stack[0].children == [1] && stack[0].count == 255)
 }
 
@@ -327,17 +364,22 @@ test "functions that give elements away" {
   stack[0].children = stack[0].children.concat([])
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
+
   let found = stack.find(fn(element) element.name == "a")
   let first = stack.first()
   let mut collected: Array[Open] = []
+
   let _ = stack.any(fn(element) {
     collected = collected.push(element)
     false
   })
+
   stack[0] = { stack[0] with children: stack[0].children.push(3) }
   stack[0] = { stack[0] with children: stack[0].children.push(4) }
+
   let got = stack.get(0)
   stack[0].children = stack[0].children.push(5)
+
   let children = fn(element: Open) element.children
   assert(found.map(children) == Some([1]) && first.map(children) == Some([1]))
   assert(collected[0].children == [1] && got.map(children) == Some([1, 3, 4]))
@@ -347,6 +389,7 @@ test "functions that give elements away" {
 test "`take` keeps the old array when it is shared" {
   let mut items = [1, 2, 3]
   items = items.push(4)
+
   let before = items
   items = items.take(2)
   items = items.push(5)
@@ -355,13 +398,16 @@ test "`take` keeps the old array when it is shared" {
   items = items.take(1)
   items = items.push(6)
   items = items.push(7)
+
   let middle = items
   items = items.take(0)
   assert(middle == [1, 6, 7] && items == [] && before.take(10) == [1, 2, 3, 4])
+
   let mut stack = started()
   stack[0].children = stack[0].children.concat([])
   stack[0].children = stack[0].children.concat([])
   stack[1].children = stack[1].children.concat([])
+
   let all = stack
   stack = stack.take(1)
   stack = stack.push(open("c"))

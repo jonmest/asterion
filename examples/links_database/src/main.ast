@@ -31,20 +31,31 @@ fn keep(request: Request) -> Response does Dynamo, Clock, Fail[Refusal], Fail[Dy
   if link.code.is_empty() || link.days < 1 || link.days > 3650 {
     return http.refuse(422, "a link needs a code and from 1 to 3650 days")
   }
-  if !links.add(link) { return http.refuse(409, "the code `${link.code}` is taken") }
+  if !links.add(link) {
+    return http.refuse(409, "the code `${link.code}` is taken")
+  }
   http.response(201, url.path([link.code]))
 }
 
 fn main() {
   with dynamo.connect(dynamo.options_from_env())
-  if Dynamo.create_table(links.table()) { Console.print_line("made the table `links`") }
+  if Dynamo.create_table(links.table()) {
+    Console.print_line("made the table `links`")
+  }
   Console.print_line("the service is at http://127.0.0.1:8085")
   http.serve("127.0.0.1:8085", routes())
 }
 
 /// Answers as a table would in which only the code `tea` is taken.
 fn small_table(request: dynamo.Request) -> Answer does Fail[DynamoError] {
-  let tea = Link { code: "tea", url: "https://example.com", owner: "ada", visits: 1, ends: 99 }
+  let tea = Link {
+    code: "tea",
+    url: "https://example.com",
+    owner: "ada",
+    visits: 1,
+    ends: 99,
+  }
+
   match request {
     Change { write, .. } => {
       let is_tea = write.item.field("code") == Some(Text("tea"))

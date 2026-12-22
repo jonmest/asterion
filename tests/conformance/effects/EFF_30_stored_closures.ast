@@ -21,7 +21,9 @@ fn clause_later[E](hidden: kept fn() -> i32 does E) -> i32 does E {
   code()
 }
 
-fn outer(code: fn() -> i32 does Ask) -> i32 { handle code() { Ask.ask() => resume(5) } }
+fn outer(code: fn() -> i32 does Ask) -> i32 {
+  handle code() { Ask.ask() => resume(5) }
+}
 
 test "the hidden effect of a stored closure goes to the handler further out" {
   assert(outer(fn() called_later(Ask.ask)) == 52)

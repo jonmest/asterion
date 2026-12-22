@@ -25,7 +25,10 @@ fn fails() -> i32 does Log, Fail[String] {
 test "a failure" {
   let steps = order(fn() {
     let result = try fails()
-    Log.write(match result { Ok(_) => 8, Err(_) => 4 })
+    Log.write(match result {
+      Ok(_) => 8
+      Err(_) => 4
+    })
   })
   assert(steps == 1234)
 }
@@ -44,11 +47,15 @@ test "all blocks up to the handler" {
   let steps = order(fn() {
     let _ = try {
       defer Log.write(4)
-      { defer Log.write(9); () }
+      {
+        defer Log.write(9)
+        ()
+      }
       fails()
     }
     Log.write(5)
   })
+
   assert(steps == 912345)
 }
 
@@ -58,10 +65,14 @@ test "a clause without resume" {
       defer Log.write(2)
       Ask.ask()
     } {
-      Ask.ask() => { Log.write(1); 3 }
+      Ask.ask() => {
+        Log.write(1)
+        3
+      }
     }
     Log.write(value)
   })
+
   assert(steps == 123)
 }
 
@@ -82,8 +93,10 @@ test "a clause that waits for the rest of the code" {
         }
       }
     }
+
     Log.write(3)
   })
+
   assert(steps == 123)
 }
 
@@ -101,17 +114,26 @@ test "clauses that wait stop from the last to the first" {
         }
       }
     }
+
     Log.write(3)
   })
+
   assert(steps == 113)
 }
 
 test "a clause with deferred code after resume" {
   let steps = order(fn() {
-    let value = handle { Log.write(1); Ask.ask() + 1 } {
-      Ask.ask() => { defer Log.write(2); resume(2) }
+    let value = handle {
+      Log.write(1)
+      Ask.ask() + 1
+    } {
+      Ask.ask() => {
+        defer Log.write(2)
+        resume(2)
+      }
     }
     Log.write(value)
   })
+
   assert(steps == 123)
 }

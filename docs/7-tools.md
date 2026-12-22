@@ -190,7 +190,82 @@ These commands of `gdb` are enough for most questions. Pressing Enter does the l
 In VS Code, with [our extension](../editors/vscode/README.md) and gdb 14 or later, click left of a line and press F5. The browser debugs a page.
 
 ## In Your Editor
-`asterion lsp` is a **language server**: it shows the messages of the compiler in an editor while you type, the types and the comments of what is under the cursor, and what can be written there. It goes to declarations, changes a name everywhere, and formats. Your editor starts it. [`editors/`](../editors) has an extension for VS Code, and what Neovim, Helix, and others need for colors.
+An editor that runs `ast lsp`, the **language server**, shows the errors and warnings of the package while you type, also in files that are not open and in other packages of the workspace that use what you change. It shows the type and the comment of what is under the cursor, goes to declarations, and formats. Your editor starts it.
+
+**It writes the imports.** Type the start of a name that the file does not import, and choose it:
+
+```text
+let price = Decim            Decimal          std/decimal
+                             DecimalError     std/decimal
+```
+
+This adds `import std/decimal with Decimal`, or the name to the import of `std/decimal` that is there. A function comes with its module: `minu` offers `clock.minutes`. `json.` offers what `std/json` has before it is imported, and `order.` also the functions of traits that need an import, such as `encode`.
+
+**It repairs mistakes.** Most messages that say what to write can do it. Put the cursor on the message and ask for the fixes, which are called code actions or quick fixes:
+
+| The message | What the fix writes |
+|---|---|
+| `Clock` is not imported | `import std/clock with Clock` |
+| The type of a function does not say an effect | `does Clock` after the result, with the import |
+| A `match`, a `handle`, or a record is not complete | Each arm, clause, or field that is missing, with `todo()` to fill in |
+| A call can fail, and its `Result` is needed | `try` before it, with parentheses if it needs them |
+| `coutn`, or `drop`, which is called `skip` here | The right name |
+| Two values of a type cannot be compared | `deriving (Eq)` after the type, also in another file |
+| An import or a variable is not used | Takes the import away, one or all of them. The variable gets a `_` |
+
+**It renames everything or nothing.** A new name reaches every use in all packages of the workspace: the clauses of `handle` for an operation, fields that are written as one name with a variable, and tests. The name of a module in an `import` renames its file as well, and a file that you move changes the imports. If other code would mean something else, or would have an error, nothing changes and the answer says where:
+
+```text
+`total` would then stand for something else in shop/src/main.ast:12
+```
+
+From an operation of an effect, "go to implementation" leads to the clauses that handle it.
+
+[`editors/`](../editors) also has what Neovim, Helix, and others need for colors.
+
+| Editor | What to set up |
+|---|---|
+| VS Code | The extension in [`editors/vscode`](../editors/vscode) |
+| Neovim | The lines below. `grn` renames, `gra` shows the fixes, `grr` the uses, and `gri` the clauses |
+| Helix | The lines below in `languages.toml`. `space r` renames, and `space a` shows the fixes |
+| Zed | Nothing yet: Zed knows a new language only through an extension, and there is none for Asterion |
+
+```lua
+-- ~/.config/nvim/init.lua
+vim.filetype.add({ extension = { ast = "asterion" } })
+vim.lsp.config("asterion", {
+  cmd = { "asterion", "lsp" },
+  filetypes = { "asterion" },
+  root_markers = { "asterion.toml" },
+})
+vim.lsp.enable("asterion")
+-- Offers names after each letter. Ctrl-Y chooses one, and writes its import.
+vim.o.completeopt = "menuone,noinsert,popup"
+vim.api.nvim_create_autocmd("LspAttach", {
+  callback = function(event)
+    local client = vim.lsp.get_client_by_id(event.data.client_id)
+    local letters = "._abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    client.server_capabilities.completionProvider.triggerCharacters = vim.split(letters, "")
+    vim.lsp.completion.enable(true, client.id, event.buf, { autotrigger = true })
+  end,
+})
+```
+
+```toml
+# ~/.config/helix/languages.toml
+[language-server.asterion]
+command = "asterion"
+args = ["lsp"]
+
+[[language]]
+name = "asterion"
+scope = "source.asterion"
+file-types = ["ast"]
+roots = ["asterion.toml"]
+comment-token = "//"
+indent = { tab-width = 2, unit = "  " }
+language-servers = ["asterion"]
+```
 
 ## Let the Shell Complete
 A line in the file that your shell reads when it starts makes the Tab key complete commands and options, for `asterion` and `ast`. `ast completions --help` has it for each shell; for bash it is this one in `~/.bashrc`:

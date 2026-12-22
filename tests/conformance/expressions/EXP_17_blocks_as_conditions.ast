@@ -1,5 +1,18 @@
 fn choose(x: i32) -> i32 {
-  if { let y = x + 1; y > 5 } { 1 } else if if x > 2 { true } else { x < 0 } { 2 } else { 3 }
+  if {
+    let y = x + 1
+    y > 5
+  } {
+    1
+  } else if if x > 2 {
+    true
+  } else {
+    x < 0
+  } {
+    2
+  } else {
+    3
+  }
 }
 
 test "a condition can be a block or another `if`" {

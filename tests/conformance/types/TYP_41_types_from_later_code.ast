@@ -23,16 +23,22 @@ test "a field is used before the value that says what it is a field of" {
 test "functions, elements, and calls as well" {
   let mut longest = None
   for word in ["a", "abc", "ab"] {
-    if let Some(other) = longest { if other.byte_len() >= word.byte_len() { continue } }
+    if let Some(other) = longest {
+      if other.byte_len() >= word.byte_len() { continue }
+    }
     longest = Some(word)
   }
+
   assert(longest == Some("abc"))
+
   let mut last = None
   let mut sum = 0
+
   for pair in [(1, "a"), (2, "b"), (3, "c")] {
     if let Some(other) = last { sum += other.0 }
     last = Some(pair)
   }
+
   assert(sum == 3)
 }
 
