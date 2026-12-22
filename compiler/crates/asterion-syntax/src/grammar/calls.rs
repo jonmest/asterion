@@ -6,7 +6,7 @@ use super::atoms::{self, Arguments};
 use super::expressions::{self, Value};
 use super::{records, statements};
 use crate::SyntaxKind;
-use crate::parser::{Braces, Parser, Spacing};
+use crate::parser::{Braces, Commas, Parser, Spacing};
 
 /// Whether a `{` here would be a block after a call: it is on the same line, and not the one that
 /// starts the block of an `if` or a loop (GRM-13).
@@ -75,6 +75,37 @@ pub(super) fn call(p: &mut Parser<'_>, value: Value) -> (Value, Tail) {
     }
     let value = expressions::other(call.complete(p, SyntaxKind::CallExpr));
     (value, tail)
+}
+
+/// Reads `assert a == b`, where the parentheses are missing, as the call that was meant. `start` is
+/// the first token of the name.
+pub(super) fn call_without_parentheses(p: &mut Parser<'_>, value: Value, start: usize) -> Value {
+    let call = value.node.precede(p);
+    if p.report_foreign_word(start) {
+        // The cases after `switch x` are skipped as well.
+        p.in_header(expressions::any_expr);
+        if p.at(SyntaxKind::LBrace) {
+            p.skip_block();
+        }
+        return expressions::other(call.complete(p, SyntaxKind::Error));
+    }
+    let first = p.position();
+    let arguments = p.start();
+    let mut commas = Commas::Written;
+    loop {
+        let argument = p.start();
+        expressions::expr(p);
+        argument.complete(p, SyntaxKind::Arg);
+        if !p.eat(SyntaxKind::Comma) {
+            if !p.at_next_bare_argument() {
+                break;
+            }
+            commas = Commas::Missing;
+        }
+    }
+    arguments.complete(p, SyntaxKind::ArgList);
+    p.report_bare_call(start, first, commas);
+    expressions::other(call.complete(p, SyntaxKind::CallExpr))
 }
 
 /// Reads `{ ... }` after `div`.

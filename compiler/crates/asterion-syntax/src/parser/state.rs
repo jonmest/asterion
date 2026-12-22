@@ -48,6 +48,7 @@ pub(crate) fn parse(entry: Entry, text: &str, tokens: &[Token]) -> (GreenNode, V
         position: 0,
         events: Vec::new(),
         errors: Vec::new(),
+        missing_line_end: None,
         last_error: None,
         context: Context::BLOCK,
         nesting: 0,
@@ -90,10 +91,12 @@ impl NameCase {
 
 /// Reads tokens and writes events.
 pub(crate) struct Parser<'input> {
-    input: &'input Input<'input>,
+    pub(super) input: &'input Input<'input>,
     pub(super) position: usize,
     pub(super) events: Vec<Event>,
-    errors: Vec<SyntaxError>,
+    pub(super) errors: Vec<SyntaxError>,
+    /// The token before which the last line end was missing (GRM-01).
+    pub(super) missing_line_end: Option<usize>,
     /// The token that the last error is about.
     last_error: Option<usize>,
     context: Context,
@@ -118,6 +121,11 @@ impl Parser<'_> {
 
     pub(crate) fn has_declarations(&self) -> bool {
         self.has_declarations
+    }
+
+    /// The number of the current token.
+    pub(crate) fn position(&self) -> usize {
+        self.position
     }
 
     /// The kind of the current token.

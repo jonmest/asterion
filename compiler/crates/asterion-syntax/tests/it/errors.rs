@@ -55,6 +55,47 @@ fn one_mistake_gives_one_error() {
     insta::assert_snapshot!(shown);
 }
 
+// [ARC-22], [GRM-01], [GRM-21]
+#[test]
+fn code_of_other_languages_gives_one_error_that_says_how_to_write_it() {
+    let mistakes = [
+        "assert two() == 2",
+        "print \"a\", 1",
+        "io.print x",
+        "items.map(n => n * 2)",
+        "items.fold(0, (a, b) => a + b)",
+        "let f = |x: i32| x + 1",
+        "items.map(fn(n) => n + 1)",
+        "if a { 1 } elif b { 2 } else { 3 }",
+        "if a = 1 { 1 }",
+        "var x = 1\nx = 2",
+        "const y = 2",
+        "throw Empty",
+        "switch x { case 1: 2 }",
+        "let z = await load(1)",
+        "let p = new Point(1)",
+        "if a { b } c",
+        "if a { b } c d e",
+        "match x { 1 => 2 2 => 3 _ => 4 }",
+        "let x: int = 1",
+    ];
+    let mut shown = String::new();
+    for code in mistakes {
+        writeln!(shown, "{code}\n>>> {}", errors(Entry::Fragment, code)).unwrap();
+    }
+    let declarations = [
+        "def add(a: i32) -> i32 { a }",
+        "struct Point { x: i32 }",
+        "class Point { x: i32 }",
+        "enum Color { Red, Green }",
+        "let mut count: i32 = 1",
+    ];
+    for code in declarations {
+        writeln!(shown, "{code}\n>>> {}", errors(Entry::File, code)).unwrap();
+    }
+    insta::assert_snapshot!(shown);
+}
+
 // [GRM-21], [PRG-04]
 #[test]
 fn constants_are_written_with_let() {

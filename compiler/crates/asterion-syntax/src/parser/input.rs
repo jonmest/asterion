@@ -66,6 +66,11 @@ impl<'text> Input<'text> {
         lexer::slice(self.text, self.get(position).range)
     }
 
+    /// The code in `range`.
+    pub(super) fn slice(&self, range: TextRange) -> &'text str {
+        lexer::slice(self.text, range)
+    }
+
     pub(super) fn range(&self, position: usize) -> TextRange {
         self.get(position).range
     }

@@ -73,7 +73,7 @@ pub(super) fn rest_of_block(p: &mut Parser<'_>) {
 }
 
 pub(super) fn statement(p: &mut Parser<'_>) {
-    if p.at(SyntaxKind::LetKw) {
+    if p.at(SyntaxKind::LetKw) || p.foreign_let().is_some() {
         let_statement(p);
     } else if p.at(SyntaxKind::DeferKw) {
         let defer = p.start();
@@ -160,7 +160,10 @@ pub(super) fn continues_update(p: &Parser<'_>) -> bool {
 
 fn let_statement(p: &mut Parser<'_>) {
     let statement = p.start();
-    p.bump();
+    match p.foreign_let() {
+        Some(word) => p.read_foreign_let(word),
+        None => p.bump(),
+    }
     let mut_is_name =
         p.at(SyntaxKind::MutKw) && matches!(p.nth(1), SyntaxKind::Eq | SyntaxKind::Colon);
     if p.at(SyntaxKind::MutKw) && !mut_is_name {

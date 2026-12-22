@@ -70,6 +70,9 @@ pub(super) fn item(p: &mut Parser<'_>) {
     let found = DECLARATIONS.iter().find(|(start, _)| p.at(*start));
     if let Some((_, declaration)) = found {
         declaration(p, item);
+    } else if p.at_foreign_function() {
+        p.error(SpecRule::GRM_21, "a function is declared with `fn`");
+        function(p, item, Body::Required);
     } else if p.at(SyntaxKind::ModuleKw) {
         p.error(
             SpecRule::MOD_02,
@@ -78,13 +81,16 @@ pub(super) fn item(p: &mut Parser<'_>) {
         p.skip_token();
         p.skip_until(SEMICOLON);
     } else {
-        if p.at_word("const") || p.at_word("static") {
+        if p.at_word("const") || p.at_word("static") || p.at_word("var") || p.at_word("val") {
             let message = format!(
                 "expected a declaration, found {}: a value outside of functions is written \
                  `let name: Type = value`, and one with effects is a function without parameters",
                 p.found()
             );
             p.error(SpecRule::GRM_21, message);
+        }
+        if let Some(advice) = p.foreign_declaration() {
+            p.error(SpecRule::GRM_21, advice);
         }
         p.expected("a declaration");
         if has_visibility {
@@ -173,7 +179,8 @@ pub(super) fn visibility(p: &mut Parser<'_>) {
 }
 
 pub(super) fn function(p: &mut Parser<'_>, function: Marker, body: Body) {
-    p.bump();
+    // Also a word of another language, which was reported.
+    p.bump_as(SyntaxKind::FnKw);
     p.expect(SyntaxKind::LowerIdent);
     generics(p);
     let params = p.start();
@@ -446,6 +453,14 @@ fn associated_type(p: &mut Parser<'_>, content: AssociatedType) {
 
 fn constant(p: &mut Parser<'_>, item: Marker) {
     p.bump();
+    if p.at(SyntaxKind::MutKw) && p.nth(1) == SyntaxKind::LowerIdent {
+        p.error(
+            SpecRule::GRM_21,
+            "a value outside of functions never changes, so it has no `mut`; keep what changes in \
+             a variable of a function",
+        );
+        p.skip_token();
+    }
     p.expect(SyntaxKind::LowerIdent);
     // A missing type is reported when the names are resolved (TYP-16).
     if p.continues_with(SyntaxKind::Colon) {

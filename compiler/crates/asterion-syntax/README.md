@@ -15,7 +15,8 @@ tree prints back to exactly the original text, including spaces and comments.
 2. **Parse.** `grammar/` has one function per part of the grammar, such as expressions, types,
    patterns, and declarations. These functions do not build a tree directly. They write parser
    events (`parser/events.rs`, PAT-05). When something is missing, `parser/recover.rs` records an
-   error and skips ahead so parsing can continue.
+   error and skips ahead so parsing can continue. `parser/mistakes.rs` knows what people write who
+   come from another language, such as `elif` or `var`; it is reported and read as what was meant.
 3. **Build the tree.** `parser/build.rs` turns the events into a `rowan` tree, puts comments and
    whitespace back in their places, and enforces the nesting limit (ARC-20).
 4. **Walk it.** `tree.rs` exposes nodes and tokens. `ast/` wraps them in typed names such as

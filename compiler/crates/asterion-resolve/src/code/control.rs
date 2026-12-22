@@ -1,8 +1,11 @@
 //! Blocks, branches, loops, and handlers (sections 1, 4, and 5 of the expressions chapter).
 
+use std::mem;
+
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
-use asterion_syntax::ast;
+use asterion_syntax::SyntaxKind;
+use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::tree::{Arm, Clause, Expr, ExprId, ReturnClause, Statement};
@@ -62,7 +65,20 @@ impl BodyLowering<'_> {
     pub(crate) fn block(&mut self, block: &ast::Block) -> ExprId {
         let node = self.node(block);
         let statements: Vec<_> = block.statements().collect();
-        let content = self.scoped(|this| this.statements(&statements));
+        let content = self.scoped(|this| {
+            let mut content = this.statements(&statements);
+            // The code at the end was not understood, so nobody knows whether it has a value.
+            if let Expr::Block { value, statements } = &mut content
+                && ends_with_error(block)
+            {
+                let mut all = mem::take(statements).into_vec();
+                all.extend(value.take().map(Statement::Expression));
+                *statements = all.into();
+                let error = this.base.missing(node);
+                *value = Some(this.add(Expr::Error(error), node));
+            }
+            content
+        });
         self.add(content, node)
     }
 
@@ -308,4 +324,10 @@ impl BodyLowering<'_> {
         };
         self.base.error(rule, node, format!("`return` {problem}"));
     }
+}
+
+/// Whether the last thing in a block, before its `}`, is code that the parser did not understand.
+fn ends_with_error(block: &ast::Block) -> bool {
+    let last = block.syntax().last_child();
+    last.is_some_and(|last| last.kind() == SyntaxKind::Error)
 }

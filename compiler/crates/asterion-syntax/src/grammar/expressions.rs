@@ -94,6 +94,11 @@ pub(super) fn expr(p: &mut Parser<'_>) -> Option<Value> {
         if p.at_closure() {
             return Some(closure(p));
         }
+        if p.at(SyntaxKind::Pipe)
+            && let Some(closure) = atoms::foreign_closure(p)
+        {
+            return Some(other(closure));
+        }
         let jump = p.start();
         if p.eat(SyntaxKind::ReturnKw) {
             if !p.at_any(RETURN_END) && !p.at_new_statement() {
@@ -152,6 +157,13 @@ fn closure(p: &mut Parser<'_>) -> Value {
             body.complete(p, SyntaxKind::Block);
         }
     } else {
+        if p.at(SyntaxKind::FatArrow) {
+            p.error(
+                SpecRule::GRM_21,
+                "the code of a closure follows its parameters without `=>`, as in `fn(n) n * 2`",
+            );
+            p.skip_token();
+        }
         statements::body(p);
     }
     other(closure.complete(p, SyntaxKind::ClosureExpr))
@@ -284,6 +296,8 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
         expr(p);
         return Some(other(wrapper.complete(p, SyntaxKind::Error)));
     }
+    p.skip_prefix_word();
+    let start = p.position();
     let mut value = atoms::atom(p)?;
     let mut tail = if value.shape == Shape::Name {
         Tail::Name
@@ -316,6 +330,8 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
         } else {
             if calls::at_block(p) {
                 calls::misplaced_block(p, last);
+            } else if value.shape == Shape::Name && p.at_bare_arguments(start) {
+                return Some(calls::call_without_parentheses(p, value, start));
             }
             return Some(value);
         };

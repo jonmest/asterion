@@ -1,15 +1,24 @@
 //! `if`, `match`, `handle`, and loops (section 5).
 
-use super::{SEMICOLON_OR_COMMA, expressions, patterns, statements, types};
+use asterion_spec::SpecRule;
+
+use super::{SEMICOLON_OR_COMMA, atoms, expressions, patterns, statements, types};
 use crate::SyntaxKind;
 use crate::parser::{Braces, Completed, Context, Parser};
 
 pub(super) fn if_expr(p: &mut Parser<'_>) -> Completed {
     let if_expr = p.start();
-    p.bump();
+    // Also `elif`, which was reported.
+    p.bump_as(SyntaxKind::IfKw);
     condition(p);
     statements::block(p);
-    if p.eat(SyntaxKind::ElseKw) {
+    if p.at_elif() {
+        p.error(
+            SpecRule::GRM_21,
+            format!("there is no `{}`; write `else if`", p.current_text()),
+        );
+        p.nested(|p| Some(self::if_expr(p)));
+    } else if p.eat(SyntaxKind::ElseKw) {
         if p.at(SyntaxKind::IfKw) {
             p.nested(|p| Some(self::if_expr(p)));
         } else {
@@ -30,7 +39,7 @@ pub(super) fn while_expr(p: &mut Parser<'_>) -> Completed {
 /// Reads an expression, or `let pattern = value`.
 fn condition(p: &mut Parser<'_>) {
     if !p.at(SyntaxKind::LetKw) {
-        p.in_header(expressions::any_expr);
+        p.in_header(atoms::element);
         return;
     }
     let condition = p.start();

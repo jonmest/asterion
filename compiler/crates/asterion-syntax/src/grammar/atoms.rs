@@ -3,7 +3,7 @@
 use asterion_spec::SpecRule;
 
 use super::expressions::{Shape, Value};
-use super::{control, expressions, patterns, records};
+use super::{control, expressions, patterns, records, statements, types};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
 use crate::parser::{Completed, Context, NameCase, Parser, Spacing};
@@ -180,15 +180,88 @@ fn element_or_rest(p: &mut Parser<'_>) {
     patterns::expect_last(p, SyntaxKind::RBracket);
 }
 
-/// An expression in a list, where an assignment is a likely mistake.
-fn element(p: &mut Parser<'_>) {
-    expressions::expr(p);
+/// An expression in a list or a condition, where an assignment is a likely mistake.
+pub(super) fn element(p: &mut Parser<'_>) {
+    if foreign_closure(p).is_some() {
+        return;
+    }
+    let value = expressions::expr(p);
     if p.at(SyntaxKind::Eq) {
         p.error(
             SpecRule::GRM_10,
             "an assignment is a statement; use `==` to compare",
         );
+        if let Some(value) = value {
+            // Read as the comparison that was meant.
+            let comparison = value.node.precede(p);
+            p.bump_as(SyntaxKind::EqEq);
+            expressions::expr(p);
+            comparison.complete(p, SyntaxKind::BinaryExpr);
+        }
     }
+}
+
+/// Reads `n => n * 2`, `(a, b) => a + b`, or `|n| n * 2`, which are closures in other languages, as
+/// the closure that was meant (EXP-26).
+pub(super) fn foreign_closure(p: &mut Parser<'_>) -> Option<Completed> {
+    // How many tokens the parameters have, with what is around them.
+    let count = if p.at(SyntaxKind::LowerIdent) {
+        1
+    } else {
+        let close = if p.at(SyntaxKind::LParen) {
+            SyntaxKind::RParen
+        } else if p.at(SyntaxKind::Pipe) {
+            SyntaxKind::Pipe
+        } else {
+            return None;
+        };
+        let mut end = 1;
+        while matches!(
+            p.nth(end),
+            SyntaxKind::LowerIdent
+                | SyntaxKind::UpperIdent
+                | SyntaxKind::LBracket
+                | SyntaxKind::RBracket
+                | SyntaxKind::Colon
+                | SyntaxKind::Comma
+                | SyntaxKind::Underscore
+        ) {
+            end += 1;
+        }
+        if p.nth(end) != close {
+            return None;
+        }
+        end + 1
+    };
+    let has_arrow = p.nth(count) == SyntaxKind::FatArrow;
+    if !has_arrow && !p.at(SyntaxKind::Pipe) {
+        return None;
+    }
+    p.error(
+        SpecRule::GRM_21,
+        "a function without a name is written with `fn`, as in `fn(n) n * 2`",
+    );
+    let closure = p.start();
+    let parameters = p.start();
+    let end = p.position() + count;
+    while p.position() < end {
+        if p.at(SyntaxKind::LowerIdent) || p.at(SyntaxKind::Underscore) {
+            let parameter = p.start();
+            patterns::pattern(p);
+            if p.at(SyntaxKind::Colon) {
+                types::annotation(p);
+            }
+            parameter.complete(p, SyntaxKind::ClosureParam);
+        } else {
+            p.bump();
+        }
+    }
+    parameters.complete(p, SyntaxKind::ClosureParamList);
+    if has_arrow {
+        p.bump();
+    }
+    statements::body(p);
+    Some(closure.complete(p, SyntaxKind::ClosureExpr))
 }
 
 /// Whether `_` can stand for an argument.

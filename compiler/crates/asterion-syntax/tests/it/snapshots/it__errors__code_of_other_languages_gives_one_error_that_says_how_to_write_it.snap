@@ -1,0 +1,77 @@
+---
+source: crates/asterion-syntax/tests/it/errors.rs
+expression: shown
+---
+assert two() == 2
+>>> 1:8 GRM-01 the arguments of a call go in parentheses: write `assert(two() == 2)`
+
+print "a", 1
+>>> 1:7 GRM-01 the arguments of a call go in parentheses: write `print("a", 1)`
+
+io.print x
+>>> 1:10 GRM-01 the arguments of a call go in parentheses: write `io.print(x)`
+
+items.map(n => n * 2)
+>>> 1:11 GRM-21 a function without a name is written with `fn`, as in `fn(n) n * 2`
+
+items.fold(0, (a, b) => a + b)
+>>> 1:15 GRM-21 a function without a name is written with `fn`, as in `fn(n) n * 2`
+
+let f = |x: i32| x + 1
+>>> 1:9 GRM-21 a function without a name is written with `fn`, as in `fn(n) n * 2`
+
+items.map(fn(n) => n + 1)
+>>> 1:17 GRM-21 the code of a closure follows its parameters without `=>`, as in `fn(n) n * 2`
+
+if a { 1 } elif b { 2 } else { 3 }
+>>> 1:12 GRM-21 there is no `elif`; write `else if`
+
+if a = 1 { 1 }
+>>> 1:6 GRM-10 an assignment is a statement; use `==` to compare
+
+var x = 1
+x = 2
+>>> 1:1 GRM-21 a variable that can change is made with `let mut`
+
+const y = 2
+>>> 1:1 GRM-21 a variable is made with `let`
+
+throw Empty
+>>> 1:1 GRM-21 there is no `throw`: a failure is raised with `Fail.raise(...)`
+
+switch x { case 1: 2 }
+>>> 1:1 GRM-21 there is no `switch`: to choose between cases, write `match`
+
+let z = await load(1)
+>>> 1:9 GRM-21 there is no `await`: a call waits until its result is there; leave the word out
+
+let p = new Point(1)
+>>> 1:9 GRM-21 there is no `new`: a value is created with the name of its type, as in `Point { x: 1 }`
+
+if a { b } c
+>>> 1:12 GRM-01 expected a new line or `;` before `c`
+
+if a { b } c d e
+>>> 1:12 GRM-01 expected a new line or `;` before `c`
+1:14 GRM-01 the arguments of a call go in parentheses, as in `c(a, b)`
+
+match x { 1 => 2 2 => 3 _ => 4 }
+>>> 1:18 GRM-01 expected a new line or `;` before `2`
+
+let x: int = 1
+>>> 1:8 LEX-08 there is no type `int`; write `i32`
+
+def add(a: i32) -> i32 { a }
+>>> 1:1 GRM-21 a function is declared with `fn`
+
+struct Point { x: i32 }
+>>> 1:1 GRM-21 a record is declared with `type Point = { x: i32, y: i32 }`
+
+class Point { x: i32 }
+>>> 1:1 GRM-21 there are no classes: a record is declared with `type Point = { x: i32 }`, and its functions stand next to it
+
+enum Color { Red, Green }
+>>> 1:1 GRM-21 a type with several cases is declared with `type Color = | Red | Green`
+
+let mut count: i32 = 1
+>>> 1:5 GRM-21 a value outside of functions never changes, so it has no `mut`; keep what changes in a variable of a function

@@ -110,10 +110,11 @@ pub(super) fn type_name(p: &mut Parser<'_>) {
         }
     } else if p.at(SyntaxKind::LowerIdent) {
         if !PRIMITIVES.contains(&p.current_text()) {
-            p.error(
-                SpecRule::LEX_08,
-                "the names of types start with an uppercase letter",
-            );
+            let message = match p.meant_type() {
+                Some(meant) => format!("there is no type `{}`; write `{meant}`", p.current_text()),
+                None => "the names of types start with an uppercase letter".to_owned(),
+            };
+            p.error(SpecRule::LEX_08, message);
         }
         p.bump();
     } else if p.current().is_keyword_token() {
