@@ -1,4 +1,4 @@
-//! Files and connections for real on the native target: they print the same and end the same as on
+//! Files, connections, and the standard error for real on the native target: they print the same and end the same as on
 //! JavaScript (decision 0029). Needs the runtime library next to `asterion`: `just runtime`.
 
 use super::same;
@@ -81,6 +81,27 @@ fn main() -> Unit does Net, Async, Console, Fail[NetError] {
 }
 "#;
 
+/// Tasks that write entries at the same time, each longer than a pipe takes in one piece.
+const LOG: &str = r#"import std/async with Async
+import std/clock with Clock
+import std/console with StandardError
+import std/log
+
+fn main() -> Unit does StandardError, Clock, Async {
+  with log.to_standard_error(Info, ByTerminal)
+  with scope = async.scope
+  for task in 0..8 {
+    scope.start {
+      with log.with_fields([log.field("task", task)])
+      for step in 0..20 {
+        log.info("100%s of ${step}", [log.field("text", "ab".repeat(4000))])
+        log.detail("nobody asked", [])
+      }
+    }
+  }
+}
+"#;
+
 // [PRG-13]
 #[test]
 fn files_on_native_are_the_files_of_javascript() {
@@ -99,4 +120,35 @@ fn connections_on_native_are_the_connections_of_javascript() {
         "Some(\"echo one\")\nSome(\"echo two\")\nRefused\nBadAddress\nBadAddress\nInUse\n\
          the wait ended\ntrue\n"
     );
+}
+
+// [PRG-33], [PRG-06]
+#[test]
+fn entries_of_several_tasks_are_whole_lines_of_the_standard_error() {
+    let targets: [(&str, &[&str]); 2] = [
+        ("log_javascript", &[]),
+        ("log_native", &["--target", "native"]),
+    ];
+    for (name, target) in targets {
+        let output = same::run(&same::package(name, LOG), target);
+        assert!(output.status.success(), "{name}");
+        assert_eq!(output.stdout, b"", "{name}");
+        let written = String::from_utf8(output.stderr).unwrap();
+        // The check of the objects writes a line of its own.
+        let others = written
+            .lines()
+            .filter(|line| !line.starts_with("objects made: "));
+        assert_eq!(others.count(), 160, "{name}");
+        let text = "ab".repeat(4000);
+        for task in 0..8 {
+            for step in 0..20 {
+                let end = format!(
+                    r#""level":"info","message":"100%s of {step}","fields":{{"task":{task},"text":"{text}"}}}}"#
+                );
+                let is_there =
+                    |line: &str| line.starts_with(r#"{"time":""#) && line.ends_with(&end);
+                assert!(written.lines().any(is_there), "{name}: {task} {step}");
+            }
+        }
+    }
 }

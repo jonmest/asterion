@@ -2423,6 +2423,108 @@ fn checked_sum[T: CheckedAdd](items: local List[T]) -> Option[T]
 fn join(items: local List[String], separator: local String) -> String
 ```
 
+## `std/log`
+What a program says about its work: entries with a level, a message, and fields.
+
+- `Field`, an opaque type. A name and a value that belong to an entry. `field` makes one. Traits: `Eq`, `Debug`.
+- `Secret[T]`, an opaque type. A value that must not be read by accident, such as a password or a key. It has no `Encode` and no `Display`, so a program that puts it into a log, a text, or JSON does not compile, and neither does `deriving (Encode)` for a record that holds one. Its `Debug` is `(secret)`. Traits: `Debug`, `Decode`.
+
+```ml
+/// How much an entry matters. A later one matters more.
+pub type Level =
+  /// Only for somebody who looks for a mistake in the program.
+  | Debug
+  /// What the program did, as expected.
+  | Info
+  /// Something is wrong, and the program goes on with its work.
+  | Warning
+  /// Something could not be done.
+  | Error
+  deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Display, Debug
+
+/// One entry of a log.
+pub type Entry = { level: Level, message: String, fields: Array[Field] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Writing entries into a log, wherever its handler puts them.
+pub effect Log {
+  /// Writes one entry.
+  fn write(entry: Entry) -> Unit
+}
+
+/// How `to_standard_error` writes an entry.
+pub type Shape =
+  /// For a person: `2026-12-18T19:31:52.004Z INFO order placed order=7 customer="Ada B"`.
+  | Readable
+  /// For a program: a JSON object with `time`, `level`, `message`, and `fields`.
+  | JsonLines
+  /// `Readable` if the standard error is a terminal, and `JsonLines` otherwise.
+  | ByTerminal
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// A field with the name `name`. The value becomes JSON only if the entry is written.
+fn field[T: Encode](name: String, value: T) -> Field
+
+/// The name of a field.
+fn name(field: local Field) -> String
+
+/// The value of a field as JSON.
+fn value(field: local Field) -> Json
+
+/// Writes an entry with the level `Debug`. It is not named `debug`, which is the function of the trait
+/// `Debug` for an entry.
+fn detail(message: String, fields: Array[Field]) -> Unit does Log
+
+/// Writes an entry with the level `Info`.
+fn info(message: String, fields: Array[Field]) -> Unit does Log
+
+/// Writes an entry with the level `Warning`.
+fn warning(message: String, fields: Array[Field]) -> Unit does Log
+
+/// Writes an entry with the level `Error`.
+fn error(message: String, fields: Array[Field]) -> Unit does Log
+
+/// Hides a value from logs.
+fn secret[T](value: T) -> Secret[T]
+
+/// The value of a secret, for the one place that needs it.
+fn reveal[T](secret: Secret[T]) -> T
+
+/// Runs `body`, and puts `fields` in front of those of every entry that it writes, also in tasks
+/// that it starts.
+fn with_fields[T, E](fields: Array[Field], body: fn() -> T does (Log, E)) -> T does Log, E
+
+/// Runs `body` and writes each of its entries that has at least the level `least` as one line to
+/// the standard error. Lines of several tasks do not mix. If two fields of an entry have the same
+/// name, the last one counts.
+fn to_standard_error[T, E](
+  least: Level,
+  shape: Shape,
+  body: fn() -> T does (Log, E),
+) -> T does StandardError, Clock, E
+
+/// Runs `body` and gives its result with the entries that it wrote, for a test.
+fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[Entry]) does E
+
+/// Answers a request with `body`, and writes one entry `request` about it with the fields
+/// `method`, `path`, `status`, and `millis`, the time that `body` took. Its level is `Error` from
+/// status 500 on, and `Info` otherwise. If the request has an ID (`remote.request_id`), every entry
+/// of `body` and this one have the field `request_id`.
+///
+/// If `body` fails, the answer is a 500 with an empty body, as in `http.serve`, and the entry has
+/// the text of the failure in the field `failure`. If `body` is stopped, as when the caller went
+/// away, the entry is `request stopped`, without a status.
+fn request[X: Display, E](
+  request: Request,
+  body: fn() -> Response does (Fail[X], Log, E),
+) -> Response does Log, Clock, E
+```
+
 ## `std/map`
 Maps, which keep values by their keys.  The entries are kept in a balanced tree, so finding, adding, and removing a key take logarithmic time. Going through a map visits its entries in the order of the keys.
 

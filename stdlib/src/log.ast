@@ -1,0 +1,274 @@
+//! What a program says about its work: entries with a level, a message, and fields.
+
+import std/clock with Clock, Time
+import std/console with StandardError
+import std/http with Request, Response
+import std/json with Decode, DecodeError, Encode, Json
+import std/remote
+
+/// How much an entry matters. A later one matters more.
+pub type Level =
+  /// Only for somebody who looks for a mistake in the program.
+  | Debug
+  /// What the program did, as expected.
+  | Info
+  /// Something is wrong, and the program goes on with its work.
+  | Warning
+  /// Something could not be done.
+  | Error
+  deriving (Eq, Ord, Debug)
+
+/// The name in small letters, such as `info`.
+impl Display for Level {
+  fn display(self) -> String {
+    match self {
+      Debug => "debug"
+      Info => "info"
+      Warning => "warning"
+      Error => "error"
+    }
+  }
+}
+
+/// A name and a value that belong to an entry. `field` makes one.
+pub opaque type Field = { name: String, value: fn() -> Json }
+
+/// One entry of a log.
+pub type Entry = { level: Level, message: String, fields: Array[Field] }
+  deriving (Eq, Debug)
+
+/// Writing entries into a log, wherever its handler puts them.
+pub effect Log {
+  /// Writes one entry.
+  fn write(entry: Entry) -> Unit
+}
+
+/// How `to_standard_error` writes an entry.
+pub type Shape =
+  /// For a person: `2026-12-18T19:31:52.004Z INFO order placed order=7 customer="Ada B"`.
+  | Readable
+  /// For a program: a JSON object with `time`, `level`, `message`, and `fields`.
+  | JsonLines
+  /// `Readable` if the standard error is a terminal, and `JsonLines` otherwise.
+  | ByTerminal
+  deriving (Eq, Debug)
+
+/// A value that must not be read by accident, such as a password or a key. It has no `Encode` and
+/// no `Display`, so a program that puts it into a log, a text, or JSON does not compile, and
+/// neither does `deriving (Encode)` for a record that holds one. Its `Debug` is `(secret)`.
+pub opaque type Secret[T] = { hidden: T }
+
+/// A field with the name `name`. The value becomes JSON only if the entry is written.
+pub fn field[T: Encode](name: String, value: T) -> Field {
+  Field { name, value: fn() value.encode() }
+}
+
+/// The name of a field.
+pub fn name(field: local Field) -> String { field.name }
+
+/// The value of a field as JSON.
+pub fn value(field: local Field) -> Json { (field.value)() }
+
+/// Two fields are equal if their names and their values as JSON are.
+impl Eq for Field {
+  fn eq(self, other: Self) -> Bool { self.name == other.name && value(self) == value(other) }
+}
+
+/// As the field stands in a log for a person: `order=7`.
+impl Debug for Field {
+  fn debug(self) -> String { "${self.name}=${readable_value(value(self))}" }
+}
+
+/// Writes an entry with the level `Debug`. It is not named `debug`, which is the function of the trait
+/// `Debug` for an entry.
+pub fn detail(message: String, fields: Array[Field]) -> Unit does Log {
+  Log.write(Entry { level: Debug, message, fields })
+}
+
+/// Writes an entry with the level `Info`.
+pub fn info(message: String, fields: Array[Field]) -> Unit does Log {
+  Log.write(Entry { level: Info, message, fields })
+}
+
+/// Writes an entry with the level `Warning`.
+pub fn warning(message: String, fields: Array[Field]) -> Unit does Log {
+  Log.write(Entry { level: Warning, message, fields })
+}
+
+/// Writes an entry with the level `Error`.
+pub fn error(message: String, fields: Array[Field]) -> Unit does Log {
+  Log.write(Entry { level: Error, message, fields })
+}
+
+/// Hides a value from logs.
+pub fn secret[T](value: T) -> Secret[T] { Secret { hidden: value } }
+
+/// The value of a secret, for the one place that needs it.
+pub fn reveal[T](secret: Secret[T]) -> T { secret.hidden }
+
+impl[T] Debug for Secret[T] {
+  fn debug(self) -> String { "(secret)" }
+}
+
+/// Reads the value and hides it, so that a record with a secret can be read from JSON.
+impl[T: Decode] Decode for Secret[T] {
+  fn decode(json: Json) -> Self does Fail[DecodeError] { secret(T.decode(json)) }
+  fn can_be_null() -> Bool { T.can_be_null() }
+}
+
+/// Runs `body`, and puts `fields` in front of those of every entry that it writes, also in tasks
+/// that it starts.
+pub fn with_fields[T, E](fields: Array[Field], body: fn() -> T does (Log, E)) -> T does Log, E {
+  handle body() {
+    Log.write(entry) => {
+      Log.write({ entry with fields: fields.concat(entry.fields) })
+      resume(())
+    }
+  }
+}
+
+/// Runs `body` and writes each of its entries that has at least the level `least` as one line to
+/// the standard error. Lines of several tasks do not mix. If two fields of an entry have the same
+/// name, the last one counts.
+pub fn to_standard_error[T, E](
+  least: Level,
+  shape: Shape,
+  body: fn() -> T does (Log, E),
+) -> T does StandardError, Clock, E {
+  let is_readable = match shape {
+    Readable => true
+    JsonLines => false
+    ByTerminal => StandardError.is_terminal()
+  }
+  handle body() {
+    Log.write(entry) => {
+      if entry.level >= least {
+        let time = Clock.now()
+        let line = if is_readable { readable_line(time, entry) } else { json_line(time, entry) }
+        StandardError.print_line(line)
+      }
+      resume(())
+    }
+  }
+}
+
+/// Runs `body` and gives its result with the entries that it wrote, for a test.
+pub fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[Entry]) does E {
+  let mut entries: Array[Entry] = []
+  let result = handle body() {
+    Log.write(entry) => {
+      entries = entries.push(entry)
+      resume(())
+    }
+  }
+  (result, entries)
+}
+
+/// Answers a request with `body`, and writes one entry `request` about it with the fields
+/// `method`, `path`, `status`, and `millis`, the time that `body` took. Its level is `Error` from
+/// status 500 on, and `Info` otherwise. If the request has an ID (`remote.request_id`), every entry
+/// of `body` and this one have the field `request_id`.
+///
+/// If `body` fails, the answer is a 500 with an empty body, as in `http.serve`, and the entry has
+/// the text of the failure in the field `failure`. If `body` is stopped, as when the caller went
+/// away, the entry is `request stopped`, without a status.
+pub fn request[X: Display, E](
+  request: Request,
+  body: fn() -> Response does (Fail[X], Log, E),
+) -> Response does Log, Clock, E {
+  let id = match remote.request_id(request) {
+    Some(id) => [field("request_id", id)]
+    None => []
+  }
+  let start = Clock.now()
+  with with_fields(id)
+  let mut ending: Option[Ending] = None
+  defer write_request(request, start, ending)
+  match try body() {
+    Ok(response) => {
+      ending = Some(Ending { status: response.status, failure: None })
+      response
+    }
+    Err(problem) => {
+      ending = Some(Ending { status: 500, failure: Some("${problem}") })
+      Response { status: 500, headers: [], body: [] }
+    }
+  }
+}
+
+/// How the work for a request ended.
+type Ending = { status: u16, failure: Option[String] }
+
+/// Writes the entry about a request, which was stopped if it has no ending.
+fn write_request(request: Request, start: Time, ending: Option[Ending]) -> Unit does Log, Clock {
+  let millis = Clock.now().since(start).to_millis().round_to_f64()
+  let asked = [field("method", "${request.method}"), field("path", http.path(request))]
+  match ending {
+    None => info("request stopped", asked.push(field("millis", millis)))
+    Some({ status, failure }) => {
+      let fields = asked.concat([field("status", status), field("millis", millis)])
+      let fields = match failure {
+        Some(text) => fields.push(field("failure", text))
+        None => fields
+      }
+      if status >= 500 { error("request", fields) } else { info("request", fields) }
+    }
+  }
+}
+
+/// The fields without those whose name comes again later.
+fn last_fields(fields: Array[Field]) -> Array[Field] {
+  let count = fields.len()
+  let mut chosen: Array[Field] = []
+  for position in 0..count {
+    let field = fields[position]
+    let mut comes_again = false
+    for later in position + 1..count {
+      if fields[later].name == field.name { comes_again = true }
+    }
+    if !comes_again { chosen = chosen.push(field) }
+  }
+  chosen
+}
+
+fn json_line(time: Time, entry: Entry) -> String {
+  let fields = last_fields(entry.fields).map(fn(field) (field.name, value(field)))
+  let line = Json.Object([
+    ("time", Text("${time}")),
+    ("level", Text("${entry.level}")),
+    ("message", Text(entry.message)),
+    ("fields", Object(fields)),
+  ])
+  line.to_text()
+}
+
+fn readable_line(time: Time, entry: Entry) -> String {
+  let message = if has_control(entry.message) {
+    json.encode_text(entry.message)
+  } else {
+    entry.message
+  }
+  let fields = last_fields(entry.fields).map(fn(field) " ${Debug.debug(field)}")
+  "${time} ${"${entry.level}".to_upper()} ${message}${fields.join("")}"
+}
+
+/// Text of plain characters stands for itself, and every other value is JSON.
+fn readable_value(value: Json) -> String {
+  match value {
+    Text(text) if !text.is_empty() && text.chars().all(is_plain) => text
+    _ => value.to_text()
+  }
+}
+
+/// Whether a character can stand in a value without quotes.
+fn is_plain(character: Char) -> Bool {
+  character > ' ' && character != '"' && character != '=' && character.code() < 127
+}
+
+/// Whether text has characters that could end the line or change what a terminal shows.
+fn has_control(text: String) -> Bool {
+  text.chars().any(fn(character) {
+    let code = character.code()
+    code < 32 || code >= 127 && code < 160
+  })
+}

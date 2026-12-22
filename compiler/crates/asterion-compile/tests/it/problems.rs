@@ -86,6 +86,29 @@ fn a_type_of_attributes_can_derive_them_and_an_opaque_one_names_its_check() {
     }
 }
 
+// [PRG-33]
+#[test]
+fn a_secret_in_a_log_a_text_or_json_does_not_compile() {
+    let imports = "import std/log with Log, Secret\n";
+    for (code, message) in [
+        (
+            "fn f(key: Secret[String]) -> Unit does Log { log.info(\"a\", [log.field(\"k\", key)]) }",
+            "`Secret[String]` does not implement `Encode`",
+        ),
+        (
+            "fn f(key: Secret[String]) -> String { \"${key}\" }",
+            "`Secret[String]` does not implement `Display`",
+        ),
+        (
+            "type A = { key: Secret[String] } deriving (Encode)",
+            "`Secret[String]` does not implement `Encode`",
+        ),
+    ] {
+        let problems = problems(&format!("{imports}{code}"));
+        assert!(problems.contains(message), "{code}\n{problems}");
+    }
+}
+
 // [EFF-07]
 #[test]
 fn an_implementation_with_one_effect_twice_is_only_warned_about() {
