@@ -1685,10 +1685,8 @@ Each effect is in the module of the standard library with its name, such as `std
 
   fn config() -> Config does Env, Files, Fail[SettingsError] {
     settings.new()
-      .with_defaults("""
-        host = "localhost"
-        port = 8080
-        """)
+      .default("host", "localhost")
+      .default("port", 8080)
       .with_optional_file("shop.toml")
       .with_env("SHOP")
       .with_args(Env.args())
@@ -1698,7 +1696,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function | Type |
   |---|---|
   | `new[T: Decode]` | `fn() -> Sources[T]`: no source yet |
-  | `with_defaults` | `fn[T](Sources[T], String) -> Sources[T]`, with default values in TOML |
+  | `default` | `fn[T, V: Encode](Sources[T], String, V) -> Sources[T]`, for a setting by its name; `pool.size` is in the record `pool` |
   | `with_file`, `with_optional_file` | `fn[T](Sources[T], String) -> Sources[T] does Files`: the end of the name says TOML, YAML, or JSON; the second says nothing if the file is not there |
   | `with_text` | `fn[T](Sources[T], String, String) -> Sources[T]`, with the name of a file and its text |
   | `with_env` | `fn[T](Sources[T], String) -> Sources[T] does Env`, with the prefix |
@@ -1707,7 +1705,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `SettingsError`, `Problem` | `{ problems: Array[Problem] }`, whose `Display` has a line for each, and `{ source: String, place: String, problem: String }`, whose `Display` is `source: problem` or `source: place: problem` |
 
   - **The settings** are the fields of `T`, which `shape` of `Decode` names (`[TYP-56]`), also those that are an `Option`. A field of a record inside the record is a setting of its own, at most 8 records deep. Objects of several sources are put together field by field, and everything else is replaced.
-  - **Default values** are text in TOML, as in a file, so that a setting without one can be left out and is told when it is missing. A record of the type itself could not leave it out.
+  - **Default values** are values of the language, each with the name of its setting, so that a setting without one can be left out and is told when it is missing. A name that no field has, and a value that does not fit, are problems of the source `defaults`.
   - **Names that no field has** in the default values or in a file are problems, with the name that is most like them. This holds inside of records, lists, maps, and variants. `Decode` elsewhere ignores them (`[TYP-39]`), because other programs may send more than was asked for, but a person who writes `limitt` made a mistake.
   - **Environment:** The variable for `database_url`, and for `url` in the record `database`, is `SHOP_DATABASE_URL` with the prefix `SHOP`; the prefix can be written with its `_`. The shape of the field says how the text is read: a text as it is, also for a `Date`, a `Decimal`, or an `i64`; a number; a `Bool` from `true`, `false`, `1`, or `0`; a variant of a type whose variants hold nothing from its name, as in `[PRG-52]`; and everything else as YAML, as in `[1, 2]`. An empty variable is `None` for an `Option`. A variable that is not set says nothing.
   - **Command line:** `--database-url x` and `--database-url=x` are read in the same way, and `_` and `-` are the same in a name. A `Bool` may stand without a value, for `true`. A value that begins with `--` needs the `=`. An unknown name, a value that is missing, and an argument that is no option are problems.

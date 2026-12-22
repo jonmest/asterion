@@ -15,6 +15,8 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use asterion_runtime_objects::{entries, memory};
+
 use crate::frames::{self, Frame};
 use crate::interrupted::{self, Interrupted};
 use crate::ring::Ring;
@@ -49,6 +51,8 @@ pub fn calls_here(into: &mut [u64]) -> usize {
 struct Watched {
     /// Its number in the system.
     thread: libc::pid_t,
+    /// Where it notes the last call into the runtime library (`entries`).
+    note: u64,
     /// The task that it runs, or 0.
     task: AtomicU64,
     /// The samples of the profile, once one started.
@@ -97,6 +101,7 @@ pub fn enter() {
     let thread = unsafe { libc::gettid() };
     let own = Arc::new(Watched {
         thread,
+        note: entries::place(),
         task: AtomicU64::new(0),
         samples: OnceLock::new(),
         asked: Asked {
@@ -145,12 +150,32 @@ pub fn count() -> (usize, usize) {
     (threads.len(), threads.iter().filter(busy).count())
 }
 
-/// The number that the system has for the thread that runs a task now.
+/// A thread that runs a task or `main`, for a debugger that has stopped it.
+#[derive(Debug, Clone, Copy)]
+pub struct Stopped {
+    /// Its number in the system.
+    pub thread: i32,
+    /// The frame pointer of the last call of the program into the runtime library. Only while the
+    /// thread is in there, the call has not ended.
+    pub base: u64,
+    /// The address that this call comes back to.
+    pub after: u64,
+}
+
+/// The thread that runs a task now, or, for the task 0, one that runs code of no task and has called
+/// the runtime library before.
 #[must_use]
-pub fn thread_of(task: u64) -> Option<i32> {
+pub fn thread_of(task: u64) -> Option<Stopped> {
     let threads = lock(&THREADS);
-    let runs = |thread: &&Arc<Watched>| thread.task.load(Ordering::Relaxed) == task;
-    threads.iter().find(runs).map(|thread| thread.thread)
+    let runs = |thread: &&Arc<Watched>| {
+        thread.task.load(Ordering::Relaxed) == task
+            && (task != 0 || memory::read(thread.note, 0) != 0)
+    };
+    threads.iter().find(runs).map(|thread| Stopped {
+        thread: thread.thread,
+        base: memory::read(thread.note, 0),
+        after: memory::read(thread.note, 8),
+    })
 }
 
 /// What a thread did when it was asked.

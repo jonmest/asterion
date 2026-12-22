@@ -29,6 +29,17 @@ pub fn tasks_for_debugger() -> String {
             hot.state,
         ));
     }
+    if found.is_empty()
+        && let Some(stopped) = threads::thread_of(0)
+    {
+        // `main` or a test, outside of every scope.
+        let threads::Stopped {
+            thread,
+            base,
+            after,
+        } = stopped;
+        return format!("0\t{thread}\t{base}\t{after}\truns\n");
+    }
     found.sort_by_key(|(number, ..)| *number);
     let mut text = String::new();
     with(|world| {
@@ -40,7 +51,10 @@ pub fn tasks_for_debugger() -> String {
                     format!("waits {}", lines::text(world, reason))
                 }
             };
-            let (thread, (base, after)) = (thread.unwrap_or(0), call.unwrap_or((0, 0)));
+            // A task that runs may be in the runtime library, where a debugger does not find its calls.
+            let call = thread.map_or(call, |stopped| Some((stopped.base, stopped.after)));
+            let (base, after) = call.unwrap_or((0, 0));
+            let thread = thread.map_or(0, |stopped| stopped.thread);
             // Writing to a `String` cannot fail.
             writeln!(text, "{number}\t{thread}\t{base}\t{after}\t{does}").ok();
         }

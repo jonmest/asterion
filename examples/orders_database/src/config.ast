@@ -22,12 +22,10 @@ pub type Config = {
 pub fn load() -> Config does Env, Files, Fail[SettingsError] {
   settings
     .new()
-    .with_defaults("""
-      database_url = "postgres://postgres:pw@127.0.0.1:5432/postgres?sslmode=disable"
-      redis_url = "redis://127.0.0.1:6379"
-      is_secure = true
-      address = "127.0.0.1:8084"
-      """)
+    .default("database_url", "postgres://postgres:pw@127.0.0.1:5432/postgres?sslmode=disable")
+    .default("redis_url", "redis://127.0.0.1:6379")
+    .default("is_secure", true)
+    .default("address", "127.0.0.1:8084")
     .with_optional_file("orders.toml")
     .with_env("ORDERS")
     .with_args(Env.args())

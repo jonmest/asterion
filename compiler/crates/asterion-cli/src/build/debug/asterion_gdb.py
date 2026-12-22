@@ -207,11 +207,18 @@ class Tasks:
         if function is None or not gdb.selected_thread():
             raise gdb.GdbError("The program does not run.")
         locking = gdb.parameter("scheduler-locking")
+        around, level = gdb.selected_thread(), gdb.selected_frame().level()
+        # The first thread only waits for the others. On one of them, the function would change what
+        # that thread noted about its last call.
+        min(gdb.selected_inferior().threads(), key=lambda thread: thread.num).switch()
         gdb.execute("set scheduler-locking on")
         try:
             text = int(gdb.parse_and_eval(f"((unsigned long (*)()) {int(function.value().address)})()"))
         finally:
             gdb.execute(f"set scheduler-locking {locking}")
+            around.switch()
+            # Another thread and back is the newest frame again.
+            gdb.execute(f"frame level {level}", to_string=True)
         lines = values.host.read(text + values.FIELDS, values.word_at(text + values.LENGTH)).decode().splitlines()
         self.all = [Task(*line.split("\t")) for line in lines]
 
@@ -228,11 +235,17 @@ class Task:
             threads = gdb.selected_inferior().threads()
             next(thread for thread in threads if thread.ptid[1] == self.thread).switch()
             forget_frames()
-        elif self.call[0]:
-            callers.choose(self.number, self.call)
-        else:
+            frame = code_frame(gdb.newest_frame())
+            if frame:
+                frame.select()
+                return frame
+            # It is in a library whose calls gdb cannot follow, such as that of C.
+            if not 0 < self.call[0] - int(gdb.newest_frame().read_register("sp")) < STACK:
+                return None
+        elif not self.call[0]:
             return None
-        frame = code_frame(gdb.newest_frame() if self.thread else gdb.newest_frame().older())
+        callers.choose(self.number, self.call)
+        frame = code_frame(gdb.newest_frame().older())
         if frame:
             frame.select()
         return frame
@@ -244,6 +257,7 @@ class TasksCommand(gdb.Command):
     def invoke(self, _argument, _is_typed):
         all = Tasks().all
         thread, level = gdb.selected_thread(), gdb.selected_frame().level()
+        chosen = (callers.number, callers.call) if callers.number is not None else None
         if not all:
             print("The program has no tasks.")
         for task in all[:values.MOST_ELEMENTS]:
@@ -256,6 +270,8 @@ class TasksCommand(gdb.Command):
         callers.leave()
         thread.switch()
         forget_frames()
+        if chosen:
+            callers.choose(*chosen)
         gdb.execute(f"frame level {level}", to_string=True)
 
 
@@ -343,6 +359,18 @@ def frame_of_other_thread():
     return None
 
 
+def frame_of_waiting_task():
+    """Goes to the first task that waits, which is `main` unless that has not started, and gives back
+    its frame."""
+    for task in Tasks().all:
+        frame = task.show()
+        if frame:
+            name = f"task {task.number}" if task.number else "main"
+            print(f"The program is in a library. This is where `{name}` {task.does}:")
+            return frame
+    return None
+
+
 def stopped(event):
     """After the program stopped, the code of the program is shown, also if it is in a library."""
     callers.leave()
@@ -356,8 +384,8 @@ def stopped(event):
         print(f"The program panicked: {values.host.read(address, size).decode()}")
     frame = code_frame(gdb.newest_frame())
     if not frame and isinstance(event, gdb.SignalEvent):
-        # Ctrl-C stops the thread that waits for the others.
-        frame = frame_of_other_thread()
+        # Ctrl-C stops the thread that waits for the others, and they may all have nothing to do.
+        frame = frame_of_other_thread() or frame_of_waiting_task()
         is_silent = frame is not None
     if frame:
         frame.select()

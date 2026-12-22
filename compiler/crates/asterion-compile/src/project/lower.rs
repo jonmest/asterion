@@ -30,18 +30,7 @@ impl Project<'_> {
         for declaration in declarations {
             let (id, signature) = (declaration.item, declaration.signature);
             let context = known.context(declaration);
-            if let SignatureKind::Trait(declared) = &signature.kind {
-                match traits::declared(self, id, declared, &context) {
-                    Ok(declared) => program.traits.push(declared),
-                    Err(problems) => found.extend(problems),
-                }
-            }
-            if let SignatureKind::Impl(_) = &signature.kind {
-                match traits::implementation(self, id, signature, &context) {
-                    Ok(implementation) => program.implementations.push(implementation),
-                    Err(problems) => found.push(problems),
-                }
-            }
+            self.lower_trait(declaration, &context, program, &mut found);
             program.foreign.extend(self.foreign(declaration, &context));
             if let Err(problem) = declared::add(self, declaration, &context, &mut program.declared)
             {
@@ -88,6 +77,34 @@ impl Project<'_> {
             self.add_code(declaration, (&needs, fixed), body, program);
         }
         LoweredAll { found, places }
+    }
+
+    /// Adds a trait or an implementation to `program`, if the declaration is one.
+    fn lower_trait(
+        &self,
+        declaration: &Resolved<'_>,
+        context: &Context<'_>,
+        program: &mut Program,
+        found: &mut Vec<Diagnostics>,
+    ) {
+        let (id, signature) = (declaration.item, declaration.signature);
+        match &signature.kind {
+            SignatureKind::Trait(declared) => match traits::declared(self, id, declared, context) {
+                Ok(declared) => program.traits.push(declared),
+                Err(problems) => found.extend(problems),
+            },
+            SignatureKind::Impl(_) => match traits::implementation(self, id, signature, context) {
+                Ok(implementation) => program.implementations.push(implementation),
+                Err(problems) => found.push(problems),
+            },
+            SignatureKind::Function(_)
+            | SignatureKind::Type(..)
+            | SignatureKind::Const(_)
+            | SignatureKind::Test
+            | SignatureKind::Effect(_)
+            | SignatureKind::EffectName(_)
+            | SignatureKind::Unsupported => {}
+        }
     }
 
     /// Whether the code of a declaration notes when it is reached (CMD-03). That of tests and of
