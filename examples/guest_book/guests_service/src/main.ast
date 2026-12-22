@@ -1,0 +1,58 @@
+//! The service: keeps the names while it runs, and sends the files of the page.
+
+import guests_api with Guests
+import std/async with Async
+import std/env with Env, EnvError
+import std/files with Files
+import std/http with HttpError, HttpServer, Request, Response
+import std/remote
+
+/// Runs `body` with a guest book in memory.
+fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
+  let mut names: Array[String] = []
+  handle body() {
+    Guests.all() => resume(names)
+    Guests.sign(text) => {
+      let checked = try guests_api.checked(text)
+      if let Ok(name) = checked { names = names.push(name) }
+      resume(checked.map(fn(_) ()))
+    }
+  }
+}
+
+/// A file of the page in `folder`: `index.html` and the scripts in `dist`.
+fn file(folder: String, path: String) -> Response does Files {
+  let (name, kind) = if path == "/" {
+    ("/index.html", "text/html")
+  } else {
+    (path, "text/javascript")
+  }
+  let is_known = path == "/" || path.starts_with("/dist/") && path.ends_with(".js")
+  if !is_known || path.contains("..") { return http.response(404, "not found") }
+  match try files.read_text("${folder}${name}") {
+    Ok(text) => http.response(200, text).with_header("content-type", "${kind}; charset=utf-8")
+    Err(_) => http.response(404, "not found")
+  }
+}
+
+fn answer(folder: String, request: Request) -> Response does Guests, Files {
+  match remote.answer(guests_api.api(), request, Guests.serve) {
+    Some(response) => response
+    None => file(folder, request.path())
+  }
+}
+
+fn main() -> Unit does Env, Files, HttpServer, Async, Fail[EnvError], Fail[HttpError] {
+  let folder = Env.var("GUESTS_FILES")
+  with in_memory
+  http.serve(Env.var("GUESTS_ADDRESS"), fn(request) answer(folder, request))
+}
+
+test "a name that was signed is in the book" {
+  let names = in_memory {
+    let _ = try Guests.sign(" Ada ")
+    let _ = try Guests.sign("")
+    Guests.all()
+  }
+  assert(names == ["Ada"])
+}

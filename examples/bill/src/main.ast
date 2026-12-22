@@ -1,0 +1,64 @@
+//! Shares a bill: asks for the total and the number of people, and says what each one pays.
+
+import std/decimal with Decimal
+
+/// Somebody who answers questions.
+effect Ask {
+  fn text(question: String) -> String
+}
+
+/// What can be wrong with an answer.
+type Mistake =
+  | NotAnAmount(String)
+  | NotAGroup(String)
+  deriving (Eq, Debug)
+
+impl Display for Mistake {
+  fn display(self) -> String {
+    match self {
+      NotAnAmount(text) => "`${text}` is not an amount, such as 84.50"
+      NotAGroup(text) => "`${text}` is not a number of people"
+    }
+  }
+}
+
+/// What each person pays, in whole cents.
+fn share() -> Decimal does Ask, Fail[Mistake] {
+  let total = Ask.text("Total?")
+  let people = Ask.text("People?")
+  let amount = (try Decimal.parse(total)).ok().or_fail(NotAnAmount(total))
+  let count = (try i64.parse(people)).unwrap_or(0)
+  if count < 1 { Fail.raise(NotAGroup(people)) }
+  amount.divided(Decimal.from(count), 2).or_fail(NotAGroup(people))
+}
+
+/// Runs `body` with answers from the terminal.
+fn asking[T, E](body: fn() -> T does (Ask, E)) -> T does Console, E {
+  handle body() {
+    Ask.text(question) => {
+      print("${question} ")
+      resume(Console.read_line().unwrap_or("").trim())
+    }
+  }
+}
+
+fn main() -> Unit does Console, Fail[Mistake] {
+  let each = asking { share() }
+  print_line("Each one pays ${each}.")
+}
+
+/// Runs `share` with these answers, and gives its result.
+fn answered(total: String, people: String) -> Result[Decimal, Mistake] {
+  handle try share() {
+    Ask.text(question) => resume(if question == "Total?" { total } else { people })
+  }
+}
+
+test "a bill is shared in whole cents" {
+  assert(answered("84.50", "4").map(fn(each) "${each}") == Ok("21.13"))
+}
+
+test "a wrong answer is a mistake that names it" {
+  assert(answered("a lot", "4") == Err(NotAnAmount("a lot")))
+  assert(answered("84.50", "0") == Err(NotAGroup("0")))
+}

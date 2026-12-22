@@ -1,0 +1,8 @@
+[workspace]
+packages = ["guests_api", "guests_page", "guests_service"]
+
+[app]
+page = "guests_page"
+service = "guests_service"
+address = "GUESTS_ADDRESS"
+files = "GUESTS_FILES"
