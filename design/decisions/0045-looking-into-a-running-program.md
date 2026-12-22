@@ -3,7 +3,7 @@
 **Date:** 2026-12-22
 
 ## Context
-A service that runs says what it did (`0039`), but not what it does now. When it hangs, or uses the whole processor, or its memory grows, nobody could see why without stopping it: a debugger finds no names in a native program. Go and Java answer these questions with a signal and with profiles, and people know their tools.
+A service that runs says what it did (`0039`), but not what it does now. When it hangs, or uses the whole processor, or its memory grows, nobody could see why without stopping it: a debugger finds no names in a program that `asterion build` made (`0060`). Go and Java answer these questions with a signal and with profiles, and people know their tools.
 
 ## Choice
 - **One module, `std/inspect`, with a system effect of its own**, `Inspect` (`[PRG-55]` to `[PRG-57]`). The row of a function then says that it can see the insides of the program, and a test handles it. As a part of another effect, every handler of that effect would miss clauses.
