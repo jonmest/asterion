@@ -22,6 +22,11 @@ use crate::traits::search;
 use crate::traits::search::{Missing, Need, Search};
 use crate::types::ty::{Associated, Ty, TyId};
 
+/// A secret has no text and no JSON on purpose (PRG-33).
+const HOW_TO_WRITE_A_SECRET: &str = "a secret is never written without being asked for: \
+     `secret.reveal()` gives the value for the one place that needs it, and for all others, leave \
+     the field out";
+
 impl Checker<'_, '_> {
     /// Finds out how all type arguments implement the traits that are needed.
     pub(crate) fn check_evidence(&mut self) {
@@ -382,9 +387,31 @@ impl Checker<'_, '_> {
             let (whole, wanted) = (writer.text(whole), self.text(need.of.name));
             report = report.note(format!("so `{whole}` does not implement `{wanted}` either"));
         }
-        let note = match *self.unifier.get(ty) {
+        let note = self.why_needed(ty, of, together, || {
+            self.what_needs(used.item, signature, need, of)
+        });
+        Some(match note {
+            Some(note) => report.note(note),
+            None => report,
+        })
+    }
+
+    /// What to do about a type without a trait, or else what `needs` says about why it needs one.
+    fn why_needed(
+        &self,
+        ty: TyId,
+        of: ItemId,
+        together: &[ItemId],
+        needs: impl FnOnce() -> Option<String>,
+    ) -> Option<String> {
+        match *self.unifier.get(ty) {
             Ty::Param(parameter) => Some(self.how_to_ask_for(parameter, together)),
             Ty::Associated(associated) => self.how_to_ask_for_associated(associated, of),
+            Ty::Named(item, _)
+                if Some(item) == self.context.module_type("std/secret", "Secret") =>
+            {
+                Some(HOW_TO_WRITE_A_SECRET.to_owned())
+            }
             Ty::Primitive(_)
             | Ty::Array(_)
             | Ty::Named(..)
@@ -393,12 +420,8 @@ impl Checker<'_, '_> {
             | Ty::Row(_)
             | Ty::Effect(..)
             | Ty::Variable(_)
-            | Ty::Error(_) => self.what_needs(used.item, signature, need, of),
-        };
-        Some(match note {
-            Some(note) => report.note(note),
-            None => report,
-        })
+            | Ty::Error(_) => needs(),
+        }
     }
 
     /// Why a type that is not a type parameter has to implement a trait.

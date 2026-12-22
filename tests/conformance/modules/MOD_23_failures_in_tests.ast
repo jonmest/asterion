@@ -1,4 +1,4 @@
-import std/log with Secret
+import std/secret with Secret
 
 type Problem =
   | NotFound
@@ -37,8 +37,8 @@ test "a type that has only Display" { Fail.raise(Refused { why: "late" }) }
 // |   modules/MOD_23_failures_in_tests.ast:38 in test "a type that nothing writes"
 test "a type that nothing writes" { Fail.raise(Silent { id: 1 }) }
 
-// panics: it failed with Hidden { key: (secret) }
+// panics: it failed with Hidden { key: *** }
 // |   modules/MOD_23_failures_in_tests.ast:42 in test "Debug decides what is shown"
-test "Debug decides what is shown" { Fail.raise(Hidden { key: log.secret("k") }) }
+test "Debug decides what is shown" { Fail.raise(Hidden { key: Secret.new("k") }) }
 
 test "the next test still runs" { assert(1 == 1) }

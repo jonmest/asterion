@@ -3,7 +3,7 @@
 import std/clock with Clock, Time
 import std/console with StandardError
 import std/http with Refusal, Request, Response
-import std/json with Decode, DecodeError, Encode, Json
+import std/json with Encode, Json
 import std/remote
 
 /// How much an entry matters. A later one matters more.
@@ -53,11 +53,6 @@ pub type Shape =
   | ByTerminal
   deriving (Eq, Debug)
 
-/// A value that must not be read by accident, such as a password or a key. It has no `Encode` and
-/// no `Display`, so a program that puts it into a log, a text, or JSON does not compile, and
-/// neither does `deriving (Encode)` for a record that holds one. Its `Debug` is `(secret)`.
-pub opaque type Secret[T] = { hidden: T }
-
 /// A field with the name `name`. The value becomes JSON only if the entry is written.
 pub fn field[T: Encode](name: String, value: T) -> Field {
   Field { name, value: fn() value.encode() }
@@ -102,35 +97,6 @@ pub fn warning(message: String, fields: Array[Field]) -> Unit does Log {
 /// Writes an entry with the level `Error`.
 pub fn error(message: String, fields: Array[Field]) -> Unit does Log {
   Log.write(Entry { level: Error, message, fields })
-}
-
-/// Hides a value from logs.
-pub fn secret[T](value: T) -> Secret[T] { Secret { hidden: value } }
-
-/// The value of a secret, for the one place that needs it.
-pub fn reveal[T](secret: Secret[T]) -> T { secret.hidden }
-
-impl[T] Debug for Secret[T] {
-  fn debug(self) -> String { "(secret)" }
-}
-
-/// Reads the value and hides it, so that a record with a secret can be read from JSON. A failure does
-/// not say what is wrong with the value or where in it, because it is logged or sent back, and a
-/// secret with one wrong character is still almost all of it.
-impl[T: Decode] Decode for Secret[T] {
-  fn decode(json: Json) -> Self does Fail[DecodeError] {
-    match try T.decode(json) {
-      Ok(value) => secret(value)
-      Err(error) => Fail.raise({
-        error with
-          place: "",
-          at: [],
-          problem: "the secret does not have the right form",
-      })
-    }
-  }
-
-  fn shape() -> json.Shape { T.shape() }
 }
 
 /// Runs `body`, and puts `fields` in front of those of every entry that it writes, also in tasks

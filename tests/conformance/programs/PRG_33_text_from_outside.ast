@@ -1,7 +1,8 @@
 //! What a log for a person shows of text that a stranger sends.
 
 import std/json with DecodeError
-import std/log with Field, Secret
+import std/log with Field
+import std/secret with Secret
 import std/clock with Clock, Time
 import std/console with StandardError
 import std/uuid with Uuid

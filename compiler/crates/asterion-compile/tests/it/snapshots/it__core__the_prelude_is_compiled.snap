@@ -17778,14 +17778,6 @@ fn detail(#0 message: String, #1 fields: Array[Field]) does Log perform Log.writ
 fn info(#0 message: String, #1 fields: Array[Field]) does Log perform Log.write(Entry { level: Level.Info { }, message: #0, fields: #1 })
 fn warning(#0 message: String, #1 fields: Array[Field]) does Log perform Log.write(Entry { level: Level.Warning { }, message: #0, fields: #1 })
 fn error(#0 message: String, #1 fields: Array[Field]) does Log perform Log.write(Entry { level: Level.Error { }, message: #0, fields: #1 })
-fn secret[T](#0 value: T) Secret[T] { hidden: #0 }
-fn reveal[T](#0 secret: Secret[T]) #0.hidden
-fn impl Debug for Secret[T].debug[T](#0 self: Secret[T]) "(secret)"
-fn impl Decode for Secret[T].decode[T: Decode](#0 json: Json) does Fail[DecodeError] match try #1 handler: Fail[DecodeError] decode[T] by {#0}(#0) with #1 {
-  Ok{_0: #2 value: T} => secret[T](#2)
-  Err{_0: #3 error: DecodeError} => perform Fail[DecodeError].raise(DecodeError { place: "", at: Array[String].of(), problem: "the secret does not have the right form", by_check: #3.by_check, others: #3.others })
-}
-fn impl Decode for Secret[T].shape[T: Decode]() shape[T] by {#0}()
 fn with_fields[T, E](#0 fields: Array[Field], #1 body: fn() -> T does (E, Log)) does (E, Log) handle #1() with #3 {
   #3 handler: Log
     write(#2 entry: Entry) => {
@@ -38150,6 +38142,14 @@ fn write_value(#0 pieces: List[String], #1 json: Json, #2 indent: usize, #3 afte
     }
   }
 }
+fn new[T](#0 value: T) Secret[T] { hidden: #0 }
+fn reveal[T](#0 secret: Secret[T]) #0.hidden
+fn impl Debug for Secret[T].debug[T](#0 self: Secret[T]) "***"
+fn impl Decode for Secret[T].decode[T: Decode](#0 json: Json) does Fail[DecodeError] match try #1 handler: Fail[DecodeError] decode[T] by {#0}(#0) with #1 {
+  Ok{_0: #2 value: T} => new[T](#2)
+  Err{_0: #3 error: DecodeError} => perform Fail[DecodeError].raise(DecodeError { place: "", at: Array[String].of(), problem: "the secret does not have the right form", by_check: #3.by_check, others: #3.others })
+}
+fn impl Decode for Secret[T].shape[T: Decode]() shape[T] by {#0}()
 let names
 let codes
 let int32
@@ -40749,13 +40749,6 @@ impl Eq for Field {
 impl Debug for Field {
   debug = impl Debug for Field.debug
 }
-impl Debug for Secret[T][T] {
-  debug = impl Debug for Secret[T].debug[T]
-}
-impl Decode for Secret[T][T: Decode] {
-  decode = impl Decode for Secret[T].decode[T] by {#0}
-  shape = impl Decode for Secret[T].shape[T] by {#0}
-}
 impl Eq for Metric {
   eq = impl Eq for Metric.eq
 }
@@ -42109,4 +42102,11 @@ impl Display for SettingsError {
 }
 impl Eq for Kind {
   eq = impl Eq for Kind.eq
+}
+impl Debug for Secret[T][T] {
+  debug = impl Debug for Secret[T].debug[T]
+}
+impl Decode for Secret[T][T: Decode] {
+  decode = impl Decode for Secret[T].decode[T] by {#0}
+  shape = impl Decode for Secret[T].shape[T] by {#0}
 }
