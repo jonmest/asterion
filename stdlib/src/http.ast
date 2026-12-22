@@ -356,11 +356,25 @@ pub fn opened[T, E](
   body(stream)
 }
 
-/// Reads the rest of `stream` and gives its answer with the whole body.
-fn read_whole(stream: local Stream) -> Response does Http, Fail[HttpError] {
+/// The most bytes of a body that `send`, `get`, `post`, and `send_stream` read: 100 MiB.
+fn most_bytes() -> usize { 104857600 }
+
+/// Reads the rest of `stream`, the answer of `url`, and gives it with the whole body, unless that
+/// has more than `most` bytes.
+fn read_whole(
+  stream: local Stream,
+  url: String,
+  most: usize,
+) -> Response does Http, Fail[HttpError] {
   let mut parts: List[Array[u8]] = []
+  let mut left = most
   let mut part = Http.read(stream, 1048576)
   while part.len() > 0 {
+    if part.len() > left {
+      let problem = NoAnswer("no answer came, because its body has more than ${most} bytes")
+      Fail.raise(HttpError { url, problem })
+    }
+    left = left - part.len()
     parts = [part, ..parts]
     part = Http.read(stream, 1048576)
   }
@@ -372,9 +386,16 @@ fn read_whole(stream: local Stream) -> Response does Http, Fail[HttpError] {
   Response { status: stream.status(), headers: stream.headers(), body }
 }
 
-/// Sends `request`, reads its whole body, and closes the stream.
+/// Sends `request`, reads its whole body, and closes the stream. Fails if the body has more than
+/// 100 MiB: `send_at_most` takes another limit, and `opened` gives the body in parts.
 pub fn send(request: Request) -> Response does Http, Fail[HttpError] {
-  opened(request, read_whole)
+  send_at_most(request, most_bytes())
+}
+
+/// Sends `request` and reads its whole body, as `send` does, but fails if the body has more than
+/// `most` bytes.
+pub fn send_at_most(request: Request, most: usize) -> Response does Http, Fail[HttpError] {
+  opened(request, fn(stream) read_whole(stream, request.url, most))
 }
 
 /// Runs `body`, and presents the certificate `keys` to each server that asks for one during its
@@ -401,7 +422,7 @@ pub fn send_stream[E](
   body(out)
   let stream = HttpParts.reply(out)
   defer Http.close(stream)
-  read_whole(stream)
+  read_whole(stream, request.url, most_bytes())
 }
 
 /// Sends `bytes` as the next part of a body, and returns when the platform can take more.

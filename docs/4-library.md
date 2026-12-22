@@ -1115,8 +1115,13 @@ fn opened[T, E](
   body: fn(local Stream) -> T does (Http, E),
 ) -> T does Http, Fail[HttpError], E
 
-/// Sends `request`, reads its whole body, and closes the stream.
+/// Sends `request`, reads its whole body, and closes the stream. Fails if the body has more than
+/// 100 MiB: `send_at_most` takes another limit, and `opened` gives the body in parts.
 fn send(request: Request) -> Response does Http, Fail[HttpError]
+
+/// Sends `request` and reads its whole body, as `send` does, but fails if the body has more than
+/// `most` bytes.
+fn send_at_most(request: Request, most: usize) -> Response does Http, Fail[HttpError]
 
 /// Runs `body`, and presents the certificate `keys` to each server that asks for one during its
 /// requests.

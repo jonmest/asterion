@@ -10,7 +10,7 @@ The client of the native target decodes `gzip` and `deflate` answers with `flate
 - **Only the full start program has them.** The feature `compression` of `asterion-runtime-http` adds the two libraries, and `asterion-start` enables it with `tls`. `asterion-start-plain` does not enable it, so it does not grow. A program gets `asterion-start` whenever it can perform `Http.open` or `HttpParts.send` (`0029`), so a program that sends requests always has them.
 - **Sizes.** `asterion-start` grows by 290,816 bytes (3,876,432 to 4,167,248 bytes), and `asterion-start-plain` stays at 2,049,376 bytes.
 - **Packages.** The runtime library has 4 more third-party packages (71 to 75), which `compiler/ratchet.toml` records.
-- **Failure.** A broken or cut-off `br` or `zstd` body fails with `NoAnswer`, as `gzip` and `deflate` do. There is no limit on the decoded size, as `gzip` has none.
+- **Failure.** A broken or cut-off `br` or `zstd` body fails with `NoAnswer`, as `gzip` and `deflate` do. The decoders have no limit on the decoded size: `http.send` has one for every whole answer (`[PRG-16]`).
 - **Limits.** An answer has at most five encodings, as `fetch` of Node allows. A `zstd` body may need a window of at most 8 MB, as RFC 9659 says for the web; `ruzstd` alone takes 100 MB. A `br` body may need at most 16 MB, the largest window of RFC 7932; `brotli-decompressor` alone also takes the large windows of up to 1 GB, which browsers refuse. Decoders are made when the first bytes of a body come.
 - **The header.** The client still sends `accept-encoding: gzip, deflate` by default, as `fetch` of Node 26 does, and decodes `br` and `zstd` when a server sends them even if the request did not ask for them; a program can set `accept-encoding` itself.
 
