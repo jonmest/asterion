@@ -66,7 +66,7 @@ fn results_have_colors_only_when_asked_for() {
         assert!(!results("auto").contains('\u{1b}'), "a pipe has no colors");
         let expected = "\u{1b}[1;31mfailed\u{1b}[0m a: a: an assertion does not hold\n  a.ast:1: \
                         assert(1 == 2)\n\u{1b}[38;5;33m    left:  1\u{1b}[0m\n\u{1b}[38;5;166m    \
-                        right: 2\u{1b}[0m\n\u{1b}[38;5;33mok\u{1b}[0m a: b\n1 of 2 tests passed\n";
+                        right: 2\u{1b}[0m\n  a.ast:1 in test \"a\"\n\u{1b}[38;5;33mok\u{1b}[0m a: b\n1 of 2 tests passed\n";
         assert_eq!(results("always"), expected, "{target}");
     }
 }
