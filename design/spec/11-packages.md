@@ -52,7 +52,10 @@
     | `std/objects/memory` | `native` |
     | `std/objects/requests` | `native` |
     | `std/objects/server` | `native` |
+    | `std/database` | `native` |
+    | `std/database/types` | `native` |
     | `std/postgres` | `native` |
+    | `std/sqlite` | `native` |
     | `std/foreign` | `browser` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
 

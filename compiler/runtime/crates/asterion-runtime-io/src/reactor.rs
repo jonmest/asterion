@@ -34,7 +34,7 @@ pub fn tokio() -> &'static Runtime {
 
 /// Waits for `future` on this thread. A thread of Tokio hands its other work to another thread
 /// meanwhile, as Tokio does not let a thread of it block otherwise.
-fn block_on<T>(future: impl Future<Output = T>) -> T {
+pub fn block_on<T>(future: impl Future<Output = T>) -> T {
     if Handle::try_current().is_ok() {
         task::block_in_place(|| tokio().block_on(future))
     } else {

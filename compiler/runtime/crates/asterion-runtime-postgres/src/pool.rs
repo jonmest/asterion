@@ -3,11 +3,13 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use asterion_runtime_database::{
+    Answer, Database, Isolation, Line, Problem, Session, Statement, Transaction, Wait, Waiting,
+};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use tokio::time::{self, Instant};
+use tokio::time::{self, Duration, Instant};
 
 use crate::link::Link;
-use crate::problems::Problem;
 use crate::settings::Settings;
 
 /// Connections to one database.
@@ -85,11 +87,59 @@ impl Pool {
         }
         None
     }
+}
+
+impl Database for Pool {
+    fn wait(&self) -> Wait {
+        Wait::Aside
+    }
+
+    fn run(self: Arc<Self>, statement: Statement) -> Waiting<Answer> {
+        Box::pin(async move { self.take().await?.link.run(&statement).await })
+    }
+
+    fn begin(self: Arc<Self>, isolation: Isolation) -> Waiting<Arc<dyn Transaction>> {
+        Box::pin(async move {
+            let session = Session::begin(self.take().await?, isolation).await?;
+            let session: Arc<dyn Transaction> = Arc::new(session);
+            Ok(session)
+        })
+    }
 
     /// Closes the connections that nobody uses, and the others when they come back.
-    pub(crate) fn close(&self) {
+    fn close(&self) {
         self.places.close();
         self.idle().clear();
+    }
+}
+
+impl Line for Taken {
+    fn wait(&self) -> Wait {
+        Wait::Aside
+    }
+
+    fn limit(&self) -> Duration {
+        self.link.limit()
+    }
+
+    async fn begin(&self, isolation: Isolation) -> Result<(), Problem> {
+        self.link.begin(isolation).await
+    }
+
+    async fn run(&self, statement: Statement) -> Result<Answer, Problem> {
+        self.link.run_inside(&statement).await
+    }
+
+    async fn command(&self, command: String) -> Result<(), Problem> {
+        self.link.command_inside(&command).await
+    }
+
+    async fn commit(&self) -> Result<(), Problem> {
+        self.link.commit().await
+    }
+
+    async fn roll_back(&self) {
+        self.link.roll_back().await;
     }
 }
 

@@ -19,6 +19,7 @@ path = "src/main.rs"
 # the folders above it, so it would read `compiler/Cargo.toml` for this one and skip it.
 asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-compress = { path = "crates/asterion-runtime-compress", features = ["full"], optional = true }
+asterion-runtime-database = { path = "crates/asterion-runtime-database", optional = true }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
 asterion-runtime-http = { path = "crates/asterion-runtime-http", default-features = false }
 asterion-runtime-io = { path = "crates/asterion-runtime-io" }
@@ -26,6 +27,7 @@ asterion-runtime-kafka = { path = "crates/asterion-runtime-kafka", optional = tr
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
 asterion-runtime-postgres = { path = "crates/asterion-runtime-postgres", optional = true }
+asterion-runtime-sqlite = { path = "crates/asterion-runtime-sqlite", optional = true }
 asterion-runtime-tasks = { path = "crates/asterion-runtime-tasks" }
 asterion-runtime-values = { path = "crates/asterion-runtime-values" }
 libc = "=0.2.191"
@@ -41,7 +43,9 @@ full = [
     "dep:asterion-runtime-compress",
     "asterion-runtime-http/tls",
     "asterion-runtime-http/compression",
+    "dep:asterion-runtime-database",
     "dep:asterion-runtime-postgres",
+    "dep:asterion-runtime-sqlite",
     "regex",
 ]
 # `regex` gives it `std/regex` (decision 0043).
@@ -63,6 +67,7 @@ publish = false
 [workspace.dependencies]
 asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-compress = { path = "crates/asterion-runtime-compress", default-features = false }
+asterion-runtime-database = { path = "crates/asterion-runtime-database" }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
 asterion-runtime-http = { path = "crates/asterion-runtime-http" }
 asterion-runtime-io = { path = "crates/asterion-runtime-io" }
@@ -70,6 +75,7 @@ asterion-runtime-kafka = { path = "crates/asterion-runtime-kafka" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
 asterion-runtime-postgres = { path = "crates/asterion-runtime-postgres" }
+asterion-runtime-sqlite = { path = "crates/asterion-runtime-sqlite" }
 asterion-runtime-tasks = { path = "crates/asterion-runtime-tasks" }
 asterion-runtime-values = { path = "crates/asterion-runtime-values" }
 
@@ -91,6 +97,7 @@ rustls-native-certs = "=0.8.5"
 tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "cache", "hooks"] }
 regex = { version = "=1.13.2", default-features = false, features = ["std", "unicode"] }
 
 [lints]

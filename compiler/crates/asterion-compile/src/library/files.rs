@@ -91,6 +91,14 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/crypto/token.ast"),
     ),
     (
+        "std/database",
+        include_str!("../../../../../stdlib/src/database.ast"),
+    ),
+    (
+        "std/database/types",
+        include_str!("../../../../../stdlib/src/database/types.ast"),
+    ),
+    (
         "std/dynamo",
         include_str!("../../../../../stdlib/src/dynamo.ast"),
     ),
@@ -140,6 +148,10 @@ const LIBRARY: &[(&str, &str)] = &[
     (
         "std/postgres",
         include_str!("../../../../../stdlib/src/postgres.ast"),
+    ),
+    (
+        "std/sqlite",
+        include_str!("../../../../../stdlib/src/sqlite.ast"),
     ),
     (
         "std/remote",
@@ -257,7 +269,7 @@ const DERIVED: [(&str, &str); 10] = [
     ("Encode", "std/json"),
     ("FromAttribute", "std/dynamo"),
     ("FromCsv", "std/csv"),
-    ("FromRow", "std/postgres"),
+    ("FromRow", "std/database"),
     ("Remote", "std/async"),
     ("Remote", "std/http"),
     ("Remote", "std/remote"),

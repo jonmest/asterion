@@ -32,6 +32,7 @@ const SYSTEM_EFFECTS: &[SystemEffect] = &[
     HTTPS_CLIENT,
     HTTP_PARTS,
     POSTGRES,
+    SQLITE,
     KAFKA,
     SystemEffect {
         module: "std/random",
@@ -121,6 +122,12 @@ const HTTP_SETUP: SystemEffect = SystemEffect {
 const POSTGRES: SystemEffect = SystemEffect {
     module: "std/postgres",
     name: "Postgres",
+};
+
+/// `SQLite` in the process of the program (PRG-70).
+const SQLITE: SystemEffect = SystemEffect {
+    module: "std/sqlite",
+    name: "Sqlite",
 };
 
 /// The client of Kafka (PRG-31).

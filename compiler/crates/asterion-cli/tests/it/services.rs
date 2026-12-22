@@ -3,3 +3,4 @@
 mod dynamo;
 mod kafka;
 mod postgres;
+mod sqlite;

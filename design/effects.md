@@ -51,6 +51,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `FileSystem` | Links, permissions, and temporary folders | no | no | yes | done | |
 | `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
 | `Postgres` | Connections to a Postgres database | no | no | yes | done | |
+| `Sqlite` | A SQLite database in a file | no | no | yes | done | |
 | `Kafka` | Connections to servers of Kafka | no | no | yes | done | |
 | `Process` | Starting other programs | yes | no | yes | deferred | `Async` |
 | `Async` | Tasks, channels, and timers | yes | yes | yes | partial | Replies and saved `resume` (`later/tasks.md`) |
@@ -103,6 +104,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Http` | Send a request and read the answer, also in parts | `open`, `read`, `close`, and `send`, `get`, `post`, `opened` of `std/http` | `PRG-16` | done | |
 | `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time, and the client sends a request body in parts | `listen`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `serve_in_parts`, `body_stream`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19` | done | Native programs only. A browser cannot send a request body in parts |
 | `Postgres` | Ask a Postgres database, with transactions | `open`, `run`, `begin`, `commit`, `finish`, `close`, and `connect`, `connect_with` of `std/postgres`, which handle `Database` | `PRG-28` | done | Machine code only |
+| `Sqlite` | Ask a SQLite database in a file, with transactions | The operations of `Postgres`, and `connect`, `connect_with` of `std/sqlite`, which handle `Database` | `PRG-70` | done | Machine code only |
 | `Kafka` | Send messages, and read them as a member of a group | `open`, `send`, `join`, `next`, `done`, `leave`, `close`, and `connect`, `connect_with` of `std/kafka`, which handle `Messages` | `PRG-31` | done | Machine code only |
 | `Process` | Start a program, and wait for its exit code | | `later/backends.md` | deferred | `Async` |
 | | Its input and output | | | open | The same |

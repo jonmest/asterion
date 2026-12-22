@@ -258,8 +258,7 @@ macro_rules! with_runtime_functions {
             /// A copy of an array, ordered by a closure that gives an `Ordering`, whose variant
             /// `Greater` is at position `greater`. Equal elements keep their order.
             fn ast_array_sort_by(array, compare, greater) -> Word = ArraySortBy;
-            /// The next line of the standard input as `Some`, or `None` at the end (PRG-11). It gives
-            /// back the stop signal of a task that was cancelled meanwhile (EFF-36).
+            /// The next line of the standard input, or `None` (PRG-11), or a stop signal (EFF-36).
             fn ast_read_line() -> Pair = ReadLine;
             /// The rest of the standard input, as text (PRG-11), or a stop signal in the same way.
             fn ast_read_all() -> Pair = ReadAll;
@@ -298,8 +297,8 @@ macro_rules! with_runtime_functions {
             fn ast_crypto_agree(kind, private, public) -> Word = CryptoAgree;
             /// `length` bytes that HKDF makes of a secret.
             fn ast_crypto_hkdf(algorithm, secret, salt, info, length) -> Word = CryptoHkdf;
-            /// `length` bytes that a slow function makes of a password, with an array of `u32` that
-            /// says how much work it is. It works on a thread of the reactor, so other tasks run.
+            /// `length` bytes that a slow function makes of a password, with an array of `u32` for
+            /// how much work it is, on a thread of the reactor.
             fn ast_crypto_slow_key(algorithm, password, salt, costs, length) -> Pair = CryptoSlowKey;
             /// The same bytes, whose memory is overwritten when it is freed.
             fn ast_crypto_hide(bytes) -> Word = CryptoHide;
@@ -429,21 +428,23 @@ macro_rules! with_runtime_functions {
             fn ast_https_open(request, keys) -> Pair = HttpsOpen;
             /// `HttpSetup.listen(address, settings)`.
             fn ast_http_setup_listen(address, settings) -> Pair = HttpSetupListen;
-            // The client of Postgres (PRG-28).
-            /// `Postgres.open(options)`.
+            /// `Postgres.open(options)` (PRG-28).
             fn ast_postgres_open(options) -> Pair = PostgresOpen;
-            /// `Postgres.run(pool, within, query)`.
-            fn ast_postgres_run(pool, within, query) -> Pair = PostgresRun;
-            /// `Postgres.begin(pool, within, isolation)`.
-            fn ast_postgres_begin(pool, within, isolation) -> Pair = PostgresBegin;
-            /// `Postgres.commit(transaction)`.
-            fn ast_postgres_commit(transaction) -> Pair = PostgresCommit;
-            /// `Postgres.finish(transaction)`.
-            fn ast_postgres_finish(transaction) -> Nothing = PostgresFinish;
-            /// `Postgres.close(pool)`.
-            fn ast_postgres_close(pool) -> Nothing = PostgresClose;
-            // The client of Kafka (PRG-31).
-            /// `Kafka.open(options)`.
+            /// `Sqlite.open(options)` (PRG-70).
+            fn ast_sqlite_open(options) -> Pair = SqliteOpen;
+            /// `run(pool, within, query)` of both databases.
+            fn ast_database_run(pool, within, query) -> Pair = DatabaseRun;
+            /// `begin(pool, within, isolation)` of both.
+            fn ast_database_begin(pool, within, isolation) -> Pair = DatabaseBegin;
+            /// `commit(transaction)` of both.
+            fn ast_database_commit(transaction) -> Pair = DatabaseCommit;
+            /// `finish(transaction)` of both.
+            fn ast_database_finish(transaction) -> Nothing = DatabaseFinish;
+            /// `close(pool)` of both.
+            fn ast_database_close(pool) -> Nothing = DatabaseClose;
+            /// A new database of `SQLite` in memory, without an operation of the program.
+            fn ast_sqlite_memory() -> Word = SqliteMemory;
+            /// `Kafka.open(options)` (PRG-31).
             fn ast_kafka_open(options) -> Pair = KafkaOpen;
             /// `Kafka.send(client, messages)`.
             fn ast_kafka_send(client, messages) -> Pair = KafkaSend;

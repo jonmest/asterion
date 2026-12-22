@@ -912,12 +912,12 @@ Each effect is in the module of the standard library with its name, such as `std
 
   So `check` fails until `api.lock` is the API as it is, and an accepted API that is out of date is noticed where `check` runs. `accept` writes `api.lock` in every case except the fourth, which it refuses with the same error. An effect that is gone can be used by no caller, which no version helps: `accept` refuses it too, and a person removes its lines from `api.lock` when no caller is left. A package without an effect with `deriving (Remote)` has nothing to accept, which is an error of `accept`; without `api.lock` as well, `check` says so and passes.
 - **[PRG-27]** **The check during work:** When a package has an `api.lock`, `asterion build` and `asterion test` compare its API with it after a compilation without errors, and write a warning on the standard error for each change that an older caller cannot use while the version stayed the same, as `check` would. They say nothing about other differences, and their exit code stays the same, so work that is not finished is not stopped, and a change that needs a new version is heard about at the first build. `asterion api check` is the command that fails, for a release and for the checks of a repository.
-- **[PRG-28]** **Postgres:** `std/postgres` has the application effect `Database`, which code that asks a database performs, and the system effect `Postgres`, with which `connect` handles it:
+- **[PRG-28]** **Databases and Postgres:** `std/database` has the application effect `Database`, which code that asks a database in SQL performs. It is the same for every database. `std/postgres` has the system effect `Postgres`, with which its `connect` handles `Database` (for SQLite see `[PRG-70]`):
   ```ml
   type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
 
   fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-    postgres.query(sql"select id, customer, note from orders where customer = ${customer}")
+    database.query(sql"select id, customer, note from orders where customer = ${customer}")
   }
 
   fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
@@ -927,10 +927,10 @@ Each effect is in the module of the standard library with its name, such as `std
   }
   ```
 
-  | Function | Type |
+  | Function of `std/database` | Type |
   |---|---|
-  | `connect[T, E]` | `fn(String, fn() -> T does (Database, E)) -> T does (Postgres, Fail[DatabaseError], E)` |
-  | `connect_with[T, E]` | The same with `Options`: `url`, `connections`, `wait`, and `limit` |
+  | `postgres.connect[T, E]` | `fn(String, fn() -> T does (Database, E)) -> T does (Postgres, Fail[DatabaseError], E)` |
+  | `postgres.connect_with[T, E]` | The same with `Options`: `url`, `connections`, `wait`, and `limit` |
   | `query[T: FromRow]`, `one[T: FromRow]`, `maybe[T: FromRow]` | `fn(Query) -> Array[T]`, `T`, or `Option[T]`, `does (Database, Fail[DatabaseError])` |
   | `value[T: FromColumn]`, `column_of[T: FromColumn]` | `fn(Query) -> T` or `Array[T]`, for an answer with one column |
   | `execute` | `fn(Query) -> usize`, the number of rows that were changed or found |
@@ -939,8 +939,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | `join`, `name` | `fn(Array[Query], Query) -> Query`, and `fn(local String) -> Query` for the name of a table or a column |
   | `answered[T, E]`, `rows`, `changed` | For tests: a handler of `Database` that is a function from a `Query` to its `Rows`, and two ways to make `Rows` |
 
-  - **Queries:** `sql` is a tag (`[EXP-29]`). Each `${}` becomes a parameter that the server gets apart from the text, whatever is in it, so no value can become a part of a statement. A `Query` in a `${}` becomes a piece of the new one with its own values, an array of them the pieces with a comma between them, and `name(text)` a name in quotes.
-  - **Values** are of the types with `ToPart` and `FromColumn`:
+  - **Queries:** `sql` is a tag (`[EXP-29]`). Each `${}` becomes a parameter that the database gets apart from the text, whatever is in it, so no value can become a part of a statement. A `Query` in a `${}` becomes a piece of the new one with its own values, an array of them the pieces with a comma between them, and `name(text)` a name in quotes.
+  - **Values** are of the types with `ToPart` and `FromColumn` of `std/database/types`:
 
     | Asterion | Postgres |
     |---|---|
@@ -954,11 +954,11 @@ Each effect is in the module of the standard library with its name, such as `std
 
     A value goes only to a place of its type: a whole number also to `numeric`, and a `String` also to a type that is not in the table, such as `date`. Otherwise the operation fails with `BadValue`, which names the value and the type, before the statement runs. A type that is not in the table is read after a cast in the query, as in `day::text`.
   - **Rows:** `deriving (FromRow)` reads each field of a record that is not `opaque` from the column with its name. The name `FromRow` after `deriving` needs no import, as `[TYP-39]` says for `Decode`. Other columns are ignored. A column that is missing, is there twice, has another type, or is null where the field is not an `Option` fails with `BadColumn`, which names the column, and for another type both types.
-  - **Transactions:** The changes of the body of `transaction` are kept when it ends, and taken back when it fails, panics, or is cancelled. Inside another transaction, it is a savepoint: only its own changes are taken back, and statements of the outer one from other tasks wait for its end. A transaction inside another keeps the one around it alive; finishing the outer one while an inner one is open makes each later operation of the inner one fail, and says that the transaction around it has ended. After a statement in a transaction failed, Postgres takes no other one, so a transaction whose body goes on and ends still fails; a body that goes on after a failure puts the statement that can fail into a transaction of its own. `transaction_at` takes `RepeatableRead` or `Serializable`, only for the outermost one.
-  - **Failures** are the variants of `DatabaseError`: `NotConnected`, `ConnectionLost`, `TimedOut`, `Violated` with the kind of constraint (`Unique`, `ForeignKey`, `Check`, `NotNull`, `Exclusion`), its name, and the table, `Conflict` for a transaction that can succeed when it runs again, `Rejected` with the code of Postgres for every other one, `BadValue`, `BadColumn`, `NoRow`, `ManyRows`, and `BadMigration`. No message holds the password. An address that cannot be read fails with `NotConnected` and says only that it cannot be read, without its text. `Rejected` keeps the detail apart from its text, because the detail can hold values.
+  - **Transactions:** The changes of the body of `transaction` are kept when it ends, and taken back when it fails, panics, or is cancelled. Inside another transaction, it is a savepoint: only its own changes are taken back, and statements of the outer one from other tasks wait for its end. A transaction inside another keeps the one around it alive; finishing the outer one while an inner one is open makes each later operation of the inner one fail, and says that the transaction around it has ended. After a statement in a transaction failed, no other one runs, as Postgres does it, so a transaction whose body goes on and ends still fails; a body that goes on after a failure puts the statement that can fail into a transaction of its own. `transaction_at` takes `RepeatableRead` or `Serializable`, only for the outermost one, as are the two others: `ReadOnly` sees the data as it was when the transaction began and changes nothing, and `Migrating` is for changes of the tables, one after the other among all programs.
+  - **Failures** are the variants of `DatabaseError`: `NotConnected`, `ConnectionLost`, `TimedOut`, `Violated` with the kind of constraint (`Unique`, `ForeignKey`, `Check`, `NotNull`, `Exclusion`), its name, and the table, `Conflict` for a transaction that can succeed when it runs again, `Rejected` with the code of the database for every other one, `BadValue`, `BadColumn`, `NoRow`, `ManyRows`, and `BadMigration`. No message holds the password. An address that cannot be read fails with `NotConnected` and says only that it cannot be read, without its text. `Rejected` keeps the detail apart from its text, because the detail can hold values.
   - **Connections:** `connect` opens one at once, so that a wrong address fails there, and more when they are needed, at most `connections` (10). A statement waits for a free one for at most `wait` (10 seconds), and may take `limit` (30 seconds). A statement that takes longer, or whose task is cancelled, is stopped on the server, and its connection closed. A connection goes back to the others only when the server says that it is outside a transaction and nothing is left to undo; otherwise it is closed. A pool or a transaction whose last reference goes without `close` or `finish` is closed or taken back then, as a file is (`[PRG-13]`).
   - **Encryption:** Connections use TLS, and the certificate of the server and its name are checked against the root certificates of the system, or those that `SSL_CERT_FILE` names. Only `?sslmode=disable` in the address turns this off; a server without TLS is a failure otherwise.
-  - **Migrations:** `migrate` applies those of its list that the database does not have, in order, in one transaction and under a lock, so that programs that start together wait for each other. The table `asterion_migrations` remembers their names and statements. If the applied ones are not the first of the list, or one was changed since, it fails with `BadMigration` and changes nothing.
+  - **Migrations:** `migrate` applies those of its list that the database does not have, in order, in one transaction that is `Migrating`, so that programs that start together wait for each other. The table `asterion_migrations` remembers their names and statements. If the applied ones are not the first of the list, or one was changed since, it fails with `BadMigration` and changes nothing.
 - **[PRG-31]** **Kafka:** `std/kafka` has the application effect `Messages`, which code that sends and reads messages performs, and the system effect `Kafka`, with which `connect` handles it:
   ```ml
   type Placed = { id: i64, customer: String } deriving (Codec)
@@ -1254,6 +1254,34 @@ Each effect is in the module of the standard library with its name, such as `std
   - **In memory:** `memory.keep` starts empty, needs no other effect, and gives the same times in each test. Its links lead nowhere.
   - **Failures** are the variants of `ObjectError`: `NotFound`, `Changed`, `NotAllowed`, `TooLarge`, `Damaged`, `Invalid`, `NoAnswer`, and `Rejected` with the name that the server has for every other one. The secret key is in no text that these modules make.
   - The modules use `std/crypto`, so only the native target has them (`[PRG-36]`).
+- **[PRG-70]** **SQLite:** `std/sqlite` runs the same SQL on a database in the process of the program, which is one file or only in memory. Code performs `Database` (`[PRG-28]`), and `connect` handles it with the system effect `Sqlite`:
+  ```ml
+  fn main() -> Unit does Sqlite, Console, Fail[DatabaseError] {
+    with sqlite.connect("notes.db")
+    let _ = database.migrate(tables())
+    let count: i64 = database.value(sql"select count(*) from notes")
+    Console.print_line("${count} notes")
+  }
+
+  test "a new note is there" {
+    with sqlite.in_memory
+    // ... `database.migrate` and real SQL, without a file and without a server
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `connect[T, E]` | `fn(String, fn() -> T does (Database, E)) -> T does (Sqlite, Fail[DatabaseError], E)`, for the path of a file |
+  | `connect_with[T, E]` | The same with `Options`: `path`, `readers`, `wait`, and `limit` |
+  | `in_memory[T, E]` | `fn(fn() -> T does (Database, E)) -> T does E`, with a new database that is gone afterwards |
+
+  - **Values:** SQLite has five types. A `Bool` is stored as `integer` with 0 or 1, whole numbers as `integer`, `f32` and `f64` as `real`, `Array[u8]` as `blob`, and everything else as `text`: a `Decimal` as its digits, a `Time` in UTC as `2026-12-24 09:30:00.250`, which is how the functions of SQLite write it and which sorts by time, a `Uuid`, `Json`, and an `Array[T]` as an array of JSON, so that `id in (select value from json_each(${ids}))` finds each of some. Reading takes them back, also the text of `current_timestamp`, and a whole number for `f64`. Whole numbers are read if they fit. SQLite sorts and adds the text of a `Decimal` as text and as `real`, so amounts that it calculates with are whole numbers of the smallest unit. A number that is not one (`NaN`), a `Time` outside of the years 0 to 9999, and bytes in an array fail with `BadValue`.
+  - **Strict tables:** The columns of a new table take only values of their type. A `create table` that does not end with `strict` runs as if it did, so its types are `integer`, `real`, `text`, `blob`, and `any`, which takes everything. Text in double quotes is only ever a name.
+  - **Transactions** are those of `[PRG-28]`, with the same rules after a statement that failed. One transaction that can change something runs at a time. Those of a program take turns in the order in which they came, and for other programs that have the file open it waits. One that is `ReadOnly` waits for nobody. While a transaction is `Migrating`, references between tables are not checked and nothing is deleted through them, so that a table can be made anew under its old name; at its end, a reference that leads nowhere fails with `Violated`.
+  - **Connections:** One connection writes and at most `readers` (4) read at the same time, each on a thread for work that blocks, so other tasks run. A query outside of a transaction goes to one that reads. A statement waits for a connection, and for other programs, for at most `wait` (10 seconds), and may take `limit` (30 seconds). A statement that takes longer, or whose task is cancelled, stops soon after, and its changes are taken back.
+  - **The file** is made if it is not there, but its folder is not. It is in the mode `wal`, so that reading goes on while something is written, which keeps two more files next to it while it is open. References are checked (`foreign_keys`), and what a transaction kept is there also after a power failure (`synchronous = full`). `vacuum into ${path}` copies a database that is in use into a new file.
+  - **Failures** are those of `[PRG-28]`. The name of a broken rule is the one that Postgres gives it, such as `notes_title_key` for a column `title` that is `unique`, or that of a `create unique index`. SQLite names a `check` by its name or its text, and says no table for it and nothing about a reference. `Rejected` has the name that SQLite gives its code, such as `SQLITE_FULL`. A file that is no database fails with `NotConnected`.
+  - **In memory**, there is one connection. A statement outside of an open transaction waits for its end, and fails with `Conflict` where no task can end it meanwhile, as in a simulation. It needs no effect of the system, so tests can use it.
 - **[PRG-73]** **Smaller bytes:** `std/compress` makes bytes smaller and back, in the forms `Gzip` (RFC 1952), `Zlib` (RFC 1950), `Deflate` (RFC 1951), `Zstd` (RFC 8878), and `Brotli` (RFC 7932), and `std/compress/zip` reads and writes zip files:
   ```ml
   fn album(photos: Array[Photo], out: local Writer) -> Unit does HttpParts, Fail[HttpError], Fail[ZipError] {

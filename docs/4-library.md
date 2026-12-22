@@ -16,7 +16,7 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
-// Traits: Eq, Debug, Arguments, FromField, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn
+// Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode
 
 /// The result of something that can fail.
 pub type Result[T, E] =
@@ -602,7 +602,7 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
 - `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`.
 
 ```ml
@@ -1651,10 +1651,282 @@ fn read_records[T: FromCsv](
 ) -> Array[T] does Files, Fail[FileError], Fail[CsvError]
 ```
 
+## `std/database`
+Databases that speak SQL as an effect: queries whose values are always parameters, rows as records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Query`, an opaque type. A statement and its values, which go to the server apart from its text. `sql` makes one. Traits: `Eq`, `Debug`, `ToPart`.
+- `Rows`, an opaque type. The answer of the database to a statement. Traits: `Eq`, `Debug`.
+- `Row`, an opaque type. One row of an answer. Traits: `Eq`, `Debug`.
+- `Transaction`, an opaque type. A transaction that has begun. `Database.finish` ends its use.
+
+```ml
+/// What a `${}` of `sql` stands for: a value, or a piece of a query.
+pub type Part =
+  | Single(Value)
+  | Piece(Query)
+// Traits: Eq, Debug
+
+/// Types whose values can stand in a `${}` of `sql`.
+pub trait ToPart {
+  /// The part that `self` stands for.
+  fn to_part(self) -> Part
+
+  /// The part that an array of the type stands for: one value, which is an array of the database.
+  fn array_to_part(items: Array[Self]) -> Part {
+    Single(Items(items.map(fn(item) item.to_part().single())))
+  }
+}
+
+/// The name of a column of an answer, and the name of its type in the database, as in `Cell`.
+pub type Column = { name: String, kind: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The rule that a change broke.
+pub type Constraint =
+  /// `unique` or `primary key`.
+  | Unique
+  | ForeignKey
+  | Check
+  | NotNull
+  | Exclusion
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why the database did not do what was asked.
+pub type DatabaseError =
+  /// No connection could be opened, or no file, with the reason.
+  | NotConnected(String)
+  /// The connection was lost. Whether the last statement had an effect is not known.
+  | ConnectionLost(String)
+  /// A time limit ran out: that of `Options`, one of the server, or that for other programs that
+  /// use the same file.
+  | TimedOut(String)
+  /// A change broke a rule of a table. `name` is the name of the constraint, or of the column for
+  /// `NotNull`. SQLite names no table for `Check` and `ForeignKey`, and no `ForeignKey`.
+  | Violated { constraint: Constraint, name: String, table: String, message: String }
+  /// Another transaction came in between, or two waited for each other. The same transaction can
+  /// succeed when it runs again.
+  | Conflict(String)
+  /// The database refused the statement for another reason, with the code of Postgres (SQLSTATE)
+  /// or the name that SQLite gives its code, such as `SQLITE_FULL`.
+  | Rejected { code: String, message: String }
+  /// A value does not fit the place in the statement where it stands.
+  | BadValue(String)
+  /// A column cannot be read as the type of its field, or is not there.
+  | BadColumn { column: String, problem: String }
+  /// `one` or `value` found no row.
+  | NoRow
+  /// `one`, `maybe`, or `value` found this many rows.
+  | ManyRows(usize)
+  /// The migrations that were applied are not the first ones of the list.
+  | BadMigration { name: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// How a transaction runs beside others. In SQLite only one transaction that can change something
+/// runs at a time, so the first three are the same there.
+pub type Isolation =
+  /// What the database is set to. In Postgres that is `read committed` unless somebody changed it:
+  /// each statement sees what others have kept by then.
+  | AsSet
+  /// The data as it was when the transaction began.
+  | RepeatableRead
+  /// As if the transactions ran one after the other. A transaction for which that is not possible
+  /// fails with `Conflict`.
+  | Serializable
+  /// The data as it was when the transaction began, for several queries that belong together. It
+  /// can change nothing, and in SQLite it does not wait for those that do.
+  | ReadOnly
+  /// For changes of the tables, as `migrate` makes them: one after the other among all programs.
+  /// SQLite looks at the references between tables at its end instead of meanwhile, so that a table
+  /// can be made anew under its old name.
+  | Migrating
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A database. Its operations wait, so other tasks can run meanwhile. Programs use the functions
+/// of this module, which perform them.
+pub effect Database {
+  /// Runs a statement inside a transaction, or on its own.
+  fn run(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
+  /// Begins a transaction, or a part of `within` that can be taken back alone.
+  fn begin(
+    within: Option[Transaction],
+    isolation: Isolation,
+  ) -> Transaction does Fail[DatabaseError]
+  /// Keeps the changes of a transaction.
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+  /// Ends the use of a transaction, and takes its changes back if it was not committed. It does
+  /// not wait.
+  fn finish(transaction: Transaction) -> Unit
+}
+
+/// Types that a whole row can be read as. `deriving (FromRow)` writes it for a record: each field
+/// is read from the column with its name.
+pub trait FromRow {
+  /// Reads a value of this type.
+  fn from_row(row: Row) -> Self does Fail[DatabaseError]
+}
+
+/// A change of the tables, with a name that no other one in its list has.
+pub type Migration = { name: String, statements: Array[Query] }
+```
+
+```ml
+/// Makes a query of a template such as `sql"select name from users where id = ${id}"`. A value
+/// becomes a parameter, and never a part of the text. A query in a `${}` becomes a piece of the
+/// new one, with its own values.
+fn sql(text: Array[String], parts: Array[Part]) -> Query
+
+/// Makes a part of what stands in a `${}` of `sql`.
+fn embed[T: ToPart](value: T) -> Part
+
+/// The text of a query, with `$1` for its first value.
+fn text(query: local Query) -> String
+
+/// The values of a query, in order.
+fn values(query: local Query) -> Array[Value]
+
+/// The pieces with `between` between them, as in `join(conditions, sql" and ")`.
+fn join(pieces: Array[Query], between: Query) -> Query
+
+/// The name of a table, a column, or something else as a piece of a query, in quotes, so that
+/// any text is only a name.
+fn name(name: local String) -> Query
+
+/// Makes an answer with rows, for an own handler of `Database`. Each row has a value for each
+/// column.
+fn rows(columns: Array[Column], rows: Array[Array[Value]]) -> Rows
+
+/// Makes the answer of a statement that changed `count` rows, for an own handler of `Database`.
+fn changed(count: usize) -> Rows
+
+/// Makes a transaction from a number, so an own handler of `Database` can return one.
+fn transaction_of(number: i64) -> Transaction
+
+/// The number of a transaction, which the handler of `Database` gave it.
+fn number(transaction: local Transaction) -> i64
+
+/// Runs `body` with a database that is only a function from a statement to its answer, for tests.
+/// Transactions do nothing.
+fn answered[T, E](
+  answer: kept fn(Query) -> Rows does (Fail[DatabaseError], E),
+  body: fn() -> T does (Database, E),
+) -> T does E
+
+/// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if
+/// it fails, panics, or is cancelled. Inside another transaction, only the changes of `body` are
+/// taken back.
+fn transaction[T, E](
+  body: fn() -> T does (Database, E),
+) -> T does Database, Fail[DatabaseError], E
+
+/// `transaction` with a level. Only the outermost transaction can have one.
+fn transaction_at[T, E](
+  isolation: Isolation,
+  body: fn() -> T does (Database, E),
+) -> T does Database, Fail[DatabaseError], E
+
+/// Reads the column `name` of a row. Fails with `BadColumn` if there is none, or more than one.
+fn column[T: FromColumn](row: local Row, name: local String) -> T does Fail[DatabaseError]
+
+/// Runs a query and reads each row of its answer.
+fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one row. Fails with `NoRow` or `ManyRows` if it is not.
+fn one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one row or none. Fails with `ManyRows` if it is not.
+fn maybe[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer has one column, and reads it for each row.
+fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one value, as in `database.value(sql"select count(*) from orders")`.
+fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError]
+
+/// Runs a statement and gives the number of rows that it changed, or found.
+fn execute(query: Query) -> usize does Database, Fail[DatabaseError]
+
+/// Applies the migrations that the database does not have yet, in order and in one transaction,
+/// and gives their names. Programs that start at the same time wait for each other. The table
+/// `asterion_migrations` remembers the applied ones. Fails with `BadMigration` if they are not
+/// the first ones of the list, or if a statement of one has changed since.
+fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fail[DatabaseError]
+```
+
+## `std/database/types`
+The values of a database, and how a column is read as a type of the program.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// A value of a database, as it goes there and comes back. What stands here first is its type in
+/// Postgres, and then the one in SQLite, which has only five.
+pub type Value =
+  | Null
+  /// `bool`, or `integer` with 0 and 1.
+  | Flag(Bool)
+  /// `int2`, `int4`, `int8`, or `oid`, or `integer`.
+  | Whole(i64)
+  /// `float4` or `float8`, or `real`.
+  | Float(f64)
+  /// The digits of a `numeric`, or `text`.
+  | Exact(String)
+  | Text(String)
+  /// `timestamptz`, or `text` in UTC such as `2026-12-24 09:30:00.250`.
+  | Moment(Time)
+  /// `uuid`, or `text`.
+  | Id(Uuid)
+  /// The text of a `json` or `jsonb`, or `text`.
+  | Document(String)
+  /// `bytea`, or `blob`.
+  | Bytes(Array[u8])
+  /// An array, or `text` with an array of JSON.
+  | Items(Array[Value])
+  /// A value of a type that this module does not read. A cast in the query makes it one that it
+  /// does, as in `day::text`.
+  | Unread
+  deriving (Eq, Debug)
+// Traits: Eq, Debug, ToPart
+
+/// A value in a row, and the name of its type in the database: such as `int4` or `text[]` in
+/// Postgres, and in SQLite `INTEGER`, `REAL`, `TEXT`, or `BLOB`, or `ANY` for a column with several.
+pub type Cell = { value: Value, kind: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Types whose values can be read from a column. A failure says why, such as
+/// `` `i32` cannot be read from `text` ``.
+pub trait FromColumn {
+  /// Reads a value of this type.
+  fn from_column(cell: Cell) -> Self does Fail[String]
+
+  /// Reads an array of values of this type: an array of Postgres, or text of SQLite with JSON.
+  fn array_from_column(cell: Cell) -> Array[Self] does Fail[String] {
+    let kind = cell.kind.strip_suffix("[]").unwrap_or(cell.kind)
+    match cell.value {
+      Items(items) => items.map(fn(value) Self.from_column(Cell { value, kind }))
+      Text(text) if cell.is_loose() =>
+        elements(text).map(fn(value) Self.from_column(Cell { value, kind: "ANY" }))
+      _ => unfit(cell, "an array")
+    }
+  }
+}
+```
+
+```ml
+/// Fails because a value cannot be read as the type `wanted`.
+fn unfit[T](cell: local Cell, wanted: local String) -> T does Fail[String]
+```
+
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -3317,7 +3589,7 @@ pub type Json =
   | List(Array[Json])
   | Object(Array[(String, Json)])
   deriving (Eq, Debug)
-// Traits: Eq, Debug, Encode, Decode, ToPart, FromColumn
+// Traits: Eq, Debug, ToPart, FromColumn, Encode, Decode
 
 /// Why JSON could not be read, or does not fit a type.
 pub type DecodeError = {
@@ -4696,155 +4968,13 @@ fn relative(path: String, folder: String) -> Option[String]
 ```
 
 ## `std/postgres`
-Postgres as an effect: queries whose values are always parameters, rows as records, transactions, and migrations.
+Postgres: how a program connects to it. Everything else is in `std/database`.
 
 Works only in native programs (`[PKG-03]`).
 
-- `Query`, an opaque type. A statement and its values, which go to the server apart from its text. `sql` makes one. Traits: `Eq`, `Debug`, `ToPart`.
-- `Rows`, an opaque type. The answer of the server to a statement. Traits: `Eq`, `Debug`.
-- `Row`, an opaque type. One row of an answer. Traits: `Eq`, `Debug`.
-- `Transaction`, an opaque type. A transaction that has begun. `Database.finish` ends its use.
 - `Pool`, an opaque type. Connections to a server. `Postgres.close` ends their use.
 
 ```ml
-/// A value of Postgres, as it goes to the server and comes back.
-pub type Value =
-  | Null
-  | Flag(Bool)
-  /// `int2`, `int4`, `int8`, or `oid`.
-  | Whole(i64)
-  /// `float4` or `float8`.
-  | Float(f64)
-  /// The digits of a `numeric`.
-  | Exact(String)
-  | Text(String)
-  /// `timestamptz`.
-  | Moment(Time)
-  | Id(Uuid)
-  /// The text of a `json` or `jsonb`.
-  | Document(String)
-  /// `bytea`.
-  | Bytes(Array[u8])
-  /// An array.
-  | Items(Array[Value])
-  /// A value of a type that this module does not read. A cast in the query makes it one that it
-  /// does, as in `day::text`.
-  | Unread
-  deriving (Eq, Debug)
-// Traits: Eq, Debug, ToPart
-
-/// What a `${}` of `sql` stands for: a value, or a piece of a query.
-pub type Part =
-  | Single(Value)
-  | Piece(Query)
-// Traits: Eq, Debug
-
-/// Types whose values can stand in a `${}` of `sql`.
-pub trait ToPart {
-  /// The part that `self` stands for.
-  fn to_part(self) -> Part
-
-  /// The part that an array of the type stands for: one value, which is an array of Postgres.
-  fn array_to_part(items: Array[Self]) -> Part {
-    Single(Items(items.map(fn(item) item.to_part().single())))
-  }
-}
-
-/// A value in a row, and the name of its type in Postgres, such as `int4` or `text[]`.
-pub type Cell = { value: Value, kind: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Types whose values can be read from a column. A failure says why, such as
-/// `` `i32` cannot be read from `text` ``.
-pub trait FromColumn {
-  /// Reads a value of this type.
-  fn from_column(cell: Cell) -> Self does Fail[String]
-
-  /// Reads an array of values of this type, which is an array of Postgres.
-  fn array_from_column(cell: Cell) -> Array[Self] does Fail[String] {
-    let kind = cell.kind.strip_suffix("[]").unwrap_or(cell.kind)
-    match cell.value {
-      Items(items) => items.map(fn(value) Self.from_column(Cell { value, kind }))
-      _ => unfit(cell, "an array")
-    }
-  }
-}
-
-/// The name of a column of an answer, and the name of its type in Postgres.
-pub type Column = { name: String, kind: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The rule that a change broke.
-pub type Constraint =
-  /// `unique` or `primary key`.
-  | Unique
-  | ForeignKey
-  | Check
-  | NotNull
-  | Exclusion
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why Postgres did not do what was asked.
-pub type DatabaseError =
-  /// No connection could be opened, with the reason.
-  | NotConnected(String)
-  /// The connection was lost. Whether the last statement had an effect is not known.
-  | ConnectionLost(String)
-  /// A time limit ran out: that of `Options`, or one of the server.
-  | TimedOut(String)
-  /// A change broke a rule of a table. `name` is the name of the constraint, or of the column for
-  /// `NotNull`.
-  | Violated { constraint: Constraint, name: String, table: String, message: String }
-  /// Another transaction came in between, or two waited for each other. The same transaction can
-  /// succeed when it runs again.
-  | Conflict(String)
-  /// The server refused the statement for another reason, with the code of Postgres (SQLSTATE).
-  | Rejected { code: String, message: String }
-  /// A value does not fit the place in the statement where it stands.
-  | BadValue(String)
-  /// A column cannot be read as the type of its field, or is not there.
-  | BadColumn { column: String, problem: String }
-  /// `one` or `value` found no row.
-  | NoRow
-  /// `one`, `maybe`, or `value` found this many rows.
-  | ManyRows(usize)
-  /// The migrations that were applied are not the first ones of the list.
-  | BadMigration { name: String, problem: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// What a transaction sees of others that run at the same time.
-pub type Isolation =
-  /// What the database is set to, which is `read committed` unless somebody changed it.
-  | AsSet
-  /// The data as it was when the transaction began.
-  | RepeatableRead
-  /// As if the transactions ran one after the other. A transaction for which that is not possible
-  /// fails with `Conflict`.
-  | Serializable
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A database. Its operations wait, so other tasks can run meanwhile. Programs use the functions
-/// of this module, which perform them.
-pub effect Database {
-  /// Runs a statement inside a transaction, or on its own.
-  fn run(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
-  /// Begins a transaction, or a part of `within` that can be taken back alone.
-  fn begin(
-    within: Option[Transaction],
-    isolation: Isolation,
-  ) -> Transaction does Fail[DatabaseError]
-  /// Keeps the changes of a transaction.
-  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
-  /// Ends the use of a transaction, and takes its changes back if it was not committed. It does
-  /// not wait.
-  fn finish(transaction: Transaction) -> Unit
-}
-
 /// How to reach a database, and how much of it to use.
 pub type Options = {
   /// The address, such as `postgres://user:password@host:5432/name`. The connection is encrypted
@@ -4882,56 +5012,9 @@ pub effect Postgres {
   /// Closes the connections.
   fn close(pool: Pool) -> Unit
 }
-
-/// Types that a whole row can be read as. `deriving (FromRow)` writes it for a record: each field
-/// is read from the column with its name.
-pub trait FromRow {
-  /// Reads a value of this type.
-  fn from_row(row: Row) -> Self does Fail[DatabaseError]
-}
-
-/// A change of the tables, with a name that no other one in its list has.
-pub type Migration = { name: String, statements: Array[Query] }
 ```
 
 ```ml
-/// Makes a query of a template such as `sql"select name from users where id = ${id}"`. A value
-/// becomes a parameter, and never a part of the text. A query in a `${}` becomes a piece of the
-/// new one, with its own values.
-fn sql(text: Array[String], parts: Array[Part]) -> Query
-
-/// Makes a part of what stands in a `${}` of `sql`.
-fn embed[T: ToPart](value: T) -> Part
-
-/// The text of a query for the server, with `$1` for its first value.
-fn text(query: local Query) -> String
-
-/// The values of a query, in order.
-fn values(query: local Query) -> Array[Value]
-
-/// The pieces with `between` between them, as in `join(conditions, sql" and ")`.
-fn join(pieces: Array[Query], between: Query) -> Query
-
-/// The name of a table, a column, or something else as a piece of a query, in quotes, so that
-/// any text is only a name.
-fn name(name: local String) -> Query
-
-/// Fails because a value cannot be read as the type `wanted`.
-fn unfit[T](cell: local Cell, wanted: local String) -> T does Fail[String]
-
-/// Makes an answer with rows, for an own handler of `Database`. Each row has a value for each
-/// column.
-fn rows(columns: Array[Column], rows: Array[Array[Value]]) -> Rows
-
-/// Makes the answer of a statement that changed `count` rows, for an own handler of `Database`.
-fn changed(count: usize) -> Rows
-
-/// Makes a transaction from a number, so an own handler of `Database` can return one.
-fn transaction_of(number: i64) -> Transaction
-
-/// The number of a transaction, which the handler of `Database` gave it.
-fn number(transaction: local Transaction) -> i64
-
 /// The options for an address: at most 10 connections, 10 seconds to wait for one, and 30 seconds
 /// for a statement.
 fn options(url: String) -> Options
@@ -4948,53 +5031,6 @@ fn connect_with[T, E](
   options: Options,
   body: fn() -> T does (Database, E),
 ) -> T does Postgres, Fail[DatabaseError], E
-
-/// Runs `body` with a database that is only a function from a statement to its answer, for tests.
-/// Transactions do nothing.
-fn answered[T, E](
-  answer: kept fn(Query) -> Rows does (Fail[DatabaseError], E),
-  body: fn() -> T does (Database, E),
-) -> T does E
-
-/// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if
-/// it fails, panics, or is cancelled. Inside another transaction, only the changes of `body` are
-/// taken back.
-fn transaction[T, E](
-  body: fn() -> T does (Database, E),
-) -> T does Database, Fail[DatabaseError], E
-
-/// `transaction` with a level. Only the outermost transaction can have one.
-fn transaction_at[T, E](
-  isolation: Isolation,
-  body: fn() -> T does (Database, E),
-) -> T does Database, Fail[DatabaseError], E
-
-/// Reads the column `name` of a row. Fails with `BadColumn` if there is none, or more than one.
-fn column[T: FromColumn](row: local Row, name: local String) -> T does Fail[DatabaseError]
-
-/// Runs a query and reads each row of its answer.
-fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one row. Fails with `NoRow` or `ManyRows` if it is not.
-fn one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one row or none. Fails with `ManyRows` if it is not.
-fn maybe[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer has one column, and reads it for each row.
-fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one value, as in `postgres.value(sql"select count(*) from orders")`.
-fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError]
-
-/// Runs a statement and gives the number of rows that it changed, or found.
-fn execute(query: Query) -> usize does Database, Fail[DatabaseError]
-
-/// Applies the migrations that the database does not have yet, in order and in one transaction,
-/// and gives their names. Programs that start at the same time wait for each other. The table
-/// `asterion_migrations` remembers the applied ones. Fails with `BadMigration` if they are not
-/// the first ones of the list, or if a statement of one has changed since.
-fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fail[DatabaseError]
 ```
 
 ## `std/random`
@@ -5565,6 +5601,76 @@ fn fold[T, R, E](set: local Set[T], start: R, combine: fn(R, T) -> R does E) -> 
 
 /// The elements of the set, in order.
 fn to_array[T](set: local Set[T]) -> Array[T]
+```
+
+## `std/sqlite`
+SQLite: a database that is one file, or only in memory, in the process of the program. Everything else is in `std/database`.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Pool`, an opaque type. A database that is open. `Sqlite.close` ends its use.
+
+```ml
+/// Which file, and how much of it to use.
+pub type Options = {
+  /// The file. If it is not there, it is made, but its folder is not.
+  path: String,
+  /// How many connections read at the same time. One more writes.
+  readers: usize,
+  /// How long to wait for a connection, and for other programs that use the file.
+  wait: Duration,
+  /// How long one statement can take.
+  limit: Duration,
+}
+// Traits: Eq, Debug
+
+/// Files with a database, which only the native target has. `connect` performs its operations.
+pub effect Sqlite {
+  /// Opens the file, so that one that is no database is a failure at once.
+  fn open(options: Options) -> Pool does Fail[DatabaseError]
+  /// Like `Database.run`.
+  fn run(
+    pool: local Pool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> Rows does Fail[DatabaseError]
+  /// Like `Database.begin`.
+  fn begin(
+    pool: local Pool,
+    within: Option[Transaction],
+    isolation: Isolation,
+  ) -> Transaction does Fail[DatabaseError]
+  /// Like `Database.commit`.
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+  /// Like `Database.finish`.
+  fn finish(transaction: Transaction) -> Unit
+  /// Closes the file.
+  fn close(pool: Pool) -> Unit
+}
+```
+
+```ml
+/// The options for a file: 4 connections that read, 10 seconds to wait, and 30 seconds for a
+/// statement.
+fn options(path: String) -> Options
+
+/// Opens the database in the file `path`, runs `body` with it, and closes the file however `body`
+/// ends.
+fn connect[T, E](
+  path: String,
+  body: fn() -> T does (Database, E),
+) -> T does Sqlite, Fail[DatabaseError], E
+
+/// `connect` with options.
+fn connect_with[T, E](
+  options: Options,
+  body: fn() -> T does (Database, E),
+) -> T does Sqlite, Fail[DatabaseError], E
+
+/// Runs `body` with a new, empty database that is only in memory and gone afterwards, for tests
+/// that run real SQL. It has one connection, so what is outside of a transaction waits for its
+/// end; where no other task runs at the same time, as in a test, that is the failure `Conflict`.
+fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E
 ```
 
 ## `std/string`
@@ -6255,7 +6361,7 @@ fn checked_pow(value: usize, exponent: u32) -> Option[usize]
 ## `std/uuid`
 UUIDs: 128 bits that name something, such as the row of a table.
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
 
 ```ml
 /// Text that is not a UUID.

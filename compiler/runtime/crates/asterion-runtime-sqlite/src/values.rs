@@ -1,0 +1,190 @@
+//! Values that go to `SQLite` and come back. It has only five kinds, so a value of another type is
+//! stored as `std/database` says.
+
+use std::fmt::{self, Display, Formatter, Write as _};
+
+use asterion_runtime_database::{Moment, Problem, Value};
+use rusqlite::types::{Value as Stored, ValueRef};
+
+/// Why a value cannot be stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unfit {
+    /// It is `NaN`, for which `SQLite` would store null.
+    NoNumber,
+    /// Its year has more than four digits, or is negative.
+    Year,
+    /// JSON has no infinite numbers.
+    Endless,
+    /// JSON has no bytes.
+    Bytes,
+    /// It was not read.
+    Unread,
+}
+
+impl Display for Unfit {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Unfit::NoNumber => "is not a number",
+            Unfit::Year => "is a `Time` outside of the years 0 to 9999, which SQLite cannot keep",
+            Unfit::Endless => "has an element that JSON has no number for",
+            Unfit::Bytes => "is an array of bytes, which JSON cannot have",
+            Unfit::Unread => "was not read",
+        })
+    }
+}
+
+/// A value for the place `position` of a statement, counted from 0.
+pub(crate) fn parameter(position: usize, value: &Value) -> Result<Stored, Problem> {
+    stored(value)
+        .map_err(|problem| Problem::BadValue(format!("the value ${} {problem}", position + 1)))
+}
+
+fn stored(value: &Value) -> Result<Stored, Unfit> {
+    Ok(match value {
+        Value::Null => Stored::Null,
+        Value::Flag(value) => Stored::Integer(i64::from(*value)),
+        Value::Whole(number) => Stored::Integer(*number),
+        Value::Float(number) if number.is_nan() => return Err(Unfit::NoNumber),
+        Value::Float(number) => Stored::Real(*number),
+        Value::Exact(text) | Value::Text(text) | Value::Id(text) | Value::Document(text) => {
+            Stored::Text(text.clone())
+        }
+        Value::Moment(millis) => Stored::Text(time(*millis)?),
+        Value::Bytes(bytes) => Stored::Blob(bytes.clone()),
+        Value::Items(items) => Stored::Text(array(items)?),
+        Value::Unread => return Err(Unfit::Unread),
+    })
+}
+
+/// A moment as the functions of `SQLite` write it, such as `2026-12-21 09:30:00.250`, so that the
+/// order of the text is that of the moments.
+fn time(millis: i64) -> Result<String, Unfit> {
+    let moment = Moment::of(millis);
+    if !(0..=9999).contains(&moment.year) {
+        return Err(Unfit::Year);
+    }
+    Ok(format!("{:04}{}", moment.year, moment.rest))
+}
+
+/// The items as an array of JSON, which `json_each` of `SQLite` reads.
+fn array(items: &[Value]) -> Result<String, Unfit> {
+    let mut written = Vec::with_capacity(items.len());
+    for item in items {
+        written.push(match item {
+            Value::Null => "null".to_owned(),
+            Value::Flag(value) => value.to_string(),
+            Value::Whole(number) => number.to_string(),
+            Value::Float(number) if !number.is_finite() => {
+                return Err(Unfit::Endless);
+            }
+            Value::Float(number) => format!("{number:e}"),
+            Value::Exact(text) | Value::Text(text) | Value::Id(text) => quoted(text),
+            Value::Moment(millis) => quoted(&time(*millis)?),
+            Value::Document(json) => json.clone(),
+            Value::Items(items) => array(items)?,
+            Value::Bytes(_) => return Err(Unfit::Bytes),
+            Value::Unread => return Err(Unfit::Unread),
+        });
+    }
+    Ok(format!("[{}]", written.join(",")))
+}
+
+/// Text in the quotes of JSON.
+fn quoted(text: &str) -> String {
+    let mut written = String::with_capacity(text.len() + 2);
+    written.push('"');
+    for character in text.chars() {
+        match character {
+            '"' => written.push_str("\\\""),
+            '\\' => written.push_str("\\\\"),
+            // Writing to a `String` cannot fail.
+            '\0'..='\u{1f}' => write!(written, "\\u{:04x}", u32::from(character)).unwrap_or(()),
+            other => written.push(other),
+        }
+    }
+    written.push('"');
+    written
+}
+
+/// A value that `SQLite` gave.
+pub(crate) fn read(value: ValueRef<'_>) -> Value {
+    match value {
+        ValueRef::Null => Value::Null,
+        ValueRef::Integer(number) => Value::Whole(number),
+        ValueRef::Real(number) => Value::Float(number),
+        ValueRef::Text(text) => String::from_utf8(text.to_vec()).map_or(Value::Unread, Value::Text),
+        ValueRef::Blob(bytes) => Value::Bytes(bytes.to_vec()),
+    }
+}
+
+/// The type of a column of an answer: that of its values, because `SQLite` says none for what a
+/// statement calculates.
+pub(crate) fn kind(rows: &[Vec<Value>], position: usize) -> &'static str {
+    let mut found = None;
+    let values = rows.iter().filter_map(|row| row.get(position));
+    for value in values {
+        let kind = match value {
+            Value::Whole(_) => "INTEGER",
+            Value::Float(_) => "REAL",
+            Value::Text(_) | Value::Unread => "TEXT",
+            Value::Bytes(_) => "BLOB",
+            Value::Null
+            | Value::Flag(_)
+            | Value::Exact(_)
+            | Value::Moment(_)
+            | Value::Id(_)
+            | Value::Document(_)
+            | Value::Items(_) => continue,
+        };
+        match found {
+            Some(other) if other != kind => return "ANY",
+            _ => found = Some(kind),
+        }
+    }
+    found.unwrap_or("ANY")
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_runtime_database::Value;
+    use rusqlite::types::Value as Stored;
+
+    use super::{kind, parameter};
+
+    fn text(value: &Value) -> Option<String> {
+        match parameter(0, value).ok()? {
+            Stored::Text(text) => Some(text),
+            Stored::Null | Stored::Integer(_) | Stored::Real(_) | Stored::Blob(_) => None,
+        }
+    }
+
+    // [PRG-70]
+    #[test]
+    fn times_and_arrays_are_text_that_sqlite_understands() {
+        let time = text(&Value::Moment(1_798_104_600_250));
+        assert_eq!(time.as_deref(), Some("2026-12-24 09:30:00.250"));
+        assert_eq!(text(&Value::Moment(i64::MAX)), None);
+        let items = vec![
+            Value::Null,
+            Value::Whole(7),
+            Value::Float(0.5),
+            Value::Text("a\"\\\n".into()),
+        ];
+        let written = text(&Value::Items(items));
+        assert_eq!(written.as_deref(), Some(r#"[null,7,5e-1,"a\"\\\u000a"]"#));
+        assert_eq!(text(&Value::Items(vec![Value::Bytes(vec![1])])), None);
+        assert!(parameter(0, &Value::Float(f64::NAN)).is_err());
+    }
+
+    // [PRG-70]
+    #[test]
+    fn the_type_of_a_column_is_that_of_its_values() {
+        let rows = vec![
+            vec![Value::Null, Value::Whole(1), Value::Null],
+            vec![Value::Text("a".into()), Value::Float(1.0), Value::Null],
+        ];
+        assert_eq!(kind(&rows, 0), "TEXT");
+        assert_eq!(kind(&rows, 1), "ANY");
+        assert_eq!(kind(&rows, 2), "ANY");
+    }
+}

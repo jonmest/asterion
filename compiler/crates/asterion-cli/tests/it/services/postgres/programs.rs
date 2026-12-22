@@ -143,10 +143,10 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let start = |name: &str| folder::read(&start.with_file_name(name));
     let client = built("postgres_client", include_str!("scripted/main.ast"));
     assert!(client.starts_with(&start("asterion-start")));
-    let answered = "import std/postgres with sql\n\n\
+    let answered = "import std/database with sql\n\n\
                     fn main() -> Unit does Console {\n  \
-                    let done = postgres.answered(fn(_) postgres.changed(1)) {\n    \
-                    try postgres.execute(sql\"delete from orders\")\n  }\n  \
+                    let done = database.answered(fn(_) database.changed(1)) {\n    \
+                    try database.execute(sql\"delete from orders\")\n  }\n  \
                     Console.print_line(done.debug())\n}\n";
     assert!(built("postgres_answered", answered).starts_with(&start("asterion-start-plain")));
 }
@@ -197,7 +197,8 @@ fn ran(name: &str, source: &str, url: &str) -> String {
 
 const CONNECTING: &str = "import std/env with Env, EnvError\n\
                           import std/console with Console\n\
-                          import std/postgres with DatabaseError, Pool, Postgres, sql\n\n";
+                          import std/database with DatabaseError, sql\n\
+                          import std/postgres with Pool, Postgres\n\n";
 
 // [PRG-28]
 #[test]

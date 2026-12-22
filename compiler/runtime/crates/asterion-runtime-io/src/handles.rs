@@ -28,9 +28,9 @@ pub enum Handle {
     Asked,
     /// A `Writer` of `std/http`.
     Writer,
-    /// A `Pool` of `std/postgres`.
+    /// A `Pool` of `std/postgres` or `std/sqlite`.
     Pool,
-    /// A `Transaction` of `std/postgres`.
+    /// A `Transaction` of `std/database`.
     Transaction,
 }
 

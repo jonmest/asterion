@@ -718,23 +718,24 @@ A server has at most 10000 connections open at once, and more wait until one clo
 A page can ask servers, but cannot be one, and cannot send a body in parts, because `fetch` in a browser cannot do that everywhere. So naming `HttpServer` or `HttpParts` in a package for the browser is an error (part 11).
 
 ### A Database
-`std/postgres` asks a Postgres database. Code performs the effect `Database`, and `postgres.connect` connects it to a server:
+`std/database` asks a database in SQL. Code performs the effect `Database`, and `main` decides which one it is. `postgres.connect` connects it to a Postgres server:
 
 ```ml
 import std/env with Env, EnvError
-import std/postgres with Database, DatabaseError, Postgres, sql
+import std/database with Database, DatabaseError, sql
+import std/postgres with Postgres
 
 type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
 
 fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-  postgres.query(sql"select id, customer, note from orders where customer = ${customer}")
+  database.query(sql"select id, customer, note from orders where customer = ${customer}")
 }
 
 fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseError] {
-  postgres.transaction {
-    let changed = postgres.execute(sql"update orders set customer = ${customer} where id = ${id}")
+  database.transaction {
+    let changed = database.execute(sql"update orders set customer = ${customer} where id = ${id}")
     if changed == 0 { Fail.raise(DatabaseError.NoRow) }
-    let _ = postgres.execute(sql"insert into moves (order_id) values (${id})")
+    let _ = database.execute(sql"insert into moves (order_id) values (${id})")
   }
 }
 
@@ -747,7 +748,34 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
 
 A value in a `${}` goes to the server apart from the text, so no input can change what a statement does. A query in a `${}` becomes a piece of the new one, which is how conditions are put together. `deriving (FromRow)` reads each field from the column with its name, and a column that is missing or has another type is a failure that names it. The changes of a `transaction` are kept together at its end, or taken back if it fails or is cancelled. A broken rule of a table comes back as `Violated` with the name of the constraint.
 
-The address looks like `postgres://user:password@host:5432/name`. The connection uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. A test needs no server: `postgres.answered` handles `Database` with a function that gives the rows for each query. `examples/orders_database` is a web service with all of this and with migrations, which `postgres.migrate` applies once.
+The address looks like `postgres://user:password@host:5432/name`. The connection uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. `examples/orders_database` is a web service with all of this and with migrations, which `database.migrate` applies once.
+
+With `std/sqlite`, the same code asks a database that is a file and a part of the program, so there is no server to run. A small tool or service needs nothing else:
+
+```ml
+import std/database with Database, DatabaseError, Migration, sql
+import std/sqlite with Sqlite
+
+fn tables() -> Array[Migration] {
+  let notes = sql"create table notes (id integer primary key, title text not null unique)"
+  [Migration { name: "notes", statements: [notes] }]
+}
+
+fn titles() -> Array[String] does Database, Fail[DatabaseError] {
+  database.column_of(sql"select title from notes order by title")
+}
+
+fn main() -> Unit does Sqlite, Console, Fail[DatabaseError] {
+  with sqlite.connect("notes.db")
+  let _ = database.migrate(tables())
+  let _ = database.execute(sql"insert into notes (title) values (${"tea"}) on conflict do nothing")
+  Console.print_line(titles().debug())
+}
+```
+
+SQLite has only five types, `integer`, `real`, `text`, `blob`, and `any`. The columns of a table take nothing else than what they say, a `Bool` is stored as 0 or 1, and a `Time`, a `Decimal`, a `Uuid`, `Json`, and an array as text, and they are read back as they were.
+
+A test needs neither a server nor a file. `with sqlite.in_memory` gives it a new database that runs real SQL, and `database.answered` handles `Database` with a function that gives the rows for each query. `examples/notes_database` is a web service that is tested this way.
 
 `std/dynamo` asks DynamoDB, the database of AWS, in the same way. Code performs the effect `Dynamo`, and `dynamo.connect` connects it:
 

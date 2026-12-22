@@ -3,12 +3,13 @@
 import std/async with Async
 import std/clock with Clock
 import std/console with StandardError
+import std/database with Column, Database, DatabaseError, Query, Rows
 import std/env with Env, EnvError
 import std/http with Http, HttpError, HttpServer, Request, Response
 import std/json with DecodeError
 import std/log with Entry, Log
 import std/metrics with Counter, Metrics
-import std/postgres with Column, Database, DatabaseError, Postgres, Query, Rows
+import std/postgres with Postgres
 import std/random with Random
 import std/trace with Trace
 
@@ -88,7 +89,7 @@ fn main() -> Unit
   with metrics.in_memory
   with traced
   with postgres.connect(Env.var("DATABASE_URL"))
-  for name in postgres.migrate(tables.migrations()) {
+  for name in database.migrate(tables.migrations()) {
     Console.print_line("applied `${name}`")
   }
   Console.print_line("the service is at http://127.0.0.1:8084")
@@ -98,7 +99,7 @@ fn main() -> Unit
 /// Answers as a database would that has 10 of each item and no order.
 fn small_database(query: Query) -> Rows does Fail[DatabaseError] {
   if query.text().starts_with("insert into orders ") {
-    postgres.rows([Column { name: "id", kind: "int8" }], [[Whole(7)]])
+    database.rows([Column { name: "id", kind: "int8" }], [[Whole(7)]])
   } else if query.text().starts_with("update stock") && query.values().first() == Some(Whole(11)) {
     Fail.raise(DatabaseError.Violated {
       constraint: Check,
@@ -107,7 +108,7 @@ fn small_database(query: Query) -> Rows does Fail[DatabaseError] {
       message: "too few",
     })
   } else {
-    postgres.rows([], [])
+    database.rows([], [])
   }
 }
 
@@ -117,7 +118,7 @@ fn posted(text: String) -> Response { posted_with_log(text).0 }
 fn posted_with_log(text: String) -> (Response, Array[Entry]) {
   let request = http.request(Post, "/orders").with_text(text)
   with log.collected
-  let answered = postgres.answered(small_database) {
+  let answered = database.answered(small_database) {
     with metrics.in_memory
     with trace.ignored
     try answer(request)

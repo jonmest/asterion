@@ -29,7 +29,7 @@ pub(crate) fn freed(object: u64) {
         }
         Handle::Pool | Handle::Transaction => {
             #[cfg(feature = "full")]
-            asterion_runtime_postgres::unused(handle, number);
+            asterion_runtime_database::unused(handle, number);
         }
     }
     handles::let_go(handle, number);

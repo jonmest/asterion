@@ -8,6 +8,7 @@ use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 
+use asterion_runtime_database::Problem;
 use rustls::RootCertStore;
 use rustls::client::ClientConfig;
 use rustls::crypto::ring;
@@ -16,8 +17,6 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio_postgres::tls::{ChannelBinding, MakeTlsConnect, TlsConnect, TlsStream};
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client;
-
-use crate::problems::Problem;
 
 /// Makes connections encrypted.
 #[derive(Clone)]

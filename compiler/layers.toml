@@ -23,6 +23,7 @@ external = []
 internal = [
     "asterion-abi",
     "asterion-runtime-compress",
+    "asterion-runtime-database",
     "asterion-runtime-fibers",
     "asterion-runtime-http",
     "asterion-runtime-io",
@@ -30,6 +31,7 @@ internal = [
     "asterion-runtime-objects",
     "asterion-runtime-panics",
     "asterion-runtime-postgres",
+    "asterion-runtime-sqlite",
     "asterion-runtime-tasks",
     "asterion-runtime-values",
 ]
@@ -69,12 +71,32 @@ internal = [
 external = ["brotli", "brotli-decompressor", "crc32fast", "flate2", "ruzstd"]
 
 # The client of Postgres on tokio-postgres, its pool, and its transactions (decision 0034).
-[crates.asterion-runtime-postgres]
+[crates.asterion-runtime-database]
 internal = [
     "asterion-abi",
     "asterion-runtime-io",
     "asterion-runtime-objects",
     "asterion-runtime-panics",
+    "asterion-runtime-values",
+]
+external = ["tokio"]
+
+[crates.asterion-runtime-sqlite]
+internal = [
+    "asterion-runtime-database",
+    "asterion-runtime-io",
+    "asterion-runtime-objects",
+    "asterion-runtime-panics",
+    "asterion-runtime-tasks",
+    "asterion-runtime-values",
+]
+external = ["rusqlite", "tokio"]
+
+[crates.asterion-runtime-postgres]
+internal = [
+    "asterion-runtime-database",
+    "asterion-runtime-io",
+    "asterion-runtime-objects",
     "asterion-runtime-values",
 ]
 external = [

@@ -27,9 +27,10 @@ pub(crate) use asterion_runtime_tasks::{
     ast_async_wait, ast_defer_enter, ast_defer_leave, ast_turn_give, ast_turn_new, ast_turn_take,
 };
 pub(crate) use clients::{
-    ast_kafka_close, ast_kafka_done, ast_kafka_join, ast_kafka_leave, ast_kafka_next,
-    ast_kafka_open, ast_kafka_send, ast_postgres_begin, ast_postgres_close, ast_postgres_commit,
-    ast_postgres_finish, ast_postgres_open, ast_postgres_run,
+    ast_database_begin, ast_database_close, ast_database_commit, ast_database_finish,
+    ast_database_run, ast_kafka_close, ast_kafka_done, ast_kafka_join, ast_kafka_leave,
+    ast_kafka_next, ast_kafka_open, ast_kafka_send, ast_postgres_open, ast_sqlite_memory,
+    ast_sqlite_open,
 };
 pub(crate) use compress::{
     ast_compress_add, ast_compress_crc32, ast_compress_problem, ast_compress_start,
@@ -71,9 +72,9 @@ pub(crate) use system::{
     ast_files_create_temporary_folder, ast_files_entries, ast_files_info, ast_files_list,
     ast_files_open, ast_files_permissions, ast_files_read, ast_files_read_line, ast_files_remove,
     ast_files_rename, ast_files_seek, ast_files_set_permissions, ast_files_write,
-    ast_is_error_terminal, ast_net_accept, ast_net_close, ast_net_connect, ast_net_listen,
-    ast_net_read, ast_net_stop, ast_net_write, ast_print, ast_print_error_line, ast_print_line,
-    ast_random_bytes, ast_read_all, ast_read_line,
+    ast_is_error_terminal, ast_net_accept, ast_net_close, ast_net_connect,
+    ast_net_listen, ast_net_read, ast_net_stop, ast_net_write, ast_print, ast_print_error_line,
+    ast_print_line, ast_random_bytes, ast_read_all, ast_read_line,
 };
 pub(crate) use text::{
     ast_char_code, ast_char_from_code, ast_char_text, ast_is_decimal_number, ast_is_whole_number,

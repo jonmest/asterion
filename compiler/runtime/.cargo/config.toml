@@ -2,10 +2,18 @@
 [build]
 rustflags = ["-C", "force-frame-pointers=yes"]
 
-# `ring` compiles a little C and assembly for the musl target. Its C calls only `memset` and
-# `__stack_chk_fail` of the C library, which musl has as well, so the C compiler of the system does
-# and no compiler for musl is needed (decision 0029). A value in the environment comes first:
+# `ring` and SQLite are C, which is compiled for musl. The headers of musl are in this repository, in
+# `musl/`, and come before those of this computer, so the C compiler of the system does and no
+# compiler for musl is needed (decisions 0029 and 0052). A value in the environment comes first:
 # `just runtime-for` names `clang` there, to build for the other machine.
 [env]
 CC_x86_64_unknown_linux_musl = { value = "cc", force = false }
 CC_aarch64_unknown_linux_musl = { value = "cc", force = false }
+C_INCLUDE_PATH = { value = "musl/include", relative = true, force = true }
+# What SQLite is built with. It has full-text search, geometry, and JSON, and no functions that load
+# other code. Text in double quotes is a name and never a value.
+LIBSQLITE3_FLAGS = """\
+-USQLITE_ENABLE_LOAD_EXTENSION -DSQLITE_OMIT_LOAD_EXTENSION -USQLITE_ENABLE_FTS3 \
+-USQLITE_ENABLE_FTS3_PARENTHESIS -USQLITE_ENABLE_DBSTAT_VTAB -USQLITE_SOUNDEX -USQLITE_USE_URI \
+-DSQLITE_DQS=0 -DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_OMIT_DEPRECATED -DSQLITE_OMIT_SHARED_CACHE \
+-DSQLITE_LIKE_DOESNT_MATCH_BLOBS"""

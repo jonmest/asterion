@@ -3,18 +3,22 @@
 use std::error::Error;
 use std::fmt::Write as _;
 
+use asterion_runtime_database::Value;
 use tokio_postgres::types::{FromSql, Kind, Type};
 
-use super::{Value, times};
+use super::times;
 
-impl<'raw> FromSql<'raw> for Value {
-    fn from_sql(ty: &Type, raw: &'raw [u8]) -> Result<Value, Box<dyn Error + Sync + Send>> {
+/// A value that the server sent.
+pub(crate) struct Received(pub(crate) Value);
+
+impl<'raw> FromSql<'raw> for Received {
+    fn from_sql(ty: &Type, raw: &'raw [u8]) -> Result<Received, Box<dyn Error + Sync + Send>> {
         // Bytes that are not of the type are not read either.
-        Ok(value(ty, raw).unwrap_or(Value::Unread))
+        Ok(Received(value(ty, raw).unwrap_or(Value::Unread)))
     }
 
-    fn from_sql_null(_: &Type) -> Result<Value, Box<dyn Error + Sync + Send>> {
-        Ok(Value::Null)
+    fn from_sql_null(_: &Type) -> Result<Received, Box<dyn Error + Sync + Send>> {
+        Ok(Received(Value::Null))
     }
 
     fn accepts(_: &Type) -> bool {
@@ -179,10 +183,10 @@ fn uuid(raw: &[u8]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use asterion_runtime_database::Value;
     use tokio_postgres::types::Type;
 
     use super::{kind, value};
-    use crate::value::Value;
 
     /// The bytes of a `numeric`.
     fn numeric(groups: &[i16], first: i16, sign: u16, places: i16) -> Option<Value> {
