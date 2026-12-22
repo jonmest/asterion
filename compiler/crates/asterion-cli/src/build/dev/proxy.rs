@@ -136,11 +136,10 @@ impl Api {
         for line in &request.headers {
             let name = line.split(':').next().unwrap_or_default().trim();
             if name.eq_ignore_ascii_case("host") {
-                host = line
-                    .get(name.len().saturating_add(1)..)
+                line.get(name.len().saturating_add(1)..)
                     .unwrap_or_default()
                     .trim()
-                    .to_owned();
+                    .clone_into(&mut host);
             }
             let is_own = [
                 "host",
