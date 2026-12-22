@@ -15,7 +15,7 @@ fn generate(repository: &Repository) -> Result<Vec<(&'static str, String)>> {
     generated.extend([
         (
             "compiler/crates/asterion-spec/src/generated.rs",
-            spec_rules(&rules)?,
+            spec_rules(&rules, &repository.read("docs/9-mistakes.md")?)?,
         ),
         (
             "compiler/crates/asterion-syntax/src/kind/generated.rs",

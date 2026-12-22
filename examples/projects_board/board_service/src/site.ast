@@ -17,7 +17,7 @@ fn file_for(path: String) -> Option[(String, String)] {
 
 /// The file of the page in `folder` that `request` asks for.
 pub fn answer(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError] {
-  files.page(folder, request)
+  Files.page(folder, request)
 }
 
 test "only the page and its scripts are files" {

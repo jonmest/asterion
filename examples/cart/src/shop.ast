@@ -94,7 +94,7 @@ fn answered(order: String) -> (u16, String) {
     .request(Post, "/api/shop/place")
     .with_text("{\"order\":${order}}")
     .with_header("api-version", "1")
-  let response = open { try http.send(request) }.expect("an answer")
+  let response = open { try Http.send(request) }.expect("an answer")
   (response.status, String.from_bytes(response.body).unwrap_or(""))
 }
 

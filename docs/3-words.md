@@ -8,6 +8,7 @@ Every technical word we use, sorted by where you meet it.
 | **Type** | What kind of value something is, such as a number or an `Order` |
 | **Whole number**, **floating-point number** | The number types of Asterion. Whole numbers are `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64`, and `usize`; floating-point numbers are `f32` and `f64`, which can have a part after the point |
 | **Record** | Several named values together: `{ id: 1, total: 20 }` |
+| **Tuple** | Several values together without names: `("tea", 4)` |
 | **Sum type**, **variant** | A value that is one of several cases. Each case is a variant: `Open`, `Paid` |
 | **GADT** | A sum type whose variants name their own result type. An idea for later |
 | **Hidden type** | A type inside a value that the type of the value does not show |
@@ -17,6 +18,7 @@ Every technical word we use, sorted by where you meet it.
 | **Implementation** | The functions of a trait for one type: `impl Show for Order { ... }` |
 | **Bound** | What a type parameter has to offer: the `Show` in `[T: Show]` |
 | **Closure** | A function without a name, written where it is needed: `fn(x) x + 1` |
+| **Range** | Whole numbers in a row: `0..3` is 0, 1, and 2 |
 | **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.alone { ... }` |
 | **`with`** (a statement) | A statement that passes the rest of its block to a call, as the block after the call: `with routes.counting_requests`. With names before `=`, the rest is a closure with these parameters: `with scope = async.scope` |
 | **Callback** | A function that you give to another function, which then calls it |
@@ -113,6 +115,10 @@ Every technical word we use, sorted by where you meet it.
 | **Option**, **positional argument**, **command** (of a program) | What a person writes after the name of a program. An *option* has a name, as in `--port 80`, a *positional argument* has only its place, as the files of `cat a.txt b.txt`, and a *command* says what to do, as `add` in `notes add`. `std/args` reads them |
 | **Process**, **signal**, **session** | A *process* is a program that runs. A *signal* is a short message of the system to one: `SIGTERM` asks it to end, and `SIGKILL` ends it at once. A *session* is a process with those that it started and that did not leave it, so that a signal can reach all of them |
 | **Shell** | A program such as `sh` that reads commands as text, in which characters such as `*`, `;`, and `$` mean something. `std/process` runs programs without one |
+| **Exit code** | The number with which a program ends. 0 means that all went well |
+| **Environment variable** | A name with a text that a program gets from whoever starts it, such as `SHOP_ADDRESS` |
+| **systemd** | The part of most Linux systems that starts services with the machine, and again after they ended |
+| **Proxy** | A server that takes requests and passes them on to another one, often because it speaks TLS for it |
 | **Link**, **permissions** (of a file), **umask** | A *link* is an entry in a folder that points to a file or folder somewhere else. The *permissions* say who may read, write, and run a file: `0o600` is only its user. The *umask* is a setting of each process that says which permissions its new files do not get: with `0o022`, others can read them and not write them |
 | **Packed file** | A file whose content is put into the program when it is built (`std/packed`) |
 | **Standard error** | The second output of a program, for what is about its work and not its result. A terminal shows both |

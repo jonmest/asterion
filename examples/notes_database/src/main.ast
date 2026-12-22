@@ -41,7 +41,7 @@ fn remove(request: Request) -> Response does Database, Fail[Refusal], Fail[Datab
 
 fn main() {
   with sqlite.connect(Env.args().first().unwrap_or("notes.db"))
-  let _ = database.migrate(notes.migrations())
+  let _ = Database.migrate(notes.migrations())
   print_line("the notes are at http://127.0.0.1:8087/notes")
   http.serve("127.0.0.1:8087", service())
 }
@@ -51,7 +51,7 @@ fn with_notes[T](body: fn() -> T does (Database, Clock, Fail[DatabaseError])) ->
   let with_tables = fn() {
     with sqlite.in_memory
     try {
-      let _ = database.migrate(notes.migrations())
+      let _ = Database.migrate(notes.migrations())
       body()
     }
   }

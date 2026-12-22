@@ -16,6 +16,7 @@ writes a constant holding the rule's ID and its Markdown text. Withdrawn rules a
 
 - `id()`: the ID without brackets, such as `MOD-05`;
 - `text()`: the rule as written in the specification;
+- `mistake()`: a wrong and a right program for it from `docs/9-mistakes.md`, which has the most common rules;
 - `from_id(...)`: find a rule by ID, ignoring case and surrounding brackets;
 - `ALL`: every rule in the order of the specification.
 

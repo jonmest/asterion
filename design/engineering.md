@@ -52,7 +52,7 @@ Our Rust code follows the [Google Rust Style Guide](https://google.github.io/sty
 - **[GRD-15]** `compiler/ratchet.toml` contains numbers that may only go down, such as rules without a test.
 - **[GRD-16]** A `TODO` or an ignored test names an issue. *ast-grep*
 - **[GRD-18]** `cargo xtask exceptions` lists every lint that was switched off.
-- **[GRD-19]** All Asterion code in the documents has to parse. A block under a line `<!-- file: path -->` has to be the same as that file, which a test or a build of the repository checks, so that a program in a document is one that runs.
+- **[GRD-19]** All Asterion code in the documents has to parse, and that in the README and in `docs/` for people who write programs has to do what the text says. A block under a line `<!-- file: path -->` is that file, and one under `<!-- from: path -->` a part of it, where an empty line stands for what is left out. All other blocks are compiled and run by the tests in `asterion-cli/tests/it/library/documents/`, which also run the commands in the documents. `documents.rs` there lists the comments that a block can have, such as `<!-- wrong: TYP-15 -->` for a mistake.
 
 ## Changing Things
 - **[WFL-01]** The specification is changed first, then the code.
