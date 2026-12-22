@@ -9354,6 +9354,7 @@ fn field(#0 row: Row, #1 name: String) {
     None{} => Option[String].None { }
   }
 }
+fn unknown_variant[T](#0 name: String) does Fail[String] perform Fail[String].raise(join("there is no variant `", #0, "`"))
 fn read_with[T, X: Display](#0 text: String, #1 parse: fn(String) -> T does Fail[X]) does Fail[String] match try #2 handler: Fail[X] #1(#0) with #2 {
   Ok{_0: #3 value: T} => #3
   Err{_0: #4 problem: X} => perform Fail[String].raise(join(display[X] by {#0}(#4)))
@@ -11335,6 +11336,7 @@ fn checked[A, T, X: Display](#0 value: A, #1 check: fn(A) -> T does Fail[X]) doe
   Ok{_0: #3 checked: T} => #3
   Err{_0: #4 problem: X} => perform Fail[String].raise(join(display[X] by {#0}(#4)))
 }
+fn unknown_variant[T](#0 name: String) does Fail[String] perform Fail[String].raise(join("there is no variant `", #0, "`"))
 fn is_loose(#0 cell: Cell) contains[String] by {impl Eq for String}(Array[String].of("INTEGER", "REAL", "TEXT", "BLOB", "ANY"), #0.kind)
 fn elements(#0 text: String) does Fail[String] match try #1 handler: Fail[DecodeError] parse(#0) with #1 {
   Ok{_0: List{_0: #2 items: Array[Json]}} => map[Json, Value, ()](#2, element)

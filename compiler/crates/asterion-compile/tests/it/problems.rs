@@ -80,7 +80,7 @@ fn only_an_open_record_of_columns_can_derive_from_row() {
 fn only_an_opaque_type_around_another_can_derive_from_column() {
     let one_value = "a column is read as one value";
     for (code, message) in [
-        ("type A = | B deriving (FromColumn)", one_value),
+        ("type A = | B(i32) deriving (FromColumn)", one_value),
         ("type A = { b: i32 } deriving (FromColumn)", one_value),
         (
             "opaque type A = { b: i32 } deriving (FromColumn(c))\n\
@@ -719,6 +719,27 @@ fn a_field_called_type_is_an_error_where_json_has_the_name_of_a_variant() {
     let found = problems(effect);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("no parameter can have this name"));
+}
+
+// [TYP-24], [PRG-28], [PRG-50]
+#[test]
+fn one_value_of_a_database_or_of_csv_is_a_type_whose_variants_all_hold_nothing() {
+    let refused = |ty: &str, of: &str| {
+        let problems = program::problems(&program::compile(&format!("{ty} deriving ({of})\n")));
+        assert!(problems.len() <= 1, "{problems:?}");
+        problems.first().cloned().unwrap_or_default()
+    };
+    for (of, takes) in [
+        ("FromColumn", "a column is read as one value"),
+        ("ToPart", "a query takes one value"),
+        ("FromField", "a field of CSV is one text"),
+    ] {
+        assert_eq!(refused("type A = Open | Closed", of), "");
+        for other in ["type A = Open | Paid(i32)", "type A = { id: i32 }"] {
+            let problem = refused(other, of);
+            assert!(problem.contains(takes), "{other} deriving {of}: {problem}");
+        }
+    }
 }
 
 // [MOD-31]

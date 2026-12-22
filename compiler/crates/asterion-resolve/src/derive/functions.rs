@@ -51,6 +51,11 @@ impl Lowering<'_> {
                 effects = self.failing_with(text, node);
                 (self.library_type(DATABASE_TYPES, "Cell", place), target)
             }
+            Derivable::ToPart => (target, self.library_type(DATABASE, "Part", place)),
+            Derivable::FromField => {
+                effects = self.failing_with(text, node);
+                (text, target)
+            }
             Derivable::FromCsv => {
                 let error = self.library_type(CSV, "CsvError", place);
                 effects = self.failing_with(error, node);

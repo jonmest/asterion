@@ -31,13 +31,14 @@ impl Writer<'_> {
     }
 
     /// The value with the name that `name` gives:
-    /// `match name { "Open" => Open, "Closed" => Closed, other => json.unknown_variant(whole, other) }`
+    /// `match name { "Open" => Open, "Closed" => Closed, other => json.unknown_variant(json, other) }`,
+    /// where `unknown` is the function in the last case, and `before` what it gets first.
     pub(in crate::derive) fn choice_named(
         &mut self,
         all: &[Parts],
         name: ExprId,
-        whole: LocalId,
         unknown: ItemId,
+        before: Option<LocalId>,
     ) -> ExprId {
         let mut arms = Vec::new();
         for parts in all {
@@ -47,7 +48,8 @@ impl Writer<'_> {
         }
         let other = self.local(self.symbols.intern("other"));
         let pattern = self.pattern(Pattern::Variable(other, None));
-        let values = [self.read(whole), self.read(other)];
+        let values = before.into_iter().chain([other]);
+        let values: Vec<_> = values.map(|value| self.read(value)).collect();
         arms.push((pattern, self.call_function(unknown, &values)));
         self.choose(name, arms)
     }

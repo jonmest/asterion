@@ -168,7 +168,7 @@ impl Writer<'_> {
         if let Some(all) = definition.choices() {
             let whole = self.read(of);
             let name = self.call_function(json.decode_choice, &[whole]);
-            return self.choice_named(all, name, of, json.unknown_variant);
+            return self.choice_named(all, name, json.unknown_variant, Some(of));
         }
         match definition {
             Definition::Record(fields) => {

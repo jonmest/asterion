@@ -1915,7 +1915,8 @@ pub type CsvError = { line: usize, column: String, problem: String }
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
-/// Types that a field of CSV can be read as.
+/// Types that a field of CSV can be read as. `deriving (FromField)` writes it for a sum type whose
+/// variants all hold nothing, which is read from the name of the variant.
 pub trait FromField {
   /// Reads a value of this type from the text of a field.
   fn from_field(text: String) -> Self does Fail[String]
@@ -2009,7 +2010,8 @@ pub type Part =
   | Piece(Query)
 // Traits: Eq, Debug
 
-/// Types whose values can stand in a `${}` of `sql`.
+/// Types whose values can stand in a `${}` of `sql`. `deriving (ToPart)` writes it for an opaque type
+/// around another, and for a sum type whose variants all hold nothing, which is text.
 pub trait ToPart {
   /// The part that `self` stands for.
   fn to_part(self) -> Part
@@ -2256,7 +2258,9 @@ pub type Cell = { value: Value, kind: String }
 // Traits: Eq, Debug
 
 /// Types whose values can be read from a column. A failure says why, such as
-/// `` `i32` cannot be read from `text` ``.
+/// `` `i32` cannot be read from `text` ``. `deriving (FromColumn)` writes it for a sum type whose
+/// variants all hold nothing, which is text with the name of the variant or an enum of Postgres, and
+/// `deriving (FromColumn(check))` for an opaque type around another.
 pub trait FromColumn {
   /// Reads a value of this type.
   fn from_column(cell: Cell) -> Self does Fail[String]

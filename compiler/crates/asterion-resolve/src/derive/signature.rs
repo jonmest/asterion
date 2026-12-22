@@ -27,12 +27,18 @@ pub(crate) enum Derivable {
     Decode,
     /// `FromRow` of `std/database`, only for records.
     FromRow,
-    /// `FromColumn` of `std/database/types`, only for `opaque` types around another.
+    /// `FromColumn` of `std/database/types`, only for `opaque` types around another and for sum
+    /// types whose variants all hold nothing.
     FromColumn,
+    /// `ToPart` of `std/database`, only for sum types whose variants all hold nothing. Those around
+    /// another type pass it on.
+    ToPart,
     /// `Arguments` of `std/args`.
     Arguments,
     /// `FromCsv` of `std/csv`, only for records.
     FromCsv,
+    /// `FromField` of `std/csv`, only for sum types whose variants all hold nothing.
+    FromField,
     /// `ToAttribute` of `std/dynamo`, which is written as `Encode` is.
     ToAttribute,
     /// `FromAttribute` of `std/dynamo`, which is written as `Decode` is.
@@ -93,8 +99,10 @@ impl Derivable {
         Self::Decode,
         Self::FromRow,
         Self::FromColumn,
+        Self::ToPart,
         Self::Arguments,
         Self::FromCsv,
+        Self::FromField,
         Self::ToAttribute,
         Self::FromAttribute,
         Self::Arbitrary,
@@ -115,8 +123,10 @@ impl Derivable {
             Self::Decode => "Decode",
             Self::FromRow => "FromRow",
             Self::FromColumn => "FromColumn",
+            Self::ToPart => "ToPart",
             Self::Arguments => "Arguments",
             Self::FromCsv => "FromCsv",
+            Self::FromField => "FromField",
             Self::ToAttribute => "ToAttribute",
             Self::FromAttribute => "FromAttribute",
             Self::Arbitrary => "Arbitrary",
@@ -128,10 +138,10 @@ impl Derivable {
         match self {
             Self::Eq | Self::Ord | Self::Debug | Self::Display => None,
             Self::Encode | Self::Decode => Some(JSON),
-            Self::FromRow => Some(DATABASE),
+            Self::FromRow | Self::ToPart => Some(DATABASE),
             Self::FromColumn => Some(DATABASE_TYPES),
             Self::Arguments => Some(ARGS),
-            Self::FromCsv => Some(CSV),
+            Self::FromCsv | Self::FromField => Some(CSV),
             Self::ToAttribute | Self::FromAttribute => Some(DYNAMO),
             Self::Arbitrary => Some(PROPERTY),
         }
@@ -148,8 +158,10 @@ impl Derivable {
             | Self::Display
             | Self::FromRow
             | Self::FromColumn
+            | Self::ToPart
             | Self::Arguments
             | Self::FromCsv
+            | Self::FromField
             | Self::ToAttribute
             | Self::FromAttribute
             | Self::Arbitrary => &[DerivedFunction::Main],
@@ -167,8 +179,10 @@ impl Derivable {
             Self::Decode => "decode",
             Self::FromRow => "from_row",
             Self::FromColumn => "from_column",
+            Self::ToPart => "to_part",
             Self::Arguments => "reader",
             Self::FromCsv => "from_csv",
+            Self::FromField => "from_field",
             Self::ToAttribute => "to_attribute",
             Self::FromAttribute => "from_attribute",
             Self::Arbitrary => "arbitrary",
@@ -208,12 +222,15 @@ const REMOTE: &str = "Remote";
 pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
     let names: &[&str] = match of {
         Derivable::Eq | Derivable::Ord => &["self", "other"],
-        Derivable::Debug | Derivable::Display | Derivable::Encode | Derivable::ToAttribute => {
-            &["self"]
-        }
+        Derivable::Debug
+        | Derivable::Display
+        | Derivable::Encode
+        | Derivable::ToPart
+        | Derivable::ToAttribute => &["self"],
         Derivable::Decode => &["json"],
         Derivable::FromRow | Derivable::FromCsv => &["row"],
         Derivable::FromColumn => &["cell"],
+        Derivable::FromField => &["text"],
         Derivable::Arguments | Derivable::Arbitrary => &[],
         Derivable::FromAttribute => &["attribute"],
     };
@@ -340,10 +357,8 @@ impl Lowering<'_> {
         {
             "a row is read as a record that is not `opaque`, whose fields are the columns"
                 .to_owned()
-        } else if written == Derivable::FromColumn && !form::is_opaque_around(&declaration.syntax) {
-            "a column is read as one value, so only an `opaque` type around another type derives \
-             `FromColumn`"
-                .to_owned()
+        } else if let Some(problem) = form::not_one_value(&declaration.syntax, written) {
+            problem.to_owned()
         } else if written == Derivable::Arguments && form::is_opaque(&declaration.syntax) {
             "arguments are read as a type that is not `opaque`; write `impl Arguments for ...` with \
              `args.value`, which can check the value"
@@ -372,8 +387,8 @@ impl Lowering<'_> {
     }
 
     /// The trait that a name after `deriving` means. `Encode`, `Decode`, and `Codec` mean the
-    /// traits of `std/json`, `FromRow` that of `std/database`, `FromColumn` that of
-    /// `std/database/types`, `FromCsv` that of `std/csv`,
+    /// traits of `std/json`, `FromRow` and `ToPart` those of `std/database`, `FromColumn` that of
+    /// `std/database/types`, `FromCsv` and `FromField` those of `std/csv`,
     /// `Arguments` that of `std/args`, and `ToAttribute` and `FromAttribute` those of `std/dynamo`, and
     /// `Arbitrary` that of `std/property`, if the module has no such name of its own (TYP-39, PRG-28,
     /// PRG-32, PRG-50, PRG-52, MOD-25).

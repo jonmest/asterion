@@ -16,7 +16,7 @@ use crate::derive::arbitrary::{self, Property};
 use crate::derive::arguments::{Args, Comments};
 use crate::derive::json::Json;
 use crate::derive::rows;
-use crate::derive::signature::{self, Derivable, DerivedFunction};
+use crate::derive::signature::{self, CSV, Derivable, DerivedFunction};
 use crate::lowering::Lowering;
 use crate::modules::names::{Constructor, Names};
 use crate::signature::{Payload, SignatureKind, TypeDefinition, Variant};
@@ -75,8 +75,17 @@ pub(crate) fn body(
             writer.read_row(&definition, *row, column)
         }
         (Derivable::FromColumn, [cell]) => {
-            let checked = rows::checked(&lowering.names)?;
-            writer.read_column(*cell, check?, checked)
+            let checks = rows::checks(&lowering.names)?;
+            writer.read_column(&definition, *cell, check, checks)
+        }
+        (Derivable::ToPart, [value]) => {
+            let name = writer.name_of_choice(definition.choices()?, *value);
+            writer.call(&[name], node)
+        }
+        (Derivable::FromField, [text]) => {
+            let unknown = signature::in_library(&lowering.names, CSV, "unknown_variant")?;
+            let name = writer.read(*text);
+            writer.choice_named(definition.choices()?, name, unknown, None)
         }
         (Derivable::Arguments, []) => {
             let comments = Comments::of(item, symbols);

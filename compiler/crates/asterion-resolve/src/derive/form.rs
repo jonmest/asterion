@@ -2,6 +2,8 @@
 
 use asterion_syntax::ast;
 
+use crate::derive::signature::Derivable;
+
 /// Whether the type wraps another: `opaque type A = B`
 pub(crate) fn is_wrapper(item: &ast::TypeDecl) -> bool {
     item.opaque().is_some() && item.fields().is_none() && item.variants().next().is_none()
@@ -48,6 +50,29 @@ pub(super) fn has_only_names(item: &ast::TypeDecl) -> bool {
         fields.count() + values.count() == 0
     };
     item.variants().next().is_some() && item.variants().all(holds_nothing)
+}
+
+/// Why a type cannot be derived as one value of a database or of CSV, if it cannot.
+pub(super) fn not_one_value(syntax: &ast::Item, of: Derivable) -> Option<&'static str> {
+    let is_choice = matches!(syntax, ast::Item::TypeDecl(item) if has_only_names(item));
+    if is_choice || is_opaque_around(syntax) && of == Derivable::FromColumn {
+        return None;
+    }
+    match of {
+        Derivable::FromColumn => Some(
+            "a column is read as one value, so only an `opaque` type around another type and a sum \
+             type whose variants all hold nothing derive `FromColumn`",
+        ),
+        Derivable::ToPart => Some(
+            "a query takes one value, so only an `opaque` type around another type and a sum type \
+             whose variants all hold nothing derive `ToPart`",
+        ),
+        Derivable::FromField => Some(
+            "a field of CSV is one text, so only a sum type whose variants all hold nothing \
+             derives `FromField`",
+        ),
+        _ => None,
+    }
 }
 
 /// `type A = B`

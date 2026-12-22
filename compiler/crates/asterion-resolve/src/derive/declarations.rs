@@ -76,6 +76,8 @@ fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> S
         | Derivable::Encode
         | Derivable::FromRow
         | Derivable::FromCsv
+        | Derivable::FromField
+        | Derivable::ToPart
         | Derivable::ToAttribute => !is_wrapper && !has_function,
     });
     match of {
