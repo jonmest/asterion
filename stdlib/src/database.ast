@@ -1,5 +1,5 @@
-//! Databases that speak SQL as an effect: queries whose values are always parameters, rows as
-//! records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
+/// Databases that speak SQL as an effect: queries whose values are always parameters, rows as
+/// records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
 
 import std/clock with Time
 import std/date with Date, DateTime, TimeOfDay

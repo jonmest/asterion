@@ -1,4 +1,4 @@
-//! The protocol of Redis: how commands are written, and how replies are read (RESP 2).
+/// The protocol of Redis: how commands are written, and how replies are read (RESP 2).
 
 /// What the server replies to a command.
 pub type Reply =

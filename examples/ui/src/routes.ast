@@ -2,8 +2,19 @@
 /// it.
 ///
 /// ```ml
-/// pub fn app() -> Routes {
-///   routes.routes([route("/", notes_page), route_with("/notes/:id", note_id, note_page)])
+/// import ui/components with View
+/// import ui/intent
+/// import ui/routes with Routes, route, route_with
+///
+/// fn notes_page() -> Unit does View { intent.line("All notes") }
+///
+/// fn note_page(id: i32) -> Unit does View { intent.line("Note ${id}") }
+///
+/// fn app() -> Routes {
+///   routes.routes([
+///     route("/", notes_page),
+///     route_with("/notes/:id", fn(text) (try i32.parse(text)).ok(), note_page),
+///   ])
 /// }
 /// ```
 ///

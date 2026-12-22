@@ -1,9 +1,9 @@
-//! The pure order book: price-time priority, partial fills, resting orders, and fill-or-kill.
-//!
-//! Nothing here touches money, time, the network, or a log. `execute` takes a book and an
-//! incoming order and gives the fills and the book after them, or refuses a fill-or-kill order
-//! that cannot be filled completely. It is the part of the exchange that a test can check by
-//! itself, and the invariants below are checked after every scenario of the whole system.
+/// The pure order book: price-time priority, partial fills, resting orders, and fill-or-kill.
+///
+/// Nothing here touches money, time, the network, or a log. `execute` takes a book and an
+/// incoming order and gives the fills and the book after them, or refuses a fill-or-kill order
+/// that cannot be filled completely. It is the part of the exchange that a test can check by
+/// itself, and the invariants below are checked after every scenario of the whole system.
 
 import exchange_api with
   BookLevel,

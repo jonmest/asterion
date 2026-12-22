@@ -1,4 +1,4 @@
-//! The values of a database, and how a column is read as a type of the program.
+/// The values of a database, and how a column is read as a type of the program.
 
 import std/clock with Time
 import std/date with Date, DateTime, TimeOfDay

@@ -1,7 +1,7 @@
-//! Tells tools such as `grpcurl` which services a server has, and what their messages are.
-//! `added` does it with one line.
-//! `cargo xtask codegen` makes its first part from the `.proto` files in
-//! `compiler/crates/asterion-proto/protos/`.
+/// Tells tools such as `grpcurl` which services a server has, and what their messages are.
+/// `added` does it with one line.
+/// `cargo xtask codegen` makes its first part from the `.proto` files in
+/// `compiler/crates/asterion-proto/protos/`.
 
 import std/proto/schema
 import std/async with Async

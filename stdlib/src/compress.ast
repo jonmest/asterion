@@ -1,5 +1,5 @@
-//! Making bytes smaller and back: gzip, zlib, deflate, zstd, and brotli, at once or in parts.
-//! `std/compress/zip` has files with many files in them.
+/// Making bytes smaller and back: gzip, zlib, deflate, zstd, and brotli, at once or in parts.
+/// `std/compress/zip` has files with many files in them.
 
 extern "intrinsic" {
   fn compress_start(format: local String, packs: Bool, level: i32) -> Held does ()

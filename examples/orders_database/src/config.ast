@@ -1,4 +1,4 @@
-//! The settings of the service, from defaults, `orders.toml`, `ORDERS_` variables, and arguments.
+/// The settings of the service, from defaults, `orders.toml`, `ORDERS_` variables, and arguments.
 
 import std/env with Env
 import std/files with Files

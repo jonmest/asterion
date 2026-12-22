@@ -1,11 +1,11 @@
 //! Turns the checked declarations into Core.
 
 use asterion_check::{ClauseTypes, Context, Need};
-use asterion_core::{Foreign, Function, Program, Test};
+use asterion_core::{Foreign, Function, Point, Program, Test};
 use asterion_diag::Diagnostics;
 use asterion_resolve as resolve;
 use asterion_resolve::{Generic, ItemKind, PackageId, Signature, SignatureKind};
-use asterion_span::{ItemId, UnorderedMap};
+use asterion_span::{Anchor, ItemId, UnorderedMap};
 
 use crate::code::lowering;
 use crate::code::lowering::{Code, Lowered, Places};
@@ -61,16 +61,35 @@ impl Project<'_> {
                 needs: &all_needs,
                 body,
                 checked,
+                first_point: self.is_covered(declaration).then_some(program.points.len()),
             };
             let Some(lowered) = lowering::lower(code, &mut found) else {
                 continue;
             };
-            let Lowered { body, places: own } = lowered;
+            let Lowered {
+                body,
+                places: own,
+                points,
+            } = lowered;
+            program.points.extend(points.into_iter().map(|node| Point {
+                file: id.file,
+                line: (self.file(id.file).line_number(Anchor { item: id, node })).unwrap_or(1),
+            }));
             places.insert(id, own);
             let fixed = self.fixed(declaration, &needs, &context);
             self.add_code(declaration, (&needs, fixed), body, program);
         }
         LoweredAll { found, places }
+    }
+
+    /// Whether the code of a declaration notes when it is reached (CMD-03). That of tests and of
+    /// other packages does not.
+    fn is_covered(&self, declaration: &Resolved<'_>) -> bool {
+        let file = self.file(declaration.item.file);
+        self.has_coverage
+            && file.package == PackageId::PROGRAM
+            && !file.is_test()
+            && declaration.signature.kind != SignatureKind::Test
     }
 
     /// The function of foreign code that this declares.

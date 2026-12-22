@@ -1,5 +1,5 @@
-//! Lists of Redis: a line of values that programs share, such as work that is waiting. A list that
-//! has nothing in it is not there, so the first value makes it.
+/// Lists of Redis: a line of values that programs share, such as work that is waiting. A list that
+/// has nothing in it is not there, so the first value makes it.
 
 import std/clock with Duration
 import std/json with Decode, Encode

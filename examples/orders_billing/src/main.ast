@@ -1,4 +1,4 @@
-//! Reads the events of `orders_events` as a member of a group. `README.md` says how to run it.
+/// Reads the events of `orders_events` as a member of a group. `README.md` says how to run it.
 
 import std/async with Async
 import std/env with Env, EnvError

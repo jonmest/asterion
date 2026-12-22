@@ -83,6 +83,7 @@ time.
    live objects at the end are reported and the exit code is failure.
 6. `tests.rs` runs each test in a child process, so a panic or a failed check ends only that
    test. Output matches the JavaScript test runner.
+   `coverage.rs` notes what the tests reach, if `asterion test --coverage` asks for it.
 
 ## Where to change what
 

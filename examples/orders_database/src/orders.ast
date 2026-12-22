@@ -1,4 +1,4 @@
-//! Orders in the database. The functions perform `Database`, so a test can answer them.
+/// Orders in the database. The functions perform `Database`, so a test can answer them.
 
 import std/clock with Time
 import std/database with Database, DatabaseError, FromRow, sql

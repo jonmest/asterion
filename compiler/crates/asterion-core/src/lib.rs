@@ -19,7 +19,7 @@ pub use built_in::{
     AsyncOperation, BitOperation, BuiltIn, CompressOperation, CryptoOperation, FloatOperation,
     GrpcOperation, RegexOperation, SqliteOperation, TextOperation, WrappingOperation,
 };
-pub use calls::{Listed, Place, Places};
+pub use calls::{Listed, Place, Places, Point};
 pub use foreign::{FieldShape, Foreign, FunctionShape, Shape, VariantShape, Variants};
 pub use in_place::{Around, Holds, InPlace, Reason, Refusal, Repeat};
 pub use pattern::{FieldPattern, Length, Pattern};

@@ -1,5 +1,5 @@
-//! Tests of the order service against the real code of the stock service: once in one process
-//! with no calls at all, and once with both services answering requests as they do over HTTP.
+/// Tests of the order service against the real code of the stock service: once in one process
+/// with no calls at all, and once with both services answering requests as they do over HTTP.
 
 import orders_api with Order, OrderProblem, Orders, OrdersCall
 import std/async with Async

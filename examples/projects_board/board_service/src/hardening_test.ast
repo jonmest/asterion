@@ -1,5 +1,5 @@
-//! Tests of the rules that keep the board safe: only owners change projects, sessions are kept as
-//! hashes, and a name may try a password only a few times a minute.
+/// Tests of the rules that keep the board safe: only owners change projects, sessions are kept as
+/// hashes, and a name may try a password only a few times a minute.
 
 import board_api with Board, Name, Password, Title
 import std/async with Async

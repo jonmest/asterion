@@ -213,6 +213,12 @@ external = ["rowan"]
 internal = ["asterion-diag", "asterion-span", "asterion-spec", "asterion-syntax"]
 external = []
 
+# What modules offer, with their comments, for a terminal, for a website, and for `docs/`
+# (decision 0057).
+[crates.asterion-doc]
+internal = ["asterion-spec", "asterion-syntax"]
+external = []
+
 [crates.asterion-resolve]
 internal = [
   "asterion-diag",
@@ -305,6 +311,7 @@ internal = [
   "asterion-codegen-native",
   "asterion-compile",
   "asterion-core",
+  "asterion-doc",
   "asterion-fmt",
   "asterion-js",
   "asterion-lsp",
@@ -315,8 +322,8 @@ internal = [
   "asterion-proto",
   "asterion-render",
 ]
-external = ["clap", "rustix", "sha2", "toml"]
+external = ["clap", "clap_complete", "rustix", "sha2", "toml"]
 
 [crates.xtask]
-internal = ["asterion-fmt", "asterion-proto", "asterion-syntax"]
+internal = ["asterion-doc", "asterion-fmt", "asterion-proto", "asterion-syntax"]
 external = ["serde_json", "toml"]

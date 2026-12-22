@@ -460,6 +460,15 @@ pub(crate) fn executable_in_memory(_name: &str, _content: &[u8]) -> Option<(Owne
     None
 }
 
+/// A file in memory that other processes find at its path while it is open. `None` where the system
+/// has no such files.
+pub(crate) fn shared_in_memory(name: &str, content: &[u8]) -> Option<(OwnedFd, PathBuf)> {
+    let (file, own_path) = executable_in_memory(name, content)?;
+    let folder = PathBuf::from(format!("/proc/{}/fd", process::id()));
+    let path = folder.join(own_path.file_name()?);
+    Some((file, path))
+}
+
 /// The value of a variable of the environment, if it is set.
 pub(crate) fn variable(name: &str) -> Option<OsString> {
     env::var_os(name)

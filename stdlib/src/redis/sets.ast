@@ -1,4 +1,4 @@
-//! Sets of Redis: different values without an order.
+/// Sets of Redis: different values without an order.
 
 import std/json with Decode, Encode
 import std/redis with Redis, RedisError, ask, cmd, read, read_maybe

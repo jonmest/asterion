@@ -12,6 +12,11 @@ pub fn is_ok[T, E](result: local Result[T, E]) -> Bool {
 pub fn is_err[T, E](result: local Result[T, E]) -> Bool { !result.is_ok() }
 
 /// Changes the value if it is `Ok`.
+///
+/// ```ml
+/// let price: Result[i32, String] = Ok(3)
+/// assert(price.map(fn(number) number * 2) == Ok(6))
+/// ```
 pub fn map[T, U, E, X](
   result: local Result[T, E],
   change: fn(T) -> U does X,
@@ -61,6 +66,11 @@ pub fn unwrap_or_else[T, E, X](result: local Result[T, E], make: fn(E) -> T does
 }
 
 /// The value as `Some` if it is `Ok`, and `None` otherwise.
+///
+/// ```ml
+/// assert((try i32.parse("12")).ok() == Some(12))
+/// assert((try i32.parse("x")).ok() == None)
+/// ```
 pub fn ok[T, E](result: local Result[T, E]) -> Option[T] {
   match result {
     Ok(value) => Some(value)

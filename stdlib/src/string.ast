@@ -38,9 +38,18 @@ extern "intrinsic" {
 }
 
 /// How many bytes the text needs in UTF-8. That is not the number of its characters.
+///
+/// ```ml
+/// assert("déjà".byte_len() == 6)
+/// assert("déjà".char_count() == 4)
+/// ```
 pub fn byte_len(text: local String) -> usize { byte_length(text) }
 
 /// The characters of the text, each as a Unicode scalar value.
+///
+/// ```ml
+/// assert("déjà".chars() == ['d', 'é', 'j', 'à'])
+/// ```
 pub fn chars(text: local String) -> Array[Char] { text_chars(text) }
 
 /// A text made of the characters, in order.
@@ -68,6 +77,10 @@ pub fn ends_with(text: local String, end: local String) -> Bool { text_ends_with
 
 /// The pieces of the text between the separators, from the left. Panics if the separator is empty;
 /// `checked_split` gives `None` instead.
+///
+/// ```ml
+/// assert("a, b,c".split(",") == ["a", " b", "c"])
+/// ```
 pub fn split(text: local String, separator: local String) -> Array[String] {
   split_at("", text, separator)
 }
@@ -82,6 +95,11 @@ fn split_at(place: local String, text: local String, separator: local String) ->
 
 /// The two pieces around the first separator, or `None` if there is no separator. Panics if the
 /// separator is empty; `checked_split_once` gives `None` instead.
+///
+/// ```ml
+/// assert("name=Ada=1".split_once("=") == Some(("name", "Ada=1")))
+/// assert("name".split_once("=") == None)
+/// ```
 pub fn split_once(text: local String, separator: local String) -> Option[(String, String)] {
   split_once_at("", text, separator)
 }
@@ -110,9 +128,17 @@ pub fn checked_split_once(text: local String, separator: local String) -> Option
 }
 
 /// The lines of the text. Each line ends with `\n` or `\r\n`.
+///
+/// ```ml
+/// assert("one\ntwo\n".lines() == ["one", "two"])
+/// ```
 pub fn lines(text: local String) -> Array[String] { text_lines(text) }
 
 /// The text without spaces, tabs, and line ends at both ends.
+///
+/// ```ml
+/// assert("  tea \n".trim() == "tea")
+/// ```
 pub fn trim(text: local String) -> String { text.trim_start().trim_end() }
 
 /// The text without spaces, tabs, and line ends at the start.
@@ -123,6 +149,10 @@ pub fn trim_end(text: local String) -> String { text_trim_end(text) }
 
 /// The text with every `part` changed to `new`, from the left. Panics if `part` is empty or the
 /// result is too long (`[TYP-62]`); `checked_replace` gives `None` instead.
+///
+/// ```ml
+/// assert("1.000.000".replace(".", " ") == "1 000 000")
+/// ```
 pub fn replace(text: local String, part: local String, new: local String) -> String {
   replace_at("", text, part, new)
 }
@@ -150,6 +180,10 @@ pub fn checked_replace(
 }
 
 /// The parts with `separator` between them.
+///
+/// ```ml
+/// assert(["bread", "tea"].join(", ") == "bread, tea")
+/// ```
 pub fn join(separator: local String, parts: local Array[String]) -> String {
   text_join(separator, parts)
 }
@@ -168,6 +202,11 @@ pub fn to_upper(text: local String) -> String { text_to_upper(text) }
 pub fn to_lower(text: local String) -> String { text_to_lower(text) }
 
 /// The text without `start` at the beginning, or `None` if it does not begin with `start`.
+///
+/// ```ml
+/// assert("v1.2".strip_prefix("v") == Some("1.2"))
+/// assert("1.2".strip_prefix("v") == None)
+/// ```
 pub fn strip_prefix(text: local String, start: local String) -> Option[String] {
   if text.starts_with(start) { Some(text_without_start(text, start)) } else { None }
 }
@@ -181,6 +220,10 @@ pub fn strip_suffix(text: local String, end: local String) -> Option[String] {
 pub fn char_count(text: local String) -> usize { text_char_count(text) }
 
 /// The first `count` characters, or the whole text if it has fewer.
+///
+/// ```ml
+/// assert("Asterion".take(3) == "Ast")
+/// ```
 pub fn take(text: local String, count: usize) -> String { text_take(text, count) }
 
 /// The text without its first `count` characters, or empty text if it has fewer.
@@ -189,6 +232,10 @@ pub fn skip(text: local String, count: usize) -> String { text_skip(text, count)
 /// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
 /// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_start` gives `None`
 /// instead.
+///
+/// ```ml
+/// assert("7".pad_start(3, '0') == "007")
+/// ```
 pub fn pad_start(text: local String, count: usize, fill: Char) -> String {
   text_pad_start(text, count, fill)
 }
@@ -196,6 +243,10 @@ pub fn pad_start(text: local String, count: usize, fill: Char) -> String {
 /// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
 /// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_end` gives `None`
 /// instead.
+///
+/// ```ml
+/// assert("tea".pad_end(6, '.') == "tea...")
+/// ```
 pub fn pad_end(text: local String, count: usize, fill: Char) -> String {
   text_pad_end(text, count, fill)
 }

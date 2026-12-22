@@ -25,7 +25,7 @@ fn generate(repository: &Repository) -> Result<Vec<(&'static str, String)>> {
             "compiler/crates/asterion-syntax/src/ast/generated.rs",
             schema.ast()?,
         ),
-        ("docs/4-library.md", library::page(repository, &rules)?),
+        ("docs/4-library.md", library::page(repository)?),
         ("docs/6-ui.md", library::ui_page(repository)?),
     ]);
     Ok(generated)

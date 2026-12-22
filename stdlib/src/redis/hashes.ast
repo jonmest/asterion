@@ -1,5 +1,5 @@
-//! Hashes of Redis: values with names of their own under one key, which can be read and changed one
-//! by one.
+/// Hashes of Redis: values with names of their own under one key, which can be read and changed one
+/// by one.
 
 import std/json with Decode, Encode
 import std/redis with Redis, RedisError, ask, cmd, read, read_maybe

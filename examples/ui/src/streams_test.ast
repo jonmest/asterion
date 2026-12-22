@@ -1,5 +1,5 @@
-//! Tests of the streams of a page: which streams the runner opens and stops, compared as values,
-//! and what a stream that is driven by hand gives, without a network.
+/// Tests of the streams of a page: which streams the runner opens and stops, compared as values,
+/// and what a stream that is driven by hand gives, without a network.
 
 import std/http with Header, Http, HttpError, Request
 import std/remote with Event

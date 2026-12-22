@@ -7,6 +7,9 @@ use std::process::Command;
 use crate::files::folder;
 use crate::program;
 
+/// How `build.json` starts.
+const COMPILER: &str = concat!("{\n  \"compiler\": \"", env!("CARGO_PKG_VERSION"), "\",\n");
+
 const MAIN: &str = "import std/foreign with IO
 import ui/page
 
@@ -204,8 +207,8 @@ fn a_build_says_what_the_program_can_do_and_what_went_in() {
     let folder = with_page("build_record");
     let files = built(&folder);
     let record = files.first().unwrap().1.clone();
-    let start = "{\n  \"compiler\": \"0.0.0\",\n  \"target\": \"browser\",\n  \"library\": \"";
-    assert!(record.starts_with(start), "{record}");
+    let start = format!("{COMPILER}  \"target\": \"browser\",\n  \"library\": \"");
+    assert!(record.starts_with(&start), "{record}");
     let rest = "\",\n  \"name\": null,\n  \"version\": null,\n  \"effects\": [\"IO\"],\n  \
                 \"foreign\": true,\n  \"packages\": [],\n  \"input\": \"";
     assert!(record.contains(rest), "{record}");
@@ -244,8 +247,8 @@ fn a_native_build_says_what_went_in_and_replaces_one_for_javascript() {
     names.sort();
     assert_eq!(names, ["build.json", "hello"]);
     let record = fs::read_to_string(dist.join("build.json")).unwrap();
-    let start = "{\n  \"compiler\": \"0.0.0\",\n  \"target\": \"linux-";
-    assert!(record.starts_with(start), "{record}");
+    let start = format!("{COMPILER}  \"target\": \"linux-");
+    assert!(record.starts_with(&start), "{record}");
     let rest = "\"name\": \"hello\",\n  \"version\": \"1.2.0\",\n  \"effects\": [\"Console\"],\n  \
                 \"foreign\": false,\n";
     assert!(record.contains(rest), "{record}");

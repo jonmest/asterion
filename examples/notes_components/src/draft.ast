@@ -1,5 +1,5 @@
-//! The form of a note: what is typed, why it is wrong, and what can happen to it, as named changes
-//! that one pure function applies. The words for problems with the service are here too.
+/// The form of a note: what is typed, why it is wrong, and what can happen to it, as named changes
+/// that one pure function applies. The words for problems with the service are here too.
 
 import notes_shared with NoteInput
 import std/remote with CallProblem, Problem

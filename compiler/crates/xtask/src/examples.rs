@@ -1,5 +1,5 @@
 //! Checks that all Asterion code in `design/` and `docs/` follows the grammar, and that a block
-//! that names a file is that file (GRD-19).
+//! that names a file is that file (GRD-19). Modules of Asterion are documented with `///`.
 
 use asterion_syntax::{Entry, Parse};
 
@@ -18,6 +18,14 @@ pub(crate) fn check(repository: &Repository) -> Result<Vec<String>> {
                 problems.extend(check_same(repository, &file.path, line, &source, &code));
             }
         }
+    }
+    for folder in ["stdlib/src", "examples"] {
+        let files = repository.files(folder, "ast")?.into_iter();
+        let others = files.filter(|file| file.text.starts_with("//!"));
+        problems.extend(others.map(|file| {
+            let path = file.path;
+            format!("{path}: write `///`, which documents the module, and not `//!` (LEX-05)")
+        }));
     }
     for TextFile { path, text } in repository.files("design/examples", "ast")? {
         problems.extend(describe(&path, 1, &asterion_syntax::parse(&text), &text));

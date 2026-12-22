@@ -7,8 +7,8 @@ use asterion_span::ItemId;
 use crate::foreign::Foreign;
 use crate::pattern::{Length, Pattern};
 use crate::tree::{
-    Arithmetic, Arm, Body, Clause, Comparison, Effects, Expr, ExprId, Field, Handler, Literal,
-    PatternId, Program, Return, Step, VariableId,
+    Arithmetic, Arm, Body, Clause, Comparison, Effects, Expr, ExprId, Field, Function, Handler,
+    Literal, PatternId, Program, Return, Step, Test, VariableId,
 };
 use crate::ty::{After, TypeArguments};
 
@@ -19,14 +19,7 @@ impl Display for Program {
             writeln!(f, "extern fn {name} from {file} -> {}", foreign.result)?;
         }
         for function in &self.functions {
-            write!(f, "fn {}", function.name)?;
-            f.write_str(&self.type_parameters(&function.type_parameters, &function.needs))?;
-            f.write_str("(")?;
-            let code = self.code(&function.body);
-            f.write_str(&code.parameters(&function.body.parameters))?;
-            write!(f, "){} ", After(&function.body.effects))?;
-            code.write(f, function.body.value, 0)?;
-            f.write_str("\n")?;
+            self.function(f, function)?;
         }
         for value in &self.values {
             writeln!(f, "let {}", self.value(*value))?;
@@ -35,15 +28,30 @@ impl Display for Program {
             self.implementation(f, implementation)?;
         }
         for test in &self.tests {
-            write!(f, "test {}: {} ", test.module, test.name)?;
-            self.code(&test.body).write(f, test.body.value, 0)?;
-            f.write_str("\n")?;
+            self.test(f, test)?;
         }
         Ok(())
     }
 }
 
 impl Program {
+    pub(crate) fn function(&self, f: &mut Formatter<'_>, function: &Function) -> fmt::Result {
+        write!(f, "fn {}", function.name)?;
+        f.write_str(&self.type_parameters(&function.type_parameters, &function.needs))?;
+        f.write_str("(")?;
+        let code = self.code(&function.body);
+        f.write_str(&code.parameters(&function.body.parameters))?;
+        write!(f, "){} ", After(&function.body.effects))?;
+        code.write(f, function.body.value, 0)?;
+        f.write_str("\n")
+    }
+
+    pub(crate) fn test(&self, f: &mut Formatter<'_>, test: &Test) -> fmt::Result {
+        write!(f, "test {}: {} ", test.module, test.name)?;
+        self.code(&test.body).write(f, test.body.value, 0)?;
+        f.write_str("\n")
+    }
+
     /// The name of a value outside of functions.
     fn value(&self, id: ItemId) -> String {
         let mut functions = self.functions.iter();

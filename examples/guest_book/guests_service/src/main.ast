@@ -1,4 +1,4 @@
-//! The service: keeps the names while it runs, and sends the files of the page.
+/// The service: keeps the names while it runs, and sends the files of the page.
 
 import guests_api with Guests
 import std/async with Async

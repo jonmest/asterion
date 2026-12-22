@@ -1,4 +1,4 @@
-//! Tests of the rules of the board, with the calls that a page sends and what is stored in memory.
+/// Tests of the rules of the board, with the calls that a page sends and what is stored in memory.
 
 import board_api with Board, Name, Password, Project, Title
 import std/async with Async

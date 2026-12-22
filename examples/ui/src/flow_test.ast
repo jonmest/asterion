@@ -1,5 +1,5 @@
-//! Tests of flows: a flow run to its end, a flow stopped at its wait for a test, and a flow that
-//! the runner stops while it waits, with its `defer`s.
+/// Tests of flows: a flow run to its end, a flow stopped at its wait for a test, and a flow that
+/// the runner stops while it waits, with its `defer`s.
 
 import std/async with Async, Channel
 import std/clock with Duration

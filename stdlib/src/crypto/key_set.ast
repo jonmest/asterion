@@ -1,5 +1,5 @@
-//! The public keys that somebody signs tokens with, as JSON (JSON Web Key Set, RFC 7517), which a
-//! provider of accounts has at an address. `std/oauth` asks for them and keeps them.
+/// The public keys that somebody signs tokens with, as JSON (JSON Web Key Set, RFC 7517), which a
+/// provider of accounts has at an address. `std/oauth` asks for them and keeps them.
 
 import std/crypto with base64_url, from_base64_url
 import std/crypto/keys with Kind, PublicKey

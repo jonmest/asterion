@@ -1,4 +1,4 @@
-//! The page: the names in the guest book, and a field for one more.
+/// The page: the names in the guest book, and a field for one more.
 
 import guests_api with Guests
 import std/async with Async

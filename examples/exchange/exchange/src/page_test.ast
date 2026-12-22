@@ -1,6 +1,6 @@
-//! The trading floor page driven against the real exchange and clearing code in one process: no
-//! browser, no network, no fake answers. The page checks its fields with the shared functions,
-//! sends calls through the API, and reloads its live values from the answer.
+/// The trading floor page driven against the real exchange and clearing code in one process: no
+/// browser, no network, no fake answers. The page checks its fields with the shared functions,
+/// sends calls through the API, and reloads its live values from the answer.
 
 import exchange_web/app
 import main

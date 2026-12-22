@@ -1,5 +1,5 @@
-//! What the tests share: a pretend notes service in this process, a service that is down, and
-//! ways to read the page and the calls that it makes.
+/// What the tests share: a pretend notes service in this process, a service that is down, and
+/// ways to read the page and the calls that it makes.
 
 import notes_shared with NoteProblem, NotesCall, NoteView, Notes, Stats
 import std/http with Http, HttpError, Request, Response

@@ -1,4 +1,4 @@
-//! What a program says about its work: entries with a level, a message, and fields.
+/// What a program says about its work: entries with a level, a message, and fields.
 
 import std/clock with Clock, Time
 import std/console with StandardError

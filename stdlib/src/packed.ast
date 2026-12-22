@@ -1,5 +1,5 @@
-//! Files that are read when a program is built, and that the program then carries inside itself.
-//! Their paths start at the folder of the modules of the package, `src`, and are literals.
+/// Files that are read when a program is built, and that the program then carries inside itself.
+/// Their paths start at the folder of the modules of the package, `src`, and are literals.
 
 /// The content of a file as text, as in `packed.text("schema.sql")`. A file that is missing or not
 /// UTF-8 is an error when the program is built.

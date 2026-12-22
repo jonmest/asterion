@@ -64,7 +64,7 @@ This builds a page and the service behind it, and prints an address to open. The
 - **Data**: JSON, exact decimal numbers, dates and time zones, Postgres, SQLite, Redis, Kafka, and DynamoDB
 - **Pages**: components with state and data, written first by the server if you want, and tested without a browser
 - **Packages**: from folders and Git repositories, with a lock file, and a list of what each one can do
-- **Tools**: formatting, tests, `asterion dev`, and a language server for editors
+- **Tools**: checking, tests with coverage, running again after each change, documentation in the terminal and as a website, formatting, `asterion dev`, and a language server for editors
 
 ## What Does Not Yet
 - The language still changes, also in ways that break programs.
@@ -79,7 +79,8 @@ This builds a page and the service behind it, and prints an address to open. The
 1. [Start](docs/0-start.md): two whole programs in 15 minutes, for people who know another language
 2. [The language](docs/1-language.md): everything you can write, with examples
 3. [The library](docs/4-library.md): every type and function, and [which of them can stop a program](docs/5-safe.md)
-4. [Words](docs/3-words.md): every technical word, in a sentence or two
-5. [The compiler](docs/2-compiler.md): what happens to your code, step by step
+4. [The tools](docs/7-tools.md): checking, watching, reading documentation, and trying a few lines
+5. [Words](docs/3-words.md): every technical word, in a sentence or two
+6. [The compiler](docs/2-compiler.md): what happens to your code, step by step
 
 The exact rules are in [`design/spec/`](design/spec/00-conventions.md), and `asterion explain MOD-05` shows one. You do not need them to write programs. To work on Asterion itself, read [`AGENTS.md`](AGENTS.md); `just check` runs all checks and tests.

@@ -224,7 +224,7 @@ fn a_new_library_has_tests_and_no_main() {
     let tested = asterion_in(&greetings, &["test"]);
     assert_eq!(tested.errors, "");
     assert!(
-        tested.output.ends_with("1 of 1 tests passed\n"),
+        tested.output.ends_with("2 of 2 tests passed\n"),
         "{}",
         tested.output
     );

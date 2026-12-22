@@ -199,5 +199,5 @@ fn a_program_with_effects_and_traits_that_gets_few_modules_becomes_the_same() {
 // [STD-14]
 #[test]
 fn a_program_that_reaches_modules_without_an_import_becomes_the_same() {
-    assert_eq!(smaller(&REACHING), 3);
+    assert_eq!(smaller(&REACHING), 4);
 }

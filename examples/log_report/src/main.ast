@@ -1,8 +1,8 @@
-//! Reports on web server logs: the most requested paths, requests per status, and the 50th and 99th
-//! percentile of the answer time. The log lines have the form `METHOD path STATUS durationms`, such
-//! as `GET /books/1 200 12ms`; other lines are skipped.
-//!
-//! Run it with `asterion run examples/log_report -- --help`.
+/// Reports on web server logs: the most requested paths, requests per status, and the 50th and 99th
+/// percentile of the answer time. The log lines have the form `METHOD path STATUS durationms`, such
+/// as `GET /books/1 200 12ms`; other lines are skipped.
+///
+/// Run it with `asterion run examples/log_report -- --help`.
 
 import std/args with Program, Stop
 import std/console with StandardError

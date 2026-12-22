@@ -7,7 +7,7 @@ use asterion_diag::Diagnostics;
 use asterion_resolve::PackageId;
 use asterion_span::{FileId, SourceFiles, SymbolTable};
 
-use crate::files::{File, Origin, Package, Source};
+use crate::files::{File, Origin, Package, Read, Source};
 use crate::library::{files, reached};
 use crate::project::Prepared;
 
@@ -18,8 +18,8 @@ use crate::project::Prepared;
 /// library was used for before.
 ///
 /// A program that is compiled first, with [`Library::for_few`], only gets the modules that it can
-/// reach. If there is anything to say about it, it is compiled again with all of them, because a
-/// message can name a module that the program does not import.
+/// reach. If it has an error, it is compiled again with all of them, because the message can name a
+/// module that the program does not import.
 pub struct Library {
     /// All of its files, also those that no program needed. Those of a program come after them.
     files: SourceFiles,
@@ -99,7 +99,11 @@ impl Library {
                 text: text.to_owned(),
                 origin: Origin::Source,
             };
-            File::parse_added(source, PackageId::LIBRARY, id, &symbols, &mut syntax)
+            let read = Read {
+                source,
+                added: None,
+            };
+            File::parse_added(read, PackageId::LIBRARY, id, &symbols, &mut syntax)
         });
         let parsed: Option<Vec<File>> = parsed.map(Result::ok).collect();
         let prepared = parsed.and_then(|files| {

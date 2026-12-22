@@ -1,5 +1,5 @@
-//! The real code behind the effect `Notes` of `notes_shared`, and the route that answers
-//! its calls. Paths, methods, status codes, and JSON are the work of `std/remote`.
+/// The real code behind the effect `Notes` of `notes_shared`, and the route that answers
+/// its calls. Paths, methods, status codes, and JSON are the work of `std/remote`.
 
 import notes_shared with Change, NoteProblem, NoteView, Notes, Stats
 import std/async with Async, Channel, Publisher

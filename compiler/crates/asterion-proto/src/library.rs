@@ -77,20 +77,20 @@ pub(crate) fn known(path: &str) -> Option<Known> {
 fn about(module: &str) -> &'static str {
     match module {
         "std/proto/known" => {
-            "//! The messages of `google/protobuf` that `.proto` files import: moments, lengths of time, any\n\
-             //! message, and JSON."
+            "/// The messages of `google/protobuf` that `.proto` files import: moments, lengths of time, any\n\
+             /// message, and JSON."
         }
         "std/grpc/health" => {
-            "//! Says whether the services of a server work, to whoever starts it or sends calls to it, such\n\
-             //! as Kubernetes. `added` does it with one line."
+            "/// Says whether the services of a server work, to whoever starts it or sends calls to it, such\n\
+             /// as Kubernetes. `added` does it with one line."
         }
         "std/grpc/reflection" => {
-            "//! Tells tools such as `grpcurl` which services a server has, and what their messages are.\n\
-             //! `added` does it with one line."
+            "/// Tells tools such as `grpcurl` which services a server has, and what their messages are.\n\
+             /// `added` does it with one line."
         }
         "std/grpc/details" => {
-            "//! What programs can read about a call of gRPC that failed, as messages that all languages\n\
-             //! have: `status.with_detail(...)` adds one, and `status.detail()` finds it."
+            "/// What programs can read about a call of gRPC that failed, as messages that all languages\n\
+             /// have: `status.with_detail(...)` adds one, and `status.detail()` finds it."
         }
         _ => "",
     }
@@ -99,8 +99,8 @@ fn about(module: &str) -> &'static str {
 /// The top of a module of the standard library.
 pub(crate) fn head_of(module: &str) -> String {
     format!(
-        "{}\n//! `cargo xtask codegen` makes its first part from the `.proto` files in\n\
-         //! `compiler/crates/asterion-proto/protos/`.\n",
+        "{}\n/// `cargo xtask codegen` makes its first part from the `.proto` files in\n\
+         /// `compiler/crates/asterion-proto/protos/`.\n",
         about(module)
     )
 }
