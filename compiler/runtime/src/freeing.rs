@@ -20,6 +20,10 @@ pub(crate) fn freed(object: u64) {
         Handle::Server | Handle::Stream | Handle::Asked | Handle::Writer => {
             http::unused(handle, number);
         }
+        Handle::Pool | Handle::Transaction => {
+            #[cfg(feature = "postgres")]
+            asterion_runtime_postgres::unused(handle, number);
+        }
     }
     handles::let_go(handle, number);
 }

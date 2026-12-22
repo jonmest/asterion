@@ -49,6 +49,18 @@ struct State {
     failed: Option<String>,
     /// The savepoint to go back to before the next statement.
     undo: Option<u32>,
+    /// Whether the server said that a transaction is open on the connection.
+    transaction: Transaction,
+}
+
+/// Whether a statement of the connection was in a transaction.
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Transaction {
+    /// Known to be outside a transaction.
+    #[default]
+    Outside,
+    /// Known, or not known not, to be inside a transaction.
+    Inside,
 }
 
 impl Link {
@@ -108,6 +120,34 @@ impl Link {
         !self.state().is_broken && !self.client.is_closed()
     }
 
+    /// Whether the connection is known to be outside a transaction and has nothing left to undo.
+    pub(crate) fn is_clean(&self) -> bool {
+        let state = self.state();
+        !state.is_broken
+            && state.transaction == Transaction::Outside
+            && state.undo.is_none()
+            && state.failed.is_none()
+            && !self.client.is_closed()
+    }
+
+    /// Notes that a transaction is open on this connection.
+    pub(crate) fn begin_transaction(&self) {
+        self.state().transaction = Transaction::Inside;
+    }
+
+    /// Notes that the connection is outside a transaction, after its commit.
+    pub(crate) fn outside_transaction(&self) {
+        let mut state = self.state();
+        state.transaction = Transaction::Outside;
+        state.failed = None;
+        state.undo = None;
+    }
+
+    /// Closes the connection at once.
+    pub(crate) fn close(&self) {
+        self.driver.abort();
+    }
+
     /// Does `work` on the connection within the time limit of a statement.
     async fn limited<T>(
         &self,
@@ -135,17 +175,44 @@ impl Link {
 
     /// Runs a statement on its own.
     pub(crate) async fn run(&self, text: &str, values: &[Value]) -> Result<Answer, Problem> {
-        self.limited(async {
-            let answer = self.ask(text, values).await;
-            let code = answer.as_ref().err().and_then(Problem::code);
-            // The tables changed since the statement was prepared, or the server forgot it. It did
-            // nothing yet, so it can be prepared and run again.
-            if matches!(code, Some("0A000" | "26000")) && self.forget(text) {
-                return self.ask(text, values).await;
+        let answer = self
+            .limited(async {
+                let answer = self.ask(text, values).await;
+                let code = answer.as_ref().err().and_then(Problem::code);
+                // The tables changed since the statement was prepared, or the server forgot it. It
+                // did nothing yet, so it can be prepared and run again.
+                if matches!(code, Some("0A000" | "26000")) && self.forget(text) {
+                    return self.ask(text, values).await;
+                }
+                answer
+            })
+            .await;
+        if changes_transaction(text) {
+            if answer.is_ok() && self.is_outside().await == Some(true) {
+                self.state().transaction = Transaction::Outside;
+            } else {
+                // An error or an unclear answer leaves the connection unsafe to reuse.
+                self.state().transaction = Transaction::Inside;
             }
-            answer
-        })
-        .await
+        }
+        answer
+    }
+
+    /// Asks the server whether it is outside a transaction. `Some(false)` means inside one, and
+    /// `None` means that the server did not answer clearly.
+    async fn is_outside(&self) -> Option<bool> {
+        let probe = self
+            .client
+            .batch_execute("ROLLBACK TO SAVEPOINT asterion_status");
+        match time::timeout(self.limit, probe).await {
+            Ok(Ok(())) => Some(false),
+            Ok(Err(error)) => match error.as_db_error().map(|error| error.code().code()) {
+                Some("25P01") => Some(true),
+                Some("3B001" | "25P02") => Some(false),
+                _ => None,
+            },
+            Err(_) => None,
+        }
     }
 
     /// Runs a statement in the open transaction.
@@ -179,6 +246,7 @@ impl Link {
                         "the changes were taken back, because a statement of the transaction \
                          failed: {failed}"
                     ),
+                    detail: None,
                 });
             }
             self.command(command).await
@@ -190,8 +258,9 @@ impl Link {
     pub(crate) async fn roll_back(&self) {
         let taken = self.limited(self.command("rollback")).await;
         let mut state = self.state();
+        let broken = state.is_broken || taken.is_err();
         *state = State {
-            is_broken: state.is_broken || taken.is_err(),
+            is_broken: broken,
             ..State::default()
         };
     }
@@ -319,6 +388,12 @@ async fn stop(token: CancelToken, tls: Option<Tls>) {
     };
 }
 
+impl Drop for Link {
+    fn drop(&mut self) {
+        self.driver.abort();
+    }
+}
+
 /// An operation that has begun. If it is dropped before it is done, the connection is given up.
 struct Busy<'link> {
     link: &'link Link,
@@ -331,6 +406,20 @@ impl Drop for Busy<'_> {
             self.link.give_up();
         }
     }
+}
+
+/// Whether `text` begins with a command that can open or close a transaction.
+fn changes_transaction(text: &str) -> bool {
+    let first = text
+        .trim_start()
+        .split(|character: char| character.is_whitespace() || character == ';')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    matches!(
+        first.as_str(),
+        "begin" | "start" | "commit" | "end" | "rollback" | "abort" | "savepoint" | "release"
+    )
 }
 
 /// The problem of a statement that took too long.

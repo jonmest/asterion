@@ -10,4 +10,4 @@ mod settings;
 mod tls;
 mod value;
 
-pub use operations::{begin, close, commit, finish, open, run};
+pub use operations::{begin, close, commit, finish, open, run, unused};

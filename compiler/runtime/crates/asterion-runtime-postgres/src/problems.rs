@@ -33,6 +33,9 @@ pub(crate) enum Problem {
     Rejected {
         code: String,
         message: String,
+        /// What the server says in its detail or hint, which can hold values. It is not shown as
+        /// the text of the problem.
+        detail: Option<String>,
     },
     BadValue(String),
 }
@@ -116,9 +119,11 @@ impl Problem {
                 values::fields(3, &made, 0b1111)
             }
             Problem::Conflict(message) => results::problem(4, Some(message)),
-            Problem::Rejected { code, message } => {
-                values::fields(5, &[text::new(code), text::new(message)], 0b11)
-            }
+            Problem::Rejected {
+                code,
+                message,
+                detail: _,
+            } => values::fields(5, &[text::new(code), text::new(message)], 0b11),
             Problem::BadValue(message) => results::problem(6, Some(message)),
         };
         results::err(made)
@@ -144,13 +149,11 @@ fn of_server(error: &DbError) -> Problem {
             return Problem::ConnectionLost(message);
         }
         code => {
-            let more = error.detail().or(error.hint());
+            let detail = error.detail().or(error.hint()).map(str::to_owned);
             return Problem::Rejected {
                 code: code.to_owned(),
-                message: match more {
-                    Some(more) => format!("{message}: {more}"),
-                    None => message,
-                },
+                message,
+                detail,
             };
         }
     };

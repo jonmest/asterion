@@ -75,11 +75,11 @@ impl Pool {
         })
     }
 
-    /// A connection that nobody uses and that still works.
+    /// A connection that nobody uses, that still works, and that is known outside a transaction.
     fn free(&self) -> Option<Arc<Link>> {
         let mut idle = self.idle();
         while let Some(link) = idle.pop() {
-            if link.is_usable() {
+            if link.is_usable() && link.is_clean() {
                 return Some(link);
             }
         }
@@ -95,8 +95,11 @@ impl Pool {
 
 impl Drop for Taken {
     fn drop(&mut self) {
-        if self.link.is_usable() && !self.pool.places.is_closed() {
+        if self.link.is_usable() && self.link.is_clean() && !self.pool.places.is_closed() {
             self.pool.idle().push(Arc::clone(&self.link));
+        } else {
+            // A connection that may be inside a transaction or still have work to undo is closed.
+            self.link.close();
         }
     }
 }

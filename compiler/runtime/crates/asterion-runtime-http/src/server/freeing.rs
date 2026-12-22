@@ -17,6 +17,10 @@ pub fn unused(handle: Handle, number: u64) {
             streams::unused(number);
         }
         Handle::Writer => writers::unused(number),
-        Handle::File | Handle::Connection | Handle::Listener => {}
+        Handle::File
+        | Handle::Connection
+        | Handle::Listener
+        | Handle::Pool
+        | Handle::Transaction => {}
     }
 }

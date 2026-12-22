@@ -83,6 +83,7 @@ impl Session {
                 message: "a transaction inside another one cannot have an isolation level of its \
                           own"
                 .to_owned(),
+                detail: None,
             });
         }
         let turn = self.turn().await?;

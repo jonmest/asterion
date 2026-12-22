@@ -3,10 +3,10 @@
 
 use std::collections::BTreeMap;
 use std::future::{Future, poll_fn};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 
+use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::reactor::{self, Waited};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
@@ -21,24 +21,32 @@ use crate::settings::Settings;
 use crate::value::{self, Value};
 
 /// Things of one kind that are open, by their number.
-struct Open<T>(Mutex<BTreeMap<u64, Arc<T>>>);
+struct Open<T> {
+    handle: Handle,
+    things: Mutex<BTreeMap<u64, Arc<T>>>,
+}
 
-static POOLS: Open<Pool> = Open(Mutex::new(BTreeMap::new()));
-static SESSIONS: Open<Session> = Open(Mutex::new(BTreeMap::new()));
-
-/// The last number that a pool or a transaction got.
-static LAST: AtomicU64 = AtomicU64::new(0);
+static POOLS: Open<Pool> = Open {
+    handle: Handle::Pool,
+    things: Mutex::new(BTreeMap::new()),
+};
+static SESSIONS: Open<Session> = Open {
+    handle: Handle::Transaction,
+    things: Mutex::new(BTreeMap::new()),
+};
 
 impl<T> Open<T> {
     fn all(&self) -> MutexGuard<'_, BTreeMap<u64, Arc<T>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.things.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Keeps something, and gives back a new record of the program with its number.
+    /// Keeps something, and gives back a new record of the program with its number and the
+    /// `Held` that lets go of it when the last value refers to it.
     fn keep(&self, thing: Arc<T>) -> u64 {
-        let number = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+        let number = handles::number(self.handle);
+        let held = handles::held(self.handle, number);
         self.all().insert(number, thing);
-        values::fields(0, &[number], 0)
+        values::fields(0, &[number, held], 0b10)
     }
 
     /// What a record of the program stands for. Panics with `closed` if it is not open.
@@ -49,6 +57,10 @@ impl<T> Open<T> {
 
     fn remove(&self, record: u64) -> Option<Arc<T>> {
         self.all().remove(&objects::field(record, 0))
+    }
+
+    fn remove_number(&self, number: u64) -> Option<Arc<T>> {
+        self.all().remove(&number)
     }
 }
 
@@ -176,5 +188,26 @@ pub fn commit(transaction: u64) -> Pair {
 pub fn finish(transaction: u64) {
     if SESSIONS.remove(transaction).is_none() {
         failure::panic("the transaction has ended");
+    }
+}
+
+/// Lets go of a pool or a transaction whose last value went, if it is still open.
+pub fn unused(handle: Handle, number: u64) {
+    match handle {
+        Handle::Pool => {
+            if let Some(pool) = POOLS.remove_number(number) {
+                pool.close();
+            }
+        }
+        Handle::Transaction => {
+            drop(SESSIONS.remove_number(number));
+        }
+        Handle::File
+        | Handle::Connection
+        | Handle::Listener
+        | Handle::Server
+        | Handle::Stream
+        | Handle::Asked
+        | Handle::Writer => {}
     }
 }

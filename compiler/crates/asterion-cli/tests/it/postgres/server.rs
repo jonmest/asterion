@@ -195,6 +195,12 @@ impl Client<'_> {
             // It never answers, and only waits until the client closes the connection.
             return io::copy(&mut self.stream, &mut io::sink()).map(drop);
         }
+        if value.as_deref() == Some("rejected") {
+            self.has_failed = true;
+            let detail = format!("D{}", "the value secret");
+            let fields = ["SERROR", "CP0001", "Mrefused", detail.as_str()];
+            return self.send(b'E', format!("{}\0\0", fields.join("\0")).as_bytes());
+        }
         if value.as_deref() == Some("twice") {
             self.has_failed = true;
             let fields = [

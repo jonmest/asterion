@@ -42,9 +42,9 @@ impl Settings {
         limit: Duration,
     ) -> Result<Settings, Problem> {
         // The message of the driver does not repeat the address, which may hold a password.
-        let mut config: Config = url.parse().map_err(|error: tokio_postgres::Error| {
-            Problem::NotConnected(format!("the address cannot be read: {}", plain(&error)))
-        })?;
+        let mut config: Config = url
+            .parse()
+            .map_err(|_| Problem::NotConnected("the address cannot be read".to_owned()))?;
         if config.get_hosts().is_empty() {
             let message = "the address has no host; it looks like \
                            `postgres://user:password@host:5432/name`";
@@ -69,14 +69,6 @@ impl Settings {
     pub(crate) fn has_tls(&self) -> bool {
         self.config.get_ssl_mode() != SslMode::Disable
     }
-}
-
-/// What the driver says about an address.
-fn plain(error: &tokio_postgres::Error) -> String {
-    use std::error::Error as _;
-    error
-        .source()
-        .map_or_else(|| error.to_string(), ToString::to_string)
 }
 
 #[cfg(test)]
@@ -117,5 +109,17 @@ mod tests {
             };
             assert!(!message.contains("secret"), "{message}");
         }
+    }
+
+    // [PRG-28]
+    #[test]
+    fn an_address_that_cannot_be_read_does_not_repeat_its_text() {
+        let found = settings("host=h password=foo bar=baz").err();
+        assert_eq!(
+            found,
+            Some(Problem::NotConnected(
+                "the address cannot be read".to_owned()
+            ))
+        );
     }
 }
