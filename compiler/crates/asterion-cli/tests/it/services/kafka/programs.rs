@@ -105,14 +105,18 @@ fn a_damaged_message_is_a_failure_and_not_left_out() {
             .unwrap();
         let printed = text(&output.stdout);
         let lines: Vec<&str> = printed.lines().collect();
-        let [first, last] = lines[..] else {
+        let [first, failures @ ..] = &lines[..] else {
             panic!("{printed}{}", text(&output.stderr));
         };
-        assert_eq!(first, "orders/0/0 pay 100 to Ada");
-        let expected = "failed: the next message of `orders/0` cannot be read: ";
-        assert!(last.starts_with(expected), "{last}");
+        assert_eq!(*first, "orders/0/0");
+        // The second one begins at the damaged message.
+        assert_eq!(failures.len(), 2, "{printed}{}", text(&output.stderr));
+        for failure in failures {
+            let expected = "failed: the next message of `orders/0` cannot be read: ";
+            assert!(failure.starts_with(expected), "{failure}");
+        }
         // Neither the damaged message nor the one after it is done.
-        assert_eq!(server.counts(), (3, Some(1), 1));
+        assert_eq!(server.counts(), (3, Some(1), 2));
     });
 }
 
