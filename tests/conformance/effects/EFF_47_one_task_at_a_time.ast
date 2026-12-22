@@ -175,6 +175,9 @@ test "a lock is an ordinary value and different locks can be nested" {
 }
 
 // panics: this task already holds the lock
+// |   effects/EFF_47_one_task_at_a_time.ast:184 in a function in test "taking the same lock again inside alone panics"
+// |   effects/EFF_47_one_task_at_a_time.ast:184 in a function in test "taking the same lock again inside alone panics"
+// |   effects/EFF_47_one_task_at_a_time.ast:182 in test "taking the same lock again inside alone panics"
 test "taking the same lock again inside alone panics" {
   let _ = async.simulate(fn() {
     let lock = async.lock()
@@ -186,7 +189,10 @@ test "taking the same lock again inside alone panics" {
 }
 
 // panics: boom
-// |   effects/EFF_47_one_task_at_a_time.ast:197
+// |   effects/EFF_47_one_task_at_a_time.ast:203 in a function in test "a panic in alone is passed on"
+// |   effects/EFF_47_one_task_at_a_time.ast:200 in a function in test "a panic in alone is passed on"
+// |   effects/EFF_47_one_task_at_a_time.ast:199 in a function in test "a panic in alone is passed on"
+// |   effects/EFF_47_one_task_at_a_time.ast:197 in test "a panic in alone is passed on"
 test "a panic in alone is passed on" {
   let _ = async.simulate(fn() {
     let lock = async.lock()

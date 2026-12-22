@@ -3,13 +3,14 @@ effect Ask { fn ask() -> i32 }
 fn broken() -> i32 does Fail[i32] { panic("boom") }
 
 // panics: boom
-// |   effects/MODE_26_panic.ast:3
+// |   effects/MODE_26_panic.ast:3 in MODE_26_panic.broken
+// |   effects/MODE_26_panic.ast:9 in test "a failure handler cannot catch a panic"
 test "a failure handler cannot catch a panic" {
   let _: Result[i32, i32] = try broken()
 }
 
 // panics: boom
-// |   effects/MODE_26_panic.ast:16
+// |   effects/MODE_26_panic.ast:17 in test "a handler cannot catch a panic"
 test "a handler cannot catch a panic" {
   let _ = handle {
     let _ = Ask.ask()

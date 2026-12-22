@@ -28,7 +28,8 @@ test "the first arm that fits is used" {
 }
 
 // panics: evaluated
-// |   expressions/EXP_12_match.ast:14
+// |   expressions/EXP_12_match.ast:14 in EXP_12_match.failing
+// |   expressions/EXP_12_match.ast:34 in test "the value is evaluated even if nothing looks at it"
 test "the value is evaluated even if nothing looks at it" {
   match failing() {
     _ => ()

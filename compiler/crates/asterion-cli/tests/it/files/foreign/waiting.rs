@@ -34,9 +34,11 @@ fn a_test_waits_for_its_timers() {
     fs::write(folder.join("src/page.js"), page).unwrap();
     let output = program::asterion(&["test", folder.to_str().unwrap()]);
     let expected = "failed main: a timer of the test fails: an assertion does not hold\n  \
-                    src/main.ast:6: assert(false)\nok main: the next test has its own timers\n\
+                    src/main.ast:6: assert(false)\n  src/main.ast:6 in a function in test \"a timer of the \
+                    test fails\"\nok main: the next test has its own timers\n\
                     failed main: nothing runs after a panic: an assertion does not hold\n  \
-                    src/main.ast:16: assert(false)\n1 of 3 tests passed\n";
+                    src/main.ast:16: assert(false)\n  src/main.ast:16 in test \"nothing runs after a \
+                    panic\"\n1 of 3 tests passed\n";
     assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
     assert_eq!(output.status.code(), Some(1));
 }
@@ -64,7 +66,8 @@ fn a_test_waits_for_promises_that_are_ready() {
     fs::write(folder.join("src/page.js"), page).unwrap();
     let output = program::asterion(&["test", folder.to_str().unwrap()]);
     let expected = "failed main: a function that waits for a promise fails: an assertion does \
-                    not hold\n  src/main.ast:6: assert(false)\nok main: the next test passes\n1 \
+                    not hold\n  src/main.ast:6: assert(false)\n  src/main.ast:6 in a function in \
+                    test \"a function that waits for a promise fails\"\nok main: the next test passes\n1 \
                     of 2 tests passed\n";
     assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
 }

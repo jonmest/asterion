@@ -3,6 +3,7 @@ import std/clock with Duration
 
 // panics: `async.simulate` cannot go on: every task waits, and nothing can wake one
 // |   the body of `async.simulate` waits to receive from channel 1
+// |   effects/EFF_43_waiting_forever.ast:7 in test "a receive that nobody sends to is a panic that says so"
 test "a receive that nobody sends to is a panic that says so" {
   async.simulate(fn() {
     async.scope(fn(s) {
@@ -16,6 +17,7 @@ test "a receive that nobody sends to is a panic that says so" {
 // |   the body of `async.simulate` waits to receive from channel 1
 // |   task 1 waits to send to channel 2, which is full
 // |   task 2 waits for task 1
+// |   effects/EFF_43_waiting_forever.ast:21 in test "each task that waits has a line"
 test "each task that waits has a line" {
   async.simulate(fn() {
     async.scope(fn(s) {
@@ -35,6 +37,7 @@ test "each task that waits has a line" {
 
 // panics: `async.simulate` cannot go on: every task waits, and nothing can wake one
 // |   task 1 waits to receive from channel 1
+// |   effects/EFF_43_waiting_forever.ast:41 in test "a consumer that nobody closes the channel for"
 test "a consumer that nobody closes the channel for" {
   async.simulate(fn() {
     async.scope(fn(s) {

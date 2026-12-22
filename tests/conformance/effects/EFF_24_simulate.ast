@@ -155,6 +155,7 @@ effect Slot {
 // panics: `async.simulate` cannot go on: every task waits, and nothing can wake one
 // |   the body of `async.simulate` waits for task 1
 // |   task 1 waits for task 1
+// |   effects/EFF_24_simulate.ast:161 in test "simulate panics when tasks deadlock"
 test "simulate panics when tasks deadlock" {
   let mut saved: Option[Task[Unit]] = None
   handle async.simulate(fn() {

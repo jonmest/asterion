@@ -212,7 +212,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
             "fn main() -> Unit does Async, Console {\n  defer Console.print_line(\"skipped\")\n  Async.sleep(Duration.millis(5))\n  panic(\"a bug\")\n}\n",
             101,
             "",
-            "panic: a bug\n  src/main.ast:LINE\n",
+            "panic: a bug\n  src/main.ast:LINE in main\n",
         ),
     ];
     let header = "import std/async with Async\nimport std/clock with Duration\nimport std/console with Console\n\n";
@@ -302,14 +302,15 @@ fn async_main_reports_value_panic_and_stack_overflow() {
             "import std/async with Async\nimport std/clock with Duration\n\n\
              let bad: i32 = 1 / (1 - 1)\n\n\
              fn main() -> Unit does Async { let _ = bad; Async.sleep(Duration.millis(1)) }\n",
-            "panic: division by zero\n  src/main.ast:4\n",
+            "panic: division by zero\n  src/main.ast:4 in bad\n",
         ),
         (
             "stack_overflow",
             "import std/async with Async\nimport std/clock with Duration\n\n\
              fn deep(n: i32) -> i32 does Async { if n == 0 { Async.sleep(Duration.millis(2)) }; 1 + deep(n + 1) }\n\n\
              fn main() -> Unit does Async { let _ = deep(0) }\n",
-            "panic: the program ran out of stack\n",
+            "panic: the program ran out of stack\n  src/main.ast:4 in deep\n  ... the same call \
+             many more times\n  src/main.ast:6 in main\n",
         ),
     ];
     for (name, source, expected) in cases {

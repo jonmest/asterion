@@ -6,6 +6,9 @@ effect Ask { fn ask() -> i32 }
 fn deep(n: i64) -> i64 does Ask { if n == 0 { Ask.ask().to_i64() } else { deep(n - 1) + 1 } }
 
 // panics: the program ran out of stack
+// |   expressions/EXP_48_stack_of_a_handle.ast:6 in EXP_48_stack_of_a_handle.deep
+// |   ... the same call many more times
+// |   expressions/EXP_48_stack_of_a_handle.ast:13 in test "deep code on a fiber"
 test "deep code on a fiber" {
   let _ = handle deep(100000000) { Ask.ask() => resume(1) + 1 }
 }

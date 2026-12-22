@@ -237,11 +237,16 @@ test "writer and writer_number make and read a writer" {
 }
 
 // panics: `body_stream` needs the task of a request function of a server
+// |   programs/PRG_19_bodies_in_parts.ast:242 in test "body_stream outside of a request function panics"
 test "body_stream outside of a request function panics" {
   let _ = http.body_stream(http.request(Post, "/upload"))
 }
 
 // panics: `response_stream` needs the task of a request function of a server whose request is not answered yet
+// |   programs/PRG_19_bodies_in_parts.ast:252 in a function in test "response_stream outside of a request function panics"
+// |   programs/PRG_19_bodies_in_parts.ast:34 in PRG_19_bodies_in_parts.fake_parts
+// |   programs/PRG_19_bodies_in_parts.ast:251 in a function in test "response_stream outside of a request function panics"
+// |   programs/PRG_19_bodies_in_parts.ast:251 in test "response_stream outside of a request function panics"
 test "response_stream outside of a request function panics" {
   let _ = async.simulate(fn() {
     fake_parts([], fn() try http.response_stream(200, [], fn(out) out.write_text("never")))

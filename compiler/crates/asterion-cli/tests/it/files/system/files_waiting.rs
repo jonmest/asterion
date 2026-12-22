@@ -304,9 +304,13 @@ fn the_existing_file_program_behaves_the_same_with_both_handlers() {
     );
     assert_eq!(
         String::from_utf8(sync.stderr.clone()).unwrap(),
-        "panic: the file was closed\n"
+        "panic: the file was closed\n  src/main.ast:96 in main\n"
     );
-    assert_eq!(sync.stderr, waited.stderr);
+    // The other program has one more import.
+    assert_eq!(
+        String::from_utf8(waited.stderr.clone()).unwrap(),
+        "panic: the file was closed\n  src/main.ast:97 in main\n"
+    );
     assert_eq!(sync.status.code(), waited.status.code());
     assert_eq!(waited.status.code(), Some(101));
     assert!(

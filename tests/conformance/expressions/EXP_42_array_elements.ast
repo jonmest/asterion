@@ -8,21 +8,21 @@ test "elements have positions from zero" {
 }
 
 // panics: there is no element at position 3 in an array with 3 elements
-// |   expressions/EXP_42_array_elements.ast:14
+// |   expressions/EXP_42_array_elements.ast:14 in test "a position after the end"
 test "a position after the end" {
   let items = [1, 2, 3]
   assert(items[3] == 0)
 }
 
 // panics: there is no element at position 0 in an array with 0 elements
-// |   expressions/EXP_42_array_elements.ast:21
+// |   expressions/EXP_42_array_elements.ast:21 in test "an empty array has no first element"
 test "an empty array has no first element" {
   let items: Array[String] = []
   assert(items[0] == "")
 }
 
 // panics: there is no element at position 1 in an array with 1 element
-// |   expressions/EXP_42_array_elements.ast:28
+// |   expressions/EXP_42_array_elements.ast:28 in test "changing an element that is not there"
 test "changing an element that is not there" {
   let mut items = [1]
   items[1] = 2

@@ -28,5 +28,6 @@ test "the next arm follows if the condition does not hold" {
 test "code after a match runs" { check(5) }
 
 // panics: negative
-// |   expressions/EXP_14_guards.ast:16
+// |   expressions/EXP_14_guards.ast:16 in EXP_14_guards.check
+// |   expressions/EXP_14_guards.ast:33 in test "and can panic"
 test "and can panic" { check(-1) }

@@ -370,6 +370,9 @@ test "a channel works the same in every run" {
 }
 
 // panics: a channel needs room for at least one value
+// |   effects/EFF_23_channels.ast:379 in a function in test "a capacity of 0 is a panic"
+// |   effects/EFF_23_channels.ast:377 in a function in test "a capacity of 0 is a panic"
+// |   effects/EFF_23_channels.ast:376 in test "a capacity of 0 is a panic"
 test "a capacity of 0 is a panic" {
   async.simulate(fn() {
     async.scope(fn(s) {

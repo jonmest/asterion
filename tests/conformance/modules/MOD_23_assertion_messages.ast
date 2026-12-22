@@ -13,9 +13,10 @@ effect Count {
 }
 
 // panics: an assertion does not hold
-// |   modules/MOD_23_assertion_messages.ast:22: assert(a == 2)
+// |   modules/MOD_23_assertion_messages.ast:23: assert(a == 2)
 // |     left:  1
 // |     right: 2
+// |   modules/MOD_23_assertion_messages.ast:23 in test "which one"
 test "which one" {
   let a = 1
   assert(a == 1)
@@ -24,28 +25,32 @@ test "which one" {
 }
 
 // panics: an assertion does not hold
-// |   modules/MOD_23_assertion_messages.ast:30: assert(a.len() < 2 && false)
+// |   modules/MOD_23_assertion_messages.ast:32: assert(a.len() < 2 && false)
+// |   modules/MOD_23_assertion_messages.ast:32 in test "a condition that is no comparison"
 test "a condition that is no comparison" {
   let a = [1, 2]
   assert(a.len() < 2 && false)
 }
 
 // panics: an assertion does not hold
-// |   modules/MOD_23_assertion_messages.ast:35: assert(Plain(1) != Plain(1))
+// |   modules/MOD_23_assertion_messages.ast:38: assert(Plain(1) != Plain(1))
+// |   modules/MOD_23_assertion_messages.ast:38 in test "values without Debug"
 test "values without Debug" { assert(Plain(1) != Plain(1)) }
 
 // panics: an assertion does not hold
-// |   modules/MOD_23_assertion_messages.ast:41: assert("a\nb" >= "b")
+// |   modules/MOD_23_assertion_messages.ast:45: assert("a\nb" >= "b")
 // |     left:  "a\nb"
 // |     right: "b"
+// |   modules/MOD_23_assertion_messages.ast:45 in test "text is shown as it is written"
 test "text is shown as it is written" { assert("a\nb" >= "b") }
 
 // panics: an assertion does not hold
-// |   modules/MOD_23_assertion_messages.ast:51: assert(order == Order { id: 1, name: "a", items: [] })
+// |   modules/MOD_23_assertion_messages.ast:56: assert(order == Order { id: 1, name: "a", items: [] })
 // |     left (-) and right (+):
 // |     - Order { id: 1, name: "a", items: ["first item", "second item"] }
 // |     + Order { id: 1, name: "a", items: [] }
 // |                                         ---------------------------
+// |   modules/MOD_23_assertion_messages.ast:56 in test "long values are on their own lines"
 test "long values are on their own lines" {
   let order = Order { id: 1, name: "a", items: ["first item", "second item"] }
   assert(order == Order { id: 1, name: "a", items: [] })
@@ -54,9 +59,10 @@ test "long values are on their own lines" {
 fn a_number_with_a_long_name(value: i32) -> i32 { value }
 
 // panics: an assertion does not hold
-// |   modules/MOD_23_assertion_messages.ast:61: assert(a_number_with_a_long_name(1) + a_number_with_a_long_name(1) == a_number_with_a_long_name(3) - 0)
+// |   modules/MOD_23_assertion_messages.ast:67: assert(a_number_with_a_long_name(1) + a_number_with_a_long_name(1) == a_number_with_a_long_name(3) - 0)
 // |     left:  2
 // |     right: 3
+// |   modules/MOD_23_assertion_messages.ast:67 in test "a call that is written on several lines"
 test "a call that is written on several lines" {
   assert(
     a_number_with_a_long_name(1) + a_number_with_a_long_name(1) == a_number_with_a_long_name(3) - 0,
@@ -102,7 +108,8 @@ fn parse(text: String) -> i32 does Fail[String] {
 test "a side can fail" { assert(parse("x") == 1) }
 
 // panics: an assertion does not hold
-// |   modules/MOD_23_assertion_messages.ast:108: assert(try parse("x") == Ok(1))
+// |   modules/MOD_23_assertion_messages.ast:115: assert(try parse("x") == Ok(1))
 // |     left:  Err("not a number: x")
 // |     right: Ok(1)
+// |   modules/MOD_23_assertion_messages.ast:115 in test "a failure that is caught is a value"
 test "a failure that is caught is a value" { assert(try parse("x") == Ok(1)) }

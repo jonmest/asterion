@@ -21,69 +21,76 @@ fn add(left: i8, right: i8) -> i8 {
 fn negate(value: i8) -> i8 { -value }
 
 // panics: there is no element at position 3 in an array with 3 elements
-// |   effects/MODE_26_where_a_panic_is.ast:5
+// |   effects/MODE_26_where_a_panic_is.ast:5 in MODE_26_where_a_panic_is.at
+// |   effects/MODE_26_where_a_panic_is.ast:27 in test "an element that is not there"
 test "an element that is not there" {
   assert(at([1, 2, 3], 3) == 0)
 }
 
 // panics: there is no element at position 5 in an array with 3 elements
-// |   effects/MODE_26_where_a_panic_is.ast:9
+// |   effects/MODE_26_where_a_panic_is.ast:9 in MODE_26_where_a_panic_is.set_at
+// |   effects/MODE_26_where_a_panic_is.ast:34 in test "a change of an element that is not there"
 test "a change of an element that is not there" {
   assert(set_at([1, 2, 3], 5).len() == 3)
 }
 
 // panics: division by zero
-// |   effects/MODE_26_where_a_panic_is.ast:13
+// |   effects/MODE_26_where_a_panic_is.ast:13 in MODE_26_where_a_panic_is.divide
+// |   effects/MODE_26_where_a_panic_is.ast:41 in test "a division by zero"
 test "a division by zero" {
   assert(divide(1, 0) == 0)
 }
 
 // panics: division by zero
-// |   effects/MODE_26_where_a_panic_is.ast:15
+// |   effects/MODE_26_where_a_panic_is.ast:15 in MODE_26_where_a_panic_is.remainder
+// |   effects/MODE_26_where_a_panic_is.ast:48 in test "a remainder with zero"
 test "a remainder with zero" {
   assert(remainder(1, 0) == 0)
 }
 
 // panics: the result does not fit `i8`
 // |   effects/MODE_26_where_a_panic_is.ast:18
+// |   effects/MODE_26_where_a_panic_is.ast:17 in MODE_26_where_a_panic_is.add
+// |   effects/MODE_26_where_a_panic_is.ast:56 in test "a sum that is too large"
 test "a sum that is too large" {
   assert(add(100, 100) == 0)
 }
 
 // panics: the result does not fit `i8`
-// |   effects/MODE_26_where_a_panic_is.ast:21
+// |   effects/MODE_26_where_a_panic_is.ast:21 in MODE_26_where_a_panic_is.negate
+// |   effects/MODE_26_where_a_panic_is.ast:63 in test "a negation that is too large"
 test "a negation that is too large" {
   assert(negate(-128) == 0)
 }
 
 // panics: there must be a value
-// |   effects/MODE_26_where_a_panic_is.ast:63
+// |   effects/MODE_26_where_a_panic_is.ast:70 in test "expect of an option"
 test "expect of an option" {
   let none: Option[i32] = None
   assert(none.expect("there must be a value") == 0)
 }
 
 // panics: there must be a result
-// |   effects/MODE_26_where_a_panic_is.ast:70
+// |   effects/MODE_26_where_a_panic_is.ast:77 in test "expect of a result"
 test "expect of a result" {
   let failed: Result[i32, String] = Err("no")
   assert(failed.expect("there must be a result") == 0)
 }
 
 // panics: slice start 2 is larger than end 1
-// |   effects/MODE_26_where_a_panic_is.ast:76
+// |   effects/MODE_26_where_a_panic_is.ast:83 in test "a slice that ends before it starts"
 test "a slice that ends before it starts" {
   assert([1, 2, 3].slice(2, 1).len() == 0)
 }
 
 // panics: text cannot be split at an empty separator
-// |   effects/MODE_26_where_a_panic_is.ast:82
+// |   effects/MODE_26_where_a_panic_is.ast:89 in test "a split at nothing"
 test "a split at nothing" {
   assert("a".split("").len() == 0)
 }
 
 // panics: text cannot be replaced at an empty part
-// |   effects/MODE_26_where_a_panic_is.ast:88
+// |   effects/MODE_26_where_a_panic_is.ast:95 in test "a replacement of nothing"
 test "a replacement of nothing" {
   assert("a".replace("", "b") == "")
 }

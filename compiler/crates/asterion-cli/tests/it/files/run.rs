@@ -142,7 +142,7 @@ fn a_failed_assertion_says_which_one_it_is() {
                    assert(total <= 2)\n}\n";
     let outcome = run_main("run_assertion", program);
     let message = "panic: an assertion does not hold\n  src/main.ast:4: assert(total <= 2)\n    \
-                   left:  3\n    right: 2\n";
+                   left:  3\n    right: 2\n  src/main.ast:4 in main\n";
     assert_eq!(
         (outcome.errors.as_str(), outcome.code),
         (message, Some(101))
@@ -153,12 +153,16 @@ fn a_failed_assertion_says_which_one_it_is() {
 #[test]
 fn a_panic_ends_the_program() {
     let outcome = run_main("run_panic", "fn main() -> Unit { panic(\"a bug\") }\n");
-    assert_eq!(outcome.errors, "panic: a bug\n  src/main.ast:1\n");
+    assert_eq!(outcome.errors, "panic: a bug\n  src/main.ast:1 in main\n");
     assert_eq!(outcome.code, Some(101));
 
     let endless = "fn f(x: i32) -> i32 { 1 + f(x) }\n\nfn main() -> Unit { let _ = f(1) }\n";
     let outcome = run_main("run_recursion", endless);
-    assert_eq!(outcome.errors, "panic: the program ran out of stack\n");
+    assert_eq!(
+        outcome.errors,
+        "panic: the program ran out of stack\n  src/main.ast:1 in f\n  ... the same call many more \
+         times\n  src/main.ast:3 in main\n"
+    );
     assert_eq!(outcome.code, Some(101));
 }
 
@@ -171,7 +175,7 @@ fn splitting_text_once_at_an_empty_separator_panics() {
     );
     assert_eq!(
         outcome.errors,
-        "panic: text cannot be split at an empty separator\n  src/main.ast:1\n"
+        "panic: text cannot be split at an empty separator\n  src/main.ast:1 in main\n"
     );
     assert_eq!(outcome.code, Some(101));
 }
@@ -190,7 +194,15 @@ fn a_text_that_is_too_long_panics() {
         "fn main() -> Unit {\n  let mut text = \"ab\"\n  while true { text = \"${text}${text}\" }\n}\n",
     ] {
         let outcome = run_main("run_too_long_text", program);
-        assert_eq!(outcome.errors, "panic: the text is too long\n");
+        let line = if program.contains("while") {
+            3
+        } else if program.contains("join") {
+            2
+        } else {
+            1
+        };
+        let errors = format!("panic: the text is too long\n  src/main.ast:{line} in main\n");
+        assert_eq!(outcome.errors, errors);
         assert_eq!(outcome.code, Some(101));
     }
 }
@@ -202,7 +214,7 @@ fn a_panic_in_a_value_ends_the_program() {
     let outcome = run_main("run_value_panic", program);
     assert_eq!(
         outcome.errors,
-        "panic: division by zero\n  src/main.ast:1\n"
+        "panic: division by zero\n  src/main.ast:1 in bad\n"
     );
     assert_eq!(outcome.code, Some(101));
 }
@@ -558,7 +570,7 @@ fn a_panic_of_the_runtime_says_where_it_is() {
         let outcome = run_main("run_panic_place", &program);
         assert_eq!(
             outcome.errors,
-            format!("panic: {message}\n  src/main.ast:3\n"),
+            format!("panic: {message}\n  src/main.ast:3 in main\n"),
             "{code}"
         );
         assert_eq!(outcome.code, Some(101));

@@ -55,11 +55,13 @@ fn start_later() -> i32 does Counter {
 }
 
 // panics: `Counter` has no handler: foreign code called a function after `call_later` returned, and the handlers of the program around that call answer only while it runs
+// |   ffi/FFI_27_effects_of_callbacks.ast:26 in FFI_27_effects_of_callbacks.add_next
 test "a handler of the program does not answer after the call" {
   assert(counting(start_later) == 0)
 }
 
 // panics: foreign code went on after a failure of the program passed through it
+// |   ffi/FFI_27_effects_of_callbacks.ast:66 in test "JavaScript cannot catch a failure"
 test "JavaScript cannot catch a failure" {
   let _ = try call_swallowing(fn(number) Fail.raise("refused ${number}"))
 }

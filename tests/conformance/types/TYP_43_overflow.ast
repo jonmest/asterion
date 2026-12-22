@@ -15,25 +15,30 @@ test "results at the limits" {
 }
 
 // panics: the result does not fit `i8`
-// |   types/TYP_43_overflow.ast:1
+// |   types/TYP_43_overflow.ast:1 in TYP_43_overflow.add
+// |   types/TYP_43_overflow.ast:20 in test "too large"
 test "too large" { let _ = add(100, 28) }
 
 // panics: the result does not fit `i8`
-// |   types/TYP_43_overflow.ast:1
+// |   types/TYP_43_overflow.ast:1 in TYP_43_overflow.add
+// |   types/TYP_43_overflow.ast:25 in test "too small"
 test "too small" { let _ = add(-100, -29) }
 
 // panics: the result does not fit `u32`
-// |   types/TYP_43_overflow.ast:3
+// |   types/TYP_43_overflow.ast:3 in TYP_43_overflow.subtract
+// |   types/TYP_43_overflow.ast:30 in test "below zero"
 test "below zero" { let _ = subtract(5, 6) }
 
 // panics: the result does not fit `i64`
-// |   types/TYP_43_overflow.ast:5
+// |   types/TYP_43_overflow.ast:5 in TYP_43_overflow.multiply
+// |   types/TYP_43_overflow.ast:35 in test "large product"
 test "large product" { let _ = multiply(3037000500, 3037000500) }
 
 // panics: the result does not fit `i32`
-// |   types/TYP_43_overflow.ast:7
+// |   types/TYP_43_overflow.ast:7 in TYP_43_overflow.negate
+// |   types/TYP_43_overflow.ast:40 in test "no positive counterpart"
 test "no positive counterpart" { let _ = negate(-2147483648) }
 
 // panics: the result does not fit `i8`
-// |   types/TYP_43_overflow.ast:39
+// |   types/TYP_43_overflow.ast:44 in test "no positive counterpart of a written number"
 test "no positive counterpart of a written number" { let _: i8 = -(-128) }

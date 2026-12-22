@@ -24,11 +24,13 @@ test "shifts" {
 }
 
 // panics: cannot shift an `i32` by 32 bits
+// |   types/TYP_48_bits.ast:29 in test "a shift by the width"
 test "a shift by the width" {
   assert(1.shift_left(32) == 0)
 }
 
 // panics: cannot shift a `u8` by 9 bits
+// |   types/TYP_48_bits.ast:36 in test "a shift by more than the width"
 test "a shift by more than the width" {
   let byte: u8 = 1
   assert(byte.shift_right(9) == 0)

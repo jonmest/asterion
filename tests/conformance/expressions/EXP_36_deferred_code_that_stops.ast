@@ -8,11 +8,13 @@ fn work() -> i32 does Log {
 }
 
 // panics: a handler stopped the code of a `defer`
+// |   expressions/EXP_36_deferred_code_that_stops.ast:13 in test "a handler around the block"
 test "a handler around the block" {
   assert(handle work() { Log.write(_) => 3 } == 3)
 }
 
 // panics: a handler stopped the code of a `defer`
+// |   expressions/EXP_36_deferred_code_that_stops.ast:20 in test "a handler further out"
 test "a handler further out" {
   let _: Result[i32, Bool] = try {
     handle work() { Log.write(_) => { Fail.raise(true); resume(()) } }
@@ -20,14 +22,14 @@ test "a handler further out" {
 }
 
 // panics: first
-// |   expressions/EXP_36_deferred_code_that_stops.ast:26
+// |   expressions/EXP_36_deferred_code_that_stops.ast:28 in test "a panic does not run deferred code"
 test "a panic does not run deferred code" {
   defer panic("second")
   panic("first")
 }
 
 // panics: second
-// |   expressions/EXP_36_deferred_code_that_stops.ast:33
+// |   expressions/EXP_36_deferred_code_that_stops.ast:35 in test "the code that was deferred last panics first"
 test "the code that was deferred last panics first" {
   defer panic("first")
   defer panic("second")

@@ -122,8 +122,10 @@ fn check_wrong_results(first: usize) {
         );
         let page = format!("export const value = () => {value};\n");
         let outcome = page::run_with_page(&format!("foreign_wrong_{position}"), &main, &page);
-        let message =
-            format!("panic: the foreign function `value` returned a value that is not {named}\n");
+        let message = format!(
+            "panic: the foreign function `value` returned a value that is not {named}\n  \
+             src/main.ast:9 in main\n"
+        );
         assert_eq!(outcome.errors, message, "{ty} from {value}");
         assert_eq!((outcome.output.as_str(), outcome.code), ("", Some(101)));
     }
@@ -173,7 +175,7 @@ fn what_javascript_passes_to_a_function_is_checked() {
     let outcome = page::run_with_page("foreign_called", CALLED, CALLING);
     assert_eq!(outcome.output, "111\n");
     let message = "panic: the foreign function `wrong` called a function with a value that is not \
-                   `i32`\n";
+                   `i32`\n  src/main.ast:12 in main\n";
     assert_eq!(
         (outcome.errors.as_str(), outcome.code),
         (message, Some(101))

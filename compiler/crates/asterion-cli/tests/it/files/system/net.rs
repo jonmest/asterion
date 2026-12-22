@@ -568,7 +568,7 @@ fn main() -> Unit does Async, Console, Net, IO, Fail[NetError] {
             assert_eq!(String::from_utf8(output.stdout).unwrap(), "ready");
             assert_eq!(
                 String::from_utf8(output.stderr).unwrap(),
-                "panic: cb_boom\n  src/main.ast:14\n"
+                "panic: cb_boom\n  src/main.ast:14 in a function in main\n"
             );
             return;
         }

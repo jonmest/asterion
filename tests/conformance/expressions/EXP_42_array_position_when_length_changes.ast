@@ -2,7 +2,7 @@
 // is outside the new one and still panics (EXP-42).
 
 // panics: there is no element at position 2 in an array with 1 element
-// |   expressions/EXP_42_array_position_when_length_changes.ast:11
+// |   expressions/EXP_42_array_position_when_length_changes.ast:11 in test "a position check stays when the array gets shorter in the loop"
 test "a position check stays when the array gets shorter in the loop" {
   let mut items: Array[i64] = [10, 20, 30]
   let mut total: i64 = 0

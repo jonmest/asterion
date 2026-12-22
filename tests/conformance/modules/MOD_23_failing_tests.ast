@@ -1,11 +1,12 @@
 // panics: an assertion does not hold
-// |   modules/MOD_23_failing_tests.ast:5: assert(1 == 2)
+// |   modules/MOD_23_failing_tests.ast:6: assert(1 == 2)
 // |     left:  1
 // |     right: 2
+// |   modules/MOD_23_failing_tests.ast:6 in test "a condition that is false"
 test "a condition that is false" { assert(1 == 2) }
 
 // panics: stop
-// |   modules/MOD_23_failing_tests.ast:9
+// |   modules/MOD_23_failing_tests.ast:10 in test "a panic"
 test "a panic" { panic("stop") }
 
 test "the next test still runs" { assert(1 == 1) }

@@ -21,14 +21,16 @@ test "a division by a number other than zero" {
 }
 
 // panics: division by zero
-// |   types/TYP_64_zero_divisors.ast:4
+// |   types/TYP_64_zero_divisors.ast:4 in TYP_64_zero_divisors.divide
+// |   types/TYP_64_zero_divisors.ast:28 in test "a zero that the compiler does not see"
 test "a zero that the compiler does not see" {
   let zero = 0
   let _ = divide(1, zero)
 }
 
 // panics: division by zero
-// |   types/TYP_64_zero_divisors.ast:6
+// |   types/TYP_64_zero_divisors.ast:6 in TYP_64_zero_divisors.remainder
+// |   types/TYP_64_zero_divisors.ast:36 in test "a remainder by a zero that the compiler does not see"
 test "a remainder by a zero that the compiler does not see" {
   let zero: u8 = 0
   let _ = remainder(1, zero)

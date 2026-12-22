@@ -256,6 +256,7 @@ fn a_result_of_javascript_with_the_wrong_shape_is_a_panic() {
         } else {
             format!("panic: the foreign function `value` returned a value that is not {named}\n")
         };
+        let message = format!("{message}  src/main.ast:9 in main\n");
         assert_eq!(outcome.errors, message, "{ty} from {value}");
         assert_eq!((outcome.output.as_str(), outcome.code), ("", Some(101)));
     }
@@ -305,15 +306,18 @@ fn functions_from_and_to_javascript_check_their_values() {
     let outcome = run(&folder);
     assert_eq!(outcome.output, "2\ntrue\n");
     let message = "panic: the foreign function `call` called a function with a value that is not \
-                   a tuple, an array of 2 values\n";
+                   a tuple, an array of 2 values\n  src/main.ast:15 in main\n";
     assert_eq!(outcome.errors, message);
     let tested = program::asterion(&["test", folder.to_str().unwrap()]);
     let expected = "failed main: a function from JavaScript returns the wrong value: the foreign \
                     function `adder` gave a function that returned a value that is not \
-                    `i32`\nfailed main: JavaScript calls a function in a record with the wrong \
-                    value: the foreign function `call` called a function with a value that is not \
-                    a tuple, an array of 2 values\nfailed main: some of unit cannot cross: the \
-                    foreign function `keep` was given `Some` of a value that JavaScript cannot \
-                    tell from `None`\n0 of 3 tests passed\n";
+                    `i32`\n  src/main.ast:19 in test \"a function from JavaScript \
+                    returns the wrong value\"\nfailed main: JavaScript calls a function in a record \
+                    with the wrong value: the foreign function `call` called a function with a value that is not \
+                    a tuple, an array of 2 values\n  src/main.ast:22 in test \"JavaScript \
+                    calls a function in a record with the wrong value\"\nfailed main: some of unit \
+                    cannot cross: the foreign function `keep` was given `Some` of a value that JavaScript cannot \
+                    tell from `None`\n  src/main.ast:27 in test \"some of unit \
+                    cannot cross\"\n0 of 3 tests passed\n";
     assert_eq!(String::from_utf8(tested.stdout).unwrap(), expected);
 }

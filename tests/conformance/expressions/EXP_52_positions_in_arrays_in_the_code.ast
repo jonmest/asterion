@@ -13,7 +13,7 @@ test "a position that is not in the array" {
 }
 
 // panics: there is no element at position 3 in an array with 3 elements
-// |   expressions/EXP_52_positions_in_arrays_in_the_code.ast:19
+// |   expressions/EXP_52_positions_in_arrays_in_the_code.ast:19 in test "a position that is not a number in the code"
 test "a position that is not a number in the code" {
   let position = 3
   assert([1, 2, 3][position] == 0)

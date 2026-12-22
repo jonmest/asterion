@@ -18,17 +18,21 @@ test "the remainder has the sign of the left side" {
 }
 
 // panics: division by zero
-// |   types/TYP_44_division.ast:1
+// |   types/TYP_44_division.ast:1 in TYP_44_division.divide
+// |   types/TYP_44_division.ast:23 in test "division by zero"
 test "division by zero" { let _ = divide(1, 0) }
 
 // panics: division by zero
-// |   types/TYP_44_division.ast:3
+// |   types/TYP_44_division.ast:3 in TYP_44_division.remainder
+// |   types/TYP_44_division.ast:28 in test "remainder by zero"
 test "remainder by zero" { let _ = remainder(1, 0) }
 
 // panics: division by zero
-// |   types/TYP_44_division.ast:5
+// |   types/TYP_44_division.ast:5 in TYP_44_division.divide_large
+// |   types/TYP_44_division.ast:33 in test "large numbers"
 test "large numbers" { let _ = divide_large(1, 0) }
 
 // panics: the result does not fit `i32`
-// |   types/TYP_44_division.ast:1
+// |   types/TYP_44_division.ast:1 in TYP_44_division.divide
+// |   types/TYP_44_division.ast:38 in test "the one quotient that is too large"
 test "the one quotient that is too large" { let _ = divide(-2147483648, -1) }

@@ -40,7 +40,7 @@ fn a_panic_in_a_function_that_javascript_calls_later_ends_the_program() {
                   undefined\n";
     assert_eq!(outcome.output, output);
     let errors = "panic: an assertion does not hold\n  src/main.ast:9: assert(number < 2)\n    left:  \
-                  2\n    right: 2\n";
+                  2\n    right: 2\n  src/main.ast:9 in check\n";
     assert_eq!(outcome.errors, errors);
     assert_eq!(outcome.code, Some(101));
 }
@@ -65,7 +65,7 @@ fn javascript_cannot_catch_a_panic() {
     assert_eq!(outcome.output, "");
     assert_eq!(
         outcome.errors,
-        "panic: foreign code went on after a panic\n"
+        "panic: foreign code went on after a panic\n  src/main.ast:8 in main\n"
     );
     assert_eq!(outcome.code, Some(101));
 }
@@ -101,12 +101,12 @@ fn javascript_cannot_catch_a_panic_in_other_ways() {
     fs::write(folder.join("src/page.js"), page).unwrap();
     let outcome = run(&folder);
     assert_eq!(outcome.output, "");
-    let message = "panic: foreign code went on after a panic\n";
+    let message = "panic: foreign code went on after a panic\n  src/main.ast:13 in main\n";
     assert_eq!(outcome.errors, message);
     assert_eq!(outcome.code, Some(101));
     let tested = program::asterion(&["test", folder.to_str().unwrap()]);
-    let expected = "failed main: in a field: foreign code went on after a panic\n0 of 1 tests \
-                    passed\n";
+    let expected = "failed main: in a field: foreign code went on after a panic\n  \
+                    src/main.ast:17 in test \"in a field\"\n0 of 1 tests passed\n";
     assert_eq!(String::from_utf8(tested.stdout).unwrap(), expected);
 }
 
@@ -131,7 +131,11 @@ fn nothing_runs_after_the_stack_ran_out() {
                 run(value, undefined)), 0);\n};\n";
     let outcome = page::run_with_page("foreign_deep", DEEP, page);
     assert_eq!(outcome.output, "ran undefined\n");
-    assert_eq!(outcome.errors, "panic: the program ran out of stack\n");
+    assert_eq!(
+        outcome.errors,
+        "panic: the program ran out of stack\n  src/main.ast:7 in deep\n  ... the same call many more \
+         times\n  src/main.ast:11 in main\n"
+    );
     assert_eq!(outcome.code, Some(101));
 }
 
@@ -156,6 +160,6 @@ fn values_that_are_passed_on_are_not_checked() {
     let outcome = page::run_with_page("foreign_passed", PASSED, page);
     assert_eq!(outcome.output, "3\n");
     let message = "panic: the foreign function `with_unit` called a function with a value that \
-                   is not `Unit`\n";
+                   is not `Unit`\n  src/main.ast:10 in main\n";
     assert_eq!(outcome.errors, message);
 }

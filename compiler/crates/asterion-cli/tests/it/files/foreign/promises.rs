@@ -147,7 +147,7 @@ fn the_value_of_a_promise_is_checked() {
     let ran = run_both("foreign_promise_wrong", &main, PAGE);
     assert_eq!(ran.output, "");
     let message = "panic: the foreign function `wrong` resolved its promise with a value that is \
-                   not `i32`\n";
+                   not `i32`\n  src/main.ast:16 in main\n";
     assert_eq!(ran.errors, message);
     assert_eq!(ran.code, Some(101));
 }
@@ -217,8 +217,10 @@ test "the next test runs" {
     fs::write(folder.join("src/page.js"), page).unwrap();
     let output = program::asterion(&["test", folder.to_str().unwrap()]);
     let expected = "failed main: a simulation does not wait for foreign code: the foreign function \
-                    `soon` waits for a promise, which `async.simulate` cannot do\nok main: the \
-                    next test runs\n1 of 2 tests passed\n";
+                    `soon` waits for a promise, which `async.simulate` cannot do\n  \
+                    src/main.ast:8 in a function in test \"a simulation does not wait for foreign \
+                    code\"\n  src/main.ast:8 in test \"a simulation does not wait for foreign \
+                    code\"\nok main: the next test runs\n1 of 2 tests passed\n";
     assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
     assert_eq!(output.status.code(), Some(1));
 }
@@ -249,7 +251,7 @@ fn main() -> Unit does IO, Async, Console {
     assert_eq!(ran.output, "");
     let message = "panic: `Counter` has no handler: foreign code called a function after \
                    `call_while_pending` returned, and the handlers of the program around that \
-                   call answer only while it runs\n";
+                   call answer only while it runs\n  src/main.ast:12 in a function in main\n";
     assert_eq!(ran.errors, message);
     assert_eq!(ran.code, Some(101));
 }

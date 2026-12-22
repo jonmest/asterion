@@ -1,6 +1,9 @@
 fn deep(n: i32) -> i32 { 1 + deep(n + 1) }
 
 // panics: the program ran out of stack
+// |   expressions/EXP_48_stack_panic.ast:1 in EXP_48_stack_panic.deep
+// |   ... the same call many more times
+// |   expressions/EXP_48_stack_panic.ast:7 in test "running out of stack is a panic"
 test "running out of stack is a panic" { let _ = deep(0) }
 
 test "the next test still runs" { assert(true) }

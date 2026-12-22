@@ -183,6 +183,8 @@ test "waiting task is cancelled at once without waiting for its sleep" {
 }
 
 // panics: a handler stopped the code of a `defer`
+// |   effects/EFF_36_cancelling.ast:189 in a function in test "a handler stopping a defer of a cancelled task panics"
+// |   effects/EFF_36_cancelling.ast:189 in test "a handler stopping a defer of a cancelled task panics"
 test "a handler stopping a defer of a cancelled task panics" {
   let _ = handle async.simulate(fn() {
     async.timeout(Duration.millis(10), fn() {
@@ -197,6 +199,8 @@ test "a handler stopping a defer of a cancelled task panics" {
 }
 
 // panics: a handler stopped the code of a `defer`
+// |   effects/EFF_36_cancelling.ast:206 in a function in test "a handler stopping a defer during sibling failure panics even inside try"
+// |   effects/EFF_36_cancelling.ast:205 in test "a handler stopping a defer during sibling failure panics even inside try"
 test "a handler stopping a defer during sibling failure panics even inside try" {
   let _ = handle async.simulate(fn() {
     let _: Result[Unit, String] = try async.scope(fn(s) {

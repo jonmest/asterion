@@ -45,8 +45,8 @@ fn a_failing_test_fails_the_command() {
     let outcome = test(&file);
     assert_eq!(
         outcome.results,
-        "failed a: a: an assertion does not hold\n  a.ast:1: assert(false)\nok a: b\n1 of 2 tests \
-         passed\n"
+        "failed a: a: an assertion does not hold\n  a.ast:1: assert(false)\n  a.ast:1 in \
+         test \"a\"\nok a: b\n1 of 2 tests passed\n"
     );
     assert_eq!(outcome.code, Some(1));
 }
@@ -77,7 +77,8 @@ fn endless_recursion_is_a_panic() {
     let program = "fn f(x: i32) -> i32 { 1 + f(x) }\n\ntest \"a\" { let _ = f(1) }\n";
     fs::write(&file, program).unwrap();
     let outcome = test(&file);
-    let message = "failed a: a: the program ran out of stack\n0 of 1 tests passed\n";
+    let message = "failed a: a: the program ran out of stack\n  a.ast:1 in a.f\n  ... the same call \
+                   many more times\n  a.ast:3 in test \"a\"\n0 of 1 tests passed\n";
     assert_eq!(outcome.results, message);
 }
 
@@ -88,7 +89,10 @@ fn a_panic_in_a_value_ends_the_tests() {
     let program = "let bad: i32 = 1 / (1 - 1)\n\ntest \"a\" { assert(bad == 0) }\n";
     fs::write(&file, program).unwrap();
     let outcome = test(&file);
-    assert_eq!(outcome.messages, "panic: division by zero\n  a.ast:1\n");
+    assert_eq!(
+        outcome.messages,
+        "panic: division by zero\n  a.ast:1 in a.bad\n"
+    );
     assert_eq!((outcome.results.as_str(), outcome.code), ("", Some(101)));
 }
 
