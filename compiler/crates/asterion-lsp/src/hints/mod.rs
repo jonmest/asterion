@@ -3,6 +3,7 @@
 
 mod fix;
 mod imports;
+mod layout;
 mod record;
 mod reported;
 mod scan;

@@ -1,6 +1,6 @@
 //! Traits that a type does not implement, reported once for each type parameter (TYP-20).
 
-use asterion_diag::Report;
+use asterion_diag::{Edit, Fix, Report};
 use asterion_resolve::{BinaryOperator, Expr, ExprId, Item, PackageId, ParamId, TypeDefinition};
 use asterion_span::ItemId;
 
@@ -124,10 +124,14 @@ impl Checker<'_, '_> {
         if !self.can_add_deriving(item, of) {
             return report;
         }
-        report.label(
-            self.context.name_of(item),
-            format!("add `deriving ({derived})` to this type"),
-        )
+        let location = self.context.name_of(item);
+        let edit = Edit::Derive {
+            location,
+            name: derived.to_owned(),
+        };
+        let title = format!("add `deriving ({derived})` to `{}`", self.text(item.name));
+        let label = format!("add `deriving ({derived})` to this type");
+        report.label(location, label).fix(Fix::new(title, edit))
     }
 
     /// The trait to derive for the expression that needs `of`, if one can be added.

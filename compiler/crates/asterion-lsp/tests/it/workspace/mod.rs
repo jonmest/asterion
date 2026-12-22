@@ -3,6 +3,7 @@
 
 mod completing;
 mod dependents;
+mod fixing;
 mod moving;
 mod renaming;
 mod uses;

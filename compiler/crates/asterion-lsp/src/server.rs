@@ -14,6 +14,7 @@ use crate::decode::{
     self, At, Client, Declarations, Incoming, Notification, Problem, RenamedFile, Request,
     RequestId, Watcher,
 };
+use crate::hints;
 use crate::host::Host;
 use crate::reply::{self, Failure};
 use crate::requests;
@@ -93,10 +94,13 @@ pub fn serve(
         if let Some(ending) = server.handle(incoming)? {
             return Ok(ending);
         }
-        if !reader.has_waiting() {
-            server.refresh()?;
+        // An editor asks for completion right after a letter. The answer comes first then, and the
+        // analysis of the change after it.
+        if reader.has_waiting() || server.host.has_input() {
+            continue;
         }
-        while !reader.has_waiting() && !server.host.has_input() && server.check_dependent()? {}
+        server.refresh()?;
+        while !server.host.has_input() && server.check_dependent()? {}
     }
 }
 
@@ -277,6 +281,10 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             let analyses = self.workspace.analyses(&at.uri);
             found = question.candidates(&analyses, self.library, &text);
         }
+        if found.is_none() {
+            let analyses = self.workspace.analyses(&at.uri);
+            found = question.importable_members(&analyses, self.library, &text);
+        }
         if found.is_none()
             && let Some(complete) = question.without_member(&text)
             && let Some(compilation) =
@@ -287,7 +295,6 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             found = question.candidates(analyzed.as_slice(), self.library, &text);
         }
         let analyses = self.workspace.analyses(&at.uri);
-        let found = found.or_else(|| question.importable_members(&analyses, self.library, &text));
         let importable = question.importable(&analyses, self.library);
         let candidates = found.unwrap_or_default();
         Ok(question.answer(&candidates, &importable, &text, self.client.encoding))
@@ -321,13 +328,13 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         };
         let source = analyzed.compilation.files[analyzed.file].text();
         let range = text::text_range(source, range, self.client.encoding);
-        Ok(answers::code_actions(
-            &analyzed,
-            self.library,
-            range,
+        let place = hints::Place {
             uri,
-            self.client.encoding,
-        ))
+            address_of: &|path| self.workspace.address(path),
+            range,
+            encoding: self.client.encoding,
+        };
+        Ok(answers::code_actions(&analyzed, self.library, &place))
     }
 
     /// The answer to `textDocument/semanticTokens/full`: what each word of the file is.

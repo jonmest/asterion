@@ -167,20 +167,13 @@ pub(crate) fn kind(kind: OutlineKind) -> u32 {
 pub(crate) fn code_actions(
     analyzed: &Analyzed<'_>,
     library: &Library,
-    range: TextRange,
-    uri: &str,
-    encoding: Encoding,
+    place: &hints::Place<'_>,
 ) -> Value {
     let source = analyzed.compilation.files[analyzed.file].text();
-    let place = hints::Place {
-        uri,
-        range,
-        encoding,
-    };
-    let mut actions = hints::reported_actions(analyzed.compilation, analyzed.file, &place);
+    let mut actions = hints::reported_actions(analyzed.compilation, analyzed.file, place);
     // While there are errors, the hints about panics are not shown.
     if !diagnostics::has_error(analyzed.compilation, analyzed.file) {
-        let hints = hints::actions(analyzed.compilation, library, analyzed.file, source, &place);
+        let hints = hints::actions(analyzed.compilation, library, analyzed.file, source, place);
         actions.extend(hints);
     }
     json!(actions)

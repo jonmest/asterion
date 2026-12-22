@@ -37,8 +37,8 @@ pub trait Host {
         Err(PackedError::NoFiles)
     }
 
-    /// Whether the editor has sent something that was not read yet. The server then puts off what
-    /// nobody waits for.
+    /// Whether the editor has sent something that was not read yet, or does so in this moment. The
+    /// server then puts off what nobody waits for.
     fn has_input(&mut self) -> bool {
         false
     }

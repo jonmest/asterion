@@ -1,6 +1,6 @@
 //! Diagnostics as JSON, one object each.
 
-use asterion_diag::{Diagnostic, Edit, Location, Part, Severity, Side};
+use asterion_diag::{Diagnostic, Edge, Edit, Location, Part, Severity, Side};
 use asterion_spec::SpecRule;
 use serde_json::{Value, json};
 
@@ -15,22 +15,14 @@ pub fn to_json(diagnostic: &Diagnostic, sources: &Sources<'_>) -> Value {
         .collect();
     let hints: Vec<_> = (report.hints().iter())
         .map(|hint| {
-            let edits: Vec<_> = (hint.edits.iter())
-                .map(|edit| match edit {
-                    Edit::Replace {
-                        location,
-                        replacement,
-                    } => {
-                        json!({ "location": place(*location), "replacement": replacement })
-                    }
-                    Edit::Import { file, path, name } => {
-                        let file = sources.files[*file].path();
-                        json!({ "path": file, "import": path, "name": name })
-                    }
-                    Edit::DropImported(location) => json!({ "drop_imported": place(*location) }),
-                })
-                .collect();
+            let edits = edits_to_json(&hint.edits, sources);
             json!({ "message": hint.message, "edits": edits })
+        })
+        .collect();
+    let fixes: Vec<_> = (report.fixes().iter())
+        .map(|fix| {
+            let edits = edits_to_json(&fix.edits, sources);
+            json!({ "title": fix.title, "edits": edits })
         })
         .collect();
     let difference = report.compared().map(|difference| {
@@ -53,8 +45,54 @@ pub fn to_json(diagnostic: &Diagnostic, sources: &Sources<'_>) -> Value {
         "labels": labels,
         "notes": report.notes(),
         "hints": hints,
+        "fixes": fixes,
         "difference": difference,
     })
+}
+
+/// The changes of a hint or a fix. Each has the place where it happens and what is new there.
+fn edits_to_json(edits: &[Edit], sources: &Sources<'_>) -> Vec<Value> {
+    let place = |location: &Location| location_to_json(*location, sources);
+    let edits = edits.iter().map(|edit| match edit {
+        Edit::Replace {
+            location,
+            replacement,
+        } => json!({ "location": place(location), "replacement": replacement }),
+        Edit::Import { file, path, name } => {
+            let file = sources.files[*file].path();
+            json!({ "path": file, "import": path, "name": name })
+        }
+        Edit::DropImported(location) => json!({ "drop_imported": place(location) }),
+        Edit::Insert {
+            location,
+            side: Edge::Before,
+            text,
+        } => json!({ "location": place(location), "before": text }),
+        Edit::Insert {
+            location,
+            side: Edge::After,
+            text,
+        }
+        | Edit::Follow { location, text } => {
+            json!({ "location": place(location), "after": text })
+        }
+        Edit::Try(location) => json!({ "location": place(location), "before": "try " }),
+        Edit::Derive { location, name } => json!({ "location": place(location), "derive": name }),
+        Edit::Bounds { location, names } => {
+            json!({ "location": place(location), "bounds": names })
+        }
+        Edit::Rename { location, from, to } => {
+            json!({ "location": place(location), "rename": from, "to": to })
+        }
+        Edit::Effects { function, effects } => {
+            json!({ "location": place(function), "effects": effects })
+        }
+        Edit::Arms { location, arms } => json!({ "location": place(location), "arms": arms }),
+        Edit::Fields { location, fields } => {
+            json!({ "location": place(location), "fields": fields })
+        }
+    });
+    edits.collect()
 }
 
 /// The parts of a difference, as `{"same": text}`, `{"changed": [expected, actual]}`,

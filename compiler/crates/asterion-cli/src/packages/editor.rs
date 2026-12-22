@@ -25,6 +25,13 @@ pub(crate) struct Disk;
 /// How many characters of the hash of the standard library are in the name of its folder.
 const HASH_LENGTH: usize = 12;
 
+/// How long the server waits for a question about a change before it analyzes the change. Nobody
+/// notices that errors come this much later.
+const A_MOMENT: Timespec = Timespec {
+    tv_sec: 0,
+    tv_nsec: 5_000_000,
+};
+
 impl Host for Disk {
     fn packages(&mut self, path: &Path) -> Result<Loaded, Unreadable> {
         let root = package_of(path)?;
@@ -66,8 +73,7 @@ impl Host for Disk {
     fn has_input(&mut self) -> bool {
         let input = io::stdin();
         let mut heard = [PollFd::new(&input, PollFlags::IN)];
-        let at_once = Timespec::default();
-        poll(&mut heard, Some(&at_once)).is_ok_and(|heard| heard > 0)
+        poll(&mut heard, Some(&A_MOMENT)).is_ok_and(|heard| heard > 0)
     }
 
     fn workspace_files(&mut self, path: &Path) -> Vec<PathBuf> {

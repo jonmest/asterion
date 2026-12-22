@@ -1,6 +1,6 @@
 //! Imports that nothing uses (ARC-21).
 
-use asterion_diag::{Diagnostics, Location, Report};
+use asterion_diag::{Diagnostics, Edit, Fix, Location, Report};
 use asterion_span::{NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
 use asterion_syntax::SyntaxKind;
@@ -55,7 +55,10 @@ pub fn unused_imports(
             }
             let place = Location::node(tree.imports_id, node);
             let message = format!("`{}` is imported but not used", program.text(name));
-            diagnostics.warning(Report::new(SpecRule::ARC_21, place, message));
+            let title = format!("remove `{}` from the imports", program.text(name));
+            let fix = Fix::new(title, Edit::DropImported(place));
+            let fix = fix.for_all("remove all unused imports");
+            diagnostics.warning(Report::new(SpecRule::ARC_21, place, message).fix(fix));
         }
     }
     diagnostics

@@ -316,6 +316,7 @@ impl Checker<'_, '_> {
         let mut report = Report::new(SpecRule::TYP_20, place, message);
         if let Ty::Param(parameter) = *self.unifier.get(ty) {
             report = report.note(self.how_to_ask_for(parameter, &[of]));
+            report = self.with_bounds_to_add(report, parameter, &[of]);
         } else if let Some(generic) = generic {
             let generic = self.text(generic);
             report = report.note(format!(
@@ -354,18 +355,7 @@ impl Checker<'_, '_> {
         let (text, trait_name) = (writer.text(ty), self.text(of.name));
         let message = format!("`{text}` does not implement `{trait_name}`");
         let content = &self.body.expressions[id].content;
-        let is_operator = matches!(content, Expr::Binary { .. } | Expr::Unary { .. });
-        let own = self.context.program().item(self.item);
-        let is_derived = own.is_some_and(Item::is_derived);
-        let rule = if is_derived {
-            SpecRule::TYP_25
-        } else if is_operator {
-            SpecRule::TYP_23
-        } else if matches!(content, Expr::Display(_)) {
-            SpecRule::EXP_28
-        } else {
-            SpecRule::TYP_20
-        };
+        let rule = self.rule_of_missing(content);
         if let Expr::Binary {
             operator: BinaryOperator::Range | BinaryOperator::RangeInclusive,
             ..
@@ -382,7 +372,10 @@ impl Checker<'_, '_> {
             report = report.note(format!("so `{whole}` does not implement `{wanted}` either"));
         }
         let note = match *self.unifier.get(ty) {
-            Ty::Param(parameter) => Some(self.how_to_ask_for(parameter, together)),
+            Ty::Param(parameter) => {
+                report = self.with_bounds_to_add(report, parameter, together);
+                Some(self.how_to_ask_for(parameter, together))
+            }
             Ty::Associated(associated) => self.how_to_ask_for_associated(associated, of),
             Ty::Primitive(_)
             | Ty::Array(_)
@@ -398,6 +391,20 @@ impl Checker<'_, '_> {
             Some(note) => report.note(note),
             None => report,
         })
+    }
+
+    /// The rule that the code breaks whose type does not implement a trait.
+    fn rule_of_missing(&self, content: &Expr) -> SpecRule {
+        let own = self.context.program().item(self.item);
+        if own.is_some_and(Item::is_derived) {
+            SpecRule::TYP_25
+        } else if matches!(content, Expr::Binary { .. } | Expr::Unary { .. }) {
+            SpecRule::TYP_23
+        } else if matches!(content, Expr::Display(_)) {
+            SpecRule::EXP_28
+        } else {
+            SpecRule::TYP_20
+        }
     }
 
     /// Why a type that is not a type parameter has to implement a trait.

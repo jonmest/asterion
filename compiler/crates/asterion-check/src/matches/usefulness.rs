@@ -66,7 +66,10 @@ pub(crate) struct Findings {
 }
 
 /// How many forgotten values a message lists.
-const EXAMPLES: usize = 3;
+pub(crate) const EXAMPLES: usize = 3;
+
+/// How many of them are looked for, so that an editor can add an arm for each.
+const MOST: usize = 40;
 
 /// The analysis of one [`Choice`].
 pub(crate) struct Coverage<'program, 'types> {
@@ -116,7 +119,7 @@ impl Coverage<'_, '_> {
             }
         }
         let mut forgotten: Vec<Shape> = Vec::new();
-        while forgotten.len() < EXAMPLES {
+        while forgotten.len() < MOST {
             let mut all = rows.clone();
             all.extend(forgotten.iter().map(|shape| vec![shape]));
             let table = Table {
@@ -124,9 +127,13 @@ impl Coverage<'_, '_> {
                 types: &[ty],
                 depth: 0,
             };
-            let Some(example) = self.useful(table, &[&Shape::Any])? else {
-                break;
+            let example = match self.useful(table, &[&Shape::Any]) {
+                Ok(example) => example,
+                // The message has enough of them.
+                Err(_) if forgotten.len() >= EXAMPLES => break,
+                Err(error) => return Err(error),
             };
+            let Some(example) = example else { break };
             forgotten.extend(example);
         }
         Ok(Findings { unused, forgotten })

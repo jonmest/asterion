@@ -2,7 +2,7 @@
 //! know other languages expect. Code that uses its result as a `Result` gets one message with the
 //! `try`, and is checked on as if it was there (EFF-19).
 
-use asterion_diag::Report;
+use asterion_diag::{Edit, Fix, Report};
 use asterion_resolve::{Constructor, Expr, ExprId, Pattern, PatternId, Primitive};
 use asterion_span::Symbol;
 use asterion_spec::SpecRule;
@@ -191,8 +191,10 @@ impl Checker<'_, '_> {
                 format!("{why}: `(try {call}).{name}(...)`")
             }
         };
-        let report = Report::new(SpecRule::EFF_19, self.place(self.node(value)), message);
-        self.report(report.note(advice));
+        let place = self.place(self.node(value));
+        let fix = Fix::new("write `try` before the call", Edit::Try(place));
+        let report = Report::new(SpecRule::EFF_19, place, message);
+        self.report(report.note(advice).fix(fix));
     }
 
     /// Whether the code is what a `try` is for.

@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use asterion_diag::Report;
+use asterion_diag::{Edit, Fix, Location, Report};
 use asterion_resolve::{Literal, Pattern, PatternId, Payload, Primitive, Sign, TypeDefinition};
 use asterion_span::{NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
@@ -10,10 +10,13 @@ use asterion_spec::SpecRule;
 use crate::checked::{Checked, Creator};
 use crate::checker::Checker;
 use crate::context::Context;
-use crate::matches::usefulness::{Counts, Coverage, Findings, Head, Shape};
+use crate::matches::usefulness::{Counts, Coverage, EXAMPLES, Findings, Head, Shape};
 use crate::types::limits::MATCH_DEPTH;
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::Unifier;
+
+/// The most fields of a variant that an arm gives a name to.
+const FIELDS: usize = 4;
 
 /// Why it is not known what a pattern fits.
 enum NoShape {
@@ -186,29 +189,69 @@ impl Checker<'_, '_> {
                 None
             }
             ChoiceKind::Match | ChoiceKind::Let | ChoiceKind::Parameter => {
-                let examples = forgotten.iter();
+                let examples = forgotten.iter().take(EXAMPLES);
                 let examples = examples.map(|shape| format!("`{}`", self.example(shape)));
                 let examples = examples.collect::<Vec<_>>().join(", ");
-                Some(
-                    if choice.kind == ChoiceKind::Match && forgotten.contains(&Shape::Any) {
-                        let message = "this `match` does not cover all values";
-                        Report::new(SpecRule::EXP_15, place, message)
-                            .note("add an arm for the rest, as in `_ => ...`")
-                    } else if choice.kind == ChoiceKind::Match {
-                        let message = format!("this `match` does not cover {examples}");
-                        Report::new(SpecRule::EXP_15, place, message)
+                let report = if choice.kind == ChoiceKind::Match && forgotten.contains(&Shape::Any)
+                {
+                    let message = "this `match` does not cover all values";
+                    Report::new(SpecRule::EXP_15, place, message)
+                        .note("add an arm for the rest, as in `_ => ...`")
+                } else if choice.kind == ChoiceKind::Match {
+                    let message = format!("this `match` does not cover {examples}");
+                    Report::new(SpecRule::EXP_15, place, message)
+                } else {
+                    let message = if forgotten.contains(&Shape::Any) {
+                        "this pattern does not fit every value".to_owned()
                     } else {
-                        let message = if forgotten.contains(&Shape::Any) {
-                            "this pattern does not fit every value".to_owned()
-                        } else {
-                            format!("this pattern does not fit {examples}")
-                        };
-                        Report::new(SpecRule::EXP_04, place, message).note(instead(choice.kind))
-                    },
-                )
+                        format!("this pattern does not fit {examples}")
+                    };
+                    Report::new(SpecRule::EXP_04, place, message).note(instead(choice.kind))
+                };
+                let fix =
+                    (choice.kind == ChoiceKind::Match).then(|| self.arms_to_add(place, forgotten));
+                Some(fix.into_iter().fold(report, Report::fix))
             }
         };
         Reports { warnings, error }
+    }
+
+    /// Adds an arm for each forgotten value.
+    fn arms_to_add(&self, place: Location, forgotten: &[Shape]) -> Fix {
+        let arms = forgotten.iter().map(|shape| {
+            let pattern = self
+                .named_fields(shape)
+                .unwrap_or_else(|| self.example(shape));
+            format!("{pattern} => todo()")
+        });
+        let title = match forgotten {
+            [Shape::Any] => "add an arm for the rest".to_owned(),
+            [only] => format!("add an arm for `{}`", self.example(only)),
+            _ => "add the missing arms".to_owned(),
+        };
+        let arms = arms.collect();
+        Fix::new(
+            title,
+            Edit::Arms {
+                location: place,
+                arms,
+            },
+        )
+    }
+
+    /// `Square { side }` for a value whose fields can be anything: the arm most likely needs them.
+    fn named_fields(&self, shape: &Shape) -> Option<String> {
+        let Shape::One(Head::Creator(creator), parts) = shape else {
+            return None;
+        };
+        let names = field_names(*creator, self.context)?;
+        let is_any = parts.iter().all(|part| *part == Shape::Any);
+        if !is_any || !(1..=FIELDS).contains(&names.len()) {
+            return None;
+        }
+        let owner = self.text(creator.variant.unwrap_or(creator.item.name));
+        let names: Vec<_> = names.iter().map(|name| self.text(*name)).collect();
+        Some(format!("{owner} {{ {} }}", names.join(", ")))
     }
 
     /// Writes a forgotten value as a pattern.

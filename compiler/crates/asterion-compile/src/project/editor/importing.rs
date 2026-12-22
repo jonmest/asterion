@@ -124,7 +124,9 @@ impl Compilation {
         name: &str,
     ) -> Option<Vec<Candidate>> {
         let asked = Asked::new(self, library, file)?;
-        if is_known(&asked, name) {
+        let mut spots = asked.spots().iter();
+        let is_variable = spots.any(|spot| spot.name.as_deref() == Some(name));
+        if is_variable || is_known(&asked, name) {
             return None;
         }
         let mut found = Vec::new();
@@ -237,7 +239,8 @@ fn is_known(asked: &Asked<'_>, name: &str) -> bool {
 }
 
 fn compared(asked: &Asked<'_>, left: &Importable<'_>, right: &Importable<'_>) -> Ordering {
-    let order = left.fit.cmp(&right.fit);
+    // `json` is more likely the module than a function with that name.
+    let order = (left.fit, left.item.is_some()).cmp(&(right.fit, right.item.is_some()));
     let order = order.then_with(|| left.origin.cmp(&right.origin));
     order.then_with(|| {
         let name = |one: &Importable<'_>| match one.item {
