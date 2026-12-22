@@ -74,12 +74,12 @@ fn results_have_colors_only_when_asked_for() {
 #[test]
 fn endless_recursion_is_a_panic() {
     let file = folder::empty("test_recursion").join("a.ast");
-    let program = "fn f(x: i32) -> i32 { 1 + f(x) }\n\ntest \"a\" { let _ = f(1) }\n";
-    fs::write(&file, program).unwrap();
+    let source = "fn f(x: i32) -> i32 { 1 + f(x) }\n\ntest \"a\" { let _ = f(1) }\n";
+    fs::write(&file, source).unwrap();
     let outcome = test(&file);
     let message = "failed a: a: the program ran out of stack\n  a.ast:1 in a.f\n  ... the same call \
                    many more times\n  a.ast:3 in test \"a\"\n0 of 1 tests passed\n";
-    assert_eq!(outcome.results, message);
+    assert_eq!(program::without_times(&outcome.results), message);
 }
 
 // [PRG-04], [PRG-05]
