@@ -92,8 +92,9 @@ pub fn retry[T, X, E](
           After(duration) => duration
         }
         let wait = wait_for(settings, attempt, asked)
-        let used = Clock.now().since(start)
-        if used >= settings.limit || wait > remaining(settings.limit, used) {
+        let left =
+          settings.limit.checked_sub(Clock.now().since(start)).unwrap_or(Duration.millis(0))
+        if left == Duration.millis(0) || wait > left {
           say(report, GaveUp { tries: attempt })
           Fail.raise(problem)
         }
@@ -104,10 +105,6 @@ pub fn retry[T, X, E](
     }
   }
   panic("unreachable")
-}
-
-fn remaining(limit: Duration, used: Duration) -> Duration {
-  Duration.millis(limit.to_millis() - used.to_millis())
 }
 
 fn check_retry(settings: Retry) -> Unit {

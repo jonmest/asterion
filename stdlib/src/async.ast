@@ -4,7 +4,7 @@ import std/clock with Clock, Duration, Time
 
 /// Waiting for a timer.
 pub effect Async {
-  /// Waits for at least `duration`. A negative duration is as long as none.
+  /// Waits for at least `duration`.
   fn sleep(duration: Duration) -> Unit
 }
 

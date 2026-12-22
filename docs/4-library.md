@@ -398,7 +398,7 @@ Waiting and running tasks without using the processor.
 ```ml
 /// Waiting for a timer.
 pub effect Async {
-  /// Waits for at least `duration`. A negative duration is as long as none.
+  /// Waits for at least `duration`.
   fn sleep(duration: Duration) -> Unit
 }
 
@@ -654,7 +654,7 @@ fn to_digit(character: Char) -> Option[u32]
 The time of the system, and moments as text and as dates in UTC.
 
 - `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arbitrary`, `ToParts`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Display`, `Debug`, `Arbitrary`, `ToParts`.
 
 ```ml
 /// The current time.
@@ -708,25 +708,25 @@ fn unix_millis(time: local Time) -> i64
 /// The moment that is this many milliseconds after the start of 1970 in UTC.
 fn from_unix_millis(millis: i64) -> Time
 
-/// A length of time of this many milliseconds. A negative number gives zero.
+/// A length of time of this many milliseconds. Panics if the number is negative, as `seconds`,
+/// `minutes`, `hours`, and `days` do: `time.minus(duration)` goes back in time.
 fn millis(count: i64) -> Duration
 
-/// A length of time of this many seconds. A negative number gives zero. Panics if the milliseconds
-/// do not fit an `i64`; `checked_seconds` gives `None` instead.
+/// A length of time of this many seconds. Panics if the number is negative or the milliseconds do
+/// not fit an `i64`; `checked_seconds` gives `None` instead.
 fn seconds(count: i64) -> Duration
 
-/// `seconds`, or `None` if the milliseconds do not fit an `i64`.
+/// `seconds`, or `None` if the number is negative or the milliseconds do not fit an `i64`.
 fn checked_seconds(count: i64) -> Option[Duration]
 
-/// A length of time of this many minutes. A negative number gives zero. Panics if the milliseconds
-/// do not fit an `i64`, as `hours` and `days` do.
+/// A length of time of this many minutes.
 fn minutes(count: i64) -> Duration
 
-/// A length of time of this many hours, of 60 minutes each. A negative number gives zero.
+/// A length of time of this many hours, of 60 minutes each.
 fn hours(count: i64) -> Duration
 
-/// A length of time of this many days, of 24 hours each. A negative number gives zero. A day in a
-/// time zone can be shorter or longer: `Date.plus_days` of `std/date` counts those.
+/// A length of time of this many days, of 24 hours each. A day in a time zone can be shorter or
+/// longer: `Date.plus_days` of `std/date` counts those.
 fn days(count: i64) -> Duration
 
 /// The units of a length of time.
@@ -735,8 +735,18 @@ fn parts(duration: local Duration) -> DurationParts
 /// The length of time in milliseconds.
 fn to_millis(duration: local Duration) -> i64
 
+/// The length of time in whole seconds. What is left of the last one is dropped.
+fn to_seconds(duration: local Duration) -> i64
+
 /// `Duration + Duration`, or `None` if the result does not fit an `i64`.
 fn checked_add(duration: local Duration, other: local Duration) -> Option[Duration]
+
+/// `Duration - Duration`, or `None` if `other` is longer.
+fn checked_sub(duration: local Duration, other: local Duration) -> Option[Duration]
+
+/// The duration this many times. Panics if the number is negative or the result does not fit an
+/// `i64`.
+fn times(duration: local Duration, count: i64) -> Duration
 
 /// The moment that is `duration` later. Panics if the result is not a `Time`; `checked_plus` gives
 /// `None` instead.
@@ -744,6 +754,13 @@ fn plus(time: local Time, duration: local Duration) -> Time
 
 /// `plus`, or `None` if the result is not a `Time`.
 fn checked_plus(time: local Time, duration: local Duration) -> Option[Time]
+
+/// The moment that is `duration` earlier. Panics if the result is not a `Time`; `checked_minus`
+/// gives `None` instead.
+fn minus(time: local Time, duration: local Duration) -> Time
+
+/// `minus`, or `None` if the result is not a `Time`.
+fn checked_minus(time: local Time, duration: local Duration) -> Option[Time]
 
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
 fn since(later: local Time, earlier: local Time) -> Duration
@@ -8163,7 +8180,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Display, Debug, Arbitrary, ToParts
+// Traits: Eq, Ord, Add, Sub, Display, Debug, Arbitrary, ToParts
 
 /// A message without anything in it.
 pub type Empty = {

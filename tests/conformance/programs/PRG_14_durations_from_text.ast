@@ -9,7 +9,7 @@ fn read(text: String) -> Option[i64] {
 test "lengths of time of larger units" {
   assert(Duration.minutes(90) == Duration.seconds(5400))
   assert(Duration.hours(24) == Duration.days(1) && Duration.days(2).to_millis() == 172800000)
-  assert(Duration.minutes(-1) == Duration.millis(0) && Duration.days(-1) == Duration.hours(-1))
+  assert(Duration.millis(2999).to_seconds() == 2)
 }
 
 test "the units of a length of time" {

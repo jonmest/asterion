@@ -4639,36 +4639,25 @@ fn unix_millis(#0 time: Time) {
   #1
 }
 fn from_unix_millis(#0 millis: i64) Time(#0)
-fn millis(#0 count: i64) Duration(match i64.less(#0, 0i64) {
-  true => 0i64
-  false => #0
-})
-fn seconds(#0 count: i64) Duration(match i64.less(#0, 0i64) {
-  true => 0i64
-  false => i64.multiply(#0, 1000i64)
-})
+fn millis(#0 count: i64) Duration(not_negative(#0))
+fn seconds(#0 count: i64) Duration(i64.multiply(not_negative(#0), 1000i64))
 fn checked_seconds(#0 count: i64) {
   match i64.less(#0, 0i64) {
-    true => return Option[Duration].Some { _0: Duration(0i64) }
+    true => return Option[Duration].None { }
     false => ()
   }
-  match checked_mul(#0, 1000i64) {
-    Some{_0: #1 millis: i64} => Option[Duration].Some { _0: Duration(#1) }
-    None{} => Option[Duration].None { }
-  }
+  map[i64, Duration, ()](checked_mul(#0, 1000i64), fn(#1 millis: i64) Duration(#1))
 }
-fn minutes(#0 count: i64) Duration(match i64.less(#0, 0i64) {
-  true => 0i64
-  false => i64.multiply(#0, 60000i64)
-})
-fn hours(#0 count: i64) Duration(match i64.less(#0, 0i64) {
-  true => 0i64
-  false => i64.multiply(#0, 3600000i64)
-})
-fn days(#0 count: i64) Duration(match i64.less(#0, 0i64) {
-  true => 0i64
-  false => i64.multiply(#0, day_millis())
-})
+fn minutes(#0 count: i64) Duration(i64.multiply(not_negative(#0), 60000i64))
+fn hours(#0 count: i64) Duration(i64.multiply(not_negative(#0), 3600000i64))
+fn days(#0 count: i64) Duration(i64.multiply(not_negative(#0), day_millis()))
+fn not_negative(#0 count: i64) {
+  match i64.less(#0, 0i64) {
+    true => panic(join("a length of time cannot be negative, as ", i64.text(#0), " is: `time.minus(duration)` goes back"))
+    false => ()
+  }
+  #0
+}
 fn impl Eq for DurationParts.eq(#0 self: DurationParts, #1 other: DurationParts) match match i64.equal(#0.days, #1.days) {
   true => i64.equal(#0.hours, #1.hours)
   false => false
@@ -4694,6 +4683,7 @@ fn to_millis(#0 duration: Duration) {
   let wrapped(#1 count: i64) = #0
   #1
 }
+fn to_seconds(#0 duration: Duration) i64.divide(to_millis(#0), 1000i64)
 fn impl Display for Duration.display(#0 self: Duration) duration_text(#0)
 fn impl Debug for Duration.debug(#0 self: Duration) join(impl Display for Duration.display(#0))
 fn duration_text(#0 duration: Duration) {
@@ -4759,12 +4749,26 @@ fn checked_add(#0 duration: Duration, #1 other: Duration) match checked_add(to_m
   Some{_0: #2 millis: i64} => Option[Duration].Some { _0: Duration(#2) }
   None{} => Option[Duration].None { }
 }
+fn impl Sub for Duration.sub(#0 self: Duration, #1 other: Duration) expect[Duration](checked_sub(#0, #1), "a longer length of time was taken from a shorter one")
+fn checked_sub(#0 duration: Duration, #1 other: Duration) {
+  let #2 left: i64 = i64.subtract(to_millis(#0), to_millis(#1))
+  match i64.less(#2, 0i64) {
+    true => Option[Duration].None { }
+    false => Option[Duration].Some { _0: Duration(#2) }
+  }
+}
+fn times(#0 duration: Duration, #1 count: i64) Duration(i64.multiply(to_millis(#0), not_negative(#1)))
 fn plus(#0 time: Time, #1 duration: Duration) Time(i64.add(unix_millis(#0), to_millis(#1)))
 fn checked_plus(#0 time: Time, #1 duration: Duration) match checked_add(unix_millis(#0), to_millis(#1)) {
   Some{_0: #2 millis: i64} => Option[Time].Some { _0: Time(#2) }
   None{} => Option[Time].None { }
 }
-fn since(#0 later: Time, #1 earlier: Time) millis(i64.subtract(unix_millis(#0), unix_millis(#1)))
+fn minus(#0 time: Time, #1 duration: Duration) Time(i64.subtract(unix_millis(#0), to_millis(#1)))
+fn checked_minus(#0 time: Time, #1 duration: Duration) match checked_sub(unix_millis(#0), to_millis(#1)) {
+  Some{_0: #2 millis: i64} => Option[Time].Some { _0: Time(#2) }
+  None{} => Option[Time].None { }
+}
+fn since(#0 later: Time, #1 earlier: Time) Duration(max(i64.subtract(unix_millis(#0), unix_millis(#1)), 0i64))
 fn start_of(#0 year: i32, #1 month: i32, #2 day: i32) {
   let (#3 year: i64, #4 month: i64, #5 day: i64) = (to_i64(#0), to_i64(#1), to_i64(#2))
   match match match match i64.less(#4, 1i64) {
@@ -7961,7 +7965,7 @@ fn timestamp(#0 time: Time) {
 }
 fn span(#0 duration: Duration) {
   let #1 millis: i64 = to_i64(i32.divide(#0.nanos, 1000000i32))
-  millis(saturating_add(saturating_mul(#0.seconds, 1000i64), #1))
+  millis(max(saturating_add(saturating_mul(#0.seconds, 1000i64), #1), 0i64))
 }
 fn duration(#0 span: Duration) {
   let #1 millis: i64 = to_millis(#0)
@@ -20045,7 +20049,7 @@ fn keep(#0 name: String, #1 number: i64, #2 ends: Duration, #3 since: Time) does
     true => {
       perform Async.sleep(#4)
       let #6 now: Time = perform Clock.now()
-      let #7 left: Duration = millis(i64.subtract(to_millis(#2), to_millis(since(#6, #5))))
+      let #7 left: Duration = unwrap_or[Duration](checked_sub(#2, since(#6, #5)), millis(0i64))
       let #9 kept_now: Option[Result[Bool, RedisError]] = timeout[Result[Bool, RedisError], Redis](#7, fn() does (Async, Redis) try #8 handler: Fail[RedisError] script[Bool] by {impl FromReply for Bool}(keeping(), Array[String].of(key(#0)), Array[String].of(join(i64.text(#1)), join(i64.text(max(to_millis(#2), 1i64))))) with #8)
       let #10 has_time: Bool = i64.less(i64.add(to_millis(since(perform Clock.now(), #5)), to_millis(#4)), to_millis(#2))
       match #9 {
@@ -20439,8 +20443,8 @@ fn set(#0 key: String, #1 value: Array[u8], #2 options: Array[String]) does (Sto
               true => return Reply.Nothing { }
               false => ()
             }
-            "ex" => #4 = Option[Time].Some { _0: plus(#5, seconds(#11())) }
-            "px" => #4 = Option[Time].Some { _0: plus(#5, millis(#11())) }
+            "ex" => #4 = Option[Time].Some { _0: plus(#5, seconds(max(#11(), 0i64))) }
+            "px" => #4 = Option[Time].Some { _0: plus(#5, millis(max(#11(), 0i64))) }
             "exat" => #4 = Option[Time].Some { _0: from_unix_millis(i64.multiply(#11(), 1000i64)) }
             "pxat" => #4 = Option[Time].Some { _0: from_unix_millis(#11()) }
             "keepttl" => #4 = and_then[Kept, Time, ()](#3, fn(#12 found: Kept) #12.ends)
@@ -30708,13 +30712,10 @@ fn retry[T, X, E](#0 settings: Retry, #1 decide: fn(X) -> Decision, #2 report: O
           After{_0: #10 duration: Duration} => #10
         }
         let #12 wait: Duration = wait_for(#0, #5, #11)
-        let #13 used: Duration = since(perform Clock.now(), #4)
-        match match match compare[Duration] by {impl Ord for Duration}(#13, #0.limit) {
-          Less{} => false
-          _ => true
-        } {
+        let #13 left: Duration = unwrap_or[Duration](checked_sub(#0.limit, since(perform Clock.now(), #4)), millis(0i64))
+        match match eq[Duration] by {impl Eq for Duration}(#13, millis(0i64)) {
           true => true
-          false => match compare[Duration] by {impl Ord for Duration}(#12, remaining(#0.limit, #13)) {
+          false => match compare[Duration] by {impl Ord for Duration}(#12, #13) {
             Greater{} => true
             _ => false
           }
@@ -30735,7 +30736,6 @@ fn retry[T, X, E](#0 settings: Retry, #1 decide: fn(X) -> Decision, #2 report: O
   }
   panic("unreachable")
 }
-fn remaining(#0 limit: Duration, #1 used: Duration) millis(i64.subtract(to_millis(#0), to_millis(#1)))
 fn check_retry(#0 settings: Retry) {
   match usize.equal(#0.most, 0usize) {
     true => panic("a retry policy needs at least one try")
@@ -37757,6 +37757,9 @@ impl Debug for Duration {
 }
 impl Add for Duration {
   add = impl Add for Duration.add
+}
+impl Sub for Duration {
+  sub = impl Sub for Duration.sub
 }
 impl Display for Time {
   display = impl Display for Time.display

@@ -674,7 +674,7 @@ pub fn timestamp(time: local Time) -> Timestamp {
 /// below zero.
 pub fn span(duration: local Duration) -> clock.Duration {
   let millis = (duration.nanos / 1000000).to_i64()
-  clock.millis(duration.seconds.saturating_mul(1000).saturating_add(millis))
+  clock.millis(duration.seconds.saturating_mul(1000).saturating_add(millis).max(0))
 }
 
 /// A `Duration` of `std/clock` as a message.

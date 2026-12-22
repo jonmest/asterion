@@ -102,7 +102,7 @@
 
 ## 6. Waiting
 - **[EFF-20]** Code that waits says so with the standard effect `Async` from `std/async`. There are no `async` and `await` keywords: a function that waits is called like any other, and its row names `Async`.
-- **[EFF-41]** **Timers:** `Async.sleep(duration)` waits for at least that long, and gives `Unit`. While a program waits, it uses no processor time. A `Duration` is a length of time, from `std/clock`: `Duration.millis(n)` and `Duration.seconds(n)` make one from an `i64`, and a negative one is as long as none. `Duration.seconds(n)` panics if the milliseconds do not fit an `i64`, and `Duration.checked_seconds(n)` gives `None` for that (`[PRG-14]`). Durations are compared, and added with `+`; `Duration.checked_add(duration, other)` gives `None` if the sum does not fit an `i64`.
+- **[EFF-41]** **Timers:** `Async.sleep(duration)` waits for at least that long, and gives `Unit`. While a program waits, it uses no processor time. A `Duration` is a length of time, from `std/clock`: `Duration.millis(n)` and `Duration.seconds(n)` make one from an `i64`. It is never negative: a negative number is a panic, and so are milliseconds that do not fit an `i64`, while `Duration.checked_seconds(n)` gives `None` for both (`[PRG-14]`). Durations are compared, and calculated with `+`, `-`, and `times`.
   ```ml
   import std/async with Async
   import std/clock with Duration

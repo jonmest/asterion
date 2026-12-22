@@ -502,6 +502,8 @@ fn main() -> Unit does Console, Fail[TimeError] {
 }
 ```
 
+`time.plus(duration)` and `time.minus(duration)` go forward and back, `later.since(earlier)` is the time between two moments, and durations have `+`, `-`, and `times`. So the start of the last seven days is `Clock.now().minus(Duration.days(7))`. A length of time is never negative: `Duration.days(-7)` stops the program and says so.
+
 Tasks run while other code goes on. `async.scope` gives you a place to start them. `spawn` starts a task and gives a `Task`; `wait` waits for the task and gives its result. Two pages load at once here, so it takes about 50 ms instead of 100 ms. `start` is `spawn` for a task whose result nobody needs:
 
 ```ml
