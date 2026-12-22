@@ -175,7 +175,7 @@ let price = Decim            Decimal          std/decimal
                              DecimalError     std/decimal
 ```
 
-This adds `import std/decimal with Decimal`, or the name to the import of `std/decimal` that is there. A function comes with its module: `req` offers `http.request`. `json.` offers what `std/json` has before it is imported, and `order.` also the functions of traits that need an import, such as `encode`.
+This adds `import std/decimal with Decimal`, or the name to the import of `std/decimal` that is there. A function comes with its module: `minu` offers `clock.minutes`. `json.` offers what `std/json` has before it is imported, and `order.` also the functions of traits that need an import, such as `encode`.
 
 **It repairs mistakes.** Most messages that say what to write can do it. Put the cursor on the message and ask for the fixes, which are called code actions or quick fixes:
 
