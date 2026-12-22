@@ -18,6 +18,7 @@ path = "src/main.rs"
 # Named here without `workspace = true`: `cargo machete` looks for the workspace of a manifest in
 # the folders above it, so it would read `compiler/Cargo.toml` for this one and skip it.
 asterion-abi = { path = "../crates/asterion-abi" }
+asterion-runtime-compress = { path = "crates/asterion-runtime-compress", features = ["full"], optional = true }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
 asterion-runtime-http = { path = "crates/asterion-runtime-http", default-features = false }
 asterion-runtime-io = { path = "crates/asterion-runtime-io" }
@@ -29,18 +30,23 @@ asterion-runtime-tasks = { path = "crates/asterion-runtime-tasks" }
 asterion-runtime-values = { path = "crates/asterion-runtime-values" }
 libc = "=0.2.191"
 
-# `tls` gives the start program TLS and HTTP/2, and `compression` gives it brotli and zstd for the
-# answers of the client (decisions 0029 and 0035). `asterion` uses the start program without them
-# for a program that cannot send requests, which is about half the size.
+# There are three start programs (decisions 0029 and 0036). `full` gives the start program everything
+# that talks to other machines and that not every program needs: TLS, HTTP/2, brotli and zstd, and the
+# client of Postgres (decisions 0034 and 0035). `asterion` uses the one without it, which is about half
+# the size, for a program that needs none of this. `kafka` adds the client of Kafka to the full one. It
+# is C and needs `with-musl.sh`.
 [features]
-default = ["tls", "compression"]
-tls = ["asterion-runtime-http/tls"]
-compression = ["asterion-runtime-http/compression"]
-# `postgres` gives it the client of Postgres as well, which only a program that performs an
-# operation of `Postgres` needs (decision 0034).
-postgres = ["tls", "dep:asterion-runtime-postgres"]
-# `kafka` does the same for the client of Kafka, which is C and needs `with-musl.sh` (decision 0036).
-kafka = ["tls", "dep:asterion-runtime-kafka"]
+default = ["full"]
+full = [
+    "dep:asterion-runtime-compress",
+    "asterion-runtime-http/tls",
+    "asterion-runtime-http/compression",
+    "dep:asterion-runtime-postgres",
+    "regex",
+]
+# `regex` gives it `std/regex` (decision 0043).
+regex = ["asterion-runtime-values/regex"]
+kafka = ["full", "dep:asterion-runtime-kafka"]
 
 # The start program and the crates of the runtime library under it, in layers (decision 0030).
 # The profiles and lints below apply to all of them.
@@ -56,6 +62,7 @@ publish = false
 
 [workspace.dependencies]
 asterion-abi = { path = "../crates/asterion-abi" }
+asterion-runtime-compress = { path = "crates/asterion-runtime-compress", default-features = false }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
 asterion-runtime-http = { path = "crates/asterion-runtime-http" }
 asterion-runtime-io = { path = "crates/asterion-runtime-io" }
@@ -72,7 +79,9 @@ tokio = { version = "=1.54.2", default-features = false, features = ["rt-multi-t
 hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server", "client"] }
 http-body-util = { version = "=0.1.5", default-features = false }
 flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
+brotli = { version = "=9.1.6", default-features = false, features = ["std"] }
 brotli-decompressor = { version = "=6.4.2", default-features = false, features = ["std"] }
+crc32fast = "=1.5.6"
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
 argon2 = { version = "=0.6.0", default-features = false, features = ["zeroize"] }
 rdkafka = { version = "=0.40.0", default-features = false, features = ["libz-static", "ssl-vendored", "zstd"] }
@@ -82,6 +91,7 @@ rustls-native-certs = "=0.8.5"
 tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+regex = { version = "=1.13.2", default-features = false, features = ["std", "unicode"] }
 
 [lints]
 workspace = true

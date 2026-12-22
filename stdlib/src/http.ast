@@ -125,10 +125,11 @@ pub type Request = {
   url: String,
   headers: Array[Header],
   body: Array[u8],
+  /// Whether the client goes on to the address that an answer points to, at most 20 times. A server
+  /// does not read it.
+  follows_redirects: Bool,
   /// The parts of the path that the route of a server names, with their texts: `part` reads one.
   parts: Array[(String, String)],
-  /// Whether the client goes on to the address that an answer points to, at most 20 times.
-  follow: Bool,
 }
   deriving (Eq, Debug)
 
@@ -316,7 +317,13 @@ pub fn with_keys(settings: Settings, keys: TlsKeys) -> Settings {
 
 /// A request with no headers and an empty body.
 pub fn request(method: Method, url: String) -> Request {
-  Request { method, url, headers: [], body: [], parts: [], follow: true }
+  Request { method, url, headers: [], body: [], follows_redirects: true, parts: [] }
+}
+
+/// The request for only this address: an answer that points to another one, such as one with the
+/// status 302, is the answer. So nobody else gets the headers and the body.
+pub fn without_redirects(request: local Request) -> Request {
+  { request with follows_redirects: false }
 }
 
 /// A request or an answer, which has headers.

@@ -2,7 +2,8 @@
 
 What the objects of the runtime library of the native target hold (decision 0030): text, numbers,
 arrays, lists, records, arrays of bytes, and objects of handlers. It uses `asterion-abi` and
-`asterion-runtime-objects`, and nothing above them; it has no third-party crates.
+`asterion-runtime-objects`, and nothing above them. Its optional feature `regex` adds the crate
+`regex`, which matches the patterns of `std/regex` (decision 0043).
 
 ## What is in it
 
@@ -19,6 +20,9 @@ arrays, lists, records, arrays of bytes, and objects of handlers. It uses `aster
   `u8`, for the answers of system effects.
 - **`handlers.rs`.** `handlers::find` is the one search of a handler by its key in an object of
   handlers and its parents; the exports and the tasks both use it.
+- **`regex.rs`.** With the feature `regex`, the four functions of `std/regex`: check a pattern,
+  the matches of a pattern, the groups of the first match, and the names of the groups. Offsets
+  count characters, not bytes. Without the feature the file is not compiled.
 
 ## What callers rely on
 

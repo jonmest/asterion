@@ -89,7 +89,7 @@ fn main() -> Unit does Http, Files, HttpParts, HttpServer, Async, Console, Fail[
     print_line(shown(http.request(Post, "${base}/entries").with_json(entry), ["content-type"]))
     print_line(shown(http.request(Post, "${base}/entries").with_text("{}"), []))
     print_line(shown(http.request(Get, "${base}/away"), ["set-cookie"]))
-    let stay = { http.request(Get, "${base}/away") with follow: false }
+    let stay = http.request(Get, "${base}/away").without_redirects()
     print_line(shown(stay.with_header("cookie", "name=Bo"), ["location", "x-frame-options"]))
     print_line(shown(http.request(Get, "${base}/parts"), ["x-frame-options"]))
     print_line(shown(http.request(Head, "${base}/parts"), ["x-frame-options"]))

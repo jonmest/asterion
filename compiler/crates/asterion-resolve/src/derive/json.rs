@@ -275,12 +275,12 @@ impl Writer<'_> {
         )
     }
 
-    fn call_function(&mut self, function: ItemId, values: &[ExprId]) -> ExprId {
+    pub(super) fn call_function(&mut self, function: ItemId, values: &[ExprId]) -> ExprId {
         let function = self.add(Expr::Function(function), self.node);
         self.apply(function, values, self.node)
     }
 
-    fn apply(&mut self, function: ExprId, values: &[ExprId], node: NodeId) -> ExprId {
+    pub(super) fn apply(&mut self, function: ExprId, values: &[ExprId], node: NodeId) -> ExprId {
         let arguments = values.iter().map(|value| Argument {
             label: None,
             value: *value,
@@ -321,7 +321,7 @@ impl Writer<'_> {
         self.add(Expr::Tuple(Box::new([name, value])), self.node)
     }
 
-    fn array(&mut self, elements: Vec<ExprId>) -> ExprId {
+    pub(super) fn array(&mut self, elements: Vec<ExprId>) -> ExprId {
         let list = Expr::List {
             elements: elements.into(),
             rest: None,
@@ -336,7 +336,7 @@ impl Writer<'_> {
         })
     }
 
-    fn string(&mut self, text: &str) -> ExprId {
+    pub(super) fn string(&mut self, text: &str) -> ExprId {
         self.literal(Literal::String(self.symbols.intern(text)))
     }
 }

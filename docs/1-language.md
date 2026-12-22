@@ -228,7 +228,7 @@ fn main() -> Unit does Console, Env, Fail[String] {
 }
 ```
 
-What stands after the folder in `asterion run report sales.csv` are the arguments of the program, which `Env.args()` of `std/env` gives.
+What stands after the folder in `asterion run report sales.csv` are the arguments of the program, which `Env.args()` of `std/env` gives. A program with options reads them into a record instead ([A Program for the Command Line](#a-program-for-the-command-line)), and can end with an exit code of its own.
 
 A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program with exit code 101 and cannot be caught. The functions in [Functions that cannot stop the program](5-safe.md) give `None` or `Err` instead of a panic when a value comes from outside.
 
@@ -355,6 +355,71 @@ i32.min(3, 4)   // 3
 A divisor or a result that comes from outside can be zero or too large: the `checked_*` functions, such as `checked_div` and `checked_add`, give `None` instead of stopping the program; see [Functions that cannot stop the program](5-safe.md).
 
 Every function that the standard library has is in [`4-library.md`](4-library.md).
+
+### A Program for the Command Line
+`std/args` reads the arguments of a program into a record. The type of a field says how it is read, and the comment above it is its help:
+
+```ml
+import std/args with Program
+import std/console with StandardError
+import std/env with Env
+
+/// Shrinks pictures.
+type Options = {
+  /// Says what it does.
+  verbose: Bool,
+  /// The longest side in pixels.
+  size: u32,
+  /// Where to write them, instead of beside the old ones.
+  folder: Option[String],
+  /// The pictures.
+  pictures: Array[String],
+} deriving (Arguments)
+
+fn program() -> Program {
+  args.program("shrink").short("verbose", 'v').default("size", "800").positional("pictures")
+}
+
+fn main() -> ExitCode does Env, Console, StandardError {
+  with options: Options = args.run(program())
+  for picture in options.pictures { print_line("${picture} to ${options.size}") }
+  exit_code(if options.pictures.is_empty() { 1 } else { 0 })
+}
+```
+
+`shrink -v --size=400 a.png b.png` runs the code after `with`. `shrink --help` writes the help, and `shrink --sise 400` ends with the exit code 2 after one message:
+
+```text
+error: there is no option `--sise`: did you mean `--size`?
+`shrink --help` shows what can be given
+```
+
+A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its own options. A sum type whose variants hold nothing is a choice, as in `--color never`. A test needs no arguments of the system, because `args.parse(program(), ["-v", "a.png"])` is a function without effects that gives a `Result`.
+
+`std/path` puts paths together and takes them apart, and `std/files` works with whole files and folders:
+
+```ml
+for entry in files.walk("notes") {
+  if path.extension(entry.path) == Some("md") { print_line(files.read_text(entry.path)) }
+}
+files.save_text("report.txt", report)   // the whole old file or the whole new one, also after a crash
+files.with_temporary_folder(fn(folder) {
+  files.copy("report.txt", path.join(folder, "copy.txt"))
+})   // the folder is gone, also after a failure
+```
+
+What `files.walk` and temporary folders need is the effect `FileSystem`, which only native programs have.
+
+A program can carry files inside itself, so that it is one file to install. `packed.text("schema.sql")` of `std/packed` is the content of `src/schema.sql` at the time when the program was built, and a file that is missing is an error then:
+
+```ml
+import std/packed
+
+let schema: String = packed.text("schema.sql")
+let logo: Array[u8] = packed.bytes("logo.png")
+```
+
+`examples/log_report` uses all of this, and `examples/word_count` is a small one with options.
 
 ## 6. Waiting and Tasks
 Waiting is an effect too, called `Async`. A function that waits says so in its type, like every other effect:
@@ -647,7 +712,7 @@ fn service() -> Array[Route[()]] {
 }
 ```
 
-A real program checks the cookie against what it keeps. `log.request`, `metrics.request`, and `trace.request` go around routes in the same way, and `around.within` is a time limit. `http.new_cookie` makes a cookie that scripts and other sites cannot use, and `with_cookie` puts it into an answer. `route.group("/api", routes)` has a path in front, and `route.files("/", folder)` answers with files.
+A real program checks the cookie against what it keeps. `log.request`, `metrics.request`, and `trace.request` go around routes in the same way, and `around.within` is a time limit. `with around.packed(request)` sends text in fewer bytes to clients that can read them, and leaves out answers whose length could tell a secret to another site. `http.new_cookie` makes a cookie that scripts and other sites cannot use, and `with_cookie` puts it into an answer. `route.group("/api", routes)` has a path in front, and `route.files("/", folder)` answers with files.
 
 What a server remembers between requests comes from an effect. Its handler is around `serve`, so every request asks the same handler. The answers here are `visit 1`, `visit 2`, and so on. A test gives the routes its own handler of `Visits`, and a real program could give one that uses a database. `examples/web_server` is a whole server like this, with its tests:
 
@@ -820,6 +885,39 @@ fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[DynamoErro
 In `expr`, every word that is not a keyword or a function is the name of an attribute, and names and values go to the server apart from the text. `put`, `update`, and `delete` only make a write: `dynamo.write` does it, and `dynamo.transact_write` does several together or none. A condition that is not true is the failure `ConditionFailed`. A search is read with `page`, which also gives the search for the next page, with `each`, or with `all`. Requests that DynamoDB did not take are sent again for up to 15 seconds.
 
 `options_from_env` takes the region from `AWS_REGION` and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or from the container or the virtual machine that the program runs in. `AWS_ENDPOINT_URL_DYNAMODB` is the address of a DynamoDB for tests. A test needs none: `dynamo.answered` handles `Dynamo` with a function. `examples/links_database` is a web service with all of this.
+### Files in an Object Storage
+A service that runs on several machines keeps the files of its users in an object storage: a server where each file has a key. `std/objects` works with every server that speaks the protocol of S3, rented or your own. Code performs the effect `Objects`, and `server.keep` connects it:
+
+```ml
+import std/async with Async
+import std/clock with Clock, Duration
+import std/env with Env
+import std/http with Http
+import std/objects with ObjectError, Objects, about
+import std/objects/server
+import std/random with Random
+
+fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectError] {
+  objects.put("letters/${name}", letter.to_bytes(), about("text/plain"), only: IfAbsent)
+}
+
+fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[ObjectError] {
+  with server.keep(server.options_from_env())
+  keep_letter("tea.txt", "Dear Ada")
+  print_line(objects.get("letters/tea.txt").text())
+  objects.each(objects.search("letters/"), fn(item) print_line("${item.key}: ${item.size}"))
+  print_line(objects.download_link("letters/tea.txt", Duration.seconds(600)))
+}
+```
+
+`options_from_env` reads the address of the server, the bucket, and the keys from `OBJECTS_ADDRESS`, `OBJECTS_BUCKET`, `OBJECTS_KEY`, and `OBJECTS_SECRET`. With `only: IfAbsent`, `put` fails if the key is taken, and with `only: IfVersion(version)` if somebody else wrote the object since it was read.
+
+`put_parts` writes a file that is larger than the memory, as in `with write = objects.put_parts(key, about("video/mp4"))`, and `get_parts` reads one. If the code that writes fails or is stopped, nothing is left of the file.
+
+`download_link` gives a URL with which anyone can read one object for some time, and `upload_link` a request with which a browser writes one, so that large files do not pass through the service. `examples/photo_album` does that.
+
+A test runs the same code with `with memory.keep` of `std/objects/memory`, without a server. During development, `with folder.keep("data")` of `std/objects/folder` keeps the objects as files. Only the native target has these modules.
+
 ### Messages
 `std/kafka` sends messages to Kafka and reads them. Code performs the effect `Messages`, and `kafka.connect` connects it to servers:
 
@@ -928,20 +1026,85 @@ fn main() -> Unit does Random, Console {
 }
 ```
 
-A program keeps its key as text, with `crypto.key_to_text` and `crypto.key_from_text`, and makes another one for each purpose with `crypto.derive(key, "cookies")`. `crypto.sha256`, `hmac_sha256`, `is_same`, `hex`, and `base64_url` are there as well. `std/crypto/password` keeps passwords: `hash`, `matches`, and `needs_new`, which says when to make a hash again.
+A program keeps its key as text, with `crypto.key_to_text` and `crypto.key_from_text`, and makes another one for each purpose with `crypto.derive(key, "cookies")`. `crypto.sha256`, `hmac_sha256`, `is_same`, `hex`, and `base64_url` are there as well.
 
-`std/crypto/token` makes the signed tokens (JWT) that many services send to each other, and checks them. The key says the algorithm, never the token, and `rules` asks for an issuer, an audience, and an end:
+`std/crypto/password` keeps passwords. `matches` takes what the store has for a name, also `None`, and then takes as long as for a wrong password, so that nobody can find out from the time which names exist. After a right one, `needs_new` says whether to keep a new hash, because the old one has less work than new ones have:
 
 ```ml
-import std/clock with Clock
-import std/crypto/token with CheckingKey, TokenError
+import std/async with Async
+import std/crypto/password
+import std/random with Random
+
+effect Accounts {
+  fn hash_of(name: String) -> Option[String]
+  fn keep(name: String, hash: String) -> Unit
+}
+
+fn sign_in(name: String, secret: String) -> Bool does Accounts, Random, Async {
+  let stored = Accounts.hash_of(name)
+  if !password.matches(secret, stored) { return false }
+  if stored.map(fn(hash) password.needs_new(hash)) == Some(true) {
+    Accounts.keep(name, password.hash(secret))
+  }
+  true
+}
+```
+
+`std/crypto/token` makes the signed tokens (JWT) that many services send to each other, and checks them. The key says the algorithm, never the token, and it belongs to one issuer, so a list with the keys of several issuers is safe. `rules` asks for an audience and an end:
+
+```ml
+import std/clock with Clock, Duration
+import std/crypto/keys
+import std/crypto/token with CheckingKey, SigningKey, TokenError
+import std/random with Random
+
+fn made(name: String, key: SigningKey) -> String does Clock, Random {
+  let claims = token.claims(name, Clock.now().plus(Duration.seconds(600)))
+  token.sign({ claims with issuer: Some("accounts"), audience: ["board"] }, key)
+}
+
+fn key_of_accounts(pem: String) -> Option[CheckingKey] {
+  keys.public_from_pem(pem).and_then(fn(key) token.checking_key(key, issuer: "accounts"))
+}
 
 fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenError] {
-  token.check(text, [key], token.rules(issuer: "accounts", audience: "board")).subject
+  let rules = { token.rules(audience: "board") with leeway: Duration.seconds(60) }
+  token.check(text, [key], rules).subject
 }
 ```
 
 When another system says which algorithm, which nonce, or which form of a key it wants, the modules `aead`, `digest`, `keys`, `signature`, and `agreement` below `std/crypto` have each of these to choose. Only the native target has cryptography, so such a program is run with `--target native`; a page has bytes as text and `is_same`.
+
+### Smaller Bytes and Zip Files
+`std/compress` makes bytes smaller, and `unpack` brings them back. `Gzip` is the form that everything reads, `Zstd` is fast, and `Brotli` makes text the smallest:
+
+```ml
+import std/compress with CompressError
+
+fn main() -> Unit does Console, Fail[CompressError] {
+  let letter = "tea and cake, ".repeat(100).to_bytes()
+  let small = compress.pack(Gzip, letter)
+  print_line("${small.len() < 100}")                                 // true
+  print_line("${compress.unpack(Gzip, small, most: 5000) == letter}")   // true
+}
+```
+
+A few bytes can stand for a million, so `unpack` stops at a limit, which is 16 MiB if the program names none. For bytes that do not fit into the memory, `pack_parts` stands between the code that makes them and the function that takes them, as in `with write = compress.pack_parts(Gzip, fn(part) http.write(out, part))`. `unpack_parts` is the way back.
+
+`std/compress/zip` puts many files into one:
+
+```ml
+import std/compress/zip with ZipError
+
+fn main() -> Unit does Console, Fail[ZipError] {
+  let packed = zip.pack([("letter.txt", "Hello".to_bytes()), ("photos/tea.txt", [])])
+  let archive = zip.open(packed)
+  for entry in zip.entries(archive) { print_line("${entry.name}: ${entry.size}") }
+  print_line(zip.read(archive, "letter.txt").debug())
+}
+```
+
+`zip.open_file` opens one on the disk, `zip.extract` unpacks it into a folder, and `zip.pack_parts` writes one while it is sent. A name such as `../../etc/passwd`, which would lead out of the folder, is a failure. Both modules are only on the native target.
 
 ## 8. Pages
 [Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page of `ui` is made of.
@@ -1465,7 +1628,7 @@ ports = [8080]
 environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 ```
 
-- `files` are taken along with their paths. The program is started in the folder that has them, so `templates/page.html` is found as with `asterion run`.
+- `files` are taken along with their paths. The program is started in the folder that has them, so `templates/page.html` is found as with `asterion run`. What starts with `.` inside of a folder, such as `.env`, stays out, and the build says so. If you need such a file, name it too: `files = ["site", "site/.well-known"]`.
 - A variable with a value is set in the image, and one without has to be set by whoever starts it. A password or a key belongs to the second kind, because everybody who has the image can read what is in it.
 - A server in a container has to listen at `0.0.0.0`: `127.0.0.1` is only the container itself.
 - `name = "ghcr.io/acme/shop"` gives the image another name than the package, such as the one that a registry needs. The version of the package is its tag.

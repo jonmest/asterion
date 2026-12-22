@@ -9,181 +9,12 @@ use asterion_span::{
     Anchor, FileId, ItemId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap, UnorderedSet,
 };
 
+use crate::code::text::packed::{PackedError, ReadPacked};
 use crate::files::{File, Origin, Package, Source};
+use crate::library_files::{LIBRARY, PRELUDE};
 use crate::project::{Index, Link, Prepared, Project};
 use crate::surface::{Apis, Surface};
 use crate::trust::Audited;
-
-const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
-
-/// The other modules of the standard library.
-const LIBRARY: [(&str, &str); 57] = [
-    (
-        "std/option",
-        include_str!("../../../../stdlib/src/option.ast"),
-    ),
-    (
-        "std/result",
-        include_str!("../../../../stdlib/src/result.ast"),
-    ),
-    ("std/list", include_str!("../../../../stdlib/src/list.ast")),
-    ("std/map", include_str!("../../../../stdlib/src/map.ast")),
-    ("std/set", include_str!("../../../../stdlib/src/set.ast")),
-    (
-        "std/decimal",
-        include_str!("../../../../stdlib/src/decimal.ast"),
-    ),
-    (
-        "std/array",
-        include_str!("../../../../stdlib/src/array.ast"),
-    ),
-    (
-        "std/async",
-        include_str!("../../../../stdlib/src/async.ast"),
-    ),
-    ("std/aws", include_str!("../../../../stdlib/src/aws.ast")),
-    (
-        "std/clock",
-        include_str!("../../../../stdlib/src/clock.ast"),
-    ),
-    (
-        "std/console",
-        include_str!("../../../../stdlib/src/console.ast"),
-    ),
-    (
-        "std/crypto",
-        include_str!("../../../../stdlib/src/crypto.ast"),
-    ),
-    (
-        "std/crypto/aead",
-        include_str!("../../../../stdlib/src/crypto/aead.ast"),
-    ),
-    (
-        "std/crypto/agreement",
-        include_str!("../../../../stdlib/src/crypto/agreement.ast"),
-    ),
-    (
-        "std/crypto/digest",
-        include_str!("../../../../stdlib/src/crypto/digest.ast"),
-    ),
-    (
-        "std/crypto/keys",
-        include_str!("../../../../stdlib/src/crypto/keys.ast"),
-    ),
-    (
-        "std/crypto/signature",
-        include_str!("../../../../stdlib/src/crypto/signature.ast"),
-    ),
-    (
-        "std/crypto/token",
-        include_str!("../../../../stdlib/src/crypto/token.ast"),
-    ),
-    (
-        "std/dynamo",
-        include_str!("../../../../stdlib/src/dynamo.ast"),
-    ),
-    ("std/env", include_str!("../../../../stdlib/src/env.ast")),
-    (
-        "std/files",
-        include_str!("../../../../stdlib/src/files.ast"),
-    ),
-    (
-        "std/foreign",
-        include_str!("../../../../stdlib/src/foreign.ast"),
-    ),
-    ("std/http", include_str!("../../../../stdlib/src/http.ast")),
-    (
-        "std/http/around",
-        include_str!("../../../../stdlib/src/http/around.ast"),
-    ),
-    (
-        "std/http/client",
-        include_str!("../../../../stdlib/src/http/client.ast"),
-    ),
-    (
-        "std/http/events",
-        include_str!("../../../../stdlib/src/http/events.ast"),
-    ),
-    (
-        "std/http/fields",
-        include_str!("../../../../stdlib/src/http/fields.ast"),
-    ),
-    (
-        "std/http/form",
-        include_str!("../../../../stdlib/src/http/form.ast"),
-    ),
-    (
-        "std/http/route",
-        include_str!("../../../../stdlib/src/http/route.ast"),
-    ),
-    (
-        "std/http/socket",
-        include_str!("../../../../stdlib/src/http/socket.ast"),
-    ),
-    (
-        "std/http/url",
-        include_str!("../../../../stdlib/src/http/url.ast"),
-    ),
-    ("std/log", include_str!("../../../../stdlib/src/log.ast")),
-    (
-        "std/metrics",
-        include_str!("../../../../stdlib/src/metrics.ast"),
-    ),
-    ("std/net", include_str!("../../../../stdlib/src/net.ast")),
-    (
-        "std/postgres",
-        include_str!("../../../../stdlib/src/postgres.ast"),
-    ),
-    (
-        "std/remote",
-        include_str!("../../../../stdlib/src/remote.ast"),
-    ),
-    (
-        "std/crypto/password",
-        include_str!("../../../../stdlib/src/crypto/password.ast"),
-    ),
-    (
-        "std/random",
-        include_str!("../../../../stdlib/src/random.ast"),
-    ),
-    (
-        "std/string",
-        include_str!("../../../../stdlib/src/string.ast"),
-    ),
-    (
-        "std/trace",
-        include_str!("../../../../stdlib/src/trace.ast"),
-    ),
-    (
-        "std/kafka",
-        include_str!("../../../../stdlib/src/kafka.ast"),
-    ),
-    ("std/uuid", include_str!("../../../../stdlib/src/uuid.ast")),
-    (
-        "std/testing",
-        include_str!("../../../../stdlib/src/testing.ast"),
-    ),
-    (
-        "std/number",
-        include_str!("../../../../stdlib/src/number.ast"),
-    ),
-    ("std/i8", include_str!("../../../../stdlib/src/i8.ast")),
-    ("std/i16", include_str!("../../../../stdlib/src/i16.ast")),
-    ("std/char", include_str!("../../../../stdlib/src/char.ast")),
-    ("std/json", include_str!("../../../../stdlib/src/json.ast")),
-    ("std/i32", include_str!("../../../../stdlib/src/i32.ast")),
-    ("std/i64", include_str!("../../../../stdlib/src/i64.ast")),
-    ("std/u8", include_str!("../../../../stdlib/src/u8.ast")),
-    ("std/u16", include_str!("../../../../stdlib/src/u16.ast")),
-    ("std/u32", include_str!("../../../../stdlib/src/u32.ast")),
-    ("std/u64", include_str!("../../../../stdlib/src/u64.ast")),
-    (
-        "std/usize",
-        include_str!("../../../../stdlib/src/usize.ast"),
-    ),
-    ("std/f32", include_str!("../../../../stdlib/src/f32.ast")),
-    ("std/f64", include_str!("../../../../stdlib/src/f64.ast")),
-];
 
 /// What came out of [`compile`].
 #[derive(Debug, Default)]
@@ -326,24 +157,44 @@ pub fn compile(library: &Library, sources: impl IntoIterator<Item = Source>) -> 
     )
 }
 
-/// The standard library that the compiler brings: the path and the text of each module, in a
-/// fixed order.
-pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
-    [("prelude", PRELUDE)].into_iter().chain(LIBRARY)
-}
-
 /// Compiles a program. The first package is the program itself, and the others are the packages
 /// that it needs.
 #[must_use]
 pub fn compile_packages(library: &Library, packages: Vec<Package>) -> Compilation {
-    run(library, packages, Wanted::Program)
+    compile_with(library, packages, &no_files)
+}
+
+/// Compiles a program as [`compile_packages`] does, with a function that reads the files for
+/// `std/packed` (PRG-54).
+#[must_use]
+pub fn compile_with(
+    library: &Library,
+    packages: Vec<Package>,
+    packed: &ReadPacked<'_>,
+) -> Compilation {
+    run(library, packages, packed, Wanted::Program)
+}
+
+/// A program that comes without files cannot have packed ones.
+pub(crate) fn no_files(_package: usize, _path: &str) -> Result<Vec<u8>, PackedError> {
+    Err(PackedError::NoFiles)
 }
 
 /// Compiles a program as [`compile_packages`] does, and also finds out what is at each place of
 /// its code, for an editor.
 #[must_use]
 pub fn analyze(library: &Library, packages: Vec<Package>) -> Compilation {
-    run(library, packages, Wanted::Index)
+    analyze_with(library, packages, &no_files)
+}
+
+/// Compiles a program as [`analyze`] does, with a function that reads the files for `std/packed`.
+#[must_use]
+pub fn analyze_with(
+    library: &Library,
+    packages: Vec<Package>,
+    packed: &ReadPacked<'_>,
+) -> Compilation {
+    run(library, packages, packed, Wanted::Index)
 }
 
 /// What a compilation is for.
@@ -355,7 +206,12 @@ enum Wanted {
     Index,
 }
 
-fn run(library: &Library, packages: Vec<Package>, wanted: Wanted) -> Compilation {
+fn run(
+    library: &Library,
+    packages: Vec<Package>,
+    packed: &ReadPacked<'_>,
+    wanted: Wanted,
+) -> Compilation {
     let symbols = library.symbols.clone();
     let mut compilation = Compilation {
         files: library.files.clone(),
@@ -373,7 +229,10 @@ fn run(library: &Library, packages: Vec<Package>, wanted: Wanted) -> Compilation
             &mut compilation.files,
             &mut syntax,
         );
-        (prepared, project)
+        (
+            prepared,
+            project.map(|project| Project { packed, ..project }),
+        )
     });
     let mut found = vec![syntax];
     if let Some((prepared, Ok(project))) = parsed {
@@ -465,5 +324,6 @@ fn parse<'program>(
         library: &library.modules,
         others,
         packages: links,
+        packed: &no_files,
     })
 }

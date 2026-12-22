@@ -11,7 +11,7 @@ use asterion_resolve::{
 use asterion_span::ItemId;
 
 use crate::project::Project;
-use crate::shapes;
+use crate::surface::shapes;
 
 /// What a dependency of a program can do.
 #[derive(Debug, Clone, PartialEq, Eq)]

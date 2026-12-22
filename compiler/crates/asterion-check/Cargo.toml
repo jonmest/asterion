@@ -10,6 +10,7 @@ asterion-diag.workspace = true
 asterion-span.workspace = true
 asterion-spec.workspace = true
 asterion-resolve.workspace = true
+regex-syntax.workspace = true
 
 [dev-dependencies]
 asterion-syntax.workspace = true

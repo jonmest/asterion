@@ -24,6 +24,8 @@ download() {
 
 # Everything is in a function, so that a part of this file does nothing if the download of it stops.
 main() {
+    # With it, `cd` can go to a folder of the same name elsewhere.
+    unset CDPATH
     from=$releases/latest/download
     to=${HOME:-}/.local/bin
     while [ $# -gt 0 ]; do
@@ -60,7 +62,8 @@ main() {
     version=$("$name/asterion" --version) || fail "this \`asterion\` does not run here, so nothing was installed"
 
     mv -f "$name"/asterion-start* "$name/asterion" "$to/"
-    if [ -e "$to/ast" ] && [ "$(readlink "$to/ast")" != asterion ]; then
+    # A link counts also if what it leads to is not there now.
+    if { [ -e "$to/ast" ] || [ -L "$to/ast" ]; } && [ "$(readlink "$to/ast")" != asterion ]; then
         echo "$to/ast is another program and was left as it is, so there is no short name"
     else
         mv -f "$name/ast" "$to/"

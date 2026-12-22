@@ -1,8 +1,8 @@
 # `asterion-runtime-kafka`
 
 The client of Kafka of the runtime library of the native target, on `rdkafka` and the C library
-`librdkafka` under it (PRG-31, decision 0036). Only the start programs `asterion-start-kafka` and
-`asterion-start-postgres-kafka` have it. It uses `asterion-abi`, `asterion-runtime-objects`,
+`librdkafka` under it (PRG-31, decision 0036). Only the start program `asterion-start-kafka` has
+it. It uses `asterion-abi`, `asterion-runtime-objects`,
 `asterion-runtime-values`, `asterion-runtime-panics`, `asterion-runtime-io`, `rdkafka`, and `tokio`.
 
 ## What is in it
@@ -49,7 +49,7 @@ The client of Kafka of the runtime library of the native target, on `rdkafka` an
 ## Tests
 
 The crate compiles C, so its commands run through `with-musl.sh`, and `just lint` and `just test`
-leave it out. `just check-kafka` builds the start programs and runs everything about Kafka. In
+leave it out. `just check-kafka` builds the start program and runs everything about Kafka. In
 `compiler/runtime`, only the tests of this crate:
 
 ```text
@@ -58,5 +58,5 @@ leave it out. `just check-kafka` builds the start programs and runs everything a
 ```
 
 They send and read messages with the server that `librdkafka` plays for tests. Whole programs run in
-`compiler/crates/asterion-cli/tests/it/kafka/programs.rs`, against a server that the test plays, and
+`compiler/crates/asterion-cli/tests/it/services/kafka/programs.rs`, against a server that the test plays, and
 against a real one if `ASTERION_TEST_KAFKA` holds its address, such as `plaintext://127.0.0.1:9092`.

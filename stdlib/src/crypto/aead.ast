@@ -76,7 +76,9 @@ pub fn key_to_bytes(key: local Key) -> Array[u8] { crypto_hide(key.bytes) }
 /// `bytes` hidden, with the 16 bytes at the end that protect them and `bound`, which is not hidden
 /// and can be empty. `None` if `nonce`
 /// does not have 12 bytes. Never use a nonce twice with one key: who sees two such results can find
-/// out what was hidden and change it unseen. The nonce is no secret, so it is sent along.
+/// out what was hidden and change it unseen. Count the nonces, or make them with `Random.bytes(12)`
+/// and use one key for at most four thousand million calls. The nonce is no secret, so it is sent
+/// along.
 pub fn seal(
   key: local Key,
   nonce: local Array[u8],

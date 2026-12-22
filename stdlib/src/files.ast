@@ -2,6 +2,7 @@
 
 import std/clock with Time
 import std/http with Header, HttpError, HttpParts, Request, Response, Writer
+import std/path
 
 /// A file that is open. `Files.close` ends its use.
 pub opaque type File = { number: i32, held: Held }
@@ -99,6 +100,38 @@ pub effect Files {
   fn rename(from: String, to: String) -> Unit does Fail[FileError]
   /// Deletes a file, or a folder that is empty.
   fn remove(path: String) -> Unit does Fail[FileError]
+}
+
+/// What is directly in a folder.
+pub type Entry = { path: String, kind: Kind }
+  deriving (Eq, Debug)
+
+/// What an `Entry` is.
+pub type Kind =
+  /// A file with content.
+  | PlainFile
+  | Folder
+  /// A link to something else, whatever that is.
+  | Link
+  /// Something that is neither, such as a socket or a device.
+  | Special
+  deriving (Eq, Debug)
+
+/// What programs that look after files and folders need besides `Files`. It is an effect of its own,
+/// so that a handler of `Files` in a test needs no clauses for it.
+pub effect FileSystem {
+  /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
+  /// the folder before its name.
+  fn entries(path: String) -> Array[Entry] does Fail[FileError]
+  /// Who may do what with a file or folder, as Unix has it: `0o600` if only its user reads and
+  /// writes it.
+  fn permissions(path: String) -> u32 does Fail[FileError]
+  /// Changes who may do what with a file or folder: `0o644` lets everybody read a file, and `0o755`
+  /// lets everybody run a program or open a folder. Fails for more than `0o777`.
+  fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
+  /// Makes an empty folder that only the user can open, in the folder of the system for temporary
+  /// files, and gives its path. Nothing removes it: `with_temporary_folder` does.
+  fn create_temporary_folder() -> String does Fail[FileError]
 }
 
 /// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
@@ -219,9 +252,17 @@ pub fn save_text(path: String, text: local String) -> Unit does Files, Fail[File
 /// Two tasks should not save to the same path at the same time, because both write the same new
 /// file.
 pub fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError] {
+  replace(path, fn(file) Files.write(file, bytes))
+}
+
+/// Replaces the file at `path` with what `write` writes, as `save_bytes` says.
+fn replace(
+  path: String,
+  write: fn(local File) -> Unit does (Files, Fail[FileError]),
+) -> Unit does Files, Fail[FileError] {
   let new = "${path}.tmp"
   let file = Files.open(new, Write)
-  match try write_and_close(file, bytes) {
+  match try with_closing(file, write) {
     Ok(_) => ()
     Err(error) => {
       let _ = try Files.remove(new)
@@ -238,9 +279,87 @@ pub fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileE
   }
 }
 
-fn write_and_close(file: File, bytes: Array[u8]) -> Unit does Files, Fail[FileError] {
+/// Runs `write` with a file, and closes the file however `write` ends.
+fn with_closing(
+  file: File,
+  write: fn(local File) -> Unit does (Files, Fail[FileError]),
+) -> Unit does Files, Fail[FileError] {
   defer Files.close(file)
-  Files.write(file, bytes)
+  write(file)
+}
+
+/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed.
+pub fn append_text(path: String, text: local String) -> Unit does Files, Fail[FileError] {
+  opened(path, Append, fn(file) Files.write(file, text.to_bytes()))
+}
+
+/// Copies the content of the file at `from` to `to`, and replaces a file there. As with
+/// `save_bytes`, a crash or a failure leaves the whole old file or the whole new one, and copying a
+/// file to itself changes nothing. The copy is a new file, which only its user can read.
+pub fn copy(from: String, to: String) -> Unit does Files, Fail[FileError] {
+  opened(from, Read, fn(source) {
+    replace(to, fn(file) {
+      let mut part = Files.read(source, 1048576)
+      while !part.is_empty() {
+        Files.write(file, part)
+        part = Files.read(source, 1048576)
+      }
+    })
+  })
+}
+
+/// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
+/// Links are in it and are not followed, so a circle of links is no problem.
+pub fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError] {
+  let mut found: Array[Entry] = []
+  let mut left = FileSystem.entries(path).to_list()
+  while let [entry, ..others] = left {
+    found = found.push(entry)
+    left = if entry.kind == Folder {
+      FileSystem.entries(entry.path).reverse().fold(others, fn(all, inside) [inside, ..all])
+    } else {
+      others
+    }
+  }
+  found
+}
+
+/// Removes a file, or a folder with everything in it. A link is removed, and what it points to
+/// stays. Does nothing if there is nothing at `path`.
+pub fn remove_all(path: String) -> Unit does Files, FileSystem, Fail[FileError] {
+  match try Files.remove(path) {
+    Ok(_) => ()
+    Err({ problem: NotFound, .. }) => ()
+    // A folder that is not empty, or something that cannot be removed.
+    Err(error) => match try walk(path) {
+      Ok(entries) => {
+        for entry in entries.reverse() { Files.remove(entry.path) }
+        Files.remove(path)
+      }
+      Err(_) => Fail.raise(error)
+    }
+  }
+}
+
+/// Runs `body` with the path of a new empty folder that only the user can open, and removes the
+/// folder with everything in it however `body` ends.
+pub fn with_temporary_folder[T, E](
+  body: fn(String) -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, Fail[FileError], E {
+  let folder = FileSystem.create_temporary_folder()
+  defer { let _ = try remove_all(folder) }
+  body(folder)
+}
+
+/// Runs `body` with the path of a new empty file that only the user can open, and removes the file
+/// however `body` ends.
+pub fn with_temporary_file[T, E](
+  body: fn(String) -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, Fail[FileError], E {
+  with folder = with_temporary_folder
+  let path = path.join(folder, "file")
+  Files.close(Files.open(path, CreateNew))
+  body(path)
 }
 
 /// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for

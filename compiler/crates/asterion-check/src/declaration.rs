@@ -271,6 +271,8 @@ fn problem_of_derived(
             "Encode",
             "Decode",
             "FromRow",
+            "Arguments",
+            "FromCsv",
             "ToAttribute",
             "FromAttribute",
         ]
@@ -279,7 +281,8 @@ fn problem_of_derived(
             return None;
         }
         let note = "`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, \
-                    `ToAttribute`, and `FromAttribute`, and an `opaque` type around another type passes on the other traits of that type";
+                    `FromCsv`, `Arguments`, `ToAttribute`, and `FromAttribute`, and an `opaque` type \
+                    around another type passes on the other traits of that type";
         (format!("`{name}` cannot be derived"), note)
     };
     Some((message, note))

@@ -14,7 +14,10 @@
 
 import std/async with Async
 import std/clock with Duration
-import std/http with Header, Refusal, Request, Response
+import std/compress with Format
+import std/f64
+import std/usize
+import std/http with Asked, Header, HttpError, HttpParts, Refusal, Request, Response
 
 /// Which pages of other sites may read the answers of a server (CORS). `for_pages_of` makes one, to
 /// change with `with`.
@@ -132,4 +135,155 @@ pub fn bearer(request: Request) -> String does Fail[Refusal] {
 /// The refusal of somebody who did not say who they are, or not in a way that holds: status 401.
 pub fn signed_out() -> Refusal {
   http.refusal(401, "sign in first") |> http.with_header("www-authenticate", "Bearer")
+}
+
+/// The most bytes that `packed` makes smaller at once: 4 MiB. It has them in memory.
+fn most_packed() -> usize { 4194304 }
+
+/// Makes the answer of `body` smaller in the best form that `request` takes: brotli, zstd, or gzip. It
+/// is for text, such as HTML, JSON, and scripts, from 1 KiB on, and also for the files of
+/// `route.files` of at most 4 MiB. What a program sends over time goes out as it comes.
+///
+/// Whoever sees how long an answer is could guess a secret in it, if a page of another site can choose
+/// a text that stands in the same answer. So an answer to a request with a cookie or a password is
+/// only made smaller if a browser says that a page of this site asked for it.
+pub fn packed[E](
+  request: Request,
+  body: fn() -> Response does (HttpParts, E),
+) -> Response does HttpParts, E {
+  let vary = Header { name: "vary", value: "accept-encoding" }
+  let Some(format) = wanted(request) else { return http.adding_headers([vary], body) }
+  if can_be_guessed(request) { return http.adding_headers([vary], body) }
+  // The answer that a route sends in parts and whose parts wait to be packed. Its writer has the
+  // number 0, which no writer of a server has.
+  let mut waiting: Option[(Asked, Response)] = None
+  let mut parts: List[Array[u8]] = []
+  let response = handle http.adding_headers([vary], body) {
+    HttpParts.answer(asked, status, headers) => {
+      let answer = Response { status, headers, body: [] }
+      let size = http.header(answer, "content-length").and_then(fn(text) (try usize.parse(text)).ok())
+      if waiting.is_none() && can_shrink(answer) && size.map(fits).unwrap_or(false) {
+        waiting = Some((asked, answer))
+        resume(Ok(http.writer(0)))
+      } else {
+        resume(try HttpParts.answer(asked, status, headers))
+      }
+    }
+    HttpParts.write(out, bytes) => if http.writer_number(out) == 0 {
+      parts = [bytes, ..parts]
+      resume(Ok(()))
+    } else {
+      resume(try HttpParts.write(out, bytes))
+    }
+    HttpParts.end(out) => match waiting {
+      Some((asked, answer)) if http.writer_number(out) == 0 => {
+        let whole: Response = { answer with body: parts.reverse().to_array().flatten() }
+        parts = []
+        resume(try send_whole(asked, shrunk(whole, format)))
+      }
+      _ => resume(try HttpParts.end(out))
+    }
+    // An answer that was broken off was never sent, so its connection is closed.
+    HttpParts.stop(out) => resume(if http.writer_number(out) != 0 { HttpParts.stop(out) })
+    HttpParts.read(stream, count) => resume(try HttpParts.read(stream, count))
+    HttpParts.send(request) => resume(try HttpParts.send(request))
+    HttpParts.reply(out) => resume(try HttpParts.reply(out))
+  }
+  if response.status == 304 { return { response with headers: weakened(response.headers) } }
+  if can_shrink(response) && fits(response.body.len()) { return shrunk(response, format) }
+  // The head of a file says how long the file is, and not how long its smaller form is.
+  let is_head_of_file = request.method == Head && can_shrink(response) && response.body.is_empty()
+  if !is_head_of_file { return response }
+  { response with headers: weakened(response.headers).filter(fn(header) !is_of_bytes(header)) }
+}
+
+fn fits(size: usize) -> Bool { size >= 1024 && size <= most_packed() }
+
+/// Sends an answer at once that was meant to go in parts.
+fn send_whole(asked: Asked, answer: Response) -> Unit does HttpParts, Fail[HttpError] {
+  let length = Header { name: "content-length", value: "${answer.body.len()}" }
+  let out = HttpParts.answer(asked, answer.status, answer.headers.push(length))
+  defer HttpParts.stop(out)
+  HttpParts.write(out, answer.body)
+  HttpParts.end(out)
+}
+
+/// The form in which a client wants an answer most, as the header `accept-encoding` says, or `None` if
+/// it wants none.
+fn wanted(request: Request) -> Option[Format] {
+  let asked = http.header(request, "accept-encoding").unwrap_or("").to_lower()
+  let weights = asked.split(",").map(fn(one) {
+    let (name, rest) = one.split_once(";").unwrap_or((one, "q=1"))
+    let weight = try f64.parse(rest.trim().strip_prefix("q=").unwrap_or("1").trim())
+    (name.trim(), weight.unwrap_or(0.0))
+  })
+  let mut best: Option[Format] = None
+  let mut most = 0.0
+  for (format, name) in [(Format.Brotli, "br"), (Format.Zstd, "zstd"), (Format.Gzip, "gzip")] {
+    let weight = weights.find(fn(one) one.0 == name).map(fn(one) one.1).unwrap_or(0.0)
+    if weight > most {
+      best = Some(format)
+      most = weight
+    }
+  }
+  best
+}
+
+/// Whether a page of another site may have made the browser of a person send `request` with what the
+/// browser knows of the person: a cookie, or a password in `authorization`, but not a token there,
+/// which only a program adds.
+fn can_be_guessed(request: Request) -> Bool {
+  let password = http.header(request, "authorization").unwrap_or("bearer ").trim().to_lower()
+  let is_person = http.header(request, "cookie").is_some() || !password.starts_with("bearer")
+  let site = http.header(request, "sec-fetch-site").unwrap_or("").trim().to_lower()
+  is_person && site != "same-origin" && site != "none"
+}
+
+/// Whether an answer is a whole one of text that nobody made smaller yet.
+fn can_shrink(answer: Response) -> Bool {
+  let kind = http.media_type(answer)
+  let is_text = kind.starts_with("text/") && kind != "text/event-stream"
+    || kind.ends_with("+json")
+    || kind.ends_with("+xml")
+    || [
+      "application/json",
+      "application/javascript",
+      "application/xml",
+      "application/x-ndjson",
+      "application/wasm",
+    ].contains(kind)
+  let control = http.header(answer, "cache-control").unwrap_or("").to_lower()
+  is_text
+    && ![204, 206, 304].contains(answer.status)
+    && http.header(answer, "content-encoding") == None
+    && !control.contains("no-transform")
+}
+
+/// The answer in this form.
+fn shrunk(answer: Response, format: Format) -> Response {
+  let name = match format {
+    Brotli => "br"
+    Zstd => "zstd"
+    Gzip | Zlib | Deflate => "gzip"
+  }
+  let headers = weakened(answer.headers).filter(fn(header) !is_of_bytes(header))
+  {
+    answer with
+    headers: headers.push(Header { name: "content-encoding", value: name }),
+    body: compress.pack(format, answer.body),
+  }
+}
+
+/// Whether a header is about the bytes of the content, which are others in a smaller form.
+fn is_of_bytes(header: Header) -> Bool {
+  ["content-length", "accept-ranges"].contains(header.name.to_lower())
+}
+
+/// The headers with an `etag` for the same content in other bytes.
+fn weakened(headers: Array[Header]) -> Array[Header] {
+  headers.map(fn(header) if header.name.to_lower() == "etag" && !header.value.starts_with("W/") {
+    { header with value: "W/${header.value}" }
+  } else {
+    header
+  })
 }

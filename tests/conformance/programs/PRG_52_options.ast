@@ -1,0 +1,241 @@
+// Options are a record. `parse` has no effect, so these tests need nothing.
+
+import std/args with Arguments, Program, Reader, Stop
+import std/decimal with Decimal
+import std/env with Env, EnvError
+import std/console with StandardError
+import std/testing with assert_panics
+
+/// Copies files.
+///
+/// The help has only the first paragraph.
+type Options = {
+  /// Says what
+  /// is copied.
+  verbose: Bool,
+  /// How many at a time.
+  at_once: u32,
+  /// Where to stop.
+  limit: Option[Decimal],
+  /// What to leave out.
+  without: Array[String],
+  /// When to ask.
+  ask: Ask,
+  /// What to copy.
+  files: Array[String],
+  /// Where to.
+  folder: String,
+} deriving (Arguments, Eq, Debug)
+
+type Ask = Always | NeverAsk
+  deriving (Arguments, Eq, Debug)
+
+fn program() -> Program {
+  args
+    .program("copy")
+    .version("1.2")
+    .short("verbose", 'v')
+    .short("at_once", 'n')
+    .short("without", 'w')
+    .default("at_once", "4")
+    .variable("at_once", "COPY_AT_ONCE")
+    .variable("verbose", "COPY_VERBOSE")
+    .default("ask", "never-ask")
+    .positional("files")
+    .positional("folder")
+}
+
+let usual: Options = Options {
+  verbose: false,
+  at_once: 4,
+  limit: None,
+  without: [],
+  ask: NeverAsk,
+  files: [],
+  folder: "to",
+}
+
+fn read(arguments: Array[String]) -> Result[Options, Stop] { args.parse(program(), arguments) }
+
+/// The first line of what is wrong.
+fn problem(arguments: Array[String]) -> String {
+  match read(arguments) {
+    Err(Wrong(text)) => text.lines().first().unwrap_or("")
+    other => other.debug()
+  }
+}
+
+test "what is not given is missing, false, empty, or the default" {
+  assert(read(["to"]) == Ok(usual))
+}
+
+test "options have long names, letters, and values in several places" {
+  let expected = {
+    usual with
+      verbose: true,
+      at_once: 8,
+      without: ["a", "b", "c", "-d"],
+      ask: Always,
+      files: ["x", "y"],
+  }
+  let long = ["--verbose", "--at-once", "8", "--without=a", "--without", "b", "--without=c"]
+  assert(read(long.concat(["--without=-d", "--ask=always", "x", "y", "to"])) == Ok(expected))
+  let short = ["x", "-vn8", "-wa", "-w", "b", "-w=c", "y", "--without=-d", "--ask", "always", "to"]
+  assert(read(short) == Ok(expected))
+}
+
+test "after two dashes nothing is an option, and neither is a negative number or a dash" {
+  assert(read(["--", "-v", "to"]) == Ok({ usual with files: ["-v"] }))
+  assert(read(["-", "-1", "to"]) == Ok({ usual with files: ["-", "-1"] }))
+  let limit = (try decimal.parse("-1.5")).ok()
+  assert(read(["--limit", "-1.5", "to"]) == Ok({ usual with limit }))
+}
+
+test "one clear message says what is wrong" {
+  assert(problem([]) == "`<folder>` is missing")
+  assert(
+    problem(["--at-one", "3", "to"]) == "there is no option `--at-one`: did you mean `--at-once`?",
+  )
+  assert(problem(["--quite-another", "to"]) == "there is no option `--quite-another`")
+  assert(problem(["-x", "to"]) == "there is no option `-x`")
+  assert(problem(["to", "-n"]) == "`--at-once` needs a value")
+  assert(
+    problem(["-w", "-v", "to"])
+      == "`--without` needs a value: if that is `-v`, write `--without=-v`",
+  )
+  assert(problem(["--verbose=yes", "to"]) == "`--verbose` takes no value")
+  assert(problem(["-n1", "-n2", "to"]) == "`--at-once` is given 2 times, and takes one value")
+  assert(problem(["-nx", "to"]) == "`--at-once` cannot be `x`: this is not a number")
+  assert(
+    problem(["--ask=no", "to"]) == "`--ask` cannot be `no`: it is one of `always` or `never-ask`",
+  )
+  let whole = "`<folder>` is missing\n`copy --help` shows what can be given"
+  assert(read([]) == Err(Wrong(whole)))
+}
+
+test "variables come after arguments and before defaults" {
+  let variables = [("COPY_AT_ONCE", "7"), ("COPY_VERBOSE", "1")]
+  let with_variables = fn(arguments) args.parse_with(program(), arguments, variables)
+  let from_variables: Options = { usual with at_once: 7, verbose: true }
+  assert(with_variables(["to"]) == Ok(from_variables))
+  assert(with_variables(["to", "-n2"]) == Ok({ from_variables with at_once: 2 }))
+  let wrong: Result[Options, Stop] = args.parse_with(program(), ["to"], [("COPY_AT_ONCE", "many")])
+  let expected = "`COPY_AT_ONCE` cannot be `many`: this is not a number"
+  assert(wrong == Err(Wrong("${expected}\n`copy --help` shows what can be given")))
+}
+
+test "the help is made from the comments and the program" {
+  let expected = [
+    "Copies files.",
+    "",
+    "Usage: copy [options] [<files>...] <folder>",
+    "",
+    "Arguments:",
+    "  <files>...  What to copy.",
+    "  <folder>    Where to.",
+    "",
+    "Options:",
+    "  -v, --verbose                 Says what is copied. [variable: COPY_VERBOSE]",
+    "  -n, --at-once <at-once>       How many at a time. [default: 4] [variable: COPY_AT_ONCE]",
+    "      --limit <limit>           Where to stop.",
+    "  -w, --without <without>...    What to leave out.",
+    "      --ask <always|never-ask>  When to ask. [default: never-ask]",
+    "  -h, --help                    Shows this help.",
+    "      --version                 Shows the version.",
+  ]
+  assert(read(["--help"]) == Err(Help(expected.join("\n"))))
+  assert(read(["-nx", "-vh"]) == Err(Help(expected.join("\n"))))
+  assert(read(["--version"]) == Err(Version("copy 1.2")))
+}
+
+/// A type that is read from one text.
+opaque type Port = u16
+  deriving (Eq, Debug)
+
+fn parse_port(text: String) -> Port does Fail[String] {
+  match try u16.parse(text) {
+    Ok(number) if number > 0 => Port(number)
+    _ => Fail.raise("a port is a number from 1 to 65535")
+  }
+}
+
+impl Arguments for Port { fn reader() -> Reader[Port] { args.value(parse_port) } }
+
+/// Fields that several programs share.
+type Shared = { host: String, port: Port }
+  deriving (Arguments, Eq, Debug)
+
+type Server = { at: Shared, name_: Option[String] }
+  deriving (Arguments, Eq, Debug)
+
+test "a record in a record adds its fields, and a type can read itself" {
+  let read = fn(arguments: Array[String]) {
+    let read: Result[Server, Stop] = args.parse(args.program("server"), arguments)
+    read
+  }
+  let expected = Server { at: Shared { host: "a", port: Port(80) }, name_: Some("b") }
+  assert(read(["--port", "80", "--name=b", "--host", "a"]) == Ok(expected))
+  let problem = "`--port` cannot be `0`: a port is a number from 1 to 65535"
+  let help = "`server --help` shows what can be given"
+  assert(read(["--port", "0", "--host", "a"]) == Err(Wrong("${problem}\n${help}")))
+}
+
+type Nested = { deep: Option[Array[String]] }
+  deriving (Arguments, Debug)
+
+test "a mistake in the description is a panic whatever the arguments are" {
+  let mistake = fn(program: Program) assert_panics(fn() {
+    let read: Result[Options, Stop] = args.parse(program, ["to"])
+    read
+  })
+  let start = "the options of `copy` are described wrongly: "
+  assert(mistake(program().short("verbos", 'b')) == "${start}no field has the name `verbos`")
+  assert(mistake(program().short("limit", 'v')) == "${start}`copy` has the letter `v` twice")
+  assert(
+    mistake(program().default("without", "a"))
+      == "${start}`without` cannot have a default, because it can be left out",
+  )
+  let nested = assert_panics(fn() {
+    let read: Result[Nested, Stop] = args.parse(args.program("a"), [])
+    read
+  })
+  assert(
+    nested
+      == "the options of `a` are described wrongly: `deep`: an `Option` holds what is given once",
+  )
+}
+
+/// Runs the program with these arguments. Gives its exit code, its output, and its errors.
+fn started(arguments: Array[String]) -> (Bool, String, String) {
+  let mut output = ""
+  let mut errors = ""
+  let code = handle args.run(program(), fn(options: Options) {
+    print_line(options.folder)
+    exit_code(7)
+  }) {
+    Env.args() => resume(arguments)
+    Env.var(name) => resume(Err(EnvError.Missing(name)))
+    Console.print(text) => { output = "${output}${text}"; resume(()) }
+    Console.print_line(text) => { output = "${output}${text}\n"; resume(()) }
+    Console.read_line() => resume(None)
+    Console.read_all() => resume("")
+    StandardError.print_line(text) => { errors = "${errors}${text}\n"; resume(()) }
+    StandardError.is_terminal() => resume(false)
+  }
+  let is_expected = code
+    == exit_code(if !errors.is_empty() {
+      2
+    } else if output == "to\n" {
+      7
+    } else {
+      0
+    })
+  (is_expected, output, errors)
+}
+
+test "`run` writes help to the output, and what is wrong to the standard error" {
+  assert(started(["to"]) == (true, "to\n", ""))
+  assert(started(["--version"]) == (true, "copy 1.2\n", ""))
+  let wrong = "error: `<folder>` is missing\n`copy --help` shows what can be given\n"
+  assert(started([]) == (true, "", wrong))
+}

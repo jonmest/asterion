@@ -28,8 +28,7 @@ pub(super) struct Request {
     pub(super) url: String,
     pub(super) headers: Vec<Header>,
     pub(super) body: Vec<u8>,
-    /// Whether the client follows an answer that points elsewhere.
-    pub(super) follow: bool,
+    pub(super) follows_redirects: bool,
 }
 
 /// The settings of a server.
@@ -276,10 +275,10 @@ pub(super) fn arrived_request(method: u16, url: &str, headers: u64) -> u64 {
         text::new(url),
         headers,
         shared.empty,
+        u64::from(true),
         shared.parts,
-        1,
     ];
-    values::fields(0, &made, 0b1_1111)
+    values::fields(0, &made, 0b10_1111)
 }
 
 /// A `Request` of Rust values, as a client sends it.
@@ -291,10 +290,10 @@ pub(super) fn request(method: u16, url: &str, headers: &[Header], body: &[u8]) -
         text::new(url),
         self::headers(headers),
         bytes::array(body),
+        u64::from(true),
         objects::new_array(0, Kind::Objects),
-        0,
     ];
-    values::fields(0, &made, 0b1_1111)
+    values::fields(0, &made, 0b10_1111)
 }
 
 /// A `Request` as Rust values.
@@ -306,7 +305,7 @@ pub(super) fn request_of(request: u64) -> Request {
         url: text::string(objects::field(request, 1)),
         headers: header_list(objects::field(request, 2)),
         body: bytes::to_vec(objects::field(request, 3)),
-        follow: objects::field(request, 5) != 0,
+        follows_redirects: objects::field(request, 4) != 0,
     }
 }
 
@@ -376,7 +375,7 @@ mod tests {
         let read = request_of(made);
         assert_eq!(read.method, "PATCH");
         assert_eq!((read.url.as_str(), read.body), ("/x", vec![7]));
-        assert!(!read.follow);
+        assert!(read.follows_redirects);
         assert_eq!(header_list(objects::field(made, 2)), headers.to_vec());
         assert_eq!(method_tag("TRACE"), None);
         objects::release(made);
@@ -401,7 +400,7 @@ mod tests {
         let names: Vec<&str> = headers.iter().map(|header| header.name.as_str()).collect();
         assert_eq!(names, ["host", "accept", "x-mine"]);
         let (request, headers, _) = read(second);
-        assert_eq!((request.follow, headers.len()), (true, 2));
+        assert_eq!((request.follows_redirects, headers.len()), (true, 2));
         let accept_of_second = objects::field(objects::field(objects::field(second, 2), 0), 0);
         assert_eq!(accept, accept_of_second);
         assert_eq!(objects::field(first, 0), objects::field(second, 0));

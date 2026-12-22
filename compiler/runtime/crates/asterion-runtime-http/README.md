@@ -5,11 +5,11 @@ of the reactor (decisions 0029 and 0030). Servers speak HTTP/1.1, and over TLS H
 the client chooses during the handshake. The client speaks
 HTTP/1.1, and for `https` TLS, with HTTP/2 when the server chooses it during the handshake. It uses
 `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`,
-`asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `flate2`, `http-body-util`,
+`asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`,
+`asterion-runtime-compress`, `http-body-util`,
 `hyper`, `libc` (for the numbers of the errors of the system in `problems.rs`, and the limit of open
 files), `rustls` with `ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`. With the feature
-`compression` it also uses `brotli-decompressor` and `ruzstd` for answers of the client (decision
-0035).
+`compression` it also decodes brotli and zstd (decision 0035).
 
 ## What is in it
 
@@ -42,7 +42,7 @@ files), `rustls` with `ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`
   (PRG-16, PRG-19): where a URL goes (`target.rs`); the requests (`requests.rs`); connections over
   TCP, TLS for `https` (`tls.rs`), and HTTP/1.1 or HTTP/2 on top (`connections.rs`); the connections that
   are kept between requests (`pool.rs`); and answers that point elsewhere, which are followed as
-  `fetch` follows them (`redirects.rs`).
+  `fetch` follows them, unless the request is only for its address (`redirects.rs`).
   - The client offers HTTP/2 and HTTP/1.1 during the TLS handshake (ALPN), as `fetch` of Node
     does; over plain TCP it speaks HTTP/1.1. It asks for `gzip` and `deflate` encodings and
     decodes `gzip`, `deflate`, `br`, and `zstd`, also when they are stacked, as the parts of a

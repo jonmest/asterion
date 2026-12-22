@@ -8,6 +8,7 @@ mod limits;
 mod new_keys;
 mod page_files;
 mod requests;
+mod redirects;
 mod serving;
 mod slow;
 mod sockets;

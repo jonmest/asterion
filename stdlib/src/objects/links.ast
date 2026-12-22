@@ -1,0 +1,120 @@
+//! Links for a storage that has no server of its own, such as `std/objects/folder`: the program
+//! makes them itself, and answers those who use them.
+
+import std/clock with Clock, Duration, Time
+import std/crypto/digest with hmac_sha256, is_same
+import std/crypto
+import std/http with Header, Request, Response, Route
+import std/http/route
+import std/http/url
+import std/json
+import std/objects with Link, ObjectError, Objects, Purpose
+
+/// Where the links go, and the secret that shows that this program made them.
+pub opaque type Links = { address: String, secret: Array[u8] }
+
+/// What a link carries.
+type Promise = { purpose: Purpose, until: Time }
+  deriving (Encode, Decode)
+
+/// Links to `address`, such as `http://localhost:8080/files`, where `routes` answers. Who knows
+/// `secret` can make links, so it is made of random bytes, at least 16.
+pub fn at(address: String, secret: Array[u8]) -> Links { Links { address, secret } }
+
+/// Makes a link that `answer` takes until `lasting` is over.
+pub fn make(links: Links, purpose: Purpose, lasting: Duration) -> Link does Clock {
+  let promise = Promise { purpose, until: Clock.now().plus(lasting) }
+  let text = crypto.base64_url(json.encode_text(promise).to_bytes())
+  let url = "${links.address}?link=${text}.${seal(links, text)}"
+  match purpose {
+    Download { .. } => Link { method: Get, url, headers: [] }
+    UploadWhole { about, .. } => {
+      Link { method: Put, url, headers: [Header { name: "content-type", value: about.kind }] }
+    }
+    UploadPart { .. } => Link { method: Put, url, headers: [] }
+  }
+}
+
+fn seal(links: Links, text: String) -> String {
+  crypto.base64_url(hmac_sha256(links.secret, text.to_bytes()))
+}
+
+/// The routes for the address of the links. An object that somebody writes has at most `most` bytes.
+pub fn routes[E](links: Links, most: usize = 16777216) -> Array[Route[(Objects, Clock, E)]] {
+  let path = match try url.parse(links.address) {
+    Ok(address) => url.path(address.path)
+    Err(_) => links.address
+  }
+  let answering = fn(request) answer(links, request)
+  [route.get(path, answering), route.put(path, answering).at_most(most)]
+}
+
+/// Answers a request that somebody sent to a link: gives the object, or writes it. A link that this
+/// program did not make, or whose time is over, gets the status 403. The whole object is in memory.
+pub fn answer(links: Links, request: Request) -> Response does Objects, Clock {
+  let refused = http.response(403, "this link is not valid, or its time is over")
+  let Some(purpose) = purpose_of(links, request) else { return refused }
+  let done: Result[Response, ObjectError] = try match purpose {
+    Download { key, save_as } => {
+      if request.method != Get && request.method != Head { return refused }
+      let object = objects.get(key)
+      let about = match save_as {
+        Some(name) => { object.info.about with disposition: Some(objects.save_as(name)) }
+        None => object.info.about
+      }
+      let headers = [
+        ("content-type", Some(about.kind)),
+        ("etag", Some("\"${object.info.version}\"")),
+        ("cache-control", about.cache),
+        ("content-disposition", about.disposition),
+        ("content-encoding", about.encoding),
+        ("x-content-type-options", Some("nosniff")),
+      ].filter_map(fn(header) match header {
+        (name, Some(value)) => Some(Header { name, value })
+        _ => None
+      })
+      Response { status: 200, headers, body: object.bytes }
+    }
+    UploadWhole { key, about, only, size } => {
+      if !fits(request, size) || request.header("content-type") != Some(about.kind) {
+        return refused
+      }
+      Objects.put(key, request.body, about, only)
+      http.response(200, "")
+    }
+    UploadPart { upload, number, size } => {
+      if !fits(request, size) { return refused }
+      let part = Objects.add(upload, number, request.body)
+      http.response(200, "").with_header("etag", "\"${part.version}\"")
+    }
+  }
+  match done {
+    Ok(response) => response
+    Err(error) => http.response(
+      match error {
+        NotFound(_) => 404
+        Changed(_) => 412
+        TooLarge { .. } => 413
+        Invalid(_) => 400
+        _ => 502
+      },
+      "${error}",
+    )
+  }
+}
+
+fn fits(request: Request, size: Option[u64]) -> Bool {
+  request.method == Put && (size.is_none() || size == Some(request.body.len().to_u64()))
+}
+
+/// What the link of a request is for, if this program made it and its time is not over.
+fn purpose_of(links: Links, request: Request) -> Option[Purpose] does Clock {
+  let Some((text, sealed)) = request.query("link").and_then(fn(link) link.split_once(".")) else {
+    return None
+  }
+  if !is_same(seal(links, text).to_bytes(), sealed.to_bytes()) { return None }
+  let written =
+    crypto.from_base64_url(text).and_then(fn(bytes) String.from_bytes(bytes)).unwrap_or("")
+  let promise: Option[Promise] = (try json.decode_text(written)).ok()
+  promise.filter(fn(promise) Clock.now() < promise.until).map(fn(promise) promise.purpose)
+}

@@ -8,8 +8,8 @@ mod code;
 mod code_view;
 mod compilation;
 mod files;
+mod library_files;
 mod project;
-mod shapes;
 mod start;
 mod surface;
 mod trust;
@@ -21,9 +21,13 @@ pub use asterion_resolve::{Argument, BinaryOperator, Body, Expr, ExprId, Literal
 pub use asterion_resolve::{Layer, LayerForeign};
 pub use asterion_syntax;
 pub use asterion_syntax::is_keyword;
+pub use code::text::packed::{PackedError, ReadPacked};
 pub use code_view::Code;
-pub use compilation::{Compilation, Library, analyze, compile, compile_packages, library};
+pub use compilation::{
+    Compilation, Library, analyze, analyze_with, compile, compile_packages, compile_with,
+};
 pub use files::{Dependency, Origin, Package, Source, Used};
+pub use library_files::library;
 pub use project::{
     Candidate, CandidateKind, Index, Inlay, InlayKind, Outline, OutlineKind, Referred, RenameEdit,
     RenameKind, RenamePlan, RenameProblem, RenameTarget, Spot,

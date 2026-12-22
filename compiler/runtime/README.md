@@ -6,30 +6,29 @@ first part of every native executable, followed by the compiled program image.
 It is its own Cargo workspace because it is built for a different target than the compiler
 (`x86_64-unknown-linux-musl` or `aarch64-unknown-linux-musl`, producing static executables), and because it does things the
 compiler is not allowed to do: it uses `unsafe` code, reads and writes files and the terminal,
-and ends the process. `just runtime` builds it three times and copies each next to the compiler in
+and ends the process. `just runtime` builds it twice and copies each next to the compiler in
 `target/debug` and `target/release`, and `just install` next to the installed `asterion`:
 
-- `asterion-start`, with the features `tls` and `compression` (the default): TLS and HTTP/2, and
-  brotli and zstd for answers of the client.
-- `asterion-start-plain`, built with `--no-default-features`: without them, a little over half
-  the size. `asterion build --target native` takes it for a program that cannot send requests:
-  one whose code never performs `Http.open` or `HttpParts.send` (`build/starts.rs` of
-  `asterion-cli`). `ASTERION_RUNTIME` names one file for every program instead.
-- `asterion-start-postgres`, with the feature `postgres`: `asterion-start` and the client of
-  Postgres, for a program that can perform an operation of `Postgres` (decision 0034).
+- `asterion-start`, with the feature `full` (the default): TLS and HTTP/2, brotli and zstd,
+  regular expressions, and the client of Postgres.
+- `asterion-start-plain`, built with `--no-default-features`: without them, about half the size.
+  `asterion build --target native` takes it for a program that needs none of them, as
+  `build/starts.rs` of `asterion-cli` says. `ASTERION_RUNTIME` names one file for every program
+  instead.
 
-`just runtime-kafka` builds it twice more. Nobody else needs that, and it takes minutes the first
+`just runtime-kafka` builds it once more. Nobody else needs that, and it takes minutes the first
 time, because it compiles `librdkafka` and OpenSSL, which are C:
 
 - `asterion-start-kafka`, with the feature `kafka`: `asterion-start` and the client of Kafka, for a
   program that can perform an operation of `Kafka` (decision 0036).
-- `asterion-start-postgres-kafka`, with both features, for a program that does both.
+
+There are three and no more. Something new that not every program needs goes into the full one.
 
 `with-musl.sh` runs a command in which such C can be compiled: it gets the headers of musl and
 makes a compiler that finds them. It needs `clang`, `curl`, `ar`, `tar`, `xz`, `perl`, and `make`.
-`just runtime-kafka linux-arm64` builds the two for the other machine.
+`just runtime-kafka linux-arm64` builds it for the other machine.
 
-`just runtime-for linux-arm64` (or `linux-x64`) builds the same three for the other machine, with the
+`just runtime-for linux-arm64` (or `linux-x64`) builds the same two for the other machine, with the
 name of the machine at the end of their names (decision 0031).
 
 The runtime library is not linked into compiled code. The code generator appends the program
@@ -38,12 +37,13 @@ image.
 
 ## The crates
 
-The workspace is the start program on top of nine crates in layers (decision 0030). A crate uses
+The workspace is the start program on top of ten crates in layers (decision 0030). A crate uses
 only the crates below it, as `compiler/layers.toml` says, and each has a README of its own.
 
 ```text
 asterion-runtime (asterion-start)   the start, the table of exports, Ctrl-C        libc
-asterion-runtime-http               web servers and the client                     hyper, rustls, compression, tokio
+asterion-runtime-http               web servers and the client                     hyper, rustls, tokio
+asterion-runtime-compress           making bytes smaller and back                  flate2, brotli, ruzstd
 asterion-runtime-postgres           the client of Postgres                         tokio-postgres, rustls, tokio
 asterion-runtime-kafka              the client of Kafka                            rdkafka (librdkafka), tokio
 asterion-runtime-io                 files, the network, the reactor, the machine   tokio, libc

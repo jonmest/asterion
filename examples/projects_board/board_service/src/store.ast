@@ -49,6 +49,14 @@ pub fn with_account(stored: Stored, account: Account) -> Option[Stored] {
   Some({ stored with accounts: stored.accounts.push(account) })
 }
 
+/// Puts another hash of the same password into the account with this name.
+pub fn with_new_hash(stored: Stored, renewed: Account) -> Stored {
+  let accounts = stored.accounts.map(fn(account) {
+    if account.name == renewed.name { renewed } else { account }
+  })
+  { stored with accounts }
+}
+
 /// The text that a session keeps of its token, so that who reads the file cannot sign in with it.
 pub fn hashed(token: local String) -> String { crypto.hex(crypto.sha256(token.to_bytes())) }
 

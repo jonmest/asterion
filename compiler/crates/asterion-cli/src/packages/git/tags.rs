@@ -27,9 +27,15 @@ pub(crate) struct Release {
 pub(crate) fn tags(url: &str) -> Result<Vec<Tag>, GitError> {
     // Git reads the settings of the repository around the folder that it runs in, so it runs in
     // one that is in no project.
-    let folder = disk::cache().ok_or(GitError::NoCache)?.join("git");
+    let cache = disk::cache().ok_or(GitError::NoCache)?;
+    let folder = cache.join("git");
     disk::create_folder(&folder).map_err(GitError::Disk)?;
-    let listed = commits::git(&folder, &["ls-remote", "--tags", "--", url])?;
+    let mut command = commits::command(&folder);
+    command.args(["ls-remote", "--tags", "--", url]);
+    // The cache itself can be in a project.
+    let cache = disk::full_path(&cache).map_err(GitError::Disk)?;
+    command.env("GIT_CEILING_DIRECTORIES", cache);
+    let listed = commits::printed(command)?;
     Ok(read(&listed))
 }
 

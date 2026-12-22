@@ -8,7 +8,8 @@ the program and its trait implementations, and returns the facts that later stag
 of every expression, pattern, and local; the function and trait evidence chosen at each call; and
 the effects that each piece of code can have.
 
-It is a pure library. It does not read files, print, or keep state between declarations.
+It is a pure library. It does not read files, print, or keep state between declarations. It uses
+`regex-syntax` to check the text of a `regex"..."` pattern that has no values (PRG-51).
 
 ## Where it sits
 

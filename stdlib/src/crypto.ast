@@ -89,7 +89,9 @@ pub fn derive(key: local Key, purpose: local String) -> Key {
 /// `bytes` hidden, so that only who has the key can read them, and nobody can change them without
 /// the key. The same bytes look different each time. `bound` is not hidden and not in the result,
 /// but `open` needs the same: with the number of a customer there, nobody can put the sealed text of
-/// one customer in the place of another one. A key is good for four thousand million calls.
+/// one customer in the place of another one. A key is good for four thousand million calls. A handler
+/// of `Random` that gives the same bytes twice shows what was sealed, so use one only with keys for
+/// tests.
 pub fn seal(
   key: local Key,
   bytes: local Array[u8],
@@ -269,7 +271,8 @@ fn letters(bytes: local Array[u8], last: local String) -> String {
     let first = bytes[at].to_usize()
     let second = bytes.get(at + 1).unwrap_or(0).to_usize()
     let third = bytes.get(at + 2).unwrap_or(0).to_usize()
-    text = text.push(characters[first / 4]).push(characters[first % 4 * 16 + second / 16])
+    text = text.push(characters[first / 4])
+    text = text.push(characters[first % 4 * 16 + second / 16])
     if at + 1 < bytes.len() { text = text.push(characters[second % 16 * 4 + third / 64]) }
     if at + 2 < bytes.len() { text = text.push(characters[third % 64]) }
     at = at + 3

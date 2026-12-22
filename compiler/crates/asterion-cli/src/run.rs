@@ -10,9 +10,10 @@ use std::time::Duration;
 
 use asterion_compile::Library;
 
+use crate::build::foreign::{self, Wanted};
 use crate::build::starts;
 use crate::disk;
-use crate::program::{self, Wanted};
+use crate::program;
 
 /// Whether `asterion` may become Node, or has more to do after this program (PRG-05).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -42,10 +43,10 @@ pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io
         file: &function.file,
         package: function.package,
     });
-    if !program::has_foreign_files(functions, &places, err)? {
+    if !foreign::has_foreign_files(functions, &places, err)? {
         return Ok(ExitCode::FAILURE);
     }
-    match asterion_js::start(&program, &program::addresses(&places)?) {
+    match asterion_js::start(&program, &foreign::addresses(&places)?) {
         Some(code) => run_with_node(&code, arguments, None, Replace::Yes, err),
         None => program::no_main(path, err),
     }

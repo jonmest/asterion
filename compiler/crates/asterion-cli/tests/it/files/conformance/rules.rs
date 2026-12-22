@@ -279,7 +279,7 @@ fn types_3_of_3_do_what_the_rules_say() {
 }
 
 /// The examples whose tests use `std/crypto`, which only the native target has.
-const NATIVE_EXAMPLES: [&str; 2] = ["links_database", "projects_board"];
+const NATIVE_EXAMPLES: [&str; 3] = ["links_database", "photo_album", "projects_board"];
 
 /// Runs the tests of every third example, from the one at `index` in the sorted list.
 fn examples_pass(index: usize) {
@@ -287,7 +287,7 @@ fn examples_pass(index: usize) {
     let mut folders: Vec<_> = fs::read_dir(root).unwrap().map(Result::unwrap).collect();
     folders.sort_by_key(fs::DirEntry::file_name);
     assert!(!folders.is_empty());
-    for folder in folders.iter().skip(index).step_by(3) {
+    for folder in folders.iter().skip(index).step_by(6) {
         let name = folder.file_name().into_string().unwrap();
         let target = if NATIVE_EXAMPLES.contains(&name.as_str()) {
             "native"
@@ -312,16 +312,31 @@ fn examples_pass(index: usize) {
 }
 
 #[test]
-fn examples_1_of_3_pass_their_tests() {
+fn examples_1_of_6_pass_their_tests() {
     examples_pass(0);
 }
 
 #[test]
-fn examples_2_of_3_pass_their_tests() {
+fn examples_2_of_6_pass_their_tests() {
     examples_pass(1);
 }
 
 #[test]
-fn examples_3_of_3_pass_their_tests() {
+fn examples_3_of_6_pass_their_tests() {
     examples_pass(2);
+}
+
+#[test]
+fn examples_4_of_6_pass_their_tests() {
+    examples_pass(3);
+}
+
+#[test]
+fn examples_5_of_6_pass_their_tests() {
+    examples_pass(4);
+}
+
+#[test]
+fn examples_6_of_6_pass_their_tests() {
+    examples_pass(5);
 }

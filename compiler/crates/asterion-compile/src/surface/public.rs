@@ -12,7 +12,7 @@ use asterion_resolve::{
 use asterion_span::ItemId;
 
 use crate::project::Project;
-use crate::shapes;
+use crate::surface::shapes;
 
 /// The public declarations of a package. Names of type parameters and the order of effects are
 /// left out, because they do not matter to code that uses the package.

@@ -46,9 +46,9 @@ fmt:
 
 # The runtime library of the native target, next to `asterion` in `target/debug` and `target/release`
 # (decision 0029). Needs the target `musl`, which `rust-toolchain.toml` lists.
-# There are three start programs: `asterion-start-plain` without TLS and HTTP/2, for a program that
-# sends no requests, `asterion-start` with them, and `asterion-start-postgres` with the client of
-# Postgres as well (decision 0034). `just runtime-kafka` builds those with the client of Kafka.
+# There are three start programs: `asterion-start-plain`, `asterion-start` with TLS, HTTP/2, the client
+# of Postgres, and compression, for a program that needs one of them, and the one with the client of
+# Kafka as well, which `just runtime-kafka` builds (decision 0036).
 runtime:
     cd runtime && cargo build --release --target {{musl}} --no-default-features
     mkdir -p target/debug target/release
@@ -57,9 +57,6 @@ runtime:
     cd runtime && cargo build --release --target {{musl}}
     cp runtime/target/{{musl}}/release/asterion-start target/debug/
     cp runtime/target/{{musl}}/release/asterion-start target/release/
-    cd runtime && cargo build --release --target {{musl}} --features postgres
-    cp runtime/target/{{musl}}/release/asterion-start target/debug/asterion-start-postgres
-    cp runtime/target/{{musl}}/release/asterion-start target/release/asterion-start-postgres
 
 # The runtime library for the other machine, `linux-arm64` or `linux-x64`, for `asterion build
 # --target` with that name (decision 0031). It goes next to the `asterion` in each of the folders.
@@ -97,13 +94,12 @@ _start-programs machine *folders:
     }
     build asterion-start-plain --no-default-features
     build asterion-start
-    build asterion-start-postgres --features postgres
 
-# The two start programs with the client of Kafka, `asterion-start-kafka` and
-# `asterion-start-postgres-kafka`, for this machine, or for `linux-x64` or `linux-arm64` (decision
-# 0036). Only programs that connect to Kafka need them. They have a recipe of their own because they
-# build `librdkafka` and OpenSSL, which takes minutes, the tools that `runtime/with-musl.sh` names,
-# and the network the first time. To install them: `just runtime-kafka "" ~/.cargo/bin`.
+# The start program with the client of Kafka, `asterion-start-kafka`, for this machine, or for
+# `linux-x64` or `linux-arm64` (decision 0036). Only programs that connect to Kafka need it. It has a
+# recipe of its own because it builds `librdkafka` and OpenSSL, which takes minutes, the tools that
+# `runtime/with-musl.sh` names, and the network the first time. To install it:
+# `just runtime-kafka "" ~/.cargo/bin`.
 runtime-kafka machine="" *folders="target/debug target/release":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -116,16 +112,12 @@ runtime-kafka machine="" *folders="target/debug target/release":
     suffix=-{{machine}}
     if [ "$arch" = "{{arch()}}" ]; then suffix=; fi
     triple=$arch-unknown-linux-musl
-    build() {
-        (cd runtime && ./with-musl.sh "$arch" \
-            cargo build --release --target "$triple" --target-dir target/kafka --features "$2")
-        for folder in {{folders}}; do
-            mkdir -p "$folder"
-            cp "runtime/target/kafka/$triple/release/asterion-start" "$folder/$1$suffix"
-        done
-    }
-    build asterion-start-kafka kafka
-    build asterion-start-postgres-kafka postgres,kafka
+    (cd runtime && ./with-musl.sh "$arch" \
+        cargo build --release --target "$triple" --target-dir target/kafka --features kafka)
+    for folder in {{folders}}; do
+        mkdir -p "$folder"
+        cp "runtime/target/kafka/$triple/release/asterion-start" "$folder/asterion-start-kafka$suffix"
+    done
 
 # What `lint` and `test` leave out: the client of Kafka, and the programs that use it.
 check-kafka: runtime-kafka
@@ -134,10 +126,10 @@ check-kafka: runtime-kafka
     cargo nextest run --package asterion-cli --locked kafka
 
 # The files of a release, in `target/dist` (decision 0040): an archive for each machine, the
-# extension for VS Code if `vsce` is installed, `install.sh`, and the checksums. Needs `clang`.
-dist: (dist-programs "linux-x64") (dist-programs "linux-arm64") dist-archives
+# extension for VS Code, `install.sh`, and the checksums. Needs `clang` and `npm`.
+dist: (dist-programs "linux-x64") (dist-programs "linux-arm64") dist-extension dist-archives
 
-# The first half of `just dist`: `asterion` and the start programs for one machine, in
+# The first part of `just dist`: `asterion` and the start programs for one machine, in
 # `target/dist-programs`. The paths of this computer are kept out of them, and those of the standard
 # library of Rust are written as if its source was not installed.
 dist-programs machine:
@@ -152,21 +144,37 @@ dist-programs machine:
     export RUSTFLAGS="-C force-frame-pointers=yes --remap-path-prefix=$PWD=asterion --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$rust"
     just _start-programs "{{machine}}" "$folder"
     just runtime-kafka "{{machine}}" "$folder"
-    for start in asterion-start-kafka asterion-start-postgres-kafka; do
-        if [ -e "$folder/$start" ]; then mv "$folder/$start" "$folder/$start-{{machine}}"; fi
-    done
+    start=$folder/asterion-start-kafka
+    if [ -e "$start" ]; then mv "$start" "$start-{{machine}}"; fi
     export "CARGO_TARGET_$(echo "$triple" | tr 'a-z-' 'A-Z_')_LINKER=rust-lld"
     export CARGO_PROFILE_RELEASE_STRIP=symbols ASTERION_BUILT_FROM="$(just _built-from)"
     cargo build --release --locked --package asterion-cli --target "$triple"
     cp "target/$triple/release/asterion" "$folder/"
 
-# The second half: packs the programs of both machines. Each start program is built once and is in
+# The extension for VS Code, in `target/dist-extension`. The packages of npm that pack it are those
+# of the lock file. They run code of many people, so a release does this where no program is.
+dist-extension:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+    rm -rf target/dist-extension target/dist-vscode target/dist-pack
+    mkdir -p target/dist-extension
+    cp -r ../editors/vscode target/dist-vscode
+    cp -r ../editors/pack target/dist-pack
+    for folder in target/dist-vscode target/dist-pack; do
+        npm ci --prefix "$folder" --omit=dev --ignore-scripts --no-audit --no-fund
+    done
+    out=$PWD/target/dist-extension/asterion-vscode.vsix
+    cd target/dist-vscode
+    ../dist-pack/node_modules/.bin/vsce package --skip-license --allow-missing-repository --out "$out"
+
+# The last part: packs the programs of both machines, and takes the extension if it is there. Each start program is built once and is in
 # both archives, so `asterion build` writes the same executable on both machines.
 dist-archives:
     #!/usr/bin/env bash
     set -euo pipefail
     dist=target/dist programs=target/dist-programs
-    starts="asterion-start-plain asterion-start asterion-start-postgres asterion-start-kafka asterion-start-postgres-kafka"
+    starts="asterion-start-plain asterion-start asterion-start-kafka"
     rm -rf "$dist"
     mkdir -p "$dist"
     export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
@@ -188,16 +196,10 @@ dist-archives:
             --mtime="@$SOURCE_DATE_EPOCH" --directory="$dist" "$name" | gzip -9n >"$dist/$name.tar.gz"
         rm -r "$dist/$name"
     done
-    if command -v vsce >/dev/null; then
-        rm -rf target/dist-vscode
-        cp -r ../editors/vscode target/dist-vscode
-        out=$PWD/$dist/asterion-vscode.vsix
-        cd target/dist-vscode
-        npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-        vsce package --skip-license --allow-missing-repository --out "$out"
-        cd ../..
+    if [ -e target/dist-extension/asterion-vscode.vsix ]; then
+        cp target/dist-extension/asterion-vscode.vsix "$dist/"
     else
-        echo "vsce is not installed, so there is no extension for VS Code"
+        echo "there is no extension for VS Code: \`just dist-extension\` packs it"
     fi
     cp ../install.sh "$dist/"
     cd "$dist"
@@ -254,8 +256,6 @@ install:
     cp runtime/target/{{musl}}/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/asterion-start-plain"
     cd runtime && cargo build --release --target {{musl}}
     cp runtime/target/{{musl}}/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/"
-    cd runtime && cargo build --release --target {{musl}} --features postgres
-    cp runtime/target/{{musl}}/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/asterion-start-postgres"
     ln -sf asterion "${CARGO_HOME:-$HOME/.cargo}/bin/ast"
 
 # Installs the tools that the other commands need.

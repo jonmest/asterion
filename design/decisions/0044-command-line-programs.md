@@ -1,0 +1,25 @@
+# 0044 — What Command Line Programs Get
+
+**Date:** 2026-12-22
+
+## Context
+Every program with options took `Env.args()` apart by hand, without `--help` and without the nearest name for a mistyped option. A program could not walk a folder without the danger of a circle of links, make a temporary folder that nobody else can open, or carry a file inside itself.
+
+## Choice
+- **Options are a record with `deriving (Arguments)`** (`[PRG-52]`). The type of a field says how it is read, and its documentation comment is its help, so neither can be out of date. This is the first `deriving` that uses comments. They do not change what a program computes, only the text of its help.
+- **Letters, defaults, variables, and positional arguments are values in code**, `args.program("greet").short("loud", 'l')`. A syntax for them after a field would be a new part of the language for one module. They name fields as text, which the compiler cannot check. So a wrong name panics in every call of `parse`, and any test finds it.
+- **`parse` is a pure function**, and `run` is the only one with effects.
+- **The trait has one function, `reader`**, which gives a `Reader` with the description and the function that reads. A type that is written by hand needs one line: `args.value(parse)`.
+- **`FileSystem` is an effect of its own** (`[PRG-53]`), for the reason that `StandardError` is one (decision 0039): more operations in `Files` would break every handler of it.
+- **`rename` writes to the disk first** on the native target. Without it, `save_text` could leave an empty file when the machine loses its power. It waits for the disk: a few milliseconds, or seconds on a disk that is busy with something else.
+- **Packed files are named in the code** and not in `asterion.toml` (`[PRG-54]`), so that a name is written once. They are in `src`, as files of foreign code are, which `asterion dev` watches already.
+
+## Costs
+- No package is new. The start program has four small functions more.
+- An `Array[u8]` takes eight bytes for each byte on the native target, so a large packed file is cheaper as text.
+
+## What we did not choose
+- **Whole folders of packed files.** A program that serves a page has `asterion build` for it (`[PKG-22]`).
+- **Reading options from a configuration file, and completion for shells.** Nothing needs them yet.
+- **Patterns such as `**/*.md`.** `walk` with `filter` and `path.extension` does it.
+- **Options that exclude each other.** A sum type with commands says most of it, and the program can check the rest.

@@ -75,8 +75,8 @@ fn sign_rsa(padding: &'static dyn RsaEncoding, private: &[u8], of: &[u8]) -> Opt
 
 /// Whether `made` is a signature of the bytes `of` with the private key of `public`.
 #[must_use]
-pub fn verify(algorithm: u64, public: u64, of: u64, made: u64) -> bool {
-    let algorithm: &dyn VerificationAlgorithm = match text::bytes(algorithm) {
+pub fn verify(name: u64, public: u64, of: u64, made: u64) -> bool {
+    let algorithm: &dyn VerificationAlgorithm = match text::bytes(name) {
         b"ed25519" => &signature::ED25519,
         b"p256" => &signature::ECDSA_P256_SHA256_FIXED,
         b"p256-der" => &signature::ECDSA_P256_SHA256_ASN1,
@@ -90,7 +90,85 @@ pub fn verify(algorithm: u64, public: u64, of: u64, made: u64) -> bool {
         b"rsa-pss-sha512" => &signature::RSA_PSS_2048_8192_SHA512,
         _ => return false,
     };
-    UnparsedPublicKey::new(algorithm, bytes::to_vec(public))
+    let public = bytes::to_vec(public);
+    if text::bytes(name) == b"ed25519" && has_small_order(&public) {
+        return false;
+    }
+    UnparsedPublicKey::new(algorithm, public)
         .verify(&bytes::to_vec(of), &bytes::to_vec(made))
         .is_ok()
+}
+
+/// The points of Ed25519 that a few additions bring to zero, in every way to write them, without the
+/// highest bit. They have no private key, and one signature is right for many messages.
+const SMALL_ORDER: [[u8; 32]; 7] = [
+    ends(0x00, 0x00, 0x00),
+    ends(0x01, 0x00, 0x00),
+    ends(0xec, 0xff, 0x7f),
+    ends(0xed, 0xff, 0x7f),
+    ends(0xee, 0xff, 0x7f),
+    [
+        0x26, 0xe8, 0x95, 0x8f, 0xc2, 0xb2, 0x27, 0xb0, 0x45, 0xc3, 0xf4, 0x89, 0xf2, 0xef, 0x98,
+        0xf0, 0xd5, 0xdf, 0xac, 0x05, 0xd3, 0xc6, 0x33, 0x39, 0xb1, 0x38, 0x02, 0x88, 0x6d, 0x53,
+        0xfc, 0x05,
+    ],
+    [
+        0xc7, 0x17, 0x6a, 0x70, 0x3d, 0x4d, 0xd8, 0x4f, 0xba, 0x3c, 0x0b, 0x76, 0x0d, 0x10, 0x67,
+        0x0f, 0x2a, 0x20, 0x53, 0xfa, 0x2c, 0x39, 0xcc, 0xc6, 0x4e, 0xc7, 0xfd, 0x77, 0x92, 0xac,
+        0x03, 0x7a,
+    ],
+];
+
+/// 32 bytes with this first and last one, and all others the same.
+const fn ends(first: u8, others: u8, last: u8) -> [u8; 32] {
+    let mut all = [others; 32];
+    let [start, .., end] = &mut all;
+    *start = first;
+    *end = last;
+    all
+}
+
+/// Whether a public key of Ed25519 is one of these points.
+fn has_small_order(public: &[u8]) -> bool {
+    SMALL_ORDER
+        .iter()
+        .any(|point| match (point.split_last(), public.split_last()) {
+            (Some((last, others)), Some((end, given))) => others == given && *last == end & 0x7f,
+            _ => false,
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_runtime_values::{bytes, text};
+    use ring::signature::{self, UnparsedPublicKey};
+
+    use super::{SMALL_ORDER, verify};
+
+    // [PRG-39]
+    #[test]
+    fn a_key_whose_signature_fits_many_messages_is_right_for_none() {
+        // The point zero and the number 0, a signature that needs no private key.
+        let mut made = [0_u8; 64];
+        if let Some(first) = made.first_mut() {
+            *first = 1;
+        }
+        for point in SMALL_ORDER {
+            let raw = UnparsedPublicKey::new(&signature::ED25519, point);
+            let mut messages = 0..64_u8;
+            assert!(messages.any(|message| raw.verify(&[message], &made).is_ok()));
+            for highest in [0, 0x80] {
+                let mut key = point;
+                if let Some(last) = key.last_mut() {
+                    *last |= highest;
+                }
+                let refused = (0..64_u8).all(|message| {
+                    let key = bytes::array(&key);
+                    let message = bytes::array(&[message]);
+                    !verify(text::new("ed25519"), key, message, bytes::array(&made))
+                });
+                assert!(refused, "{point:02x?}");
+            }
+        }
+    }
 }

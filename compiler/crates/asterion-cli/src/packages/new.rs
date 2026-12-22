@@ -293,7 +293,7 @@ fn write(
     out: &mut impl Write,
 ) -> io::Result<()> {
     for file in files {
-        let was_written = disk::write_new(&folder.join(&file.path), file.text.as_bytes())?;
+        let was_written = disk::write_new(folder, &file.path, file.text.as_bytes())?;
         let what = if was_written { "wrote" } else { "kept" };
         match shown {
             Some(shown) => writeln!(out, "{what} {shown}/{}", file.path)?,

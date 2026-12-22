@@ -2,14 +2,15 @@
 //! only pass their words on to the rest of the runtime library.
 
 mod arrays;
+mod clients;
+mod compress;
 mod crypto;
 mod fibers;
 mod http;
-mod kafka;
 mod numbers;
 mod objects;
 mod panics;
-mod postgres;
+mod regex;
 mod system;
 mod text;
 
@@ -24,6 +25,15 @@ pub(crate) use asterion_runtime_tasks::{
     ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_start, ast_async_subscribe,
     ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
     ast_defer_leave, ast_turn_give, ast_turn_new, ast_turn_take,
+};
+pub(crate) use clients::{
+    ast_kafka_close, ast_kafka_done, ast_kafka_join, ast_kafka_leave, ast_kafka_next,
+    ast_kafka_open, ast_kafka_send, ast_postgres_begin, ast_postgres_close, ast_postgres_commit,
+    ast_postgres_finish, ast_postgres_open, ast_postgres_run,
+};
+pub(crate) use compress::{
+    ast_compress_add, ast_compress_crc32, ast_compress_problem, ast_compress_start,
+    ast_compress_take,
 };
 pub(crate) use crypto::{
     ast_crypto_agree, ast_crypto_digest, ast_crypto_digest_add, ast_crypto_digest_end,
@@ -42,10 +52,6 @@ pub(crate) use http::{
     ast_http_parts_stop, ast_http_parts_write, ast_http_read, ast_http_setup_listen, ast_http_stop,
     ast_https_open,
 };
-pub(crate) use kafka::{
-    ast_kafka_close, ast_kafka_done, ast_kafka_join, ast_kafka_leave, ast_kafka_next,
-    ast_kafka_open, ast_kafka_send,
-};
 pub(crate) use numbers::{
     ast_fits, ast_float_cos, ast_float_exp, ast_float_ln, ast_float_pow, ast_float_remainder,
     ast_float_round, ast_float_shown, ast_float_sin, ast_float_tan, ast_float_text,
@@ -56,17 +62,17 @@ pub(crate) use objects::{
     ast_retain, ast_retain_shared, ast_row_handlers, ast_share,
 };
 pub(crate) use panics::{ast_division_by_zero, ast_no_element, ast_overflow, ast_panic};
-pub(crate) use postgres::{
-    ast_postgres_begin, ast_postgres_close, ast_postgres_commit, ast_postgres_finish,
-    ast_postgres_open, ast_postgres_run,
+pub(crate) use regex::{
+    ast_regex_capture, ast_regex_find_all, ast_regex_group_names, ast_regex_valid,
 };
 pub(crate) use system::{
     ast_clock_now, ast_env_args, ast_env_var, ast_files_close, ast_files_create_folder,
-    ast_files_info, ast_files_list, ast_files_open, ast_files_read, ast_files_read_line,
-    ast_files_remove, ast_files_rename, ast_files_seek, ast_files_write, ast_is_error_terminal,
-    ast_net_accept, ast_net_close, ast_net_connect, ast_net_listen, ast_net_read, ast_net_stop,
-    ast_net_write, ast_print, ast_print_error_line, ast_print_line, ast_random_bytes, ast_read_all,
-    ast_read_line,
+    ast_files_create_temporary_folder, ast_files_entries, ast_files_info, ast_files_list,
+    ast_files_open, ast_files_permissions, ast_files_read, ast_files_read_line, ast_files_remove,
+    ast_files_rename, ast_files_seek, ast_files_set_permissions, ast_files_write,
+    ast_is_error_terminal, ast_net_accept, ast_net_close, ast_net_connect, ast_net_listen,
+    ast_net_read, ast_net_stop, ast_net_write, ast_print, ast_print_error_line, ast_print_line,
+    ast_random_bytes, ast_read_all, ast_read_line,
 };
 pub(crate) use text::{
     ast_char_code, ast_char_from_code, ast_char_text, ast_is_decimal_number, ast_is_whole_number,

@@ -1,10 +1,9 @@
 //! Runs the real `asterion` program. Only for flags and exit codes (TST-02).
 
 #[cfg(test)]
-mod counts;
+mod commands;
 #[cfg(test)]
-mod crypto;
-mod dynamo;
+mod counts;
 #[cfg(test)]
 mod explain;
 #[cfg(test)]
@@ -15,10 +14,10 @@ mod image;
 #[cfg(test)]
 mod install;
 #[cfg(test)]
-mod kafka;
-#[cfg(test)]
-mod postgres;
+mod library;
 #[cfg(test)]
 mod program;
 #[cfg(test)]
 mod random;
+#[cfg(test)]
+mod services;

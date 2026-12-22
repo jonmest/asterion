@@ -23,7 +23,7 @@ pub type Client = {
   /// How many bytes the body of an answer may have.
   most: usize,
   /// Whether it goes on to the address that an answer points to, at most 20 times.
-  follow: Bool,
+  follows_redirects: Bool,
 }
   deriving (Eq, Debug)
 
@@ -35,7 +35,7 @@ pub fn at(address: String) -> Client {
     headers: [Header { name: "accept", value: "application/json" }],
     within: Duration.seconds(30),
     most: 16777216,
-    follow: true,
+    follows_redirects: true,
   }
 }
 
@@ -64,8 +64,12 @@ pub fn prepared(client: Client, request: Request) -> Request does Fail[HttpError
     return Fail.raise(HttpError { url: request.url, problem: BadUrl })
   }
   let more = client.headers.filter(fn(header) http.header(request, header.name) == None)
-  let follow = client.follow && request.follow
-  { request with url: url, headers: request.headers.concat(more), follow: follow }
+  {
+    request with
+    url: url,
+    headers: request.headers.concat(more),
+    follows_redirects: client.follows_redirects && request.follows_redirects,
+  }
 }
 
 /// Sends a request, whose URL is a path below the address of the client, and gives its answer,

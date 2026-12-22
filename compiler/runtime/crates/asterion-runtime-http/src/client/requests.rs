@@ -31,13 +31,19 @@ use crate::writers::{self, Client};
 /// kept. A longer body closes the connection.
 const DRAINED: usize = 64 * 1024;
 
+/// A mark on an answer whose request asked for a body without an encoding. If it has one all the
+/// same, the program gets it as it came, because that is how the server keeps it.
+#[derive(Debug, Clone, Copy)]
+struct AsItCame;
+
 /// Sends a request, follows the answers that point elsewhere if it should, and waits for the head
 /// of the last answer.
 async fn exchange(mut asked: Asked) -> Result<Response<Incoming>, HttpProblem> {
+    let is_plain = asked.wants_no_encoding();
     for _ in 0..=redirects::MOST {
-        let response = send_once(&mut asked).await?;
-        if !asked.follow {
-            return Ok(response);
+        let mut response = send_once(&mut asked).await?;
+        if is_plain {
+            response.extensions_mut().insert(AsItCame);
         }
         match redirects::next(asked, &response)? {
             Some(next) => {
@@ -160,7 +166,7 @@ fn open_with(request: u64, keys: Option<&TlsKeys>) -> Pair {
         method: method(request.method),
         headers: request.headers,
         body: Sent::Whole(body),
-        follow: request.follow,
+        follows: request.follows_redirects,
     };
     let waited = reactor::wait(exchange(asked));
     results::answer(waited, |answered| match answered {
@@ -204,7 +210,7 @@ pub fn send(request: u64) -> Pair {
         method: method(request.method),
         headers: request.headers,
         body,
-        follow: request.follow,
+        follows: request.follows_redirects,
     };
     let sending = reactor::tokio().spawn(async move {
         let answered = match parts {
@@ -251,9 +257,13 @@ fn fetched_headers(response: &Response<Incoming>) -> Vec<Header> {
 /// Keeps the answer as an open stream, and gives back its `Stream`, or a failure if the client does
 /// not decode so many encodings.
 pub(crate) fn stream_of(response: Response<Incoming>, url: &str) -> u64 {
-    let encodings = match decoding::encodings_of(&response) {
-        Ok(encodings) => encodings,
-        Err(problem) => return problem.failure(url),
+    let encodings = if response.extensions().get::<AsItCame>().is_some() {
+        Vec::new()
+    } else {
+        match decoding::encodings_of(&response) {
+            Ok(encodings) => encodings,
+            Err(problem) => return problem.failure(url),
+        }
     };
     let number = handles::number(Handle::Stream);
     let status = response.status().as_u16();

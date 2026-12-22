@@ -2,7 +2,8 @@
 //! statuses 301, 302, 303, 307, and 308 with a header `location`, at most 20 times. 303, and 301
 //! or 302 after a `POST`, go on as a `GET` without a body; the others keep the method and the
 //! body. To another origin, the headers that carry credentials are left out, and
-//! no certificate of the client is presented.
+//! no certificate of the client is presented. A request can say that it is only for its address;
+//! then the answer that points elsewhere is the answer.
 
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{
@@ -56,7 +57,7 @@ pub(super) struct Asked {
     pub(super) headers: Vec<Header>,
     pub(super) body: Sent,
     /// Whether an answer that points elsewhere is followed.
-    pub(super) follow: bool,
+    pub(super) follows: bool,
 }
 
 /// The body of a request.
@@ -103,6 +104,14 @@ impl Asked {
         Ok(request)
     }
 
+    /// Whether the program asks for a body without an encoding, with `accept-encoding: identity`.
+    pub(super) fn wants_no_encoding(&self) -> bool {
+        self.headers.iter().any(|header| {
+            is_one_of(header, &[ACCEPT_ENCODING.as_str()])
+                && header.value.trim().eq_ignore_ascii_case("identity")
+        })
+    }
+
     /// Whether the request may be sent again after a kept connection broke: its method does the
     /// same however often it is sent, and its body can be sent again.
     pub(super) fn can_repeat(&self) -> bool {
@@ -120,7 +129,7 @@ pub(super) fn next(
     response: &Response<Incoming>,
 ) -> Result<Option<Asked>, HttpProblem> {
     let status = response.status().as_u16();
-    if !matches!(status, 301 | 302 | 303 | 307 | 308) {
+    if !asked.follows || !matches!(status, 301 | 302 | 303 | 307 | 308) {
         return Ok(None);
     }
     let Some(location) = response.headers().get(LOCATION) else {

@@ -48,15 +48,17 @@ pub fn hkdf(
   crypto_hkdf(digest.name(hash), secret, salt, info, length)
 }
 
-/// A key of `length` bytes for both sides: `shared_secret` and `hkdf` with SHA-256 in one step.
+/// A key of `length` bytes for both sides: `shared_secret` and `hkdf` with SHA-256 in one step. The
+/// same pairs give the same key again for the same `info`, so it names the use and the direction, and
+/// has both public keys in an order that both sides know: several public keys can give one secret.
 pub fn agreed_key(
   private: local PrivateKey,
   public: local PublicKey,
-  info: local String = "",
+  info: local Array[u8],
   length: usize = 32,
 ) -> Option[Array[u8]] {
   match shared_secret(private, public) {
-    Some(secret) => hkdf(Sha256, secret, [], info.to_bytes(), length)
+    Some(secret) => hkdf(Sha256, secret, [], info, length)
     None => None
   }
 }

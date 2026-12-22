@@ -82,6 +82,7 @@ expressions/EXP_07_changes_in_place.ast
 expressions/EXP_07_changes_in_place_by_handlers.ast
 expressions/EXP_07_changes_in_place_in_arrays_of_records.ast
 expressions/EXP_07_changes_in_place_in_records.ast
+expressions/EXP_07_changes_of_shared_variables.ast
 expressions/EXP_08_default_values.ast
 expressions/EXP_12_match.ast
 expressions/EXP_12_match_on_a_field.ast
@@ -247,10 +248,14 @@ programs/PRG_24_values_over_time.ast
 programs/PRG_28_database.ast
 programs/PRG_31_messages.ast
 programs/PRG_33_log.ast
+programs/PRG_33_text_from_outside.ast
 programs/PRG_34_metrics.ast
 programs/PRG_35_traces.ast
 programs/PRG_36_bytes_as_text.ast
 programs/PRG_42_exit_codes.ast
+programs/PRG_52_commands.ast
+programs/PRG_52_options.ast
+programs/PRG_53_paths.ast
 programs/PRG_61_answers.ast
 programs/PRG_61_around.ast
 programs/PRG_61_reading_requests.ast
@@ -362,3 +367,4 @@ types/TYP_63_integer_functions.ast
 types/TYP_64_zero_divisors.ast
 types/TYP_65_values_from_outside.ast
 types/messages.ast
+programs/PRG_50_csv.ast

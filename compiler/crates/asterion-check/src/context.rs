@@ -21,8 +21,9 @@ pub struct Context<'program> {
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
-const SYSTEM_EFFECTS: [SystemEffect; 16] = [
+const SYSTEM_EFFECTS: &[SystemEffect] = &[
     FILES,
+    FILE_SYSTEM,
     NET,
     HTTP,
     HTTP_SERVER,
@@ -53,6 +54,12 @@ const SYSTEM_EFFECTS: [SystemEffect; 16] = [
 const FILES: SystemEffect = SystemEffect {
     module: "std/files",
     name: "Files",
+};
+
+/// Links, permissions, and temporary folders (PRG-53).
+const FILE_SYSTEM: SystemEffect = SystemEffect {
+    module: "std/files",
+    name: "FileSystem",
 };
 
 /// Standard input and output (PRG-11).

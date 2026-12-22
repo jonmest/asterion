@@ -17,7 +17,7 @@ use std::thread;
 
 use crate::program;
 
-use super::parts;
+use super::{parts, same};
 
 /// The folders of `tests/conformance`. A listed file must be in one of them.
 const FOLDERS: [&str; 10] = [
@@ -163,23 +163,33 @@ fn every_native_file_is_run() {
 }
 
 #[test]
-fn native_effects_1_of_4_do_what_javascript_does() {
-    same_as_javascript(&part("effects", 0, 4));
+fn native_effects_1_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 0, 6));
 }
 
 #[test]
-fn native_effects_2_of_4_do_what_javascript_does() {
-    same_as_javascript(&part("effects", 1, 4));
+fn native_effects_2_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 1, 6));
 }
 
 #[test]
-fn native_effects_3_of_4_do_what_javascript_does() {
-    same_as_javascript(&part("effects", 2, 4));
+fn native_effects_3_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 2, 6));
 }
 
 #[test]
-fn native_effects_4_of_4_do_what_javascript_does() {
-    same_as_javascript(&part("effects", 3, 4));
+fn native_effects_4_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 3, 6));
+}
+
+#[test]
+fn native_effects_5_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 4, 6));
+}
+
+#[test]
+fn native_effects_6_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 5, 6));
 }
 
 #[test]
@@ -228,13 +238,23 @@ fn native_ffi_do_what_javascript_does() {
 }
 
 #[test]
-fn native_modes_do_what_javascript_does() {
-    same_as_javascript(&part("modes", 0, 1));
+fn native_modes_1_of_2_do_what_javascript_does() {
+    same_as_javascript(&part("modes", 0, 2));
 }
 
 #[test]
-fn native_modules_do_what_javascript_does() {
-    same_as_javascript(&part("modules", 0, 1));
+fn native_modes_2_of_2_do_what_javascript_does() {
+    same_as_javascript(&part("modes", 1, 2));
+}
+
+#[test]
+fn native_modules_1_of_2_do_what_javascript_does() {
+    same_as_javascript(&part("modules", 0, 2));
+}
+
+#[test]
+fn native_modules_2_of_2_do_what_javascript_does() {
+    same_as_javascript(&part("modules", 1, 2));
 }
 
 #[test]
@@ -278,8 +298,18 @@ fn native_same_names_do_what_javascript_does() {
 }
 
 #[test]
-fn native_traits_do_what_javascript_does() {
-    same_as_javascript(&part("traits", 0, 1));
+fn native_traits_1_of_3_do_what_javascript_does() {
+    same_as_javascript(&part("traits", 0, 3));
+}
+
+#[test]
+fn native_traits_2_of_3_do_what_javascript_does() {
+    same_as_javascript(&part("traits", 1, 3));
+}
+
+#[test]
+fn native_traits_3_of_3_do_what_javascript_does() {
+    same_as_javascript(&part("traits", 2, 3));
 }
 
 #[test]
@@ -320,4 +350,42 @@ fn native_types_7_of_8_do_what_javascript_does() {
 #[test]
 fn native_types_8_of_8_do_what_javascript_does() {
     same_as_javascript(&part("types", 7, 8));
+}
+
+/// Changes arrays 200,000 times each in variables that a closure or a clause of a handler shares,
+/// and prints whether that took less than 10 seconds. Copying the array for each change takes
+/// minutes.
+const SHARED: &str = "import std/clock with Clock, Duration
+
+effect Emit {
+  fn item(n: usize) -> Unit
+}
+
+fn main() -> Unit does Clock, Console {
+  let count: usize = 200000
+  let start = Clock.now()
+  let mut items: Array[usize] = []
+  let add = fn(n: usize) { items = items.push(n) }
+  for n in 0..count { add(n) }
+  let change = fn(n: usize) { items[n] = n + 1 }
+  for n in 0..count { change(n) }
+  let mut others: Array[usize] = []
+  handle { for n in 0..count { Emit.item(n) } } {
+    Emit.item(n) => {
+      others = others.push(n)
+      resume(())
+    }
+  }
+  assert(items.len() == count && items[count - 1] == count && others.len() == count)
+  print_line((Clock.now().since(start) < Duration.seconds(10)).debug())
+}
+";
+
+// [EXP-07]
+#[test]
+fn an_array_in_a_shared_variable_is_changed_in_place_on_the_native_target() {
+    let place = same::package("native_shared_arrays", SHARED);
+    let ran = same::run(&place, &["--target", "native"]);
+    let errors = String::from_utf8_lossy(&ran.stderr);
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "true\n", "{errors}");
 }

@@ -1,8 +1,8 @@
 # `asterion-runtime-postgres`
 
 The client of Postgres of the runtime library of the native target, on `tokio-postgres` and the
-threads of the reactor (PRG-28, decision 0034). Only the start program `asterion-start-postgres`
-has it. It uses `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`,
+threads of the reactor (PRG-28, decision 0034). The start program
+`asterion-start-plain` does not have it. It uses `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`,
 `asterion-runtime-panics`, `asterion-runtime-io`, `tokio-postgres`, `tokio`, and for TLS `rustls`,
 `tokio-rustls`, and `rustls-native-certs`.
 
@@ -34,6 +34,6 @@ has it. It uses `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-va
 ## Tests
 
 `cargo test -p asterion-runtime-postgres --target x86_64-unknown-linux-musl` in `compiler/runtime`
-tests reading and writing values. Whole programs run in `compiler/crates/asterion-cli/tests/it/postgres/programs.rs`,
+tests reading and writing values. Whole programs run in `compiler/crates/asterion-cli/tests/it/services/postgres/programs.rs`,
 against a server that the test plays, and against a real one if `ASTERION_TEST_POSTGRES` holds its
 address, such as `postgres://postgres:pw@127.0.0.1:5432/postgres?sslmode=disable`.
