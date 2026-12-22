@@ -9,6 +9,7 @@ use super::foreign;
 use crate::checked::Evidence;
 use crate::checker::Checker;
 use crate::code::calls::Call;
+use crate::code::calls::Used;
 use crate::traits::calls::Form;
 use crate::traits::search::Search;
 use crate::types::mismatch::{Because, Want};
@@ -49,7 +50,12 @@ impl<'program> Checker<'program, '_> {
             name,
             arguments,
         } = call;
-        let ty = self.expr(receiver, None);
+        let ty = if self.may_need_result(receiver, name) {
+            let used = Used::Method { call: id, name };
+            self.as_result(receiver, used, |checker| checker.expr(receiver, None))
+        } else {
+            self.expr(receiver, None)
+        };
         let callable = match self.method(ty, receiver, name, self.node(id)) {
             Ok(item) => self.function(id, item, self.node(id)),
             Err(error) => Err(error),
@@ -317,10 +323,12 @@ impl<'program> Checker<'program, '_> {
         let Some(of) = self.context.prelude_trait(trait_name) else {
             return false;
         };
+        let before = self.unifier.variable_count();
         let mut search = Search::new(self.context, self.signature, &mut self.unifier);
-        search
-            .find(ty, of)
-            .is_ok_and(|found| found != Evidence::Error)
+        let found = search.find(ty, of);
+        // Nobody asks for the types that the search tried out.
+        self.unifier.discard_from(before);
+        found.is_ok_and(|found| found != Evidence::Error)
     }
 
     /// The module with the functions of a type. Types that are built into the language have one in
@@ -355,7 +363,7 @@ impl<'program> Checker<'program, '_> {
         modules.find(&format!("std/{}", self.text(owner.name).to_lowercase()))
     }
 
-    pub(super) fn function_of_module(
+    pub(crate) fn function_of_module(
         &self,
         module: FileId,
         name: Symbol,

@@ -3,12 +3,12 @@
 //! What is known about the type of an expression is passed down into it, so that closures and
 //! variants can use it, and mistakes are reported where they are (TYP-15).
 
-use asterion_diag::Report;
 use asterion_resolve::{Arm, Expr, ExprId, LocalId, PatternId, Primitive, Sign, Statement};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::{Checker, Hole};
+use crate::code::calls::Used;
 use crate::code::effects::resume::Impossible;
 use crate::code::effects::scopes::Limit;
 use crate::code::methods::MethodCall;
@@ -74,7 +74,12 @@ impl Checker<'_, '_> {
     /// types are reported.
     pub(crate) fn expr(&mut self, id: ExprId, want: Option<Want>) -> TyId {
         let node = self.node(id);
-        let found = self.infer(id, node, want);
+        let found = if let Some(value) = self.needed_result(id, want) {
+            let used = Used::Needed(value);
+            self.as_result(id, used, |checker| checker.infer(id, node, want))
+        } else {
+            self.infer(id, node, want)
+        };
         self.record_expr(id, found);
         match want {
             Some(want) if !self.passes_on(id) => {
@@ -332,38 +337,6 @@ impl Checker<'_, '_> {
         }
     }
 
-    // [EXP-45]
-    fn check_not_ignored(&mut self, value: ExprId, ty: TyId) {
-        let is_fine = match self.unifier.get(ty) {
-            Ty::Primitive(Primitive::Unit | Primitive::Never) | Ty::Error(_) => true,
-            Ty::Variable(_) => {
-                let unit = self.unifier.types.primitive(Primitive::Unit);
-                self.unifier.unify(ty, unit).is_ok()
-            }
-            Ty::Primitive(_)
-            | Ty::Array(_)
-            | Ty::Named(..)
-            | Ty::Param(_)
-            | Ty::Associated(_)
-            | Ty::Tuple(_)
-            | Ty::Function(_)
-            | Ty::Row(_)
-            | Ty::Effect(..) => false,
-        };
-        if is_fine {
-            return;
-        }
-        let place = self.place(self.node(value));
-        let message = if self.unifier.kind(ty).is_some() {
-            "this number is not used".to_owned()
-        } else {
-            format!("this `{}` is not used", self.writer().text(ty))
-        };
-        let report = Report::new(SpecRule::EXP_45, place, message);
-        let advice = self.ignored_advice(value, ty);
-        self.report(report.note(advice));
-    }
-
     /// Checks the value that a pattern may fit.
     pub(crate) fn compared(
         &mut self,
@@ -372,7 +345,12 @@ impl Checker<'_, '_> {
         kind: ChoiceKind,
         node: NodeId,
     ) -> Fit {
-        let ty = self.expr(value, None);
+        let word = if kind == ChoiceKind::WhileLet {
+            "while let"
+        } else {
+            "if let"
+        };
+        let ty = self.compared_value(value, word, [pattern].into_iter());
         self.choices.push(Choice {
             ty,
             kind,
@@ -443,7 +421,8 @@ impl Checker<'_, '_> {
     }
 
     fn match_(&mut self, value: ExprId, arms: &[Arm], node: NodeId, want: Option<Want>) -> TyId {
-        let ty = self.expr(value, None);
+        let patterns = arms.iter().map(|arm| arm.pattern);
+        let ty = self.compared_value(value, "match", patterns);
         let mut want = want;
         let mut result = None;
         let before = self.resumed();

@@ -2,7 +2,7 @@
 //! of `print_line`, and that is the place that a message about it marks.
 
 use asterion_resolve::{Expr, ExprId, LocalId, Pattern, Statement};
-use asterion_span::Symbol;
+use asterion_span::{ItemId, Symbol};
 
 use crate::checker::Checker;
 use crate::code::effects::scopes::Performed;
@@ -31,36 +31,38 @@ impl Checker<'_, '_> {
     /// What performs `effect` among the functions that are passed to a call.
     fn passed_with(&mut self, performed: &Performed, effect: TyId) -> Option<Performed> {
         let body = self.body;
-        let (called, arguments) = match &body.expressions[performed.call?].content {
-            Expr::Call {
-                function,
-                arguments,
-            } => (Some(*function), arguments),
-            Expr::MethodCall { arguments, .. } => (None, arguments),
-            _ => return None,
+        let call = &body.expressions[performed.call?].content;
+        let (Expr::Call { arguments, .. } | Expr::MethodCall { arguments, .. }) = call else {
+            return None;
         };
         // A closure with a name performs what its code does when it is called.
-        if let Some(function) = called
-            && let Expr::Local(local) = body.expressions[function].content
+        if let Expr::Call { function, .. } = call
+            && let Expr::Local(local) = body.expressions[*function].content
             && let Some(closure) = self.closure_named(local)
         {
             return self.performed_in(closure, effect);
         }
-        arguments.iter().find_map(|argument| {
-            let id = argument.value;
-            match &body.expressions[id].content {
-                Expr::Closure(_) => self.performed_in(id, effect),
-                Expr::Local(local) => {
-                    let closure = self.closure_named(*local)?;
-                    self.performed_in(closure, effect)
-                }
-                Expr::Function(item) => self.named(id, item.name, effect),
-                Expr::Operation { name, .. } | Expr::FunctionOf { name, .. } => {
-                    self.named(id, *name, effect)
-                }
-                _ => None,
-            }
-        })
+        let mut arguments = arguments.iter();
+        arguments.find_map(|argument| self.performed_by(argument.value, effect))
+    }
+
+    /// What performs `effect` in a function that is an argument.
+    fn performed_by(&mut self, id: ExprId, effect: TyId) -> Option<Performed> {
+        let content = &self.body.expressions[id].content;
+        if let Expr::Closure(_) = content {
+            return self.performed_in(id, effect);
+        }
+        if let Expr::Local(local) = content {
+            let closure = self.closure_named(*local)?;
+            return self.performed_in(closure, effect);
+        }
+        if let Expr::Function(ItemId { name, .. })
+        | Expr::Operation { name, .. }
+        | Expr::FunctionOf { name, .. } = content
+        {
+            return self.named(id, *name, effect);
+        }
+        None
     }
 
     /// The closure that a `let` gives a name.

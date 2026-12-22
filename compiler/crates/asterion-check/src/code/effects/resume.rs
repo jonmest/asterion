@@ -126,14 +126,21 @@ impl Checker<'_, '_> {
     /// How `resume` is called with an answer of the type `ty`.
     fn answer_to_write(&self, ty: TyId) -> &'static str {
         let is_unit = |ty| self.unifier.is(ty, Primitive::Unit);
-        match self.unifier.get(ty) {
-            _ if is_unit(ty) => "resume(())",
-            Ty::Named(item, parts) if Some(*item) == self.context.result() => match parts.first() {
-                Some(first) if is_unit(*first) => "resume(Ok(()))",
-                _ => "resume(Ok(...))",
-            },
-            _ => "resume(...)",
+        match self.ok_of(ty) {
+            Some(ok) if is_unit(ok) => "resume(Ok(()))",
+            Some(_) => "resume(Ok(...))",
+            None if is_unit(ty) => "resume(())",
+            None => "resume(...)",
         }
+    }
+
+    /// The type of the value in a `Result`.
+    fn ok_of(&self, ty: TyId) -> Option<TyId> {
+        let Ty::Named(item, parts) = self.unifier.get(ty) else {
+            return None;
+        };
+        let is_result = Some(*item) == self.context.result();
+        parts.first().copied().filter(|_| is_result)
     }
 
     /// What to write if the value of a clause is the answer of its operation, and `resume` was
@@ -145,12 +152,7 @@ impl Checker<'_, '_> {
         if answer.called.is_some() || answer.result != want {
             return None;
         }
-        let ok = match self.unifier.get(answer.value) {
-            Ty::Named(item, parts) if Some(*item) == self.context.result() => {
-                parts.first().copied()
-            }
-            _ => None,
-        };
+        let ok = self.ok_of(answer.value);
         let write = if self.unifier.compare(found, answer.value) != Comparison::Different {
             "resume(...)"
         } else if ok.is_some_and(|ok| self.unifier.compare(found, ok) != Comparison::Different) {

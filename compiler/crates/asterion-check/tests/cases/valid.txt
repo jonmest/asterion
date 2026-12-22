@@ -399,6 +399,15 @@ fn main() -> ExitCode {
   exit_code(0)
 }
 ----
+type Wrapped[T] = { cause: T }
+impl[T: Display] Display for Wrapped[T] { fn display(self) -> String { "failed: ${self.cause}" } }
+type Problem = | Closed
+impl Display for Problem { fn display(self) -> String { "closed" } }
+fn main() {
+  if i32.parse("1") == 2 { Fail.raise(Closed) }
+  Fail.raise(Wrapped { cause: 1 })
+}
+----
 fn main() = print_line("hi")
 ----
 fn main() {}

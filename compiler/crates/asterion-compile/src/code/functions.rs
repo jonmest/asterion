@@ -228,13 +228,12 @@ impl Lowering<'_, '_> {
             }
             DefaultValue::Empty => {
                 let elements = Box::default();
-                match self.default_type(default, node)? {
-                    ty @ asterion_core::Ty::Array(_) => Expr::Array { ty, elements },
-                    ty => Expr::List {
-                        ty,
-                        elements,
-                        rest: None,
-                    },
+                let ty = self.default_type(default, node)?;
+                if let asterion_core::Ty::Array(_) = ty {
+                    Expr::Array { ty, elements }
+                } else {
+                    let rest = None;
+                    Expr::List { ty, elements, rest }
                 }
             }
             DefaultValue::Variant(name) => {

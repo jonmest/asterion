@@ -47,9 +47,11 @@ pub fn system_effects_of_main(
     let checked = checked.filter(|_| function.finds_effects);
     let found = checked.into_iter().flat_map(|checked| {
         let effects = effects_of(checked).iter();
-        effects.filter_map(|effect| match checked.types.get(*effect) {
-            Ty::Effect(item, _) => Some(*item),
-            _ => None,
+        effects.filter_map(|effect| {
+            let Ty::Effect(item, _) = checked.types.get(*effect) else {
+                return None;
+            };
+            Some(*item)
         })
     });
     let all = written.chain(found);

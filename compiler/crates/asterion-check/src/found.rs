@@ -97,6 +97,8 @@ pub(crate) struct Found {
     pub(crate) missing: Vec<Missing>,
     /// The clauses that end without `resume` (EFF-13).
     pub(crate) stopping: Vec<Stopping>,
+    /// What follows each `try` that should be inside of it, before the call that fails (EFF-19).
+    pub(crate) moved_tries: Vec<ExprId>,
     /// Functions, and the types that are expected of them.
     pub(crate) wanted: Vec<TypeAt>,
     /// The effects of the declaration.

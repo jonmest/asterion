@@ -319,7 +319,7 @@ impl Checker<'_, '_> {
         }
         if are_numbers {
             let report = self.where_fixed(report, found, node);
-            return self.number_advice(report, found, want.ty);
+            return self.number_advice(report, found, want.ty, node);
         }
         match self.advice(want.ty, found, node) {
             Some(advice) => report.note(advice),

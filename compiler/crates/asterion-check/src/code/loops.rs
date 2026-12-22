@@ -39,9 +39,45 @@ impl Checker<'_, '_> {
             because: Because::Annotation(self.body.types[annotation].node),
         });
         self.lets.push(annotation.is_none().then_some(pattern));
-        let ty = self.expr(value, want);
+        let ty = match want {
+            Some(_) => self.expr(value, want),
+            None => self.compared_value(value, "let", [pattern].into_iter()),
+        };
         self.lets.pop();
         ty
+    }
+
+    // [EXP-45]
+    /// Reports the value of a statement that nobody uses.
+    pub(crate) fn check_not_ignored(&mut self, value: ExprId, ty: TyId) {
+        let is_fine = match self.unifier.get(ty) {
+            Ty::Primitive(Primitive::Unit | Primitive::Never) | Ty::Error(_) => true,
+            Ty::Variable(_) => {
+                let unit = self.unifier.types.primitive(Primitive::Unit);
+                self.unifier.unify(ty, unit).is_ok()
+            }
+            Ty::Primitive(_)
+            | Ty::Array(_)
+            | Ty::Named(..)
+            | Ty::Param(_)
+            | Ty::Associated(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..) => false,
+        };
+        if is_fine {
+            return;
+        }
+        let place = self.place(self.node(value));
+        let message = if self.unifier.kind(ty).is_some() {
+            "this number is not used".to_owned()
+        } else {
+            format!("this `{}` is not used", self.writer().text(ty))
+        };
+        let report = Report::new(SpecRule::EXP_45, place, message);
+        let advice = self.ignored_advice(value, ty);
+        self.report(report.note(advice));
     }
 
     /// Checks a pattern of something other than a `let` that has to fit every value.

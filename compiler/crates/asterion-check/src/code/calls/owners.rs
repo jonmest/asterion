@@ -47,7 +47,7 @@ impl Checker<'_, '_> {
         } else {
             report.note(format!(
                 "it uses no effect of this module: write `{}(...)`",
-                self.written(function)
+                self.item_text(function)
             ))
         };
         if let Some(declared) = self.context.effect(effect)
@@ -82,10 +82,13 @@ impl Checker<'_, '_> {
                 continue;
             }
             let content = self.unifier.get(part);
+            if self.is_same_type(part, ty) {
+                return true;
+            }
             match content {
-                Ty::Row(_) => continue,
+                // What a function can do is not what it takes or gives.
+                Ty::Row(_) => {}
                 Ty::Error(_) => return true,
-                _ if self.is_same_type(part, ty) => return true,
                 Ty::Primitive(_)
                 | Ty::Array(_)
                 | Ty::Named(..)
@@ -125,12 +128,12 @@ impl Checker<'_, '_> {
         if let Some(other) = self.alike_for(function, ty) {
             report = report.note(format!(
                 "for `{owner}`, write `{}(...)`",
-                self.written(other)
+                self.item_text(other)
             ));
         }
         self.report(report.note(match result {
             Some(result) => format!("for `{result}`, write `{result}.{name}(...)`"),
-            None => format!("write `{}(...)`", self.written(function)),
+            None => format!("write `{}(...)`", self.item_text(function)),
         }))
     }
 
@@ -166,10 +169,11 @@ impl Checker<'_, '_> {
     }
 
     fn signature_of(&self, function: ItemId) -> Option<&FunctionSignature> {
-        match &(self.context.signatures)(function)?.kind {
-            SignatureKind::Function(function) => Some(function),
-            _ => None,
+        let signature = (self.context.signatures)(function)?;
+        if let SignatureKind::Function(function) = &signature.kind {
+            return Some(function);
         }
+        None
     }
 
     /// The types of the parameters of a function, and of its result, which comes last.
@@ -206,27 +210,18 @@ impl Checker<'_, '_> {
 
     /// The name of a type without what is in its brackets.
     fn head(&self, ty: TyId) -> String {
-        match self.unifier.get(ty) {
-            Ty::Named(item, _) => self.text(item.name),
-            Ty::Array(_) => "Array".to_owned(),
-            _ => self.writer().text(ty),
+        if let Ty::Named(item, _) = self.unifier.get(ty) {
+            return self.text(item.name);
         }
+        if let Ty::Array(_) = self.unifier.get(ty) {
+            return "Array".to_owned();
+        }
+        self.writer().text(ty)
     }
 
     /// The path of the module of a function, such as `std/clock`.
     fn module_of(&self, function: ItemId) -> String {
         let path = self.context.program().modules.path_of(function.file);
         path.unwrap_or_default()
-    }
-
-    /// How a function is called by its own name: `clock.parse_duration`, or only its name in its
-    /// module.
-    fn written(&self, function: ItemId) -> String {
-        let name = self.text(function.name);
-        if function.file == self.item.file {
-            return name;
-        }
-        let module = self.module_of(function);
-        format!("{}.{name}", module.rsplit('/').next().unwrap_or(&module))
     }
 }

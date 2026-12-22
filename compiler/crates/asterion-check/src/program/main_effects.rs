@@ -67,9 +67,9 @@ impl Checker<'_, '_> {
     /// Reports the use of a `main` whose effects only its code says.
     pub(crate) fn called_main(&mut self, node: NodeId) -> TyId {
         let message = "nothing can call `main`, because it does not say what it can do";
-        let note = "put this code into a function of its own, with its effects after `does`, and \
+        let advice = "put this code into a function of its own, with its effects after `does`, and \
                     call that one";
-        let report = Report::new(SpecRule::PRG_76, self.place(node), message).note(note);
+        let report = Report::new(SpecRule::PRG_76, self.place(node), message).note(advice);
         let error = self.report(report);
         self.poison(error)
     }

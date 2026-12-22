@@ -4,8 +4,8 @@ use std::mem;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
-    Body, EffectRef, ExprId, LocalId, Located, ParamId, PatternId, Primitive, Row, Signature,
-    SignatureKind, TypeId, TypeRef,
+    Body, EffectRef, ExprId, FunctionSignature, LocalId, Located, ParamId, PatternId, Primitive,
+    Row, Signature, SignatureKind, TypeId, TypeRef,
 };
 use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -117,14 +117,12 @@ impl<'program> Checker<'program, '_> {
                     }
                     self.visible.push(*local);
                 }
-                if function.finds_effects {
-                    let kind = VariableKind::Row;
-                    row = self.unifier.variable(kind, Origin::Effects, NodeId::ROOT);
-                    limit = Limit::Main;
+                limit = if function.finds_effects {
+                    Limit::Main
                 } else {
-                    row = self.own_row(&function.effects);
-                    limit = Limit::Signature;
-                }
+                    Limit::Signature
+                };
+                row = self.own_effects(function);
                 Want {
                     ty: self.own_type(function.result),
                     because: Because::Result(signature.types[function.result].node),
@@ -238,6 +236,16 @@ impl<'program> Checker<'program, '_> {
             self.error = Some(*error);
         }
         ty
+    }
+
+    /// The effects that the code of this function can have: any, for a `main` that leaves them out
+    /// (PRG-76).
+    fn own_effects(&mut self, function: &FunctionSignature) -> TyId {
+        if function.finds_effects {
+            let kind = VariableKind::Row;
+            return self.unifier.variable(kind, Origin::Effects, NodeId::ROOT);
+        }
+        self.own_row(&function.effects)
     }
 
     /// The effects in the signature of this declaration.

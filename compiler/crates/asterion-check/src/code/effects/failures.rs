@@ -55,6 +55,13 @@ impl Checker<'_, '_> {
             let error = self.broken(node, "a `try` is lost");
             return self.poison(error);
         };
+        // The `try` belongs to a call inside, and is taken as if it was there.
+        if self.found.moved_tries.contains(&value) {
+            for performed in performed {
+                self.pass_on(performed);
+            }
+            return ok;
+        }
         let error = self.caught(&performed, handled, ok, node);
         let effect = Ty::Effect(fail, Box::new([error]));
         let effect = self.unifier.types.add(effect);
@@ -94,7 +101,8 @@ impl Checker<'_, '_> {
             (Version::Several(one, other), _) => {
                 let (one, other) = (error(self, one), error(self, other));
                 let ok = self.writer().text(ok);
-                self.several_errors(one, other, &ok, node)
+                let first = self.one_after_the_other(performed);
+                self.several_errors(one, other, (&ok, first), node)
             }
             (Version::Missing, Some(wanted)) => {
                 let wanted = self.writer().text(error(self, wanted));
@@ -115,13 +123,40 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn several_errors(&mut self, one: TyId, other: TyId, ok: &str, node: NodeId) -> TyId {
+    /// How to look at one failure after the other, if different calls have them.
+    fn one_after_the_other(&self, performed: &[Performed]) -> Option<String> {
+        let mut calls = performed.iter().filter_map(|performed| {
+            let effects = self.unifier.effects(performed.row).known;
+            let mut effects = effects.iter();
+            let can_fail = effects.any(|effect| self.error_of(*effect).is_some());
+            performed.call.filter(|_| can_fail)
+        });
+        let first = calls.next()?;
+        calls.next()?;
+        Some(format!(
+            "or look at one after the other: first `let value = try {}`, and then use `value`",
+            self.call_text(first)
+        ))
+    }
+
+    /// `ok` is the type of the value, and `first` says how to look at one failure first.
+    fn several_errors(
+        &mut self,
+        one: TyId,
+        other: TyId,
+        (ok, first): (&str, Option<String>),
+        node: NodeId,
+    ) -> TyId {
         let (one, other) = self.writer().both(one, other);
         let message = format!("this can fail with `{one}` and with `{other}`");
         let advice =
             format!("write down which one to catch, as in `let x: Result[{ok}, {one}] = ...`");
         let place = self.place(node);
-        let error = self.report(Report::new(SpecRule::EFF_19, place, message).note(advice));
+        let mut report = Report::new(SpecRule::EFF_19, place, message).note(advice);
+        if let Some(first) = first {
+            report = report.note(first);
+        }
+        let error = self.report(report);
         self.poison(error)
     }
 
@@ -160,6 +195,15 @@ impl Checker<'_, '_> {
             | Ty::Variable(_) => {
                 let text = self.writer().text(ty);
                 let message = format!("`?` needs a `Result`, but this is `{text}`");
+                if self.can_fail(self.node(value)) {
+                    let called = self.called_text(value);
+                    let report = Report::new(SpecRule::EFF_18, self.place(node), message);
+                    let advice = format!(
+                        "`{called}` gives the value itself and fails on its own, so leave out `?`"
+                    );
+                    let error = self.report(report.note(advice));
+                    return self.poison(error);
+                }
                 let is_option = matches!(
                     self.unifier.get(ty),
                     Ty::Named(item, _) if Some(*item) == self.context.option()
@@ -196,8 +240,8 @@ impl Checker<'_, '_> {
         );
         let message =
             format!("{name} passes on a failure, but the code that it gets here cannot fail");
-        let note = format!("do the same without {name}, or give it code that can fail");
+        let advice = format!("do the same without {name}, or give it code that can fail");
         let report = Report::new(SpecRule::EFF_06, self.place(node), message);
-        self.report(report.note(note));
+        self.report(report.note(advice));
     }
 }

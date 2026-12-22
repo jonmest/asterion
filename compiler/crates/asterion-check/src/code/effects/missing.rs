@@ -82,10 +82,10 @@ impl Checker<'_, '_> {
             }
         }
         shown.truncate(PLACES);
-        let function = self.text(self.item.name);
         let same_place = shown
             .iter()
             .all(|other| other.source.node == first.source.node);
+        let function = self.text(self.item.name);
         let message = match (&effects[..], first.source.name) {
             ([only], name) => {
                 let can = self.can(*only, name);
@@ -103,35 +103,33 @@ impl Checker<'_, '_> {
         };
         let place = self.place(first.source.node);
         let mut report = Report::new(SpecRule::EFF_06, place, message);
-        if !same_place {
-            for missing in &shown {
+        let is_one = effects.len() == 1;
+        for missing in shown.iter().filter(|_| !same_place) {
+            if !is_one || missing.source.node != first.source.node {
                 let can = self.can(missing.effect, missing.source.name);
-                if effects.len() > 1 || missing.source.node != first.source.node {
-                    report = report.label(self.place(missing.source.node), can);
-                }
+                report = report.label(self.place(missing.source.node), can);
             }
         }
         report = self.passed_on(report, &first.source, first.through);
-        if effects.len() > 1 {
+        if !is_one {
             report = self.with_whole_row(report, first.declared, &effects);
         }
-        let failures = shown
-            .iter()
-            .filter(|missing| self.error_of(missing.effect).is_some());
-        let can_be_caught = failures
-            .clone()
-            .all(|missing| missing.source.name.is_some());
-        report = report.note(self.advice_for_signature(&effects, can_be_caught));
-        if function == asterion_resolve::MAIN {
-            let item = self.context.program().item(self.item);
-            let is_private = item.is_some_and(|item| item.visibility == Visibility::Private);
-            report = report.note(if is_private {
-                "`main` can also leave out `does`, and then its code says them"
-            } else {
-                asterion_resolve::PUBLIC_MAIN
-            });
+        report = report.note(self.advice_for_signature(&effects, &shown));
+        self.report(self.with_advice_for_main(report));
+    }
+
+    /// Says that `main` can leave out its effects (PRG-76), if this is `main`.
+    fn with_advice_for_main(&self, report: Report) -> Report {
+        if self.text(self.item.name) != asterion_resolve::MAIN {
+            return report;
         }
-        self.report(report);
+        let item = self.context.program().item(self.item);
+        let is_private = item.is_some_and(|item| item.visibility == Visibility::Private);
+        report.note(if is_private {
+            "`main` can also leave out `does`, and then its code says them"
+        } else {
+            asterion_resolve::PUBLIC_MAIN
+        })
     }
 
     /// Marks the call that passes on the effect of code in a closure.
@@ -170,9 +168,8 @@ impl Checker<'_, '_> {
     }
 
     /// What to write so that the function says these effects.
-    /// `can_be_caught` says whether a failure among them comes from a call, and not from code that
-    /// fails itself, as `Fail.raise` and `?` do.
-    fn advice_for_signature(&self, missing: &[TyId], can_be_caught: bool) -> String {
+    /// `places` are where the code has them.
+    fn advice_for_signature(&self, missing: &[TyId], places: &[&Missing]) -> String {
         let function = self.text(self.item.name);
         let declared = self.found.row.map(|row| self.writer().effects(row));
         let mut all = declared.unwrap_or_default();
@@ -193,6 +190,11 @@ impl Checker<'_, '_> {
         let failures = missing
             .iter()
             .filter(|effect| self.error_of(**effect).is_some());
+        // `Fail.raise` and `?` fail themselves, and only the failure of a call can be caught.
+        let mut failing = places
+            .iter()
+            .filter(|place| self.error_of(place.effect).is_some());
+        let can_be_caught = failing.all(|place| place.source.name.is_some());
         if !can_be_caught || failures.clone().count() == 0 {
             write
         } else if failures.count() == missing.len() {
@@ -221,8 +223,7 @@ impl Checker<'_, '_> {
             Limit::Signature | Limit::Main => {
                 let function = self.text(self.item.name);
                 let advice = self.advice_in_implementation(effect, handle);
-                let advice = advice
-                    .unwrap_or_else(|| self.advice_for_signature(&[effect], source.name.is_some()));
+                let advice = advice.unwrap_or_else(|| self.advice_for_signature(&[effect], &[]));
                 let but = format!("the type of `{function}` does not say so");
                 (SpecRule::EFF_06, but, advice)
             }
