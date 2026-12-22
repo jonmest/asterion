@@ -39,7 +39,7 @@ fn main() -> Unit does Async, Console {
 "#;
 
 /// Builds a program for the native target, and gives back its executable.
-fn built(name: &str, source: &str) -> PathBuf {
+pub(super) fn built(name: &str, source: &str) -> PathBuf {
     let folder = folder::empty(name);
     folder::write(&folder.join("src/main.ast"), source);
     let path = folder.to_str().unwrap();
@@ -62,7 +62,7 @@ fn printed(name: &str, source: &str) -> String {
 }
 
 /// Sends a signal.
-fn send(program: &Child, signal: &str) {
+pub(super) fn send(program: &Child, signal: &str) {
     let sent = Command::new("kill")
         .args(["-s", signal, &program.id().to_string()])
         .status()

@@ -2,4 +2,5 @@
 //! looked into.
 
 mod commands;
+mod ends;
 mod inspect;

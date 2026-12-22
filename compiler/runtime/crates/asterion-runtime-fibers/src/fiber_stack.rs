@@ -14,6 +14,7 @@ use std::mem::ManuallyDrop;
 use std::ptr;
 use std::sync::{Mutex, PoisonError};
 
+use asterion_runtime_objects::dumps;
 use corosensei::stack::valgrind::ValgrindStackRegistration;
 use corosensei::stack::{Stack, StackPointer};
 
@@ -94,6 +95,7 @@ impl FiberStack {
             unsafe { libc::munmap(mapped, length) };
             return Err(error);
         }
+        dumps::leave_out(usable, length - page);
         FiberStack::of(low, length)
     }
 
