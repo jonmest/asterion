@@ -63,6 +63,8 @@ macro_rules! with_effect_functions {
             fn ast_net_accept(listener) -> Pair = NetAccept;
             /// `Net.connect(address)`.
             fn ast_net_connect(address) -> Pair = NetConnect;
+            /// `Net.connect_tls(address)`.
+            fn ast_net_connect_tls(address) -> Pair = NetConnectTls;
             /// `Net.read(connection, count)`.
             fn ast_net_read(connection, count) -> Pair = NetRead;
             /// `Net.write(connection, bytes)`.
@@ -103,19 +105,23 @@ macro_rules! with_effect_functions {
             fn ast_https_open(request, keys) -> Pair = HttpsOpen;
             /// `HttpSetup.listen(address, settings)`.
             fn ast_http_setup_listen(address, settings) -> Pair = HttpSetupListen;
-            // The client of Postgres (PRG-28).
-            /// `Postgres.open(options)`.
+            // The clients of databases (PRG-28, PRG-70).
+            /// `Postgres.open(options)` (PRG-28).
             fn ast_postgres_open(options) -> Pair = PostgresOpen;
-            /// `Postgres.run(pool, within, query)`.
-            fn ast_postgres_run(pool, within, query) -> Pair = PostgresRun;
-            /// `Postgres.begin(pool, within, isolation)`.
-            fn ast_postgres_begin(pool, within, isolation) -> Pair = PostgresBegin;
-            /// `Postgres.commit(transaction)`.
-            fn ast_postgres_commit(transaction) -> Pair = PostgresCommit;
-            /// `Postgres.finish(transaction)`.
-            fn ast_postgres_finish(transaction) -> Nothing = PostgresFinish;
-            /// `Postgres.close(pool)`.
-            fn ast_postgres_close(pool) -> Nothing = PostgresClose;
+            /// `Sqlite.open(options)` (PRG-70).
+            fn ast_sqlite_open(options) -> Pair = SqliteOpen;
+            /// `run(pool, within, query)` of both databases.
+            fn ast_database_run(pool, within, query) -> Pair = DatabaseRun;
+            /// `begin(pool, within, isolation)` of both.
+            fn ast_database_begin(pool, within, isolation) -> Pair = DatabaseBegin;
+            /// `commit(transaction)` of both.
+            fn ast_database_commit(transaction) -> Pair = DatabaseCommit;
+            /// `finish(transaction)` of both.
+            fn ast_database_finish(transaction) -> Nothing = DatabaseFinish;
+            /// `close(pool)` of both.
+            fn ast_database_close(pool) -> Nothing = DatabaseClose;
+            /// A new database of `SQLite` in memory, without an operation of the program.
+            fn ast_sqlite_memory() -> Word = SqliteMemory;
             // The client of Kafka (PRG-31).
             /// `Kafka.open(options)`.
             fn ast_kafka_open(options) -> Pair = KafkaOpen;

@@ -16,7 +16,7 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
-// Traits: Eq, Debug, Arguments, FromField, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn, Arbitrary
+// Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, Arbitrary, FromReply
 
 /// The result of something that can fail.
 pub type Result[T, E] =
@@ -437,6 +437,10 @@ fn timeout[T, E](
 /// Runs `body` with tasks taking turns in start order and a clock that jumps to the next timer.
 fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
 
+/// `simulate` with the time of day, for code that looks at it: `Clock.now()` is `start` at first, and
+/// goes on with everything that sleeps.
+fn simulate_at[T, E](start: Time, body: fn() -> T does (Async, Clock, E)) -> T does E
+
 /// Makes a lock that lets only one task at a time run code under it.
 fn lock() -> Lock does Async
 
@@ -649,8 +653,8 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`, `Arbitrary`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arbitrary`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arbitrary`, `ToParts`.
 
 ```ml
 /// The current time.
@@ -1757,18 +1761,296 @@ fn read_records[T: FromCsv](
 ) -> Array[T] does Files, Fail[FileError], Fail[CsvError]
 ```
 
+## `std/database`
+Databases that speak SQL as an effect: queries whose values are always parameters, rows as records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Query`, an opaque type. A statement and its values, which go to the server apart from its text. `sql` makes one. Traits: `Eq`, `Debug`, `ToPart`.
+- `Rows`, an opaque type. The answer of the database to a statement. Traits: `Eq`, `Debug`.
+- `Row`, an opaque type. One row of an answer. Traits: `Eq`, `Debug`.
+- `Transaction`, an opaque type. A transaction that has begun. `Database.finish` ends its use.
+
+```ml
+/// What a `${}` of `sql` stands for: a value, or a piece of a query.
+pub type Part =
+  | Single(Value)
+  | Piece(Query)
+// Traits: Eq, Debug
+
+/// Types whose values can stand in a `${}` of `sql`.
+pub trait ToPart {
+  /// The part that `self` stands for.
+  fn to_part(self) -> Part
+
+  /// The part that an array of the type stands for: one value, which is an array of the database.
+  fn array_to_part(items: Array[Self]) -> Part {
+    Single(Items(items.map(fn(item) item.to_part().single())))
+  }
+}
+
+/// The name of a column of an answer, and the name of its type in the database, as in `Cell`.
+pub type Column = { name: String, kind: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The rule that a change broke.
+pub type Constraint =
+  /// `unique` or `primary key`.
+  | Unique
+  | ForeignKey
+  | Check
+  | NotNull
+  | Exclusion
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why the database did not do what was asked.
+pub type DatabaseError =
+  /// No connection could be opened, or no file, with the reason.
+  | NotConnected(String)
+  /// The connection was lost. Whether the last statement had an effect is not known.
+  | ConnectionLost(String)
+  /// A time limit ran out: that of `Options`, one of the server, or that for other programs that
+  /// use the same file.
+  | TimedOut(String)
+  /// A change broke a rule of a table. `name` is the name of the constraint, or of the column for
+  /// `NotNull`. SQLite names no table for `Check` and `ForeignKey`, and no `ForeignKey`.
+  | Violated { constraint: Constraint, name: String, table: String, message: String }
+  /// Another transaction came in between, or two waited for each other. The same transaction can
+  /// succeed when it runs again.
+  | Conflict(String)
+  /// The database refused the statement for another reason, with the code of Postgres (SQLSTATE)
+  /// or the name that SQLite gives its code, such as `SQLITE_FULL`.
+  | Rejected { code: String, message: String }
+  /// A value does not fit the place in the statement where it stands.
+  | BadValue(String)
+  /// A column cannot be read as the type of its field, or is not there.
+  | BadColumn { column: String, problem: String }
+  /// `one` or `value` found no row.
+  | NoRow
+  /// `one`, `maybe`, or `value` found this many rows.
+  | ManyRows(usize)
+  /// The migrations that were applied are not the first ones of the list.
+  | BadMigration { name: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// How a transaction runs beside others. In SQLite only one transaction that can change something
+/// runs at a time, so the first three are the same there.
+pub type Isolation =
+  /// What the database is set to. In Postgres that is `read committed` unless somebody changed it:
+  /// each statement sees what others have kept by then.
+  | AsSet
+  /// The data as it was when the transaction began.
+  | RepeatableRead
+  /// As if the transactions ran one after the other. A transaction for which that is not possible
+  /// fails with `Conflict`.
+  | Serializable
+  /// The data as it was when the transaction began, for several queries that belong together. It
+  /// can change nothing, and in SQLite it does not wait for those that do.
+  | ReadOnly
+  /// For changes of the tables, as `migrate` makes them: one after the other among all programs.
+  /// SQLite looks at the references between tables at its end instead of meanwhile, so that a table
+  /// can be made anew under its old name.
+  | Migrating
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A database. Its operations wait, so other tasks can run meanwhile. Programs use the functions
+/// of this module, which perform them.
+pub effect Database {
+  /// Runs a statement inside a transaction, or on its own.
+  fn run(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
+  /// Begins a transaction, or a part of `within` that can be taken back alone.
+  fn begin(
+    within: Option[Transaction],
+    isolation: Isolation,
+  ) -> Transaction does Fail[DatabaseError]
+  /// Keeps the changes of a transaction.
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+  /// Ends the use of a transaction, and takes its changes back if it was not committed. It does
+  /// not wait.
+  fn finish(transaction: Transaction) -> Unit
+}
+
+/// Types that a whole row can be read as. `deriving (FromRow)` writes it for a record: each field
+/// is read from the column with its name.
+pub trait FromRow {
+  /// Reads a value of this type.
+  fn from_row(row: Row) -> Self does Fail[DatabaseError]
+}
+
+/// A change of the tables, with a name that no other one in its list has.
+pub type Migration = { name: String, statements: Array[Query] }
+```
+
+```ml
+/// Makes a query of a template such as `sql"select name from users where id = ${id}"`. A value
+/// becomes a parameter, and never a part of the text. A query in a `${}` becomes a piece of the
+/// new one, with its own values.
+fn sql(text: Array[String], parts: Array[Part]) -> Query
+
+/// Makes a part of what stands in a `${}` of `sql`.
+fn embed[T: ToPart](value: T) -> Part
+
+/// The text of a query, with `$1` for its first value.
+fn text(query: local Query) -> String
+
+/// The values of a query, in order.
+fn values(query: local Query) -> Array[Value]
+
+/// The pieces with `between` between them, as in `join(conditions, sql" and ")`.
+fn join(pieces: Array[Query], between: Query) -> Query
+
+/// The name of a table, a column, or something else as a piece of a query, in quotes, so that
+/// any text is only a name.
+fn name(name: local String) -> Query
+
+/// Makes an answer with rows, for an own handler of `Database`. Each row has a value for each
+/// column.
+fn rows(columns: Array[Column], rows: Array[Array[Value]]) -> Rows
+
+/// Makes the answer of a statement that changed `count` rows, for an own handler of `Database`.
+fn changed(count: usize) -> Rows
+
+/// Makes a transaction from a number, so an own handler of `Database` can return one.
+fn transaction_of(number: i64) -> Transaction
+
+/// The number of a transaction, which the handler of `Database` gave it.
+fn number(transaction: local Transaction) -> i64
+
+/// Runs `body` with a database that is only a function from a statement to its answer, for tests.
+/// Transactions do nothing.
+fn answered[T, E](
+  answer: kept fn(Query) -> Rows does (Fail[DatabaseError], E),
+  body: fn() -> T does (Database, E),
+) -> T does E
+
+/// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if
+/// it fails, panics, or is cancelled. Inside another transaction, only the changes of `body` are
+/// taken back.
+fn transaction[T, E](
+  body: fn() -> T does (Database, E),
+) -> T does Database, Fail[DatabaseError], E
+
+/// `transaction` with a level. Only the outermost transaction can have one.
+fn transaction_at[T, E](
+  isolation: Isolation,
+  body: fn() -> T does (Database, E),
+) -> T does Database, Fail[DatabaseError], E
+
+/// Reads the column `name` of a row. Fails with `BadColumn` if there is none, or more than one.
+fn column[T: FromColumn](row: local Row, name: local String) -> T does Fail[DatabaseError]
+
+/// Runs a query and reads each row of its answer.
+fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one row. Fails with `NoRow` or `ManyRows` if it is not.
+fn one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one row or none. Fails with `ManyRows` if it is not.
+fn maybe[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer has one column, and reads it for each row.
+fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one value, as in `database.value(sql"select count(*) from orders")`.
+fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError]
+
+/// Runs a statement and gives the number of rows that it changed, or found.
+fn execute(query: Query) -> usize does Database, Fail[DatabaseError]
+
+/// Applies the migrations that the database does not have yet, in order and in one transaction,
+/// and gives their names. Programs that start at the same time wait for each other. The table
+/// `asterion_migrations` remembers the applied ones. Fails with `BadMigration` if they are not
+/// the first ones of the list, or if a statement of one has changed since.
+fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fail[DatabaseError]
+```
+
+## `std/database/types`
+The values of a database, and how a column is read as a type of the program.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// A value of a database, as it goes there and comes back. What stands here first is its type in
+/// Postgres, and then the one in SQLite, which has only five.
+pub type Value =
+  | Null
+  /// `bool`, or `integer` with 0 and 1.
+  | Flag(Bool)
+  /// `int2`, `int4`, `int8`, or `oid`, or `integer`.
+  | Whole(i64)
+  /// `float4` or `float8`, or `real`.
+  | Float(f64)
+  /// The digits of a `numeric`, or `text`.
+  | Exact(String)
+  | Text(String)
+  /// `timestamptz`, or `text` in UTC such as `2026-12-24 09:30:00.250`.
+  | Moment(Time)
+  /// `uuid`, or `text`.
+  | Id(Uuid)
+  /// The text of a `json` or `jsonb`, or `text`.
+  | Document(String)
+  /// `bytea`, or `blob`.
+  | Bytes(Array[u8])
+  /// An array, or `text` with an array of JSON.
+  | Items(Array[Value])
+  /// A value of a type that this module does not read. A cast in the query makes it one that it
+  /// does, as in `day::text`.
+  | Unread
+  /// `date`, or `text` such as `2026-12-24`.
+  | Day(Date)
+  /// `time`, or `text` such as `09:30:00.250`.
+  | Hours(TimeOfDay)
+  /// `timestamp`, which has no time zone, or `text` such as `2026-12-24 09:30:00.250`.
+  | Shown { date: Date, time: TimeOfDay }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug, ToPart
+
+/// A value in a row, and the name of its type in the database: such as `int4` or `text[]` in
+/// Postgres, and in SQLite `INTEGER`, `REAL`, `TEXT`, or `BLOB`, or `ANY` for a column with several.
+pub type Cell = { value: Value, kind: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Types whose values can be read from a column. A failure says why, such as
+/// `` `i32` cannot be read from `text` ``.
+pub trait FromColumn {
+  /// Reads a value of this type.
+  fn from_column(cell: Cell) -> Self does Fail[String]
+
+  /// Reads an array of values of this type: an array of Postgres, or text of SQLite with JSON.
+  fn array_from_column(cell: Cell) -> Array[Self] does Fail[String] {
+    let kind = cell.kind.strip_suffix("[]").unwrap_or(cell.kind)
+    match cell.value {
+      Items(items) => items.map(fn(value) Self.from_column(Cell { value, kind }))
+      Text(text) if cell.is_loose() =>
+        elements(text).map(fn(value) Self.from_column(Cell { value, kind: "ANY" }))
+      _ => unfit(cell, "an array")
+    }
+  }
+}
+```
+
+```ml
+/// Fails because a value cannot be read as the type `wanted`.
+fn unfit[T](cell: local Cell, wanted: local String) -> T does Fail[String]
+```
+
 ## `std/date`
 Dates, times of day, and the two together, without a time zone.  A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment: it starts at another moment in each time zone. `std/zone` goes from one to the other.
 
-- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`, `Arbitrary`.
-- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Arbitrary`.
+- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
 
 ```ml
 /// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
 /// depends on the time zone.
 pub type DateTime = { date: Date, time: TimeOfDay }
   deriving (Eq, Ord)
-// Traits: Eq, Ord, Display, Debug, Encode, Decode, ToPart, FromColumn
+// Traits: Eq, Ord, Display, Debug, ToPart, FromColumn, Encode, Decode
 
 /// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
 /// days of January can be in the last week of the year before.
@@ -1867,7 +2149,7 @@ fn as_utc(local_time: local DateTime) -> Time
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`, `Arbitrary`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -4466,7 +4748,7 @@ pub type Numbers = {
   /// connections of the network, also those that wait for others.
   files: i64,
   connections: i64,
-  /// The databases that `std/postgres` is connected to.
+  /// The databases that the program is connected to, except those in memory.
   databases: Array[DatabaseNumbers],
 }
   deriving (Eq, Debug)
@@ -4474,7 +4756,8 @@ pub type Numbers = {
 
 /// How much of the connections to a database a program uses.
 pub type DatabaseNumbers = {
-  /// The host, the port, and the name of the database, such as `localhost:5432/shop`.
+  /// The host, the port, and the name of the database, such as `localhost:5432/shop`, or
+  /// the path of the file of SQLite.
   address: String,
   /// The connections that are open, and those of them that are used now.
   connections: i64,
@@ -4507,7 +4790,7 @@ pub type Json =
   | List(Array[Json])
   | Object(Array[(String, Json)])
   deriving (Eq, Debug)
-// Traits: Eq, Debug, Encode, Decode, ToPart, FromColumn
+// Traits: Eq, Debug, ToPart, FromColumn, Encode, Decode
 
 /// Why JSON could not be read, or does not fit a type. It is the first mistake, and has the others
 /// that were found with it: `mistakes` gives all of them.
@@ -5293,6 +5576,10 @@ pub effect Net {
   fn accept(listener: local Listener) -> Connection does Fail[NetError]
   /// Opens a connection to another program at `address`.
   fn connect(address: String) -> Connection does Fail[NetError]
+  /// Opens an encrypted connection (TLS) to a server at `address`. Its certificate has to be for the
+  /// host in the address and lead to a root certificate of the system, or of the file that
+  /// `SSL_CERT_FILE` names.
+  fn connect_tls(address: String) -> Connection does Fail[NetError]
   /// The next bytes, at most `count`, and at least one unless the other side has ended its
   /// sending. At the end, the array is empty.
   fn read(connection: local Connection, count: usize) -> Array[u8] does Fail[NetError]
@@ -6614,161 +6901,13 @@ fn relative(path: String, folder: String) -> Option[String]
 ```
 
 ## `std/postgres`
-Postgres as an effect: queries whose values are always parameters, rows as records, transactions, and migrations.
+Postgres: how a program connects to it. Everything else is in `std/database`.
 
 Works only in native programs (`[PKG-03]`).
 
-- `Query`, an opaque type. A statement and its values, which go to the server apart from its text. `sql` makes one. Traits: `Eq`, `Debug`, `ToPart`.
-- `Rows`, an opaque type. The answer of the server to a statement. Traits: `Eq`, `Debug`.
-- `Row`, an opaque type. One row of an answer. Traits: `Eq`, `Debug`.
-- `Transaction`, an opaque type. A transaction that has begun. `Database.finish` ends its use.
 - `Pool`, an opaque type. Connections to a server. `Postgres.close` ends their use.
 
 ```ml
-/// A value of Postgres, as it goes to the server and comes back.
-pub type Value =
-  | Null
-  | Flag(Bool)
-  /// `int2`, `int4`, `int8`, or `oid`.
-  | Whole(i64)
-  /// `float4` or `float8`.
-  | Float(f64)
-  /// The digits of a `numeric`.
-  | Exact(String)
-  | Text(String)
-  /// `timestamptz`.
-  | Moment(Time)
-  | Id(Uuid)
-  /// The text of a `json` or `jsonb`.
-  | Document(String)
-  /// `bytea`.
-  | Bytes(Array[u8])
-  /// An array.
-  | Items(Array[Value])
-  /// A value of a type that this module does not read. A cast in the query makes it one that it
-  /// does, as in `day::text`.
-  | Unread
-  /// `date`.
-  | Day(Date)
-  /// `time`.
-  | Hours(TimeOfDay)
-  /// `timestamp`, which has no time zone.
-  | Shown { date: Date, time: TimeOfDay }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug, ToPart
-
-/// What a `${}` of `sql` stands for: a value, or a piece of a query.
-pub type Part =
-  | Single(Value)
-  | Piece(Query)
-// Traits: Eq, Debug
-
-/// Types whose values can stand in a `${}` of `sql`.
-pub trait ToPart {
-  /// The part that `self` stands for.
-  fn to_part(self) -> Part
-
-  /// The part that an array of the type stands for: one value, which is an array of Postgres.
-  fn array_to_part(items: Array[Self]) -> Part {
-    Single(Items(items.map(fn(item) item.to_part().single())))
-  }
-}
-
-/// A value in a row, and the name of its type in Postgres, such as `int4` or `text[]`.
-pub type Cell = { value: Value, kind: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Types whose values can be read from a column. A failure says why, such as
-/// `` `i32` cannot be read from `text` ``.
-pub trait FromColumn {
-  /// Reads a value of this type.
-  fn from_column(cell: Cell) -> Self does Fail[String]
-
-  /// Reads an array of values of this type, which is an array of Postgres.
-  fn array_from_column(cell: Cell) -> Array[Self] does Fail[String] {
-    let kind = cell.kind.strip_suffix("[]").unwrap_or(cell.kind)
-    match cell.value {
-      Items(items) => items.map(fn(value) Self.from_column(Cell { value, kind }))
-      _ => unfit(cell, "an array")
-    }
-  }
-}
-
-/// The name of a column of an answer, and the name of its type in Postgres.
-pub type Column = { name: String, kind: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The rule that a change broke.
-pub type Constraint =
-  /// `unique` or `primary key`.
-  | Unique
-  | ForeignKey
-  | Check
-  | NotNull
-  | Exclusion
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why Postgres did not do what was asked.
-pub type DatabaseError =
-  /// No connection could be opened, with the reason.
-  | NotConnected(String)
-  /// The connection was lost. Whether the last statement had an effect is not known.
-  | ConnectionLost(String)
-  /// A time limit ran out: that of `Options`, or one of the server.
-  | TimedOut(String)
-  /// A change broke a rule of a table. `name` is the name of the constraint, or of the column for
-  /// `NotNull`.
-  | Violated { constraint: Constraint, name: String, table: String, message: String }
-  /// Another transaction came in between, or two waited for each other. The same transaction can
-  /// succeed when it runs again.
-  | Conflict(String)
-  /// The server refused the statement for another reason, with the code of Postgres (SQLSTATE).
-  | Rejected { code: String, message: String }
-  /// A value does not fit the place in the statement where it stands.
-  | BadValue(String)
-  /// A column cannot be read as the type of its field, or is not there.
-  | BadColumn { column: String, problem: String }
-  /// `one` or `value` found no row.
-  | NoRow
-  /// `one`, `maybe`, or `value` found this many rows.
-  | ManyRows(usize)
-  /// The migrations that were applied are not the first ones of the list.
-  | BadMigration { name: String, problem: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// What a transaction sees of others that run at the same time.
-pub type Isolation =
-  /// What the database is set to, which is `read committed` unless somebody changed it.
-  | AsSet
-  /// The data as it was when the transaction began.
-  | RepeatableRead
-  /// As if the transactions ran one after the other. A transaction for which that is not possible
-  /// fails with `Conflict`.
-  | Serializable
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A database. Its operations wait, so other tasks can run meanwhile. Programs use the functions
-/// of this module, which perform them.
-pub effect Database {
-  /// Runs a statement inside a transaction, or on its own.
-  fn run(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
-  /// Begins a transaction, or a part of `within` that can be taken back alone.
-  fn begin(
-    within: Option[Transaction],
-    isolation: Isolation,
-  ) -> Transaction does Fail[DatabaseError]
-  /// Keeps the changes of a transaction.
-  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
-  /// Ends the use of a transaction, and takes its changes back if it was not committed. It does
-  /// not wait.
-  fn finish(transaction: Transaction) -> Unit
-}
-
 /// How to reach a database, and how much of it to use.
 pub type Options = {
   /// The address, such as `postgres://user:password@host:5432/name`. The connection is encrypted
@@ -6806,56 +6945,9 @@ pub effect Postgres {
   /// Closes the connections.
   fn close(pool: Pool) -> Unit
 }
-
-/// Types that a whole row can be read as. `deriving (FromRow)` writes it for a record: each field
-/// is read from the column with its name.
-pub trait FromRow {
-  /// Reads a value of this type.
-  fn from_row(row: Row) -> Self does Fail[DatabaseError]
-}
-
-/// A change of the tables, with a name that no other one in its list has.
-pub type Migration = { name: String, statements: Array[Query] }
 ```
 
 ```ml
-/// Makes a query of a template such as `sql"select name from users where id = ${id}"`. A value
-/// becomes a parameter, and never a part of the text. A query in a `${}` becomes a piece of the
-/// new one, with its own values.
-fn sql(text: Array[String], parts: Array[Part]) -> Query
-
-/// Makes a part of what stands in a `${}` of `sql`.
-fn embed[T: ToPart](value: T) -> Part
-
-/// The text of a query for the server, with `$1` for its first value.
-fn text(query: local Query) -> String
-
-/// The values of a query, in order.
-fn values(query: local Query) -> Array[Value]
-
-/// The pieces with `between` between them, as in `join(conditions, sql" and ")`.
-fn join(pieces: Array[Query], between: Query) -> Query
-
-/// The name of a table, a column, or something else as a piece of a query, in quotes, so that
-/// any text is only a name.
-fn name(name: local String) -> Query
-
-/// Fails because a value cannot be read as the type `wanted`.
-fn unfit[T](cell: local Cell, wanted: local String) -> T does Fail[String]
-
-/// Makes an answer with rows, for an own handler of `Database`. Each row has a value for each
-/// column.
-fn rows(columns: Array[Column], rows: Array[Array[Value]]) -> Rows
-
-/// Makes the answer of a statement that changed `count` rows, for an own handler of `Database`.
-fn changed(count: usize) -> Rows
-
-/// Makes a transaction from a number, so an own handler of `Database` can return one.
-fn transaction_of(number: i64) -> Transaction
-
-/// The number of a transaction, which the handler of `Database` gave it.
-fn number(transaction: local Transaction) -> i64
-
 /// The options for an address: at most 10 connections, 10 seconds to wait for one, and 30 seconds
 /// for a statement.
 fn options(url: String) -> Options
@@ -6872,53 +6964,6 @@ fn connect_with[T, E](
   options: Options,
   body: fn() -> T does (Database, E),
 ) -> T does Postgres, Fail[DatabaseError], E
-
-/// Runs `body` with a database that is only a function from a statement to its answer, for tests.
-/// Transactions do nothing.
-fn answered[T, E](
-  answer: kept fn(Query) -> Rows does (Fail[DatabaseError], E),
-  body: fn() -> T does (Database, E),
-) -> T does E
-
-/// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if
-/// it fails, panics, or is cancelled. Inside another transaction, only the changes of `body` are
-/// taken back.
-fn transaction[T, E](
-  body: fn() -> T does (Database, E),
-) -> T does Database, Fail[DatabaseError], E
-
-/// `transaction` with a level. Only the outermost transaction can have one.
-fn transaction_at[T, E](
-  isolation: Isolation,
-  body: fn() -> T does (Database, E),
-) -> T does Database, Fail[DatabaseError], E
-
-/// Reads the column `name` of a row. Fails with `BadColumn` if there is none, or more than one.
-fn column[T: FromColumn](row: local Row, name: local String) -> T does Fail[DatabaseError]
-
-/// Runs a query and reads each row of its answer.
-fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one row. Fails with `NoRow` or `ManyRows` if it is not.
-fn one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one row or none. Fails with `ManyRows` if it is not.
-fn maybe[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer has one column, and reads it for each row.
-fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one value, as in `postgres.value(sql"select count(*) from orders")`.
-fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError]
-
-/// Runs a statement and gives the number of rows that it changed, or found.
-fn execute(query: Query) -> usize does Database, Fail[DatabaseError]
-
-/// Applies the migrations that the database does not have yet, in order and in one transaction,
-/// and gives their names. Programs that start at the same time wait for each other. The table
-/// `asterion_migrations` remembers the applied ones. Fails with `BadMigration` if they are not
-/// the first ones of the list, or if a statement of one has changed since.
-fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fail[DatabaseError]
 ```
 
 ## `std/process`
@@ -6951,7 +6996,7 @@ pub type Command = {
   within: Option[Duration],
 }
   deriving (Eq)
-// Traits: Eq
+// Traits: Eq, Debug, ToParts
 
 /// The environment variables of a program: names and values.
 pub type Variables =
@@ -7151,6 +7196,650 @@ fn text(length: usize, characters: local String) -> String does Random
 
 /// `text`, or `None` if `characters` is empty.
 fn checked_text(length: usize, characters: local String) -> Option[String] does Random
+```
+
+## `std/redis`
+Redis and Valkey as an effect: values that every program can reach, with an end if they need one. The modules below this one have lists, sets, hashes, scores, streams, locks, and a server in memory for tests.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Command`, an opaque type. A command as a list of parts, which go to the server apart from each other. `cmd` makes one. Traits: `Eq`, `Debug`, `ToParts`.
+- `Parts`, an opaque type. What a `${}` of `cmd` stands for: one part, or several.
+- `Listener`, an opaque type. A connection that listens. `Redis.leave` ends its use.
+
+```ml
+/// Why Redis did not do what was asked.
+pub type RedisError =
+  /// No connection could be opened, with the reason.
+  | NotConnected(String)
+  /// The connection was lost. Whether the last commands had an effect is not known.
+  | ConnectionLost(String)
+  /// A time limit of `Options` ran out. Whether the last commands had an effect is not known.
+  | TimedOut(String)
+  /// The server refused a command, with its word for the reason, such as `WRONGTYPE`.
+  | Rejected { code: String, message: String }
+  /// A value or a reply cannot be read as the type that was asked for.
+  | Unreadable(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Types whose values can stand in a `${}` of `cmd`.
+pub trait ToParts {
+  /// The parts that `self` stands for.
+  fn to_parts(self) -> Array[Array[u8]]
+
+  /// The parts that an array of the type stands for.
+  fn array_to_parts(items: Array[Self]) -> Array[Array[u8]] {
+    items.flat_map(fn(item) item.to_parts())
+  }
+}
+
+/// What to listen to.
+pub type Topic =
+  /// The messages that are published under this name.
+  | Named(String)
+  /// Those of every name that fits a pattern such as `orders:*`.
+  | Like(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What comes to somebody who listens.
+pub type Heard =
+  /// It begins, or it begins again after the connection was lost: messages from before are missing,
+  /// so this is the time to look up how things are.
+  | Listening
+  | Message { topic: String, content: Array[u8] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A server of Redis. Its operations wait, so other tasks can run meanwhile. Programs use the
+/// functions of this module and of those below it, which perform them.
+pub effect Redis {
+  /// Sends commands one right after the other over one connection, and gives the reply to each.
+  /// `wait` is how long the server may take because a command asks it to wait.
+  fn send(commands: Array[Command], wait: Duration) -> Array[Reply] does Fail[RedisError]
+  /// Opens a connection that hears everything that is published to the topics from then on.
+  fn listen(topics: Array[Topic]) -> Listener does Fail[RedisError]
+  /// Waits for the next messages.
+  fn hear(listener: local Listener) -> Array[Heard] does Fail[RedisError]
+  /// Closes the connection of a listener.
+  fn leave(listener: Listener) -> Unit
+}
+
+/// When a value is gone by itself.
+pub type Ends =
+  | Never
+  /// After this time from now.
+  | After(Duration)
+  /// At this time.
+  | At(Time)
+  /// When the value that it replaces would be.
+  | AsBefore
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How to reach a server, and how much of it to use.
+pub type Options = {
+  /// The address, such as `rediss://user:password@host:6379/0`. With `rediss`, the connection is
+  /// encrypted and the certificate of the server checked; with `redis`, it is neither.
+  url: String,
+  /// The largest number of connections that are open at the same time. One that listens is one more.
+  connections: usize,
+  /// How long to wait for a connection.
+  wait: Duration,
+  /// How long commands that are sent together can take.
+  limit: Duration,
+  /// The most bytes that the replies to them can have.
+  most: usize,
+}
+// Traits: Eq, Debug
+```
+
+```ml
+/// Makes a command of a template such as `cmd"set ${key} ${value} ex ${60}"`. Its words are the
+/// parts, and each `${}` is one part, or a piece of one, whatever is in it. An array is as many
+/// parts as it has elements.
+fn cmd(text: Array[String], values: Array[Parts]) -> Command
+
+/// Makes the parts of what stands in a `${}` of `cmd`.
+fn embed[T: ToParts](value: T) -> Parts
+
+/// The parts of a command, for an own handler of `Redis`.
+fn parts(command: local Command) -> Array[Array[u8]]
+
+/// Reads the bytes of a value that `set` stored, or another program: text as it is, a number as its
+/// digits, and everything else as JSON.
+fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError]
+
+/// Makes a listener from a number, so an own handler of `Redis` can return one.
+fn listener(number: i32) -> Listener
+
+/// The number of a listener, which the handler of `Redis` gave it.
+fn number(listener: local Listener) -> i32
+
+/// Sends a command and reads its reply, as in `let count: i64 = redis.ask(cmd"strlen ${key}")`.
+fn ask[T: FromReply](command: Command) -> T does Redis, Fail[RedisError]
+
+/// Sends several commands at once, which takes the time of one, and gives the reply to each. Other
+/// programs can come in between, and a refusal is a reply like the others.
+fn ask_all(commands: Array[Command]) -> Array[Reply] does Redis, Fail[RedisError]
+
+/// Runs several commands with nothing in between, and gives the reply to each. If one of them is no
+/// command, none runs, and this fails. One that is refused for what is stored leaves the changes of
+/// the others: its refusal is a reply.
+fn transaction(commands: Array[Command]) -> Array[Reply] does Redis, Fail[RedisError]
+
+/// Runs a script in Lua, which does everything it does with nothing in between. It finds `keys` in
+/// `KEYS` and `values` in `ARGV`.
+fn script[T: FromReply](
+  text: String,
+  keys: Array[String],
+  values: Array[String],
+) -> T does Redis, Fail[RedisError]
+
+/// The value of a key, or `None` if there is none.
+fn get[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// The values of several keys, in the same order.
+fn get_all[T: Decode](keys: Array[String]) -> Array[Option[T]] does Redis, Fail[RedisError]
+
+/// Gives a key a value, in place of the one before, whatever that was.
+fn set[T: Encode](
+  key: String,
+  value: T,
+  ends: Ends = Never,
+) -> Unit does Redis, Fail[RedisError]
+
+/// Gives a key a value if it has none, and says whether it did.
+fn set_if_absent[T: Encode](
+  key: String,
+  value: T,
+  ends: Ends = Never,
+) -> Bool does Redis, Fail[RedisError]
+
+/// The value of a key, which is gone then: only one of those who ask at the same time gets it.
+fn take[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// Adds to the number of a key, which is 0 if there is none, and gives the sum.
+fn increase(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
+
+/// Removes a key with everything in it, and says whether it was there.
+fn remove(key: String) -> Bool does Redis, Fail[RedisError]
+
+/// Removes several keys, and gives the number of those that were there.
+fn remove_all(keys: Array[String]) -> usize does Redis, Fail[RedisError]
+
+/// Whether a key is there.
+fn has(key: String) -> Bool does Redis, Fail[RedisError]
+
+/// Says when a key is gone, and gives whether it is there now.
+fn set_end(key: String, ends: Ends) -> Bool does Redis, Fail[RedisError]
+
+/// How long a key is still there, or `None` if it has no end or is not there.
+fn time_left(key: String) -> Option[Duration] does Redis, Fail[RedisError]
+
+/// Calls `each` with every key that fits a pattern such as `user:*`, a few at a time, so that the
+/// server goes on with other work. A key that comes or goes meanwhile may be left out, and one can
+/// come twice.
+fn each_key[E](
+  pattern: String,
+  each: fn(String) -> Unit does E,
+) -> Unit does Redis, Fail[RedisError], E
+
+/// The value of a key, or else what `make` gives, which is kept under the key for the next ones.
+/// Several who ask at the same time may each make it.
+fn cached[T: Encode + Decode, E](
+  key: String,
+  ends: Ends,
+  make: fn() -> T does E,
+) -> T does Redis, Fail[RedisError], E
+
+/// Sends a message to everybody who listens to a topic now, and gives how many heard it. Nobody
+/// keeps it.
+fn publish[T: Encode](topic: String, message: T) -> usize does Redis, Fail[RedisError]
+
+/// Calls `each` with `Listening` and then with every message to the topics, until the task is
+/// cancelled or `each` fails. If the connection is lost, it connects again, for as long as that
+/// takes, and `Listening` comes once more.
+fn listen[E](
+  topics: Array[Topic],
+  each: fn(Heard) -> Unit does E,
+) -> Unit does Redis, Async, Fail[RedisError], E
+
+/// The options for an address: at most 10 connections, 5 seconds to wait for one, 5 seconds for
+/// commands, and 64 MiB for their replies.
+fn options(url: String) -> Options
+
+/// Connects to the server at `url`, runs `body` with it, and closes the connections however `body`
+/// ends.
+fn connect[T, E](
+  url: String,
+  body: fn() -> T does (Redis, E),
+) -> T does Net, Async, Clock, Fail[RedisError], E
+
+/// `connect` with options.
+fn connect_with[T, E](
+  options: Options,
+  body: fn() -> T does (Redis, E),
+) -> T does Net, Async, Clock, Fail[RedisError], E
+```
+
+## `std/redis/hashes`
+Hashes of Redis: values with names of their own under one key, which can be read and changed one by one.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Gives a field a value.
+fn set[T: Encode](key: String, field: String, value: T) -> Unit does Redis, Fail[RedisError]
+
+/// Gives several fields their values at once.
+fn set_all[T: Encode](
+  key: String,
+  fields: Map[String, T],
+) -> Unit does Redis, Fail[RedisError]
+
+/// The value of a field, or `None` if there is none.
+fn get[T: Decode](key: String, field: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// All fields with their values.
+fn all[T: Decode](key: String) -> Map[String, T] does Redis, Fail[RedisError]
+
+/// Adds to the number in a field, which is 0 if there is none, and gives the sum.
+fn increase(key: String, field: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
+
+/// Removes a field, and says whether it was there.
+fn remove(key: String, field: String) -> Bool does Redis, Fail[RedisError]
+
+/// Whether a field is there.
+fn has(key: String, field: String) -> Bool does Redis, Fail[RedisError]
+
+/// How many fields there are.
+fn len(key: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/redis/lists`
+Lists of Redis: a line of values that programs share, such as work that is waiting. A list that has nothing in it is not there, so the first value makes it.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Adds a value at the end, and gives how many there are then.
+fn push[T: Encode](list: String, value: T) -> usize does Redis, Fail[RedisError]
+
+/// Adds several values at the end, in order.
+fn push_all[T: Encode](list: String, values: Array[T]) -> usize does Redis, Fail[RedisError]
+
+/// Adds a value at the beginning.
+fn push_first[T: Encode](list: String, value: T) -> usize does Redis, Fail[RedisError]
+
+/// Takes the first value away. Only one of those who ask at the same time gets it.
+fn take_first[T: Decode](list: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// Takes the last value away.
+fn take_last[T: Decode](list: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// Takes the first value away, or waits for one for at most `wait`. Those who wait get one in the
+/// order in which they came. It uses a connection while it waits.
+fn wait_for_first[T: Decode](
+  list: String,
+  wait: Duration,
+) -> Option[T] does Redis, Fail[RedisError]
+
+/// The values from one position to another, which is included. The first one has the position 0, and
+/// the last one -1.
+fn items[T: Decode](
+  list: String,
+  from: i64 = 0,
+  to: i64 = -1,
+) -> Array[T] does Redis, Fail[RedisError]
+
+/// Keeps only the last `count` values, as for a log that must not grow.
+fn keep_last(list: String, count: usize) -> Unit does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(list: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/redis/locks`
+A lock that programs on several machines share, with an end, so that a program that crashed does not keep it.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Why code did not run under a lock, or not to its end.
+pub type LockError =
+  /// Somebody else had it for all of the time that this program wanted to wait.
+  | NotFree(String)
+  /// It could not be kept: the server was not reached in time, or it forgot the lock.
+  | Lost(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// Runs `body` while no other program runs code under the lock `name`, and waits up to `wait` until
+/// it is free. The lock ends by itself after `ends` if this program stops without giving it back.
+/// Meanwhile it is kept, however long `body` takes. If that does not work, `body` is cancelled
+/// before the lock can end, and this fails with `Lost`.
+///
+/// No lock with an end is safe alone: a program that stood still can go on for a moment after the
+/// end, and a server that takes the place of another may not know the lock. So `body` gets a number
+/// that is larger for everybody who has the lock later. What it writes to can refuse a number that
+/// is smaller than the last one that it saw.
+fn alone[T, E](
+  name: String,
+  ends: Duration,
+  wait: Duration,
+  body: fn(i64) -> T does (Async, E),
+) -> T does Redis, Async, Clock, Fail[LockError], Fail[RedisError], E
+```
+
+## `std/redis/memory`
+A server of Redis in memory, for tests: `with memory.keep` handles `Redis` of `std/redis` without a server. It knows the commands of `std/redis` and of the modules below it, and a few more.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Runs `body` with a server that is empty at the beginning. Values end by `Clock`, so in
+/// `async.simulate_at` they end with the time that the code sleeps. A command that it does not
+/// know, and a script, is refused as Redis refuses an unknown command.
+fn keep[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E
+```
+
+## `std/redis/scores`
+Scores of Redis, which it calls sorted sets: different values, each with a number that orders them, such as the points of players or the time at which something is due.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Gives a value a score, and says whether the value is new.
+fn set[T: Encode](scores: String, value: T, score: f64) -> Bool does Redis, Fail[RedisError]
+
+/// Adds to the score of a value, which is 0 if it is new, and gives the sum.
+fn increase[T: Encode](scores: String, value: T, by: f64) -> f64 does Redis, Fail[RedisError]
+
+/// The score of a value, or `None` if it is not there.
+fn get[T: Encode](scores: String, value: T) -> Option[f64] does Redis, Fail[RedisError]
+
+/// How many values have a higher score, so 0 for the best one. Of values with the same score, the
+/// one whose text is later comes first.
+fn rank[T: Encode](scores: String, value: T) -> Option[usize] does Redis, Fail[RedisError]
+
+/// The values with the highest scores, the highest first.
+fn top[T: Decode](
+  scores: String,
+  count: usize,
+) -> Array[(T, f64)] does Redis, Fail[RedisError]
+
+/// The values with a score from `low` to `high`, both included, the lowest first.
+fn between[T: Decode](
+  scores: String,
+  low: f64,
+  high: f64,
+  most: usize = 1000,
+) -> Array[(T, f64)] does Redis, Fail[RedisError]
+
+/// Removes a value, and says whether it was there.
+fn remove[T: Encode](scores: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Removes the values with a score from `low` to `high`, both included, and gives their number.
+fn remove_between(scores: String, low: f64, high: f64) -> usize does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(scores: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/redis/sessions`
+The sessions of `std/session` in Redis, so that every machine of a service knows who is signed
+in. A session is gone by itself when it ends.
+
+```ml
+with redis.connect(Env.var("REDIS_URL"))
+with sessions.keep
+```
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Handles `SessionStore` for `body` with Redis.
+fn keep[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, Fail[RedisError], E
+```
+
+## `std/redis/sets`
+Sets of Redis: different values without an order.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Adds a value, and says whether it was not there before.
+fn add[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Removes a value, and says whether it was there.
+fn remove[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Whether a value is there.
+fn has[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Takes any one of the values away.
+fn take[T: Decode](set: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// All values, in no order.
+fn items[T: Decode](set: String) -> Array[T] does Redis, Fail[RedisError]
+
+/// The values that are in every one of the sets.
+fn in_all[T: Decode](sets: Array[String]) -> Array[T] does Redis, Fail[RedisError]
+
+/// The values that are in at least one of the sets.
+fn in_any[T: Decode](sets: Array[String]) -> Array[T] does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(set: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/redis/stock`
+What a server of Redis in memory does with each command, for `std/redis/memory`.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// What is under a key.
+pub type Stored =
+  | Bytes(Array[u8])
+  | Line(Array[Array[u8]])
+  | Different(Set[String])
+  | Fields(Map[String, Array[u8]])
+  | Scores(Map[String, f64])
+  | Stream(Log)
+
+/// What is under a key, and until when.
+pub type Kept = { value: Stored, ends: Option[Time] }
+// Traits: Eq, Debug, Encode, Decode
+
+/// What the server has.
+pub effect Stock {
+  fn now() -> Time
+  fn find(key: String) -> Option[Kept]
+  fn keys() -> Array[String]
+  fn put(key: String, value: Kept) -> Unit
+  fn remove(key: String) -> Bool
+  /// Gives how many hear it.
+  fn publish(topic: String, content: Array[u8]) -> usize
+}
+```
+
+```ml
+/// The reply to a command.
+fn answer(parts: Array[Array[u8]]) -> Reply does Stock
+
+/// Whether text fits a pattern with `*` for any text, `?` for one character, and `[abc]` for one of
+/// some.
+fn fits(pattern: String, text: String) -> Bool
+```
+
+## `std/redis/stock_streams`
+What a server of Redis in memory does with the commands for streams, for `std/redis/memory`.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Log`, an opaque type. A stream. Traits: `Eq`, `Debug`.
+
+```ml
+/// A stream without entries.
+fn empty() -> Log
+
+/// The stream after a command, and the reply to the command.
+fn answer(
+  log: Log,
+  name: String,
+  words: Array[String],
+  given: Array[Array[u8]],
+  now: Time,
+) -> (Log, Reply) does Fail[Reply]
+```
+
+## `std/redis/streams`
+Streams of Redis: a log of values that groups of programs read, each value one of the group, and again until somebody is done with it.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// A value in a stream, with the name that the server gave it, such as `1798104600250-0`.
+pub type Entry = { id: String, content: Array[u8] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Where a group that is new begins.
+pub type Start =
+  | Oldest
+  /// With what is added after the group was made.
+  | Newest
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A member of a group.
+pub type Group = {
+  stream: String,
+  name: String,
+  /// The name of this program in the group, which no other member has at the same time. After a
+  /// restart with the same name, it begins with what it was not done with.
+  member: String,
+  start: Start,
+  /// How many values it takes at once. The others wait in the program.
+  at_once: usize,
+  /// After this time without a sign of being done, a value goes to another member.
+  again: Duration,
+}
+// Traits: Eq, Debug
+```
+
+```ml
+/// Reads the value of an entry.
+fn decode[T: Decode](entry: local Entry) -> T does Fail[RedisError]
+
+/// Adds a value at the end, and gives its name. With `most`, the oldest values go when there are
+/// about that many.
+fn add[T: Encode](
+  stream: String,
+  value: T,
+  most: usize = 0,
+) -> String does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(stream: String) -> usize does Redis, Fail[RedisError]
+
+/// The values after the one with the name `after`, or from the first one, the oldest first.
+fn entries(
+  stream: String,
+  after: String = "",
+  most: usize = 100,
+) -> Array[Entry] does Redis, Fail[RedisError]
+
+/// A member of the group `name`, which begins with the oldest value, takes 10 at once, and gets what
+/// another member was not done with for a minute.
+fn group(stream: String, name: String, member: String) -> Group
+
+/// Calls `handle` with each value that comes to this member, one after the other, until the task is
+/// cancelled or something fails. A value is done when `handle` returned for it. One that is not
+/// done comes again, to this member or to another one, so none is lost and one can come twice.
+fn consume[E](
+  group: Group,
+  handle_entry: fn(Entry) -> Unit does E,
+) -> Unit does Redis, Fail[RedisError], E
+```
+
+## `std/redis/values`
+How replies and values of Redis become values of the program, and back.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Types that a reply can be read as.
+pub trait FromReply {
+  /// Reads a reply that is no refusal.
+  fn from_reply(reply: Reply) -> Self does Fail[String]
+
+  /// Reads an array of the type.
+  fn array_from_reply(reply: Reply) -> Array[Self] does Fail[String] {
+    match reply {
+      Several(items) => items.map(fn(item) Self.from_reply(item))
+      _ => unfit(reply, "an array")
+    }
+  }
+}
+```
+
+```ml
+/// Fails because a reply is not what was asked for.
+fn unfit[T](reply: local Reply, wanted: local String) -> T does Fail[String]
+
+/// The bytes that stand for a value in Redis: text as it is, a number as its digits, and everything
+/// else as JSON.
+fn stored[T: Encode](value: T) -> Array[u8]
+
+/// Reads the bytes that `stored` made, or another program.
+fn value_of[T: Decode](bytes: Array[u8]) -> T does Fail[String]
+```
+
+## `std/redis/wire`
+The protocol of Redis: how commands are written, and how replies are read (RESP 2).
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// What the server replies to a command.
+pub type Reply =
+  /// There is no value.
+  | Nothing
+  | Count(i64)
+  /// Text or other bytes.
+  | Data(Array[u8])
+  | Several(Array[Reply])
+  /// The server refused the command, with a word for the reason, such as `WRONGTYPE`.
+  | Refused { code: String, message: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug, FromReply
+
+/// Why bytes are no reply, as text such as `a wrong length`.
+pub type Broken = | Broken(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The bytes that come from a server.
+pub effect Incoming {
+  /// The next line without its end.
+  fn line() -> Array[u8]
+  /// The next `count` bytes, and after them the end of a line, which is left out.
+  fn exactly(count: usize) -> Array[u8]
+}
+```
+
+```ml
+/// The bytes of commands, each a list of parts.
+fn written(commands: local Array[Array[Array[u8]]]) -> Array[u8]
+
+/// Reads one reply.
+fn reply() -> Reply does Incoming, Fail[Broken]
 ```
 
 ## `std/regex`
@@ -8093,6 +8782,76 @@ fn with_arguments[T](sources: Sources[T], arguments: Array[String]) -> Sources[T
 fn read[T: Decode](sources: Sources[T]) -> Result[T, Array[Problem]]
 ```
 
+## `std/sqlite`
+SQLite: a database that is one file, or only in memory, in the process of the program. Everything else is in `std/database`.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Pool`, an opaque type. A database that is open. `Sqlite.close` ends its use.
+
+```ml
+/// Which file, and how much of it to use.
+pub type Options = {
+  /// The file. If it is not there, it is made, but its folder is not.
+  path: String,
+  /// How many connections read at the same time. One more writes.
+  readers: usize,
+  /// How long to wait for a connection, and for other programs that use the file.
+  wait: Duration,
+  /// How long one statement can take.
+  limit: Duration,
+}
+// Traits: Eq, Debug
+
+/// Files with a database, which only the native target has. `connect` performs its operations.
+pub effect Sqlite {
+  /// Opens the file, so that one that is no database is a failure at once.
+  fn open(options: Options) -> Pool does Fail[DatabaseError]
+  /// Like `Database.run`.
+  fn run(
+    pool: local Pool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> Rows does Fail[DatabaseError]
+  /// Like `Database.begin`.
+  fn begin(
+    pool: local Pool,
+    within: Option[Transaction],
+    isolation: Isolation,
+  ) -> Transaction does Fail[DatabaseError]
+  /// Like `Database.commit`.
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+  /// Like `Database.finish`.
+  fn finish(transaction: Transaction) -> Unit
+  /// Closes the file.
+  fn close(pool: Pool) -> Unit
+}
+```
+
+```ml
+/// The options for a file: 4 connections that read, 10 seconds to wait, and 30 seconds for a
+/// statement.
+fn options(path: String) -> Options
+
+/// Opens the database in the file `path`, runs `body` with it, and closes the file however `body`
+/// ends.
+fn connect[T, E](
+  path: String,
+  body: fn() -> T does (Database, E),
+) -> T does Sqlite, Fail[DatabaseError], E
+
+/// `connect` with options.
+fn connect_with[T, E](
+  options: Options,
+  body: fn() -> T does (Database, E),
+) -> T does Sqlite, Fail[DatabaseError], E
+
+/// Runs `body` with a new, empty database that is only in memory and gone afterwards, for tests
+/// that run real SQL. It has one connection, so what is outside of a transaction waits for its
+/// end; where no other task runs at the same time, as in a test, that is the failure `Conflict`.
+fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E
+```
+
 ## `std/string`
 Functions for text. `text.byte_len()` finds them without an import.
 
@@ -8800,7 +9559,7 @@ fn checked_pow(value: usize, exponent: u32) -> Option[usize]
 ## `std/uuid`
 UUIDs: 128 bits that name something, such as the row of a table.
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
 
 ```ml
 /// Text that is not a UUID.

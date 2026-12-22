@@ -608,6 +608,8 @@ test "two pages" {
 }
 ```
 
+Code that waits and also looks at the clock runs with `async.simulate_at(start, body)`. `Clock.now()` is `start` at first, and goes on with everything that sleeps.
+
 Tasks send each other values through a `Channel`. `s.channel(capacity)` makes one for the scope `s`, and `capacity` says how many values can wait in it. `send` waits while the channel is full, and `receive` waits while it is empty. `close` says that no more values come: `receive` then gives the values that are left, and then `None`, and `send` fails with `Closed`. The end of the scope closes the channel too. Here, one task makes numbers and another adds them:
 
 ```ml
@@ -843,7 +845,7 @@ fn echo(request: Request) -> Response does HttpParts, Async, Fail[Refusal] {
 
 `examples/web_server` sends files and events, and `examples/url_shortener` and `examples/orders_database` are services with JSON.
 
-`Net` is lower: a connection that carries bytes from one program to another, without HTTP. `net.serve` calls a function with each connection in a task of its own, `net.read_line` and `net.write_text` read and write lines, and `Net.close` ends the connection. A program should close what it opens, with `defer`. If it forgets, a file, a connection, or a server is closed when nothing refers to it anymore. `examples/echo_server` sends back every line it gets, and tests this with an own handler of `Net`.
+`Net` is lower: a connection that carries bytes from one program to another, without HTTP. `net.serve` calls a function with each connection in a task of its own, `net.read_line` and `net.write_text` read and write lines, and `Net.close` ends the connection. A program should close what it opens, with `defer`. If it forgets, a file, a connection, or a server is closed when nothing refers to it anymore. `Net.connect_tls` opens an encrypted connection to a server, whose certificate is checked. `examples/echo_server` sends back every line it gets, and tests this with an own handler of `Net`.
 
 A server can also speak TLS itself, for `https` URLs, with the effect `HttpSetup`, which listens with settings. It needs two PEM files: the certificate of the server, with those that lead from it to a root, and its private key. `http.serve_with` reads them before it listens, and fails with `NoAnswer` if one cannot be read or the key does not belong to the certificate. It looks at the files again while it runs, so a new certificate needs no restart. Each client chooses HTTP/2 or HTTP/1.1, and the routes are the same as for `serve`:
 
@@ -875,23 +877,24 @@ A server has at most 10000 connections open at once, and more wait until one clo
 A page can ask servers, but cannot be one, and cannot send a body in parts, because `fetch` in a browser cannot do that everywhere. So naming `HttpServer` or `HttpParts` in a package for the browser is an error (part 11).
 
 ### A Database
-`std/postgres` asks a Postgres database. Code performs the effect `Database`, and `postgres.connect` connects it to a server:
+`std/database` asks a database in SQL. Code performs the effect `Database`, and `main` decides which one it is. `postgres.connect` connects it to a Postgres server:
 
 ```ml
 import std/env with Env, EnvError
-import std/postgres with Database, DatabaseError, Postgres, sql
+import std/database with Database, DatabaseError, sql
+import std/postgres with Postgres
 
 type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
 
 fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-  postgres.query(sql"select id, customer, note from orders where customer = ${customer}")
+  database.query(sql"select id, customer, note from orders where customer = ${customer}")
 }
 
 fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseError] {
-  postgres.transaction {
-    let changed = postgres.execute(sql"update orders set customer = ${customer} where id = ${id}")
+  database.transaction {
+    let changed = database.execute(sql"update orders set customer = ${customer} where id = ${id}")
     if changed == 0 { Fail.raise(DatabaseError.NoRow) }
-    let _ = postgres.execute(sql"insert into moves (order_id) values (${id})")
+    let _ = database.execute(sql"insert into moves (order_id) values (${id})")
   }
 }
 
@@ -904,7 +907,34 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
 
 A value in a `${}` goes to the server apart from the text, so no input can change what a statement does. A query in a `${}` becomes a piece of the new one, which is how conditions are put together. `deriving (FromRow)` reads each field from the column with its name, and a column that is missing or has another type is a failure that names it. The changes of a `transaction` are kept together at its end, or taken back if it fails or is cancelled. A broken rule of a table comes back as `Violated` with the name of the constraint.
 
-The address looks like `postgres://user:password@host:5432/name`. The connection uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. A test needs no server: `postgres.answered` handles `Database` with a function that gives the rows for each query. `examples/orders_database` is a web service with all of this and with migrations, which `postgres.migrate` applies once.
+The address looks like `postgres://user:password@host:5432/name`. The connection uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. `examples/orders_database` is a web service with all of this and with migrations, which `database.migrate` applies once.
+
+With `std/sqlite`, the same code asks a database that is a file and a part of the program, so there is no server to run. A small tool or service needs nothing else:
+
+```ml
+import std/database with Database, DatabaseError, Migration, sql
+import std/sqlite with Sqlite
+
+fn tables() -> Array[Migration] {
+  let notes = sql"create table notes (id integer primary key, title text not null unique)"
+  [Migration { name: "notes", statements: [notes] }]
+}
+
+fn titles() -> Array[String] does Database, Fail[DatabaseError] {
+  database.column_of(sql"select title from notes order by title")
+}
+
+fn main() -> Unit does Sqlite, Console, Fail[DatabaseError] {
+  with sqlite.connect("notes.db")
+  let _ = database.migrate(tables())
+  let _ = database.execute(sql"insert into notes (title) values (${"tea"}) on conflict do nothing")
+  Console.print_line(titles().debug())
+}
+```
+
+SQLite has only five types, `integer`, `real`, `text`, `blob`, and `any`. The columns of a table take nothing else than what they say, a `Bool` is stored as 0 or 1, and a `Time`, a `Decimal`, a `Uuid`, `Json`, and an array as text, and they are read back as they were.
+
+A test needs neither a server nor a file. `with sqlite.in_memory` gives it a new database that runs real SQL, and `database.answered` handles `Database` with a function that gives the rows for each query. `examples/notes_database` is a web service that is tested this way.
 
 `std/dynamo` asks DynamoDB, the database of AWS, in the same way. Code performs the effect `Dynamo`, and `dynamo.connect` connects it:
 
@@ -941,6 +971,42 @@ fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[DynamoErro
 In `expr`, every word that is not a keyword or a function is the name of an attribute, and names and values go to the server apart from the text. `put`, `update`, and `delete` only make a write: `dynamo.write` does it, and `dynamo.transact_write` does several together or none. A condition that is not true is the failure `ConditionFailed`. A search is read with `page`, which also gives the search for the next page, with `each`, or with `all`. Requests that DynamoDB did not take are sent again for up to 15 seconds.
 
 `options_from_env` takes the region from `AWS_REGION` and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or from the container or the virtual machine that the program runs in. `AWS_ENDPOINT_URL_DYNAMODB` is the address of a DynamoDB for tests. A test needs none: `dynamo.answered` handles `Dynamo` with a function. `examples/links_database` is a web service with all of this.
+### What All Machines Know
+`std/redis` keeps values in Redis or Valkey, a server that all machines of a service can ask: who is signed in, what was looked up a moment ago, what is waiting to be done. Code performs the effect `Redis`, and `redis.connect` connects it:
+
+```ml
+import std/async with Async
+import std/clock with Clock, Duration
+import std/env with Env, EnvError
+import std/net with Net
+import std/redis with Redis, RedisError, cmd
+import std/redis/scores
+
+type Visitor = { name: String, visits: i64 } deriving (Codec)
+
+fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
+  let visits = redis.increase("visits:${name}")
+  redis.set("session:${session}", Visitor { name, visits }, ends: After(Duration.seconds(1800)))
+  let _ = scores.set("most_visits", name, visits.round_to_f64())
+  visits
+}
+
+fn main() -> Unit does Net, Async, Clock, Env, Console, Fail[EnvError], Fail[RedisError] {
+  with redis.connect(Env.var("REDIS_URL"))
+  Console.print_line("visit ${welcome("a1", "Ada")}")
+  let visitor: Option[Visitor] = redis.get("session:a1")
+  let best: Array[(String, f64)] = scores.top("most_visits", 3)
+  let length: i64 = redis.ask(cmd"strlen ${"session:a1"}")
+  Console.print_line("${visitor.is_some()} ${best.len()} ${length > 0}")
+}
+```
+
+A value is stored as text, as digits, or as JSON, and `ends` says when it is gone by itself. `redis.cached(key, ends) { ... }` gives the value of a key, or makes it once and keeps it. Lists, sets, hashes, and scores have modules of their own below `std/redis`, and `cmd` writes every other command: each `${}` is one part of it, whatever is in it. `redis.transaction` runs several with nothing in between.
+
+`redis.publish` tells something to everybody who runs `redis.listen` at the moment. What must not be lost goes into a stream: `streams.consume` shares out its entries among the members of a group, and one that nobody was done with comes again. `locks.alone` runs code that only one program at a time may run.
+
+The address looks like `rediss://user:password@host:6379/0`. With `redis://`, the connection is not encrypted, which is for a server on the same machine. A test needs no server: `with memory.keep` of `std/redis/memory` handles `Redis`, and in `async.simulate_at` its values end with the time that the code sleeps. `examples/orders_database` is tested this way. It keeps its sessions in Redis with `std/redis/sessions`.
+
 ### Files in an Object Storage
 A service that runs on several machines keeps the files of its users in an object storage: a server where each file has a key. `std/objects` works with every server that speaks the protocol of S3, rented or your own. Code performs the effect `Objects`, and `server.keep` connects it:
 
@@ -1206,7 +1272,7 @@ fn service(key: Key) -> Array[Route[(Clock, Random)]] {
 }
 ```
 
-`Session.start(person, value)` signs somebody in, after a password was right or a provider said who it is. `sealed` keeps all in a cookie that only the service can read. `session.stored` keeps sessions in a store of the program, which handles `SessionStore` with a few lines for its database. Then a session is over at once when it is deleted there, and `SessionStore.delete_all(person)` signs somebody out everywhere.
+`Session.start(person, value)` signs somebody in, after a password was right or a provider said who it is. `sealed` keeps all in a cookie that only the service can read. `session.stored` keeps sessions in a store: `with sessions.keep` of `std/redis/sessions` is one in Redis, and a program handles `SessionStore` with a few lines for its database. Then a session is over at once when it is deleted there, and `SessionStore.delete_all(person)` signs somebody out everywhere.
 
 A page with a form puts `Session.form_token()` into a hidden field `form_token`, and the route of the form begins with `session.check_form(request)`. So no other site can send the form with the session of a person. Where browsers reach the service without a proxy that changes headers, `with around.same_site(request, [])` does the same without a field.
 

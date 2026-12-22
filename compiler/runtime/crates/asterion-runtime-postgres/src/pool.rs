@@ -1,14 +1,16 @@
 //! The connections of a program to one database: at most as many as its options say, opened when
 //! they are needed, and used again.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use asterion_runtime_database::{
+    Answer, Database, Isolation, Line, Problem, Session, Statement, Transaction, Usage, Wait,
+    Waiters, Waiting,
+};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use tokio::time::{self, Instant};
+use tokio::time::{self, Duration, Instant};
 
 use crate::link::Link;
-use crate::problems::Problem;
 use crate::settings::Settings;
 
 /// Connections to one database.
@@ -19,38 +21,7 @@ pub(crate) struct Pool {
     /// The connections that nobody uses. The one that was used last is taken first.
     idle: Mutex<Vec<Arc<Link>>>,
     /// How many tasks wait for a connection.
-    waiting: AtomicUsize,
-}
-
-/// How much of the connections to a database is used, for a person who looks into the program.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Usage {
-    /// The host, the port, and the name of the database.
-    pub address: String,
-    /// How many connections are open.
-    pub connections: usize,
-    /// How many of them a statement or a transaction uses.
-    pub busy: usize,
-    /// How many tasks wait for one.
-    pub waiting: usize,
-    /// How many can be open.
-    pub most: usize,
-}
-
-/// Counts a task that waits until this is dropped, also when the task is cancelled.
-struct Waits<'pool>(&'pool AtomicUsize);
-
-impl<'pool> Waits<'pool> {
-    fn on(waiting: &'pool AtomicUsize) -> Waits<'pool> {
-        waiting.fetch_add(1, Ordering::Relaxed);
-        Waits(waiting)
-    }
-}
-
-impl Drop for Waits<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::Relaxed);
-    }
+    waiting: Waiters,
 }
 
 /// A connection that somebody uses. It goes back to the pool when it is dropped.
@@ -67,7 +38,7 @@ impl Pool {
             places: Arc::new(Semaphore::new(settings.connections)),
             settings,
             idle: Mutex::new(Vec::new()),
-            waiting: AtomicUsize::new(0),
+            waiting: Waiters::default(),
         });
         drop(pool.take().await?);
         Ok(pool)
@@ -82,7 +53,7 @@ impl Pool {
         let wait = self.settings.wait;
         let until = Instant::now() + wait;
         let place = {
-            let _waits = Waits::on(&self.waiting);
+            let _waits = self.waiting.one_more();
             time::timeout_at(until, Arc::clone(&self.places).acquire_owned()).await
         };
         let place = match place {
@@ -113,19 +84,6 @@ impl Pool {
         })
     }
 
-    /// How much of it is used now.
-    pub(crate) fn usage(&self) -> Usage {
-        let most = self.settings.connections;
-        let busy = most.saturating_sub(self.places.available_permits());
-        Usage {
-            address: self.settings.address(),
-            connections: busy + self.idle().len(),
-            busy,
-            waiting: self.waiting.load(Ordering::Relaxed),
-            most,
-        }
-    }
-
     /// A connection that nobody uses, that still works, and that is known outside a transaction.
     fn free(&self) -> Option<Arc<Link>> {
         let mut idle = self.idle();
@@ -136,11 +94,71 @@ impl Pool {
         }
         None
     }
+}
+
+impl Database for Pool {
+    fn wait(&self) -> Wait {
+        Wait::Aside
+    }
+
+    fn run(self: Arc<Self>, statement: Statement) -> Waiting<Answer> {
+        Box::pin(async move { self.take().await?.link.run(&statement).await })
+    }
+
+    fn begin(self: Arc<Self>, isolation: Isolation) -> Waiting<Arc<dyn Transaction>> {
+        Box::pin(async move {
+            let session = Session::begin(self.take().await?, isolation).await?;
+            let session: Arc<dyn Transaction> = Arc::new(session);
+            Ok(session)
+        })
+    }
+
+    fn usage(&self) -> Option<Usage> {
+        let most = self.settings.connections;
+        let busy = most.saturating_sub(self.places.available_permits());
+        Some(Usage {
+            address: self.settings.address(),
+            connections: busy + self.idle().len(),
+            busy,
+            waiting: self.waiting.count(),
+            most,
+        })
+    }
 
     /// Closes the connections that nobody uses, and the others when they come back.
-    pub(crate) fn close(&self) {
+    fn close(&self) {
         self.places.close();
         self.idle().clear();
+    }
+}
+
+impl Line for Taken {
+    fn wait(&self) -> Wait {
+        Wait::Aside
+    }
+
+    fn limit(&self) -> Duration {
+        self.link.limit()
+    }
+
+    async fn begin(&self, isolation: Isolation) -> Result<(), Problem> {
+        self.link.begin(isolation).await
+    }
+
+    async fn run(&self, statement: Statement) -> Result<Answer, Problem> {
+        self.link.run_inside(&statement).await
+    }
+
+    async fn command(&self, command: String) -> Result<(), Problem> {
+        self.link.command_inside(&command).await
+    }
+
+    async fn commit(&self) -> Result<(), Problem> {
+        self.link.commit().await
+    }
+
+    async fn roll_back(&self) {
+        self.link.roll_back().await;
     }
 }
 

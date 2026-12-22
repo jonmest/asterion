@@ -2905,6 +2905,8 @@ const $ = (() => {
     }
   };
 
+  const asyncElapsed = () => BigInt(currentTask?.scheduler.now ?? 0);
+
   const asyncSubscribers = (publisher) => publisher.subscribers.size;
 
   Object.assign(exported, {
@@ -2913,6 +2915,7 @@ const $ = (() => {
     async_subscribe: asyncSubscribe,
     async_publish: asyncPublish,
     async_subscribers: asyncSubscribers,
+    async_elapsed: asyncElapsed,
   });
   // part: catching needs: core
   // The message of the panic that ended `body`, as `Some`, or `None` if `body` came to its end. The

@@ -1,7 +1,7 @@
 //! The tables of the service, as changes that are applied once and in order. A change that was
 //! applied is never edited: a new one is added at the end.
 
-import std/postgres with Migration, sql
+import std/database with Migration, sql
 
 /// All changes of the tables.
 pub fn migrations() -> Array[Migration] {

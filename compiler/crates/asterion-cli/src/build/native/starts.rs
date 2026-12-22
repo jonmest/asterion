@@ -1,11 +1,12 @@
-//! Which start program a native program gets (decisions 0029 and 0036). There are three. The full one
-//! has everything that talks to other machines and that not every program needs: TLS, HTTP/2, the
-//! client of Postgres, compression, and regular expressions. It is about twice the size of the plain one, so a program
-//! gets it only if code that it can reach performs `Http.open`, `HttpsClient.open`, or
-//! `HttpParts.send`, which can send requests to `https` URLs, an operation of
-//! `HttpSetup`, whose settings may have keys, or an operation of `Postgres`, or calls a function
-//! that makes bytes smaller or back or one of `std/regex`. The third one is the full one with the client of Kafka, for a
-//! program that can perform an operation of `Kafka`.
+//! Which start program a native program gets (decisions 0029 and 0036). There are three. The full
+//! one has everything that talks to other machines and that not every program needs: TLS, HTTP/2,
+//! the client of Postgres, `SQLite`, compression, and regular expressions. It is about three times
+//! the size of the plain one, so a program gets it only if code that it can reach performs
+//! `Http.open`, `HttpsClient.open`, or `HttpParts.send`, which can send requests to `https` URLs,
+//! `Net.connect_tls`, an operation of `HttpSetup`, whose settings may have keys, or
+//! an operation of `Postgres` or `Sqlite`, or calls a function that makes bytes smaller or back, one
+//! of `std/regex`, or one for a database in memory. The third one is the full one with the client of
+//! Kafka, for a program that can perform an operation of `Kafka`.
 //! The handlers of `main` hold every operation of an effect, so the compiled image says less than
 //! the program does.
 
@@ -14,17 +15,19 @@ use asterion_compile::{Library, Program};
 use asterion_core::{Body, BuiltIn, Expr, Ty};
 
 /// The operations that need TLS, with their effects.
-const WITH_TLS: [(&str, &str); 4] = [
+const WITH_TLS: [(&str, &str); 5] = [
     ("Http", "open"),
     ("HttpParts", "send"),
     ("HttpSetup", "listen"),
     ("HttpsClient", "open"),
+    ("Net", "connect_tls"),
 ];
 
 /// The effects whose operations need the client of another server: the module, the name, and the
 /// start program that has the client.
-const CLIENTS: [(&str, &str, Start); 2] = [
+const CLIENTS: [(&str, &str, Start); 3] = [
     ("std/postgres", "Postgres", Start::Full),
+    ("std/sqlite", "Sqlite", Start::Full),
     ("std/kafka", "Kafka", Start::Kafka),
 ];
 
@@ -33,7 +36,7 @@ const CLIENTS: [(&str, &str, Start); 2] = [
 pub(crate) enum Start {
     /// What every program needs.
     Plain,
-    /// TLS, HTTP/2, the client of Postgres, compression, and regular expressions as well.
+    /// TLS, HTTP/2, databases, compression, and regular expressions as well.
     Full,
     /// The client of Kafka as well.
     Kafka,
@@ -140,7 +143,12 @@ fn performed<'program>(
 
 /// The start program that some code needs.
 fn needed_by(body: &Body, library: &Library) -> Start {
-    let is_full = |function| matches!(function, BuiltIn::Compress(_) | BuiltIn::Regex(_));
+    let is_full = |function| {
+        matches!(
+            function,
+            BuiltIn::Compress(_) | BuiltIn::Regex(_) | BuiltIn::Sqlite(_)
+        )
+    };
     let least = if calls(body, is_full) {
         Start::Full
     } else {

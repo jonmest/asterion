@@ -70,6 +70,7 @@ fn fake_net[T, E](
       }
     }
     Net.connect(address) => resume(Err(NetError { address, problem: Refused }))
+    Net.connect_tls(address) => resume(Err(NetError { address, problem: Refused }))
     Net.read(connection, count) => {
       let pos = connection_at(connections, net.number(connection))
       let entry = connections[pos]

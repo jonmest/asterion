@@ -1,0 +1,171 @@
+//! What a server of Redis in memory does with the commands for streams, for `std/redis/memory`.
+
+import std/clock with Duration, Time
+import std/redis/wire with Reply
+
+/// The name of an entry: the milliseconds since 1970 and a number.
+type Id = { millis: i64, number: i64 }
+  deriving (Eq, Ord, Debug)
+
+type Entry = { id: Id, fields: Array[Array[u8]] }
+  deriving (Eq, Debug)
+
+/// An entry that a member got and is not done with.
+type Pending = { id: Id, member: String, since: Time }
+  deriving (Eq, Debug)
+
+/// How far a group is.
+type Group = { last: Id, pending: Array[Pending] }
+  deriving (Eq, Debug)
+
+/// A stream.
+pub opaque type Log = { entries: Array[Entry], last: Id, groups: Map[String, Group] }
+  deriving (Eq, Debug)
+
+fn first_id() -> Id { Id { millis: 0, number: 0 } }
+
+/// A stream without entries.
+pub fn empty() -> Log { Log { entries: [], last: first_id(), groups: Map.new() } }
+
+/// The stream after a command, and the reply to the command.
+pub fn answer(
+  log: Log,
+  name: String,
+  words: Array[String],
+  given: Array[Array[u8]],
+  now: Time,
+) -> (Log, Reply) does Fail[Reply] {
+  match (name, words) {
+    ("xlen", [_]) => (log, Count(log.entries.len().to_u64().try_to_i64().unwrap_or(0)))
+    ("xadd", _) => {
+      let star = words.position(fn(word) word == "*").or_fail(unknown(name))
+      let id = next_id(log.last, now)
+      let entry = Entry { id, fields: given.skip(star + 1) }
+      let entries = log.entries.push(entry)
+      let most = after(words.take(star), "~").and_then(number).unwrap_or(entries.len())
+      let rest = entries.skip(if entries.len() > most { entries.len() - most } else { 0 })
+      ({ log with entries: rest, last: id }, Data(text(id).to_bytes()))
+    }
+    ("xrange", [_, from, "+", "count", most]) => {
+      let start = id_of(from.strip_prefix("(").unwrap_or(from))
+      let found = log.entries.filter(fn(entry) {
+        entry.id > start || (entry.id == start && !from.starts_with("("))
+      })
+      (log, Several(found.take(number(most).unwrap_or(0)).map(shown)))
+    }
+    ("xgroup", ["create", _, group, start, ..]) => {
+      if log.groups.contains(group) {
+        Fail.raise(Refused { code: "BUSYGROUP", message: "Consumer Group name already exists" })
+      }
+      let last = if start == "$" { log.last } else { id_of(start) }
+      let groups = log.groups.insert(group, Group { last, pending: [] })
+      ({ log with groups }, Data("OK".to_bytes()))
+    }
+    ("xreadgroup", ["group", group, member, ..]) => read(log, group, member, words, now)
+    ("xack", [_, group, ..]) => {
+      let found = group_of(log, group)
+      let gone = words.skip(2).map(id_of)
+      let pending = found.pending.filter(fn(one) !gone.contains(one.id))
+      let count = found.pending.len() - pending.len()
+      let groups = log.groups.insert(group, { found with pending })
+      ({ log with groups }, Count(count.to_u64().try_to_i64().unwrap_or(0)))
+    }
+    ("xautoclaim", [_, group, member, again, _, "count", most]) => {
+      let found = group_of(log, group)
+      let limit = Duration.millis(number(again).unwrap_or(0).to_u64().try_to_i64().unwrap_or(0))
+      let late = found.pending
+        .filter(fn(one) now.since(one.since) >= limit)
+        .take(number(most).unwrap_or(0))
+        .map(fn(one) one.id)
+      let there = log.entries.filter(fn(entry) late.contains(entry.id))
+      let gone = late.filter(fn(id) !there.any(fn(entry) entry.id == id))
+      let pending = found.pending.filter(fn(one) !gone.contains(one.id)).map(fn(one) {
+        if late.contains(one.id) { { one with member, since: now } } else { one }
+      })
+      let groups = log.groups.insert(group, { found with pending })
+      let names = gone.map(fn(id) Reply.Data(text(id).to_bytes()))
+      (
+        { log with groups },
+        Several([Data("0-0".to_bytes()), Several(there.map(shown)), Several(names)]),
+      )
+    }
+    _ => Fail.raise(unknown(name))
+  }
+}
+
+/// Gives a member of a group its new entries, or those that it is not done with.
+fn read(
+  log: Log,
+  group: String,
+  member: String,
+  words: Array[String],
+  now: Time,
+) -> (Log, Reply) does Fail[Reply] {
+  let found = group_of(log, group)
+  let most = after(words, "count").and_then(number).unwrap_or(10)
+  let stream = after(words, "streams").unwrap_or("")
+  let from = words.last().unwrap_or("")
+  let reply = fn(entries: Array[Entry]) {
+    let name: Reply = Data(stream.to_bytes())
+    Reply.Several([Reply.Several([name, Reply.Several(entries.map(shown))])])
+  }
+  if from != ">" {
+    let mine = found.pending.filter(fn(one) one.member == member && one.id > id_of(from))
+    let entries = log.entries.filter(fn(entry) mine.any(fn(one) one.id == entry.id))
+    return (log, reply(entries.take(most)))
+  }
+  let entries = log.entries.filter(fn(entry) entry.id > found.last).take(most)
+  let Some(newest) = entries.last() else { return (log, Nothing) }
+  let taken = entries.map(fn(entry) Pending { id: entry.id, member, since: now })
+  let changed = Group { last: newest.id, pending: found.pending.concat(taken) }
+  ({ log with groups: log.groups.insert(group, changed) }, reply(entries))
+}
+
+fn unknown(name: String) -> Reply {
+  Refused {
+    code: "ERR",
+    message: "a server in memory does not know the command `${name}` with these arguments",
+  }
+}
+
+fn group_of(log: local Log, name: String) -> Group does Fail[Reply] {
+  let missing = "No such key or consumer group '${name}'"
+  log.groups.get(name).or_fail(Refused { code: "NOGROUP", message: missing })
+}
+
+/// The word after another one.
+fn after(words: local Array[String], word: String) -> Option[String] {
+  words.position(fn(other) other == word).and_then(fn(place) words.get(place + 1))
+}
+
+fn number(digits: String) -> Option[usize] {
+  match try usize.parse(digits) {
+    Ok(number) => Some(number)
+    Err(_) => None
+  }
+}
+
+fn next_id(last: Id, now: Time) -> Id {
+  let millis = now.unix_millis()
+  if millis > last.millis {
+    Id { millis, number: 0 }
+  } else {
+    Id { millis: last.millis, number: last.number + 1 }
+  }
+}
+
+fn text(id: Id) -> String { "${id.millis}-${id.number}" }
+
+/// The name in text such as `1798104600250-0` or `0`. The first one stands for text that is none.
+fn id_of(text: String) -> Id {
+  let (millis, number) = text.split_once("-").unwrap_or((text, "0"))
+  match (try i64.parse(millis), try i64.parse(number)) {
+    (Ok(millis), Ok(number)) => Id { millis, number }
+    _ => first_id()
+  }
+}
+
+fn shown(entry: Entry) -> Reply {
+  let fields = entry.fields.map(fn(part) Reply.Data(part))
+  Several([Data(text(entry.id).to_bytes()), Several(fields)])
+}

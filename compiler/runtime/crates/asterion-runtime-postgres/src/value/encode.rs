@@ -5,11 +5,11 @@
 use std::error::Error;
 use std::fmt::Write as _;
 
+use asterion_runtime_database::{Problem, Value};
 use tokio_postgres::types::private::BytesMut;
 use tokio_postgres::types::{Format, IsNull, Kind, ToSql, Type, to_sql_checked};
 
-use super::{Value, decode, times};
-use crate::problems::Problem;
+use super::{decode, times};
 
 /// A parameter as it is sent.
 #[derive(Debug, PartialEq, Eq)]
@@ -46,12 +46,7 @@ impl ToSql for Parameter {
 /// The parameters of a statement that needs values of these types.
 pub(crate) fn parameters(values: &[Value], types: &[Type]) -> Result<Vec<Parameter>, Problem> {
     if values.len() != types.len() {
-        return Err(Problem::BadValue(format!(
-            "the statement has {} places for values, and {} were given; a `${{}}` cannot stand \
-             inside of quotes",
-            types.len(),
-            values.len()
-        )));
+        return Err(Problem::places(types.len(), values.len()));
     }
     let mut made = Vec::with_capacity(values.len());
     for (position, (value, ty)) in values.iter().zip(types).enumerate() {
@@ -128,7 +123,9 @@ fn text(value: &Value, ty: &Type) -> Option<String> {
         Value::Text(text) => takes_text(ty.name()).then(|| text.clone()),
         Value::Moment(millis) => (ty.name() == "timestamptz").then(|| times::text(*millis)),
         Value::Day(day) => (ty.name() == "date").then(|| times::day_text(*day)),
-        Value::Hours(millis) => (ty.name() == "time").then(|| times::hours_text(*millis)),
+        Value::Hours(millis) => {
+            (ty.name() == "time").then(|| asterion_runtime_database::hours_text(*millis))
+        }
         Value::Shown { day, millis } => {
             (ty.name() == "timestamp").then(|| times::shown_text(*day, *millis))
         }
@@ -212,11 +209,10 @@ fn array(items: &[Value], element: &Type) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use asterion_runtime_database::{Problem, Value};
     use tokio_postgres::types::Type;
 
     use super::{Parameter, parameters};
-    use crate::problems::Problem;
-    use crate::value::Value;
 
     fn sent(value: Value, ty: Type) -> Option<String> {
         match parameters(&[value], &[ty]).ok()?.pop()? {

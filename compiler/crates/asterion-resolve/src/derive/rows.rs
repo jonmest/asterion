@@ -13,7 +13,7 @@ pub(crate) fn column(names: &Names<'_>, module: &str) -> Option<ItemId> {
 }
 
 impl Writer<'_> {
-    /// The record that a row stands for: `Order { id: postgres.column(row, "id") }`. For another
+    /// The record that a row stands for: `Order { id: database.column(row, "id") }`. For another
     /// type, the implementation reports that it has no trait for rows.
     pub(super) fn read_row(
         &mut self,

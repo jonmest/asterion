@@ -102,6 +102,8 @@ macro_rules! with_runtime_functions {
             fn ast_async_publish(publisher, value, objects) -> Nothing = AsyncPublish;
             /// `async.subscribers(publisher)`.
             fn ast_async_subscribers(publisher) -> Word = AsyncSubscribers;
+            /// The milliseconds that the simulation around the code has run (EFF-24).
+            fn ast_async_elapsed() -> Word = AsyncElapsed;
             /// Deferred code with effects starts: its task is not cancelled until it ends (EFF-36).
             fn ast_defer_enter() -> Nothing = DeferEnter;
             /// Deferred code with effects ended, in a block that the stop with `value` and `signal`

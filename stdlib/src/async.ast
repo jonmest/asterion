@@ -1,6 +1,6 @@
 //! Waiting and running tasks without using the processor.
 
-import std/clock with Duration
+import std/clock with Clock, Duration, Time
 
 /// Waiting for a timer.
 pub effect Async {
@@ -49,6 +49,7 @@ extern "intrinsic" {
     body: fn() -> T does (Async, E),
   ) -> Option[T] does (Async, E)
   fn async_simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
+  fn async_elapsed() -> i64 does Async
   fn async_lock() -> Lock does Async
   fn async_alone[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
   fn async_channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
@@ -97,6 +98,14 @@ pub fn timeout[T, E](
 
 /// Runs `body` with tasks taking turns in start order and a clock that jumps to the next timer.
 pub fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E { async_simulate(body) }
+
+/// `simulate` with the time of day, for code that looks at it: `Clock.now()` is `start` at first, and
+/// goes on with everything that sleeps.
+pub fn simulate_at[T, E](start: Time, body: fn() -> T does (Async, Clock, E)) -> T does E {
+  async_simulate {
+    handle body() { Clock.now() => resume(start.plus(Duration.millis(async_elapsed()))) }
+  }
+}
 
 /// Makes a lock that lets only one task at a time run code under it.
 pub fn lock() -> Lock does Async { async_lock() }

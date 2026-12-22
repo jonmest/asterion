@@ -23,6 +23,7 @@ external = []
 internal = [
     "asterion-abi",
     "asterion-runtime-compress",
+    "asterion-runtime-database",
     "asterion-runtime-fibers",
     "asterion-runtime-http",
     "asterion-runtime-inspect",
@@ -31,6 +32,7 @@ internal = [
     "asterion-runtime-objects",
     "asterion-runtime-panics",
     "asterion-runtime-postgres",
+    "asterion-runtime-sqlite",
     "asterion-runtime-tasks",
     "asterion-runtime-values",
 ]
@@ -54,7 +56,6 @@ external = [
     "hyper",
     "libc",
     "rustls",
-    "rustls-native-certs",
     "tokio",
     "tokio-rustls",
 ]
@@ -70,7 +71,7 @@ internal = [
 external = ["brotli", "brotli-decompressor", "crc32fast", "flate2", "ruzstd"]
 
 # The client of Postgres on tokio-postgres, its pool, and its transactions (decision 0034).
-[crates.asterion-runtime-postgres]
+[crates.asterion-runtime-database]
 internal = [
     "asterion-abi",
     "asterion-runtime-io",
@@ -78,9 +79,28 @@ internal = [
     "asterion-runtime-panics",
     "asterion-runtime-values",
 ]
+external = ["tokio"]
+
+[crates.asterion-runtime-sqlite]
+internal = [
+    "asterion-runtime-database",
+    "asterion-runtime-io",
+    "asterion-runtime-objects",
+    "asterion-runtime-panics",
+    "asterion-runtime-tasks",
+    "asterion-runtime-values",
+]
+external = ["rusqlite", "tokio"]
+
+[crates.asterion-runtime-postgres]
+internal = [
+    "asterion-runtime-database",
+    "asterion-runtime-io",
+    "asterion-runtime-objects",
+    "asterion-runtime-values",
+]
 external = [
     "rustls",
-    "rustls-native-certs",
     "tokio",
     "tokio-postgres",
     "tokio-rustls",
@@ -126,7 +146,17 @@ internal = [
     "asterion-runtime-tasks",
     "asterion-runtime-values",
 ]
-external = ["argon2", "jiff-tzdb", "libc", "ring", "tokio", "zeroize"]
+external = [
+    "argon2",
+    "jiff-tzdb",
+    "libc",
+    "ring",
+    "rustls",
+    "rustls-native-certs",
+    "tokio",
+    "tokio-rustls",
+    "zeroize",
+]
 
 # Looking into a running program: what every task does, profiles of the processor and of the memory
 # in the format of pprof, and numbers of the runtime library (decision 0045).

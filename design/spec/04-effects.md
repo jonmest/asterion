@@ -178,7 +178,9 @@
 - **[EFF-24]** **Tests:** A test has no effects. `async.simulate(body)` runs code that waits inside of one: tasks take turns in a fixed order, the one that was started first goes first, and `sleep` takes no time, because the clock of the simulation jumps to the next timer. Two runs of the same test therefore do the same. Tasks never run at the same time there, so a test sees one of the orders that `[EFF-32]` allows, always the same one. A task that is woken, by a timer, a task that ended, a lock, or a channel, joins the end of the line of tasks that are ready, so tasks that become ready at the same moment run in the order in which they were woken: first in, first out. Timers that are due at the same moment wake their tasks in the order in which they were set.
   ```ml
   fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
+  fn simulate_at[T, E](start: Time, body: fn() -> T does (Async, Clock, E)) -> T does E
   ```
+  - `async.simulate_at` also gives `body` the time of day: `Clock.now()` is `start` when it begins, and the time that everything has slept later. So a test of code that waits and looks at the clock sees one time.
 - **[EFF-47]** **One task at a time:** Other tasks can run between any two operations of a task (`[EFF-32]`), so two tasks that read something, wait, and then write it can undo each other's work. A `Lock` lets only one task at a time run a piece of code:
   ```ml
   fn lock() -> Lock does Async

@@ -39,6 +39,7 @@ impl Lowering<'_, '_> {
             }
             (BuiltIn::Crypto(operation), _) => self.crypto(operation, &values),
             (BuiltIn::Regex(operation), _) => self.regex_built_in(operation, &values),
+            (BuiltIn::Sqlite(operation), _) => self.sqlite(operation, &values),
             (BuiltIn::Compress(operation), _) => self.compress(operation, &values),
             (BuiltIn::ZoneIsKnown | BuiltIn::ZoneOffset | BuiltIn::TestSeed, _) => {
                 self.of_system(function, &values)

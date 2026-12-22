@@ -1,27 +1,34 @@
-//! `Value` of `std/postgres`, as a Rust value and as an object of the program, and the answers
-//! that hold them.
+//! `Value` of `std/database`, as a Rust value and as an object of the program, the statements that
+//! have them, and the answers that hold them.
 
 use asterion_abi::{SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::{arrays, bytes, text, values};
 
-/// A value of Postgres: the variants of `Value`, in the order of its declaration.
+/// A value of a database: the variants of `Value`, in the order of its declaration.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Value {
+pub enum Value {
+    /// No value.
     Null,
+    /// `true` or `false`.
     Flag(bool),
+    /// A whole number.
     Whole(i64),
+    /// A floating-point number.
     Float(f64),
-    /// The digits of a `numeric`.
+    /// The digits of an exact number.
     Exact(String),
+    /// Text.
     Text(String),
-    /// The milliseconds since 1970 of a `timestamptz`.
+    /// The milliseconds since 1970 of a moment.
     Moment(i64),
-    /// The text of a `uuid`.
+    /// The text of a UUID.
     Id(String),
-    /// The text of a `json` or `jsonb`.
+    /// The text of JSON.
     Document(String),
+    /// Bytes.
     Bytes(Vec<u8>),
+    /// An array.
     Items(Vec<Value>),
     /// A value of a type that is not read.
     Unread,
@@ -31,34 +38,83 @@ pub(crate) enum Value {
     Hours(i64),
     /// The day and the milliseconds since midnight of a `timestamp`.
     Shown {
+        /// The days since the start of 1970.
         day: i64,
+        /// The milliseconds since midnight.
         millis: i64,
     },
 }
 
 /// The name of a column and the name of its type.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Column {
-    pub(crate) name: String,
-    pub(crate) kind: String,
+pub struct Column {
+    /// The name of the column.
+    pub name: String,
+    /// The name of its type in the database.
+    pub kind: String,
 }
 
 /// The answer to a statement.
 #[derive(Debug, Default, PartialEq)]
-pub(crate) struct Answer {
-    pub(crate) columns: Vec<Column>,
-    pub(crate) rows: Vec<Vec<Value>>,
+pub struct Answer {
+    /// The columns, in order.
+    pub columns: Vec<Column>,
+    /// The rows, each with a value for each column.
+    pub rows: Vec<Vec<Value>>,
     /// How many rows the statement found or changed.
-    pub(crate) count: u64,
+    pub count: u64,
+}
+
+/// A statement and its values, which go to the database apart from its text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Statement {
+    /// The text between the values, with one piece more than there are values.
+    pieces: Vec<String>,
+    /// The values, in order.
+    pub values: Vec<Value>,
+}
+
+impl Statement {
+    /// The statement in a `Query` of the program.
+    #[must_use]
+    pub fn from_object(query: u64) -> Statement {
+        let pieces = elements(objects::field(query, 0));
+        let values = elements(objects::field(query, 1));
+        Statement {
+            pieces: pieces.into_iter().map(text::string).collect(),
+            values: values.into_iter().map(Value::from_object).collect(),
+        }
+    }
+
+    /// Its text, with `mark` and 1 for its first value, as in `$1`.
+    #[must_use]
+    pub fn text(&self, mark: char) -> String {
+        let mut text = String::new();
+        for (position, piece) in self.pieces.iter().enumerate() {
+            if position > 0 {
+                text.push(mark);
+                text.push_str(&position.to_string());
+            }
+            text.push_str(piece);
+        }
+        text
+    }
 }
 
 /// The variant of an object.
-pub(crate) fn tag(object: u64) -> u16 {
+#[must_use]
+pub fn tag(object: u64) -> u16 {
     Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.tag)
 }
 
+/// A new record of the program with a number and the `Held` that keeps it in use.
+pub(crate) fn numbered(number: u64, held: u64) -> u64 {
+    values::fields(0, &[number, held], 0b10)
+}
+
 /// The elements of an array of objects.
-pub(crate) fn elements(array: u64) -> Vec<u64> {
+#[must_use]
+pub fn elements(array: u64) -> Vec<u64> {
     let length = arrays::length(array);
     (0..length)
         .map(|position| arrays::element(array, position))
@@ -67,7 +123,8 @@ pub(crate) fn elements(array: u64) -> Vec<u64> {
 
 impl Value {
     /// The value in an object of the program.
-    pub(crate) fn from_object(object: u64) -> Value {
+    #[must_use]
+    pub fn from_object(object: u64) -> Value {
         let tag = tag(object);
         if tag == 0 || tag == 11 {
             return if tag == 0 { Value::Null } else { Value::Unread };
@@ -99,7 +156,8 @@ impl Value {
     }
 
     /// A new object of the program with the value.
-    pub(crate) fn object(&self) -> u64 {
+    #[must_use]
+    pub fn object(&self) -> u64 {
         match self {
             Value::Null => values::fields(0, &[], 0),
             Value::Flag(value) => values::fields(1, &[u64::from(*value)], 0),
@@ -128,7 +186,8 @@ impl Value {
 
 impl Answer {
     /// A new object with the `Rows` of the program.
-    pub(crate) fn object(&self) -> u64 {
+    #[must_use]
+    pub fn object(&self) -> u64 {
         let columns: Vec<u64> = self
             .columns
             .iter()

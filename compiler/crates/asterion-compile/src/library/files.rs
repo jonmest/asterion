@@ -91,6 +91,14 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/crypto/token.ast"),
     ),
     (
+        "std/database",
+        include_str!("../../../../../stdlib/src/database.ast"),
+    ),
+    (
+        "std/database/types",
+        include_str!("../../../../../stdlib/src/database/types.ast"),
+    ),
+    (
         "std/dynamo",
         include_str!("../../../../../stdlib/src/dynamo.ast"),
     ),
@@ -176,6 +184,62 @@ const LIBRARY: &[(&str, &str)] = &[
     (
         "std/postgres",
         include_str!("../../../../../stdlib/src/postgres.ast"),
+    ),
+    (
+        "std/sqlite",
+        include_str!("../../../../../stdlib/src/sqlite.ast"),
+    ),
+    (
+        "std/redis",
+        include_str!("../../../../../stdlib/src/redis.ast"),
+    ),
+    (
+        "std/redis/hashes",
+        include_str!("../../../../../stdlib/src/redis/hashes.ast"),
+    ),
+    (
+        "std/redis/lists",
+        include_str!("../../../../../stdlib/src/redis/lists.ast"),
+    ),
+    (
+        "std/redis/locks",
+        include_str!("../../../../../stdlib/src/redis/locks.ast"),
+    ),
+    (
+        "std/redis/memory",
+        include_str!("../../../../../stdlib/src/redis/memory.ast"),
+    ),
+    (
+        "std/redis/scores",
+        include_str!("../../../../../stdlib/src/redis/scores.ast"),
+    ),
+    (
+        "std/redis/sessions",
+        include_str!("../../../../../stdlib/src/redis/sessions.ast"),
+    ),
+    (
+        "std/redis/sets",
+        include_str!("../../../../../stdlib/src/redis/sets.ast"),
+    ),
+    (
+        "std/redis/stock",
+        include_str!("../../../../../stdlib/src/redis/stock.ast"),
+    ),
+    (
+        "std/redis/stock_streams",
+        include_str!("../../../../../stdlib/src/redis/stock_streams.ast"),
+    ),
+    (
+        "std/redis/streams",
+        include_str!("../../../../../stdlib/src/redis/streams.ast"),
+    ),
+    (
+        "std/redis/values",
+        include_str!("../../../../../stdlib/src/redis/values.ast"),
+    ),
+    (
+        "std/redis/wire",
+        include_str!("../../../../../stdlib/src/redis/wire.ast"),
     ),
     (
         "std/process",
@@ -370,7 +434,7 @@ const DERIVED: &[(&str, &str)] = &[
     ("Encode", "std/json"),
     ("FromAttribute", "std/dynamo"),
     ("FromCsv", "std/csv"),
-    ("FromRow", "std/postgres"),
+    ("FromRow", "std/database"),
     ("Remote", "std/async"),
     ("Remote", "std/http"),
     ("Remote", "std/remote"),

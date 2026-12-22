@@ -1,17 +1,7 @@
 import std/clock with Time
 import std/decimal with Decimal
-import std/postgres with
-  Cell,
-  Column,
-  Database,
-  DatabaseError,
-  FromColumn,
-  Migration,
-  Query,
-  Rows,
-  ToPart,
-  Value,
-  sql
+import std/database with Column, Database, DatabaseError, Migration, Query, Rows, ToPart, sql
+import std/database/types with Cell, FromColumn, Value
 import std/uuid
 
 opaque type OrderId = i64
@@ -37,8 +27,8 @@ fn read[T: FromColumn](value: Value, kind: String) -> Result[T, String] {
 
 /// Reads one order from a row.
 fn order(columns: Array[Column], row: Array[Value]) -> Result[Order, DatabaseError] {
-  try postgres.answered(fn(_) postgres.rows(columns, [row])) {
-    postgres.one(sql"select * from orders")
+  try database.answered(fn(_) database.rows(columns, [row])) {
+    database.one(sql"select * from orders")
   }
 }
 
@@ -53,7 +43,7 @@ test "a value in a query is a parameter whatever is in it" {
 test "queries are put together from pieces that keep their values" {
   let limit = sql"limit ${10}"
   let rules = [sql"a = ${1}", sql"b is null", sql"c = ${"x"}"]
-  let query = sql"select ${postgres.name("odd \"name\"")} from t where ${postgres.join(rules, sql" and ")} ${limit}"
+  let query = sql"select ${database.name("odd \"name\"")} from t where ${database.join(rules, sql" and ")} ${limit}"
   assert(
     query.text()
       == "select \"odd \"\"name\"\"\" from t where a = $1 and b is null and c = $2 limit $3",
@@ -142,16 +132,16 @@ fn counted(query: Query) -> Rows {
     [Whole(2)] => 2
     _ => 0
   }
-  postgres.rows([column("n", "int8")], numbers.take(count))
+  database.rows([column("n", "int8")], numbers.take(count))
 }
 
 test "one, maybe, value, and execute look at the number of rows" {
-  let results = postgres.answered(counted) {
-    let none: Result[i64, DatabaseError] = try postgres.value(sql"${0}")
-    let one: Result[i64, DatabaseError] = try postgres.value(sql"${1}")
-    let two: Result[i64, DatabaseError] = try postgres.value(sql"${2}")
-    let all: Result[Array[i64], DatabaseError] = try postgres.column_of(sql"${2}")
-    (none, one, two, all, try postgres.execute(sql"${2}"))
+  let results = database.answered(counted) {
+    let none: Result[i64, DatabaseError] = try database.value(sql"${0}")
+    let one: Result[i64, DatabaseError] = try database.value(sql"${1}")
+    let two: Result[i64, DatabaseError] = try database.value(sql"${2}")
+    let all: Result[Array[i64], DatabaseError] = try database.column_of(sql"${2}")
+    (none, one, two, all, try database.execute(sql"${2}"))
   }
   assert(results == (Err(NoRow), Ok(0), Err(ManyRows(2)), Ok([0, 1]), Ok(2)))
 }
@@ -160,7 +150,7 @@ test "one, maybe, value, and execute look at the number of rows" {
 fn log[T](body: fn() -> T does Database) -> (T, String) {
   let mut log = ""
   let mut last: i64 = 0
-  let place = fn(within: Option[postgres.Transaction]) {
+  let place = fn(within: Option[database.Transaction]) {
     match within {
       Some(transaction) => "${transaction.number()}"
       None => "-"
@@ -169,12 +159,12 @@ fn log[T](body: fn() -> T does Database) -> (T, String) {
   handle body() {
     Database.run(within, query) => {
       log = "${log}${place(within)}:${query.text()} "
-      resume(Ok(postgres.changed(1)))
+      resume(Ok(database.changed(1)))
     }
     Database.begin(within, _) => {
       last = last + 1
       log = "${log}${place(within)}:begin${last} "
-      resume(Ok(postgres.transaction_of(last)))
+      resume(Ok(database.transaction_of(last)))
     }
     Database.commit(transaction) => {
       log = "${log}commit${transaction.number()} "
@@ -190,14 +180,14 @@ fn log[T](body: fn() -> T does Database) -> (T, String) {
 
 test "a transaction is committed at its end and only finished after a failure" {
   let (result, asked) = log {
-    try postgres.transaction {
-      let _ = postgres.execute(sql"a")
-      let inner = try postgres.transaction {
-        let _ = postgres.execute(sql"b")
+    try database.transaction {
+      let _ = database.execute(sql"a")
+      let inner = try database.transaction {
+        let _ = database.execute(sql"b")
         if true { Fail.raise(DatabaseError.NoRow) }
       }
       assert(inner == Err(NoRow))
-      let _ = postgres.execute(sql"c")
+      let _ = database.execute(sql"c")
       5
     }
   }
@@ -208,10 +198,10 @@ test "a transaction is committed at its end and only finished after a failure" {
 /// A database that has applied one migration.
 fn applied(query: Query) -> Rows {
   if query.text().starts_with("select name") {
-    let columns = [column("name", "text"), column("statements", "text[]")]
-    postgres.rows(columns, [[Text("first"), Items([Text("create table a ()")])]])
+    let columns = [column("name", "text"), column("statements", "text")]
+    database.rows(columns, [[Text("first"), Text("[\"create table a ()\"]")]])
   } else {
-    postgres.changed(1)
+    database.changed(1)
   }
 }
 
@@ -220,7 +210,7 @@ test "migrations that are new are applied, and the others have to be the same" {
   let second = Migration { name: "second", statements: [sql"create table b ()"] }
   let other = Migration { name: "first", statements: [sql"create table c ()"] }
   let migrate = fn(migrations: Array[Migration]) {
-    try postgres.answered(applied, fn() postgres.migrate(migrations))
+    try database.answered(applied, fn() database.migrate(migrations))
   }
   assert(migrate([first]) == Ok([]))
   assert(migrate([first, second]) == Ok(["second"]))

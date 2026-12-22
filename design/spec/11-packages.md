@@ -57,6 +57,8 @@
     | `std/objects/memory` | `native` |
     | `std/objects/requests` | `native` |
     | `std/objects/server` | `native` |
+    | `std/database` | `native` |
+    | `std/database/types` | `native` |
     | `std/oauth` | `native` |
     | `std/oauth/access` | `native` |
     | `std/oauth/api` | `native` |
@@ -66,8 +68,22 @@
     | `std/oauth/sign_in` | `native` |
     | `std/postgres` | `native` |
     | `std/process` | `native` |
+    | `std/redis` | `native` |
+    | `std/redis/hashes` | `native` |
+    | `std/redis/lists` | `native` |
+    | `std/redis/locks` | `native` |
+    | `std/redis/memory` | `native` |
+    | `std/redis/scores` | `native` |
+    | `std/redis/sessions` | `native` |
+    | `std/redis/sets` | `native` |
+    | `std/redis/stock` | `native` |
+    | `std/redis/stock_streams` | `native` |
+    | `std/redis/streams` | `native` |
+    | `std/redis/values` | `native` |
+    | `std/redis/wire` | `native` |
     | `std/session` | `native` |
     | `std/settings` | `native` |
+    | `std/sqlite` | `native` |
     | `std/foreign` | `browser` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
 

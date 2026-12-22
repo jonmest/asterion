@@ -112,6 +112,7 @@ fn fake_network[T, E](
         }
       }
     }
+    Net.connect_tls(address) => resume(Err(NetError { address, problem: Refused }))
     Net.read(connection, count) => {
       let id = net.number(connection)
       let pos = connection_at(connections, id, "unknown connection")

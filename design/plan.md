@@ -18,7 +18,7 @@ Whether this is reached is found out with programs, not with more rules.
 | What programs need | Arguments, options with help, exit codes, input, files, time, dates and time zones, random numbers, connections, an HTTP client and a web server with TLS and HTTP/2, logs, measurements, and traces |
 | Data | JSON, TOML, YAML, CSV, regular expressions, exact decimal numbers, compression, cryptography, and settings from files, the environment, and the command line |
 | Accounts | Signing in at providers with OpenID Connect, sessions, and tokens for and from other services ([decision 0053](decisions/0053-accounts-at-providers-and-sessions.md)) |
-| Other services | PostgreSQL, Kafka, DynamoDB, and object storage, with functions for trying again, limits, and caches |
+| Other services | PostgreSQL, SQLite, Redis, Kafka, DynamoDB, and object storage, with functions for trying again, limits, and caches |
 | Calls between programs | A page and its service share an effect as their API ([decision 0026](decisions/0026-an-api-is-an-effect.md)), with values over time and a check of its versions |
 | Pages | Components that keep their own state and load their own data ([decision 0028](decisions/0028-components.md)), and a page with its service as one project |
 | Packages | Dependencies by path and from Git with versions and a lock file, publishing, workspaces, trust, and a comparison of public declarations |
