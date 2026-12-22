@@ -1613,7 +1613,7 @@ asterion run examples/notes_api -- /tmp/notes examples/notes_components
 open http://127.0.0.1:8082/
 ```
 
-The first folder keeps the notes and the second is the page. `NOTES_ADDRESS` changes the address. `?design=compact` shows the page in the other design.
+With `asterion dev` instead of `asterion run`, the service starts again when you change it. The first folder keeps the notes and the second is the page. `NOTES_ADDRESS` changes the address. `?design=compact` shows the page in the other design.
 
 `list` and `stats` only read, so the shared package names them after `Remote`: `} deriving (Remote(list, stats))`. A page sends them with `GET`, with each argument as JSON in the query, so they can be linked and sent again, and the service refuses `GET` for every other operation, so neither a link nor a browser that loads a page ahead ever changes a note. The same calls with `curl`, as a program that is not a page would write them, with what the service answered:
 

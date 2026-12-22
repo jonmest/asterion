@@ -5,9 +5,27 @@ Commands for everyday work. Those that make, build, and publish packages are in 
 - **[CMD-01]** **Checking:** `asterion check [<path>]` shows the errors and warnings of a program and of its tests, and builds nothing. `<path>` is the directory of a package, a workspace, whose packages are all checked, or a file. A file in `src/` or `tests/` of a package is checked as a part of it, and only the problems of this file are shown.
   - The messages go to the standard error, each one once, and after them a line that counts them, such as `1 error and 2 warnings in 12 files`. The exit code is 1 if there is an error, and with `--deny-warnings` also if there is a warning.
   - `--json` writes each problem to the standard output instead, as one line with a JSON object. Its `severity` is `error` or `warning`, `rule` is the ID of the rule or `null`, `message` is the text, and `location` has the `path`, the `line` and the `column`, which both count from 1, and the `start` and `end` in bytes. `labels`, `notes`, and `hints` are the other parts of the message.
-- **[CMD-02]** **Again after each change:** With `--watch`, `asterion check`, `asterion run`, and `asterion test` go on, and do the same again after each change of a file: of `asterion.toml` and of what is in `src/` and `tests/`, of the package and of the packages that it uses by path, or of each package of a workspace. The command starts once the files stay the same for a moment. It clears the terminal, if it writes to one, and first says which file changed.
-  - What still runs is ended first, as `SIGTERM` does (`[PRG-05]`), so that its `defer` expressions run, and by force after 5 seconds. Ctrl-C ends the command and what runs in the same way. A program that is started so has no standard input: it reads its end.
+- **[CMD-02]** **Again after each change:** With `--watch`, `asterion check` and `asterion test` go on, and do the same again after each change of a file: of `asterion.toml` and of what is in `src/` and `tests/`, of the package and of the packages that it uses by path, or of each package of a workspace. The command starts once the files stay the same for a moment. It clears the terminal, if it writes to one, and first says which file changed.
+  - What still runs is ended first, and by force after 5 seconds. Ctrl-C ends the command and what runs in the same way.
+  - `--watch` is for commands that answer a question and end. A program or a page that a person uses while the code changes has `asterion dev` (`[CMD-08]`), so `asterion run` has no `--watch`, and says so.
   - A test runs again if it did not pass, or if its code or other code that it can reach is not the same as when it passed. A line says how many tests were left out. After a failure, all tests of that run go again, also those that passed. A file that a test reads while it runs is not looked at.
+- **[CMD-08]** **Working on a program:** `asterion dev [<path>] [-- <arguments>]` builds a native program and runs it as `asterion run` does, and starts it again after each change of a file that `[CMD-02]` names. `<path>` is the directory of a package or a file. A page is served instead (`[PKG-22]`), also if its `main` is for both targets, and for an app both happen (`[PKG-30]`).
+  ```text
+  $ asterion dev shop -- --port 8082
+  built in 0.31 s
+  shop is at http://127.0.0.1:8082
+
+  changed: shop/src/cart.ast
+  built in 0.12 s, started again
+  shop is at http://127.0.0.1:8082
+  ```
+  - The program that runs goes on until the next one is built. Then it is asked to end, as by `SIGTERM` (`[PRG-05]`), so that its `defer` expressions run, and is ended by force after 5 seconds. The next one starts when it is gone, so that it can listen at the same port.
+  - A build that fails shows its messages, and the program from before goes on. A build that gives the same program does not start it again. Files that change while a build runs are built before anything starts.
+  - A program that ends by itself, or fails, does not end the command: its exit code is shown, and the next change starts it again, whatever changed.
+  - The lines of the command go to the standard error, and nothing changes or clears what the program writes. Nothing is written into `dist`.
+  - The program reads the keyboard if the command was started in a terminal. Otherwise its standard input is empty.
+  - Ctrl-C, `SIGTERM`, or closing the terminal ends the program first, in the way that is said above, and then the command by the same signal. If the command is ended in any other way, the program gets `SIGTERM` too.
+  - `--port` and `--api` are for a page, and an error for a native program, as arguments are for a page. With `run`, `dev`, and `debug`, all that comes after `<path>` is for the program, also without `--`.
 - **[CMD-03]** **What tests reach:** `asterion test --coverage` runs the tests of a native program, and then shows on the standard output, for each file of the package that is not a test file, how many of its lines the tests reached, and which lines they missed, such as `4, 9-12`:
   ```text
   src/cart.ast   91%  30 of 33  missed: 12, 40-41

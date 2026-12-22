@@ -298,7 +298,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - The path starts at the folder of the modules of the package, `src`, whichever module names it. It is a text literal without `${ }`, so that the code says which files the program has. Anything else, and naming the functions without calling them, is a compile-time error.
   - It is a compile-time error if there is no file at the path, if the path or a link leads out of the folder, or if a file for `text` is not UTF-8.
-  - A changed file is a changed program: `asterion dev` builds again (`[PKG-22]`), and `build.json` has another `input` (`[PKG-19]`).
+  - A changed file is a changed program: `asterion dev` builds again (`[CMD-08]`, `[PKG-22]`), and `build.json` has another `input` (`[PKG-19]`).
   - A top-level `let` reads the bytes once. In a function, every call of `packed.bytes` makes the array again.
 - **[PRG-60]** **Other programs:** `std/process` has the system effect `Processes`, which runs other programs. Only the native target has it:
   ```ml

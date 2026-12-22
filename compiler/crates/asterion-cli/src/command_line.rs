@@ -16,13 +16,20 @@ use crate::tools::{check, completions, doc, explain, watch};
 static VERSION: LazyLock<String> =
     LazyLock::new(|| version(env!("CARGO_PKG_VERSION"), env!("ASTERION_BUILT_FROM")));
 
+/// The names of the folder of a program and of what it gets, for `clap`.
+const PATH: &str = "path";
+const PASSED: &str = "arguments";
+
 /// The command line: what `asterion` accepts. `--help` lists the commands in this order: starting,
 /// the ones of every day, those for a question, and those for packages that others use.
 pub(crate) fn command() -> Command {
-    commands().subcommand(watch::command())
+    // `asterion dev` does what `run --watch` would. Who tries that is told so.
+    commands()
+        .mut_subcommand("run", |run| run.arg(watch::flag().hide(true)))
+        .subcommand(watch::command())
 }
 
-/// The same without the command that is not for people.
+/// The same without what is not for people.
 pub(crate) fn commands() -> Command {
     Command::new("asterion")
         .version(VERSION.as_str())
@@ -60,14 +67,22 @@ fn run_command() -> Command {
             "The folder of the program, a single file, or `-` for the lines of the standard input",
         ))
         .arg(target::argument())
-        .arg(watch::flag())
-        .arg(
-            Arg::new("arguments")
-                .num_args(0..)
-                .trailing_var_arg(true)
-                .allow_hyphen_values(true)
-                .help("What the program gets as its arguments"),
-        )
+        .arg(passed_arguments())
+}
+
+/// What a program gets as its arguments: all that comes after its folder.
+pub(crate) fn passed_arguments() -> Arg {
+    Arg::new(PASSED)
+        .num_args(0..)
+        .trailing_var_arg(true)
+        .allow_hyphen_values(true)
+        .help("What the program gets as its arguments, which can also come after `--`")
+}
+
+/// The arguments for the program.
+pub(crate) fn passed(arguments: &ArgMatches) -> Vec<String> {
+    let passed = arguments.get_many::<String>(PASSED);
+    passed.into_iter().flatten().cloned().collect()
 }
 
 fn build_command() -> Command {
@@ -130,7 +145,7 @@ pub(crate) fn api_command() -> Command {
 
 /// A command that gets only the folder of a package.
 fn about_package(name: &'static str, about: &'static str) -> Command {
-    let path = Arg::new("path")
+    let path = Arg::new(PATH)
         .default_value(".")
         .value_parser(value_parser!(PathBuf))
         .help("The folder of the package");
@@ -200,7 +215,7 @@ fn library_flag() -> Arg {
 }
 
 pub(crate) fn program_argument() -> Arg {
-    Arg::new("path")
+    Arg::new(PATH)
         .default_value(".")
         .value_parser(value_parser!(PathBuf))
         .help("The folder of the program, or a single file")
@@ -217,7 +232,7 @@ fn version(number: &str, built_from: &str) -> String {
 
 /// The folder or file that the arguments name.
 pub(crate) fn program_path(arguments: &ArgMatches) -> &Path {
-    let path = arguments.get_one::<PathBuf>("path");
+    let path = arguments.get_one::<PathBuf>(PATH);
     path.map_or(Path::new("."), PathBuf::as_path)
 }
 

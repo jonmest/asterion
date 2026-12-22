@@ -22,7 +22,7 @@ ok main: the greeting names who it greets
 1 of 1 tests passed
 ```
 
-`bill` is a folder with two files that matter: `asterion.toml` with the name of the package, and `src/main.ast` with the code. `asterion fmt bill` formats the code. `asterion run hello.ast` runs a single file without a folder, and `asterion test bill --watch` runs the tests again whenever you save.
+`bill` is a folder with two files that matter: `asterion.toml` with the name of the package, and `src/main.ast` with the code. `asterion fmt bill` formats the code. `asterion run hello.ast` runs a single file without a folder, `asterion dev bill` runs the program again whenever you save, and `asterion test bill --watch` does that with the tests.
 
 `asterion doc` shows what the library has: `asterion doc text split`, or `asterion doc list.map`.
 
@@ -312,7 +312,6 @@ test "a name that was signed is in the book" {
 ```text
 $ asterion dev
 wrote ./guests_page/dist/main.js
-wrote ./guests_service/dist/guests_service
 the service listens at 127.0.0.1:36291
 serving http://127.0.0.1:8080/
 ```

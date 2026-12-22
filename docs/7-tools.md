@@ -21,8 +21,29 @@ error[MOD-24]: there is no name called `pric` here
 
 For a check of every change on a server, `ast check --deny-warnings` also fails if there is a warning, and `--json` writes each problem as a line of JSON.
 
-## Do It Again After Each Change
-`--watch` goes on after `ast check`, `ast run`, and `ast test`, and does the same again when you save a file:
+## Work on a Running Program
+`ast dev` runs a program and starts it again when you save a file. What the program gets comes after `--`:
+
+```text
+$ ast dev shop -- --port 8082
+built in 0.31 s
+shop is at http://127.0.0.1:8082
+GET /cart 200
+
+changed: shop/src/cart.ast
+built in 0.12 s, started again
+shop is at http://127.0.0.1:8082
+```
+
+- The old program answers until the new one is ready. It then ends as with Ctrl-C, so its `defer` expressions run, and the new one can use the same port. The time without an answer is a few hundredths of a second.
+- A mistake shows its messages, and the old program goes on. A program that ends or fails is started again by the next change.
+- If you only format a file or change a comment, and no line moves, it is the same program and goes on.
+- You can type into the program, and Ctrl-C ends it and `ast dev`. Ctrl-\ shows what a service is waiting for.
+
+For a page, `ast dev` shows its address and loads it again in the browser. In the folder of a page and its service (`ast new --app`), it does both.
+
+## Check and Test Again After Each Change
+`ast check` and `ast test` answer a question and end. With `--watch`, they do it again when you save a file:
 
 ```text
 $ ast test shop --watch
@@ -33,7 +54,7 @@ ok cart: a total
 waiting for a change, until Ctrl-C
 ```
 
-A service that runs is asked to stop first, as with Ctrl-C, and then starts again. Of the tests, only those run whose code, or code that they call, is different, and those that did not pass. A page has `ast dev` instead, which also loads it again in the browser.
+Only the tests run whose code, or code that they call, is different, and those that did not pass.
 
 ## Read the Documentation
 `ast doc` knows the standard library, the package in the current folder, and what it uses:

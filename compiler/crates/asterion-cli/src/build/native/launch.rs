@@ -10,6 +10,8 @@ use crate::disk;
 use crate::run::Replace;
 use crate::test::Variable;
 
+use super::memory;
+
 /// Whether the runtime library checks the objects: it fails if one is left alive, and stops when
 /// a count changes after its object was freed.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -40,7 +42,7 @@ pub(super) fn start(
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
     let is_here = Machine::here() == Some(machine);
-    let in_memory = is_here.then(|| disk::executable_in_memory("asterion-native", bytes));
+    let in_memory = is_here.then(|| memory::executable_in_memory("asterion-native", bytes));
     if let Some((_file, path)) = in_memory.flatten() {
         let mut command = Command::new(path);
         command.arg0("asterion-native");

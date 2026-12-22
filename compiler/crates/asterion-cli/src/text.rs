@@ -3,6 +3,7 @@
 use std::io::{self, IsTerminal, StderrLock, StdoutLock, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use clap::ArgMatches;
 
@@ -95,6 +96,11 @@ pub(crate) fn clear_screen() -> io::Result<()> {
         output.flush()?;
     }
     Ok(())
+}
+
+/// How long something took, such as `0.29 s`.
+pub(crate) fn seconds(took: Duration) -> String {
+    format!("{:.2} s", took.as_secs_f64())
 }
 
 /// Where the text of `asterion` goes. Names, paths, and what Git says can come from a stranger, so

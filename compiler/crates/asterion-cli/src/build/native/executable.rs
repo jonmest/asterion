@@ -90,11 +90,7 @@ pub(crate) fn run(
     arguments: &[String],
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let library = Library::for_few();
-    let Some(prepared) = prepare(path, &library, Wanted::Run, err)? else {
-        return Ok(ExitCode::FAILURE);
-    };
-    let Some(Executable { bytes, .. }) = prepared.executable(machine, err)? else {
+    let Some(File { content, .. }) = to_run(path, machine, &Library::for_few(), err)? else {
         return Ok(ExitCode::FAILURE);
     };
     let how = How {
@@ -102,7 +98,25 @@ pub(crate) fn run(
         variables: &[],
         replace: Replace::Yes,
     };
-    launch::start(&bytes, machine, arguments, how, err)
+    launch::start(&content, machine, arguments, how, err)
+}
+
+/// The executable of the program at `path` as `asterion run` and `asterion dev` start it, with the
+/// name of the package. `None` after its problems were shown.
+pub(crate) fn to_run(
+    path: &Path,
+    machine: Machine,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<Option<File>> {
+    let Some(prepared) = prepare(path, library, Wanted::Run, err)? else {
+        return Ok(None);
+    };
+    let executable = prepared.executable(machine, err)?;
+    Ok(executable.map(|executable| File {
+        name: prepared.name,
+        content: executable.bytes,
+    }))
 }
 
 /// Runs the chosen tests of the program at `path`. The runtime library counts the objects, and a test
