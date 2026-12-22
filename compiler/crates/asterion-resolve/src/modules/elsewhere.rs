@@ -2,11 +2,12 @@
 //! import to write (MOD-31).
 
 use asterion_diag::{Edit, Hint, Location, Report};
-use asterion_span::{FileId, NodeId, Symbol};
-use asterion_spec::SpecRule;
+use asterion_span::{FileId, ItemId, NodeId, Symbol};
 
-use crate::modules::item_tree::{Import, ImportedName, Item, ItemKind, Visibility};
+use crate::modules::checks::indexes;
+use crate::modules::item_tree::{ImportedName, Item, ItemKind, Visibility};
 use crate::modules::names::{Primitive, Program};
+use crate::modules::passed_on::Given;
 use crate::modules::suggest;
 
 /// The most modules that a message names.
@@ -31,12 +32,18 @@ const OPERATION: &str = "an operation of the effect";
 
 /// What a name is in the module that has it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum Role {
+pub(super) enum Role {
     /// A declaration that can be imported.
     Declared,
     /// A variant of a type, an operation of an effect, or a function of a trait, which are used
     /// through their owner. `what` says which.
     Part { what: &'static str, owner: String },
+}
+
+/// The declaration that a name of a module stands for or belongs to, and which of the two.
+pub(super) struct Meant {
+    pub(super) item: ItemId,
+    pub(super) role: Role,
 }
 
 /// A module that has a name.
@@ -84,78 +91,25 @@ impl Advice {
     }
 }
 
-/// Says which module an import of the file `from` most likely means, if there is none with its
-/// path: the one that has all of its names, or one that is called alike.
-pub(crate) fn right_module(
+/// Leaves out the modules whose declaration another one of them passes on (MOD-34).
+pub(super) fn outermost<T>(
     program: Program<'_>,
-    from: FileId,
-    import: &Import,
-    place: Location,
-) -> Option<Advice> {
-    let names: Vec<_> = import.names.iter().map(|imported| imported.name).collect();
-    let with_all = modules_with(program, from, &names);
-    let last = |path: &str| path.rsplit('/').next().map(str::to_owned);
-    let mut same_name = with_all
-        .iter()
-        .filter(|path| last(path) == last(&import.path));
-    let paths = program.modules.importable_from(from);
-    let similar = suggest::similar(&import.path, paths);
-    let similar = similar.filter(|path| names.is_empty() || with_all.contains(path));
-    let same = same_name.next().cloned();
-    let same = same.map(|path| (format!("the module is `{path}`: write"), path));
-    let similar = similar.map(|path| (format!("did you mean `{path}`? Write"), path));
-    let alike = same.or(similar);
-    let only = match &with_all[..] {
-        [path] if !names.is_empty() => {
-            let names = names.iter().map(|name| program.text(*name));
-            let names: Vec<_> = names.map(|name| format!("`{name}`")).collect();
-            let are = if names.len() == 1 { "is" } else { "are" };
-            let says = format!("{} {are} in `{path}`: write", names.join(", "));
-            Some((says, path.clone()))
-        }
-        _ => None,
+    found: Vec<(Option<ItemId>, FileId, T)>,
+) -> Vec<T> {
+    let all: Vec<_> = found.iter().map(|(item, file, _)| (*item, *file)).collect();
+    let is_outermost = |item: Option<ItemId>, file: FileId| {
+        let Some(id) = item else { return true };
+        let homes = program.modules.homes(id);
+        let last = homes.filter(|home| all.contains(&(item, *home))).last();
+        last.is_none_or(|last| last == file)
     };
-    if let Some((says, path)) = alike.or(only) {
-        let line = import.written(&path, program.symbols);
-        return Some(Advice::Changes(vec![Hint {
-            message: format!("{says} `{line}`"),
-            edits: vec![Edit::Replace {
-                location: place,
-                replacement: line,
-            }],
-        }]));
-    }
-    // The names are in several modules, or some of them are nowhere.
-    let mut hints = Vec::new();
-    for imported in &import.names {
-        let at = match place {
-            Location::Node(anchor) => Location::node(anchor.item, imported.node),
-            Location::Text(_) => place,
-        };
-        let missing = Missing {
-            program,
-            from,
-            name: imported.name,
-            imported: Some(at),
-        };
-        if let Some(Advice::Changes(more)) = missing.advice() {
-            hints.extend(more);
-        }
-    }
-    (!hints.is_empty()).then_some(Advice::Changes(hints))
+    let found = found.into_iter();
+    let found = found.filter(|(item, file, _)| is_outermost(*item, *file));
+    found.map(|(_, _, found)| found).collect()
 }
 
-/// The modules that the file `from` can import and that declare all of `names`.
-fn modules_with(program: Program<'_>, from: FileId, names: &[Symbol]) -> Vec<String> {
-    let has = |name: Symbol, file| {
-        Missing::used(program, from, name).role_in(file) == Some(Role::Declared)
-    };
-    let modules = usable_modules(program, from).into_iter();
-    let found = modules.filter(|(_, file)| names.iter().all(|name| has(*name, *file)));
-    found.map(|(path, _)| path).collect()
-}
-
-/// The modules that the file `from` can import, with their paths.
+/// The modules that the file `from` can import and that have something for it, with their paths. An
+/// index that needs `from` itself is not one of them, because it cannot be imported there (MOD-05).
 #[must_use]
 pub fn usable_modules(program: Program<'_>, from: FileId) -> Vec<(String, FileId)> {
     let modules = program.modules;
@@ -164,8 +118,26 @@ pub fn usable_modules(program: Program<'_>, from: FileId) -> Vec<(String, FileId
         *file != from
             && modules.forbidden_import(from, path).is_none()
             && modules.import_without_target(from, path, *file).is_none()
+            && has_something_for(program, from, *file)
     });
     usable
+}
+
+/// The paths of the modules that have something for the file `from`.
+#[must_use]
+pub fn importable_paths(program: Program<'_>, from: FileId) -> Vec<String> {
+    let mut files = program.modules.importable_files(from);
+    files.retain(|(_, file)| has_something_for(program, from, *file));
+    files.into_iter().map(|(path, _)| path).collect()
+}
+
+/// Whether the file `from` can import something from the module in `file`.
+fn has_something_for(program: Program<'_>, from: FileId, file: FileId) -> bool {
+    let modules = program.modules;
+    if modules.package_of(file) != modules.package_of(from) {
+        return program.has_something_for_others(file);
+    }
+    modules.passed_by(file).is_empty() || !indexes::leads_to(&program, file, from)
 }
 
 impl<'program> Missing<'program> {
@@ -223,8 +195,7 @@ impl<'program> Missing<'program> {
         let mut modules = usable_modules(self.program, self.from);
         modules.retain(|(_, file)| (self.program.mentions)(*file, &name));
         let hints = modules.into_iter().flat_map(|(path, file)| {
-            let tree = (self.program.trees)(file);
-            let others = tree.known_as(&name, self.from, self.program.modules);
+            let others = self.program.known_as(file, &name, self.from).into_iter();
             let others = others.filter(|other| other.owner.is_none());
             let hints = others.map(|other| {
                 let other = self.program.text(other.name);
@@ -293,31 +264,42 @@ impl<'program> Missing<'program> {
     fn found(&self) -> Vec<Found> {
         let modules = usable_modules(self.program, self.from).into_iter();
         let found = modules.filter_map(|(path, file)| {
-            let role = self.role_in(file)?;
-            Some(Found { role, path })
+            let Meant { item, role } = self.meant_in(file)?;
+            Some((Some(item), file, Found { role, path }))
         });
-        found.collect()
+        outermost(self.program, found.collect())
     }
 
     /// What the name is in the module `file`, if code in `from` can use it there.
     fn role_in(&self, file: FileId) -> Option<Role> {
+        Some(self.meant_in(file)?.role)
+    }
+
+    /// The same, with the declaration.
+    pub(super) fn meant_in(&self, file: FileId) -> Option<Meant> {
         let name = self.program.text(self.name);
         if !(self.program.mentions)(file, &name) {
             return None;
         }
-        let items = &(self.program.trees)(file).items;
-        let modules = self.program.modules;
-        let visible = |item: &&Item| item.visible_to(self.from, modules);
-        let is_it = |item: &Item| item.id.name == self.name && item.has_own_name();
-        if items.iter().filter(visible).any(is_it) {
-            return Some(Role::Declared);
+        let mut items = self.program.all_given(file);
+        items.retain(|given| given.is_for(self.from, self.program.modules));
+        let is_it =
+            |given: &&Given<'_>| given.item.id.name == self.name && given.item.has_own_name();
+        if let Some(given) = items.iter().find(is_it) {
+            return Some(Meant {
+                item: given.item.id,
+                role: Role::Declared,
+            });
         }
         let text = |item: &Item| self.program.text(item.id.name);
-        let part = |what, owner: &Item| Role::Part {
-            what,
-            owner: text(owner),
+        let part = |what, owner: &Item| Meant {
+            item: owner.id,
+            role: Role::Part {
+                what,
+                owner: text(owner),
+            },
         };
-        for item in items.iter().filter(visible) {
+        for item in items.iter().map(|given| given.item) {
             if item.variants(self.from).contains(&self.name) {
                 return Some(part(VARIANT, item));
             }
@@ -331,9 +313,12 @@ impl<'program> Missing<'program> {
                 && let Some((owner, function)) = text(item).split_once('.')
                 && function == name
             {
-                return Some(Role::Part {
-                    what: "a function of the trait",
-                    owner: owner.to_owned(),
+                return Some(Meant {
+                    item: item.id,
+                    role: Role::Part {
+                        what: "a function of the trait",
+                        owner: owner.to_owned(),
+                    },
                 });
             }
         }
@@ -430,7 +415,8 @@ impl<'program> Missing<'program> {
 
     fn imports(&self, path: &str) -> bool {
         let tree = (self.program.trees)(self.from);
-        tree.imports.iter().any(|import| import.path == path)
+        let mut own = tree.imports.iter().filter(|import| !import.passes_on());
+        own.any(|import| import.path == path)
     }
 
     /// The whole import of `path` with `name`, together with what the file imports from there
@@ -438,7 +424,8 @@ impl<'program> Missing<'program> {
     fn line(&self, path: &str, name: &str) -> String {
         let symbols = self.program.symbols;
         let tree = (self.program.trees)(self.from);
-        let present = tree.imports.iter().find(|import| import.path == path);
+        let mut own = tree.imports.iter().filter(|import| !import.passes_on());
+        let present = own.find(|import| import.path == path);
         let Some(mut import) = present.cloned() else {
             return format!("import {path} with {name}");
         };
@@ -454,34 +441,4 @@ impl<'program> Missing<'program> {
         }
         import.written(path, symbols)
     }
-}
-
-/// The report about two imports of one module, with the one line that says the same.
-pub(crate) fn imported_twice(program: &Program<'_>, same: &[&Import], place: Location) -> Report {
-    let path = same.first().map_or("", |import| &import.path);
-    let binding = same.first().and_then(|import| import.binding);
-    let binding = binding.map_or(String::new(), |name| program.text(name));
-    let alias = if path.rsplit('/').next() == Some(&binding) {
-        String::new()
-    } else {
-        format!(" as {binding}")
-    };
-    let mut names: Vec<String> = Vec::new();
-    let all = same.iter().flat_map(|import| &import.names);
-    for imported in all {
-        let name = program.text(imported.name);
-        if !names.contains(&name) {
-            names.push(name);
-        }
-    }
-    let with = if names.is_empty() {
-        String::new()
-    } else {
-        format!(" with {}", names.join(", "))
-    };
-    let message = format!("`{path}` is imported twice");
-    let note = format!(
-        "write one line, which gives the name `{binding}` as well: `import {path}{alias}{with}`"
-    );
-    Report::new(SpecRule::MOD_08, place, message).note(note)
 }

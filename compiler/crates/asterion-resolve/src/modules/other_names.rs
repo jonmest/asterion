@@ -6,9 +6,8 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxNode, SyntaxToken};
 
 use crate::modules::elsewhere::{Advice, Missing};
-use crate::modules::item_tree::{Item, ItemTree};
+use crate::modules::item_tree::Item;
 use crate::modules::names::Program;
-use crate::modules::packages::Modules;
 use crate::modules::suggest;
 use crate::source_map::{Declaration, Parent};
 
@@ -77,22 +76,24 @@ fn parts(item: &ast::Item) -> Vec<(Option<SyntaxToken>, SyntaxNode)> {
     }
 }
 
-impl ItemTree {
-    /// The real names of what code in the file `from` may mean by `written`, each with the type or
-    /// effect that it belongs to.
-    pub fn known_as<'tree>(
-        &'tree self,
-        written: &'tree str,
-        from: FileId,
-        modules: &'tree Modules,
-    ) -> impl Iterator<Item = &'tree OtherName> {
+impl<'program> Program<'program> {
+    /// The real names of what code in the file `from` may mean by `written` in the module `file`,
+    /// each with the type or effect that it belongs to.
+    #[must_use]
+    pub fn known_as(&self, file: FileId, written: &str, from: FileId) -> Vec<&'program OtherName> {
         let snake = snake_case(written);
-        let others = self.other_names.iter();
-        let others = others.filter(move |other| other.other == written || other.other == snake);
-        others.filter(move |other| {
-            let declared = self.named(other.owner.unwrap_or(other.name));
-            declared.is_some_and(|item| item.visible_to(from, modules))
-        })
+        let mut found = Vec::new();
+        let given = self.all_given(file);
+        let given = given
+            .iter()
+            .filter(|given| given.is_for(from, self.modules));
+        for given in given {
+            let name = given.item.id.name;
+            let others = (self.trees)(given.item.id.file).other_names.iter();
+            let others = others.filter(|other| other.owner.unwrap_or(other.name) == name);
+            found.extend(others.filter(|other| other.other == written || other.other == snake));
+        }
+        found
     }
 }
 
@@ -104,7 +105,7 @@ pub(crate) fn called_in(
     program: &Program<'_>,
     from: FileId,
 ) -> Option<Advice> {
-    let others = (program.trees)(file).known_as(written, from, program.modules);
+    let others = program.known_as(file, written, from).into_iter();
     let names: Vec<_> = others.map(|other| other.real(program.symbols)).collect();
     Some(Advice::Names {
         note: called(written, &names)?,
@@ -115,10 +116,12 @@ pub(crate) fn called_in(
 
 /// The names that code in the file `from` can use of the module `file`.
 pub(crate) fn names_of(file: FileId, program: &Program<'_>, from: FileId) -> Vec<String> {
-    let items = (program.trees)(file).items.iter();
+    let given = program.all_given(file).into_iter();
     let visible =
-        items.filter(|item| item.has_own_name() && item.visible_to(from, program.modules));
-    visible.map(|item| program.text(item.id.name)).collect()
+        given.filter(|given| given.item.has_own_name() && given.is_for(from, program.modules));
+    visible
+        .map(|given| program.text(given.item.id.name))
+        .collect()
 }
 
 /// A name such as `forEach` in the form that names have here: `for_each`.
@@ -170,7 +173,10 @@ impl Missing<'_> {
         };
         let tree = (self.program.trees)(prelude);
         let symbols = self.program.symbols;
-        let known = tree.known_as(written, self.from, modules);
+        let known = self
+            .program
+            .known_as(prelude, written, self.from)
+            .into_iter();
         let known = known.filter(|other| parts == Parts::Included || other.owner.is_none());
         let mut known: Vec<_> = known.map(|other| other.real(symbols)).collect();
         for import in &tree.imports {
@@ -178,7 +184,7 @@ impl Missing<'_> {
                 continue;
             };
             let passed_on = |name| import.names.iter().any(|imported| imported.name == name);
-            let others = (self.program.trees)(file).known_as(written, self.from, modules);
+            let others = self.program.known_as(file, written, self.from).into_iter();
             let others = others.filter(|other| other.owner.is_none() && passed_on(other.name));
             known.extend(others.map(|other| self.program.text(other.name)));
         }
@@ -195,8 +201,8 @@ pub fn with_variant(
     program: &Program<'_>,
     from: FileId,
 ) -> Report {
-    let tree = (program.trees)(item.id.file);
-    let others = tree.known_as(written, from, program.modules);
+    let module = program.modules.place_of(item.id);
+    let others = program.known_as(module, written, from).into_iter();
     let others = others.filter(|other| other.owner == Some(item.id.name));
     let others: Vec<_> = others.map(|other| program.text(other.name)).collect();
     if let Some(called) = called(written, &others) {

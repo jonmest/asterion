@@ -960,3 +960,16 @@ fn assigning_to_a_function_says_to_write_a_mut_variable() {
         problems[0]
     );
 }
+
+// [EXP-39], [EXP-40], [MOD-14], [MOD-33]
+#[test]
+fn functions_of_types_and_effects_behind_an_index() {
+    let problems = Project::new(include_str!("../cases/indexes_valid.txt")).problems();
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+// [EXP-39], [EXP-40], [MOD-31], [MOD-32], [MOD-34]
+#[test]
+fn messages_name_the_index_and_not_the_parts_of_a_folder() {
+    assert_snapshot!(report(include_str!("../cases/indexes.txt")));
+}

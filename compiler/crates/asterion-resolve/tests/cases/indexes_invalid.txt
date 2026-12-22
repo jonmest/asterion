@@ -1,0 +1,94 @@
+//! file: yaml/parser
+pub(pkg) fn parse() -> i32 { 1 }
+//! file: yaml
+pub import yaml/parser
+----
+//! file: yaml/parser
+fn parse() -> i32 { 1 }
+//! file: yaml
+pub import yaml/parser with parse, prase
+----
+//! file: yaml/parser
+pub fn parse() -> i32 { 1 }
+//! file: yaml
+pub import yaml/parser with parse
+----
+//! file: yaml/parser
+pub(pkg) fn parse() -> i32 { 1 }
+//! file: all
+pub import yaml/parser with parse
+//! file: yaml
+pub import yaml/parser with parse
+//! file: zoo
+pub import all with parse
+----
+//! file: yaml/parser
+pub(pkg) fn parse() -> i32 { 1 }
+//! file: yaml
+pub import yaml/parser with parse, parse
+----
+//! file: yaml/parser
+import yaml/errors
+pub(pkg) type Json = | Null
+pub(pkg) fn parse() -> Json does errors.Fails { Null }
+pub(pkg) fn quiet() -> Json { Null }
+//! file: yaml/errors
+pub(pkg) effect Fails { fn fail() -> Unit }
+//! file: yaml
+pub import yaml/parser with parse
+pub(pkg) import yaml/parser with quiet
+----
+//! file: yaml/parser
+import yaml with Error, to_text
+pub(pkg) fn parse(error: Error) -> String { to_text(error) }
+//! file: yaml/errors
+pub(pkg) type Error = | Wrong
+//! file: yaml/writer
+import yaml/errors with Error
+pub(pkg) fn to_text(error: Error) -> String { "" }
+//! file: yaml
+pub import yaml/errors with Error
+pub import yaml/parser with parse
+pub import yaml/writer with to_text
+----
+//! file: yaml/parser
+import yaml
+pub(pkg) fn parse() -> i32 { yaml.own() }
+//! file: yaml
+pub import yaml/parser with parse
+pub fn own() -> i32 { 1 }
+----
+//! file: yaml/parser
+/// also: load
+pub(pkg) fn parse() -> i32 { 1 }
+pub(pkg) type Json = | Null
+//! file: yaml/writer
+pub(pkg) fn write() -> Json { parse() }
+//! file: yaml
+pub import yaml/parser with Json, parse
+//! file: main
+import yaml
+fn a() -> i32 { yaml.load() }
+fn b() -> i32 { parse() }
+fn c() -> Json { d() }
+fn e() -> i32 { yaml.parze() }
+----
+//! file: a
+pub fn f() -> i32 { 1 }
+pub import b with g
+//! file: b
+pub(pkg) fn g() -> i32 { 1 }
+----
+//! file: a/b
+pub(pkg) fn b() -> i32 { 1 }
+pub(pkg) fn c() -> i32 { 1 }
+//! file: a
+pub import a/b as d with b, c
+----
+//! file: a/b
+pub(pkg) fn b() -> i32 { 1 }
+//! file: a
+pub import a/b with b
+fn c() -> i32 { a.b() + b() }
+----
+pub import

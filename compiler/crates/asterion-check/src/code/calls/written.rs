@@ -79,7 +79,7 @@ impl Checker<'_, '_> {
             here,
             Some(Definition::Function(known) | Definition::Const(known)) if known == item
         );
-        let path = self.context.program().modules.path_of(item.file);
+        let path = self.context.program().import_path(item, self.item.file);
         match path {
             Some(path) if !is_known => {
                 format!("{}.{name}", path.rsplit('/').next().unwrap_or(&path))

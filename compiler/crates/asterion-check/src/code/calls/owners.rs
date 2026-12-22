@@ -39,7 +39,9 @@ impl Checker<'_, '_> {
         let used = self.signature_of(function).into_iter();
         let used = used.flat_map(|function| &function.effects.effects);
         let mut used = used.map(|used| used.effect);
-        report = if let Some(other) = used.find(|other| other.file == effect.file) {
+        report = if let Some(other) =
+            used.find(|other| self.module_of(*other) == self.module_of(effect))
+        {
             let other = self.text(other.name);
             report.note(format!(
                 "`{name}` uses `{other}`: write `{other}.{name}(...)`"
@@ -117,7 +119,7 @@ impl Checker<'_, '_> {
             .types_of(function)
             .and_then(|types| types.last().copied());
         let result = result.filter(|ty| matches!(self.unifier.get(*ty), Ty::Named(..)));
-        let result = result.filter(|ty| self.home(*ty) == Some(function.file));
+        let result = result.filter(|ty| self.homes(*ty).contains(&function.file));
         let result = result.map(|ty| self.head(ty));
         let what = match &result {
             Some(result) => format!("gives `{result}`"),
@@ -142,12 +144,13 @@ impl Checker<'_, '_> {
     fn alike_for(&mut self, function: ItemId, ty: TyId) -> Option<ItemId> {
         let name = self.text(function.name);
         let modules = self.context.program().modules;
-        let items = (self.context.program().trees)(function.file).items.iter();
-        let alike: Vec<ItemId> = items
-            .filter(|item| {
-                methods::is_function(&item.kind) && item.visible_to(self.item.file, modules)
+        let given = self.context.program().all_given(modules.place_of(function));
+        let alike: Vec<ItemId> = given
+            .iter()
+            .filter(|given| {
+                methods::is_function(&given.item.kind) && given.is_for(self.item.file, modules)
             })
-            .map(|item| item.id)
+            .map(|given| given.item.id)
             .filter(|item| {
                 let other = self.text(item.name);
                 other
@@ -221,7 +224,7 @@ impl Checker<'_, '_> {
 
     /// The path of the module of a function, such as `std/clock`.
     fn module_of(&self, function: ItemId) -> String {
-        let path = self.context.program().modules.path_of(function.file);
+        let path = self.context.program().modules.path_to(function);
         path.unwrap_or_default()
     }
 }

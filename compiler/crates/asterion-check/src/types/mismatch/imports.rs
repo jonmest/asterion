@@ -57,7 +57,7 @@ impl Checker<'_, '_> {
             | None => false,
         };
         // The prelude has no path, and everyone has its names.
-        let path = self.context.program().modules.path_of(item.file)?;
+        let path = self.context.program().import_path(item, self.item.file)?;
         (!is_known).then(|| Edit::Import {
             file: self.item.file,
             path,

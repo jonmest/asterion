@@ -240,7 +240,9 @@ pub fn signature(
         return derive::signature::signature(declaration, derivation, lowering);
     }
     let item = names.program.item(declaration.id);
-    lowering.audience = item.map_or(Visibility::Private, |item| item.visibility);
+    lowering.audience = item.map_or(Visibility::Private, |item| {
+        item.audience(names.program.modules)
+    });
     let generics = lowering.all_generics(declaration);
     let kind = match &declaration.syntax {
         ast::Item::Fn(function) => {

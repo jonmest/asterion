@@ -156,3 +156,40 @@ impl Empty for Cup { fn empty() -> Self { Self { size: 0 } } }
 //! file: main
 import shapes with Cup, Empty
 fn cup() -> Cup { Cup.empty() }
+----
+//! file: yaml/parser
+pub(pkg) type Json = | Null | Text(String)
+pub(pkg) trait Read { fn read(self) -> Json }
+pub(pkg) effect Cursor { fn at() -> i32 }
+pub(pkg) let most: i32 = 3
+pub(pkg) fn parse(text: String) -> Json { Text(text) }
+pub(pkg) fn place() -> i32 does Cursor { Cursor.at() }
+fn hidden() -> i32 { 1 }
+//! file: yaml/writer
+import yaml/parser with Json
+pub(pkg) fn to_text(json: Json) -> String { match json { Null => "", Text(text) => text } }
+//! file: yaml
+/// Reading
+pub import yaml/parser with parse, Json, Cursor, Read, most
+pub(pkg) import yaml/parser with place
+import yaml/writer
+
+/// Writing
+pub import yaml/writer with to_text
+pub fn again(text: String) -> String { writer.to_text(parse(text)) }
+//! file: main
+import yaml with Json, Cursor, Read, parse
+fn f() -> String { yaml.to_text(yaml.parse("a")) }
+fn g(json: Json) -> i32 { match json { Json.Null => yaml.most, Text(_) => 1 } }
+fn h() -> yaml.Json { yaml.Json.Text("a") }
+fn i() -> i32 does yaml.Cursor { Cursor.place() + yaml.place() }
+fn j() -> Json { parse("a") }
+impl Read for Json { fn read(self) -> Json { self } }
+----
+//! file: inner/deep/parts
+pub(pkg) type Part = { id: i32 }
+//! file: inner/deep
+pub(pkg) import inner/deep/parts with Part
+//! file: inner
+pub import inner/deep with Part
+pub fn make() -> Part { Part { id: 1 } }

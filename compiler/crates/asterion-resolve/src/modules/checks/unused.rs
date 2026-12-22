@@ -36,8 +36,9 @@ pub fn unused_imports(
     let mut diagnostics = Diagnostics::default();
     let from = tree.imports_id.file;
     for import in &tree.imports {
-        // An import that failed was reported (MOD-31).
-        if program.modules.find_from(from, &import.path).is_none() {
+        // What an index passes on is for others (MOD-33), and an import that failed was reported
+        // (MOD-31).
+        if import.passes_on() || program.modules.find_from(from, &import.path).is_none() {
             continue;
         }
         // Two imports of one module were reported, and become one.
@@ -84,10 +85,10 @@ fn is_trait_in_use(
     } else {
         format!("{}.", program.text(name))
     };
-    (program.trees)(file).items.iter().any(|item| {
-        let whole = program.text(item.id.name);
-        matches!(item.kind, ItemKind::TraitFunction { .. })
-            && item.visibility != Visibility::Private
+    program.all_given(file).iter().any(|given| {
+        let whole = program.text(given.item.id.name);
+        matches!(given.item.kind, ItemKind::TraitFunction { .. })
+            && given.visibility != Visibility::Private
             && whole.starts_with(&start)
             && whole
                 .rsplit_once('.')

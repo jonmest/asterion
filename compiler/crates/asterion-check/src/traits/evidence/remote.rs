@@ -321,7 +321,7 @@ fn trait_named(context: Context<'_>, name: &str) -> Option<ItemId> {
     let program = context.program();
     let file = program.modules.find("std/json")?;
     let symbol = program.symbols.intern(name);
-    let found = (program.trees)(file).named(symbol)?;
+    let found = program.given(file, symbol)?.item;
     matches!(found.kind, ItemKind::Trait).then_some(found.id)
 }
 

@@ -241,11 +241,18 @@ impl<'program> Checker<'program, '_> {
         if let Some(found) = self.own_function(ty, name) {
             return Some(found);
         }
-        let found = self.function_of_module(self.home(ty)?, name)?;
-        let modules = self.context.program().modules;
-        found
-            .visible_to(self.item.file, modules)
-            .then_some(found.id)
+        // An index that passes the type on comes after its own module.
+        let mut homes = self.homes(ty).into_iter();
+        homes.find_map(|home| self.usable_function(home, name))
+    }
+
+    /// The function `name` that a module has, if code in this file can use it from there.
+    pub(super) fn usable_function(&self, module: FileId, name: Symbol) -> Option<ItemId> {
+        let program = self.context.program();
+        let given = program.given(module, name)?;
+        let is_usable =
+            is_function(&given.item.kind) && given.is_for(self.item.file, program.modules);
+        is_usable.then_some(given.item.id)
     }
 
     /// The function `name` in the module of its own of a type. That module can have the name of the
@@ -256,10 +263,9 @@ impl<'program> Checker<'program, '_> {
         let Ty::Named(owner, _) = *self.unifier.get(ty) else {
             return None;
         };
-        let found = self.function_of_module(self.own_module(ty)?, name)?;
-        let is_about = (self.context.signatures)(found.id)?.names(owner);
-        let modules = self.context.program().modules;
-        (is_about && found.visible_to(self.item.file, modules)).then_some(found.id)
+        let found = self.usable_function(self.own_module(ty)?, name)?;
+        let is_about = (self.context.signatures)(found)?.names(owner);
+        is_about.then_some(found)
     }
 
     /// The function that turns a number of one type into another, when both are known types.
@@ -275,11 +281,8 @@ impl<'program> Checker<'program, '_> {
     /// What to say about the conversion `name` of the type `ty`, which is `from`, if the type has
     /// another one (TYP-46).
     pub(super) fn conversion(&self, ty: TyId, from: Primitive, name: &str) -> Option<String> {
-        let items = (self.context.program().trees)(self.home(ty)?).items.iter();
-        let modules = self.context.program().modules;
-        let functions = items
-            .filter(|item| is_function(&item.kind) && item.visible_to(self.item.file, modules));
-        let names: Vec<_> = functions.map(|item| self.text(item.id.name)).collect();
+        let functions = self.functions_of_module(self.home(ty)?).into_iter();
+        let names: Vec<_> = functions.map(|item| self.text(item.name)).collect();
         conversion(from, name, &names)
     }
 
@@ -351,6 +354,26 @@ impl<'program> Checker<'program, '_> {
         }
     }
 
+    /// The modules with the functions of a type: the one that declares it, and then the indexes that
+    /// pass it on.
+    // [EXP-39]
+    pub(crate) fn homes(&self, ty: TyId) -> Vec<FileId> {
+        if let Ty::Named(owner, _) = *self.unifier.get(ty) {
+            return self.context.program().modules.homes(owner).collect();
+        }
+        self.home(ty).into_iter().collect()
+    }
+
+    /// The functions of a module that code in this file can use from there.
+    pub(crate) fn functions_of_module(&self, module: FileId) -> Vec<ItemId> {
+        let program = self.context.program();
+        let given = program.all_given(module).into_iter();
+        let functions = given.filter(|given| {
+            is_function(&given.item.kind) && given.is_for(self.item.file, program.modules)
+        });
+        functions.map(|given| given.item.id).collect()
+    }
+
     /// The module of its own that a type of the standard library has for its functions, such as
     /// `std/option`. `Option` and `Result` are declared in the prelude, where two types cannot
     /// both have a function `map` (MOD-19).
@@ -367,8 +390,8 @@ impl<'program> Checker<'program, '_> {
         module: FileId,
         name: Symbol,
     ) -> Option<&'program Item> {
-        let tree = (self.context.program().trees)(module);
-        tree.named(name).filter(|item| is_function(&item.kind))
+        let given = self.context.program().given(module, name)?;
+        Some(given.item).filter(|item| is_function(&item.kind))
     }
 }
 

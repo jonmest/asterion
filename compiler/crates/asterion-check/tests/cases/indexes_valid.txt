@@ -1,0 +1,45 @@
+//! file: std/shapes/shape
+pub(pkg) type Shape = { side: i32 }
+pub(pkg) opaque type Hidden = i32
+pub(pkg) fn square(side: i32) -> Shape { Shape { side } }
+pub(pkg) fn hide(value: i32) -> Hidden { Hidden(value) }
+fn doubled(shape: Shape) -> i32 { shape.side * 2 }
+pub(pkg) fn twice(shape: Shape) -> i32 { shape.doubled() }
+//! file: std/shapes/area
+import std/shapes/shape with Hidden, Shape
+pub(pkg) trait Round { fn round(self) -> i32 }
+impl Round for Shape { fn round(self) -> i32 { self.side } }
+pub(pkg) fn area(shape: Shape) -> i32 { shape.side * shape.side }
+pub(pkg) fn scaled(shape: Shape, by: i32) -> Shape { Shape { side: shape.twice() * by } }
+pub(pkg) fn parse(text: String) -> Shape { Shape { side: 1 } }
+pub(pkg) fn shown(hidden: Hidden) -> i32 { 1 }
+pub(pkg) fn inner(shape: Shape) -> i32 { shape.area() + shape.scaled(2).side }
+//! file: std/shapes/clock
+pub(pkg) type Tick = { count: i32 }
+pub fn parse(text: String) -> Tick { Tick { count: 1 } }
+pub fn scaled(tick: Tick, by: i32) -> Tick { Tick { count: tick.count * by } }
+//! file: std/shapes/draw
+pub(pkg) effect Draw { fn line(length: i32) -> Unit }
+//! file: std/shapes/tools
+import std/shapes/draw with Draw
+import std/shapes/shape with Shape
+pub(pkg) fn drawn(shape: Shape) -> Unit does Draw { Draw.line(shape.side) }
+pub(pkg) fn on_paper[T, E](body: fn() -> T does (Draw, E)) -> T does E {
+  handle body() { Draw.line(_) => resume(()) }
+}
+//! file: std/shapes
+pub import std/shapes/shape with Shape, Hidden, square, hide
+pub import std/shapes/area with area, scaled, parse, shown, Round
+pub import std/shapes/clock with Tick
+pub import std/shapes/draw with Draw
+pub import std/shapes/tools with drawn, on_paper
+pub fn perimeter(shape: Shape) -> i32 { shape.side * 4 }
+//! file: main
+import std/shapes
+import std/shapes/clock
+fn a() -> i32 { shapes.square(2).area() + shapes.square(3).scaled(2).perimeter() }
+fn b() -> i32 { shapes.Shape.parse("abc").side + shapes.hide(1).shown() }
+fn c() -> i32 { shapes.Tick.parse("a").scaled(3).count + clock.parse("b").count }
+fn d() -> i32 { shapes.square(2).round() }
+fn e() -> Unit does shapes.Draw { shapes.Draw.drawn(shapes.square(1)); shapes.square(2).drawn() }
+fn f() -> Unit { shapes.on_paper(fn() e()) }

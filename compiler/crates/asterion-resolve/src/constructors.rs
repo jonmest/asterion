@@ -106,9 +106,9 @@ impl Lowering<'_> {
         let file = self.module(module)?;
         let symbol = self.symbol(name);
         let place = self.place(self.node(name.clone()));
-        let tree = (self.names.program.trees)(file);
-        if tree.named(symbol).is_none() {
-            let mut owners = visible_types(&self.names, file, self.item.file);
+        if self.names.program.given(file, symbol).is_none() {
+            let owners = visible_types(&self.names, file, self.item.file);
+            let mut owners = owners.into_iter();
             if let Some(owner) = owners.find(|item| item.variants(self.item.file).contains(&symbol))
             {
                 let (module, name) = (module.text(), name.text());
@@ -169,14 +169,10 @@ impl Lowering<'_> {
 }
 
 /// The types in the module `file` that code in the file `from` can name.
-fn visible_types<'a>(
-    names: &Names<'a>,
-    file: FileId,
-    from: FileId,
-) -> impl Iterator<Item = &'a Item> + use<'a> {
-    let items = (names.program.trees)(file).items.iter();
-    let modules = names.program.modules;
-    items.filter(move |item| item.visible_to(from, modules))
+fn visible_types<'a>(names: &Names<'a>, file: FileId, from: FileId) -> Vec<&'a Item> {
+    let given = names.program.all_given(file).into_iter();
+    let given = given.filter(|given| given.is_for(from, names.program.modules));
+    given.map(|given| given.item).collect()
 }
 
 /// The report about [`Constructor::Unqualified`] if neither the expected type nor the module says
