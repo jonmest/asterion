@@ -55,7 +55,7 @@ pub(crate) fn show_all<'a>(
     sources: &Sources<'_>,
     err: &mut impl Write,
 ) -> io::Result<()> {
-    let color = color();
+    let color = color(&io::stderr());
     let mut shown = String::new();
     for diagnostic in diagnostics {
         asterion_render::to_terminal(&mut shown, diagnostic, sources, color)
@@ -65,16 +65,23 @@ pub(crate) fn show_all<'a>(
     err.write_all(shown.as_bytes())
 }
 
-/// Whether messages have colors: as `--color` says, and with `auto`, only in a terminal and
-/// without `NO_COLOR`. Every command accepts `--color`, and only messages read it, so it is read
-/// here from the command line again instead of being passed through every command.
-fn color() -> Color {
+/// The variable that tells the program that runs the tests to use colors, if it should (ARC-22).
+pub(crate) fn color_variable() -> Option<&'static str> {
+    let color = color(&io::stdout());
+    (color == Color::Ansi).then_some("ASTERION_COLORS")
+}
+
+/// Whether messages have colors: as `--color` says, and with `auto`, only if `output` is a terminal
+/// and without `NO_COLOR`. Every command accepts `--color`, and only messages and the results of
+/// tests read it, so it is read here from the command line again instead of being passed through
+/// every command.
+fn color(output: &impl IsTerminal) -> Color {
     let matches = crate::command().try_get_matches_from(disk::arguments());
     let chosen = matches.ok().and_then(|matches| chosen(&matches));
     match chosen.as_deref() {
         Some("always") => Color::Ansi,
         Some("never") => Color::Plain,
-        Some(_) | None if io::stderr().is_terminal() && !disk::wants_no_color() => Color::Ansi,
+        Some(_) | None if output.is_terminal() && !disk::wants_no_color() => Color::Ansi,
         Some(_) | None => Color::Plain,
     }
 }

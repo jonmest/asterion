@@ -14,6 +14,7 @@ use asterion_span::{FileId, UnorderedSet};
 
 use crate::disk;
 use crate::program;
+use crate::text;
 
 use super::starts::{self, Start};
 
@@ -129,6 +130,7 @@ fn start(
     command.args(arguments);
     if objects == Objects::Checked {
         command.env("ASTERION_CHECK_OBJECTS", "2");
+        command.envs(text::color_variable().map(|name| (name, "1")));
     }
     let status = command.status();
     disk::remove(&file)?;

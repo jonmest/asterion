@@ -1,6 +1,7 @@
 //! Runs the tests of a program, each in a process of its own, so that a test that panics ends only
 //! itself. The output is that of the JavaScript target: a line for each test, and then the count.
 
+use std::env;
 use std::io::{self, Write};
 
 use asterion_runtime_panics::console;
@@ -16,6 +17,9 @@ const OBJECTS_LEFT: i32 = failure::OBJECTS_LEFT;
 pub(crate) fn run(image: &Image) -> i32 {
     failure::run_tests();
     let header = image.header;
+    let colors = Colors {
+        is_on: env::var_os("ASTERION_COLORS").is_some(),
+    };
     let mut passed = 0;
     for test in 0..header.test_count {
         let entry = header.tests + test * 24;
@@ -24,15 +28,54 @@ pub(crate) fn run(image: &Image) -> i32 {
         let function = image.word(entry + 16);
         match run_one(function) {
             None => {
-                println!("ok {module}: {name}");
+                println!("{} {module}: {name}", colors.paint(BLUE, "ok"));
                 passed += 1;
             }
-            Some(message) => println!("failed {module}: {name}: {message}"),
+            Some(message) => println!(
+                "{} {module}: {name}: {}",
+                colors.paint(RED, "failed"),
+                colors.message(&message)
+            ),
         }
     }
     println!("{passed} of {} tests passed", header.test_count);
     io::stdout().flush().ok();
     i32::from(passed != header.test_count)
+}
+
+/// Colors for the result of a test, if `asterion` asks for them: blue for what only the left value
+/// has and orange for the right one, as in the messages of the compiler.
+struct Colors {
+    is_on: bool,
+}
+
+const RED: &str = "1;31";
+const BLUE: &str = "38;5;33";
+const ORANGE: &str = "38;5;166";
+
+impl Colors {
+    fn paint(&self, code: &str, text: &str) -> String {
+        if self.is_on {
+            format!("\u{1b}[{code}m{text}\u{1b}[0m")
+        } else {
+            text.to_owned()
+        }
+    }
+
+    /// The message of a test that failed, whose values have a sign or a name before them.
+    fn message(&self, message: &str) -> String {
+        let lines = message.split('\n').map(|line| {
+            let starts = |starts: [&str; 2]| starts.iter().any(|start| line.starts_with(start));
+            if starts(["    - ", "    left: "]) {
+                self.paint(BLUE, line)
+            } else if starts(["    + ", "    right: "]) {
+                self.paint(ORANGE, line)
+            } else {
+                line.to_owned()
+            }
+        });
+        lines.collect::<Vec<_>>().join("\n")
+    }
 }
 
 /// Runs one test in a child process, and gives back the message of its failure.

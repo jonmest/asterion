@@ -5158,6 +5158,19 @@ const $ = (() => {
     }
   };
 
+  // Colors for the result of a test, if `asterion` asks for them: blue for what only the left value
+  // has and orange for the right one, as in the messages of the compiler.
+  const hasColors = globalThis.process?.env?.ASTERION_COLORS !== undefined;
+  const painted = (code, text) => (hasColors ? `\u001b[${code}m${text}\u001b[0m` : text);
+  const paintedMessage = (message) =>
+    message
+      .split("\n")
+      .map((line) => {
+        if (/^    (- |left: )/.test(line)) return painted("38;5;33", line);
+        return /^    (\+ |right: )/.test(line) ? painted("38;5;166", line) : line;
+      })
+      .join("\n");
+
   Object.assign(exported, {
     // Runs all tests, also after one fails. `effects` are the ways in which a test can fail.
     // A panic in a value outside of functions ends the run, as it ends a program (PRG-05).
@@ -5184,10 +5197,10 @@ const $ = (() => {
         }
         if (found === undefined) {
           passed += 1;
-          console.log(`ok ${name}`);
+          console.log(`${painted("38;5;33", "ok")} ${name}`);
         } else {
           const message = found.panic ?? `it failed with ${show(found.error)}`;
-          console.log(`failed ${name}: ${message}`);
+          console.log(`${painted("1;31", "failed")} ${name}: ${paintedMessage(message)}`);
         }
       }
       console.log(`${passed} of ${tests.length} tests passed`);

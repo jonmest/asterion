@@ -9,6 +9,7 @@ use asterion_compile::Library;
 use crate::changes;
 use crate::program::{self, Wanted};
 use crate::run::{self, Replace};
+use crate::text;
 
 /// Runs all tests of the program at `path`. They print their results themselves.
 pub(crate) fn run(
@@ -39,5 +40,5 @@ pub(crate) fn run(
         return Ok(ExitCode::FAILURE);
     }
     let code = asterion_js::tests(&program, &program::addresses(&places)?);
-    run::run_with_node(&code, &[], replace, err)
+    run::run_with_node(&code, &[], text::color_variable(), replace, err)
 }

@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 
 use crate::files::folder;
 use crate::program;
@@ -48,6 +49,26 @@ fn a_failing_test_fails_the_command() {
          passed\n"
     );
     assert_eq!(outcome.code, Some(1));
+}
+
+// [ARC-22]
+#[test]
+fn results_have_colors_only_when_asked_for() {
+    let file = folder::empty("test_colors").join("a.ast");
+    fs::write(&file, "test \"a\" { assert(1 == 2) }\ntest \"b\" {}\n").unwrap();
+    let path = file.to_str().unwrap();
+    for target in ["javascript", "native"] {
+        let results = |color: &str| {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+            command.args(["test", path, "--target", target, "--color", color]);
+            String::from_utf8(command.output().unwrap().stdout).unwrap()
+        };
+        assert!(!results("auto").contains('\u{1b}'), "a pipe has no colors");
+        let expected = "\u{1b}[1;31mfailed\u{1b}[0m a: a: an assertion does not hold\n  a.ast:1: \
+                        assert(1 == 2)\n\u{1b}[38;5;33m    left:  1\u{1b}[0m\n\u{1b}[38;5;166m    \
+                        right: 2\u{1b}[0m\n\u{1b}[38;5;33mok\u{1b}[0m a: b\n1 of 2 tests passed\n";
+        assert_eq!(results("always"), expected, "{target}");
+    }
 }
 
 #[test]
