@@ -108,6 +108,29 @@ fn the_drops_at_the_ways_out_grow_with_the_length_of_the_function_not_its_square
     );
 }
 
+// [ARC-14]
+#[test]
+fn a_value_is_let_go_of_early_also_before_code_that_never_runs() {
+    let main = mir::function(
+        "main",
+        1,
+        "flag s* joined* later* never*",
+        vec![
+            mir::define(1, mir::static_text()),
+            mir::define(2, mir::join(1, 1)),
+            mir::define(3, mir::static_text()),
+            mir::ret(0),
+            mir::define(4, mir::static_text()),
+            mir::ret(4),
+        ],
+    );
+    let text = mir::released(mir::program(vec![main]), 0).to_string();
+    let joined = text.find("ast_text_join").unwrap();
+    let drop = text.find("drop l1").unwrap();
+    let later = text.find("l3 = static").unwrap();
+    assert!(joined < drop && drop < later, "{text}");
+}
+
 /// `main`: a local that is read from an array gets its own reference right after.
 #[test]
 fn the_array_is_kept_until_the_element_has_its_own_reference() {
