@@ -1,0 +1,294 @@
+/// Lists and maps in brackets, as in `[a, b]` and `{ name: value }`.
+
+import std/json with DecodeError, Json
+import std/yaml/anchors with alias_name, anchor_name, resolve_alias
+import std/yaml/cursor with Cursor, check_budget, deepest, fail
+import std/yaml/maps with Folding, add_pair
+import std/yaml/plain with fold_scalar_text, plain_scalar
+import std/yaml/quoted with parse_quoted
+
+pub(pkg) fn gather_flow(
+  lines: local Array[String],
+  start: local String,
+  from: usize,
+) -> (String, usize) {
+  let mut text = "${start}"
+  let mut at = from
+  while !flow_is_complete(text) && at < lines.len() {
+    text = "${text}\n${lines[at]}"
+    at += 1
+  }
+  (text, at)
+}
+
+fn flow_is_complete(text: local String) -> Bool {
+  let characters = text.chars()
+  let mut position = 0
+  let mut depth = 0
+  let mut quote_code: u32 = 0
+  let mut escaped = false
+
+  while position < characters.len() {
+    let character = characters[position]
+    if quote_code == 39 {
+      if character == '\'' {
+        if position + 1 < characters.len() && characters[position + 1] == '\'' {
+          position += 1
+        } else {
+          quote_code = 0
+        }
+      }
+    } else if quote_code == 34 {
+      if escaped {
+        escaped = false
+      } else if character == '\\' {
+        escaped = true
+      } else if character == '"' {
+        quote_code = 0
+      }
+    } else if character == '"' {
+      quote_code = 34
+    } else if character == '\'' {
+      quote_code = 39
+    } else if character == '[' || character == '{' {
+      depth += 1
+    } else if character == ']' || character == '}' {
+      if depth > 0 { depth -= 1 }
+    } else if character == '#'
+      && (position == 0 ||
+        characters[position - 1] == ' ' ||
+        characters[position - 1] == '\t' ||
+        characters[position - 1] == '\n') {
+      while position < characters.len() && characters[position] != '\n' {
+        position += 1
+      }
+    }
+
+    position += 1
+  }
+
+  depth == 0 && quote_code == 0
+}
+
+pub(pkg) fn parse_flow(text: local String, line: usize) -> Json does Cursor, Fail[DecodeError] {
+  let characters = text.chars()
+  let (value, end) = flow_value(characters, 0, line, 0)
+  let rest = String.from_chars(characters.skip(end)).trim()
+  if !rest.is_empty() && !rest.starts_with("#") {
+    fail(line, end + 1, "there is more text after a flow value")
+  }
+  let _ = Cursor.take(1)
+  check_budget(line)
+  value
+}
+
+fn flow_value(
+  characters: local Array[Char],
+  at: usize,
+  line: usize,
+  depth: usize,
+) -> (Json, usize) does Cursor, Fail[DecodeError] {
+  if depth >= deepest() {
+    fail(line, at + 1, "the flow values are more than ${deepest()} deep")
+  }
+
+  let mut position = skip_flow_space(characters, at)
+  if position >= characters.len() {
+    fail(line, position + 1, "a flow value is missing")
+  }
+
+  match characters[position] {
+    '[' => {
+      position = skip_flow_space(characters, position + 1)
+
+      let mut items: Array[Json] = []
+      if position < characters.len() && characters[position] == ']' {
+        return (List(items), position + 1)
+      }
+
+      let mut more = true
+      while more {
+        let (item, end) = flow_value(characters, position, line, depth + 1)
+        items = items.push(item)
+        position = skip_flow_space(characters, end)
+
+        if position < characters.len() && characters[position] == ',' {
+          position = skip_flow_space(characters, position + 1)
+          if position < characters.len() && characters[position] == ']' {
+            return (List(items), position + 1)
+          }
+        } else if position < characters.len() && characters[position] == ']' {
+          more = false
+        } else {
+          fail(line, position + 1, "expected `,` or `]` in a flow list")
+        }
+      }
+
+      (List(items), position + 1)
+    }
+
+    '{' => {
+      position = skip_flow_space(characters, position + 1)
+
+      let mut state = Folding { fields: [], explicit: [] }
+      if position < characters.len() && characters[position] == '}' {
+        return (Object(state.fields), position + 1)
+      }
+
+      let mut more = true
+      while more {
+        let key_position = position
+        let key_value = flow_key(characters, position, line)
+        let key = key_value.0
+        position = skip_flow_space(characters, key_value.1)
+
+        if position >= characters.len() || characters[position] != ':' {
+          fail(line, position + 1, "expected `:` after a name in a flow map")
+        }
+
+        position = skip_flow_space(characters, position + 1)
+
+        let (value, end) = if position < characters.len()
+          && (characters[position] == ',' || characters[position] == '}') {
+          (Json.Null, position)
+        } else {
+          flow_value(characters, position, line, depth + 1)
+        }
+
+        state = add_pair(state, key, value, line, key_position + 1)
+        position = skip_flow_space(characters, end)
+
+        if position < characters.len() && characters[position] == ',' {
+          position = skip_flow_space(characters, position + 1)
+          if position < characters.len() && characters[position] == '}' {
+            return (Object(state.fields), position + 1)
+          }
+        } else if position < characters.len() && characters[position] == '}' {
+          more = false
+        } else {
+          fail(line, position + 1, "expected `,` or `}` in a flow map")
+        }
+      }
+
+      (Object(state.fields), position + 1)
+    }
+
+    '"' | '\'' => {
+      let start = String.from_chars(characters.skip(position))
+      match parse_quoted(start, line, position + 1) {
+        Some((value, end)) => (Text(value), position + end)
+        None => fail(line, position + 1, "the text is not closed on this line")
+      }
+    }
+
+    '!' => fail(line, position + 1, "tags are not supported")
+
+    '*' => {
+      let rest = String.from_chars(characters.skip(position))
+      let name = alias_name(rest, line)
+      let value = resolve_alias(name, line)
+      let mut end = position + 1 + name.chars().len()
+      while end < characters.len() && (characters[end] == ' ' || characters[end] == '\t') {
+        end += 1
+      }
+      (value, end)
+    }
+
+    '&' => {
+      let rest = String.from_chars(characters.skip(position))
+      let (name, _after) = anchor_name(rest, line)
+      let after_chars = rest.chars()
+      let mut gap = 1 + name.chars().len()
+
+      while gap < after_chars.len() && (after_chars[gap] == ' ' || after_chars[gap] == '\t') {
+        gap += 1
+      }
+
+      let (value, end) = if gap >= after_chars.len() {
+        fail(line, position + 1, "an anchor in a flow value needs a value")
+      } else {
+        flow_value(characters, position + gap, line, depth + 1)
+      }
+
+      Cursor.remember(name, value)
+      (value, end)
+    }
+
+    _ => {
+      let mut end = position
+      while end < characters.len()
+        && characters[end] != ','
+        && characters[end] != ']'
+        && characters[end] != '}'
+        && !(characters[end] == '#'
+          && (end == position ||
+            characters[end - 1] == ' ' ||
+            characters[end - 1] == '\t' ||
+            characters[end - 1] == '\n')) {
+        end += 1
+      }
+
+      let raw = String.from_chars(characters.slice(position, end)).trim()
+      if raw.is_empty() { fail(line, position + 1, "a value is missing") }
+      (plain_scalar(fold_scalar_text(raw)), end)
+    }
+  }
+}
+
+fn flow_key(
+  characters: local Array[Char],
+  at: usize,
+  line: usize,
+) -> (String, usize) does Cursor, Fail[DecodeError] {
+  let position = skip_flow_space(characters, at)
+  if position >= characters.len() {
+    fail(line, position + 1, "a name is missing")
+  }
+
+  let character = characters[position]
+  if character == '"' || character == '\'' {
+    let start = String.from_chars(characters.skip(position))
+    match parse_quoted(start, line, position + 1) {
+      Some((value, end)) => (value, position + end)
+      None => fail(line, position + 1, "the name is not closed")
+    }
+  } else if character == '?' {
+    fail(line, position + 1, "complex names are not supported")
+  } else if character == '!' || character == '&' || character == '*' {
+    fail(line, position + 1, "a name cannot have an anchor or a tag")
+  } else {
+    let mut end = position
+    while end < characters.len()
+      && characters[end] != ':'
+      && characters[end] != ','
+      && characters[end] != '}' {
+      end += 1
+    }
+    let raw = String.from_chars(characters.slice(position, end)).trim()
+    if raw.is_empty() { fail(line, position + 1, "a name is missing") }
+    (raw, end)
+  }
+}
+
+fn skip_flow_space(characters: local Array[Char], at: usize) -> usize {
+  let mut at = at
+  let mut moving = true
+
+  while moving && at < characters.len() {
+    if characters[at] == ' ' || characters[at] == '\t' || characters[at] == '\n' {
+      at += 1
+    } else if characters[at] == '#'
+      && (at == 0 ||
+        characters[at - 1] == ' ' ||
+        characters[at - 1] == '\t' ||
+        characters[at - 1] == '\n') {
+      while at < characters.len() && characters[at] != '\n' {
+        at += 1
+      }
+    } else {
+      moving = false
+    }
+  }
+
+  at
+}

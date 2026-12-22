@@ -1,0 +1,84 @@
+/// Reads a text: its documents, each from its lines.
+
+import std/json with Decode, DecodeError, Json
+import std/yaml/blocks with parse_root
+import std/yaml/cursor with Cursor, most_values
+import std/yaml/lines with has_content, lines_of, marker_text
+
+/// Reads YAML text into a `Json` value. `no`, `yes`, `on`, and `off` are text, as YAML 1.2 says.
+/// A text that holds more than one document is a failure; `parse_all` reads all of them.
+/// also: loads
+pub(pkg) fn parse(text: local String) -> Json does Fail[DecodeError] {
+  let (lines, final_newline) = lines_of(text)
+  parse_lines(lines, final_newline)
+}
+
+/// Reads all documents of a YAML text, in order. An empty text has none.
+pub(pkg) fn parse_all(text: local String) -> Array[Json] does Fail[DecodeError] {
+  let (lines, final_newline) = lines_of(text)
+  let mut documents: List[Json] = []
+  let mut current: Array[String] = []
+  let mut has_document = false
+
+  for line in lines {
+    let marker = marker_text(line)
+    if marker == "---" {
+      if has_document || has_content(current) {
+        documents = [parse_lines(current, true), ..documents]
+      }
+      current = []
+      has_document = true
+    } else if marker == "..." {
+      if has_document || has_content(current) {
+        documents = [parse_lines(current, true), ..documents]
+      }
+      current = []
+      has_document = false
+    } else {
+      current = current.push(line)
+    }
+  }
+
+  if has_document || has_content(current) {
+    documents = [parse_lines(current, final_newline), ..documents]
+  }
+
+  documents.reverse().to_array()
+}
+
+fn parse_lines(lines: local Array[String], final_newline: Bool) -> Json does Fail[DecodeError] {
+  let mut at: usize = 0
+  let mut anchors: Map[String, Json] = Map.new()
+  let mut budget: usize = most_values()
+
+  handle parse_root(lines, final_newline) {
+    Cursor.at() => resume(at)
+
+    Cursor.set_at(next) => {
+      at = next
+      resume(())
+    }
+
+    Cursor.anchor(name) => resume(anchors.get(name))
+
+    Cursor.remember(name, value) => {
+      anchors = anchors.insert(name, value)
+      resume(())
+    }
+
+    Cursor.take(count) => {
+      if budget < count {
+        resume(false)
+      } else {
+        budget -= count
+        resume(true)
+      }
+    }
+  }
+}
+
+/// Reads a value of a type from YAML text through `Decode`.
+/// also: deserialize, unmarshal
+pub(pkg) fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError] {
+  T.decode(parse(text))
+}

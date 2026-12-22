@@ -1,0 +1,104 @@
+/// Writes values as YAML.
+
+import std/json with Encode, Json
+
+/// Writes a JSON value as YAML text. Text is in double quotes, so `no` stays text.
+/// also: dumps, stringify
+pub(pkg) fn to_text(json: local Json) -> String {
+  let pieces = write_value([], json, 0, false)
+  let text = pieces.reverse().join("")
+  if text.ends_with("\n") { text } else { "${text}\n" }
+}
+
+/// Writes a value of a type as YAML text through `Encode`.
+/// also: serialize, marshal
+pub(pkg) fn encode_text[T: Encode](value: T) -> String {
+  to_text(value.encode())
+}
+
+fn write_value(
+  pieces: List[String],
+  json: local Json,
+  indent: usize,
+  after_dash: Bool,
+) -> List[String] {
+  let _ = after_dash
+  match json {
+    Null | Boolean(_) | Number(_) | Text(_) => {
+      ["${write_scalar(json)}\n", ..pieces]
+    }
+
+    List(items) if items.len() == 0 => ["[]\n", ..pieces]
+    Object(fields) if fields.len() == 0 => ["{}\n", ..pieces]
+
+    List(items) => {
+      let mut lines = pieces
+      let mut position = 0
+
+      while position < items.len() {
+        let item = items[position]
+        if is_block(item) {
+          lines = ["${indent_text(indent)}-\n", ..lines]
+          lines = write_value(lines, item, indent + 2, false)
+        } else {
+          lines = ["${indent_text(indent)}- ${write_scalar(item)}\n", ..lines]
+        }
+        position += 1
+      }
+
+      lines
+    }
+
+    Object(fields) => {
+      let mut lines = pieces
+      for field in fields {
+        let (name, value) = field
+        if is_block(value) {
+          lines = ["${indent_text(indent)}${quoted(name)}:\n", ..lines]
+          lines = write_value(lines, value, indent + 2, false)
+        } else {
+          lines = [
+            "${indent_text(indent)}${quoted(name)}: ${write_scalar(value)}\n",
+            ..lines
+          ]
+        }
+      }
+
+      lines
+    }
+  }
+}
+
+fn write_scalar(json: local Json) -> String {
+  match json {
+    Null => "null"
+    Boolean(value) => if value { "true" } else { "false" }
+    Number(value) => number_text(value)
+    Text(text) => quoted(text)
+    List(items) if items.len() == 0 => "[]"
+    Object(fields) if fields.len() == 0 => "{}"
+    List(_) | Object(_) => ""
+  }
+}
+
+fn is_block(json: local Json) -> Bool {
+  match json {
+    List(items) => items.len() > 0
+    Object(fields) => fields.len() > 0
+    Null | Boolean(_) | Number(_) | Text(_) => false
+  }
+}
+
+fn indent_text(count: usize) -> String { " ".repeat(count) }
+
+fn quoted(text: String) -> String { json.to_text(Text(text)) }
+
+fn number_text(value: f64) -> String {
+  if value.is_nan() {
+    ".nan"
+  } else if !value.is_finite() {
+    if value > 0.0 { ".inf" } else { "-.inf" }
+  } else {
+    "${value}"
+  }
+}
