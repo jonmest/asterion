@@ -25,6 +25,7 @@ lint:
     cargo clippy --workspace --all-targets --locked -- -D warnings
     cd runtime && cargo clippy --workspace --exclude asterion-runtime-kafka --all-targets --locked --target {{musl}} -- -D warnings
     cargo deny check bans licenses sources
+    cargo deny --manifest-path runtime/Cargo.toml check --config deny.toml licenses sources
     cargo machete
 
 # The browser test passes without a browser, and those of Kafka without its start programs, so the
@@ -154,6 +155,7 @@ formal:
 # Known security problems in dependencies. Needs the network.
 advisories:
     cargo deny check advisories
+    cargo deny --manifest-path runtime/Cargo.toml check --config deny.toml advisories
 
 # Installs `asterion` for this user, and `ast` as a short name for it.
 install:

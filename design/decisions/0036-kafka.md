@@ -32,7 +32,7 @@ Services tell each other what happened through Kafka. `std/postgres` (`0034-post
 - The runtime library has 18 more packages from outside in its lock file: 155 instead of 137 (`compiler/ratchet.toml`). `krafka` would bring 35. Six of them are for the sources in C, and seven only run while `rdkafka-sys` is built (`num_enum` and what it needs).
 - `asterion-start-kafka` is 13,537,648 bytes, 9,276,064 more than `asterion-start`, and `asterion-start-postgres-kafka` is 14,332,464. For arm64 they are 11,418,328 and 12,139,128. Most of it is OpenSSL. With `krafka` it was 7,390,960. No other start program changes.
 - The first `just runtime-kafka` takes about four minutes with three jobs, needs the network and seven tools, and keeps about 1 GB in `compiler/runtime/target`.
-- **Mistakes in OpenSSL, `librdkafka`, zlib, and zstd become ours to follow.** `cargo deny` looks only at the packages of the compiler today, so a new version is a change that somebody has to think of.
+- **Mistakes in OpenSSL, `librdkafka`, zlib, and zstd become ours to follow.** `just advisories` looks every night for known security problems in the packages of the runtime library, as it does for those of the compiler. OpenSSL 4.0 gets fixes until May 2027, so a newer version has to be in place before. The version 3.5 gets them until 2030, but the package that builds it was five versions behind.
 - C code runs in the process of the program. A mistake in its memory is not a panic but the end of the program, or worse.
 - A few texts of failures are those of `librdkafka` and name its settings.
 
