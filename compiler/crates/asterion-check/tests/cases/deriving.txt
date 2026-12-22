@@ -1,7 +1,7 @@
 type Plain = { x: i32 }
 type A = { one: i32, two: Plain, three: fn() -> i32 } deriving (Eq)
 type B[T] = | One(T) | Two(List[Plain], Plain) | Three { plain: Plain } deriving (Eq, Ord)
-type C = { x: Bool } deriving (Ord)
+type C = { x: Unit } deriving (Ord)
 fn f[T](x: B[T]) -> Bool { x == x }
 ----
 trait Eq { fn same(self) -> Bool }
