@@ -5,7 +5,7 @@ use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::{arrays, bytes, text, values};
 use rdkafka::message::{self, BorrowedMessage, Headers as _, Message as _, OwnedHeaders};
 
-use crate::lines::Partition;
+use crate::member::Partition;
 
 /// A message to send.
 pub(crate) struct Record {

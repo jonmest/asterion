@@ -8,7 +8,6 @@
 
 mod blocking;
 mod client;
-mod lines;
 mod member;
 mod messages;
 mod open;
