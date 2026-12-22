@@ -137,7 +137,8 @@ impl Code<'_> {
             AsyncOperation::Send => format!("yield* $.async_send{at}({args})"),
             AsyncOperation::Receive => format!("yield* $.async_receive{at}({args})"),
             // These do not wait.
-            AsyncOperation::Lock
+            AsyncOperation::Cancel
+            | AsyncOperation::Lock
             | AsyncOperation::Channel
             | AsyncOperation::Close
             | AsyncOperation::TrySend

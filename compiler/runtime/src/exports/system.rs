@@ -78,6 +78,10 @@ pub(crate) extern "C" fn ast_clock_now() -> u64 {
     clock::now()
 }
 
+pub(crate) extern "C" fn ast_clock_elapsed_nanos() -> u64 {
+    clock::elapsed_nanos()
+}
+
 pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
     random::bytes(count)
 }

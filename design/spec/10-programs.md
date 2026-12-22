@@ -388,11 +388,12 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   pub effect Clock {
     fn now() -> Time
+    fn elapsed_nanos() -> i64
   }
 
   pub opaque type Time = i64
   ```
-  A `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, `Debug`, `Display`, `Encode`, and `Decode`. The clock of the system can be set, so a later call of `now` can return an earlier time.
+  A `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, `Debug`, `Display`, `Encode`, and `Decode`. The clock of the system can be set, so a later call of `now` can return an earlier time. `elapsed_nanos` is for measuring: it counts nanoseconds from a moment that stays the same while the program runs, and never goes back. Only the difference of two calls means something.
 
   ```ml
   pub type Weekday = Monday | Tuesday | Wednesday | Thursday | Friday | Saturday | Sunday
@@ -403,23 +404,27 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function | Type |
   |---|---|
   | `parse` | `fn(String) -> Time does Fail[TimeError]` |
+  | `clock.at` | `fn(Time, fn() -> T does (Clock, E)) -> T does E`: runs the body while the clock stands still, for a test |
   | `start_of` | `fn(i32, i32, i32) -> Option[Time]`, from a year, a month, and a day |
   | `year`, `month`, `day`, `hour`, `minute`, `second` | `fn(Time) -> i32` |
   | `weekday` | `fn(Time) -> Weekday` |
-  | `plus` | `fn(Time, Duration) -> Time` |
-  | `checked_plus` | `fn(Time, Duration) -> Option[Time]` |
-  | `checked_add` | `fn(Duration, Duration) -> Option[Duration]` |
+  | `plus`, `minus` | `fn(Time, Duration) -> Time` |
+  | `checked_plus`, `checked_minus` | `fn(Time, Duration) -> Option[Time]` |
+  | `checked_add`, `checked_sub` | `fn(Duration, Duration) -> Option[Duration]` |
+  | `times` | `fn(Duration, i64) -> Duration` |
   | `since` | `fn(Time, Time) -> Duration` |
   | `millis`, `seconds`, `minutes`, `hours`, `days` | `fn(i64) -> Duration` |
+  | `to_millis`, `to_seconds` | `fn(Duration) -> i64`, the second without the rest of the last second |
   | `parts` | `fn(Duration) -> DurationParts`, with `days`, `hours`, `minutes`, `seconds`, and `millis` |
-  | `parse_duration` | `fn(String) -> Duration does Fail[DurationError]` |
+  | `Duration.parse`, of `std/duration` | `fn(String) -> Duration does Fail[DurationError]` |
 
   - The `Display` text of a `Time` is ISO 8601 in UTC with milliseconds, such as `2026-12-18T19:31:52.004Z`. A year before 0 or after 9999 has a sign and at least six digits, such as `+010000-01-01T00:00:00.000Z`. The `Debug` text of a `Time` is the same text, as that of a `Decimal` is its digits, so that `Note { id: 5, at: 2026-12-18T19:31:52.004Z }` is readable. The JSON of a `Time` is this text (`[TYP-26]`).
   - `parse` reads the text of RFC 3339: the date, `T`, the time with seconds and optionally `.` and fractions of a second, and `Z` or an offset such as `+02:00` or `-05:30`. It also reads `t` and `z`, and a year as `Display` writes it. Digits after the milliseconds are dropped, and the second 60 of a leap second is the first second of the next minute. It fails with `NotATime` for other text, and with `OutOfRange` for a part that is too large, such as the month 13, the 30th of February, or the hour 24, or for a moment that a `Time` cannot hold. `TimeError` implements `Display`.
   - The parts are those of the date and the time in UTC: `month` from 1 to 12, `day` from 1 to 31, `hour` from 0 to 23, `minute` and `second` from 0 to 59, and `weekday`. The calendar is the Gregorian one, also for the years before it was used, and the year before 1 is 0. `Weekday` starts with `Monday`, as ISO 8601 does, and implements `Eq`, `Ord`, and `Debug`.
-  - `plus(time, duration)` is the moment that is `duration` later, and `since(later, earlier)` is the `Duration` from `earlier` to `later`, which is zero if `earlier` is the later one. They are functions and not `+` and `-`, because both operands of an operator have the same type (`[TYP-23]`). A result that a `Time` or a `Duration` cannot hold is a panic, as for `i64` (`[TYP-43]`). `checked_plus(time, duration)`, `Duration.checked_add(duration, other)`, and `Duration.checked_seconds(count)` give `None` instead of such a result, and `Some` of what `plus`, `Duration + Duration`, and `Duration.seconds` give otherwise.
+  - `plus(time, duration)` is the moment that is `duration` later, `minus(time, duration)` the one that is `duration` earlier, and `since(later, earlier)` is the `Duration` from `earlier` to `later`, which is zero if `earlier` is the later one. They are functions and not `+` and `-`, because both operands of an operator have the same type (`[TYP-23]`). Two durations have `+` and `-`, and `pause.times(2)` is twice as long as `pause`.
+  - A result that a `Time` or a `Duration` cannot hold is a panic, as for `i64` (`[TYP-43]`): one that does not fit an `i64`, and a `Duration` below zero, as `Duration.days(-1)` or a longer one taken from a shorter one would be. So a mistake in the direction of time does not go unseen. `checked_plus`, `checked_minus`, `checked_add`, `checked_sub`, and `Duration.checked_seconds` give `None` instead.
   - The `Display` text of a `Duration` is `0ms` for zero; below one second, it is the milliseconds with `ms` (`250ms`, `999ms`); from one second to below one minute, it is whole seconds with a decimal point and the milliseconds when they are not zero, with trailing zeros left out (`1.5s`, `2s`, `59.999s`); otherwise it is the largest unit of days, hours, and minutes and the next smaller unit when that is not zero, without milliseconds (`1m 30s`, `2h 5m`, `3d 4h`); and its `Debug` text is the same text.
-  - `Duration.minutes`, `hours`, and `days` count minutes of 60 seconds, hours of 60 minutes, and days of 24 hours, and treat negative and very large numbers as `Duration.seconds` does (`[EFF-41]`). `parts(duration)` gives the length in units, each as large as it can be. `parse_duration` reads whole numbers with the units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a space between them, as `1h30m` or `2d 4h`. Only seconds can have a point, with one to three digits after it. So it reads everything that `Display` writes. Other text, also a number without a unit, fails with `DurationError`.
+  - `Duration.minutes`, `hours`, and `days` count minutes of 60 seconds, hours of 60 minutes, and days of 24 hours. `parts(duration)` gives the length in units, each as large as it can be. `Duration.parse` reads whole numbers with the units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a space between them, as `1h30m` or `2d 4h`. Only seconds can have a point, with one to three digits after it. So it reads everything that `Display` writes. Other text, also a number without a unit, fails with `DurationError`.
   - `start_of(year, month, day)` is the start of that day in UTC, or `None` if there is no such day or a `Time` cannot hold it.
   - Everything in this rule is in UTC. `[PRG-58]` has dates and time zones.
 - **[PRG-58]** **Dates and time zones:** `std/date` has dates and times of day, which have no time zone, and `std/zone` goes between them and moments:
@@ -427,19 +432,21 @@ Each effect is in the module of the standard library with its name, such as `std
   let stockholm = zone.named("Europe/Stockholm")
   let today = stockholm.at(Clock.now()).date
   let due = today.plus_months(1)
-  let reminder = stockholm.time(DateTime { date: due, time: date.time(9, 0, 0) })
+  let reminder = stockholm.time(DateTime { date: due, time: TimeOfDay.of(9, 0, 0) })
   ```
 
   | Function of `std/date` | Type |
   |---|---|
+  | `date` | A tag (`[EXP-29]`): `date"2027-01-31"` is a `Date`. The compiler checks the text, which has a year of four digits and no values in it, so it cannot fail |
   | `of`, `parse` | `fn(i32, i32, i32) -> Date` from a year, a month, and a day, and `fn(String) -> Date`, `does Fail[DateError]` |
   | `year`, `month`, `day`, `weekday`, `week` | `fn(Date)` to an `i32`, a `Weekday`, or a `Week`, which has `year` and `number` |
   | `plus_days`, `plus_months`, `plus_years` | `fn(Date, i64) -> Date`, and the other two with an `i32` |
   | `days_since` | `fn(Date, Date) -> i64`, the later one first |
-  | `time`, `parse_time`, `midnight` | `fn(i32, i32, i32) -> TimeOfDay` from an hour, a minute, and a second, `fn(String) -> TimeOfDay`, `does Fail[DateError]`, and `fn() -> TimeOfDay` |
+  | `TimeOfDay.of`, `TimeOfDay.parse` | `fn(i32, i32, i32) -> TimeOfDay` from an hour, a minute, and a second, and `fn(String) -> TimeOfDay`, `does Fail[DateError]`. They are in `std/time_of_day` |
+  | `midnight` | `fn() -> TimeOfDay` |
   | `hour`, `minute`, `second`, `millis` | `fn(TimeOfDay) -> i32` |
   | `since_midnight`, `after_midnight` | `fn(TimeOfDay) -> Duration`, and `fn(Duration) -> Option[TimeOfDay]` |
-  | `parse_date_time` | `fn(String) -> DateTime does Fail[DateError]` |
+  | `DateTime.parse`, of `std/date_time` | `fn(String) -> DateTime does Fail[DateError]` |
   | `in_utc`, `as_utc` | `fn(Time) -> DateTime` and back |
 
   | Function of `std/zone` | Type |
@@ -450,7 +457,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `time`, `times` | `fn(Zone, DateTime) -> Time`, and `Array[Time]`, the moments at which they show it |
   | `start_of_day` | `fn(Zone, Date) -> Time` |
 
-  - A **`Date`** is a day, a **`TimeOfDay`** what a clock shows, to the millisecond, and `DateTime = { date, time }` both. They are compared, and their `Display`, `Debug`, and JSON is their text: `2026-12-22`, `09:30:00`, with `.250` after it if there are milliseconds, and `2026-12-22T09:30:00`. A year outside of 0 to 9999 is written as for `Time`. `parse_time` and `parse_date_time` also read a time without seconds, as forms in a page send it. A day such as the 30th of February fails with `OutOfRange`, and other text with `NotRead`, whose message shows an example.
+  - A **`Date`** is a day, a **`TimeOfDay`** what a clock shows, to the millisecond, and `DateTime = { date, time }` both. They are compared, and their `Display`, `Debug`, and JSON is their text: `2026-12-22`, `09:30:00`, with `.250` after it if there are milliseconds, and `2026-12-22T09:30:00`. A year outside of 0 to 9999 is written as for `Time`. `TimeOfDay.parse` and `DateTime.parse` also read a time without seconds, as forms in a page send it. A day such as the 30th of February fails with `OutOfRange`, and other text with `NotRead`, whose message shows an example.
   - **Months of different length:** `plus_months` and `plus_years` keep the day of the month, or take the last day of the month if it has no such day. So one month after the 31st of January is the 28th or 29th of February, and one year after the 29th of February is the 28th. Counting from the same first date each time keeps the 31st: `start.plus_months(2)` and not `start.plus_months(1).plus_months(1)`. A result that is not a `Date` is a panic; its years go to about 292 million.
   - **Weeks** are those of ISO 8601: they start on Monday, and the first one of a year has the first Thursday. The `Display` text of a `Week` is `2026-W52`.
   - **Zones** are those of the database of the IANA, with the names as it writes them; another name fails with `ZoneError`. On the native target the database is part of the program, so it needs no files of the system and gives the same answer on every machine. In a browser it is the one of the browser. An API or a file SHOULD keep the name of a zone with a time in the future, because the offset can still change.
@@ -1359,7 +1366,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Lines:** `to_standard_error` leaves out the entries below its level, and writes each other one as one line, with one operation of `StandardError`, so that lines of several tasks do not mix. `JsonLines` is an object with `time`, `level` (`debug`, `info`, `warning`, or `error`), `message`, and `fields`, an object. `Readable` is the time, the level, the message, and the fields as `name=value`; a name or a value that is not a text of plain characters, and a message with a character that changes the terminal, is written as JSON, in which each such character is a code such as `\u009b`. The characters that change the terminal are U+0000 to U+001F, U+007F to U+009F, the ends of lines U+2028 and U+2029, and those that turn the direction of text: U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069. `ByTerminal` is `Readable` if the standard error is a terminal, and `JsonLines` otherwise. Of fields with the same name, the last one counts.
   - **`StandardError`** has `print_line(text) -> Unit`, which writes a line in one piece, `print(text) -> Unit`, which writes text without a line end at once, as for a number that goes up in one place, and `is_terminal() -> Bool`. In a browser, it is the console, and not a terminal, and the text of `print` is written with the next line end, or when the program ends. A test reads both outputs with `console.collected` (`[PRG-11]`).
   - **Secrets:** `Secret[T]` has no `Encode` and no `Display`, so a program that puts one into a field, a text, or a record with `deriving (Encode)` does not compile. Its `Debug` is `(secret)`, and it has `Decode` if `T` has. If its value cannot be read, the failure names the place of the secret, and nothing of what stood there.
-  - **Requests:** `request` goes around the code of one request, inside the function of `http.serve`. It writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, with the level `Error` from status 500 on and `Info` below. If the request has an ID (`[PRG-21]`), this entry and all of the body have it as `request_id`. A failure of the body gives the answer that `serve` gives, a 500 without a body, and its text is in the field `failure` and nowhere else. A request whose task is cancelled gives the entry `request stopped`, without a status.
+  - **Requests:** `request` goes around the code of one request, inside the function of `http.serve`. It writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, measured with `elapsed_nanos` and with three digits after the point, with the level `Error` from status 500 on and `Info` below. If the request has an ID (`[PRG-21]`), this entry and all of the body have it as `request_id`. A failure of the body gives the answer that `serve` gives, a 500 without a body, and its text is in the field `failure` and nowhere else. A request whose task is cancelled gives the entry `request stopped`, without a status.
 - **[PRG-34]** **Measurements:** `std/metrics` has the application effect `Metrics`, which `in_memory` handles by keeping the numbers in memory. A route of the program gives them to Prometheus with `page()`:
   ```ml
   let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])
@@ -1680,36 +1687,34 @@ Each effect is in the module of the standard library with its name, such as `std
   - Only the native target has both modules, as with `std/crypto` (`[PRG-36]`).
 
 ## 10. Resilience, Caches, Formats, and Settings
-- **[PRG-64]** **Resilience:** `std/resilience` has functions that go around a block, so that they can be put together with `with`. They use `Async` and `Clock` when they wait or look at the time, and they write nothing to a log or a metric unless the program gives them a function in `report`, which may do so. `report` is `None` by default; the program writes its own `log.info` or `metrics.count` there.
+- **[PRG-64]** **Resilience:** `std/resilience` has functions that go around a block, so that they can be put together with `with`. They use `Async` and `Clock` when they wait or look at the time, `Random` when they need chance, and they write nothing to a log or a metric unless the program gives them a function in `report`, which may do so. `report` is `None` by default; the program writes its own `log.info` or `metrics.count` there.
   ```ml
   import std/async with Async
   import std/clock with Clock, Duration
   import std/resilience
 
-  fn load() -> String does Async, Clock, Shared, Fail[String] {
-    with resilience.shared
+  fn load() -> Array[Order] does Http, Async, Clock, Random, Log, Fail[HttpError] {
     with resilience.retry(
-      { resilience.retry_policy() with most: 4, chance: 0.2 },
-      fn(problem: String) if problem == "busy" { resilience.Decision.Again } else {
-        resilience.Decision.Stop
-      },
+      { resilience.retry_policy() with most: 4 },
+      resilience.for_http,
       report: Some(fn(event: resilience.RetryEvent) { log.warning("${event.debug()}", []) }),
     )
-    ask_the_service()
+    http.get("https://service.example/orders").decode()
   }
   ```
 
   | Function | Type |
   |---|---|
-  | `retry` | `fn(Retry, fn(X) -> Decision, Option[fn(RetryEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Fail[X], E)) -> T does (Async, Clock, Fail[X], E)` |
+  | `retry` | `fn(Retry, fn(X) -> Decision does (Clock, E), Option[fn(RetryEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Random, Fail[X], E)) -> T does (Async, Clock, Random, Fail[X], E)` |
   | `breaker` | `fn(String, Breaker, fn(X) -> Bool, Option[fn(BreakerEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Shared, Fail[X], E)) -> T does (Async, Clock, Shared, Fail[X], E)` |
   | `at_most` | `fn(String, usize, Full, Option[fn(LimitEvent) -> Unit does E] = None, fn() -> T does (Async, Shared, E)) -> Result[T, Busy] does (Async, Shared, E)` |
   | `rate` | `fn(String, Rate, Full, Option[fn(LimitEvent) -> Unit does E] = None, fn() -> T does (Async, Clock, Shared, E)) -> Result[T, Busy] does (Async, Clock, Shared, E)` |
   | `shared` | `fn(fn() -> T does (Shared, E)) -> T does (Async, E)`: it wakes tasks that wait for a place or a trial call |
   | `retry_policy`, `breaker_policy`, `rate_policy` | `Retry`, `Breaker`, and `fn(usize, Duration) -> Rate`, with the defaults in the text below |
+  | `for_http` | `fn(HttpError) -> Decision does Clock`, for `retry` around a request |
   | `retry_after` | `fn(Response, Time) -> Option[Duration]`: the `retry-after` header of a response, as whole seconds or an HTTP date |
 
-  - **Retrying:** `retry` runs `body` again when it fails with `Fail[X]` and `decide` gives `Again` or `After(d)`. `Stop` raises the failure at once. `retry_policy()` gives `most` tries together including the first, `first` 100 ms, `largest` 5 s, `grow` 2.0, `chance` 0.2, `limit` 30 s, and `seed` 0. The wait after try `n` is `min(largest, first * grow^(n-1))`; `chance` of it is left to a pseudo-random number made from `seed` and `n`, between `(1 - chance) * wait` and `wait`; `After(d)` waits at least `d`. The wait does not start when `limit` time since the first try has passed, and `most` is at least 1, `grow` at least 1, and `chance` from 0 to 1; other values are a panic. `GaveUp` and `WillRetry` are reported.
+  - **Retrying:** `retry` runs `body` again when it fails with `Fail[X]` and `decide` gives `Again` or `After(d)`. `Stop` raises the failure at once. `retry_policy()` gives `most` tries together including the first, `first` 100 ms, `largest` 5 s, `grow` 2.0, `chance` 0.2, and `limit` 30 s. The wait after try `n` is `min(largest, first * grow^(n-1))`, and `chance` of it comes from `Random`: it is between `(1 - chance) * wait` and `wait`, so that many programs that lost the same service do not come back at the same moment. A test handles `Random`. `After(d)` waits at least `d`, and as much longer as chance says. The wait does not start when `limit` time since the first try has passed, and `most` is at least 1, `grow` at least 1, and `chance` from 0 to 1; other values are a panic. `GaveUp` and `WillRetry` are reported. `for_http` gives `Again` for a request without an answer (`Refused`, `TimedOut`, `Closed`, `NoAnswer`) and for the status 429, 502, 503, and 504, which is a failure once `decode` read the answer, with `After` if the answer has a `retry-after`, and `Stop` for everything else. The server can have done what a request without an answer asked for, so one that must not be done twice needs something by which the server knows it again.
   - **A breaker:** `breaker` keeps state for `key` in `Shared`. `breaker_policy()` gives `failures` 5 and `open_for` 30 s. A failure that `counts` accepts counts; when `failures` in a row do, the breaker opens until `open_for` has passed. Calls under an open breaker wait with `Async.sleep` for that time instead of running `body`. After that time exactly one call tries `body`; the others wait until it has answered, then ask again: they run if it succeeded, and an open breaker makes them wait again if it failed. A call that returns a value closes the breaker. A failure that `counts` refuses leaves the state as it was. `Opened`, `Closed`, and `Waited` are reported.
   - **At most and rate:** `at_most` lets at most `limit` calls under `key` run at once, and `rate` lets at most `policy.limit` calls under `key` start in any `policy.span`. A call that cannot run at once either waits when `when_full` is `Wait`, or returns `Err(Busy { wait })` at once when it is `Refuse`; `rate` knows the wait, `at_most` gives `None`. `at_most` serves waiting calls in the order in which they came, wakes them as soon as a place is free instead of asking again after a fixed wait, and lets a cancelled waiter leave the queue. `rate` waits with `Async.sleep` until the next place is free. A successful call returns `Ok` with the value of `body`. A limit of 0 or a span of 0 is a panic. `Waited` and `Refused` are reported. `at_most` and `rate` need `with resilience.shared` around the code that uses them; `retry` does not.
   - **Time limit:** a limit on one call is `async.timeout` (`[EFF-46]`). All of these work under `async.simulate`: time is taken from `Clock`, which a test handles with a fake clock, and nothing waits for real time.

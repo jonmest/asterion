@@ -30,6 +30,7 @@ fn board[T](body: kept fn() -> T does (Store, Clock, Random, Http, HttpParts, As
       whole {
         handle body() {
           Clock.now() => resume(from_unix_millis(1000))
+          Clock.elapsed_nanos() => resume(0)
           Random.bytes(length) => {
             let mut bytes: Array[u8] = []
             while bytes.len() < length {

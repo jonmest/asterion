@@ -20,6 +20,7 @@ fn with_carrier[T](body: fn() -> T does (Parcels, async.Async, Console)) -> (T, 
       body()
     } {
       Clock.now() => resume(Time.from_unix_millis(0))
+      Clock.elapsed_nanos() => resume(0)
     }
   }
   (result, written.output.lines())

@@ -374,6 +374,18 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/crypto/encoding.ast"),
     ),
     (
+        "std/date_time",
+        include_str!("../../../../../stdlib/src/date_time.ast"),
+    ),
+    (
+        "std/duration",
+        include_str!("../../../../../stdlib/src/duration.ast"),
+    ),
+    (
+        "std/time_of_day",
+        include_str!("../../../../../stdlib/src/time_of_day.ast"),
+    ),
+    (
         "std/date",
         include_str!("../../../../../stdlib/src/date.ast"),
     ),

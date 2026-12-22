@@ -10,7 +10,7 @@ fn made() -> Links { links.at("http://localhost/files", "0123456789abcdef".to_by
 
 /// Runs `body` at a time in seconds.
 fn at[T, E](seconds: i64, body: fn() -> T does (Clock, E)) -> T does E {
-  handle body() { Clock.now() => resume(Time.from_unix_millis(seconds * 1000)) }
+  clock.at(Time.from_unix_millis(seconds * 1000), body)
 }
 
 fn link(purpose: Purpose) -> Link {

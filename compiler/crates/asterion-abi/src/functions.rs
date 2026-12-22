@@ -72,6 +72,8 @@ macro_rules! with_runtime_functions {
             fn ast_async_start(scope, task) -> Pair = AsyncStart;
             /// `async.wait(task)`.
             fn ast_async_wait(task) -> Pair = AsyncWait;
+            /// `async.cancel(task)` (EFF-36).
+            fn ast_async_cancel(task) -> Nothing = AsyncCancel;
             /// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
             fn ast_async_check(handlers, key) -> Pair = AsyncCheck;
             /// `async.timeout(limit, body)`, which gives back an `Option` (EFF-46).
@@ -287,6 +289,8 @@ macro_rules! with_runtime_functions {
             fn ast_env_zone() -> Word = EnvZone;
             /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
             fn ast_clock_now() -> Word = ClockNow;
+            /// The nanoseconds of a clock that never goes back (PRG-14).
+            fn ast_clock_elapsed_nanos() -> Word = ClockElapsedNanos;
             /// One if the database of time zones has the name, otherwise zero (PRG-58).
             fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
             /// The seed of the inputs that tests make up (MOD-25).

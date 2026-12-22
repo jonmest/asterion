@@ -505,7 +505,10 @@ const $ = (() => {
   const systemWaiting = {};
   Object.assign(system, {
     // An `i64` is a BigInt.
-    Clock: { now: () => BigInt(Date.now()) },
+    Clock: {
+      now: () => BigInt(Date.now()),
+      elapsed_nanos: () => BigInt(Math.round(performance.now() * 1e6)),
+    },
     Random: { bytes: randomBytes },
     IO: {},
   });
@@ -1762,6 +1765,7 @@ const $ = (() => {
     state: "waiting",
     started: false,
     cancelRequested: false,
+    stopped: false,
     unwinding: false,
     deferDepth: 0,
     nextKind: "next",
@@ -1900,6 +1904,13 @@ const $ = (() => {
     }
   };
 
+  // `cancel` of the program. A task that waits for this one panics then, because its own scope goes
+  // on (EFF-36).
+  const asyncCancel = (task) => {
+    task.stopped = true;
+    cancelTask(task.scheduler, task);
+  };
+
   const cancelScope = (scheduler, scope) => {
     if (scope.closed || scope.cancelling) return;
     scope.cancelling = true;
@@ -2006,7 +2017,7 @@ const $ = (() => {
           } else {
             enqueueNext(scheduler, waiter, valueOrError);
           }
-        } else if (waiter.deferDepth === 0 && !waiter.unwinding) {
+        } else if (waiter.deferDepth === 0 && !waiter.unwinding && !task.stopped) {
           cancelTask(scheduler, waiter);
         } else {
           enqueueThrow(scheduler, waiter, new Panic("waited on a task that was cancelled"), true);
@@ -2166,7 +2177,7 @@ const $ = (() => {
             return task;
           }
           task.state = "ready";
-          if (task.deferDepth > 0 || task.unwinding) {
+          if (task.deferDepth > 0 || task.unwinding || target.stopped) {
             task.nextKind = "throw";
             task.nextInput = new Panic("waited on a task that was cancelled");
             task.nextIsPanic = true;
@@ -2484,6 +2495,7 @@ const $ = (() => {
     async_scope: asyncScope,
     async_spawn: asyncSpawn,
     async_wait: asyncWait,
+    async_cancel: asyncCancel,
     async_check: asyncCheck,
     async_timeout: asyncTimeout,
     async_lock: asyncLock,

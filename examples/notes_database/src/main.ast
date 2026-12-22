@@ -55,9 +55,7 @@ fn with_notes[T](body: fn() -> T does (Database, Clock, Fail[DatabaseError])) ->
       body()
     }
   }
-  let ended = handle with_tables() {
-    Clock.now() => resume(Time.from_unix_millis(1798104600250))
-  }
+  let ended = clock.at(Time.from_unix_millis(1798104600250), with_tables)
   match ended {
     Ok(value) => value
     Err(error) => panic("${error}")

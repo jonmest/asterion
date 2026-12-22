@@ -21,6 +21,7 @@ fn world[T](body: fn() -> T does (World, Clock, Random)) -> T {
   let mut ended: Option[Time] = None
   handle body() {
     Clock.now() => resume(now)
+    Clock.elapsed_nanos() => resume(0)
     World.pass(time) => {
       now = now.plus(time)
       resume(())

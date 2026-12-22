@@ -13,8 +13,8 @@ use super::super::scopes::cancel_task;
 use super::super::scopes::{Cancel, Outcome, Reason, State};
 use super::super::{Clock, Id, Running, World, answer, cancelled, registry};
 
-/// The message of the panic when the deferred code of a cancelled task waits for a task that did
-/// not give a value.
+/// The message of the panic when a task waits for one that the program cancelled, or the deferred
+/// code of a cancelled task for one that did not give a value.
 pub(crate) const WAITED_ON_CANCELLED: &str = "waited on a task that was cancelled";
 
 /// Notes that a task waits, and that its scope had a task that waited.
@@ -120,7 +120,8 @@ pub(crate) fn wait_for_alone(running: &Running, target: Id) -> Option<Pair> {
         }
         return Some(answer(value));
     }
-    if waiter.cancel == Cancel::Unwinding || waiter.defers > 0 {
+    let no_answer = found.has_no_answer(outcome, waiter.cancel);
+    if waiter.cancel == Cancel::Unwinding || waiter.defers > 0 || no_answer {
         drop(waiter);
         return Some(failure::raised(WAITED_ON_CANCELLED));
     }
@@ -179,10 +180,11 @@ pub(crate) fn wait_for(_: &mut World, running: &Running, target: Id) -> Option<P
             }
             Some(answer(value))
         }
-        (State::Done, _) => {
+        (State::Done, outcome) => {
             drop(hot);
             let mut waiter = running.cell.hot();
-            if waiter.cancel == Cancel::Unwinding || waiter.defers > 0 {
+            let no_answer = found.has_no_answer(outcome, waiter.cancel);
+            if waiter.cancel == Cancel::Unwinding || waiter.defers > 0 || no_answer {
                 drop(waiter);
                 return Some(failure::raised(WAITED_ON_CANCELLED));
             }
@@ -199,8 +201,9 @@ pub(crate) fn wait_for(_: &mut World, running: &Running, target: Id) -> Option<P
     }
 }
 
-/// Wakes a task that waited for one that ended.
-pub(crate) fn wake_waiter(world: &mut World, waiter: Id, outcome: Outcome, results: Results) {
+/// Wakes a task that waited for `ended`.
+pub(crate) fn wake_waiter(world: &mut World, waiter: Id, outcome: Outcome, ended: &Cell) {
+    let results = ended.results;
     let Some(found) = registry::task(waiter) else {
         return;
     };
@@ -213,8 +216,9 @@ pub(crate) fn wake_waiter(world: &mut World, waiter: Id, outcome: Outcome, resul
         other @ (Cancel::No | Cancel::Asked | Cancel::Unwinding) => other,
     };
     let signal = hot.fiber;
+    let has_no_value = matches!(outcome, Outcome::Cancelled | Outcome::Failed(_));
     let waited_on_cancelled =
-        cancel == Cancel::Unwinding && matches!(outcome, Outcome::Cancelled | Outcome::Failed(_));
+        ended.has_no_answer(Some(outcome), cancel) || cancel == Cancel::Unwinding && has_no_value;
     if waited_on_cancelled {
         // The waiter panics when it goes on (`suspend`), in its own code.
         hot.pending = Pending::WaitedOnCancelled;

@@ -13,6 +13,9 @@ pub effect Clock {
   /// The moment of the call. The clock of the system can be set, so a later call can give an
   /// earlier time.
   fn now() -> Time
+  /// The nanoseconds since some moment of this run, for measuring: it never goes back, and only the
+  /// difference of two calls means something.
+  fn elapsed_nanos() -> i64
 }
 
 /// A day of the week. The week starts with Monday, as in ISO 8601.
@@ -52,6 +55,15 @@ impl Display for TimeError {
   }
 }
 
+/// Runs `body` while the clock stands still at `time`, for a test. The clock of
+/// `async.simulate_at` goes on with everything that sleeps.
+pub fn at[T, E](time: Time, body: fn() -> T does (Clock, E)) -> T does E {
+  handle body() {
+    Clock.now() => resume(time)
+    Clock.elapsed_nanos() => resume(0)
+  }
+}
+
 /// The milliseconds from the start of 1970 in UTC to a moment.
 pub fn unix_millis(time: local Time) -> i64 {
   let Time(millis) = time
@@ -61,32 +73,36 @@ pub fn unix_millis(time: local Time) -> i64 {
 /// The moment that is this many milliseconds after the start of 1970 in UTC.
 pub fn from_unix_millis(millis: i64) -> Time { Time(millis) }
 
-/// A length of time of this many milliseconds. A negative number gives zero.
-pub fn millis(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count }) }
+/// A length of time of this many milliseconds. Panics if the number is negative, as `seconds`,
+/// `minutes`, `hours`, and `days` do: `time.minus(duration)` goes back in time.
+pub fn millis(count: i64) -> Duration { Duration(not_negative(count)) }
 
-/// A length of time of this many seconds. A negative number gives zero. Panics if the milliseconds
-/// do not fit an `i64`; `checked_seconds` gives `None` instead.
-pub fn seconds(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count * 1000 }) }
+/// A length of time of this many seconds. Panics if the number is negative or the milliseconds do
+/// not fit an `i64`; `checked_seconds` gives `None` instead.
+pub fn seconds(count: i64) -> Duration { Duration(not_negative(count) * 1000) }
 
-/// `seconds`, or `None` if the milliseconds do not fit an `i64`.
+/// `seconds`, or `None` if the number is negative or the milliseconds do not fit an `i64`.
 pub fn checked_seconds(count: i64) -> Option[Duration] {
-  if count < 0 { return Some(Duration(0)) }
-  match count.checked_mul(1000) {
-    Some(millis) => Some(Duration(millis))
-    None => None
-  }
+  if count < 0 { return None }
+  count.checked_mul(1000).map(fn(millis) Duration(millis))
 }
 
-/// A length of time of this many minutes. A negative number gives zero. Panics if the milliseconds
-/// do not fit an `i64`, as `hours` and `days` do.
-pub fn minutes(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count * 60000 }) }
+/// A length of time of this many minutes.
+pub fn minutes(count: i64) -> Duration { Duration(not_negative(count) * 60000) }
 
-/// A length of time of this many hours, of 60 minutes each. A negative number gives zero.
-pub fn hours(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count * 3600000 }) }
+/// A length of time of this many hours, of 60 minutes each.
+pub fn hours(count: i64) -> Duration { Duration(not_negative(count) * 3600000) }
 
-/// A length of time of this many days, of 24 hours each. A negative number gives zero. A day in a
-/// time zone can be shorter or longer: `Date.plus_days` of `std/date` counts those.
-pub fn days(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count * day_millis() }) }
+/// A length of time of this many days, of 24 hours each. A day in a time zone can be shorter or
+/// longer: `Date.plus_days` of `std/date` counts those.
+pub fn days(count: i64) -> Duration { Duration(not_negative(count) * day_millis()) }
+
+fn not_negative(count: i64) -> i64 {
+  if count < 0 {
+    panic("a length of time cannot be negative, as ${count} is: `time.minus(duration)` goes back")
+  }
+  count
+}
 
 /// A length of time in units, each as large as it can be: 90 minutes are 1 hour and 30 minutes.
 pub type DurationParts = { days: i64, hours: i64, minutes: i64, seconds: i64, millis: i64 }
@@ -112,53 +128,14 @@ impl Display for DurationError {
   fn display(self) -> String { "`${self.text}` is not a length of time such as `1h30m` or `1.5s`" }
 }
 
-/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
-/// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
-/// space between them. Only seconds can have up to three digits after a point.
-pub fn parse_duration(text: String) -> Duration does Fail[DurationError] {
-  match try sum_of_units(text) {
-    Ok(millis) => Duration(millis)
-    Err(()) => Fail.raise(DurationError { text })
-  }
-}
-
-/// The milliseconds of such a text. Fails if the text is something else.
-fn sum_of_units(text: String) -> i64 does Fail[Unit] {
-  let units = [("d", day_millis()), ("h", 3600000), ("m", 60000), ("s", 1000), ("ms", 1)]
-  let mut rest = text
-  let mut total: i64 = 0
-  for (unit, size) in units {
-    let characters = rest.chars()
-    let end = characters.position(fn(one) !one.is_digit() && one != '.')
-    let number = rest.take(end.unwrap_or(characters.len()))
-    let after = rest.skip(number.byte_len())
-    if after.starts_with(unit) && !(unit == "m" && after.starts_with("ms")) {
-      total = total.checked_add(millis_of_unit(number, size)).or_fail(())
-      rest = after.skip(unit.byte_len())
-      if rest.starts_with(" ") && rest != " " { rest = rest.skip(1) }
-    }
-  }
-  if text.is_empty() || !rest.is_empty() {
-    Fail.raise(())
-  }
-  total
-}
-
-fn millis_of_unit(number: String, size: i64) -> i64 does Fail[Unit] {
-  let (whole, part) = number.split_once(".").unwrap_or((number, "000"))
-  if whole != number && (size != 1000 || part.is_empty() || part.byte_len() > 3) {
-    Fail.raise(())
-  }
-  let whole = (try i64.parse(whole)).ok().or_fail(())
-  let part = (try i64.parse(part.pad_end(3, '0'))).ok().or_fail(())
-  whole.checked_mul(size).and_then(fn(product) product.checked_add(part)).or_fail(())
-}
-
 /// The length of time in milliseconds.
 pub fn to_millis(duration: local Duration) -> i64 {
   let Duration(count) = duration
   count
 }
+
+/// The length of time in whole seconds. What is left of the last one is dropped.
+pub fn to_seconds(duration: local Duration) -> i64 { duration.to_millis() / 1000 }
 
 /// The two largest units of the length that are not zero, such as `1m 30s`.
 impl Display for Duration {
@@ -228,6 +205,26 @@ pub fn checked_add(duration: local Duration, other: local Duration) -> Option[Du
   }
 }
 
+/// The first duration without the second. Panics if the second one is longer;
+/// `Duration.checked_sub` gives `None` instead.
+impl Sub for Duration {
+  fn sub(self, other: Self) -> Self {
+    self.checked_sub(other).expect("a longer length of time was taken from a shorter one")
+  }
+}
+
+/// `Duration - Duration`, or `None` if `other` is longer.
+pub fn checked_sub(duration: local Duration, other: local Duration) -> Option[Duration] {
+  let left = duration.to_millis() - other.to_millis()
+  if left < 0 { None } else { Some(Duration(left)) }
+}
+
+/// The duration this many times. Panics if the number is negative or the result does not fit an
+/// `i64`.
+pub fn times(duration: local Duration, count: i64) -> Duration {
+  Duration(duration.to_millis() * not_negative(count))
+}
+
 /// The moment that is `duration` later. Panics if the result is not a `Time`; `checked_plus` gives
 /// `None` instead.
 pub fn plus(time: local Time, duration: local Duration) -> Time {
@@ -242,9 +239,23 @@ pub fn checked_plus(time: local Time, duration: local Duration) -> Option[Time] 
   }
 }
 
+/// The moment that is `duration` earlier. Panics if the result is not a `Time`; `checked_minus`
+/// gives `None` instead.
+pub fn minus(time: local Time, duration: local Duration) -> Time {
+  Time(time.unix_millis() - duration.to_millis())
+}
+
+/// `minus`, or `None` if the result is not a `Time`.
+pub fn checked_minus(time: local Time, duration: local Duration) -> Option[Time] {
+  match time.unix_millis().checked_sub(duration.to_millis()) {
+    Some(millis) => Some(Time(millis))
+    None => None
+  }
+}
+
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
 pub fn since(later: local Time, earlier: local Time) -> Duration {
-  millis(later.unix_millis() - earlier.unix_millis())
+  Duration((later.unix_millis() - earlier.unix_millis()).max(0))
 }
 
 /// The start of a day in UTC, or `None` if there is no such day, as for the 30th of February, or if

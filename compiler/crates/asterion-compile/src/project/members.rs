@@ -160,7 +160,7 @@ pub(crate) fn fields(asked: &Asked<'_>, item: ItemId) -> Vec<Candidate> {
 /// the file that asks can name.
 fn functions(asked: &Asked<'_>, owner: Owner, form: Form) -> Vec<Candidate> {
     let mut found = Found::default();
-    for module in [home(asked, owner), own_module(asked, owner)]
+    for module in [own_module(asked, owner), home(asked, owner)]
         .into_iter()
         .flatten()
     {
@@ -207,11 +207,7 @@ fn own_module(asked: &Asked<'_>, owner: Owner) -> Option<FileId> {
         return None;
     };
     let modules = &asked.kept.modules;
-    if !modules.is_in_library(item.file) {
-        return None;
-    }
-    let name = asked.text_of(item.name).to_lowercase();
-    modules.find(&format!("std/{name}"))
+    modules.of_library_type(item.file, &asked.text_of(item.name))
 }
 
 /// Whether a function takes a value of the type as its first argument, or a value of any type.

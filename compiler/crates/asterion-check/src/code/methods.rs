@@ -2,7 +2,7 @@
 
 mod foreign;
 mod found;
-mod regex;
 mod related;
+mod tags;
 
 pub(crate) use found::{MethodCall, is_function};

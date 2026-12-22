@@ -200,20 +200,20 @@ impl Arguments for f32 { fn reader() -> Reader[Self] { value(f32.parse) } }
 impl Arguments for f64 { fn reader() -> Reader[Self] { value(f64.parse) } }
 impl Arguments for Decimal { fn reader() -> Reader[Self] { value(decimal.parse) } }
 
-/// A time in ISO 8601, as `clock.parse` reads it.
-impl Arguments for Time { fn reader() -> Reader[Self] { value(clock.parse) } }
+/// A time in ISO 8601, as `Time.parse` reads it.
+impl Arguments for Time { fn reader() -> Reader[Self] { value(Time.parse) } }
 
 /// A length of time such as `1h30m` or `1.5s`.
-impl Arguments for Duration { fn reader() -> Reader[Self] { value(clock.parse_duration) } }
+impl Arguments for Duration { fn reader() -> Reader[Self] { value(Duration.parse) } }
 
 /// A date such as `2026-12-22`.
 impl Arguments for Date { fn reader() -> Reader[Self] { value(date.parse) } }
 
 /// A time such as `09:30`.
-impl Arguments for TimeOfDay { fn reader() -> Reader[Self] { value(date.parse_time) } }
+impl Arguments for TimeOfDay { fn reader() -> Reader[Self] { value(TimeOfDay.parse) } }
 
 /// A date with a time, such as `2026-12-22T09:30`.
-impl Arguments for DateTime { fn reader() -> Reader[Self] { value(date.parse_date_time) } }
+impl Arguments for DateTime { fn reader() -> Reader[Self] { value(DateTime.parse) } }
 
 /// The name of a zone, such as `Europe/Stockholm`.
 impl Arguments for Zone { fn reader() -> Reader[Self] { value(zone.named) } }

@@ -463,7 +463,7 @@ Waiting and running tasks without using the processor.
 ```ml
 /// Waiting for a timer.
 pub effect Async {
-  /// Waits for at least `duration`. A negative duration is as long as none.
+  /// Waits for at least `duration`.
   fn sleep(duration: Duration) -> Unit
 }
 
@@ -486,8 +486,26 @@ fn spawn[T, E](
 /// Starts `task` in `scope` without returning a value to wait on.
 fn start[E](scope: local Scope[E], task: kept fn() -> Unit does (Async, E)) -> Unit does Async
 
-/// Waits until `task` ends and gives its result.
+/// Waits until `task` ends and gives its result. Panics if `cancel` stopped the task.
 fn wait[T](task: Task[T]) -> T does Async
+
+/// Stops `task` where it waits, or at its next operation of `Async`, and runs its `defer`
+/// expressions. It does not wait for them, and does nothing to a task that ended. The other tasks of
+/// the scope go on.
+fn cancel[T](task: Task[T]) -> Unit does Async
+
+/// Gives `change` of each item, in the order of the items, with at most `at_once` of them running at
+/// the same time. If one fails, the others are cancelled and the failure goes on. Panics if
+/// `at_once` is zero.
+fn map[A, B, E](
+  items: Array[A],
+  change: kept fn(A) -> B does (Async, E),
+  at_once: usize,
+) -> Array[B] does (Async, E)
+
+/// Runs all of `bodies` at the same time, gives the result of the one that ends first, and cancels
+/// the others. If one fails before that, the failure goes on. Panics if there is no body.
+fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
 
 /// Stops the task if it has been cancelled, and lets other tasks take a turn.
 fn check() -> Unit does Async
@@ -720,7 +738,7 @@ fn to_digit(character: Char) -> Option[u32]
 The time of the system, and moments as text and as dates in UTC.
 
 - `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arguments`, `FromField`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Display`, `Debug`, `Arguments`, `FromField`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
 
 ```ml
 /// The current time.
@@ -728,6 +746,9 @@ pub effect Clock {
   /// The moment of the call. The clock of the system can be set, so a later call can give an
   /// earlier time.
   fn now() -> Time
+  /// The nanoseconds since some moment of this run, for measuring: it never goes back, and only the
+  /// difference of two calls means something.
+  fn elapsed_nanos() -> i64
 }
 
 /// A day of the week. The week starts with Monday, as in ISO 8601.
@@ -768,46 +789,55 @@ pub type DurationError = { text: String }
 ```
 
 ```ml
+/// Runs `body` while the clock stands still at `time`, for a test. The clock of
+/// `async.simulate_at` goes on with everything that sleeps.
+fn at[T, E](time: Time, body: fn() -> T does (Clock, E)) -> T does E
+
 /// The milliseconds from the start of 1970 in UTC to a moment.
 fn unix_millis(time: local Time) -> i64
 
 /// The moment that is this many milliseconds after the start of 1970 in UTC.
 fn from_unix_millis(millis: i64) -> Time
 
-/// A length of time of this many milliseconds. A negative number gives zero.
+/// A length of time of this many milliseconds. Panics if the number is negative, as `seconds`,
+/// `minutes`, `hours`, and `days` do: `time.minus(duration)` goes back in time.
 fn millis(count: i64) -> Duration
 
-/// A length of time of this many seconds. A negative number gives zero. Panics if the milliseconds
-/// do not fit an `i64`; `checked_seconds` gives `None` instead.
+/// A length of time of this many seconds. Panics if the number is negative or the milliseconds do
+/// not fit an `i64`; `checked_seconds` gives `None` instead.
 fn seconds(count: i64) -> Duration
 
-/// `seconds`, or `None` if the milliseconds do not fit an `i64`.
+/// `seconds`, or `None` if the number is negative or the milliseconds do not fit an `i64`.
 fn checked_seconds(count: i64) -> Option[Duration]
 
-/// A length of time of this many minutes. A negative number gives zero. Panics if the milliseconds
-/// do not fit an `i64`, as `hours` and `days` do.
+/// A length of time of this many minutes.
 fn minutes(count: i64) -> Duration
 
-/// A length of time of this many hours, of 60 minutes each. A negative number gives zero.
+/// A length of time of this many hours, of 60 minutes each.
 fn hours(count: i64) -> Duration
 
-/// A length of time of this many days, of 24 hours each. A negative number gives zero. A day in a
-/// time zone can be shorter or longer: `Date.plus_days` of `std/date` counts those.
+/// A length of time of this many days, of 24 hours each. A day in a time zone can be shorter or
+/// longer: `Date.plus_days` of `std/date` counts those.
 fn days(count: i64) -> Duration
 
 /// The units of a length of time.
 fn parts(duration: local Duration) -> DurationParts
 
-/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
-/// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
-/// space between them. Only seconds can have up to three digits after a point.
-fn parse_duration(text: String) -> Duration does Fail[DurationError]
-
 /// The length of time in milliseconds.
 fn to_millis(duration: local Duration) -> i64
 
+/// The length of time in whole seconds. What is left of the last one is dropped.
+fn to_seconds(duration: local Duration) -> i64
+
 /// `Duration + Duration`, or `None` if the result does not fit an `i64`.
 fn checked_add(duration: local Duration, other: local Duration) -> Option[Duration]
+
+/// `Duration - Duration`, or `None` if `other` is longer.
+fn checked_sub(duration: local Duration, other: local Duration) -> Option[Duration]
+
+/// The duration this many times. Panics if the number is negative or the result does not fit an
+/// `i64`.
+fn times(duration: local Duration, count: i64) -> Duration
 
 /// The moment that is `duration` later. Panics if the result is not a `Time`; `checked_plus` gives
 /// `None` instead.
@@ -815,6 +845,13 @@ fn plus(time: local Time, duration: local Duration) -> Time
 
 /// `plus`, or `None` if the result is not a `Time`.
 fn checked_plus(time: local Time, duration: local Duration) -> Option[Time]
+
+/// The moment that is `duration` earlier. Panics if the result is not a `Time`; `checked_minus`
+/// gives `None` instead.
+fn minus(time: local Time, duration: local Duration) -> Time
+
+/// `minus`, or `None` if the result is not a `Time`.
+fn checked_minus(time: local Time, duration: local Duration) -> Option[Time]
 
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
 fn since(later: local Time, earlier: local Time) -> Duration
@@ -2182,6 +2219,10 @@ pub type DateError =
 /// The date with these numbers. The month is from 1 to 12.
 fn of(year: i32, month: i32, day: i32) -> Date does Fail[DateError]
 
+/// The date in a text of the program, such as `date"2026-12-22"`. The compiler checks it, so it
+/// cannot fail. `Date.parse` reads a date from outside, and `Date.of` makes one from numbers.
+fn date(text: Array[String], _values: Array[Never]) -> Date
+
 /// Reads a date such as `2026-12-22`.
 fn parse(text: String) -> Date does Fail[DateError]
 
@@ -2216,15 +2257,8 @@ fn plus_years(date: local Date, count: i32) -> Date
 /// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
 fn days_since(later: local Date, earlier: local Date) -> i64
 
-/// The time of day with these numbers.
-fn time(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError]
-
 /// The start of a day on the clocks, `00:00:00`.
 fn midnight() -> TimeOfDay
-
-/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.250`. Digits after the
-/// milliseconds are dropped.
-fn parse_time(text: String) -> TimeOfDay does Fail[DateError]
 
 /// The time of day this long after midnight, or `None` if that is a day or more.
 fn after_midnight(duration: local Duration) -> Option[TimeOfDay]
@@ -2244,15 +2278,20 @@ fn second(time: local TimeOfDay) -> i32
 /// The milliseconds of the second, from 0 to 999.
 fn millis(time: local TimeOfDay) -> i32
 
-/// Reads a date and a time of day such as `2026-12-22T09:30:00`, also without the seconds, as a
-/// form in a page writes it, and with digits after a point.
-fn parse_date_time(text: String) -> DateTime does Fail[DateError]
-
 /// The date and the time of day of a moment in UTC.
 fn in_utc(time: local Time) -> DateTime
 
 /// The moment of a date and a time of day in UTC.
 fn as_utc(local_time: local DateTime) -> Time
+```
+
+## `std/date_time`
+Reading a date and a time of day from text. The type and its other functions are in `std/date`.
+
+```ml
+/// Reads a date and a time of day such as `2026-12-22T09:30:00`, also without the seconds, as a
+/// form in a page writes it, and with digits after a point.
+fn parse(text: String) -> DateTime does Fail[DateError]
 ```
 
 ## `std/decimal`
@@ -2293,6 +2332,16 @@ fn rounded(value: local Decimal, places: usize) -> Decimal
 /// `value / divisor`, rounded to `places` digits after the `.` as `rounded` does. `None` if
 /// `divisor` is 0.
 fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal]
+```
+
+## `std/duration`
+Reading a length of time from text. The type and its other functions are in `std/clock`.
+
+```ml
+/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
+/// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
+/// space between them. Only seconds can have up to three digits after a point.
+fn parse(text: String) -> Duration does Fail[DurationError]
 ```
 
 ## `std/dynamo`
@@ -6504,7 +6553,8 @@ fn to_standard_error[T, E](
 fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[Entry]) does E
 
 /// Answers a request with `body`, and writes one entry `request` about it with the fields
-/// `method`, `path`, `status`, and `millis`, the time that `body` took. Its level is `Error` from
+/// `method`, `path`, `status`, and `millis`, the time that `body` took,
+/// with three digits after the point. Its level is `Error` from
 /// status 500 on, and `Info` otherwise. If the request has an ID (`remote.request_id`), every entry
 /// of `body` and this one have the field `request_id`.
 ///
@@ -8632,7 +8682,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Display, Debug, Arguments, FromField, Encode, Decode, Arbitrary, ToParts
+// Traits: Eq, Ord, Add, Sub, Display, Debug, Arguments, FromField, Encode, Decode, Arbitrary, ToParts
 
 /// A message without anything in it.
 pub type Empty = {
@@ -10075,7 +10125,7 @@ fn api_service[C: Decode + Call, T, E](
 
 ## `std/resilience`
 Wrappers that go around a block: retries, a breaker, a limit on how many run at once, and a
-rate limit. They use `Async`, and `Clock` when they need the time.
+rate limit. They use `Async`, `Clock` when they need the time, and `Random` when they need chance.
 
 ```ml
 /// How `retry` tries again.
@@ -10088,12 +10138,11 @@ pub type Retry = {
   largest: Duration,
   /// What the wait is multiplied by after each failed try.
   grow: f64,
-  /// How much of each wait is left to chance, from 0 to 1.
+  /// How much of each wait is left to chance, from 0 to 1, so that many programs that wait for the
+  /// same service do not come back at the same moment.
   chance: f64,
   /// The longest time from the first try to the start of the last one.
   limit: Duration,
-  /// The number that makes the waits differ between two programs.
-  seed: i64,
 }
 
 /// What `retry` does after a failure that the program names.
@@ -10198,16 +10247,22 @@ pub type Rate = { limit: usize, span: Duration }
 fn retry_policy() -> Retry
 
 /// Runs `body`, and tries it again when it fails with a failure that `decide` names. `decide`
-/// gives `Again` or `After` to try again, and `Stop` to give up. A wait grows from `first` by
-/// `grow`, stops at `largest`, and has `chance` of it taken at random from the try number and
-/// `seed`; `After(d)` waits at least `d`. It gives up and raises the last failure when `most`
+/// gives `Again` or `After` to try again, and `Stop` to give up; `for_http` is one for requests. A
+/// wait grows from `first` by `grow`, stops at `largest`, and is shorter by up to `chance` of it, at
+/// random; `After(d)` waits at least `d`. It gives up and raises the last failure when `most`
 /// tries are used or `limit` time has passed. `report`, if given, sees each wait and the end.
 fn retry[T, X, E](
   settings: Retry,
-  decide: fn(X) -> Decision,
+  decide: fn(X) -> Decision does (Clock, E),
   report: Option[fn(RetryEvent) -> Unit does E] = None,
-  body: fn() -> T does (Async, Clock, Fail[X], E),
-) -> T does (Async, Clock, Fail[X], E)
+  body: fn() -> T does (Async, Clock, Random, Fail[X], E),
+) -> T does (Async, Clock, Random, Fail[X], E)
+
+/// Whether a failed request of `std/http` is tried again, for `decide` of `retry`: after no answer,
+/// and after one with the status 429, 502, 503, or 504 that `decode` refused, as late as its
+/// `retry-after` says. The server can have done what a request without an answer asked for, so a
+/// request that must not be done twice needs something by which the server knows it again.
+fn for_http(error: HttpError) -> Decision does Clock
 
 /// The `retry-after` header of a response, as a wait. It reads whole seconds or an HTTP date. It
 /// gives `None` if the header is not there or cannot be read.
@@ -10885,6 +10940,19 @@ What only tests can do.
 ///
 /// The `defer` expressions that are pending in `body` do not run, as in a program that panics.
 fn assert_panics[T, E](body: fn() -> T does E) -> String does E
+```
+
+## `std/time_of_day`
+Making a time of day from numbers and from text. The type and its other functions are in
+`std/date`.
+
+```ml
+/// The time of day with these numbers.
+fn of(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError]
+
+/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.250`. Digits after the
+/// milliseconds are dropped.
+fn parse(text: String) -> TimeOfDay does Fail[DateError]
 ```
 
 ## `std/toml`

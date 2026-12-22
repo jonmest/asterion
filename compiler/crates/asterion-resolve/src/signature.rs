@@ -29,6 +29,15 @@ pub struct Signature {
     pub kind: SignatureKind,
 }
 
+impl Signature {
+    /// Whether a type stands anywhere in the signature.
+    #[must_use]
+    pub fn names(&self, item: ItemId) -> bool {
+        let mut types = self.types.iter();
+        types.any(|(_, ty)| matches!(ty.content, TypeRef::Named(named, _) if named == item))
+    }
+}
+
 /// The trait or implementation that a function belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Enclosing {

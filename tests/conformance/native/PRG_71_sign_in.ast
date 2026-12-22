@@ -38,6 +38,7 @@ fn still[T, E](body: fn() -> T does (Clock, Random, Async, E)) -> T does E {
   async.simulate {
     handle body() {
       Clock.now() => resume(Time.from_unix_millis(1800000000000))
+      Clock.elapsed_nanos() => resume(0)
       Random.bytes(count) => {
         let mut bytes: Array[u8] = []
         while bytes.len() < count {

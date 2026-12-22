@@ -116,6 +116,7 @@ impl Checker<'_, '_> {
             report = self.with_whole_row(report, first.declared, &effects);
         }
         report = report.note(self.advice_for_signature(&effects, &shown));
+        report = self.with_tag_advice(report, first.source.node);
         let is_main = self.text(self.item.name) == asterion_resolve::MAIN;
         self.report(if is_main {
             self.with_advice_for_main(report)
@@ -279,6 +280,7 @@ impl Checker<'_, '_> {
         };
         let report = Report::new(rule, self.place(source.node), format!("{can}, but {but}"));
         let report = self.passed_on(report.note(advice), &source, need.performed.node);
+        let report = self.with_tag_advice(report, source.node);
         self.report(self.with_echo(report, &source));
     }
 

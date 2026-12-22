@@ -52,6 +52,7 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation("Env", "var", RuntimeFunction::EnvVar),
     operation("Env", "zone", RuntimeFunction::EnvZone),
     operation("Clock", "now", RuntimeFunction::ClockNow),
+    operation("Clock", "elapsed_nanos", RuntimeFunction::ClockElapsedNanos),
     operation("Random", "bytes", RuntimeFunction::RandomBytes),
     operation("Files", "open", RuntimeFunction::FilesOpen),
     operation("Files", "read", RuntimeFunction::FilesRead),

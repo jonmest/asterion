@@ -203,9 +203,18 @@ test "the clock of a simulation goes on with what sleeps" {
   assert(async.simulate_at(start, times) == seen)
 }
 
+test "a simulation measures what sleeps" {
+  let nanos = async.simulate_at(Time.from_unix_millis(0)) {
+    let start = Clock.elapsed_nanos()
+    Async.sleep(Duration.millis(1500))
+    Clock.elapsed_nanos() - start
+  }
+  assert(nanos == 1500000000)
+}
+
 /// Handles `Clock` for a simulation inside of it, which has no time of day itself.
 fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
-  handle body() { Clock.now() => resume(Time.from_unix_millis(1000)) }
+  clock.at(Time.from_unix_millis(1000), body)
 }
 
 test "a simulation without a time of day leaves the clock to the handler around it" {

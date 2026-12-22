@@ -4,7 +4,7 @@ import std/clock with Duration, Time
 
 test "seconds that fit" {
   assert(Duration.checked_seconds(3).map(fn(duration) duration.to_millis()) == Some(3000))
-  assert(Duration.checked_seconds(-3).map(fn(duration) duration.to_millis()) == Some(0))
+  assert(Duration.checked_seconds(-3) == None)
   assert(
     Duration.checked_seconds(9223372036854775).map(fn(duration) duration.to_millis())
       == Some(9223372036854775000),

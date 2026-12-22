@@ -3,7 +3,7 @@
 use std::mem;
 
 use asterion_diag::Report;
-use asterion_resolve::{Expr, ExprId, SignatureKind};
+use asterion_resolve::{Expr, ExprId};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -13,7 +13,7 @@ use crate::code::effects::sources::InClosure;
 use crate::found::TypeAt;
 use crate::types::rows::{Inclusion, Unclear, UsedParameter, Waiting, When};
 use crate::types::ty::{Ty, TyId};
-use crate::types::unify::{Comparison, Mismatch, VariableKind};
+use crate::types::unify::{Mismatch, VariableKind};
 
 /// What happens to the effects of some code.
 pub(crate) enum Scope {
@@ -77,7 +77,7 @@ pub(crate) struct Need {
     pub(crate) performed: Performed,
     pub(crate) to: TyId,
     pub(crate) limit: Limit,
-    waiting: Waiting,
+    pub(crate) waiting: Waiting,
 }
 
 /// The effects that code in one place can have.
@@ -178,6 +178,11 @@ impl Checker<'_, '_> {
 
     /// Adds the effects of a call to those of the code around it (EFF-03, EFF-06).
     pub(crate) fn perform(&mut self, id: ExprId, row: TyId, name: Option<Symbol>) {
+        self.perform_at(self.node(id), id, row, name);
+    }
+
+    /// `perform` for a call that messages show at `node`, and not at all of the expression.
+    pub(crate) fn perform_at(&mut self, node: NodeId, id: ExprId, row: TyId, name: Option<Symbol>) {
         let effects = self.unifier.effects(row);
         if !effects.known.is_empty() || effects.rest.is_some() {
             self.found.effects.push(TypeAt { id, ty: row });
@@ -186,7 +191,7 @@ impl Checker<'_, '_> {
                 caught: Vec::new(),
                 name,
                 operation: self.called_effect(id),
-                node: self.node(id),
+                node,
                 call: Some(id),
             });
         }
@@ -376,42 +381,6 @@ impl Checker<'_, '_> {
             }
             (None, Ty::Effect(..)) => format!("{subject} can use the effect `{text}`"),
             (None, _) => format!("{subject} can have any effect of `{text}`"),
-        }
-    }
-
-    /// Reports effects of a test that it has to handle itself (MOD-23).
-    fn only_failures(&mut self, performed: &mut Performed) {
-        for effect in self.unifier.effects(performed.row).known {
-            let is_failure = self.error_of(effect).is_some();
-            let is_same = |other: &TyId| self.unifier.compare(effect, *other) == Comparison::Equal;
-            if is_failure || performed.caught.iter().any(is_same) {
-                continue;
-            }
-            let need = Need {
-                performed: performed.clone(),
-                to: performed.row,
-                limit: Limit::Test,
-                waiting: Waiting::No,
-            };
-            self.report_missing_effect(effect, &need);
-            performed.caught.push(effect);
-        }
-    }
-
-    /// Looks for effects of a test that were not known before.
-    pub(crate) fn check_effects_of_test(&mut self) {
-        if self.signature.kind != SignatureKind::Test || self.error.is_some() {
-            return;
-        }
-        if let Some(row) = self.found.row {
-            self.only_failures(&mut Performed {
-                row,
-                caught: Vec::new(),
-                name: None,
-                operation: None,
-                node: self.node(self.body.value),
-                call: None,
-            });
         }
     }
 }

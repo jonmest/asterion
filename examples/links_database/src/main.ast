@@ -61,9 +61,8 @@ fn small_table(request: dynamo.Request) -> Answer does Fail[DynamoError] {
 
 /// What the service answers at the start of 1970.
 fn answered(request: Request) -> Response does Fail[String] {
-  handle dynamo.answered(small_table, fn() http.answer(routes(), request)) {
-    Clock.now() => resume(Time.from_unix_millis(0))
-  }
+  with clock.at(Time.from_unix_millis(0))
+  dynamo.answered(small_table, fn() http.answer(routes(), request))
 }
 
 test "a link is kept, or refused with the reason" {

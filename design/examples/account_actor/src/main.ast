@@ -12,7 +12,7 @@ type Refused = | TooLittleMoney deriving (Eq, Debug)
 
 fn account(inbox: Channel[Message]) -> Unit does Async {
   let mut balance: i64 = 0
-  while let Some(message) = inbox.receive() {
+  for message in inbox {
     match message {
       Deposit(amount) => balance += amount
       Withdraw(amount, reply) if amount > balance => reply(Err(TooLittleMoney))
