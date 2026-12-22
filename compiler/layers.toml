@@ -225,6 +225,11 @@ external = []
 internal = ["asterion-diag", "asterion-span", "asterion-spec"]
 external = ["serde_json"]
 
+# Asterion code from `.proto` files (decision 0054).
+[crates.asterion-proto]
+internal = []
+external = []
+
 [crates.asterion-lsp]
 internal = [
   "asterion-diag",
@@ -249,10 +254,11 @@ internal = [
   "asterion-mir-counts",
   "asterion-mir-lower",
   "asterion-mir-verify",
+  "asterion-proto",
   "asterion-render",
 ]
 external = ["clap", "rustix", "sha2", "toml"]
 
 [crates.xtask]
-internal = ["asterion-syntax"]
+internal = ["asterion-fmt", "asterion-proto", "asterion-syntax"]
 external = ["serde_json", "toml"]

@@ -61,6 +61,30 @@ const LIBRARY: &[(&str, &str)] = &[
         "std/console",
         include_str!("../../../../../stdlib/src/console.ast"),
     ),
+    (
+        "std/proto",
+        include_str!("../../../../../stdlib/src/proto.ast"),
+    ),
+    (
+        "std/proto/json",
+        include_str!("../../../../../stdlib/src/proto/json.ast"),
+    ),
+    (
+        "std/proto/known",
+        include_str!("../../../../../stdlib/src/proto/known.ast"),
+    ),
+    (
+        "std/proto/schema",
+        include_str!("../../../../../stdlib/src/proto/schema.ast"),
+    ),
+    (
+        "std/proto/special",
+        include_str!("../../../../../stdlib/src/proto/special.ast"),
+    ),
+    (
+        "std/proto/wire",
+        include_str!("../../../../../stdlib/src/proto/wire.ast"),
+    ),
     ("std/csv", include_str!("../../../../../stdlib/src/csv.ast")),
     (
         "std/crypto",

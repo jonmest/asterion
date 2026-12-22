@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package google.protobuf;
+
+// Names of fields, such as those that a request changes.
+message FieldMask {
+  // Each with dots between the names, such as `customer.name`.
+  repeated string paths = 1;
+}

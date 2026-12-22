@@ -1,0 +1,388 @@
+//! Protocol Buffers: messages as records, and as the bytes that programs in other languages read.
+//! `asterion proto` makes the records, and what is needed here for them, from `.proto` files.
+
+import std/proto/schema
+import std/proto/wire with Wire, broken
+
+/// Why bytes or JSON are not the message that the program reads.
+pub type ProtoError = wire.ProtoError
+
+/// A field of a message in its bytes.
+pub type Field = wire.Field
+
+/// A `.proto` file, with what it says about its messages.
+pub type File = schema.File
+
+/// Reads what `asterion proto` writes about a `.proto` file: a `FileDescriptorProto` in base64. It
+/// panics for another text.
+pub fn file(text: String, imports: Array[File]) -> File { schema.file(text, imports) }
+
+/// A message of a `.proto` file. `asterion proto` writes the implementation.
+pub trait Message {
+  /// Its whole name, such as `shop.v1.Order`.
+  fn full_name() -> String
+  /// The `.proto` file that has it.
+  fn file() -> File
+  /// The message without anything in it: zeros, empty texts, and `None`. So
+  /// `{ Order.empty() with id: 7 }` still compiles when the message gets another field.
+  fn empty() -> Self
+  fn to_fields(self) -> Array[Field]
+  fn from_fields(read: Fields) -> Self does Fail[ProtoError]
+}
+
+/// An `enum` of a `.proto` file. `asterion proto` writes the implementation.
+pub trait Enumeration {
+  fn number(self) -> i32
+  fn from_number(number: i32) -> Self
+}
+
+/// The bytes of a message.
+pub fn encode[T: Message](message: T) -> Array[u8] { wire.join(message.to_fields()) }
+
+/// The message in bytes. Fields that the program does not know stay in the message, in the field
+/// `unknown`, and `encode` writes them again.
+pub fn decode[T: Message](bytes: local Array[u8]) -> T does Fail[ProtoError] {
+  T.from_fields(fields_of(wire.split(bytes)))
+}
+
+/// The fields of a message that the program does not know, because it was built with an older
+/// `.proto` file than whoever sent the message.
+pub opaque type Unknown = { fields: Array[Field] } deriving (Eq)
+
+/// How many there are.
+impl Debug for Unknown {
+  fn debug(local self) -> String { "Unknown(${self.fields.len()})" }
+}
+
+/// No unknown fields.
+pub fn no_unknown() -> Unknown { Unknown { fields: [] } }
+
+/// How the values of a type go into a field and come back. Each type of a `.proto` file has one,
+/// such as `proto.sint32`.
+pub opaque type Kind[T] = {
+  /// The form of its bytes: 0 for a number of any length, 1 and 5 for 64 and 32 bits, 2 for bytes
+  /// with a length, and 3 for a group.
+  code: u32,
+  usual: T,
+  is_usual: fn(T) -> Bool,
+  write: fn(T) -> Wire,
+  read: fn(Wire, u32) -> T does Fail[ProtoError],
+}
+
+fn other[T](found: Wire) -> T does Fail[ProtoError] {
+  let name = match found {
+    Varint(_) => "a number"
+    Fixed64(_) => "64 bits"
+    Fixed32(_) => "32 bits"
+    Bytes(_) => "bytes"
+    Group(_) => "a group"
+  }
+  broken("a field has ${name} where the message has something else")
+}
+
+/// A kind whose numbers have any length. A number that is too large for the type loses its high
+/// bits, as in the libraries of others.
+fn varints[T: Eq](zero: T, to: kept fn(T) -> u64, from: kept fn(u64) -> T) -> Kind[T] {
+  Kind {
+    code: 0,
+    usual: zero,
+    is_usual: fn(value: T) value == zero,
+    write: fn(value: T) Varint(to(value)),
+    read: fn(found: Wire, _: u32) match found { Varint(number) => from(number), _ => other(found) },
+  }
+}
+
+fn fixed64s[T: Eq](zero: T, to: kept fn(T) -> u64, from: kept fn(u64) -> T) -> Kind[T] {
+  Kind {
+    code: 1,
+    usual: zero,
+    is_usual: fn(value: T) to(value) == 0,
+    write: fn(value: T) Fixed64(to(value)),
+    read: fn(found: Wire, _: u32) match found {
+      Fixed64(number) => from(number)
+      _ => other(found)
+    },
+  }
+}
+
+fn fixed32s[T: Eq](zero: T, to: kept fn(T) -> u32, from: kept fn(u32) -> T) -> Kind[T] {
+  Kind {
+    code: 5,
+    usual: zero,
+    is_usual: fn(value: T) to(value) == 0,
+    write: fn(value: T) Fixed32(to(value)),
+    read: fn(found: Wire, _: u32) match found {
+      Fixed32(number) => from(number)
+      _ => other(found)
+    },
+  }
+}
+
+/// The number with the same 64 bits, which is above all of `i64` for one below zero.
+fn unsigned(value: i64) -> u64 {
+  value.try_to_u64().unwrap_or_else {
+    18446744073709551615 - (-(value + 1)).try_to_u64().unwrap_or(0)
+  }
+}
+
+fn signed(value: u64) -> i64 {
+  value.try_to_i64().unwrap_or_else {
+    -(18446744073709551615 - value).try_to_i64().unwrap_or(0) - 1
+  }
+}
+
+fn low(value: u64) -> u32 { (value % 4294967296).try_to_u32().unwrap_or(0) }
+
+fn signed_low(value: u64) -> i32 { signed_32(low(value)) }
+
+fn signed_32(value: u32) -> i32 {
+  let whole = value.to_i64()
+  let whole = if whole > 2147483647 { whole - 4294967296 } else { whole }
+  whole.try_to_i32().unwrap_or(0)
+}
+
+/// Numbers near zero as small numbers, also those below it: 0, -1, 1, -2 as 0, 1, 2, 3.
+fn zigzag(value: i64) -> u64 {
+  let double = unsigned(value).shift_left(1)
+  if value < 0 { double.bit_not() } else { double }
+}
+
+fn from_zigzag(value: u64) -> i64 {
+  let half = signed(value / 2)
+  if value % 2 == 1 { -half - 1 } else { half }
+}
+
+pub let int32: Kind[i32] = varints(0, fn(value: i32) unsigned(value.to_i64()), signed_low)
+pub let int64: Kind[i64] = varints(0, unsigned, signed)
+pub let uint32: Kind[u32] = varints(0, fn(value: u32) value.to_u64(), low)
+pub let uint64: Kind[u64] = varints(0, fn(value: u64) value, fn(value: u64) value)
+pub let sint32: Kind[i32] = varints(
+  0,
+  fn(value: i32) zigzag(value.to_i64()),
+  fn(value: u64) from_zigzag(low(value).to_u64()).try_to_i32().unwrap_or(0),
+)
+pub let sint64: Kind[i64] = varints(0, zigzag, from_zigzag)
+pub let bool: Kind[Bool] =
+  varints(false, fn(value: Bool) if value { 1 } else { 0 }, fn(value: u64) value != 0)
+pub let fixed64: Kind[u64] = fixed64s(0, fn(value: u64) value, fn(value: u64) value)
+pub let sfixed64: Kind[i64] = fixed64s(0, unsigned, signed)
+pub let double: Kind[f64] = fixed64s(0.0, fn(value: f64) value.to_bits(), f64.from_bits)
+pub let fixed32: Kind[u32] = fixed32s(0, fn(value: u32) value, fn(value: u32) value)
+pub let sfixed32: Kind[i32] = fixed32s(0, fn(value: i32) low(unsigned(value.to_i64())), signed_32)
+pub let float: Kind[f32] = fixed32s(0.0, fn(value: f32) value.to_bits(), f32.from_bits)
+pub let bytes: Kind[Array[u8]] = Kind {
+  code: 2,
+  usual: [],
+  is_usual: fn(value: Array[u8]) value.is_empty(),
+  write: fn(value: Array[u8]) Bytes(value),
+  read: fn(found: Wire, _: u32) match found { Bytes(bytes) => bytes, _ => other(found) },
+}
+pub let string: Kind[String] = Kind {
+  code: 2,
+  usual: "",
+  is_usual: fn(value: String) value.is_empty(),
+  write: fn(value: String) Bytes(value.to_bytes()),
+  read: fn(found: Wire, _: u32) match found {
+    Bytes(bytes) => match String.from_bytes(bytes) {
+      Some(text) => text
+      None => broken("a text is not UTF-8")
+    }
+    _ => other(found)
+  },
+}
+
+/// The kind of an `enum`.
+pub fn enumeration[T: Enumeration]() -> Kind[T] {
+  Kind {
+    code: 0,
+    usual: T.from_number(0),
+    is_usual: fn(value: T) value.number() == 0,
+    write: fn(value: T) Varint(unsigned(value.number().to_i64())),
+    read: fn(found: Wire, _: u32) match found {
+      Varint(number) => T.from_number(signed_low(number))
+      _ => other(found)
+    },
+  }
+}
+
+/// The kind of a message.
+pub fn message[T: Message]() -> Kind[T] {
+  Kind {
+    code: 2,
+    usual: T.empty(),
+    is_usual: fn(_: T) false,
+    write: fn(value: T) Bytes(encode(value)),
+    read: fn(found: Wire, depth: u32) match found {
+      Bytes(bytes) => read_inside(wire.split(bytes), depth)
+      _ => other(found)
+    },
+  }
+}
+
+/// The kind of a message in the old form of `proto2` that is called a group.
+pub fn group[T: Message]() -> Kind[T] {
+  Kind {
+    code: 3,
+    usual: T.empty(),
+    is_usual: fn(_: T) false,
+    write: fn(value: T) Group(value.to_fields()),
+    read: fn(found: Wire, depth: u32) match found {
+      Group(fields) => read_inside(fields, depth)
+      _ => other(found)
+    },
+  }
+}
+
+fn read_inside[T: Message](all: Array[Field], depth: u32) -> T does Fail[ProtoError] {
+  if depth >= wire.deepest() { wire.too_deep() }
+  T.from_fields(Fields { all, depth: depth + 1 })
+}
+
+/// All fields of a message, from those of each field, and the unknown ones at the end.
+pub fn fields(known: Array[Array[Field]], unknown: Unknown) -> Array[Field] {
+  known.push(unknown.fields).flatten()
+}
+
+/// A field that is left out when it has the value that it has without being there.
+pub fn one[T](number: u32, kind: Kind[T], value: T) -> Array[Field] {
+  let is_usual = kind.is_usual
+  if is_usual(value) { [] } else { always(number, kind, value) }
+}
+
+/// A field that is always written, such as the one of a `oneof` that a message has.
+pub fn always[T](number: u32, kind: Kind[T], value: T) -> Array[Field] {
+  let write = kind.write
+  [Field { number, value: write(value) }]
+}
+
+/// A field that says whether it is there.
+pub fn optional[T](number: u32, kind: Kind[T], value: Option[T]) -> Array[Field] {
+  match value {
+    Some(value) => always(number, kind, value)
+    None => []
+  }
+}
+
+/// A `repeated` field, each value for itself.
+pub fn repeated[T](number: u32, kind: Kind[T], values: Array[T]) -> Array[Field] {
+  let write = kind.write
+  values.map(fn(value) Field { number, value: write(value) })
+}
+
+/// A `repeated` field of numbers, all together.
+pub fn packed[T](number: u32, kind: Kind[T], values: Array[T]) -> Array[Field] {
+  if values.is_empty() { return [] }
+  [Field { number, value: Bytes(wire.pack(values.map(kind.write))) }]
+}
+
+/// A `map` field.
+pub fn map[K, V](number: u32, key: Kind[K], value: Kind[V], entries: Map[K, V]) -> Array[Field] {
+  entries.to_array().map(fn(entry) {
+    let inside = always(1, key, entry.0).concat(always(2, value, entry.1))
+    Field { number, value: Bytes(wire.join(inside)) }
+  })
+}
+
+/// The fields in the bytes of a message, which `from_fields` reads.
+pub opaque type Fields = { all: Array[Field], depth: u32 }
+
+/// Fields, to read them as `from_fields` does.
+pub fn fields_of(all: Array[Field]) -> Fields { Fields { all, depth: 0 } }
+
+/// The field `number`, if it is there. If it is there several times, the last one counts, and
+/// messages become one, as the rules of Protocol Buffers say.
+pub fn read_optional[T](
+  fields: Fields,
+  number: u32,
+  kind: Kind[T],
+) -> Option[T] does Fail[ProtoError] {
+  let mut last: Option[Wire] = None
+  for field in fields.all {
+    if field.number == number {
+      last = match (last, field.value) {
+        (Some(Bytes(before)), Bytes(after)) if kind.code == 2 && merges(kind) =>
+          Some(Bytes(before.concat(after)))
+        (_, value) => Some(value)
+      }
+    }
+  }
+  let read = kind.read
+  match last {
+    Some(value) => Some(read(value, fields.depth))
+    None => None
+  }
+}
+
+/// Whether the kind is one of messages: only their values are never left out.
+fn merges[T](kind: Kind[T]) -> Bool {
+  let is_usual = kind.is_usual
+  !is_usual(kind.usual)
+}
+
+/// The field `number`, or what it is without being there.
+pub fn read_one[T](fields: Fields, number: u32, kind: Kind[T]) -> T does Fail[ProtoError] {
+  read_optional(fields, number, kind).unwrap_or(kind.usual)
+}
+
+/// The field `number`, which has to be there.
+pub fn read_required[T](fields: Fields, number: u32, kind: Kind[T]) -> T does Fail[ProtoError] {
+  match read_optional(fields, number, kind) {
+    Some(value) => value
+    None => broken("the field ${number}, which is required, is not there")
+  }
+}
+
+/// The values of a `repeated` field, together or each for itself.
+pub fn read_repeated[T](
+  fields: Fields,
+  number: u32,
+  kind: Kind[T],
+) -> Array[T] does Fail[ProtoError] {
+  let read = kind.read
+  let mut values: Array[T] = []
+  for field in fields.all {
+    if field.number != number { continue }
+    match field.value {
+      Bytes(bytes) if kind.code != 2 => {
+        for value in wire.unpack(bytes, kind.code) {
+          values = values.push(read(value, fields.depth))
+        }
+      }
+      value => values = values.push(read(value, fields.depth))
+    }
+  }
+  values
+}
+
+/// The entries of a `map` field.
+pub fn read_map[K: Ord, V](
+  fields: Fields,
+  number: u32,
+  key: Kind[K],
+  value: Kind[V],
+) -> Map[K, V] does Fail[ProtoError] {
+  let mut entries: Map[K, V] = Map.new()
+  for field in fields.all {
+    if field.number != number { continue }
+    let inside = match field.value {
+      Bytes(bytes) => Fields { all: wire.split(bytes), depth: fields.depth }
+      found => other(found)
+    }
+    entries = entries.insert(read_one(inside, 1, key), read_one(inside, 2, value))
+  }
+  entries
+}
+
+/// Which of the fields of a `oneof` is there: the last one, or 0 for none.
+pub fn read_which(fields: Fields, numbers: Array[u32]) -> u32 {
+  let mut last: u32 = 0
+  for field in fields.all {
+    if numbers.contains(field.number) { last = field.number }
+  }
+  last
+}
+
+/// The fields with other numbers than these.
+pub fn read_unknown(fields: Fields, known: Array[u32]) -> Unknown {
+  Unknown { fields: fields.all.filter(fn(field) !known.contains(field.number)) }
+}

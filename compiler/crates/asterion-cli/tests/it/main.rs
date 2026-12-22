@@ -18,6 +18,8 @@ mod library;
 #[cfg(test)]
 mod program;
 #[cfg(test)]
+mod proto;
+#[cfg(test)]
 mod random;
 #[cfg(test)]
 mod services;

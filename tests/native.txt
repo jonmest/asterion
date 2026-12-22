@@ -356,4 +356,5 @@ types/TYP_63_integer_functions.ast
 types/TYP_64_zero_divisors.ast
 types/messages.ast
 programs/PRG_50_csv.ast
+programs/PRG_74_messages.ast
 types/TYP_23_order_of_booleans.ast

@@ -125,6 +125,7 @@ Every technical word we use, sorted by where you meet it.
 | **Pool** | Connections that are kept open and used again |
 | **Kafka**, **topic**, **partition** | Servers that keep messages in *topics*, so that programs can read them later, more than once, and each at its own pace. A topic is divided into *partitions*, and messages stay in order only within one. `std/kafka` is its client |
 | **Group**, **member** (of Kafka) | Programs that share out the messages of topics: each partition belongs to one *member* of the group, and the servers keep how far the group is done with it |
+| **Protocol Buffers**, **`.proto` file**, **message** | A way to write data as few bytes that programs in all languages read. A *`.proto` file* says which fields each *message* has, each with a number that stands for its name in the bytes. `asterion proto` makes records from it |
 | **SASL**, **SCRAM** | The ways in which a program says who it is to a server such as Kafka. With SCRAM, the server never gets the password itself |
 | **rustls**, **ring** | A Rust library for TLS, and the library of cryptography in Rust, C, and assembly under it |
 | **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |

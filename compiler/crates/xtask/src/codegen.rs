@@ -2,6 +2,7 @@
 
 mod command;
 mod library;
+mod proto;
 mod rules;
 mod traits;
 

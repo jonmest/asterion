@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package google.protobuf;
+
+// A length of time, also one below zero. `span` makes a `Duration` of `std/clock` from it, and `known.duration` goes back.
+message Duration {
+  int64 seconds = 1;
+  // The billionths of a second, with the same sign as the seconds.
+  int32 nanos = 2;
+}

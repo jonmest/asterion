@@ -25,6 +25,7 @@ pub(crate) fn run(
         .filter(|compiled| compiled.compilation.program.is_some())
     {
         changes::api::warn(path, &compiled.compilation.apis, err)?;
+        changes::proto::warn(path, err)?;
     }
     let Some((Some(program), places)) =
         compiled.map(|compiled| (compiled.compilation.program, compiled.places))

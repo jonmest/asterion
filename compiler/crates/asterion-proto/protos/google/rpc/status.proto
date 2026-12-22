@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package google.rpc;
+
+import "google/protobuf/any.proto";
+
+// Why a call failed, as `std/grpc` sends it when it has details.
+message Status {
+  // The number of a `Code` of `std/grpc`.
+  int32 code = 1;
+  string message = 2;
+  // What programs can read about it, such as `BadRequest`.
+  repeated google.protobuf.Any details = 3;
+}

@@ -27,7 +27,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::build::app;
 use crate::build::target::{self, Target};
-use crate::changes::commands;
+use crate::changes::{commands, proto};
 use crate::packages::new::{self, Kind};
 use crate::packages::search::targets::Purpose;
 use crate::packages::{editor, workspace};
@@ -98,6 +98,9 @@ fn run() -> io::Result<ExitCode> {
     }
     if let Some(("api", arguments)) = matches.subcommand() {
         return api(arguments);
+    }
+    if let Some(("proto", arguments)) = matches.subcommand() {
+        return proto::start(program_path(arguments), arguments);
     }
     if let Some(("test", arguments)) = matches.subcommand() {
         return test_program(arguments);
@@ -347,6 +350,7 @@ fn command() -> Command {
         .subcommand(app::command())
         .subcommand(lsp_command())
         .subcommand(new_command())
+        .subcommand(proto::command())
         .subcommand(commands::publish_command().arg(program_argument()))
         .subcommand(
             Command::new("run")

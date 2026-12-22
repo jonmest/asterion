@@ -1446,3 +1446,36 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Files and names:** each text source is parsed when it is added; a failure is kept as a problem with the given name, and the other sources still load. `with_file` reads a file and picks TOML, YAML, or JSON from the end of its name; a file that cannot be read, or whose name says none of the three, is a problem with the path as its source.
   - **Environment and command line:** a field's path is its names joined; the environment variable is the prefix and those names in capitals with `_`, such as `APP_DATABASE_URL` for `database_url`, and nested fields join with `_` too. A variable that is not set does nothing. If the default of a field is text, or the field takes text in the empty value that `Decode` finds, its value stays text; otherwise it is read as YAML, and a wrong kind is a problem named by the variable. The command line takes `--name value` or `--name=value`, where `_` and `-` are the same and nested fields may be joined with `-` or `.`; a Boolean setting may stand alone as `true`. A name that is not a setting, a value that is missing, and an argument that is not an option are problems. A problem from a command line option names the option, not its value.
   - **All problems at once:** `read` gives all problems of all sources in one list, each with where the value came from: `defaults`, a source name or path, `environment variable APP_PORT`, or `command line --port`. A value that does not fit `T` is reported at its place, the same field is put back to its default value, and `read` goes on to find the next one; when all such values are put back, the rest of the record is checked. Every field that is missing and has no default is reported too, by its name. No value, and no `Secret` of `std/log` (`[PRG-33]`), is ever written into a `Problem`, also not when the field has the type `Secret`.
+
+## 11. Protocol Buffers and gRPC
+- **[PRG-74]** **Protocol Buffers:** A package has the messages of `.proto` files as modules, which `asterion proto [<folder>]` makes. They are ordinary code that is kept in the repository, so that an editor, a reader, and a build see it without another step:
+  ```proto
+  message Order {
+    int64 id = 1;
+    optional string note = 2;
+    repeated Item items = 3;
+  }
+  ```
+  ```ml
+  let order = { Order.empty() with id: 7, items: [{ Item.empty() with name: "tea" }] }
+  let bytes = proto.encode(order)
+  let same: Order = proto.decode(bytes)
+  ```
+  - **The files:** The command reads the `.proto` files in the folder `proto` of the package and writes `src/<path>.ast` for each `proto/<path>.proto`. It needs no other program. `[proto]` in `asterion.toml` can name other `folders`, in each of which imports are looked for, and the `files` to make modules from, instead of all in the first folder. A file whose types they use gets a module as well. An import that is not there is a mistake only if a type is missing because of it, since many files import what only the options of other tools need. A module that is made from a file that is gone is removed. `asterion proto --check` writes nothing and fails if a module is not what its file says, and `asterion build` and `asterion test` warn about it.
+  - **The language of the files:** `proto3`, the editions 2023 and 2024, and of `proto2` what is still met: `required`, default values, which the comment of the field names, and groups. Extensions are left out, and their fields are unknown ones. Comments become doc comments.
+  - **Types:** A message is a record, and an `enum` is a sum type with the variant `Other(i32)` for numbers that the program does not know. A type inside of a message has the name of the message before its own. The names of fields, variants, and operations have the form of the language, the variants without the name of the `enum` before them, and `_` stands after a name that is a word of the language or taken.
+
+    | In the file | In the record |
+    |---|---|
+    | `double`, `float`, `bool`, `string`, `bytes` | `f64`, `f32`, `Bool`, `String`, `Array[u8]` |
+    | `int32`, `sint32`, `sfixed32`, and those with `64` | `i32`, `i64` |
+    | `uint32`, `fixed32`, and those with `64` | `u32`, `u64` |
+    | A message, or a field with `optional` | `Option` of the type |
+    | `repeated`, `map` | `Array`, `Map` |
+    | `oneof` | `Option` of a sum type with one variant for each of its fields |
+
+  - **Messages in the program:** Each implements the trait `Message` of `std/proto`. `Order.empty()` is a message without anything in it, and `with` fills it, so that code still compiles when the message gets a field. `proto.encode(message)` gives its bytes, and `proto.decode(bytes)` the message, or fails with `ProtoError`. Fields that the program does not know are kept in the field `unknown` and written again.
+  - **Limits:** A message can have at most a million fields, and messages can be at most 100 deep inside of each other. Bytes that go beyond, or that are no message, are a failure and never a panic.
+  - **Known messages:** `std/proto/known` has the messages of `google/protobuf` that files import: `Timestamp`, `Duration`, `Any`, `Struct`, `Value`, `ListValue`, `FieldMask`, `Empty`, and those around plain values, such as `StringValue`. `known.timestamp(time)` and `time(timestamp)` go between a `Timestamp` and a `Time`, `known.duration` and `span` between a `Duration` and that of `std/clock`, and `known.any(message)` and `unpacked(any)` put a message into an `Any` and take it out.
+  - **JSON:** `to_json(message)`, `to_text(message)`, `from_json(json)`, and `from_text(text)` of `std/proto/json` are the JSON form of `proto3`, with those of the known messages. It is another form than that of `[TYP-26]`, because programs in other languages read it. A field that a message does not have is a failure with its place. The bytes of an `Any` whose type the files of the message do not have stay in base64.
+  - `std/proto` works on both targets.
