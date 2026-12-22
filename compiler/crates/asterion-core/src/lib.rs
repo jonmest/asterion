@@ -9,7 +9,6 @@ mod foreign;
 mod in_place;
 mod pattern;
 mod traits;
-mod traits_display;
 mod tree;
 mod ty;
 mod used;
