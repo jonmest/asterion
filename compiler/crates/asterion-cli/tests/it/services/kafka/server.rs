@@ -36,6 +36,15 @@ pub(super) struct Server {
     address: SocketAddr,
     kept: Mutex<Kept>,
     has_ended: AtomicBool,
+    fault: Fault,
+}
+
+/// What the server does wrong, or unlike most.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Fault {
+    None,
+    /// It changes a letter in the second batch of messages, and leaves the checksum as it was.
+    Damage,
 }
 
 /// What the server keeps.
@@ -53,12 +62,13 @@ struct Kept {
 
 impl Server {
     /// Runs `test` with a server.
-    pub(super) fn during(test: impl FnOnce(&Server)) {
+    pub(super) fn during(fault: Fault, test: impl FnOnce(&Server)) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let server = Server {
             address: listener.local_addr().unwrap(),
             kept: Mutex::default(),
             has_ended: AtomicBool::new(false),
+            fault,
         };
         thread::scope(|scope| {
             let end = End(&server);
@@ -162,8 +172,12 @@ impl Server {
         // The acknowledgements that it wants, and its time limit.
         assert_eq!(request.short(), -1, "every replica has to keep a message");
         request.int();
-        let batch = request.place(Request::bytes).to_vec();
+        let mut batch = request.place(Request::bytes).to_vec();
         let mut kept = self.kept.lock().unwrap();
+        if self.fault == Fault::Damage && kept.batches.len() == 1 {
+            let place = batch.windows(3).position(|text| text == b"100").unwrap();
+            batch[place] = b'9';
+        }
         let first = kept.next;
         let count = i32::from_be_bytes(batch[57..61].try_into().unwrap());
         kept.next += i64::from(count);

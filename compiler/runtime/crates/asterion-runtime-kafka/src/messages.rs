@@ -135,9 +135,10 @@ impl Place {
 }
 
 impl Received {
-    /// A copy of a message of a partition that `librdkafka` lends us.
-    pub(crate) fn of(partition: &Partition, message: &BorrowedMessage<'_>) -> Received {
-        Received {
+    /// A copy of a message of a partition that `librdkafka` lends us, or `None` if its headers
+    /// cannot be read.
+    pub(crate) fn of(partition: &Partition, message: &BorrowedMessage<'_>) -> Option<Received> {
+        Some(Received {
             place: Place {
                 topic: partition.topic.clone(),
                 partition: partition.number,
@@ -146,8 +147,8 @@ impl Received {
             time: message.timestamp().to_millis().unwrap_or_default(),
             key: message.key().map(<[u8]>::to_vec),
             value: message.payload().map(<[u8]>::to_vec),
-            headers: native::headers(message).unwrap_or_default(),
-        }
+            headers: native::headers(message)?,
+        })
     }
 
     /// A new `Received` of the program.

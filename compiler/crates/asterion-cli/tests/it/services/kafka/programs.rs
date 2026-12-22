@@ -12,7 +12,7 @@ use std::io::{BufRead, BufReader, Lines};
 use std::path::{Path, PathBuf};
 use std::process::{self, Child, ChildStdout, Command, Output, Stdio};
 
-use super::server::Server;
+use super::server::{Fault, Server};
 use crate::files::folder;
 
 /// Whether the start program with the client of Kafka is there. `just test` prints the answer.
@@ -60,7 +60,7 @@ fn a_program_sends_messages_and_gets_again_what_it_did_not_finish() {
     if !has_client() {
         return;
     }
-    Server::during(|server| {
+    Server::during(Fault::None, |server| {
         let output = asterion(
             &["run", "--target", "native", &scripted()],
             &server.servers(),
@@ -88,6 +88,31 @@ fn a_program_sends_messages_and_gets_again_what_it_did_not_finish() {
         assert_eq!(lines, expected);
         // The last message is not done, and both members left the group.
         assert_eq!(server.counts(), (3, Some(2), 2));
+    });
+}
+
+// [PRG-31]
+#[test]
+fn a_damaged_message_is_a_failure_and_not_left_out() {
+    if !has_client() {
+        return;
+    }
+    let program = built("kafka_damaged", include_str!("damaged/main.ast"));
+    Server::during(Fault::Damage, |server| {
+        let output = Command::new(&program)
+            .env("KAFKA_SERVERS", server.servers())
+            .output()
+            .unwrap();
+        let printed = text(&output.stdout);
+        let lines: Vec<&str> = printed.lines().collect();
+        let [first, last] = lines[..] else {
+            panic!("{printed}{}", text(&output.stderr));
+        };
+        assert_eq!(first, "orders/0/0 pay 100 to Ada");
+        let expected = "failed: the next message of `orders/0` cannot be read: ";
+        assert!(last.starts_with(expected), "{last}");
+        // Neither the damaged message nor the one after it is done.
+        assert_eq!(server.counts(), (3, Some(1), 1));
     });
 }
 

@@ -1,5 +1,6 @@
 //! What the thread of a member and the program share, and what the thread does.
 
+use std::mem;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -30,6 +31,8 @@ pub(super) struct Shared {
     /// Why no more messages come. It has a lock of its own, because `librdkafka` can report a
     /// problem while a message is taken.
     pub(super) problem: Mutex<Option<Problem>>,
+    /// What `librdkafka` said last about an error.
+    reason: Mutex<String>,
     /// A message came, one can be given again, or a problem did.
     pub(super) came: Notify,
     /// The handling of a message ended, or the membership does.
@@ -56,6 +59,7 @@ impl Shared {
                 is_leaving: false,
             }),
             problem: Mutex::new(None),
+            reason: Mutex::new(String::new()),
             came: Notify::new(),
             ended: Condvar::new(),
         }
@@ -65,7 +69,16 @@ impl Shared {
         let mut state = lock(&self.state);
         state
             .lines
-            .take(Queue::next, |message| message.place.offset)
+            .take(|queue| queue.next(self), |message| message.place.offset)
+    }
+
+    pub(super) fn note_reason(&self, reason: &str) {
+        reason.clone_into(&mut lock(&self.reason));
+    }
+
+    /// What `librdkafka` said last about an error, which nobody took yet.
+    pub(super) fn take_reason(&self) -> String {
+        mem::take(&mut lock(&self.reason))
     }
 
     pub(super) fn fail(&self, problem: Problem) {

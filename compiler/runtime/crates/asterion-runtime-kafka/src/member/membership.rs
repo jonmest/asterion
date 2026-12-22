@@ -90,15 +90,16 @@ impl Member {
         loop {
             let mut came = pin!(self.shared.came.notified());
             came.as_mut().enable();
+            // First, so that the messages of other partitions cannot hide it.
+            let problem = lock(&self.shared.problem).clone();
+            if let Some(problem) = problem {
+                return Err(problem);
+            }
             if let Some(message) = self.shared.take() {
                 return Ok(Given {
                     shared: Arc::clone(&self.shared),
                     message: Some(message),
                 });
-            }
-            let problem = lock(&self.shared.problem).clone();
-            if let Some(problem) = problem {
-                return Err(problem);
             }
             came.await;
         }

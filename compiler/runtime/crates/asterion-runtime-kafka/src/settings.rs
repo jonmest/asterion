@@ -198,6 +198,8 @@ impl Settings {
             .set("auto.commit.interval.ms", TELL)
             .set("enable.auto.offset.store", "false")
             .set("isolation.level", "read_committed")
+            // The checksum of every batch, which `librdkafka` leaves out otherwise.
+            .set("check.crcs", "true")
             // Only the partitions that go to another member stop meanwhile.
             .set("partition.assignment.strategy", "cooperative-sticky")
             .set("queued.min.messages", WAITING_MESSAGES)

@@ -1,0 +1,21 @@
+//! Sends three orders to pay and reads them until something goes wrong. The server damages the
+//! second one.
+
+import std/async with Async
+import std/env with Env, EnvError
+import std/kafka with Kafka, KafkaError, Messages
+
+fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaError] {
+  with kafka.connect(Env.var("KAFKA_SERVERS"))
+  for customer in ["Ada", "Bob", "Cleo"] {
+    let _ = kafka.send(kafka.text("orders", "pay 100 to ${customer}"))
+  }
+  let group = kafka.group("billing", ["orders"])
+  let ended: Result[Unit, KafkaError] = try kafka.consume(group, fn(received) {
+    Console.print_line("${received.place} ${received.decode_text()}")
+  })
+  match ended {
+    Ok(_) => Console.print_line("ended")
+    Err(error) => Console.print_line("failed: ${error}")
+  }
+}

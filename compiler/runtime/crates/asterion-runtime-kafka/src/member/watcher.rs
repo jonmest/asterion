@@ -44,6 +44,7 @@ impl ClientContext for Watcher {
 
     /// Servers that cannot be reached are tried again without an end.
     fn error(&self, error: KafkaError, reason: &str) {
+        self.shared.note_reason(reason);
         let Some(code) = error.rdkafka_error_code().filter(|code| is_lasting(*code)) else {
             return;
         };
