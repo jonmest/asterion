@@ -18,11 +18,27 @@ const junk = Buffer.from("junkjunk");
 const answers = {
   "/six": ["gzip, gzip, gzip, gzip, gzip, gzip", [hello]],
   "/empty": ["gzip", []],
+  "/members": ["gzip", [Buffer.concat([gzip(hello), gzip(world)])]],
+  "/later": ["gzip", [gzip(hello), gzip(world), Buffer.alloc(20)]],
+  "/junk": ["gzip", [gzip(hello), junk]],
+  "/frames": ["zstd", [zlib.zstdCompressSync(hello), zlib.zstdCompressSync(world)]],
+  "/no-frame": ["zstd", [zlib.zstdCompressSync(hello), junk]],
+  "/deflate": ["deflate", [zlib.deflateSync(hello), junk]],
+  "/br": ["br", [zlib.brotliCompressSync(hello), junk]],
+};
+const endless = async (response) => {
+  response.writeHead(200, { "content-encoding": "br" });
+  response.write(zlib.brotliCompressSync(hello));
+  while (!response.destroyed) {
+    response.write(Buffer.alloc(16384, 65));
+    await wait(1);
+  }
 };
 const wait = (time) => new Promise((done) => setTimeout(done, time));
 const server = http.createServer(async (request, response) => {
-  const [encoding, parts] = answers[request.url];
   response.on("error", () => {});
+  if (request.url === "/endless") return endless(response);
+  const [encoding, parts] = answers[request.url];
   response.writeHead(200, { "content-encoding": encoding });
   for (const part of parts) {
     if (response.destroyed) return;
@@ -82,5 +98,23 @@ fn an_answer_with_too_many_encodings_is_refused_and_an_empty_one_is_empty() {
     assert_eq!(
         read("bodies_encodings", r#"["/six", "/empty"]"#),
         "/six: NoAnswer\n/empty: read \n"
+    );
+}
+
+// [PRG-16]
+#[test]
+fn what_comes_after_the_end_of_an_encoded_body_is_read_as_fetch_does() {
+    let paths =
+        r#"["/members", "/later", "/junk", "/frames", "/no-frame", "/deflate", "/br", "/endless"]"#;
+    assert_eq!(
+        read("bodies_after", paths),
+        "/members: read hello world\n\
+         /later: read hello world\n\
+         /junk: NoAnswer\n\
+         /frames: read hello world\n\
+         /no-frame: NoAnswer\n\
+         /deflate: read hello \n\
+         /br: read hello \n\
+         /endless: read hello \n"
     );
 }

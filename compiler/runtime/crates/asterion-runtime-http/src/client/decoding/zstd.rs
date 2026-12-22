@@ -4,6 +4,7 @@ use std::fmt::Display;
 use std::io::{self, Read};
 
 use ruzstd::decoding::FrameDecoder;
+use ruzstd::decoding::errors::{FrameDecoderError, ReadFrameHeaderError};
 
 use super::body::Available;
 
@@ -11,7 +12,7 @@ use super::body::Available;
 /// RFC 9659 allows on the web.
 const MOST: u64 = 8 * 1024 * 1024;
 
-/// The decoder of a zstd stream.
+/// The decoder of a zstd stream, which has one frame or several one after another.
 pub(super) struct Zstd {
     decoder: FrameDecoder,
     input: Available,
@@ -21,12 +22,14 @@ pub(super) struct Zstd {
 /// How far the decoder has got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
-    /// The frame header has not been read yet.
+    /// No frame has begun yet.
     Waiting,
-    /// The frame header was read.
+    /// The header of a frame was read.
     Ready,
-    /// The frame ended.
-    Ended,
+    /// A frame ended. The stream may end here, or have another one.
+    Between,
+    /// A frame that decoders leave out has this many bytes more.
+    LeavingOut(usize),
 }
 
 impl Zstd {
@@ -55,12 +58,29 @@ impl Zstd {
     pub(super) fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
         loop {
             match self.state {
-                State::Ended => return Ok(0),
-                State::Waiting => {
-                    if !self.start()? {
-                        return Err(would_block());
+                State::Between if self.input.peek().is_empty() => {
+                    return if self.input.is_ended() {
+                        Ok(0)
+                    } else {
+                        Err(would_block())
+                    };
+                }
+                State::Waiting | State::Between => {
+                    self.start()?;
+                    continue;
+                }
+                State::LeavingOut(0) => {
+                    self.state = State::Between;
+                    continue;
+                }
+                State::LeavingOut(left) => {
+                    let count = left.min(self.input.peek().len());
+                    if count == 0 {
+                        return self.more();
                     }
-                    self.state = State::Ready;
+                    self.input.skip(count);
+                    self.state = State::LeavingOut(left - count);
+                    continue;
                 }
                 State::Ready => {}
             }
@@ -68,10 +88,10 @@ impl Zstd {
                 return self.decoder.read(out);
             }
             if self.decoder.is_finished() {
-                self.state = State::Ended;
-                return Ok(0);
+                self.state = State::Between;
+                continue;
             }
-            let available = self.input.peek();
+            let available = one_block(self.input.peek());
             if available.is_empty() {
                 return self.more();
             }
@@ -103,22 +123,39 @@ impl Zstd {
         Err(would_block())
     }
 
-    /// Reads the frame header once enough bytes have come, and says whether it did.
-    fn start(&mut self) -> io::Result<bool> {
+    /// Reads the header of a frame, or `WouldBlock` if it has not come whole.
+    fn start(&mut self) -> io::Result<()> {
         let (result, consumed, waiting) = {
             let mut header = HeaderReader::new(&self.input);
             let result = self.decoder.init(&mut header);
             (result, header.consumed, header.blocked)
         };
         match result {
-            Ok(()) => {
-                self.input.skip(consumed);
-                Ok(true)
-            }
-            Err(_) if waiting => Ok(false),
-            Err(error) => Err(invalid(&error)),
+            Ok(()) => self.state = State::Ready,
+            Err(_) if waiting => return Err(would_block()),
+            Err(FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::SkipFrame {
+                length,
+                ..
+            })) => self.state = State::LeavingOut(usize::try_from(length).unwrap_or(usize::MAX)),
+            Err(error) => return Err(invalid(&error)),
         }
+        self.input.skip(consumed);
+        Ok(())
     }
+}
+
+/// The beginning of `available` that has the next block of a frame and nothing after it that could
+/// be another one, so that the decoder does not hold the content of many blocks at once: four bytes
+/// can stand for 128 KB. After the last block, a checksum of four bytes may follow.
+fn one_block(available: &[u8]) -> &[u8] {
+    let Some(&[first, second, third]) = available.first_chunk() else {
+        return available;
+    };
+    let head = u32::from_le_bytes([first, second, third, 0]);
+    let content = if (head >> 1) & 3 == 1 { 1 } else { head >> 3 };
+    let checksum = if head & 1 == 1 { 4 } else { 0 };
+    let length = usize::try_from(3 + content + checksum).unwrap_or(usize::MAX);
+    available.get(..length.max(4)).unwrap_or(available)
 }
 
 /// A reader of the frame header that does not consume the bytes until the header is whole.
@@ -174,4 +211,25 @@ fn would_block() -> io::Error {
 /// A broken zstd stream.
 fn invalid(error: &impl Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Zstd;
+
+    // [PRG-16]
+    #[test]
+    fn a_read_decodes_only_what_it_needs() {
+        // A frame of a thousand blocks, each of one byte that is repeated 128 KB.
+        let mut bytes = vec![40, 181, 47, 253, 0, 0x38];
+        for _ in 0..1000 {
+            bytes.extend_from_slice(&[0x02, 0, 0x10, 7]);
+        }
+        let mut decoder = Zstd::new();
+        decoder.feed(&bytes);
+        let mut out = [0; 100];
+        assert_eq!(decoder.read(&mut out).unwrap(), 100);
+        assert_eq!(out, [7; 100]);
+        assert!(decoder.input.peek().len() > 3900);
+    }
 }

@@ -7,6 +7,7 @@ mod body;
 mod brotli;
 mod codings;
 mod deflate;
+mod gzip;
 #[cfg(feature = "compression")]
 mod zstd;
 

@@ -12,6 +12,9 @@ use crate::problems::{self, HttpProblem};
 /// How large the buffer of one read from a decoder is.
 pub(super) const BUFFER: usize = 32 * 1024;
 
+/// How much may come after the end of a decoded body before the client stops reading.
+const MOST_AFTER_THE_END: usize = 64 * 1024;
+
 /// The body of an answer of the client, decoded if its `content-encoding` says so.
 pub(crate) enum AnswerBody {
     /// The body as it came.
@@ -60,12 +63,10 @@ impl Available {
         }
     }
 
-    /// Adds `bytes` after the bytes not read yet.
+    /// Adds `bytes` after the bytes not read yet, and lets go of those that were read.
     pub(super) fn feed(&mut self, bytes: &[u8]) {
-        if self.start == self.data.len() {
-            self.data.clear();
-            self.start = 0;
-        }
+        self.data.drain(..self.start);
+        self.start = 0;
         self.data.extend_from_slice(bytes);
     }
 
@@ -134,6 +135,8 @@ pub(crate) struct Decoded {
     decoder: Option<Decoder>,
     scratch: Vec<u8>,
     draining: bool,
+    /// How many bytes after the end of the decoded body may still come.
+    left: usize,
 }
 
 impl Decoded {
@@ -145,6 +148,7 @@ impl Decoded {
             decoder: None,
             scratch: Vec::new(),
             draining: false,
+            left: MOST_AFTER_THE_END,
         }
     }
 
@@ -225,14 +229,35 @@ impl Decoded {
         self.draining = true;
     }
 
-    /// Lets the rest of the answer go, so that its connection can be kept.
+    /// Lets the rest of the answer go, so that its connection can be kept. An answer that goes on
+    /// for long ends here, and its connection is closed when the program closes the stream.
     async fn drain(&mut self) -> Option<Result<Frame<Bytes>, HttpProblem>> {
         loop {
             match self.inner.frame().await {
                 None => return None,
-                Some(Ok(_)) => {}
+                Some(Ok(frame)) => {
+                    let length = frame.data_ref().map_or(0, Bytes::len);
+                    self.left = self.left.checked_sub(length)?;
+                }
                 Some(Err(error)) => return Some(Err(problems::of_body(&error))),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Available;
+
+    // [PRG-16]
+    #[test]
+    fn bytes_that_were_read_are_let_go() {
+        let mut input = Available::new();
+        for _ in 0..100 {
+            input.feed(&[1; 10]);
+            input.skip(input.peek().len() - 1);
+        }
+        assert_eq!(input.peek(), [1]);
+        assert!(input.data.len() < 20);
     }
 }

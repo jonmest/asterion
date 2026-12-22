@@ -1,16 +1,16 @@
 //! Which encodings an answer has, and the chain of decoders that undoes them.
 
-use std::io::{self, Read};
+use std::io;
 
-use flate2::bufread::GzDecoder;
 use hyper::Response;
 use hyper::body::Incoming;
 use hyper::header::{CONTENT_ENCODING, HeaderValue};
 
-use super::body::{Available, BUFFER};
+use super::body::BUFFER;
 #[cfg(feature = "compression")]
 use super::brotli::Brotli;
 use super::deflate::Deflate;
+use super::gzip::Gzip;
 #[cfg(feature = "compression")]
 use super::zstd::Zstd;
 use crate::problems::HttpProblem;
@@ -180,7 +180,7 @@ impl Decoder {
 /// One decoder in the chain.
 enum Stage {
     /// A gzip stream.
-    Gzip(Box<GzDecoder<Available>>),
+    Gzip(Box<Gzip>),
     /// A deflate stream.
     Deflate(Box<Deflate>),
     /// A brotli stream.
@@ -195,7 +195,7 @@ impl Stage {
     /// A decoder for `encoding`.
     fn new(encoding: Encoding) -> Stage {
         match encoding {
-            Encoding::Gzip => Stage::Gzip(Box::new(GzDecoder::new(Available::new()))),
+            Encoding::Gzip => Stage::Gzip(Box::new(Gzip::new())),
             Encoding::Deflate => Stage::Deflate(Box::new(Deflate::new())),
             #[cfg(feature = "compression")]
             Encoding::Brotli => Stage::Brotli(Box::new(Brotli::new())),
@@ -207,7 +207,7 @@ impl Stage {
     /// Adds `bytes` to what the decoder may read.
     fn feed(&mut self, bytes: &[u8]) {
         match self {
-            Stage::Gzip(decoder) => decoder.get_mut().feed(bytes),
+            Stage::Gzip(decoder) => decoder.feed(bytes),
             Stage::Deflate(decoder) => decoder.feed(bytes),
             #[cfg(feature = "compression")]
             Stage::Brotli(decoder) => decoder.feed(bytes),
@@ -219,7 +219,7 @@ impl Stage {
     /// Says that no more bytes will come.
     fn finish(&mut self) {
         match self {
-            Stage::Gzip(decoder) => decoder.get_mut().finish(),
+            Stage::Gzip(decoder) => decoder.finish(),
             Stage::Deflate(decoder) => decoder.finish(),
             #[cfg(feature = "compression")]
             Stage::Brotli(decoder) => decoder.finish(),
@@ -325,6 +325,41 @@ mod tests {
         let large = [17, 30, 8, 0, 2, 104, 101, 108, 108, 111, 3];
         let error = refused(Encoding::Brotli, &large);
         assert_eq!(error, "Invalid Data");
+    }
+
+    /// `hello` in gzip and in zstd.
+    const GZIP: [u8; 25] = [
+        31, 139, 8, 0, 0, 0, 0, 0, 0, 3, 203, 72, 205, 201, 201, 7, 0, 134, 166, 16, 54, 5, 0, 0, 0,
+    ];
+    const ZSTD: [u8; 14] = [40, 181, 47, 253, 32, 5, 41, 0, 0, 104, 101, 108, 108, 111];
+
+    // [PRG-16]
+    #[test]
+    fn parts_one_after_another_are_one_body() {
+        let gzip = [&GZIP[..], &GZIP].concat();
+        assert_eq!(decode(vec![Encoding::Gzip], &gzip).unwrap(), b"hellohello");
+        let filled = [&gzip[..], &[0; 9]].concat();
+        assert_eq!(
+            decode(vec![Encoding::Gzip], &filled).unwrap(),
+            b"hellohello"
+        );
+        // A frame of zstd that decoders leave out, before, between, and after the others.
+        let left_out = [0x50, 0x2a, 0x4d, 0x18, 3, 0, 0, 0, 1, 2, 3];
+        let zstd = [&left_out[..], &ZSTD, &left_out, &ZSTD, &ZSTD, &left_out].concat();
+        assert_eq!(
+            decode(vec![Encoding::Zstd], &zstd).unwrap(),
+            b"hellohellohello"
+        );
+    }
+
+    // [PRG-16]
+    #[test]
+    fn something_else_after_a_part_is_a_broken_body() {
+        for (encoding, part) in [(Encoding::Gzip, &GZIP[..]), (Encoding::Zstd, &ZSTD)] {
+            for rest in [&b"junk"[..], part.get(..7).unwrap()] {
+                assert!(decode(vec![encoding], &[part, rest].concat()).is_err());
+            }
+        }
     }
 
     // [PRG-16]
