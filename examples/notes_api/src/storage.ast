@@ -102,7 +102,7 @@ fn load_file(path: String) -> StoredFile does Files, Fail[FileError] {
       _ => Fail.raise(error)
     }
     Ok(_) => {
-      let text = files.read_text(path)
+      let text = Files.read_text(path)
       let decoded: Result[StoredFile, DecodeError] = try json.decode_text(text)
       match decoded {
         Ok(stored) => stored
@@ -116,7 +116,7 @@ fn load_file(path: String) -> StoredFile does Files, Fail[FileError] {
 }
 
 fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileError] {
-  files.save_text("${folder}/notes.json", json.encode_text(stored))
+  Files.save_text("${folder}/notes.json", json.encode_text(stored))
 }
 
 /// Runs `body` with notes that are loaded from and saved to `folder/notes.json`.

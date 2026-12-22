@@ -46,8 +46,8 @@ pub fn migrations() -> Array[Migration] {
 /// Keeps a note, in place of an older one with the same title.
 pub fn keep(note: NewNote) -> Note does Database, Clock, Fail[DatabaseError] {
   database.transaction {
-    database.execute(sql"delete from notes where title = ${note.title}")
-    database.one(sql"""
+    Database.execute(sql"delete from notes where title = ${note.title}")
+    Database.one(sql"""
       insert into notes (title, text, tags, changed_at)
       values (${note.title}, ${note.text}, ${note.tags}, ${Clock.now()})
       returning *
@@ -59,11 +59,11 @@ pub fn keep(note: NewNote) -> Note does Database, Clock, Fail[DatabaseError] {
 pub fn find(words: String) -> Array[Note] does Database, Fail[DatabaseError] {
   let wanted = words.words()
   if wanted.is_empty() {
-    return database.query(sql"select * from notes order by changed_at desc, id desc limit 50")
+    return Database.query(sql"select * from notes order by changed_at desc, id desc limit 50")
   }
   // In quotes, a word is no command of the search.
   let quoted = wanted.map(fn(word) "\"${word.replace("\"", "\"\"")}\"*").join(" ")
-  database.query(sql"""
+  Database.query(sql"""
     select notes.* from search join notes on notes.id = search.rowid
     where search match ${quoted} order by search.rank limit 50
     """)
@@ -71,5 +71,5 @@ pub fn find(words: String) -> Array[Note] does Database, Fail[DatabaseError] {
 
 /// Removes a note, and says whether it was there.
 pub fn remove(id: i64) -> Bool does Database, Fail[DatabaseError] {
-  database.affected_rows(sql"delete from notes where id = ${id}") > 0
+  Database.affected_rows(sql"delete from notes where id = ${id}") > 0
 }

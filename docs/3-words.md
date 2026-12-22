@@ -8,6 +8,7 @@ Every technical word we use, sorted by where you meet it.
 | **Type** | What kind of value something is, such as a number or an `Order` |
 | **Whole number**, **floating-point number** | The number types of Asterion. Whole numbers are `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64`, and `usize`; floating-point numbers are `f32` and `f64`, which can have a part after the point |
 | **Record** | Several named values together: `{ id: 1, total: 20 }` |
+| **Tuple** | Several values together without names: `("tea", 4)` |
 | **Sum type**, **variant** | A value that is one of several cases. Each case is a variant: `Open`, `Paid` |
 | **GADT** | A sum type whose variants name their own result type. An idea for later |
 | **Hidden type** | A type inside a value that the type of the value does not show |
@@ -17,6 +18,7 @@ Every technical word we use, sorted by where you meet it.
 | **Implementation** | The functions of a trait for one type: `impl Show for Order { ... }` |
 | **Bound** | What a type parameter has to offer: the `Show` in `[T: Show]` |
 | **Closure** | A function without a name, written where it is needed: `fn(x) x + 1` |
+| **Range** | Whole numbers in a row: `0..3` is 0, 1, and 2 |
 | **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.alone { ... }` |
 | **`with`** (a statement) | A statement that passes the rest of its block to a call, as the block after the call: `with routes.counting_requests`. With names before `=`, the rest is a closure with these parameters: `with scope = async.scope` |
 | **Callback** | A function that you give to another function, which then calls it |
@@ -113,6 +115,10 @@ Every technical word we use, sorted by where you meet it.
 | **Option**, **positional argument**, **command** (of a program) | What a person writes after the name of a program. An *option* has a name, as in `--port 80`, a *positional argument* has only its place, as the files of `cat a.txt b.txt`, and a *command* says what to do, as `add` in `notes add`. `std/args` reads them |
 | **Process**, **signal**, **session** | A *process* is a program that runs. A *signal* is a short message of the system to one: `SIGTERM` asks it to end, and `SIGKILL` ends it at once. A *session* is a process with those that it started and that did not leave it, so that a signal can reach all of them |
 | **Shell** | A program such as `sh` that reads commands as text, in which characters such as `*`, `;`, and `$` mean something. `std/process` runs programs without one |
+| **Exit code** | The number with which a program ends. 0 means that all went well |
+| **Environment variable** | A name with a text that a program gets from whoever starts it, such as `SHOP_ADDRESS` |
+| **systemd** | The part of most Linux systems that starts services with the machine, and again after they ended |
+| **Proxy** | A server that takes requests and passes them on to another one, often because it speaks TLS for it |
 | **Link**, **permissions** (of a file), **umask** | A *link* is an entry in a folder that points to a file or folder somewhere else. The *permissions* say who may read, write, and run a file: `0o600` is only its user. The *umask* is a setting of each process that says which permissions its new files do not get: with `0o022`, others can read them and not write them |
 | **Packed file** | A file whose content is put into the program when it is built (`std/packed`) |
 | **Standard error** | The second output of a program, for what is about its work and not its result. A terminal shows both |
@@ -213,13 +219,12 @@ Every technical word we use, sorted by where you meet it.
 | **Signature help** | What an editor shows inside the parentheses of a call: the declaration of the function, with the parameter at the cursor marked |
 | **JSON-RPC** | Messages in JSON that ask a program to do something and carry its answer. The Language Server Protocol is built on it |
 | **Hover** | What an editor shows when the mouse or cursor rests on a name: for Asterion, its type and its doc comment |
-| **Code action**, **quick fix** | Something an editor offers to change code with one command, such as replacing an operation that can stop the program by its checked function. The language server offers these for hints |
+| **Code action**, **quick fix** | Something an editor offers to change code with one command, such as adding an import that is missing. The language server offers these for most messages |
 | **Reference** (of a name) | A use of a name in the code. The language server finds every use of a name in all packages of the workspace |
-| **Quick fix**, **code action** | A change of the code that an editor offers at a place and makes when it is chosen, such as adding a missing import |
 | **Highlight** (in a document) | The uses of a name in the file that is open, which an editor marks |
 | **Inlay hint** | Text that an editor shows beside code that was not written there, such as the inferred type of a `let` or the effects of a function |
 | **Folding range** | Lines of a file that an editor can hide together, such as a block, a match, a declaration, a comment of several lines, or a group of imports |
-| **Workspace symbol** | A public name of a file of the project that an editor finds by a part of the name |
+| **Workspace symbol** | A name declared in a file of the project that an editor finds by a part of the name |
 | **Semantic token** | A word of a file with the kind that its meaning gives it, such as a type, a function, or a variable, so that an editor can color it |
 | **UTF-8**, **UTF-16** | Two ways to store text as numbers. A place in a line counts bytes of UTF-8 in the compiler, and units of UTF-16 in most editors, so the language server converts them |
 | **Code generator** | The part of a compiler that writes machine code |

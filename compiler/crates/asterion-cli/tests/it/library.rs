@@ -3,6 +3,7 @@
 mod compress;
 mod crypto;
 mod disk;
+mod documents;
 mod examples;
 mod http;
 mod objects;
