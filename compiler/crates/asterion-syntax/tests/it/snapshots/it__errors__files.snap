@@ -45,7 +45,7 @@ fn h(x: fn() -> Unit does A, B) -> Unit { }
 3:30 GRM-21 expected a lowercase name, found `B`
 
 fn f(a: string) -> Unit { }
->>> 1:9 LEX-08 the names of types start with an uppercase letter
+>>> 1:9 LEX-08 there is no type `string`; write `String`
 
 fn f(local a: A) -> Unit { }
 >>> 1:6 MODE-36 modes go before the type, as in `items: local Items`
