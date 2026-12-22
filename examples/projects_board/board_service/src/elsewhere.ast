@@ -1,0 +1,65 @@
+//! Signing in with an account at a provider of OpenID Connect, such as Keycloak or Google.
+
+import std/clock with Clock
+import std/crypto with Key
+import std/env with Env
+import std/http with Route
+import std/log with Log
+import std/oauth with OAuth
+import std/oauth/providers
+import std/oauth/sign_in with Person, SignIn
+import std/random with Random
+import std/session with Session
+import store with Store
+
+/// Which provider people can sign in at, besides with a password. `named` handles it.
+pub effect Provider {
+  /// Its name for people.
+  fn name() -> Option[String]
+}
+
+/// The provider that the environment names, if it names one.
+pub fn plan(key: Key) -> Option[SignIn] does Env {
+  let set = fn(name: String) (try Env.var(name)).ok()
+  match (set("BOARD_PROVIDER"), set("BOARD_PROVIDER_ID"), set("BOARD_URL")) {
+    (Some(issuer), Some(id), Some(url)) => {
+      let provider = providers.openid(issuer)
+      let named = { provider with name: set("BOARD_PROVIDER_NAME").unwrap_or("another account") }
+      let app = oauth.app(named, id, set("BOARD_PROVIDER_SECRET").unwrap_or(""))
+      Some(sign_in.at(app, "${url}/sign-in/back", key))
+    }
+    _ => None
+  }
+}
+
+/// Runs `body` with the name of the provider.
+pub fn named[T, E](plan: Option[SignIn], body: fn() -> T does (Provider, E)) -> T does E {
+  handle body() { Provider.name() => resume(plan.map(fn(plan) plan.app.provider.name)) }
+}
+
+/// `/sign-in`, and where the provider sends people back to.
+pub fn routes[E](
+  plan: Option[SignIn],
+) -> Array[Route[(OAuth, Clock, Random, Session[Unit], Store, Log, E)]] {
+  let Some(plan) = plan else { return [] }
+  sign_in.routes(plan, "/sign-in", fn(_, found) match found {
+    Ok({ person, .. }) => {
+      let wanted = name_for(person)
+      let name = Store.change(fn(stored) store.for_person(stored, person.key(), wanted))
+      Session.start(name, ())
+      http.redirect(303, "/")
+    }
+    Err(Cancelled) => http.redirect(303, "/")
+    Err(problem) => {
+      log.warning("somebody could not sign in: ${problem}", [])
+      Fail.raise(sign_in.refusal(problem))
+    }
+  })
+}
+
+/// A name for the account of `person`, which the board can show.
+fn name_for(person: Person) -> String {
+  let known = person.name.or(person.email.map(fn(email) email.split("@")[0]))
+  let name = known.map(fn(name) name.trim().take(30)).unwrap_or("")
+  if name.is_empty() { "Somebody" } else { name }
+}

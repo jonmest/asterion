@@ -17,7 +17,7 @@ Many programs want a database and no server: a tool, a small service, a test tha
 - **A database in memory needs no effect of the system.** Nobody outside can see it, and a test has no effects. Its functions keep the thread, because code whose type does not say that it waits cannot be put aside.
 
 ## Costs
-- `asterion-start` is about 1.9 MB larger, 9.4 MB instead of 7.5. The plain one stays as it is.
+- `asterion-start` is about 1.9 MB larger, 9.9 MB instead of 8. The plain one stays as it is.
 - The runtime library takes about 20 seconds longer to build the first time.
 - C runs in the process of the program, as with `ring`. `just advisories` looks for known problems.
 - SQLite has no type for times, exact numbers, UUIDs, and arrays. They are text, which SQLite sorts and compares as text.

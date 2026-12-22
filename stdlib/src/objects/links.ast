@@ -4,7 +4,9 @@
 import std/clock with Clock, Duration, Time
 import std/crypto/digest with hmac_sha256, is_same
 import std/crypto
-import std/http with Header, Request, Response
+import std/http with Header, Request, Response, Route
+import std/http/route
+import std/http/url
 import std/json
 import std/objects with Link, ObjectError, Objects, Purpose
 
@@ -15,8 +17,8 @@ pub opaque type Links = { address: String, secret: Array[u8] }
 type Promise = { purpose: Purpose, until: Time }
   deriving (Encode, Decode)
 
-/// Links to `address`, such as `http://localhost:8080/files`, where the program calls `answer`. Who
-/// knows `secret` can make links, so it is made of random bytes, at least 16.
+/// Links to `address`, such as `http://localhost:8080/files`, where `routes` answers. Who knows
+/// `secret` can make links, so it is made of random bytes, at least 16.
 pub fn at(address: String, secret: Array[u8]) -> Links { Links { address, secret } }
 
 /// Makes a link that `answer` takes until `lasting` is over.
@@ -35,6 +37,16 @@ pub fn make(links: Links, purpose: Purpose, lasting: Duration) -> Link does Cloc
 
 fn seal(links: Links, text: String) -> String {
   crypto.base64_url(hmac_sha256(links.secret, text.to_bytes()))
+}
+
+/// The routes for the address of the links. An object that somebody writes has at most `most` bytes.
+pub fn routes[E](links: Links, most: usize = 16777216) -> Array[Route[(Objects, Clock, E)]] {
+  let path = match try url.parse(links.address) {
+    Ok(address) => url.path(address.path)
+    Err(_) => links.address
+  }
+  let answering = fn(request) answer(links, request)
+  [route.get(path, answering), route.put(path, answering).at_most(most)]
 }
 
 /// Answers a request that somebody sent to a link: gives the object, or writes it. A link that this

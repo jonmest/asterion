@@ -1,0 +1,117 @@
+// `around.packed` makes answers smaller in the best form that the request takes, and leaves alone
+// what is small, no text, packed already, or could tell a secret.
+
+import std/compress
+import std/http with Header, HttpParts, Method, Response, Route
+import std/http/around
+import std/http/route
+
+fn long() -> String { "a line of text\n".repeat(200) }
+
+fn answers() -> Array[Route[HttpParts]] {
+  let routes: Array[Route[HttpParts]] = [
+    route.get("/text", fn(_) http.response(200, long()).with_header("etag", "\"1\"")),
+    route.get("/json", fn(_) http.json(200, [long()])),
+    route.get("/short", fn(_) http.response(200, "short")),
+    route.get("/photo", fn(_) http.bytes(200, "image/png", long().to_bytes())),
+    route.get("/packed", fn(_) {
+      http.response(200, long()).with_header("content-encoding", "br")
+    }),
+    route.get(
+      "/kept",
+      fn(_) http.response(200, long()).with_header("cache-control", "no-transform"),
+    ),
+    route.get("/same", fn(_) http.empty(304).with_header("etag", "\"1\"")),
+    route.get("/parts", fn(_) {
+      let headers = [Header { name: "content-type", value: "text/csv" }]
+      http.response_stream(
+        200,
+        headers,
+        fn(out) for _ in 0..200 {
+          out.write_text("a line of text\n")
+        },
+      )
+    }),
+  ]
+  routes
+    |> route.around_all(fn(request, next) {
+      with around.packed(request)
+      next()
+    })
+}
+
+fn ask(path: String, headers: Array[(String, String)]) -> Response does HttpParts {
+  asked(Get, path, headers)
+}
+
+fn asked(
+  method: Method,
+  path: String,
+  headers: Array[(String, String)],
+) -> Response does HttpParts {
+  let mut request = http.request(method, path)
+  for (name, value) in headers { request = request.with_header(name, value) }
+  (try http.answer(answers(), request)).unwrap_or(http.empty(500))
+}
+
+/// The form of the answer at `path` for this `accept-encoding`.
+fn form(path: String, takes: String) -> Option[String] does HttpParts {
+  let response = ask(path, [("accept-encoding", takes)])
+  assert(response.header("vary") == Some("accept-encoding"))
+  response.header("content-encoding")
+}
+
+test "the client says which form it takes and which one it likes most" {
+  with http.without_server
+  assert(form("/text", "gzip, deflate, br, zstd") == Some("br"))
+  assert(form("/text", "gzip, zstd") == Some("zstd"))
+  assert(form("/text", "br;q=0.5, GZIP; q=0.8") == Some("gzip"))
+  assert(form("/text", "br;q=0, identity") == None)
+  assert(form("/text", "br;q=much") == None)
+  assert(form("/text", "") == None)
+}
+
+test "what comes out is what went in" {
+  with http.without_server
+  let br = ask("/text", [("accept-encoding", "br")])
+  assert(br.body.len() < 200)
+  assert(compress.unpack(Brotli, br.body) == long().to_bytes())
+  assert(br.header("etag") == Some("W/\"1\""))
+  let gzip = ask("/parts", [("accept-encoding", "gzip")])
+  assert(compress.unpack(Gzip, gzip.body) == long().to_bytes())
+  let zstd = ask("/json", [("accept-encoding", "zstd")])
+  assert(zstd.header("content-encoding") == Some("zstd"))
+  assert(compress.unpack(Zstd, zstd.body).len() > long().byte_len())
+}
+
+test "some answers stay as they are" {
+  with http.without_server
+  for path in ["/short", "/photo", "/kept"] { assert(form(path, "gzip, br") == None) }
+  assert(form("/packed", "gzip") == Some("br"))
+  assert(ask("/packed", [("accept-encoding", "gzip")]).body == long().to_bytes())
+  let same = ask("/same", [("accept-encoding", "gzip")])
+  assert(same.header("etag") == Some("W/\"1\""))
+}
+
+test "an answer that could tell a secret to a page of another site is not made smaller" {
+  with http.without_server
+  let is_packed = fn(headers: Array[(String, String)]) {
+    let headers = headers.push(("accept-encoding", "gzip"))
+    ask("/text", headers).header("content-encoding").is_some()
+  }
+  assert(!is_packed([("cookie", "who=ada")]))
+  assert(!is_packed([("cookie", "who=ada"), ("sec-fetch-site", "cross-site")]))
+  assert(!is_packed([("cookie", "who=ada"), ("sec-fetch-site", "same-site")]))
+  assert(is_packed([("cookie", "who=ada"), ("sec-fetch-site", "same-origin")]))
+  assert(!is_packed([("authorization", "Basic YTpi")]))
+  assert(is_packed([("authorization", "Bearer token")]))
+  assert(is_packed([("sec-fetch-site", "cross-site")]))
+}
+
+test "a request for the head hears the same as one for all" {
+  with http.without_server
+  let whole = ask("/text", [("accept-encoding", "br")])
+  let head = asked(Head, "/text", [("accept-encoding", "br")])
+  assert(head.body.is_empty() && head.header("content-encoding") == Some("br"))
+  assert(head.header("content-length") == Some("${whole.body.len()}"))
+}

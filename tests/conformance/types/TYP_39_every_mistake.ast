@@ -1,0 +1,50 @@
+// Decoding tells every mistake of a value, each at its place, and not only the first.
+
+import std/json with DecodeError
+
+opaque type Name = String deriving (Eq, Debug, Encode, Decode(name))
+
+fn name(text: String) -> Name does Fail[String] {
+  if text.is_empty() { Fail.raise("a name is needed") }
+  Name(text)
+}
+
+type Shape = Circle { radius: i32, label: Name } | Dot deriving (Eq, Debug, Codec)
+
+type Picture = { title: Name, shapes: Array[Shape], size: (i32, i32), note: Option[String] }
+  deriving (Eq, Debug, Codec)
+
+/// The places and the problems of all mistakes in `text`.
+fn wrong(text: String) -> Array[(String, String)] {
+  let read: Result[Picture, DecodeError] = try json.decode_text(text)
+  match read {
+    Ok(_) => []
+    Err(error) => json.mistakes(error).map(fn(one) (one.at.join("/"), one.problem))
+  }
+}
+
+test "every field and every element is read before it fails" {
+  let shapes = "[{\"type\":\"Circle\",\"radius\":\"x\",\"label\":\"\"},{\"type\":\"Dot\"},{\"type\":\"Square\"}]"
+  assert(
+    wrong("{\"title\":\"\",\"shapes\":${shapes},\"note\":5}")
+      == [
+        ("title", "a name is needed"),
+        ("shapes/0/radius", "expected a whole number, found a string"),
+        ("shapes/0/label", "a name is needed"),
+        ("shapes/2/type", "there is no variant `Square`"),
+        ("size", "the field `size` is missing"),
+        ("note", "expected a string, found a number"),
+      ],
+  )
+}
+
+test "a value that is no object has one mistake, and one that fits none" {
+  assert(wrong("7") == [("", "expected an object, found a number")])
+  assert(wrong("{\"title\":\"a\",\"shapes\":[],\"size\":[1,2]}") == [])
+}
+
+test "a text that is no JSON has one mistake, and a long list of them ends" {
+  assert(wrong("{").len() == 1)
+  let many = "7,".repeat(200)
+  assert(wrong("{\"title\":\"a\",\"size\":[1,2],\"shapes\":[${many}7]}").len() == 50)
+}

@@ -11,91 +11,16 @@
 //! library, which finds the mark of a freed object and stops the program.
 
 use std::collections::VecDeque;
-use std::env;
-use std::sync::atomic::{self, AtomicI64, AtomicU8, Ordering};
+use std::sync::atomic::{self, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
 
+use crate::checks::{self, Checking};
 use crate::left::Left;
 use crate::{memory, reuse, samples, upward};
 
-/// How many objects are alive: made, and not freed or made static. Only counted while objects are
-/// checked: every thread that makes or frees an object would change these words.
-static ALIVE: AtomicI64 = AtomicI64::new(0);
-
-/// How many objects were made, while objects are checked.
-static MADE: AtomicI64 = AtomicI64::new(0);
-
-/// The number of objects that are alive, and the number that were made, while objects are checked.
-pub fn alive() -> (i64, i64) {
-    (ALIVE.load(Ordering::Relaxed), MADE.load(Ordering::Relaxed))
-}
-
-/// What `ASTERION_CHECK_OBJECTS` asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Checking {
-    /// Unset or `0`: nothing.
-    No,
-    /// Nothing, but some objects are samples, for a list of those that live (`samples`).
-    Sampled,
-    /// The objects that are alive are counted.
-    Counted,
-    /// `2`: they are counted and marked.
-    Marked,
-}
-
-/// What is done with every object. Every object that is made or freed asks, so the answer is one
-/// atomic byte: 0 before `ASTERION_CHECK_OBJECTS` was read.
-static CHECKING: AtomicU8 = AtomicU8::new(0);
-
-fn checking() -> Checking {
-    match CHECKING.load(Ordering::Relaxed) {
-        1 => Checking::No,
-        2 => Checking::Counted,
-        3 => Checking::Marked,
-        4 => Checking::Sampled,
-        _ => {
-            let read = match env::var_os("ASTERION_CHECK_OBJECTS") {
-                None => Checking::No,
-                Some(value) if value == "0" => Checking::No,
-                Some(value) if value == "2" => Checking::Marked,
-                Some(_) => Checking::Counted,
-            };
-            set_checking(read);
-            read
-        }
-    }
-}
-
-fn set_checking(checking: Checking) {
-    let code = match checking {
-        Checking::No => 1,
-        Checking::Counted => 2,
-        Checking::Marked => 3,
-        Checking::Sampled => 4,
-    };
-    CHECKING.store(code, Ordering::Relaxed);
-}
-
-/// Takes samples of the objects from now on (`samples`), unless they are checked: a checked object
-/// is where its marks are.
-pub fn sample() {
-    if checking() == Checking::No {
-        set_checking(Checking::Sampled);
-    }
-}
-
-/// Counts objects that became alive or stopped being alive, while objects are checked.
-fn count_alive(change: i64) {
-    if matches!(checking(), Checking::No | Checking::Sampled) {
-        return;
-    }
-    ALIVE.fetch_add(change, Ordering::Relaxed);
-    if change > 0 {
-        MADE.fetch_add(change, Ordering::Relaxed);
-    }
-}
+pub use crate::checks::{alive, sample};
 
 /// The words before an object while objects are marked: the mark, and the size of the object.
 const MARKS: u64 = 16;
@@ -116,15 +41,10 @@ const KEPT: usize = 1 << 18;
 /// The freed objects that are kept, the oldest first.
 static FREED: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
 
-/// Whether objects are marked: `ASTERION_CHECK_OBJECTS=2`.
-fn marked() -> bool {
-    checking() == Checking::Marked
-}
-
 /// Reserves memory for an object of `bytes` bytes, or gives `None` when there is none.
 #[must_use]
 pub fn try_allocate(bytes: u64) -> Option<u64> {
-    let checking = checking();
+    let checking = checks::checking();
     let marks = if checking == Checking::Marked {
         MARKS
     } else {
@@ -144,7 +64,7 @@ pub fn try_allocate(bytes: u64) -> Option<u64> {
     if matches!(checking, Checking::No | Checking::Sampled) {
         return Some(start);
     }
-    count_alive(1);
+    checks::count_alive(1);
     if marks == 0 {
         return Some(start);
     }
@@ -165,7 +85,7 @@ pub fn allocate(bytes: u64) -> u64 {
 /// Stops the program if objects are marked and `object` does not have the mark of one that is
 /// alive. Static objects have no mark.
 fn check(object: u64) {
-    if !marked() || count(object) == STATIC {
+    if !checks::marked() || count(object) == STATIC {
         return;
     }
     match memory::read(object, -16) {
@@ -231,7 +151,7 @@ fn wipe_secret(array: u64, shape: u64) {
 
 /// Lets go of a reference whose count is not above one.
 pub fn release(object: u64) {
-    match checking() {
+    match checks::checking() {
         Checking::No => return release_unchecked(object, reuse::free),
         Checking::Sampled => return release_unchecked(object, reuse::free_sampled),
         Checking::Counted | Checking::Marked => {}
@@ -391,7 +311,7 @@ pub fn make_static(object: u64) {
         }
         check(object);
         memory::write(object, COUNT, STATIC.cast_unsigned());
-        count_alive(-1);
+        checks::count_alive(-1);
         left.push_objects(object);
     }
 }
@@ -427,8 +347,8 @@ pub fn field_offset(field: u32) -> i32 {
 }
 
 fn free(object: u64) {
-    count_alive(-1);
-    if !marked() {
+    checks::count_alive(-1);
+    if !checks::marked() {
         reuse::free(memory::pointer(object));
         return;
     }
@@ -448,9 +368,10 @@ fn free(object: u64) {
 mod tests {
     use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 
-    use super::{Checking, checking, field_offset};
+    use super::field_offset;
     use super::{alive, allocate, count, drop_reference, hidden, make_static, new_array, release};
     use super::{retain, share};
+    use crate::checks::{self, Checking};
     use crate::memory;
 
     /// A new object of three fields, with these values, of which those in `mask` are objects.
@@ -473,7 +394,7 @@ mod tests {
     // [PRG-36]
     #[test]
     fn the_memory_of_a_secret_is_overwritten_when_it_is_freed() {
-        if checking() != Checking::No {
+        if checks::checking() != Checking::No {
             // The check overwrites every freed object itself.
             return;
         }
@@ -503,7 +424,7 @@ mod tests {
     // [ARC-18]
     #[test]
     fn freeing_without_the_check_frees_the_same_objects_in_the_same_order() {
-        if checking() != Checking::No {
+        if checks::checking() != Checking::No {
             // The check keeps freed memory for a while, so the order cannot be seen here.
             return;
         }

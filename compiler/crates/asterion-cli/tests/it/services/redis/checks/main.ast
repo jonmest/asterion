@@ -2,7 +2,7 @@
 //! print the same.
 
 import std/async with Async
-import std/clock with Clock, Duration
+import std/clock with Clock, Duration, Time
 import std/env with Env
 import std/net with Net
 import std/redis with Heard, Redis, RedisError, Topic, cmd
@@ -11,9 +11,11 @@ import std/redis/lists
 import std/redis/locks with LockError
 import std/redis/memory
 import std/redis/scores
+import std/redis/sessions
 import std/redis/sets
 import std/redis/streams
 import std/redis/wire with Reply
+import std/session with Kept, SessionStore
 
 type User = { name: String, visits: i64 }
   deriving (Eq, Debug, Codec)
@@ -246,8 +248,35 @@ fn locking() -> Unit does Work {
   })
 }
 
+/// Two sessions of a person. The list of them lives as long as the one that ends last, whichever was
+/// noted last.
+fn signed_in() -> Unit does Work {
+  let now = Clock.now()
+  let record = fn(seconds: i64) {
+    let ends = now.plus(Duration.seconds(seconds))
+    Kept { person: "Ada", value: "1", started: now, used: now, ends }
+  }
+  let value = fn(found: Option[Kept]) found.map(fn(found) found.value).debug()
+  with sessions.keep
+  SessionStore.add("one", record(1000))
+  SessionStore.add("two", record(500))
+  SessionStore.change("one", "2")
+  SessionStore.change("none", "2")
+  SessionStore.renew("two", now, now.plus(Duration.seconds(700)))
+  SessionStore.renew("none", now, now.plus(Duration.seconds(700)))
+  let left = redis.time_left("sessions:Ada").map(fn(left) left.to_millis() > 900000)
+  let (one, two) = (value(SessionStore.find("one")), value(SessionStore.find("two")))
+  print_line("${one} ${two} ${value(SessionStore.find("none"))} ${left.debug()}")
+  SessionStore.renew("two", Time.from_unix_millis(0), Time.from_unix_millis(1))
+  print_line(value(SessionStore.find("two")))
+  SessionStore.delete_all("Ada")
+  print_line("${value(SessionStore.find("one"))} ${redis.has("sessions:Ada")}")
+}
+
 fn work() -> Unit does Work {
-  for part in [values, ends, together, collections, waiting, topics, logs, locking] { part() }
+  for part in [values, ends, together, collections, waiting, topics, logs, locking, signed_in] {
+    part()
+  }
 }
 
 fn main() -> Unit does Net, Env, Async, Clock, Console, Fail[RedisError] {

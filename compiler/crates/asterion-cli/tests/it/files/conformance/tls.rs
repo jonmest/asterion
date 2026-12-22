@@ -64,6 +64,8 @@ fn kind(problem: HttpProblem) -> String {
     NotText => "NotText"
     InUse => "InUse"
     NotAllowed => "NotAllowed"
+    Unexpected(_) => "Unexpected"
+    Unreadable(_) => "Unreadable"
   }
 }
 

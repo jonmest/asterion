@@ -20,7 +20,7 @@ type Noted = { about: About, sha256: Option[String], version: String, size: u64,
 effect Disk = Files, Async, Clock
 
 /// Runs `body` with the objects in the folder at `path`, which is made if it is missing. The program
-/// answers the links itself, with `links.answer`; without `links` there are none. What is said about
+/// answers the links itself, with `links.routes`; without `links` there are none. What is said about
 /// the objects, and parts of unfinished ones, are in the folder `.objects` in it.
 ///
 /// A key cannot be a file and a folder: with `a`, there is no `a/b`.

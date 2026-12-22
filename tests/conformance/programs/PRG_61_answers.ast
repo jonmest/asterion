@@ -1,0 +1,43 @@
+// Answers of every kind, and cookies with safe settings.
+
+import std/clock with Duration
+import std/http with Cookie, Response
+import std/testing with assert_panics
+
+fn cookie_of(response: Response) -> String { response.header("set-cookie").unwrap_or("") }
+
+test "a cookie is safe unless the program says otherwise" {
+  let token = http.empty(204).with_cookie(http.new_cookie("session", "a b;c=ö"))
+  let text = "session=a%20b%3Bc%3D%C3%B6; Path=/; SameSite=Lax; Secure; HttpOnly"
+  assert(cookie_of(token) == text)
+  let sent = http.request(Get, "/") |> http.with_header("cookie", "a=1; ${text.split(";")[0]}")
+  assert(sent.cookie("session") == Some("a b;c=ö") && sent.cookie("a") == Some("1"))
+}
+
+test "a cookie has every attribute, and can be forgotten" {
+  let all: Cookie = {
+    http.new_cookie("a", "1") with
+      path: "/shop",
+      domain: Some("example.com"),
+      lives: Some(Duration.seconds(90)),
+      same_site: Anywhere,
+      is_secure: false,
+      is_http_only: false,
+  }
+  let text = "a=1; Path=/shop; Domain=example.com; Max-Age=90; SameSite=None; Secure"
+  assert(cookie_of(http.empty(204).with_cookie(all)) == text)
+  let gone = cookie_of(http.empty(204).without_cookie("a"))
+  assert(gone == "a=; Path=/; Max-Age=0; SameSite=Lax; Secure; HttpOnly")
+}
+
+test "nothing can be put into a cookie from outside" {
+  let bad = { http.new_cookie("a", "1") with path: "/; Domain=evil.example" }
+  assert(assert_panics { http.empty(204).with_cookie(bad) }.contains("cannot have"))
+  assert(assert_panics { http.empty(204).with_cookie(http.new_cookie("a b", "")) }.contains("name"))
+}
+
+test "answers have the kind of their content" {
+  assert(http.html(200, "<p>").header("content-type") == Some("text/html; charset=utf-8"))
+  assert(http.bytes(200, "image/png", [1]).header("content-type") == Some("image/png"))
+  assert(http.empty(204).headers == [])
+}

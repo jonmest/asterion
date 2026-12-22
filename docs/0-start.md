@@ -271,7 +271,8 @@ import guests_api with Guests
 import std/async with Async
 import std/env with Env, EnvError
 import std/files with Files
-import std/http with HttpError, HttpParts, HttpServer, Request, Response
+import std/http with HttpError, HttpParts, HttpServer
+import std/http/route
 import std/remote
 
 /// Runs `body` with a guest book in memory.
@@ -287,20 +288,13 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   }
 }
 
-fn answer(
-  folder: String,
-  request: Request,
-) -> Response does Guests, Files, HttpParts, Fail[HttpError] {
-  match remote.answer(guests_api.api(), request, Guests.serve) {
-    Some(response) => response
-    None => files.page(folder, request)
-  }
-}
-
 fn main() -> Unit does Env, Files, HttpServer, HttpParts, Async, Fail[EnvError], Fail[HttpError] {
   let folder = Env.var("GUESTS_FILES")
   with in_memory
-  http.serve(Env.var("GUESTS_ADDRESS"), fn(request) answer(folder, request))
+  http.serve(Env.var("GUESTS_ADDRESS"), [
+    remote.route(guests_api.api(), Guests.serve),
+    route.files("/", folder),
+  ])
 }
 
 test "a name that was signed is in the book" {
@@ -341,7 +335,7 @@ fn answer(request: Request) -> Response does Guests {
 
 test "a person signs, and sees the name" {
   let mut names = ["Ada"]
-  handle remote.service(answer, fn() {
+  handle http.answered(answer, fn() {
     let page = visit.open(main.app(), "/").type_into("Your name", "Bo").click("Sign")
     assert(page.shows("Ada") && page.shows("Bo"))
     assert(page.click("Sign").shows("Write a name first."))

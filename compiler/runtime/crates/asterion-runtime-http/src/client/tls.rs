@@ -38,6 +38,13 @@ fn builder() -> Result<ConfigBuilder<ClientConfig, WantsClientCert>, HttpProblem
     tls::builder().map_err(|problem| no_answer(&problem.0))
 }
 
+/// The same settings with only HTTP/1.1, for a connection that goes on in another protocol.
+pub(super) fn only_http1(config: &ClientConfig) -> Arc<ClientConfig> {
+    let mut config = config.clone();
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Arc::new(config)
+}
+
 /// The settings of TLS, which offer HTTP/2 and HTTP/1.1.
 fn finished(mut config: ClientConfig) -> Arc<ClientConfig> {
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];

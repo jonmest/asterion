@@ -399,17 +399,6 @@ fn candidate(index: usize) -> Json {
   }
 }
 
-fn missing_field(problem: local String) -> Option[String] {
-  let prefix = "the field `"
-  if !problem.starts_with(prefix) { return None }
-  let rest = String.from_chars(problem.chars().skip(prefix.chars().len()))
-  let characters = rest.chars()
-  let mut end = 0
-  while end < characters.len() && characters[end] != '`' { end = end + 1 }
-  if end == 0 || end >= characters.len() { return None }
-  Some(String.from_chars(characters.slice(0, end)))
-}
-
 fn advance_candidate(skeleton: Json, path: Array[String]) -> Option[Json] {
   match value_at(skeleton, path, 0) {
     Some(current) => {
@@ -430,48 +419,27 @@ fn advance_candidate(skeleton: Json, path: Array[String]) -> Option[Json] {
   }
 }
 
+/// An object that `T` can be read from, found by reading and following each mistake: a field that is
+/// missing is put there, and one that does not fit gets the next kind of value.
 fn discover[T: Decode](_marker: local Option[T]) -> Json {
   let mut skeleton: Json = Object([])
-  let mut at = Json.Object([])
-  let mut done = false
-  let mut rounds = 0
-  while !done && rounds < 512 {
-    rounds = rounds + 1
-    match try T.decode(skeleton) {
-      Ok(_) => {
-        at = skeleton
-        done = true
-      }
-      Err(error) => {
-        match missing_field(error.problem) {
-          Some(name) => {
-            if error.at.is_empty() {
-              skeleton = put_path(skeleton, [name], 0, candidate(0))
-            } else {
-              match value_at(skeleton, error.at, 0) {
-                Some(Object(fields)) => {
-                  let child = put_path(Object(fields), [name], 0, candidate(0))
-                  match replace_at(skeleton, error.at, 0, child) {
-                    Some(updated) => skeleton = updated
-                    None => done = true
-                  }
-                }
-                _ => match advance_candidate(skeleton, error.at) {
-                  Some(updated) => skeleton = updated
-                  None => done = true
-                }
-              }
-            }
-          }
-          None => match advance_candidate(skeleton, error.at) {
-            Some(updated) => skeleton = updated
-            None => done = true
-          }
-        }
-      }
+  for _ in 0..512 {
+    let error = match try T.decode(skeleton) {
+      Ok(_) => return skeleton
+      Err(error) => error
     }
+    let before = skeleton
+    for mistake in json.mistakes(error) {
+      let changed = if mistake.at.is_empty() || value_at(skeleton, mistake.at, 0).is_some() {
+        advance_candidate(skeleton, mistake.at)
+      } else {
+        Some(put_path(skeleton, mistake.at, 0, candidate(0)))
+      }
+      skeleton = changed.unwrap_or(skeleton)
+    }
+    if skeleton == before { return Object([]) }
   }
-  at
+  Object([])
 }
 
 fn leaves(json: Json, prefix: Array[String]) -> Array[Leaf] {
@@ -633,60 +601,37 @@ fn origin_for(origins: Map[String, String], path: Array[String]) -> String {
 }
 
 /// Reads the record of type `T` from the sources, and gives all the problems in one list. A
-/// value that fails is replaced by its default so that the next problem can be found. No value,
-/// and no `Secret`, is in a problem.
+/// value that fails is replaced by its default, or by an empty one, so that what is checked after it
+/// can be found too. No value, and no `Secret`, is in a problem.
 pub fn read[T: Decode](sources: Sources[T]) -> Result[T, Array[Problem]] {
   let mut problems = sources.errors
   let mut masked = sources.current
   let mut masked_paths: List[Array[String]] = []
   let mut value: Option[T] = None
   let mut done = false
-  let mut rounds = 0
-  while !done && rounds < 256 {
-    rounds = rounds + 1
-    match try T.decode(masked) {
+  while !done {
+    let error = match try T.decode(masked) {
       Ok(result) => {
         value = Some(result)
-        done = true
+        break
       }
-      Err(error) => {
-        if error.at.is_empty() {
-          let path = match missing_field(error.problem) {
-            Some(name) => [name]
-            None => []
-          }
-          problems = problems.push(Problem {
-            source: origin_for(sources.origins, path),
-            place: error.place,
-            problem: error.problem,
-          })
-          if path.len() > 0 && !masked_paths.contains(path) {
-            masked_paths = [path, ..masked_paths]
-            match value_at(sources.shape, path, 0) {
-              Some(dummy) => masked = put_path(masked, path, 0, dummy)
-              None => done = true
-            }
-          } else {
-            done = true
-          }
-        } else if masked_paths.contains(error.at) {
-          done = true
-        } else {
-          let path = error.at
-          problems = problems.push(Problem {
-            source: origin_for(sources.origins, path),
-            place: error.place,
-            problem: error.problem,
-          })
-          masked_paths = [path, ..masked_paths]
-          match value_at(sources.defaults, path, 0) {
-            Some(default) => match replace_at(masked, path, 0, default) {
-              Some(updated) => masked = updated
-              None => done = true
-            }
-            None => done = true
-          }
-        }
+      Err(error) => error
+    }
+    done = true
+    for mistake in json.mistakes(error) {
+      let path = mistake.at
+      if masked_paths.contains(path) { continue }
+      problems = problems.push(Problem {
+        source: origin_for(sources.origins, path),
+        place: mistake.place,
+        problem: mistake.problem,
+      })
+      masked_paths = [path, ..masked_paths]
+      if path.is_empty() { continue }
+      let instead = value_at(sources.defaults, path, 0).or(value_at(sources.shape, path, 0))
+      if let Some(instead) = instead {
+        masked = replace_at(masked, path, 0, instead).unwrap_or(put_path(masked, path, 0, instead))
+        done = false
       }
     }
   }

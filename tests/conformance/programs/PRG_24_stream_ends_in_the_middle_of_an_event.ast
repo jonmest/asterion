@@ -25,7 +25,7 @@ fn stream_response(body: String) -> Response {
 }
 
 fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
-  remote.service(fn(_) response) {
+  http.answered(fn(_) response) {
     async.simulate(fn() {
       try Notes.through(fn(call) remote.send(api(), "", call)) {
         let changes = Notes.changes()

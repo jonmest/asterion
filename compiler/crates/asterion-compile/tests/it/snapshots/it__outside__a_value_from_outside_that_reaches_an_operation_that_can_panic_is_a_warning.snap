@@ -4,6 +4,7 @@ expression: report
 ---
 import std/async with Async
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn answer(request: Request) -> Response {
   let text = http.query(request, "count").unwrap_or("1")
@@ -12,10 +13,10 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", answer)
+  http.serve("127.0.0.1:8080", [route.get("/", answer)])
 }
-=> 7 `100 / count` warning[TYP-65] a request can stop the program here
-  7 `count`: `count` comes from the request and can be 0
+=> 8 `100 / count` warning[TYP-65] a request can stop the program here
+  8 `count`: `count` comes from the request and can be 0
   note: `checked_div` gives `None` instead
 
 import std/env with Env
@@ -57,16 +58,17 @@ fn main() -> Unit does Console, Env {
 
 import std/async with Async
 import std/http with HttpError, HttpServer
+import std/http/route
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", fn(request) {
+  http.serve("127.0.0.1:8080", [route.get("/", fn(request) {
     let separator = http.query(request, "by").unwrap_or(",")
     let parts = "a,b,c".split(separator)
     http.response(200, "${parts.len()}")
-  })
+  })])
 }
-=> 7 `"a,b,c".split(separator)` warning[TYP-65] a request can stop the program here
-  7 `separator`: `separator` comes from the request and can be empty
+=> 8 `"a,b,c".split(separator)` warning[TYP-65] a request can stop the program here
+  8 `separator`: `separator` comes from the request and can be empty
   note: `checked_split` gives `None` instead
 
 import std/console with Console
@@ -112,6 +114,7 @@ fn main() -> Unit does Console, Env, Random {
 
 import std/async with Async
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn average(total: i32, count: i32) -> i32 { total / count }
 
@@ -125,15 +128,16 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", fn(request) answer(request))
+  http.serve("127.0.0.1:8080", [route.get("/", fn(request) answer(request))])
 }
-=> 4 `total / count` warning[TYP-65] a request can stop the program here
-  4 `count`: `count` can be 0
+=> 5 `total / count` warning[TYP-65] a request can stop the program here
+  5 `count`: `count` can be 0
   note: it comes from the request through the call of `average` in `answer`
   note: `checked_div` gives `None` instead
 
 import std/async with Async
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 type Page = { size: usize, number: usize }
 
@@ -145,13 +149,13 @@ fn answer(request: Request) -> Response {
 }
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  http.serve("127.0.0.1:8080", answer)
+  http.serve("127.0.0.1:8080", [route.get("/", answer)])
 }
-=> 10 `1000 / first.size` warning[TYP-65] a request can stop the program here
-  10 `first.size`: this number comes from the request and can be 0
+=> 11 `1000 / first.size` warning[TYP-65] a request can stop the program here
+  11 `first.size`: this number comes from the request and can be 0
   note: `checked_div` gives `None` instead
-=> 10 `7 / request.body.len()` warning[TYP-65] a request can stop the program here
-  10 `request.body.len()`: this number comes from the request and can be 0
+=> 11 `7 / request.body.len()` warning[TYP-65] a request can stop the program here
+  11 `request.body.len()`: this number comes from the request and can be 0
   note: `checked_div` gives `None` instead
 
 import std/http with Request, Response
@@ -217,3 +221,19 @@ fn main() -> Unit {}
 => 18 `8.shift_right(width)` warning[TYP-65] the answer of another server can stop the program here
   18 `width`: `width` comes from the answer of another server and can be as large as the number of bits of the type
   note: `checked_shift_right` gives `None` instead
+
+import std/async with Async
+import std/http with HttpError, HttpServer, Refusal, Request, Response
+import std/http/route
+
+fn answer(request: Request) -> Response does Fail[Refusal] {
+  let count: i32 = request.part("count")
+  http.response(200, "${100 / count}")
+}
+
+fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
+  http.serve("127.0.0.1:8080", [route.post("/:count", answer)])
+}
+=> 7 `100 / count` warning[TYP-65] a request can stop the program here
+  7 `count`: `count` comes from the request and can be 0
+  note: `checked_div` gives `None` instead

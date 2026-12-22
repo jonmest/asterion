@@ -1,0 +1,484 @@
+//! A provider for tests, which runs in the test and needs no network: it signs in whoever the test
+//! says, and checks what a real one checks. It takes the place of any provider of
+//! `std/oauth/providers`, at the same addresses.
+//!
+//! ```ml
+//! let there = pretend.provider(app, back: "https://shop.test/sign-in/back", [ada])
+//! with pretend.connect(there)
+//! let started = http.answer(routes, http.request(Get, "/sign-in"))
+//! let back = pretend.agree(started, "ada")
+//! let answer = http.answer(routes, back)
+//! ```
+
+import std/async with Async
+import std/clock with Clock, Duration
+import std/crypto with base64_url, from_base64
+import std/crypto/key_set
+import std/crypto/keys with PrivateKey
+import std/crypto/token with SigningKey
+import std/http with Http, HttpParts, Request, Response
+import std/http/url
+import std/json with Json
+import std/oauth with Addresses, App, OAuth
+import std/oauth/sign_in with Person
+import std/random with Random
+
+/// A provider that knows one app and some people. `provider` makes it, to change with `with`.
+pub type Pretend = {
+  app: App,
+  /// The addresses that a browser may be sent back to.
+  back: Array[String],
+  people: Array[Person],
+  /// How long its tokens are good.
+  lives: Duration,
+}
+  deriving (Debug)
+
+/// The provider of `app` with one address to come back to, and tokens for 10 minutes.
+pub fn provider(app: App, back: String, people: Array[Person]) -> Pretend {
+  Pretend { app, back: [back], people, lives: Duration.minutes(10) }
+}
+
+/// Somebody with an account, whose address for e-mail was checked. At GitHub, `subject` is a number.
+pub fn person(subject: String, name: String, email: String) -> Person {
+  Person {
+    issuer: "",
+    subject,
+    name: Some(name),
+    email: Some(email),
+    has_checked_email: true,
+    picture: None,
+    more: [],
+  }
+}
+
+/// What somebody agreed to, by the code or the token that stands for it.
+type Grant = {
+  use: Use,
+  subject: String,
+  scopes: String,
+  audience: String,
+  back: String,
+  challenge: String,
+  nonce: String,
+}
+
+type Use = ForCode | ForRefresh | ForAccess | ForDevice(Bool)
+  deriving (Eq)
+
+/// The grants of a provider.
+effect Desk {
+  fn keep(ticket: String, grant: Grant) -> Unit
+  fn find(ticket: String) -> Option[Grant]
+  fn drop(ticket: String) -> Unit
+}
+
+/// Runs `body` with `there` as the only thing that can be reached, and with `oauth.connect` around
+/// it.
+pub fn connect[T, E](
+  there: Pretend,
+  body: fn() -> T does (OAuth, Http, HttpParts, E),
+) -> T does Async, Clock, Random, E {
+  let mut grants: Map[String, Grant] = Map.new()
+  let answer = fn(request: Request) handle answer_to(there, request) {
+    Desk.keep(ticket, grant) => {
+      grants = grants.insert(ticket, grant)
+      resume(())
+    }
+    Desk.find(ticket) => resume(grants.get(ticket))
+    Desk.drop(ticket) => {
+      grants = grants.remove(ticket)
+      resume(())
+    }
+  }
+  with http.answered(fn(request) without_failure(fn() answer(request)))
+  with oauth.connect
+  body()
+}
+
+/// `http.answered` takes a function that can fail, and this one does not.
+fn without_failure[E](body: fn() -> Response does E) -> Response does Fail[String], E { body() }
+
+/// What the browser of `subject` sends to the service after they signed in at the provider: the
+/// request that `sign_in.finish` waits for, with the cookies of `started`, the answer that sent them
+/// there. Panics if the provider does not send them back, as for an address that is not in its list.
+pub fn agree(started: Response, subject: String) -> Request does Http {
+  returned(started, ("person", subject))
+}
+
+/// The same for somebody who said no.
+pub fn decline(started: Response) -> Request does Http {
+  returned(started, ("decline", "yes"))
+}
+
+fn returned(started: Response, chosen: (String, String)) -> Request does Http {
+  let link = http.header(started, "location").expect("the answer sends nobody to a provider")
+  let request = http.request(Get, "${link}&${http.encode_query([chosen])}")
+  let answer = (try http.send(request.without_redirects())).expect("the provider is not reached")
+  let to = http.header(answer, "location").or(http.header(answer, "x-pretend-form"))
+  let Some(to) = to else {
+    let words = String.from_bytes(answer.body).unwrap_or("")
+    return panic("the provider sends nobody back: ${answer.status} ${words}")
+  }
+  let place = (try url.parse(to)).expect("the address to come back to is wrong")
+  let path = "${url.path(place.path)}?${http.encode_query(place.query)}"
+  let request = if answer.status == 303 {
+    http.request(Get, path)
+  } else {
+    http.request(Post, url.path(place.path))
+      |> http.with_body(answer.body)
+      |> http.with_header("content-type", "application/x-www-form-urlencoded")
+      |> http.with_header("origin", origin_of(link))
+  }
+  with_cookies_of(request, started)
+}
+
+fn origin_of(link: String) -> String {
+  let place = (try url.parse(link)).expect("the address of the provider is wrong")
+  "${place.scheme}://${place.host}"
+}
+
+/// The request with the cookies that `answer` sets, beside those that it has, as a browser sends it
+/// next.
+pub fn with_cookies_of(request: Request, answer: Response) -> Request {
+  let new = http.header_values(answer, "set-cookie").filter_map(fn(line) {
+    line.split(";")[0].split_once("=")
+  })
+  let old = http
+    .header(request, "cookie")
+    .unwrap_or("")
+    .split(";")
+    .filter_map(fn(pair) {
+      pair.trim().split_once("=")
+    })
+  let stay = old.filter(fn(pair) !new.any(fn(other) other.0 == pair.0))
+  let all = stay.concat(new).filter(fn(pair) !pair.1.is_empty())
+  request |> http.with_header("cookie", all.map(fn(pair) "${pair.0}=${pair.1}").join("; "))
+}
+
+/// A token of `there` for an API, as `api.checked` takes it: for `subject`, for the API with the name
+/// `audience`, and good for `scopes`.
+pub fn token_for(
+  there: Pretend,
+  subject: String,
+  audience: String,
+  scopes: Array[String],
+) -> String does Clock, Random {
+  let claims = {
+    token.claims(subject, Clock.now().plus(there.lives)) with
+      issuer: Some(there.app.provider.issuer),
+      audience: [audience],
+      issued: Some(Clock.now()),
+      more: [("client_id", Json.Text(there.app.id)), ("scope", Json.Text(scopes.join(" ")))],
+  }
+  token.sign(claims, signing_key(), kind: "at+jwt")
+}
+
+fn private_key() -> PrivateKey {
+  let bytes = crypto.sha256("the key of a provider for tests".to_bytes())
+  keys.private_from_bytes(P256, bytes).expect("these bytes are a key")
+}
+
+/// The key of the provider, for tokens that a test makes itself.
+pub fn signing_key() -> SigningKey {
+  token.signing_key(private_key()).expect("a key of this kind signs").named("pretend")
+}
+
+fn addresses(there: Pretend) -> Addresses {
+  let issuer = there.app.provider.issuer
+  let at = fn(name: String) Some("${issuer.strip_suffix("/").unwrap_or(issuer)}/pretend/${name}")
+  match there.app.provider.addresses {
+    Known(addresses) => addresses
+    Told | ToldWithIssuer => Addresses {
+      issuer,
+      start: at("start"),
+      tokens: at("tokens"),
+      keys: at("keys"),
+      user: at("user"),
+      sign_out: at("sign_out"),
+      revoke: at("revoke"),
+      introspect: at("introspect"),
+      device: at("device"),
+      names_issuer: true,
+    }
+  }
+}
+
+/// The effects of the provider.
+effect Work = Desk, Clock, Random
+
+fn answer_to(there: Pretend, request: Request) -> Response does Work {
+  let address = request.url.split("?")[0]
+  let place = addresses(there)
+  let body = http.decode_query(String.from_bytes(request.body).unwrap_or(""))
+  let is_at = fn(one: Option[String]) one == Some(address)
+  if address.ends_with("/.well-known/openid-configuration") {
+    http.json(200, told(place))
+  } else if is_at(place.start) {
+    start(there, http.decode_query(request.url.split_once("?").unwrap_or(("", "")).1))
+  } else if is_at(place.keys) {
+    let public = keys.public_key(private_key())
+    http.json(200, key_set.write([("pretend", public)]))
+  } else if is_at(place.user) || address == "${place.user.unwrap_or("")}/emails" {
+    user(there, request, is_list: !is_at(place.user))
+  } else if !proves(there, request, body) {
+    problem(401, "invalid_client")
+  } else if is_at(place.tokens) {
+    tokens(there, body)
+  } else if is_at(place.device) {
+    device(there, body)
+  } else if is_at(place.introspect) {
+    introspect(there, value(body, "token"))
+  } else if is_at(place.revoke) {
+    Desk.drop(value(body, "token"))
+    http.empty(200)
+  } else {
+    http.empty(404)
+  }
+}
+
+fn told(place: Addresses) -> Json {
+  let fields = [
+    ("issuer", Some(place.issuer)),
+    ("authorization_endpoint", place.start),
+    ("token_endpoint", place.tokens),
+    ("jwks_uri", place.keys),
+    ("userinfo_endpoint", place.user),
+    ("end_session_endpoint", place.sign_out),
+    ("revocation_endpoint", place.revoke),
+    ("introspection_endpoint", place.introspect),
+    ("device_authorization_endpoint", place.device),
+  ]
+  let told = fields.filter_map(fn(field) field.1.map(fn(text) (field.0, Json.Text(text))))
+  let names = ("authorization_response_iss_parameter_supported", Json.Boolean(place.names_issuer))
+  Json.Object(told.push(names))
+}
+
+fn value(pairs: Array[(String, String)], name: String) -> String {
+  pairs.find(fn(pair) pair.0 == name).map(fn(pair) pair.1).unwrap_or("")
+}
+
+fn problem(status: u16, code: String) -> Response {
+  http.json(status, Json.Object([("error", Json.Text(code))]))
+}
+
+fn new_ticket() -> String does Random { base64_url(Random.bytes(18)) }
+
+/// Where people sign in.
+fn start(there: Pretend, asked: Array[(String, String)]) -> Response does Work {
+  let get = fn(name: String) value(asked, name)
+  let back = get("redirect_uri")
+  // Nobody is sent to an address that is not in the list, also not with a failure.
+  if get("client_id") != there.app.id || !there.back.contains(back) {
+    return http.response(400, "this app or this address to come back to is not known")
+  }
+  let is_right = get("response_type") == "code"
+    && get("code_challenge_method") == "S256"
+    && get("code_challenge").byte_len() == 43
+    && !get("state").is_empty()
+  let said = if !is_right {
+    [("error", "invalid_request")]
+  } else if !get("decline").is_empty() {
+    [("error", "access_denied")]
+  } else if !there.people.any(fn(one) one.subject == get("person")) {
+    [("error", "login_required")]
+  } else {
+    let code = new_ticket()
+    Desk.keep(code, Grant {
+      use: ForCode,
+      subject: get("person"),
+      scopes: get("scope"),
+      audience: get("audience"),
+      back,
+      challenge: get("code_challenge"),
+      nonce: get("nonce"),
+    })
+    [("code", code)]
+  }
+  let issuer = there.app.provider.issuer
+  let query = http.encode_query(said.concat([("state", get("state")), ("iss", issuer)]))
+  if get("response_mode") == "form_post" {
+    let form = "application/x-www-form-urlencoded"
+    http.bytes(200, form, query.to_bytes()) |> http.with_header("x-pretend-form", back)
+  } else {
+    http.redirect(303, "${back}?${query}")
+  }
+}
+
+/// Whether a request comes from the app.
+fn proves(there: Pretend, request: Request, body: Array[(String, String)]) -> Bool does Clock {
+  let app = there.app
+  match app.proof {
+    Nothing => value(body, "client_id") == app.id
+    Secret(secret) => {
+      let basic = http.header(request, "authorization").and_then(fn(text) {
+        from_base64(text.strip_prefix("Basic ").unwrap_or("")).and_then(fn(bytes) {
+          String.from_bytes(bytes)
+        })
+      })
+      let given = match basic.and_then(fn(text) text.split_once(":")) {
+        Some((id, secret)) => (http.decode_segment(id), http.decode_segment(secret))
+        None => (value(body, "client_id"), value(body, "client_secret"))
+      }
+      given == (app.id, secret)
+    }
+    Signed(key) => {
+      let known = [token.checking(key, app.id)]
+      let audience = addresses(there).tokens.unwrap_or("")
+      (try token.check(value(body, "client_assertion"), known, token.rules(audience))).is_ok()
+    }
+    SignedForTeam(team, key) => {
+      let known = [token.checking(key, team)]
+      let rules = token.rules(app.provider.issuer)
+      (try token.check(value(body, "client_secret"), known, rules)).is_ok()
+    }
+  }
+}
+
+fn tokens(there: Pretend, body: Array[(String, String)]) -> Response does Work {
+  let audience = value(body, "audience")
+  let device_code = "urn:ietf:params:oauth:grant-type:device_code"
+  let ticket = match value(body, "grant_type") {
+    "client_credentials" => {
+      let scopes = value(body, "scope")
+      let subject = there.app.id
+      let grant = {
+        Grant { use: ForAccess, subject, scopes, audience, back: "", challenge: "", nonce: "" }
+      }
+      return given(there, grant, is_person: false)
+    }
+    "authorization_code" => value(body, "code")
+    "refresh_token" => value(body, "refresh_token")
+    kind if kind == device_code => value(body, "device_code")
+    _ => return problem(400, "unsupported_grant_type")
+  }
+  let Some(grant) = Desk.find(ticket) else { return problem(400, "invalid_grant") }
+  // Each counts only once.
+  Desk.drop(ticket)
+  let digest = base64_url(crypto.sha256(value(body, "code_verifier").to_bytes()))
+  let is_right = match (grant.use, value(body, "grant_type")) {
+    (ForCode, "authorization_code") => {
+      grant.challenge == digest && grant.back == value(body, "redirect_uri")
+    }
+    (ForRefresh, "refresh_token") => true
+    (ForDevice(is_agreed), kind) if kind == device_code => {
+      if !is_agreed {
+        Desk.keep(ticket, { grant with use: ForDevice(true) })
+        return problem(400, "authorization_pending")
+      }
+      true
+    }
+    _ => false
+  }
+  if is_right { given(there, grant, is_person: true) } else { problem(400, "invalid_grant") }
+}
+
+fn given(there: Pretend, grant: Grant, is_person: Bool) -> Response does Work {
+  let audience = if grant.audience.is_empty() { there.app.id } else { grant.audience }
+  let scopes = grant.scopes.split(" ")
+  let access = token_for(there, grant.subject, audience, scopes)
+  Desk.keep(access, { grant with use: ForAccess })
+  let life = there.lives.to_millis() / 1000
+  let mut said = [
+    ("access_token", Json.Text(access)),
+    ("token_type", Json.Text("Bearer")),
+    ("expires_in", Json.Number(life.round_to_f64())),
+    ("scope", Json.Text(grant.scopes)),
+  ]
+  if is_person {
+    let refresh = new_ticket()
+    Desk.keep(refresh, { grant with use: ForRefresh })
+    said = said.push(("refresh_token", Json.Text(refresh)))
+  }
+  if is_person && scopes.contains("openid") {
+    said = said.push(("id_token", Json.Text(id_token(there, grant))))
+  }
+  http.json(200, Json.Object(said))
+}
+
+fn id_token(there: Pretend, grant: Grant) -> String does Clock, Random {
+  let more = there.people
+    .find(fn(one) one.subject == grant.subject)
+    .map(claims_of)
+    .unwrap_or([])
+  let nonce = if grant.nonce.is_empty() { [] } else { [("nonce", Json.Text(grant.nonce))] }
+  let claims = {
+    token.claims(grant.subject, Clock.now().plus(there.lives)) with
+      issuer: Some(there.app.provider.issuer),
+      audience: [there.app.id],
+      issued: Some(Clock.now()),
+      more: more.concat(nonce),
+  }
+  token.sign(claims, signing_key())
+}
+
+fn claims_of(person: Person) -> Array[(String, Json)] {
+  let texts = [("name", person.name), ("email", person.email), ("picture", person.picture)]
+  let known = texts.filter_map(fn(one) one.1.map(fn(text) (one.0, Json.Text(text))))
+  known.push(("email_verified", Json.Boolean(person.has_checked_email))).concat(person.more)
+}
+
+/// Who has a token. `is_list` asks for the addresses for e-mail, as GitHub has them.
+fn user(there: Pretend, request: Request, is_list: Bool) -> Response does Work {
+  let sent = http.header(request, "authorization").unwrap_or("")
+  let grant = Desk.find(sent.strip_prefix("Bearer ").unwrap_or(""))
+  let grant = grant.filter(fn(grant) grant.use == ForAccess)
+  let found = grant.and_then(fn(grant) there.people.find(fn(one) one.subject == grant.subject))
+  let Some(person) = found else { return problem(401, "invalid_token") }
+  let checked = Json.Boolean(person.has_checked_email)
+  if is_list {
+    let email = ("email", Json.Text(person.email.unwrap_or("")))
+    return http.json(200, [
+      Json.Object([email, ("primary", Json.Boolean(true)), ("verified", checked)]),
+    ])
+  }
+  let id = match (there.app.provider.person, try f64.parse(person.subject)) {
+    (FromGitHub, Ok(number)) => ("id", Json.Number(number))
+    _ => ("sub", Json.Text(person.subject))
+  }
+  http.json(200, Json.Object([id].concat(claims_of(person))))
+}
+
+/// The first person agrees after one question for the tokens.
+fn device(there: Pretend, body: Array[(String, String)]) -> Response does Work {
+  let Some(person) = there.people.first() else { return problem(400, "access_denied") }
+  let code = new_ticket()
+  let grant = Grant {
+    use: ForDevice(false),
+    subject: person.subject,
+    scopes: value(body, "scope"),
+    audience: value(body, "audience"),
+    back: "",
+    challenge: "",
+    nonce: "",
+  }
+  Desk.keep(code, grant)
+  let issuer = there.app.provider.issuer
+  http.json(
+    200,
+    Json.Object([
+      ("device_code", Json.Text(code)),
+      ("user_code", Json.Text("TEST-CODE")),
+      ("verification_uri", Json.Text("${issuer}/device")),
+      ("expires_in", Json.Number(600.0)),
+      ("interval", Json.Number(5.0)),
+    ]),
+  )
+}
+
+fn introspect(there: Pretend, text: String) -> Response does Work {
+  let Some(grant) = Desk.find(text).filter(fn(grant) grant.use == ForAccess) else {
+    return http.json(200, Json.Object([("active", Json.Boolean(false))]))
+  }
+  let audience = if grant.audience.is_empty() { there.app.id } else { grant.audience }
+  http.json(
+    200,
+    Json.Object([
+      ("active", Json.Boolean(true)),
+      ("sub", Json.Text(grant.subject)),
+      ("aud", Json.Text(audience)),
+      ("client_id", Json.Text(there.app.id)),
+      ("scope", Json.Text(grant.scopes)),
+    ]),
+  )
+}

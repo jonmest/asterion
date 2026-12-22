@@ -119,6 +119,38 @@ const LIBRARY: &[(&str, &str)] = &[
         "std/inspect",
         include_str!("../../../../../stdlib/src/inspect.ast"),
     ),
+    (
+        "std/http/around",
+        include_str!("../../../../../stdlib/src/http/around.ast"),
+    ),
+    (
+        "std/http/client",
+        include_str!("../../../../../stdlib/src/http/client.ast"),
+    ),
+    (
+        "std/http/events",
+        include_str!("../../../../../stdlib/src/http/events.ast"),
+    ),
+    (
+        "std/http/fields",
+        include_str!("../../../../../stdlib/src/http/fields.ast"),
+    ),
+    (
+        "std/http/form",
+        include_str!("../../../../../stdlib/src/http/form.ast"),
+    ),
+    (
+        "std/http/route",
+        include_str!("../../../../../stdlib/src/http/route.ast"),
+    ),
+    (
+        "std/http/socket",
+        include_str!("../../../../../stdlib/src/http/socket.ast"),
+    ),
+    (
+        "std/http/url",
+        include_str!("../../../../../stdlib/src/http/url.ast"),
+    ),
     ("std/log", include_str!("../../../../../stdlib/src/log.ast")),
     (
         "std/metrics",
@@ -180,6 +212,10 @@ const LIBRARY: &[(&str, &str)] = &[
     (
         "std/redis/scores",
         include_str!("../../../../../stdlib/src/redis/scores.ast"),
+    ),
+    (
+        "std/redis/sessions",
+        include_str!("../../../../../stdlib/src/redis/sessions.ast"),
     ),
     (
         "std/redis/sets",
@@ -294,6 +330,42 @@ const LIBRARY: &[(&str, &str)] = &[
     (
         "std/zone",
         include_str!("../../../../../stdlib/src/zone.ast"),
+    ),
+    (
+        "std/crypto/key_set",
+        include_str!("../../../../../stdlib/src/crypto/key_set.ast"),
+    ),
+    (
+        "std/oauth",
+        include_str!("../../../../../stdlib/src/oauth.ast"),
+    ),
+    (
+        "std/oauth/api",
+        include_str!("../../../../../stdlib/src/oauth/api.ast"),
+    ),
+    (
+        "std/oauth/access",
+        include_str!("../../../../../stdlib/src/oauth/access.ast"),
+    ),
+    (
+        "std/oauth/pretend",
+        include_str!("../../../../../stdlib/src/oauth/pretend.ast"),
+    ),
+    (
+        "std/oauth/providers",
+        include_str!("../../../../../stdlib/src/oauth/providers.ast"),
+    ),
+    (
+        "std/oauth/shared",
+        include_str!("../../../../../stdlib/src/oauth/shared.ast"),
+    ),
+    (
+        "std/oauth/sign_in",
+        include_str!("../../../../../stdlib/src/oauth/sign_in.ast"),
+    ),
+    (
+        "std/session",
+        include_str!("../../../../../stdlib/src/session.ast"),
     ),
     (
         "std/cache",

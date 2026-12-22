@@ -1,0 +1,186 @@
+// An API that takes tokens, a program without a browser, and signing out at the provider.
+
+import std/async with Async
+import std/clock with Clock, Duration, Time
+import std/crypto/token
+import std/http with Request, Response, Route
+import std/http/route
+import std/http/url
+import std/json with Json
+import std/oauth with App, OAuth, OAuthError
+import std/oauth/access
+import std/oauth/api with Bearer, Guard
+import std/oauth/pretend with Pretend
+import std/oauth/providers
+import std/oauth/sign_in
+import std/random with Random
+
+effect Later { fn pass(time: Duration) -> Unit }
+
+effect World = OAuth, Clock, Random, Later, Async, Fail[OAuthError]
+
+fn app() -> App { oauth.app(providers.openid("https://id.test"), "shop", "s") }
+
+fn there() -> Pretend {
+  pretend.provider(app(), "https://shop.test/back", [pretend.person("7", "Ada", "ada@shop.test")])
+}
+
+fn world[T](body: fn() -> T does World) -> T {
+  let mut now = Time.from_unix_millis(1800000000000)
+  let mut next: u8 = 0
+  let run: Result[T, OAuthError] = async.simulate {
+    handle try {
+      with pretend.connect(there())
+      body()
+    } {
+      Clock.now() => resume(now)
+      Later.pass(time) => {
+        now = now.plus(time)
+        resume(())
+      }
+      Random.bytes(count) => {
+        let mut bytes: Array[u8] = []
+        while bytes.len() < count {
+          next = next.wrapping_add(1)
+          bytes = bytes.push(next)
+        }
+        resume(bytes)
+      }
+    }
+  }
+  run.expect("the test itself did not work")
+}
+
+fn orders() -> Array[Route[Bearer]] {
+  [
+    route.get("/orders", fn(_) {
+      let access = Bearer.access()
+      http.response(200, "${access.subject.unwrap_or("")} ${access.scopes.join(",")}")
+    }),
+    route.post("/orders", fn(_) {
+      api.needs("orders:write")
+      http.empty(201)
+    }),
+  ]
+}
+
+fn ask(guard: Guard, request: Request) -> Response does OAuth, Clock {
+  let routes = orders()
+    |> route.around(fn(request, next) {
+      with api.checked(guard, request)
+      next()
+    })
+  (try http.answer(routes, request)).expect("no failure")
+}
+
+fn asked_with(guard: Guard, token: String) -> Response does OAuth, Clock {
+  ask(guard, http.request(Get, "/orders") |> http.with_header("authorization", "Bearer ${token}"))
+}
+
+fn name() -> String { "https://orders.test" }
+
+fn why(answer: Response) -> String {
+  "${answer.status} ${answer.header("www-authenticate").unwrap_or("nothing")}"
+}
+
+fn invalid(words: String) -> String {
+  "401 Bearer error=\"invalid_token\", error_description=\"${words}\""
+}
+
+test "a request with a good token gets to the route, and others are told what is missing" {
+  world {
+    let guard = api.guard(app().provider, name())
+    let good = pretend.token_for(there(), "7", name(), ["orders:read"])
+    let answer = asked_with(guard, good)
+    assert(answer.status == 200 && String.from_bytes(answer.body) == Some("7 orders:read"))
+    let nothing = http.request(Get, "/orders")
+    assert(why(ask(guard, nothing)) == "401 Bearer")
+    // Not in the address, where many would see it.
+    assert(why(ask(guard, http.request(Get, "/orders?access_token=${good}"))) == "401 Bearer")
+    let signed = nothing |> http.with_header("authorization", "Bearer ${good}")
+    let twice = signed |> http.add_header("authorization", "Bearer ${good}")
+    assert(ask(guard, twice).status == 400)
+    let post = ask(guard, { signed with method: Post })
+    assert(why(post) == "403 Bearer error=\"insufficient_scope\", scope=\"orders:write\"")
+    let writer = pretend.token_for(there(), "7", name(), ["orders:read", "orders:write"])
+    let post = { signed with method: Post } |> http.with_header("authorization", "bearer ${writer}")
+    assert(ask(guard, post).status == 201)
+  }
+}
+
+test "a token that does not hold is refused, and the answer says why" {
+  world {
+    let guard = api.guard(app().provider, name())
+    let other = pretend.token_for(there(), "7", "https://other.test", ["orders:read"])
+    assert(why(asked_with(guard, other)) == invalid("the token is for someone else"))
+    let good = pretend.token_for(there(), "7", name(), ["orders:read"])
+    assert(why(asked_with(guard, "${good}A")) == invalid("the token is not genuine"))
+    assert(why(asked_with(guard, "a".repeat(16385))) == invalid("the token is too long"))
+    // A token that belongs to a key of the sender, which is not looked at here.
+    let bound = {
+      token.claims("7", Clock.now().plus(Duration.minutes(1))) with
+        issuer: Some("https://id.test"),
+        audience: [name()],
+        more: [("cnf", Json.Object([]))],
+    }
+    let bound = asked_with(guard, token.sign(bound, pretend.signing_key()))
+    assert(why(bound) == invalid("the token is for another use"))
+    Later.pass(Duration.minutes(12))
+    assert(why(asked_with(guard, good)) == invalid("the token ended at 2027-01-15T08:10:00.000Z"))
+    // Nobody knows whether it holds, which is not the mistake of who asks.
+    let away = api.guard(providers.openid("https://id.test/away"), name())
+    let away = handle asked_with(away, good) {
+      OAuth.keys(_, _) => resume(Err(OAuthError.Unreadable("away")))
+      OAuth.addresses(provider) => resume(try OAuth.addresses(provider))
+      OAuth.read(address, token) => resume(try OAuth.read(address, token))
+      OAuth.send(app, address, form, keep) => resume(try OAuth.send(app, address, form, keep))
+    }
+    assert(why(away) == "503 nothing")
+  }
+}
+
+test "a guard can ask the provider about each token, so that one that was ended is over" {
+  world {
+    let guard = api.asking(app(), "shop")
+    let service = access.service(app(), "https://orders.test", ["orders:read"])
+    let tokens = access.token(service)
+    assert(asked_with(guard, tokens.access).status == 200)
+    assert(asked_with(api.asking(app(), name()), tokens.access).status == 401)
+    assert(why(asked_with(guard, "made up")) == invalid("the token is not genuine"))
+    access.revoke(app(), tokens)
+    // The answer counts for half a minute.
+    assert(asked_with(guard, tokens.access).status == 200)
+    Later.pass(Duration.seconds(30))
+    assert(asked_with(guard, tokens.access).status == 401)
+  }
+}
+
+test "a program without a browser gets tokens when somebody agrees on another machine" {
+  world {
+    let mut shown = ""
+    let tokens = access.on_device(app(), ["openid"], fn(code) {
+      shown = "${code.code} at ${code.address}"
+    })
+    assert(shown == "TEST-CODE at https://id.test/device")
+    let person = sign_in.person_of(app(), tokens)
+    assert(person.name == Some("Ada"))
+    assert(sign_in.check(app(), tokens.id.unwrap_or(""), None).subject == "7")
+  }
+}
+
+test "signing out goes to the provider and comes back" {
+  world {
+    let answer = sign_in.sign_out(app(), Some("the.id.token"), "https://shop.test/")
+    let link = answer.header("location").expect("a link")
+    let place = (try url.parse(link)).expect("a URL")
+    assert(answer.status == 303 && place.path == ["pretend", "sign_out"])
+    assert(
+      place.query
+        == [
+          ("client_id", "shop"),
+          ("post_logout_redirect_uri", "https://shop.test/"),
+          ("id_token_hint", "the.id.token"),
+        ],
+    )
+  }
+}

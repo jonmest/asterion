@@ -271,11 +271,11 @@ the language guide would save the surprise.
   JSON, so it needs `Encode`") would help.
 - **In-process page tests need stub effects.** The route function `exchange_answer` has effects
   `Exchange, Http, HttpParts, Async` because `Exchange.receive` has a stream operation.
-  Running the page against the real service inside `remote.service`, with no network, still
+  Running the page against the real service inside `http.answered`, with no network, still
   requires `Http` and `HttpParts` handlers because those effects appear in the route's type even
   though the non-stream calls never use them. We copied `without_parts` from the notes tests and
   added a `without_http` that panics. That is about 25 lines of pure ceremony in every page
-  integration test; either `remote.service` should discharge the server-only effects for a route
+  integration test; either `http.answered` should discharge the server-only effects for a route
   it calls directly, or `Exchange.receive` should not force `HttpParts` into the type when no
   stream is opened, or `std/testing` should have `no_http()` and `no_parts()` handlers.
 - **Live stream behavior is still tested by hand.** `ui/visit` opens the page and answers loads,

@@ -5,8 +5,10 @@ import std/redis with Command, Heard, Redis, RedisError, cmd
 import std/redis/lists
 import std/redis/locks with LockError
 import std/redis/memory
+import std/redis/sessions
 import std/redis/values with stored
 import std/redis/wire with Broken, Incoming, Reply
+import std/session with Kept, SessionStore
 
 /// The parts of a command as text.
 fn words(command: Command) -> Array[String] {
@@ -274,6 +276,37 @@ test "a lock is kept while its code runs, and lost when the server forgets it" {
     )
     assert(lost == Err(Lost("a")) && !is_over)
   }
+}
+
+test "sessions are kept until they end, change, and are deleted together" {
+  let record = fn(person: String, used: i64, ends: i64) {
+    let (started, used) = (Time.from_unix_millis(0), Time.from_unix_millis(used))
+    Kept { person, value: "1", started, used, ends: Time.from_unix_millis(ends) }
+  }
+  let ended: Result[Unit, RedisError] = try {
+    with async.simulate_at(Time.from_unix_millis(0))
+    with memory.keep
+    with sessions.keep
+    SessionStore.add("a", record("Ada", 0, 1000))
+    SessionStore.add("b", record("Ada", 0, 5000))
+    SessionStore.add("c", record("Bo", 0, 9000))
+    SessionStore.change("a", "2")
+    SessionStore.renew("a", Time.from_unix_millis(10), Time.from_unix_millis(3000))
+    assert(SessionStore.find("a") == Some({ record("Ada", 10, 3000) with value: "2" }))
+    Async.sleep(Duration.millis(4000))
+    // One that has ended does not come back.
+    SessionStore.change("a", "3")
+    SessionStore.renew("a", Time.from_unix_millis(4000), Time.from_unix_millis(8000))
+    assert(SessionStore.find("a") == None)
+    assert(SessionStore.find("b") == Some(record("Ada", 0, 5000)))
+    SessionStore.delete_all("Ada")
+    assert(SessionStore.find("b") == None && SessionStore.find("c").is_some())
+    SessionStore.delete("c")
+    assert(SessionStore.find("c") == None)
+    Async.sleep(Duration.millis(5000))
+    redis.each_key("*", fn(key) panic("${key} is left"))
+  }
+  assert(ended == Ok(()))
 }
 
 test "a server in memory says which command it does not know" {

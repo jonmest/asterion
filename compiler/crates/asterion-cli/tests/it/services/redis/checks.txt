@@ -44,3 +44,6 @@ Ok(())
 now with number 3
 Ok(())
 Err(Lost("l"))
+Some("2") Some("1") None Some(true)
+None
+None false

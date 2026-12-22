@@ -80,7 +80,7 @@ fn codes<'code>(
 }
 
 /// Notes the functions that `code` gives to a function of the standard library that calls them
-/// with a value from outside, as `http.serve(address, answer)`, and those that it gives to the
+/// with a value from outside, as `route.get("/", answer)`, and those that it gives to the
 /// `receive` of `deriving (Remote)`.
 fn entries(code: Code<'_>, known: &mut Known<'_>) {
     for (id, expr) in code.body.expressions.iter() {

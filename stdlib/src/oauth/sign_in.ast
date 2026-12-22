@@ -1,0 +1,432 @@
+//! Signing people in with their account at a provider (OpenID Connect, and OAuth 2 for GitHub), with
+//! the code flow, PKCE, `state`, and `nonce`, as RFC 9700 asks for.
+//!
+//! ```ml
+//! let app = oauth.app(providers.google(), id, secret)
+//! let google = sign_in.at(app, "https://shop.example.com/sign-in/google/back", key)
+//!
+//! sign_in.routes(google, "/sign-in/google", fn(_, found) match found {
+//!   Ok(found) => {
+//!     Session.start(found.person.key(), found.person.name)
+//!     http.redirect(303, found.to)
+//!   }
+//!   Err(Cancelled) => http.redirect(303, "/")
+//!   Err(problem) => Fail.raise(sign_in.refusal(problem))
+//! })
+//! ```
+//!
+//! What has to be known between the two requests is sealed in a cookie, so that a service needs no
+//! store for it.
+
+import std/clock with Clock, Duration, Time
+import std/crypto with Key, base64_url, from_base64_url
+import std/crypto/token
+import std/http with Cookie, Refusal, Request, Response, Route
+import std/http/route
+import std/http/url
+import std/json with DecodeError, Json
+import std/oauth with App, OAuth, OAuthError
+import std/oauth/access with Tokens, tokens_of
+import std/oauth/api
+import std/random with Random
+
+/// How people sign in at one provider. `at` makes it, to change with `with`.
+pub type SignIn = {
+  app: App,
+  /// The address that the provider sends the browser back to, exactly as the provider knows it.
+  back: String,
+  /// Seals the cookie. One key is good for all providers.
+  key: Key,
+  /// What the program asks for.
+  scopes: Array[String],
+  /// More names and values for the start, such as `("prompt", "select_account")`.
+  more: Array[(String, String)],
+  /// How long a person has time.
+  lives: Duration,
+}
+  deriving (Debug)
+
+/// Signing in with `app`, whose browser comes back to the address `back`, such as
+/// `https://shop.example.com/sign-in/google/back`, within 10 minutes. The provider has to have the
+/// same address in its list. `key` is the secret of the service, as `crypto.key_from_text` reads it.
+pub fn at(app: App, back: String, key: Key) -> SignIn {
+  SignIn { app, back, key, scopes: app.provider.scopes, more: [], lives: Duration.seconds(600) }
+}
+
+/// The same with tokens that can be renewed while the person is away, as `access.renewed` does.
+pub fn with_renewing(plan: SignIn) -> SignIn {
+  match plan.app.provider.renewing {
+    Always => plan
+    WithScope(scope) => { plan with scopes: plan.scopes.push(scope) }
+    WithParameters(more) => { plan with more: plan.more.concat(more) }
+  }
+}
+
+/// Somebody with an account at a provider.
+pub type Person = {
+  /// The provider, by its issuer.
+  issuer: String,
+  /// Who it is there. It stays the same, while a name and an address can change or go to somebody
+  /// else.
+  subject: String,
+  name: Option[String],
+  email: Option[String],
+  /// Whether the provider says that it checked that the address belongs to the person. An address
+  /// that nobody checked says nothing, and must not lead to an account that is there already.
+  has_checked_email: Bool,
+  /// The address of a picture.
+  picture: Option[String],
+  /// Everything that the provider says, by the names of its claims.
+  more: Array[(String, Json)],
+}
+  deriving (Eq, Debug, Codec)
+
+/// The text by which a program knows this person: the subject and the issuer.
+pub fn key(person: Person) -> String { "${person.subject}@${person.issuer}" }
+
+/// What the provider says under this name, such as `hd` of Google.
+pub fn claim(person: Person, name: String) -> Option[Json] {
+  person.more.find(fn(entry) entry.0 == name).map(fn(entry) entry.1)
+}
+
+/// Somebody who came back from the provider.
+pub type SignedIn = {
+  person: Person,
+  /// For requests to the services of the provider. Most programs need none.
+  tokens: Tokens,
+  /// The path of this service that the person wanted to go to.
+  to: String,
+}
+  deriving (Eq, Debug)
+
+/// The two routes of a sign-in. `Get` at `path` starts it: a link to `/sign-in/google?to=/orders`
+/// leads to the provider, and after it to `body`, with the person or why there is none, and with
+/// `to`, which is only ever a path of this service. `body` also hears why nobody could be sent there.
+pub fn routes[X: Display, E](
+  plan: SignIn,
+  path: String,
+  body: kept fn(Request, Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], Fail[X], E),
+) -> Array[Route[(OAuth, Clock, Random, E)]] {
+  let back = match try url.parse(plan.back) {
+    Ok(back) => url.path(back.path)
+    Err(error) => panic("the address `${plan.back}` to come back to is wrong: ${error}")
+  }
+  let method = if plan.app.provider.posts_back { http.Method.Post } else { http.Method.Get }
+  [
+    route.get(path, fn(request) {
+      let to = request.query("to").unwrap_or("/")
+      match try start(plan, request, to) {
+        Ok(answer) => answer
+        Err(problem) => body(request, Err(problem))
+      }
+    }),
+    route.on(method, back, fn(request) {
+      with found = finish(plan, request)
+      body(request, found)
+    }),
+  ]
+}
+
+/// What the browser of somebody gets for a failed sign-in. The words of the provider are not in it.
+pub fn refusal(error: OAuthError) -> Refusal {
+  match error {
+    Cancelled => http.refusal(403, "you did not agree to sign in")
+    NotStarted => http.refusal(400, "this sign-in is over or was started elsewhere: start again")
+    NoAnswer(_) | Unreadable(_) | NotOffered(_) | NotSecure(_) =>
+      http.refusal(502, "signing in does not work at the moment")
+    WrongIssuer(_, _) | Refused(_, _) | BadToken(_) | WrongPerson | TooLate =>
+      http.refusal(403, "this sign-in cannot be trusted: start again")
+  }
+}
+
+/// One way to the provider that has begun. What else it needs comes from `state` and the key.
+type Attempt = { state: String, to: String, begun: Time }
+  deriving (Eq, Codec)
+
+/// How many ways can be open in one browser, as in several of its tabs. More end the oldest.
+fn most_attempts() -> usize { 4 }
+
+/// Sends the browser to the provider, from where it comes back to `finish`, which gives `to` on. A
+/// text that is no path of this service counts as `/`, so that no link can lead elsewhere through
+/// this one.
+pub fn start(
+  plan: SignIn,
+  request: Request,
+  to: String,
+) -> Response does OAuth, Clock, Random, Fail[OAuthError] {
+  let provider = plan.app.provider
+  let addresses = OAuth.addresses(provider)
+  let address = addresses.start.or_fail(OAuthError.NotOffered("signing in"))
+  oauth.check_address(address)
+  oauth.check_address(plan.back)
+  let attempt = Attempt {
+    state: base64_url(Random.bytes(24)),
+    to: if is_path(to) { to } else { "/" },
+    begun: Clock.now(),
+  }
+  let posts = if provider.posts_back { [("response_mode", "form_post")] } else { [] }
+  let asked = [
+    ("response_type", "code"),
+    ("client_id", plan.app.id),
+    ("redirect_uri", plan.back),
+    ("scope", plan.scopes.join(" ")),
+    ("state", attempt.state),
+    ("nonce", secret_of(plan, "nonce", attempt)),
+    ("code_challenge", base64_url(crypto.sha256(secret_of(plan, "verifier", attempt).to_bytes()))),
+    ("code_challenge_method", "S256"),
+  ]
+  let query = http.encode_query(asked.concat(posts).concat(plan.more))
+  let link = if address.contains("?") { "${address}&${query}" } else { "${address}?${query}" }
+  let before = attempts(plan, request, attempt.begun)
+  let open = before.skip(before.len().max(most_attempts() - 1) - (most_attempts() - 1))
+  http.redirect(303, link)
+    |> http.with_header("cache-control", "no-store")
+    |> http.with_cookie(cookie(plan, open.push(attempt)))
+}
+
+/// Whether `text` is a path of this service, and not the address of another one.
+fn is_path(text: String) -> Bool {
+  text.starts_with("/")
+    && !text.starts_with("//")
+    && text.byte_len() <= 400
+    && !text.chars().any(fn(one) one == '\\' || one.code() <= 32 || one.code() == 127)
+}
+
+/// A secret for one use of one attempt, which only who has the key can make.
+fn secret_of(plan: SignIn, purpose: String, attempt: Attempt) -> String {
+  let key = plan.key.derive("std/oauth ${purpose}").key_to_bytes()
+  base64_url(crypto.hmac_sha256(key, attempt.state.to_bytes()))
+}
+
+fn is_plain(plan: SignIn) -> Bool { plan.back.starts_with("http://") }
+
+/// Each provider has its own cookie. A browser takes a name with `__Host-` only from this host and
+/// over `https`, so that no neighbour can set it.
+fn cookie_name(plan: SignIn) -> String {
+  let name = "oauth-${crypto.hex(crypto.sha256(plan.back.to_bytes())).take(8)}"
+  if is_plain(plan) { name } else { "__Host-${name}" }
+}
+
+fn cookie(plan: SignIn, open: Array[Attempt]) -> Cookie does Random {
+  let name = cookie_name(plan)
+  let key = plan.key.derive("std/oauth cookie")
+  let value = base64_url(key.seal(json.encode_text(open).to_bytes(), bound: name))
+  // A form that comes from the provider brings only a cookie that every site may send.
+  let posts = plan.app.provider.posts_back
+  {
+    http.new_cookie(name, if open.is_empty() { "" } else { value }) with
+      lives: Some(if open.is_empty() { Duration.seconds(0) } else { plan.lives }),
+      same_site: if posts { http.SameSite.Anywhere } else { http.SameSite.Lax },
+      is_secure: !is_plain(plan),
+  }
+}
+
+/// The open attempts in the cookie of a request.
+fn attempts(plan: SignIn, request: Request, now: Time) -> Array[Attempt] {
+  let name = cookie_name(plan)
+  let key = plan.key.derive("std/oauth cookie")
+  let text = request
+    .cookie(name)
+    .and_then(fn(text) from_base64_url(text))
+    .and_then(fn(sealed) key.open(sealed, bound: name))
+    .and_then(fn(bytes) String.from_bytes(bytes))
+  let read: Result[Array[Attempt], DecodeError] = try json.decode_text(text.unwrap_or("[]"))
+  read.unwrap_or([]).filter(fn(attempt) now.since(attempt.begun) < plan.lives)
+}
+
+/// What a browser brings from the provider.
+type Back = {
+  state: Option[String],
+  code: Option[String],
+  iss: Option[String],
+  error: Option[String],
+  error_description: Option[String],
+  /// The name of the person, which Apple gives here and only once.
+  user: Option[String],
+}
+  deriving (Decode)
+
+/// Finishes what `start` began, when the browser comes back: checks that it is the same browser and
+/// the right provider, gets the tokens, checks the ID token, and gives `body` the person. Nothing of
+/// the sign-in is left in the browser then, so that the same link works only once.
+pub fn finish[E](
+  plan: SignIn,
+  request: Request,
+  body: fn(Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], E),
+) -> Response does OAuth, Clock, Random, E {
+  let read: Result[Back, Refusal] =
+    if plan.app.provider.posts_back { try request.read_form() } else { try request.read_query() }
+  let open = attempts(plan, request, Clock.now())
+  let state = read.ok().and_then(fn(back) back.state)
+  let attempt = open.find(fn(attempt) Some(attempt.state) == state)
+  let found = match (read, attempt) {
+    (Ok(back), Some(attempt)) => try complete(plan, back, attempt)
+    _ => Err(NotStarted)
+  }
+  let left = cookie(plan, open.filter(fn(attempt) Some(attempt.state) != state))
+  with http.adding_headers(http.empty(200).with_cookie(left).headers)
+  with http.or_refused
+  body(found)
+}
+
+fn complete(
+  plan: SignIn,
+  back: Back,
+  attempt: Attempt,
+) -> SignedIn does OAuth, Clock, Fail[OAuthError] {
+  let app = plan.app
+  let addresses = OAuth.addresses(app.provider)
+  // Without this, one provider could make us send it the code of another one.
+  match back.iss {
+    Some(issuer) if issuer != addresses.issuer && !addresses.issuer.contains("{") => {
+      Fail.raise(WrongIssuer(addresses.issuer, oauth.shown(issuer)))
+    }
+    None if addresses.names_issuer => Fail.raise(WrongIssuer(addresses.issuer, "nobody"))
+    _ => ()
+  }
+  match back.error {
+    Some("access_denied") | Some("user_cancelled_authorize") => Fail.raise(Cancelled)
+    Some(code) => {
+      let words = back.error_description.unwrap_or("")
+      Fail.raise(Refused(oauth.shown(code), oauth.shown(words)))
+    }
+    None => ()
+  }
+  let form = [
+    ("grant_type", "authorization_code"),
+    ("code", back.code.or_fail(OAuthError.Unreadable("it sent no code"))),
+    ("redirect_uri", plan.back),
+    ("code_verifier", secret_of(plan, "verifier", attempt)),
+  ]
+  let address = addresses.tokens.or_fail(OAuthError.NotOffered("tokens"))
+  let tokens = tokens_of(OAuth.send(app, address, form, Not), plan.scopes)
+  let person = match (app.provider.person, tokens.id) {
+    (FromGitHub, _) => person_of(app, tokens)
+    (_, None) => return Fail.raise(Unreadable("it sent no ID token"))
+    (source, Some(id)) => {
+      let person = check(app, id, Some(secret_of(plan, "nonce", attempt)))
+      if source == FromUserInfo && addresses.user.is_some() {
+        with_more(person, person_of(app, tokens))
+      } else {
+        with_name(person, back.user)
+      }
+    }
+  }
+  SignedIn { person, tokens, to: attempt.to }
+}
+
+/// The person in an ID token for `app`, after its signature, its issuer, its audience, and its times
+/// were checked, with a minute for clocks that differ. It is for a token that a program on a phone or
+/// a button of the provider gives. `nonce` is what the token was asked for with, so that no other one
+/// is taken: with `None`, whoever sees a token can use it until it ends.
+pub fn check(
+  app: App,
+  id: String,
+  nonce: Option[String],
+) -> Person does OAuth, Clock, Fail[OAuthError] {
+  let rules = { token.rules(app.id) with leeway: Duration.seconds(60) }
+  let claims = api.check(app.provider, id, rules)
+  let text = fn(name: String) text_of(claims.more, name)
+  // A token for several is only for the one that it names.
+  let party = text("azp")
+  if party.is_none() && claims.audience.len() > 1 || party.unwrap_or(app.id) != app.id {
+    Fail.raise(BadToken(WrongAudience))
+  }
+  if nonce.is_some() && text("nonce") != nonce { Fail.raise(WrongPerson) }
+  let subject = claims.subject.or_fail(OAuthError.Unreadable("the ID token names nobody"))
+  person_from(claims.issuer.unwrap_or(""), subject, claims.more)
+}
+
+fn text_of(claims: Array[(String, Json)], name: String) -> Option[String] {
+  match claims.find(fn(entry) entry.0 == name) {
+    Some((_, Text(text))) if !text.is_empty() => Some(text)
+    _ => None
+  }
+}
+
+fn person_from(issuer: String, subject: String, more: Array[(String, Json)]) -> Person {
+  let is_checked = more.any(fn(entry) {
+    // Apple writes it as a text.
+    entry == ("email_verified", Json.Boolean(true)) ||
+      entry == ("email_verified", Json.Text("true"))
+  })
+  Person {
+    issuer,
+    subject,
+    name: text_of(more, "name"),
+    email: text_of(more, "email"),
+    has_checked_email: is_checked,
+    picture: text_of(more, "picture"),
+    more,
+  }
+}
+
+/// The person with what the provider said when it was asked, which has to be about the same one.
+fn with_more(person: Person, asked: Person) -> Person does Fail[OAuthError] {
+  if person.subject != asked.subject { Fail.raise(WrongPerson) }
+  let others = person.more.filter(fn(entry) !asked.more.any(fn(other) other.0 == entry.0))
+  person_from(person.issuer, person.subject, asked.more.concat(others))
+}
+
+/// The person with the name that the browser brought, which nobody signed.
+fn with_name(person: Person, user: Option[String]) -> Person {
+  let Some(said) = user.and_then(fn(text) (try json.parse(text)).ok()) else { return person }
+  let part = fn(name: String) {
+    match json.field(said, "name").and_then(fn(names) json.field(names, name)) {
+      Some(Text(text)) => [text]
+      _ => []
+    }
+  }
+  let name = part("firstName").concat(part("lastName")).join(" ")
+  if person.name.is_some() || name.is_empty() { person } else { { person with name: Some(name) } }
+}
+
+/// Who has these tokens, as the provider says when it is asked.
+pub fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError] {
+  let addresses = OAuth.addresses(app.provider)
+  let address = addresses.user.or_fail(OAuthError.NotOffered("asking who somebody is"))
+  let Object(said) = OAuth.read(address, tokens.access) else {
+    return Fail.raise(Unreadable("it did not say who has the token"))
+  }
+  if app.provider.person != FromGitHub {
+    let subject = text_of(said, "sub").or_fail(OAuthError.Unreadable("it names nobody"))
+    return person_from(addresses.issuer, subject, said)
+  }
+  let Some((_, Number(id))) = said.find(fn(entry) entry.0 == "id") else {
+    return Fail.raise(Unreadable("it names nobody"))
+  }
+  let person = person_from(addresses.issuer, Json.Number(id).to_text(), said)
+  let named = person.name.or(text_of(said, "login"))
+  // The address of the profile is any that the person wrote there. This list says which are theirs.
+  let main = match try OAuth.read("${address}/emails", tokens.access) {
+    Ok(List(all)) => all.find(fn(one) json.field(one, "primary") == Some(Json.Boolean(true)))
+    _ => None
+  }
+  let email = main.and_then(fn(main) match json.field(main, "email") {
+    Some(Text(email)) => Some(email)
+    _ => None
+  })
+  {
+    person with
+      name: named,
+      email: email,
+      has_checked_email: main.and_then(fn(main) json.field(main, "verified"))
+        == Some(Json.Boolean(true)),
+      picture: text_of(said, "avatar_url"),
+  }
+}
+
+/// Sends the browser to the provider to sign out there as well, and from there to `to`, a whole
+/// address that the provider has in its list. `id` is the ID token of the sign-in, without which
+/// some providers ask the person first. Where a provider offers no signing out, as Google, the
+/// browser goes to `to` at once. The own session of the service ends with `Session.stop`.
+pub fn sign_out(app: App, id: Option[String], to: String) -> Response does OAuth, Fail[OAuthError] {
+  let Some(address) = OAuth.addresses(app.provider).sign_out else {
+    return http.redirect(303, to)
+  }
+  oauth.check_address(address)
+  let hint = id.map(fn(id) [("id_token_hint", id)]).unwrap_or([])
+  let asked = [("client_id", app.id), ("post_logout_redirect_uri", to)].concat(hint)
+  let start = if address.contains("?") { "${address}&" } else { "${address}?" }
+  http.redirect(303, "${start}${http.encode_query(asked)}")
+}

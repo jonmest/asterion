@@ -24,6 +24,7 @@ fn fail[T](line: usize, column: usize, problem: String) -> T does Fail[DecodeErr
     at: [],
     problem,
     by_check: false,
+    others: [],
   })
 }
 

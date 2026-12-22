@@ -1,0 +1,282 @@
+// Sessions in a sealed cookie and in a store: starting, renewing, ending, and forms.
+
+import std/clock with Clock, Duration, Time
+import std/crypto with Key
+import std/http with HttpParts, Request, Response, Route
+import std/http/route
+import std/oauth/pretend with with_cookies_of
+import std/random with Random
+import std/session with Kept, Session, SessionStore, Settings
+
+/// The time, which a test moves on, and when somebody was signed out everywhere.
+effect World {
+  fn pass(time: Duration) -> Unit
+  fn end_all() -> Unit
+  fn ended() -> Option[Time]
+}
+
+fn world[T](body: fn() -> T does (World, Clock, Random)) -> T {
+  let mut now = Time.from_unix_millis(1800000000000)
+  let mut next: u8 = 0
+  let mut ended: Option[Time] = None
+  handle body() {
+    Clock.now() => resume(now)
+    World.pass(time) => {
+      now = now.plus(time)
+      resume(())
+    }
+    World.end_all() => {
+      ended = Some(now)
+      resume(())
+    }
+    World.ended() => resume(ended)
+    Random.bytes(count) => {
+      let mut bytes: Array[u8] = []
+      while bytes.len() < count {
+        next = next.wrapping_add(1)
+        bytes = bytes.push(next)
+      }
+      resume(bytes)
+    }
+  }
+}
+
+fn key(text: String) -> Key { crypto.key_from_bytes(crypto.sha256(text.to_bytes())).expect("32") }
+
+fn settings() -> Settings { session.settings(key("board")) }
+
+type Theme = { name: String } deriving (Eq, Debug, Codec)
+
+fn pages() -> Array[Route[(Session[Theme], HttpParts)]] {
+  [
+    route.post("/in/:who", fn(request) {
+      Session.start(request.part("who"), Theme { name: "light" })
+      http.empty(204)
+    }),
+    route.post("/theme/:name", fn(request) {
+      Session.change(Theme { name: request.part("name") })
+      http.empty(204)
+    }),
+    route.post("/out", fn(_) {
+      Session.stop()
+      http.empty(204)
+    }),
+    route.get("/me", fn(_) http.response(200, shown(Session.current()))),
+    route.get("/parts", fn(_) http.response_stream(200, [], fn(out) out.write_text("parts"))),
+    route.get("/form", fn(_) http.response(200, Session.form_token())),
+    route.post("/form", fn(request) {
+      session.check_form(request)
+      http.empty(204)
+    }),
+  ]
+}
+
+fn shown(found: Option[session.SignedIn[Theme]]) -> String {
+  found.map(fn(found) "${found.person} ${found.value.name}").unwrap_or("nobody")
+}
+
+/// A browser: its cookies, as the header has them, and the last answer.
+type Browser = { cookies: String, answer: Response }
+
+fn new_browser() -> Browser { Browser { cookies: "", answer: http.empty(200) } }
+
+/// What the browser has after the answer of `serve`.
+fn go[E](
+  browser: Browser,
+  request: Request,
+  serve: fn(Request) -> Response does E,
+) -> Browser does E {
+  let request = request |> http.with_header("cookie", browser.cookies)
+  let answer = serve(request)
+  let next = with_cookies_of(request, answer)
+  Browser { cookies: next.header("cookie").unwrap_or(""), answer }
+}
+
+fn answer(request: Request) -> Response does (Session[Theme], Fail[String]) {
+  with http.without_server
+  http.answer(pages(), request)
+}
+
+fn by_cookie(request: Request) -> Response does Clock, Random, World {
+  let served: Result[Response, String] = try session.sealed_since(
+    settings(),
+    request,
+    fn(_) World.ended(),
+  ) {
+    answer(request)
+  }
+  served.expect("no failure")
+}
+
+fn by_store(request: Request) -> Response does SessionStore, Clock, Random {
+  let served: Result[Response, String] = try session.stored(settings(), request) { answer(request) }
+  served.expect("no failure")
+}
+
+fn text(browser: Browser) -> String { String.from_bytes(browser.answer.body).unwrap_or("") }
+
+fn post(path: String) -> Request { http.request(Post, path) }
+
+fn get(path: String) -> Request { http.request(Get, path) }
+
+/// What holds for both kinds of sessions.
+fn check_both[E](
+  serve: fn(Request) -> Response does (Clock, Random, World, E),
+) -> Unit does Clock, Random, World, E {
+  let start = new_browser().go(post("/in/ada"), serve)
+  let line = start.answer.header("set-cookie").expect("a cookie")
+  assert(line.starts_with("__Host-session="))
+  assert(line.ends_with("; Path=/; Max-Age=1209600; SameSite=Lax; Secure; HttpOnly"))
+  assert(start.answer.header("cache-control") == Some("private"))
+  let me = start.go(get("/me"), serve)
+  assert(text(me) == "ada light" && me.answer.header("set-cookie") == None)
+  let other = me.go(post("/theme/dark"), serve).go(get("/me"), serve)
+  assert(text(other) == "ada dark")
+  // A cookie that somebody made or changed is none.
+  for made in ["__Host-session=a", "session=${line}", "${start.cookies}A", "__Host-session="] {
+    assert(text({ other with cookies: made }.go(get("/me"), serve)) == "nobody")
+  }
+  // A new sign-in has a new name, and the old one is over.
+  let again = other.go(post("/in/ada"), serve)
+  assert(again.cookies != other.cookies)
+  let out = again.go(post("/out"), serve)
+  assert(out.cookies == "" && text(out.go(get("/me"), serve)) == "nobody")
+}
+
+test "somebody signs in, changes something, and signs out" {
+  world { check_both(by_cookie) }
+  world {
+    with session.in_memory(10)
+    check_both(by_store)
+  }
+}
+
+fn check_times[E](
+  serve: fn(Request) -> Response does (Clock, Random, World, E),
+) -> Unit does Clock, Random, World, E {
+  let start = new_browser().go(post("/in/ada"), serve)
+  World.pass(Duration.hours(13))
+  assert(start.go(get("/me"), serve).answer.header("set-cookie") == None)
+  World.pass(Duration.hours(1))
+  let later = start.go(get("/me"), serve)
+  assert(text(later) == "ada light" && later.answer.header("set-cookie") != None)
+  // An answer in parts renews it as well.
+  World.pass(Duration.hours(14))
+  let parts = later.go(get("/parts"), serve)
+  assert(text(parts) == "parts" && parts.answer.header("set-cookie") != None)
+  World.pass(Duration.days(14))
+  assert(text(parts.go(get("/me"), serve)) == "nobody")
+  // Whoever comes every day has to sign in again after 90 days.
+  let mut browser = new_browser().go(post("/in/bo"), serve)
+  for _ in 0..89 {
+    World.pass(Duration.days(1))
+    browser = browser.go(get("/me"), serve)
+  }
+  assert(text(browser) == "bo light")
+  World.pass(Duration.days(1))
+  assert(text(browser.go(get("/me"), serve)) == "nobody")
+}
+
+test "a session goes on while it is used, and not longer than its longest time" {
+  world { check_times(by_cookie) }
+  world {
+    with session.in_memory(10)
+    check_times(by_store)
+  }
+}
+
+test "a person is signed out everywhere" {
+  world {
+    let one = new_browser().go(post("/in/ada"), by_cookie)
+    World.pass(Duration.millis(1))
+    World.end_all()
+    let two = new_browser().go(post("/in/ada"), by_cookie)
+    assert(text(one.go(get("/me"), by_cookie)) == "nobody")
+    assert(text(two.go(get("/me"), by_cookie)) == "ada light")
+  }
+  world {
+    with session.in_memory(10)
+    let one = new_browser().go(post("/in/ada"), by_store)
+    let two = new_browser().go(post("/in/bo"), by_store)
+    SessionStore.delete_all("ada")
+    assert(text(one.go(get("/me"), by_store)) == "nobody")
+    assert(text(two.go(get("/me"), by_store)) == "bo light")
+    // A copy of the cookie is worth nothing after signing out.
+    let _ = two.go(post("/out"), by_store)
+    assert(text(two.go(get("/me"), by_store)) == "nobody")
+  }
+}
+
+test "the store has no text that signs anybody in, and has room for only so many" {
+  world {
+    let mut seen: Array[(String, Kept)] = []
+    with session.in_memory(2)
+    let watched = fn(request: Request) handle by_store(request) {
+      SessionStore.add(id, record) => {
+        seen = seen.push((id, record))
+        resume(SessionStore.add(id, record))
+      }
+      SessionStore.find(id) => resume(SessionStore.find(id))
+      SessionStore.change(id, value) => resume(SessionStore.change(id, value))
+      SessionStore.renew(id, used, ends) => resume(SessionStore.renew(id, used, ends))
+      SessionStore.delete(id) => resume(SessionStore.delete(id))
+      SessionStore.delete_all(person) => resume(SessionStore.delete_all(person))
+    }
+    let one = new_browser().go(post("/in/ada"), watched)
+    let id = seen[0].0
+    assert(id.byte_len() == 64 && !one.cookies.contains(id))
+    let forged = { one with cookies: "__Host-session=${id}" }
+    assert(text(forged.go(get("/me"), watched)) == "nobody")
+    World.pass(Duration.seconds(1))
+    let two = new_browser().go(post("/in/bo"), watched)
+    World.pass(Duration.seconds(1))
+    let _ = new_browser().go(post("/in/cy"), watched)
+    assert(text(one.go(get("/me"), watched)) == "nobody")
+    assert(text(two.go(get("/me"), watched)) == "bo light")
+  }
+}
+
+test "a form counts only from a page of this service for the same browser" {
+  world {
+    let page = new_browser().go(get("/form"), by_cookie)
+    let send = fn(browser: Browser, token: String) {
+      let form = post("/form") |> http.with_form(FormOf { form_token: token, more: "a" })
+      browser.go(form, by_cookie).answer.status
+    }
+    assert(send(page, text(page)) == 204)
+    assert(send(page, "") == 403 && send(page, "${text(page)}A") == 403)
+    assert(send(new_browser(), text(page)) == 403)
+    // Each text is another one, so that its letters cannot be guessed from the length of a packed page.
+    let again = page.go(get("/form"), by_cookie)
+    assert(text(again) != text(page) && again.answer.header("set-cookie") == None)
+    let ada = page.go(post("/in/ada"), by_cookie)
+    assert(send(ada, text(page)) == 403)
+    let own = ada.go(get("/form"), by_cookie)
+    assert(send(own, text(own)) == 204)
+    let script = post("/form") |> http.with_header("x-form-token", text(own))
+    assert(own.go(script, by_cookie).answer.status == 204)
+  }
+}
+
+type FormOf = { form_token: String, more: String } deriving (Encode)
+
+test "a key can be changed, and a value can be too long for a cookie" {
+  world {
+    let request = post("/in/ada")
+    let served = fn(settings: Settings, request: Request) {
+      try session.sealed(settings, request) { answer(request) }
+    }
+    let first = served(settings(), request).expect("no failure")
+    let new = { settings() with key: key("new"), older_keys: [key("board")] }
+    let me = with_cookies_of(get("/me"), first)
+    let read = served(new, me).expect("no failure")
+    assert(String.from_bytes(read.body) == Some("ada light"))
+    let other = served({ new with older_keys: [] }, me).expect("no failure")
+    assert(String.from_bytes(other.body) == Some("nobody"))
+    let long = with_cookies_of(post("/theme/${"a".repeat(3000)}"), first)
+    assert(served(settings(), long).is_err())
+    // Without `https` the cookie has its plain name.
+    let plain = served({ settings() with is_secure: false }, request).expect("no failure")
+    assert(plain.header("set-cookie").map(fn(line) line.starts_with("session=")) == Some(true))
+  }
+}

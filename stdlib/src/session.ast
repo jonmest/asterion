@@ -1,0 +1,402 @@
+//! Who is signed in: a session for each browser, in a cookie that nobody can read or change, or in a
+//! store of the program.
+//!
+//! ```ml
+//! fn service() -> Array[Route[App]] {
+//!   pages() |> route.around_all(fn(request, next) {
+//!     with session.sealed(session.settings(key), request)
+//!     next()
+//!   })
+//! }
+//!
+//! fn me(_request: Request) -> Response does Session[Name] {
+//!   match Session.current() {
+//!     Some(found) => http.response(200, "you are ${found.value}")
+//!     None => http.redirect(303, "/sign-in")
+//!   }
+//! }
+//! ```
+
+import std/clock with Clock, Duration, Time
+import std/crypto with Key, base64_url, from_base64_url
+import std/http with Cookie, Header, Refusal, Request, Response, SameSite
+import std/json with Decode, Encode
+import std/random with Random
+
+/// How sessions are kept. `settings` makes one, to change with `with`.
+pub type Settings = {
+  /// The secret of the service, as `crypto.key_from_text` reads it.
+  key: Key,
+  /// Keys that were used before, whose sessions still count.
+  older_keys: Array[Key],
+  /// The name of the cookie. Over `https` it has `__Host-` in front, with which a browser takes it
+  /// only from this host.
+  name: String,
+  /// A session ends when it was not used for this long.
+  idle: Duration,
+  /// A session ends this long after it started, however often it is used.
+  longest: Duration,
+  /// Whether the browser sends the cookie only over `https`. A service that is asked with `http` on
+  /// this machine, as during development, needs `false` for some browsers.
+  is_secure: Bool,
+  /// With `Strict`, somebody who follows a link from another site, or comes back from signing in
+  /// there, is not signed in on the first page.
+  same_site: SameSite,
+}
+  deriving (Debug)
+
+/// The usual settings: 14 days without use, 90 days in all, and a cookie that only `https` carries.
+pub fn settings(key: Key) -> Settings {
+  Settings {
+    key,
+    older_keys: [],
+    name: "session",
+    idle: Duration.days(14),
+    longest: Duration.days(90),
+    is_secure: true,
+    same_site: Lax,
+  }
+}
+
+/// Somebody who is signed in.
+pub type SignedIn[T] = {
+  /// Who it is: the text that `start` was given.
+  person: String,
+  /// What the program keeps with it.
+  value: T,
+  /// When they signed in.
+  started: Time,
+  /// The name of the session: the `id` that a store has for it, which is no secret. A program can end
+  /// what belongs to a session with it, such as a stream.
+  id: String,
+}
+  deriving (Eq, Debug)
+
+/// The session of the browser that sent the request. `T` is what the program keeps with it, such as
+/// a name, or `Unit` for nothing. `sealed` and `stored` are its handlers. What they do is in the
+/// cookies of the answer, so an answer in parts has to begin after it.
+pub effect Session[T] {
+  /// Who is signed in.
+  fn current() -> Option[SignedIn[T]]
+  /// Signs `person` in, who is always the same text for the same account. The session has a new name,
+  /// so that nobody who knew the old one gets in with it.
+  fn start(person: String, value: T) -> Unit
+  /// Keeps another value with the session, if there is one.
+  fn change(value: T) -> Unit
+  /// Signs the person out in this browser.
+  fn stop() -> Unit
+  /// A text for a hidden field `form_token` of a form, which only a page of this service can have. It
+  /// is another one each time.
+  fn form_token() -> String
+  /// Whether `text` is a text of `form_token` for this browser.
+  fn is_form_token(text: String) -> Bool
+}
+
+/// Refuses with 403 a form that does not come from a page of this service, which has the text of
+/// `Session.form_token` in its field `form_token`, or a script in the header `x-form-token`.
+/// `around.same_site` does the same with what browsers say of where a request comes from, and needs
+/// no field. This one also works where a proxy takes those headers away.
+pub fn check_form[T](request: Request) -> Unit does Session[T], Fail[Refusal] {
+  let sent = match http.header(request, "x-form-token") {
+    Some(text) => Some(text)
+    None => {
+      let form: FormToken = request.read_form()
+      form.form_token
+    }
+  }
+  if !Session.is_form_token(sent.unwrap_or("")) {
+    http.refuse(403, "this form is too old or comes from elsewhere: load the page again")
+  }
+}
+
+type FormToken = { form_token: Option[String] } deriving (Decode)
+
+/// A session as a store keeps it.
+pub type Kept = {
+  person: String,
+  /// The value of the program, as JSON.
+  value: String,
+  started: Time,
+  used: Time,
+  /// From when on it does not count and can be deleted.
+  ends: Time,
+}
+  deriving (Eq, Debug, Codec)
+
+/// Where a program keeps its sessions, such as a table of a database. `id` is a digest, so that who
+/// reads the store cannot sign in with it. `in_memory` is a handler for tests and for one process.
+pub effect SessionStore {
+  fn find(id: String) -> Option[Kept]
+  fn add(id: String, record: Kept) -> Unit
+  /// Changes the value, if the session is still there.
+  fn change(id: String, value: String) -> Unit
+  /// Notes that it was used, if it is still there.
+  fn renew(id: String, used: Time, ends: Time) -> Unit
+  fn delete(id: String) -> Unit
+  /// Deletes all sessions of a person, which signs them out everywhere, as after a new password.
+  fn delete_all(person: String) -> Unit
+}
+
+/// A session as this module has it. `id` is a secret between the browser and the service.
+type Inside = { id: String, record: Kept }
+  deriving (Codec)
+
+/// What differs between a cookie that has all and one that only names what a store has.
+effect Place {
+  fn read(cookie: String) -> Option[Inside]
+  /// Keeps a new session, or one that has changed, and gives the text of the cookie.
+  fn write(inside: Inside, change: Change) -> String
+  fn delete(id: String) -> Unit
+}
+
+type Change = Started | Changed | Used
+
+/// Runs `body` with the session in the cookie itself, sealed. It needs no store, and has at most
+/// about 2.7 kB of JSON; a longer value fails. Signing out makes the browser forget it, but who took a
+/// copy can use that until its end. `sealed_since` ends such copies, too.
+pub fn sealed[T: Encode + Decode, E](
+  settings: Settings,
+  request: Request,
+  body: fn() -> Response does (Session[T], E),
+) -> Response does Clock, Random, Fail[String], E {
+  sealed_since(settings, request, fn(_) None, body)
+}
+
+/// `sealed`, but a session that started before the moment that `since` gives for its person does not
+/// count. So a program signs somebody out everywhere when it writes the time of now into the account.
+pub fn sealed_since[T: Encode + Decode, E](
+  settings: Settings,
+  request: Request,
+  since: fn(String) -> Option[Time] does E,
+  body: fn() -> Response does (Session[T], E),
+) -> Response does Clock, Random, Fail[String], E {
+  let name = cookie_name(settings)
+  let purpose = "std/session sealed"
+  handle run(settings, request, since, body) {
+    Place.read(cookie) => {
+      let bytes = from_base64_url(cookie).and_then(fn(sealed) {
+        [settings.key].concat(settings.older_keys).find_map(fn(key) {
+          key.derive(purpose).open(sealed, bound: name)
+        })
+      })
+      let text = bytes.and_then(fn(bytes) String.from_bytes(bytes))
+      resume(text.and_then(fn(text) (try json.decode_text(text)).ok()))
+    }
+    Place.write(inside, _) => {
+      let bytes = json.encode_text(inside).to_bytes()
+      let cookie = base64_url(settings.key.derive(purpose).seal(bytes, bound: name))
+      // A browser throws a cookie away without a word if it has more than 4096 bytes.
+      if cookie.byte_len() > 3900 {
+        Fail.raise(
+          "the value of the session is too long for a cookie: keep it with `session.stored`",
+        )
+      }
+      resume(cookie)
+    }
+    Place.delete(_) => resume(())
+  }
+}
+
+/// Runs `body` with the sessions in the store of the program, by a random name in the cookie. A
+/// session that is deleted there is over at once.
+pub fn stored[T: Encode + Decode, E](
+  settings: Settings,
+  request: Request,
+  body: fn() -> Response does (Session[T], E),
+) -> Response does SessionStore, Clock, Random, E {
+  handle run(settings, request, fn(_) None, body) {
+    Place.read(cookie) => {
+      let found = if cookie.byte_len() > 100 { None } else { SessionStore.find(digest(cookie)) }
+      resume(found.map(fn(record) Inside { id: cookie, record }))
+    }
+    Place.write({ id, record }, change) => {
+      match change {
+        Started => SessionStore.add(digest(id), record)
+        Changed => SessionStore.change(digest(id), record.value)
+        Used => SessionStore.renew(digest(id), record.used, record.ends)
+      }
+      resume(id)
+    }
+    Place.delete(id) => resume(SessionStore.delete(digest(id)))
+  }
+}
+
+fn digest(id: String) -> String { crypto.hex(crypto.sha256(id.to_bytes())) }
+
+fn cookie_name(settings: Settings) -> String {
+  if settings.is_secure { "__Host-${settings.name}" } else { settings.name }
+}
+
+fn cookie(settings: Settings, name: String, value: String, lives: Option[Duration]) -> Cookie {
+  {
+    http.new_cookie(name, value) with
+      lives: lives,
+      same_site: settings.same_site,
+      is_secure: settings.is_secure,
+  }
+}
+
+/// When a session that is used now ends.
+fn end_of(settings: Settings, started: Time, used: Time) -> Time {
+  let (idle, last) = (used.plus(settings.idle), started.plus(settings.longest))
+  if idle < last { idle } else { last }
+}
+
+fn new_id() -> String does Random { base64_url(Random.bytes(32)) }
+
+fn run[T: Encode + Decode, E](
+  settings: Settings,
+  request: Request,
+  since: fn(String) -> Option[Time] does E,
+  body: fn() -> Response does (Session[T], E),
+) -> Response does Place, Clock, Random, E {
+  let name = cookie_name(settings)
+  let now = Clock.now()
+  let good = fn(inside: Inside) {
+    let { person, started, ends, .. } = inside.record
+    now < ends
+      && now < started.plus(settings.longest)
+      && since(person).map(fn(first) started >= first).unwrap_or(true)
+  }
+  let mut session = request.cookie(name).and_then(Place.read).filter(good)
+  let mut set: Option[Cookie] = None
+  let keep = fn(inside: Inside, change: Change) {
+    session = Some(inside)
+    let lives = inside.record.ends.since(now)
+    set = Some(cookie(settings, name, Place.write(inside, change), Some(lives)))
+  }
+  if let Some(inside) = session {
+    // Not for each request, so that most answers have no cookie and need no write.
+    let every = Duration.millis(settings.idle.to_millis() / 24)
+    let { started, used, .. } = inside.record
+    if now.since(used) >= every {
+      let record = { inside.record with used: now, ends: end_of(settings, started, now) }
+      keep({ inside with record: record }, Used)
+    }
+  }
+  let renewal = set
+  let visitor_name = "${name}-visitor"
+  let mut visitor = request.cookie(visitor_name).filter(fn(id) id.byte_len() == 43)
+  let mut new_visitor: Option[Cookie] = None
+  let form_key = settings.key.derive("std/session form").key_to_bytes()
+  let answer = fn() handle body() {
+    Session.current() => resume(session.and_then(fn(inside) signed_in(inside)))
+    Session.start(person, value) => {
+      if let Some(old) = session { Place.delete(old.id) }
+      let record = Kept {
+        person,
+        value: json.encode_text(value),
+        started: now,
+        used: now,
+        ends: end_of(settings, now, now),
+      }
+      keep(Inside { id: new_id(), record }, Started)
+      resume(())
+    }
+    Session.change(value) => {
+      if let Some(inside) = session {
+        let record = { inside.record with value: json.encode_text(value) }
+        keep({ inside with record: record }, Changed)
+      }
+      resume(())
+    }
+    Session.stop() => {
+      if let Some(old) = session { Place.delete(old.id) }
+      session = None
+      set = Some(cookie(settings, name, "", Some(Duration.seconds(0))))
+      resume(())
+    }
+    Session.form_token() => {
+      let id = match session.map(fn(inside) inside.id).or(visitor) {
+        Some(id) => id
+        None => {
+          let id = new_id()
+          visitor = Some(id)
+          new_visitor = Some(cookie(settings, visitor_name, id, None))
+          id
+        }
+      }
+      let mask = Random.bytes(16)
+      resume(base64_url(mask.concat(mark(form_key, mask, id))))
+    }
+    Session.is_form_token(text) => {
+      let bytes = from_base64_url(text).unwrap_or([])
+      let mask = bytes.take(16)
+      resume(match session.map(fn(inside) inside.id).or(visitor) {
+        Some(id) => crypto.is_same(bytes.skip(16), mark(form_key, mask, id))
+        None => false
+      })
+    }
+  }
+  // The renewal is known before the answer, so that one in parts has it, too.
+  let response = http.adding_headers(headers_of(renewal), answer)
+  let is_other = set != renewal
+  let others = headers_of(renewal)
+  let response = if is_other {
+    { response with headers: response.headers.filter(fn(header) !others.contains(header)) }
+  } else {
+    response
+  }
+  let own = if is_other { headers_of(set) } else { [] }
+  let more = own.concat(headers_of(new_visitor))
+  if more.is_empty() { response } else { http.adding_headers(more, fn() response) }
+}
+
+/// The headers that set a cookie. No cache that others use may keep an answer with one.
+fn headers_of(cookie: Option[Cookie]) -> Array[Header] {
+  match cookie {
+    Some(cookie) => http
+      .empty(200)
+      .with_cookie(cookie).headers
+      .push(Header { name: "cache-control", value: "private" })
+    None => []
+  }
+}
+
+/// A session whose value does not fit the program any more, as after an update, is none.
+fn signed_in[T: Decode](inside: Inside) -> Option[SignedIn[T]] {
+  let { person, value, started, .. } = inside.record
+  let read = (try json.decode_text(value)).ok()
+  read.map(fn(value) SignedIn { person, value, started, id: digest(inside.id) })
+}
+
+fn mark(key: Array[u8], mask: Array[u8], id: String) -> Array[u8] {
+  crypto.hmac_sha256(key, mask.concat(id.to_bytes()))
+}
+
+/// Runs `body` with a store of at most `most` sessions in memory. When it is full, the one that ends
+/// first makes room. They are gone when the program ends.
+pub fn in_memory[T, E](most: usize, body: fn() -> T does (SessionStore, E)) -> T does E {
+  if most == 0 { panic("a store needs room for at least one session") }
+  let mut all: Map[String, Kept] = Map.new()
+  let change = fn(id: String, next: fn(Kept) -> Kept) {
+    if let Some(record) = all.get(id) { all = all.insert(id, next(record)) }
+  }
+  handle body() {
+    SessionStore.find(id) => resume(all.get(id))
+    SessionStore.add(id, record) => {
+      if all.len() >= most {
+        let first = all.to_array().min_by(fn(left, right) left.1.ends.compare(right.1.ends))
+        if let Some((id, _)) = first { all = all.remove(id) }
+      }
+      all = all.insert(id, record)
+      resume(())
+    }
+    SessionStore.change(id, value) => {
+      change(id, fn(record) { record with value: value })
+      resume(())
+    }
+    SessionStore.renew(id, used, ends) => {
+      change(id, fn(record) { record with used: used, ends: ends })
+      resume(())
+    }
+    SessionStore.delete(id) => {
+      all = all.remove(id)
+      resume(())
+    }
+    SessionStore.delete_all(person) => {
+      all = all.filter(fn(_, record) record.person != person)
+      resume(())
+    }
+  }
+}

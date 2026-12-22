@@ -110,7 +110,7 @@ fn the_build_of_the_board_serves_its_page_and_its_api_over_tls() {
         "200 text/html; charset=utf-8 true\n\
          200 404\n\
          403\n\
-         200 HttpOnly SameSite=Strict Path=/ Max-Age=2592000 Secure\n\
+         200 Path=/ Max-Age=1209600 SameSite=Lax Secure HttpOnly\n\
          400\n\
          {\"id\":1,\"title\":\"Tea\",\"owner\":\"Ada\",\"stage\":{\"type\":\"Planned\"}}\n"
     );

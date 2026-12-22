@@ -3,6 +3,7 @@
 import std/async with Async
 import std/clock with Duration
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 /// Answers `HttpServer` with `requests`, and gives the statuses of the answers in order.
 fn statuses_of[E](
@@ -25,6 +26,7 @@ fn statuses_of[E](
         resume(Err(HttpError { url: http.address(server), problem: NoAnswer("no more requests") }))
       }
     }
+    HttpServer.read(_, _) => resume(Ok([]))
     HttpServer.answer(_, response) => {
       statuses = statuses.push(response.status)
       resume(Ok(()))
@@ -52,16 +54,17 @@ fn failing_record(request: Request) -> Response does Fail[Missing] {
 
 /// Its type names no `Fail[String]`, though the request function can fail with it.
 fn serve_failing() -> Unit does HttpServer, Async, Fail[HttpError] {
-  let _ = async.timeout(Duration.millis(50), fn() http.serve("127.0.0.1:0", failing))
+  let _ = async.timeout(Duration.millis(50), fn() http.serve("127.0.0.1:0", [route.all(failing)]))
 }
 
 fn serve_record() -> Unit does HttpServer, Async, Fail[HttpError] {
-  let _ = async.timeout(Duration.millis(50), fn() http.serve("127.0.0.1:0", failing_record))
+  let _ =
+    async.timeout(Duration.millis(50), fn() http.serve("127.0.0.1:0", [route.all(failing_record)]))
 }
 
 fn serve_plain() -> Unit does HttpServer, Async, Fail[HttpError] {
   let _ = async.timeout(Duration.millis(50), fn() {
-    http.serve("127.0.0.1:0", fn(request) http.response(200, request.path()))
+    http.serve("127.0.0.1:0", [route.all(fn(request) http.response(200, request.path()))])
   })
 }
 

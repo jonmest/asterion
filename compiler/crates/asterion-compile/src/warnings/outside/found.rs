@@ -13,7 +13,7 @@ pub(crate) struct Known<'program> {
     /// The summaries of the functions that were walked, except those that call themselves.
     pub(crate) summaries: UnorderedMap<ItemId, Summary>,
     /// Functions whose first parameter a function of the standard library gives a value from
-    /// outside, as `http.serve` gives a request.
+    /// outside, as `route.get` gives a request.
     pub(crate) requests: UnorderedMap<ItemId, Source>,
     /// Functions that answer requests with a `receive` of `deriving (Remote)`, and the effects
     /// whose operations get their arguments from the request there.

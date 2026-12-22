@@ -175,7 +175,7 @@ fn searching() -> Unit does View {
 }
 
 fn items[T, E](body: fn() -> T does (Http, E)) -> T does E {
-  remote.service(
+  http.answered(
     fn(request) http.response(200, "for ${http.query(request, "q").unwrap_or("?")}"),
     body,
   )

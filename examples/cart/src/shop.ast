@@ -56,7 +56,7 @@ fn placed(order: NewOrder, number: i32) -> Result[OrderId, OrderError] {
 /// so checks every value of an order again, with the same functions as the page.
 pub fn open[T, E](body: fn() -> T does (Http, E)) -> T does E {
   let mut orders = 0
-  handle remote.service(answer, body) {
+  handle http.answered(answer, body) {
     OrderApi.place(order) => {
       orders = orders + 1
       resume(placed(order, orders))

@@ -1,0 +1,99 @@
+//! Answers that many tasks need and that one of them gets for all. `std/oauth` keeps the keys and the
+//! tokens of providers with it. `std/cache` is for values of a program that are all kept for the same
+//! time.
+
+import std/async with Async, Lock
+import std/clock with Clock, Duration, Time
+
+/// A value, when it was made, and until when it is good.
+pub type Held[V] = { value: V, made: Time, until: Time }
+  deriving (Eq, Debug)
+
+/// What is kept under a name.
+pub type Entry[V, X] = {
+  /// Who makes the value has this lock.
+  lock: Lock,
+  /// How often somebody tried to make it.
+  tries: u64,
+  held: Option[Held[V]],
+  /// Why the last try failed.
+  problem: Option[X],
+}
+
+/// Where answers are kept. `X` is what can go wrong when one is made.
+pub effect Shelf[V, X] {
+  /// What is kept under `name`, which is nothing at first.
+  fn entry(name: String, now: Time) -> Entry[V, X]
+  /// Keeps what came out of a try.
+  fn place(name: String, entry: Entry[V, X]) -> Unit
+}
+
+/// Runs `body` with a shelf for at most `most` names. When it is full, those whose time is over make
+/// room, and if there are none, all do.
+pub fn in_memory[V, X, T, E](
+  most: usize,
+  body: fn() -> T does (Shelf[V, X], Async, E),
+) -> T does Async, E {
+  let mut entries: Map[String, Entry[V, X]] = Map.new()
+  handle body() {
+    Shelf.entry(name, now) => {
+      let entry = match entries.get(name) {
+        Some(entry) => entry
+        None => {
+          if entries.len() >= most {
+            entries = entries.filter(fn(_, entry) {
+              entry.held.map(fn(held) held.until > now).unwrap_or(false)
+            })
+            if entries.len() >= most { entries = Map.new() }
+          }
+          let made: Entry[V, X] = Entry { lock: async.lock(), tries: 0, held: None, problem: None }
+          entries = entries.insert(name, made)
+          made
+        }
+      }
+      resume(entry)
+    }
+    Shelf.place(name, entry) => {
+      entries = entries.insert(name, entry)
+      resume(())
+    }
+  }
+}
+
+/// The value under `name` if it is there and `is_right`, and otherwise the one that `make` makes of
+/// the old one, with how long it is good. Tasks that ask at the same time wait for one of them, and
+/// get its value, or its failure. If that task is cancelled, the next one makes the value.
+pub fn get[V, X, E](
+  name: String,
+  is_right: fn(Held[V], Time) -> Bool,
+  make: fn(Option[Held[V]]) -> (V, Duration) does (Fail[X], E),
+) -> V does Shelf[V, X], Async, Clock, Fail[X], E {
+  let right = fn(entry: Entry[V, X], now: Time) entry.held.filter(fn(held) is_right(held, now))
+  let start = Clock.now()
+  let before = Shelf.entry(name, start)
+  if let Some(held) = right(before, start) { return held.value }
+  async.alone(before.lock) {
+    let now = Clock.now()
+    let entry = Shelf.entry(name, now)
+    let is_new = entry.tries != before.tries
+    match (right(entry, now), entry.problem) {
+      (Some(held), _) => held.value
+      (None, Some(problem)) if is_new => Fail.raise(problem)
+      _ => {
+        let tries = entry.tries.wrapping_add(1)
+        match try make(entry.held) {
+          Ok((value, life)) => {
+            let made = Clock.now()
+            let held = Held { value, made, until: made.checked_plus(life).unwrap_or(made) }
+            Shelf.place(name, { entry with tries: tries, held: Some(held), problem: None })
+            value
+          }
+          Err(problem) => {
+            Shelf.place(name, { entry with tries: tries, problem: Some(problem) })
+            Fail.raise(problem)
+          }
+        }
+      }
+    }
+  }
+}

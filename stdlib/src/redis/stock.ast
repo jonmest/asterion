@@ -160,6 +160,16 @@ fn keys(
     ("expire", [key, by]) => end(key, Stock.now().unix_millis() + whole(by) * 1000)
     ("pexpire", [key, by]) => end(key, Stock.now().unix_millis() + whole(by))
     ("pexpireat", [key, at]) => end(key, whole(at))
+    ("pexpireat", [key, at, rule]) => {
+      let before = Stock.find(key).and_then(fn(found) found.ends)
+      let fits = match (rule.to_lower(), before) {
+        ("nx", before) => before.is_none()
+        ("gt", Some(before)) => whole(at) > before.unix_millis()
+        ("gt", None) => false
+        _ => refused("ERR", "a server in memory knows only `nx` and `gt` for an end")
+      }
+      if fits { end(key, whole(at)) } else { Count(0) }
+    }
     ("pttl", [key]) => match Stock.find(key) {
       None => Count(-2)
       Some({ ends: None, .. }) => Count(-1)
@@ -451,6 +461,10 @@ fn scores(name: String, words: Array[String]) -> Option[Reply] does Stock, Fail[
     ("zrevrank", [value]) => match ordered(found).reverse().position(fn(pair) pair.0 == value) {
       Some(place) => counted(place)
       None => Nothing
+    }
+    ("zrange", [from, to]) => {
+      let pairs = part(ordered(found), whole(from), whole(to))
+      Several(pairs.map(fn(pair) text(pair.0)))
     }
     ("zrevrange", [from, to, "withscores"]) =>
       with_scores(part(ordered(found).reverse(), whole(from), whole(to)))
