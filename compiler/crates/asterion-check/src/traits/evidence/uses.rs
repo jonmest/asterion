@@ -5,6 +5,7 @@ use std::mem;
 use asterion_diag::Report;
 use asterion_resolve::{
     Argument, BinaryOperator, Expr, ExprId, PackageId, Primitive, Signature, SignatureKind,
+    Visibility,
 };
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
@@ -137,7 +138,8 @@ impl Checker<'_, '_> {
     /// Notes the calls of functions of the standard library that stop the program on behalf of
     /// their caller, such as `expect`, so that the message says where the call is (MODE-26). Such
     /// a function has a twin in the same file, with the name of the function and `_at` after it,
-    /// and the place as its first parameter. The twin has the same type parameters.
+    /// and the place as its first parameter. The twin has the same type parameters, and only its
+    /// module can use it: a function that programs can call is another one, such as `transaction_at`.
     fn note_placed_library_calls(&mut self) {
         let modules = self.context.program().modules;
         if modules.package_of(self.item.file) == PackageId::LIBRARY {
@@ -162,7 +164,8 @@ impl Checker<'_, '_> {
                 name: self.context.program().symbols.intern(&name),
                 earlier_duplicates: 0,
             };
-            if (self.context.signatures)(twin).is_some() {
+            let declared = self.context.program().item(twin);
+            if declared.is_some_and(|item| item.visibility == Visibility::Private) {
                 let twin = Use {
                     item: twin,
                     ..used.clone()

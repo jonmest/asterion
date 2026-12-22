@@ -199,3 +199,18 @@ test "the clock of a simulation goes on with what sleeps" {
   assert(async.simulate_at(start, times) == seen)
   assert(async.simulate_at(start, times) == seen)
 }
+
+/// Handles `Clock` for a simulation inside of it, which has no time of day itself.
+fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
+  handle body() { Clock.now() => resume(Time.from_unix_millis(1000)) }
+}
+
+test "a simulation without a time of day leaves the clock to the handler around it" {
+  let seen = stopped_clock(fn() {
+    async.simulate(fn() {
+      Async.sleep(Duration.seconds(5))
+      Clock.now().unix_millis()
+    })
+  })
+  assert(seen == 1000)
+}
