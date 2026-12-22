@@ -16,6 +16,7 @@ use crate::packages::search::{self, PackageError};
 use crate::packages::version::{Numbers, Version};
 use crate::packages::workspace;
 use crate::run::Replace;
+use crate::test::Chosen;
 use crate::{test, text};
 
 /// Why a version is not published.
@@ -147,7 +148,7 @@ pub(crate) fn run(
     };
     // The tests print their results themselves.
     out.flush()?;
-    let code = test::run(path, &Library::for_few(), Replace::No, err)?;
+    let code = test::run(path, &Library::for_few(), Chosen::all(Replace::No), err)?;
     if code != ExitCode::SUCCESS {
         writeln!(err, "a test failed, so nothing was published")?;
         return Ok(code);

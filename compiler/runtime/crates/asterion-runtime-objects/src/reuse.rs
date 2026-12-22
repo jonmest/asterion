@@ -17,6 +17,7 @@ use std::cell::UnsafeCell;
 use std::ptr;
 
 use crate::slabs::{self, CLASSES};
+use crate::{memory, samples};
 
 /// The blocks that a thread keeps of a class, and the part of its slab that is not cut yet.
 #[derive(Clone, Copy)]
@@ -178,6 +179,14 @@ pub fn free(block: *mut u8) {
         set_next(block, ptr::null_mut());
         slabs::give_batch(class, block);
     }
+}
+
+/// `free` for an object while some of them are samples, whose memory comes from `malloc`.
+pub(crate) fn free_sampled(object: *mut u8) {
+    if slabs::class_of(object).is_none() {
+        samples::freed(memory::address(object));
+    }
+    free(object);
 }
 
 /// Gives a batch of the blocks that a thread keeps of a class to the others.

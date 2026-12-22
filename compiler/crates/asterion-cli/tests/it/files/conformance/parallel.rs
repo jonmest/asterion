@@ -109,6 +109,30 @@ fn bodies_of_scopes_and_time_limits_end_in_every_way_as_on_javascript() {
     same_in_every_run("bodies");
 }
 
+// [EFF-35], [EFF-47]
+#[test]
+fn a_panic_lets_the_tasks_of_every_scope_around_it_run_their_deferred_code() {
+    same_in_every_run("panics");
+}
+
+// [EFF-33], [EFF-35]
+#[test]
+fn a_panic_in_a_clause_gives_its_turn_to_the_tasks_that_wait_for_it() {
+    same_in_every_run("panics_in_a_turn");
+}
+
+// [EFF-35], [EXP-48]
+#[test]
+fn other_tasks_run_their_deferred_code_after_one_ran_out_of_stack() {
+    same_in_every_run("panics_of_stack");
+}
+
+// [EFF-33], [EXP-07]
+#[test]
+fn arrays_that_tasks_share_change_in_place_and_copies_of_them_stay() {
+    same_in_every_run("changes");
+}
+
 // [EFF-33]
 #[test]
 fn only_a_handle_whose_code_can_run_tasks_has_a_turn() {

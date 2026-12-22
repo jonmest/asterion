@@ -14,9 +14,12 @@
 //! message, which `catch_panic` passes on (decision 0029).
 //!
 //! A task runs on a fiber too (EFF-21). When it waits, its fiber is put aside, and so is every
-//! fiber of a `handle` inside of it, until the scheduler of the task goes on with it.
+//! fiber of a `handle` inside of it, until the scheduler of the task goes on with it. A panic that
+//! ends the program puts them aside for good (`leave_task`), so that other tasks can run deferred
+//! code on this thread before the program ends (EFF-35).
 
 use std::cell::RefCell;
+use std::ops::Range;
 use std::ptr;
 
 use asterion_abi::{FIBER_MARK, PANICKED};
@@ -25,6 +28,7 @@ use asterion_runtime_objects::{memory, objects, upward};
 use corosensei::stack::Stack;
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
+use crate::asleep::Asleep;
 use crate::fiber_stack::FiberStack;
 use crate::frames::{self, Frame};
 use crate::{calls, stack};
@@ -46,6 +50,8 @@ enum Aside {
     },
     /// A task waits, for the scheduler with this number.
     Wait(u64),
+    /// The task panicked, and nothing goes on with it.
+    Panicked,
 }
 
 /// How far a task got when it stopped running.
@@ -54,6 +60,8 @@ pub enum Step {
     Ended(Pair),
     /// It waits, for the scheduler with this number.
     Waits(u64),
+    /// It panicked outside of `catch_panic`, and was left where it was. Its fiber is never freed.
+    Panicked,
 }
 
 /// The code of a fiber, which gets the answer of an operation when it goes on.
@@ -61,7 +69,7 @@ type Code = Coroutine<Pair, Aside, Pair, FiberStack>;
 
 /// A fiber. Its first word is the mark of fibers, which tells its address from a token.
 #[repr(C)]
-struct Fiber {
+pub(crate) struct Fiber {
     mark: u64,
     /// Its code, from the start of its `handle` on.
     code: Option<Code>,
@@ -69,13 +77,31 @@ struct Fiber {
     yielder: *const Yielder<Pair, Aside>,
     /// While a clause stops its code: the result that the clause gave.
     stopping: Option<Pair>,
-    /// The lowest usable address of its stack, below which its guard area is.
-    low: usize,
+    /// Its stack: from the lowest usable address, below which its guard area is, to the highest.
+    stack: Range<usize>,
+    /// Where it waits, for a list of what every task does.
+    pub(crate) asleep: Asleep,
     /// What the results of its `handle` are.
     results: Results,
+    /// Whose code it runs.
+    runs: Runs,
     /// For a task: whether its scope was opened inside of `catch_panic`, so that a panic of the
     /// task unwinds to the scope (MOD-30).
     caught: Caught,
+}
+
+/// Whose code a fiber runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Runs {
+    Handle,
+    Task,
+}
+
+impl Fiber {
+    /// The addresses of its stack.
+    pub(crate) fn stack(&self) -> Range<usize> {
+        self.stack.clone()
+    }
 }
 
 /// Whether the code of a task is inside of `catch_panic`.
@@ -109,8 +135,10 @@ pub fn new() -> u64 {
         code: None,
         yielder: ptr::null(),
         stopping: None,
-        low: 0,
+        stack: 0..0,
+        asleep: Asleep::default(),
         results: Results::Numbers,
+        runs: Runs::Handle,
         caught: Caught::No,
     });
     memory::address(Box::into_raw(fiber))
@@ -124,7 +152,7 @@ pub fn start(fiber: u64, body: u64, handlers: u64, results: Results) -> Pair {
     objects::retain(handlers);
     let stack = FiberStack::new(STACK_SIZE)
         .unwrap_or_else(|_| upward::panic("the program ran out of memory"));
-    let low = stack.limit().get();
+    let range = stack.limit().get()..stack.base().get();
     let code = Coroutine::with_stack(stack, move |yielder: &Yielder<Pair, Aside>, _: Pair| {
         // SAFETY: the fiber lives until `free`, which comes after its code ended; the yielder
         // lives as long as the code runs, which is as long as it is used.
@@ -137,7 +165,7 @@ pub fn start(fiber: u64, body: u64, handlers: u64, results: Results) -> Pair {
     // SAFETY: `fiber` came from `new`, and is not freed before its `handle` ends.
     unsafe { (*memory::pointer::<Fiber>(fiber)).code = Some(code) };
     // SAFETY: as above.
-    unsafe { (*memory::pointer::<Fiber>(fiber)).low = low };
+    unsafe { (*memory::pointer::<Fiber>(fiber)).stack = range };
     // SAFETY: as above.
     unsafe { (*memory::pointer::<Fiber>(fiber)).results = results };
     drive(
@@ -156,9 +184,11 @@ pub fn task(code: Box<dyn FnOnce() -> Pair>, caught: Caught, opener: Frame) -> u
     let fiber = new();
     // SAFETY: `fiber` was just made, and its code has not started.
     unsafe { (*memory::pointer::<Fiber>(fiber)).caught = caught };
+    // SAFETY: as above.
+    unsafe { (*memory::pointer::<Fiber>(fiber)).runs = Runs::Task };
     let stack = FiberStack::new(STACK_SIZE)
         .unwrap_or_else(|_| upward::panic("the program ran out of memory"));
-    let low = stack.limit().get();
+    let range = stack.limit().get()..stack.base().get();
     let code = Coroutine::with_stack(stack, move |yielder: &Yielder<Pair, Aside>, _: Pair| {
         // SAFETY: as in `start`.
         unsafe { (*memory::pointer::<Fiber>(fiber)).yielder = ptr::from_ref(yielder) };
@@ -167,7 +197,7 @@ pub fn task(code: Box<dyn FnOnce() -> Pair>, caught: Caught, opener: Frame) -> u
     // SAFETY: `fiber` was just made, and its code has not started.
     unsafe { (*memory::pointer::<Fiber>(fiber)).code = Some(code) };
     // SAFETY: as above.
-    unsafe { (*memory::pointer::<Fiber>(fiber)).low = low };
+    unsafe { (*memory::pointer::<Fiber>(fiber)).stack = range };
     fiber
 }
 
@@ -187,6 +217,7 @@ pub fn step(fiber: u64, answer: Pair) -> Step {
         match resume(fiber, answer) {
             CoroutineResult::Return(ended) => return Step::Ended(ended),
             CoroutineResult::Yield(Aside::Wait(scheduler)) => return Step::Waits(scheduler),
+            CoroutineResult::Yield(Aside::Panicked) => return Step::Panicked,
             CoroutineResult::Yield(Aside::Passed { target, request }) => {
                 if innermost().is_none() {
                     upward::panic(OUTSIDE_THE_TASK);
@@ -201,14 +232,48 @@ pub fn step(fiber: u64, answer: Pair) -> Step {
 }
 
 /// In the code of a task: puts the fibers of the task aside until the scheduler with the number
-/// goes on with it, and gives back the answer. `None` if no fiber runs.
+/// goes on with it, and gives back the answer. `inner` is the fiber that the code runs and that
+/// waits, or 0 if the code waits itself. `None` if no fiber runs.
 #[must_use]
-pub fn wait(scheduler: u64) -> Option<Pair> {
-    let current = innermost()?;
+pub fn wait(scheduler: u64, inner: u64) -> Option<Pair> {
+    let current = memory::pointer::<Fiber>(innermost()?);
+    // SAFETY: a running fiber is alive, and its yielder was set when its code started.
+    let yielder = unsafe { (*current).yielder };
+    // SAFETY: as above; the field only changes with atomic operations.
+    let asleep = unsafe { &(*current).asleep };
+    asleep.begin(Frame::here(), inner);
+    // SAFETY: the yielder belongs to the code that runs now, the innermost fiber.
+    let answer = unsafe { (*yielder).suspend(Aside::Wait(scheduler)) };
+    asleep.end();
+    Some(answer)
+}
+
+/// Whether a task runs on this thread.
+#[must_use]
+#[inline(never)]
+pub fn runs_task() -> bool {
+    RUNNING.with_borrow(|running| {
+        running.iter().any(|fiber| {
+            // SAFETY: a running fiber is alive.
+            unsafe { (*memory::pointer::<Fiber>(*fiber)).runs == Runs::Task }
+        })
+    })
+}
+
+/// After a panic outside of `catch_panic`: leaves the innermost task that runs on this thread, out
+/// of any depth of calls, also from a signal handler. Its scheduler gets `Step::Panicked`. Nothing
+/// on its stacks is dropped or freed, because the program ends soon. Comes back only if no task
+/// runs.
+pub fn leave_task() {
+    let Some(current) = innermost().filter(|_| runs_task()) else {
+        return;
+    };
     // SAFETY: a running fiber is alive, and its yielder was set when its code started.
     let yielder = unsafe { (*memory::pointer::<Fiber>(current)).yielder };
-    // SAFETY: the yielder belongs to the code that runs now, the innermost fiber.
-    Some(unsafe { (*yielder).suspend(Aside::Wait(scheduler)) })
+    // SAFETY: the yielder belongs to the innermost fiber. `Yielder::suspend` finds the place to
+    // switch to in the stack of its fiber, so it works from the stack of a signal handler too. The
+    // fiber is never resumed.
+    unsafe { (*yielder).suspend(Aside::Panicked) };
 }
 
 /// Goes on with the code of a fiber with an answer, until it ends or is put aside.
@@ -221,7 +286,7 @@ fn resume(fiber: u64, answer: Pair) -> CoroutineResult<Aside, Pair> {
         upward::panic("`resume` after the code of its `handle` ended")
     };
     // SAFETY: as above; the field is not part of the code.
-    let low = unsafe { (*memory::pointer::<Fiber>(fiber)).low };
+    let low = unsafe { (*memory::pointer::<Fiber>(fiber)).stack.start };
     enter(fiber);
     let outer = stack::enter_fiber(low);
     let result = code.resume(answer);
@@ -275,8 +340,12 @@ pub fn drive(fiber: u64, answer: Pair) -> Pair {
                 answer = put_aside(target, request);
             }
             CoroutineResult::Yield(Aside::Wait(scheduler)) => {
-                answer = wait(scheduler)
+                answer = wait(scheduler, fiber)
                     .unwrap_or_else(|| upward::panic("a task waited outside of its fiber"));
+            }
+            CoroutineResult::Yield(Aside::Panicked) => {
+                leave_task();
+                upward::panic("a task that panicked went on")
             }
         }
     }

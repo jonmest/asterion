@@ -3,9 +3,11 @@
 //! references, and frees them, and it keeps the blocks that threads free for the next objects and
 //! for the Rust code. What it has to call above itself it calls through `upward`.
 
+mod left;
 pub mod memory;
 pub mod objects;
 pub mod pair;
 pub mod reuse;
+pub mod samples;
 mod slabs;
 pub mod upward;

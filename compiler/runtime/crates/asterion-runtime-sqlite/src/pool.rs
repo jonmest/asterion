@@ -5,7 +5,8 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use asterion_runtime_database::{
-    Answer, Database, Isolation, Line, Problem, Session, Statement, Transaction, Wait, Waiting,
+    Answer, Database, Isolation, Line, Problem, Session, Statement, Transaction, Usage, Wait,
+    Waiters, Waiting,
 };
 use asterion_runtime_io::reactor;
 use asterion_runtime_tasks as tasks;
@@ -22,6 +23,8 @@ pub(crate) struct Pool {
     settings: Settings,
     writing: Side,
     reading: Side,
+    /// How many tasks wait for a connection.
+    waiting: Waiters,
 }
 
 /// Connections of one kind.
@@ -86,6 +89,7 @@ impl Pool {
         Pool {
             writing: Side::new(1),
             reading: Side::new(settings.readers),
+            waiting: Waiters::default(),
             settings,
         }
     }
@@ -113,7 +117,11 @@ impl Pool {
             Others::Stand => Duration::ZERO,
         };
         let place = Arc::clone(&side.places).acquire_owned();
-        let place = match time::timeout(wait, place).await {
+        let place = {
+            let _waits = self.waiting.one_more();
+            time::timeout(wait, place).await
+        };
+        let place = match place {
             Ok(Ok(place)) => place,
             Ok(Err(_)) => return Err(Problem::NotConnected("the database was closed".to_owned())),
             Err(_) => return Err(self.busy(access, others)),
@@ -206,6 +214,20 @@ impl Database for Pool {
             let taken = self.take(access, others).await?;
             let session: Arc<dyn Transaction> = Arc::new(Session::begin(taken, isolation).await?);
             Ok(session)
+        })
+    }
+
+    fn usage(&self) -> Option<Usage> {
+        let path = self.settings.path.as_ref()?;
+        let most = 1 + self.settings.readers;
+        let free = [&self.writing, &self.reading].map(|side| side.places.available_permits());
+        let busy = most.saturating_sub(free.iter().sum());
+        Some(Usage {
+            address: path.display().to_string(),
+            connections: busy + self.writing.idle().len() + self.reading.idle().len(),
+            busy,
+            waiting: self.waiting.count(),
+            most,
         })
     }
 

@@ -7,6 +7,7 @@ use asterion_span::{Arena, ArenaIndex, ItemId};
 use crate::built_in::BuiltIn;
 use crate::calls::Places;
 use crate::foreign::Foreign;
+use crate::in_place::Holds;
 use crate::pattern::Pattern;
 use crate::traits::{Evidence, Implementation, Need, Trait, Used};
 use crate::ty::{Declared, Fixed, Float, Integer, Number, Ty};
@@ -23,9 +24,8 @@ pub type VariableId = ArenaIndex<Variable>;
 pub struct Program {
     /// All functions, in the order of the files and of the code in them.
     pub functions: Vec<Function>,
-    /// The values outside of functions, each one after those that its code needs (PRG-04). The code
-    /// of a value is the function with the same ID, which has no parameters and no effects. It runs
-    /// once, before `main` and the tests.
+    /// The values outside of functions, each one after those that its code needs (PRG-04). Its code
+    /// is the function with the same ID, without parameters and effects, which runs once at the start.
     pub values: Vec<ItemId>,
     /// All functions of foreign code, in the same order.
     pub foreign: Vec<Foreign>,
@@ -120,9 +120,10 @@ pub struct Variable {
     pub name: String,
     /// Its type.
     pub ty: Ty,
-    /// Whether [`Expr::Assign`] can change it. All others get their value once. A closure can change
-    /// such a variable from outside, so a call can change it too.
+    /// Whether [`Expr::Assign`] can change it, also in a closure, so that a call can change it.
     pub is_mutable: bool,
+    /// What a target may keep for it.
+    pub holds: Holds,
 }
 
 /// A loop in a [`Body`]. Every one has its own number.
@@ -256,9 +257,8 @@ pub enum Expr {
         place: Option<String>,
     },
     /// Compares two values of the same type. `<` and the others work only for numbers, characters, and
-    /// text. `NaN` equals itself and is greater than all other numbers (TYP-47). Text
-    /// is in the order of its Unicode scalar values, and comes before all longer text that starts with
-    /// it (TYP-49).
+    /// text. `NaN` equals itself and is greater than all other numbers (TYP-47). Text is in the order
+    /// of its Unicode scalar values, and before all longer text that starts with it (TYP-49).
     Compare {
         /// What has to hold.
         operator: Comparison,

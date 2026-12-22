@@ -1,0 +1,184 @@
+//! Tests with inputs that the computer makes up: `[MOD-25]`.
+
+import std/clock with Duration, Time
+import std/date with Date
+import std/decimal with Decimal
+import std/map with Map
+import std/property with Arbitrary, Choices, forall
+import std/set with Set
+import std/testing with assert_panics
+
+test "a property that holds" {
+  forall(fn(items: Array[i32]) { assert(items.reverse().reverse() == items) })
+}
+
+/// The input in the message of a property that does not hold.
+fn input(message: String) -> String { message.lines().get(1).unwrap_or("").trim() }
+
+test "the message has a small input, why it fails, and the seed" {
+  let message = assert_panics {
+    forall(fn(items: Array[i32]) { if items.len() > 2 { panic("too long") } })
+  }
+  let lines = message.lines()
+  assert(lines[0] == "the property does not hold for this input:")
+  assert(lines[1] == "    [0, 0, 0]")
+  assert(lines[2] == "  too long")
+  let last = lines.find(fn(line) line.starts_with("  seed ")).unwrap_or("")
+  assert(last.contains("failed first, and was made smaller"))
+}
+
+test "numbers become as small as they can be" {
+  let message = assert_panics { forall(fn(number: i32) { assert(number < 1000) }) }
+  assert(input(message) == "1000")
+  let message = assert_panics { forall(fn(number: i64) { assert(number > -77) }) }
+  assert(input(message) == "-77")
+  let message = assert_panics { forall(fn(number: u8) { assert(number != 255) }) }
+  assert(input(message) == "255")
+}
+
+test "what does not matter becomes the simplest value" {
+  let message = assert_panics {
+    forall(fn(both: (String, Array[u64])) { assert(!both.1.any(fn(number) number > 9)) })
+  }
+  assert(input(message) == "(\"\", [10])")
+  let message = assert_panics { forall(fn(text: String) { assert(text.char_count() < 3) }) }
+  assert(input(message) == "\"aaa\"")
+}
+
+type NoNumber = { text: String } deriving (Eq, Debug)
+
+impl Display for NoNumber {
+  fn display(self) -> String { "`${self.text}` is no number" }
+}
+
+test "a failure is like a panic" {
+  let message = assert_panics {
+    forall(fn(is_right: Bool) {
+      if is_right { Fail.raise(NoNumber { text: "x" }) }
+    })
+  }
+  assert(input(message) == "true")
+  assert(message.contains("it failed with `x` is no number"))
+}
+
+effect Count { fn add() -> Unit }
+
+test "a property has the effects of the test" {
+  let mut count = 0
+  handle forall(fn(_: Unit) Count.add()) {
+    Count.add() => {
+      count = count + 1
+      resume(())
+    }
+  }
+  assert(count == 100)
+}
+
+type Shape =
+  | Named(Shape, Shape)
+  | Circle { radius: u16 }
+  | Nothing
+  | Square(u16, Color)
+  deriving (Eq, Debug, Arbitrary)
+
+type Color = Red | Green
+  deriving (Eq, Debug, Arbitrary)
+
+type Drawing = { title: Option[String], shapes: List[Shape] }
+  deriving (Eq, Debug, Arbitrary)
+
+fn has_square(shape: Shape) -> Bool {
+  match shape {
+    Named(left, right) => has_square(left) || has_square(right)
+    Square(_, Green) => true
+    _ => false
+  }
+}
+
+test "records and variants are derived" {
+  let message = assert_panics {
+    forall(fn(drawing: Drawing) { assert(!drawing.shapes.any(has_square)) })
+  }
+  assert(input(message) == "Drawing { title: None, shapes: [Square(0, Green)] }")
+}
+
+/// The first variant has three more of them inside.
+type Tree[T] = Join(Tree[T], Tree[T], Tree[T]) | Leaf(T)
+  deriving (Eq, Debug, Arbitrary)
+
+fn depth[T](tree: Tree[T]) -> i32 {
+  match tree {
+    Leaf(_) => 1
+    Join(first, second, third) => depth(first).max(depth(second)).max(depth(third)) + 1
+  }
+}
+
+test "types that contain themselves come to an end" {
+  let message = assert_panics { forall(fn(tree: Tree[Bool]) { assert(depth(tree) < 3) }) }
+  let leaf = "Leaf(false)"
+  assert(input(message).contains("Join(${leaf}, ${leaf}, ${leaf})"))
+}
+
+opaque type Even = { half: i32 }
+  deriving (Eq, Debug)
+
+impl Arbitrary for Even {
+  fn arbitrary() -> Even does Choices {
+    Even { half: Choices.choose(50).try_to_i32().unwrap_or(0) }
+  }
+}
+
+test "an opaque type makes its values itself, also the small ones" {
+  let message = assert_panics {
+    forall(fn(even: Even) { assert(even.half >= 0 && even.half <= 50 && even.half < 7) })
+  }
+  assert(input(message) == "Even { half: 7 }")
+}
+
+/// A type whose values never end.
+type Endless = { inside: Array[Endless] } deriving (Eq, Debug)
+
+impl Arbitrary for Endless {
+  fn arbitrary() -> Endless does Choices {
+    while true { let _ = Choices.choose(9) }
+    Endless { inside: [] }
+  }
+}
+
+test "a type without an end is not a property that holds" {
+  let message = assert_panics { forall(fn(_: Endless) ()) }
+  assert(message.starts_with("no input was made: each one takes more than 2000 choices"))
+}
+
+/// The small input for which a condition holds, of which there is one among the 100.
+test "values at the edges come" {
+  let found = assert_panics { forall(fn(number: i32) { assert(number != 2147483647) }) }
+  assert(input(found) == "2147483647")
+  let found = assert_panics { forall(fn(number: i64) { assert(number >= -4611686018427387904) }) }
+  assert(input(found) == "-4611686018427387905")
+  let found = assert_panics { forall(fn(number: u64) { assert(number != 18446744073709551615) }) }
+  assert(input(found) == "18446744073709551615")
+  let found = assert_panics { forall(fn(size: usize) { assert(size != 9007199254740991) }) }
+  assert(input(found) == "9007199254740991")
+  let found = assert_panics { forall(fn(number: f64) { assert(!number.is_nan()) }) }
+  assert(input(found) == "NaN")
+  let found = assert_panics {
+    forall(fn(text: String) { assert(text.byte_len() == text.char_count()) })
+  }
+  assert(input(found) == "\"é\"")
+}
+
+test "values of the types of the library" {
+  forall(fn(date: Date) { assert(date.year() >= 1 && date.year() <= 9999) })
+  forall(fn(time: Time) { assert(time.year() >= 1 && time.year() <= 9999) })
+  forall(fn(duration: Duration) { assert(duration.to_millis() >= 0) })
+  forall(fn(value: Decimal) {
+    assert(value.decimal_places() <= 18 && value + value - value == value)
+  })
+  forall(fn(items: Set[i8]) { assert(items.len() == items.to_array().len()) })
+  forall(fn(pairs: Map[Char, Bool]) { assert(pairs.len() == pairs.keys().len()) })
+  forall(fn(all: (i8, i16, u16, u32)) { assert(all == all) })
+  forall(fn(all: (f32, Result[Unit, Char], List[Bool])) { assert(all.1 == all.1) })
+  let simplest = assert_panics { forall(fn(_: (Date, Time, Decimal)) panic("no")) }
+  assert(input(simplest) == "(1970-01-01, 1970-01-01T00:00:00.000Z, 0)")
+}

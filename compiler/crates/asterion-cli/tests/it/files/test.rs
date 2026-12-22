@@ -51,6 +51,72 @@ fn a_failing_test_fails_the_command() {
     assert_eq!(outcome.code, Some(1));
 }
 
+// [MOD-22]
+#[test]
+fn only_the_tests_with_a_text_in_their_module_or_name_run() {
+    let folder = folder::empty("test_only");
+    let cart = "test \"is empty\" {}\ntest \"adds\" {}\n";
+    fs::write(folder.join("src/cart.ast"), cart).unwrap();
+    fs::write(folder.join("src/order.ast"), "test \"is empty\" {}\n").unwrap();
+    let folder = folder.to_str().unwrap();
+    for target in ["native", "browser"] {
+        let only = |text| {
+            let command = ["test", folder, "--target", target, "--only", text];
+            let output = program::asterion(&command);
+            assert_eq!(output.status.code(), Some(0), "{target}: {text}");
+            let results = String::from_utf8(output.stdout).unwrap();
+            (results, String::from_utf8(output.stderr).unwrap())
+        };
+        let (results, messages) = only("empty");
+        let expected = "ok cart: is empty\nok order: is empty\n2 of 2 tests passed\n";
+        assert_eq!((results.as_str(), messages.as_str()), (expected, ""));
+        let (results, _) = only("cart: ");
+        assert_eq!(
+            results,
+            "ok cart: is empty\nok cart: adds\n2 of 2 tests passed\n"
+        );
+        let (results, messages) = only("order: adds");
+        assert_eq!(results, "0 of 0 tests passed\n");
+        assert_eq!(
+            messages,
+            "no test has `order: adds` in its module and name\n"
+        );
+    }
+}
+
+// [MOD-25]
+#[test]
+fn a_seed_gives_other_inputs_and_the_same_ones_again() {
+    let file = folder::empty("test_seed").join("a.ast");
+    let source = "import std/property with forall\n\n\
+                  test \"a\" { forall(fn(numbers: Array[u64]) { \
+                  assert(numbers.len() < 9 || numbers[7] % 2 == 0) }) }\n";
+    fs::write(&file, source).unwrap();
+    let path = file.to_str().unwrap();
+    let results = |target: &str, seed: &[&str]| {
+        let command = [&["test", path, "--target", target], seed].concat();
+        let output = program::asterion(&command);
+        assert_eq!(output.status.code(), Some(1));
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let usual = results("native", &[]);
+    assert!(
+        usual.contains("    [0, 0, 0, 0, 0, 0, 0, 1, 0]\n"),
+        "{usual}"
+    );
+    assert!(usual.contains("  seed 0: input "), "{usual}");
+    assert_eq!(results("native", &["--seed", "0"]), usual);
+    let other = results("native", &["--seed", "18446744073709551615"]);
+    assert!(
+        other.contains("  seed 18446744073709551615: input "),
+        "{other}"
+    );
+    assert_eq!(
+        results("browser", &["--seed", "18446744073709551615"]),
+        other
+    );
+}
+
 // [ARC-22]
 #[test]
 fn results_have_colors_only_when_asked_for() {
@@ -74,12 +140,12 @@ fn results_have_colors_only_when_asked_for() {
 #[test]
 fn endless_recursion_is_a_panic() {
     let file = folder::empty("test_recursion").join("a.ast");
-    let program = "fn f(x: i32) -> i32 { 1 + f(x) }\n\ntest \"a\" { let _ = f(1) }\n";
-    fs::write(&file, program).unwrap();
+    let source = "fn f(x: i32) -> i32 { 1 + f(x) }\n\ntest \"a\" { let _ = f(1) }\n";
+    fs::write(&file, source).unwrap();
     let outcome = test(&file);
     let message = "failed a: a: the program ran out of stack\n  a.ast:1 in a.f\n  ... the same call \
                    many more times\n  a.ast:3 in test \"a\"\n0 of 1 tests passed\n";
-    assert_eq!(outcome.results, message);
+    assert_eq!(program::without_times(&outcome.results), message);
 }
 
 // [PRG-04], [PRG-05]

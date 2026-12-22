@@ -65,7 +65,7 @@ impl Walker<'_, '_> {
     pub(crate) fn invalidate_changed(&mut self, value: &Value, place: Place) {
         match value {
             value @ Value::Runtime(..) => {
-                if let Some(first) = ownership::changes_array_argument(value) {
+                if let Some(first) = ownership::changes_argument(value) {
                     self.invalidate(first, place);
                 }
                 if ownership::calls_closure(value) {

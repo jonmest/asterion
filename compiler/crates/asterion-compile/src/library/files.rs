@@ -115,6 +115,10 @@ const LIBRARY: &[(&str, &str)] = &[
         "std/http",
         include_str!("../../../../../stdlib/src/http.ast"),
     ),
+    (
+        "std/inspect",
+        include_str!("../../../../../stdlib/src/inspect.ast"),
+    ),
     ("std/log", include_str!("../../../../../stdlib/src/log.ast")),
     (
         "std/metrics",
@@ -200,6 +204,14 @@ const LIBRARY: &[(&str, &str)] = &[
     (
         "std/redis/wire",
         include_str!("../../../../../stdlib/src/redis/wire.ast"),
+    ),
+    (
+        "std/process",
+        include_str!("../../../../../stdlib/src/process.ast"),
+    ),
+    (
+        "std/property",
+        include_str!("../../../../../stdlib/src/property.ast"),
     ),
     (
         "std/remote",
@@ -343,7 +355,8 @@ const ALWAYS: [&str; 24] = [
 ];
 
 /// The modules that `deriving` uses for a trait, also without an import.
-const DERIVED: [(&str, &str); 10] = [
+const DERIVED: &[(&str, &str)] = &[
+    ("Arbitrary", "std/property"),
     ("Arguments", "std/args"),
     ("Decode", "std/json"),
     ("Encode", "std/json"),

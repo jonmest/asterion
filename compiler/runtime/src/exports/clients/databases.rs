@@ -4,6 +4,7 @@
 
 #[cfg(feature = "full")]
 use asterion_runtime_database as database;
+use asterion_runtime_inspect::Pool;
 use asterion_runtime_objects::pair::Pair;
 #[cfg(feature = "full")]
 use asterion_runtime_postgres as postgres;
@@ -42,6 +43,19 @@ pub(crate) extern "C" fn ast_sqlite_memory() -> u64 {
     sqlite::memory()
 }
 
+/// How much of the connections to each database is used now, for `Inspect.numbers()`.
+pub(crate) fn pools() -> Vec<Pool> {
+    let usage = database::usage().into_iter();
+    let pools = usage.map(|usage| Pool {
+        address: usage.address,
+        connections: usage.connections,
+        busy: usage.busy,
+        waiting: usage.waiting,
+        most: usage.most,
+    });
+    pools.collect()
+}
+
 /// What a start program without the clients has of them: `open` fails, so nothing else is reached.
 #[cfg(not(feature = "full"))]
 mod postgres {
@@ -70,10 +84,15 @@ mod sqlite {
 
 #[cfg(not(feature = "full"))]
 mod database {
+    use asterion_runtime_inspect::Pool;
     use asterion_runtime_objects::pair::Pair;
     use asterion_runtime_panics::failure;
 
     use super::postgres::MISSING;
+
+    pub(super) fn usage() -> Vec<Pool> {
+        Vec::new()
+    }
 
     pub(super) fn run(_: u64, _: u64, _: u64) -> Pair {
         failure::panic(MISSING)

@@ -292,7 +292,7 @@ fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> S
         // Without a function, an `opaque` type gets a message that asks for one.
         Derivable::Decode | Derivable::FromAttribute => true,
         // Nor can it be read without a check, so it gets a message that says so.
-        Derivable::Arguments => !has_function,
+        Derivable::Arguments | Derivable::Arbitrary => !has_function,
         Derivable::Eq
         | Derivable::Ord
         | Derivable::Debug

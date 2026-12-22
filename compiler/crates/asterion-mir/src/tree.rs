@@ -36,7 +36,8 @@ pub struct SiteId(pub u32);
 pub struct Site {
     /// The function that it is in, as the program names it.
     pub function: String,
-    /// The path of the file in its package.
+    /// The path of the file in its package. Empty for the place of code that makes an object, whose
+    /// function is `new` and the type, and which is inside of the place around it.
     pub file: String,
     /// The line.
     pub line: u32,
@@ -61,6 +62,16 @@ pub struct Program {
     pub tests: Vec<Test>,
     /// The places of calls. A [`SiteId`] is a position in this list.
     pub sites: Vec<Site>,
+}
+
+impl Program {
+    /// Whether the program can make a profile of itself, for which it gets the place of all its
+    /// code (PRG-56, PRG-57): then the code that makes objects has places of its own, which are in no
+    /// file.
+    #[must_use]
+    pub fn is_profiled(&self) -> bool {
+        self.sites.iter().any(|site| site.file.is_empty())
+    }
 }
 
 /// A test.

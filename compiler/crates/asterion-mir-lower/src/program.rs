@@ -60,6 +60,10 @@ pub fn lower_with_standard(
     for test in &core.tests {
         tests.push(lower_test(&mut context, test)?);
     }
+    if context.is_profiled {
+        // A program that makes no objects itself has such a place as well (`Program::is_profiled`).
+        context.sites.making("object", None);
+    }
     let pure = pure_functions(&context, core, standard)?;
     let mut functions = Vec::new();
     for function in context.output {

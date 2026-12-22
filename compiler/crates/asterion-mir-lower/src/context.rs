@@ -1,7 +1,8 @@
 //! What the lowering of every function can look up in the whole program, and what it adds to it.
 
 use asterion_core::{
-    Definition, EffectDeclaration, FunctionType, Implementation, Place, Trait, Ty, TypeDeclaration,
+    Definition, EffectDeclaration, Expr, FunctionType, Implementation, Place, Trait, Ty,
+    TypeDeclaration,
 };
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
@@ -63,6 +64,8 @@ pub(crate) struct Context<'core> {
     pub(crate) iterations: Iterations,
     /// The places of calls, for the calls that a panic lists.
     pub(crate) sites: Sites,
+    /// Whether the program can make a profile, which names the types of new objects.
+    pub(crate) is_profiled: bool,
 }
 
 impl<'core> Context<'core> {
@@ -92,6 +95,7 @@ impl<'core> Context<'core> {
             async_handler: None,
             iterations: control::find_iterations(core, standard),
             sites: Sites::default(),
+            is_profiled: is_profiled(core, standard),
         };
         for function in &core.functions {
             let id = context.reserve()?;
@@ -291,6 +295,29 @@ impl<'core> Context<'core> {
     }
 }
 
+/// Whether the program can make a profile: whether code that it reaches performs `processor` or
+/// `memory` of `Inspect` (PRG-56, PRG-57).
+fn is_profiled(core: &CoreProgram, standard: &UnorderedSet<FileId>) -> bool {
+    let bodies = core.functions.iter().map(|function| &function.body);
+    let mut all = bodies.chain(core.tests.iter().map(|test| &test.body));
+    all.any(|body| {
+        body.expressions.iter().any(|(_, expr)| {
+            let Expr::Perform {
+                operation, effects, ..
+            } = expr
+            else {
+                return false;
+            };
+            let is_inspect = |effect: &Ty| {
+                matches!(effect, Ty::Effect { id, name, .. }
+                    if name == "Inspect" && standard.contains(&id.file))
+            };
+            ["processor", "memory"].contains(&operation.as_str())
+                && effects.row.parts().any(is_inspect)
+        })
+    })
+}
+
 /// The places of calls. Each is there once.
 #[derive(Default)]
 pub(crate) struct Sites {
@@ -310,6 +337,16 @@ impl Sites {
         Some(id)
     }
 
+    /// The place of code that makes an object of a type, around which the code at `at` is.
+    pub(crate) fn making(&mut self, what: &str, at: Option<SiteId>) -> Option<SiteId> {
+        self.add(Site {
+            function: format!("new {what}"),
+            file: String::new(),
+            line: 0,
+            inside: at,
+        })
+    }
+
     /// The place `site` of a function that the inliner copied to the call at `outer`. Code without
     /// a place of its own, as that of the standard library, is at the call.
     pub(crate) fn copied(&mut self, site: Option<SiteId>, outer: Option<SiteId>) -> Option<SiteId> {
@@ -318,7 +355,8 @@ impl Sites {
         };
         let position = usize::try_from(site.0).ok()?;
         let mut copied = self.all.get(position)?.clone();
-        copied.inside = outer;
+        // Only code that makes an object has a place around it before it is copied.
+        copied.inside = self.copied(copied.inside, outer);
         self.add(copied)
     }
 }

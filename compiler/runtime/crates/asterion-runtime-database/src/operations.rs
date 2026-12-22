@@ -7,7 +7,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use asterion_runtime_io::handles::{self, Handle};
-use asterion_runtime_io::reactor::{self, Waited};
+use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -15,6 +15,7 @@ use asterion_runtime_panics::failure;
 
 use crate::problems::Problem;
 use crate::sessions::Isolation;
+use crate::usage::Usage;
 use crate::values::{self, Answer, Statement};
 
 /// Work of a database that waits.
@@ -39,6 +40,9 @@ pub trait Database: Send + Sync {
 
     /// How a task waits for it.
     fn wait(&self) -> Wait;
+
+    /// How much of its connections is used now, or `None` if it is only in memory.
+    fn usage(&self) -> Option<Usage>;
 
     /// Closes its connections.
     fn close(&self);
@@ -111,7 +115,7 @@ const ENDED: &str = "the transaction has ended";
 /// Waits for the end of some work.
 fn waited<T: Send + 'static>(wait: Wait, work: Waiting<T>) -> Waited<Result<T, Problem>> {
     match wait {
-        Wait::Aside => reactor::wait_there(work),
+        Wait::Aside => reactor::wait_there(Work::Database, work),
         Wait::Here => Waited::Done(reactor::block_on(work)),
     }
 }
@@ -140,7 +144,7 @@ fn within(option: u64) -> Option<Arc<dyn Transaction>> {
 /// `open(options)` of each effect.
 #[must_use]
 pub fn open(opening: Waiting<Arc<dyn Database>>) -> Pair {
-    let waited = reactor::wait_there(opening);
+    let waited = reactor::wait_there(Work::Database, opening);
     results::answer(waited, |opened| result(opened, keep))
 }
 
@@ -148,6 +152,14 @@ pub fn open(opening: Waiting<Arc<dyn Database>>) -> Pair {
 #[must_use]
 pub fn keep(database: Arc<dyn Database>) -> u64 {
     DATABASES.keep(database)
+}
+
+/// How much of the connections to each database is used now, in the order in which they were opened.
+#[must_use]
+pub fn usage() -> Vec<Usage> {
+    let databases: Vec<_> = DATABASES.all().values().map(Arc::clone).collect();
+    let usage = databases.iter().filter_map(|database| database.usage());
+    usage.collect()
 }
 
 /// `close(pool)`.
@@ -233,6 +245,7 @@ pub fn unused(handle: Handle, number: u64) {
         | Handle::Server
         | Handle::Stream
         | Handle::Asked
-        | Handle::Writer => {}
+        | Handle::Writer
+        | Handle::Process => {}
     }
 }

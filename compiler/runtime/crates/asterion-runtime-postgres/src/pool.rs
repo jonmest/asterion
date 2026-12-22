@@ -4,7 +4,8 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use asterion_runtime_database::{
-    Answer, Database, Isolation, Line, Problem, Session, Statement, Transaction, Wait, Waiting,
+    Answer, Database, Isolation, Line, Problem, Session, Statement, Transaction, Usage, Wait,
+    Waiters, Waiting,
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::{self, Duration, Instant};
@@ -19,6 +20,8 @@ pub(crate) struct Pool {
     places: Arc<Semaphore>,
     /// The connections that nobody uses. The one that was used last is taken first.
     idle: Mutex<Vec<Arc<Link>>>,
+    /// How many tasks wait for a connection.
+    waiting: Waiters,
 }
 
 /// A connection that somebody uses. It goes back to the pool when it is dropped.
@@ -35,6 +38,7 @@ impl Pool {
             places: Arc::new(Semaphore::new(settings.connections)),
             settings,
             idle: Mutex::new(Vec::new()),
+            waiting: Waiters::default(),
         });
         drop(pool.take().await?);
         Ok(pool)
@@ -48,7 +52,10 @@ impl Pool {
     pub(crate) async fn take(self: &Arc<Pool>) -> Result<Taken, Problem> {
         let wait = self.settings.wait;
         let until = Instant::now() + wait;
-        let place = time::timeout_at(until, Arc::clone(&self.places).acquire_owned()).await;
+        let place = {
+            let _waits = self.waiting.one_more();
+            time::timeout_at(until, Arc::clone(&self.places).acquire_owned()).await
+        };
         let place = match place {
             Ok(Ok(place)) => place,
             Ok(Err(_)) => return Err(Problem::NotConnected("the pool was closed".to_owned())),
@@ -103,6 +110,18 @@ impl Database for Pool {
             let session = Session::begin(self.take().await?, isolation).await?;
             let session: Arc<dyn Transaction> = Arc::new(session);
             Ok(session)
+        })
+    }
+
+    fn usage(&self) -> Option<Usage> {
+        let most = self.settings.connections;
+        let busy = most.saturating_sub(self.places.available_permits());
+        Some(Usage {
+            address: self.settings.address(),
+            connections: busy + self.idle().len(),
+            busy,
+            waiting: self.waiting.count(),
+            most,
         })
     }
 

@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use asterion_codegen_native::Machine;
+use asterion_codegen_native::{Machine, StartMark};
 use asterion_compile::{Library, PackageTarget, Program};
 use asterion_mir_counts::Slip;
 use asterion_mir_verify::Stage;
@@ -18,6 +18,7 @@ use crate::changes::api;
 use crate::disk::{self, Use};
 use crate::program::{self, Compiled};
 use crate::run::Replace;
+use crate::test::Chosen;
 use crate::text;
 
 use super::launch::{self, How, Objects};
@@ -97,22 +98,23 @@ pub(crate) fn run(
     };
     let how = How {
         objects: Objects::Unchecked,
+        variables: &[],
         replace: Replace::Yes,
     };
     launch::start(&bytes, machine, arguments, how, err)
 }
 
-/// Runs the tests of the program at `path`. The runtime library counts the objects, and a test
+/// Runs the chosen tests of the program at `path`. The runtime library counts the objects, and a test
 /// that leaves one alive fails. It also marks each object and keeps freed ones, so that a count
 /// that is one too low stops the test (`ASTERION_CHECK_OBJECTS=2`).
 pub(crate) fn test(
     path: &Path,
     machine: Machine,
     library: &Library,
-    replace: Replace,
+    chosen: Chosen<'_>,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let Some(prepared) = prepare(path, library, Wanted::Test, err)? else {
+    let Some(prepared) = prepare(path, library, Wanted::Test(chosen), err)? else {
         return Ok(ExitCode::FAILURE);
     };
     let Some(Executable { bytes, .. }) = prepared.executable(machine, err)? else {
@@ -120,17 +122,18 @@ pub(crate) fn test(
     };
     let how = How {
         objects: Objects::Checked,
-        replace,
+        variables: &chosen.variables(),
+        replace: chosen.replace,
     };
     launch::start(&bytes, machine, &[], how, err)
 }
 
 /// What an executable is wanted for.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Wanted {
+enum Wanted<'arguments> {
     Build,
     Run,
-    Test,
+    Test(Chosen<'arguments>),
 }
 
 /// A program that is ready to become an executable for any machine.
@@ -157,14 +160,14 @@ pub(crate) struct Executable {
 fn prepare(
     path: &Path,
     library: &Library,
-    wanted: Wanted,
+    wanted: Wanted<'_>,
     err: &mut impl Write,
 ) -> io::Result<Option<Prepared>> {
     let compiled = match wanted {
         Wanted::Build | Wanted::Run => {
             program::compile(path, Some(PackageTarget::Native), library, err)?
         }
-        Wanted::Test => program::compile_tests(path, PackageTarget::Native, library, err)?,
+        Wanted::Test(_) => program::compile_tests(path, PackageTarget::Native, library, err)?,
     };
     let Some(mut compiled) = compiled else {
         return Ok(None);
@@ -179,11 +182,11 @@ fn prepare(
     // The tests of modules for the browser run there only (PKG-03).
     program.tests.retain(|test| {
         let is_for_browser = compiled.targets.is_browser_module(&test.module);
-        wanted != Wanted::Test || !is_for_browser
+        !matches!(wanted, Wanted::Test(_)) || !is_for_browser
     });
     let name = compiled.places.first().and_then(|place| place.name.clone());
     let program = match wanted {
-        Wanted::Test => program.for_tests(),
+        Wanted::Test(chosen) => chosen.tests_of(program, err)?,
         Wanted::Build | Wanted::Run if program.main.is_none() => {
             text::no_main(path, err)?;
             return Ok(None);
@@ -408,21 +411,24 @@ fn runtime_path(start: Start, machine: Machine) -> io::Result<PathBuf> {
 /// The start program of the runtime library for a machine. `None` after the problem was shown.
 fn runtime(start: Start, machine: Machine, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
     let path = runtime_path(start, machine)?;
+    let shown = path.display();
     match disk::read(&path) {
-        Ok(bytes) if Machine::of_executable(&bytes) == Some(machine) => Ok(Some(bytes)),
-        Ok(_) => {
-            writeln!(
-                err,
-                "error: the runtime library at {} is not for {}",
-                path.display(),
-                machine.name()
-            )?;
-            Ok(None)
-        }
+        Ok(bytes) if Machine::of_executable(&bytes) != Some(machine) => writeln!(
+            err,
+            "error: the runtime library at {shown} is not for {}",
+            machine.name()
+        )?,
+        Ok(bytes) if !StartMark::is_in(&bytes) => writeln!(
+            err,
+            "error: the runtime library at {shown} was built for another version of `asterion`\n  \
+             `{}` builds the one that fits",
+            starts::recipe(start, machine)
+        )?,
+        Ok(bytes) => return Ok(Some(bytes)),
         Err(error) => {
-            let reason = format!("{}: {error}", path.display());
+            let reason = format!("{shown}: {error}");
             writeln!(err, "error: {}", starts::missing(start, machine, &reason))?;
-            Ok(None)
         }
     }
+    Ok(None)
 }

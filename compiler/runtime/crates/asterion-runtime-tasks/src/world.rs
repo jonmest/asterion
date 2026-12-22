@@ -7,7 +7,7 @@
 //! changes more than one task at once: waiting for another task, a failure, cancelling, the end of
 //! a scope. Such code still takes the lock of each task and scope that it changes.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 use std::mem;
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,7 +17,7 @@ use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 
 use super::{Clock, stop_results};
-use super::{channels, locks, publishers, scheduler};
+use super::{channels, locks, publishers, scheduler, turns};
 
 /// The number of a scheduler, task, scope, lock, channel, or publisher.
 pub(super) type Id = u64;
@@ -29,7 +29,7 @@ pub(super) struct World {
     pub(super) channels: BTreeMap<Id, Arc<channels::Channel>>,
     pub(super) publishers: BTreeMap<Id, publishers::Publisher>,
     /// The tasks that wait for the turn of a handler, by the number of the turn.
-    pub(super) turns: BTreeMap<Id, VecDeque<Id>>,
+    pub(super) turns: BTreeMap<Id, turns::Line>,
     /// Objects to let go of once the table is no longer locked.
     pub(super) released: Vec<u64>,
     /// What to do once the table is no longer locked.

@@ -44,6 +44,7 @@
     | `std/env` | `native` |
     | `std/files` | `native` |
     | `HttpParts`, `HttpServer`, `HttpSetup`, `HttpsClient`, and `HttpsServer` of `std/http` | `native` |
+    | `std/inspect` | `native` |
     | `std/kafka` | `native` |
     | `std/net` | `native` |
     | `std/objects` | `native` |
@@ -55,6 +56,7 @@
     | `std/database` | `native` |
     | `std/database/types` | `native` |
     | `std/postgres` | `native` |
+    | `std/process` | `native` |
     | `std/redis` | `native` |
     | `std/redis/hashes` | `native` |
     | `std/redis/lists` | `native` |

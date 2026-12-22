@@ -16,14 +16,14 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
-// Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, FromReply
+// Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, Arbitrary, FromReply
 
 /// The result of something that can fail.
 pub type Result[T, E] =
   | Ok(T)
   | Err(E)
   deriving (Eq, Debug)
-// Traits: Eq, Debug
+// Traits: Eq, Debug, Arbitrary
 
 /// How two values compare.
 pub type Ordering =
@@ -500,7 +500,7 @@ pub type Source =
   /// `http://169.254.169.254`.
   | Machine(String)
   deriving (Eq)
-// Traits: Eq
+// Traits: Eq, Debug
 
 /// Why there are no keys or no region.
 pub type AwsError =
@@ -653,8 +653,8 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToParts`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `ToParts`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arbitrary`, `ToParts`.
 
 ```ml
 /// The current time.
@@ -2016,7 +2016,7 @@ fn unfit[T](cell: local Cell, wanted: local String) -> T does Fail[String]
 ## `std/date`
 Dates, times of day, and the two together, without a time zone.  A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment: it starts at another moment in each time zone. `std/zone` goes from one to the other.
 
-- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
+- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Arbitrary`.
 - `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
 
 ```ml
@@ -2123,7 +2123,7 @@ fn as_utc(local_time: local DateTime) -> Time
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -3856,6 +3856,78 @@ fn pow(value: i8, exponent: u32) -> i8
 fn checked_pow(value: i8, exponent: u32) -> Option[i8]
 ```
 
+## `std/inspect`
+Looking into a program while it runs: what every task does, where the time of the processor goes, and which objects fill the memory.  What these functions give shows the insides of a program: its functions, its files, and how much it has to do. A route that answers with it has to be closed to everybody but the people who run the program.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Looking into the program itself. Only a native program can.
+pub effect Inspect {
+  /// Every task with what it waits for, for how long, and its calls, as text for a person. Tasks
+  /// that do the same at the same place are written once.
+  fn tasks() -> String
+  /// Waits for `time`, and gives a profile of what the program used the processor for meanwhile. It
+  /// is a file in the format of pprof.
+  fn processor(time: Duration) -> Array[u8] does Fail[InspectError]
+  /// A profile of the objects that live, by their types and by the code that made them, as a file
+  /// in the format of pprof. It is made from samples, so the numbers are estimates.
+  fn memory() -> Array[u8]
+  /// How much of the machine the program uses now.
+  fn numbers() -> Numbers
+}
+
+/// Why there is no profile of the processor.
+pub type InspectError =
+  /// Another one is being made. There can only be one at a time.
+  | Busy
+  /// The system does not give the timers for it.
+  | NoTimer
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// How much of the machine a program uses.
+pub type Numbers = {
+  /// The memory that the program has from the system, in bytes.
+  memory: i64,
+  /// The tasks that have not ended.
+  tasks: i64,
+  /// The threads that run tasks, and those of them that run one now.
+  threads: i64,
+  busy: i64,
+  /// Everything that counts for the limit of open files of the system, and the part of it that are
+  /// connections of the network, also those that wait for others.
+  files: i64,
+  connections: i64,
+  /// The databases that the program is connected to, except those in memory.
+  databases: Array[DatabaseNumbers],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How much of the connections to a database a program uses.
+pub type DatabaseNumbers = {
+  /// The host, the port, and the name of the database, such as `localhost:5432/shop`, or
+  /// the path of the file of SQLite.
+  address: String,
+  /// The connections that are open, and those of them that are used now.
+  connections: i64,
+  busy: i64,
+  /// The tasks that wait for a connection.
+  waiting: i64,
+  /// How many connections can be open.
+  most: i64,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Sets gauges whose names start with `asterion_` to the numbers of now. Called right before
+/// `metrics.page()`, it puts them on the page.
+fn measure() -> Unit does Inspect, Metrics
+```
+
 ## `std/json`
 JSON values, how they are read from text and written as text, and how values of other types become JSON and back.
 
@@ -4199,7 +4271,7 @@ fn in_memory[T, E](
 ## `std/list`
 Linked lists.
 
-- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Debug`, `Iter`, `Encode`, `Decode`.
+- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Debug`, `Iter`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// The number of elements.
@@ -4432,7 +4504,7 @@ fn request[X: Display, E](
 ## `std/map`
 Maps, which keep values by their keys.  The entries are kept in a balanced tree, so finding, adding, and removing a key take logarithmic time. Going through a map visits its entries in the order of the keys.
 
-- `Map[K, V]`, an opaque type. A map from keys to values. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
+- `Map[K, V]`, an opaque type. A map from keys to values. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// An empty map.
@@ -5317,6 +5389,205 @@ fn connect_with[T, E](
 ) -> T does Postgres, Fail[DatabaseError], E
 ```
 
+## `std/process`
+Other programs: running them, reading what they write, and stopping them.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Process`, an opaque type. A program that was started. `Processes.stop` ends its use.
+
+```ml
+/// A program to run, with its arguments and what it gets. `command` makes one, and `with` changes
+/// it, as in `{ git with folder: Some("shop") }`.
+pub type Command = {
+  /// A name, which is looked for in the folders of `PATH`, or a path with a `/`.
+  program: String,
+  /// Each argument reaches the program as it is. No shell reads them.
+  arguments: Array[String],
+  /// The folder that the program starts in, or `None` for that of this program.
+  folder: Option[String],
+  variables: Variables,
+  /// What the program reads from its standard input.
+  input: Array[u8],
+  /// Where its standard output goes.
+  output: Destination,
+  /// Where its standard error output goes.
+  errors: Destination,
+  /// How many bytes of each of the two outputs `run` keeps. With more, it fails.
+  most: usize,
+  /// How long `run` lets the program run, or `None` for no limit.
+  within: Option[Duration],
+}
+  deriving (Eq)
+// Traits: Eq, Debug, ToParts
+
+/// The environment variables of a program: names and values.
+pub type Variables =
+  /// Those of this program, and these.
+  | Added(Array[(String, String)])
+  /// These and no others.
+  | Only(Array[(String, String)])
+  deriving (Eq)
+// Traits: Eq
+
+/// Where an output of a program goes.
+pub type Destination =
+  /// This program reads it.
+  | Kept
+  /// Where this program writes its own, such as a terminal.
+  | Shown
+  /// Nowhere.
+  | Dropped
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How a program ended.
+pub type Exit =
+  /// On its own, with an exit code. 0 means that all went well.
+  | Code(i32)
+  /// By a signal, such as 9 for `SIGKILL`.
+  | Signal(i32)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// A program that has ended, and what it wrote.
+pub type Finished = { exit: Exit, output: Array[u8], errors: Array[u8] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Which output of a program to read.
+pub type Source = Output | Errors
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a program could not be run or used.
+pub type ProcessError = { program: String, problem: ProcessProblem }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// What went wrong with a program.
+pub type ProcessProblem =
+  /// There is no such program.
+  | NotFound
+  /// This program may not run it.
+  | NotAllowed
+  /// The folder to start in is not there.
+  | NoFolder(String)
+  /// It did not end with the exit code 0. `errors` is what it wrote to its error output.
+  | Failed { exit: Exit, errors: String }
+  /// It wrote more bytes than `most` of its command.
+  | TooMuchOutput(usize)
+  /// It ran longer than `within` of its command.
+  | TookTooLong(Duration)
+  /// It reads no more input.
+  | InputEnded
+  /// Its output is not UTF-8.
+  | NotText
+  /// Another problem, with the message of the system.
+  | Other(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Other programs. The operations wait, so other tasks can run meanwhile.
+pub effect Processes {
+  /// Runs a program, waits until it has ended, and gives what it wrote. Every exit code is a
+  /// result: `succeed` fails for another one than 0.
+  fn run(command: Command) -> Finished does Fail[ProcessError]
+  /// Starts a program and goes on. `started` also stops it.
+  fn start(command: Command) -> Process does Fail[ProcessError]
+  /// The next bytes that the program wrote, at most `count`, and at least one unless the output has
+  /// ended. At the end, the array is empty.
+  fn read(process: local Process, from: Source, count: usize) -> Array[u8] does Fail[ProcessError]
+  /// The next line that the program wrote, without its line end, and `None` at the end. Fails with
+  /// `NotText` if the line is not UTF-8.
+  fn read_line(process: local Process, from: Source) -> Option[String] does Fail[ProcessError]
+  /// Gives the program more input, after that of its command.
+  fn write(process: local Process, bytes: Array[u8]) -> Unit does Fail[ProcessError]
+  /// Ends the input of the program. Does nothing if it has ended.
+  fn end_input(process: local Process) -> Unit
+  /// Waits until the program has ended.
+  fn wait(process: local Process) -> Exit
+  /// Stops the program with everything that it started, and waits until it is gone. Using the
+  /// process afterwards, or stopping it twice, is a panic.
+  fn stop(process: Process) -> Unit
+}
+```
+
+```ml
+/// The process with a number. An own handler of `Processes` makes its processes with it.
+fn process(number: i32) -> Process
+
+/// The number of a process, which the handler of `Processes` gave it.
+fn number(process: local Process) -> i32
+
+/// A program and its arguments, to run in the folder of this program with its variables, without
+/// input. `run` keeps up to 16 MiB of each output.
+fn command(program: String, arguments: Array[String]) -> Command
+
+/// Runs a program. Fails with `Failed` unless its exit code is 0.
+fn succeed(command: Command) -> Finished does Processes, Fail[ProcessError]
+
+/// Runs a program as `succeed` does, and gives its output as text.
+fn output(command: Command) -> String does Processes, Fail[ProcessError]
+
+/// Starts a program, runs `body` with it, and stops it however `body` ends. The process cannot be
+/// kept.
+fn started[T, E](
+  command: Command,
+  body: fn(local Process) -> T does (Processes, E),
+) -> T does Processes, Fail[ProcessError], E
+
+/// Gives a program more input, as UTF-8.
+fn write_text(
+  process: local Process,
+  text: local String,
+) -> Unit does Processes, Fail[ProcessError]
+
+/// A program that ended with the exit code 0 and wrote this text, as an answer for `answered`.
+fn prints(text: local String) -> Finished
+
+/// Runs `body` without running any program, for a test. `answer` gets each command and says how it
+/// ended and what it wrote, or why it does not run. A program that is started has written
+/// everything at once, and what is written to it goes nowhere.
+fn answered[T, E](
+  answer: fn(Command) -> Result[Finished, ProcessProblem] does E,
+  body: fn() -> T does (Processes, E),
+) -> T does E
+```
+
+## `std/property`
+Tests with many inputs that the computer makes up.
+
+```ml
+/// The numbers that a value is made of.
+pub effect Choices {
+  /// A number from 0 to `most`. A failing input is made smaller with smaller numbers, so 0 should
+  /// stand for what is simplest.
+  fn choose(most: u64) -> u64
+}
+
+/// Types whose values can be made up. `deriving (Arbitrary)` writes it for records and sum types.
+pub trait Arbitrary {
+  /// Makes a value of this type from `Choices`. With only zeros, it should be the simplest one.
+  fn arbitrary() -> Self does Choices
+}
+```
+
+```ml
+/// Calls `property` with 100 inputs that are made up, and panics with a small one for which it
+/// panics or fails. Only a test can call it. The inputs are the same every time, unless
+/// `asterion test --seed` gives another seed.
+fn forall[T: Arbitrary + Debug, X: Display, E](
+  property: fn(T) -> Unit does (Fail[X], E),
+) -> Unit does E
+
+/// Which of `count` variants a derived `Arbitrary` makes.
+fn variant(count: usize) -> usize does Choices
+
+/// A value for a part of a type with a derived `Arbitrary`.
+fn made[T: Arbitrary]() -> T does Choices
+```
+
 ## `std/random`
 Random values.
 
@@ -6010,7 +6281,8 @@ pub type Captures = { whole: Match, groups: Array[Group] }
 /// The pattern in `text`, or a failure that says what is wrong with it.
 fn compile(text: String) -> Pattern does Fail[RegexError]
 
-/// The pattern in a template such as `regex"[a-z]+"`. Values in `${}` are put into the pattern as
+/// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
+/// `\\$` is a dollar sign, because `\$` is only `$`. Values in `${}` are put into the pattern as
 /// written. A pattern that is wrong stops the program.
 fn regex(fragments: Array[String], values: Array[String]) -> Pattern
 
@@ -6638,7 +6910,7 @@ fn or_else[T, E, F, X](
 ## `std/set`
 Sets, which keep values without repeats.  A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are visited in order.
 
-- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
+- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// An empty set.

@@ -4,11 +4,13 @@
 //! cannot disagree.
 
 mod calls;
+mod effect_functions;
 #[macro_use]
 mod functions;
 mod image;
 mod layout;
 mod machine;
+mod places;
 mod signals;
 mod table;
 
@@ -19,5 +21,6 @@ pub use layout::{
     SYSTEM_ASYNC, Shape, WORD,
 };
 pub use machine::Machine;
+pub use places::PlaceStep;
 pub use signals::{FAILED, FIBER_MARK, PANICKED, TOKEN_MARK};
-pub use table::{Returns, RuntimeFunction};
+pub use table::{FINGERPRINT, Returns, RuntimeFunction, StartMark};

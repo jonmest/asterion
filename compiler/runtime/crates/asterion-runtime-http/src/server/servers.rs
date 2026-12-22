@@ -9,7 +9,7 @@ use std::time::Duration;
 use asterion_runtime_io::addresses;
 use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::race::{self, Stopper};
-use asterion_runtime_io::reactor::{self, Waited};
+use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -118,7 +118,7 @@ fn listen_with(address: &str, setup: Setup) -> Pair {
         return results::answer(Waited::Done(()), |()| HttpProblem::BadUrl.failure(address));
     };
     let target = address.to_owned();
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::Request, async move {
         let bound = TcpListener::bind((parsed.host.as_str(), parsed.port)).await;
         bound.map_err(|error| problems::of_listening(&error, &target))
     });
@@ -235,7 +235,7 @@ pub fn next(server: u64) -> Pair {
         return results::answer(Waited::Done(()), |()| results::ok_object(asked(arrived)));
     }
     let address = found.address.clone();
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::Request, async move {
         let stopped = found.stopped.stopped();
         let taking = async { found.queue.lock().await.recv().await };
         race::unless(taking, stopped).await.flatten()
@@ -263,10 +263,10 @@ fn asked(arrived: Arrived) -> u64 {
 fn server_of(server: u64) -> Arc<Server> {
     let number = objects::field(server, 0);
     let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    match open.get(&number) {
-        Some(found) => Arc::clone(found),
-        None => failure::panic("the server was stopped"),
-    }
+    let found = open.get(&number).map(Arc::clone);
+    // Other tasks stop their servers after a panic (EFF-35).
+    drop(open);
+    found.unwrap_or_else(|| failure::panic("the server was stopped"))
 }
 
 /// Stops the server `number` if it listens, when the last reference to its `Server` went.
@@ -300,6 +300,6 @@ pub fn stop(server: u64) {
         .unwrap_or_else(PoisonError::into_inner)
         .take();
     if let Some(taking) = taking {
-        drop(reactor::wait(taking));
+        drop(reactor::wait(Work::Request, taking));
     }
 }

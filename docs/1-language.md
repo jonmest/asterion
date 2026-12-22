@@ -150,7 +150,19 @@ test "a discount is saved" {
 }
 ```
 
-`asterion test` runs every `test` of a package. A test can stand next to the code it checks, or in a module of its own whose name ends in `_test`, such as `order_test.ast`; such a module is left out when the program is built.
+`asterion test` runs every `test` of a package. A test can stand next to the code it checks, or in a module of its own whose name ends in `_test`, such as `order_test.ast`; such a module is left out when the program is built. `asterion test --only total` runs only the tests with `total` in their module or name.
+
+A test can also say what holds for every input, and let the computer make up the inputs. `forall` calls a function with 100 of them:
+
+```ml
+import std/property with forall
+
+test "a discount never makes a price larger" {
+  forall(fn(price: u16) { assert(discounted(price) <= price) })
+}
+```
+
+If the function fails for one, `forall` looks for a simpler one that fails as well, so the message shows `1` and not `48213`. The inputs are the same every time, until `asterion test --seed 7` asks for others. A record or a sum type gets `deriving (Arbitrary)` to be an input, and an `opaque` type writes `impl Arbitrary`, so that only values that its module allows are made.
 
 `resume(x)` means: go back to where `Store.load` was called, and continue there with `x`. A handler can do this only once for each call, because continuing the same code twice would also run its cleanup twice.
 
@@ -356,6 +368,23 @@ A divisor or a result that comes from outside can be zero or too large: the `che
 
 Every function that the standard library has is in [`4-library.md`](4-library.md).
 
+### Patterns for Text
+`std/regex` finds, takes apart, and changes text with regular expressions. The name before the quotes in `regex"..."` is a **tag**: it gets the text and the values in it apart from each other. The compiler checks the pattern:
+
+```ml
+import std/regex as re with regex
+
+fn years(text: String) -> Array[String] {
+  regex"\b\d{4}\b".find_all(text).map(fn(found) found.text)
+}
+
+fn without_prices(text: String) -> String {
+  regex"\\$\d+(\.\d\d)?".replace(text, fn(_) "[price]")
+}
+```
+
+A backslash in the text of a tag needs no second one, unless it begins an escape of the language: `\\`, `\n`, `\r`, `\t`, `\"`, `\$`, or `\u{...}`. So a dollar sign is `\\$` in a pattern, because `\$` is only `$`, the end of the text. In an ordinary string, as in `re.compile("\\d+")`, each backslash is written twice.
+
 ### A Program for the Command Line
 `std/args` reads the arguments of a program into a record. The type of a field says how it is read, and the comment above it is its help:
 
@@ -420,6 +449,33 @@ let logo: Array[u8] = packed.bytes("logo.png")
 ```
 
 `examples/log_report` uses all of this, and `examples/word_count` is a small one with options.
+
+### Other Programs
+`std/process` runs other programs. A command is a program and a list of arguments, and `process.output` gives what it writes:
+
+```ml
+import std/process with ProcessError, Processes
+
+fn branch(folder: String) -> String does Processes, Fail[ProcessError] {
+  let git = process.command("git", ["branch", "--show-current"])
+  process.output({ git with folder: Some(folder) }).trim()
+}
+```
+
+No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a `ProcessError`, whose text has what the program wrote to its error output. `Processes.run` gives every exit code as a result instead. The other fields of a command are its environment variables, its input, limits for the time and the size of its output, and `Shown` for an output that goes to the terminal.
+
+`process.started` runs a program while the code goes on, to talk with it:
+
+```ml
+process.started(process.command("bc", []), fn(calculator) {
+  calculator.write_text("6 * 7\n")
+  print_line(Processes.read_line(calculator, Output).unwrap_or("nothing"))   // 42
+})   // the program is gone, also after a failure
+```
+
+A program that was started never stays behind. When the block ends, its task is cancelled, or the whole program ends, it is asked to stop, with everything that it started itself, and is ended after 5 seconds if it does not. A block given to `started` cannot pass the program to other tasks. For that, use `Processes.start` and `defer Processes.stop(program)`.
+
+In a test, `process.answered` answers in the place of the programs. `examples/repositories` asks `git`, and has such a test.
 
 ## 6. Waiting and Tasks
 Waiting is an effect too, called `Async`. A function that waits says so in its type, like every other effect:
@@ -991,6 +1047,26 @@ http.serve("127.0.0.1:8084", fn(request) {
 ```
 
 If the request has a `request-id`, all entries that its code writes have it too. A failure is answered with status 500, and its text is in the entry. `examples/orders_database` has all of this.
+
+A native program also shows what it does right now. `kill -QUIT` with its number, or Ctrl-\\ in its terminal, writes to the standard error what each task waits for, for how long, and its calls, and the program goes on. `std/inspect` gives the same text to the program, and profiles of the processor and of the memory, as files that `go tool pprof` and speedscope open:
+
+```ml
+import std/clock with Duration
+import std/http with Request, Response
+import std/inspect with Inspect, InspectError
+
+fn look(request: Request) -> Response does Inspect, Fail[InspectError] {
+  match request.path() {
+    "/inspect/processor" => file(Inspect.processor(Duration.seconds(10)))
+    "/inspect/memory" => file(Inspect.memory())
+    _ => http.response(200, Inspect.tasks())
+  }
+}
+
+fn file(bytes: Array[u8]) -> Response { Response { status: 200, headers: [], body: bytes } }
+```
+
+These answers show the insides of the service, so the code before `look` has to make sure that only you can ask for them. `inspect.measure()` before `metrics.page()` adds the memory, the tasks, the threads, the open files and connections, and the use of the database to the page for Prometheus.
 
 ### Secrets, Signatures, and Tokens
 `std/crypto` has cryptography with nothing to choose. `seal` hides bytes so that only who has the key can read or change them, and `sign` shows who wrote something:

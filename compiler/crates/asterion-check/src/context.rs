@@ -24,6 +24,7 @@ pub struct Context<'program> {
 const SYSTEM_EFFECTS: &[SystemEffect] = &[
     FILES,
     FILE_SYSTEM,
+    PROCESSES,
     NET,
     HTTP,
     HTTP_SERVER,
@@ -45,6 +46,10 @@ const SYSTEM_EFFECTS: &[SystemEffect] = &[
     CONSOLE,
     STANDARD_ERROR,
     SystemEffect {
+        module: "std/inspect",
+        name: "Inspect",
+    },
+    SystemEffect {
         module: "std/env",
         name: "Env",
     },
@@ -62,6 +67,12 @@ const FILES: SystemEffect = SystemEffect {
 const FILE_SYSTEM: SystemEffect = SystemEffect {
     module: "std/files",
     name: "FileSystem",
+};
+
+/// Other programs (PRG-60).
+const PROCESSES: SystemEffect = SystemEffect {
+    module: "std/process",
+    name: "Processes",
 };
 
 /// Standard input and output (PRG-11).

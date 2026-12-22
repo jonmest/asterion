@@ -40,9 +40,10 @@ pub use exports::{
 };
 pub use kept::{Kept, find_kept, keep};
 pub use natives::freed;
-pub use outside::{Parked, cancel_task, park, stop_main};
+pub use outside::{Parked, Work, cancel_task, park, stop_main};
 pub use running::{in_task, running_task};
 pub use scheduler::tokio;
+pub use seen::{Does, Seen, all as all_tasks, count as count_tasks};
 pub use stopping::{ask, asked, is_stopped};
 pub use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
 
@@ -56,5 +57,5 @@ use running::{
 };
 use scopes::cancel;
 use shared::{channels, kept, locks, publishers, turns};
-use waiting::{lines, outside, waking};
+use waiting::{lines, outside, seen, waking};
 use world::{After, Id, Numbered, World, hand_over, with};

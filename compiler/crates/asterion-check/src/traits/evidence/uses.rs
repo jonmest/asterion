@@ -109,8 +109,8 @@ impl Checker<'_, '_> {
         matches!(self.signature.kind, SignatureKind::Test) || modules.is_test_file(self.item.file)
     }
 
-    /// Reports a use of `assert_panics` outside of a test and of a test file, because a program
-    /// cannot catch a panic (MOD-30).
+    /// Reports a use of `assert_panics` or `forall` outside of a test and of a test file, because a
+    /// program cannot catch a panic (MOD-30, MOD-25).
     pub(crate) fn check_test_only_functions(&mut self) {
         if self.is_in_test() {
             return;
@@ -119,10 +119,16 @@ impl Checker<'_, '_> {
         let mut reports = Vec::new();
         for UseAt { used, .. } in &self.found.functions {
             let is_library = modules.package_of(used.item.file) == PackageId::LIBRARY;
-            let is_module = modules.path_of(used.item.file).as_deref() == Some("std/testing");
-            if is_library && is_module && self.text(used.item.name) == "assert_panics" {
-                let message = "`assert_panics` can only be used in a test";
-                let report = Report::new(SpecRule::MOD_30, self.place(used.node), message);
+            let module = modules.path_of(used.item.file);
+            let name = self.text(used.item.name);
+            let rule = match (module.as_deref(), name.as_str()) {
+                (Some("std/testing"), "assert_panics") => SpecRule::MOD_30,
+                (Some("std/property"), "forall") => SpecRule::MOD_25,
+                _ => continue,
+            };
+            if is_library {
+                let message = format!("`{name}` can only be used in a test");
+                let report = Report::new(rule, self.place(used.node), message);
                 reports.push(
                     report.note(
                         "a program cannot catch a panic; call it in a `test` or in a test file",

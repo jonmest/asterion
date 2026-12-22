@@ -95,7 +95,8 @@ fn a_test_with_timers_that_never_end_fails() {
     let output = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
     let expected = "failed main: a timer that repeats: its timers did not end after 5 seconds\nok \
                     main: the next test runs\n1 of 2 tests passed\n";
-    assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
+    let results = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(program::without_times(&results), expected);
     assert_eq!(output.status.code(), Some(1));
 }
 

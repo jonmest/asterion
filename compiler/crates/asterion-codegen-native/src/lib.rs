@@ -13,6 +13,6 @@ mod problem;
 mod symbols;
 mod values;
 
-pub use asterion_abi::Machine;
+pub use asterion_abi::{Machine, StartMark};
 pub use image::{Size, clif, compile, executable, size};
 pub use problem::Problem;

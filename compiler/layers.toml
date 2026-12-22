@@ -26,6 +26,7 @@ internal = [
     "asterion-runtime-database",
     "asterion-runtime-fibers",
     "asterion-runtime-http",
+    "asterion-runtime-inspect",
     "asterion-runtime-io",
     "asterion-runtime-kafka",
     "asterion-runtime-objects",
@@ -156,6 +157,20 @@ external = [
     "tokio-rustls",
     "zeroize",
 ]
+
+# Looking into a running program: what every task does, profiles of the processor and of the memory
+# in the format of pprof, and numbers of the runtime library (decision 0045).
+[crates.asterion-runtime-inspect]
+internal = [
+    "asterion-abi",
+    "asterion-runtime-fibers",
+    "asterion-runtime-io",
+    "asterion-runtime-objects",
+    "asterion-runtime-panics",
+    "asterion-runtime-tasks",
+    "asterion-runtime-values",
+]
+external = ["flate2", "tokio"]
 
 # Tasks, schedulers, scopes, channels, publishers, locks, turns, and the park interface.
 [crates.asterion-runtime-tasks]

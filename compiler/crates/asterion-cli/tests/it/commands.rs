@@ -8,19 +8,19 @@ use crate::files::folder;
 use crate::program;
 
 /// The exit code, and what was written to the standard output and the standard error.
-struct Outcome {
-    code: Option<i32>,
-    output: String,
-    errors: String,
+pub(crate) struct Outcome {
+    pub(crate) code: Option<i32>,
+    pub(crate) output: String,
+    pub(crate) errors: String,
 }
 
 /// Runs `command` for the program in `folder` with `asterion`.
-fn asterion(command: &[&str], folder: &Path) -> Outcome {
+pub(crate) fn asterion(command: &[&str], folder: &Path) -> Outcome {
     let folder = folder.to_str().unwrap();
     outcome(&program::asterion(&[command, &[folder]].concat()))
 }
 
-fn outcome(output: &Output) -> Outcome {
+pub(crate) fn outcome(output: &Output) -> Outcome {
     Outcome {
         code: output.status.code(),
         output: String::from_utf8(output.stdout.clone()).unwrap(),
@@ -29,7 +29,7 @@ fn outcome(output: &Output) -> Outcome {
 }
 
 /// A package with the module `main`.
-fn package(name: &str, main: &str) -> PathBuf {
+pub(crate) fn package(name: &str, main: &str) -> PathBuf {
     let folder = folder::empty(name);
     let manifest = format!("[package]\nname = \"{name}\"\n");
     folder::write(&folder.join("asterion.toml"), &manifest);
@@ -38,7 +38,7 @@ fn package(name: &str, main: &str) -> PathBuf {
 }
 
 /// Builds the program, and gives its executable.
-fn built(folder: &Path, name: &str) -> PathBuf {
+pub(crate) fn built(folder: &Path, name: &str) -> PathBuf {
     let outcome = asterion(&["build", "--target", "native"], folder);
     assert_eq!(outcome.code, Some(0), "{}", outcome.errors);
     folder.join("dist").join(name)

@@ -5,5 +5,6 @@
 pub mod caught;
 pub mod console;
 pub mod failure;
+mod limit;
 mod listing;
 pub mod trace;

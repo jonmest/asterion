@@ -5,7 +5,7 @@ use std::sync::Arc;
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::{caught, failure};
+use asterion_runtime_panics::failure;
 
 use super::super::cells::{self, Cell, Pending};
 use super::super::scheduler::Place;
@@ -216,10 +216,7 @@ pub(crate) fn wake_waiter(world: &mut World, waiter: Id, outcome: Outcome, resul
     let waited_on_cancelled =
         cancel == Cancel::Unwinding && matches!(outcome, Outcome::Cancelled | Outcome::Failed(_));
     if waited_on_cancelled {
-        if !caught::exists() {
-            failure::panic(WAITED_ON_CANCELLED)
-        }
-        // The waiter panics when it goes on (`suspend`), where a catch around it is active.
+        // The waiter panics when it goes on (`suspend`), in its own code.
         hot.pending = Pending::WaitedOnCancelled;
     }
     drop(hot);

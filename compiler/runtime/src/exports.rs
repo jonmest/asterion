@@ -17,7 +17,7 @@ mod text;
 pub(crate) use arrays::{
     ast_array_concat, ast_array_concat_owned, ast_array_from_list, ast_array_new, ast_array_push,
     ast_array_push_owned, ast_array_reverse, ast_array_slice, ast_array_sort_by, ast_array_take,
-    ast_array_take_owned, ast_array_with, ast_array_with_owned,
+    ast_array_take_owned, ast_array_with, ast_array_with_owned, ast_empty_place,
 };
 pub(crate) use asterion_runtime_tasks::{
     ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_elapsed,
@@ -72,10 +72,13 @@ pub(crate) use system::{
     ast_files_create_temporary_folder, ast_files_entries, ast_files_info, ast_files_list,
     ast_files_open, ast_files_permissions, ast_files_read, ast_files_read_line, ast_files_remove,
     ast_files_rename, ast_files_seek, ast_files_set_permissions, ast_files_write,
+    ast_inspect_memory, ast_inspect_numbers, ast_inspect_processor, ast_inspect_tasks,
     ast_is_error_terminal, ast_net_accept, ast_net_close, ast_net_connect, ast_net_connect_tls,
     ast_net_listen, ast_net_read, ast_net_stop, ast_net_write, ast_print, ast_print_error_line,
-    ast_print_line, ast_random_bytes, ast_read_all, ast_read_line, ast_zone_is_known,
-    ast_zone_offset,
+    ast_print_line, ast_processes_end_input, ast_processes_read, ast_processes_read_line,
+    ast_processes_run, ast_processes_start, ast_processes_stop, ast_processes_wait,
+    ast_processes_write, ast_random_bytes, ast_read_all, ast_read_line, ast_test_seed,
+    ast_zone_is_known, ast_zone_offset,
 };
 pub(crate) use text::{
     ast_char_code, ast_char_from_code, ast_char_text, ast_is_decimal_number, ast_is_whole_number,

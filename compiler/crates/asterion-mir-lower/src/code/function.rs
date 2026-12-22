@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use asterion_core::{Body, LoopId, Ty, VariableId};
+use asterion_core::{Body, ExprId, LoopId, Ty, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::rounds::Rounds;
@@ -50,6 +50,8 @@ pub(crate) struct Lowering<'context, 'core> {
     blocks: Vec<Vec<Statement>>,
     /// The local of each Core variable.
     variables: UnorderedMap<VariableId, LocalId>,
+    /// The place that a variable stands for, which has no local (`places.rs`).
+    pub(crate) places: UnorderedMap<VariableId, ExprId>,
     /// The label of each Core loop.
     loops: UnorderedMap<usize, LabelId>,
     /// Blocks whose end is where a `continue` of a loop goes, instead of its header.
@@ -129,6 +131,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             locals: Vec::new(),
             blocks: vec![Vec::new()],
             variables: UnorderedMap::default(),
+            places: UnorderedMap::default(),
             loops: UnorderedMap::default(),
             continue_blocks: Vec::new(),
             labels: 0,
@@ -181,9 +184,29 @@ impl<'context, 'core> Lowering<'context, 'core> {
 
     /// A new local with a value.
     pub(crate) fn assign(&mut self, name: &str, ty: Ty, value: Value) -> Lowered<Valued> {
-        let local = self.local_of(name, &ty)?;
+        let at = self.at;
+        if self.context.is_profiled {
+            self.at = self.place_of_new(&ty, &value);
+        }
+        let local = self.local_of(name, &ty);
+        self.at = at;
+        let local = local?;
         self.emit(Statement::Let(local, value));
         Ok(Valued { local, ty })
+    }
+
+    /// The place of the code that computes a value, which names its type if the value is a new
+    /// object, for the profile of the memory (PRG-57).
+    fn place_of_new(&mut self, ty: &Ty, value: &Value) -> Option<SiteId> {
+        let is_typed = matches!(value, Value::New { .. } | Value::Array(_))
+            || matches!((value, ty), (Value::Runtime(..), Ty::Array(_)));
+        if is_typed {
+            return self.context.sites.making(&ty.to_string(), self.at);
+        }
+        if matches!(value, Value::Closure(..)) {
+            return self.context.sites.making("function", self.at);
+        }
+        self.at
     }
 
     /// A new local with a number.
@@ -304,11 +327,6 @@ impl<'context, 'core> Lowering<'context, 'core> {
     /// Whether a Core variable lives in a cell, whose field 0 holds its value.
     pub(crate) fn is_cell(&self, variable: VariableId) -> bool {
         self.cells.contains(&variable)
-    }
-
-    /// Whether any variable of the function lives in a cell.
-    pub(crate) fn has_cells(&self) -> bool {
-        !self.cells.is_empty()
     }
 
     /// Changes the class of the values that stop code with a token made in the current block.

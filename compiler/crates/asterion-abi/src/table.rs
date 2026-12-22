@@ -1,6 +1,8 @@
 //! The type of the functions in the list of [`with_runtime_functions`](crate::with_runtime_functions),
 //! and what is known of each.
 
+use crate::image::{HEADER_SIZE, IMAGE_MAGIC};
+
 /// What a function of the runtime library gives back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Returns {
@@ -14,6 +16,88 @@ pub enum Returns {
     /// `catch_panic` it gives back the message, as new text, which the caller passes on with the
     /// stop signal [`PANICKED`](crate::PANICKED) (MOD-30).
     Panic,
+}
+
+/// Writes the list as text, for [`FINGERPRINT`].
+macro_rules! signatures {
+    ($($(#[$meta:meta])* fn $name:ident($($parameter:ident),*) -> $returns:ident = $variant:ident;)*) => {
+        concat!($(stringify!($name), "(", $(stringify!($parameter), ",",)* ")", stringify!($returns), ";",)*)
+    };
+}
+
+/// A number that differs between two versions of what compiled code and the runtime library agree
+/// on: the list of the functions with their order, parameters, and results, and the form of the
+/// image. The start program has it ([`StartMark`]), so that the compiler can tell whether the
+/// runtime library fits, and the trailer of an executable has it as well.
+pub const FINGERPRINT: u64 = {
+    let functions = fnv(
+        FNV_START,
+        crate::with_runtime_functions!(signatures).as_bytes(),
+    );
+    let form = fnv(functions, &IMAGE_MAGIC.to_le_bytes());
+    fnv(form, &HEADER_SIZE.to_le_bytes())
+};
+
+/// The number that the hash FNV-1a starts with.
+const FNV_START: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// Goes on with the hash FNV-1a from `hash` over `bytes`.
+const fn fnv(mut hash: u64, mut bytes: &[u8]) -> u64 {
+    while let [first, rest @ ..] = bytes {
+        // Widening a byte loses nothing, and `From` cannot be used in a constant.
+        hash ^= u64::from_le_bytes([*first, 0, 0, 0, 0, 0, 0, 0]);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+        bytes = rest;
+    }
+    hash
+}
+
+/// How a start program says which compiler it fits: 16 bytes to find it by, and then the
+/// [`FINGERPRINT`]. It starts at a multiple of 16 bytes in the file, as in memory.
+#[derive(Debug)]
+#[repr(C, align(16))]
+pub struct StartMark {
+    name: [u8; 16],
+    fingerprint: [u8; 8],
+}
+
+/// The name that a [`StartMark`] starts with.
+const MARK_NAME: [u8; 16] = *b"asterion-start:\n";
+
+impl StartMark {
+    /// The mark of the start program that is built with this version.
+    pub const HERE: StartMark = StartMark {
+        name: MARK_NAME,
+        fingerprint: FINGERPRINT.to_le_bytes(),
+    };
+
+    /// The mark as bytes, which a start program contains.
+    #[must_use]
+    pub fn bytes(&self) -> Vec<u8> {
+        [self.name.as_slice(), self.fingerprint.as_slice()].concat()
+    }
+
+    /// The fingerprint in the mark.
+    #[must_use]
+    pub fn fingerprint(&self) -> u64 {
+        u64::from_le_bytes(self.fingerprint)
+    }
+
+    /// Whether the start program in `bytes` has the mark of this version.
+    #[must_use]
+    pub fn is_in(bytes: &[u8]) -> bool {
+        let mut left = bytes.chunks_exact(MARK_NAME.len());
+        while let Some(chunk) = left.next() {
+            if chunk == MARK_NAME && left.clone().next().is_some_and(starts_with_fingerprint) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+fn starts_with_fingerprint(chunk: &[u8]) -> bool {
+    chunk.starts_with(&FINGERPRINT.to_le_bytes())
 }
 
 /// Counts names.
@@ -75,7 +159,28 @@ impl RuntimeFunction {
 
 #[cfg(test)]
 mod tests {
-    use super::{Returns, RuntimeFunction};
+    use super::{FINGERPRINT, FNV_START, Returns, RuntimeFunction, StartMark, fnv};
+
+    // [ARC-18]
+    #[test]
+    fn a_start_program_is_known_by_its_mark() {
+        let mut start = vec![1; 4096];
+        assert!(!StartMark::is_in(&start));
+        start.extend(StartMark::HERE.bytes());
+        assert!(!StartMark::is_in(&start), "the file ends in the mark");
+        start.extend([0; 100]);
+        assert!(StartMark::is_in(&start));
+        start[4096 + 16] ^= 1;
+        assert!(!StartMark::is_in(&start), "the mark of another version");
+    }
+
+    // [ARC-18]
+    #[test]
+    fn the_fingerprint_is_that_of_the_whole_list() {
+        // The example of the authors of FNV.
+        assert_eq!(fnv(FNV_START, b"foobar"), 0x8594_4171_f739_67e8);
+        assert_eq!(StartMark::HERE.fingerprint(), FINGERPRINT);
+    }
 
     #[test]
     fn functions_know_their_place_and_signature() {

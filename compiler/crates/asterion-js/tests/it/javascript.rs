@@ -1,8 +1,8 @@
 //! How the JavaScript looks.
 
 use asterion_core::{
-    Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Function, Integer, Literal, Number,
-    Pattern, Places, Program, Step, Test, Ty, Used, Variable, VariableId,
+    Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Function, Holds, Integer, Literal,
+    Number, Pattern, Places, Program, Step, Test, Ty, Used, Variable, VariableId,
 };
 use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 use insta::assert_snapshot;
@@ -24,6 +24,7 @@ impl Writer {
             name,
             ty,
             is_mutable: false,
+            holds: Holds::Value,
         })
     }
 

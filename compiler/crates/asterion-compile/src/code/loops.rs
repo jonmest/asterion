@@ -2,7 +2,7 @@
 
 use asterion_check::{Ty, Use};
 use asterion_core::{
-    Arm, Effects, Expr, FieldPattern, LoopId, Pattern, Step, Variable, VariableId,
+    Arm, Effects, Expr, FieldPattern, Holds, LoopId, Pattern, Step, Variable, VariableId,
 };
 use asterion_diag::ErrorReported;
 use asterion_resolve::{ExprId, PatternId, SignatureKind};
@@ -98,6 +98,7 @@ impl Lowering<'_, '_> {
             name: "state".to_owned(),
             ty: state_ty.clone(),
             is_mutable: true,
+            holds: Holds::Value,
         });
         let first = self.ask(&start, &[kept], node)?;
         let steps = [self.keep(kept, value), self.keep(state, first)];

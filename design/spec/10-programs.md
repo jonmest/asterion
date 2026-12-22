@@ -29,11 +29,13 @@
   |---|---|
   | `Console` | Standard input and output |
   | `StandardError` | The output for errors and logs (`[PRG-33]`) |
+  | `Inspect` | Looking into the running program (`[PRG-55]`) |
   | `Clock` | Current time |
   | `Random` | Secure random numbers |
   | `Env` | Arguments and environment variables |
   | `Files` | File system |
   | `FileSystem` | Links, permissions, and temporary folders (`[PRG-53]`) |
+  | `Processes` | Other programs (`[PRG-60]`) |
   | `Net` | Network connections |
   | `Http` | Requests to web servers |
   | `HttpsClient` | Requests that present a certificate |
@@ -251,6 +253,71 @@ Each effect is in the module of the standard library with its name, such as `std
   - It is a compile-time error if there is no file at the path, if the path or a link leads out of the folder, or if a file for `text` is not UTF-8.
   - A changed file is a changed program: `asterion dev` builds again (`[PKG-22]`), and `build.json` has another `input` (`[PKG-19]`).
   - A top-level `let` reads the bytes once. In a function, every call of `packed.bytes` makes the array again.
+- **[PRG-60]** **Other programs:** `std/process` has the system effect `Processes`, which runs other programs. Only the native target has it:
+  ```ml
+  pub effect Processes {
+    fn run(command: Command) -> Finished does Fail[ProcessError]
+    fn start(command: Command) -> Process does Fail[ProcessError]
+    fn read(process: local Process, from: Source, count: usize) -> Array[u8] does Fail[ProcessError]
+    fn read_line(process: local Process, from: Source) -> Option[String] does Fail[ProcessError]
+    fn write(process: local Process, bytes: Array[u8]) -> Unit does Fail[ProcessError]
+    fn end_input(process: local Process) -> Unit
+    fn wait(process: local Process) -> Exit
+    fn stop(process: Process) -> Unit
+  }
+
+  pub type Finished = { exit: Exit, output: Array[u8], errors: Array[u8] }
+  pub type Exit = Code(i32) | Signal(i32)
+  pub type Source = Output | Errors
+
+  fn main() -> Unit does Processes, Console, Fail[ProcessError] {
+    let git = process.command("git", ["status", "--short"])
+    print(process.output({ git with folder: Some("shop") }))
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `command` | `fn(String, Array[String]) -> Command`, for a program and its arguments |
+  | `output` | `fn(Command) -> String does (Processes, Fail[ProcessError])` |
+  | `succeed` | `fn(Command) -> Finished does (Processes, Fail[ProcessError])` |
+  | `started[T, E]` | `fn(Command, fn(local Process) -> T does (Processes, E)) -> T does (Processes, Fail[ProcessError], E)` |
+  | `write_text` | `fn(local Process, local String) -> Unit does (Processes, Fail[ProcessError])` |
+  | `answered[T, E]` | For tests: `fn(fn(Command) -> Result[Finished, ProcessProblem] does E, fn() -> T does (Processes, E)) -> T does E` |
+  | `prints` | `fn(local String) -> Finished`: exit code 0 with a text as the output, for `answered` |
+  | `process`, `number` | For an own handler of `Processes`: make a `Process` from a number, and read the number |
+
+  - **No shell:** The arguments are a list, and the program gets each one as it is, with spaces, quotes, `*`, and `$`. A program without a `/` in its name is looked for in the folders of the variable `PATH` that it gets.
+  - **A `Command`** is changed with `with`. Its other fields are:
+
+    | Field | Meaning | From `command` |
+    |---|---|---|
+    | `folder` | The folder that the program starts in, or `None` for that of this program | `None` |
+    | `variables` | `Added(pairs)`: the environment variables of this program, and these names and values. `Only(pairs)`: these and no others | `Added([])` |
+    | `input` | What the program reads from its standard input | Nothing |
+    | `output`, `errors` | `Kept` for this program to read, `Shown` where this program writes its own, such as a terminal, or `Dropped` | `Kept` |
+    | `most` | How many bytes of each of the two `run` keeps | 16 MiB (16,777,216) |
+    | `within` | How long `run` lets the program run | `None`, without an end |
+
+  - **`run`** waits until the program has ended, and gives how it ended and what it wrote. Every exit code is a result and no failure. With more output than `most`, or after `within`, it stops the program and fails. **`succeed`** does the same and fails with `Failed` unless the exit code is 0, and **`output`** then gives the output as text.
+  - **`start`** gives a program that runs. `write` gives it more input after that of the command, until `end_input`, which a program that reads to the end waits for. `read` and `read_line` are those of `Files` (`[PRG-13]`), and several tasks can read and write at once. A program waits when it writes more than the system keeps, about 64 KiB, until someone reads it, so an output that nobody reads is `Shown` or `Dropped`. `wait` gives how the program ended, as often as it is asked. `most` and `within` are only for `run`: `async.timeout` limits the others. `started` lends its process, so other tasks cannot have it: for them, use `start` with `defer Processes.stop(process)`.
+  - **Nothing stays behind:** `stop` ends the program with everything that it started: it sends `SIGTERM`, sends `SIGKILL` to what is still there after 5 seconds, and returns when nothing is. Using the process afterwards, or stopping it twice, is a panic. `started` stops the program however its function ends, and `run` when its task is cancelled. When the last reference to a process goes, or this program ends, also by a failure, a panic, or Ctrl-C (`[PRG-05]`), it is stopped as well. When a program ends on its own, what it started and left running is stopped in the same way.
+    - This reaches every process of the session that the program is started in, which is a new one. Only a process that made a session of its own, as servers do that go to the background, is not found.
+    - If this program is ended by `SIGKILL`, or at once by a second Ctrl-C, there is no time for this: the program gets `SIGTERM` or `SIGKILL` from the system, and what it started may stay.
+  - **What the program gets:** the two outputs and the input as above, and no other open file or connection of this program. As it has a session of its own, it has no terminal to ask at, even with `Shown`: a program that asks for a password fails instead of waiting.
+  - **Failures:** `ProcessError` is `{ program, problem }` and implements `Display`. No message has the arguments or the variables, which may be secret. A `ProcessProblem` is:
+
+    | Problem | Meaning |
+    |---|---|
+    | `NotFound` | There is no such program |
+    | `NotAllowed` | This program may not run it |
+    | `NoFolder(String)` | The folder to start in is not there |
+    | `Failed { exit, errors }` | It ended with another exit code than 0, or by a signal, and wrote this to its error output |
+    | `TooMuchOutput(usize)`, `TookTooLong(Duration)` | A limit of the command was reached |
+    | `InputEnded` | `write` after the program closed its input, or after `end_input` |
+    | `NotText` | The output is not UTF-8 |
+    | `Other(String)` | Another problem, with the message of the system |
+  - **Tests:** `answered(answer, body)` runs no program. `answer` gets each command that `body` runs or starts, and says how it ended, or why it does not run. A started program has written all of its output at once, and what is written to it goes nowhere.
 - **[PRG-14]** **`Clock`:**
   ```ml
   pub effect Clock {
@@ -1213,6 +1280,43 @@ Each effect is in the module of the standard library with its name, such as `std
   - A span is a part of the span around it, also in a task. It has failed if a failure or a cancelled task leaves it. `Trace.current()` gives the place in the trace, as for a field of a log.
   - **Between services:** `request` goes around the code of one request, as that of `[PRG-33]`. Its span is a part of the one that the header `traceparent` of the request names, in the form of W3C Trace Context; without one, or if its form is wrong, it starts a trace. `passed_on` gives each request that its body sends with `Http` that header, with the span around `passed_on`. A trace whose caller does not keep it is not kept here either, and `ignored` still passes the header of a caller on.
   - **Sending:** `sent_to` sends the spans that ended once a second, and at the end of its body, also when that is stopped, to the URL as OTLP over HTTP with JSON. At most 10000 spans wait, and a request to the collector may take 5 seconds. What cannot be sent is lost, which never stops the program: the log has a warning when that starts, and an entry when it is over. Spans that end while 10000 wait are lost too, and the log has a warning with their number each time that some were.
+- **[PRG-55]** **What every task does:** `std/inspect` has the system effect `Inspect`, with which a native program looks into itself while it runs. `Inspect.tasks()` gives a text for a person:
+  ```text
+  1204 tasks
+
+  `main` waits for a request, for 180 ms
+    src/main.ast:31 in main
+
+  tasks 7, 12, 13, and 1199 more wait for the database, for 2 ms to 9.8 s
+    src/orders.ast:14 in orders.latest
+    src/main.ast:22 in answer
+    src/main.ast:31 in main
+  ```
+  - Each task that has not ended is there with what it waits for and for how long, or that it runs, and with its calls, as a panic lists them (`[MODE-42]`). The numbers are those of `[EFF-43]`. Tasks that do the same at the same place are written once. A task that waits for the tasks of its scope is not named: its calls are at the end of theirs.
+  - When the system sends a program with `main` the signal `SIGQUIT`, as Ctrl-\\ and `kill -QUIT` do, the program writes this text to the standard error and goes on, whatever effects `main` has. Tests do not.
+  - **Who may see it:** What `Inspect` gives shows the insides of a program: its functions, its files, and how much it has to do. It has no values of the program. The library opens no route for it. A program that answers a request with it SHALL let only the people who run it ask for it. `Inspect` in the row of a function says that it can see this.
+  - Only the native target has the module (`[PKG-03]`). Any program can handle the effect itself, as in a test (`[PRG-07]`).
+- **[PRG-56]** **Where the processor time goes:** `Inspect.processor(time)` waits for `time` and gives a profile of what the program did meanwhile, as a file in the format of pprof, which `go tool pprof` and speedscope read:
+  ```ml
+  fn answer(request: Request) -> Response does Inspect {
+    match (request.path(), is_operator(request)) {
+      ("/inspect/tasks", true) => http.response(200, Inspect.tasks())
+      ("/inspect/processor", true) => match try Inspect.processor(Duration.seconds(10)) {
+        Ok(profile) => file(profile)
+        Err(error) => http.response(503, "${error}")
+      }
+      ("/inspect/memory", true) => file(Inspect.memory())
+      _ => http.response(404, "")
+    }
+  }
+  ```
+  - The profile has a sample for each 10 milliseconds that a thread used the processor: the calls of the program and of the standard library, the innermost first. Time in the runtime library is there as `the runtime library`, under the function that called it. At most 128 calls are kept, the innermost ones.
+  - One profile is made at a time. Another one fails with `Busy`, and with `NoTimer` if the system gives no timer. Cancelling the task ends the profile.
+  - While no profile is made, this costs nothing.
+- **[PRG-57]** **What fills the memory:** `Inspect.memory()` gives the objects that live, as a profile in the same format: how many there are and their bytes, by their types, as in `new Order`, and by the calls that made them.
+  - It is made from samples, about one for each 512 KiB that the program takes for objects, so the numbers are estimates. An object that an earlier one was changed into in place keeps the place and the type of that one. The memory of the runtime library itself, such as that of connections, is not in it.
+  - Only a program that can call `processor` or `memory` contains the names that these need, and only its objects are sampled.
+  - `Inspect.numbers()` gives a record `Numbers`: the memory of the whole program, its tasks, its threads and those that run a task, its open files and connections, and for each database of `std/postgres`, and each file of `std/sqlite`, its open, used, and possible connections and the tasks that wait for one. `inspect.measure()` puts these numbers into `Metrics` (`[PRG-34]`), as gauges whose names start with `asterion_`, right before `metrics.page()`.
 
 ## 8. Cryptography
 - **[PRG-36]** **`std/crypto`** hides bytes, signs them, and makes keys, with nothing to choose. The modules below it leave every choice to the program, for formats that others have set:

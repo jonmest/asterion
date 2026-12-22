@@ -19,7 +19,7 @@ use super::problems::{self, NetProblem};
 use crate::addresses;
 use crate::handles::{self, Handle};
 use crate::race::{self, Stopper};
-use crate::reactor;
+use crate::reactor::{self, Work};
 use crate::results;
 #[cfg(feature = "tls")]
 use crate::tls;
@@ -87,10 +87,10 @@ fn kept(peer: &str, halves: Halves) -> u64 {
 fn connection_of(connection: u64) -> Arc<Connection> {
     let number = objects::field(connection, 0);
     let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    match open.get(&number) {
-        Some(found) => Arc::clone(found),
-        None => failure::panic("the connection was closed"),
-    }
+    let found = open.get(&number).map(Arc::clone);
+    // Other tasks close their connections after a panic (EFF-35).
+    drop(open);
+    found.unwrap_or_else(|| failure::panic("the connection was closed"))
 }
 
 /// `Net.connect(address)`.
@@ -103,7 +103,7 @@ pub fn connect(address: u64) -> Pair {
         });
     };
     let target = address.clone();
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::Connection, async move {
         let connected = TcpStream::connect((parsed.host.as_str(), parsed.port)).await;
         connected.map_err(|error| problems::of(&error, "connect", &target))
     });
@@ -124,7 +124,7 @@ pub fn connect_tls(address: u64) -> Pair {
         });
     };
     let target = address.clone();
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::Connection, async move {
         let connected = TcpStream::connect((parsed.host.as_str(), parsed.port)).await;
         let stream = connected.map_err(|error| problems::of(&error, "connect", &target))?;
         let peer = peer(&stream);
@@ -165,7 +165,7 @@ pub fn read(connection: u64, count: u64) -> Pair {
         });
     }
     let count = usize::try_from(count).unwrap_or(PART).min(PART);
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::Connection, async move {
         let stopped = found.closed.stopped();
         let reading = async {
             if found.lost.load(Ordering::Relaxed) {
@@ -204,7 +204,7 @@ pub fn write(connection: u64, bytes: u64) -> Pair {
     let found = connection_of(connection);
     let peer = found.peer.clone();
     let bytes = bytes::to_vec(bytes);
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::Connection, async move {
         if found.ended.load(Ordering::Relaxed) || found.lost.load(Ordering::Relaxed) {
             return Err(NetProblem::Closed);
         }

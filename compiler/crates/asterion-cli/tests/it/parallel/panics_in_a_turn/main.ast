@@ -1,0 +1,34 @@
+// A clause panics while it has the turn of its handler, and tasks on other cores wait for the turn.
+// They get it, and so does their deferred code (EFF-33, EFF-35).
+
+import std/async with Async
+
+effect Counter {
+  fn add(n: i64) -> i64
+}
+
+fn main() -> Unit does (Console, Async) {
+  let mut count = 0
+  handle async.scope(fn(s) {
+    // A task that has not started when the panic comes has no deferred code.
+    let started: async.Channel[Unit] = s.channel(30)
+    for n in 0..30 {
+      s.start {
+        defer Console.print_line("cleaned ${n} ${Counter.add(1) > 0}")
+        let _ = started.try_send(())
+        while true {
+          let _ = Counter.add(1)
+          async.check()
+        }
+      }
+    }
+    for _ in 0..30 { let _ = started.receive() }
+    let _ = Counter.add(-1)
+  }) {
+    Counter.add(n) => {
+      if n < 0 { panic("in a clause") }
+      count = count + n
+      resume(count)
+    }
+  }
+}

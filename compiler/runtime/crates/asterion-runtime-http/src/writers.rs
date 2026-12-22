@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_runtime_io::handles::{self, Handle};
-use asterion_runtime_io::reactor;
+use asterion_runtime_io::reactor::{self, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -100,15 +100,34 @@ pub(super) fn forget(number: u64) {
     handles::let_go(Handle::Writer, number);
 }
 
-/// Uses the open writer of a `Writer`. Panics for one that was stopped.
-fn with_writer<T>(writer: u64, using: impl FnOnce(&mut Writer) -> T) -> T {
+/// How a program used a writer wrongly, which is a panic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Misused {
+    Stopped,
+    BodyEnded,
+    NoReply,
+    ReplyTaken,
+}
+
+impl Misused {
+    fn message(self) -> &'static str {
+        match self {
+            Misused::Stopped => "the writer was stopped",
+            Misused::BodyEnded => "the body was ended already",
+            Misused::NoReply => "an answer of a server has no reply",
+            Misused::ReplyTaken => "the reply was taken already",
+        }
+    }
+}
+
+/// Uses the open writer of a `Writer`. Panics for one that was stopped or used wrongly, but without
+/// the lock, which other tasks need after a panic (EFF-35).
+fn with_writer<T>(writer: u64, using: impl FnOnce(&mut Writer) -> Result<T, Misused>) -> T {
     let number = objects::field(writer, 0);
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(found) = open.get_mut(&number) {
-        return using(found);
-    }
+    let used = open.get_mut(&number).map_or(Err(Misused::Stopped), using);
     drop(open);
-    failure::panic("the writer was stopped")
+    used.unwrap_or_else(|misused| failure::panic(misused.message()))
 }
 
 /// A `Pair` of a value without a stop signal.
@@ -135,13 +154,13 @@ fn refused(url: &str, failed: Option<&Failed>) -> u64 {
 pub fn write(writer: u64, bytes: u64) -> Pair {
     let (parts, url, failed) = with_writer(writer, |found| {
         let Some(parts) = &found.parts else {
-            failure::panic("the body was ended already")
+            return Err(Misused::BodyEnded);
         };
         let failed = found
             .client
             .as_ref()
             .map(|client| Arc::clone(&client.failure));
-        (parts.clone(), found.url.clone(), failed)
+        Ok((parts.clone(), found.url.clone(), failed))
     });
     let bytes = bytes::to_vec(bytes);
     if bytes.is_empty() || parts.is_closed() {
@@ -152,7 +171,9 @@ pub fn write(writer: u64, bytes: u64) -> Pair {
         };
         return done(value);
     }
-    let waited = reactor::wait(async move { parts.send(Bytes::from(bytes)).await.is_ok() });
+    let waited = reactor::wait(Work::BodyWritten, async move {
+        parts.send(Bytes::from(bytes)).await.is_ok()
+    });
     results::answer(waited, |sent| {
         if sent {
             results::ok_number(0)
@@ -165,11 +186,13 @@ pub fn write(writer: u64, bytes: u64) -> Pair {
 /// `HttpParts.end(writer)`: ends the body, so the other side sees it whole.
 #[must_use]
 pub fn end(writer: u64) -> Pair {
-    let value = with_writer(writer, |found| match found.parts.take() {
-        Some(parts) if parts.is_closed() && found.client.is_none() => {
-            HttpProblem::client_gone().failure(&found.url)
-        }
-        Some(_) | None => results::ok_number(0),
+    let value = with_writer(writer, |found| {
+        Ok(match found.parts.take() {
+            Some(parts) if parts.is_closed() && found.client.is_none() => {
+                HttpProblem::client_gone().failure(&found.url)
+            }
+            Some(_) | None => results::ok_number(0),
+        })
     });
     done(value)
 }
@@ -180,14 +203,14 @@ pub fn reply(writer: u64) -> Pair {
     let (answer, url) = with_writer(writer, |found| {
         found.parts = None;
         let Some(client) = &mut found.client else {
-            failure::panic("an answer of a server has no reply")
+            return Err(Misused::NoReply);
         };
         let Some(answer) = client.reply.take() else {
-            failure::panic("the reply was taken already")
+            return Err(Misused::ReplyTaken);
         };
-        (answer, found.url.clone())
+        Ok((answer, found.url.clone()))
     });
-    let waited = reactor::wait(answer);
+    let waited = reactor::wait(Work::Answer, answer);
     results::answer(waited, |answered| match answered {
         Ok(Ok(response)) => client::stream_of(response, &url),
         Ok(Err(problem)) => problem.failure(&url),

@@ -116,9 +116,22 @@ Not covered:
 - **An index that is a `mut` variable,** even if the step does not change it.
 
 ### On the native target
-Added on 2026-12-22. The native target needs no mark: it changes an array in place if its reference count is one, and the variable has that one reference. But a variable that a closure or a clause shares lives in a **cell**, an object of its own. The change read the array from the cell, which kept its reference, so the count was two and each `push` made a copy: 80,000 pushes from a closure took 16.4 seconds. The cell now gets an empty array right before the change, and the new array right after it. That takes 9 milliseconds. Between the two, only the function of the runtime library runs. It cannot fail, because a position is checked before, so no code sees the empty array.
+Added on 2026-12-22. The native target needs no mark: it changes an array in place if its reference count is one, and the variable has that one reference. But a variable that a closure or a clause shares lives in a **cell**, an object of its own, which kept its reference while the array changed, and so did the old record in `state = { state with items: state.items.push(x) }`. The count was two, so each change made a copy: 80,000 pushes from a closure took 16.4 seconds, and 40,000 pushes into a record 4 seconds.
 
-An array in a field of a record, as `state = { state with items: state.items.push(x) }`, is still copied each time on the native target, also in a variable that nothing shares: the old record keeps its reference until the new one is made. 40,000 such pushes took 4 seconds. On JavaScript, they are in place.
+Right before a change that the steps above allow, compiled code now calls `ast_empty_place` with the way from the variable to the array, such as "the cell, field 0, element `i`, field 1". If nothing else refers to the records and arrays on that way, the function takes the reference to the array out of its place and leaves an empty array there, which is one object for the whole program. So the array has only the reference that the change got. Otherwise it does nothing, and the change copies. After it, only the function that changes the array runs, which cannot fail, because a position is checked before, and then only code of the step that cannot fail or leave it, by the rule above. So neither a failure nor a panic leaves a variable without its array.
+
+- **No second reference in the function itself.** A step keeps the old record in a variable, as `old` in `let old = state; state = { items: old.items.push(x), count: old.count }`, which would be one more reference. The pass in Core marks such a variable as a place (`Holds::Place`), and native code reads the place again instead of keeping it. That is right because nothing changes the variable during the step.
+- **Arrays that tasks share.** Clauses of a handler around `async.scope` change arrays that are marked as shared between tasks. A task that has the only reference to such an array is alone with it, so it changes in place too, and what is added to it is marked as shared.
+- **What it does not cover** is what the pass in Core does not cover either, on both targets.
+
+The same change found a mistake in the pass: `let old = items; items = old.push(x); old.len()` in a loop changed the array of `old` as well on JavaScript. A copy that is read after the change, or by a closure, now makes the step copy.
+
+| 20,000 changes, natively | before | now |
+|---|---|---|
+| `s.items = s.items.push(i)`, alone or in a clause of a handler | 700 ms | 1 to 2 ms |
+| `s.items[i] = i` | 1,390 ms | 2 ms |
+| `s.inner.items = s.inner.items.push(i)` | 700 ms | 1 ms |
+| `stack[0].children = stack[0].children.push(i)` | 700 ms | 1 ms |
 
 ## What we did not choose
 - **Only at compile time:** a change happens in place only where the compiler can prove that the array is fresh and nobody has it. That needs the order of all reads and changes through loops, `break`, and handlers, and a variable that gets its array from a call, as in `let mut grid = zeros.to_array()`, could never be changed in place, because nothing says that the result is fresh. The mark gets both with less code: the compiler only finds the reads that give the array away.

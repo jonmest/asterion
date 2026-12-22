@@ -12,12 +12,13 @@
 
 use std::collections::VecDeque;
 use std::env;
-use std::sync::atomic::{AtomicI64, AtomicU8, Ordering};
+use std::sync::atomic::{self, AtomicI64, AtomicU8, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use asterion_abi::{COUNT, FIELDS, HANDLERS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
+use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
 
-use crate::{memory, reuse, upward};
+use crate::left::Left;
+use crate::{memory, reuse, samples, upward};
 
 /// How many objects are alive: made, and not freed or made static. Only counted while objects are
 /// checked: every thread that makes or frees an object would change these words.
@@ -36,20 +37,24 @@ pub fn alive() -> (i64, i64) {
 enum Checking {
     /// Unset or `0`: nothing.
     No,
+    /// Nothing, but some objects are samples, for a list of those that live (`samples`).
+    Sampled,
     /// The objects that are alive are counted.
     Counted,
     /// `2`: they are counted and marked.
     Marked,
 }
 
-/// What `ASTERION_CHECK_OBJECTS` asks for, read once. Every object that is made or freed asks, so
-/// the answer is one atomic byte: 0 before the variable was read, else the answer plus one.
+/// What is done with every object. Every object that is made or freed asks, so the answer is one
+/// atomic byte: 0 before `ASTERION_CHECK_OBJECTS` was read.
+static CHECKING: AtomicU8 = AtomicU8::new(0);
+
 fn checking() -> Checking {
-    static CHECKING: AtomicU8 = AtomicU8::new(0);
     match CHECKING.load(Ordering::Relaxed) {
         1 => Checking::No,
         2 => Checking::Counted,
         3 => Checking::Marked,
+        4 => Checking::Sampled,
         _ => {
             let read = match env::var_os("ASTERION_CHECK_OBJECTS") {
                 None => Checking::No,
@@ -57,20 +62,33 @@ fn checking() -> Checking {
                 Some(value) if value == "2" => Checking::Marked,
                 Some(_) => Checking::Counted,
             };
-            let code = match read {
-                Checking::No => 1,
-                Checking::Counted => 2,
-                Checking::Marked => 3,
-            };
-            CHECKING.store(code, Ordering::Relaxed);
+            set_checking(read);
             read
         }
     }
 }
 
+fn set_checking(checking: Checking) {
+    let code = match checking {
+        Checking::No => 1,
+        Checking::Counted => 2,
+        Checking::Marked => 3,
+        Checking::Sampled => 4,
+    };
+    CHECKING.store(code, Ordering::Relaxed);
+}
+
+/// Takes samples of the objects from now on (`samples`), unless they are checked: a checked object
+/// is where its marks are.
+pub fn sample() {
+    if checking() == Checking::No {
+        set_checking(Checking::Sampled);
+    }
+}
+
 /// Counts objects that became alive or stopped being alive, while objects are checked.
 fn count_alive(change: i64) {
-    if checking() == Checking::No {
+    if matches!(checking(), Checking::No | Checking::Sampled) {
         return;
     }
     ALIVE.fetch_add(change, Ordering::Relaxed);
@@ -114,12 +132,16 @@ pub fn try_allocate(bytes: u64) -> Option<u64> {
     };
     let needed = bytes.max(8).checked_add(marks)?;
     let size = usize::try_from(needed).ok()?;
+    if checking == Checking::Sampled && samples::is_next(size) {
+        let object = samples::take(size);
+        return (object != 0).then_some(object);
+    }
     let pointer = reuse::allocate(size);
     if pointer.is_null() {
         return None;
     }
     let start = memory::address(pointer);
-    if checking == Checking::No {
+    if matches!(checking, Checking::No | Checking::Sampled) {
         return Some(start);
     }
     count_alive(1);
@@ -209,16 +231,17 @@ fn wipe_secret(array: u64, shape: u64) {
 
 /// Lets go of a reference whose count is not above one.
 pub fn release(object: u64) {
-    if checking() == Checking::No {
-        release_unchecked(object);
-        return;
+    match checking() {
+        Checking::No => return release_unchecked(object, reuse::free),
+        Checking::Sampled => return release_unchecked(object, reuse::free_sampled),
+        Checking::Counted | Checking::Marked => {}
     }
     let mut left = Left::new();
     let mut next = Some(object);
     while let Some(object) = next {
         check(object);
         if is_last(object) {
-            push_objects(object, &mut left);
+            left.push_objects(object);
             let shape = memory::read(object, SHAPE);
             match Kind::from_code(shape & 0xff) {
                 Some(Kind::Native) => upward::native_freed(object),
@@ -235,7 +258,7 @@ pub fn release(object: u64) {
 /// what is checked or counted for the check is left out, the shape of an object is read once, only
 /// the fields that hold objects are visited, and the list of objects that are left is made only
 /// for an object that holds others. Most objects that are freed hold none.
-fn release_unchecked(object: u64) {
+fn release_unchecked(object: u64, free: impl Fn(*mut u8)) {
     if !is_last(object) {
         return;
     }
@@ -265,7 +288,7 @@ fn release_unchecked(object: u64) {
             Some(Kind::Numbers) => wipe_secret(next, shape),
             Some(Kind::Text) | None => {}
         }
-        reuse::free(memory::pointer(next));
+        free(memory::pointer(next));
         next = loop {
             let Some(object) = left.as_mut().and_then(Left::pop) else {
                 return;
@@ -353,25 +376,8 @@ pub fn share(object: u64) {
             continue;
         }
         memory::write(object, COUNT, (-count).cast_unsigned());
-        push_objects(object, &mut left);
-        push_handlers(object, &mut left);
-    }
-}
-
-/// Adds the handlers that an object of handlers does not count (`HANDLERS`).
-fn push_handlers(object: u64, left: &mut Left) {
-    let Some(shape) = Shape::from_word(memory::read(object, SHAPE)) else {
-        return;
-    };
-    if shape.kind != Kind::Fields || shape.tag != HANDLERS {
-        return;
-    }
-    let mask = memory::read(object, MASK);
-    for field in 0..shape.fields.min(64) {
-        let handlers = memory::read(object, field_offset(field));
-        if mask & (1 << field) == 0 && handlers != 0 {
-            left.push(handlers);
-        }
+        left.push_objects(object);
+        left.push_handlers(object);
     }
 }
 
@@ -386,7 +392,7 @@ pub fn make_static(object: u64) {
         check(object);
         memory::write(object, COUNT, STATIC.cast_unsigned());
         count_alive(-1);
-        push_objects(object, &mut left);
+        left.push_objects(object);
     }
 }
 
@@ -398,69 +404,18 @@ pub fn count(object: u64) -> i64 {
     memory::atomic_count(object).load(Ordering::Relaxed)
 }
 
-/// How many objects `Left` keeps on the stack before it needs memory of its own.
-const NEAR: usize = 16;
-
-/// The objects that are left to visit, the last one first. The first `NEAR` are on the stack, so
-/// that letting go of or sharing an ordinary object needs no memory.
-struct Left {
-    near: [u64; NEAR],
-    /// How many of `near` are used.
-    used: usize,
-    /// The objects that came while `near` was full, after those in it.
-    far: Vec<u64>,
-}
-
-impl Left {
-    const fn new() -> Left {
-        Left {
-            near: [0; NEAR],
-            used: 0,
-            far: Vec::new(),
+/// Whether an object has one reference, which the caller knows of, so that it may change. A task
+/// that has the only reference to a shared object is alone with it as well: no other can find it.
+#[must_use]
+pub fn is_only(object: u64) -> bool {
+    match count(object) {
+        1 => true,
+        -1 => {
+            // Sees what the task did that let go of the reference before.
+            atomic::fence(Ordering::Acquire);
+            true
         }
-    }
-
-    fn push(&mut self, object: u64) {
-        if self.far.is_empty()
-            && let Some(slot) = self.near.get_mut(self.used)
-        {
-            *slot = object;
-            self.used += 1;
-            return;
-        }
-        self.far.push(object);
-    }
-
-    fn pop(&mut self) -> Option<u64> {
-        if let Some(object) = self.far.pop() {
-            return Some(object);
-        }
-        self.used = self.used.checked_sub(1)?;
-        self.near.get(self.used).copied()
-    }
-}
-
-/// Adds the objects that `object` holds to `left`.
-fn push_objects(object: u64, left: &mut Left) {
-    let Some(shape) = Shape::from_word(memory::read(object, SHAPE)) else {
-        return;
-    };
-    match shape.kind {
-        Kind::Fields | Kind::Closure => {
-            let mask = memory::read(object, MASK);
-            for field in 0..shape.fields.min(64) {
-                if mask & (1 << field) != 0 {
-                    left.push(memory::read(object, field_offset(field)));
-                }
-            }
-        }
-        Kind::Objects => {
-            let length = memory::read(object, LENGTH);
-            for element in 0..u32::try_from(length).unwrap_or(0) {
-                left.push(memory::read(object, field_offset(element)));
-            }
-        }
-        Kind::Text | Kind::Numbers | Kind::Native => {}
+        _ => false,
     }
 }
 

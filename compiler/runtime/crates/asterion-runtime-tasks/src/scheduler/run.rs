@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 
+use asterion_abi::PANICKED;
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::pair::Pair;
@@ -125,6 +126,9 @@ pub(crate) fn run(clock: Clock, opener: Frame, root: Box<dyn FnOnce() -> Pair + 
         Clock::Simulated => run_here(scheduler),
     };
     let ended = with(|world| end(world, scheduler));
+    if ended.status == PANICKED && !caught::active() {
+        failure::go_on();
+    }
     match stuck {
         Some(message) => {
             with(|world| world.drop_failure(ended));
@@ -183,7 +187,7 @@ fn run_here(scheduler: Id) -> Option<String> {
 /// No task is busy and no timer is set only when nothing can wake a task: the timers change only
 /// under the table, and a task counts as busy from the moment it is woken until it waits, as does
 /// its wait for work outside of the program until it goes on.
-pub(super) fn check_end(world: &mut World, scheduler: Id) {
+pub(crate) fn check_end(world: &mut World, scheduler: Id) {
     let ended = root_ended(world, scheduler);
     let Some(found) = world.schedulers.get_mut(&scheduler) else {
         return;

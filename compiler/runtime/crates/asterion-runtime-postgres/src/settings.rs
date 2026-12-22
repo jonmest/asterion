@@ -6,7 +6,7 @@ use asterion_runtime_database::Problem;
 use asterion_runtime_objects::objects;
 use asterion_runtime_values::text;
 use tokio_postgres::Config;
-use tokio_postgres::config::SslMode;
+use tokio_postgres::config::{Host, SslMode};
 
 /// How long a connection without traffic waits before it asks whether the server is still there.
 const KEEPALIVE: Duration = Duration::from_secs(30);
@@ -64,6 +64,19 @@ impl Settings {
         })
     }
 
+    /// The first host, its port, and the name of the database, as in `localhost:5432/shop`.
+    pub(crate) fn address(&self) -> String {
+        let host = match self.config.get_hosts().first() {
+            Some(Host::Tcp(host)) => host.clone(),
+            Some(Host::Unix(path)) => path.display().to_string(),
+            None => String::new(),
+        };
+        let port = self.config.get_ports().first().copied().unwrap_or(5432);
+        // As the driver does, a database without a name is the one of the user.
+        let name = self.config.get_dbname().or(self.config.get_user());
+        format!("{host}:{port}/{}", name.unwrap_or_default())
+    }
+
     /// Whether connections are encrypted.
     pub(crate) fn has_tls(&self) -> bool {
         self.config.get_ssl_mode() != SslMode::Disable
@@ -93,6 +106,15 @@ mod tests {
             settings("postgres://a@c/d").map(|made| made.connections),
             Ok(1)
         );
+    }
+
+    // [PRG-57]
+    #[test]
+    fn the_name_of_a_database_has_no_password() {
+        let address = |url: &str| settings(url).map(|settings| settings.address());
+        let named = |text: &str| Ok(text.to_owned());
+        assert_eq!(address("postgres://a:secret@c:6000/d"), named("c:6000/d"));
+        assert_eq!(address("postgres://a:secret@c"), named("c:5432/a"));
     }
 
     // [PRG-28]
