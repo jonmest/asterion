@@ -461,6 +461,10 @@ const LIBRARY: &[(&str, &str)] = &[
         "std/yaml",
         include_str!("../../../../../stdlib/src/yaml.ast"),
     ),
+    (
+        "std/secret",
+        include_str!("../../../../../stdlib/src/secret.ast"),
+    ),
 ];
 
 /// The standard library that the compiler brings: the path and the text of each module, in a
