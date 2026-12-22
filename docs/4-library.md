@@ -215,14 +215,6 @@ fn parse_with[T: Arguments](
 Arrays, whose elements can be read by their position.
 
 ```ml
-/// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
-/// elements differ.
-///
-/// ```ml
-/// assert(Array.repeat(0, 3) == [0, 0, 0])
-/// ```
-fn repeat[T](item: T, count: usize) -> Array[T]
-
 /// The number of elements.
 fn len[T](items: local Array[T]) -> usize
 
@@ -313,6 +305,14 @@ fn flat_map[A, B, E](
 /// assert([1, 2, 3].fold(10, fn(sum, number) sum + number) == 16)
 /// ```
 fn fold[T, R, E](items: local Array[T], start: R, combine: fn(R, T) -> R does E) -> R does E
+
+/// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
+/// elements differ.
+///
+/// ```ml
+/// assert(Array.repeat(0, 3) == [0, 0, 0])
+/// ```
+fn repeat[T](item: T, count: usize) -> Array[T]
 
 /// An array with the elements of `items`, and then those of `others`.
 fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T]
@@ -9293,7 +9293,7 @@ goes backwards or leaves numbers out.
 /// The same numbers from the last one to the first.
 ///
 /// ```ml
-/// for number in (0..3).reverse() { print_line("${number}") }  // 2, 1, 0
+/// assert((0..3).reverse().to_array() == [2, 1, 0])
 /// ```
 fn reverse[T](range: Range[T]) -> Range[T]
 

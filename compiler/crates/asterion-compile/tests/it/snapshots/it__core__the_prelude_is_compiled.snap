@@ -3889,24 +3889,6 @@ fn compare_digits(#0 one: List[i32], #1 other: List[i32]) {
   }
   #2
 }
-fn repeat[T](#0 item: T, #1 count: usize) {
-  let mut #2 result: Array[T] = array_from_list(List[T].of())
-  {
-    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, #1)
-    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
-      Some{_0: (_, #5 next: Option[usize])} => {
-        #4 = #5
-        {
-          #2 = array_grow(#2, #0)
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  #2
-}
 fn len[T](#0 items: Array[T]) array_length(#0)
 fn is_empty[T](#0 items: Array[T]) usize.equal(len[T](#0), 0usize)
 fn get[T](#0 items: Array[T], #1 position: usize) match usize.less(#1, len[T](#0)) {
@@ -4137,6 +4119,24 @@ fn fold[T, R, E](#0 items: Array[T], #1 start: R, #2 combine: fn(R, T) -> R does
     false => break loop0
   }
   #3
+}
+fn repeat[T](#0 item: T, #1 count: usize) {
+  let mut #2 result: Array[T] = array_from_list(List[T].of())
+  {
+    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, #1)
+    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
+      Some{_0: (_, #5 next: Option[usize])} => {
+        #4 = #5
+        {
+          #2 = array_grow(#2, #0)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #2
 }
 fn concat[T](#0 items: Array[T], #1 others: Array[T]) array_concat(#0, #1)
 fn reverse[T](#0 items: Array[T]) array_reverse(#0)

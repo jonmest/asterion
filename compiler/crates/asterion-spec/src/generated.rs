@@ -392,7 +392,7 @@ impl SpecRule {
     /// `EXP-47`
     pub const EXP_47: Self = Self { id: "EXP-47", text: "`&&` and `||` evaluate the right side only when the left side does not decide the result." };
     /// `EXP-19`
-    pub const EXP_19: Self = Self { id: "EXP-19", text: "`for pat in items { body }` iterates over any type implementing the `Iter` trait `[TYP-34]`; `body` has type `Unit`. `a..b` and `a..=b` create a `Range` of integers, without and with the upper end; if the start is greater than the end, the range is empty. `for pat in channel { body }` goes through the values of a `Channel` until it is closed and empty (`[EFF-23]`): it means `while let Some(pat) = channel.receive() { body }`, so the function needs `Async`." };
+    pub const EXP_19: Self = Self { id: "EXP-19", text: "`for pat in items { body }` iterates over any type implementing the `Iter` trait `[TYP-34]`; `body` has type `Unit`. `a..b` and `a..=b` create a `Range` of integers, without and with the upper end; if the start is greater than the end, the range is empty. `[TYP-66]` has the functions of a range. `for pat in channel { body }` goes through the values of a `Channel` until it is closed and empty (`[EFF-23]`): it means `while let Some(pat) = channel.receive() { body }`, so the function needs `Async`." };
     /// `EXP-20`
     pub const EXP_20: Self = Self { id: "EXP-20", text: "`while cond { body }` and `while let pat = expr { body }` repeat while the condition or pattern holds; `body` has type `Unit`." };
     /// `EXP-21`

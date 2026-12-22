@@ -14,18 +14,6 @@ extern "intrinsic" {
   fn array_sort_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T] does ()
 }
 
-/// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
-/// elements differ.
-///
-/// ```ml
-/// assert(Array.repeat(0, 3) == [0, 0, 0])
-/// ```
-pub fn repeat[T](item: T, count: usize) -> Array[T] {
-  let mut result: Array[T] = array_from_list([])
-  for _ in 0..count { result = array_grow(result, item) }
-  result
-}
-
 /// The number of elements.
 pub fn len[T](items: local Array[T]) -> usize { array_length(items) }
 
@@ -225,6 +213,18 @@ pub fn fold[T, R, E](items: local Array[T], start: R, combine: fn(R, T) -> R doe
     result = combine(result, items[position])
     position += 1
   }
+  result
+}
+
+/// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
+/// elements differ.
+///
+/// ```ml
+/// assert(Array.repeat(0, 3) == [0, 0, 0])
+/// ```
+pub fn repeat[T](item: T, count: usize) -> Array[T] {
+  let mut result: Array[T] = array_from_list([])
+  for _ in 0..count { result = array_grow(result, item) }
   result
 }
 

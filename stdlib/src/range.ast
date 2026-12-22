@@ -9,7 +9,7 @@ extern "intrinsic" {
 /// The same numbers from the last one to the first.
 ///
 /// ```ml
-/// for number in (0..3).reverse() { print_line("${number}") }  // 2, 1, 0
+/// assert((0..3).reverse().to_array() == [2, 1, 0])
 /// ```
 pub fn reverse[T](range: Range[T]) -> Range[T] { range_backwards(range) }
 
