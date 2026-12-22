@@ -15,7 +15,8 @@ fn a_program_works_with_a_real_server_if_there_is_one() {
     let Some(address) = env::var_os("ASTERION_TEST_DYNAMODB") else {
         return;
     };
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/dynamo/real/main.ast");
+    let folder =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/services/dynamo/real/main.ast");
     let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
     command.args(["run", "--target", "native"]).arg(&folder);
     for (name, other) in [

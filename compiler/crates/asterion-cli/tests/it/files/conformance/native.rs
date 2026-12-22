@@ -163,23 +163,33 @@ fn every_native_file_is_run() {
 }
 
 #[test]
-fn native_effects_1_of_4_do_what_javascript_does() {
-    same_as_javascript(&part("effects", 0, 4));
+fn native_effects_1_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 0, 6));
 }
 
 #[test]
-fn native_effects_2_of_4_do_what_javascript_does() {
-    same_as_javascript(&part("effects", 1, 4));
+fn native_effects_2_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 1, 6));
 }
 
 #[test]
-fn native_effects_3_of_4_do_what_javascript_does() {
-    same_as_javascript(&part("effects", 2, 4));
+fn native_effects_3_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 2, 6));
 }
 
 #[test]
-fn native_effects_4_of_4_do_what_javascript_does() {
-    same_as_javascript(&part("effects", 3, 4));
+fn native_effects_4_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 3, 6));
+}
+
+#[test]
+fn native_effects_5_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 4, 6));
+}
+
+#[test]
+fn native_effects_6_of_6_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 5, 6));
 }
 
 #[test]
@@ -228,13 +238,23 @@ fn native_ffi_do_what_javascript_does() {
 }
 
 #[test]
-fn native_modes_do_what_javascript_does() {
-    same_as_javascript(&part("modes", 0, 1));
+fn native_modes_1_of_2_do_what_javascript_does() {
+    same_as_javascript(&part("modes", 0, 2));
 }
 
 #[test]
-fn native_modules_do_what_javascript_does() {
-    same_as_javascript(&part("modules", 0, 1));
+fn native_modes_2_of_2_do_what_javascript_does() {
+    same_as_javascript(&part("modes", 1, 2));
+}
+
+#[test]
+fn native_modules_1_of_2_do_what_javascript_does() {
+    same_as_javascript(&part("modules", 0, 2));
+}
+
+#[test]
+fn native_modules_2_of_2_do_what_javascript_does() {
+    same_as_javascript(&part("modules", 1, 2));
 }
 
 #[test]
@@ -278,8 +298,18 @@ fn native_same_names_do_what_javascript_does() {
 }
 
 #[test]
-fn native_traits_do_what_javascript_does() {
-    same_as_javascript(&part("traits", 0, 1));
+fn native_traits_1_of_3_do_what_javascript_does() {
+    same_as_javascript(&part("traits", 0, 3));
+}
+
+#[test]
+fn native_traits_2_of_3_do_what_javascript_does() {
+    same_as_javascript(&part("traits", 1, 3));
+}
+
+#[test]
+fn native_traits_3_of_3_do_what_javascript_does() {
+    same_as_javascript(&part("traits", 2, 3));
 }
 
 #[test]

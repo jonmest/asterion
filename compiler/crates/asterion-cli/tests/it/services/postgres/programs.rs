@@ -22,7 +22,7 @@ fn asterion(arguments: &[&str], url: &str) -> Output {
 
 /// A program next to this file.
 fn program(name: &str) -> String {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/postgres");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/services/postgres");
     folder.join(name).to_str().unwrap().to_owned()
 }
 
