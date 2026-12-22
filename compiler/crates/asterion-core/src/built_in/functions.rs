@@ -3,6 +3,7 @@
 use crate::built_in::compress::CompressOperation;
 use crate::built_in::crypto::CryptoOperation;
 use crate::built_in::grpc::GrpcOperation;
+use crate::built_in::http::HttpOperation;
 use crate::built_in::operations::{
     AsyncOperation, BitOperation, FloatOperation, RegexOperation, TextOperation, WrappingOperation,
 };
@@ -39,6 +40,8 @@ pub enum BuiltIn {
     Compress(CompressOperation),
     /// A call of gRPC that is open.
     Grpc(GrpcOperation),
+    /// Hands the parts of an answer of HTTP over.
+    Http(HttpOperation),
     /// The Unicode scalar value of a character, as a `u32` (TYP-57).
     CharCode,
     /// The character with a Unicode scalar value, if the number is one (TYP-57).
@@ -142,16 +145,6 @@ pub enum BuiltIn {
     Async(AsyncOperation),
     /// Calls the request function of a web server, catching a failure and giving a 500 answer.
     HttpCallHandler,
-    /// The waiting request whose function runs in this task, if there is one (PRG-19).
-    HttpAsked,
-    /// The same, which is then answered in parts and no longer has an answer to wait for (PRG-19).
-    HttpAnswering,
-    /// The bytes that a reader of an answer in parts gave back with [`Self::HttpKeep`], which it
-    /// reads before the rest of the body. It takes them, so a second call gives none (PRG-24).
-    HttpKept,
-    /// Gives back bytes that a reader of an answer in parts read and does not use yet, as what came
-    /// after an event of a stream of `std/remote` (PRG-24).
-    HttpKeep,
     /// Runs a function and gives the message of the panic that ends it, if it panics (MOD-30).
     CatchPanic,
 }
@@ -225,10 +218,6 @@ impl BuiltIn {
             Self::ArrayTake,
             Self::ArraySortBy,
             Self::HttpCallHandler,
-            Self::HttpAsked,
-            Self::HttpAnswering,
-            Self::HttpKept,
-            Self::HttpKeep,
             Self::CatchPanic,
         ]
         .into_iter()
@@ -238,6 +227,7 @@ impl BuiltIn {
         .chain(SqliteOperation::ALL.into_iter().map(Self::Sqlite))
         .chain(CompressOperation::ALL.into_iter().map(Self::Compress))
         .chain(GrpcOperation::ALL.into_iter().map(Self::Grpc))
+        .chain(HttpOperation::ALL.into_iter().map(Self::Http))
         .chain(AsyncOperation::ALL.into_iter().map(Self::Async))
         .chain(of_types)
         .chain(conversions)
@@ -264,6 +254,7 @@ impl BuiltIn {
             Self::Sqlite(operation) => operation.name().to_owned(),
             Self::Compress(operation) => operation.name().to_owned(),
             Self::Grpc(operation) => operation.name().to_owned(),
+            Self::Http(operation) => operation.name().to_owned(),
             Self::CharCode => "char_code".to_owned(),
             Self::CharFromCode => "char_from_code".to_owned(),
             Self::CharIsLetter => "char_is_letter".to_owned(),
@@ -298,10 +289,6 @@ impl BuiltIn {
             Self::ArrayRelease => "array_release".to_owned(),
             Self::Async(operation) => operation.name().to_owned(),
             Self::HttpCallHandler => "http_call_handler".to_owned(),
-            Self::HttpAsked => "http_asked".to_owned(),
-            Self::HttpAnswering => "http_answering".to_owned(),
-            Self::HttpKept => "http_kept".to_owned(),
-            Self::HttpKeep => "http_keep".to_owned(),
             Self::CatchPanic => "catch_panic".to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),
