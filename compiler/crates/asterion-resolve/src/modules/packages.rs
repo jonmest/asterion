@@ -284,6 +284,14 @@ impl Modules {
         self.package_of(file) == PackageId::LIBRARY
     }
 
+    /// The modules of a package without its test files, with the paths that they have there.
+    pub(crate) fn files_of(&self, package: PackageId) -> impl Iterator<Item = (String, FileId)> {
+        let files = self.files.iter();
+        let files =
+            files.filter(move |((of, _), file)| *of == package && !self.is_test_file(**file));
+        files.map(|((_, path), file)| (path.clone(), *file))
+    }
+
     /// All modules with the path that messages show, sorted by package and path.
     pub fn iter(&self) -> impl Iterator<Item = (String, FileId)> {
         let files = self.files.iter();

@@ -10,7 +10,7 @@ use crate::modules::layers::LayerDenial;
 use crate::modules::names::{Definition, Program};
 use crate::modules::packages::OnlyForTests;
 use crate::modules::suggest::Listing;
-use crate::modules::{other_names, suggest};
+use crate::modules::{other_names, suggest, targets};
 
 /// The names that a module declares and imports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,7 +190,7 @@ impl Builder<'_> {
         }
         let without = module.and_then(|file| {
             let denial =
-                modules.import_without_target(self.file, &import.path, file)?;
+                targets::import_without_target(self.program, self.file, &import.path, file)?;
             Some(denial.report(at(import.node)))
         });
         if let Some(report) = without {

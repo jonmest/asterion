@@ -95,6 +95,55 @@ fn functions_of_javascript_are_only_for_the_browser() {
     );
 }
 
+/// The notes of the messages when a service imports the module `path` of a page.
+fn notes_for_a_service(path: &str) -> Vec<String> {
+    let show = "import page_files\n\npub fn shown() -> i32 { page_files.count() }\n";
+    let page = [
+        ("app", "pub fn title() -> String { \"Shop\" }\n"),
+        (
+            "main",
+            "import show\n\nfn main() -> Unit { let _ = show.shown() }\n",
+        ),
+        (
+            "page_files",
+            "extern \"js\" from \"./page.js\" { pub fn count() -> i32 does () }\n",
+        ),
+        ("show", show),
+    ];
+    let mut service = package(
+        &[Native],
+        &[],
+        &[("main", &format!("import shop_page/{path}\n"))],
+    );
+    service.dependencies.push(Dependency {
+        name: "shop_page".to_owned(),
+        package: 1,
+        used: Used::Everywhere,
+    });
+    let mut page = package(&[Browser], &[], &page);
+    page.name = Some("shop_page".to_owned());
+    let compilation = program::compile_packages(vec![service, page]);
+    let errors = compilation.diagnostics.iter();
+    let errors = errors.filter(|diagnostic| diagnostic.report().message().contains("works only"));
+    let notes = errors.map(|diagnostic| diagnostic.report().notes().to_vec());
+    notes.flatten().collect()
+}
+
+// [PKG-03]
+#[test]
+fn a_module_of_a_page_that_a_service_could_use_names_the_lines_for_the_page() {
+    assert_eq!(
+        notes_for_a_service("app"),
+        [
+            "only `main`, `page_files`, `show` of `shop_page` need the browser: write \
+             `targets = [\"native\", \"browser\"]` and \
+             `browser_modules = [\"main\", \"page_files\", \"show\"]` under `[package]` in the \
+             `asterion.toml` of `shop_page`"
+        ]
+    );
+    assert_eq!(notes_for_a_service("show"), [""; 0]);
+}
+
 // [PKG-03]
 #[test]
 fn a_module_for_the_browser_can_only_be_imported_by_others_like_it() {
