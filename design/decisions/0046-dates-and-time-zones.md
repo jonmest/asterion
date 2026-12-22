@@ -17,8 +17,8 @@
 - **Postgres:** `date`, `time`, and `timestamp` are read as `Date`, `TimeOfDay`, and `DateTime`. A `String` can still be sent to them.
 
 ## Costs
-- One package from outside is new in the runtime library: 138 instead of 137 (`compiler/ratchet.toml`).
-- Every native program is 258,048 bytes larger, whether it uses a zone or not: the smallest start program has 2,405,872 bytes instead of 2,147,824. A start program with and without the database for each of the three would be six.
+- One package from outside is new in the runtime library: 164 instead of 163 (`compiler/ratchet.toml`).
+- Every native program is about 254,000 bytes larger, whether it uses a zone or not: the smallest start program has 3,089,968 bytes instead of 2,836,016. A start program with and without the database for each of the three would be six.
 - A country that changes its clocks needs a new version of the crate, a new `asterion`, and a new build of the program.
 - Before 1970, the database keeps one history for zones that agree since then: Stockholm has the one of Berlin.
 - Two browsers can know different versions of the database.

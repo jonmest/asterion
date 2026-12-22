@@ -81,10 +81,9 @@ and the native runner start external programs.
   it with `packages/git/`, which uses no setting of the repository that starts a program, and
   print with `text::errors` and `text::output`, which show what would change the terminal as code.
 - **Native builds need the runtime library.** `asterion` finds `asterion-start`,
-  `asterion-start-plain`, or one with the clients that its name says, such as
-  `asterion-start-postgres-kafka`, next to itself, as `build/starts.rs` chooses, or the file at the
-  path in `ASTERION_RUNTIME`. `just runtime` puts them in `target/debug` and `target/release`, and
-  `just runtime-kafka` those with the client of Kafka. Those for another machine have its name at the end
+  `asterion-start-plain`, or `asterion-start-kafka` next to itself, as `build/starts.rs` chooses, or
+  the file at the path in `ASTERION_RUNTIME`. `just runtime` puts the first two in `target/debug` and
+  `target/release`, and `just runtime-kafka` the one with the client of Kafka. Those for another machine have its name at the end
   (`just runtime-for`).
 - **Debug switches are read here.** `ASTERION_DEBUG_CORE`, `ASTERION_DEBUG_MIR`,
   `ASTERION_DEBUG_CLIF`, `ASTERION_CHECK_MIR`, `ASTERION_CHECK_OBJECTS`, and debug-only `ASTERION_COUNT_SLIP` affect
