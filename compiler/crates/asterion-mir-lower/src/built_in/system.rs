@@ -30,8 +30,10 @@ const fn operation(
 const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation("Console", "print", RuntimeFunction::Print),
     operation("Console", "print_line", RuntimeFunction::PrintLine),
+    operation("Console", "is_terminal", RuntimeFunction::IsOutputTerminal),
     operation("Console", "read_line", RuntimeFunction::ReadLine),
     operation("Console", "read_all", RuntimeFunction::ReadAll),
+    operation("StandardError", "print", RuntimeFunction::PrintError),
     operation(
         "StandardError",
         "print_line",
@@ -48,6 +50,7 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation("Inspect", "numbers", RuntimeFunction::InspectNumbers),
     operation("Env", "args", RuntimeFunction::EnvArgs),
     operation("Env", "var", RuntimeFunction::EnvVar),
+    operation("Env", "zone", RuntimeFunction::EnvZone),
     operation("Clock", "now", RuntimeFunction::ClockNow),
     operation("Random", "bytes", RuntimeFunction::RandomBytes),
     operation("Files", "open", RuntimeFunction::FilesOpen),

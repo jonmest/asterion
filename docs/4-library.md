@@ -980,6 +980,8 @@ pub effect Console {
   fn print(text: String) -> Unit
   /// Writes text to the standard output, and a line end after it.
   fn print_line(text: String) -> Unit
+  /// Whether the standard output is a terminal, so that a person sees colors and not their codes.
+  fn is_terminal() -> Bool
   /// The next line of the standard input, without its line end. `None` at the end of the input.
   fn read_line() -> Option[String]
   /// The rest of the standard input.
@@ -989,11 +991,19 @@ pub effect Console {
 /// The standard error, where a program writes what is about its work and not its result, such as a
 /// log.
 pub effect StandardError {
+  /// Writes text without a line end, at once, as for a number that goes up in one place:
+  /// `StandardError.print("\r${percent}%")`.
+  fn print(text: String) -> Unit
   /// Writes text and a line end after it, in one piece, so that lines of several tasks do not mix.
   fn print_line(text: String) -> Unit
   /// Whether the standard error is a terminal, so that a person reads the lines as they come.
   fn is_terminal() -> Bool
 }
+
+/// What a function wrote, for `collected`.
+pub type Written = { output: String, errors: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -1005,6 +1015,13 @@ fn print[T: Display](value: local T) -> Unit does Console
 /// this function, so `print_line(12)` needs no import. For a value with only `Debug`, such as an
 /// array, write `print_line(items.debug())`.
 fn print_line[T: Display](value: local T) -> Unit does Console
+
+/// Runs `body` for a test, and gives its result and what it wrote: the text of `Console` and that of
+/// `StandardError`. It reads `input` as its standard input, and neither output is a terminal.
+fn collected[T, E](
+  input: String = "",
+  body: fn() -> T does (Console, StandardError, E),
+) -> (T, Written) does E
 ```
 
 ## `std/crypto`
@@ -2577,6 +2594,10 @@ pub effect Env {
   fn args() -> Array[String]
   /// The value of an environment variable.
   fn var(name: String) -> String does Fail[EnvError]
+  /// The time zone of the machine, to show times as the clock of its user does: the one that the
+  /// variable `TZ` names, or else the one that the system is set to, or UTC if there is none. Fails if
+  /// that is no name of a zone, such as `CET-1CEST`.
+  fn zone() -> Zone does Fail[ZoneError]
 }
 ```
 
@@ -8503,6 +8524,10 @@ fn text(length: usize, characters: local String) -> String does Random
 
 /// `text`, or `None` if `characters` is empty.
 fn checked_text(length: usize, characters: local String) -> Option[String] does Random
+
+/// Runs `body` with bytes that follow from `seed`, for a test: they are the same every time. Whoever
+/// knows the seed knows them all, so they are no secrets.
+fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E
 ```
 
 ## `std/redis`

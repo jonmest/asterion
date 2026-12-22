@@ -82,6 +82,7 @@ Each effect is in the module of the standard library with its name, such as `std
   pub effect Console {
     fn print(text: String) -> Unit
     fn print_line(text: String) -> Unit
+    fn is_terminal() -> Bool
     fn read_line() -> Option[String]
     fn read_all() -> String
   }
@@ -91,23 +92,28 @@ Each effect is in the module of the standard library with its name, such as `std
   |---|---|
   | `print[T: Display]` | `fn(local T) -> Unit does Console` |
   | `print_line[T: Display]` | `fn(local T) -> Unit does Console` |
+  | `collected[T, E]` | For tests: `fn(input: String = "", fn() -> T does (Console, StandardError, E)) -> (T, Written) does E` |
 
   - `print` writes the text to the standard output. `print_line` writes a line end after it. Where output can only be written in whole lines, as in a browser, the text of `print` is written with the next line end, or when the program ends.
+  - `is_terminal` says whether the standard output is a terminal, so that a program uses colors only where a person sees them. In a browser it is `false`.
   - `read_line` returns the next line of the standard input without its line end, which is `\n` or `\r\n`. At the end of the input, it returns `None`. `read_all` returns the rest of the input.
   - Input that is not UTF-8 is read with U+FFFD in the place of each wrong part. Where there is no input, as in a browser, the input is empty.
   - The real `Console` handler waits for `read_line` and `read_all` only when `main` names both `Async` and `Console`; otherwise it reads without waiting.
   - The functions `print` and `print_line`, which are in the prelude (`[MOD-19]`), write the `Display` text of any value with the operation of the same name: `print_line(12)` writes `12`, and `print_line("a")` writes `a`. A handler of `Console` therefore catches them as it catches the operations. A value whose type has only `Debug`, such as an array, is written with `print_line(items.debug())` (`[TYP-50]`).
+  - `collected` runs a function and gives its result and what it wrote: `pub type Written = { output: String, errors: String }` has the text of `Console` and that of `StandardError` (`[PRG-33]`), with all line ends. The function reads `input` as its standard input, and neither output is a terminal.
 - **[PRG-12]** **`Env`:**
   ```ml
   pub effect Env {
     fn args() -> Array[String]
     fn var(name: String) -> String does Fail[EnvError]
+    fn zone() -> Zone does Fail[ZoneError]
   }
 
   pub type EnvError = | Missing(String)
   ```
   - `args` returns the arguments of the program, without the name of the program itself.
   - `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`.
+  - `zone` returns the time zone of the machine (`[PRG-58]`), so that a command shows times as the clock of its user does. It is the one that the variable `TZ` names, as in `Europe/Stockholm` or `:Europe/Stockholm`. Without the variable, or if it is empty, it is the one that `/etc/localtime` leads to, or that `/etc/timezone` names if `/etc/localtime` is no link, and UTC if there is neither. It fails with the name if that is not a zone of the database, such as `CET-1CEST`, or with the path `/etc/localtime` if nothing says which zone this file has.
 - **[PRG-52]** **Options of a command:** `std/args` reads the arguments of a program into a record of the program, and writes its help. `deriving (Arguments)` writes how for a record or a sum type that is not `opaque`; the name after `deriving` needs no import, as for `Encode` (`[TYP-39]`):
   ```ml
   import std/args
@@ -438,12 +444,14 @@ Each effect is in the module of the standard library with its name, such as `std
   | `pick[T]` | `fn(Array[T]) -> Option[T] does Random` |
   | `text` | `fn(usize, String) -> String does Random` |
   | `checked_text` | `fn(usize, String) -> Option[String] does Random` |
+  | `seeded[T, E]` | For tests: `fn(u64, fn() -> T does (Random, E)) -> T does E` |
 
   - `bytes` returns bytes from the secure source of the system. Each byte has every value with the same chance.
   - `between(low, high)` returns a number from `low` to `high`, both included, each with the same chance. It panics if `low` is larger than `high`. `checked_between(low, high)` gives `None` for that, and asks for no bytes.
   - `float` returns a number that is at least 0 and less than 1.
   - `pick(items)` returns one of the elements, or `None` for an empty array.
   - `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty. `checked_text` gives `None` for that.
+  - `seeded(seed, body)` runs `body` with bytes that follow from `seed`, so that a test gets the same ones every time, on every target. Whoever knows `seed` knows them all, so a program SHALL NOT make secrets with it.
 - **[PRG-30]** **Passwords:** `std/crypto/password` makes what a service keeps of a password, so that whoever reads the stored text cannot learn the password from it:
 
   | Function | Type |
@@ -1287,7 +1295,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   - **Fields** become JSON (`[TYP-26]`) only when the handler looks at them, so an entry that is left out costs no more than its message and its array of fields. `with_fields` puts its fields in front of those of each entry of its body, also in tasks that the body starts.
   - **Lines:** `to_standard_error` leaves out the entries below its level, and writes each other one as one line, with one operation of `StandardError`, so that lines of several tasks do not mix. `JsonLines` is an object with `time`, `level` (`debug`, `info`, `warning`, or `error`), `message`, and `fields`, an object. `Readable` is the time, the level, the message, and the fields as `name=value`; a name or a value that is not a text of plain characters, and a message with a character that changes the terminal, is written as JSON, in which each such character is a code such as `\u009b`. The characters that change the terminal are U+0000 to U+001F, U+007F to U+009F, the ends of lines U+2028 and U+2029, and those that turn the direction of text: U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069. `ByTerminal` is `Readable` if the standard error is a terminal, and `JsonLines` otherwise. Of fields with the same name, the last one counts.
-  - **`StandardError`** has `print_line(text) -> Unit`, which writes a line in one piece, and `is_terminal() -> Bool`. In a browser, it is the console, and not a terminal.
+  - **`StandardError`** has `print_line(text) -> Unit`, which writes a line in one piece, `print(text) -> Unit`, which writes text without a line end at once, as for a number that goes up in one place, and `is_terminal() -> Bool`. In a browser, it is the console, and not a terminal, and the text of `print` is written with the next line end, or when the program ends. A test reads both outputs with `console.collected` (`[PRG-11]`).
   - **Secrets:** `Secret[T]` has no `Encode` and no `Display`, so a program that puts one into a field, a text, or a record with `deriving (Encode)` does not compile. Its `Debug` is `(secret)`, and it has `Decode` if `T` has. If its value cannot be read, the failure names the place of the secret, and nothing of what stood there.
   - **Requests:** `request` goes around the code of one request, inside the function of `http.serve`. It writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, with the level `Error` from status 500 on and `Info` below. If the request has an ID (`[PRG-21]`), this entry and all of the body have it as `request_id`. A failure of the body gives the answer that `serve` gives, a 500 without a body, and its text is in the field `failure` and nowhere else. A request whose task is cancelled gives the entry `request stopped`, without a status.
 - **[PRG-34]** **Measurements:** `std/metrics` has the application effect `Metrics`, which `in_memory` handles by keeping the numbers in memory. A route of the program gives them to Prometheus with `page()`:

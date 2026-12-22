@@ -21,6 +21,14 @@ pub(crate) extern "C" fn ast_print_error_line(text: u64) {
     console::print_error_line(text::bytes(text));
 }
 
+pub(crate) extern "C" fn ast_print_error(text: u64) {
+    console::print_error(text::bytes(text));
+}
+
+pub(crate) extern "C" fn ast_is_output_terminal() -> u64 {
+    u64::from(console::is_output_terminal())
+}
+
 pub(crate) extern "C" fn ast_is_error_terminal() -> u64 {
     u64::from(console::is_error_terminal())
 }
@@ -39,6 +47,10 @@ pub(crate) extern "C" fn ast_env_args() -> u64 {
 
 pub(crate) extern "C" fn ast_env_var(name: u64) -> u64 {
     env::var(name)
+}
+
+pub(crate) extern "C" fn ast_env_zone() -> u64 {
+    env::zone()
 }
 
 pub(crate) extern "C" fn ast_clock_now() -> u64 {

@@ -16,6 +16,7 @@ fn typed_lines[E](lines: Array[String], code: fn() -> Unit does (Console, E)) ->
   handle code() {
     Console.print(text) => { let rest = resume(()); "${text}${rest}" }
     Console.print_line(text) => { let rest = resume(()); "${text}\n${rest}" }
+    Console.is_terminal() => resume(false)
     Console.read_line() => {
       let line = lines.get(next)
       next = next + 1

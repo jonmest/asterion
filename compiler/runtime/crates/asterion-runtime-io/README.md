@@ -28,7 +28,7 @@ files, the network, other programs, the reactor that they wait on, and the effec
   (`start.rs`), its life on a thread of its own and its end (`child.rs`), and its input and outputs
   (`pipes.rs`). `end_processes` stops all of them before the program ends.
 - **`machine.rs` and `machine/`.** The effects that need no reactor: the clock (`clock.rs`),
-  arguments and environment variables (`env.rs`), standard input (`input.rs`), and secure random
+  arguments, environment variables, and the zone of the machine (`env.rs`), standard input (`input.rs`), and secure random
   bytes (`random.rs`).
 - **`machine/crypto.rs` and `machine/crypto/`.** Cryptography (PRG-30, PRG-36 to PRG-41), with the
   functions of `ring` and `argon2`: digests, hiding bytes, signatures, agreeing on a secret, and

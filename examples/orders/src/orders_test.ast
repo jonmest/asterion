@@ -7,6 +7,7 @@ import std/clock with Duration
 import std/env with Env
 import std/http with Request, Response
 import std/remote with CallProblem
+import std/zone
 import stock/shelf with Row
 import stock_api with Stock
 import taking
@@ -41,6 +42,7 @@ test "an order takes the items from the stock, and the stock refuses more than i
 fn by_default[T, E](body: fn() -> T does (Env, E)) -> T does E {
   handle body() {
     Env.args() => resume([])
+    Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => resume(Err(Missing(name)))
   }
 }

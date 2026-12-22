@@ -5,6 +5,7 @@ import std/files with FileError, Files
 import std/json with Json, Decode, Encode
 import std/log with Secret
 import std/settings
+import std/zone
 
 fn check(condition: Bool, message: String) -> Unit {
   if !condition { panic(message) }
@@ -70,6 +71,7 @@ test "environment variables use the prefix and keep text of a text default" {
     }
   } {
     Env.args() => resume([])
+    Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => {
       if name == "APP_PORT" {
         resume(Ok("9090"))
@@ -120,6 +122,7 @@ test "a secret value is not shown in a problem" {
     }
   } {
     Env.args() => resume([])
+    Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => if name == "SECRET_PASSWORD" {
       resume(Ok("hunter2"))
     } else {
@@ -260,6 +263,7 @@ test "an environment value that does not fit the default is a problem named by t
     }
   } {
     Env.args() => resume([])
+    Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => if name == "X_PORT" {
       resume(Ok("many"))
     } else {
@@ -284,6 +288,7 @@ test "a field without a default is read from the environment and the command lin
     }
   } {
     Env.args() => resume([])
+    Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => if name == "REQ_PORT" {
       resume(Ok("9090"))
     } else if name == "REQ_TOKEN" {
@@ -332,6 +337,7 @@ test "a field without a default reports a bad environment value by the variable"
     }
   } {
     Env.args() => resume([])
+    Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => if name == "BAD_HOST" {
       resume(Ok("host"))
     } else if name == "BAD_PORT" {

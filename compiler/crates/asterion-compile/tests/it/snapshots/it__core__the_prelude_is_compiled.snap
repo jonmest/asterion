@@ -5951,6 +5951,65 @@ fn dos_time(#0 changed: Option[Time]) {
 }
 fn print[T: Display](#0 value: T) does Console perform Console.print(display[T] by {#0}(#0))
 fn print_line[T: Display](#0 value: T) does Console perform Console.print_line(display[T] by {#0}(#0))
+fn impl Eq for Written.eq(#0 self: Written, #1 other: Written) match String.equal(#0.output, #1.output) {
+  true => String.equal(#0.errors, #1.errors)
+  false => false
+}
+fn impl Debug for Written.debug(#0 self: Written) join("Written { output: ", impl Debug for String.debug(#0.output), ", errors: ", impl Debug for String.debug(#0.errors), " }")
+fn collected[T, E](#0 input: String, #1 body: fn() -> T does (E, Console, StandardError)) does E {
+  let mut #2 output: String = ""
+  let mut #3 errors: String = ""
+  let mut #4 input: String = #0
+  let #15 result: T = handle #1() with #6, #13 {
+    #6 handler: Console
+      print(#5 text: String) => {
+        #2 = join(#2, #5)
+        resume(())
+      }
+      print_line(#7 text: String) => {
+        #2 = join(#2, #7, "\n")
+        resume(())
+      }
+      is_terminal() => resume(false)
+      read_line() => {
+        let #8 line: Option[(String, String)] = first_line(#4)
+        match #8 {
+          Some{_0: (_, #9 rest: String)} => {
+            #4 = #9
+            ()
+          }
+          _ => ()
+        }
+        resume(map[(String, String), String, ()](#8, fn(#10 line: (String, String)) #10.0))
+      }
+      read_all() => {
+        let #11 rest: String = #4
+        #4 = ""
+        resume(#11)
+      }
+    #13 handler: StandardError
+      print(#12 text: String) => {
+        #3 = join(#3, #12)
+        resume(())
+      }
+      print_line(#14 text: String) => {
+        #3 = join(#3, #14, "\n")
+        resume(())
+      }
+      is_terminal() => resume(false)
+  }
+  (#15, Written { output: #2, errors: #3 })
+}
+fn first_line(#0 text: String) {
+  match is_empty(#0) {
+    true => return Option[(String, String)].None { }
+    false => ()
+  }
+  match split_once(#0, "\n") {
+    Some{_0: (#1 line: String, #2 rest: String)} => Option[(String, String)].Some { _0: (unwrap_or[String](strip_suffix(#1, "\r"), #1), #2) }
+    None{} => Option[(String, String)].Some { _0: (#0, "") }
+  }
+}
 fn status(#0 code: Code, #1 message: String) status(#0, #1)
 fn stream[T, E](#0 scope: Scope[E], #1 body: fn(Out[T]) -> Unit does (E, Async, Fail[Status])) does Async stream[T, E](#0, #1)
 fn stream_of[T, E](#0 scope: Scope[E], #1 items: Array[T]) does Async stream_of[T, E](#0, #1)
@@ -23143,6 +23202,31 @@ fn below(#0 limit: i64) does Random {
   i64.remainder(#3, #0)
 }
 fn number() does Random fold[u8, i64, ()](perform Random.bytes(7usize), 0i64, fn(#0 sum: i64, #1 byte: u8) i64.add(i64.multiply(#0, 256i64), to_i64(#1)))
+fn seeded[T, E](#0 seed: u64, #1 body: fn() -> T does (E, Random)) does E {
+  let mut #2 state: u64 = #0
+  handle #1() with #5 {
+    #5 handler: Random
+      bytes(#3 count: usize) => {
+        let mut #4 bytes: Array[u8] = Array[u8].of()
+        loop0 match usize.less(len[u8](#4), #3) {
+          true => {
+            #2 = wrapping_add(#2, 11400714819323198485u64)
+            #4 = array_concat_owned(#4, mixed(#2))
+            ()
+          }
+          false => break loop0
+        }
+        resume(take[u8](array_share(#4), #3))
+      }
+  }
+}
+fn mixed(#0 state: u64) {
+  let mut #1 number: u64 = #0
+  #1 = wrapping_mul(bit_xor(#1, shift_right(#1, 30usize)), 13787848793156543929u64)
+  #1 = wrapping_mul(bit_xor(#1, shift_right(#1, 27usize)), 10723151780598845931u64)
+  #1 = bit_xor(#1, shift_right(#1, 31usize))
+  map[usize, u8, ()](Array[usize].of(0usize, 8usize, 16usize, 24usize, 32usize, 40usize, 48usize, 56usize), fn(#2 place: usize) unwrap_or[u8](try_to_u8(bit_and(shift_right(#1, #2), 255u64)), 0u8))
+}
 fn impl Eq for RegexError.eq(#0 self: RegexError, #1 other: RegexError) match String.equal(#0.pattern, #1.pattern) {
   true => String.equal(#0.problem, #1.problem)
   false => false
@@ -37797,6 +37881,12 @@ impl Debug for ZipError {
 }
 impl Display for ZipError {
   display = impl Display for ZipError.display
+}
+impl Eq for Written {
+  eq = impl Eq for Written.eq
+}
+impl Debug for Written {
+  debug = impl Debug for Written.debug
 }
 impl Eq for Outgoing {
   eq = impl Eq for Outgoing.eq
