@@ -83,6 +83,9 @@ fn described(value: &Value) -> String {
         Value::Bytes(_) => "bytes".to_owned(),
         Value::Items(_) => "an array with other elements".to_owned(),
         Value::Unread => "a value that was not read".to_owned(),
+        Value::Day(_) => "a `Date`".to_owned(),
+        Value::Hours(_) => "a `TimeOfDay`".to_owned(),
+        Value::Shown { .. } => "a `DateTime`".to_owned(),
     }
 }
 
@@ -124,6 +127,11 @@ fn text(value: &Value, ty: &Type) -> Option<String> {
         Value::Exact(digits) => (ty.name() == "numeric").then(|| digits.clone()),
         Value::Text(text) => takes_text(ty.name()).then(|| text.clone()),
         Value::Moment(millis) => (ty.name() == "timestamptz").then(|| times::text(*millis)),
+        Value::Day(day) => (ty.name() == "date").then(|| times::day_text(*day)),
+        Value::Hours(millis) => (ty.name() == "time").then(|| times::hours_text(*millis)),
+        Value::Shown { day, millis } => {
+            (ty.name() == "timestamp").then(|| times::shown_text(*day, *millis))
+        }
         Value::Id(id) => (ty.name() == "uuid").then(|| id.clone()),
         Value::Document(json) => matches!(ty.name(), "json" | "jsonb").then(|| json.clone()),
         Value::Bytes(bytes) => (ty.name() == "bytea").then(|| hex(bytes)),
@@ -142,8 +150,9 @@ fn fits(number: i64, name: &str) -> bool {
     }
 }
 
-/// Whether text can stand for a value of a type: for text, and for types that Asterion has no type
-/// for, such as `date`, `interval`, `inet`, and the enums of the database.
+/// Whether text can stand for a value of a type: for text, for dates and times without a zone, and
+/// for types that Asterion has no type for, such as `interval`, `inet`, and the enums of the
+/// database.
 fn takes_text(name: &str) -> bool {
     !matches!(
         name,

@@ -2,6 +2,7 @@
 //! transactions, and migrations.
 
 import std/clock with Duration, Time
+import std/date with Date, DateTime, TimeOfDay
 import std/decimal with Decimal
 import std/json with Json
 import std/uuid with Uuid
@@ -29,6 +30,12 @@ pub type Value =
   /// A value of a type that this module does not read. A cast in the query makes it one that it
   /// does, as in `day::text`.
   | Unread
+  /// `date`.
+  | Day(Date)
+  /// `time`.
+  | Hours(TimeOfDay)
+  /// `timestamp`, which has no time zone.
+  | Shown { date: Date, time: TimeOfDay }
   deriving (Eq, Debug)
 
 /// A statement and its values, which go to the server apart from its text. `sql` makes one.
@@ -171,6 +178,14 @@ impl ToPart for String { fn to_part(self) -> Part { Single(Text(self)) } }
 
 impl ToPart for Time { fn to_part(self) -> Part { Single(Moment(self)) } }
 
+impl ToPart for Date { fn to_part(self) -> Part { Single(Day(self)) } }
+
+impl ToPart for TimeOfDay { fn to_part(self) -> Part { Single(Hours(self)) } }
+
+impl ToPart for DateTime {
+  fn to_part(self) -> Part { Single(Shown { date: self.date, time: self.time }) }
+}
+
 impl ToPart for Uuid { fn to_part(self) -> Part { Single(Id(self)) } }
 
 impl ToPart for Json { fn to_part(self) -> Part { Single(Document(self.to_text())) } }
@@ -212,7 +227,9 @@ pub fn unfit[T](cell: local Cell, wanted: local String) -> T does Fail[String] {
   let shown = if wanted.contains(" ") { wanted } else { "`${wanted}`" }
   Fail.raise(match cell.value {
     Null => "it is null, and ${shown} cannot be; an `Option` can"
-    Unread => "${shown} cannot be read from `${cell.kind}`, but a cast in the query can make it another type, as in `::text`"
+    Unread | Day(_) | Hours(_) | Shown {
+      ..
+    } => "${shown} cannot be read from `${cell.kind}`, but a cast in the query can make it another type, as in `::text`"
     _ => "${shown} cannot be read from `${cell.kind}`"
   })
 }
@@ -361,6 +378,36 @@ impl FromColumn for Time {
     match cell.value {
       Moment(time) => time
       _ => unfit(cell, "Time")
+    }
+  }
+}
+
+/// From `date`.
+impl FromColumn for Date {
+  fn from_column(cell: Cell) -> Self does Fail[String] {
+    match cell.value {
+      Day(date) => date
+      _ => unfit(cell, "Date")
+    }
+  }
+}
+
+/// From `time`, whose parts smaller than a millisecond are left out.
+impl FromColumn for TimeOfDay {
+  fn from_column(cell: Cell) -> Self does Fail[String] {
+    match cell.value {
+      Hours(time) => time
+      _ => unfit(cell, "TimeOfDay")
+    }
+  }
+}
+
+/// From `timestamp`, whose parts smaller than a millisecond are left out.
+impl FromColumn for DateTime {
+  fn from_column(cell: Cell) -> Self does Fail[String] {
+    match cell.value {
+      Shown { date, time } => DateTime { date, time }
+      _ => unfit(cell, "DateTime")
     }
   }
 }

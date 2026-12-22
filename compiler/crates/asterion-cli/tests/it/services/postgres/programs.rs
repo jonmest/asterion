@@ -239,6 +239,18 @@ fn a_program_works_with_a_real_server_if_there_is_one() {
     );
 }
 
+// [PRG-28]
+#[test]
+fn dates_go_to_a_real_server_and_back_if_there_is_one() {
+    let Some(url) = env::var_os("ASTERION_TEST_POSTGRES") else {
+        return;
+    };
+    assert_eq!(
+        printed("real/dates.ast", &url.into_string().unwrap()),
+        include_str!("real/dates.txt")
+    );
+}
+
 /// Runs a program next to this file with `url`, and gives what it printed.
 fn ran(name: &str, source: &str, url: &str) -> String {
     let place = folder::empty(name);

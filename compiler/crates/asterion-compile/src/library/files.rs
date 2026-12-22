@@ -215,6 +215,18 @@ const LIBRARY: &[(&str, &str)] = &[
         "std/crypto/encoding",
         include_str!("../../../../../stdlib/src/crypto/encoding.ast"),
     ),
+    (
+        "std/date",
+        include_str!("../../../../../stdlib/src/date.ast"),
+    ),
+    (
+        "std/format",
+        include_str!("../../../../../stdlib/src/format.ast"),
+    ),
+    (
+        "std/zone",
+        include_str!("../../../../../stdlib/src/zone.ast"),
+    ),
 ];
 
 /// The standard library that the compiler brings: the path and the text of each module, in a

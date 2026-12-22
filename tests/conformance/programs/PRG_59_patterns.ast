@@ -1,0 +1,106 @@
+//! Patterns, which write and read dates and times.
+
+import std/clock with Time
+import std/date with Date, DateTime
+import std/format with Pattern, pattern
+import std/testing with assert_panics
+import std/zone with Zone
+
+fn moment(text: String) -> Time { (try Time.parse(text)).expect("a time") }
+
+fn stockholm() -> Zone { (try zone.named("Europe/Stockholm")).expect("a zone") }
+
+fn day(text: String) -> Date { (try date.parse(text)).expect("a date") }
+
+/// What reading gives, as text.
+fn read(pattern: local Pattern, text: String) -> Result[String, String] {
+  (try pattern.parse(text, stockholm())).map(fn(time) "${time}").map_err(fn(error) "${error}")
+}
+
+test "a pattern writes a time as a zone shows it" {
+  let time = moment("2026-07-05T07:04:09.012Z")
+  let show = fn(pattern: Pattern) pattern.format(time, stockholm())
+  assert(show(pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}") == "Sunday, 5 July 2026")
+  assert(show(pattern"${WeekdayShort} ${Day}/${Month} ${Hour}:${Minute}") == "Sun 05/07 09:04")
+  assert(show(pattern"${Hour12}:${Minute} ${AmPm}") == "9:04 AM")
+  assert(show(pattern"${HourNumber}.${Second}.${Millis}${Offset}") == "9.09.012+02:00")
+  assert(show(pattern"${MonthShort} ${MonthNumber}, ${WeekYear}-W${Week}") == "Jul 7, 2026-W27")
+  assert(show(pattern"today") == "today")
+}
+
+test "hours from 1 to 12" {
+  let clock = pattern"${Hour12} ${AmPm}"
+  let shown = fn(hour: String) {
+    clock.format_date_time(DateTime {
+      date: day("2026-01-01"),
+      time: (try date.parse_time(hour)).expect("a time"),
+    })
+  }
+  assert(shown("00:00") == "12 AM" && shown("11:59") == "11 AM")
+  assert(shown("12:00") == "12 PM" && shown("23:00") == "11 PM")
+}
+
+test "ready patterns" {
+  let time = moment("2026-12-22T08:30:00Z")
+  assert(format.rfc3339().format(time, stockholm()) == "2026-12-22T09:30:00+01:00")
+  assert(format.rfc3339().format(time, zone.utc()) == "2026-12-22T08:30:00Z")
+  let header = "Tue, 22 Dec 2026 08:30:00 GMT"
+  assert(format.http().format(time, zone.utc()) == header)
+  assert(format.http().parse(header, zone.utc()) == time)
+}
+
+test "a pattern reads what it writes" {
+  let time = moment("2026-12-22T20:30:00Z")
+  for pattern in [
+    pattern"${WeekdayName} ${DayNumber} ${MonthName} ${Year} ${Hour12}:${Minute} ${AmPm}",
+    pattern"${Year}${Month}${Day}${Hour}${Minute}",
+    pattern"${WeekYear}-W${Week}: ${Day}.${MonthNumber}.${Year}, ${HourNumber}:${Minute}",
+    pattern"${MonthShort} ${Day} ${Year} ${Hour}:${Minute}:${Second}.${Millis} ${Offset}",
+  ] { assert(pattern.parse(pattern.format(time, stockholm()), stockholm()) == time) }
+  assert(pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026") == day("2026-12-22"))
+  let shown = pattern"${Month}/${Day}/${Year} ${Hour}:${Minute}".parse_date_time("12/22/2026 09:30")
+  assert("${shown}" == "2026-12-22T09:30:00")
+  let far = pattern"${Year}-${Month}-${Day}"
+  assert(far.format_date(day("+012026-01-02")) == "+012026-01-02")
+  assert(far.parse_date("-000001-01-02") == day("-000001-01-02"))
+}
+
+test "the offset in a text goes before the zone" {
+  let full = format.rfc3339()
+  assert(read(full, "2026-12-22T09:30:00-05:00") == Ok("2026-12-22T14:30:00.000Z"))
+  assert(read(full, "2026-12-22T09:30:00Z") == Ok("2026-12-22T09:30:00.000Z"))
+  assert(read(full, "1850-01-01T00:00:00+01:12:12") == Ok("1849-12-31T22:47:48.000Z"))
+  // Without one, an hour that is there twice is the first one.
+  let short = pattern"${Year}-${Month}-${Day} ${Hour}:${Minute}"
+  assert(read(short, "2026-10-25 02:30") == Ok("2026-10-25T00:30:00.000Z"))
+}
+
+test "text of another form is a failure that shows the form" {
+  let short = pattern"${Day} ${MonthShort} ${Year}"
+  for text in ["", "22 dec 2026", "2 Dec 2026", "22 Dec 26", "22 Dec 2026 ", "22 Decem 2026"] {
+    assert(read(short, text) == Err("`${text}` is not text such as `22 Dec 2026`"))
+  }
+}
+
+test "parts that are out of range, or do not fit each other, are failures" {
+  let full = pattern"${WeekdayShort} ${Year}-${Month}-${Day} ${Hour}:${Minute}"
+  assert(read(full, "Tue 2026-12-22 09:30").is_ok())
+  for text in ["Mon 2026-12-22 09:30", "Tue 2026-12-22 24:00", "Tue 2026-12-22 09:75"] {
+    assert(read(full, text) == Err("a part of `${text}` is out of range"))
+  }
+  assert(read(full, "Mon 2026-02-30 09:30").is_err())
+  let twelve = pattern"${Year}-${Month}-${Day} ${Hour12} ${AmPm}"
+  assert(read(twelve, "2026-12-22 13 PM").is_err() && read(twelve, "2026-12-22 0 AM").is_err())
+}
+
+test "a pattern that cannot do what it is used for is a mistake in the program" {
+  let noon = pattern"${Hour12}"
+  assert(assert_panics(fn() noon.format_date(day("2026-12-22"))).contains("a date has none"))
+  let shown = DateTime { date: day("2026-12-22"), time: date.midnight() }
+  let full = format.rfc3339()
+  assert(assert_panics(fn() full.format_date_time(shown)).contains("without a zone"))
+  let short = pattern"${Day}.${Month}."
+  assert(assert_panics(fn() try short.parse_date("22.12.")).contains("needs a year"))
+  let half = pattern"${Year}-${Month}-${Day} ${Hour12}"
+  assert(assert_panics(fn() try half.parse_date("2026-12-22 9")).contains("needs `AmPm`"))
+}

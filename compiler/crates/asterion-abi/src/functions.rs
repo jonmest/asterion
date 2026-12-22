@@ -139,8 +139,7 @@ macro_rules! with_runtime_functions {
             fn ast_overflow(number, place) -> Panic = Overflow;
             /// A panic because of a division by zero (TYP-44). `place` is text or zero.
             fn ast_division_by_zero(place) -> Panic = DivisionByZero;
-            /// A panic because an array has no element at a position (EXP-42). `place` is text or
-            /// zero.
+            /// A panic because an array has no element there (EXP-42). `place` is text or zero.
             fn ast_no_element(position, length, place) -> Panic = NoElement;
             /// Two texts after each other, as new text.
             fn ast_text_join(left, right) -> Word = TextJoin;
@@ -158,11 +157,9 @@ macro_rules! with_runtime_functions {
             fn ast_char_text(code) -> Word = CharText;
             /// One if two texts are the same, otherwise zero (TYP-49).
             fn ast_text_equal(left, right) -> Word = TextEqual;
-            /// Minus one, zero, or one, as the left text comes before, is the same as, or comes after
-            /// the right one (TYP-49).
+            /// Minus one, zero, or one: the left text is less, the same, or greater (TYP-49).
             fn ast_text_compare(left, right) -> Word = TextCompare;
-            /// A new array with `length` elements that the caller fills in. `objects` is one if the
-            /// elements are objects.
+            /// A new array that the caller fills in. `objects` is one if the elements are objects.
             fn ast_array_new(length, objects) -> Word = ArrayNew;
             /// The remainder of two floating-point numbers of the type `number`, given by their
             /// bits, with the sign of the left one (TYP-47).
@@ -272,6 +269,11 @@ macro_rules! with_runtime_functions {
             fn ast_env_var(name) -> Word = EnvVar;
             /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
             fn ast_clock_now() -> Word = ClockNow;
+            /// One if the database of time zones has the name, otherwise zero (PRG-58).
+            fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
+            /// The seconds that a time zone is ahead of UTC at a moment, which is given in seconds
+            /// since the start of 1970 in UTC (PRG-58).
+            fn ast_zone_offset(name, seconds) -> Word = ZoneOffset;
             /// `count` bytes from the secure source of the system, as an array of `u8` (PRG-15).
             fn ast_random_bytes(count) -> Word = RandomBytes;
             // Cryptography (PRG-30, PRG-36 to PRG-41). An algorithm is a text such as `sha256`, and
@@ -312,11 +314,9 @@ macro_rules! with_runtime_functions {
             fn ast_regex_valid(pattern) -> Word = RegexValid;
             /// The character offsets of the matches of a pattern in a text, as pairs (PRG-51).
             fn ast_regex_find_all(pattern, text) -> Word = RegexFindAll;
-            /// The character offsets of the capture groups of the first match, as pairs, or -1
-            /// (PRG-51).
+            /// Pairs of the offsets of the groups of the first match in characters, or -1 (PRG-51).
             fn ast_regex_capture(pattern, text) -> Word = RegexCapture;
-            /// The names of the capture groups of a pattern, in order, or empty text for one
-            /// without a name (PRG-51).
+            /// The names of the groups of a pattern in order, or empty text for none (PRG-51).
             fn ast_regex_group_names(pattern) -> Word = RegexGroupNames;
 
             // Making bytes smaller and back (PRG-73).

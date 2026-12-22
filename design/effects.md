@@ -80,6 +80,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Change variables | | | open | Probably never, because other tasks would see the change |
 | `Clock` | Current time | `now()` | `PRG-14` | done | |
 | | A time as text in ISO 8601, its date and time in UTC, and adding lengths of time | `parse`, `year` to `second`, `weekday`, `plus`, `since` of `std/clock`, and `Display` and JSON of `Time` | `PRG-14` | done | |
+| | Dates, time zones, and patterns for their text | functions of `std/date`, `std/zone`, and `std/format` | `PRG-58`, `PRG-59` | done | |
 | | Measure how long something takes | | | open | The current time can jump, so this needs its own operation |
 | | Time zone of the system | | | open | |
 | `Random` | Random bytes | `bytes(count)` | `PRG-15` | done | |

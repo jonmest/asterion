@@ -634,6 +634,16 @@ pub type TimeProblem =
   | OutOfRange
   deriving (Eq, Debug)
 // Traits: Eq, Debug
+
+/// A length of time in units, each as large as it can be: 90 minutes are 1 hour and 30 minutes.
+pub type DurationParts = { days: i64, hours: i64, minutes: i64, seconds: i64, millis: i64 }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Text that is not a length of time.
+pub type DurationError = { text: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
 ```
 
 ```ml
@@ -653,6 +663,25 @@ fn seconds(count: i64) -> Duration
 /// `seconds`, or `None` if the milliseconds do not fit an `i64`.
 fn checked_seconds(count: i64) -> Option[Duration]
 
+/// A length of time of this many minutes. A negative number gives zero. Panics if the milliseconds
+/// do not fit an `i64`, as `hours` and `days` do.
+fn minutes(count: i64) -> Duration
+
+/// A length of time of this many hours, of 60 minutes each. A negative number gives zero.
+fn hours(count: i64) -> Duration
+
+/// A length of time of this many days, of 24 hours each. A negative number gives zero. A day in a
+/// time zone can be shorter or longer: `Date.plus_days` of `std/date` counts those.
+fn days(count: i64) -> Duration
+
+/// The units of a length of time.
+fn parts(duration: local Duration) -> DurationParts
+
+/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
+/// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
+/// space between them. Only seconds can have up to three digits after a point.
+fn parse_duration(text: String) -> Duration does Fail[DurationError]
+
 /// The length of time in milliseconds.
 fn to_millis(duration: local Duration) -> i64
 
@@ -668,6 +697,10 @@ fn checked_plus(time: local Time, duration: local Duration) -> Option[Time]
 
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
 fn since(later: local Time, earlier: local Time) -> Duration
+
+/// The start of a day in UTC, or `None` if there is no such day, as for the 30th of February, or if
+/// it is too far away for a `Time`.
+fn start_of(year: i32, month: i32, day: i32) -> Option[Time]
 
 /// The year in UTC. The year before 1 is 0.
 fn year(time: local Time) -> i32
@@ -1647,6 +1680,113 @@ fn read_records[T: FromCsv](
 ) -> Array[T] does Files, Fail[FileError], Fail[CsvError]
 ```
 
+## `std/date`
+Dates, times of day, and the two together, without a time zone.  A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment: it starts at another moment in each time zone. `std/zone` goes from one to the other.
+
+- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+
+```ml
+/// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
+/// depends on the time zone.
+pub type DateTime = { date: Date, time: TimeOfDay }
+  deriving (Eq, Ord)
+// Traits: Eq, Ord, Display, Debug, Encode, Decode, ToPart, FromColumn
+
+/// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
+/// days of January can be in the last week of the year before.
+pub type Week = { year: i32, number: i32 }
+  deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Display, Debug
+
+/// Why text or numbers are not a date or a time.
+pub type DateError =
+  /// The text has another form than the one that was asked for, such as "a date such as
+  /// `2026-12-22`".
+  | NotRead { text: String, form: String }
+  /// A part is too large or too small, as in the 30th of February, or does not fit the others.
+  | OutOfRange { text: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The date with these numbers. The month is from 1 to 12.
+fn of(year: i32, month: i32, day: i32) -> Date does Fail[DateError]
+
+/// Reads a date such as `2026-12-22`.
+fn parse(text: String) -> Date does Fail[DateError]
+
+/// The year. The year before 1 is 0.
+fn year(date: local Date) -> i32
+
+/// The month, from 1 to 12.
+fn month(date: local Date) -> i32
+
+/// The day of the month, from 1 to 31.
+fn day(date: local Date) -> i32
+
+/// The day of the week.
+fn weekday(date: local Date) -> Weekday
+
+/// The week of ISO 8601.
+fn week(date: local Date) -> Week
+
+/// The date this many days later, or earlier if the number is negative. Panics if the result is not
+/// a `Date`, whose years go to about 292 million.
+fn plus_days(date: local Date, count: i64) -> Date
+
+/// The same day this many months later, or earlier if the number is negative. If that month has no
+/// such day, it is the last one of the month: one month after the 31st of January is the 28th or
+/// 29th of February. Panics if the result is not a `Date`.
+fn plus_months(date: local Date, count: i32) -> Date
+
+/// The same day this many years later, or earlier if the number is negative. The 29th of February
+/// becomes the 28th in a year without one. Panics if the result is not a `Date`.
+fn plus_years(date: local Date, count: i32) -> Date
+
+/// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
+fn days_since(later: local Date, earlier: local Date) -> i64
+
+/// The time of day with these numbers.
+fn time(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError]
+
+/// The start of a day on the clocks, `00:00:00`.
+fn midnight() -> TimeOfDay
+
+/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.250`. Digits after the
+/// milliseconds are dropped.
+fn parse_time(text: String) -> TimeOfDay does Fail[DateError]
+
+/// The time of day this long after midnight, or `None` if that is a day or more.
+fn after_midnight(duration: local Duration) -> Option[TimeOfDay]
+
+/// The length of time from midnight, on a day without a change of the clocks.
+fn since_midnight(time: local TimeOfDay) -> Duration
+
+/// The hour, from 0 to 23.
+fn hour(time: local TimeOfDay) -> i32
+
+/// The minute, from 0 to 59.
+fn minute(time: local TimeOfDay) -> i32
+
+/// The second, from 0 to 59.
+fn second(time: local TimeOfDay) -> i32
+
+/// The milliseconds of the second, from 0 to 999.
+fn millis(time: local TimeOfDay) -> i32
+
+/// Reads a date and a time of day such as `2026-12-22T09:30:00`, also without the seconds, as a
+/// form in a page writes it, and with digits after a point.
+fn parse_date_time(text: String) -> DateTime does Fail[DateError]
+
+/// The date and the time of day of a moment in UTC.
+fn in_utc(time: local Time) -> DateTime
+
+/// The moment of a date and a time of day in UTC.
+fn as_utc(local_time: local DateTime) -> Time
+```
+
 ## `std/decimal`
 Exact numbers with decimal places.
 
@@ -2460,6 +2600,89 @@ Works only in the browser (`[PKG-03]`).
 ```ml
 /// Marks functions that call foreign code. It has no operations, so a test cannot replace it.
 pub effect IO {}
+```
+
+## `std/format`
+Patterns for the text of dates and times, which write it and read it.  A pattern is a text with parts: `pattern"${Day} ${MonthName} ${Year}"` writes `05 July 2026`. The parts are variants of `DatePart`, so the compiler finds one that does not exist.
+
+- `Pattern`, an opaque type. How the text of a date or a time looks. `pattern` makes one. Traits: `Eq`, `Debug`.
+
+```ml
+/// A piece of a date or a time in a pattern.
+pub type DatePart =
+  /// Four digits, such as `2026`, or a sign and at least six.
+  | Year
+  /// `07`
+  | Month
+  /// `7`
+  | MonthNumber
+  /// `July`
+  | MonthName
+  /// `Jul`
+  | MonthShort
+  /// `05`
+  | Day
+  /// `5`
+  | DayNumber
+  /// `Sunday`
+  | WeekdayName
+  /// `Sun`
+  | WeekdayShort
+  /// The week of ISO 8601, `27`.
+  | Week
+  /// The year that the week belongs to, `2026`.
+  | WeekYear
+  /// From `00` to `23`.
+  | Hour
+  /// From `0` to `23`.
+  | HourNumber
+  /// From `1` to `12`, which needs `AmPm` as well.
+  | Hour12
+  /// `AM` or `PM`
+  | AmPm
+  | Minute
+  | Second
+  /// Three digits.
+  | Millis
+  /// How far the clocks are ahead of UTC, such as `+01:00`, or `Z` if they are not.
+  | Offset
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Makes a pattern, as in `pattern"${Year}-${Month}-${Day}"`.
+fn pattern(fragments: Array[String], parts: Array[DatePart]) -> Pattern
+
+/// RFC 3339 with seconds, such as `2026-12-22T09:30:00+01:00`. `Time.parse` reads it as well, also
+/// with digits after the seconds.
+fn rfc3339() -> Pattern
+
+/// The form of dates in the headers of HTTP, such as `Tue, 22 Dec 2026 08:30:00 GMT`. It is for the
+/// zone `zone.utc()`, whose time is GMT.
+fn http() -> Pattern
+
+/// The text of a moment, as the calendars and clocks of a zone show it.
+fn format(pattern: local Pattern, time: local Time, zone: local Zone) -> String
+
+/// The text of a date. Panics if the pattern has a part for the time of day or the offset, which a
+/// date does not have.
+fn format_date(pattern: local Pattern, date: Date) -> String
+
+/// The text of a date and a time of day. Panics if the pattern has the offset, which they do not
+/// have without a zone.
+fn format_date_time(pattern: local Pattern, shown: local DateTime) -> String
+
+/// Reads the text of a moment. Without `Offset` in the pattern, the text is about the clocks of
+/// `zone`, as for `zone.time`. Parts of the time of day that the pattern does not have are 0.
+/// Panics if the pattern has no year, month, or day, as the functions below do.
+fn parse(pattern: local Pattern, text: String, zone: local Zone) -> Time does Fail[DateError]
+
+/// Reads the text of a date. Parts of the time of day are read and left out.
+fn parse_date(pattern: local Pattern, text: String) -> Date does Fail[DateError]
+
+/// Reads the text of a date and a time of day. The offset is read and left out.
+fn parse_date_time(pattern: local Pattern, text: String) -> DateTime does Fail[DateError]
 ```
 
 ## `std/http`
@@ -4797,6 +5020,12 @@ pub type Value =
   /// A value of a type that this module does not read. A cast in the query makes it one that it
   /// does, as in `day::text`.
   | Unread
+  /// `date`.
+  | Day(Date)
+  /// `time`.
+  | Hours(TimeOfDay)
+  /// `timestamp`, which has no time zone.
+  | Shown { date: Date, time: TimeOfDay }
   deriving (Eq, Debug)
 // Traits: Eq, Debug, ToPart
 
@@ -5100,7 +5329,7 @@ fn checked_text(length: usize, characters: local String) -> Option[String] does 
 ## `std/regex`
 Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple part that means the same there works; another pattern says that only the native target has it.
 
-- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Traits: `Eq`.
+- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Traits: `Eq`, `Debug`.
 
 ```ml
 /// Why a pattern is not a regular expression.
@@ -6338,4 +6567,46 @@ fn parse(text: String) -> Uuid does Fail[UuidError]
 
 /// A new UUID of random bits (version 4).
 fn new_random() -> Uuid does Random
+```
+
+## `std/zone`
+Time zones, by their names in the database of the IANA, such as `Europe/Stockholm`.  A `Time` is a moment and has no zone. The functions here say what the calendars and clocks of a zone show at a moment, and at which moment they show something.
+
+- `Zone`, an opaque type. A time zone that the database has. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`.
+
+```ml
+/// A name that the database of time zones does not have.
+pub type ZoneError = { name: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The zone with a name, written as the database writes it.
+fn named(name: String) -> Zone does Fail[ZoneError]
+
+/// The zone of UTC, whose clocks never change.
+fn utc() -> Zone
+
+/// The seconds that the clocks of a zone are ahead of UTC at a moment: 3600 in Stockholm in
+/// winter, and -18000 in New York.
+fn offset(zone: local Zone, time: local Time) -> i64
+
+/// What the calendars and clocks of a zone show at a moment. `zone.at(Clock.now()).date` is the
+/// date of today there.
+fn at(zone: local Zone, time: local Time) -> DateTime
+
+/// The moments at which the calendars and clocks of a zone show this, the earliest first. Almost
+/// always there is one. There is none in the hour that clocks jump over in spring, and there are
+/// two in the hour that they show twice in autumn.
+fn times(zone: local Zone, shown: local DateTime) -> Array[Time]
+
+/// The moment at which the calendars and clocks of a zone show this. If they show it twice, it is
+/// the first time. If they jump over it, it is as much later as they jump: 02:30 becomes 03:30.
+/// A program that wants something else, or wants to ask, uses `times`.
+fn time(zone: local Zone, shown: local DateTime) -> Time
+
+/// The first moment of a date in a zone. That is midnight, or the end of the jump if the clocks
+/// jump over midnight.
+fn start_of_day(zone: local Zone, day: Date) -> Time
 ```

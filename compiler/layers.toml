@@ -126,7 +126,7 @@ internal = [
     "asterion-runtime-tasks",
     "asterion-runtime-values",
 ]
-external = ["argon2", "libc", "ring", "tokio", "zeroize"]
+external = ["argon2", "jiff-tzdb", "libc", "ring", "tokio", "zeroize"]
 
 # Looking into a running program: what every task does, profiles of the processor and of the memory
 # in the format of pprof, and numbers of the runtime library (decision 0045).

@@ -1,10 +1,10 @@
 //! What compiled code calls for the effects of the system: standard output, error, and input, arguments
-//! and environment variables, the clock, random bytes, files, the
-//! network, and looking into the program itself.
+//! and environment variables, the clock, time zones, random bytes, files, the network, and looking
+//! into the program itself.
 
 use asterion_runtime_inspect as inspect;
 use asterion_runtime_io as io;
-use asterion_runtime_io::machine::{clock, env, input, random};
+use asterion_runtime_io::machine::{clock, env, input, random, zones};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
 use asterion_runtime_values::text;
@@ -47,6 +47,14 @@ pub(crate) extern "C" fn ast_clock_now() -> u64 {
 
 pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
     random::bytes(count)
+}
+
+pub(crate) extern "C" fn ast_zone_is_known(name: u64) -> u64 {
+    u64::from(zones::is_known(name))
+}
+
+pub(crate) extern "C" fn ast_zone_offset(name: u64, seconds: u64) -> u64 {
+    zones::offset(name, seconds.cast_signed()).cast_unsigned()
 }
 
 pub(crate) extern "C" fn ast_inspect_tasks() -> u64 {
