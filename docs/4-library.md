@@ -4831,28 +4831,39 @@ pub type BreakerEvent =
 
 /// How the shared state of `breaker`, `at_most`, and `rate` decides.
 pub effect Shared {
-  /// Whether a call under the breaker `key` may go now, or must wait until a time.
+  /// Whether a call under the breaker `key` may go now, must wait until a time, or waits for the
+  /// trial call to answer.
   fn breaker_ask(key: String, now: Time, failures: usize, open_for: Duration) -> BreakerDecision
+  /// A channel that wakes when the trial call of the breaker `key` has answered, or `None` if it
+  /// has already answered.
+  fn breaker_wait(key: String) -> Option[Channel[Unit]]
   /// What happened in a call of the breaker `key`.
   fn breaker_end(key: String, now: Time, outcome: Outcome) -> BreakerEnd
-  /// Takes a place under the limit `key`, if fewer than `limit` are taken.
-  fn slot_ask(key: String, limit: usize) -> Bool
-  /// Gives back a place under the limit `key`.
-  fn slot_end(key: String) -> Unit
+  /// Takes a place under the limit `key` if there is one.
+  fn slot_try(key: String, limit: usize) -> Option[i64]
+  /// Takes a place under the limit `key`, or queues for the next free one.
+  fn slot_enter(key: String, limit: usize) -> SlotTicket
+  /// Gives back a place, or leaves the queue before a place was given.
+  fn slot_leave(key: String, ticket: i64) -> Unit
   /// Takes a place in the rate `key`, or says when the next place is free.
   fn rate_ask(key: String, limit: usize, span: Duration, now: Time) -> RateDecision
 }
 
+/// What a call of the breaker did.
+pub type Outcome = Failed | Succeeded | Ignored
+
 /// The answer of the shared state to a breaker.
-pub type BreakerDecision = Allow | Until(Time) deriving (Eq, Debug)
+pub type BreakerDecision = Allow | Until(Time) | ProbeWait deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// The answer of the shared state to a rate limit.
 pub type RateDecision = Take | Next(Time) deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// What a call under a breaker did.
-pub type Outcome = Failed | Succeeded | Ignored
+/// A place under `at_most`, or a place in the line for it.
+pub type SlotTicket =
+  | Taken(i64)
+  | Waiting { ticket: i64, channel: Channel[Unit] }
 
 /// What a finished call did to a breaker.
 pub type BreakerEnd = Nothing | Opened(Duration) | Closed
@@ -4904,13 +4915,16 @@ fn retry_after(response: Response, now: Time) -> Option[Duration]
 /// A breaker setup with 5 failures in a row and 30 seconds open.
 fn breaker_policy() -> Breaker
 
-/// Runs `body` with one shared state for all breakers, limits, and rates inside it.
-fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does E
+/// Runs `body` with one shared state for all breakers, limits, and rates inside it. It wakes
+/// waiting tasks, so it needs `Async`.
+fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does (Async, E)
 
 /// Runs `body` under the breaker `key`. When the service has failed `failures` times in a row, the
-/// breaker opens for `open_for`: calls then wait for that time instead of asking. `counts` names
-/// the failures that count for this service; other failures leave the breaker as it was. A call
-/// that succeeds closes the breaker. `report`, if given, sees waits and the opening.
+/// breaker opens for `open_for`: calls then wait for that time instead of asking. After that time
+/// exactly one call tries `body`; the others wait until it answered, then run if it succeeded or
+/// wait again if it failed. `counts` names the failures that count for this service; other
+/// failures leave the breaker as it was. A call that succeeds closes the breaker. `report`, if
+/// given, sees waits and the opening.
 fn breaker[T, X, E](
   key: String,
   settings: Breaker,
@@ -4920,8 +4934,9 @@ fn breaker[T, X, E](
 ) -> T does (Async, Clock, Shared, Fail[X], E)
 
 /// Runs `body` when fewer than `limit` calls under `key` are running. Other calls wait for a
-/// place when `when_full` is `Wait`, or the call gives `Err` with `Refused` when it is `Refuse`.
-/// It gives `Ok` with the result of `body`. Under `Shared`.
+/// place when `when_full` is `Wait`, in the order in which they came and woken when a place is
+/// free, or the call gives `Err` with `Refused` when it is `Refuse`. A cancelled waiter leaves the
+/// queue. It gives `Ok` with the result of `body`. Under `Shared`.
 fn at_most[T, E](
   key: String,
   limit: usize,

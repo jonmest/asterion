@@ -1,7 +1,7 @@
 //! Wrappers that go around a block: retries, a breaker, a limit on how many run at once, and a
 //! rate limit. They use `Async`, and `Clock` when they need the time.
 
-import std/async with Async
+import std/async with Async, Channel
 import std/clock with Clock, Duration, Time
 import std/http with Response
 
@@ -220,26 +220,37 @@ pub type BreakerEvent =
 
 /// How the shared state of `breaker`, `at_most`, and `rate` decides.
 pub effect Shared {
-  /// Whether a call under the breaker `key` may go now, or must wait until a time.
+  /// Whether a call under the breaker `key` may go now, must wait until a time, or waits for the
+  /// trial call to answer.
   fn breaker_ask(key: String, now: Time, failures: usize, open_for: Duration) -> BreakerDecision
+  /// A channel that wakes when the trial call of the breaker `key` has answered, or `None` if it
+  /// has already answered.
+  fn breaker_wait(key: String) -> Option[Channel[Unit]]
   /// What happened in a call of the breaker `key`.
   fn breaker_end(key: String, now: Time, outcome: Outcome) -> BreakerEnd
-  /// Takes a place under the limit `key`, if fewer than `limit` are taken.
-  fn slot_ask(key: String, limit: usize) -> Bool
-  /// Gives back a place under the limit `key`.
-  fn slot_end(key: String) -> Unit
+  /// Takes a place under the limit `key` if there is one.
+  fn slot_try(key: String, limit: usize) -> Option[i64]
+  /// Takes a place under the limit `key`, or queues for the next free one.
+  fn slot_enter(key: String, limit: usize) -> SlotTicket
+  /// Gives back a place, or leaves the queue before a place was given.
+  fn slot_leave(key: String, ticket: i64) -> Unit
   /// Takes a place in the rate `key`, or says when the next place is free.
   fn rate_ask(key: String, limit: usize, span: Duration, now: Time) -> RateDecision
 }
 
+/// What a call of the breaker did.
+pub type Outcome = Failed | Succeeded | Ignored
+
 /// The answer of the shared state to a breaker.
-pub type BreakerDecision = Allow | Until(Time) deriving (Eq, Debug)
+pub type BreakerDecision = Allow | Until(Time) | ProbeWait deriving (Eq, Debug)
 
 /// The answer of the shared state to a rate limit.
 pub type RateDecision = Take | Next(Time) deriving (Eq, Debug)
 
-/// What a call under a breaker did.
-pub type Outcome = Failed | Succeeded | Ignored
+/// A place under `at_most`, or a place in the line for it.
+pub type SlotTicket =
+  | Taken(i64)
+  | Waiting { ticket: i64, channel: Channel[Unit] }
 
 /// What a finished call did to a breaker.
 pub type BreakerEnd = Nothing | Opened(Duration) | Closed
@@ -249,111 +260,222 @@ type BreakerState = {
   until: Option[Time],
   limit: usize,
   open_for: Duration,
+  probing: Bool,
 }
 
-/// Runs `body` with one shared state for all breakers, limits, and rates inside it.
-pub fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does E {
-  let mut now = Time.from_unix_millis(0)
-  let mut breakers: Map[String, BreakerState] = Map.new()
-  let mut slots: Map[String, usize] = Map.new()
-  let mut rates: Map[String, List[Time]] = Map.new()
-  handle body() {
-    Shared.breaker_ask(key, at, failures, open_for) => {
-      if at > now { now = at }
-      let state = match breakers.get(key) {
-        Some(found) => found
-        None => BreakerState { failures: 0, until: None, limit: failures, open_for }
-      }
-      let state = { state with limit: failures, open_for }
-      match state.until {
-        Some(until) if now < until => {
-          breakers = breakers.insert(key, state)
-          resume(Until(until))
+/// Wakes one waiting task through its channel.
+fn wake(channel: Channel[Unit]) -> Unit does Async {
+  let _ = async.try_send(channel, ())
+}
+
+fn wake_all(channels: Array[Channel[Unit]]) -> Unit does Async {
+  for channel in channels {
+    wake(channel)
+  }
+}
+
+/// Runs `body` with one shared state for all breakers, limits, and rates inside it. It wakes
+/// waiting tasks, so it needs `Async`.
+pub fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does (Async, E) {
+  async.scope(fn(scope) {
+    let mut now = Time.from_unix_millis(0)
+    let mut breakers: Map[String, BreakerState] = Map.new()
+    let mut breaker_waiters: Map[String, Array[Channel[Unit]]] = Map.new()
+    let mut slots: Map[String, usize] = Map.new()
+    let mut waiters: Map[String, Array[(i64, Channel[Unit])]] = Map.new()
+    let mut owned: Map[i64, String] = Map.new()
+    let mut next_ticket: i64 = 1
+    let mut rates: Map[String, List[Time]] = Map.new()
+    handle body() {
+      Shared.breaker_ask(key, at, failures, open_for) => {
+        if at > now { now = at }
+        let state = match breakers.get(key) {
+          Some(found) => found
+          None => BreakerState {
+            failures: 0,
+            until: None,
+            limit: failures,
+            open_for,
+            probing: false,
+          }
         }
-        Some(_) => {
-          breakers = breakers.insert(key, { state with until: None })
-          resume(Allow)
-        }
-        None => {
-          breakers = breakers.insert(key, state)
-          resume(Allow)
-        }
-      }
-    }
-    Shared.breaker_end(key, at, outcome) => {
-      if at > now { now = at }
-      let state = match breakers.get(key) {
-        Some(found) => found
-        None => BreakerState {
-          failures: 0,
-          until: None,
-          limit: 5,
-          open_for: Duration.seconds(30),
-        }
-      }
-      match outcome {
-        Ignored => {
-          breakers = breakers.insert(key, state)
-          resume(Nothing)
-        }
-        Succeeded => {
-          let was = state.failures > 0 || state.until != None
-          breakers = breakers.insert(key, { state with failures: 0, until: None })
-          resume(if was { Closed } else { Nothing })
-        }
-        Failed => {
-          let failures = state.failures + 1
-          if failures >= state.limit {
-            let next = {
-              state with
-                failures: failures,
-                until: Some(plus_or_far(now, state.open_for)),
-            }
-            breakers = breakers.insert(key, next)
-            resume(Opened(state.open_for))
-          } else {
-            breakers = breakers.insert(key, { state with failures })
-            resume(Nothing)
+        let state = { state with limit: failures, open_for }
+        match state.until {
+          Some(until) if now < until => {
+            breakers = breakers.insert(key, state)
+            resume(Until(until))
+          }
+          Some(_) if !state.probing => {
+            breakers = breakers.insert(key, { state with probing: true })
+            resume(Allow)
+          }
+          Some(_) => {
+            breakers = breakers.insert(key, state)
+            resume(ProbeWait)
+          }
+          None => {
+            breakers = breakers.insert(key, state)
+            resume(Allow)
           }
         }
       }
-    }
-    Shared.slot_ask(key, limit) => {
-      let taken = match slots.get(key) { Some(count) => count, None => 0 }
-      if taken < limit {
-        slots = slots.insert(key, taken + 1)
-        resume(true)
-      } else {
-        resume(false)
+      Shared.breaker_wait(key) => {
+        let probing = match breakers.get(key) {
+          Some(state) => state.probing
+          None => false
+        }
+        if probing {
+          let channel: Channel[Unit] = scope.channel(1)
+          let list = match breaker_waiters.get(key) {
+            Some(items) => items
+            None => []
+          }
+          breaker_waiters = breaker_waiters.insert(key, list.push(channel))
+          resume(Some(channel))
+        } else {
+          resume(None)
+        }
+      }
+      Shared.breaker_end(key, at, outcome) => {
+        if at > now { now = at }
+        let state = match breakers.get(key) {
+          Some(found) => found
+          None => BreakerState {
+            failures: 0,
+            until: None,
+            limit: 5,
+            open_for: Duration.seconds(30),
+            probing: false,
+          }
+        }
+        let waiting = match breaker_waiters.get(key) {
+          Some(items) => items
+          None => []
+        }
+        breaker_waiters = breaker_waiters.remove(key)
+        match outcome {
+          Ignored => {
+            breakers = breakers.insert(key, { state with probing: false })
+            wake_all(waiting)
+            resume(Nothing)
+          }
+          Succeeded => {
+            let was = state.failures > 0 || state.until != None || state.probing
+            breakers = breakers.insert(key, {
+              state with
+                failures: 0,
+                until: None,
+                probing: false,
+            })
+            wake_all(waiting)
+            resume(if was { Closed } else { Nothing })
+          }
+          Failed => {
+            let failures = state.failures + 1
+            if failures >= state.limit {
+              let next = {
+                state with
+                  failures: failures,
+                  until: Some(plus_or_far(now, state.open_for)),
+                  probing: false,
+              }
+              breakers = breakers.insert(key, next)
+              wake_all(waiting)
+              resume(Opened(state.open_for))
+            } else {
+              breakers = breakers.insert(key, {
+                state with
+                  failures: failures,
+                  probing: false,
+              })
+              wake_all(waiting)
+              resume(Nothing)
+            }
+          }
+        }
+      }
+      Shared.slot_try(key, limit) => {
+        let taken = match slots.get(key) { Some(count) => count, None => 0 }
+        if taken < limit {
+          let ticket = next_ticket
+          next_ticket = next_ticket + 1
+          slots = slots.insert(key, taken + 1)
+          owned = owned.insert(ticket, key)
+          resume(Some(ticket))
+        } else {
+          resume(None)
+        }
+      }
+      Shared.slot_enter(key, limit) => {
+        let taken = match slots.get(key) { Some(count) => count, None => 0 }
+        let ticket = next_ticket
+        next_ticket = next_ticket + 1
+        if taken < limit {
+          slots = slots.insert(key, taken + 1)
+          owned = owned.insert(ticket, key)
+          resume(Taken(ticket))
+        } else {
+          let channel: Channel[Unit] = scope.channel(1)
+          let queue = match waiters.get(key) { Some(items) => items, None => [] }
+          waiters = waiters.insert(key, queue.push((ticket, channel)))
+          resume(Waiting { ticket, channel })
+        }
+      }
+      Shared.slot_leave(key, ticket) => {
+        match owned.get(ticket) {
+          Some(owner) => {
+            owned = owned.remove(ticket)
+            let queue = match waiters.get(owner) { Some(items) => items, None => [] }
+            if queue.len() > 0 {
+              let (next, channel) = queue[0]
+              waiters = waiters.insert(owner, queue.skip(1))
+              owned = owned.insert(next, owner)
+              wake(channel)
+            } else {
+              waiters = waiters.remove(owner)
+              let taken = match slots.get(owner) { Some(count) => count, None => 1 }
+              if taken > 1 {
+                slots = slots.insert(owner, taken - 1)
+              } else {
+                slots = slots.remove(owner)
+              }
+            }
+          }
+          None => {
+            let queue = match waiters.get(key) { Some(items) => items, None => [] }
+            let mut remaining: Array[(i64, Channel[Unit])] = []
+            for item in queue {
+              if item.0 != ticket { remaining = remaining.push(item) }
+            }
+            if remaining.len() == 0 {
+              waiters = waiters.remove(key)
+            } else {
+              waiters = waiters.insert(key, remaining)
+            }
+          }
+        }
+        resume(())
+      }
+      Shared.rate_ask(key, limit, span, at) => {
+        if at > now { now = at }
+        let prior = match rates.get(key) { Some(times) => times, None => [] }
+        let mut recent: List[Time] = []
+        for time in prior {
+          let end = plus_or_far(time, span)
+          if end > now { recent = [time, ..recent] }
+        }
+        if recent.len() < limit {
+          rates = rates.insert(key, [now, ..recent])
+          resume(Take)
+        } else {
+          let oldest = recent.last().unwrap_or(now)
+          let next = plus_or_far(oldest, span)
+          rates = rates.insert(key, recent)
+          resume(Next(next))
+        }
       }
     }
-    Shared.slot_end(key) => {
-      match slots.get(key) {
-        Some(count) if count > 1 => slots = slots.insert(key, count - 1)
-        Some(_) => slots = slots.remove(key)
-        None => ()
-      }
-      resume(())
-    }
-    Shared.rate_ask(key, limit, span, at) => {
-      if at > now { now = at }
-      let prior = match rates.get(key) { Some(times) => times, None => [] }
-      let mut recent: List[Time] = []
-      for time in prior {
-        let end = plus_or_far(time, span)
-        if end > now { recent = [time, ..recent] }
-      }
-      if recent.len() < limit {
-        rates = rates.insert(key, [now, ..recent])
-        resume(Take)
-      } else {
-        let oldest = recent.last().unwrap_or(now)
-        let next = plus_or_far(oldest, span)
-        rates = rates.insert(key, recent)
-        resume(Next(next))
-      }
-    }
-  }
+  })
 }
 
 fn plus_or_far(time: Time, duration: Duration) -> Time {
@@ -364,9 +486,11 @@ fn plus_or_far(time: Time, duration: Duration) -> Time {
 }
 
 /// Runs `body` under the breaker `key`. When the service has failed `failures` times in a row, the
-/// breaker opens for `open_for`: calls then wait for that time instead of asking. `counts` names
-/// the failures that count for this service; other failures leave the breaker as it was. A call
-/// that succeeds closes the breaker. `report`, if given, sees waits and the opening.
+/// breaker opens for `open_for`: calls then wait for that time instead of asking. After that time
+/// exactly one call tries `body`; the others wait until it answered, then run if it succeeded or
+/// wait again if it failed. `counts` names the failures that count for this service; other
+/// failures leave the breaker as it was. A call that succeeds closes the breaker. `report`, if
+/// given, sees waits and the opening.
 pub fn breaker[T, X, E](
   key: String,
   settings: Breaker,
@@ -383,6 +507,17 @@ pub fn breaker[T, X, E](
         say(report, Waited { wait })
         Async.sleep(wait)
         now = at
+      }
+      ProbeWait => match Shared.breaker_wait(key) {
+        Some(channel) => {
+          let _ = async.receive(channel)
+          let at = Clock.now()
+          if at > now { now = at }
+        }
+        None => {
+          let at = Clock.now()
+          if at > now { now = at }
+        }
       }
       Allow => {
         let at = Clock.now()
@@ -432,8 +567,9 @@ pub type LimitEvent =
   deriving (Eq, Debug)
 
 /// Runs `body` when fewer than `limit` calls under `key` are running. Other calls wait for a
-/// place when `when_full` is `Wait`, or the call gives `Err` with `Refused` when it is `Refuse`.
-/// It gives `Ok` with the result of `body`. Under `Shared`.
+/// place when `when_full` is `Wait`, in the order in which they came and woken when a place is
+/// free, or the call gives `Err` with `Refused` when it is `Refuse`. A cancelled waiter leaves the
+/// queue. It gives `Ok` with the result of `body`. Under `Shared`.
 pub fn at_most[T, E](
   key: String,
   limit: usize,
@@ -442,24 +578,30 @@ pub fn at_most[T, E](
   body: fn() -> T does (Async, Shared, E),
 ) -> Result[T, Busy] does (Async, Shared, E) {
   if limit == 0 { panic("at_most needs a limit of at least one") }
-  let mut told = false
-  while !Shared.slot_ask(key, limit) {
-    match when_full {
-      Refuse => {
-        say(report, Refused { wait: None })
-        return Err(Busy { wait: None })
+  match when_full {
+    Refuse => match Shared.slot_try(key, limit) {
+      Some(ticket) => {
+        defer Shared.slot_leave(key, ticket)
+        Ok(body())
       }
-      Wait => {
-        if !told {
-          say(report, Waited { wait: None })
-          told = true
-        }
-        Async.sleep(Duration.millis(10))
+      None => {
+        say(report, Refused { wait: None })
+        Err(Busy { wait: None })
+      }
+    }
+    Wait => match Shared.slot_enter(key, limit) {
+      Taken(ticket) => {
+        defer Shared.slot_leave(key, ticket)
+        Ok(body())
+      }
+      Waiting { ticket, channel } => {
+        defer Shared.slot_leave(key, ticket)
+        say(report, Waited { wait: None })
+        let _ = async.receive(channel)
+        Ok(body())
       }
     }
   }
-  defer Shared.slot_end(key)
-  Ok(body())
 }
 
 /// How `rate` limits calls in a time.
