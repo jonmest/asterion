@@ -39,6 +39,7 @@
   | `HttpsServer` | Answers requests for web servers over TLS |
   | `HttpSetup` | Answers requests for web servers with settings |
   | `Postgres` | Connections to a Postgres database, on the native target only |
+  | `Kafka` | Connections to servers of Kafka, on the native target only |
   | `Async` | Waiting |
   | `IO` | Calls to foreign code |
 
@@ -855,6 +856,52 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Encryption:** Connections use TLS, and the certificate of the server and its name are checked against the root certificates of the system, or those that `SSL_CERT_FILE` names. Only `?sslmode=disable` in the address turns this off; a server without TLS is a failure otherwise.
   - **Migrations:** `migrate` applies those of its list that the database does not have, in order, in one transaction and under a lock, so that programs that start together wait for each other. The table `asterion_migrations` remembers their names and statements. If the applied ones are not the first of the list, or one was changed since, it fails with `BadMigration` and changes nothing.
   - Only the native target has `Postgres`. A program that can reach one of its operations is an error for `asterion build` and `asterion run` on JavaScript. `Database` with another handler works on every target.
+- **[PRG-31]** **Kafka:** `std/kafka` has the application effect `Messages`, which code that sends and reads messages performs, and the system effect `Kafka`, with which `connect` handles it:
+  ```ml
+  type Placed = { id: i64, customer: String } deriving (Codec)
+
+  fn place(order: Placed) -> Unit does Messages, Fail[KafkaError] {
+    let _ = kafka.send(kafka.json("orders", order).with_key(order.customer))
+  }
+
+  fn bill(received: Received) -> Unit does Messages, Fail[KafkaError] {
+    let read: Result[Placed, KafkaError] = try received.decode()
+    match read {
+      Ok(order) => send_bill(order)
+      Err(_) => { let _ = kafka.send(received.forward("orders-unread")) }
+    }
+  }
+
+  fn main() -> Unit does Kafka, Async, Env, Fail[EnvError], Fail[KafkaError] {
+    kafka.connect(Env.var("KAFKA_SERVERS")) {
+      kafka.consume(kafka.group("billing", ["orders"]), bill)
+    }
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `connect[T, E]` | `fn(String, fn() -> T does (Messages, E)) -> T does (Kafka, Fail[KafkaError], E)` |
+  | `connect_with[T, E]` | The same with `Options`: `servers`, `login`, and `limit` |
+  | `json[T: Encode]`, `text`, `bytes` | `fn(String, T) -> Message`, for a topic and a value, a `local String`, or an `Array[u8]` |
+  | `with_key`, `with_header` | `fn(Message, local String) -> Message`, and the same with the name of the header before its value |
+  | `send`, `send_all` | `fn(Message) -> Place` and `fn(Array[Message]) -> Array[Place]`, `does (Messages, Fail[KafkaError])` |
+  | `group` | `fn(String, Array[String]) -> Group`, for a name and topics; its other fields are `start` and `at_once` |
+  | `consume[E]` | `fn(Group, kept fn(Received) -> Unit does (Async, E)) -> Unit does (Messages, Async, Fail[KafkaError], E)` |
+  | `decode[T: Decode]`, `decode_text` | `fn(local Received) -> T` or `String`, `does Fail[KafkaError]` |
+  | `key_text`, `header`, `forward` | The key or a header of a message that came as an `Option[String]`, and the message for another topic |
+  | `in_memory[T, E]` | For tests: `fn(Array[Message], fn() -> T does (Messages, E)) -> (T, Array[Message]) does E` |
+
+  - **Messages:** A `Message` has a topic, a value, and maybe a key and headers. All but the topic and the names of headers are bytes. Messages with the same key go to the same partition of their topic, so they stay in order. A value of `None` with a key removes the key from a topic that keeps only the last message of each.
+  - **Sending:** `send` gives the `Place` of a message, `{ topic, partition, offset }`, when every replica that is in step keeps it. A message that the client sends again because an answer was lost is kept once; its `offset` is then -1 if the server does not say it any more. `send_all` sends in the order of the array, and if it fails, some of the messages may be kept. A task that is cancelled while it waits does not take its message back.
+  - **Reading:** `consume` makes the program a member of a group, which shares out the partitions of its topics among its members, and calls its function with each message. It ends only when it is cancelled, or when it or the function fails. The messages of one partition come in order, one after the other, and those of at most `at_once` (10) partitions at the same time, each in a task of the scope of `consume`. A new group starts with the oldest messages, or with `start: Newest` with those that are sent after its first member came. A message of a transaction that was taken back never comes.
+  - **When a message is done:** A message is done when the function returned for it, and not before. The servers hear of it within a second. After a crash, a failure, a panic, or a cancelled task, every message that is not done, or that the servers have not heard of, comes again to a member of the group. So no message is lost, and one can come twice: the function has to be safe to repeat.
+  - **What cannot be handled:** Nothing is left out or tried again on its own. A failure of the function that it does not handle ends `consume` with that failure, and its message is not done. A program that goes on instead says so in the function, as `bill` does with a message that is not JSON of the type: it can leave the message out, send it to another topic, or try again.
+  - **Members that come and go:** When a partition goes to another member, the message that is being handled may end first, for at most 10 seconds. When `consume` ends, also by being cancelled or by Ctrl-C, it tells the servers what is done and leaves the group, for at most about 15 seconds, so that the others get its partitions at once. A member whose program crashed loses them when the servers have not heard of it for a while, usually 45 seconds.
+  - **Failures** are the variants of `KafkaError`: `NotConnected`, `TimedOut` with whether the message may have been kept, `NoTopic`, `Rejected` with the name that Kafka gives the reason, and `Unreadable` with the place of the message. Topics are never made on the way: one that is not there is a failure, after at most 10 seconds. No message holds the password. While `consume` runs, servers that cannot be reached are asked again without an end.
+  - **Connections** go to some servers with commas between them, such as `a.example.com:9093,b.example.com:9093`, which name the others. `connect` connects to one at once, so that wrong servers or a wrong password fail there. It takes at most `limit` (30 seconds), as does each message. Connections use TLS, and the certificate and the name of each server are checked against the root certificates of the system, or those that `SSL_CERT_FILE` names. Only `plaintext://` in front of the servers turns this off. `login` is `Nobody`, or `Plain`, `Scram256`, or `Scram512` with `user` and `password`.
+  - **Tests:** `in_memory(given, body)` handles `Messages` without a server. The messages in `given` are there already, each topic has one partition, and `consume` ends when its group is done with every message. It gives the result of `body` and all messages.
+  - Only the native target has `Kafka`, as with `Postgres` (`[PRG-28]`). `Messages` with another handler works on every target.
 - **[PRG-32]** **DynamoDB:** `std/dynamo` has the application effect `Dynamo`, which code that asks DynamoDB performs. `connect` handles it with `Http`, so it works on every target except in a browser:
   ```ml
   type Link = { code: String, url: String, visits: i64, note: Option[String] }
