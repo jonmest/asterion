@@ -9,7 +9,7 @@ What every module can use without importing it. It also has the effect `Console`
 functions `print` and `print_line` of `std/console`.
 
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
-- `Range[T]`, an opaque type. Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it. Traits: `Iter`.
+- `Range[T]`, an opaque type. Whole numbers at equal distances. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, the numbers go down. Traits: `Iter`.
 
 ```ml
 /// A value that may be missing.
@@ -102,6 +102,18 @@ pub effect Fail[E] {
 
 /// In `[E: NoFail]`, the effects that `E` stands for cannot fail.
 pub trait NoFail {}
+
+/// Whole numbers, which ranges can count.
+pub trait Step: Ord {
+  /// The number after this one.
+  fn number_after(self) -> Self
+  /// The number before this one.
+  fn number_before(self) -> Self
+  /// How many numbers of the type are smaller.
+  fn place_of_number(self) -> u64
+  /// The number that this many numbers of the type are smaller than.
+  fn number_at(place: u64) -> Self
+}
 
 /// Whole numbers whose values can be added with a check for overflow.
 pub trait CheckedAdd {
@@ -7982,6 +7994,21 @@ fn flatten[T](option: local Option[Option[T]]) -> Option[T]
 fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
 ```
 
+## `std/ordering`
+Functions for `Ordering`, which says how two values compare.
+
+```ml
+/// This order, or `next` if the two values are equal. So a comparison goes by one thing first, and
+/// then by another.
+///
+/// ```ml
+/// let people = [("Bo", 30), ("Al", 30), ("Cy", 25)]
+/// let sorted = people.sort_by(fn(a, b) b.1.compare(a.1).then(a.0.compare(b.0)))
+/// assert(sorted == [("Al", 30), ("Bo", 30), ("Cy", 25)])
+/// ```
+fn then(order: Ordering, next: Ordering) -> Ordering
+```
+
 ## `std/packed`
 Files that are read when a program is built, and that the program then carries inside itself.
 Their paths start at the folder of the modules of the package, `src`, and are literals.
@@ -8834,6 +8861,64 @@ fn text(length: usize, characters: local String) -> String does Random
 
 /// `text`, or `None` if `characters` is empty.
 fn checked_text(length: usize, characters: local String) -> Option[String] does Random
+```
+
+## `std/range`
+Functions for ranges, such as `0..10`. A loop over a range makes no array, also not when the range
+goes backwards or leaves numbers out.
+
+```ml
+/// The same numbers from the last one to the first.
+///
+/// ```ml
+/// for number in (0..3).reverse() { print_line("${number}") }  // 2, 1, 0
+/// ```
+fn reverse[T](range: Range[T]) -> Range[T]
+
+/// The first number, and every `count`th one after it. Panics if `count` is 0.
+///
+/// ```ml
+/// assert((0..10).step_by(4).to_array() == [0, 4, 8])
+/// assert((0..10).reverse().step_by(4).to_array() == [9, 5, 1])
+/// ```
+fn step_by[T: Step](range: Range[T], count: usize) -> Range[T]
+
+/// Whether `number` is one of the numbers.
+///
+/// ```ml
+/// assert((1..=6).contains(6))
+/// assert(!(0..10).step_by(2).contains(3))
+/// ```
+fn contains[T: Step](range: Range[T], number: T) -> Bool
+
+/// An array of what `change` gives for each number.
+///
+/// ```ml
+/// assert((1..=3).map(fn(number) number * number) == [1, 4, 9])
+/// ```
+fn map[T: Step, R, E](range: Range[T], change: fn(T) -> R does E) -> Array[R] does E
+
+/// An array of the numbers for which `condition` is true.
+fn filter[T: Step, E](range: Range[T], condition: fn(T) -> Bool does E) -> Array[T] does E
+
+/// Whether `condition` is true for at least one number.
+///
+/// ```ml
+/// fn is_prime(number: i32) -> Bool {
+///   number > 1 && !(2..number).any(fn(divisor) number % divisor == 0)
+/// }
+/// ```
+fn any[T: Step, E](range: Range[T], condition: fn(T) -> Bool does E) -> Bool does E
+
+/// Whether `condition` is true for every number.
+fn all[T: Step, E](range: Range[T], condition: fn(T) -> Bool does E) -> Bool does E
+
+/// An array of the numbers.
+///
+/// ```ml
+/// assert((0..3).to_array() == [0, 1, 2])
+/// ```
+fn to_array[T: Step](range: Range[T]) -> Array[T]
 ```
 
 ## `std/redis`

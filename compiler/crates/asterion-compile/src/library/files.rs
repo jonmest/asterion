@@ -25,6 +25,14 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/result.ast"),
     ),
     (
+        "std/ordering",
+        include_str!("../../../../../stdlib/src/ordering.ast"),
+    ),
+    (
+        "std/range",
+        include_str!("../../../../../stdlib/src/range.ast"),
+    ),
+    (
         "std/list",
         include_str!("../../../../../stdlib/src/list.ast"),
     ),
