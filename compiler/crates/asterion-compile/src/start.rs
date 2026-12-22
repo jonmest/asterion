@@ -107,6 +107,7 @@ pub(crate) fn waiting_effects(program: &Program, context: &Context<'_>) -> Vec<I
         context.https_client_effect(),
         context.http_parts_effect(),
         context.postgres_effect(),
+        context.kafka_effect(),
     ]
     .into_iter()
     .flatten()

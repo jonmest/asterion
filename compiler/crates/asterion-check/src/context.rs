@@ -21,7 +21,7 @@ pub struct Context<'program> {
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
-const SYSTEM_EFFECTS: [SystemEffect; 16] = [
+const SYSTEM_EFFECTS: [SystemEffect; 17] = [
     FILES,
     NET,
     HTTP,
@@ -31,6 +31,7 @@ const SYSTEM_EFFECTS: [SystemEffect; 16] = [
     HTTPS_CLIENT,
     HTTP_PARTS,
     POSTGRES,
+    KAFKA,
     SystemEffect {
         module: "std/random",
         name: "Random",
@@ -113,6 +114,12 @@ const HTTP_SETUP: SystemEffect = SystemEffect {
 const POSTGRES: SystemEffect = SystemEffect {
     module: "std/postgres",
     name: "Postgres",
+};
+
+/// The client of Kafka (PRG-31).
+const KAFKA: SystemEffect = SystemEffect {
+    module: "std/kafka",
+    name: "Kafka",
 };
 
 /// Bodies in parts, for web servers and requests (PRG-19).
@@ -335,6 +342,12 @@ impl<'program> Context<'program> {
     #[must_use]
     pub fn postgres_effect(&self) -> Option<ItemId> {
         self.effect_item(&POSTGRES)
+    }
+
+    /// The standard effect `Kafka` from `std/kafka`, if loaded (PRG-31).
+    #[must_use]
+    pub fn kafka_effect(&self) -> Option<ItemId> {
+        self.effect_item(&KAFKA)
     }
 
     /// The declaration of a standard effect, if its module is loaded.

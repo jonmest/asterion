@@ -2303,6 +2303,224 @@ fn checked[A, T, X: Display](
 fn unknown_variant[T](name: local String) -> T does Fail[DecodeError]
 ```
 
+## `std/kafka`
+Kafka as an effect: messages that are kept before the program goes on, and groups of programs that share out messages, each of which is done only when the function for it returned.
+
+- `Member`, an opaque type. A member of a group. `Messages.leave` ends the membership.
+- `Client`, an opaque type. Connections to servers. `Kafka.close` ends their use.
+
+```ml
+/// A name and a value that go with a message, next to its key and its value.
+pub type Header = { name: String, value: Array[u8] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A message to send. Messages of a topic with the same key go to the same partition, so they
+/// stay in order. A topic that keeps only the last message of each key forgets a key whose
+/// `value` is `None`.
+pub type Message = {
+  topic: String,
+  key: Option[Array[u8]],
+  value: Option[Array[u8]],
+  headers: Array[Header],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Where Kafka keeps a message: its topic, one of the partitions of the topic, and the number of
+/// the message in the partition.
+pub type Place = { topic: String, partition: i32, offset: i64 }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// A message that came.
+pub type Received = {
+  place: Place,
+  /// When it was sent, or kept, as the topic is set.
+  time: Time,
+  key: Option[Array[u8]],
+  value: Option[Array[u8]],
+  headers: Array[Header],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why Kafka did not do what was asked.
+pub type KafkaError =
+  /// No server could be reached, or it refused the login, with the reason.
+  | NotConnected(String)
+  /// A time limit ran out. The text says whether a message may have been kept.
+  | TimedOut(String)
+  /// There is no topic with this name.
+  | NoTopic(String)
+  /// The server refused for another reason, with the name that Kafka gives it, such as
+  /// `TOPIC_AUTHORIZATION_FAILED`. The name is empty if the client refused already.
+  | Rejected { code: String, message: String }
+  /// The value of a message is not what the program reads it as.
+  | Unreadable { place: Place, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Which messages a group that is new begins with.
+pub type Start =
+  /// With the first ones that are still kept.
+  | Oldest
+  /// With those that are sent after its first member came.
+  | Newest
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Programs that share out the messages of topics: each partition belongs to one member.
+pub type Group = {
+  /// The name, which every member has.
+  name: String,
+  topics: Array[String],
+  start: Start,
+  /// How many messages this member handles at the same time, each of another partition.
+  at_once: usize,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Topics of messages. Its operations wait, so other tasks can run meanwhile. Programs use the
+/// functions of this module, which perform them.
+pub effect Messages {
+  /// Sends messages in their order, and waits until every one is kept. If it fails, some of them
+  /// may be kept.
+  fn send(messages: Array[Message]) -> Array[Place] does Fail[KafkaError]
+  /// Becomes a member of a group.
+  fn join(group: Group) -> Member does Fail[KafkaError]
+  /// Waits for a message of a partition of which no message is being handled. `None` says that no
+  /// more will come, which Kafka never says, but a handler for tests does.
+  fn next(member: Member) -> Option[Received] does Fail[KafkaError]
+  /// Says that a message is done. It does not wait.
+  fn done(member: Member, place: Place) -> Unit
+  /// Ends the membership, and waits until Kafka knows which messages are done.
+  fn leave(member: Member) -> Unit
+}
+
+/// How a program says who it is.
+pub type Login =
+  /// It does not.
+  | Nobody
+  /// SASL `PLAIN`, which gives the server the password.
+  | Plain { user: String, password: String }
+  /// SASL `SCRAM-SHA-256`.
+  | Scram256 { user: String, password: String }
+  /// SASL `SCRAM-SHA-512`.
+  | Scram512 { user: String, password: String }
+
+/// How to reach Kafka, and how long to try.
+pub type Options = {
+  /// Some of the servers, such as `one.example.com:9093,two.example.com:9093`; they name the
+  /// others. Connections are encrypted and the certificates of the servers checked, unless
+  /// `plaintext://` stands in front.
+  servers: String,
+  login: Login,
+  /// How long connecting can take, and how long a message can take until it is kept.
+  limit: Duration,
+}
+
+/// The client of Kafka, which only the native target has. `connect` performs its operations.
+pub effect Kafka {
+  /// Connects to a server, so that wrong ones or a wrong password are a failure at once.
+  fn open(options: Options) -> Client does Fail[KafkaError]
+  /// Like `Messages.send`.
+  fn send(client: local Client, messages: Array[Message]) -> Array[Place] does Fail[KafkaError]
+  /// Like `Messages.join`.
+  fn join(client: local Client, group: Group) -> Member does Fail[KafkaError]
+  /// Like `Messages.next`.
+  fn next(member: Member) -> Option[Received] does Fail[KafkaError]
+  /// Like `Messages.done`.
+  fn done(member: Member, place: Place) -> Unit
+  /// Like `Messages.leave`.
+  fn leave(member: Member) -> Unit
+  /// Closes the connections.
+  fn close(client: Client) -> Unit
+}
+```
+
+```ml
+/// Makes a message with bytes.
+fn bytes(topic: String, value: Array[u8]) -> Message
+
+/// Makes a message with a text.
+fn text(topic: String, value: local String) -> Message
+
+/// Makes a message with a value as JSON.
+fn json[T: Encode](topic: String, value: T) -> Message
+
+/// The message with a key.
+fn with_key(message: Message, key: local String) -> Message
+
+/// The message with one more header.
+fn with_header(message: Message, name: String, value: local String) -> Message
+
+/// A message for another topic with the key, the value, and the headers of one that came, such as
+/// for the messages that a program could not handle.
+fn forward(received: Received, topic: String) -> Message
+
+/// Reads the value of a message from JSON. Fails with `Unreadable` if it is something else.
+fn decode[T: Decode](received: local Received) -> T does Fail[KafkaError]
+
+/// Reads the value of a message as a text. Fails with `Unreadable` if it is none.
+fn decode_text(received: local Received) -> String does Fail[KafkaError]
+
+/// The key of a message, if it has one that is a text.
+fn key_text(received: local Received) -> Option[String]
+
+/// The last header of a message with this name, if there is one and its value is a text.
+fn header(received: local Received, name: local String) -> Option[String]
+
+/// A group that starts with the oldest messages, and at most 10 messages at the same time.
+fn group(name: String, topics: Array[String]) -> Group
+
+/// Makes a member from a number, so an own handler of `Messages` can return one.
+fn member_of(number: i64) -> Member
+
+/// The number of a member, which the handler of `Messages` gave it.
+fn number(member: local Member) -> i64
+
+/// Sends a message and waits until every replica keeps it.
+fn send(message: Message) -> Place does Messages, Fail[KafkaError]
+
+/// Sends messages in their order and waits until every replica keeps them. If it fails, some of
+/// them may be kept.
+fn send_all(messages: Array[Message]) -> Array[Place] does Messages, Fail[KafkaError]
+
+/// Calls `each` with every message that the group gives this member, until it is cancelled or
+/// fails. A message is done when `each` returned. One whose `each` failed, panicked, or was
+/// cancelled comes again, to this member or to another one, so `each` can see a message twice.
+/// The messages of one partition come one after the other, and those of others at the same time.
+fn consume[E](
+  group: Group,
+  each: kept fn(Received) -> Unit does (Async, E),
+) -> Unit does Messages, Async, Fail[KafkaError], E
+
+/// The options for servers: no login, and at most 30 seconds.
+fn options(servers: String) -> Options
+
+/// Connects to `servers`, runs `body` with them, and closes the connections however `body` ends.
+fn connect[T, E](
+  servers: String,
+  body: fn() -> T does (Messages, E),
+) -> T does Kafka, Fail[KafkaError], E
+
+/// `connect` with options.
+fn connect_with[T, E](
+  options: Options,
+  body: fn() -> T does (Messages, E),
+) -> T does Kafka, Fail[KafkaError], E
+
+/// Runs `body` with topics that are only in memory, for tests, and gives its result and all
+/// messages: those of `given`, and then those that `body` sent. Each topic has one partition.
+/// `consume` ends when its group is done with every message.
+fn in_memory[T, E](
+  given: Array[Message],
+  body: fn() -> T does (Messages, E),
+) -> (T, Array[Message]) does E
+```
+
 ## `std/list`
 Linked lists.
 
@@ -3809,7 +4027,7 @@ Traces: which parts the work for a request has, how long each took, and which pr
 /// digits, the ID of a span with 16, and whether the trace is kept.
 pub type Place = { trace: String, span: String, is_kept: Bool }
   deriving (Eq, Debug)
-// Traits: Eq, Debug
+// Traits: Eq, Display, Debug
 
 /// What a span stands for.
 pub type SpanKind =
