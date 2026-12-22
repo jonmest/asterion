@@ -3,7 +3,7 @@
 //! the client of Postgres, `SQLite`, compression, and regular expressions. It is about three times
 //! the size of the plain one, so a program gets it only if code that it can reach performs
 //! `Http.open`, `HttpsClient.open`, or `HttpParts.send`, which can send requests to `https` URLs,
-//! an operation of `HttpsServer` or `HttpSetup`, whose settings may have keys, or
+//! `Net.connect_tls`, an operation of `HttpsServer` or `HttpSetup`, whose settings may have keys, or
 //! an operation of `Postgres` or `Sqlite`, or calls a function that makes bytes smaller or back, one
 //! of `std/regex`, or one for a database in memory. The third one is the full one with the client of
 //! Kafka, for a program that can perform an operation of `Kafka`.
@@ -15,13 +15,14 @@ use asterion_compile::{Library, Program};
 use asterion_core::{Body, BuiltIn, Expr, Ty};
 
 /// The operations that need TLS, with their effects.
-const WITH_TLS: [(&str, &str); 6] = [
+const WITH_TLS: [(&str, &str); 7] = [
     ("Http", "open"),
     ("HttpParts", "send"),
     ("HttpsServer", "listen"),
     ("HttpsServer", "listen_in_parts"),
     ("HttpSetup", "listen"),
     ("HttpsClient", "open"),
+    ("Net", "connect_tls"),
 ];
 
 /// The effects whose operations need the client of another server: the module, the name, and the

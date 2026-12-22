@@ -121,7 +121,6 @@ dependencies = [
  "hyper",
  "libc",
  "rustls",
- "rustls-native-certs",
  "tokio",
  "tokio-rustls",
 ]
@@ -138,7 +137,10 @@ dependencies = [
  "asterion-runtime-values",
  "libc",
  "ring",
+ "rustls",
+ "rustls-native-certs",
  "tokio",
+ "tokio-rustls",
  "zeroize",
 ]
 
@@ -184,7 +186,6 @@ dependencies = [
  "asterion-runtime-objects",
  "asterion-runtime-values",
  "rustls",
- "rustls-native-certs",
  "tokio",
  "tokio-postgres",
  "tokio-rustls",

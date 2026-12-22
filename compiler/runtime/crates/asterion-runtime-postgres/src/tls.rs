@@ -1,6 +1,5 @@
 //! TLS for connections to Postgres with rustls. The certificate of the server and its name are
-//! always checked, against the root certificates of the system, as for `https` URLs: from the file
-//! that `SSL_CERT_FILE` names or the folders of `SSL_CERT_DIR` if either is set.
+//! always checked, against the root certificates of the system, as for `https` URLs.
 
 use std::future::Future;
 use std::io;
@@ -9,9 +8,8 @@ use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 
 use asterion_runtime_database::Problem;
-use rustls::RootCertStore;
+use asterion_runtime_io::tls;
 use rustls::client::ClientConfig;
-use rustls::crypto::ring;
 use rustls::pki_types::{InvalidDnsNameError, ServerName};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio_postgres::tls::{ChannelBinding, MakeTlsConnect, TlsConnect, TlsStream};
@@ -28,20 +26,8 @@ static TLS: OnceLock<Result<Tls, Problem>> = OnceLock::new();
 /// The settings of TLS, made the first time they are needed.
 pub(crate) fn tls() -> Result<Tls, Problem> {
     let made = TLS.get_or_init(|| {
-        let found = rustls_native_certs::load_native_certs();
-        let mut roots = RootCertStore::empty();
-        roots.add_parsable_certificates(found.certs);
-        if roots.is_empty() {
-            return Err(Problem::NotConnected(
-                "no root certificates were found; name a file of them in SSL_CERT_FILE".to_owned(),
-            ));
-        }
-        let provider = Arc::new(ring::default_provider());
-        let mut config = ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .map_err(|error| Problem::NotConnected(error.to_string()))?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+        let builder = tls::builder().map_err(|problem| Problem::NotConnected(problem.0))?;
+        let mut config = builder.with_no_client_auth();
         // The name of the protocol, which `sslnegotiation=direct` needs.
         config.alpn_protocols = vec![b"postgresql".to_vec()];
         Ok(Tls(Arc::new(config)))

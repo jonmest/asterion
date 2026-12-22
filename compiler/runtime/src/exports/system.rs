@@ -120,6 +120,10 @@ pub(crate) extern "C" fn ast_net_connect(address: u64) -> Pair {
     io::net_connect(address)
 }
 
+pub(crate) extern "C" fn ast_net_connect_tls(address: u64) -> Pair {
+    io::net_connect_tls(address)
+}
+
 pub(crate) extern "C" fn ast_net_read(connection: u64, count: u64) -> Pair {
     io::net_read(connection, count)
 }

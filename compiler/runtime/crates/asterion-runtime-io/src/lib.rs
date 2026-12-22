@@ -10,6 +10,8 @@ mod net;
 pub mod race;
 pub mod reactor;
 pub mod results;
+#[cfg(feature = "tls")]
+pub mod tls;
 
 pub use files::{
     close as file_close, create_folder, create_temporary_folder, entries as file_entries,
@@ -19,7 +21,8 @@ pub use files::{
     write as file_write,
 };
 pub use net::{
-    accept as net_accept, close as net_close, connect as net_connect, listen as net_listen,
-    read as net_read, stop as net_stop, unused_connection as net_unused_connection,
-    unused_listener as net_unused_listener, write as net_write,
+    accept as net_accept, close as net_close, connect as net_connect,
+    connect_tls as net_connect_tls, listen as net_listen, read as net_read, stop as net_stop,
+    unused_connection as net_unused_connection, unused_listener as net_unused_listener,
+    write as net_write,
 };

@@ -383,6 +383,8 @@ macro_rules! with_runtime_functions {
             fn ast_net_accept(listener) -> Pair = NetAccept;
             /// `Net.connect(address)`.
             fn ast_net_connect(address) -> Pair = NetConnect;
+            /// `Net.connect_tls(address)`.
+            fn ast_net_connect_tls(address) -> Pair = NetConnectTls;
             /// `Net.read(connection, count)`.
             fn ast_net_read(connection, count) -> Pair = NetRead;
             /// `Net.write(connection, bytes)`.

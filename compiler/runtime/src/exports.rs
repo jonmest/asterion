@@ -72,7 +72,7 @@ pub(crate) use system::{
     ast_files_create_temporary_folder, ast_files_entries, ast_files_info, ast_files_list,
     ast_files_open, ast_files_permissions, ast_files_read, ast_files_read_line, ast_files_remove,
     ast_files_rename, ast_files_seek, ast_files_set_permissions, ast_files_write,
-    ast_is_error_terminal, ast_net_accept, ast_net_close, ast_net_connect,
+    ast_is_error_terminal, ast_net_accept, ast_net_close, ast_net_connect, ast_net_connect_tls,
     ast_net_listen, ast_net_read, ast_net_stop, ast_net_write, ast_print, ast_print_error_line,
     ast_print_line, ast_random_bytes, ast_read_all, ast_read_line,
 };

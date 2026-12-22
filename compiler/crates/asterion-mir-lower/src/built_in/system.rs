@@ -76,6 +76,7 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation("Net", "listen", RuntimeFunction::NetListen),
     operation("Net", "accept", RuntimeFunction::NetAccept),
     operation("Net", "connect", RuntimeFunction::NetConnect),
+    operation("Net", "connect_tls", RuntimeFunction::NetConnectTls),
     operation("Net", "read", RuntimeFunction::NetRead),
     operation("Net", "write", RuntimeFunction::NetWrite),
     operation("Net", "close", RuntimeFunction::NetClose),

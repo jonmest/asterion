@@ -55,7 +55,6 @@ external = [
     "hyper",
     "libc",
     "rustls",
-    "rustls-native-certs",
     "tokio",
     "tokio-rustls",
 ]
@@ -101,7 +100,6 @@ internal = [
 ]
 external = [
     "rustls",
-    "rustls-native-certs",
     "tokio",
     "tokio-postgres",
     "tokio-rustls",
@@ -147,7 +145,16 @@ internal = [
     "asterion-runtime-tasks",
     "asterion-runtime-values",
 ]
-external = ["argon2", "libc", "ring", "tokio", "zeroize"]
+external = [
+    "argon2",
+    "libc",
+    "ring",
+    "rustls",
+    "rustls-native-certs",
+    "tokio",
+    "tokio-rustls",
+    "zeroize",
+]
 
 # Tasks, schedulers, scopes, channels, publishers, locks, turns, and the park interface.
 [crates.asterion-runtime-tasks]

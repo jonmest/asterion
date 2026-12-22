@@ -7,11 +7,10 @@ publish.workspace = true
 
 [dependencies]
 asterion-runtime-database.workspace = true
-asterion-runtime-io.workspace = true
+asterion-runtime-io = { workspace = true, features = ["tls"] }
 asterion-runtime-objects.workspace = true
 asterion-runtime-values.workspace = true
 rustls.workspace = true
-rustls-native-certs.workspace = true
 tokio.workspace = true
 tokio-postgres.workspace = true
 tokio-rustls.workspace = true

@@ -4,8 +4,7 @@ The client of Postgres of the runtime library of the native target, on `tokio-po
 threads of the reactor (PRG-28, decision 0034). The start program
 `asterion-start-plain` does not have it. It uses `asterion-runtime-database`, which has what all
 databases have in common, `asterion-runtime-objects`, `asterion-runtime-values`,
-`asterion-runtime-io`, `tokio-postgres`, `tokio`, and for TLS `rustls`,
-`tokio-rustls`, and `rustls-native-certs`.
+`asterion-runtime-io`, `tokio-postgres`, `tokio`, and for TLS `rustls` and `tokio-rustls`.
 
 ## What is in it
 

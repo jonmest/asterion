@@ -8,7 +8,7 @@ HTTP/1.1, and for `https` TLS, with HTTP/2 when the server chooses it during the
 `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`,
 `asterion-runtime-compress`, `http-body-util`,
 `hyper`, `libc` (for the numbers of the errors of the system in `problems.rs`, and the limit of open
-files), `rustls` with `ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`. With the feature
+files), `rustls` with `ring`, `tokio`, and `tokio-rustls`. With the feature
 `compression` it also decodes brotli and zstd (decision 0035).
 
 ## What is in it
