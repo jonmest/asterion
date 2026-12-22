@@ -406,7 +406,7 @@ A program can see these differences between the targets, which [decision 0029](.
 | Crate | Job |
 |---|---|
 | [`asterion-span`](../compiler/crates/asterion-span/README.md) | Basics that all others share: numbers for files, names, and places |
-| [`asterion-spec`](../compiler/crates/asterion-spec/README.md) | The text of every rule, generated from `design/spec/`. `asterion explain` prints it |
+| [`asterion-spec`](../compiler/crates/asterion-spec/README.md) | The text of every rule, generated from `design/spec/`. `asterion doc` prints it |
 | [`asterion-diag`](../compiler/crates/asterion-diag/README.md) | What a message consists of: a rule, a place, a text, and hints |
 | [`asterion-render`](../compiler/crates/asterion-render/README.md) | Shows messages in color, or as data for other programs |
 | [`asterion-fmt`](../compiler/crates/asterion-fmt/README.md) | The formatter |

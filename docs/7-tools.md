@@ -15,7 +15,7 @@ error[MOD-24]: there is no name called `pric` here
   |                                     ^^^^
   |
   = note: did you mean `price`?
-  = see: asterion explain MOD-24
+  = see: asterion doc MOD-24
 
 1 error in 2 files
 ```
@@ -88,6 +88,7 @@ Also known as `split_by`.
 | `ast doc map` | A list of everything that is called `map` |
 | `ast doc mkdir` | What does the same here under another name |
 | `ast doc split text` | Everything with these words in its name or its comment |
+| `ast doc EFF-06` | The rule that a message names, with a wrong and a right program for the most common ones |
 | `ast doc --html` | A website with all of it in `dist/doc`, to open without a server |
 
 To document your own code, write `///` above it, and at the top of a file, before an empty line, for the module. Code between `` ```ml `` and `` ``` `` is an **example**, and `ast test` runs it, so that it cannot become wrong:

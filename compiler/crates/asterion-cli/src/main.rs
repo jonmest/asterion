@@ -36,7 +36,7 @@ use crate::run::Replace;
 use crate::test::Chosen;
 use crate::text::Shown;
 use crate::tools::watch::{self, Watching};
-use crate::tools::{check, completions, doc, explain, fmt};
+use crate::tools::{check, completions, doc, fmt};
 
 fn main() -> ExitCode {
     run().unwrap_or_else(|error| {
@@ -70,10 +70,6 @@ fn run() -> io::Result<ExitCode> {
         Some(("build", arguments)) => build_program(arguments),
         Some(("fmt", arguments)) => fmt::run(arguments, err),
         Some(("doc", arguments)) => doc::run(arguments, out, err),
-        Some(("explain", arguments)) => {
-            let id = (arguments.get_one::<String>("rule")).map_or("", String::as_str);
-            explain::run(id, out, err)
-        }
         Some(("audit", arguments)) => {
             let path = command_line::program_path(arguments);
             each(path, Heading::Output, |path, std, _, err| {

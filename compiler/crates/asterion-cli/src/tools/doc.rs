@@ -1,11 +1,12 @@
 //! `asterion doc`: the documentation of the package here, of what it uses, and of the standard
-//! library (CMD-06).
+//! library, and the rules of the language (CMD-06).
 
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
 use asterion_doc::{Answer, Found, Module, ModuleText, terminal, website};
+use asterion_spec::SpecRule;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use crate::disk::{self, Use};
@@ -22,11 +23,12 @@ const FOLDER: &str = "doc";
 pub(crate) fn command() -> Command {
     Command::new("doc")
         .about(
-            "Shows the documentation of the standard library, of this package, and of what it uses",
+            "Shows the documentation of the standard library, of this package, and of what it uses, \
+             or a rule from a message",
         )
         .arg(Arg::new("name").num_args(0..).help(
-            "A module, or a name in it, such as `std/http` or `list.map`, or words to search for; \
-             otherwise lists the modules",
+            "A module, or a name in it, such as `std/http` or `list.map`, the ID of a rule, such as \
+             `EFF-06`, or words to search for; otherwise lists the modules",
         ))
         .arg(
             Arg::new("html")
@@ -51,6 +53,12 @@ pub(crate) fn run(
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
+    let names = arguments.get_many::<String>("name").into_iter().flatten();
+    let name = names.cloned().collect::<Vec<_>>().join(" ");
+    if let Some(rule) = SpecRule::from_id(&name) {
+        show_rule(rule, out)?;
+        return Ok(ExitCode::SUCCESS);
+    }
     let mut sources = sources_here(Path::new("."), err)?;
     let title = sources.first().map(|source| source.package.clone());
     let mut library: Vec<_> = asterion_compile::library().collect();
@@ -71,13 +79,21 @@ pub(crate) fn run(
         let title = title.unwrap_or_else(|| "The standard library".to_owned());
         return write_website(&title, &modules, err);
     }
-    let names = arguments.get_many::<String>("name").into_iter().flatten();
-    let name = names.cloned().collect::<Vec<_>>().join(" ");
     if name.is_empty() {
         write!(out, "{}", terminal::modules(&modules))?;
         return Ok(ExitCode::SUCCESS);
     }
     show(&modules, &name, out, err)
+}
+
+/// Shows a rule of the language, after a wrong and a right program if there are any.
+fn show_rule(rule: SpecRule, out: &mut impl Write) -> io::Result<()> {
+    writeln!(out, "{rule}\n")?;
+    if let Some(mistake) = rule.mistake() {
+        writeln!(out, "{mistake}\n\nThe rule:")?;
+    }
+    // The terminal does not show Markdown, and bold markers only get in the way.
+    writeln!(out, "{}", rule.text().replace("**", ""))
 }
 
 /// Shows what is called `name`, or what has its words.
