@@ -194,6 +194,34 @@ const CONNECTING: &str = "import std/env with Env, EnvError\n\
 
 // [PRG-28]
 #[test]
+fn an_inner_transaction_ends_when_the_outer_one_was_finished_first() {
+    Server::during(|server| {
+        let body = r#"
+fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
+  let options = postgres.options(Env.var("DATABASE_URL"))
+  let pool = Postgres.open(options)
+  let outer = Postgres.begin(pool, None, AsSet)
+  let inner = Postgres.begin(pool, Some(outer), AsSet)
+  Postgres.finish(outer)
+  match try Postgres.run(pool, Some(inner), sql"insert into orders (customer) values (${"Ada"})") {
+    Ok(_) => Console.print_line("unexpected")
+    Err(error) => Console.print_line("${error}")
+  }
+  Postgres.finish(inner)
+  Postgres.close(pool)
+}
+"#;
+        let source = format!("{CONNECTING}{body}");
+        let printed = ran("postgres_inner_ended", &source, &server.url());
+        assert_eq!(
+            printed,
+            "the transaction around this one has ended (25P01)\n"
+        );
+    });
+}
+
+// [PRG-28]
+#[test]
 fn a_connection_is_closed_when_a_raw_statement_may_be_inside_a_transaction() {
     Server::during(|server| {
         let body = r#"

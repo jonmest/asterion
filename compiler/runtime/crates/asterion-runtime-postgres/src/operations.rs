@@ -186,8 +186,9 @@ pub fn commit(transaction: u64) -> Pair {
 /// `Postgres.finish(transaction)`. The changes that were not committed are taken back when the
 /// last operation of the transaction has ended.
 pub fn finish(transaction: u64) {
-    if SESSIONS.remove(transaction).is_none() {
-        failure::panic("the transaction has ended");
+    match SESSIONS.remove(transaction) {
+        Some(session) => session.end(),
+        None => failure::panic("the transaction has ended"),
     }
 }
 
@@ -200,7 +201,9 @@ pub fn unused(handle: Handle, number: u64) {
             }
         }
         Handle::Transaction => {
-            drop(SESSIONS.remove_number(number));
+            if let Some(session) = SESSIONS.remove_number(number) {
+                session.end();
+            }
         }
         Handle::File
         | Handle::Connection
