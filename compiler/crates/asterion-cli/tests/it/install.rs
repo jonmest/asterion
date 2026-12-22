@@ -139,3 +139,34 @@ fn the_script_leaves_another_program_named_ast_and_explains_the_path() {
     );
     place.shell(r#"grep -q "$2" "$1/../bin/ast""#, "other");
 }
+
+// [ARC-30]
+#[test]
+fn the_script_leaves_a_link_named_ast_whose_program_is_not_there_now() {
+    let place = Place::new("install_other_link");
+    place.shell(r#"ln -s "$2" "$1/../bin/ast""#, "/not/there/ast");
+    let text = printed(&place.install(SYSTEM));
+    assert!(text.contains("/ast is another program"), "{text}");
+    let link = fs::read_link(place.bin().join("ast")).unwrap();
+    assert_eq!(link, Path::new("/not/there/ast"));
+}
+
+// [ARC-30]
+#[test]
+fn the_script_installs_into_the_folder_that_it_was_given() {
+    let place = Place::new("install_cdpath");
+    let other = place.0.join("other");
+    fs::create_dir_all(other.join("bin")).unwrap();
+    let release = fs::canonicalize(place.0.join("release")).unwrap();
+    let output = Command::new("sh")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../install.sh"))
+        .args(["--from", &format!("file://{}", release.display())])
+        .args(["--to", "bin"])
+        .current_dir(&place.0)
+        .env("CDPATH", &other)
+        .env("PATH", SYSTEM)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(place.installed(), ["ast", "asterion", "asterion-start"]);
+}
