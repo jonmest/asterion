@@ -1,0 +1,241 @@
+//! YAML 1.2 as people use it: maps, lists, scalars, block texts, and anchors with a limit.
+
+import std/json with Json, Decode, DecodeError
+import std/yaml
+
+fn check(condition: Bool, message: String) -> Unit {
+  if !condition { panic(message) }
+}
+
+fn parsed(text: String) -> Json {
+  match try yaml.parse(text) {
+    Ok(value) => value
+    Err(error) => panic("${error}")
+  }
+}
+
+fn failure(text: String) -> String {
+  match try yaml.parse(text) {
+    Ok(_) => panic("there was no failure")
+    Err(error) => "${error.place}: ${error.problem}"
+  }
+}
+
+test "maps, lists, and every scalar form" {
+  let json = parsed("""
+name: Ada
+enabled: true
+also: FALSE
+nothing: null
+tilde: ~
+empty:
+no: no
+yes: yes
+on: on
+off: off
+quoted_no: "no"
+single: 'it''s'
+count: 12
+neg: -3
+ratio: 1.5
+leading: .5
+exponent: 1e3
+hex: 0x1F
+oct: 0o17
+bin: 0b101
+infinity: .inf
+negative: -.inf
+not_a_number: .nan
+date: 2024-01-02
+list:
+  - one
+  - 2
+  - key: value
+    other: 3
+  -
+    - nested
+    - list
+flow: [a, b, 3, true]
+flowmap: {x: 1, y: two}
+nested:
+  a:
+    b: c
+deep:
+- first
+- second
+""")
+  assert(json.field("name") == Some(Json.Text("Ada")))
+  assert(json.field("enabled") == Some(Json.Boolean(true)))
+  assert(json.field("also") == Some(Json.Boolean(false)))
+  assert(json.field("nothing") == Some(Json.Null))
+  assert(json.field("tilde") == Some(Json.Null))
+  assert(json.field("empty") == Some(Json.Null))
+  assert(json.field("no") == Some(Json.Text("no")))
+  assert(json.field("yes") == Some(Json.Text("yes")))
+  assert(json.field("on") == Some(Json.Text("on")))
+  assert(json.field("off") == Some(Json.Text("off")))
+  assert(json.field("quoted_no") == Some(Json.Text("no")))
+  assert(json.field("single") == Some(Json.Text("it's")))
+  assert(json.field("count") == Some(Json.Number(12.0)))
+  assert(json.field("neg") == Some(Json.Number(-3.0)))
+  assert(json.field("ratio") == Some(Json.Number(1.5)))
+  assert(json.field("leading") == Some(Json.Number(0.5)))
+  assert(json.field("exponent") == Some(Json.Number(1000.0)))
+  assert(json.field("hex") == Some(Json.Number(31.0)))
+  assert(json.field("oct") == Some(Json.Number(15.0)))
+  assert(json.field("bin") == Some(Json.Number(5.0)))
+  assert(json.field("date") == Some(Json.Text("2024-01-02")))
+  assert(json.field("deep") == Some(Json.List([Json.Text("first"), Json.Text("second")])))
+  let list = match json.field("list") {
+    Some(Json.List(items)) => items
+    other => panic("${other.debug()}")
+  }
+  assert(list.len() == 4)
+  assert(list[2].field("other") == Some(Json.Number(3.0)))
+  assert(list[3] == Json.List([Json.Text("nested"), Json.Text("list")]))
+  assert(
+    json.field("flow")
+      == Some(Json.List([Json.Text("a"), Json.Text("b"), Json.Number(3.0), Json.Boolean(true)])),
+  )
+  assert(json.field("flowmap").and_then(fn(m) m.field("y")) == Some(Json.Text("two")))
+  assert(
+    json.field("nested").and_then(fn(n) n.field("a")).and_then(fn(a) a.field("b"))
+      == Some(Json.Text("c")),
+  )
+}
+
+test "double quoted escapes and unicode" {
+  let json = parsed("s: \"a\\tb\\nc \\x41 \\u00E9 \\U0001F600 \\\"q\\\" \\\\\"\n")
+  assert(json.field("s") == Some(Json.Text("a\tb\nc A é 😀 \"q\" \\")))
+  let large: Json = parsed("n: 9007199254740993\n")
+  assert(large.field("n") == Some(Json.Text("9007199254740993")))
+}
+
+test "block texts with chomping and folding" {
+  let json = parsed("""
+literal: |
+  one
+  two
+strip: |-
+  x
+keep: |+
+  y
+
+folded: >
+  one
+  two
+
+  three
+more: >-
+  a
+    b
+  c
+indented: |2
+    keep two spaces
+""")
+  check(json.field("literal") == Some(Json.Text("one\ntwo\n")), json.field("literal").debug())
+  assert(json.field("strip") == Some(Json.Text("x")))
+  check(json.field("keep") == Some(Json.Text("y\n\n")), json.field("keep").debug())
+  check(json.field("folded") == Some(Json.Text("one two\nthree\n")), json.field("folded").debug())
+  check(json.field("more") == Some(Json.Text("a\n  b\nc")), json.field("more").debug())
+  check(
+    json.field("indented") == Some(Json.Text("  keep two spaces\n")),
+    json.field("indented").debug(),
+  )
+}
+
+test "anchors and aliases, in block and flow" {
+  let json = parsed("""
+base: &base
+  a: 1
+  b: 2
+copy: *base
+list: &list [1, 2, 3]
+again: [*list, *base]
+scalar: &word hello
+use: *word
+""")
+  assert(json.field("copy").and_then(fn(c) c.field("a")) == Some(Json.Number(1.0)))
+  let again = match json.field("again") {
+    Some(Json.List(items)) => items
+    other => panic("${other.debug()}")
+  }
+  assert(again[0] == Json.List([Json.Number(1.0), Json.Number(2.0), Json.Number(3.0)]))
+  assert(again[1].field("b") == Some(Json.Number(2.0)))
+  assert(json.field("use") == Some(Json.Text("hello")))
+}
+
+test "anchors have a limit, and an alias needs an anchor before it" {
+  let too_many = failure("""
+a: &a [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+b: &b [*a, *a, *a, *a, *a, *a, *a, *a, *a, *a]
+c: &c [*b, *b, *b, *b, *b, *b, *b, *b, *b, *b]
+d: &d [*c, *c, *c, *c, *c, *c, *c, *c, *c, *c]
+e: [*d, *d, *d, *d, *d, *d, *d, *d, *d, *d]
+""")
+  check(too_many.contains("more than") || too_many.contains("too many"), too_many)
+  let before = failure("a: *later\nb: &later 1\n")
+  check(before.contains("no anchor"), before)
+  let recursive = failure("a: &a [*a]\n")
+  check(recursive.contains("no anchor"), recursive)
+}
+
+test "what is left out is a clear failure, not a guess" {
+  assert(failure("a: !tag value\n").contains("tags"))
+  assert(
+    failure("%YAML 1.2\n---\na: 1\n").contains("directives") ||
+      failure("%YAML 1.2\n---\na: 1\n").contains("value"),
+  )
+  assert(failure("? [a, b]\n: value\n").contains("complex"))
+  assert(failure("a: 1\n<<: {b: 2}\n").contains("merge"))
+  assert(failure("a: 1\na: 2\n").contains("twice"))
+  assert(failure("a: \"open\n  close\"\n").contains("closed"))
+  assert(
+    failure("a: {b: 1\n c: 2}\n").contains("}") || failure("a: {b: 1\n c: 2}\n").contains("flow"),
+  )
+  assert(failure("---\na: 1\n---\nb: 2\n").contains("more than one document"))
+  assert(failure("a: 1\n\tb: 2\n").contains("tab"))
+  assert(failure("a: [1, 2\n").contains("[") || failure("a: [1, 2\n").contains("]"))
+}
+
+test "writing YAML and reading it again" {
+  let value = Json.Object([
+    ("name", Json.Text("no")),
+    ("count", Json.Number(2.0)),
+    ("none", Json.Null),
+    ("empty", Json.Object([])),
+    (
+      "list",
+      Json.List([
+        Json.Text("a"),
+        Json.Object([("x", Json.Number(1.0)), ("y", Json.List([Json.Boolean(true)]))]),
+      ]),
+    ),
+  ])
+  let written = yaml.to_text(value)
+  check(written.contains("\"no\""), written)
+  let back = parsed(written)
+  check(back == value, written)
+}
+
+type Settings = { name: String, count: i32 } deriving (Decode, Eq, Debug)
+
+test "reading a record through Decode names a bad place" {
+  let good: Settings = match try yaml.decode_text("name: Ada\ncount: 2\n") {
+    Ok(value) => value
+    Err(error) => panic("${error}")
+  }
+  assert(good == Settings { name: "Ada", count: 2 })
+  let result: Result[Settings, DecodeError] = try yaml.decode_text("name: Ada\ncount: two\n")
+  let bad = match result {
+    Ok(_) => panic("no failure")
+    Err(error) => "${error}"
+  }
+  check(bad.contains("count"), bad)
+}
+
+test "empty text is null, and a failure names the line and column" {
+  assert(parsed("") == Json.Null)
+  let text = failure("a: 1\nb: [1, 2\n")
+  check(text.starts_with("line 3, column") || text.starts_with("line 2, column"), text)
+}
