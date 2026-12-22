@@ -65,6 +65,17 @@ pub(crate) fn show_all<'a>(
     err.write_all(shown.as_bytes())
 }
 
+/// `text` as one word of a command for a shell: in quotes if it has more than letters, digits, and
+/// characters that no shell reads in its own way.
+pub(crate) fn shell_word(text: &str) -> String {
+    let is_plain = |letter: char| letter.is_alphanumeric() || "/._-:@%+=".contains(letter);
+    if !text.is_empty() && text.chars().all(is_plain) {
+        text.to_owned()
+    } else {
+        format!("'{}'", text.replace('\'', "'\\''"))
+    }
+}
+
 /// Says which files and folders a build left out because their names start with `.`.
 pub(crate) fn say_left_out(hidden: &[PathBuf], err: &mut impl Write) -> io::Result<()> {
     if hidden.is_empty() {
@@ -112,4 +123,18 @@ fn not_utf8(file: FileId, offset: usize) -> Report {
     let range = TextRange::empty(start);
     let location = Location::Text(Span { file, range });
     Report::new(SpecRule::LEX_01, location, "this file is not UTF-8 text")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shell_word;
+
+    // [PKG-31]
+    #[test]
+    fn a_word_of_a_command_means_only_itself() {
+        assert_eq!(shell_word("dist/shop.tar"), "dist/shop.tar");
+        assert_eq!(shell_word("my shop/$(id)"), "'my shop/$(id)'");
+        assert_eq!(shell_word("it's"), "'it'\\''s'");
+        assert_eq!(shell_word(""), "''");
+    }
 }

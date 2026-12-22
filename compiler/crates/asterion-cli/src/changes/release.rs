@@ -16,7 +16,7 @@ use crate::packages::search::{self, PackageError};
 use crate::packages::version::{Numbers, Version};
 use crate::packages::workspace;
 use crate::run::Replace;
-use crate::test;
+use crate::{test, text};
 
 /// Why a version is not published.
 #[derive(Debug)]
@@ -168,10 +168,15 @@ pub(crate) fn run(
         .and_then(|()| own.remote());
     match remote {
         Ok(remote) => {
-            let remote = remote.unwrap_or_else(|| "<repository>".to_owned());
+            // The repository chooses both names, and people copy the command.
+            let word = |name: String| text::shell_word(&name);
+            // Git would read a name that starts with `-` as an option.
+            let remote = remote.filter(|remote| !remote.starts_with('-'));
+            let remote = remote.map_or_else(|| "<repository>".to_owned(), word);
+            let pushed = text::shell_word(&tag);
             writeln!(
                 out,
-                "made the Git tag `{tag}`. Others get it after `git push {remote} {tag}`"
+                "made the Git tag `{tag}`. Others get it after `git push {remote} {pushed}`"
             )?;
             Ok(ExitCode::SUCCESS)
         }

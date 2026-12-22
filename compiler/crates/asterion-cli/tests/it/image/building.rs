@@ -121,6 +121,19 @@ fn an_image_has_the_program_and_what_the_package_names() {
 
 // [PKG-31]
 #[test]
+fn the_commands_to_start_an_image_can_be_copied() {
+    let folder = package("image it's $(id)", "", HELLO);
+    let printed = built(&folder, &HERE, None);
+    let (_, path) = printed.split_once("docker load --input ").unwrap();
+    let (path, _) = path.split_once('\n').unwrap();
+    let echo = ["-c", &format!("printf %s {path}")];
+    let word = Command::new("sh").args(echo).output().unwrap().stdout;
+    let file = folder.join("dist/hello.tar");
+    assert_eq!(String::from_utf8(word).unwrap(), file.to_str().unwrap());
+}
+
+// [PKG-31]
+#[test]
 fn an_image_can_be_read_by_docker_with_its_older_store() {
     let folder = package("image_docker", "name = \"ghcr.io/acme/hello\"\n", HELLO);
     built(&folder, &HERE, None);

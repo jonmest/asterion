@@ -441,7 +441,8 @@ fn say_how(
     file: &Path,
     err: &mut impl Write,
 ) -> io::Result<()> {
-    writeln!(err, "load it with: docker load --input {}", file.display())?;
+    let file = text::shell_word(&file.to_string_lossy());
+    writeln!(err, "load it with: docker load --input {file}")?;
     let ports = subject.settings.ports.iter();
     let mut options: Vec<_> = ports
         .map(|port| format!("--publish {port}:{port} "))
