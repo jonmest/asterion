@@ -416,11 +416,13 @@ impl Checker<'_, '_> {
             }
             checker.expr(then, want)
         });
+        self.forget_after_error(then, before);
         if let Some(otherwise) = otherwise {
             let want = want.or_else(|| self.same_as(then, first));
             let in_first = self.resumed();
             self.set_resumed(before);
             let second = self.expr(otherwise, want);
+            self.forget_after_error(otherwise, before);
             self.set_resumed(in_first.or_else(|| self.resumed()));
             return if self.unifier.is(first, Primitive::Never) {
                 second
@@ -454,6 +456,7 @@ impl Checker<'_, '_> {
                     checker.guard(guard);
                 }
                 let found = checker.expr(arm.value, want);
+                checker.forget_after_error(arm.value, before);
                 want = want.or_else(|| checker.same_as(arm.value, found));
                 if result.is_none_or(|result| checker.unifier.is(result, Primitive::Never)) {
                     result = Some(found);

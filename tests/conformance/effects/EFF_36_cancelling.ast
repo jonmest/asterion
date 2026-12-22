@@ -214,9 +214,9 @@ test "a handler stopping a defer during sibling failure panics even inside try" 
       Async.sleep(Duration.millis(10))
       Fail.raise("first")
     })
-    ()
+    true
   }) {
-    Abort.stop() => ()
+    Abort.stop() => false
   }
   ()
 }

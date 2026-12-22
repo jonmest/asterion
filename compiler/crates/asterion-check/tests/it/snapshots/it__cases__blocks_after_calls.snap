@@ -35,7 +35,6 @@ fn c() -> Unit {
 }
 fn d() -> i32 { run { let f = fn() { return 1 }; let _ = f() }; 2 }
 => main:3 error[EXP-50] `return 2`: `return` cannot leave the block after a call; its last expression is its value
-=> main:3 error[TYP-15] `2`: this should be `Unit`, but is `i32` (this is the value of the block after the call)
 => main:8 error[EXP-50] `break`: `break` cannot leave the block after a call
 => main:13 error[EXP-50] `continue`: `continue` cannot leave the block after a call
 

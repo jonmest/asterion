@@ -65,7 +65,7 @@ fn three(f: fn() -> i32 does Ask) -> i32 {
   let result = handle f() { Ask.ask() => { asked = asked + 1; while asked > 5 { break }; resume(asked) } }
   result + asked
 }
-=> main:3 error[EXP-22] `return 1`: `return` cannot leave a handler clause
+=> main:3 error[EXP-22] `return 1`: `return` cannot leave a handler clause (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
 => main:6 error[EFF-14] `resume`: a loop cannot `resume`, because it could do that more than once
 
 trait Counter { fn grow(self) -> Unit }

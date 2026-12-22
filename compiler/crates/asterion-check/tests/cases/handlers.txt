@@ -53,3 +53,42 @@ effect Shop[X] {
   fn give() -> Unit does Fail[X], Fail[X]
   fn lend() -> Unit does Two
 }
+----
+effect Store { fn load(id: i32) -> i32; fn save(id: i32) -> Unit; fn sell(id: i32) -> i32 does Fail[String]; fn stop() -> Never }
+fn work() -> Unit does Store { Store.save(Store.load(1)) }
+fn warned() -> Unit {
+  handle work() {
+    Store.load(id) => ()
+    Store.save(_) => { let _ = 1 }
+    Store.sell(_) => ()
+    Store.stop() => ()
+  }
+}
+fn fine(is_open: Bool) -> Unit {
+  handle work() {
+    Store.load(id) => if is_open { resume(id) } else { () }
+    Store.save(_) => panic("no")
+    Store.sell(id) => resume(Ok(id))
+    Store.stop() => ()
+  }
+}
+fn on_purpose() -> Bool {
+  handle work() { Store.load(_) => false, Store.save(_) => false, Store.sell(_) => false, Store.stop() => false, return _ => true }
+}
+----
+effect Store { fn name() -> String; fn sell(id: i32) -> i32 does Fail[String]; fn has(id: i32) -> Bool }
+fn work() -> Unit does Store, Fail[String] { let _ = (Store.name(), Store.sell(1), Store.has(1)) }
+fn forgotten() -> Unit does Fail[String] {
+  handle work() { Store.name() => "Ada", Store.sell(id) => id, Store.has(_) => if true { true } else { resume(false) } }
+}
+fn returned() -> i32 {
+  handle { let _ = (Store.name(), Store.has(1)); 1 } {
+    Store.name() => return resume("Ada")
+    Store.has(id) => {
+      if id == 1 { return resume(false) }
+      if id == 2 { return 3 } else { () }
+      resume(true)
+    }
+    Store.sell(_) => match 1 { 1 => return resume(Ok(1)), _ => resume(Ok(2)) }
+  }
+}

@@ -309,7 +309,7 @@ fn g() -> i32 { let x = handle Fail.raise(true) { Fail.raise(_) => 1 }; x }
 test "h" { discount_all() }
 fn discount_all() -> Unit { handle { discount(1); discount(2) } {
   Store.load(id) => resume(Order { id, total: get_total() })
-  Store.save(_) => ()
+  Store.save(_) => resume(())
 } }
 fn get_total() -> i32 { 1 }
 fn i(load: fn(i32) -> Order does Store) -> Unit {}

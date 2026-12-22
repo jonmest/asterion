@@ -314,6 +314,9 @@ impl Checker<'_, '_> {
             Some(shown) => shown.add_to(report),
             None => report,
         };
+        if let Some(advice) = self.advice_for_answer(found, want.ty) {
+            return report.note(advice);
+        }
         if are_numbers {
             let report = self.where_fixed(report, found, node);
             return self.number_advice(report, found, want.ty);

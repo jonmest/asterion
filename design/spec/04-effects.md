@@ -57,6 +57,14 @@
 - **[EFF-12]** Inside a handler clause, `resume(val)` resumes the suspended computation from the operation site with `val` and evaluates to the final result of the handled block. The handler stays in place for the rest of the computation, so later operations reach it too. Operations performed by a clause itself go to the handlers further out.
 - **[EFF-39]** A `handle` expression SHALL have exactly one clause for every operation of each effect it handles. A missing or repeated clause is a compile-time error.
 - **[EFF-13]** A handler clause that finishes without calling `resume` **stops** the handled computation: the rest of that computation never runs, its pending `defer` expressions run per `[EXP-33]`, and the `handle` expression then returns the clause's value (e.g., converting `Fail.raise(e)` into `Err(e)`). Any operation MAY be stopped by its handler. An operation that returns `Never` can only be stopped; calling `resume` in its clause is a compile-time error.
+  - A clause that can call `resume`, does so on none of its paths, and ends with the value `()` gets a warning, because it looks the same as one that forgot it. To go on, it calls `resume`, and to stop on purpose, it gives a value that says so, as `false` here:
+    ```ml
+    let is_saved = handle work() {
+      Store.load(id) => resume(find(id))
+      Store.save(_) => false            // the rest of `work` does not run
+      return _ => true
+    }
+    ```
 - **[EFF-14]** **`resume` at most once:** On every path through a clause, `resume` SHALL be called at most once, because continuing the same code twice would also run its cleanup twice. It SHALL be called directly in the clause: it is not a value, and it SHALL NOT be used in a closure, a loop, or a `defer` expression.
   ```ml
   handle work() {

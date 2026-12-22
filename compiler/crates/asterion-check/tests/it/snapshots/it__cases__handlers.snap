@@ -93,3 +93,53 @@ effect Shop[X] {
 => main:3 error[EFF-44] `Fail[String]`: `buy` has the effects `Fail[i32]` and `Fail[String]`, but an operation has at most one `Fail` (make one type of both, as in `type Problem = SoldOut | Broken(String)`, and write `Fail[Problem]`) [line 3: the first one]
 => main:4 error[EFF-44] `Fail[i32]`: `sell` has the effects `Fail[X]` and `Fail[i32]`, but an operation has at most one `Fail` (make one type of both, as in `type Problem = SoldOut | Broken(String)`, and write `Fail[Problem]`) [line 4: the first one]
 => main:6 error[EFF-44] `Two`: `lend` has the effects `Fail[i32]` and `Fail[String]`, but an operation has at most one `Fail` (make one type of both, as in `type Problem = SoldOut | Broken(String)`, and write `Fail[Problem]`)
+
+effect Store { fn load(id: i32) -> i32; fn save(id: i32) -> Unit; fn sell(id: i32) -> i32 does Fail[String]; fn stop() -> Never }
+fn work() -> Unit does Store { Store.save(Store.load(1)) }
+fn warned() -> Unit {
+  handle work() {
+    Store.load(id) => ()
+    Store.save(_) => { let _ = 1 }
+    Store.sell(_) => ()
+    Store.stop() => ()
+  }
+}
+fn fine(is_open: Bool) -> Unit {
+  handle work() {
+    Store.load(id) => if is_open { resume(id) } else { () }
+    Store.save(_) => panic("no")
+    Store.sell(id) => resume(Ok(id))
+    Store.stop() => ()
+  }
+}
+fn on_purpose() -> Bool {
+  handle work() { Store.load(_) => false, Store.save(_) => false, Store.sell(_) => false, Store.stop() => false, return _ => true }
+}
+=> main:5 warning[EFF-13] `load`: this clause does not call `resume`, so the code after `Store.load(...)` never runs (write `resume(...)` to go on, or stop on purpose with a value other than `()`, such as `false`)
+=> main:5 warning[ARC-21] `id`: `id` is never used; write `_` if that is on purpose
+=> main:6 warning[EFF-13] `save`: this clause does not call `resume`, so the code after `Store.save(...)` never runs (write `resume(())` to go on, or stop on purpose with a value other than `()`, such as `false`)
+=> main:7 warning[EFF-13] `sell`: this clause does not call `resume`, so the code after `Store.sell(...)` never runs (write `resume(Ok(...))` to go on, or stop on purpose with a value other than `()`, such as `false`)
+
+effect Store { fn name() -> String; fn sell(id: i32) -> i32 does Fail[String]; fn has(id: i32) -> Bool }
+fn work() -> Unit does Store, Fail[String] { let _ = (Store.name(), Store.sell(1), Store.has(1)) }
+fn forgotten() -> Unit does Fail[String] {
+  handle work() { Store.name() => "Ada", Store.sell(id) => id, Store.has(_) => if true { true } else { resume(false) } }
+}
+fn returned() -> i32 {
+  handle { let _ = (Store.name(), Store.has(1)); 1 } {
+    Store.name() => return resume("Ada")
+    Store.has(id) => {
+      if id == 1 { return resume(false) }
+      if id == 2 { return 3 } else { () }
+      resume(true)
+    }
+    Store.sell(_) => match 1 { 1 => return resume(Ok(1)), _ => resume(Ok(2)) }
+  }
+}
+=> main:4 error[TYP-15] `"Ada"`: this should be `Unit`, but is `String` (to give this to the code that called `name`, write `resume(...)` around it) [line 3: the type of the result]
+=> main:4 error[TYP-15] `id`: this should be `Unit`, but is `i32` (to give this to the code that called `sell`, write `resume(Ok(...))` around it) [line 3: the type of the result]
+=> main:4 error[TYP-15] `true`: this should be `Unit`, but is `Bool` (to give this to the code that called `has`, write `resume(...)` around it) [line 3: the type of the result]
+=> main:8 error[EXP-22] `return resume("Ada")`: `return` cannot leave a handler clause (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
+=> main:10 error[EXP-22] `return resume(false)`: `return` cannot leave a handler clause (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
+=> main:11 error[EXP-22] `return 3`: `return` cannot leave a handler clause (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
+=> main:14 error[EXP-22] `return resume(Ok(1))`: `return` cannot leave a handler clause (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
