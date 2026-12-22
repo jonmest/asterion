@@ -8,6 +8,7 @@
   }
   ```
 - **[PRG-02]** `main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.args()`.
+- **[PRG-36]** `ExitCode` is an opaque type of the prelude around a whole number from 0 to 255. `exit_code(number)` makes one from such a number, and panics for another; `exit_number(exit_code)` gives its number. Values of `ExitCode` are equal when their numbers are equal.
 - **[PRG-03]** The effect row of `main` MAY contain only system effects (`[PRG-06]`) and `Fail[X]`, where `X` implements `Display`. Every other effect SHALL be handled inside the program. The row of `main` therefore lists everything the program can do to the outside world.
 - **[PRG-10]** Library code SHALL NOT assume which handlers `main` installs. Its signatures name the effects it needs, and nothing else is available to it.
 

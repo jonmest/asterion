@@ -1,0 +1,10 @@
+// [PRG-36]
+
+test "an exit code is a number from 0 to 255" {
+  assert(exit_code(0) == exit_code(0))
+  assert(exit_code(7) != exit_code(8))
+  assert(exit_number(exit_code(7)) == 7)
+  assert(exit_number(exit_code(255)) == 255)
+  assert(assert_panics(fn() exit_code(-1)).contains("0 to 255"))
+  assert(assert_panics(fn() exit_code(256)).contains("0 to 255"))
+}

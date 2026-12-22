@@ -117,10 +117,17 @@ impl Start<'_, '_> {
         let result = Written::silent(*self.context, self.main, types, |written| {
             written.ty(self.function.result, source)
         });
+        let is_exit_code = matches!(
+            types.get(result),
+            Ty::Named(id, arguments)
+                if self.context.prelude_type("ExitCode") == Some(*id)
+                    && arguments.is_empty()
+        );
         if !matches!(
             types.get(result),
             Ty::Primitive(Primitive::Unit) | Ty::Error(_)
-        ) {
+        ) && !is_exit_code
+        {
             let node = self.signature.types[self.function.result].node;
             let name = self.text(types, result);
             let message = format!("`main` returns `Unit`, and not `{name}`");

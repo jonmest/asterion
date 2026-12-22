@@ -7,6 +7,7 @@ This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit 
 ## The prelude: what needs no import
 What every module can use without importing it. It also has the effect `Console` and the functions `print` and `print_line` of `std/console`.
 
+- `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
 - `Range[T]`, an opaque type. Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it. Traits: `Iter`.
 
 ```ml
@@ -109,6 +110,12 @@ pub trait CheckedAdd {
 ```
 
 ```ml
+/// The exit code with this number, which is from 0 to 255. Panics for another number.
+fn exit_code(code: i32) -> ExitCode
+
+/// The number of an exit code, from 0 to 255.
+fn exit_number(code: local ExitCode) -> i32
+
 /// Stops the program, because it has a bug. The message also says where the call is.
 fn panic(message: local String) -> Never
 

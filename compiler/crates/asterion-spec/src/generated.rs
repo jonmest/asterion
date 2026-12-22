@@ -511,6 +511,8 @@ impl SpecRule {
     pub const PRG_01: Self = Self { id: "PRG-01", text: "A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library. A single file that `asterion run` or `asterion build` is given is the module `main`, whatever its name.\n```ml\nfn main() -> Unit does Console {\n  print_line(\"Hello!\")\n}\n```" };
     /// `PRG-02`
     pub const PRG_02: Self = Self { id: "PRG-02", text: "`main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.args()`." };
+    /// `PRG-36`
+    pub const PRG_36: Self = Self { id: "PRG-36", text: "`ExitCode` is an opaque type of the prelude around a whole number from 0 to 255. `exit_code(number)` makes one from such a number, and panics for another; `exit_number(exit_code)` gives its number. Values of `ExitCode` are equal when their numbers are equal." };
     /// `PRG-03`
     pub const PRG_03: Self = Self { id: "PRG-03", text: "The effect row of `main` MAY contain only system effects (`[PRG-06]`) and `Fail[X]`, where `X` implements `Display`. Every other effect SHALL be handled inside the program. The row of `main` therefore lists everything the program can do to the outside world." };
     /// `PRG-10`
@@ -880,6 +882,7 @@ impl SpecRule {
         Self::GRM_21,
         Self::PRG_01,
         Self::PRG_02,
+        Self::PRG_36,
         Self::PRG_03,
         Self::PRG_10,
         Self::PRG_04,

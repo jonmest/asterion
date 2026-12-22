@@ -19,6 +19,22 @@ pub type Result[T, E] =
   | Err(E)
   deriving (Eq, Debug)
 
+/// The code a program ends with, from 0 to 255. `main` may return it.
+pub opaque type ExitCode = i32
+  deriving (Eq)
+
+/// The exit code with this number, which is from 0 to 255. Panics for another number.
+pub fn exit_code(code: i32) -> ExitCode {
+  if code < 0 || code > 255 { panic("an exit code is a number from 0 to 255") }
+  ExitCode(code)
+}
+
+/// The number of an exit code, from 0 to 255.
+pub fn exit_number(code: local ExitCode) -> i32 {
+  let ExitCode(number) = code
+  number
+}
+
 /// How two values compare.
 pub type Ordering =
   | Less

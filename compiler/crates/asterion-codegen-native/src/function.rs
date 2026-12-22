@@ -278,7 +278,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             }
             Convention::Entry => {
                 let zero = self.builder.ins().iconst(I64, 0);
-                self.builder.ins().return_(&[zero, value])
+                self.builder.ins().return_(&[value, zero])
             }
         };
         Ok(())
