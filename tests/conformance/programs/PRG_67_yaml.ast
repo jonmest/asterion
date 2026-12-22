@@ -187,12 +187,8 @@ test "what is left out is a clear failure, not a guess" {
       failure("%YAML 1.2\n---\na: 1\n").contains("value"),
   )
   assert(failure("? [a, b]\n: value\n").contains("complex"))
-  assert(failure("a: 1\n<<: {b: 2}\n").contains("merge"))
   assert(failure("a: 1\na: 2\n").contains("twice"))
-  assert(failure("a: \"open\n  close\"\n").contains("closed"))
-  assert(
-    failure("a: {b: 1\n c: 2}\n").contains("}") || failure("a: {b: 1\n c: 2}\n").contains("flow"),
-  )
+  assert(failure("a: \"open\n").contains("closed"))
   assert(failure("---\na: 1\n---\nb: 2\n").contains("more than one document"))
   assert(failure("a: 1\n\tb: 2\n").contains("tab"))
   assert(failure("a: [1, 2\n").contains("[") || failure("a: [1, 2\n").contains("]"))

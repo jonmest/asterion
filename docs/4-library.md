@@ -5852,11 +5852,15 @@ fn new_random() -> Uuid does Random
 ```
 
 ## `std/yaml`
-YAML 1.2 as people use it: maps, lists, scalars, block texts, and anchors with a limit. What YAML 1.2 does not have here, such as tags and several documents, is a clear failure.
+YAML 1.2 as people use it: maps, lists, scalars over several lines, block texts, anchors with a limit, several documents, and merge keys from YAML 1.1. Tags and complex keys are a clear failure.
 
 ```ml
-/// Reads YAML text into a `Json` value. `no`, `yes`, `on`, and `off` are text.
+/// Reads YAML text into a `Json` value. `no`, `yes`, `on`, and `off` are text, as YAML 1.2 says.
+/// A text that holds more than one document is a failure; `parse_all` reads all of them.
 fn parse(text: local String) -> Json does Fail[DecodeError]
+
+/// Reads all documents of a YAML text, in order. An empty text has none.
+fn parse_all(text: local String) -> Array[Json] does Fail[DecodeError]
 
 /// Reads a value of a type from YAML text through `Decode`.
 fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]

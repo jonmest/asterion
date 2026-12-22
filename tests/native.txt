@@ -254,6 +254,8 @@ programs/PRG_35_traces.ast
 programs/PRG_36_bytes_as_text.ast
 programs/PRG_66_settings.ast
 programs/PRG_67_yaml.ast
+programs/PRG_67_yaml_files.ast
+programs/PRG_67_yaml_syntax.ast
 programs/PRG_67_toml.ast
 programs/PRG_67_toml_cases.ast
 programs/PRG_65_cache.ast
