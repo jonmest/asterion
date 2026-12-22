@@ -19,7 +19,8 @@ counts for tests. It takes a lowered MIR `Program` from `asterion-mir` and gives
    never calls `catch_panic` gets nothing from it (`asterion_mir::ends::catches`).
 3. **`release_early`** (`src/release.rs`) moves the `Drop` of a local from the end of its block to
    right after its last use, so that the lists at the ways out of a function hold only what is
-   alive there. The check of MIR proves the result as it proves the counts.
+   alive there. The check of MIR proves the result as it proves the counts. A variable that a
+   debugger shows keeps its value until its block ends.
 4. **`remove_copies`** (`src/copies.rs`) removes the copy of a mutable variable when the copy is
    only read before the variable changes, and **`remove_borrowed_counts`** (`src/borrows.rs`)
    removes the `Dup` and `Drop` of a borrowed field read that is only read before its

@@ -104,7 +104,8 @@ pub fn count() -> usize {
     tasks().filter(|task| is_one(task)).count()
 }
 
-fn tasks() -> impl Iterator<Item = Arc<Cell>> {
+/// The tasks of `main`, in the order of their numbers.
+pub(super) fn tasks() -> impl Iterator<Item = Arc<Cell>> {
     let all: Vec<(Id, _)> = registry::all_tasks(Clock::Real);
     all.into_iter().map(|(_, task)| task)
 }

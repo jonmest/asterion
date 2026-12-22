@@ -31,6 +31,7 @@ mod stopping;
 mod waiting;
 mod world;
 
+pub use debugger::tasks_for_debugger;
 pub use exports::{
     ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_elapsed,
     ast_async_lock, ast_async_publish, ast_async_publisher, ast_async_receive, ast_async_scope,
@@ -58,5 +59,5 @@ use running::{
 };
 use scopes::cancel;
 use shared::{channels, kept, locks, publishers, turns};
-use waiting::{lines, outside, seen, waking};
+use waiting::{debugger, lines, outside, seen, waking};
 use world::{After, Id, Numbered, World, hand_over, with};

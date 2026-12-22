@@ -20,7 +20,7 @@ uses `asterion-abi`, `asterion-runtime-objects`, `corosensei`, and `libc`.
 - **`readable.rs`.** Reads a word that may not be there: the handler of `SIGSEGV` goes on after such
   a fault.
 - **`asleep.rs`.** Where a fiber that waits stopped, and since when, for the list of what every task
-  does (PRG-55).
+  does (PRG-55), and for a debugger that goes to a task (PRG-76).
 - **`threads.rs`.** The threads that run the program, and what they do now, asked with `SIGPROF`:
   for the calls of a task that runs, and, by a timer of each thread, for the samples of a profile
   (PRG-56). `ring.rs` is the room for the samples of a thread.

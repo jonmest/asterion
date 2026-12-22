@@ -5,6 +5,7 @@ use asterion_core::{Body, Function as CoreFunction, Program as CoreProgram, Test
 use asterion_span::{FileId, UnorderedSet};
 
 use crate::code::function::Lowering;
+use crate::code::names::{self, Naming, Paths};
 use crate::code::rounds::{self, Inputs};
 use crate::context::Context;
 use crate::effects::{self, Written};
@@ -35,8 +36,34 @@ pub fn lower_with_standard(
     core: &CoreProgram,
     standard: &UnorderedSet<FileId>,
 ) -> Result<Program, Problem> {
+    lower_in(Context::new(core, standard)?, standard, |_| None)
+}
+
+/// Lowers a program for a debugger: it knows its variables and their types, each variable keeps its
+/// value until its block ends, and no function is copied into another one.
+///
+/// # Errors
+/// As those of `lower_with_standard`.
+pub fn lower_for_debugger(
+    core: &CoreProgram,
+    standard: &UnorderedSet<FileId>,
+    paths: Paths<'_>,
+) -> Result<Program, Problem> {
     let mut context = Context::new(core, standard)?;
+    context.naming = Some(Naming::new(paths.folder));
+    lower_in(context, standard, paths.of)
+}
+
+fn lower_in(
+    mut context: Context<'_>,
+    standard: &UnorderedSet<FileId>,
+    path_of: impl Fn(FileId) -> Option<String>,
+) -> Result<Program, Problem> {
+    let core = context.core;
     for function in &core.functions {
+        if let Some(naming) = &mut context.naming {
+            naming.path = path_of(function.id.file).unwrap_or_default();
+        }
         lower_function(&mut context, function)?;
     }
     let start = start(&mut context)?;
@@ -64,6 +91,9 @@ pub fn lower_with_standard(
         // A program that makes no objects itself has such a place as well (`Program::is_profiled`).
         context.sites.making("object", None);
     }
+    if context.naming.is_some() {
+        names::add_functions(&mut context)?;
+    }
     let pure = pure_functions(&context, core, standard)?;
     let mut functions = Vec::new();
     for function in context.output {
@@ -77,7 +107,14 @@ pub fn lower_with_standard(
         main,
         tests,
         sites: Vec::new(),
+        names: context.naming.map(Naming::finish),
     };
+    if program.names.is_some() {
+        return Ok(Program {
+            sites: context.sites.all,
+            ..program
+        });
+    }
     Ok(inline::inline_program(program, &pure, context.sites))
 }
 
@@ -108,37 +145,23 @@ fn lower_function<'core>(
     let allowed = !context.is_trait_member(function.id);
     let mut lowering = Lowering::new(context, &function.body);
     lowering.direct_row_allowed = allowed;
+    lowering.start = function.body.places.start();
     let parameters = rounds::lower_code(&mut lowering, function)?;
-    let (body, locals) = lowering.finish();
-    context.define(
-        id,
-        Function {
-            name: function.name.clone(),
-            convention: Convention::Code,
-            parameters,
-            locals,
-            body,
-        },
-    )
+    lowering.finish(id, function.name.clone(), parameters)
 }
 
 /// A test: its code as a function, and a function that the runtime library calls.
 fn lower_test<'core>(context: &mut Context<'core>, test: &'core CoreTest) -> Lowered<Test> {
+    if let (Some(naming), Some(start)) = (&mut context.naming, test.body.places.start()) {
+        // Only the program itself has tests, so the path in its package is that from its folder.
+        naming.path = start.file;
+    }
     let id = context.reserve()?;
     let mut lowering = Lowering::new(context, &test.body);
+    lowering.start = test.body.places.start();
     let mut inputs = Inputs::default();
     lowering.lower_once(&mut inputs)?;
-    let (body, locals) = lowering.finish();
-    context.define(
-        id,
-        Function {
-            name: format!("test {}", test.name),
-            convention: Convention::Code,
-            parameters: inputs.all,
-            locals,
-            body,
-        },
-    )?;
+    lowering.finish(id, format!("test {}", test.name), inputs.all)?;
     let called = Called {
         target: id,
         body: &test.body,

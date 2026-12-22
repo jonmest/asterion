@@ -160,7 +160,11 @@ fn places_of(
         Some(&*file.module)
     };
     let name = shown_name(module.unwrap_or("main"), &code.project.text(item.name));
-    asterion_core::Places::new(body, name, file.shown.clone(), |id| {
+    let start = file.line_number(Anchor {
+        item,
+        node: NodeId::ROOT,
+    });
+    asterion_core::Places::new(body, name, file.shown.clone(), start, |id| {
         let node = *places.get(&id)?;
         file.line_number(Anchor { item, node })
     })

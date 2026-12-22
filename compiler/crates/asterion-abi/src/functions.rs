@@ -130,6 +130,8 @@ macro_rules! with_runtime_functions {
             fn ast_is_error_terminal() -> Word = IsErrorTerminal;
             /// `Inspect.tasks()`: what every task does now, as text (PRG-55).
             fn ast_inspect_tasks() -> Word = InspectTasks;
+            /// Text for a debugger, with a line for each task that has not ended (PRG-76).
+            fn ast_debugger_tasks() -> Word = DebuggerTasks;
             /// `Inspect.processor(time)`: the profile, or why there is none, as a `Result` (PRG-56).
             fn ast_inspect_processor(millis) -> Pair = InspectProcessor;
             /// `Inspect.memory()`: the profile of the objects that live, as bytes (PRG-57).

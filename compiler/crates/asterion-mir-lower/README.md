@@ -17,6 +17,7 @@ makes static objects and values outside functions (`statics.rs`), and builds the
 |---|---|
 | `context.rs`, `types.rs`, `statics.rs` | The state of the whole program, the types of Core as MIR needs them, and static objects |
 | `code/` | Expressions, calls, closures, and arrays inside a function, and the places of arrays that change in place (`code/places.rs`); `code/function.rs` has `Lowering`, the state of one function, and `code/rounds.rs` lowers its parameters and makes a loop of a function that ends by calling itself (EXP-30) |
+| `code/names.rs` | For a debugger: the names of functions and variables, the descriptions of their types, and a local for each variable |
 | `control/` | `match`, and the loops that `for` makes (counting, walking arrays and lists, asking an iterator) |
 | `effects/` | Handlers, `handle` (`effects/handle/`), `try`, the stop signal that leaves code, and the text of types and rows as keys of handlers (`effects/keys/`) |
 | `evidence/` | The objects that say how a type implements a trait, which generic code gets as arguments |
@@ -41,6 +42,8 @@ it was the last number before it adds one.
 - `Problem::NotYet(Feature)` is a feature that the native target does not support yet; the user
   sees `not yet on the native target: ...`. `Problem::Broken` is a contradiction in what the
   earlier steps made, which is a mistake in the compiler.
+- `lower_for_debugger` gives the same program with `names`, with a local of its own for each
+  variable (PRG-76). It needs the paths of the files, which Core does not have.
 - The result passes `asterion_mir_verify::verify(..., Stage::Lowered)`.
 
 ## Heads-up when changing it
