@@ -31,6 +31,12 @@ test "elements by their key" {
   assert(none.count_by(fn(number) number).is_empty())
 }
 
+test "one large group takes no longer than many small ones" {
+  // Copying the group for each of its elements would take minutes.
+  let grouped = (0..200000).to_array().group_by(fn(_) "all")
+  assert(grouped.values()[0].len() == 200000)
+}
+
 test "the first of equal keys stays" {
   let cards =
     [Card { number: 2, name: "a" }, Card { number: 1, name: "b" }, Card { number: 2, name: "c" }]
