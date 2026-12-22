@@ -237,7 +237,7 @@ pub fn holding[T, E](
 
 /// What the file at `path` holds, or nothing if there is no file yet.
 pub fn read(path: String) -> Stored does Files, Fail[FileError] {
-  match try files.read_text(path) {
+  match try Files.read_text(path) {
     Ok(text) => match try json.decode_text(text) {
       Ok(stored) => stored
       Err(error) => Fail.raise(FileError { path, problem: Other("not a board: ${error}") })

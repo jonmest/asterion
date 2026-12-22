@@ -53,7 +53,7 @@ fn list_now(page: Drawn) -> session.Change does Http {
     Some(pending) => pending
     None => panic("the page does not load the list")
   }
-  let got = (wanted.load.read)(try http.send(wanted.load.request))
+  let got = (wanted.load.read)(try Http.send(wanted.load.request))
   Loaded { place: wanted.load.place, asked: wanted.asked, got }
 }
 

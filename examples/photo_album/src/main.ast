@@ -36,7 +36,7 @@ fn kinds() -> Array[String] { ["image/png", "image/jpeg", "image/webp", "image/g
 fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError], Fail[Refusal] {
   if !kinds().contains(photo.kind) { http.refuse(415, "this is not a photo") }
   if photo.size > most() { http.refuse(413, "a photo has at most 10 MiB") }
-  let link = objects.upload_link(
+  let link = Objects.upload_link(
     "photos/${uuid.new_random()}",
     Duration.seconds(300),
     { about(photo.kind) with cache: Some("private, max-age=3600") },
@@ -49,10 +49,10 @@ fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError], Fail
 
 /// The page, with a link for each photo that lasts an hour.
 fn album() -> Response does Objects, Fail[ObjectError] {
-  let found = objects.page({ objects.search("photos/") with limit: 100 }).items
+  let found = Objects.page({ objects.search("photos/") with limit: 100 }).items
   let newest = found.sort_by_key(fn(photo) photo.changed).reverse()
   let photos = newest.map(fn(photo) {
-    let url = objects.download_link(photo.key, Duration.seconds(3600))
+    let url = Objects.download_link(photo.key, Duration.seconds(3600))
     "<img src=\"${url.replace("&", "&amp;")}\" alt=\"\" width=\"240\">"
   })
   http.html(200, page().replace("PHOTOS", photos.join("\n")))

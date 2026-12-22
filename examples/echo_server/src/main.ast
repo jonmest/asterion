@@ -9,8 +9,8 @@ import std/net with Net, NetError
 /// Sends each line of `connection` back, and closes it when the other side has ended.
 pub fn echo(connection: net.Connection) -> Unit does Net, Fail[NetError] {
   defer Net.close(connection)
-  while let Some(line) = net.read_line(connection) {
-    net.write_text(connection, "${line}\n")
+  while let Some(line) = Net.read_line(connection) {
+    Net.write_text(connection, "${line}\n")
   }
 }
 

@@ -36,7 +36,7 @@ fn service(settings: session.Settings) -> Array[Route[App]] {
       with trace.request(request)
       next()
     })
-  orders.push(route.get("/metrics", fn(_) metrics.page()))
+  orders.push(route.get("/metrics", fn(_) Metrics.page()))
 }
 
 fn orders_routes(settings: session.Settings) -> Array[Route[App]] {
@@ -56,7 +56,7 @@ fn asking_redis[T, E](body: fn() -> T does (Fail[RedisError], E)) -> T does Log,
   match ended {
     Ok(value) => value
     Err(error) => {
-      log.error("no answer of Redis", [log.field("reason", "${error}")])
+      Log.error("no answer of Redis", [log.field("reason", "${error}")])
       http.refuse(503, "try again in a moment")
     }
   }
@@ -81,8 +81,8 @@ fn place(request: Request) -> Response does App, Session[Unit], Fail[Refusal], F
     log.field("lines", order.lines.len()),
   ]) { try orders.place(customer, order) }
   let id = placed.map_err(refused)?
-  log.info("order placed", [log.field("order", id), log.field("customer", customer)])
-  metrics.count(orders_placed, [])
+  Log.info("order placed", [log.field("order", id), log.field("customer", customer)])
+  Metrics.count(orders_placed, [])
   http.json(201, Placed { id })
 }
 
@@ -126,7 +126,7 @@ fn main() {
   with traced(config.traces_url)
   with postgres.connect(config.database_url.reveal())
   with redis.connect(config.redis_url.reveal())
-  for name in database.migrate(tables.migrations()) {
+  for name in Database.migrate(tables.migrations()) {
     Console.print_line("applied `${name}`")
   }
   Console.print_line("the service is at http://${config.address}")
