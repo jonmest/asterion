@@ -2,8 +2,9 @@
 
 import std/clock with Clock, Time
 import std/console with StandardError
+import std/debug with DebugParts
 import std/http with Refusal, Request, Response
-import std/json with Encode, Json
+import std/json with Json
 import std/remote
 
 /// How much an entry matters. A later one matters more.
@@ -53,9 +54,21 @@ pub type Shape =
   | ByTerminal
   deriving (Eq, Debug)
 
-/// A field with the name `name`. The value becomes JSON only if the entry is written.
-pub fn field[T: Encode](name: String, value: T) -> Field {
-  Field { name, value: fn() value.encode() }
+/// A field with the name `name`. The value can be a whole record, and what its `Debug` hides, such
+/// as a `Secret`, is hidden in the log too. It becomes JSON only if the entry is written.
+pub fn field[T: Debug](name: String, value: T) -> Field {
+  Field { name, value: fn() json_of(value.debug_parts()) }
+}
+
+fn json_of(parts: DebugParts) -> Json {
+  match parts {
+    Null => Null
+    Boolean(value) => Boolean(value)
+    Number(number) => Number(number)
+    Text(text) => Text(text)
+    List(items) => List(items.map(json_of))
+    Object(fields) => Object(fields.map(fn(field) (field.0, json_of(field.1))))
+  }
 }
 
 /// The name of a field.

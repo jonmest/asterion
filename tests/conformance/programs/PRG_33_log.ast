@@ -5,12 +5,12 @@ import std/async with Async
 import std/clock with Clock, Duration, Time
 import std/console with StandardError
 import std/http with Response
-import std/json with Json
+import std/json
 import std/log with Entry, Log, Shape
 import std/secret with Secret
 
 type Order = { item: String, count: i32 }
-  deriving (Encode)
+  deriving (Debug)
 
 /// The lines that `body` writes to a standard error that is a terminal or not. Each look at the
 /// clock is a second after the last one, and each measurement a millisecond and a half.
@@ -104,11 +104,11 @@ test "the code can choose how lines look, whatever reads them" {
   assert(hello(JsonLines)[0].ends_with("\"message\":\"hello\",\"fields\":{}}"))
 }
 
-/// Counts how often it is written as JSON.
+/// Stops the program when somebody looks at it.
 type Costly = { panics: Bool }
 
-impl json.Encode for Costly {
-  fn encode(self) -> Json { if self.panics { panic("this was encoded") } else { Null } }
+impl Debug for Costly {
+  fn debug(self) -> String { if self.panics { panic("this was written") } else { "" } }
 }
 
 test "a value does not become JSON for an entry that is left out" {

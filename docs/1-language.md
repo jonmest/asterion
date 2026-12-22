@@ -1242,9 +1242,9 @@ fn main() {
 }
 ```
 
-In a terminal, that is `2026-12-22T08:57:16.004Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON with `time`, `level`, `message`, and `fields`. The levels are `log.detail`, `log.info`, `log.warning`, and `log.error`, and entries below the level that `main` names are left out. A field takes any value with `Encode`. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. In a test, `log.collected` gives the entries as values.
+In a terminal, that is `2026-12-22T08:57:16.004Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON with `time`, `level`, `message`, and `fields`. The levels are `log.detail`, `log.info`, `log.warning`, and `log.error`, and entries below the level that `main` names are left out. A field takes any value with `Debug`, also a whole record, which stays data in the JSON: `log.field("order", order)`. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. In a test, `log.collected` gives the entries as values.
 
-A password that must never be seen has the type `Secret[String]`. A program that puts one into a field, into a text, or into JSON does not compile, and `reveal` gives the value where it is needed.
+A password that must never be seen has the type `Secret[String]`. A log shows `***` in its place, also when the record that holds it is logged. A program that puts one into a text, or into JSON for a file or another program, does not compile, and `reveal` gives the value where it is needed.
 
 `std/metrics` counts and measures. A counter, a gauge, or a histogram is a value at the top of a file, with the names of its labels, and `metrics.page()` is the answer to Prometheus:
 

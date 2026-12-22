@@ -6,11 +6,12 @@ use super::files;
 
 /// The modules that code can use without an import: those of the types and functions that every
 /// module has.
-const ALWAYS: [&str; 26] = [
+const ALWAYS: [&str; 27] = [
     "prelude",
     "std/array",
     "std/char",
     "std/console",
+    "std/debug",
     "std/f32",
     "std/f64",
     "std/i16",
