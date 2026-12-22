@@ -21373,8 +21373,8 @@ fn parse_quoted(#0 text: String, #1 _line: usize, #2 _column: usize) {
                         '\\' => Option[Char].Some { _0: '\\' }
                         'N' => Option[Char].Some { _0: '\u{85}' }
                         '_' => Option[Char].Some { _0: '\u{a0}' }
-                        'L' => Option[Char].Some { _0: '\u{2028}' }
-                        'P' => Option[Char].Some { _0: '\u{2029}' }
+                        'L' => from_code(8232u32)
+                        'P' => from_code(8233u32)
                         'x' => {
                           let (#17 code: u32, #18 end: usize) = hex_escape(#3, usize.add(#9, 1usize), 2usize)
                           #9 = usize.subtract(#18, 1usize)

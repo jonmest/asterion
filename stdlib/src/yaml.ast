@@ -1418,8 +1418,8 @@ fn parse_quoted(text: local String, _line: usize, _column: usize) -> Option[(Str
             '\\' => Some('\\')
             'N' => Some('\u{85}')
             '_' => Some('\u{a0}')
-            'L' => Some('\u{2028}')
-            'P' => Some('\u{2029}')
+            'L' => Char.from_code(8232)
+            'P' => Char.from_code(8233)
             'x' => {
               let (code, end) = hex_escape(characters, position + 1, 2)
               position = end - 1
