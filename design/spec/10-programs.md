@@ -1503,3 +1503,53 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Files and names:** each text source is parsed when it is added; a failure is kept as a problem with the given name, and the other sources still load. `with_file` reads a file and picks TOML, YAML, or JSON from the end of its name; a file that cannot be read, or whose name says none of the three, is a problem with the path as its source.
   - **Environment and command line:** a field's path is its names joined; the environment variable is the prefix and those names in capitals with `_`, such as `APP_DATABASE_URL` for `database_url`, and nested fields join with `_` too. A variable that is not set does nothing. If the default of a field is text, or the field takes text in the empty value that `Decode` finds, its value stays text; otherwise it is read as YAML, and a wrong kind is a problem named by the variable. The command line takes `--name value` or `--name=value`, where `_` and `-` are the same and nested fields may be joined with `-` or `.`; a Boolean setting may stand alone as `true`. A name that is not a setting, a value that is missing, and an argument that is not an option are problems. A problem from a command line option names the option, not its value.
   - **All problems at once:** `read` gives all problems of all sources in one list, each with where the value came from: `defaults`, a source name or path, `environment variable APP_PORT`, or `command line --port`. A value that does not fit `T` is reported at its place, the same field is put back to its default value, and `read` goes on to find the next one; when all such values are put back, the rest of the record is checked. Every field that is missing and has no default is reported too, by its name. No value, and no `Secret` of `std/log` (`[PRG-33]`), is ever written into a `Problem`, also not when the field has the type `Secret`.
+
+## 11. Accounts
+- **[PRG-71]** **OAuth 2 and OpenID Connect:** `std/oauth` and the modules below it sign people in with an account at a provider, check the tokens of requests to an API, and get tokens for requests to other services, as RFC 9700 asks for:
+  ```ml
+  fn google(id: String, secret: String, key: Key) -> SignIn {
+    sign_in.at(oauth.app(providers.google(), id, secret), "https://shop.example.com/in/back", key)
+  }
+
+  fn routes(google: SignIn) -> Array[Route[(OAuth, Clock, Random, Session[Unit])]] {
+    sign_in.routes(google, "/in", fn(_, found) match found {
+      Ok(found) => {
+        Session.start(found.person.key(), ())
+        http.redirect(303, found.to)
+      }
+      Err(problem) => Fail.raise(sign_in.refusal(problem))
+    })
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `oauth.app`, `public_app`, `app_with_key` | `fn(Provider, String, String) -> App` with the id and the secret, without a secret, and with a `SigningKey` in place of it |
+  | `oauth.connect[T, E]` | `fn(fn() -> T does (OAuth, E)) -> T does (Http, Async, Clock, Random, E)`, the handler of `OAuth` |
+  | `providers.google`, `github`, `apple` | `fn() -> Provider` |
+  | `providers.microsoft`, `auth0`, `openid`, `keycloak` | `fn(String) -> Provider` with a tenant, a domain, and an issuer, and `keycloak` with an address and a realm |
+  | `providers.apple_app` | `fn(String, String, PrivateKey, String) -> Option[App]`, with the id, the team, the key, and the id of the key |
+  | `sign_in.at`, `with_renewing` | `fn(App, String, Key) -> SignIn` with the address to come back to, and `fn(SignIn) -> SignIn` |
+  | `sign_in.routes[X: Display, E]` | `fn(SignIn, String, kept fn(Request, Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], Fail[X], E)) -> Array[Route[(OAuth, Clock, Random, E)]]` |
+  | `sign_in.start`, `finish[E]` | What the two routes do: `fn(SignIn, Request, String) -> Response`, and `fn(SignIn, Request, fn(Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], E)) -> Response` |
+  | `sign_in.check`, `person_of` | `fn(App, String, Option[String]) -> Person` for an ID token and its nonce, and `fn(App, Tokens) -> Person`, which asks the provider |
+  | `sign_in.sign_out` | `fn(App, Option[String], String) -> Response` with the ID token and the address to go to |
+  | `api.guard`, `api.asking` | `fn(Provider, String) -> Guard` and `fn(App, String) -> Guard`, with the name of the API |
+  | `api.checked[E]`, `api.needs` | `fn(Guard, Request, fn() -> Response does (Bearer, E)) -> Response does (OAuth, Clock, Fail[Refusal], E)`, and `fn(String) -> Unit does (Bearer, Fail[Refusal])` |
+  | `api.access_of`, `api.check` | `fn(Guard, Request) -> Access`, and `fn(Provider, String, Rules) -> Claims` |
+  | `access.service`, `token`, `to[T, E]` | `fn(App, String, Array[String]) -> Service`, `fn(Service) -> Tokens`, and `fn(Service, fn() -> T does (Http, E)) -> T does (Http, OAuth, Clock, E)` |
+  | `access.renewed`, `revoke` | `fn(App, Tokens) -> Tokens`, and `fn(App, Tokens) -> Unit` |
+  | `access.on_device[E]` | `fn(App, Array[String], fn(DeviceCode) -> Unit does E) -> Tokens` |
+  | `pretend.provider`, `connect[T, E]` | `fn(App, String, Array[Person]) -> Pretend`, and `fn(Pretend, fn() -> T does (OAuth, Http, HttpParts, E)) -> T` |
+
+  - **What is kept:** `OAuth` is an application effect with the four things that reach a provider: its addresses, its keys, a form, and a question with a token. `connect` keeps addresses for a day, keys for an hour, and tokens until a fifth of their life before their end, or a minute if that is less. If a token names a key that is not there, the keys are asked for again, at most once a minute. If a provider is away, the addresses and keys that are there go on. Tasks that ask the same at the same time share one request, and also its failure. At most 10,000 answers are kept.
+  - **Limits:** A request to a provider takes at most 10 seconds, its answer has at most 1 MiB, and it goes to no other address than the one that was asked. Every address starts with `https://`, or with `http://` on this machine. The issuer that a provider tells of itself is the one that was asked, letter by letter; only for Microsoft it is the one that it tells, where `{tenantid}` stands for the claim `tid`.
+  - **The way of a sign-in:** `Get` at the path leads to the provider with `state`, `nonce`, and a challenge of PKCE (`S256`), and the route of the address to come back to finishes it. What has to be known between the two is sealed in the cookie `__Host-oauth-` and 8 digits, for 10 minutes, so the service keeps nothing. Up to 4 sign-ins can be open in one browser. Each works once.
+  - **What is refused:** an answer in another browser, a second time, or too late is `NotStarted`. An answer that names another issuer, or none though the provider says that it always does (RFC 9207), is `WrongIssuer`. An ID token has to be signed with a key of the provider, and to have its issuer, this app as `aud`, no other `azp`, an end that is not over, by a clock that may differ by a minute, and the `nonce` of this sign-in. `none` and algorithms with a shared secret are never taken. A person that the provider tells when it is asked has to be the one of the ID token.
+  - **Where people go afterwards:** `to` of `/in?to=/orders` comes back as `found.to`. A text that is not a path of this service, that has more than 400 bytes, a space, or a `\`, counts as `/`.
+  - **Who it is:** `person.key()` is the subject and the issuer, and the only thing that stays the same. `has_checked_email` says whether the provider checked the address for e-mail. It never does for Microsoft.
+  - **Failures** are the variants of `OAuthError`. `sign_in.refusal` makes the answer for the browser of them, which has no words of the provider: 403, or 400 for `NotStarted`, or 502 if the provider did not answer as it should. Secrets and tokens have no `Debug` text.
+  - **An API:** `api.checked` takes a token only from the header `authorization`, never from the address. It answers as RFC 6750 says, with `www-authenticate`: 401 without a token, 401 with `invalid_token`, 403 with `insufficient_scope`, 400 with `invalid_request` for two tokens, and 503 if the provider cannot be asked. The token has to be for the API by its name. `api.guard` checks signed tokens with the keys (RFC 9068), and `api.asking` asks the provider about each (RFC 7662), and again after 30 seconds. A token that belongs to a key of the sender (`cnf`) is refused, because that key is not checked.
+  - **Asking other services:** `with access.to(service)` gives each request below the address of the service a token in the name of the program (`client_credentials`), and no other request. If the service answers 401 to a token of more than 10 seconds, the request goes once more with a new one. `access.renewed` gives the tokens of a person back, or new ones if they end within 30 seconds.
+  - **Tests:** `with pretend.connect(there)` runs a provider in the test, at the addresses of any `Provider`. `pretend.agree(answer, subject)` and `pretend.decline(answer)` are what the browser of somebody sends back, `pretend.with_cookies_of` gives a request the cookies of an answer, and `pretend.token_for` makes a token for an API.
+  - Only the native target has these modules, as with `std/crypto` (`[PRG-36]`).

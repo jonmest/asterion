@@ -56,6 +56,13 @@
     | `std/objects/memory` | `native` |
     | `std/objects/requests` | `native` |
     | `std/objects/server` | `native` |
+    | `std/oauth` | `native` |
+    | `std/oauth/access` | `native` |
+    | `std/oauth/api` | `native` |
+    | `std/oauth/pretend` | `native` |
+    | `std/oauth/providers` | `native` |
+    | `std/oauth/shared` | `native` |
+    | `std/oauth/sign_in` | `native` |
     | `std/postgres` | `native` |
     | `std/settings` | `native` |
     | `std/foreign` | `browser` |

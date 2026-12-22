@@ -260,6 +260,34 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/crypto/key_set.ast"),
     ),
     (
+        "std/oauth",
+        include_str!("../../../../../stdlib/src/oauth.ast"),
+    ),
+    (
+        "std/oauth/api",
+        include_str!("../../../../../stdlib/src/oauth/api.ast"),
+    ),
+    (
+        "std/oauth/access",
+        include_str!("../../../../../stdlib/src/oauth/access.ast"),
+    ),
+    (
+        "std/oauth/pretend",
+        include_str!("../../../../../stdlib/src/oauth/pretend.ast"),
+    ),
+    (
+        "std/oauth/providers",
+        include_str!("../../../../../stdlib/src/oauth/providers.ast"),
+    ),
+    (
+        "std/oauth/shared",
+        include_str!("../../../../../stdlib/src/oauth/shared.ast"),
+    ),
+    (
+        "std/oauth/sign_in",
+        include_str!("../../../../../stdlib/src/oauth/sign_in.ast"),
+    ),
+    (
         "std/cache",
         include_str!("../../../../../stdlib/src/cache.ast"),
     ),

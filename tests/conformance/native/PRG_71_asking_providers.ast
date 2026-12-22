@@ -1,0 +1,240 @@
+// How often a provider is asked: its keys, its tokens, and what happens while it is away. The
+// provider here is a few routes that the test changes.
+
+import std/async with Async
+import std/clock with Clock, Duration, Time
+import std/crypto
+import std/crypto/key_set
+import std/crypto/keys with PrivateKey
+import std/crypto/token
+import std/http with Http, HttpParts, Route
+import std/http/route
+import std/json with Json
+import std/oauth with App, OAuth, OAuthError
+import std/oauth/access with Service, Tokens
+import std/oauth/api
+import std/oauth/providers
+import std/random with Random
+
+/// What the test sees and changes: the time, what was asked, and what the provider does.
+effect World {
+  fn pass(time: Duration) -> Unit
+  fn note(line: String) -> Unit
+  /// What was noted since the last time.
+  fn notes() -> Array[String]
+  fn set_key(name: String) -> Unit
+  fn key_name() -> String
+  fn set_away(is_away: Bool) -> Unit
+  fn is_away() -> Bool
+}
+
+effect All = World, Clock, Random, Async
+
+fn key_of(name: String) -> PrivateKey {
+  keys.private_from_bytes(P256, crypto.sha256(name.to_bytes())).expect("a key")
+}
+
+/// The provider, and a service at `api.test` that takes only the newest token.
+fn routes() -> Array[Route[All]] {
+  let text = fn(name: String, text: String) (name, Json.Text("https://id.test/${text}"))
+  let told = Json.Object([
+    ("issuer", Json.Text("https://id.test")),
+    text("token_endpoint", "tokens"),
+    text("jwks_uri", "keys"),
+    text("revocation_endpoint", "revoke"),
+  ])
+  [
+    route.get("/.well-known/oauth-authorization-server", fn(_) {
+      World.note("told")
+      http.json(200, told)
+    }),
+    route.get("/keys", fn(_) {
+      World.note("keys")
+      if World.is_away() { return http.empty(500) }
+      let name = World.key_name()
+      http.json(200, key_set.write([(name, keys.public_key(key_of(name)))]))
+    }),
+    route.post("/tokens", fn(request) {
+      World.note("tokens ${String.from_bytes(request.body).unwrap_or("")}")
+      Async.sleep(Duration.millis(100))
+      if World.is_away() { return http.empty(500) }
+      let fields = [
+        ("access_token", Json.Text("${World.key_name()} ${Clock.now().unix_millis() / 1000}")),
+        ("token_type", Json.Text("bearer")),
+        ("expires_in", Json.Number(300.0)),
+        ("refresh_token", Json.Text("next")),
+      ]
+      http.json(200, Json.Object(fields))
+    }),
+    route.post("/revoke", fn(request) {
+      World.note("revoke ${String.from_bytes(request.body).unwrap_or("")}")
+      http.empty(200)
+    }),
+    route.get("/orders", fn(request) {
+      let sent = request.header("authorization").unwrap_or("nobody")
+      let is_right = sent.starts_with("Bearer ${World.key_name()} ")
+      http.response(if is_right { 200 } else { 401 }, sent)
+    }),
+  ]
+}
+
+fn world[T](body: fn() -> T does (All, Http, HttpParts, OAuth, Fail[OAuthError])) -> T {
+  let mut now = Time.from_unix_millis(0)
+  let mut lines: Array[String] = []
+  let mut key = "a"
+  let mut away = false
+  let run: Result[T, OAuthError] = async.simulate {
+    handle try {
+      with http.answered(fn(request) http.answer(routes(), request))
+      with oauth.connect
+      body()
+    } {
+      Clock.now() => resume(now)
+      World.pass(time) => {
+        now = now.plus(time)
+        resume(())
+      }
+      World.note(line) => {
+        lines = lines.push(line)
+        resume(())
+      }
+      World.notes() => {
+        let noted = lines
+        lines = []
+        resume(noted)
+      }
+      World.set_key(name) => {
+        key = name
+        resume(())
+      }
+      World.key_name() => resume(key)
+      World.set_away(is_away) => {
+        away = is_away
+        resume(())
+      }
+      World.is_away() => resume(away)
+      Random.bytes(count) => resume("7".repeat(count).to_bytes())
+    }
+  }
+  run.expect("the test itself did not work")
+}
+
+fn app() -> App { oauth.app(providers.openid("https://id.test"), "shop", "s") }
+
+fn orders() -> Service { access.service(app(), "https://api.test", ["read", "write"]) }
+
+fn asked() -> String {
+  "tokens grant_type=client_credentials&scope=read%20write"
+}
+
+/// Whether a token with the key `name`, signed now, holds.
+fn holds(name: String) -> Result[Unit, OAuthError] does OAuth, Clock, Random {
+  let key = token.signing_key(key_of(name)).expect("a key").named(name)
+  let claims = {
+    token.claims("7", Clock.now().plus(Duration.hours(1))) with
+      issuer: Some("https://id.test"),
+      audience: ["shop"],
+  }
+  let made = token.sign(claims, key)
+  (try api.check(providers.openid("https://id.test"), made, token.rules("shop"))).map(fn(_) ())
+}
+
+test "keys are kept for an hour, and an unknown one is asked for once a minute" {
+  world {
+    assert(holds("a") == Ok(()) && holds("a") == Ok(()))
+    assert(World.notes() == ["told", "keys"])
+    // Somebody who makes up names of keys does not make us ask each time.
+    assert(holds("b") == Err(BadToken(NotGenuine)) && World.notes() == [])
+    World.set_key("b")
+    World.pass(Duration.minutes(1))
+    assert(holds("b") == Ok(()) && World.notes() == ["keys"])
+    assert(holds("a") == Err(BadToken(NotGenuine)) && World.notes() == [])
+    World.pass(Duration.hours(1))
+    assert(holds("b") == Ok(()) && World.notes() == ["keys"])
+    // While the provider is away, the keys that are there go on.
+    World.set_away(true)
+    World.pass(Duration.hours(1))
+    assert(holds("b") == Ok(()) && holds("b") == Ok(()) && World.notes() == ["keys"])
+  }
+}
+
+test "many tasks share one token, and the next one comes before its end" {
+  world {
+    let all = async.scope(fn(scope) {
+      let tasks = [1, 2, 3].map(fn(_) scope.spawn(fn() access.token(orders()).access))
+      tasks.map(fn(task) task.wait())
+    })
+    assert(all == ["a 0", "a 0", "a 0"] && World.notes() == ["told", asked()])
+    World.pass(Duration.seconds(239))
+    assert(access.token(orders()).access == "a 0" && World.notes() == [])
+    World.pass(Duration.seconds(1))
+    assert(access.token(orders()).access == "a 240" && World.notes() == [asked()])
+    // Other scopes are another token.
+    let less = access.token({ orders() with scopes: [] })
+    assert(less.scopes == [] && World.notes() == ["tokens grant_type=client_credentials"])
+  }
+}
+
+test "tasks that wait for a provider that is away share its failure, and the next one asks again" {
+  world {
+    World.set_away(true)
+    let all = async.scope(fn(scope) {
+      let tasks = [1, 2, 3].map(fn(_) scope.spawn(fn() (try access.token(orders())).is_err()))
+      tasks.map(fn(task) task.wait())
+    })
+    assert(all == [true, true, true] && World.notes() == ["told", asked()])
+    World.set_away(false)
+    assert(access.token(orders()).access == "a 0")
+  }
+}
+
+fn got(url: String) -> String does Http {
+  let answer = (try http.get(url)).expect("an answer")
+  "${answer.status} ${String.from_bytes(answer.body).unwrap_or("")}"
+}
+
+test "requests to the service have a token, and no others" {
+  world {
+    with access.to(orders())
+    assert(got("https://api.test/orders") == "200 Bearer a 0")
+    assert(got("https://api.test/orders?page=2") == "200 Bearer a 0")
+    for other in ["https://api.test.evil.test/orders", "https://evil.test/orders"] {
+      assert(got(other) == "401 nobody")
+    }
+    // The service takes the token no more: a new one is asked for once, but not for a new token.
+    World.pass(Duration.seconds(60))
+    World.set_key("b")
+    assert(got("https://api.test/orders") == "200 Bearer b 60")
+    World.set_key("c")
+    assert(got("https://api.test/orders") == "401 Bearer b 60")
+  }
+}
+
+fn tokens() -> Tokens {
+  Tokens {
+    access: "old",
+    ends: Some(Time.from_unix_millis(60000)),
+    refresh: Some("first"),
+    id: Some("who"),
+    scopes: ["read"],
+  }
+}
+
+test "the tokens of a person are renewed once for all tasks" {
+  world {
+    let app = app()
+    assert(access.renewed(app, tokens()) == tokens() && World.notes() == [])
+    World.pass(Duration.seconds(30))
+    let all = async.scope(fn(scope) {
+      let tasks = [1, 2].map(fn(_) scope.spawn(fn() access.renewed(app, tokens())))
+      tasks.map(fn(task) task.wait())
+    })
+    let new = { tokens() with access: "a 30", ends: Some(Time.from_unix_millis(330000)) }
+    assert(all == [{ new with refresh: Some("next") }, { new with refresh: Some("next") }])
+    let asked = "tokens grant_type=refresh_token&refresh_token=first"
+    assert(World.notes() == ["told", asked])
+    access.revoke(app, all[0])
+    assert(World.notes() == ["revoke token=next&token_type_hint=refresh_token"])
+    assert(!all[0].debug().contains("next"))
+  }
+}

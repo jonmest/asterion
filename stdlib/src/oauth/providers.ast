@@ -1,0 +1,113 @@
+//! The providers that many programs use, for `oauth.app`, each with what is special about it. Every
+//! other one that follows OpenID Connect is `openid(issuer)`.
+
+import std/crypto/keys with PrivateKey
+import std/crypto/token
+import std/oauth with Addresses, App, Provider
+
+/// A provider that follows OpenID Connect, by its issuer: the address below which it has
+/// `.well-known/openid-configuration`, written as the provider itself writes it. For an API that only
+/// checks tokens, a provider of OAuth 2 that tells its addresses is enough (RFC 8414).
+pub fn openid(issuer: String) -> Provider {
+  Provider {
+    name: issuer,
+    issuer,
+    addresses: Told,
+    person: FromUserInfo,
+    scopes: ["openid", "profile", "email"],
+    renewing: WithScope("offline_access"),
+    secret_in: InHeader,
+    posts_back: false,
+  }
+}
+
+/// Accounts of Google. The claim `hd` of a person is the domain of their organization: compare it if
+/// only one organization may sign in, because everybody has an account at Google.
+pub fn google() -> Provider {
+  {
+    openid("https://accounts.google.com") with
+      name: "Google",
+      person: InToken,
+      renewing: WithParameters([("access_type", "offline"), ("prompt", "consent")]),
+  }
+}
+
+/// Accounts of Microsoft in the organization `tenant`, which is its id or its domain. `common` is
+/// every account, `organizations` those of every organization, and `consumers` those of private
+/// people. With one of these three, anybody can make an account that says any address for e-mail, so
+/// `has_checked_email` is false, and only `person.key()` says who somebody is.
+pub fn microsoft(tenant: String) -> Provider {
+  {
+    openid("https://login.microsoftonline.com/${tenant}/v2.0") with
+      name: "Microsoft",
+      addresses: ToldWithIssuer,
+      person: InToken,
+      secret_in: InForm,
+  }
+}
+
+/// Accounts of GitHub, which has OAuth 2 and no OpenID Connect: the person comes from its API. The
+/// tokens of an app of the kind `OAuth App` have no end.
+pub fn github() -> Provider {
+  let start = "https://github.com/login"
+  let addresses = Addresses {
+    issuer: "https://github.com/login/oauth",
+    start: Some("${start}/oauth/authorize"),
+    tokens: Some("${start}/oauth/access_token"),
+    keys: None,
+    user: Some("https://api.github.com/user"),
+    sign_out: None,
+    revoke: None,
+    introspect: None,
+    device: Some("${start}/device/code"),
+    names_issuer: false,
+  }
+  Provider {
+    name: "GitHub",
+    issuer: addresses.issuer,
+    addresses: Known(addresses),
+    person: FromGitHub,
+    scopes: ["read:user", "user:email"],
+    renewing: Always,
+    secret_in: InForm,
+    posts_back: false,
+  }
+}
+
+/// Accounts of Apple. It says the name of a person only the first time that they sign in, and
+/// `apple_app` makes its app.
+pub fn apple() -> Provider {
+  {
+    openid("https://appleid.apple.com") with
+      name: "Apple",
+      person: InToken,
+      scopes: ["openid", "name", "email"],
+      renewing: Always,
+      secret_in: InForm,
+      posts_back: true,
+  }
+}
+
+/// The app with this id (`Services ID`) of a team at Apple, which has no secret but a key: the file
+/// that Apple gives once, read with `keys.private_from_pem`, and its id. `None` if it is a key of
+/// another kind than Apple has.
+pub fn apple_app(id: String, team: String, key: PrivateKey, key_id: String) -> Option[App] {
+  if keys.private_kind(key) != P256 { return None }
+  token.signing_key(key).map(fn(key) {
+    App { provider: apple(), id, proof: SignedForTeam(team, token.named(key, key_id)) }
+  })
+}
+
+/// The accounts of `realm` on a server with Keycloak, such as `https://id.example.com`.
+///
+/// Its tokens for an API name the API in `aud` only if the client has a mapper for its audience.
+pub fn keycloak(address: String, realm: String) -> Provider {
+  let address = address.strip_suffix("/").unwrap_or(address)
+  { openid("${address}/realms/${realm}") with name: "Keycloak", person: InToken }
+}
+
+/// The accounts of a tenant of Auth0, by its domain, such as `shop.eu.auth0.com`. Its tokens are for
+/// an API only if the sign-in asks for one: `{ sign_in with more: [("audience", api)] }`.
+pub fn auth0(domain: String) -> Provider {
+  { openid("https://${domain}/") with name: "Auth0", person: InToken, secret_in: InForm }
+}

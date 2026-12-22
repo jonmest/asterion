@@ -1,0 +1,96 @@
+// Signing in at the providers that the library knows, against the provider for tests, which checks
+// what a real one checks.
+
+import std/async with Async
+import std/clock with Clock, Time
+import std/crypto with Key
+import std/crypto/keys
+import std/http with Response, Route
+import std/oauth with App, OAuth
+import std/oauth/pretend with Pretend
+import std/oauth/providers
+import std/oauth/sign_in with SignIn
+import std/random with Random
+
+fn key() -> Key { crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes") }
+
+fn plan(app: App) -> SignIn { sign_in.at(app, "https://board.test/in/back", key()) }
+
+/// Answers with who came, or with why nobody did.
+fn routes(plan: SignIn) -> Array[Route[(OAuth, Clock, Random)]] {
+  sign_in.routes(plan, "/in", fn(_, found) match found {
+    Ok({ person, tokens, to }) => {
+      let checked = if person.has_checked_email { "checked" } else { "not checked" }
+      let email = person.email.unwrap_or("none")
+      let ends = tokens.ends.is_some()
+      http.response(
+        200,
+        "${person.key()}, ${person.name.unwrap_or("nameless")}, ${email} ${checked}, ${to}, ${ends}",
+      )
+    }
+    Err(problem) => Fail.raise(sign_in.refusal(problem))
+  })
+}
+
+/// One moment, and random bytes that count up.
+fn still[T, E](body: fn() -> T does (Clock, Random, Async, E)) -> T does E {
+  let mut next: u8 = 0
+  async.simulate {
+    handle body() {
+      Clock.now() => resume(Time.from_unix_millis(1800000000000))
+      Random.bytes(count) => {
+        let mut bytes: Array[u8] = []
+        while bytes.len() < count {
+          next = next.wrapping_add(1)
+          bytes = bytes.push(next)
+        }
+        resume(bytes)
+      }
+    }
+  }
+}
+
+fn there(app: App) -> Pretend {
+  pretend.provider(app, "https://board.test/in/back", [
+    pretend.person("7", "Ada", "ada@board.test"),
+    { pretend.person("8", "Bo", "bo@board.test") with has_checked_email: false },
+  ])
+}
+
+fn signed_in(app: App, subject: String, path: String) -> String {
+  let answer: Result[Response, String] = still {
+    try {
+      with pretend.connect(there(app))
+      let routes = routes(plan(app))
+      let started = http.answer(routes, http.request(Get, path))
+      http.answer(routes, pretend.agree(started, subject))
+    }
+  }
+  match answer {
+    Ok(answer) => String.from_bytes(answer.body).unwrap_or("")
+    Err(problem) => problem
+  }
+}
+
+test "somebody signs in at each provider" {
+  let pem = keys.private_to_pem(
+    keys.private_from_bytes(P256, crypto.sha256("apple".to_bytes())).expect("a key"),
+  )
+  let apple_key = keys.private_from_pem(pem).expect("a key")
+  let apps = [
+    oauth.app(providers.google(), "board", "a secret: with + signs"),
+    oauth.app(providers.microsoft("common"), "board", "s"),
+    providers.apple_app("board", "TEAM", apple_key, "KEY").expect("an app"),
+    oauth.app(providers.keycloak("https://id.test/", "shop"), "board", "s"),
+    oauth.app(providers.auth0("shop.auth0.test"), "board", "s"),
+    oauth.app(providers.openid("https://id.test"), "board", "s"),
+    oauth.app(providers.github(), "board", "s"),
+    oauth.public_app(providers.openid("https://id.test"), "board"),
+  ]
+  for app in apps {
+    let who = "7@${app.provider.issuer}, Ada, ada@board.test checked, /orders?page=2, true"
+    assert(signed_in(app, "7", "/in?to=%2Forders%3Fpage%3D2") == who)
+  }
+  let github = signed_in(apps[6], "8", "/in")
+  assert(github == "8@https://github.com/login/oauth, Bo, bo@board.test not checked, /, true")
+}

@@ -496,7 +496,7 @@ pub type Source =
   /// `http://169.254.169.254`.
   | Machine(String)
   deriving (Eq)
-// Traits: Eq
+// Traits: Eq, Debug
 
 /// Why there are no keys or no region.
 pub type AwsError =
@@ -5284,6 +5284,711 @@ pub type ParseError =
   | OutOfRange
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
+```
+
+## `std/oauth`
+OAuth 2 and OpenID Connect: signing in with an account of somebody else, taking tokens as an API,
+and asking other services in the name of a program or of a person.
+
+This module has what the parts below it share: a `Provider`, which has the accounts, an `App`,
+which is this program as the provider knows it, and `connect`, which asks providers and keeps what
+they say. `std/oauth/providers` has the providers that many use, `std/oauth/sign_in` signs people
+in, `std/oauth/api` checks the tokens of requests, and `std/oauth/access` gets tokens for them.
+
+```ml
+let app = oauth.app(providers.google(), id, secret)
+let google = sign_in.at(app, "https://shop.example.com/sign-in/back", key)
+with oauth.connect
+http.serve(address, sign_in.routes(google, "/sign-in", signed_in))
+```
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// A service that has the accounts of people or of programs and gives tokens for them.
+/// `std/oauth/providers` makes one.
+pub type Provider = {
+  /// Its name for people, such as `Google`.
+  name: String,
+  /// Its address, which its tokens name (`iss`), such as `https://accounts.google.com`.
+  issuer: String,
+  /// Where it is asked for what. `Told` is what it says itself at its issuer.
+  addresses: Source,
+  /// How it says who somebody is.
+  person: PersonSource,
+  /// What a program asks for to sign people in.
+  scopes: Array[String],
+  /// What it wants for tokens that can be renewed while the person is away.
+  renewing: Renewing,
+  /// Where it wants the secret of an app.
+  secret_in: SecretPlace,
+  /// Whether the browser comes back with a form, as from Apple, and not with a link.
+  posts_back: Bool,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Where the addresses of a provider come from.
+pub type Source =
+  /// The provider tells them, and has to tell the same issuer.
+  | Told
+  /// The same, but it names the issuer of its tokens itself, as Microsoft does, which has one for each
+  /// organization. `{tenantid}` in it stands for the claim `tid` of a token.
+  | ToldWithIssuer
+  /// The program knows them.
+  | Known(Addresses)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How a provider says who somebody is.
+pub type PersonSource =
+  /// In the ID token of OpenID Connect.
+  | InToken
+  /// In the ID token, and the name and the address for e-mail where it is asked with a token.
+  | FromUserInfo
+  /// As GitHub does, which has no ID token.
+  | FromGitHub
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a provider wants for tokens that can be renewed.
+pub type Renewing =
+  /// Nothing.
+  | Always
+  /// One more scope.
+  | WithScope(String)
+  /// More names and values at the start.
+  | WithParameters(Array[(String, String)])
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Where a secret goes.
+pub type SecretPlace =
+  /// In the header `authorization`, which every provider has to take.
+  | InHeader
+  /// In the form.
+  | InForm
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Where a provider is asked for what.
+pub type Addresses = {
+  issuer: String,
+  /// Where people sign in.
+  start: Option[String],
+  /// Where tokens come from.
+  tokens: Option[String],
+  /// Where its public keys are.
+  keys: Option[String],
+  /// Where it says who has a token.
+  user: Option[String],
+  /// Where people sign out.
+  sign_out: Option[String],
+  /// Where a token is ended before its time.
+  revoke: Option[String],
+  /// Where it says whether a token holds.
+  introspect: Option[String],
+  /// Where a program without a browser starts.
+  device: Option[String],
+  /// Whether a browser that comes back always says which provider it comes from (RFC 9207).
+  names_issuer: Bool,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// This program as a provider knows it.
+pub type App = { provider: Provider, id: String, proof: Proof }
+  deriving (Debug)
+// Traits: Debug
+
+/// How an app shows that it is the one.
+pub type Proof =
+  /// It cannot, because people have the program on their machines, where nothing stays secret.
+  | Nothing
+  /// With a secret that both know.
+  | Secret(String)
+  /// With a short token that it signs (`private_key_jwt`, RFC 7523).
+  | Signed(SigningKey)
+  /// With such a token as Apple wants it: in place of a secret, from the team with this id.
+  | SignedForTeam(String, SigningKey)
+// Traits: Debug
+
+/// Why something with a provider did not work.
+pub type OAuthError =
+  /// The person said no, or went back.
+  | Cancelled
+  /// The browser came back without having started here, or too late, or twice.
+  | NotStarted
+  /// Another provider answered than the one that was asked: this one was expected, and that one came.
+  | WrongIssuer(String, String)
+  /// The provider refused, with a code such as `invalid_grant` and its words.
+  | Refused(String, String)
+  /// The ID token does not hold.
+  | BadToken(TokenError)
+  /// The ID token belongs to another attempt, or the answers of the provider are about two people.
+  | WrongPerson
+  /// The provider was not reached, or answered with something that is no answer.
+  | NoAnswer(HttpError)
+  /// The provider answered, but this is missing or wrong.
+  | Unreadable(String)
+  /// The provider has no address for this.
+  | NotOffered(String)
+  /// This address does not start with `https://`, so others could read what goes there.
+  | NotSecure(String)
+  /// The person did not say yes in time.
+  | TooLate
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Asking providers. `connect` is its handler, and in a test `pretend.connect` of `std/oauth/pretend`.
+pub effect OAuth {
+  /// Where `provider` is asked for what.
+  fn addresses(provider: Provider) -> Addresses does Fail[OAuthError]
+  /// The keys that check the tokens of `provider`. If none of those that are kept has the name `id`,
+  /// it is asked again, at most once a minute.
+  fn keys(provider: Provider, id: Option[String]) -> Array[CheckingKey] does Fail[OAuthError]
+  /// Sends a form to `address` with the proof that `app` is the one, and gives the JSON of the
+  /// answer, or the same answer again as `keep` says. All that ask the same at one time share one
+  /// request.
+  fn send(
+    app: App,
+    address: String,
+    form: Array[(String, String)],
+    keep: Keep,
+  ) -> Answer does Fail[OAuthError]
+  /// The JSON at `address` for the one who has `token`.
+  fn read(address: String, token: String) -> Json does Fail[OAuthError]
+}
+
+/// How long an answer is given again for the same question.
+pub type Keep =
+  | Not
+  | For(Duration)
+  /// Until a little before the end of the token that it has: a fifth of its life, and at most a
+  /// minute.
+  | UntilEnd
+  /// The same, but an answer from after this moment, because an API did not take the token.
+  | After(Time)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a provider answered, and when.
+pub type Answer = { json: Json, at: Time }
+  deriving (Eq)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The app with the id and the secret that the provider gave it.
+fn app(provider: Provider, id: String, secret: String) -> App
+
+/// An app that people have on their machines, as for the command line, and that has no secret.
+fn public_app(provider: Provider, id: String) -> App
+
+/// An app that signs with its own key, whose public half the provider has. `token.named` gives the
+/// key the name that the provider knows it by.
+fn app_with_key(provider: Provider, id: String, key: SigningKey) -> App
+
+/// Runs `body`, which can ask providers. It stands around the whole program, so that all share what
+/// it keeps: addresses for a day, keys for an hour, tokens as long as they are good, and at most
+/// 10,000 answers. A request takes at most 10 seconds, and an answer has at most 1 MiB.
+fn connect[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clock, Random, E
+
+/// A text from outside that a person or a log can be shown.
+fn shown(text: String) -> String
+
+/// Fails unless what goes to `address` is hidden on its way: it starts with `https://`, or stays on
+/// this machine.
+fn check_address(address: String) -> Unit does Fail[OAuthError]
+```
+
+## `std/oauth/access`
+Tokens for requests to other services: in the name of this program, in that of a person who signed
+in, and for a program that has no browser.
+
+```ml
+let orders = access.service(app, "https://orders.example.com", ["orders:read"])
+with access.to(orders)
+let all: Array[Order] = client.at(orders.address).get("/orders")
+```
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// What a provider gives for an account.
+pub type Tokens = {
+  /// What requests to an API have in their header `authorization`. Only the API can read it.
+  access: String,
+  /// When `access` ends, if the provider says it.
+  ends: Option[Time],
+  /// What new tokens are asked for with, if the provider gave it.
+  refresh: Option[String],
+  /// The ID token of OpenID Connect, which signing out at the provider needs.
+  id: Option[String],
+  /// What the tokens are good for.
+  scopes: Array[String],
+}
+  deriving (Eq, Codec)
+// Traits: Eq, Debug, Encode, Decode
+
+/// A service that this program asks in its own name. `service` makes one, to change with `with`.
+pub type Service = {
+  app: App,
+  /// What the addresses of its requests start with. Nobody else gets a token.
+  address: String,
+  scopes: Array[String],
+  /// More names and values that the provider wants, such as `("audience", api)` for Auth0 or
+  /// `("resource", api)` (RFC 8707).
+  more: Array[(String, String)],
+}
+  deriving (Debug)
+// Traits: Debug
+
+/// What a person needs to say yes on another machine.
+pub type DeviceCode = {
+  /// What they type there.
+  code: String,
+  /// Where they go.
+  address: String,
+  /// An address that has the code already, for a QR code or a link.
+  link: Option[String],
+  /// Until when.
+  ends: Time,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The tokens in an answer to a request for tokens. `scopes` are those that were asked for, which the
+/// answer names only if it gives others.
+fn tokens_of(answer: Answer, scopes: Array[String]) -> Tokens does Fail[OAuthError]
+
+/// The service at `address`, for which `app` gets tokens with `scopes`.
+fn service(app: App, address: String, scopes: Array[String]) -> Service
+
+/// A token for a service in the name of this program (`client_credentials`). It is kept, and the
+/// next one comes a little before its end. All tasks that need one share one request.
+fn token(service: Service) -> Tokens does OAuth, Fail[OAuthError]
+
+/// Runs `body`, in which each request to the service has a token of `token`, unless it has the header
+/// `authorization` already. If the service does not take a token that was good for a while, the
+/// request is sent once more with a new one. A request that gets no token fails as if the service gave
+/// no answer.
+fn to[T, E](service: Service, body: fn() -> T does (Http, E)) -> T does Http, OAuth, Clock, E
+
+/// The tokens of a person, renewed if they end within half a minute. Tasks that do this at the same
+/// time share one request and get the same tokens, also for providers that take each `refresh` only
+/// once. Keep what comes back in place of the old ones. `Refused("invalid_grant", _)` says that the
+/// person has to sign in again.
+fn renewed(app: App, tokens: Tokens) -> Tokens does OAuth, Clock, Fail[OAuthError]
+
+/// Ends tokens before their time at the provider (RFC 7009), as when somebody takes a connection
+/// away.
+fn revoke(app: App, tokens: Tokens) -> Unit does OAuth, Fail[OAuthError]
+
+/// Tokens of a person for a program without a browser, as one for the command line (RFC 8628). `show`
+/// tells them where to go and which code to type, and then the provider is asked until they agreed.
+/// Fails with `Cancelled` if they say no, and with `TooLate`.
+fn on_device[E](
+  app: App,
+  scopes: Array[String],
+  show: fn(DeviceCode) -> Unit does E,
+) -> Tokens does OAuth, Async, Clock, Fail[OAuthError], E
+```
+
+## `std/oauth/api`
+Taking tokens as an API: a function around routes that checks the token of each request, and that
+answers those without a good one as RFC 6750 says.
+
+```ml
+let guard = api.guard(providers.openid("https://id.example.com"), "https://orders.example.com")
+orders() |> route.around(fn(request, next) {
+with api.checked(guard, request)
+next()
+})
+```
+
+A route behind it asks for what it needs with `api.needs("orders:write")`, and knows from
+`Bearer.access()` who asks.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// How an API checks tokens. `guard` and `asking` make one, to change with `with`.
+pub type Guard = {
+  provider: Provider,
+  /// Who tokens have to be for (`aud`): this API, by the name that the provider has for it.
+  audience: String,
+  way: Way,
+  /// How much the clock of the provider may differ.
+  leeway: Duration,
+}
+  deriving (Debug)
+// Traits: Debug
+
+/// How a guard finds out whether a token holds.
+pub type Way =
+  /// With the keys of the provider. A token holds until its end, also if it was ended before.
+  | WithKeys
+  /// By asking the provider as this app (RFC 7662), and again after the time.
+  | ByAsking(App, Duration)
+  deriving (Debug)
+// Traits: Debug
+
+/// Who asks, and what they may do.
+pub type Access = {
+  /// The person, or the program itself, by the id at the provider.
+  subject: Option[String],
+  /// The app that asks.
+  client: Option[String],
+  /// What the token is good for.
+  scopes: Array[String],
+  /// Everything else that the token says, by the names of the claims.
+  more: Array[(String, Json)],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The token of the request that is answered. `checked` is its handler, and a test can have its own.
+pub effect Bearer {
+  /// Who asks, and what they may do.
+  fn access() -> Access
+}
+```
+
+```ml
+/// Checks tokens of `provider` for `audience` with its keys: signed tokens (JWT, RFC 9068), which
+/// need no request for each.
+fn guard(provider: Provider, audience: String) -> Guard
+
+/// Checks tokens by asking the provider about each, for tokens that only it can read, or whose end
+/// has to count soon. The same token is asked about again after 30 seconds.
+fn asking(app: App, audience: String) -> Guard
+
+/// Runs `body` for a request whose token holds, and refuses every other one: with 401 without a
+/// token or with one that does not hold, with 400 for two of them, and with 503 while the provider
+/// cannot be reached. The header `www-authenticate` says why.
+fn checked[E](
+  guard: Guard,
+  request: Request,
+  body: fn() -> Response does (Bearer, E),
+) -> Response does OAuth, Clock, Fail[Refusal], E
+
+/// Refuses with 403 unless the token of the request is good for `scope`.
+fn needs(scope: String) -> Unit does Bearer, Fail[Refusal]
+
+/// The access that the token in the header `authorization` gives. A token in the address of a request
+/// is not taken, because addresses are written down in many places.
+fn access_of(guard: Guard, request: Request) -> Access does OAuth, Clock, Fail[Refusal]
+
+/// What a token of `provider` says, after its signature, its issuer, and `rules` were checked with
+/// the keys of the provider. It is what `checked` and `sign_in` do, for a token that came another way.
+fn check(
+  provider: Provider,
+  text: String,
+  rules: Rules,
+) -> Claims does OAuth, Clock, Fail[OAuthError]
+```
+
+## `std/oauth/pretend`
+A provider for tests, which runs in the test and needs no network: it signs in whoever the test
+says, and checks what a real one checks. It takes the place of any provider of
+`std/oauth/providers`, at the same addresses.
+
+```ml
+let there = pretend.provider(app, back: "https://shop.test/sign-in/back", [ada])
+with pretend.connect(there)
+let started = http.answer(routes, http.request(Get, "/sign-in"))
+let back = pretend.agree(started, "ada")
+let answer = http.answer(routes, back)
+```
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// A provider that knows one app and some people. `provider` makes it, to change with `with`.
+pub type Pretend = {
+  app: App,
+  /// The addresses that a browser may be sent back to.
+  back: Array[String],
+  people: Array[Person],
+  /// How long its tokens are good.
+  lives: Duration,
+}
+  deriving (Debug)
+// Traits: Debug
+```
+
+```ml
+/// The provider of `app` with one address to come back to, and tokens for 10 minutes.
+fn provider(app: App, back: String, people: Array[Person]) -> Pretend
+
+/// Somebody with an account, whose address for e-mail was checked. At GitHub, `subject` is a number.
+fn person(subject: String, name: String, email: String) -> Person
+
+/// Runs `body` with `there` as the only thing that can be reached, and with `oauth.connect` around
+/// it.
+fn connect[T, E](
+  there: Pretend,
+  body: fn() -> T does (OAuth, Http, HttpParts, E),
+) -> T does Async, Clock, Random, E
+
+/// What the browser of `subject` sends to the service after they signed in at the provider: the
+/// request that `sign_in.finish` waits for, with the cookies of `started`, the answer that sent them
+/// there. Panics if the provider does not send them back, as for an address that is not in its list.
+fn agree(started: Response, subject: String) -> Request does Http
+
+/// The same for somebody who said no.
+fn decline(started: Response) -> Request does Http
+
+/// The request with the cookies that `answer` sets, beside those that it has, as a browser sends it
+/// next.
+fn with_cookies_of(request: Request, answer: Response) -> Request
+
+/// A token of `there` for an API, as `api.checked` takes it: for `subject`, for the API with the name
+/// `audience`, and good for `scopes`.
+fn token_for(
+  there: Pretend,
+  subject: String,
+  audience: String,
+  scopes: Array[String],
+) -> String does Clock, Random
+
+/// The key of the provider, for tokens that a test makes itself.
+fn signing_key() -> SigningKey
+```
+
+## `std/oauth/providers`
+The providers that many programs use, for `oauth.app`, each with what is special about it. Every other one that follows OpenID Connect is `openid(issuer)`.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// A provider that follows OpenID Connect, by its issuer: the address below which it has
+/// `.well-known/openid-configuration`, written as the provider itself writes it. For an API that only
+/// checks tokens, a provider of OAuth 2 that tells its addresses is enough (RFC 8414).
+fn openid(issuer: String) -> Provider
+
+/// Accounts of Google. The claim `hd` of a person is the domain of their organization: compare it if
+/// only one organization may sign in, because everybody has an account at Google.
+fn google() -> Provider
+
+/// Accounts of Microsoft in the organization `tenant`, which is its id or its domain. `common` is
+/// every account, `organizations` those of every organization, and `consumers` those of private
+/// people. With one of these three, anybody can make an account that says any address for e-mail, so
+/// `has_checked_email` is false, and only `person.key()` says who somebody is.
+fn microsoft(tenant: String) -> Provider
+
+/// Accounts of GitHub, which has OAuth 2 and no OpenID Connect: the person comes from its API. The
+/// tokens of an app of the kind `OAuth App` have no end.
+fn github() -> Provider
+
+/// Accounts of Apple. It says the name of a person only the first time that they sign in, and
+/// `apple_app` makes its app.
+fn apple() -> Provider
+
+/// The app with this id (`Services ID`) of a team at Apple, which has no secret but a key: the file
+/// that Apple gives once, read with `keys.private_from_pem`, and its id. `None` if it is a key of
+/// another kind than Apple has.
+fn apple_app(id: String, team: String, key: PrivateKey, key_id: String) -> Option[App]
+
+/// The accounts of `realm` on a server with Keycloak, such as `https://id.example.com`.
+///
+/// Its tokens for an API name the API in `aud` only if the client has a mapper for its audience.
+fn keycloak(address: String, realm: String) -> Provider
+
+/// The accounts of a tenant of Auth0, by its domain, such as `shop.eu.auth0.com`. Its tokens are for
+/// an API only if the sign-in asks for one: `{ sign_in with more: [("audience", api)] }`.
+fn auth0(domain: String) -> Provider
+```
+
+## `std/oauth/shared`
+Answers that many tasks need and that one of them gets for all. `std/oauth` keeps the keys and the tokens of providers with it. `std/cache` is for values of a program that are all kept for the same time.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// A value, when it was made, and until when it is good.
+pub type Held[V] = { value: V, made: Time, until: Time }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What is kept under a name.
+pub type Entry[V, X] = {
+  /// Who makes the value has this lock.
+  lock: Lock,
+  /// How often somebody tried to make it.
+  tries: u64,
+  held: Option[Held[V]],
+  /// Why the last try failed.
+  problem: Option[X],
+}
+// Traits: Eq, Debug
+
+/// Where answers are kept. `X` is what can go wrong when one is made.
+pub effect Shelf[V, X] {
+  /// What is kept under `name`, which is nothing at first.
+  fn entry(name: String, now: Time) -> Entry[V, X]
+  /// Keeps what came out of a try.
+  fn place(name: String, entry: Entry[V, X]) -> Unit
+}
+```
+
+```ml
+/// Runs `body` with a shelf for at most `most` names. When it is full, those whose time is over make
+/// room, and if there are none, all do.
+fn in_memory[V, X, T, E](
+  most: usize,
+  body: fn() -> T does (Shelf[V, X], Async, E),
+) -> T does Async, E
+
+/// The value under `name` if it is there and `is_right`, and otherwise the one that `make` makes of
+/// the old one, with how long it is good. Tasks that ask at the same time wait for one of them, and
+/// get its value, or its failure. If that task is cancelled, the next one makes the value.
+fn get[V, X, E](
+  name: String,
+  is_right: fn(Held[V], Time) -> Bool,
+  make: fn(Option[Held[V]]) -> (V, Duration) does (Fail[X], E),
+) -> V does Shelf[V, X], Async, Clock, Fail[X], E
+```
+
+## `std/oauth/sign_in`
+Signing people in with their account at a provider (OpenID Connect, and OAuth 2 for GitHub), with
+the code flow, PKCE, `state`, and `nonce`, as RFC 9700 asks for.
+
+```ml
+let app = oauth.app(providers.google(), id, secret)
+let google = sign_in.at(app, "https://shop.example.com/sign-in/google/back", key)
+
+sign_in.routes(google, "/sign-in/google", fn(_, found) match found {
+Ok(found) => {
+Session.start(found.person.key(), found.person.name)
+http.redirect(303, found.to)
+}
+Err(Cancelled) => http.redirect(303, "/")
+Err(problem) => Fail.raise(sign_in.refusal(problem))
+})
+```
+
+What has to be known between the two requests is sealed in a cookie, so that a service needs no
+store for it.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// How people sign in at one provider. `at` makes it, to change with `with`.
+pub type SignIn = {
+  app: App,
+  /// The address that the provider sends the browser back to, exactly as the provider knows it.
+  back: String,
+  /// Seals the cookie. One key is good for all providers.
+  key: Key,
+  /// What the program asks for.
+  scopes: Array[String],
+  /// More names and values for the start, such as `("prompt", "select_account")`.
+  more: Array[(String, String)],
+  /// How long a person has time.
+  lives: Duration,
+}
+  deriving (Debug)
+// Traits: Debug
+
+/// Somebody with an account at a provider.
+pub type Person = {
+  /// The provider, by its issuer.
+  issuer: String,
+  /// Who it is there. It stays the same, while a name and an address can change or go to somebody
+  /// else.
+  subject: String,
+  name: Option[String],
+  email: Option[String],
+  /// Whether the provider says that it checked that the address belongs to the person. An address
+  /// that nobody checked says nothing, and must not lead to an account that is there already.
+  has_checked_email: Bool,
+  /// The address of a picture.
+  picture: Option[String],
+  /// Everything that the provider says, by the names of its claims.
+  more: Array[(String, Json)],
+}
+  deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
+
+/// Somebody who came back from the provider.
+pub type SignedIn = {
+  person: Person,
+  /// For requests to the services of the provider. Most programs need none.
+  tokens: Tokens,
+  /// The path of this service that the person wanted to go to.
+  to: String,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Signing in with `app`, whose browser comes back to the address `back`, such as
+/// `https://shop.example.com/sign-in/google/back`, within 10 minutes. The provider has to have the
+/// same address in its list. `key` is the secret of the service, as `crypto.key_from_text` reads it.
+fn at(app: App, back: String, key: Key) -> SignIn
+
+/// The same with tokens that can be renewed while the person is away, as `access.renewed` does.
+fn with_renewing(plan: SignIn) -> SignIn
+
+/// The text by which a program knows this person: the subject and the issuer.
+fn key(person: Person) -> String
+
+/// What the provider says under this name, such as `hd` of Google.
+fn claim(person: Person, name: String) -> Option[Json]
+
+/// The two routes of a sign-in. `Get` at `path` starts it: a link to `/sign-in/google?to=/orders`
+/// leads to the provider, and after it to `body`, with the person or why there is none, and with
+/// `to`, which is only ever a path of this service.
+fn routes[X: Display, E](
+  plan: SignIn,
+  path: String,
+  body: kept fn(Request, Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], Fail[X], E),
+) -> Array[Route[(OAuth, Clock, Random, E)]]
+
+/// What the browser of somebody gets for a failed sign-in. The words of the provider are not in it.
+fn refusal(error: OAuthError) -> Refusal
+
+/// Sends the browser to the provider, from where it comes back to `finish`, which gives `to` on. A
+/// text that is no path of this service counts as `/`, so that no link can lead elsewhere through
+/// this one.
+fn start(
+  plan: SignIn,
+  request: Request,
+  to: String,
+) -> Response does OAuth, Clock, Random, Fail[OAuthError]
+
+/// Finishes what `start` began, when the browser comes back: checks that it is the same browser and
+/// the right provider, gets the tokens, checks the ID token, and gives `body` the person. Nothing of
+/// the sign-in is left in the browser then, so that the same link works only once.
+fn finish[E](
+  plan: SignIn,
+  request: Request,
+  body: fn(Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], E),
+) -> Response does OAuth, Clock, Random, E
+
+/// The person in an ID token for `app`, after its signature, its issuer, its audience, and its times
+/// were checked, with a minute for clocks that differ. It is for a token that a program on a phone or
+/// a button of the provider gives. `nonce` is what the token was asked for with, so that no other one
+/// is taken: with `None`, whoever sees a token can use it until it ends.
+fn check(
+  app: App,
+  id: String,
+  nonce: Option[String],
+) -> Person does OAuth, Clock, Fail[OAuthError]
+
+/// Who has these tokens, as the provider says when it is asked.
+fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError]
+
+/// Sends the browser to the provider to sign out there as well, and from there to `to`, a whole
+/// address that the provider has in its list. `id` is the ID token of the sign-in, without which
+/// some providers ask the person first. Where a provider offers no signing out, as Google, the
+/// browser goes to `to` at once. The own session of the service ends with `Session.stop`.
+fn sign_out(app: App, id: Option[String], to: String) -> Response does OAuth, Fail[OAuthError]
 ```
 
 ## `std/objects`
