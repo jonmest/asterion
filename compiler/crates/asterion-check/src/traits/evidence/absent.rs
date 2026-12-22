@@ -22,9 +22,10 @@ impl Checker<'_, '_> {
     /// Reports the traits that are missing. A type parameter that several traits are missing for
     /// gets one report, which shows all of them, and whose fix asks for all of them.
     pub(super) fn report_absent(&mut self, absent: &[Absent]) {
-        // What `deriving (Remote)` wrote is reported once for each type at its effect (PRG-20).
+        // What `deriving (Remote)` wrote is reported once for each type at its effect (PRG-20), and
+        // what `Decode` needs in the function that reads, not in `shape` as well.
         let own = self.context.program().item(self.item);
-        if own.is_some_and(|item| item.written_for.is_some()) {
+        if own.is_some_and(|item| item.written_for.is_some() || item.is_further_derived) {
             return;
         }
         let parameters: Vec<_> = absent.iter().map(|one| self.parameter_of(one)).collect();

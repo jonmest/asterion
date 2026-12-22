@@ -761,3 +761,14 @@ fn a_clause_for_one_value_of_an_argument_says_to_use_match() {
         "{notes:?}"
     );
 }
+
+// [TYP-25], [TYP-39]
+#[test]
+fn a_field_without_decode_is_reported_once() {
+    let code = "type B = { c: i32 }\n\
+                type A = { b: B, d: Option[B] } deriving (Decode)\n\
+                type D = | E(B) | F { b: B } deriving (Decode)";
+    let compilation = program::compile(code);
+    let found = program::problems(&compilation);
+    assert_eq!(found.len(), 4, "{found:?}");
+}

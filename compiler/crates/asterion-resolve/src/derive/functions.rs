@@ -76,6 +76,15 @@ impl Lowering<'_> {
         }
     }
 
+    /// The signature of `shape` of `Decode`.
+    pub(super) fn shape_function(&mut self, place: Place) -> FunctionSignature {
+        FunctionSignature {
+            parameters: Vec::new(),
+            result: self.library_type(JSON, "Shape", place),
+            effects: Row::default(),
+        }
+    }
+
     /// The type of a derived trait's library type, or the proof that it was reported.
     pub(super) fn derived_type(
         &mut self,

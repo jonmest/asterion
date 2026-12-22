@@ -127,11 +127,50 @@ pub trait Decode {
   /// this type.
   fn decode(json: Json) -> Self does Fail[DecodeError]
 
-  /// The same as `Encode.is_text`.
-  fn is_text() -> Bool { false }
+  /// What a value is read from, which `deriving` writes. Without it nothing is known, so that
+  /// `std/settings` cannot find the fields of the type or tell a text from a number.
+  fn shape() -> Shape { Unknown }
+}
 
-  /// The same as `Encode.can_be_null`.
-  fn can_be_null() -> Bool { false }
+/// What the values of a type are read from. The parts are in a function, because a type can have a
+/// part of its own type.
+pub type Shape =
+  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
+  | AnyText
+  /// Text with a form of its own, such as a `Date` or the digits of an `i64`.
+  | FormedText
+  | Flag
+  | Numeric
+  /// A list, with the shape of its elements.
+  | Elements(fn() -> Shape)
+  /// An object with any names, and the shape of its values.
+  | Entries(fn() -> Shape)
+  /// `null`, or a value with this shape.
+  | Nullable(fn() -> Shape)
+  /// A record, with the names of its fields.
+  | Fields(fn() -> Array[(String, Shape)])
+  /// A sum type, with the names of its variants and the fields of each.
+  | Variants(fn() -> Array[(String, Array[(String, Shape)])])
+  /// Nothing is known about it.
+  | Unknown
+
+/// The shape of the type that the function takes, for derived code.
+pub(pkg) fn shape_of[T: Decode](_type: fn(T) -> Unit) -> Shape { T.shape() }
+
+/// Whether every text can be read as a value of the shape.
+pub(pkg) fn is_any_text(shape: local Shape) -> Bool {
+  match shape {
+    AnyText => true
+    _ => false
+  }
+}
+
+/// Whether `null` can be read as a value of the shape.
+fn takes_null(shape: local Shape) -> Bool {
+  match shape {
+    Nullable(_) => true
+    _ => false
+  }
 }
 
 /// Writes a value as JSON text.
@@ -161,8 +200,12 @@ pub fn inside[T](
   name: local String,
   decode: fn() -> T does Fail[DecodeError],
 ) -> T does Fail[DecodeError] {
-  let part = if is_plain(name) { name } else { "[${quoted(name)}]" }
-  within(part, "${name}", decode)
+  within(step(name), "${name}", decode)
+}
+
+/// The name of a field as a part of a place.
+fn step(name: local String) -> String {
+  if is_plain(name) { "${name}" } else { "[${quoted(name)}]" }
 }
 
 /// Runs `decode`. If it fails, the place of the failure is inside of the element at `position` of
@@ -218,7 +261,7 @@ fn is_plain(name: local String) -> Bool {
 pub fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[DecodeError] {
   match (json, json.field(name)) {
     (_, Some(value)) => inside(name, fn() T.decode(value))
-    (Object(_), None) if T.can_be_null() => inside(name, fn() T.decode(Null))
+    (Object(_), None) if T.shape().takes_null() => inside(name, fn() T.decode(Null))
     (Object(_), None) => Fail.raise(DecodeError {
       place: "",
       at: ["${name}"],
@@ -316,6 +359,8 @@ impl Decode for i8 {
       None => does_not_fit("i8")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for i16 { fn encode(self) -> Json { Number(self.to_f64()) } }
@@ -327,6 +372,8 @@ impl Decode for i16 {
       None => does_not_fit("i16")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for i32 { fn encode(self) -> Json { Number(self.to_f64()) } }
@@ -338,6 +385,8 @@ impl Decode for i32 {
       None => does_not_fit("i32")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for u8 { fn encode(self) -> Json { Number(self.to_f64()) } }
@@ -349,6 +398,8 @@ impl Decode for u8 {
       None => does_not_fit("u8")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for u16 { fn encode(self) -> Json { Number(self.to_f64()) } }
@@ -360,6 +411,8 @@ impl Decode for u16 {
       None => does_not_fit("u16")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for u32 { fn encode(self) -> Json { Number(self.to_f64()) } }
@@ -371,6 +424,8 @@ impl Decode for u32 {
       None => does_not_fit("u32")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for usize { fn encode(self) -> Json { Number(self.to_f64()) } }
@@ -382,6 +437,8 @@ impl Decode for usize {
       None => does_not_fit("usize")
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 /// A whole number that every reader of JSON keeps exactly, for an `i64` or a `u64` (TYP-26).
@@ -409,6 +466,8 @@ impl Decode for i64 {
       other => exact(other)
     }
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for u64 { fn encode(self) -> Json { Text("${self}") } }
@@ -426,6 +485,8 @@ impl Decode for u64 {
       }
     }
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for f64 {
@@ -452,6 +513,8 @@ impl Decode for f64 {
       other => expected("a number", other)
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for f32 { fn encode(self) -> Json { self.to_f64().encode() } }
@@ -469,6 +532,8 @@ impl Decode for f32 {
       other => expected("a number", other)
     }
   }
+
+  fn shape() -> Shape { Numeric }
 }
 
 impl Encode for Bool { fn encode(self) -> Json { Boolean(self) } }
@@ -480,6 +545,8 @@ impl Decode for Bool {
       other => expected("true or false", other)
     }
   }
+
+  fn shape() -> Shape { Flag }
 }
 
 impl Encode for String {
@@ -494,7 +561,8 @@ impl Decode for String {
       other => expected("a string", other)
     }
   }
-  fn is_text() -> Bool { true }
+
+  fn shape() -> Shape { AnyText }
 }
 
 impl Encode for Char { fn encode(self) -> Json { Text("${self}") } }
@@ -511,6 +579,8 @@ impl Decode for Char {
       expected("a string with one character", json)
     }
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for Unit {
@@ -525,7 +595,8 @@ impl Decode for Unit {
       other => expected("null", other)
     }
   }
-  fn can_be_null() -> Bool { true }
+
+  fn shape() -> Shape { Nullable(fn() Unknown) }
 }
 
 impl Encode for Decimal { fn encode(self) -> Json { Text("${self}") } }
@@ -540,6 +611,8 @@ impl Decode for Decimal {
       other => expected("a string with a number", other)
     }
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for Time { fn encode(self) -> Json { Text("${self}") } }
@@ -551,6 +624,8 @@ impl Decode for Time {
       other => expected("a string with a time", other)
     }
   }
+
+  fn shape() -> Shape { FormedText }
 }
 
 impl Encode for Json {
@@ -560,7 +635,8 @@ impl Encode for Json {
 
 impl Decode for Json {
   fn decode(json: Json) -> Self does Fail[DecodeError] { json }
-  fn can_be_null() -> Bool { true }
+
+  fn shape() -> Shape { Nullable(fn() Unknown) }
 }
 
 impl[T: Encode] Encode for Option[T] {
@@ -578,7 +654,7 @@ impl[T: Decode] Decode for Option[T] {
   fn decode(json: Json) -> Self does Fail[DecodeError] {
     if json == Null {
       None
-    } else if T.can_be_null() {
+    } else if T.shape().takes_null() {
       match json.field("some") {
         Some(value) => Some(inside("some", fn() T.decode(value)))
         None => expected("null or an object with the field `some`", json)
@@ -587,7 +663,8 @@ impl[T: Decode] Decode for Option[T] {
       Some(T.decode(json))
     }
   }
-  fn can_be_null() -> Bool { true }
+
+  fn shape() -> Shape { Nullable(fn() T.shape()) }
 }
 
 impl[T: Encode] Encode for Array[T] {
@@ -615,6 +692,8 @@ impl[T: Decode] Decode for Array[T] {
       other => expected("a list", other)
     }
   }
+
+  fn shape() -> Shape { Elements(fn() T.shape()) }
 }
 
 impl[T: Encode] Encode for List[T] {
@@ -626,6 +705,8 @@ impl[T: Decode] Decode for List[T] {
     let items: Array[T] = Decode.decode(json)
     items.to_list()
   }
+
+  fn shape() -> Shape { Elements(fn() T.shape()) }
 }
 
 impl[T: Encode] Encode for Set[T] {
@@ -641,6 +722,8 @@ impl[T: Decode + Ord] Decode for Set[T] {
     }
     set
   }
+
+  fn shape() -> Shape { Elements(fn() T.shape()) }
 }
 
 impl[K: Encode, V: Encode] Encode for Map[K, V] {
@@ -665,14 +748,19 @@ impl[K: Encode, V: Encode] Encode for Map[K, V] {
 impl[K: Decode + Ord, V: Decode] Decode for Map[K, V] {
   fn decode(json: Json) -> Self does Fail[DecodeError] {
     let mut map: Map[K, V] = Map.new()
+    let (can_be_names, can_be_pairs) = match K.shape() {
+      AnyText => (true, false)
+      Unknown => (true, true)
+      _ => (false, true)
+    }
     match json {
-      Object(fields) if K.is_text() => {
+      Object(fields) if can_be_names => {
         for (name, value) in fields {
           let key: K = inside(name, fn() K.decode(Text(name)))
           map = map.insert(key, inside(name, fn() V.decode(value)))
         }
       }
-      other if K.is_text() => expected("an object", other)
+      other if !can_be_pairs => expected("an object", other)
       other => {
         let entries: Array[(K, V)] = Decode.decode(other)
         for (key, value) in entries {
@@ -681,6 +769,13 @@ impl[K: Decode + Ord, V: Decode] Decode for Map[K, V] {
       }
     }
     map
+  }
+
+  fn shape() -> Shape {
+    match K.shape() {
+      AnyText => Entries(fn() V.shape())
+      _ => Unknown
+    }
   }
 }
 

@@ -39,6 +39,24 @@ pub(crate) enum Derivable {
     Arbitrary,
 }
 
+/// A function that the compiler writes for a trait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DerivedFunction {
+    /// The one that `Derivable::function` names.
+    Main,
+    /// `shape` of `Decode`: what the type is read from (TYP-39).
+    Shape,
+}
+
+impl DerivedFunction {
+    pub(crate) fn name(self, of: Derivable) -> &'static str {
+        match self {
+            Self::Main => of.function(),
+            Self::Shape => "shape",
+        }
+    }
+}
+
 /// The module with `Json` and the traits for it.
 pub(crate) const JSON: &str = "std/json";
 
@@ -108,7 +126,25 @@ impl Derivable {
         }
     }
 
-    /// The name of its only function.
+    /// The functions that the compiler writes for it.
+    pub(crate) fn functions(self) -> &'static [DerivedFunction] {
+        match self {
+            Self::Decode => &[DerivedFunction::Main, DerivedFunction::Shape],
+            Self::Eq
+            | Self::Ord
+            | Self::Debug
+            | Self::Display
+            | Self::Encode
+            | Self::FromRow
+            | Self::Arguments
+            | Self::FromCsv
+            | Self::ToAttribute
+            | Self::FromAttribute
+            | Self::Arbitrary => &[DerivedFunction::Main],
+        }
+    }
+
+    /// The name of the function that the trait is there for.
     pub(crate) fn function(self) -> &'static str {
         match self {
             Self::Eq => "eq",
@@ -217,7 +253,10 @@ pub(crate) fn signature(
     let target = lowering.add_type(target, node);
     let kind = if let (Some(written), Some(_)) = (derivation.of, derivation.implementation) {
         let place = Place { target, node, of };
-        SignatureKind::Function(lowering.derived_function(written, place))
+        SignatureKind::Function(match derivation.function {
+            DerivedFunction::Main => lowering.derived_function(written, place),
+            DerivedFunction::Shape => lowering.shape_function(place),
+        })
     } else {
         SignatureKind::Impl(Implementation {
             of,

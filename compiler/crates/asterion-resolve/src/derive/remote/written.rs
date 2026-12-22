@@ -11,6 +11,7 @@ use asterion_span::{ItemId, TextRange, TextSize};
 use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
 
+use crate::derive::declarations;
 use crate::derive::remote::rules::{self, Operation};
 use crate::derive::remote::short::ApiFunction;
 use crate::derive::remote::streams::Answer;
@@ -122,7 +123,7 @@ pub(crate) fn declarations(
             found.extend(source_map::with_functions(item, &parent, ids));
             continue;
         }
-        let derived = source_map::derived(&item, id, ids);
+        let derived = declarations::derived(&item, id, ids);
         found.push(Declaration {
             id,
             syntax: item,

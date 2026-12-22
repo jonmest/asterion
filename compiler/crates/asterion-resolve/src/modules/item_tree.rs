@@ -7,6 +7,7 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
 use crate::code::literals;
+use crate::derive::signature::DerivedFunction;
 use crate::modules::packages::Modules;
 use crate::source_map;
 use crate::source_map::{Declaration, Numbers, Parent};
@@ -57,6 +58,9 @@ pub struct Item {
     pub name: NodeId,
     /// Whether the compiler writes it, because of `deriving` (TYP-24).
     pub is_derived: bool,
+    /// Whether it is another function of an implementation that the compiler writes, such as `shape`
+    /// of `Decode`. What its types lack, the first function lacks too.
+    pub is_further_derived: bool,
     /// The effect whose `deriving (Remote)` wrote it, if one did (PRG-20).
     pub written_for: Option<ItemId>,
 }
@@ -287,10 +291,12 @@ fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
         None
     };
     let derived = match &declaration.parent {
-        Parent::Derived(derivation) => Some(derivation.syntax.syntax().clone()),
+        Parent::Derived(derivation) => Some(derivation),
         Parent::File | Parent::ExternBlock(_) | Parent::Trait(..) | Parent::Impl(..) => None,
     };
     let is_derived = derived.is_some();
+    let is_further_derived =
+        derived.is_some_and(|derivation| derivation.function != DerivedFunction::Main);
     Item {
         id: declaration.id,
         visibility: match &declaration.parent {
@@ -302,12 +308,13 @@ fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
         },
         kind: kind(declaration, symbols),
         name: match (derived, name, text) {
-            (Some(derived), _, _) => number(derived.into()),
+            (Some(derived), _, _) => number(derived.syntax.syntax().clone().into()),
             (None, Some(name), _) => number(name.into()),
             (None, None, Some(text)) => number(text.into()),
             (None, None, None) => NodeId::ROOT,
         },
         is_derived,
+        is_further_derived,
         written_for: declaration.origin.as_ref().map(|origin| origin.effect),
     }
 }

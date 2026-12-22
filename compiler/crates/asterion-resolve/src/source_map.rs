@@ -10,11 +10,10 @@ use asterion_span::{Anchor, FileId, ItemId, NodeId, Symbol, SymbolTable, TextRan
 use asterion_syntax::ast::{self, AstNode, Item};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
-use crate::derive::form;
+use crate::derive::declarations;
 use crate::derive::remote::short::ApiFunction;
 use crate::derive::remote::{self, Origin};
-use crate::derive::signature;
-use crate::derive::signature::Derivable;
+use crate::derive::signature::{Derivable, DerivedFunction};
 
 /// What a declaration is written in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,21 +25,23 @@ pub(crate) enum Parent {
     Derived(Derivation),
 }
 
-/// `Eq` after `deriving`. It stands for an implementation and, except for `opaque` types, its
-/// function, which the compiler writes. Their code is that of the type, so the places in messages
+/// `Eq` after `deriving`. It stands for an implementation and, except for `opaque` types, each of
+/// its functions, which the compiler writes. Their code is that of the type, so the places in messages
 /// are right.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Derivation {
     pub(crate) syntax: ast::DerivedTrait,
-    /// The trait whose function the compiler writes. An `opaque` type that wraps another has none,
+    /// The trait whose functions the compiler writes. An `opaque` type that wraps another has none,
     /// because it passes on the functions of the type inside, whatever the trait is (MOD-17).
     pub(crate) of: Option<Derivable>,
     /// The half of `Codec` that this is, if `Codec` is what the code says.
     pub(crate) part: Option<Derivable>,
     /// The type.
     pub(crate) ty: ItemId,
-    /// The implementation, if this is the function in it.
+    /// The implementation, if this is a function in it.
     pub(crate) implementation: Option<ItemId>,
+    /// Which function it is, for one in an implementation.
+    pub(crate) function: DerivedFunction,
 }
 
 /// A declaration and its name in the program.
@@ -144,7 +145,7 @@ pub fn declarations(
             Item::Impl(block) => Parent::Impl(ids.next(&identity(&item)), block.clone()),
             Item::Fn(_) | Item::TypeDecl(_) | Item::Effect(_) | Item::Const(_) | Item::Test(_) => {
                 let id = ids.next(&identity(&item));
-                let derived = derived(&item, id, &mut ids);
+                let derived = declarations::derived(&item, id, &mut ids);
                 let written = remote::declarations(&item, id, api, &mut ids);
                 found.push(Declaration {
                     id,
@@ -234,116 +235,8 @@ fn functions(parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaration> {
     functions.collect()
 }
 
-/// The implementations after `deriving`, each with its function if it has one.
-pub(crate) fn derived(item: &Item, ty: ItemId, ids: &mut Ids<'_>) -> Vec<Declaration> {
-    let Item::TypeDecl(declared) = item else {
-        return Vec::new();
-    };
-    let target = identity(item) + &form::names_of(declared.generics().as_ref());
-    let mut found = Vec::new();
-    let lists = declared.deriving().into_iter();
-    let traits = lists.flat_map(|list| list.traits());
-    for syntax in traits {
-        let Some(name) = syntax.name() else { continue };
-        let name = without_spaces(name.syntax());
-        for part in signature::parts(&name) {
-            let name = match part {
-                Some(part) => part.name(),
-                None => name.as_str(),
-            };
-            let of = match source(name, &syntax, declared) {
-                Source::Written(of) => Some(of),
-                Source::PassedOn => None,
-                Source::Nobody => continue,
-            };
-            let derivation = Derivation {
-                syntax: syntax.clone(),
-                of,
-                part: *part,
-                ty,
-                implementation: None,
-            };
-            let name = format!("impl {name} for {target}");
-            found.extend(implementation(item, derivation, &name, ids));
-        }
-    }
-    found
-}
-
-/// Who provides the functions of a trait after `deriving`.
-enum Source {
-    /// The compiler writes the function.
-    Written(Derivable),
-    /// The type inside has them, and the `opaque` type passes them on (MOD-17).
-    PassedOn,
-    /// Nobody: the checker reports that the trait cannot be derived.
-    Nobody,
-}
-
-/// Who provides the functions of the trait `name` after `deriving`.
-fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> Source {
-    let is_wrapper = form::is_wrapper(declared);
-    // `Decode(parse)` is written also for a type that wraps another (MOD-21). `Codec(parse)` gives
-    // the function to `Decode`.
-    let stated = syntax.name().map(|stated| without_spaces(stated.syntax()));
-    let is_half = stated.is_some_and(|stated| stated != name);
-    let has_function = syntax.function().is_some() && !is_half;
-    let of = Derivable::named(name).filter(|of| match of {
-        // Without a function, an `opaque` type gets a message that asks for one.
-        Derivable::Decode | Derivable::FromAttribute => true,
-        // Nor can it be read without a check, so it gets a message that says so.
-        Derivable::Arguments | Derivable::Arbitrary => !has_function,
-        Derivable::Eq
-        | Derivable::Ord
-        | Derivable::Debug
-        | Derivable::Display
-        | Derivable::Encode
-        | Derivable::FromRow
-        | Derivable::FromCsv
-        | Derivable::ToAttribute => !is_wrapper && !has_function,
-    });
-    match of {
-        Some(of) => Source::Written(of),
-        None if is_wrapper && !has_function => Source::PassedOn,
-        None => Source::Nobody,
-    }
-}
-
-/// The declarations that stand for one derived implementation.
-fn implementation(
-    item: &Item,
-    derivation: Derivation,
-    name: &str,
-    ids: &mut Ids<'_>,
-) -> Vec<Declaration> {
-    let implementation = ids.next(name);
-    let function = derivation.of.map(|of| Member {
-        name: ids.symbols.intern(of.function()),
-        item: ids.next(&format!("{name}.{}", of.function())),
-        has_body: true,
-    });
-    let mut found = vec![Declaration {
-        id: implementation,
-        syntax: item.clone(),
-        parent: Parent::Derived(derivation.clone()),
-        members: function.into_iter().collect(),
-        origin: None,
-    }];
-    found.extend(function.map(|function| Declaration {
-        id: function.item,
-        syntax: item.clone(),
-        parent: Parent::Derived(Derivation {
-            implementation: Some(implementation),
-            ..derivation
-        }),
-        members: Vec::new(),
-        origin: None,
-    }));
-    found
-}
-
 /// The text of a node without comments and spaces.
-fn without_spaces(node: &SyntaxNode) -> String {
+pub(crate) fn without_spaces(node: &SyntaxNode) -> String {
     asterion_syntax::descendant_tokens(node)
         .filter(|token| !token.kind().is_trivia())
         .map(|token| token.text().to_owned())

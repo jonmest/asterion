@@ -26,7 +26,15 @@ const JSON: &str = "
 pub type Json = | Null
 pub type DecodeError = { place: String }
 pub trait Encode { fn encode(self) -> Json }
-pub trait Decode { fn decode(json: Json) -> Self does Fail[DecodeError] }
+pub trait Decode {
+  fn decode(json: Json) -> Self does Fail[DecodeError]
+  fn shape() -> Shape
+}
+pub type Shape =
+  | Fields(fn() -> Array[(String, Shape)])
+  | Variants(fn() -> Array[(String, Array[(String, Shape)])])
+  | Unknown
+pub fn shape_of[T](_type: fn(T) -> Unit) -> Shape { Unknown }
 pub fn decode_field[T](json: Json, name: String) -> T does Fail[DecodeError] { stop() }
 pub fn decode_variant(json: Json) -> String does Fail[DecodeError] { stop() }
 pub fn decode_value[T](json: Json, position: usize, count: usize) -> T does Fail[DecodeError] {

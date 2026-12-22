@@ -16,8 +16,7 @@ use crate::derive::arbitrary::{self, Property};
 use crate::derive::arguments::{Args, Comments};
 use crate::derive::json::Json;
 use crate::derive::rows;
-use crate::derive::signature;
-use crate::derive::signature::Derivable;
+use crate::derive::signature::{self, Derivable, DerivedFunction};
 use crate::lowering::Lowering;
 use crate::modules::names::{Constructor, Names};
 use crate::signature::{Payload, SignatureKind, TypeDefinition, Variant};
@@ -46,6 +45,10 @@ pub(crate) fn body(
     let symbols = lowering.names.program.symbols;
     let of = derivation.of?;
     let mut writer = Writer::new(&lowering.names, derivation.ty, of, node)?;
+    if derivation.function == DerivedFunction::Shape {
+        let value = writer.shape(&definition, &lowering)?;
+        return Some(writer.finish(lowering, Vec::new(), value));
+    }
     let definition = Definition::new(&definition, derivation.ty, &lowering);
     let names = signature::parameters(of, symbols).into_iter();
     let parameters: Vec<_> = names.map(|name| writer.local(name)).collect();
@@ -76,14 +79,7 @@ pub(crate) fn body(
         }
         _ => return None,
     };
-    Some(Body {
-        expressions: writer.expressions,
-        patterns: writer.patterns,
-        types: lowering.types,
-        locals: writer.locals,
-        parameters,
-        value,
-    })
+    Some(writer.finish(lowering, parameters, value))
 }
 
 /// What a type with `deriving` consists of.
@@ -194,6 +190,18 @@ impl<'symbols> Writer<'symbols> {
 }
 
 impl Writer<'_> {
+    /// The code of the function, whose parts are written.
+    fn finish(self, lowering: Lowering<'_>, parameters: Vec<LocalId>, value: ExprId) -> Body {
+        Body {
+            expressions: self.expressions,
+            patterns: self.patterns,
+            types: lowering.types,
+            locals: self.locals,
+            parameters,
+            value,
+        }
+    }
+
     pub(super) fn local(&mut self, name: Symbol) -> LocalId {
         self.locals.alloc(Local {
             name,
