@@ -228,8 +228,8 @@ programs/PRG_21_unreadable_responses.ast
 programs/PRG_21_upper_case_operation_reaches_no_handler.ast
 programs/PRG_21_values_a_check_refuses.ast
 programs/PRG_22_derived_who_calls.ast
-programs/PRG_22_who_calls.ast
 programs/PRG_22_other_sites_and_cookies.ast
+programs/PRG_22_who_calls.ast
 programs/PRG_23_calls_as_values.ast
 programs/PRG_23_derived_calls_as_values.ast
 programs/PRG_23_derived_exchange_and_listen.ast
