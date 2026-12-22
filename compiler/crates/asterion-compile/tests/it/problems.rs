@@ -662,3 +662,46 @@ fn a_record_that_is_not_imported_names_the_module_that_has_it() {
         ]
     );
 }
+
+/// The notes of the messages about `line` in `main`.
+fn notes(line: &str) -> Vec<String> {
+    let code = format!(
+        "fn main() -> Unit does Console, Fail[Never] {{\n\
+         let items = [1, 2]\nlet text = \"abc\"\n{line}\n}}\n"
+    );
+    let compilation = program::compile(&code);
+    assert!(compilation.program.is_none(), "{line}");
+    let reports = compilation.diagnostics.iter();
+    reports
+        .flat_map(|diagnostic| diagnostic.report().notes().to_vec())
+        .collect()
+}
+
+// [ARC-22], [EXP-39], [EXP-42], [MOD-24]
+#[test]
+fn functions_of_other_languages_say_which_one_does_it_here() {
+    for (line, advice) in [
+        ("exit(1)", "`Fail.raise(...)`, `main` prints the failure"),
+        ("for i in range(3) { print_line(i) }", "`for i in 0..n`"),
+        ("print_line(len(items))", "`items.len()`"),
+        ("print_line(parseInt(text))", "`i32.parse(text)`"),
+        ("print_line(str(1))", "\"${value}\""),
+        ("items.append(3)", "`items = items.push(item)`"),
+        ("items.for_each(fn(n) print_line(n))", "`for item in items"),
+        ("print_line(items.reduce(fn(a, b) a + b))", "`items.fold("),
+        ("print_line(items.indexOf(2))", "`items.position("),
+        ("print_line(text.substring(0, 1))", "`text.skip(from)"),
+        (
+            "print_line(text.index_of(\"b\"))",
+            "`text.split_once(part)`",
+        ),
+        ("print_line(text.to_i32())", "`i32.parse(text)`"),
+        ("print_line(text.toUpperCase())", "`text.to_upper()`"),
+        ("print_line(text[0])", "`text.chars()`"),
+        ("print_line((1, 2)[0])", "`pair.0`"),
+        ("print_line(Map.from_array([(1, 2)])[1])", "`map.get(key)`"),
+    ] {
+        let notes = notes(line).join("\n");
+        assert!(notes.contains(advice), "{line}\n{notes}");
+    }
+}
