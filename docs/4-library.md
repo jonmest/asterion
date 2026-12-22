@@ -16,7 +16,7 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
-// Traits: Eq, Debug, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn
+// Traits: Eq, Debug, Arguments, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn
 
 /// The result of something that can fail.
 pub type Result[T, E] =
@@ -122,6 +122,107 @@ fn panic(message: local String) -> Never
 /// Stops the program if `condition` is false. The message says where the call is and how it is
 /// written, and for a comparison of values with `Debug`, what the values are.
 fn assert(condition: Bool) -> Unit
+```
+
+## `std/args`
+Options, arguments, and commands of a program, read into a type of its own, and their help.
+
+- `Reader[T]`, an opaque type. How a value is read. `value` makes one from a function that reads text.
+- `Described`, an opaque type. A field: its name on the command line, what is said about it, and what there is to give for it. The name is empty for what a variant holds without a name.
+- `Variant`, an opaque type. A variant, as `deriving (Arguments)` describes it: its name in the code and as a command.
+- `Part[T]`, an opaque type. A field that `deriving (Arguments)` reads.
+- `Given`, an opaque type. What was given: the texts for each name, the commands that are not read yet, and what the next value is read from.
+- `Program`, an opaque type. A program: its name, and what the types of its options do not say.
+
+```ml
+/// Types that arguments can be read as. `deriving (Arguments)` writes it for a record, whose fields
+/// are the options, and for a sum type, whose variants are commands or the choices of an option. A
+/// type that is read from one text needs only one line: `value(parse)`.
+pub trait Arguments {
+  /// How a value is read, and what the help says about it.
+  fn reader() -> Reader[Self]
+}
+
+/// Why the arguments give no options.
+pub type Stop =
+  /// Somebody asked for help, which this is.
+  | Help(String)
+  /// Somebody asked for the version, which this is.
+  | Version(String)
+  /// The one thing that is wrong, and how to get help.
+  | Wrong(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Reads a value with a function that takes one text, such as `i32.parse`.
+fn value[T, X: Display](read: kept fn(String) -> T does Fail[X]) -> Reader[T]
+
+/// The field `name` of a record, for `deriving (Arguments)`. `about` is the comment above it.
+fn part[T: Arguments](name: String, about: String) -> Part[T]
+
+/// The description of a field, for `deriving (Arguments)`.
+fn described[T](part: Part[T]) -> Described
+
+/// The value of a field, for `deriving (Arguments)`.
+fn take[T](part: Part[T], given: Given) -> T does Fail[String]
+
+/// The reader of a record that `make` makes, for `deriving (Arguments)`.
+fn record[T](
+  about: String,
+  parts: Array[Described],
+  make: kept fn(Given) -> T does Fail[String],
+) -> Reader[T]
+
+/// A variant with what it holds, for `deriving (Arguments)`.
+fn variant(name: String, about: String, parts: Array[Described]) -> Variant
+
+/// The reader of a sum type, for `deriving (Arguments)`. `make` gets the name of the variant.
+fn choice[T](
+  about: String,
+  variants: Array[Variant],
+  make: kept fn(String, Given) -> T does Fail[String],
+) -> Reader[T]
+
+/// Ends the `match` of a derived `Arguments`, which has an arm for each variant.
+fn unknown(name: String) -> Never
+
+/// A program with the name that its help shows.
+fn program(name: String) -> Program
+
+/// Adds the option `--version`, which shows the name and this version.
+fn version(program: Program, version: String) -> Program
+
+/// Lets a letter stand for a field: `short("loud", 'l')` for `-l`.
+fn short(program: Program, field: String, letter: Char) -> Program
+
+/// The text that a field is read from if nothing is given, which the help shows.
+fn default(program: Program, field: String, text: String) -> Program
+
+/// The environment variable that a field is read from if the arguments do not have it.
+fn variable(program: Program, field: String, name: String) -> Program
+
+/// Lets the values of a field be given without its name, as the files of `cat a.txt b.txt`.
+fn positional(program: Program, field: String) -> Program
+
+/// Reads the arguments that the program was started with, and runs `body` with what they say. If
+/// they are wrong, it writes why to the standard error and gives the exit code 2, and for `--help`
+/// and `--version` it writes the text to the standard output and gives 0.
+fn run[T: Arguments, E](
+  program: Program,
+  body: fn(T) -> ExitCode does E,
+) -> ExitCode does Env, Console, StandardError, E
+
+/// Reads arguments as `run` does, without any effect and without environment variables.
+fn parse[T: Arguments](program: Program, arguments: Array[String]) -> Result[T, Stop]
+
+/// Reads arguments as `parse` does, with these names and values of environment variables.
+fn parse_with[T: Arguments](
+  program: Program,
+  arguments: Array[String],
+  variables: Array[(String, String)],
+) -> Result[T, Stop]
 ```
 
 ## `std/array`
@@ -474,7 +575,7 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
 - `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`.
 
 ```ml
@@ -1195,7 +1296,7 @@ fn read_without_checking(token: local String) -> Option[(Json, Claims)]
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -1874,6 +1975,40 @@ pub effect Files {
   /// Deletes a file, or a folder that is empty.
   fn remove(path: String) -> Unit does Fail[FileError]
 }
+
+/// What is directly in a folder.
+pub type Entry = { path: String, kind: Kind }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What an `Entry` is.
+pub type Kind =
+  /// A file with content.
+  | PlainFile
+  | Folder
+  /// A link to something else, whatever that is.
+  | Link
+  /// Something that is neither, such as a socket or a device.
+  | Special
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What programs that look after files and folders need besides `Files`. It is an effect of its own,
+/// so that a handler of `Files` in a test needs no clauses for it.
+pub effect FileSystem {
+  /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
+  /// the folder before its name.
+  fn entries(path: String) -> Array[Entry] does Fail[FileError]
+  /// Who may do what with a file or folder, as Unix has it: `0o600` if only its user reads and
+  /// writes it.
+  fn permissions(path: String) -> u32 does Fail[FileError]
+  /// Changes who may do what with a file or folder: `0o644` lets everybody read a file, and `0o755`
+  /// lets everybody run a program or open a folder. Fails for more than `0o777`.
+  fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
+  /// Makes an empty folder that only the user can open, in the folder of the system for temporary
+  /// files, and gives its path. Nothing removes it: `with_temporary_folder` does.
+  fn create_temporary_folder() -> String does Fail[FileError]
+}
 ```
 
 ```ml
@@ -1910,6 +2045,34 @@ fn save_text(path: String, text: local String) -> Unit does Files, Fail[FileErro
 /// Two tasks should not save to the same path at the same time, because both write the same new
 /// file.
 fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
+
+/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed.
+fn append_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
+
+/// Copies the content of the file at `from` to `to`, and replaces a file there. As with
+/// `save_bytes`, a crash or a failure leaves the whole old file or the whole new one, and copying a
+/// file to itself changes nothing. The copy is a new file, which only its user can read.
+fn copy(from: String, to: String) -> Unit does Files, Fail[FileError]
+
+/// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
+/// Links are in it and are not followed, so a circle of links is no problem.
+fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError]
+
+/// Removes a file, or a folder with everything in it. A link is removed, and what it points to
+/// stays. Does nothing if there is nothing at `path`.
+fn remove_all(path: String) -> Unit does Files, FileSystem, Fail[FileError]
+
+/// Runs `body` with the path of a new empty folder that only the user can open, and removes the
+/// folder with everything in it however `body` ends.
+fn with_temporary_folder[T, E](
+  body: fn(String) -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, Fail[FileError], E
+
+/// Runs `body` with the path of a new empty file that only the user can open, and removes the file
+/// however `body` ends.
+fn with_temporary_file[T, E](
+  body: fn(String) -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, Fail[FileError], E
 
 /// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
 /// `index.html`. Names with another extension get `application/octet-stream`.
@@ -3659,6 +3822,50 @@ fn flatten[T](option: local Option[Option[T]]) -> Option[T]
 
 /// A pair of both values if both are `Some`, and `None` otherwise.
 fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
+```
+
+## `std/packed`
+Files that are read when a program is built, and that the program then carries inside itself. Their paths start at the folder of the modules of the package, `src`, and are literals.
+
+```ml
+/// The content of a file as text, as in `packed.text("schema.sql")`. A file that is missing or not
+/// UTF-8 is an error when the program is built.
+///
+/// The compiler puts the content of the file in the place of its path.
+fn text(path: String) -> String
+
+/// The content of a file as bytes, as in `packed.bytes("logo.png")`. A file that is missing is an
+/// error when the program is built. Each call makes the array again, so a top-level `let` keeps it.
+///
+/// The compiler puts text in the place of the path: one character for each byte, with its number.
+fn bytes(path: String) -> Array[u8]
+```
+
+## `std/path`
+Paths of files as text, with `/` between folders. Nothing here looks at the disk.
+
+```ml
+/// `path` inside `folder`. If `path` starts at the root or `folder` is empty, it is `path` alone.
+fn join(folder: String, path: String) -> String
+
+/// The path without its last name: `Some("a")` for `a/b`, and `None` for `a` and `/`.
+fn parent(path: String) -> Option[String]
+
+/// The last name of the path: `b.txt` for `a/b.txt`, and `""` for `/`.
+fn name(path: String) -> String
+
+/// What comes after the last `.` of the name: `Some("gz")` for `a.tar.gz`. `None` for a name without
+/// one, and for one that only begins or ends with it, such as `.profile`.
+fn extension(path: String) -> Option[String]
+
+/// The path without `.`, `//`, and a `/` at its end, and without `..` where a name comes before it.
+/// `.` if nothing is left. Only the text is read, so it is wrong if the name before a `..` is a link.
+fn normalize(path: String) -> String
+
+/// The way from `folder` to `path`: `../c` for `a/c` from `a/b`. `None` if only one of them starts
+/// at the root, or if `folder` goes up further than `path`, so that the way has a name that the
+/// text does not say.
+fn relative(path: String, folder: String) -> Option[String]
 ```
 
 ## `std/postgres`

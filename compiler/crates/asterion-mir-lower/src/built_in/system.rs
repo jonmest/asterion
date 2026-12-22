@@ -27,7 +27,7 @@ const fn operation(
 }
 
 /// The operations of the system effects that the native target has.
-const SYSTEM_OPERATIONS: [SystemOperation; 59] = [
+const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation("Console", "print", RuntimeFunction::Print),
     operation("Console", "print_line", RuntimeFunction::PrintLine),
     operation("Console", "read_line", RuntimeFunction::ReadLine),
@@ -57,6 +57,22 @@ const SYSTEM_OPERATIONS: [SystemOperation; 59] = [
     operation("Files", "create_folder", RuntimeFunction::FilesCreateFolder),
     operation("Files", "rename", RuntimeFunction::FilesRename),
     operation("Files", "remove", RuntimeFunction::FilesRemove),
+    operation("FileSystem", "entries", RuntimeFunction::FilesEntries),
+    operation(
+        "FileSystem",
+        "permissions",
+        RuntimeFunction::FilesPermissions,
+    ),
+    operation(
+        "FileSystem",
+        "set_permissions",
+        RuntimeFunction::FilesSetPermissions,
+    ),
+    operation(
+        "FileSystem",
+        "create_temporary_folder",
+        RuntimeFunction::FilesCreateTemporaryFolder,
+    ),
     operation("Net", "listen", RuntimeFunction::NetListen),
     operation("Net", "accept", RuntimeFunction::NetAccept),
     operation("Net", "connect", RuntimeFunction::NetConnect),
@@ -102,13 +118,14 @@ const SYSTEM_OPERATIONS: [SystemOperation; 59] = [
 ];
 
 /// The effects of the system that the native target has.
-pub(crate) const SYSTEM_EFFECTS: [&str; 15] = [
+pub(crate) const SYSTEM_EFFECTS: &[&str] = &[
     "Console",
     "StandardError",
     "Env",
     "Clock",
     "Random",
     "Files",
+    "FileSystem",
     "Net",
     "HttpServer",
     "HttpsServer",

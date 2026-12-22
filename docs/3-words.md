@@ -97,6 +97,9 @@ Every technical word we use, sorted by where you meet it.
 | **Placeholder** | A short name such as `:v0` in the text of a request, which says where a value belongs that is sent next to the text |
 | **Digest**, **SHA-256**, **HMAC** | A *digest* is a few bytes made of many, so that any change of the many changes it, and nobody can find other bytes with the same one. SHA-256 makes one of 32 bytes. HMAC makes one with a secret key, which shows that the sender knows the key. `std/crypto/digest` has both |
 | **Log**, **entry**, **field** | What a program writes about its work. An *entry* has a level, which says how much it matters, a message, and *fields*, which are names with values. `std/log` writes them |
+| **Option**, **positional argument**, **command** (of a program) | What a person writes after the name of a program. An *option* has a name, as in `--port 80`, a *positional argument* has only its place, as the files of `cat a.txt b.txt`, and a *command* says what to do, as `add` in `notes add`. `std/args` reads them |
+| **Link**, **permissions** (of a file) | A *link* is an entry in a folder that points to a file or folder somewhere else. The *permissions* say who may read, write, and run a file: `0o600` is only its user |
+| **Packed file** | A file whose content is put into the program when it is built (`std/packed`) |
 | **Standard error** | The second output of a program, for what is about its work and not its result. A terminal shows both |
 | **Prometheus**, **label** | A server that reads the measurements of services from a page of theirs every few seconds and keeps them. A *label* is a name with a value that tells the numbers of one measurement apart, such as `status="404"` |
 | **Counter**, **gauge**, **histogram** | A number that only grows, a number that goes up and down, and how often values were in each of several ranges |

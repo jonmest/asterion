@@ -133,6 +133,13 @@ pub(crate) fn only_native(program: &Program, library: &Library) -> Option<String
              `--target native`"
         ));
     }
+    if bodies(program).any(|body| uses_file_system(body, library)) {
+        return Some(
+            "this program uses `FileSystem` of `std/files`, which only the native target has: use \
+             `--target native`"
+                .to_owned(),
+        );
+    }
     bodies(program).any(uses_cryptography).then(|| {
         "this program uses cryptography of `std/crypto`, which only the native target has: use \
          `--target native`"
@@ -157,6 +164,21 @@ fn uses_cryptography(body: &Body) -> bool {
                 ..
             }
         )
+    })
+}
+
+/// Whether some code of the program itself performs an operation of `FileSystem`.
+fn uses_file_system(body: &Body, library: &Library) -> bool {
+    body.expressions.iter().any(|(_, expr)| {
+        let Expr::Perform { effects, .. } = expr else {
+            return false;
+        };
+        effects.row.parts().any(|effect| {
+            let Ty::Effect { id, name, .. } = effect else {
+                return false;
+            };
+            name == "FileSystem" && library.module_of(id.file) == Some("std/files")
+        })
     })
 }
 

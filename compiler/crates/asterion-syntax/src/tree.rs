@@ -36,3 +36,16 @@ pub fn descendant_tokens(node: &SyntaxNode) -> impl Iterator<Item = SyntaxToken>
     node.descendants_with_tokens()
         .filter_map(SyntaxElement::into_token)
 }
+
+/// The doc comment directly before a declaration, a field, or a variant, which the parser puts into
+/// its node. Without `///`, and empty if there is none.
+#[must_use]
+pub fn documentation(node: &SyntaxNode) -> String {
+    let comments = child_tokens(node).filter(|token| token.kind() == SyntaxKind::DocComment);
+    let lines = comments.map(|token| {
+        let text = token.text().trim_end();
+        let text = text.strip_prefix("///").unwrap_or(text);
+        text.strip_prefix(' ').unwrap_or(text).to_owned()
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}

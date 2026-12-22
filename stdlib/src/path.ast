@@ -1,0 +1,102 @@
+//! Paths of files as text, with `/` between folders. Nothing here looks at the disk.
+
+/// `path` inside `folder`. If `path` starts at the root or `folder` is empty, it is `path` alone.
+pub fn join(folder: String, path: String) -> String {
+  if folder.is_empty() || path.starts_with("/") {
+    path
+  } else if path.is_empty() {
+    folder
+  } else if folder.ends_with("/") {
+    "${folder}${path}"
+  } else {
+    "${folder}/${path}"
+  }
+}
+
+/// The path without its last name: `Some("a")` for `a/b`, and `None` for `a` and `/`.
+pub fn parent(path: String) -> Option[String] {
+  let path = without_end(path)
+  let names = path.split("/")
+  let above = names.take(names.len() - 1)
+  if path == "/" || above.is_empty() {
+    None
+  } else if above.all(fn(name) name.is_empty()) {
+    Some("/")
+  } else {
+    Some(without_end(above.join("/")))
+  }
+}
+
+/// The last name of the path: `b.txt` for `a/b.txt`, and `""` for `/`.
+pub fn name(path: String) -> String { without_end(path).split("/").last().unwrap_or("") }
+
+/// What comes after the last `.` of the name: `Some("gz")` for `a.tar.gz`. `None` for a name without
+/// one, and for one that only begins or ends with it, such as `.profile`.
+pub fn extension(path: String) -> Option[String] {
+  match name(path).split(".") {
+    [_] | ["", _] => None
+    parts => parts.last().filter(fn(last) !last.is_empty())
+  }
+}
+
+/// The path without `.`, `//`, and a `/` at its end, and without `..` where a name comes before it.
+/// `.` if nothing is left. Only the text is read, so it is wrong if the name before a `..` is a link.
+pub fn normalize(path: String) -> String {
+  let names = names_of(path).join("/")
+  if path.starts_with("/") {
+    "/${names}"
+  } else if names.is_empty() {
+    "."
+  } else {
+    names
+  }
+}
+
+/// The way from `folder` to `path`: `../c` for `a/c` from `a/b`. `None` if only one of them starts
+/// at the root, or if `folder` goes up further than `path`, so that the way has a name that the
+/// text does not say.
+pub fn relative(path: String, folder: String) -> Option[String] {
+  if path.starts_with("/") != folder.starts_with("/") { return None }
+  let to = names_of(path)
+  let from = names_of(folder)
+  let mut shared: usize = 0
+  while shared < to.len() && shared < from.len() && to[shared] == from[shared] {
+    shared = shared + 1
+  }
+  let up = from.skip(shared)
+  if up.contains("..") { return None }
+  let way = up.map(fn(_) "..").concat(to.skip(shared))
+  if way.is_empty() { Some(".") } else { Some(way.join("/")) }
+}
+
+/// The names of a path in which only the first ones can be `..`.
+fn names_of(path: String) -> Array[String] {
+  let is_rooted = path.starts_with("/")
+  let mut names: Array[String] = []
+  for name in path.split("/") {
+    if name == ".." {
+      let is_above = names.last().unwrap_or("..") == ".."
+      if !is_above {
+        names = names.take(names.len() - 1)
+      } else if !is_rooted {
+        names = names.push(name)
+      }
+    } else if !name.is_empty() && name != "." {
+      names = names.push(name)
+    }
+  }
+  names
+}
+
+/// The path without `/` at its end, except for the root.
+fn without_end(path: String) -> String {
+  let mut path = path
+  while path != "/" {
+    match path.strip_suffix("/") {
+      Some(shorter) if !shorter.is_empty() => path = shorter
+      Some(_) => path = "/"
+      None => return path
+    }
+  }
+  path
+}
