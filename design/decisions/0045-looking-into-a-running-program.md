@@ -1,0 +1,35 @@
+# 0045 — Looking Into a Running Program
+
+**Date:** 2026-12-22
+
+## Context
+A service that runs says what it did (`0039`), but not what it does now. When it hangs, or uses the whole processor, or its memory grows, nobody could see why without stopping it: a debugger finds no names in a native program. Go and Java answer these questions with a signal and with profiles, and people know their tools.
+
+## Choice
+- **One module, `std/inspect`, with a system effect of its own**, `Inspect` (`[PRG-55]` to `[PRG-57]`). The row of a function then says that it can see the insides of the program, and a test handles it. As a part of another effect, every handler of that effect would miss clauses.
+- **The library opens no route.** The program answers with the text or the file where it wants, and closes the route itself. The rule says that it has to.
+- **`SIGQUIT` for the tasks, without a word in the program**: a service that hangs is often one that nobody prepared for it. The thread that already waits for Ctrl-C waits for this one as well.
+- **Tasks that do the same are written once.** A service has thousands of them, and what differs is what helps.
+- **What a task waits for costs a few words when it waits**: the address of its last call and a time from the clock of the system that costs the least. The calls themselves are read only when somebody asks, while the lock of the task keeps it from going on.
+- **A timer of its own for each thread**, with `SIGPROF`, a hundred times for each second that the thread uses the processor. One timer for the whole process sends at most one signal for each tick of the system, so it counts too little on many cores; Go changed for the same reason.
+- **The signal handler takes no memory and no lock.** It writes into room that its thread got before. It walks through frame pointers, as a panic does, but a signal can come while the register for them holds something else. So it reads each word with two instructions of our own, and the handler of `SIGSEGV` knows a fault there and goes on.
+- **Samples of the memory, always taken in a program that can ask for them**, one for about each 512 KiB, as Go does. A sampled object gets its memory from `malloc` and not from a slab, so freeing any other object costs nothing more. A program that cannot ask takes none.
+- **The names are in the program only if it can make a profile.** The compiler sees whether it reaches `processor` or `memory`, and only then writes a second table with the places of all code. A new object has a place of its own in it, named `new` and its type, so the profile of the memory has types without a word in each object.
+- **The format of pprof, written by ourselves**, about 150 lines: numbers and lengths. `flate2`, which the runtime library has for `gzip` already, packs it.
+- **One new crate**, `asterion-runtime-inspect`, above tasks and input and output. What the signal handler and the walk need is in `asterion-runtime-fibers`, and the samples are in `asterion-runtime-objects`.
+- **A mark in each start program.** It has a number made from the list of the functions of the runtime library and the form of the image. `asterion build` looks for it and refuses a start program with another one, for each machine. Before, only their count was compared, and only when the built program started.
+
+## Costs
+- No package is new. `asterion-start-plain` grows by 139,392 bytes, from 2,147,824 to 2,287,216, and the other two by about the same.
+- One effect with four operations, one function, and one signal that no longer ends a program.
+- Each wait of a task writes five words more and reads a clock.
+
+## What we did not choose
+- **A command `asterion inspect` that connects to a program.** It needs a port or a socket that every program opens, and somebody to protect it.
+- **Names for the functions of the runtime library.** The start programs are stripped, and the table of their names would be larger than most programs. The function of the program or the library that called them is there.
+- **A profile of what tasks wait for**, as the block profile of Go. The list of the tasks answers the same question for one moment.
+- **The calls of every object.** Each would have to keep them.
+
+## Reconsider if
+- `the runtime library` is a large part of the profile of a real service. Then the exported functions need names.
+- A person needs to see a program that has no route and no terminal, such as one in a container without a shell. `kill` from outside of the container works already.
