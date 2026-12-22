@@ -1033,6 +1033,122 @@ fn verify(
 ) -> Bool
 ```
 
+## `std/crypto/token`
+Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when, which only the holder of a key can make.
+
+- `SigningKey`, an opaque type. A key that makes tokens. It has one algorithm, and the token has no say in it. Traits: `Debug`.
+- `CheckingKey`, an opaque type. A key that checks tokens. It takes only tokens that say its own algorithm. Traits: `Debug`.
+
+```ml
+/// What a token says.
+pub type Claims = {
+  /// Who it is about (`sub`).
+  subject: Option[String],
+  /// Who made it (`iss`).
+  issuer: Option[String],
+  /// Who it is for (`aud`).
+  audience: Array[String],
+  /// When it ends (`exp`), in whole seconds.
+  expires: Option[Time],
+  /// When it begins (`nbf`).
+  not_before: Option[Time],
+  /// When it was made (`iat`).
+  issued: Option[Time],
+  /// Its own name (`jti`).
+  id: Option[String],
+  /// Everything else, in its order.
+  more: Array[(String, Json)],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a token was refused. Only a token whose signature is right gives another one than
+/// `NotGenuine`.
+pub type TokenError =
+  /// None of the keys made it, it was changed, or it is not a token.
+  | NotGenuine
+  /// It ended at this time.
+  | Expired(Time)
+  /// It begins at this time.
+  | NotYetValid(Time)
+  /// It has no end, which the rules ask for.
+  | NoEnd
+  /// It is for someone else.
+  | WrongAudience
+  /// Someone else made it than the rules say.
+  | WrongIssuer
+  /// It is genuine, but a claim does not have the form that RFC 7519 says.
+  | Unreadable
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// What `check` asks of a token, besides its signature.
+pub type Rules = {
+  /// Who must have made it. `None` takes any issuer.
+  issuer: Option[String],
+  /// Who it must be for. `None` takes any audience, also tokens for other services.
+  audience: Option[String],
+  /// Whether its times are checked.
+  times: Bool,
+  /// Whether it must have an end.
+  needs_end: Bool,
+  /// How much the clock of the issuer may differ.
+  leeway: Duration,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// A key from a secret that both sides have, for the algorithms HS256, HS384, and HS512. `None` if
+/// the secret is shorter than the digest, because who has one token can then try secrets until one
+/// fits. `allow_short` takes it anyway, for a system that has such a secret.
+fn shared_key(
+  secret: local Array[u8],
+  hash: Hash = Sha256,
+  allow_short: Bool = false,
+) -> Option[SigningKey]
+
+/// A key from the private half of a pair: EdDSA for `Ed25519`, ES256 for `P256`, ES384 for `P384`,
+/// and RS256 for `Rsa`, or the other one that `rsa` says. `None` for `X25519`, and for SHA-1.
+fn signing_key(key: PrivateKey, rsa: Option[Scheme] = None) -> Option[SigningKey]
+
+/// A key to check tokens with from the public half of a pair, with the algorithms of `signing_key`.
+fn checking_key(key: PublicKey, rsa: Option[Scheme] = None) -> Option[CheckingKey]
+
+/// The key that checks what `key` signs. For a shared secret it is the same secret, which can sign
+/// as well, so only those get it who may.
+fn checking(key: SigningKey) -> CheckingKey
+
+/// The key with a name, which its tokens then have (`kid`), so that others know which of several
+/// keys to check with.
+fn named(key: SigningKey, id: String) -> SigningKey
+
+/// The same for a key that checks. It takes no token that has another name.
+fn checking_named(key: CheckingKey, id: String) -> CheckingKey
+
+/// Claims about `subject` that end at `expires`, to change with `with`. Whoever has the token can
+/// use it until then, and can read all of it, so it ends soon and holds no secret.
+fn claims(subject: String, expires: Time) -> Claims
+
+/// A token that says `claims`, signed with `key`.
+fn sign(claims: Claims, key: local SigningKey) -> String does Random
+
+/// The rules that ask for everything: this issuer, this audience, and an end that is not over. To
+/// ask for less, change them with `with`.
+fn rules(issuer: String, audience: String) -> Rules
+
+/// What a token says, after its signature was checked with one of `keys`, and then the rules. The
+/// key says which algorithm it is, never the token.
+fn check(
+  token: local String,
+  keys: local Array[CheckingKey],
+  rules: local Rules,
+) -> Claims does Clock, Fail[TokenError]
+
+/// What a token says, without any check: anyone can have written it. It is for finding out which
+/// key to check with, or for looking at a token. `None` if it is not a token.
+fn read_without_checking(token: local String) -> Option[(Json, Claims)]
+```
+
 ## `std/decimal`
 Exact numbers with decimal places.
 

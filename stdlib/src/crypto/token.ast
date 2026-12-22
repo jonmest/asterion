@@ -1,0 +1,395 @@
+//! Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when,
+//! which only the holder of a key can make.
+
+import std/clock with Clock, Duration, Time
+import std/crypto with base64_url, from_base64_url
+import std/crypto/digest with Hash
+import std/crypto/keys with Kind, PrivateKey, PublicKey
+import std/crypto/signature with Scheme
+import std/json with Json
+import std/random with Random
+
+/// How a token is signed: with a secret that both sides have, or with a pair of keys.
+type Algorithm =
+  | Shared(Hash)
+  | Pair(Scheme)
+  deriving (Eq)
+
+/// A key that makes tokens. It has one algorithm, and the token has no say in it.
+pub opaque type SigningKey = {
+  algorithm: Algorithm,
+  name: String,
+  secret: Secret,
+  id: Option[String],
+}
+
+type Secret =
+  | Bytes(Array[u8])
+  | Half(PrivateKey)
+
+/// The algorithm, and never the key itself.
+impl Debug for SigningKey {
+  fn debug(self) -> String { "SigningKey(${self.name}, hidden)" }
+}
+
+/// A key that checks tokens. It takes only tokens that say its own algorithm.
+pub opaque type CheckingKey = {
+  algorithm: Algorithm,
+  name: String,
+  known: Known,
+  id: Option[String],
+}
+
+type Known =
+  | SameBytes(Array[u8])
+  | OtherHalf(PublicKey)
+
+/// The algorithm, and never the key itself.
+impl Debug for CheckingKey {
+  fn debug(self) -> String { "CheckingKey(${self.name}, hidden)" }
+}
+
+/// The name that tokens have for an algorithm, if they have it.
+fn name_of(algorithm: Algorithm) -> Option[String] {
+  let sized = fn(start: String, hash: Hash) match hash {
+    Sha256 => Some("${start}256")
+    Sha384 => Some("${start}384")
+    Sha512 => Some("${start}512")
+    Sha1 => None
+  }
+  match algorithm {
+    Shared(hash) => sized("HS", hash)
+    Pair(RsaPkcs1(hash)) => sized("RS", hash)
+    Pair(RsaPss(hash)) => sized("PS", hash)
+    Pair(EdDsa) => Some("EdDSA")
+    Pair(EcDsa(_)) => None
+  }
+}
+
+/// The scheme and its name for a kind of key: ES256 for `P256`, ES384 for `P384`, and for `Rsa` the
+/// one that the program chooses.
+fn for_kind(kind: Kind, rsa: Option[Scheme]) -> Option[(Algorithm, String)] {
+  let named = fn(scheme: Scheme) name_of(Pair(scheme)).map(fn(name) (Pair(scheme), name))
+  match (kind, rsa) {
+    (Ed25519, _) => named(EdDsa)
+    (P256, _) => Some((Pair(EcDsa(Fixed)), "ES256"))
+    (P384, _) => Some((Pair(EcDsa(Fixed)), "ES384"))
+    (Rsa, None) => named(RsaPkcs1(Sha256))
+    (Rsa, Some(scheme)) => match scheme {
+      RsaPkcs1(_) | RsaPss(_) => named(scheme)
+      _ => None
+    }
+    _ => None
+  }
+}
+
+/// A key from a secret that both sides have, for the algorithms HS256, HS384, and HS512. `None` if
+/// the secret is shorter than the digest, because who has one token can then try secrets until one
+/// fits. `allow_short` takes it anyway, for a system that has such a secret.
+pub fn shared_key(
+  secret: local Array[u8],
+  hash: Hash = Sha256,
+  allow_short: Bool = false,
+) -> Option[SigningKey] {
+  if secret.len() < digest.length(hash) && !allow_short { return None }
+  name_of(Shared(hash)).map(fn(name) {
+    SigningKey { algorithm: Shared(hash), name, secret: Bytes(secret.skip(0)), id: None }
+  })
+}
+
+/// A key from the private half of a pair: EdDSA for `Ed25519`, ES256 for `P256`, ES384 for `P384`,
+/// and RS256 for `Rsa`, or the other one that `rsa` says. `None` for `X25519`, and for SHA-1.
+pub fn signing_key(key: PrivateKey, rsa: Option[Scheme] = None) -> Option[SigningKey] {
+  for_kind(keys.private_kind(key), rsa).map(fn(found) {
+    SigningKey { algorithm: found.0, name: found.1, secret: Half(key), id: None }
+  })
+}
+
+/// A key to check tokens with from the public half of a pair, with the algorithms of `signing_key`.
+pub fn checking_key(key: PublicKey, rsa: Option[Scheme] = None) -> Option[CheckingKey] {
+  for_kind(keys.public_kind(key), rsa).map(fn(found) {
+    CheckingKey { algorithm: found.0, name: found.1, known: OtherHalf(key), id: None }
+  })
+}
+
+/// The key that checks what `key` signs. For a shared secret it is the same secret, which can sign
+/// as well, so only those get it who may.
+pub fn checking(key: SigningKey) -> CheckingKey {
+  let known = match key.secret {
+    Bytes(secret) => SameBytes(secret)
+    Half(private) => OtherHalf(keys.public_key(private))
+  }
+  CheckingKey { algorithm: key.algorithm, name: key.name, known, id: key.id }
+}
+
+/// The key with a name, which its tokens then have (`kid`), so that others know which of several
+/// keys to check with.
+pub fn named(key: SigningKey, id: String) -> SigningKey { { key with id: Some(id) } }
+
+/// The same for a key that checks. It takes no token that has another name.
+pub fn checking_named(key: CheckingKey, id: String) -> CheckingKey { { key with id: Some(id) } }
+
+/// What a token says.
+pub type Claims = {
+  /// Who it is about (`sub`).
+  subject: Option[String],
+  /// Who made it (`iss`).
+  issuer: Option[String],
+  /// Who it is for (`aud`).
+  audience: Array[String],
+  /// When it ends (`exp`), in whole seconds.
+  expires: Option[Time],
+  /// When it begins (`nbf`).
+  not_before: Option[Time],
+  /// When it was made (`iat`).
+  issued: Option[Time],
+  /// Its own name (`jti`).
+  id: Option[String],
+  /// Everything else, in its order.
+  more: Array[(String, Json)],
+} deriving (Eq, Debug)
+
+/// Claims about `subject` that end at `expires`, to change with `with`. Whoever has the token can
+/// use it until then, and can read all of it, so it ends soon and holds no secret.
+pub fn claims(subject: String, expires: Time) -> Claims {
+  Claims {
+    subject: Some(subject),
+    issuer: None,
+    audience: [],
+    expires: Some(expires),
+    not_before: None,
+    issued: None,
+    id: None,
+    more: [],
+  }
+}
+
+/// The names of the claims that have a field of their own.
+fn registered() -> Array[String] { ["sub", "iss", "aud", "exp", "nbf", "iat", "jti"] }
+
+/// A token that says `claims`, signed with `key`.
+pub fn sign(claims: Claims, key: local SigningKey) -> String does Random {
+  let mut header = [("alg", Json.Text(key.name)), ("typ", Json.Text("JWT"))]
+  if let Some(id) = key.id { header = header.push(("kid", Json.Text(id))) }
+  let part = fn(json: Json) base64_url(json.to_text().to_bytes())
+  let text = "${part(Json.Object(header))}.${part(written(claims))}"
+  let made = match (key.secret, key.algorithm) {
+    (Bytes(secret), Shared(hash)) => Some(digest.hmac(hash, secret, text.to_bytes()))
+    (Half(private), Pair(scheme)) => signature.sign(private, scheme, text.to_bytes())
+    _ => None
+  }
+  "${text}.${base64_url(made.expect("a key that was checked does not sign"))}"
+}
+
+/// Claims as JSON.
+fn written(claims: Claims) -> Json {
+  let mut fields: Array[(String, Json)] = []
+  for (name, value) in [("sub", claims.subject), ("iss", claims.issuer), ("jti", claims.id)] {
+    if let Some(text) = value { fields = fields.push((name, Json.Text(text))) }
+  }
+  match claims.audience {
+    [] => ()
+    [one] => { fields = fields.push(("aud", Json.Text(one))) }
+    all => { fields = fields.push(("aud", Json.List(all.map(fn(one) Json.Text(one))))) }
+  }
+  let times = [("exp", claims.expires), ("nbf", claims.not_before), ("iat", claims.issued)]
+  for (name, value) in times {
+    if let Some(time) = value {
+      let millis = time.unix_millis()
+      let seconds = (millis - (millis % 1000 + 1000) % 1000) / 1000
+      fields = fields.push((name, Json.Number(seconds.round_to_f64())))
+    }
+  }
+  let more = claims.more.filter(fn(field) !registered().contains(field.0))
+  Json.Object(fields.concat(more))
+}
+
+/// Why a token was refused. Only a token whose signature is right gives another one than
+/// `NotGenuine`.
+pub type TokenError =
+  /// None of the keys made it, it was changed, or it is not a token.
+  | NotGenuine
+  /// It ended at this time.
+  | Expired(Time)
+  /// It begins at this time.
+  | NotYetValid(Time)
+  /// It has no end, which the rules ask for.
+  | NoEnd
+  /// It is for someone else.
+  | WrongAudience
+  /// Someone else made it than the rules say.
+  | WrongIssuer
+  /// It is genuine, but a claim does not have the form that RFC 7519 says.
+  | Unreadable
+  deriving (Eq, Debug)
+
+impl Display for TokenError {
+  fn display(self) -> String {
+    match self {
+      NotGenuine => "the token is not genuine"
+      Expired(time) => "the token ended at ${time}"
+      NotYetValid(time) => "the token begins at ${time}"
+      NoEnd => "the token has no end"
+      WrongAudience => "the token is for someone else"
+      WrongIssuer => "the token is from someone else"
+      Unreadable => "a claim of the token cannot be read"
+    }
+  }
+}
+
+/// What `check` asks of a token, besides its signature.
+pub type Rules = {
+  /// Who must have made it. `None` takes any issuer.
+  issuer: Option[String],
+  /// Who it must be for. `None` takes any audience, also tokens for other services.
+  audience: Option[String],
+  /// Whether its times are checked.
+  times: Bool,
+  /// Whether it must have an end.
+  needs_end: Bool,
+  /// How much the clock of the issuer may differ.
+  leeway: Duration,
+} deriving (Eq, Debug)
+
+/// The rules that ask for everything: this issuer, this audience, and an end that is not over. To
+/// ask for less, change them with `with`.
+pub fn rules(issuer: String, audience: String) -> Rules {
+  Rules {
+    issuer: Some(issuer),
+    audience: Some(audience),
+    times: true,
+    needs_end: true,
+    leeway: Duration.seconds(0),
+  }
+}
+
+/// What a token says, after its signature was checked with one of `keys`, and then the rules. The
+/// key says which algorithm it is, never the token.
+pub fn check(
+  token: local String,
+  keys: local Array[CheckingKey],
+  rules: local Rules,
+) -> Claims does Clock, Fail[TokenError] {
+  let (header, claims, signature) = match token.split(".") {
+    [header, claims, signature] => (header, claims, signature)
+    _ => Fail.raise(NotGenuine)
+  }
+  let signature = from_base64_url(signature).or_fail(NotGenuine)
+  let head = json_of(header).or_fail(NotGenuine)
+  // A token that says `crit` asks for something that has to be understood, which is nothing here.
+  if json.field(head, "crit").is_some() { Fail.raise(NotGenuine) }
+  let signed = "${header}.${claims}".to_bytes()
+  if !keys.any(fn(key) fits(key, head) && is_signed(key, signed, signature)) {
+    Fail.raise(NotGenuine)
+  }
+  let claims = json_of(claims).and_then(fn(json) claims_of(json)).or_fail(Unreadable)
+  check_times(claims, rules)
+  if rules.issuer.is_some() && claims.issuer != rules.issuer { Fail.raise(WrongIssuer) }
+  if let Some(audience) = rules.audience {
+    if !claims.audience.contains(audience) { Fail.raise(WrongAudience) }
+  }
+  claims
+}
+
+/// Whether the times of a genuine token are right now.
+fn check_times(claims: local Claims, rules: local Rules) -> Unit does Clock, Fail[TokenError] {
+  if !rules.times { return () }
+  let now = Clock.now()
+  match claims.expires {
+    Some(end) => if end.plus(rules.leeway) <= now { Fail.raise(Expired(end)) }
+    None => if rules.needs_end { Fail.raise(NoEnd) }
+  }
+  if let Some(start) = claims.not_before {
+    if start > now.plus(rules.leeway) { Fail.raise(NotYetValid(start)) }
+  }
+}
+
+/// Whether the header of a token names the algorithm of the key, and no other key.
+fn fits(key: local CheckingKey, header: local Json) -> Bool {
+  let has_name = json.field(header, "alg") == Some(Json.Text(key.name))
+  let other_key = match (key.id, json.field(header, "kid")) {
+    (Some(id), Some(found)) => found != Json.Text(id)
+    _ => false
+  }
+  has_name && !other_key
+}
+
+/// Whether the key made the signature.
+fn is_signed(key: local CheckingKey, bytes: local Array[u8], signature: local Array[u8]) -> Bool {
+  match (key.known, key.algorithm) {
+    (SameBytes(secret), Shared(hash)) => digest.is_same(digest.hmac(hash, secret, bytes), signature)
+    (OtherHalf(public), Pair(scheme)) => verified(public, scheme, bytes, signature)
+    _ => false
+  }
+}
+
+/// `signature.verify`, where a signature is called `signature`.
+fn verified(
+  key: local PublicKey,
+  scheme: Scheme,
+  bytes: local Array[u8],
+  made: local Array[u8],
+) -> Bool {
+  signature.verify(key, scheme, bytes, made)
+}
+
+/// What a token says, without any check: anyone can have written it. It is for finding out which
+/// key to check with, or for looking at a token. `None` if it is not a token.
+pub fn read_without_checking(token: local String) -> Option[(Json, Claims)] {
+  match token.split(".") {
+    [header, claims, _] => {
+      json_of(header).zip(json_of(claims).and_then(fn(json) claims_of(json)))
+    }
+    _ => None
+  }
+}
+
+/// The JSON object in a part of a token.
+fn json_of(part: local String) -> Option[Json] {
+  let text = from_base64_url(part).and_then(fn(bytes) String.from_bytes(bytes))
+  match text.and_then(fn(text) (try json.parse(text)).ok()) {
+    Some(Object(fields)) => Some(Json.Object(fields))
+    _ => None
+  }
+}
+
+/// The claims in a JSON object, or `None` if one does not have its form.
+fn claims_of(json: Json) -> Option[Claims] { (try read_claims(json)).ok() }
+
+fn read_claims(object: Json) -> Claims does Fail[Unit] {
+  let text = fn(name: String) match json.field(object, name) {
+    Some(Text(text)) => Some(text)
+    Some(_) => Fail.raise(())
+    None => None
+  }
+  let time = fn(name: String) match json.field(object, name) {
+    // The largest one is in the year 9999.
+    Some(Number(seconds)) if seconds >= 0.0 && seconds < 253402300800.0 =>
+      Some(Time.from_unix_millis((seconds * 1000.0).floor().try_to_i64().or_fail(())))
+    Some(_) => Fail.raise(())
+    None => None
+  }
+  let audience = match json.field(object, "aud") {
+    Some(Text(one)) => [one]
+    Some(List(all)) => all.map(fn(one) match one {
+      Text(text) => text
+      _ => Fail.raise(())
+    })
+    Some(_) => Fail.raise(())
+    None => []
+  }
+  let more = match object {
+    Object(fields) => fields.filter(fn(field) !registered().contains(field.0))
+    _ => []
+  }
+  Claims {
+    subject: text("sub"),
+    issuer: text("iss"),
+    audience,
+    expires: time("exp"),
+    not_before: time("nbf"),
+    issued: time("iat"),
+    id: text("jti"),
+    more,
+  }
+}
