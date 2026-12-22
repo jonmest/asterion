@@ -45,3 +45,11 @@ effect Db { fn query(text: String) -> i32 does Fail[String] }
 fn a() -> i32 does Db { Db.query("a") }
 fn b() -> i32 does Fail[String] { handle Db.query("a") { Db.query(_) => resume(1) } }
 fn c() -> Unit does Both {}
+----
+effect Two = Fail[i32], Fail[String]
+effect Shop[X] {
+  fn buy() -> Unit does Fail[i32], Fail[String]
+  fn sell() -> Unit does Fail[X], Fail[i32]
+  fn give() -> Unit does Fail[X], Fail[X]
+  fn lend() -> Unit does Two
+}

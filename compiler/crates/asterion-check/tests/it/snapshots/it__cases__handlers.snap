@@ -82,3 +82,14 @@ fn c() -> Unit does Both {}
 => main:2 error[EFF-38] `E`: `E` stands for effects, but the parameters of an effect are types (only a type can have a parameter that stands for effects)
 => main:6 error[EFF-06] `Db.query("a")`: `query` can fail with `String`, but the type of `a` does not say so (add `Fail[String]` to the effects of `a`)
 => main:7 error[EFF-12] `1`: the answer of `query` should be `Result[i32, String]`, but is `i32`
+
+effect Two = Fail[i32], Fail[String]
+effect Shop[X] {
+  fn buy() -> Unit does Fail[i32], Fail[String]
+  fn sell() -> Unit does Fail[X], Fail[i32]
+  fn give() -> Unit does Fail[X], Fail[X]
+  fn lend() -> Unit does Two
+}
+=> main:3 error[EFF-44] `Fail[String]`: `buy` has the effects `Fail[i32]` and `Fail[String]`, but an operation has at most one `Fail` (make one type of both, as in `type Problem = SoldOut | Broken(String)`, and write `Fail[Problem]`) [line 3: the first one]
+=> main:4 error[EFF-44] `Fail[i32]`: `sell` has the effects `Fail[X]` and `Fail[i32]`, but an operation has at most one `Fail` (make one type of both, as in `type Problem = SoldOut | Broken(String)`, and write `Fail[Problem]`) [line 4: the first one]
+=> main:6 error[EFF-44] `Two`: `lend` has the effects `Fail[i32]` and `Fail[String]`, but an operation has at most one `Fail` (make one type of both, as in `type Problem = SoldOut | Broken(String)`, and write `Fail[Problem]`)
