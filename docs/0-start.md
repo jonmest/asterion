@@ -1,6 +1,6 @@
 # Start
 
-From nothing to a program that you can use, then to one with tests that need nothing outside, and then to a page with its own service. Each step takes 5 to 10 minutes. You need to know another language, such as TypeScript, Go, or Python.
+From nothing to a program that you can use, then to one with tests that need nothing outside, and then to a page with its own service. You need to know another language, such as TypeScript, Go, or Python.
 
 Every program here is whole, and is also a folder in [`examples/`](../examples): [`spending`](../examples/spending), [`bill`](../examples/bill), and [`guest_book`](../examples/guest_book). The tests of the repository run them.
 

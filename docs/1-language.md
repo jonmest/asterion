@@ -2,7 +2,18 @@
 
 Everything you can write, in the order in which you need it. Read [Start](0-start.md) before this. Parts 1 to 6 are enough for most programs, so read those and look into the others when you need them. [Services](8-services.md) is about web servers, databases, and other programs on a network, and [the library](4-library.md) lists every function.
 
-A comment such as `// 8` beside a line says what the line gives. The tests of the repository compile the code on this page and run what can run.
+A comment such as `// 8` beside a line says what the line gives. To try it, put the functions into `src/main.ast` and the line into `main`, inside of `print_line`:
+
+```ml
+fn double(number: i32) -> i32 = number * 2
+
+fn main() {
+  print_line(double(4))
+  print_line([3, 1, 2].sort().debug())
+}
+```
+
+`print_line` takes text and numbers. For everything else, write `.debug()` behind it. The tests of the repository compile the code on this page, and run what can run.
 
 ## 1. Values and Functions
 ```ml

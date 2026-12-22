@@ -1,5 +1,7 @@
 //! Finding the blocks of a document, with the comments above them.
 
+use std::mem;
+
 /// A block between two lines of backquotes.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Block {
@@ -48,7 +50,7 @@ pub(super) fn find(markdown: &str) -> Vec<Block> {
                 line: number + 1,
                 language: language.to_owned(),
                 code: code.collect(),
-                marks: std::mem::take(&mut marks),
+                marks: mem::take(&mut marks),
             });
         } else {
             marks.clear();

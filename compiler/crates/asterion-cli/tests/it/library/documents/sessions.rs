@@ -104,7 +104,8 @@ pub(super) fn difference(session: &Session, line: usize) -> String {
         let written = run(arguments, &input, &place);
         if written != expected {
             let command = arguments.join(" ");
-            found.push_str(&format!("$ {command}\n{written}\nexpected\n{expected}"));
+            let text = format!("$ {command}\n{written}\nexpected\n{expected}");
+            found.push_str(&text);
         }
     }
     found
