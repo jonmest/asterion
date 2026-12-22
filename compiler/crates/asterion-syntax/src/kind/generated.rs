@@ -277,6 +277,8 @@ pub enum SyntaxKind {
     /// A node.
     LetCondition,
     /// A node.
+    LetElse,
+    /// A node.
     LetStmt,
     /// A node.
     ListPat,
@@ -516,6 +518,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::IndexExpr, "code"),
     (SyntaxKind::Interpolation, "code"),
     (SyntaxKind::LetCondition, "code"),
+    (SyntaxKind::LetElse, "code"),
     (SyntaxKind::LetStmt, "code"),
     (SyntaxKind::ListPat, "code"),
     (SyntaxKind::Literal, "code"),

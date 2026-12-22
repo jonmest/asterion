@@ -1,0 +1,47 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/let_else.txt\"))"
+---
+effect Log { fn write(text: String) -> Unit }
+fn a(x: Option[i32]) -> i32 { let Some(n) = x else { }; n }
+fn b(x: Option[i32]) -> i32 does Log { let Some(n) = x else { Log.write("none") }; n }
+fn c(x: Option[i32]) -> i32 { let Some(n) = x else { 0 }; n }
+fn d(x: Option[i32]) -> i32 { let Some(n) = x else { if x == None { return 1 } }; n }
+fn e(x: Option[i32]) -> i32 { let Some(n) = x else { return "a" }; n }
+fn f(x: Option[i32]) -> i32 { let Some(n) = x else { Log.write("none"); return 0 }; n }
+fn g(x: Option[i32]) -> i32 { let Some(n) = x else { Fail.raise("none") }; n }
+fn h(x: Option[i32]) -> i32 { let [n] = x else { return 0 }; n }
+=> main:2 error[EXP-53] `{ }`: the code after this block would run without the variables of the pattern (end the block with something that leaves: `return`, `break` or `continue` in a loop, a failure such as `Fail.raise(...)`, or `panic(...)`)
+=> main:3 error[EXP-53] `{ Log.write("none") }`: the code after this block would run without the variables of the pattern (end the block with something that leaves: `return`, `break` or `continue` in a loop, a failure such as `Fail.raise(...)`, or `panic(...)`)
+=> main:4 error[EXP-53] `{ 0 }`: the code after this block would run without the variables of the pattern (end the block with something that leaves: `return`, `break` or `continue` in a loop, a failure such as `Fail.raise(...)`, or `panic(...)`)
+=> main:5 error[EXP-53] `{ if x == None { return 1 } }`: the code after this block would run without the variables of the pattern (end the block with something that leaves: `return`, `break` or `continue` in a loop, a failure such as `Fail.raise(...)`, or `panic(...)`)
+=> main:6 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 6: the type of the result]
+=> main:7 error[EFF-06] `Log.write("none")`: `write` can use the effect `Log`, but the type of `f` does not say so (write `does Log` after the type of the result)
+=> main:8 error[EFF-06] `Fail.raise("none")`: this can fail with `String`, but the type of `g` does not say so (write `does Fail[String]` after the type of the result)
+=> main:9 error[EXP-13] `[n]`: this fits only `List[_]`, but the value is `Option[i32]`
+
+fn a(x: Option[i32]) -> i32 { let Some(n) = x; n }
+fn b(x: i32) -> i32 { let n = x else { return 0 }; n }
+fn c(x: (i32, i32)) -> i32 { let (n, _) = x else { return 0 }; n }
+fn d(x: i32) -> i32 { let mut n = x else { return 0 }; n = 2; n }
+fn e(x: i32) -> i32 { let n = missing(x) else { missing(x) }; n }
+fn f() -> Result[i32, String] { let n = try g() else { return Ok(1) }; n }
+fn g() -> i32 does Fail[String] { Fail.raise("no") }
+fn h(x: List[i32]) -> i32 { let [n, ..rest] = x else { return 0 }; n }
+=> main:1 error[EXP-04] `Some(n)`: this pattern does not fit `None` (write what happens otherwise, as in `let ... = ... else { return }`, or give the value a name here, and look at it with `match`, or with `if let ... { } else { }`)
+=> main:2 warning[EXP-53] `n`: this pattern always fits, so the block after `else` never runs; leave the `else` out
+=> main:3 warning[EXP-53] `(n, _)`: this pattern always fits, so the block after `else` never runs; leave the `else` out
+=> main:4 warning[EXP-53] `n`: this pattern always fits, so the block after `else` never runs; leave the `else` out
+=> main:5 error[MOD-24] `missing`: there is no name called `missing` here
+=> main:5 error[MOD-24] `missing`: there is no name called `missing` here
+=> main:6 error[GRM-21] `else`: `try` has no `else`: it gives a `Result`, and `match try f() { Ok(value) => ..., Err(error) => ... }` looks at both cases
+
+fn a(x: Option[i32]) -> i32 { let Some(n) = x else { if n == 1 { return 0 } else { return 1 } }; n }
+fn b(x: Option[i32]) -> i32 { { let Some(n) = x else { return 0 }; n }; n }
+fn c(x: Option[i32]) -> i32 { let Some(n) = x else { break }; n }
+fn d(x: Option[i32]) -> i32 { while true { let run = fn() { let Some(n) = x else { continue }; n } }; 1 }
+=> main:1 error[MOD-24] `n`: there is no name called `n` here
+=> main:2 error[EXP-45] `{ let Some(n) = x else { return 0 }; n }`: this `i32` is not used (write `let _ = ...` to ignore it on purpose)
+=> main:2 error[MOD-24] `n`: there is no name called `n` here
+=> main:3 error[EXP-21] `break`: `break` can be used only in a loop
+=> main:4 error[EXP-22] `continue`: `continue` cannot leave a closure

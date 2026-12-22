@@ -141,6 +141,7 @@ expressions/EXP_50_blocks_after_calls.ast
 expressions/EXP_50_blocks_after_named_arguments.ast
 expressions/EXP_51_with.ast
 expressions/EXP_52_positions_in_arrays_in_the_code.ast
+expressions/EXP_53_let_with_else.ast
 expressions/GRM_13_blocks_after_calls_in_headers.ast
 expressions/exp_39_shapes.ast
 expressions/template_log.ast

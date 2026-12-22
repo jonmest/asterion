@@ -402,6 +402,10 @@ impl<'analysis> Asked<'analysis> {
             return false;
         };
         let scope = token.parent_ancestors().find(|node| {
+            // The variables of a `let` can be used after it, but not in its value or its `else`.
+            if node.kind() == SyntaxKind::LetStmt {
+                return node.text_range().contains_inclusive(offset);
+            }
             matches!(
                 node.kind(),
                 SyntaxKind::Block
@@ -415,7 +419,9 @@ impl<'analysis> Asked<'analysis> {
                     | SyntaxKind::Test
             )
         });
-        scope.is_some_and(|scope| scope.text_range().contains_inclusive(offset))
+        scope.is_some_and(|scope| {
+            scope.kind() != SyntaxKind::LetStmt && scope.text_range().contains_inclusive(offset)
+        })
     }
 
     /// The names of a module scope that are at least as visible as `least`, and the variants of

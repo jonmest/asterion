@@ -4,7 +4,7 @@
 //! variants can use it, and mistakes are reported where they are (TYP-15).
 
 use asterion_diag::Report;
-use asterion_resolve::{Arm, Expr, ExprId, LocalId, PatternId, Primitive, Sign, Statement, TypeId};
+use asterion_resolve::{Arm, Expr, ExprId, LocalId, PatternId, Primitive, Sign, Statement};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -294,39 +294,23 @@ impl Checker<'_, '_> {
                 pattern,
                 annotation,
                 value,
+                otherwise: None,
             } => self.let_(pattern, annotation, value),
+            Statement::Let {
+                pattern,
+                annotation,
+                value,
+                otherwise: Some(otherwise),
+            } => {
+                let ty = self.let_value(pattern, annotation, value);
+                self.let_else(pattern, ty, otherwise);
+            }
             Statement::Defer(value) => self.defer(value),
             Statement::Expression(value) => {
                 let ty = self.expr(value, None);
                 self.check_not_ignored(value, ty);
             }
         }
-    }
-
-    fn let_(&mut self, pattern: PatternId, annotation: Option<TypeId>, value: ExprId) {
-        if annotation.is_none() && self.wait_for_uses(pattern, value) {
-            return;
-        }
-        let want = annotation.map(|annotation| Want {
-            ty: self.annotation(annotation),
-            because: Because::Annotation(self.body.types[annotation].node),
-        });
-        self.lets.push(annotation.is_none().then_some(pattern));
-        let ty = self.expr(value, want);
-        self.lets.pop();
-        self.only_pattern(pattern, ty);
-    }
-
-    /// Checks a pattern that has to fit every value (EXP-04).
-    pub(crate) fn only_pattern(&mut self, pattern: PatternId, ty: TyId) {
-        self.pattern(pattern, ty);
-        let node = self.body.patterns[pattern].node;
-        self.choices.push(Choice {
-            ty,
-            kind: ChoiceKind::Let,
-            options: vec![self.candidate(pattern, Counts::Always)],
-            node,
-        });
     }
 
     pub(crate) fn candidate(&self, pattern: PatternId, counts: Counts) -> Candidate {

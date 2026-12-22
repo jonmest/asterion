@@ -85,6 +85,18 @@ let size = if sizes.is_empty() { 0 } else { sizes[0] }
 let ready = size > 0 && !(size == 5 || size == 7)
 ```
 
+A pattern can also stand after `let`. If it may not fit, `else` says what happens then. The block after `else` has to leave: with `return`, `break`, `continue`, a failure, or `panic`. So the names hold in all of the code below, which does not move to the right as it would inside of a `match`:
+
+```ml
+fn entry(line: String) -> Option[(String, i32)] {
+  let [name, amount] = line.split(",") else { return None }
+  let Ok(number) = try i32.parse(amount) else { return None }
+  Some((name, number))
+}
+```
+
+The block does not get the value that did not fit. When it needs a part of it, such as the error in an `Err`, use `match`.
+
 Numbers of different types are never mixed on their own. `count.to_f64()` converts one if every value fits, and `count.try_to_i32()` gives an `Option` if one may not. `i32.parse(text)` reads a number, and can fail. Text with values in it is `"${name}: ${count}"`; there is no `+` for text.
 
 You can call a function in three ways. They mean the same:

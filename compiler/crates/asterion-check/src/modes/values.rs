@@ -395,13 +395,29 @@ impl Values<'_> {
         limit
     }
 
+    /// The block after the `else` of a `let`. What comes after it runs only if this block did not,
+    /// so a `resume` in it does not count there (EXP-53).
+    fn leaving(&mut self, block: Option<ExprId>) {
+        if let Some(block) = block {
+            let before = self.resumed();
+            self.value(block);
+            self.set_resumed(&before);
+        }
+    }
+
     fn block(&mut self, statements: &[Statement], value: Option<ExprId>) -> Option<Limit> {
         self.scoped(|values| {
             let mut deferred = Vec::new();
             for statement in statements {
                 match *statement {
-                    Statement::Let { pattern, value, .. } => {
+                    Statement::Let {
+                        pattern,
+                        value,
+                        otherwise,
+                        ..
+                    } => {
                         let mut matched = values.matched_by_let(pattern, value);
+                        values.leaving(otherwise);
                         values.bind_matched(pattern, &mut matched);
                     }
                     Statement::Defer(value) => deferred.push(value),

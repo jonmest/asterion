@@ -23,6 +23,9 @@ pub(crate) enum Braces {
 pub(crate) struct Context {
     pub(crate) line_breaks: LineBreaks,
     pub(crate) braces: Braces,
+    /// Whether an `else` after the expression belongs to a `let` whose pattern may not fit
+    /// (EXP-53).
+    pub(crate) has_let_else: bool,
 }
 
 impl Context {
@@ -30,10 +33,12 @@ impl Context {
     pub(crate) const BLOCK: Self = Self {
         line_breaks: LineBreaks::EndStatements,
         braces: Braces::Allowed,
+        has_let_else: false,
     };
     /// Inside brackets whose contents are separated by commas.
     pub(crate) const BRACKETS: Self = Self {
         line_breaks: LineBreaks::Ignored,
         braces: Braces::Allowed,
+        has_let_else: false,
     };
 }

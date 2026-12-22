@@ -138,6 +138,10 @@ impl Parser<'_> {
         if !is_word && !self.at(SyntaxKind::ElseKw) || self.spacing(0) == Spacing::NewLine {
             return false;
         }
+        // In `let Ok(a) = try f() else { ... }`, the `else` is that of the `let`.
+        if !is_word && self.has_let_else() {
+            return false;
+        }
         let message = format!(
             "`try` has no `{}`: it gives a `Result`, and `match try f() {{ Ok(value) => ..., \
              Err(error) => ... }}` looks at both cases",

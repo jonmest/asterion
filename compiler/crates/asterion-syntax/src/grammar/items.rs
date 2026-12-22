@@ -472,6 +472,7 @@ fn constant(p: &mut Parser<'_>, item: Marker) {
     if p.expect(SyntaxKind::Eq) {
         expressions::expr(p);
     }
+    statements::constant_else(p);
     item.complete(p, SyntaxKind::Const);
 }
 

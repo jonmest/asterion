@@ -342,7 +342,9 @@ impl SpecRule {
     /// `EXP-03`
     pub const EXP_03: Self = Self { id: "EXP-03", text: "Evaluation order is strictly left-to-right for function arguments, tuple elements, record fields, binary operands, and pipeline stages." };
     /// `EXP-04`
-    pub const EXP_04: Self = Self { id: "EXP-04", text: "`let pattern = expr` introduces immutable bindings scoped to the enclosing block; irrefutable patterns (identifiers, tuples, records, single-variant ADTs) are permitted directly." };
+    pub const EXP_04: Self = Self { id: "EXP-04", text: "`let pattern = expr` introduces immutable bindings scoped to the enclosing block; irrefutable patterns (identifiers, tuples, records, single-variant ADTs) are permitted directly. Any other pattern needs an `else` (`[EXP-53]`)." };
+    /// `EXP-53`
+    pub const EXP_53: Self = Self { id: "EXP-53", text: "**`let` with `else`:** In a block, `let pattern = expr else { block }` takes a pattern that may not fit. When it fits, its names hold in the rest of the block around the `let`, and otherwise `block` runs. It can use neither the names nor the value that did not fit.\n- `block` SHALL have type `Never`, so it leaves: with `return`, `break`, `continue`, a failure, or a `panic`. It runs with the effects of the function around it, and leaving runs the pending `defer` expressions per `[EXP-33]`.\n- A pattern that always fits, with an `else`, gets a warning.\n- An `else` after the block of an `if` belongs to that `if`.\n- The rest of the block counts as one level of nesting for the limit of `[ARC-20]`." };
     /// `EXP-05`
     pub const EXP_05: Self = Self { id: "EXP-05", text: "`let mut ident = expr` introduces a locally mutable binding; `mut` is restricted to local bindings and parameters and SHALL NOT appear on module-level bindings." };
     /// `EXP-06`
@@ -800,6 +802,7 @@ impl SpecRule {
         Self::EXP_45,
         Self::EXP_03,
         Self::EXP_04,
+        Self::EXP_53,
         Self::EXP_05,
         Self::EXP_06,
         Self::EXP_07,
