@@ -20,4 +20,4 @@ fn i() -> Unit { let items = []; assert(items.len() == 0) }
 => main:6 error[TYP-15] `"a"`: this element should be `i32`, but is `String`
 => main:7 error[EXP-07] `items[0]`: `items` cannot be changed [line 7: write `mut items` to allow it]
 => main:8 error[TYP-15] `items`: this should be `List[i32]`, but is `Array[i32]` [line 8: the type of the result]
-=> main:9 error[TYP-41] `[]`: the type of this is not known here (write it down, as in `let x: i32 = ...`)
+=> main:9 error[TYP-41] `[]`: the type of this is not known here (hint: write its type after the name, with the right one in place of `_`: `let items: Array[_] = ...`) [line 9: `items` is `Array[_]`, and nothing says what `_` is]

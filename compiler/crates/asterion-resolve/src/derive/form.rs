@@ -20,6 +20,20 @@ pub(super) fn is_open_record(syntax: &ast::Item) -> bool {
     item.opaque().is_none() && item.fields().is_some()
 }
 
+/// A variant with a field `type`, where JSON has the name of the variant (TYP-26).
+pub(super) fn variant_with_type(syntax: &ast::Item) -> Option<String> {
+    let ast::Item::TypeDecl(item) = syntax else {
+        return None;
+    };
+    let has_type = |variant: &ast::Variant| {
+        let fields = variant.fields();
+        let mut fields = fields.iter().flat_map(ast::FieldList::fields);
+        fields.any(|field| field.name().is_some_and(|name| name.text() == "type"))
+    };
+    let variant = item.variants().find(has_type)?;
+    Some(variant.name()?.text().to_owned())
+}
+
 /// `type A = B`
 pub(super) fn is_alias(syntax: &ast::Item) -> bool {
     let ast::Item::TypeDecl(item) = syntax else {

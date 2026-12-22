@@ -81,13 +81,13 @@ fn i() -> Unit { let g = fn(f) f(1); g(fn(x: i32) x) }
 fn j() -> Unit { let g = fn(x) x.name; let _ = g }
 fn k() -> Unit { let g = fn(x) x.name(); let _ = g }
 fn l() -> Unit { let g = fn(x) (x.0, x); let _ = g }
-=> main:1 error[TYP-41] `None`: the code does not say what the type `T` of `None` is here (write the whole type down, as in `let x: Option[i32] = ...`)
-=> main:2 error[TYP-41] `x`: the type of `x` is not known here (write it after the parameter, as in `fn(x: i32)`)
+=> main:1 error[TYP-41] `None`: the code does not say what the type `T` of `None` is here (give it a name with its type first, as in `let value: Option[_] = ...` with the right type in place of `_`)
+=> main:2 error[TYP-41] `x`: the type of `x` is not known here (hint: write it after the parameter, as in `fn(x: i32)`)
 => main:3 error[TYP-15] `"a"`: this argument should be `i32`, but is `String`
 => main:4 error[TYP-15] `f(1)`: this should be `Unit`, but is `i32` (this is the result of the closure)
-=> main:5 error[TYP-41] `x`: the type of `x` has to be known before its fields can be used (write it after the parameter, as in `fn(x: i32)`) [line 5: it is needed here]
-=> main:6 error[EXP-39] `x`: the type of `x` has to be known before `.name()` (write it after the parameter, as in `fn(x: i32)`) [line 6: it is needed here]
-=> main:7 error[TYP-41] `x`: the type of `x` has to be known before its elements can be used (write it after the parameter, as in `fn(x: i32)`) [line 7: it is needed here]
+=> main:5 error[TYP-41] `x`: the type of `x` has to be known before its fields can be used (hint: write it after the parameter, as in `fn(x: i32)`) [line 5: it is needed here]
+=> main:6 error[EXP-39] `x`: the type of `x` has to be known before `.name()` (hint: write it after the parameter, as in `fn(x: i32)`) [line 6: it is needed here]
+=> main:7 error[TYP-41] `x`: the type of `x` has to be known before its elements can be used (hint: write it after the parameter, as in `fn(x: i32)`) [line 7: it is needed here]
 
 fn f(x: i32) -> String { let y = "a"; let x = x + 1; ?rest }
 fn g() -> Unit { let _ = ? }
@@ -165,5 +165,5 @@ fn d(x: List[i32]) -> List[String] { x.map(fn(n) n + 1) }
 
 fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { map(x, fn(n) n + 1) }
-=> main:1 error[MOD-24] `list`: `list` is not imported here (write `import std/list` at the top of the file)
-=> main:2 error[MOD-24] `map`: there is no name called `map` here
+=> main:1 error[MOD-24] `list`: `list` is not imported here (hint: write `import std/list` at the top of the file)
+=> main:2 error[MOD-24] `map`: there is no function called `map` here (`map` is called on a value: write `value.map(...)`)

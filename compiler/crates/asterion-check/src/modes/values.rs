@@ -235,6 +235,11 @@ impl Values<'_> {
             | E::Element { .. }
             | E::Index { .. }
             | E::Question(_) => self.read(id),
+            // The parts of another place are read where it is assigned.
+            E::Current(place) => {
+                let is_local = matches!(self.body.expressions[*place].content, E::Local(_));
+                is_local.then(|| self.value(*place)).flatten()
+            }
         }
     }
 

@@ -39,11 +39,11 @@ fn count_text(text: String) -> Counts {
   let mut words = 0
   let mut in_word = false
   for character in text.chars() {
-    if character == '\n' { lines = lines + 1 }
+    if character == '\n' { lines += 1 }
     if character.is_whitespace() {
       in_word = false
     } else if !in_word {
-      words = words + 1
+      words += 1
       in_word = true
     }
   }

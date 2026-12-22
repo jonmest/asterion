@@ -72,7 +72,7 @@ impl Checker<'_, '_> {
             if let Err(NoShape::Mistake) = shapes {
                 continue;
             }
-            let mut unifier = Unifier::new();
+            let mut unifier = Unifier::default();
             unifier.types = mem::take(&mut checked.types);
             let mut coverage = Coverage {
                 context: self.context,

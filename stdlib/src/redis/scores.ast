@@ -55,7 +55,7 @@ fn pairs[T: Decode](parts: Array[Array[u8]]) -> Array[(T, f64)] does Fail[RedisE
       Err(problem) => Fail.raise(Unreadable(problem))
     }
     found = found.push((read(parts[index]), score))
-    index = index + 2
+    index += 2
   }
   found
 }

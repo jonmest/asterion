@@ -125,6 +125,22 @@ assertScope(escapes, "\\w+\\.", "string.quoted.double.tagged.asterion");
 assertScope(escapes, "\\n", "constant.character.escape.asterion");
 assertScope(escapes, "\\w", "invalid.illegal.escape.asterion");
 
+// Words that have a meaning only at certain places are names everywhere else (GRM-06).
+const words = [
+  ["type Event = { type: String }", "keyword.declaration.type.asterion", "variable.other.asterion"],
+  ["fn f(local: local Items)", "variable.other.asterion", "storage.modifier.asterion"],
+  ["let handle = handle f() {", "variable.other.asterion", "keyword.control.asterion"],
+  ["if handle { handle { f() } {", "variable.other.asterion", "keyword.control.asterion"],
+  ["resume(a.resume(1))", "keyword.control.asterion", "entity.name.function.call.asterion"],
+  ['test "a" { let test = 1', "keyword.declaration.asterion", "variable.other.asterion"],
+];
+for (const [line, ...scopes] of words) {
+  const word = line.match(/type|local|handle|resume|test/)[0];
+  const found = tokenize(line).lines[0].filter((token) => token.text === word);
+  assert.deepEqual(found.map((token) => token.scopes.at(-1)), scopes, line);
+}
+assertScope(tokenize("a.b += 1"), "+=", "keyword.operator.assignment.asterion");
+
 // Verify nested block comment and multiline string close cleanly at EOF
 const finalScopes = sampleTokens.finalStack.contentNameScopesList?.toString() ?? "";
 assert.equal(finalScopes, "source.asterion", `Unexpected unclosed scope at EOF: ${finalScopes}`);

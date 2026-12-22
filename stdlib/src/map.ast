@@ -331,14 +331,14 @@ fn collect_entries[K, V](tree: Tree[K, V]) -> Array[(K, V)] {
         } else {
           stack = array_grow(stack, current)
         }
-        top = top + 1
+        top += 1
         current = left
       }
       Empty => {
         if top == 0 {
           break
         }
-        top = top - 1
+        top -= 1
         let node = stack[top]
         match node {
           Node(key, value, _, right, _) => {
@@ -366,14 +366,14 @@ fn collect_keys[K, V](tree: Tree[K, V]) -> Array[K] {
         } else {
           stack = array_grow(stack, current)
         }
-        top = top + 1
+        top += 1
         current = left
       }
       Empty => {
         if top == 0 {
           break
         }
-        top = top - 1
+        top -= 1
         let node = stack[top]
         match node {
           Node(key, _, _, right, _) => {
@@ -401,14 +401,14 @@ fn collect_values[K, V](tree: Tree[K, V]) -> Array[V] {
         } else {
           stack = array_grow(stack, current)
         }
-        top = top + 1
+        top += 1
         current = left
       }
       Empty => {
         if top == 0 {
           break
         }
-        top = top - 1
+        top -= 1
         let node = stack[top]
         match node {
           Node(_, value, _, right, _) => {
@@ -570,14 +570,14 @@ fn collect_filtered[K, V, E](
         } else {
           stack = array_grow(stack, current)
         }
-        top = top + 1
+        top += 1
         current = left
       }
       Empty => {
         if top == 0 {
           break
         }
-        top = top - 1
+        top -= 1
         let node = stack[top]
         match node {
           Node(key, value, _, right, _) => {
@@ -604,26 +604,26 @@ fn merge_sorted[K: Ord, V](left: local Array[(K, V)], right: local Array[(K, V)]
     match Ord.compare(left_key, right_key) {
       Less => {
         merged = array_grow(merged, (left_key, left_value))
-        i = i + 1
+        i += 1
       }
       Greater => {
         merged = array_grow(merged, (right_key, right_value))
-        j = j + 1
+        j += 1
       }
       Equal => {
         merged = array_grow(merged, (left_key, right_value))
-        i = i + 1
-        j = j + 1
+        i += 1
+        j += 1
       }
     }
   }
   while i < left.len() {
     merged = array_grow(merged, left[i])
-    i = i + 1
+    i += 1
   }
   while j < right.len() {
     merged = array_grow(merged, right[j])
-    j = j + 1
+    j += 1
   }
   from_sorted_array(merged)
 }
@@ -642,26 +642,26 @@ fn merge_sorted_with[K: Ord, V, E](
     match Ord.compare(left_key, right_key) {
       Less => {
         merged = array_grow(merged, (left_key, left_value))
-        i = i + 1
+        i += 1
       }
       Greater => {
         merged = array_grow(merged, (right_key, right_value))
-        j = j + 1
+        j += 1
       }
       Equal => {
         merged = array_grow(merged, (left_key, combine(left_value, right_value)))
-        i = i + 1
-        j = j + 1
+        i += 1
+        j += 1
       }
     }
   }
   while i < left.len() {
     merged = array_grow(merged, left[i])
-    i = i + 1
+    i += 1
   }
   while j < right.len() {
     merged = array_grow(merged, right[j])
-    j = j + 1
+    j += 1
   }
   from_sorted_array(merged)
 }
@@ -677,14 +677,14 @@ fn sorted_entries[K: Ord, V](pairs: local Array[(K, V)]) -> Option[Array[(K, V)]
   while position < pairs.len() {
     let (key, first_value) = pairs[position]
     let mut value = first_value
-    position = position + 1
+    position += 1
     while position < pairs.len() {
       let (next_key, next_value) = pairs[position]
       match Ord.compare(next_key, key) {
         Less => return None
         Equal => {
           value = next_value
-          position = position + 1
+          position += 1
         }
         Greater => break
       }
@@ -705,7 +705,7 @@ pub fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V] {
       while position < pairs.len() {
         let (key, value) = pairs[position]
         map = map.insert(key, value)
-        position = position + 1
+        position += 1
       }
       map
     }

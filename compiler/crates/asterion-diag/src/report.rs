@@ -1,6 +1,6 @@
 //! The content of a diagnostic.
 
-use asterion_span::{Anchor, ItemId, NodeId, Span};
+use asterion_span::{Anchor, FileId, ItemId, NodeId, Span};
 use asterion_spec::SpecRule;
 
 use crate::Difference;
@@ -31,13 +31,27 @@ pub struct Label {
     pub message: String,
 }
 
-/// Replaces the text at one place.
+/// A change of the code.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Edit {
-    /// What to replace.
-    pub location: Location,
-    /// The new text.
-    pub replacement: String,
+pub enum Edit {
+    /// Replaces the text at one place.
+    Replace {
+        /// What to replace.
+        location: Location,
+        /// The new text.
+        replacement: String,
+    },
+    /// Imports a module. If the file does that already, the name is added there.
+    Import {
+        /// The file that imports it.
+        file: FileId,
+        /// The path of the module, such as `std/http`.
+        path: String,
+        /// The name that comes with it, as in `with Route`.
+        name: Option<String>,
+    },
+    /// Takes a name out of an import, and the whole import if it was the only one.
+    DropImported(Location),
 }
 
 /// A change that solves the problem and that an editor can apply.

@@ -142,7 +142,7 @@
   ```ml
   let mut total = 0
   async.scope(fn(s) {
-    s.start(fn() { total = total + 1 })   // error: total is a mut variable from outside
+    s.start(fn() { total += 1 })   // error: total is a mut variable from outside
   })
   ```
 - **[EFF-33]** **Handlers that tasks share:** Tasks use the handlers around their scope (`[EFF-21]`), so a clause can run for several tasks at the same time. This rule is about a `handle` whose handled code **can run tasks**: an effect of that code that no handler inside it handles is `Async` or a row variable (`[EFF-08]`), and the `handle` does not handle `Async` itself. For each `mut` variable from outside the `handle` that one of its operation clauses uses, directly or through a closure that shares it (`[MODE-20]`):
@@ -161,7 +161,7 @@
     s.start(fn() { Counter.inc() })
     count                                 // error: a clause changes count while tasks run
   }) {
-    Counter.inc() => { count = count + 1; resume(()) }
+    Counter.inc() => { count += 1; resume(()) }
     return _ => count                     // fine: the tasks have ended
   }
   ```
@@ -216,7 +216,7 @@
         let _ = try for n in 1..=count { numbers.send(n) }
       })
       let mut sum = 0
-      while let Some(n) = numbers.receive() { sum = sum + n }
+      while let Some(n) = numbers.receive() { sum += n }
       sum
     })
   }

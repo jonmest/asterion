@@ -196,41 +196,34 @@ impl Checker<'_, '_> {
     /// Reports a type that could not be found out (TYP-41).
     pub(crate) fn unknown_type(&mut self, unknown: &Unknown) -> ErrorReported {
         let parameter = self.closure_parameter_at(unknown.node);
-        let (what, note) = match (unknown.origin, parameter) {
-            (Origin::Parameter, Some(name)) => {
-                let name = self.text(name);
-                let what = format!("the type of `{name}` is not known here");
-                let place = self.place(unknown.node);
-                let note = format!("write it after the parameter, as in `fn({name}: i32)`");
-                return self.report(Report::new(SpecRule::TYP_41, place, what).note(note));
-            }
-            (Origin::Parameter, None) => (
-                "the type of this parameter is not known here".to_owned(),
-                "write it down, as in `fn(x: i32) ...`",
-            ),
-            (Origin::Generic { name, of }, _) => (
-                format!(
-                    "the code does not say what the type `{}` of `{}` is here",
-                    self.text(name),
-                    self.text(of)
-                ),
-                "write the whole type down, as in `let x: Option[i32] = ...`",
-            ),
-            (
-                Origin::Literal
-                | Origin::Result
-                | Origin::Element
-                | Origin::Effects
-                | Origin::Hole
-                | Origin::OnlyInEffects { .. },
-                _,
-            ) => (
-                "the type of this is not known here".to_owned(),
-                "write it down, as in `let x: i32 = ...`",
-            ),
-        };
         let place = self.place(unknown.node);
-        self.report(Report::new(SpecRule::TYP_41, place, what).note(note))
+        if let (Origin::Parameter, Some(name)) = (unknown.origin, parameter) {
+            let name = self.text(name);
+            let what = format!("the type of `{name}` is not known here");
+            let hint = self.annotated_parameter(&name, unknown.node, unknown.node);
+            return self.report(Report::new(SpecRule::TYP_41, place, what).hint(hint));
+        }
+        let what = match unknown.origin {
+            Origin::Parameter => "the type of this parameter is not known here".to_owned(),
+            Origin::Generic { name, of } => format!(
+                "the code does not say what the type `{}` of `{}` is here",
+                self.text(name),
+                self.text(of)
+            ),
+            Origin::Literal
+            | Origin::Result
+            | Origin::Element
+            | Origin::Effects
+            | Origin::Hole
+            | Origin::OnlyInEffects { .. } => "the type of this is not known here".to_owned(),
+        };
+        let report = Report::new(SpecRule::TYP_41, place, what);
+        if unknown.origin == Origin::Parameter {
+            return self.report(report.note("write it down, as in `fn(x: i32) ...`"));
+        }
+        let ty = self.unifier.types.add(Ty::Variable(unknown.id));
+        let report = self.with_annotation(report, unknown.node, ty);
+        self.report(report)
     }
 
     /// Why the type of a number was decided where it was.

@@ -283,6 +283,9 @@ pub enum Expr {
     Try(ExprId),
     /// `a?`
     Question(ExprId),
+    /// The value that the place of an assignment has before it: `a` in the `a + b` that `a += b`
+    /// assigns to `a` (EXP-54).
+    Current(ExprId),
     /// `a = b`
     Assign {
         /// What is changed.

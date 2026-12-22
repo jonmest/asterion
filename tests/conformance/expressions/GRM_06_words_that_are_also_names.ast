@@ -1,0 +1,104 @@
+type Event = { type: String, test: Bool, resume: i32, local: Bool, module: String } deriving (Eq)
+
+effect Ask {
+  fn handle(local: i32) -> i32
+}
+
+trait Closing {
+  type Kept
+  fn after(self, once: i32) -> i32
+}
+
+impl Closing for Event {
+  type Kept = i32
+  fn after(self, once: i32) -> i32 {
+    self.resume + once
+  }
+}
+
+fn handle(request: i32) -> i32 = request * 2
+
+fn test(import: i32, export: i32) -> i32 = import - export
+
+fn twice(kept: kept fn(i32) -> i32, mut local: i32) -> i32 {
+  local += 1
+  kept(local) + kept(local)
+}
+
+fn with_block[E](size: i32, block: fn() -> i32 does E) -> i32 does E = block() + size
+
+test "variables" {
+  let type = 1
+  let opaque = 2
+  let trait = 3
+  let impl = [4, 5]
+  let mut effect = 6
+  let extern = 7
+  let pub = 8
+  let unique = 9
+  let once = 10
+  effect += type
+  assert(type + opaque + trait + impl[1] + effect + extern + pub + unique + once == 52)
+  let import = 1
+  import.max(2) |> test(_, 1) |> print_nothing()
+}
+
+fn print_nothing(unboxed: i32) -> Unit {
+  assert(unboxed == 1)
+}
+
+test "fields, labels, and patterns" {
+  let event = Event { type: "added", test: true, resume: 3, local: false, module: "m" }
+  assert(event.type == "added" && event.test && event.resume == 3)
+  let { type, resume, .. } = event
+  let changed = { event with type: "removed", resume: resume + 1 }
+  assert(changed.type == "removed" && type == "added" && changed.resume == 4)
+  assert(test(import: 5, export: 3) == 2)
+}
+
+test "`handle` is a name unless a value and clauses follow" {
+  let handle = Some(event_of(4))
+  let taken = match handle {
+    Some(event) => event.after(once: 1)
+    None => 0
+  }
+  assert(taken == 5)
+  if handle == None { assert(false) }
+  let handle = [1, 2]
+  assert(handle[0] + handle[1] == 3)
+}
+
+fn event_of(resume: i32) -> Event = Event { type: "", test: false, resume, local: true, module: "" }
+
+test "a function `handle` can be called" {
+  assert(handle(2) == 4)
+  assert((handle(3)) == 6 && twice(handle, 1) == 8)
+  let both = match handle(4) {
+    8 => true
+    _ => false
+  }
+  assert(both)
+}
+
+test "`handle` with a value in parentheses still handles" {
+  let answer = handle (Ask.handle(1) + Ask.handle(2)) {
+    Ask.handle(local) => resume(local * 10)
+  }
+  assert(answer == 30)
+  let all = handle [1, 2].map(fn(n) Ask.handle(n)) {
+    Ask.handle(local) => resume(local * 10)
+  }
+  assert(all == [10, 20])
+  let block = handle (with_block(1) { Ask.handle(1) }) {
+    Ask.handle(_) => {
+      let event = event_of(resume: 5)
+      event.resume
+    }
+  }
+  assert(block == 5)
+}
+
+test "a variable `resume` outside of clauses" {
+  let resume = "cv.pdf"
+  assert(resume.byte_len() == 6)
+}

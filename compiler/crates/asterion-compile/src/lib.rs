@@ -20,7 +20,7 @@ pub use asterion_core::{Entry, Program, Reach, ReachedFrom};
 pub use asterion_resolve::{Argument, BinaryOperator, Body, Expr, ExprId, Literal, Offer};
 pub use asterion_resolve::{Layer, LayerForeign, PackageTarget, PackageTargets};
 pub use asterion_syntax;
-pub use asterion_syntax::is_keyword;
+pub use asterion_syntax::{is_keyword, is_word};
 pub use code::text::packed::{PackedError, ReadPacked};
 pub use code_view::Code;
 pub use compilation::{

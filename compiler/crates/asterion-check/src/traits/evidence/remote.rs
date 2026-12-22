@@ -98,7 +98,7 @@ impl<'program, 'state> Scan<'program, 'state> {
             item,
             signature,
             context,
-            unifier: Unifier::new(),
+            unifier: Unifier::default(),
         }
     }
 

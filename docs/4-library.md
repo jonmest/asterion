@@ -3404,7 +3404,7 @@ pub type PreconditionFailure = {
 // Traits: Eq, Debug
 
 pub type PreconditionFailureViolation = {
-  type_: String,
+  type: String,
   subject: String,
   description: String,
   /// The fields that the program does not know.

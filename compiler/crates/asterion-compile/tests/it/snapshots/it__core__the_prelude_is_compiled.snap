@@ -5610,7 +5610,7 @@ fn place(#0 list: Array[u8], #1 at: usize, #2 name: String, #3 extra: Array[u8])
         }
         false => ()
       }
-      #8 = usize.add(usize.add(#8, 4usize), length(#3, usize.add(#8, 2usize)))
+      #8 = usize.add(#8, usize.add(4usize, length(#3, usize.add(#8, 2usize))))
       ()
     }
     false => break loop0
@@ -6280,7 +6280,7 @@ fn impl Eq for PreconditionFailure.eq(#0 self: PreconditionFailure, #1 other: Pr
   false => false
 }
 fn impl Debug for PreconditionFailure.debug(#0 self: PreconditionFailure) join("PreconditionFailure { violations: ", impl Debug for Array[T].debug[PreconditionFailureViolation] by {impl Debug for PreconditionFailureViolation}(#0.violations), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
-fn impl Eq for PreconditionFailureViolation.eq(#0 self: PreconditionFailureViolation, #1 other: PreconditionFailureViolation) match match String.equal(#0.type_, #1.type_) {
+fn impl Eq for PreconditionFailureViolation.eq(#0 self: PreconditionFailureViolation, #1 other: PreconditionFailureViolation) match match String.equal(#0.type, #1.type) {
   true => String.equal(#0.subject, #1.subject)
   false => false
 } {
@@ -6290,7 +6290,7 @@ fn impl Eq for PreconditionFailureViolation.eq(#0 self: PreconditionFailureViola
   }
   false => false
 }
-fn impl Debug for PreconditionFailureViolation.debug(#0 self: PreconditionFailureViolation) join("PreconditionFailureViolation { type_: ", impl Debug for String.debug(#0.type_), ", subject: ", impl Debug for String.debug(#0.subject), ", description: ", impl Debug for String.debug(#0.description), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
+fn impl Debug for PreconditionFailureViolation.debug(#0 self: PreconditionFailureViolation) join("PreconditionFailureViolation { type: ", impl Debug for String.debug(#0.type), ", subject: ", impl Debug for String.debug(#0.subject), ", description: ", impl Debug for String.debug(#0.description), ", unknown: ", impl Debug for Unknown.debug(#0.unknown), " }")
 fn impl Eq for BadRequest.eq(#0 self: BadRequest, #1 other: BadRequest) match impl Eq for Array[T].eq[BadRequestFieldViolation] by {impl Eq for BadRequestFieldViolation}(#0.field_violations, #1.field_violations) {
   true => impl Eq for Unknown.eq(#0.unknown, #1.unknown)
   false => false
@@ -6391,9 +6391,9 @@ fn impl proto.Message for PreconditionFailure.to_fields(#0 self: PreconditionFai
 fn impl proto.Message for PreconditionFailure.from_fields(#0 read: Fields) does Fail[ProtoError] PreconditionFailure { violations: read_repeated[PreconditionFailureViolation](#0, 1u32, message[PreconditionFailureViolation] by {impl proto.Message for PreconditionFailureViolation}()), unknown: read_unknown(#0, Array[u32].of(1u32)) }
 fn impl proto.Message for PreconditionFailureViolation.full_name() "google.rpc.PreconditionFailure.Violation"
 fn impl proto.Message for PreconditionFailureViolation.file() error_details_file
-fn impl proto.Message for PreconditionFailureViolation.empty() PreconditionFailureViolation { type_: "", subject: "", description: "", unknown: no_unknown() }
-fn impl proto.Message for PreconditionFailureViolation.to_fields(#0 self: PreconditionFailureViolation) fields(Array[Array[Field]].of(one[String](1u32, string, #0.type_), one[String](2u32, string, #0.subject), one[String](3u32, string, #0.description)), #0.unknown)
-fn impl proto.Message for PreconditionFailureViolation.from_fields(#0 read: Fields) does Fail[ProtoError] PreconditionFailureViolation { type_: read_one[String](#0, 1u32, string), subject: read_one[String](#0, 2u32, string), description: read_one[String](#0, 3u32, string), unknown: read_unknown(#0, Array[u32].of(1u32, 2u32, 3u32)) }
+fn impl proto.Message for PreconditionFailureViolation.empty() PreconditionFailureViolation { type: "", subject: "", description: "", unknown: no_unknown() }
+fn impl proto.Message for PreconditionFailureViolation.to_fields(#0 self: PreconditionFailureViolation) fields(Array[Array[Field]].of(one[String](1u32, string, #0.type), one[String](2u32, string, #0.subject), one[String](3u32, string, #0.description)), #0.unknown)
+fn impl proto.Message for PreconditionFailureViolation.from_fields(#0 read: Fields) does Fail[ProtoError] PreconditionFailureViolation { type: read_one[String](#0, 1u32, string), subject: read_one[String](#0, 2u32, string), description: read_one[String](#0, 3u32, string), unknown: read_unknown(#0, Array[u32].of(1u32, 2u32, 3u32)) }
 fn impl proto.Message for BadRequest.full_name() "google.rpc.BadRequest"
 fn impl proto.Message for BadRequest.file() error_details_file
 fn impl proto.Message for BadRequest.empty() BadRequest { field_violations: Array[BadRequestFieldViolation].of(), unknown: no_unknown() }
@@ -15204,7 +15204,7 @@ fn next(#0 stream: Stream) does (Http, Fail[EventError]) {
       let #21 value: String = unwrap_or[String](strip_prefix(#20, " "), #20)
       match #19 {
         "data" => {
-          #6 = usize.add(usize.add(#6, byte_len(#21)), 1usize)
+          #6 = usize.add(#6, usize.add(byte_len(#21), 1usize))
           match usize.greater(#6, longest()) {
             true => perform Fail[EventError].raise(EventError.Overlong { })
             false => ()
@@ -17647,7 +17647,7 @@ fn checked_about(#0 about: About) does Fail[ObjectError] {
             true => perform Fail[ObjectError].raise(ObjectError.Invalid { _0: join("the metadata `", #5, "` is what this module keeps itself") })
             false => ()
           }
-          #1 = usize.add(usize.add(#1, byte_len(#5)), byte_len(#6))
+          #1 = usize.add(#1, usize.add(byte_len(#5), byte_len(#6)))
           ()
         }
       }
@@ -19943,7 +19943,7 @@ fn reading[T](#0 connection: Connection, #1 start: Array[u8], #2 most: usize, #3
           false => ()
         }
         let #16 bytes: Array[u8] = slice[u8](#4, #5, usize.add(#5, #11))
-        #5 = usize.add(usize.add(#5, #11), 2usize)
+        #5 = usize.add(#5, usize.add(#11, 2usize))
         resume(#16)
       }
     return #17 result: Result[T, Broken] => (#17, skip[u8](#4, #5))

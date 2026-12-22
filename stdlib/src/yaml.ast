@@ -108,7 +108,7 @@ fn parse_lines(lines: local Array[String], final_newline: Bool) -> Json does Fai
       if budget < count {
         resume(false)
       } else {
-        budget = budget - count
+        budget -= count
         resume(true)
       }
     }
@@ -180,7 +180,7 @@ fn skip_blank(lines: local Array[String]) -> usize does Cursor {
   while moving && at < lines.len() {
     let trimmed = lines[at].trim()
     if trimmed.is_empty() || trimmed.starts_with("#") {
-      at = at + 1
+      at += 1
     } else {
       moving = false
     }
@@ -193,7 +193,7 @@ fn indent_of(lines: local Array[String], at: usize) -> (usize, usize) {
   let line = lines[at]
   let characters = line.chars()
   let mut indent = 0
-  while indent < characters.len() && characters[indent] == ' ' { indent = indent + 1 }
+  while indent < characters.len() && characters[indent] == ' ' { indent += 1 }
   if indent < characters.len() && characters[indent] == '\t' {
     // A tab before the first word is not an indent.
     (indent, indent + 1)
@@ -210,7 +210,7 @@ fn indent_column(lines: local Array[String], at: usize) -> usize {
 fn require_spaces(text: local String, line: usize) -> Unit does Fail[DecodeError] {
   let characters = text.chars()
   let mut position = 0
-  while position < characters.len() && characters[position] == ' ' { position = position + 1 }
+  while position < characters.len() && characters[position] == ' ' { position += 1 }
   if position < characters.len() && characters[position] == '\t' {
     fail(line, position + 1, "a tab cannot be the indent of a line")
   }
@@ -468,7 +468,7 @@ fn field_position(fields: local Array[(String, Json)], name: local String) -> Op
   let mut found: Option[usize] = None
   while position < fields.len() && found == None {
     if fields[position].0 == name { found = Some(position) }
-    position = position + 1
+    position += 1
   }
   found
 }
@@ -507,7 +507,7 @@ fn count_leading_spaces(text: local String, lines: local Array[String], line: us
   let _ = line
   let characters = text.chars()
   let mut count = 0
-  while count < characters.len() && characters[count] == ' ' { count = count + 1 }
+  while count < characters.len() && characters[count] == ' ' { count += 1 }
   count
 }
 
@@ -563,7 +563,7 @@ fn split_entry(text: local String) -> Option[(String, String, usize)] {
           is_escaped = true
         } else if character == end && !is_escaped {
           if end == '\'' && position + 1 < characters.len() && characters[position + 1] == '\'' {
-            position = position + 1
+            position += 1
           } else {
             quote = None
           }
@@ -575,9 +575,9 @@ fn split_entry(text: local String) -> Option[(String, String, usize)] {
         if character == '"' || character == '\'' {
           quote = Some(character)
         } else if character == '[' || character == '{' {
-          depth = depth + 1
+          depth += 1
         } else if character == ']' || character == '}' {
-          if depth > 0 { depth = depth - 1 }
+          if depth > 0 { depth -= 1 }
         } else if character == ':' && depth == 0 {
           if position + 1 == characters.len() ||
             characters[position + 1] == ' ' ||
@@ -594,7 +594,7 @@ fn split_entry(text: local String) -> Option[(String, String, usize)] {
         }
       }
     }
-    position = position + 1
+    position += 1
   }
   None
 }
@@ -612,7 +612,7 @@ fn strip_comment(text: local String) -> String {
           is_escaped = true
         } else if character == end && !is_escaped {
           if end == '\'' && position + 1 < characters.len() && characters[position + 1] == '\'' {
-            position = position + 1
+            position += 1
           } else {
             quote = None
           }
@@ -631,7 +631,7 @@ fn strip_comment(text: local String) -> String {
         }
       }
     }
-    position = position + 1
+    position += 1
   }
   text.trim_end()
 }
@@ -655,12 +655,12 @@ fn quote_is_closed(text: local String) -> Bool {
       }
     } else if character == '\'' {
       if position + 1 < characters.len() && characters[position + 1] == '\'' {
-        position = position + 1
+        position += 1
       } else {
         return true
       }
     }
-    position = position + 1
+    position += 1
   }
   false
 }
@@ -677,14 +677,14 @@ fn gather_quoted(
     let line = lines[at]
     if line.trim().is_empty() {
       text = "${text}\n"
-      at = at + 1
+      at += 1
     } else {
       let (indent, _) = indent_of(lines, at)
       if indent < min_indent || marker_text(line) != "" {
         return (text, at)
       }
       text = "${text}\n${line}"
-      at = at + 1
+      at += 1
     }
   }
   (text, at)
@@ -701,7 +701,7 @@ fn flow_is_complete(text: local String) -> Bool {
     if quote_code == 39 {
       if character == '\'' {
         if position + 1 < characters.len() && characters[position + 1] == '\'' {
-          position = position + 1
+          position += 1
         } else {
           quote_code = 0
         }
@@ -719,19 +719,19 @@ fn flow_is_complete(text: local String) -> Bool {
     } else if character == '\'' {
       quote_code = 39
     } else if character == '[' || character == '{' {
-      depth = depth + 1
+      depth += 1
     } else if character == ']' || character == '}' {
-      if depth > 0 { depth = depth - 1 }
+      if depth > 0 { depth -= 1 }
     } else if character == '#'
       && (position == 0 ||
         characters[position - 1] == ' ' ||
         characters[position - 1] == '\t' ||
         characters[position - 1] == '\n') {
       while position < characters.len() && characters[position] != '\n' {
-        position = position + 1
+        position += 1
       }
     }
-    position = position + 1
+    position += 1
   }
   depth == 0 && quote_code == 0
 }
@@ -741,7 +741,7 @@ fn gather_flow(lines: local Array[String], start: local String, from: usize) -> 
   let mut at = from
   while !flow_is_complete(text) && at < lines.len() {
     text = "${text}\n${lines[at]}"
-    at = at + 1
+    at += 1
   }
   (text, at)
 }
@@ -760,10 +760,10 @@ fn gather_plain(
     let line = lines[at]
     let clean = strip_comment(line).trim()
     if line.trim().is_empty() {
-      blanks = blanks + 1
-      at = at + 1
+      blanks += 1
+      at += 1
     } else if clean.is_empty() {
-      at = at + 1
+      at += 1
     } else {
       let (indent, _) = indent_of(lines, at)
       if indent < min_indent || marker_text(line) != "" {
@@ -772,11 +772,11 @@ fn gather_plain(
         let mut added = 0
         while added < blanks + 1 {
           text = "${text}\n"
-          added = added + 1
+          added += 1
         }
         text = "${text}${clean}"
         blanks = 0
-        at = at + 1
+        at += 1
       }
     }
   }
@@ -792,7 +792,7 @@ fn fold_scalar_text(text: local String) -> String {
   for line in lines {
     let trimmed = line.trim()
     if trimmed.is_empty() {
-      pending_blank = pending_blank + 1
+      pending_blank += 1
     } else {
       if first {
         result = trimmed
@@ -803,7 +803,7 @@ fn fold_scalar_text(text: local String) -> String {
         let mut added = 0
         while added < pending_blank {
           result = "${result}\n"
-          added = added + 1
+          added += 1
         }
         result = "${result}${trimmed}"
       }
@@ -880,7 +880,7 @@ fn alias_name(trimmed: local String, line: usize) -> String does Fail[DecodeErro
     && characters[end] != ','
     && characters[end] != ']'
     && characters[end] != '}' {
-    end = end + 1
+    end += 1
   }
   if end == 0 { fail(line, 1, "an alias needs a name") }
   String.from_chars(characters.slice(0, end))
@@ -916,7 +916,7 @@ fn anchor_name(trimmed: local String, line: usize) -> (String, String) does Fail
     && characters[end] != ','
     && characters[end] != ']'
     && characters[end] != '}' {
-    end = end + 1
+    end += 1
   }
   if end == 1 { fail(line, 1, "an anchor needs a name") }
   let name = String.from_chars(characters.slice(1, end))
@@ -986,7 +986,7 @@ fn parse_block_scalar(
     let current = lines[scan]
     let trimmed = current.trim()
     if trimmed.is_empty() {
-      scan = scan + 1
+      scan += 1
     } else {
       let (indent, _) = indent_of(lines, scan)
       if indent <= base_indent {
@@ -1005,8 +1005,8 @@ fn parse_block_scalar(
       let mut blanks = 0
       let mut position = at
       while position < lines.len() && lines[position].trim().is_empty() {
-        blanks = blanks + 1
-        position = position + 1
+        blanks += 1
+        position += 1
       }
       if blanks > 0 {
         Cursor.set_at(position)
@@ -1026,7 +1026,7 @@ fn parse_block_scalar(
     if trimmed.is_empty() {
       content = ["", ..content]
       has_final_newline = at + 1 < lines.len() || final_newline
-      at = at + 1
+      at += 1
     } else {
       let (indent, _) = indent_of(lines, at)
       if indent < content_indent {
@@ -1034,7 +1034,7 @@ fn parse_block_scalar(
       } else {
         content = [text_after(current, content_indent), ..content]
         has_final_newline = at + 1 < lines.len() || final_newline
-        at = at + 1
+        at += 1
       }
     }
   }
@@ -1072,13 +1072,13 @@ fn fold_lines(lines: local Array[String], final_newline: Bool, chomp: i32) -> St
     if line.trim().is_empty() {
       let mut blanks = 0
       while index < lines.len() && lines[index].trim().is_empty() {
-        blanks = blanks + 1
-        index = index + 1
+        blanks += 1
+        index += 1
       }
       let mut added = 0
       while added < blanks {
         text = "${text}\n"
-        added = added + 1
+        added += 1
       }
       previous_text = false
       previous_more = false
@@ -1094,7 +1094,7 @@ fn fold_lines(lines: local Array[String], final_newline: Bool, chomp: i32) -> St
       text = "${text}${line}"
       previous_text = true
       previous_more = more
-      index = index + 1
+      index += 1
     }
   }
   if final_newline { text = "${text}\n" }
@@ -1108,7 +1108,7 @@ fn fold_lines(lines: local Array[String], final_newline: Bool, chomp: i32) -> St
 fn trim_end_matches_newlines(text: String) -> String {
   let characters = text.chars()
   let mut end = characters.len()
-  while end > 0 && characters[end - 1] == '\n' { end = end - 1 }
+  while end > 0 && characters[end - 1] == '\n' { end -= 1 }
   String.from_chars(characters.slice(0, end))
 }
 
@@ -1214,7 +1214,7 @@ fn flow_value(
       let value = resolve_alias(name, line)
       let mut end = position + 1 + name.chars().len()
       while end < characters.len() && (characters[end] == ' ' || characters[end] == '\t') {
-        end = end + 1
+        end += 1
       }
       (value, end)
     }
@@ -1224,7 +1224,7 @@ fn flow_value(
       let after_chars = rest.chars()
       let mut gap = 1 + name.chars().len()
       while gap < after_chars.len() && (after_chars[gap] == ' ' || after_chars[gap] == '\t') {
-        gap = gap + 1
+        gap += 1
       }
       let (value, end) = if gap >= after_chars.len() {
         fail(line, position + 1, "an anchor in a flow value needs a value")
@@ -1245,7 +1245,7 @@ fn flow_value(
             characters[end - 1] == ' ' ||
             characters[end - 1] == '\t' ||
             characters[end - 1] == '\n')) {
-        end = end + 1
+        end += 1
       }
       let raw = String.from_chars(characters.slice(position, end)).trim()
       if raw.is_empty() { fail(line, position + 1, "a value is missing") }
@@ -1278,7 +1278,7 @@ fn flow_key(
       && characters[end] != ':'
       && characters[end] != ','
       && characters[end] != '}' {
-      end = end + 1
+      end += 1
     }
     let raw = String.from_chars(characters.slice(position, end)).trim()
     if raw.is_empty() { fail(line, position + 1, "a name is missing") }
@@ -1291,14 +1291,14 @@ fn skip_flow_space(characters: local Array[Char], at: usize) -> usize {
   let mut moving = true
   while moving && at < characters.len() {
     if characters[at] == ' ' || characters[at] == '\t' || characters[at] == '\n' {
-      at = at + 1
+      at += 1
     } else if characters[at] == '#'
       && (at == 0 ||
         characters[at - 1] == ' ' ||
         characters[at - 1] == '\t' ||
         characters[at - 1] == '\n') {
       while at < characters.len() && characters[at] != '\n' {
-        at = at + 1
+        at += 1
       }
     } else {
       moving = false
@@ -1326,10 +1326,10 @@ fn skip_folded_break(characters: local Array[Char], at: usize) -> (usize, usize)
   while moving && position < characters.len() {
     let character = characters[position]
     if character == ' ' || character == '\t' {
-      position = position + 1
+      position += 1
     } else if character == '\n' {
-      breaks = breaks + 1
-      position = position + 1
+      breaks += 1
+      position += 1
     } else {
       moving = false
     }
@@ -1345,7 +1345,7 @@ fn append_fold(characters: List[Char], breaks: usize) -> List[Char] {
     let mut added = 1
     while added < breaks {
       result = ['\n', ..result]
-      added = added + 1
+      added += 1
     }
     result
   }
@@ -1362,7 +1362,7 @@ fn parse_quoted(text: local String, _line: usize, _column: usize) -> Option[(Str
       if character == '\'' {
         if position + 1 < characters.len() && characters[position + 1] == '\'' {
           characters_out = ['\'', ..characters_out]
-          position = position + 2
+          position += 2
         } else {
           return Some((String.from_chars(reverse(characters_out).to_array()), position + 1))
         }
@@ -1373,7 +1373,7 @@ fn parse_quoted(text: local String, _line: usize, _column: usize) -> Option[(Str
         position = next
       } else {
         characters_out = [character, ..characters_out]
-        position = position + 1
+        position += 1
       }
     }
     None
@@ -1397,7 +1397,7 @@ fn parse_quoted(text: local String, _line: usize, _column: usize) -> Option[(Str
           let mut after = next + 1
           while after < characters.len()
             && (characters[after] == ' ' || characters[after] == '\t') {
-            after = after + 1
+            after += 1
           }
           position = after
         } else {
@@ -1442,11 +1442,11 @@ fn parse_quoted(text: local String, _line: usize, _column: usize) -> Option[(Str
             Some(piece) => characters_out = [piece, ..characters_out]
             None => return None
           }
-          position = position + 1
+          position += 1
         }
       } else {
         characters_out = [character, ..characters_out]
-        position = position + 1
+        position += 1
       }
     }
     None
@@ -1478,7 +1478,7 @@ fn hex_escape(characters: local Array[Char], at: usize, count: usize) -> (u32, u
       Some(digit) => value = value * 16 + digit
       None => value = 0
     }
-    position = position + 1
+    position += 1
   }
   (value, at + count)
 }
@@ -1586,7 +1586,7 @@ fn parse_base(text: local String, start: usize, base: i64) -> Option[i64] {
       }
       Some(_) | None => return None
     }
-    position = position + 1
+    position += 1
   }
   Some(value)
 }
@@ -1607,29 +1607,29 @@ fn is_float_text(text: local String) -> Bool {
   let mut digits_before = 0
   let mut digits_after = 0
   while position < characters.len() && characters[position].is_digit() {
-    digits_before = digits_before + 1
-    position = position + 1
+    digits_before += 1
+    position += 1
   }
   let mut has_dot = false
   if position < characters.len() && characters[position] == '.' {
     has_dot = true
-    position = position + 1
+    position += 1
     while position < characters.len() && characters[position].is_digit() {
-      digits_after = digits_after + 1
-      position = position + 1
+      digits_after += 1
+      position += 1
     }
   }
   if digits_before == 0 && digits_after == 0 { return false }
   let mut has_exp = false
   if position < characters.len() && (characters[position] == 'e' || characters[position] == 'E') {
     has_exp = true
-    position = position + 1
+    position += 1
     if position < characters.len() && (characters[position] == '+' || characters[position] == '-') {
-      position = position + 1
+      position += 1
     }
     let start = position
     while position < characters.len() && characters[position].is_digit() {
-      position = position + 1
+      position += 1
     }
     if position == start { return false }
   }
@@ -1703,7 +1703,7 @@ fn write_value(
         } else {
           lines = ["${indent_text(indent)}- ${write_scalar(item)}\n", ..lines]
         }
-        position = position + 1
+        position += 1
       }
       lines
     }

@@ -91,7 +91,7 @@ fn broken(value: local String) -> Array[String] {
       if is_long {
         lines = lines.push(line_of(characters, from, position + 1, indent))
         from = after_space(characters, position + 1)
-        indent = indent + 2
+        indent += 2
       }
     } else if places[position] == Code && is_closing(character) && !open.is_empty() {
       open = open.take(open.len() - 1)
@@ -101,7 +101,7 @@ fn broken(value: local String) -> Array[String] {
           lines = lines.push("${line_of(characters, from, position, indent)},")
         }
         from = position
-        indent = indent - 2
+        indent -= 2
       }
     } else if places[position] == Code && character == ',' && is_apart {
       lines = lines.push(line_of(characters, from, position + 1, indent))
@@ -176,11 +176,11 @@ fn compared(left: local Array[String], right: local Array[String]) -> Array[Line
   let shorter = left.len().min(right.len())
   let mut start: usize = 0
   while start < shorter && left[start] == right[start] {
-    start = start + 1
+    start += 1
   }
   let mut end: usize = 0
   while end < shorter - start && left[left.len() - end - 1] == right[right.len() - end - 1] {
-    end = end + 1
+    end += 1
   }
   let mut lines = left.take(start).map(Both)
   let (from_left, from_right) =
@@ -218,15 +218,15 @@ fn paired(left: local Array[String], right: local Array[String]) -> Array[Line] 
     let here = at_left * width + at_right
     if at_left < left.len() && at_right < right.len() && left[at_left] == right[at_right] {
       lines = lines.push(Both(left[at_left]))
-      at_left = at_left + 1
-      at_right = at_right + 1
+      at_left += 1
+      at_right += 1
     } else if at_left < left.len()
       && (at_right == right.len() || counts[here + width] >= counts[here + 1]) {
       lines = lines.push(Left(left[at_left]))
-      at_left = at_left + 1
+      at_left += 1
     } else {
       lines = lines.push(Right(right[at_right]))
-      at_right = at_right + 1
+      at_right += 1
     }
   }
   lines
@@ -292,12 +292,12 @@ fn pair(left: local String, right: local String) -> Array[String] {
   let shorter = from_left.len().min(from_right.len())
   let mut start: usize = 0
   while start < shorter && from_left[start] == from_right[start] {
-    start = start + 1
+    start += 1
   }
   let mut end: usize = 0
   while end < shorter - start
     && from_left[from_left.len() - end - 1] == from_right[from_right.len() - end - 1] {
-    end = end + 1
+    end += 1
   }
   let longer = from_left.len().max(from_right.len())
   let cut = if longer <= widest() || start < 24 { 0 } else { start - 20 }

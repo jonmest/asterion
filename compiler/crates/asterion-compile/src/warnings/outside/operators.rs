@@ -91,6 +91,17 @@ impl Walk<'_, '_> {
         self.origins.take(&array, Step::Item)
     }
 
+    /// The value that a place has before `a += b`. What can go wrong with its positions is said
+    /// about the assignment.
+    // [EXP-54]
+    pub(crate) fn current(&self, place: ExprId) -> Taint {
+        let content = &self.code.body.expressions[place].content;
+        if let Expr::Local(local) = content {
+            return self.locals.get(local).cloned().unwrap_or_default();
+        }
+        Taint::default()
+    }
+
     /// `name = value` and `items[position] = value`.
     pub(crate) fn assign(&mut self, place: ExprId, value: ExprId) {
         let taint = self.expr(value);

@@ -59,6 +59,25 @@ fn a_parameter_whose_type_is_not_known_is_where_it_has_to_be_written() {
     assert_snapshot!(report(include_str!("../cases/closure_parameters.txt")));
 }
 
+// [TYP-41]
+#[test]
+fn later_code_says_what_a_type_is() {
+    let cases = include_str!("../cases/types_from_later_code_valid.txt");
+    for case in cases.split("----\n") {
+        assert_eq!(
+            Project::new(case).problems(),
+            Vec::<String>::new(),
+            "{case}"
+        );
+    }
+}
+
+// [TYP-41]
+#[test]
+fn a_message_shows_the_type_to_write_and_where() {
+    assert_snapshot!(report(include_str!("../cases/annotations.txt")));
+}
+
 // [EFF-09], [TYP-41]
 #[test]
 fn a_type_that_only_an_absent_effect_names_is_never() {

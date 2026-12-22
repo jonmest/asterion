@@ -194,6 +194,8 @@ pub(super) fn parts(body: &Body, id: ExprId) -> Vec<ExprId> {
         | E::FunctionOf { .. }
         | E::Resume
         | E::Hole(_)
+        // The place itself is a part of the assignment.
+        | E::Current(_)
         | E::Break
         | E::Continue
         | E::Return(None) => Vec::new(),

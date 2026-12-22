@@ -30,7 +30,7 @@ fn clock_at[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
   handle body() {
     Clock.now() => {
       let now = from_unix_millis(now_ms)
-      now_ms = now_ms + 10
+      now_ms += 10
       resume(now)
     }
   }
@@ -47,7 +47,7 @@ fn fake_http[T, E](table: Array[FakeRoute], body: fn() -> T does (Http, E)) -> T
           if entry.delay_ms > 0 {
             Async.sleep(Duration.millis(entry.delay_ms))
           }
-          next_stream = next_stream + 1
+          next_stream += 1
           let id = next_stream
           streams = streams.push(FakeStream { id, body: entry.body, sent: false, closed: false })
           resume(Ok(http.stream(id, entry.status, [])))
@@ -369,7 +369,7 @@ fn waiting_files[T, E](body: fn() -> T does (Files, E)) -> T does (Async, E) {
   handle body() {
     Files.open(_path, _mode) => {
       Async.sleep(Duration.millis(1))
-      next_file = next_file + 1
+      next_file += 1
       resume(Ok(files.file(next_file)))
     }
     Files.read(_file, _count) => resume(Ok([]))

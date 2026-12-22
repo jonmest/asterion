@@ -249,6 +249,28 @@ impl Checker<'_, '_> {
         (is_known && !self.implements(ty, function.of)).then_some(function.of)
     }
 
+    /// The place that `a += b` changes, as it is written, if it is short.
+    fn changed_place(&self, id: ExprId) -> Option<String> {
+        let Expr::Binary { left, .. } = self.body.expressions[id].content else {
+            return None;
+        };
+        let Expr::Current(mut place) = self.body.expressions[left].content else {
+            return None;
+        };
+        let mut fields = String::new();
+        while let Expr::Field { value, name } = self.body.expressions[place].content {
+            fields = format!(".{}{fields}", self.text(name));
+            place = value;
+        }
+        let Expr::Local(local) = self.body.expressions[place].content else {
+            return None;
+        };
+        Some(format!(
+            "{}{fields}",
+            self.text(self.body.locals[local].name)
+        ))
+    }
+
     /// Reports an operator that does not work for a type, and returns the type of the error.
     fn demand(&mut self, Demand { ability, ty, id }: Demand) -> Result<(), TyId> {
         let missing = self.missing_arithmetic(ability, ty);
@@ -296,8 +318,12 @@ impl Checker<'_, '_> {
             );
         }
         if is_text && adds {
+            let place = self.changed_place(id);
             report = report.hint(Hint {
-                message: "to join text, write `\"${a}${b}\"`".to_owned(),
+                message: place.map_or_else(
+                    || "to join text, write `\"${a}${b}\"`".to_owned(),
+                    |place| format!("to add to a text, write `{place} = \"${{{place}}}...\"`"),
+                ),
                 edits: Vec::new(),
             });
         }

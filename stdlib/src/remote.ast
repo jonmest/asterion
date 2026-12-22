@@ -1010,7 +1010,7 @@ pub fn exchange[C: Encode + Call, T, X, R, Msg](
         let replayed: Result[Result[Result[T, X], CallProblem], Sent[C]] = try {
           try through(
             fn(_) {
-              calls = calls + 1
+              calls += 1
               if calls > 1 { Fail.raise(Unreadable("the body of `exchange` made a second call")) }
               answer
             },
@@ -1150,7 +1150,7 @@ pub fn api_service[C: Decode + Call, T, E](
   let mut count = 0
   handle body() {
     Http.open(request) => {
-      count = count + 1
+      count += 1
       let (head, events) = match respond(api, [], request, serve) {
         None => (problem(404, "there is no such call"), None)
         Some(Whole(response)) => (response, None)

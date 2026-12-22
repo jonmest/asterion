@@ -324,7 +324,7 @@ impl<'program> Pair<'program, '_> {
     /// Compares the types. In the trait, `Self` stands for the type of the implementation.
     fn compare_types(&mut self, around: Source<'_>, target: TypeId) {
         let (context, own) = (self.context, self.own);
-        let mut unifier = Unifier::new();
+        let mut unifier = Unifier::default();
         let both = self.both(&mut unifier, around, target);
         let (found, expected) = (&both.found, &both.expected);
         let nodes = own.function.parameters.iter().map(|parameter| parameter.ty);

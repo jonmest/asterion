@@ -1,6 +1,6 @@
 //! Errors found while reading a file.
 
-use asterion_diag::{Location, Report};
+use asterion_diag::{Edit, Hint, Location, Report};
 use asterion_span::{FileId, Span, TextRange};
 use asterion_spec::SpecRule;
 
@@ -14,6 +14,19 @@ pub struct SyntaxError {
     pub message: String,
     /// Where it is.
     pub range: TextRange,
+    /// What solves it, if that is clear.
+    pub fix: Option<SyntaxFix>,
+}
+
+/// A change of the text that solves a [`SyntaxError`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyntaxFix {
+    /// What to do, in words.
+    pub message: String,
+    /// What is replaced.
+    pub range: TextRange,
+    /// The new text there.
+    pub text: String,
 }
 
 impl SyntaxError {
@@ -22,16 +35,24 @@ impl SyntaxError {
             rule,
             message: message.into(),
             range,
+            fix: None,
         }
     }
 
     /// The report about this error in `file`.
     #[must_use]
     pub fn report(&self, file: FileId) -> Report {
-        let location = Location::Text(Span {
-            file,
-            range: self.range,
-        });
-        Report::new(self.rule, location, self.message.as_str())
+        let place = |range| Location::Text(Span { file, range });
+        let report = Report::new(self.rule, place(self.range), self.message.as_str());
+        let Some(fix) = &self.fix else {
+            return report;
+        };
+        report.hint(Hint {
+            message: fix.message.clone(),
+            edits: vec![Edit::Replace {
+                location: place(fix.range),
+                replacement: fix.text.clone(),
+            }],
+        })
     }
 }

@@ -137,6 +137,7 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::Continue
         | Expr::Return(_)
         | Expr::Assign { .. }
+        | Expr::Current(_)
         | Expr::Call { .. }
         | Expr::MethodCall { .. }
         | Expr::Text(_)

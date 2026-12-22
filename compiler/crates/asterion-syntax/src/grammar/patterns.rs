@@ -56,6 +56,7 @@ pub(super) fn atom(p: &mut Parser<'_>) {
         } else if let Some(kind) = keyword_atom(p) {
             kind
         } else if p.at(SyntaxKind::LowerIdent) && p.nth(1) != SyntaxKind::Dot {
+            p.check_bound_name();
             p.bump();
             if p.eat(SyntaxKind::At) {
                 self::atom(p);
@@ -134,6 +135,7 @@ fn list_element(p: &mut Parser<'_>) {
         let case = p.recovered_case().unwrap_or(NameCase::Lower);
         p.keyword_as_name(case);
     } else {
+        p.check_bound_name();
         p.eat(SyntaxKind::LowerIdent);
     }
     rest.complete(p, SyntaxKind::RestPat);
@@ -155,7 +157,13 @@ fn fields(p: &mut Parser<'_>) {
             p.skip_third_dot();
             field.complete(p, SyntaxKind::RestPat);
             expect_last(p, SyntaxKind::RBrace);
-        } else if p.expect(SyntaxKind::LowerIdent) {
+        } else {
+            if p.nth(1) != SyntaxKind::Colon {
+                p.check_bound_name();
+            }
+            if !p.expect(SyntaxKind::LowerIdent) {
+                return;
+            }
             if p.eat(SyntaxKind::Colon) {
                 pattern(p);
             }

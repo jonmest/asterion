@@ -47,34 +47,32 @@ enum AssociatedType {
 
 /// Whether a declaration starts here. A `let` is a statement in a fragment, and so is a closure.
 pub(super) fn at_item(p: &Parser<'_>) -> bool {
-    let starts_item = |kind| DECLARATIONS.iter().any(|(start, _)| *start == kind);
-    p.at(SyntaxKind::ImportKw)
-        || p.at(SyntaxKind::PubKw)
-        || starts_item(p.current()) && !p.at(SyntaxKind::LetKw) && !p.at_closure()
+    p.at_declaration_word() || p.at(SyntaxKind::FnKw) && !p.at_closure()
 }
 
 pub(super) fn item(p: &mut Parser<'_>) {
-    if p.at(SyntaxKind::ImportKw) {
+    if p.at_keyword(SyntaxKind::ImportKw) {
         return import(p);
     }
     p.begin_declarations();
     p.skip_declaration_word();
     let item = p.start();
-    let has_visibility = p.at(SyntaxKind::PubKw);
+    let has_visibility = p.at_keyword(SyntaxKind::PubKw);
     if has_visibility {
         visibility(p);
-        if p.at_any(WITHOUT_VISIBILITY) {
-            let message = format!("{} cannot have `pub`", p.current().description());
+        if WITHOUT_VISIBILITY.contains(p.declaration_word()) {
+            let message = format!("{} cannot have `pub`", p.declaration_word().description());
             p.error(SpecRule::MOD_11, message);
         }
     }
-    let found = DECLARATIONS.iter().find(|(start, _)| p.at(*start));
+    let word = p.declaration_word();
+    let found = DECLARATIONS.iter().find(|(start, _)| *start == word);
     if let Some((_, declaration)) = found {
         declaration(p, item);
     } else if p.at_foreign_function() {
         p.error(SpecRule::GRM_21, "a function is declared with `fn`");
         function(p, item, Body::Required);
-    } else if p.at(SyntaxKind::ModuleKw) {
+    } else if p.at_word("module") {
         p.error(
             SpecRule::MOD_02,
             "modules cannot be nested; every file is one module",
@@ -108,7 +106,7 @@ fn import(p: &mut Parser<'_>) {
         p.error(SpecRule::MOD_07, "imports go before all declarations");
     }
     let import = p.start();
-    p.bump();
+    p.bump_as(SyntaxKind::ImportKw);
     p.report_import_braces();
     p.expect(SyntaxKind::LowerIdent);
     while p.eat(SyntaxKind::Slash) {
@@ -169,7 +167,7 @@ fn imported_names(p: &mut Parser<'_>) {
 
 pub(super) fn visibility(p: &mut Parser<'_>) {
     let visibility = p.start();
-    p.bump();
+    p.bump_as(SyntaxKind::PubKw);
     if p.eat_on_line(SyntaxKind::LParen) {
         if p.at_word("pkg") {
             p.bump();
@@ -224,21 +222,17 @@ fn param(p: &mut Parser<'_>) {
         param.complete(p, SyntaxKind::Param);
         return;
     }
-    let before_self = if types::at_mode(p) {
-        p.nth(1)
-    } else {
-        p.current()
-    };
-    if before_self == SyntaxKind::SelfKw {
-        if types::at_mode(p) {
-            p.bump();
+    let mode = p.mode();
+    if p.nth(usize::from(mode.is_some())) == SyntaxKind::SelfKw {
+        if let Some(mode) = mode {
+            p.bump_as(mode);
         }
         p.bump();
         param.complete(p, SyntaxKind::SelfParam);
         return;
     }
     p.eat(SyntaxKind::MutKw);
-    if types::at_mode(p) {
+    if p.mode().is_some() {
         return p.error(
             SpecRule::MODE_36,
             "modes go before the type, as in `items: local Items`",
@@ -269,7 +263,10 @@ fn generics(p: &mut Parser<'_>) {
     p.bump();
     p.list(close, |p| {
         let param = p.start();
-        if !p.prefixed_upper_name(SyntaxKind::OnceKw) {
+        if p.nth(1) == SyntaxKind::UpperIdent {
+            p.eat_keyword(SyntaxKind::OnceKw);
+        }
+        if !p.expect(SyntaxKind::UpperIdent) {
             return;
         }
         if p.eat(SyntaxKind::Colon) {
@@ -301,8 +298,10 @@ fn bounds(p: &mut Parser<'_>) {
 }
 
 fn type_declaration(p: &mut Parser<'_>, item: Marker) {
-    p.eat(SyntaxKind::OpaqueKw);
-    p.expect_anywhere(SyntaxKind::TypeKw);
+    p.eat_keyword(SyntaxKind::OpaqueKw);
+    if !p.eat_keyword(SyntaxKind::TypeKw) {
+        p.expected(SyntaxKind::TypeKw.description());
+    }
     p.expect(SyntaxKind::UpperIdent);
     generics(p);
     if p.expect(SyntaxKind::Eq) {
@@ -366,7 +365,7 @@ fn fields(p: &mut Parser<'_>) {
 }
 
 fn trait_declaration(p: &mut Parser<'_>, item: Marker) {
-    p.bump();
+    p.bump_as(SyntaxKind::TraitKw);
     p.expect(SyntaxKind::UpperIdent);
     if p.continues_with(SyntaxKind::LBracket) {
         p.error(
@@ -383,7 +382,7 @@ fn trait_declaration(p: &mut Parser<'_>, item: Marker) {
 }
 
 fn implementation(p: &mut Parser<'_>, item: Marker) {
-    p.bump();
+    p.bump_as(SyntaxKind::ImplKw);
     generics(p);
     types::type_name(p);
     if p.expect(SyntaxKind::ForKw) {
@@ -394,7 +393,7 @@ fn implementation(p: &mut Parser<'_>, item: Marker) {
 }
 
 fn effect(p: &mut Parser<'_>, item: Marker) {
-    p.bump();
+    p.bump_as(SyntaxKind::EffectKw);
     p.expect(SyntaxKind::UpperIdent);
     generics(p);
     if p.eat_on_line(SyntaxKind::Eq) {
@@ -408,7 +407,7 @@ fn effect(p: &mut Parser<'_>, item: Marker) {
 
 fn trait_members(p: &mut Parser<'_>, associated: AssociatedType, body: Body) {
     members(p, |p| {
-        if p.at(SyntaxKind::TypeKw) {
+        if p.at_keyword(SyntaxKind::TypeKw) {
             associated_type(p, associated);
         } else {
             member(p, body);
@@ -446,7 +445,7 @@ fn member(p: &mut Parser<'_>, body: Body) {
 
 fn associated_type(p: &mut Parser<'_>, content: AssociatedType) {
     let associated = p.start();
-    p.bump();
+    p.bump_as(SyntaxKind::TypeKw);
     p.expect(SyntaxKind::UpperIdent);
     if content == AssociatedType::NameAndValue && p.expect(SyntaxKind::Eq) {
         types::ty(p);
@@ -477,7 +476,7 @@ fn constant(p: &mut Parser<'_>, item: Marker) {
 }
 
 fn test(p: &mut Parser<'_>, item: Marker) {
-    p.bump();
+    p.bump_as(SyntaxKind::TestKw);
     atoms::expect_string(p);
     if p.at(SyntaxKind::DoesKw) {
         p.error(

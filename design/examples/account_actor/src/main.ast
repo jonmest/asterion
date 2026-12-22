@@ -14,10 +14,10 @@ fn account(inbox: Channel[Message]) -> Unit does Async {
   let mut balance: i64 = 0
   while let Some(message) = inbox.receive() {
     match message {
-      Deposit(amount) => balance = balance + amount
+      Deposit(amount) => balance += amount
       Withdraw(amount, reply) if amount > balance => reply(Err(TooLittleMoney))
       Withdraw(amount, reply) => {
-        balance = balance - amount
+        balance -= amount
         reply(Ok(balance))
       }
       Balance(reply) => reply(balance)

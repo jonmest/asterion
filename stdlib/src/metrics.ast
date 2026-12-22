@@ -257,7 +257,7 @@ fn histogram_text(
   let mut total: u64 = 0
   let mut lines: Array[String] = []
   for (position, count) in series.counts.enumerate() {
-    total = total + count
+    total += count
     let end = match ends.get(position) {
       Some(end) => number_text(end)
       None => "+Inf"

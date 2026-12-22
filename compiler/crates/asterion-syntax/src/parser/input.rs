@@ -75,6 +75,14 @@ impl<'text> Input<'text> {
         self.get(position).range
     }
 
+    /// The space at the start of the line that has the position `at`.
+    pub(super) fn indentation(&self, at: TextSize) -> &'text str {
+        let before = self.slice(TextRange::up_to(at));
+        let line = before.rsplit('\n').next().unwrap_or_default();
+        let code = line.trim_start_matches([' ', '\t']);
+        line.strip_suffix(code).unwrap_or_default()
+    }
+
     /// The position right after the token before `position`. This is where to show that something
     /// is missing at the end of a line.
     pub(super) fn end_of_previous(&self, position: usize) -> TextRange {

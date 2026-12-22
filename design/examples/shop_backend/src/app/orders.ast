@@ -38,7 +38,7 @@ pub fn in_memory[T, E](body: fn() -> T does (OrderStore, E)) -> T does E {
   let mut count = 0
   handle body() {
     OrderStore.new_id() => {
-      count = count + 1
+      count += 1
       resume(test_id(count))
     }
     OrderStore.load(id) => resume(Ok(saved.get(id).unwrap_or([])))

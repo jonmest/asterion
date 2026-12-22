@@ -42,7 +42,7 @@ pub fn find[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Opt
   while index < items.len() {
     let item = items[index]
     if condition(item) { return Some(item) }
-    index = index + 1
+    index += 1
   }
   None
 }
@@ -56,7 +56,7 @@ pub fn position[T, E](
   let mut index = 0
   while index < items.len() {
     if condition(items[index]) { return Some(index) }
-    index = index + 1
+    index += 1
   }
   None
 }
@@ -66,7 +66,7 @@ pub fn any[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Bool
   let mut index = 0
   while index < items.len() {
     if condition(items[index]) { return true }
-    index = index + 1
+    index += 1
   }
   false
 }
@@ -76,7 +76,7 @@ pub fn all[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Bool
   let mut index = 0
   while index < items.len() {
     if !condition(items[index]) { return false }
-    index = index + 1
+    index += 1
   }
   true
 }
@@ -86,8 +86,8 @@ pub fn count[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> us
   let mut total: usize = 0
   let mut index = 0
   while index < items.len() {
-    if condition(items[index]) { total = total + 1 }
-    index = index + 1
+    if condition(items[index]) { total += 1 }
+    index += 1
   }
   total
 }
@@ -97,7 +97,7 @@ pub fn contains[T: Eq](items: local Array[T], item: local T) -> Bool {
   let mut index = 0
   while index < items.len() {
     if items[index] == item { return true }
-    index = index + 1
+    index += 1
   }
   false
 }
@@ -111,7 +111,7 @@ pub fn min[T: Ord](items: local Array[T]) -> Option[T] {
   while index < items.len() {
     let item = items[index]
     if item < best { best = item }
-    index = index + 1
+    index += 1
   }
   Some(best)
 }
@@ -125,7 +125,7 @@ pub fn max[T: Ord](items: local Array[T]) -> Option[T] {
   while index < items.len() {
     let item = items[index]
     if item > best { best = item }
-    index = index + 1
+    index += 1
   }
   Some(best)
 }
@@ -137,7 +137,7 @@ pub fn map[A, B, E](items: local Array[A], change: fn(A) -> B does E) -> Array[B
   let mut position = 0
   while position < items.len() {
     result = array_grow(result, change(items[position]))
-    position = position + 1
+    position += 1
   }
   result
 }
@@ -151,7 +151,7 @@ pub fn filter[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> A
     if condition(item) {
       result = array_grow(result, item)
     }
-    position = position + 1
+    position += 1
   }
   result
 }
@@ -168,9 +168,9 @@ pub fn flat_map[A, B, E](
     let mut inner = 0
     while inner < part.len() {
       result = array_grow(result, part[inner])
-      inner = inner + 1
+      inner += 1
     }
-    index = index + 1
+    index += 1
   }
   result
 }
@@ -181,7 +181,7 @@ pub fn fold[T, R, E](items: local Array[T], start: R, combine: fn(R, T) -> R doe
   let mut position = 0
   while position < items.len() {
     result = combine(result, items[position])
-    position = position + 1
+    position += 1
   }
   result
 }
@@ -212,7 +212,7 @@ pub fn zip[A, B](items: local Array[A], others: local Array[B]) -> Array[(A, B)]
   let mut index = 0
   while index < length {
     result = array_grow(result, (items[index], others[index]))
-    index = index + 1
+    index += 1
   }
   result
 }
@@ -223,7 +223,7 @@ pub fn enumerate[T](items: local Array[T]) -> Array[(usize, T)] {
   let mut index: usize = 0
   while index < items.len() {
     result = array_grow(result, (index, items[index]))
-    index = index + 1
+    index += 1
   }
   result
 }
@@ -288,7 +288,7 @@ fn before[T](items: local Array[T], list: List[T]) -> List[T] {
   let mut list = list
   let mut position = items.len()
   while position > 0 {
-    position = position - 1
+    position -= 1
     list = [items[position], ..list]
   }
   list
@@ -305,7 +305,7 @@ pub fn find_map[A, B, E](
       Some(value) => return Some(value)
       None => ()
     }
-    index = index + 1
+    index += 1
   }
   None
 }
@@ -322,7 +322,7 @@ pub fn filter_map[A, B, E](
       Some(value) => result = array_grow(result, value)
       None => ()
     }
-    position = position + 1
+    position += 1
   }
   result
 }
@@ -336,9 +336,9 @@ pub fn flatten[T](items: local Array[Array[T]]) -> Array[T] {
     let mut position = 0
     while position < inner.len() {
       result = array_grow(result, inner[position])
-      position = position + 1
+      position += 1
     }
-    index = index + 1
+    index += 1
   }
   result
 }
@@ -359,7 +359,7 @@ pub fn partition[T, E](
     } else {
       others = array_grow(others, item)
     }
-    position = position + 1
+    position += 1
   }
   (fitting, others)
 }
@@ -378,7 +378,7 @@ pub fn min_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option
   while index < items.len() {
     let item = items[index]
     if compare(item, best) == Ordering.Less { best = item }
-    index = index + 1
+    index += 1
   }
   Some(best)
 }
@@ -392,7 +392,7 @@ pub fn max_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option
   while index < items.len() {
     let item = items[index]
     if compare(item, best) == Ordering.Greater { best = item }
-    index = index + 1
+    index += 1
   }
   Some(best)
 }
@@ -404,8 +404,8 @@ pub fn sum[T: Add](items: local Array[T]) -> Option[T] {
   let mut total = items[0]
   let mut index = 1
   while index < items.len() {
-    total = total + items[index]
-    index = index + 1
+    total += items[index]
+    index += 1
   }
   Some(total)
 }
@@ -420,7 +420,7 @@ pub fn checked_sum[T: CheckedAdd](items: local Array[T]) -> Option[T] {
       Some(next) => total = next
       None => return None
     }
-    index = index + 1
+    index += 1
   }
   Some(total)
 }

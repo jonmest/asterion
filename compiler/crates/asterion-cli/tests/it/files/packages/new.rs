@@ -296,12 +296,12 @@ fn a_bad_name_is_refused() {
         keyword.errors,
         format!("`std` cannot be the name of a package: {ALLOWED}\n")
     );
-    let type_keyword = asterion_in(&base, &["new", "type"]);
-    assert_eq!(type_keyword.code, Some(1));
-    assert_eq!(type_keyword.output, "");
+    let reserved = asterion_in(&base, &["new", "match"]);
+    assert_eq!(reserved.code, Some(1));
+    assert_eq!(reserved.output, "");
     assert_eq!(
-        type_keyword.errors,
-        format!("`type` cannot be the name of a package: {ALLOWED}; `type_` would be one\n")
+        reserved.errors,
+        format!("`match` cannot be the name of a package: {ALLOWED}; `match_` would be one\n")
     );
     assert_eq!(listed(&base), Vec::<String>::new());
 }

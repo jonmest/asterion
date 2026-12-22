@@ -54,7 +54,7 @@ fn f(x: i32) -> i32 { x.area() }
 trait Shape { fn unit() -> Self }
 impl Shape for i32 { fn unit() -> i32 { 1 } }
 fn f() -> Unit { let _ = Shape.unit() }
-=> main:3 error[TYP-41] `Shape.unit`: the code does not say what the type `Self` of `Shape.unit` is here (write the whole type down, as in `let x: Option[i32] = ...`)
+=> main:3 error[TYP-41] `Shape.unit`: the code does not say what the type `Self` of `Shape.unit` is here (give it a name with its type first, as in `let value: Array[i32] = ...`)
 
 trait Run { fn run[E](self) -> i32 does E; fn twice[E](self) -> i32 does E }
 impl Run for i32 {
@@ -100,7 +100,7 @@ fn two() -> Unit { let _ = one(None) }
 fn three[E: Show](f: fn() -> i32 does E) -> i32 does E { f() }
 fn four() -> i32 { three(fn() 1) }
 trait Shape { fn debug(self) -> Unit { let _ = self.show(); let _ = one(self) } }
-=> main:4 error[TYP-41] `None`: the code does not say what the type `T` of `None` is here (write the whole type down, as in `let x: Option[i32] = ...`)
+=> main:4 error[TYP-41] `None`: the code does not say what the type `T` of `None` is here (give it a name with its type first, as in `let value: Option[_] = ...` with the right type in place of `_`)
 => main:5 error[TYP-20] `Show`: `Show` is only for types, but `E` stands for effects
 => main:7 error[EXP-39] `self.show()`: there is no function `show` for the type `Self` (to ask for this in all implementations, write `trait Shape: Show`) [line 1: `Show` has this function]
 => main:7 error[TYP-20] `one`: `Self` does not implement `Show` (to ask for this in all implementations, write `trait Shape: Show`)
@@ -155,7 +155,7 @@ fn two() -> Unit { let _ = i32.parse("1"); let _ = Circle.radius(); let _: Bool 
 trait Empty { fn empty() -> Self }
 impl[T] Empty for Option[T] { fn empty() -> Self { None } }
 fn one() -> Unit { let _ = Option.empty() }
-=> main:3 error[TYP-41] `Option.empty`: the code does not say what the type `T` of `Option` is here (write the whole type down, as in `let x: Option[i32] = ...`)
+=> main:3 error[TYP-41] `Option.empty`: the code does not say what the type `T` of `Option` is here (give it a name with its type first, as in `let value: Option[_] = ...` with the right type in place of `_`)
 
 trait A { fn unit() -> Self }
 trait B { fn unit() -> Self }
@@ -191,4 +191,4 @@ pub trait Area { fn area(self) -> i32 }
 impl Area for i32 { fn area(self) -> i32 { self } }
 //! file: main
 fn one(x: i32) -> i32 { x.area() }
-=> main:1 error[EXP-39] `x.area()`: there is no function `area` for the type `i32` (the trait `Area` of `shapes` has this function, and this module does not import it: write `import shapes with Area`) [line 1: `Area` has this function]
+=> main:1 error[EXP-39] `x.area()`: there is no function `area` for the type `i32` (hint: the trait `Area` of `shapes` has this function, and this module does not import it: write `import shapes with Area`) [line 1: `Area` has this function]

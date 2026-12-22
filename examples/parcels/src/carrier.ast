@@ -39,7 +39,7 @@ pub fn in_memory[T, E](body: fn() -> T does (Book, E)) -> T does E {
   let mut last: i64 = 0
   handle body() {
     Book.add(_) => {
-      last = last + 1
+      last += 1
       resume(last)
     }
     Book.has(id) => resume(id > 0 && id <= last)

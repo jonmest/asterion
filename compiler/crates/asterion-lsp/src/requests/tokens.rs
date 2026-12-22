@@ -352,7 +352,6 @@ fn is_keyword(kind: SyntaxKind) -> bool {
             | SyntaxKind::LetKw
             | SyntaxKind::LocalKw
             | SyntaxKind::MatchKw
-            | SyntaxKind::ModuleKw
             | SyntaxKind::MutKw
             | SyntaxKind::OnceKw
             | SyntaxKind::OpaqueKw
@@ -365,7 +364,6 @@ fn is_keyword(kind: SyntaxKind) -> bool {
             | SyntaxKind::TrueKw
             | SyntaxKind::TryKw
             | SyntaxKind::TypeKw
-            | SyntaxKind::UnboxedKw
             | SyntaxKind::UniqueKw
             | SyntaxKind::WhileKw
             | SyntaxKind::WithKw
@@ -391,14 +389,19 @@ fn is_operator(kind: SyntaxKind) -> bool {
             | SyntaxKind::Lt
             | SyntaxKind::LtEq
             | SyntaxKind::Minus
+            | SyntaxKind::MinusEq
             | SyntaxKind::Percent
+            | SyntaxKind::PercentEq
             | SyntaxKind::Pipe
             | SyntaxKind::PipeGt
             | SyntaxKind::PipePipe
             | SyntaxKind::Plus
+            | SyntaxKind::PlusEq
             | SyntaxKind::Question
             | SyntaxKind::Slash
+            | SyntaxKind::SlashEq
             | SyntaxKind::Star
+            | SyntaxKind::StarEq
     )
 }
 

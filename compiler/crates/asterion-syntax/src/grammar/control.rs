@@ -79,9 +79,11 @@ pub(super) fn match_expr(p: &mut Parser<'_>) -> Completed {
 
 pub(super) fn handle_expr(p: &mut Parser<'_>) -> Completed {
     let handle_expr = p.start();
-    p.bump();
+    p.bump_as(SyntaxKind::HandleKw);
     p.in_header(expressions::any_expr);
-    arms(p, SyntaxKind::ClauseList, clause);
+    arms(p, SyntaxKind::ClauseList, |p| {
+        p.within_clause(clause);
+    });
     handle_expr.complete(p, SyntaxKind::HandleExpr)
 }
 

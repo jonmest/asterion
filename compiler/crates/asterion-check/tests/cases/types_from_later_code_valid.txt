@@ -1,0 +1,76 @@
+type User = { name: String, age: i32, tags: Array[String] }
+fn fields(users: Array[User]) -> String {
+  let mut oldest = None
+  for user in users {
+    match oldest {
+      Some(other) => if user.age > other.age { oldest = Some(user) }
+      None => oldest = Some(user)
+    }
+  }
+  match oldest { Some(user) => user.name, None => "" }
+}
+fn methods(users: Array[User]) -> i32 {
+  let mut most = None
+  for user in users {
+    if let Some(tags) = most { if tags.len() >= user.tags.len() { continue } }
+    most = Some(user.tags)
+  }
+  most.unwrap_or([]).len().try_to_i32().unwrap_or(0)
+}
+fn folds(users: Array[User]) -> Option[User] {
+  users.fold(None, fn(best, user) {
+    match best { Some(other) => if other.age > user.age { best } else { Some(user) }, None => Some(user) }
+  })
+}
+fn chains(users: Array[User]) -> i32 {
+  let mut last = None
+  for user in users {
+    if let Some(other) = last { if other.name.trim().byte_len() > 3 { return other.tags[0].char_count().try_to_i32().unwrap_or(0) } }
+    last = Some(user)
+  }
+  0
+}
+fn elements(pairs: Array[(i32, String)]) -> i32 {
+  let mut first = None
+  for pair in pairs {
+    if let Some(other) = first { return other.0 }
+    first = Some(pair)
+  }
+  0
+}
+fn numbers() -> i64 {
+  let mut most = None
+  for number in [1i64, 2] {
+    match most { Some(other) => most = Some(other.max(number)), None => most = Some(number) }
+  }
+  most.unwrap_or(0)
+}
+fn calls(f: fn(i32) -> i32) -> i32 {
+  let mut kept = None
+  for _ in 0..2 {
+    if let Some(run) = kept { let count: i32 = run(1); return count }
+    kept = Some(fn(x: i32) x + 1)
+  }
+  f(1)
+}
+trait Read { fn read(text: String) -> Self }
+impl[T] Read for Array[T] { fn read(text: String) -> Array[T] { [] } }
+fn read[T: Read](text: String) -> T { T.read(text) }
+fn use_user(user: User) -> i32 { user.age }
+fn positions() -> i32 { let users = read(""); let first = users[0]; use_user(first) + first.age }
+----
+type A = { b: B }
+type B = { c: C }
+type C = { d: i32 }
+fn deep(items: Array[A]) -> i32 {
+  let mut one = None
+  let mut two = None
+  let mut three = None
+  for a in items {
+    if let Some(c) = three { return c.d.max(1) }
+    if let Some(b) = two { three = Some(b.c) }
+    if let Some(a) = one { two = Some(a.b) }
+    one = Some(a)
+  }
+  0
+}

@@ -49,7 +49,7 @@ pub fn persistent[T, E](
     Clearing.settle(trade) => {
       let outcome: Result[Unit, ClearingProblem] = async.alone(saving, fn() {
         if failing > 0 {
-          failing = failing - 1
+          failing -= 1
           Err(clearing_room.simulated_outage(trade))
         } else {
           match current.settle(trade) {
