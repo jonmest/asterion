@@ -1,0 +1,72 @@
+// A choice is text in a call, also as the key of a map, and an API without parameters has only
+// names itself: [PRG-20], [PRG-21], [TYP-26].
+
+import std/http with Request, Response
+import std/map with Map
+import std/remote with Api
+import std/set with Set
+
+type Color = Red | Green deriving (Eq, Ord, Debug, Codec)
+
+type Problem = Sold | Closed deriving (Eq, Debug, Codec)
+
+effect Shop {
+  fn count(colors: Set[Color], limits: Map[Color, i32]) -> Map[Color, i32] does Fail[Problem]
+  fn find(color: Color) -> Option[Color]
+} deriving (Remote(find))
+
+effect Lamp {
+  fn is_on() -> Bool
+  fn switch() -> Unit
+} deriving (Remote(is_on))
+
+fn shop() -> Api { Api { path: "/api/shop", version: "1" } }
+
+fn lamp() -> Api { Api { path: "/api/lamp", version: "1" } }
+
+fn route(request: Request) -> Response does Shop, Lamp {
+  let answered = match remote.answer(shop(), request, Shop.serve) {
+    Some(response) => Some(response)
+    None => remote.answer(lamp(), request, Lamp.serve)
+  }
+  answered.unwrap_or(http.response(404, "not found"))
+}
+
+fn answer(request: Request) -> String {
+  let mut is_on = false
+  let response = handle route(request) {
+    Shop.count(colors, limits) =>
+      resume(if colors.contains(Green) { Err(Sold) } else { Ok(limits) })
+    Shop.find(color) => resume(Some(color))
+    Lamp.is_on() => resume(is_on)
+    Lamp.switch() => {
+      is_on = !is_on
+      resume(())
+    }
+  }
+  "${response.status} ${String.from_bytes(response.body).unwrap_or("")}"
+}
+
+test "a choice is text in the arguments, the result, and the failure" {
+  let limits = Map.from_array([(Color.Red, 2)])
+  let call = ShopCall.Count { colors: Set.from_array([Red]), limits }
+  let request = remote.request(shop(), "", call)
+  assert(String.from_bytes(request.body) == Some("{\"colors\":[\"Red\"],\"limits\":{\"Red\":2}}"))
+  assert(answer(request) == "200 {\"Red\":2}")
+  let call = ShopCall.Count { colors: Set.from_array([Green]), limits }
+  assert(answer(remote.request(shop(), "", call)) == "422 \"Sold\"")
+}
+
+test "a choice is text in the query of a call that only reads" {
+  let request = remote.request(shop(), "", ShopCall.Find { color: Green })
+  assert(request.url == "/api/shop/find?color=%22Green%22")
+  assert(answer(request) == "200 \"Green\"")
+}
+
+test "an API whose operations have no parameters" {
+  assert(answer(remote.request(lamp(), "", LampCall.Switch)) == "200 null")
+  let request = remote.request(lamp(), "", LampCall.IsOn)
+  assert(request.url == "/api/lamp/is_on")
+  assert(answer(request) == "200 false")
+  assert(answer({ request with url: "/api/lamp/is_of" }).starts_with("404"))
+}
