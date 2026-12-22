@@ -1,0 +1,234 @@
+//! Real files that people keep in repositories: a GitHub workflow, a Docker Compose file with a
+//! merge key, and a Kubernetes manifest with two documents.
+
+import std/json with Json
+import std/yaml
+
+fn check(condition: Bool, message: String) -> Unit {
+  if !condition { panic(message) }
+}
+
+fn documents(text: String) -> Array[Json] {
+  match try yaml.parse_all(text) {
+    Ok(items) => items
+    Err(error) => panic("${error}")
+  }
+}
+
+let workflow: String = """
+# Runs on every push and pull request.
+name: CI
+
+on:
+  push:
+    branches: [main, "release/*"]
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [
+          ubuntu-latest,
+          macos-latest,
+        ]
+    steps:
+      # Get the code first.
+      - uses: actions/checkout@v4
+      - name: Test
+        run: |
+          cargo test
+          cargo clippy
+      - name: Say hello
+        run: echo one
+          two
+...
+"""
+
+test "a GitHub workflow" {
+  let json = match try yaml.parse(workflow) {
+    Ok(value) => value
+    Err(error) => panic("${error}")
+  }
+  check(json.field("name") == Some(Json.Text("CI")), json.debug())
+  let on = match json.field("on") {
+    Some(value) => value
+    None => panic("no on")
+  }
+  assert(on.field("push").is_some())
+  let jobs = match json.field("jobs") {
+    Some(value) => value
+    None => panic("no jobs")
+  }
+  let build = match jobs.field("build") {
+    Some(value) => value
+    None => panic("no build")
+  }
+  let steps = match build.field("steps") {
+    Some(Json.List(items)) => items
+    other => panic("${other.debug()}")
+  }
+  check(steps.len() == 3, "${steps.len()}")
+  assert(steps[0].field("uses") == Some(Json.Text("actions/checkout@v4")))
+  let run = match steps[1].field("run") {
+    Some(Json.Text(text)) => text
+    other => panic("${other.debug()}")
+  }
+  check(run == "cargo test\ncargo clippy\n", run)
+  assert(steps[2].field("run") == Some(Json.Text("echo one two")))
+  let matrix = build.field("strategy").and_then(fn(v) v.field("matrix")).unwrap_or(Json.Null)
+  assert(
+    matrix.field("os") == Some(Json.List([Json.Text("ubuntu-latest"), Json.Text("macos-latest")])),
+  )
+}
+
+let compose: String = """
+# Compose file for a small site.
+version: "3.8"
+
+x-common: &common
+  restart: unless-stopped
+  environment:
+    LOG_LEVEL: info
+
+services:
+  web:
+    <<: *common
+    image: "nginx:1.25"
+    ports:
+      - "8080:80"
+    depends_on:
+      - db
+    command: >
+      sh -c "echo starting &&
+      exec nginx -g 'daemon off;'"
+  db:
+    <<: *common
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: secret
+    volumes:
+      - db_data:/var/lib/postgresql/data
+
+volumes:
+  db_data:
+"""
+
+test "a Compose file with a merge key from YAML 1.1" {
+  let json = match try yaml.parse(compose) {
+    Ok(value) => value
+    Err(error) => panic("${error}")
+  }
+  let services = match json.field("services") {
+    Some(value) => value
+    None => panic("no services")
+  }
+  let web = match services.field("web") {
+    Some(value) => value
+    None => panic("no web")
+  }
+  assert(web.field("restart") == Some(Json.Text("unless-stopped")))
+  assert(web.field("image") == Some(Json.Text("nginx:1.25")))
+  assert(web.field("<<") == None)
+  let env = match web.field("environment") {
+    Some(value) => value
+    None => panic("no environment")
+  }
+  assert(env.field("LOG_LEVEL") == Some(Json.Text("info")))
+  let db = match services.field("db") {
+    Some(value) => value
+    None => panic("no db")
+  }
+  assert(db.field("restart") == Some(Json.Text("unless-stopped")))
+  let pg = match db.field("environment") {
+    Some(value) => value
+    None => panic("no db environment")
+  }
+  assert(pg.field("POSTGRES_PASSWORD") == Some(Json.Text("secret")))
+}
+
+let manifest: String = """
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  labels:
+    app: shop
+data:
+  greeting: "hello"
+  empty:
+  long: this is a long
+    folded plain value
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+  annotations:
+    example.com/note: 'it''s fine'
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: shop
+          image: shop:1.0
+          args:
+            - serve
+            - --port
+            - "8080"
+          env:
+            - name: MODE
+              value: production
+...
+"""
+
+test "a Kubernetes manifest with two documents" {
+  let docs = documents(manifest)
+  check(docs.len() == 2, "${docs.len()}")
+  let config = docs[0]
+  assert(config.field("kind") == Some(Json.Text("ConfigMap")))
+  let data = match config.field("data") {
+    Some(value) => value
+    None => panic("no data")
+  }
+  assert(data.field("greeting") == Some(Json.Text("hello")))
+  assert(data.field("empty") == Some(Json.Null))
+  assert(data.field("long") == Some(Json.Text("this is a long folded plain value")))
+  let deployment = docs[1]
+  assert(deployment.field("kind") == Some(Json.Text("Deployment")))
+  let note = deployment
+    .field("metadata")
+    .and_then(fn(v) v.field("annotations"))
+    .and_then(fn(v) v.field("example.com/note"))
+  assert(note == Some(Json.Text("it's fine")))
+  let containers = deployment
+    .field("spec")
+    .and_then(fn(v) v.field("template"))
+    .and_then(fn(v) v.field("spec"))
+    .and_then(fn(v) v.field("containers"))
+    .unwrap_or(Json.Null)
+  let list = match containers {
+    Json.List(items) => items
+    other => panic("${other.debug()}")
+  }
+  check(list.len() == 1, "${list.len()}")
+  assert(list[0].field("image") == Some(Json.Text("shop:1.0")))
+  assert(
+    list[0].field("args")
+      == Some(Json.List([Json.Text("serve"), Json.Text("--port"), Json.Text("8080")])),
+  )
+  assert(
+    list[0]
+      .field("env")
+      .and_then(fn(v) match v {
+        Json.List(items) if items.len() == 1 => Some(items[0])
+        _ => None
+      })
+      .and_then(fn(v) v.field("value"))
+      == Some(Json.Text("production")),
+  )
+}
