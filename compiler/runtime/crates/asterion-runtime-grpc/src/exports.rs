@@ -230,6 +230,8 @@ pub fn unused(handle: Handle, number: u64) {
         Handle::GrpcServer => drop(server::stop(number)),
         Handle::GrpcCall => calls::forget(number),
         Handle::File
+        | Handle::Walk
+        | Handle::Watch
         | Handle::Connection
         | Handle::Listener
         | Handle::Server

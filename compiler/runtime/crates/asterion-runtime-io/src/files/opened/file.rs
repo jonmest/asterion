@@ -1,0 +1,173 @@
+//! A file that is open, and what needs neither reading nor writing.
+
+use std::fs::File;
+use std::io;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use asterion_runtime_objects::objects;
+use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::failure;
+
+use crate::files::facts::{self, Facts};
+use crate::files::problems::{self, Failed, FileProblem};
+use crate::files::replacing::Replacing;
+use crate::handles::Table;
+use crate::results;
+
+/// A file that is open.
+pub(super) struct OpenFile {
+    pub(super) file: File,
+    pub(super) path: String,
+    pub(super) mode: Mode,
+    /// The place that a file with the mode `Replace` takes with `keep`, if it can take one.
+    pub(super) replacing: Option<Replacing>,
+    pub(super) is_kept: bool,
+    /// Where the system reads or writes next, or `None` if it knows this itself: when it writes at
+    /// the end, and in what is no file on a disk, such as a pipe.
+    pub(super) position: Option<u64>,
+    pub(super) waiting: Waiting,
+}
+
+/// Bytes between the program and the system.
+#[derive(Default)]
+pub(super) struct Waiting {
+    /// Bytes that were read for `read_line`, of which the first `used` were given to the program.
+    pub(super) read: Vec<u8>,
+    pub(super) used: usize,
+    /// Bytes for a file that nobody else can see yet, which are written together.
+    pub(super) written: Vec<u8>,
+}
+
+/// What a file is opened for: the variants of `Mode` without `Private`, which is an `Access`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Read,
+    Write,
+    Append,
+    CreateNew,
+    Replace,
+    ReadWrite,
+}
+
+impl Mode {
+    pub(super) fn can_read(self) -> bool {
+        matches!(self, Mode::Read | Mode::ReadWrite)
+    }
+
+    pub(super) fn can_write(self) -> bool {
+        self != Mode::Read
+    }
+}
+
+/// The files that are open, by their number. Work on several threads can use one.
+pub(super) static OPEN: Table<OpenFile> = Table::new();
+
+impl OpenFile {
+    pub(super) fn failed(&self, tried: &str, error: &io::Error) -> Failed {
+        Failed::of(tried, &self.path, error)
+    }
+
+    /// The failure of an operation that a file was not opened for.
+    pub(super) fn wrong_mode(&self, tried: &str) -> Failed {
+        Failed::new(tried, &self.path, FileProblem::WrongMode)
+    }
+
+    /// Where the program is in the file, which is before the bytes that wait for it.
+    pub(super) fn place(&self) -> Option<u64> {
+        let left = self.waiting.read.len().saturating_sub(self.waiting.used);
+        let ahead = u64::try_from(left).unwrap_or(0);
+        let behind = u64::try_from(self.waiting.written.len()).unwrap_or(0);
+        let position = self.position?;
+        Some(position.saturating_sub(ahead).saturating_add(behind))
+    }
+
+    /// Goes back to where the program is, before the file is changed or read somewhere else.
+    pub(super) fn forget_read(&mut self) {
+        self.position = self.position.and(self.place());
+        self.waiting.read.clear();
+        self.waiting.used = 0;
+    }
+}
+
+/// The open file of a `File`. Panics for a file that was closed.
+pub(super) fn file_of(file: u64) -> Arc<Mutex<OpenFile>> {
+    let found = OPEN.get(objects::field(file, 0));
+    found.unwrap_or_else(|| failure::panic("the file was closed"))
+}
+
+/// Runs work on an open file on a thread for work that blocks, and makes its answer.
+pub(super) fn with_file<T: Send + 'static>(
+    file: u64,
+    work: impl FnOnce(&mut OpenFile) -> Result<T, Failed> + Send + 'static,
+    make: impl FnOnce(T) -> u64,
+) -> Pair {
+    let file = file_of(file);
+    let work = move || work(&mut file.lock().unwrap_or_else(PoisonError::into_inner));
+    problems::wait(work, make)
+}
+
+/// Does something with an open file that needs no work of the system, on this thread. Gives `None` if
+/// another task uses the file at this moment, or if `work` does: it then needs the system.
+pub(super) fn at_once<T>(file: u64, work: impl FnOnce(&mut OpenFile) -> Option<T>) -> Option<T> {
+    let file = file_of(file);
+    let mut file = file.try_lock().ok()?;
+    work(&mut file)
+}
+
+/// `Files.seek(file, position)`.
+#[must_use]
+pub fn seek(file: u64, position: u64) -> Pair {
+    let work = move |file: &mut OpenFile| {
+        file.write_waiting("change the position in")?;
+        file.forget_read();
+        if file.position.is_some() {
+            file.position = Some(position);
+        }
+        Ok(())
+    };
+    with_file(file, work, |()| results::ok_number(0))
+}
+
+/// `Files.position(file)`.
+#[must_use]
+pub fn position(file: u64) -> Pair {
+    let tried = "ask for the position in";
+    let work = move |file: &mut OpenFile| {
+        if let Some(place) = file.place() {
+            return Ok(place);
+        }
+        let found = file.file.metadata();
+        let found = found.map_err(|error| file.failed(tried, &error))?;
+        if !found.is_file() {
+            let problem = FileProblem::Other("it has none".to_owned());
+            return Err(Failed::new(tried, &file.path, problem));
+        }
+        // What is written goes to the end.
+        Ok(found.len())
+    };
+    with_file(file, work, results::ok_number)
+}
+
+/// `Files.file_info(file)`.
+#[must_use]
+pub fn file_info(file: u64) -> Pair {
+    let work = |file: &mut OpenFile| {
+        file.write_waiting("describe")?;
+        let found = file.file.metadata();
+        let found = found.map_err(|error| file.failed("describe", &error))?;
+        Ok(Facts::of(&found))
+    };
+    with_file(file, work, |facts| facts::object(&facts))
+}
+
+/// `Files.close(file)`. Closing a file that was closed is a panic.
+pub fn close(file: u64) {
+    if !OPEN.remove(objects::field(file, 0)) {
+        failure::panic("the file was closed");
+    }
+}
+
+/// Closes the file with a number if it is open, when the last reference to its `File` went.
+pub fn unused(number: u64) {
+    OPEN.remove(number);
+}

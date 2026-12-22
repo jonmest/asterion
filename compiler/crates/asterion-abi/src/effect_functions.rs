@@ -17,34 +17,78 @@ macro_rules! with_effect_functions {
             fn ast_files_read(file, count) -> Pair = FilesRead;
             /// `Files.read_line(file)`.
             fn ast_files_read_line(file) -> Pair = FilesReadLine;
+            /// `Files.read_at(file, position, count)`.
+            fn ast_files_read_at(file, position, count) -> Pair = FilesReadAt;
             /// `Files.write(file, bytes)`.
             fn ast_files_write(file, bytes) -> Pair = FilesWrite;
+            /// `Files.write_at(file, position, bytes)`.
+            fn ast_files_write_at(file, position, bytes) -> Pair = FilesWriteAt;
             /// `Files.seek(file, position)`.
             fn ast_files_seek(file, position) -> Pair = FilesSeek;
+            /// `Files.position(file)`.
+            fn ast_files_position(file) -> Pair = FilesPosition;
+            /// `Files.set_size(file, size)`.
+            fn ast_files_set_size(file, size) -> Pair = FilesSetSize;
+            /// `Files.sync(file)`.
+            fn ast_files_sync(file) -> Pair = FilesSync;
+            /// `Files.lock(file, sharing)`.
+            fn ast_files_lock(file, sharing) -> Pair = FilesLock;
+            /// `Files.try_lock(file, sharing)`.
+            fn ast_files_try_lock(file, sharing) -> Pair = FilesTryLock;
+            /// `Files.unlock(file)`.
+            fn ast_files_unlock(file) -> Pair = FilesUnlock;
+            /// `Files.file_info(file)`.
+            fn ast_files_file_info(file) -> Pair = FilesFileInfo;
             /// `Files.keep(file)`.
             fn ast_files_keep(file) -> Pair = FilesKeep;
             /// `Files.close(file)`.
             fn ast_files_close(file) -> Nothing = FilesClose;
             /// `Files.info(path)`.
             fn ast_files_info(path) -> Pair = FilesInfo;
-            /// `Files.list(path)`.
-            fn ast_files_list(path) -> Pair = FilesList;
+            /// `Files.link_info(path)`.
+            fn ast_files_link_info(path) -> Pair = FilesLinkInfo;
+            /// `Files.entries(path)`.
+            fn ast_files_entries(path) -> Pair = FilesEntries;
             /// `Files.create_folder(path)`.
             fn ast_files_create_folder(path) -> Pair = FilesCreateFolder;
+            /// `Files.create_link(path, to)`.
+            fn ast_files_create_link(path, to) -> Pair = FilesCreateLink;
+            /// `Files.create_hard_link(path, to)`.
+            fn ast_files_create_hard_link(path, to) -> Pair = FilesCreateHardLink;
+            /// `Files.read_link(path)`.
+            fn ast_files_read_link(path) -> Pair = FilesReadLink;
+            /// `Files.real_path(path)`.
+            fn ast_files_real_path(path) -> Pair = FilesRealPath;
             /// `Files.move(from, to)`.
             fn ast_files_move(from, to) -> Pair = FilesMove;
+            /// `Files.copy_file(from, to, keep_dates)`.
+            fn ast_files_copy_file(from, to, keep_dates) -> Pair = FilesCopyFile;
+            /// `Files.copy_tree(from, to, links, leave_out)`.
+            fn ast_files_copy_tree(from, to, links, leave_out) -> Pair = FilesCopyTree;
             /// `Files.remove(path)`.
             fn ast_files_remove(path) -> Pair = FilesRemove;
-            /// `FileSystem.entries(path)` (PRG-53).
-            fn ast_files_entries(path) -> Pair = FilesEntries;
-            /// `FileSystem.permissions(path)`.
-            fn ast_files_permissions(path) -> Pair = FilesPermissions;
-            /// `FileSystem.set_permissions(path, permissions)`.
-            fn ast_files_set_permissions(path, permissions) -> Pair = FilesSetPermissions;
-            /// `FileSystem.create_temporary_folder()`.
-            fn ast_files_create_temporary_folder() -> Pair = FilesCreateTemporaryFolder;
-            /// `FileSystem.remove_all(path)`.
+            /// `Files.remove_all(path)`.
             fn ast_files_remove_all(path) -> Pair = FilesRemoveAll;
+            /// `Files.set_permissions(path, permissions)`.
+            fn ast_files_set_permissions(path, permissions) -> Pair = FilesSetPermissions;
+            /// `Files.set_owner(path, user, group)`.
+            fn ast_files_set_owner(path, user, group) -> Pair = FilesSetOwner;
+            /// `Files.set_dates(path, changed, read)`.
+            fn ast_files_set_dates(path, changed, read) -> Pair = FilesSetDates;
+            /// `Files.create_temporary_folder()`.
+            fn ast_files_create_temporary_folder() -> Pair = FilesCreateTemporaryFolder;
+            /// `Files.folder(which)`.
+            fn ast_files_folder(which) -> Pair = FilesFolder;
+            /// `Files.space(path)`.
+            fn ast_files_space(path) -> Pair = FilesSpace;
+            /// `Files.start_walk(path, leave_out, depth)`.
+            fn ast_files_start_walk(path, leave_out, depth) -> Pair = FilesStartWalk;
+            /// `Files.next_entry(walk)`.
+            fn ast_files_next_entry(walk) -> Pair = FilesNextEntry;
+            /// `Files.start_watch(path, leave_out)`.
+            fn ast_files_start_watch(path, leave_out) -> Pair = FilesStartWatch;
+            /// `Files.next_changes(watch)`.
+            fn ast_files_next_changes(watch) -> Pair = FilesNextChanges;
             /// `Processes.run(command)` (PRG-60).
             fn ast_processes_run(command) -> Pair = ProcessesRun;
             /// `Processes.start(command)`.
