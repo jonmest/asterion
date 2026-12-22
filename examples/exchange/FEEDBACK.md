@@ -24,7 +24,7 @@ a codec for collections, and a few small library hooks.
 | 6 | Opaque newtypes need hand-written accessors and cannot carry `Add`/`Mul`/`Sub` or number literals; arithmetic on validated prices is noisy | language/ergonomics | medium |
 | 7 | A handler with state that waits on files needs `async.alone(lock, ...)` around every clause; forgetting the lock is subtle and not diagnosed | design/documentation | medium |
 | 8 | Fieldless enum variants encode as `{"type":"Buy"}` rather than `"Buy"`, and there is no simple option for either form | JSON design | medium-low |
-| 9 | `ui/visit` page tests need stub handlers for `Http` and `HttpParts` that the in-process route never calls | library | medium-low |
+| 9 | `std/page/visit` page tests need stub handlers for `Http` and `HttpParts` that the in-process route never calls | library | medium-low |
 | 10 | Tests cannot use `Files`; file persistence is tested only by hand or with a fake `Files` handler | testing | medium-low |
 | 11 | `try` around nested effects needs type annotations on the inner `Result`, producing verbose nested matches | ergonomics | low-medium |
 | 12 | Types and variants share names (`Resting`, `Price`, `Trade`, ...), so imports and constructors sometimes need qualification that reads inconsistently | syntax | low |
@@ -158,7 +158,7 @@ example's first version allocated a copy of `seen` every time it recorded a clie
 
 ## 5. `data.live` shapes every read operation, and versions reset on restart
 
-The web page uses `ui/data.live` so its book, tape, orders, and account stay current from the
+The web page uses `live` of `std/page/data` so its book, tape, orders, and account stay current from the
 change stream. `live` requires the exchange function passed to it to be of type
 
 ```ml
@@ -278,7 +278,7 @@ the language guide would save the surprise.
   integration test; either `http.answered` should discharge the server-only effects for a route
   it calls directly, or `Exchange.receive` should not force `HttpParts` into the type when no
   stream is opened, or `std/testing` should have `no_http()` and `no_parts()` handlers.
-- **Live stream behavior is still tested by hand.** `ui/visit` opens the page and answers loads,
+- **Live stream behavior is still tested by hand.** `std/page/visit` opens the page and answers loads,
   and `visit.hear` lets a test feed stream events, but `visit` does not open the stream itself,
   so the page test checked the pure `apply_*` functions and the submit/cancel path, not an event
   arriving over a real stream. This matches how `examples/notes_components` is tested, and it is

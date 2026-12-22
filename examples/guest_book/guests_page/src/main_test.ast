@@ -4,7 +4,7 @@ import guests_api with Guests
 import main
 import std/http with Request, Response
 import std/remote
-import ui/visit
+import std/page/visit
 
 fn answer(request: Request) -> Response does Guests {
   remote.answer(guests_api.api(), request, Guests.serve).unwrap_or(http.response(404, ""))

@@ -1512,29 +1512,19 @@ fn main() {
 `zip.open_file` opens one on the disk, `zip.extract` unpacks it into a folder, and `zip.pack_parts` writes one while it is sent. A name such as `../../etc/passwd`, which would lead out of the folder, is a failure. Both modules are only on the native target.
 
 ## 8. Pages
-[Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page of `ui` is made of.
+[Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page is made of. They are in `std/page` and the modules below it, which [a page of their own](6-pages.md) lists.
 
-`asterion new --page hello` writes a page of its own, without the library of this part: `src/main.ast` has a `main` and a test, and `src/page.js` has the few lines of JavaScript that put text and a button on the page. `asterion dev hello` serves it. That is the smallest page, and it needs nothing else. The pages below are written with the library `ui` instead, which is an example package of this repository (`examples/ui`) and not a published library. A package that uses it needs `ui` as a dependency, with the `path` to that folder, and names it under `[trust]` (part 11), because the page reaches the foreign code of `ui`. In the `asterion.toml` of such a package, with this repository next to it:
+`asterion new hello --page` writes a page, a list of things to do, and `asterion dev hello` serves it. `targets = ["browser"]` in its `asterion.toml` says that its `main` needs a browser. The program below is whole: it is the file `examples/names_page/src/main.ast`, and `asterion test examples/names_page` and `asterion dev examples/names_page` run it.
 
-```toml
-[dependencies]
-ui = { path = "../asterion/examples/ui" }
-
-[trust]
-foreign = ["ui"]
-```
-
-`asterion new --page` has written `targets = ["browser"]` under `[package]`, because `main` of a page needs a browser. Without these lines, `import ui/page` says that there is no module `ui/page`. The program below is whole: it is the file `examples/names_page/src/main.ast`, and `asterion test examples/names_page` and `asterion dev examples/names_page` run it, so you can copy it into the `src/main.ast` of a package that `asterion new` wrote, and delete `src/page.js`, which the program does not use.
-
-A page is a function that says what is on the screen, one element after another, with the effect `Page` of `ui`. It gives back nothing. The body of an element is a block after the call, the attributes come first in it, and a condition or a loop is the `if` or `for` of the language:
+A page is a function that says what is on the screen, one element after another, with the effect `Page`. It gives back nothing. The body of an element is a block after the call, the attributes come first in it, and a condition or a loop is the `if` or `for` of the language:
 
 <!-- file: examples/names_page/src/main.ast -->
 ```ml
-import ui/components with View, button, state
-import ui/page
-import ui/routes with Routes, route
-import ui/screen
-import ui/visit
+import std/page/components with View, button, state
+import std/page
+import std/page/routes with Routes, route
+import std/page/screen
+import std/page/visit
 
 /// A list of names that a button makes longer.
 fn names_page() -> Unit does View {
@@ -1567,7 +1557,45 @@ test "the button is there while there are fewer than three names" {
 
 A page is made of **components**. A component is a function with the effect `View` that draws: it says what is there now, and changes nothing. `state(["Ada"])` is what it keeps from one draw to the next, read with `now`. The block of a `button` runs when a person presses it, and only such a block can change a state, with `set` or `change`; the page is then drawn again. A component that a loop draws for each item is drawn inside `keyed(key) { ... }`, so that each one keeps its own state. `routes` says which component is the page of which address, and `screen.run` shows them in the browser.
 
-For forms, lists, and buttons, a component can say what is there with the words of `ui/intent` instead of elements, such as `intent.section("New note") { ... }`. That is intent only: how it looks is decided by a **design**, a handler of the effect `Ui` that emits elements, such as `plain.design` or `compact.design`. A test uses the page as a person does, without a browser: `visit.open(app(), "/").type_into("Title", "Tea").click("Add")` of `ui/visit`, and then asks what it shows.
+For forms, lists, and buttons, a component can say what is there with the words of `std/page/intent` instead of elements, such as `intent.section("New note") { ... }`. That is intent only: how it looks is decided by a **design**, a handler of the effect `Intent` that emits elements, such as `plain.design`, which `screen.run` uses. Its elements have classes, such as `field` and `error`, for the styles of the page.
+
+What people fill in is a **form**. This part of a page adds a task when a person presses Add, or Enter in the title:
+
+```ml
+let title = state("")
+let stage = state(Planned)
+let add = fn() {
+  let written = title.now()
+  let chosen = stage.now()
+  let added = ask(Board.exchange) { Board.add(written, chosen) }
+  if added.is_ok() {
+    title.set("")
+    focus("Title")
+  }
+}
+form(add) {
+  field("Title", title.now(), fn(text) title.set(text))
+  choice("Stage", stage.now(), [Planned, Active, Done], fn(next) stage.set(next))
+  submit("Add")
+  on_key("Escape") { title.set("") }
+}
+```
+
+A field shows the value that it is given, and its function gets each change. `choice` shows each value with its `Display`, and `checkbox` is a box to tick. While the code of a form or a button runs, pressing it again does nothing. `focus` gives the focus to a field by its label, and `on_key` hears a key while the focus is inside the element around it.
+
+The code of an event may also wait. So a search starts once typing stops:
+
+```ml
+field("Search", typed.now(), fn(text) {
+  typed.set(text)
+  Async.sleep(Duration.millis(300))
+  if typed.now() == text { searched.set(text) }
+})
+```
+
+A button is busy until its code ends, so what comes later goes into `start`, as in `start { Async.sleep(Duration.seconds(3))  message.set("") }`, which runs beside it. `query("show", All)` is a state that is kept in the address, for a filter that a person can send to somebody, and `stored("name", "")` one that the browser keeps for the next visit.
+
+A test uses the page as a person does, without a browser: `visit.open(app(), "/").type_into("Title", "Tea").press("Enter")` of `std/page/visit`, and then asks what it shows. It finds a field by its label, and says which there are if there is none. Waiting takes no time in a test.
 
 A page and its service talk through an effect. A package that both depend on declares what the page can ask, and `deriving (Remote)` writes what carries each operation over HTTP with JSON: the type `NotesCall`, `Notes.through`, which turns each operation of the page into a request, and `Notes.serve`, which turns a request back into the operation for the service. Only `api`, the path and a version that a person changes when an older page can no longer use the effect, is written by hand. The service handles `Notes` with its real code, and `remote.answer` gives each request to it. The page gets a request and a function that reads its answer from `remote.exchange`, and the answer is the result of the operation or a `Problem` that says what went wrong. In one file, with a test that runs the page's calls against the service's code in one process, without a network:
 
@@ -1622,11 +1650,12 @@ A failure that the operation declares, as `Fail[String]` of `add`, reaches the p
 Next to `api`, `deriving (Remote)` also writes `Notes.exchange(body, answer)`, which is `remote.exchange` with `api()` and `Notes.through` filled in. In a page of components, `ask` takes it and waits for the answer, so that each call is one line, and `live` loads data with it. From `examples/notes_components/src/app.ast`:
 
 ```ml
-button("Add") {
-  if let Some(input) = checked(form) {
+let add = fn() {
+  if let Some(input) = checked(draft) {
     let added = ask(Notes.exchange) { Notes.add(input) }
-    if let Some(note) = taken(form, added) {
-      form.send(Cleared)
+    if let Some(note) = taken(draft, added) {
+      draft.send(Cleared)
+      focus("Title")
       on_added(note)
     }
   }
@@ -1641,7 +1670,7 @@ asterion run examples/notes_api -- /tmp/notes examples/notes_components
 open http://127.0.0.1:8082/
 ```
 
-The first folder keeps the notes and the second is the page. `NOTES_ADDRESS` changes the address. `?design=compact` shows the page in the other design.
+The first folder keeps the notes and the second is the page. `NOTES_ADDRESS` changes the address.
 
 `list` and `stats` only read, so the shared package names them after `Remote`: `} deriving (Remote(list, stats))`. A page sends them with `GET`, with each argument as JSON in the query, so they can be linked and sent again, and the service refuses `GET` for every other operation, so neither a link nor a browser that loads a page ahead ever changes a note. The same calls with `curl`, as a program that is not a page would write them, with what the service answered:
 
@@ -1693,7 +1722,7 @@ handle body() {
 }
 ```
 
-The page says which stream its data follows where it loads the data, with `live` of `ui/data`, and says in one function what a change does to what it shows. The runner of the page opens the stream while a component wants it, and closes it when none does:
+The page says which stream its data follows where it loads the data, with `live` of `std/page/data`, and says in one function what a change does to what it shows. The runner of the page opens the stream while a component wants it, and closes it when none does:
 
 ```ml
 let after = fn(notes, change) listed_after(notes, change, searched)
@@ -1717,14 +1746,14 @@ fn answered(
 pub fn for_request(
   request: Request,
 ) -> String does Store, Requests, Changes, Http, HttpParts, Async {
-  let page = render.first_page(app.app(), http.path(request), fn(call) answered(request, call))
+  let page = render.first_page(app.app(), request.url, fn(call) answered(request, call))
   "<main id=\"app\">${page.content}</main>${page.answers}"
 }
 ```
 
-`render.first_page` draws the page of the address, and does the loads that the draw wants with `render.settled`: each request goes to `answered`, and the page is drawn again with its answer, until no load is left that the server should do. A stream, a call that changes something (only `GET` is answered), and every request after the sixteenth are left for the page. Here the API being an effect pays off: `routes.serving`, the handler that answers the calls that come over HTTP, answers these in the same process, and no request leaves it. `screen.sent_by` gives each call the cookies of the request for the page, so a handler that asks `Caller` who calls sees the person who asked for the page.
+`render.first_page` draws the page of the address, and does the loads that the draw wants with `render.settled`: each request goes to `answered`, and the page is drawn again with its answer, until no load is left that the server should do. A stream, a call that changes something (only `GET` is answered), and every request after the sixteenth are left for the page. Here the API being an effect pays off: `routes.serving`, the handler that answers the calls that come over HTTP, answers these in the same process, and no request leaves it. `render.sent_by` gives each call the cookies of the request for the page, so a handler that asks `Caller` who calls sees the person who asked for the page.
 
-The last draw is the HTML. The answers that were used go after it, as JSON in `<script type="application/json" id="ui-answers">`, with every `<` written as `\u003c`, so that no text of a note can end the element. In the browser, `screen.run` plays the same first draws again with `render.settled`, and each request that is the same as one in the page, with the same method, URL, headers, and body, gets its answer from there instead of from the network. So the page starts with what the server had, and does what is left. The first time it draws, it takes over the elements that the server wrote, one by one, so an element keeps its place, its focus, and the text that a person typed into it before the script ran, and the page hears that text as typing. The service sends such a page with `cache-control: no-store`, because it holds the notes of the moment.
+The last draw is the HTML. The answers that were used go after it, as JSON in `<script type="application/json" id="page-answers">`, with every `<` written as `\u003c`, so that no text of a note can end the element. In the browser, `screen.run` plays the same first draws again with `render.settled`, and each request that is the same as one in the page, with the same method, URL, headers, and body, gets its answer from there instead of from the network. So the page starts with what the server had, and does what is left. The first time it draws, it takes over the elements that the server wrote, one by one, so an element keeps its place, its focus, and what a person typed, ticked, or chose in it before the script ran, and the page hears that as if it happened now. The service sends such a page with `cache-control: no-store`, because it holds the notes of the moment.
 
 A page that comes from a server of files has no answers in it, and loads its data with its script as before. A page that is written on the server has to obey two things: its first calls are reads, and what a component draws comes from its state and its loads, not from the browser. The effects of `View` see to the second one. A click before the script has run does nothing. The page still loads the list once when its stream of changes opens, because the stream starts at that moment and a note added between the first page and the stream would otherwise be missing.
 
@@ -1968,16 +1997,16 @@ version = "1.0.0"
 
 [dependencies]
 shop_api = { path = "../shop_api" }
-ui = { git = "https://example.com/ui.git", commit = "<the full ID of a commit>" }
+charts = { git = "https://example.com/charts.git", commit = "<the full ID of a commit>" }
 
 [dev_dependencies]
 fixtures = { path = "../fixtures" }
 
 [trust]
-foreign = ["ui"]
+foreign = ["charts"]
 ```
 
-- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with `targets = ["browser"]` and its JavaScript in `src/page.js`. With `--app`, `asterion new shop --app` makes a workspace with an API package, a page package, and a service package: one typed call from the page to the service, a test in each, and `asterion dev` and `asterion build` work at once. Inside a workspace, `asterion new` and `asterion init` add the package to the workspace's list.
+- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with `targets = ["browser"]`. With `--app`, `asterion new shop --app` makes a workspace with an API package, a page package, and a service package: a page with a form and its service, a test in each, and `asterion dev` and `asterion build` work at once. Inside a workspace, `asterion new` and `asterion init` add the package to the workspace's list.
 - A dependency is a folder, or comes from a Git repository, as `json = { git = "https://example.com/json.git", version = "2.1" }`. This is the newest version that has the Git tag `v2.1.0` or a later one before `v3.0.0`. With `commit` instead of `version`, it is one commit. `asterion.lock` records the version, the commit, and the content hash of each one, so later builds use the same, and a build stops if the content is different.
 - A program has one version of each package. If two packages need versions that are not compatible, the build fails and shows who needs what.
 - `asterion update` moves packages to the newest compatible versions, and `asterion update json` only this one. `asterion update json@2` moves to a version that is not compatible, and changes `asterion.toml`. It lists what changed, and refuses a package that changed more than its version says.
@@ -2002,7 +2031,7 @@ targets = ["browser"]
   ```text
   error[PKG-03]: `std/files` works only in native programs, and this module is for the browser
   ```
-- A library for both can keep a part for the browser: `browser_modules = ["screen"]` names its modules. `examples/ui` does that, so a service can write the first page with the components of the page.
+- A library for both can keep a part for the browser: `browser_modules = ["screen"]` names its modules. `examples/notes_components` does that with `main`, so the notes service can write the first page with the components of the page.
 - `asterion test` runs the tests of a library for both as machine code, and checks it for both. `asterion test --target browser` runs them as JavaScript. That needs Node, as the tests of a page do. Nothing else needs it.
 - Native programs run on Linux. On another system, `asterion build --target linux-x64` writes one for a machine or a container that has it, and pages work as everywhere.
 

@@ -1,8 +1,8 @@
 //! The HTML of a page: the one that `asterion build` writes for a package without its own
 //! (PKG-21), and the script that `asterion dev` adds to every page that it serves (PKG-22).
 
-/// The page of a package without an `index.html`. `#app` is where a page draws itself, as the
-/// `ui` example does.
+/// The page of a package without an `index.html`. `#app` is where a page of `std/page` draws
+/// itself.
 const INDEX: &str = "<!doctype html>
 <html lang=\"en\">
   <head>
@@ -20,22 +20,31 @@ const INDEX: &str = "<!doctype html>
 /// The path that the script of `asterion dev` listens to.
 pub(crate) const EVENTS: &str = "/.asterion/events";
 
-/// Loads the page again after a good build, and shows the messages of a failed one over it.
-const SCRIPT: &str = "<script type=\"module\">
+/// Loads the page again after a good build, and shows the messages of a failed one over it, or the
+/// panic that ended the program of the page (PRG-94). It is no module, so that it runs before the
+/// program does.
+const SCRIPT: &str = "<script>
 // Added by `asterion dev`, and not in any file.
-const events = new EventSource(\"/.asterion/events\");
-events.addEventListener(\"reload\", () => location.reload());
-events.addEventListener(\"errors\", (event) => {
-  let shown = document.getElementById(\"asterion-errors\");
-  if (shown === null) {
-    shown = document.createElement(\"pre\");
-    shown.id = \"asterion-errors\";
-    shown.style.cssText = \"position:fixed;inset:0;z-index:2147483647;margin:0;padding:1rem;\" +
-      \"overflow:auto;background:#fff;color:#a00;font:14px/1.4 monospace;white-space:pre-wrap\";
-    document.body.append(shown);
-  }
-  shown.textContent = event.data;
-});
+{
+  const show = (text) => {
+    let shown = document.getElementById(\"asterion-errors\");
+    if (shown === null) {
+      shown = document.createElement(\"pre\");
+      shown.id = \"asterion-errors\";
+      shown.style.cssText = \"position:fixed;inset:0;z-index:2147483647;margin:0;padding:1rem;\" +
+        \"overflow:auto;background:#fff;color:#a00;font:14px/1.4 monospace;white-space:pre-wrap\";
+      document.body.append(shown);
+    }
+    shown.textContent = text;
+  };
+  const events = new EventSource(\"/.asterion/events\");
+  events.addEventListener(\"reload\", () => location.reload());
+  events.addEventListener(\"errors\", (event) => show(event.data));
+  addEventListener(\"asterion-ended\", (event) => {
+    event.preventDefault();
+    show(event.detail);
+  });
+}
 </script>
 ";
 
@@ -51,6 +60,12 @@ pub(crate) fn index_of_app() -> String {
     INDEX
         .replace("TITLE", "The title")
         .replace("\"main.js\"", "\"/dist/main.js\"")
+}
+
+/// The page that a build made, for the root of the folder of its package, while `asterion dev` serves
+/// that folder (PKG-22).
+pub(crate) fn index_at_root(html: &str) -> String {
+    html.replace("src=\"main.js\"", "src=\"/dist/main.js\"")
 }
 
 /// `html` with the script of `asterion dev` before its `</body>`, or at its end.

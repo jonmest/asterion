@@ -1,12 +1,12 @@
 import shop with Product
 import shop_api with Item, NewOrder, OrderApi, OrderError, OrderId, quantity
 import std/remote with Problem
-import ui/components with View, ask, button, keyed
-import ui/named with state_with
-import ui/page
-import ui/routes with Routes, route
-import ui/screen
-import ui/visit with Visit
+import std/page/components with View, ask, button, keyed
+import std/page/named with state_with
+import std/page
+import std/page/routes with Routes, route
+import std/page/screen
+import std/page/visit with Visit
 
 /// What is in the cart, and how far its order is.
 type Cart = { lines: Array[Line], order: Order, problems: Array[LineProblem] }

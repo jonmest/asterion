@@ -1,6 +1,6 @@
 # The standard library
 
-What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`). For the page library `ui` of the examples, see [its page](6-ui.md). `asterion doc` shows the same in a terminal and as a website.
+What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`). `std/page` and what is below it have [a page of their own](6-pages.md). `asterion doc` shows the same in a terminal and as a website.
 
 This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
 

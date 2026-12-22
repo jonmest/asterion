@@ -305,9 +305,9 @@ fn an_import_of_an_unknown_first_part_says_what_the_first_part_names() {
             ],
         )
     };
-    let unknown = shop("ui/page");
+    let unknown = shop("ui/words");
     assert!(
-        unknown.contains("error[MOD-08]: there is no module `ui/page`"),
+        unknown.contains("error[MOD-08]: there is no module `ui/words`"),
         "{unknown}"
     );
     assert!(

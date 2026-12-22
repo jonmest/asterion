@@ -22,11 +22,22 @@ import exchange_api with
   trader_text
 import forms with Edit, Form, checked, describe, edited, errors_of, initial, on_the_way
 import std/remote with Problem, Versioned
-import ui/components with Action, Cell, Run, View, ask, button, choice, field, keyed, state, submit
-import ui/data with Data, Listen, Updates, listen, live
-import ui/intent
-import ui/named with Named, state_with
-import ui/routes with Routes, route
+import std/page/components with
+  Action,
+  Cell,
+  Run,
+  View,
+  ask,
+  button,
+  choice,
+  field,
+  keyed,
+  state,
+  submit
+import std/page/data with Data, Listen, Updates, listen, live
+import std/page/intent
+import std/page/named with Named, state_with
+import std/page/routes with Routes, route
 
 /// The pages of the app: the trading floor at `/`.
 pub fn app() -> Routes { routes.routes([route("/", market_page)]) }

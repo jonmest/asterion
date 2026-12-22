@@ -22,9 +22,7 @@ pub fn answer(folder: String, request: Request) -> Response does Files, HttpPart
 
 test "only the page and its scripts are files" {
   assert(file_for("/") == Some(("index.html", "text/html; charset=utf-8")))
-  assert(
-    file_for("/dist/foreign-ui/page.js").map(fn(file) file.0) == Some("dist/foreign-ui/page.js"),
-  )
+  assert(file_for("/dist/foreign/page.js").map(fn(file) file.0) == Some("dist/foreign/page.js"))
   for path in ["/dist/../board.json", "/board.json", "/dist/build.json", "/src/app.ast"] {
     assert(file_for(path) == None)
   }

@@ -4,6 +4,8 @@
 
 **Status:** decided. Components are the way to write a page: every page of `examples` is made of them, and the older shape of `examples/ui`, with a model, messages, and commands, is gone. `examples/notes_components` is the notes page; it replaced `examples/notes_web` (a model, messages, and `update`) and `examples/notes_flow` (flows), which are gone. Three small changes of the language came from it (see "What the language lacked").
 
+**Later:** the library is `std/page` and no longer `examples/ui`, the effect `Ui` is `Intent`, and forms, keys, and states in the address and in the browser came to it ([0062](0062-pages-in-the-library.md)).
+
 ## Context
 Before this record, a page of `examples/ui` kept everything in one model, and every change was a message that one `update` handled. The notes page had 20 messages, and the story of one action was cut into several arms of `update`. Flows (0026) put the story of one action back into one piece of code, but the model, the messages, and `update` stayed.
 

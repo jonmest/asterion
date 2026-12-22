@@ -18,7 +18,7 @@
 - **[PKG-03]** **What a package is for:** A package has one or both of two targets (`[ARC-18]`): `native`, which is machine code, for services and commands, and `browser`, which is JavaScript, for pages. The key `targets` under `[package]` names them:
   ```toml
   [package]
-  name = "ui"
+  name = "charts"
   targets = ["native", "browser"]
   browser_modules = ["main", "screen"]
   ```
@@ -71,6 +71,8 @@
     | `std/oauth/providers` | `native` |
     | `std/oauth/shared` | `native` |
     | `std/oauth/sign_in` | `native` |
+    | `std/page/browser` | `browser` |
+    | `std/page/screen` | `browser` |
     | `std/postgres` | `native` |
     | `std/process` | `native` |
     | `std/redis` | `native` |
@@ -139,7 +141,7 @@
 - **[PKG-13]** A dependency comes from a directory (`path`), from a Git repository in a version (`git`, `version`), or from a Git repository at a fixed commit (`git`, `commit`):
   ```toml
   [dependencies]
-  ui       = { path = "../ui" }
+  charts   = { path = "../charts" }
   postgres = { git = "https://example.com/postgres.git", version = "2.1" }
   json     = { git = "https://example.com/json.git", commit = "4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d" }
   ```
@@ -213,8 +215,8 @@
 - **[PKG-21]** **A page:** `asterion build` writes a page as `dist/main.js`, with its foreign code in folders next to it. It also writes `dist/index.html`, a page that loads `main.js`, unless the directory of the package has a file `index.html`. That file is then the page, and the build leaves it as it is. So a program needs no HTML to run in a browser. This is about a build for the target `browser` (`[PKG-03]`).
 - **[PKG-22]** **Working on a page:** `asterion dev [<directory>]` builds the package as `asterion build` does, and serves its directory at `http://127.0.0.1:<port>/` until it is ended with Ctrl-C:
   - The port is 8080, or the next one that is free. `--port <number>` chooses one, and it is an error if that one is taken. The address is printed once, when the server starts.
-  - A path is a file in the directory. `/` is `index.html`; if the package has none, `/` leads to `/dist/` (`[PKG-21]`). A path to a directory is its `index.html`. A path that leaves the directory, with `..` or through a link, is refused with the status 403, and a file or directory whose name starts with `.` is not served. The type of a file is said by its extension, and the browser is told not to keep a copy.
-  - Every HTML file is served with a short script added, which no file on disk contains. It keeps a connection open to the server, so that the page loads again after each good build, and shows the messages of a failed build over the page.
+  - A path is a file in the directory. `/` is `index.html`, or the page that the build makes if the package has none (`[PKG-21]`). A path to a directory is its `index.html`. A path that leaves the directory, with `..` or through a link, is refused with the status 403, and a file or directory whose name starts with `.` is not served. The type of a file is said by its extension, and the browser is told not to keep a copy.
+  - Every HTML file is served with a short script added, which no file on disk contains. It keeps a connection open to the server, so that the page loads again after each good build, and shows the messages of a failed build over the page. The panic that ends the program of a page is shown there too, with its calls (`[PRG-94]`).
   - The server watches `asterion.toml` and the files in `src/` of the package and of every dependency from a directory (`[PKG-13]`), and the files directly in the directory of the package, such as `index.html`. Files whose names start with `.` or end with `~`, as editors keep them, are not watched. It compares their times of change and sizes several times a second. After a change it builds again. A good build loads open pages again. A failed build prints its messages as `asterion build` does and shows them in open pages until the next good build; meanwhile the files of the last good build are served.
   - `--api <url>` names a server, such as `http://127.0.0.1:8082`, that gets every request that the directory has no file for, and every request other than `GET` and `HEAD`, with the path of the request after the path of `<url>`. Its answer is passed back as it is, each part as it comes, so that a stream (`[PRG-24]`) arrives while it is open. So a page can use relative URLs (`[PRG-16]`) for both its files and its server. Without `--api`, such a request gets the status 404 or 405. If the server cannot be reached, the status is 502.
   - The command needs one package whose `main` is for the browser (`[PKG-03]`), or a workspace that is an app (`[PKG-30]`), and no other workspace (`[PKG-04]`). For a package, it starts no other program. When it ends, nothing is left of it but what the builds wrote into `dist`.

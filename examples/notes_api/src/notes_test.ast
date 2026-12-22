@@ -14,10 +14,10 @@ import std/remote with Answer, CallProblem, Versioned
 import forms
 import routes with Changes, Requests
 import storage with Store
-import ui/answers
-import ui/render
-import ui/session
-import ui/visit
+import std/page/answers
+import std/page/render
+import std/page/session
+import std/page/visit
 import components_page
 
 type FakeRoute = { url: String, status: u16, body: String, delay_ms: i64 }
@@ -204,7 +204,7 @@ test "the first page is the page's own view after its first calls, which it need
   assert(written.split("</script>").len() == 2 && written.split("<script").len() == 2)
   assert(!written.contains("<!--"))
   // The page plays its start with the answers that are in it, and shows what the server showed.
-  let mut found = answers.read(between(written, "id=\"ui-answers\">", "</script>"))
+  let mut found = answers.read(between(written, "id=\"page-answers\">", "</script>"))
   assert(
     found.map(fn(answered) answered.url) == ["/api/notes/list?query=%22%22", "/api/notes/stats"],
   )

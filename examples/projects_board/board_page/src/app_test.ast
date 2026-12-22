@@ -4,7 +4,7 @@ import app
 import board_api with Board, Project
 import std/http with Http, Request, Response
 import std/remote with Versioned
-import ui/visit
+import std/page/visit
 
 /// A service with the account Ada, whose password is `correct horse`. A stream is not opened by a
 /// test, which says itself what the page hears.

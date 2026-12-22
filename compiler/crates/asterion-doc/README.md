@@ -16,7 +16,7 @@ documentation too. It reads and writes no files.
    has the words, the best ones first.
 3. **Show.** `terminal` writes plain text, `markdown` one page with all modules, and `website` the
    files of a website. `asterion doc` uses the first and the last one, and `cargo xtask codegen` the
-   second one for `docs/4-library.md` and `docs/6-ui.md`.
+   second one for `docs/4-library.md` and `docs/6-pages.md`.
 
 `examples::find` gives the lines and the name of each example of a file. The command line passes them
 to `asterion_compile::Excerpt::example`, which makes a test of each.

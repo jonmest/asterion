@@ -69,7 +69,6 @@ This builds a page and the service behind it, and prints an address to open. The
 ## What Does Not Yet
 - The language still changes, also in ways that break programs.
 - There is no place where packages are published, and there are few packages.
-- The library for pages, `ui`, is an example in this repository and not a package with versions.
 - There are no executables for macOS or Windows. Asterion has only been tried on Linux.
 
 [The plan](design/plan.md) says what comes next.

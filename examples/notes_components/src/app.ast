@@ -6,7 +6,7 @@
 import notes_shared with Change, NoteInput, NoteProblem, NoteView, Notes, Stats
 import std/remote with Problem, Versioned
 import draft with Edit, Form
-import ui/components with
+import std/page/components with
   Action,
   Cell,
   Handler,
@@ -24,11 +24,11 @@ import ui/components with
   on_key,
   state,
   submit
-import ui/intent
-import ui/data with Data, Listen, Updates, listen, live
-import ui/named with Named, state_with
-import ui/page
-import ui/routes with Routes, route, route_with
+import std/page/intent
+import std/page/data with Data, Listen, Updates, listen, live
+import std/page/named with Named, state_with
+import std/page
+import std/page/routes with Routes, route, route_with
 
 /// The pages of the app.
 pub fn app() -> Routes {

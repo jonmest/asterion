@@ -1,0 +1,147 @@
+/// A page with everything that people do without a mouse. `forms.mjs` uses it in a browser.
+
+import std/async with Async
+import std/clock with Duration
+import std/page
+import std/page/components with
+  View,
+  button,
+  checkbox,
+  choice,
+  field,
+  focus,
+  form,
+  keyed,
+  link,
+  long_field,
+  on_input,
+  on_key,
+  on_leave,
+  query,
+  start,
+  state,
+  stored,
+  submit
+import std/page/intent
+import std/page/routes with Routes, route
+import std/page/screen
+
+/// Tasks, and the form that adds one, which takes a moment as a service would.
+fn tasks() -> Unit does View {
+  let tasks = state(["Milk"])
+  let title = state("")
+  let note = state("")
+  let add = fn() {
+    let task = title.now()
+    Async.sleep(Duration.millis(300))
+    tasks.change(fn(old) old.push(task))
+    title.set("")
+    focus("Title")
+  }
+  intent.section("Tasks") {
+    form(add) {
+      field("Title", title.now(), fn(text) title.set(text))
+      long_field("Note", note.now(), fn(text) note.set(text))
+      button("Clear", kind: Plain) { title.set("") }
+      submit("Add")
+    }
+    for task in tasks.now() { keyed(task) { task_row(task) } }
+  }
+}
+
+fn task_row(task: String) -> Unit does View {
+  let is_editing = state(false)
+  let name = state(task)
+  intent.row(task, task) {
+    if is_editing.now() {
+      page.div {
+        field("Name of ${task}", name.now(), fn(text) name.set(text))
+        on_key("Escape") {
+          is_editing.set(false)
+          focus("Rename")
+        }
+        on_leave {
+          is_editing.set(false)
+          name.change(fn(old) "${old} (left)")
+        }
+      }
+    } else {
+      intent.line("name: ${name.now()}")
+    }
+    button("Rename", kind: Plain) {
+      is_editing.set(true)
+      focus("Name of ${task}")
+    }
+  }
+}
+
+/// Fields that are not for text, and one form without anything of the library around it.
+fn fields() -> Unit does View {
+  let stage = state("b")
+  let is_done = state(true)
+  let is_never = state(false)
+  let raw = state("")
+  intent.section("Fields") {
+    choice("Stage", stage.now(), ["a", "b", "c"], fn(next) stage.set(next))
+    checkbox("Done", is_done.now(), fn(now) is_done.set(now))
+    checkbox("Never", is_never.now(), fn(_) is_never.set(false))
+    button("Reset", kind: Plain) {
+      stage.set("a")
+      is_done.set(false)
+    }
+    intent.line("stage ${stage.now()}, done ${is_done.now()}, never ${is_never.now()}")
+    page.element("form") {
+      page.input {
+        page.attribute("aria-label", "Raw")
+        page.attribute("name", "raw")
+        page.value(raw.now())
+        on_input(fn(text) raw.set(text))
+      }
+    }
+    intent.line("raw ${raw.now()}")
+  }
+}
+
+/// What the address and the browser keep.
+fn kept() -> Unit does View {
+  let show = query("show", "all")
+  let me = stored("me", "nobody")
+  let message = state("")
+  intent.section("Kept") {
+    intent.line("show ${show.now()}, me ${me.now()}, message [${message.now()}]")
+    button("Basket", kind: Plain) { show.set("basket") }
+    button("I am Ada", kind: Plain) { me.set("Ada") }
+    button("Save", kind: Plain) {
+      start {
+        Async.sleep(Duration.millis(500))
+        message.set("")
+      }
+      message.set("saved")
+    }
+    button("Break", kind: Plain) {
+      let numbers = [1]
+      message.set("${numbers[numbers.len() + 1]}")
+    }
+    link("Other", "/other?show=all")
+  }
+}
+
+fn home() -> Unit does View {
+  let is_open = state(false)
+  intent.screen("Forms") {
+    on_key("Control+k") { is_open.change(fn(old) !old) }
+    if is_open.now() { intent.line("the palette is open") }
+    tasks()
+    fields()
+    kept()
+  }
+}
+
+fn app() -> Routes {
+  routes.routes([
+    route("/", home),
+    route("/other", fn() intent.screen("Other") { link("Home", "/") }),
+  ])
+}
+
+fn main() { screen.run(app()) }

@@ -4,7 +4,7 @@
 import app
 import draft
 import pretend_test with pretend_api, saved, service_down, titles
-import ui/visit
+import std/page/visit
 
 test "the page loads the notes newest first, and the stats" {
   let page = pretend_api(saved()) { visit.open(app.app(), "/") }

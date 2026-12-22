@@ -20,7 +20,7 @@ Whether this is reached is found out with programs, not with more rules.
 | Accounts | Signing in at providers with OpenID Connect, sessions, and tokens for and from other services ([decision 0053](decisions/0053-accounts-at-providers-and-sessions.md)) |
 | Other services | PostgreSQL, SQLite, Redis, Kafka, DynamoDB, and object storage, with functions for trying again, limits, and caches |
 | Calls between programs | A page and its service share an effect as their API ([decision 0026](decisions/0026-an-api-is-an-effect.md)), with values over time and a check of its versions. Programs in other languages call and are called with gRPC ([decision 0054](decisions/0054-protocol-buffers-and-grpc.md)) |
-| Pages | Components that keep their own state and load their own data ([decision 0028](decisions/0028-components.md)), and a page with its service as one project |
+| Pages | Components that keep their own state and load their own data ([decision 0028](decisions/0028-components.md)), forms and keys, states in the address and in the browser ([decision 0062](decisions/0062-pages-in-the-library.md)), and a page with its service as one project |
 | Packages | Dependencies by path and from Git with versions and a lock file, publishing, workspaces, trust, and a comparison of public declarations |
 | Tools | `asterion new`, `check`, `dev`, `test` with coverage, `--watch`, `doc`, `fmt`, `audit`, `publish`, a language server, and the files of a release |
 

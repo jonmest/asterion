@@ -1,11 +1,11 @@
 /// The page: the names in the guest book, and a field for one more.
 
 import guests_api with Guests
-import ui/components with View, ask, field, form, state, submit
-import ui/data with load
-import ui/intent
-import ui/routes with Routes, route
-import ui/screen
+import std/page/components with View, ask, field, form, state, submit
+import std/page/data with load
+import std/page/intent
+import std/page/routes with Routes, route
+import std/page/screen
 
 fn guest_book() -> Unit does View {
   let guests = load(Guests.exchange) { Guests.all() }

@@ -1,6 +1,7 @@
 //! The standard library that programs are compiled with.
 
 mod files;
+mod pages;
 mod parts;
 mod reached;
 

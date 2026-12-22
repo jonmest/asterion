@@ -8,7 +8,7 @@ import notes_shared with NoteInput, NoteProblem, NoteView
 import pretend_test with call_of, down, invalid, json_answer, pretend_api, refused, saved, took
 import std/http with HttpError, Response
 import std/remote with CallProblem, Problem
-import ui/visit with Visit
+import std/page/visit with Visit
 
 fn note(id: i32, title: String, text: String) -> NoteView {
   NoteView { id, title, text, created_ms: 1000.0 }

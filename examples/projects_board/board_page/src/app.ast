@@ -2,7 +2,7 @@
 
 import board_api with AccountProblem, Board, Change, Project, Stage
 import std/remote with CallProblem, Problem, Versioned
-import ui/components with
+import std/page/components with
   Cell,
   Run,
   View,
@@ -15,10 +15,10 @@ import ui/components with
   secret_field,
   state,
   submit
-import ui/data with Listen, Updates, listen, live, load
-import ui/intent
-import ui/named with state_with
-import ui/routes with Routes, route
+import std/page/data with Listen, Updates, listen, live, load
+import std/page/intent
+import std/page/named with state_with
+import std/page/routes with Routes, route
 import entry
 
 pub fn app() -> Routes { routes.routes([route("/", board_page)]) }

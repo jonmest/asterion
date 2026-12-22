@@ -673,7 +673,11 @@ fn an_import_that_is_missing_can_be_added() {
     let (titles, changed) = fixed(code, "Route");
     assert_eq!(
         titles,
-        ["`Route` is in `std/http`: write `import std/http with Route` at the top of the file"]
+        [
+            "`Route` is in `std/http`: write `import std/http with Route` at the top of the file",
+            "`Route` is in `std/page/routes`: write `import std/page/routes with Route` at the top \
+             of the file"
+        ]
     );
     assert_eq!(changed, format!("import std/http with Route\n\n{code}"));
     let code = "/// About this module.\n\n/// About f.\nfn f(a: Route) -> Unit {}\n";
