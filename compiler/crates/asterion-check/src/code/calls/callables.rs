@@ -183,6 +183,9 @@ impl Checker<'_, '_> {
                     let ty = self.created(item, None, node).ty;
                     self.function_of_type(id, ty, name, node)
                 }
+                FunctionOwner::Effect { effect, function } => {
+                    self.function_of_effect(id, effect, function, node)
+                }
                 FunctionOwner::Own => match self.created_by_self(None, node) {
                     Ok(created) => self.function_of_type(id, created.ty, name, node),
                     Err(error) => Err(self.poison(error)),

@@ -5,4 +5,4 @@ mod found;
 mod regex;
 mod related;
 
-pub(crate) use found::MethodCall;
+pub(crate) use found::{MethodCall, is_function};

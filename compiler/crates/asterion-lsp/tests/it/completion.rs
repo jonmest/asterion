@@ -166,6 +166,25 @@ fn a_dot_after_a_module_an_effect_or_a_type_offers_what_it_has() {
     assert_eq!(ty[..2], ["length", "origin"]);
 }
 
+// [PKG-24], [EXP-40]
+#[test]
+fn a_dot_after_an_effect_also_offers_the_functions_that_have_it() {
+    let main = main_with("  Files.");
+    let import = "import std/files with Files\nimport geometry with";
+    let main = main.replacen("import geometry with", import, 1);
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", &main),
+        memory::at(1, "textDocument/completion", "src/main.ast", LINE + 1, 8),
+    ];
+    let (answers, _) = memory::session(&mut package(&main), &messages);
+    let names = labels(memory::answer(&answers, 1));
+    assert!(names.contains(&"list".to_owned()), "{names:?}");
+    assert!(names.contains(&"read_text".to_owned()), "{names:?}");
+    // A record of `std/files`, and a function without the effect, are only behind `files.`.
+    assert!(!names.contains(&"Entry".to_owned()), "{names:?}");
+}
+
 // [PKG-24]
 #[test]
 fn without_a_dot_the_names_in_scope_and_the_keywords_are_offered() {

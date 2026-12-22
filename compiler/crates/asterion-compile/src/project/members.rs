@@ -10,7 +10,7 @@ use asterion_span::{FileId, ItemId, TextRange, TextSize};
 use crate::project::completion::{self, Asked, Candidate, CandidateKind, Found, Owner};
 
 /// Whether the functions of a type are those that it can be the first argument of, as for
-/// `value.name()`, or all of them, as for `Type.name()`.
+/// `value.name()`, or those that take or give it, as for `Type.name()`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Form {
     Value,
@@ -110,18 +110,29 @@ fn module(asked: &Asked<'_>, file: FileId) -> Vec<Candidate> {
     candidates.collect()
 }
 
-/// The operations of an effect, and the functions that `deriving (Remote)` wrote for it.
+/// The operations of an effect, the functions that `deriving (Remote)` wrote for it, and those of
+/// its module that have the effect (EXP-40).
 fn effect(asked: &Asked<'_>, effect: ItemId) -> Vec<Candidate> {
     let mut found = Vec::new();
-    if let Some(ItemKind::Effect(operations)) = asked.item(effect).map(|item| &item.kind) {
-        for operation in operations {
-            let name = asked.text_of(*operation);
-            found.extend(asked.candidate(effect, Some(&name), CandidateKind::Operation));
-        }
+    let operations = match asked.item(effect).map(|item| &item.kind) {
+        Some(ItemKind::Effect(operations)) => &operations[..],
+        _ => &[],
+    };
+    for operation in operations {
+        let name = asked.text_of(*operation);
+        found.extend(asked.candidate(effect, Some(&name), CandidateKind::Operation));
     }
     let items = asked.tree(effect.file).items.iter();
-    let written = items.filter(|item| item.written_for == Some(effect));
-    for item in written {
+    let functions = items.filter(|item| {
+        let has_effect = || {
+            matches!(item.kind, ItemKind::Function | ItemKind::ExternFunction(_))
+                && item.visible_to(asked.from, &asked.kept.modules)
+                && !operations.contains(&item.id.name)
+                && asked.signature(item.id).is_some_and(|it| has(it, effect))
+        };
+        item.written_for.map_or_else(has_effect, |of| of == effect)
+    });
+    for item in functions {
         found.extend(asked.candidate(item.id, None, CandidateKind::Function));
     }
     found
@@ -161,7 +172,10 @@ fn functions(asked: &Asked<'_>, owner: Owner, form: Form) -> Vec<Candidate> {
         });
         for item in usable {
             let signature = asked.signature(item.id);
-            let fits = form == Form::Type || signature.is_some_and(|it| takes(it, owner));
+            let fits = signature.is_some_and(|it| match form {
+                Form::Value => takes(it, owner),
+                Form::Type => takes_or_gives(it, owner),
+            });
             if fits && let Some(candidate) = asked.candidate(item.id, None, CandidateKind::Function)
             {
                 found.add(candidate);
@@ -207,6 +221,46 @@ fn takes(signature: &Signature, owner: Owner) -> bool {
     };
     let first = parameters.first();
     first.is_some_and(|first| is_for(signature, first.ty, owner))
+}
+
+/// Whether a function takes or gives a value of the type, also inside of another type (EXP-40).
+fn takes_or_gives(signature: &Signature, owner: Owner) -> bool {
+    let SignatureKind::Function(function) = &signature.kind else {
+        return false;
+    };
+    let mut left: Vec<TypeId> = function.parameters.iter().map(|one| one.ty).collect();
+    left.push(function.result);
+    while let Some(ty) = left.pop() {
+        match &signature.types[ty].content {
+            TypeRef::Named(item, _) if owner == Owner::Named(*item) => return true,
+            TypeRef::Primitive(primitive) if owner == Owner::Primitive(*primitive) => return true,
+            TypeRef::Array(_) if owner == Owner::Array => return true,
+            TypeRef::Named(_, inside) | TypeRef::Tuple(inside) => left.extend(inside),
+            TypeRef::Array(inside) | TypeRef::WithModes(_, inside) | TypeRef::Own(inside) => {
+                left.push(*inside);
+            }
+            TypeRef::Function(function) => {
+                left.extend(&function.parameters);
+                left.push(function.result);
+            }
+            TypeRef::Primitive(_)
+            | TypeRef::Param(_)
+            | TypeRef::Error(_)
+            | TypeRef::Associated(..)
+            | TypeRef::Chosen(..)
+            | TypeRef::Row(_) => {}
+        }
+    }
+    false
+}
+
+/// Whether a function has an effect.
+fn has(signature: &Signature, effect: ItemId) -> bool {
+    let SignatureKind::Function(function) = &signature.kind else {
+        return false;
+    };
+    let effects = &function.effects.effects;
+    effects.iter().any(|used| used.effect == effect)
 }
 
 /// Whether a type in a signature is the type of the owner, or a type parameter.

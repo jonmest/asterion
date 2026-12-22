@@ -4,8 +4,8 @@ use std::mem;
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{
-    Binding, Bound, Derived, Enclosing, FunctionSignature, Generic, ItemKind, ParamId,
-    Payload, Signature, SignatureKind, TypeDefinition, TypeId,
+    Binding, Bound, Derived, Enclosing, FunctionSignature, Generic, ItemKind, ParamId, Payload,
+    Signature, SignatureKind, TypeDefinition, TypeId,
 };
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
@@ -320,7 +320,10 @@ fn problem_of_generic(
 }
 
 /// `NoFail` after a type parameter that does not stand for effects (EFF-45).
-pub(crate) fn bound_of_type(generic: &Generic, context: &Context<'_>) -> Option<(NodeId, SpecRule, String)> {
+pub(crate) fn bound_of_type(
+    generic: &Generic,
+    context: &Context<'_>,
+) -> Option<(NodeId, SpecRule, String)> {
     let mut bounds = generic.bounds.iter();
     let bound = bounds.find(|bound| bound.of.is_ok_and(|of| context.is_no_fail(of)))?;
     let name = context.text(generic.name);

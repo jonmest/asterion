@@ -433,6 +433,12 @@ fn deriving() {
     assert_snapshot!(report(include_str!("../cases/deriving.txt")));
 }
 
+// [EXP-40]
+#[test]
+fn a_function_after_a_type_or_an_effect_is_about_it() {
+    assert_snapshot!(report(include_str!("../cases/functions_after_a_name.txt")));
+}
+
 // [EXP-39], [EXP-40], [TYP-13], [TYP-19], [TYP-20], [TYP-37]
 #[test]
 fn trait_calls() {

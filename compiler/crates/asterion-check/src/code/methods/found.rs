@@ -325,7 +325,7 @@ impl<'program> Checker<'program, '_> {
 
     /// The module with the functions of a type. Types that are built into the language have one in
     /// the standard library (MOD-19).
-    pub(super) fn home(&self, ty: TyId) -> Option<FileId> {
+    pub(crate) fn home(&self, ty: TyId) -> Option<FileId> {
         match *self.unifier.get(ty) {
             Ty::Named(owner, _) => Some(owner.file),
             Ty::Primitive(primitive) => self.context.program().modules.find(&primitive.module()),
@@ -461,6 +461,6 @@ fn conversion(from: Primitive, name: &str, names: &[String]) -> Option<String> {
     Some(format!("the conversion is `{name}()`: {why}"))
 }
 
-pub(super) fn is_function(kind: &ItemKind) -> bool {
+pub(crate) fn is_function(kind: &ItemKind) -> bool {
     matches!(kind, ItemKind::Function | ItemKind::ExternFunction(_))
 }
