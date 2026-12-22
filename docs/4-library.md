@@ -367,6 +367,79 @@ fn publish[T](publisher: Publisher[T], value: T) -> Unit does Async
 fn subscribers[T](publisher: Publisher[T]) -> usize does Async
 ```
 
+## `std/aws`
+What every service of AWS asks for: keys, and requests that are signed with them.
+
+- `Keys`, an opaque type. Keys that requests are signed with. The secret one is in no text that this module makes. Traits: `Eq`, `Debug`.
+
+```ml
+/// Where keys come from.
+pub type Source =
+  /// These, which do not change.
+  | Given(Keys)
+  /// The address in a container that gives the temporary keys of its role, and what to say there
+  /// in the header `authorization`.
+  | Container { url: String, token: Option[String] }
+  /// The address in a virtual machine that gives the temporary keys of its role, which is
+  /// `http://169.254.169.254`.
+  | Machine(String)
+  deriving (Eq)
+// Traits: Eq
+
+/// Why there are no keys or no region.
+pub type AwsError =
+  /// The environment does not say it, with the names of the variables that would.
+  | NotSet(String)
+  /// The address in the container or the virtual machine gave no keys.
+  | NoKeys(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// The keys that requests are signed with now.
+pub effect AwsKeys {
+  /// The keys. Temporary ones are loaded when they are needed first, and again some minutes before
+  /// they end.
+  fn current() -> Keys does Fail[AwsError]
+  /// Says that AWS refused `keys` because their time was over. Gives whether there can be others.
+  fn refused(keys: Keys) -> Bool
+}
+```
+
+```ml
+/// Keys from their two parts, which AWS calls the access key and the secret access key.
+fn keys(id: String, secret: String) -> Keys
+
+/// Temporary keys, which AWS gives together with a session token.
+fn with_session(keys: Keys, session: String) -> Keys
+
+/// The region that `AWS_REGION` or `AWS_DEFAULT_REGION` names.
+fn region_from_env() -> String does Env, Fail[AwsError]
+
+/// Where the environment says that the keys come from: `AWS_ACCESS_KEY_ID` and
+/// `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN` for temporary ones, or else the container, or
+/// else the virtual machine.
+fn source_from_env() -> Source does Env, Fail[AwsError]
+
+/// Runs `body` with the keys of `source`. Temporary ones are kept, and tasks that need new ones at
+/// the same time ask for them once.
+fn with_keys[T, E](
+  source: Source,
+  body: fn() -> T does (AwsKeys, E),
+) -> T does Http, Async, Clock, E
+
+/// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb`, and
+/// with the header `x-amz-date`. The signature covers every header that the request has, so it is
+/// the last step before sending. It is that of every service except S3, which wants more headers
+/// and another form of the path.
+fn sign(
+  request: Request,
+  keys: local Keys,
+  region: local String,
+  service: local String,
+  time: Time,
+) -> Request
+```
+
 ## `std/char`
 Functions for `Char`.
 

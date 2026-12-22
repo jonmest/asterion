@@ -1,0 +1,300 @@
+//! What every service of AWS asks for: keys, and requests that are signed with them.
+
+import std/async with Async
+import std/clock with Clock, Duration, Time
+import std/digest with hex, hmac_sha256, sha256
+import std/env with Env
+import std/http with Http, Request
+import std/json with Json
+
+/// Keys that requests are signed with. The secret one is in no text that this module makes.
+pub opaque type Keys = { id: String, secret: String, session: Option[String] }
+  deriving (Eq)
+
+/// Only the part that is not a secret.
+impl Debug for Keys {
+  fn debug(self) -> String { "Keys(${self.id})" }
+}
+
+/// Keys from their two parts, which AWS calls the access key and the secret access key.
+pub fn keys(id: String, secret: String) -> Keys { Keys { id, secret, session: None } }
+
+/// Temporary keys, which AWS gives together with a session token.
+pub fn with_session(keys: Keys, session: String) -> Keys { { keys with session: Some(session) } }
+
+/// Where keys come from.
+pub type Source =
+  /// These, which do not change.
+  | Given(Keys)
+  /// The address in a container that gives the temporary keys of its role, and what to say there
+  /// in the header `authorization`.
+  | Container { url: String, token: Option[String] }
+  /// The address in a virtual machine that gives the temporary keys of its role, which is
+  /// `http://169.254.169.254`.
+  | Machine(String)
+  deriving (Eq)
+
+/// Why there are no keys or no region.
+pub type AwsError =
+  /// The environment does not say it, with the names of the variables that would.
+  | NotSet(String)
+  /// The address in the container or the virtual machine gave no keys.
+  | NoKeys(String)
+  deriving (Eq, Debug)
+
+impl Display for AwsError {
+  fn display(self) -> String {
+    match self {
+      NotSet(message) => message
+      NoKeys(message) => "no keys of AWS: ${message}"
+    }
+  }
+}
+
+/// The value of a variable that is set and not empty.
+fn variable(name: String) -> Option[String] does Env {
+  (try Env.var(name)).ok().filter(fn(value) !value.is_empty())
+}
+
+/// The region that `AWS_REGION` or `AWS_DEFAULT_REGION` names.
+pub fn region_from_env() -> String does Env, Fail[AwsError] {
+  match variable("AWS_REGION") {
+    Some(region) => region
+    None => variable("AWS_DEFAULT_REGION").or_fail(
+      NotSet("the environment variable `AWS_REGION` is not set"),
+    )
+  }
+}
+
+/// Where the environment says that the keys come from: `AWS_ACCESS_KEY_ID` and
+/// `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN` for temporary ones, or else the container, or
+/// else the virtual machine.
+pub fn source_from_env() -> Source does Env, Fail[AwsError] {
+  match (variable("AWS_ACCESS_KEY_ID"), variable("AWS_SECRET_ACCESS_KEY")) {
+    (Some(id), Some(secret)) => {
+      return Given(Keys { id, secret, session: variable("AWS_SESSION_TOKEN") })
+    }
+    (Some(_), None) =>
+      Fail.raise(NotSet("`AWS_ACCESS_KEY_ID` is set without `AWS_SECRET_ACCESS_KEY`"))
+    (None, _) => ()
+  }
+  for name in ["AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE"] {
+    if variable(name).is_some() {
+      Fail.raise(NotSet("keys by way of `${name}` are not supported"))
+    }
+  }
+  let token = variable("AWS_CONTAINER_AUTHORIZATION_TOKEN")
+  if let Some(path) = variable("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI") {
+    return Container { url: "http://169.254.170.2${path}", token }
+  }
+  if let Some(url) = variable("AWS_CONTAINER_CREDENTIALS_FULL_URI") {
+    return Container { url, token }
+  }
+  if variable("AWS_EC2_METADATA_DISABLED").map(fn(value) value.to_lower()) == Some("true") {
+    Fail.raise(
+      NotSet(
+        "the environment variables `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are not set",
+      ),
+    )
+  }
+  Machine(variable("AWS_EC2_METADATA_SERVICE_ENDPOINT").unwrap_or("http://169.254.169.254"))
+}
+
+/// Keys, and when they end if they are temporary.
+type Loaded = { keys: Keys, until: Option[Time] }
+
+/// The keys that requests are signed with now.
+pub effect AwsKeys {
+  /// The keys. Temporary ones are loaded when they are needed first, and again some minutes before
+  /// they end.
+  fn current() -> Keys does Fail[AwsError]
+  /// Says that AWS refused `keys` because their time was over. Gives whether there can be others.
+  fn refused(keys: Keys) -> Bool
+}
+
+/// Runs `body` with the keys of `source`. Temporary ones are kept, and tasks that need new ones at
+/// the same time ask for them once.
+pub fn with_keys[T, E](
+  source: Source,
+  body: fn() -> T does (AwsKeys, E),
+) -> T does Http, Async, Clock, E {
+  let mut held: Option[Loaded] = None
+  let loading = async.lock()
+  handle body() {
+    AwsKeys.current() => match source {
+      Given(keys) => resume(Ok(keys))
+      Container { .. } | Machine(_) => {
+        let now = Clock.now()
+        let found = if lasts(held, now, Duration.seconds(300)) {
+          Ok(held)
+        } else {
+          async.alone(loading, fn() {
+            // Another task can have loaded them meanwhile.
+            if lasts(held, now, Duration.seconds(300)) { return Ok(held) }
+            match try load(source) {
+              Ok(loaded) => {
+                held = Some(loaded)
+                Ok(held)
+              }
+              // The old ones are used to their end.
+              Err(error) =>
+                if lasts(held, now, Duration.seconds(0)) { Ok(held) } else { Err(error) }
+            }
+          })
+        }
+        resume(match found {
+          Ok(Some(loaded)) => Ok(loaded.keys)
+          Ok(None) => Err(NoKeys("there are none"))
+          Err(error) => Err(error)
+        })
+      }
+    }
+    AwsKeys.refused(keys) => match source {
+      Given(_) => resume(false)
+      Container { .. } | Machine(_) => {
+        if held.map(fn(loaded) loaded.keys) == Some(keys) { held = None }
+        resume(true)
+      }
+    }
+  }
+}
+
+/// Whether keys are there and can still be used `length` after `now`.
+fn lasts(loaded: local Option[Loaded], now: Time, length: Duration) -> Bool {
+  match loaded {
+    Some(Loaded { until: Some(end), .. }) => now.plus(length) < end
+    Some(Loaded { until: None, .. }) => true
+    None => false
+  }
+}
+
+/// Asks the address in the container or the virtual machine for keys. Each request is tried three
+/// times, for two seconds each.
+fn load(source: Source) -> Loaded does Http, Async, Fail[AwsError] {
+  match source {
+    Given(keys) => Loaded { keys, until: None }
+    Container { url, token } => {
+      let request = http.request(Get, url)
+      read_keys(
+        asked(match token {
+          Some(token) => request.with_header("authorization", token)
+          None => request
+        }),
+      )
+    }
+    Machine(address) => {
+      let first = http.request(Put, "${address}/latest/api/token")
+      let token = asked(first.with_header("x-aws-ec2-metadata-token-ttl-seconds", "21600"))
+      let folder = "${address}/latest/meta-data/iam/security-credentials/"
+      let get = fn(url: String) {
+        asked(http.request(Get, url).with_header("x-aws-ec2-metadata-token", token))
+      }
+      let role = get(folder).trim()
+      read_keys(get("${folder}${role}"))
+    }
+  }
+}
+
+/// The text of the answer to a request that is no secret and changes nothing.
+fn asked(request: Request) -> String does Http, Async, Fail[AwsError] {
+  let url = request.url
+  let mut problem = ""
+  for count in 0..3 {
+    if count > 0 { Async.sleep(Duration.millis(200)) }
+    match async.timeout(Duration.seconds(2), fn() try http.send(request)) {
+      Some(Ok(response)) if response.is_ok() => match try response.text() {
+        Ok(text) => return text
+        Err(error) => { problem = "${error}" }
+      }
+      Some(Ok(response)) => { problem = "`${url}` answered with the status ${response.status}" }
+      Some(Err(error)) => { problem = "${error}" }
+      None => { problem = "`${url}` did not answer" }
+    }
+  }
+  Fail.raise(NoKeys(problem))
+}
+
+/// Reads keys from the JSON that containers and virtual machines give.
+fn read_keys(text: String) -> Loaded does Fail[AwsError] {
+  let json = (try json.parse(text)).unwrap_or(Json.Null)
+  let field = fn(name: String) match json.field(name) {
+    Some(Text(value)) => value
+    _ => Fail.raise(NoKeys("the answer with the keys has no `${name}`"))
+  }
+  let ends = field("Expiration")
+  let until = match try Time.parse(ends) {
+    Ok(time) => time
+    Err(error) => Fail.raise(NoKeys("${error}"))
+  }
+  let keys = Keys {
+    id: field("AccessKeyId"),
+    secret: field("SecretAccessKey"),
+    session: Some(field("Token")),
+  }
+  Loaded { keys, until: Some(until) }
+}
+
+/// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb`, and
+/// with the header `x-amz-date`. The signature covers every header that the request has, so it is
+/// the last step before sending. It is that of every service except S3, which wants more headers
+/// and another form of the path.
+pub fn sign(
+  request: Request,
+  keys: local Keys,
+  region: local String,
+  service: local String,
+  time: Time,
+) -> Request {
+  let moment = "${"${time}".take(19).replace("-", "").replace(":", "")}Z"
+  let day = moment.take(8)
+  let dated = request.with_header("x-amz-date", moment)
+  let request = match keys.session {
+    Some(session) => dated.with_header("x-amz-security-token", session)
+    None => dated
+  }
+  let (host, path, query) = parts(request.url)
+  let mut headers: Map[String, String] = Map.from_array([("host", host)])
+  for header in request.headers {
+    let name = header.name.to_lower()
+    let value = header.value.split(" ").filter(fn(word) !word.is_empty()).join(" ")
+    headers = headers.insert(name, match headers.get(name) {
+      Some(before) if name != "host" => "${before},${value}"
+      _ => value
+    })
+  }
+  let names = headers.keys().join(";")
+  let lines = headers.to_array().map(fn(header) "${header.0}:${header.1}\n").join("")
+  let body = hex(sha256(request.body))
+  let whole = "${request.method}\n${path}\n${query}\n${lines}\n${names}\n${body}"
+  let scope = "${day}/${region}/${service}/aws4_request"
+  let text = "AWS4-HMAC-SHA256\n${moment}\n${scope}\n${hex(sha256(whole.to_bytes()))}"
+  let steps = [day, "${region}", "${service}", "aws4_request", text]
+  let signature = steps.fold("AWS4${keys.secret}".to_bytes(), fn(key, step) {
+    hmac_sha256(key, step.to_bytes())
+  })
+  request.with_header(
+    "authorization",
+    "AWS4-HMAC-SHA256 Credential=${keys.id}/${scope}, SignedHeaders=${names}, Signature=${hex(signature)}",
+  )
+}
+
+/// The host, the path, and the query of a URL as they are signed: the host as the header `host` has
+/// it, the segments of the path with `%` codes, and the query in the order of its names.
+fn parts(url: String) -> (String, String, String) {
+  let (scheme, rest) = url.split_once("://").unwrap_or(("", url))
+  let (before, query) = rest.split_once("?").unwrap_or((rest, ""))
+  let (host, path) = before.split_once("/").unwrap_or((before, ""))
+  let host = host.to_lower()
+  let host = match (scheme, host.strip_suffix(":443"), host.strip_suffix(":80")) {
+    ("https", Some(name), _) | ("http", _, Some(name)) => name
+    _ => host
+  }
+  let path = path.split("/").map(fn(segment) http.encode_segment(segment)).join("/")
+  let pairs = query
+    .split("&")
+    .filter(fn(pair) !pair.is_empty())
+    .map(fn(pair) {
+      pair.split_once("=").unwrap_or((pair, ""))
+    })
+  (host, "/${path}", pairs.sort().map(fn(pair) "${pair.0}=${pair.1}").join("&"))
+}
