@@ -40,7 +40,9 @@ impl Lowering<'_, '_> {
             (BuiltIn::Crypto(operation), _) => self.crypto(operation, &values),
             (BuiltIn::Regex(operation), _) => self.regex_built_in(operation, &values),
             (BuiltIn::Compress(operation), _) => self.compress(operation, &values),
-            (BuiltIn::ZoneIsKnown | BuiltIn::ZoneOffset, _) => self.of_zone(function, &values),
+            (BuiltIn::ZoneIsKnown | BuiltIn::ZoneOffset | BuiltIn::TestSeed, _) => {
+                self.of_system(function, &values)
+            }
             (BuiltIn::QuoteCharacter, [character]) => {
                 let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);
                 self.assign("quoted", Ty::String, quoted)
@@ -120,12 +122,17 @@ impl Lowering<'_, '_> {
         )))
     }
 
-    /// `zone_is_known(name)`, or `zone_offset(name, seconds)`, from the database of time zones.
-    fn of_zone(&mut self, function: BuiltIn, values: &[Valued]) -> Lowered<Valued> {
+    /// `zone_is_known(name)`, or `zone_offset(name, seconds)`, from the database of time zones, or
+    /// `test_seed()`, which `asterion test` was given.
+    fn of_system(&mut self, function: BuiltIn, values: &[Valued]) -> Lowered<Valued> {
         let locals = values.iter().map(|value| value.local).collect();
         if function == BuiltIn::ZoneIsKnown {
             let is_known = Value::Runtime(RuntimeFunction::ZoneIsKnown, locals);
             return self.assign("is_known", Ty::Bool, is_known);
+        }
+        if function == BuiltIn::TestSeed {
+            let seed = Value::Runtime(RuntimeFunction::TestSeed, locals);
+            return self.assign("seed", Ty::Integer(Integer::U64), seed);
         }
         let offset = Value::Runtime(RuntimeFunction::ZoneOffset, locals);
         self.assign("offset", Ty::Integer(Integer::I64), offset)

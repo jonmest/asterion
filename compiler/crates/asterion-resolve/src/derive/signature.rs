@@ -35,6 +35,8 @@ pub(crate) enum Derivable {
     ToAttribute,
     /// `FromAttribute` of `std/dynamo`, which is written as `Decode` is.
     FromAttribute,
+    /// `Arbitrary` of `std/property`.
+    Arbitrary,
 }
 
 /// The module with `Json` and the traits for it.
@@ -52,6 +54,9 @@ pub(crate) const CSV: &str = "std/csv";
 /// The module with the attributes of a database and the traits for them.
 pub(crate) const DYNAMO: &str = "std/dynamo";
 
+/// The module with the trait for values that are made up for tests.
+pub(crate) const PROPERTY: &str = "std/property";
+
 impl Derivable {
     const ALL: &[Self] = &[
         Self::Eq,
@@ -65,6 +70,7 @@ impl Derivable {
         Self::FromCsv,
         Self::ToAttribute,
         Self::FromAttribute,
+        Self::Arbitrary,
     ];
 
     /// The trait with this name.
@@ -85,6 +91,7 @@ impl Derivable {
             Self::FromCsv => "FromCsv",
             Self::ToAttribute => "ToAttribute",
             Self::FromAttribute => "FromAttribute",
+            Self::Arbitrary => "Arbitrary",
         }
     }
 
@@ -97,6 +104,7 @@ impl Derivable {
             Self::Arguments => Some(ARGS),
             Self::FromCsv => Some(CSV),
             Self::ToAttribute | Self::FromAttribute => Some(DYNAMO),
+            Self::Arbitrary => Some(PROPERTY),
         }
     }
 
@@ -114,6 +122,7 @@ impl Derivable {
             Self::FromCsv => "from_csv",
             Self::ToAttribute => "to_attribute",
             Self::FromAttribute => "from_attribute",
+            Self::Arbitrary => "arbitrary",
         }
     }
 
@@ -147,7 +156,7 @@ pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
         }
         Derivable::Decode => &["json"],
         Derivable::FromRow | Derivable::FromCsv => &["row"],
-        Derivable::Arguments => &[],
+        Derivable::Arguments | Derivable::Arbitrary => &[],
         Derivable::FromAttribute => &["attribute"],
     };
     names.iter().map(|name| symbols.intern(name)).collect()
@@ -273,6 +282,10 @@ impl Lowering<'_> {
             "arguments are read as a type that is not `opaque`; write `impl Arguments for ...` with \
              `args.value`, which can check the value"
                 .to_owned()
+        } else if written == Derivable::Arbitrary && form::is_opaque(&declaration.syntax) {
+            "values that are made up could break what an `opaque` type promises, so write \
+             `impl Arbitrary for ...`"
+                .to_owned()
         } else {
             self.checking_function(declaration, derivation, node)?;
             return Ok(of);
@@ -287,8 +300,9 @@ impl Lowering<'_> {
 
     /// The trait that a name after `deriving` means. `Encode`, `Decode`, and `Codec` mean the
     /// traits of `std/json`, `FromRow` that of `std/postgres`, `FromCsv` that of `std/csv`,
-    /// `Arguments` that of `std/args`, and `ToAttribute` and `FromAttribute` those of `std/dynamo`, if
-    /// the module has no such name of its own (TYP-39, PRG-28, PRG-32, PRG-50, PRG-52).
+    /// `Arguments` that of `std/args`, and `ToAttribute` and `FromAttribute` those of `std/dynamo`, and
+    /// `Arbitrary` that of `std/property`, if the module has no such name of its own (TYP-39, PRG-28,
+    /// PRG-32, PRG-50, PRG-52, MOD-25).
     /// `part` is the half of `Codec` that is asked for. Without it, `Codec` gives `Decode`, which is
     /// the half that can have a function.
     pub(crate) fn trait_after_deriving(

@@ -109,6 +109,8 @@ Every technical word we use, sorted by where you meet it.
 | **IANA**, **TZif** | The organization that keeps the list of all time zones, their names, such as `Europe/Stockholm`, and every change of their clocks. *TZif* is the form of a file with the changes of one zone |
 | **Log**, **entry**, **field** | What a program writes about its work. An *entry* has a level, which says how much it matters, a message, and *fields*, which are names with values. `std/log` writes them |
 | **Option**, **positional argument**, **command** (of a program) | What a person writes after the name of a program. An *option* has a name, as in `--port 80`, a *positional argument* has only its place, as the files of `cat a.txt b.txt`, and a *command* says what to do, as `add` in `notes add`. `std/args` reads them |
+| **Process**, **signal**, **session** | A *process* is a program that runs. A *signal* is a short message of the system to one: `SIGTERM` asks it to end, and `SIGKILL` ends it at once. A *session* is a process with those that it started and that did not leave it, so that a signal can reach all of them |
+| **Shell** | A program such as `sh` that reads commands as text, in which characters such as `*`, `;`, and `$` mean something. `std/process` runs programs without one |
 | **Link**, **permissions** (of a file) | A *link* is an entry in a folder that points to a file or folder somewhere else. The *permissions* say who may read, write, and run a file: `0o600` is only its user |
 | **Packed file** | A file whose content is put into the program when it is built (`std/packed`) |
 | **Standard error** | The second output of a program, for what is about its work and not its result. A terminal shows both |
@@ -215,6 +217,7 @@ Every technical word we use, sorted by where you meet it.
 | **Root certificates** | The list of those whose signature makes the certificate of a server valid. A system has one, and a program needs it to use TLS |
 | **Program image** | The code, data, and list of runtime functions of a native program, put after the start program in one executable. The runtime library maps it into memory and runs it |
 | **Start program** | `asterion-start`, the part of the runtime library that starts a native program. The image of the program is appended to a copy of it, and it finds the image through a trailer at the end of the file. `asterion-start-plain` is the same without TLS, HTTP/2, the client of Postgres, and compression, for a program that needs none of them, and `asterion-start-kafka` also has the client of Kafka. There is one of each for every kind of machine that native programs are built for |
+| **Property**, **seed** (of a test) | A *property* is what a function promises for every input, such as that sorting keeps all elements. `forall` of `std/property` tries it with inputs that are made up. They follow from a number, the *seed*, so the same seed gives the same inputs |
 | **Test runner** | The part of the start program that runs each test of a native program in a child process |
 | **Trailer** | A short record at the end of a native executable that says where the program image starts and how long it is |
 | **Fixup** | A place in the program image that the start program fills with an address when it loads the program |

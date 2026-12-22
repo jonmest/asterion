@@ -4,8 +4,10 @@
 //! that it takes it: then the caller gives up its reference. A result that is an object is new: the
 //! caller owns it.
 //!
-//! To add a function, add one line to the list in [`with_runtime_functions`], and write the function
-//! with the same name and parameters in `exports.rs` of the runtime library, which checks both.
+//! To add a function, add one line to the list in [`with_runtime_functions`], or to the one in
+//! `effect_functions.rs` if it is an operation of an effect of the system. Then write the function
+//! with the same name and the same number of parameters in `exports.rs` of the runtime library. The
+//! runtime library does not compile until both agree.
 
 /// Calls the macro `$then` with the list of all functions of the runtime library, in the order of
 /// their table. Each line is `fn name(parameters) -> result = Variant;`, where the result is
@@ -13,7 +15,8 @@
 #[macro_export]
 macro_rules! with_runtime_functions {
     ($then:ident) => {
-        $then! {
+        // Those of the effects of the system come after these.
+        $crate::with_effect_functions! { $then
             /// Reserves memory for an object of `bytes` bytes, and counts it as alive. The caller
             /// fills in all of its words.
             fn ast_alloc(bytes) -> Word = Alloc;
@@ -272,6 +275,8 @@ macro_rules! with_runtime_functions {
             fn ast_clock_now() -> Word = ClockNow;
             /// One if the database of time zones has the name, otherwise zero (PRG-58).
             fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
+            /// The seed of the inputs that tests make up (MOD-25).
+            fn ast_test_seed() -> Word = TestSeed;
             /// The seconds that a time zone is ahead of UTC at a moment, which is given in seconds
             /// since the start of 1970 in UTC (PRG-58).
             fn ast_zone_offset(name, seconds) -> Word = ZoneOffset;
@@ -348,119 +353,6 @@ macro_rules! with_runtime_functions {
             fn ast_http_kept(stream) -> Word = HttpKept;
             /// Gives back bytes for a stream, which the next `ast_http_kept` gives.
             fn ast_http_keep(stream, bytes) -> Nothing = HttpKeep;
-
-            // Files and the network (PRG-13, PRG-17). An operation that can fail gives back a
-            // `Result`. One that waits gives back the stop signal of a task that was cancelled
-            // meanwhile (EFF-36).
-            /// `Files.open(path, mode)`.
-            fn ast_files_open(path, mode) -> Pair = FilesOpen;
-            /// `Files.read(file, count)`.
-            fn ast_files_read(file, count) -> Pair = FilesRead;
-            /// `Files.read_line(file)`.
-            fn ast_files_read_line(file) -> Pair = FilesReadLine;
-            /// `Files.write(file, bytes)`.
-            fn ast_files_write(file, bytes) -> Pair = FilesWrite;
-            /// `Files.seek(file, position)`.
-            fn ast_files_seek(file, position) -> Pair = FilesSeek;
-            /// `Files.close(file)`.
-            fn ast_files_close(file) -> Nothing = FilesClose;
-            /// `Files.info(path)`.
-            fn ast_files_info(path) -> Pair = FilesInfo;
-            /// `Files.list(path)`.
-            fn ast_files_list(path) -> Pair = FilesList;
-            /// `Files.create_folder(path)`.
-            fn ast_files_create_folder(path) -> Pair = FilesCreateFolder;
-            /// `Files.rename(from, to)`.
-            fn ast_files_rename(from, to) -> Pair = FilesRename;
-            /// `Files.remove(path)`.
-            fn ast_files_remove(path) -> Pair = FilesRemove;
-            /// `FileSystem.entries(path)` (PRG-53).
-            fn ast_files_entries(path) -> Pair = FilesEntries;
-            /// `FileSystem.permissions(path)`.
-            fn ast_files_permissions(path) -> Pair = FilesPermissions;
-            /// `FileSystem.set_permissions(path, permissions)`.
-            fn ast_files_set_permissions(path, permissions) -> Pair = FilesSetPermissions;
-            /// `FileSystem.create_temporary_folder()`.
-            fn ast_files_create_temporary_folder() -> Pair = FilesCreateTemporaryFolder;
-            /// `Net.listen(address)`.
-            fn ast_net_listen(address) -> Pair = NetListen;
-            /// `Net.accept(listener)`.
-            fn ast_net_accept(listener) -> Pair = NetAccept;
-            /// `Net.connect(address)`.
-            fn ast_net_connect(address) -> Pair = NetConnect;
-            /// `Net.read(connection, count)`.
-            fn ast_net_read(connection, count) -> Pair = NetRead;
-            /// `Net.write(connection, bytes)`.
-            fn ast_net_write(connection, bytes) -> Pair = NetWrite;
-            /// `Net.close(connection)`.
-            fn ast_net_close(connection) -> Nothing = NetClose;
-            /// `Net.stop(listener)`.
-            fn ast_net_stop(listener) -> Nothing = NetStop;
-            // The web (PRG-18, PRG-19): servers, answers and bodies in parts, and the client.
-            /// `HttpServer.listen(address)`.
-            fn ast_http_listen(address) -> Pair = HttpListen;
-            /// `HttpServer.next(server)`.
-            fn ast_http_next(server) -> Pair = HttpNext;
-            /// `HttpServer.answer(asked, response)`.
-            fn ast_http_answer(asked, response) -> Pair = HttpAnswer;
-            /// `HttpServer.stop(server)`.
-            fn ast_http_stop(server) -> Nothing = HttpStop;
-            /// `HttpParts.listen(address)`.
-            fn ast_http_parts_listen(address) -> Pair = HttpPartsListen;
-            /// `HttpParts.answer(asked, status, headers)`.
-            fn ast_http_parts_answer(asked, status, headers) -> Pair = HttpPartsAnswer;
-            /// `HttpParts.send(request)`.
-            fn ast_http_parts_send(request) -> Pair = HttpPartsSend;
-            /// `HttpParts.write(writer, bytes)`.
-            fn ast_http_parts_write(writer, bytes) -> Pair = HttpPartsWrite;
-            /// `HttpParts.end(writer)`.
-            fn ast_http_parts_end(writer) -> Pair = HttpPartsEnd;
-            /// `HttpParts.reply(writer)`.
-            fn ast_http_parts_reply(writer) -> Pair = HttpPartsReply;
-            /// `HttpParts.stop(writer)`.
-            fn ast_http_parts_stop(writer) -> Nothing = HttpPartsStop;
-            /// `Http.open(request)`.
-            fn ast_http_open(request) -> Pair = HttpOpen;
-            /// `Http.read(stream, count)`.
-            fn ast_http_read(stream, count) -> Pair = HttpRead;
-            /// `Http.close(stream)`.
-            fn ast_http_close(stream) -> Nothing = HttpClose;
-            /// `HttpsServer.listen(address, keys)`.
-            fn ast_https_listen(address, keys) -> Pair = HttpsListen;
-            /// `HttpsServer.listen_in_parts(address, keys)`.
-            fn ast_https_listen_in_parts(address, keys) -> Pair = HttpsListenInParts;
-            /// `HttpsClient.open(request, keys)`.
-            fn ast_https_open(request, keys) -> Pair = HttpsOpen;
-            /// `HttpSetup.listen(address, settings)`.
-            fn ast_http_setup_listen(address, settings) -> Pair = HttpSetupListen;
-            // The client of Postgres (PRG-28).
-            /// `Postgres.open(options)`.
-            fn ast_postgres_open(options) -> Pair = PostgresOpen;
-            /// `Postgres.run(pool, within, query)`.
-            fn ast_postgres_run(pool, within, query) -> Pair = PostgresRun;
-            /// `Postgres.begin(pool, within, isolation)`.
-            fn ast_postgres_begin(pool, within, isolation) -> Pair = PostgresBegin;
-            /// `Postgres.commit(transaction)`.
-            fn ast_postgres_commit(transaction) -> Pair = PostgresCommit;
-            /// `Postgres.finish(transaction)`.
-            fn ast_postgres_finish(transaction) -> Nothing = PostgresFinish;
-            /// `Postgres.close(pool)`.
-            fn ast_postgres_close(pool) -> Nothing = PostgresClose;
-            // The client of Kafka (PRG-31).
-            /// `Kafka.open(options)`.
-            fn ast_kafka_open(options) -> Pair = KafkaOpen;
-            /// `Kafka.send(client, messages)`.
-            fn ast_kafka_send(client, messages) -> Pair = KafkaSend;
-            /// `Kafka.join(client, group)`.
-            fn ast_kafka_join(client, group) -> Pair = KafkaJoin;
-            /// `Kafka.next(member)`.
-            fn ast_kafka_next(member) -> Pair = KafkaNext;
-            /// `Kafka.done(member, place)`.
-            fn ast_kafka_done(member, place) -> Nothing = KafkaDone;
-            /// `Kafka.leave(member)`.
-            fn ast_kafka_leave(member) -> Pair = KafkaLeave;
-            /// `Kafka.close(client)`.
-            fn ast_kafka_close(client) -> Nothing = KafkaClose;
 
             // Numbers: reading them, checking that a number fits, converting, and the operations
             // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).

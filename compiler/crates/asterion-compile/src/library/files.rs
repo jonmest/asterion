@@ -146,6 +146,14 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/postgres.ast"),
     ),
     (
+        "std/process",
+        include_str!("../../../../../stdlib/src/process.ast"),
+    ),
+    (
+        "std/property",
+        include_str!("../../../../../stdlib/src/property.ast"),
+    ),
+    (
         "std/remote",
         include_str!("../../../../../stdlib/src/remote.ast"),
     ),
@@ -287,7 +295,8 @@ const ALWAYS: [&str; 24] = [
 ];
 
 /// The modules that `deriving` uses for a trait, also without an import.
-const DERIVED: [(&str, &str); 10] = [
+const DERIVED: &[(&str, &str)] = &[
+    ("Arbitrary", "std/property"),
     ("Arguments", "std/args"),
     ("Decode", "std/json"),
     ("Encode", "std/json"),

@@ -175,6 +175,7 @@ modules/MOD_23_failing_tests.ast
 modules/MOD_23_failures_in_tests.ast
 modules/MOD_23_failures_with_floats_and_collections.ast
 modules/MOD_24_own_names_before_the_prelude.ast
+modules/MOD_25_made_up_inputs.ast
 modules/MOD_30_arithmetic_when_a_panic_is_caught.ast
 modules/MOD_30_catching_a_panic_from_every_source.ast
 modules/MOD_30_expecting_a_panic.ast

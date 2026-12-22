@@ -118,7 +118,7 @@ fn programs_say(folder: &str, index: usize, of: usize) {
         package.to_str().unwrap(),
     ]);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
-    let printed = String::from_utf8(output.stdout).unwrap();
+    let printed = program::without_times(&String::from_utf8(output.stdout).unwrap());
     assert_eq!(printed.lines().collect::<Vec<_>>(), lines);
 }
 

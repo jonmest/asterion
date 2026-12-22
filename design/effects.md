@@ -49,14 +49,14 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Random` | Secure random numbers | yes | yes | yes | done | |
 | `Files` | File system | yes | no | yes | done | |
 | `FileSystem` | Links, permissions, and temporary folders | no | no | yes | done | |
+| `Processes` | Other programs | no | no | yes | done | |
 | `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
 | `Postgres` | Connections to a Postgres database | no | no | yes | done | |
 | `Kafka` | Connections to servers of Kafka | no | no | yes | done | |
-| `Process` | Starting other programs | yes | no | yes | deferred | `Async` |
 | `Async` | Tasks, channels, and timers | yes | yes | yes | partial | Replies and saved `resume` (`later/tasks.md`) |
 | `IO` | Calls to foreign code | yes | yes | yes | partial | C (`later/foreign-code.md`); a foreign function with `Async` waits for its promise (`FFI-12`) |
 
-`PRG-06` lists all of them except `Async` and `Process`, which are only in `later/`.
+`PRG-06` lists all of them.
 
 ## 4. What Each System Effect Can Do
 "Source" says where an operation comes from. Without one, it is only an idea.
@@ -108,9 +108,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time, and the client sends a request body in parts | `listen`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `serve_in_parts`, `body_stream`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19` | done | Native programs only. A browser cannot send a request body in parts |
 | `Postgres` | Ask a Postgres database, with transactions | `open`, `run`, `begin`, `commit`, `finish`, `close`, and `connect`, `connect_with` of `std/postgres`, which handle `Database` | `PRG-28` | done | Machine code only |
 | `Kafka` | Send messages, and read them as a member of a group | `open`, `send`, `join`, `next`, `done`, `leave`, `close`, and `connect`, `connect_with` of `std/kafka`, which handle `Messages` | `PRG-31` | done | Machine code only |
-| `Process` | Start a program, and wait for its exit code | | `later/backends.md` | deferred | `Async` |
-| | Its input and output | | | open | The same |
-| | Stop it | | | open | The same |
+| `Processes` | Run a program, or start it and talk with it; stop it with all it started | `run`, `start`, `read`, `read_line`, `write`, `end_input`, `wait`, `stop` | `PRG-60` | done | |
 | `Async` | Tasks that belong to a scope | `scope`, `spawn`, `start`, `wait`, `check` | `EFF-21`, `EFF-22`, `EFF-31`, `EFF-35`, `EFF-36` | done | |
 | | Tasks in parallel, and handlers that tasks share | none | `EFF-32`, `EFF-33` | partial | Checked on every target. The turn of a clause needs a lock in machine code, which does not exist yet; on JavaScript it holds by itself. `async.simulate` tries only one order |
 | | Clauses that go on after `resume` around code that runs tasks | none | `EFF-34` (`later/tasks.md`) | open | The owner decides between a bound such as `NoAsync`, a check at the call, and no rule |

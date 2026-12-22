@@ -32,6 +32,7 @@ use crate::packages::new::{self, Kind};
 use crate::packages::search::targets::Purpose;
 use crate::packages::{editor, workspace};
 use crate::run::Replace;
+use crate::test::Chosen;
 use crate::text::Shown;
 
 /// What `asterion --version` says after the name (ARC-30). The recipes that build an `asterion` to
@@ -175,15 +176,14 @@ fn run_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
 /// Runs `asterion test`, on the target that the arguments choose.
 fn test_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let (path, asked) = (program_path(arguments), target::asked(arguments));
-    each(
-        path,
-        Heading::Output,
-        |path, std, replace, err| match target::chosen(path, asked, Purpose::Tests, err)? {
-            Some(Target::Browser) => test::run(path, std, replace, err),
-            Some(Target::Native(machine)) => build::native::test(path, machine, std, replace, err),
+    each(path, Heading::Output, |path, std, replace, err| {
+        let chosen = Chosen::new(arguments, replace);
+        match target::chosen(path, asked, Purpose::Tests, err)? {
+            Some(Target::Browser) => test::run(path, std, chosen, err),
+            Some(Target::Native(machine)) => build::native::test(path, machine, std, chosen, err),
             None => Ok(ExitCode::FAILURE),
-        },
-    )
+        }
+    })
 }
 
 /// Runs `asterion new` or `asterion init`, if it is one of them (PKG-20).
@@ -361,7 +361,9 @@ fn command() -> Command {
                         .help("What the program gets as its arguments"),
                 ),
         )
-        .subcommand(about_program("test", "Runs the tests of a program").arg(target::argument()))
+        .subcommand(test::with_arguments(
+            about_program("test", "Runs the tests of a program").arg(target::argument()),
+        ))
         .subcommand(commands::update_command())
 }
 

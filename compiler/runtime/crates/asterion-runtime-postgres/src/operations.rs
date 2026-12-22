@@ -198,6 +198,7 @@ pub fn unused(handle: Handle, number: u64) {
         | Handle::Server
         | Handle::Stream
         | Handle::Asked
-        | Handle::Writer => {}
+        | Handle::Writer
+        | Handle::Process => {}
     }
 }

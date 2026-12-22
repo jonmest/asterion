@@ -35,6 +35,7 @@
   | `Env` | Arguments and environment variables |
   | `Files` | File system |
   | `FileSystem` | Links, permissions, and temporary folders (`[PRG-53]`) |
+  | `Processes` | Other programs (`[PRG-60]`) |
   | `Net` | Network connections |
   | `Http` | Requests to web servers |
   | `HttpsClient` | Requests that present a certificate |
@@ -252,6 +253,71 @@ Each effect is in the module of the standard library with its name, such as `std
   - It is a compile-time error if there is no file at the path, if the path or a link leads out of the folder, or if a file for `text` is not UTF-8.
   - A changed file is a changed program: `asterion dev` builds again (`[PKG-22]`), and `build.json` has another `input` (`[PKG-19]`).
   - A top-level `let` reads the bytes once. In a function, every call of `packed.bytes` makes the array again.
+- **[PRG-60]** **Other programs:** `std/process` has the system effect `Processes`, which runs other programs. Only the native target has it:
+  ```ml
+  pub effect Processes {
+    fn run(command: Command) -> Finished does Fail[ProcessError]
+    fn start(command: Command) -> Process does Fail[ProcessError]
+    fn read(process: local Process, from: Source, count: usize) -> Array[u8] does Fail[ProcessError]
+    fn read_line(process: local Process, from: Source) -> Option[String] does Fail[ProcessError]
+    fn write(process: local Process, bytes: Array[u8]) -> Unit does Fail[ProcessError]
+    fn end_input(process: local Process) -> Unit
+    fn wait(process: local Process) -> Exit
+    fn stop(process: Process) -> Unit
+  }
+
+  pub type Finished = { exit: Exit, output: Array[u8], errors: Array[u8] }
+  pub type Exit = Code(i32) | Signal(i32)
+  pub type Source = Output | Errors
+
+  fn main() -> Unit does Processes, Console, Fail[ProcessError] {
+    let git = process.command("git", ["status", "--short"])
+    print(process.output({ git with folder: Some("shop") }))
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `command` | `fn(String, Array[String]) -> Command`, for a program and its arguments |
+  | `output` | `fn(Command) -> String does (Processes, Fail[ProcessError])` |
+  | `succeed` | `fn(Command) -> Finished does (Processes, Fail[ProcessError])` |
+  | `started[T, E]` | `fn(Command, fn(local Process) -> T does (Processes, E)) -> T does (Processes, Fail[ProcessError], E)` |
+  | `write_text` | `fn(local Process, local String) -> Unit does (Processes, Fail[ProcessError])` |
+  | `answered[T, E]` | For tests: `fn(fn(Command) -> Result[Finished, ProcessProblem] does E, fn() -> T does (Processes, E)) -> T does E` |
+  | `prints` | `fn(local String) -> Finished`: exit code 0 with a text as the output, for `answered` |
+  | `process`, `number` | For an own handler of `Processes`: make a `Process` from a number, and read the number |
+
+  - **No shell:** The arguments are a list, and the program gets each one as it is, with spaces, quotes, `*`, and `$`. A program without a `/` in its name is looked for in the folders of the variable `PATH` that it gets.
+  - **A `Command`** is changed with `with`. Its other fields are:
+
+    | Field | Meaning | From `command` |
+    |---|---|---|
+    | `folder` | The folder that the program starts in, or `None` for that of this program | `None` |
+    | `variables` | `Added(pairs)`: the environment variables of this program, and these names and values. `Only(pairs)`: these and no others | `Added([])` |
+    | `input` | What the program reads from its standard input | Nothing |
+    | `output`, `errors` | `Kept` for this program to read, `Shown` where this program writes its own, such as a terminal, or `Dropped` | `Kept` |
+    | `most` | How many bytes of each of the two `run` keeps | 16 MiB (16,777,216) |
+    | `within` | How long `run` lets the program run | `None`, without an end |
+
+  - **`run`** waits until the program has ended, and gives how it ended and what it wrote. Every exit code is a result and no failure. With more output than `most`, or after `within`, it stops the program and fails. **`succeed`** does the same and fails with `Failed` unless the exit code is 0, and **`output`** then gives the output as text.
+  - **`start`** gives a program that runs. `write` gives it more input after that of the command, until `end_input`, which a program that reads to the end waits for. `read` and `read_line` are those of `Files` (`[PRG-13]`), and several tasks can read and write at once. A program waits when it writes more than the system keeps, about 64 KiB, until someone reads it, so an output that nobody reads is `Shown` or `Dropped`. `wait` gives how the program ended, as often as it is asked. `most` and `within` are only for `run`: `async.timeout` limits the others. `started` lends its process, so other tasks cannot have it: for them, use `start` with `defer Processes.stop(process)`.
+  - **Nothing stays behind:** `stop` ends the program with everything that it started: it sends `SIGTERM`, sends `SIGKILL` to what is still there after 5 seconds, and returns when nothing is. Using the process afterwards, or stopping it twice, is a panic. `started` stops the program however its function ends, and `run` when its task is cancelled. When the last reference to a process goes, or this program ends, also by a failure, a panic, or Ctrl-C (`[PRG-05]`), it is stopped as well. When a program ends on its own, what it started and left running is stopped in the same way.
+    - This reaches every process of the session that the program is started in, which is a new one. Only a process that made a session of its own, as servers do that go to the background, is not found.
+    - If this program is ended by `SIGKILL`, or at once by a second Ctrl-C, there is no time for this: the program gets `SIGTERM` or `SIGKILL` from the system, and what it started may stay.
+  - **What the program gets:** the two outputs and the input as above, and no other open file or connection of this program. As it has a session of its own, it has no terminal to ask at, even with `Shown`: a program that asks for a password fails instead of waiting.
+  - **Failures:** `ProcessError` is `{ program, problem }` and implements `Display`. No message has the arguments or the variables, which may be secret. A `ProcessProblem` is:
+
+    | Problem | Meaning |
+    |---|---|
+    | `NotFound` | There is no such program |
+    | `NotAllowed` | This program may not run it |
+    | `NoFolder(String)` | The folder to start in is not there |
+    | `Failed { exit, errors }` | It ended with another exit code than 0, or by a signal, and wrote this to its error output |
+    | `TooMuchOutput(usize)`, `TookTooLong(Duration)` | A limit of the command was reached |
+    | `InputEnded` | `write` after the program closed its input, or after `end_input` |
+    | `NotText` | The output is not UTF-8 |
+    | `Other(String)` | Another problem, with the message of the system |
+  - **Tests:** `answered(answer, body)` runs no program. `answer` gets each command that `body` runs or starts, and says how it ended, or why it does not run. A started program has written all of its output at once, and what is written to it goes nowhere.
 - **[PRG-14]** **`Clock`:**
   ```ml
   pub effect Clock {

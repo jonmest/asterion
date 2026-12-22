@@ -85,6 +85,27 @@ fn a_type_of_arguments_is_open_and_has_only_parts_that_can_be_read() {
     }
 }
 
+// [MOD-25], [TYP-24]
+#[test]
+fn a_type_whose_values_are_made_up_is_open_and_has_only_parts_that_can_be() {
+    let opaque = "values that are made up could break what an `opaque` type promises";
+    for (code, message) in [
+        ("opaque type A = i32 deriving (Arbitrary)", opaque),
+        ("opaque type A = { b: i32 } deriving (Arbitrary)", opaque),
+        (
+            "type B = { c: i32 }\ntype A = { b: B } deriving (Arbitrary)",
+            "`B` does not implement `Arbitrary`",
+        ),
+        (
+            "type A = | B(fn() -> i32) deriving (Arbitrary)",
+            "does not implement `Arbitrary`",
+        ),
+    ] {
+        let problems = problems(code);
+        assert!(problems.contains(message), "{code}\n{problems}");
+    }
+}
+
 // [PRG-32], [TYP-24], [MOD-21]
 #[test]
 fn a_type_of_attributes_can_derive_them_and_an_opaque_one_names_its_check() {

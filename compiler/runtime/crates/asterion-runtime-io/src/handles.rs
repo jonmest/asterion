@@ -32,10 +32,12 @@ pub enum Handle {
     Pool,
     /// A `Transaction` of `std/postgres`.
     Transaction,
+    /// A `Process` of `std/process`.
+    Process,
 }
 
 impl Handle {
-    const ALL: [Handle; 9] = [
+    const ALL: [Handle; 10] = [
         Handle::File,
         Handle::Connection,
         Handle::Listener,
@@ -45,6 +47,7 @@ impl Handle {
         Handle::Writer,
         Handle::Pool,
         Handle::Transaction,
+        Handle::Process,
     ];
 
     /// The first word of its `Held`, which no value of `asterion-runtime-tasks` has.
@@ -59,6 +62,7 @@ impl Handle {
             Handle::Writer => 107,
             Handle::Pool => 108,
             Handle::Transaction => 109,
+            Handle::Process => 110,
         }
     }
 }
@@ -131,6 +135,9 @@ static POOLS: Numbers = Numbers::after(0);
 /// The numbers of transactions.
 static TRANSACTIONS: Numbers = Numbers::after(0);
 
+/// The numbers of processes.
+static PROCESSES: Numbers = Numbers::after(0);
+
 /// The numbers that a kind of handle takes its own from.
 fn numbers(handle: Handle) -> &'static Numbers {
     match handle {
@@ -142,6 +149,7 @@ fn numbers(handle: Handle) -> &'static Numbers {
         Handle::Writer => &WRITERS,
         Handle::Pool => &POOLS,
         Handle::Transaction => &TRANSACTIONS,
+        Handle::Process => &PROCESSES,
     }
 }
 

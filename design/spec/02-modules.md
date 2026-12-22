@@ -61,6 +61,8 @@
     assert(try parse("anna") == Err(MissingAt))
   }
   ```
+  - `asterion test` runs every test of a package, in the order of the modules and of their code, and writes one line for each on the standard output, `ok <module>: <name>`, or `failed <module>: <name>: <why>`, and then how many passed. After the name of a test that took a second or longer, the line says how long, as in `ok cart: many orders (1.4s)`.
+  - `asterion test --only <text>` runs only the tests with this text in `<module>: <name>`, so `--only "cart: "` runs those of one module. If there is none, it says so on the standard error.
 - **[MOD-23]** A test fails if it panics or if a `Fail` reaches the end of the test unhandled; otherwise it passes. `assert(condition)`, in the prelude, panics when the condition is false. The message of that panic says that an assertion does not hold, and on the next line gives the path of the file in its package, the line of the call, and the call as it is written. If the condition is a comparison with `==`, `!=`, `<`, `<=`, `>`, or `>=` whose operands have a type that implements `Debug`, the message ends with the `Debug` text of the two operands, `left` and `right`, each on its own line. In the code of a test and of a test file (`[MOD-03]`), if one of the two is longer than 50 bytes and they differ, the message shows how instead: both texts are put on lines, with each part of a long value and each line of a long text on a line of its own, `-` stands before a line that only the left value has and `+` before one that only the right value has, marks under two such lines show the part that differs, and `...` stands for lines that are the same and not near a difference. The operands are still evaluated once each, in the order of the code. All effects other than `Fail` SHALL be handled inside the test. The test runner, which is not part of the program, notices the panic and goes on with the next test. A test is over only when the timers that it started through foreign code are over, and a panic in a function that foreign code calls until then is a panic of the test. A test whose timers are not over after 5 seconds fails, and its timers are stopped.
 - **[MOD-30]** **Expecting a panic:** `assert_panics(body)` of `std/testing` runs `body`, a function without parameters, and gives the message of the panic that ends it, as a `String`, with the line of its place after it as `[MODE-26]` says. So a test can check what a function does when its caller makes a mistake:
   ```ml
@@ -76,3 +78,38 @@
   - A panic ends `body` as it ends a program (`[MODE-26]`): the `defer` expressions that are pending inside `body` do not run, no `handle` or `try` inside `body` sees it, and nothing in `body` can catch it, except another `assert_panics`. Only the call of `assert_panics` stops it, and the code after the call goes on as in any test: values that `body` changed stay changed, and the `defer` expressions and handlers around the call work as always.
   - A panic in a task that `body` starts in a scope inside of `body` ends that scope and is then the panic of `body` (`[EFF-22]`). The same holds under `async.simulate` inside of `body`, and `assert_panics` may also be inside of `async.simulate`. A panic of a task that `body` did not start is not caught by it.
   - Only the code of a test can call `assert_panics`: the body of a `test` (`[MOD-22]`) and the code of a test file (`[MOD-03]`), which are both left out of a program. Anywhere else it is a compile-time error, so a program still cannot catch a panic.
+- **[MOD-25]** **Tests with many inputs:** `forall(property)` of `std/property` calls a function with 100 inputs that it makes up. The test fails with the first input for which the function panics or fails:
+  ```ml
+  import std/property with forall
+
+  test "reversing twice changes nothing" {
+    forall(fn(items: Array[i32]) {
+      assert(items.reverse().reverse() == items)
+    })
+  }
+  ```
+  - Its type is `fn forall[T: Arbitrary + Debug, X: Display, E](property: fn(T) -> Unit does (Fail[X], E)) -> Unit does E`. A function with several inputs takes a tuple. For an input that the property says nothing about, the function returns.
+  - **The input is made smaller:** After a failure, `forall` looks for a simpler input with which the function also fails: a shorter array, a number nearer to 0, an earlier variant. The test fails with the simplest one that it found, as the `Debug` text of it, which looks like the code that creates it, with the message of its failure, and with the seed:
+    ```text
+    failed main: reversing changes nothing: the property does not hold for this input:
+        [1, 0]
+      an assertion does not hold
+      main.ast:5: assert(items.reverse() == items)
+        left:  [0, 1]
+        right: [1, 0]
+      seed 0: input 3 failed first, and was made smaller 37 times
+      main.ast:3 in test "reversing changes nothing"
+    ```
+  - **The same inputs every time:** The inputs follow from a number, the **seed**, which is 0. So a test gives the same result until the code changes. `asterion test --seed <number>` takes other inputs, and with the seed of a failure the same ones. The first input is always the simplest value of the type.
+  - **`Arbitrary`** is the trait of types whose values can be made up. `std/property` has it for `Unit`, `Bool`, `Char`, `String`, all numbers, `Option`, `Result`, `List`, `Array`, tuples of two to four, `Map`, `Set`, `Duration`, `Time`, `Date`, and `Decimal`. Values at the edges, such as the largest number, `NaN`, an empty text, and characters of several bytes, come more often than others.
+  - `deriving (Arbitrary)` writes it for a record and a sum type. The name needs no import. Every type inside needs the trait too, and a type parameter gets it as a bound. An `opaque` type cannot derive it, because values that somebody made up could break what its module promises. It is written by hand, from the values of other types or from `Choices.choose(most)`, which gives a number from 0 to `most`:
+    ```ml
+    impl Arbitrary for Email {
+      fn arbitrary() -> Email does Choices {
+        Email("${Choices.choose(999)}@example.com")
+      }
+    }
+    ```
+    An input is made smaller by choosing smaller numbers and fewer of them, and never by changing the value. So what such an implementation promises holds for the small inputs as well, and nothing has to be written for them. The simplest value SHOULD be the one for which every choice is 0.
+  - An input that takes more than 2000 choices is given up, so types that contain themselves are fine. If this happens to every input of a test, the test fails and says so.
+  - Only the code of a test can call `forall`, as with `assert_panics` (`[MOD-30]`), whose words about a panic hold here as well: pending `defer` expressions of the function do not run, and changes that it made before the panic stay.
