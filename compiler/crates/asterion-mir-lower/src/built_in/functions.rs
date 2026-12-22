@@ -40,6 +40,7 @@ impl Lowering<'_, '_> {
             (BuiltIn::Crypto(operation), _) => self.crypto(operation, &values),
             (BuiltIn::Regex(operation), _) => self.regex_built_in(operation, &values),
             (BuiltIn::Compress(operation), _) => self.compress(operation, &values),
+            (BuiltIn::Grpc(operation), _) => self.grpc(operation, &values),
             (BuiltIn::ZoneIsKnown | BuiltIn::ZoneOffset, _) => self.of_zone(function, &values),
             (BuiltIn::QuoteCharacter, [character]) => {
                 let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);

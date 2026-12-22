@@ -9,6 +9,8 @@ mod redirects;
 #[cfg(feature = "tls")]
 mod refusals;
 mod requests;
+#[cfg(feature = "tls")]
+pub mod shared;
 mod target;
 #[cfg(feature = "tls")]
 mod tls;

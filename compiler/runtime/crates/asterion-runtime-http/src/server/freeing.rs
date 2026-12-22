@@ -21,6 +21,8 @@ pub fn unused(handle: Handle, number: u64) {
         | Handle::Connection
         | Handle::Listener
         | Handle::Pool
-        | Handle::Transaction => {}
+        | Handle::Transaction
+        | Handle::GrpcServer
+        | Handle::GrpcCall => {}
     }
 }

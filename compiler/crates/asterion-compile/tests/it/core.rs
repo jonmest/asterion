@@ -15,11 +15,13 @@ fn core(text: &str) -> String {
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
     let core = compilation.program.unwrap().to_string();
     let prelude = program::compile("").program.unwrap().to_string();
-    // The functions of all modules come before the first implementation.
-    let (functions, implementations) = prelude.split_at(prelude.find("\nimpl ").unwrap() + 1);
+    // The functions of all modules come first, then their values, and then the implementations.
+    let (before, implementations) = prelude.split_at(prelude.find("\nimpl ").unwrap() + 1);
+    let (functions, values) = before.split_at(before.find("\nlet ").unwrap() + 1);
     let rest = core.strip_prefix(functions).unwrap();
-    assert!(rest.contains(implementations));
-    rest.replacen(implementations, "", 1)
+    assert!(rest.contains(values) && rest.contains(implementations));
+    rest.replacen(values, "", 1)
+        .replacen(implementations, "", 1)
 }
 
 #[test]
@@ -357,10 +359,10 @@ fn the_way_to_what_is_reached_is_the_shortest_one() {
     let code = "
 fn main() -> Unit { long(); let _ = short() }
 fn long() -> Unit { longer() }
-fn longer() -> Unit { let _ = target() }
-fn short() -> i32 { target() }
-fn target() -> i32 { 1 }
-fn unused() -> i32 { target() }
+fn longer() -> Unit { let _ = goal() }
+fn short() -> i32 { goal() }
+fn goal() -> i32 { 1 }
+fn unused() -> i32 { goal() }
 test \"a\" { longer() }
 ";
     let program = program::compile(code).program.unwrap();
@@ -384,9 +386,9 @@ test \"a\" { longer() }
         let way = reach.way_to(id(to));
         way.iter().map(name).collect::<Vec<_>>().join(", ")
     };
-    assert_eq!(way(Entry::Main, "target"), "main, short, target");
+    assert_eq!(way(Entry::Main, "goal"), "main, short, goal");
     assert_eq!(way(Entry::Main, "unused"), "");
-    assert_eq!(way(Entry::Tests, "target"), "test 0, longer, target");
+    assert_eq!(way(Entry::Tests, "goal"), "test 0, longer, goal");
     assert_eq!(way(Entry::Tests, "short"), "");
 }
 

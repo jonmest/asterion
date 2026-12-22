@@ -43,6 +43,7 @@ pub use natives::freed;
 pub use outside::{Parked, cancel_task, park, stop_main};
 pub use running::{in_task, running_task};
 pub use scheduler::tokio;
+pub use scopes::time_left;
 pub use stopping::{ask, asked, is_stopped};
 pub use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
 

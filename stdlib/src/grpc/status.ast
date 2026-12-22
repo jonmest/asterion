@@ -1,0 +1,176 @@
+//! How a call of gRPC fails. Programs use `std/grpc`, which has these types too.
+
+import std/crypto/encoding
+import std/grpc/details
+import std/http with Header
+import std/proto with Message, ProtoError
+import std/proto/known with Any
+
+/// Why a call failed, as all programs with gRPC say it.
+pub type Code =
+  /// Who asked does not want the answer any more.
+  | Cancelled
+  /// Nothing more is known, as when a server does not say.
+  | Unknown
+  /// The request is wrong, whatever the server has.
+  | InvalidArgument
+  /// The time for the call was up before the answer.
+  | DeadlineExceeded
+  | NotFound
+  | AlreadyExists
+  /// The caller may not do this. Without a caller that is known, it is `Unauthenticated`.
+  | PermissionDenied
+  /// A limit was reached, or the server has no more room.
+  | ResourceExhausted
+  /// What the server has is not in the state for this, as a folder that is not empty.
+  | FailedPrecondition
+  /// Another call came in between. Trying all of it again can work.
+  | Aborted
+  /// The request goes past the end of something.
+  | OutOfRange
+  /// The server does not have this method.
+  | Unimplemented
+  /// Something broke that should not.
+  | Internal
+  /// The server cannot be reached, or does not take calls now. Trying again can work.
+  | Unavailable
+  /// Something was lost for good.
+  | DataLoss
+  /// It is not known who calls.
+  | Unauthenticated
+  deriving (Eq, Debug)
+
+/// The name of the code in all languages, such as `NOT_FOUND`.
+impl Display for Code {
+  fn display(self) -> String {
+    names[codes.position(fn(known) known == self).unwrap_or(1)]
+  }
+}
+
+let names: Array[String] = [
+  "CANCELLED",
+  "UNKNOWN",
+  "INVALID_ARGUMENT",
+  "DEADLINE_EXCEEDED",
+  "NOT_FOUND",
+  "ALREADY_EXISTS",
+  "PERMISSION_DENIED",
+  "RESOURCE_EXHAUSTED",
+  "FAILED_PRECONDITION",
+  "ABORTED",
+  "OUT_OF_RANGE",
+  "UNIMPLEMENTED",
+  "INTERNAL",
+  "UNAVAILABLE",
+  "DATA_LOSS",
+  "UNAUTHENTICATED",
+]
+
+let codes: Array[Code] = [
+  Cancelled,
+  Unknown,
+  InvalidArgument,
+  DeadlineExceeded,
+  NotFound,
+  AlreadyExists,
+  PermissionDenied,
+  ResourceExhausted,
+  FailedPrecondition,
+  Aborted,
+  OutOfRange,
+  Unimplemented,
+  Internal,
+  Unavailable,
+  DataLoss,
+  Unauthenticated,
+]
+
+/// The number of a code. A call that worked has the number 0, which is no code.
+pub fn number(code: Code) -> u32 {
+  let place = codes.position(fn(known) known == code).unwrap_or(1)
+  place.try_to_u32().unwrap_or(1) + 1
+}
+
+/// The code with a number. One that is not known is `Unknown`.
+pub fn code_of(number: u32) -> Code {
+  codes.get(number.to_usize().saturating_sub(1)).unwrap_or(Unknown)
+}
+
+/// How a call failed.
+pub type Status = {
+  code: Code,
+  /// Why, for people who work with the programs. It can be shown to everyone who calls.
+  message: String,
+  /// Why, for programs: messages such as those of `std/grpc/details`.
+  details: Array[Any],
+  /// More that the server sent at the end, as names and values.
+  trailers: Array[Header],
+} deriving (Eq, Debug)
+
+/// Such as `there is no order 7 (NOT_FOUND)`.
+impl Display for Status {
+  fn display(self) -> String {
+    if self.message.is_empty() { "${self.code}" } else { "${self.message} (${self.code})" }
+  }
+}
+
+/// The failure of a call, as in `Fail.raise(grpc.status(NotFound, "there is no order 7"))`.
+pub fn status(code: Code, message: String) -> Status {
+  Status { code, message, details: [], trailers: [] }
+}
+
+/// The status with one more detail for programs, such as a `RetryInfo` or a `BadRequest` of
+/// `std/grpc/details`, or a message of your own.
+pub fn with_detail[T: Message](status: Status, detail: T) -> Status {
+  { status with details: status.details.push(known.any(detail)) }
+}
+
+/// The first detail of a type, as in `let retry: Option[RetryInfo] = status.detail()`.
+pub fn detail[T: Message](status: Status) -> Option[T] {
+  status.details.find_map(fn(any) {
+    let read: Result[Option[T], ProtoError] = try any.unpacked()
+    read.unwrap_or(None)
+  })
+}
+
+/// Whether the same call can work a moment later, as `resilience.retry` asks.
+pub fn is_transient(status: Status) -> Bool {
+  status.code == Unavailable || status.code == ResourceExhausted || status.code == Aborted
+}
+
+/// The name of the header with the details.
+fn details_header() -> String { "grpc-status-details-bin" }
+
+/// The status in the end of a call, which is not 0.
+pub fn received(number: u32, message: String, trailers: Array[Header]) -> Status {
+  let is_details = fn(header: Header) header.name == details_header()
+  let written = trailers.find(is_details).and_then(fn(header) binary(header.value))
+  let read = written.and_then(fn(bytes) {
+    let read: Result[details.Status, ProtoError] = try proto.decode(bytes)
+    read.ok()
+  })
+  Status {
+    code: code_of(number),
+    message,
+    details: read.map(fn(read) read.details).unwrap_or([]),
+    trailers: trailers.filter(fn(header) !is_details(header)),
+  }
+}
+
+/// The bytes in the value of a header whose name ends in `-bin`.
+pub fn binary(value: String) -> Option[Array[u8]] {
+  encoding.from_base64(value.split(",").first().unwrap_or("").trim())
+}
+
+/// The headers at the end of a call that failed.
+pub fn sent(status: Status) -> Array[Header] {
+  if status.details.is_empty() { return status.trailers }
+  let whole = {
+    details.Status.empty() with
+      code: number(status.code).try_to_i32().unwrap_or(2),
+      message: status.message,
+      details: status.details,
+  }
+  let bytes = proto.encode(whole)
+  status.trailers.push(Header { name: details_header(), value: encoding.base64(bytes) })
+}

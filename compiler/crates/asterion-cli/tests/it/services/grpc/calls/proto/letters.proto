@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package letters.v1;
+
+message Letter {
+  string text = 1;
+  // How long the post waits before it gives an answer.
+  int64 pause_millis = 2;
+}
+
+message Count {
+  int32 letters = 1;
+}
+
+// Carries letters.
+service Post {
+  rpc Echo(Letter) returns (Letter);
+  // The letter again and again.
+  rpc Repeat(Letter) returns (stream Letter);
+  rpc Collect(stream Letter) returns (Count);
+  rpc Talk(stream Letter) returns (stream Letter);
+}

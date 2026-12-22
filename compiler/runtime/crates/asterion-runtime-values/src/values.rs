@@ -62,6 +62,12 @@ pub fn object_array(values: &[u64]) -> u64 {
     array
 }
 
+/// The variant of an object, by its place in the declaration of its type.
+#[must_use]
+pub fn tag(object: u64) -> u16 {
+    Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.tag)
+}
+
 #[cfg(test)]
 mod tests {
     use asterion_abi::{Kind, SHAPE, Shape};

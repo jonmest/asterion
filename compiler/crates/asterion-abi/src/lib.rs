@@ -9,6 +9,7 @@ mod functions;
 mod image;
 mod layout;
 mod machine;
+mod services;
 mod signals;
 mod table;
 

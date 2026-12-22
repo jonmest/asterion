@@ -4,6 +4,7 @@
 mod compress;
 mod crypto;
 mod functions;
+mod grpc;
 mod numbers;
 mod panics;
 mod show;

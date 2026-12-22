@@ -27,9 +27,12 @@ pub(crate) use asterion_runtime_tasks::{
     ast_defer_leave, ast_turn_give, ast_turn_new, ast_turn_take,
 };
 pub(crate) use clients::{
-    ast_kafka_close, ast_kafka_done, ast_kafka_join, ast_kafka_leave, ast_kafka_next,
-    ast_kafka_open, ast_kafka_send, ast_postgres_begin, ast_postgres_close, ast_postgres_commit,
-    ast_postgres_finish, ast_postgres_open, ast_postgres_run,
+    ast_grpc_done, ast_grpc_end, ast_grpc_head, ast_grpc_left, ast_grpc_listen, ast_grpc_next,
+    ast_grpc_open, ast_grpc_receive, ast_grpc_send, ast_grpc_start, ast_grpc_stop,
+    ast_grpc_stop_server, ast_grpc_trail, ast_kafka_close, ast_kafka_done, ast_kafka_join,
+    ast_kafka_leave, ast_kafka_next, ast_kafka_open, ast_kafka_send, ast_postgres_begin,
+    ast_postgres_close, ast_postgres_commit, ast_postgres_finish, ast_postgres_open,
+    ast_postgres_run,
 };
 pub(crate) use compress::{
     ast_compress_add, ast_compress_crc32, ast_compress_problem, ast_compress_start,

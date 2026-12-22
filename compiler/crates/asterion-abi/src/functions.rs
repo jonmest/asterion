@@ -4,7 +4,8 @@
 //! that it takes it: then the caller gives up its reference. A result that is an object is new: the
 //! caller owns it.
 //!
-//! To add a function, add one line to the list in [`with_runtime_functions`], and write the function
+//! To add a function, add one line to the list in [`with_runtime_functions`], or for another service in
+//! `services.rs`, and write the function
 //! with the same name and the same number of parameters in `exports.rs` of the runtime library. The
 //! runtime library does not compile until both agree.
 
@@ -14,7 +15,8 @@
 #[macro_export]
 macro_rules! with_runtime_functions {
     ($then:ident) => {
-        $then! {
+        // The functions for other services come after these, from a file of their own.
+        $crate::with_functions_of_services! { $then
             /// Reserves memory for an object of `bytes` bytes, and counts it as alive. The caller
             /// fills in all of its words.
             fn ast_alloc(bytes) -> Word = Alloc;
@@ -432,38 +434,6 @@ macro_rules! with_runtime_functions {
             fn ast_https_open(request, keys) -> Pair = HttpsOpen;
             /// `HttpSetup.listen(address, settings)`.
             fn ast_http_setup_listen(address, settings) -> Pair = HttpSetupListen;
-            // The client of Postgres (PRG-28).
-            /// `Postgres.open(options)`.
-            fn ast_postgres_open(options) -> Pair = PostgresOpen;
-            /// `Postgres.run(pool, within, query)`.
-            fn ast_postgres_run(pool, within, query) -> Pair = PostgresRun;
-            /// `Postgres.begin(pool, within, isolation)`.
-            fn ast_postgres_begin(pool, within, isolation) -> Pair = PostgresBegin;
-            /// `Postgres.commit(transaction)`.
-            fn ast_postgres_commit(transaction) -> Pair = PostgresCommit;
-            /// `Postgres.finish(transaction)`.
-            fn ast_postgres_finish(transaction) -> Nothing = PostgresFinish;
-            /// `Postgres.close(pool)`.
-            /// The bits of a floating-point number as a whole number, or back: the same word, which
-            /// only its type tells apart.
-            fn ast_float_bits(word) -> Word = FloatBits;
-            fn ast_postgres_close(pool) -> Nothing = PostgresClose;
-            // The client of Kafka (PRG-31).
-            /// `Kafka.open(options)`.
-            fn ast_kafka_open(options) -> Pair = KafkaOpen;
-            /// `Kafka.send(client, messages)`.
-            fn ast_kafka_send(client, messages) -> Pair = KafkaSend;
-            /// `Kafka.join(client, group)`.
-            fn ast_kafka_join(client, group) -> Pair = KafkaJoin;
-            /// `Kafka.next(member)`.
-            fn ast_kafka_next(member) -> Pair = KafkaNext;
-            /// `Kafka.done(member, place)`.
-            fn ast_kafka_done(member, place) -> Nothing = KafkaDone;
-            /// `Kafka.leave(member)`.
-            fn ast_kafka_leave(member) -> Pair = KafkaLeave;
-            /// `Kafka.close(client)`.
-            fn ast_kafka_close(client) -> Nothing = KafkaClose;
-
             // Numbers: reading them, checking that a number fits, converting, and the operations
             // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).
             /// One if the whole number in the text fits the type `number` (TYP-53).
@@ -474,6 +444,9 @@ macro_rules! with_runtime_functions {
             fn ast_read_float(text, number) -> Word = ReadFloat;
             /// The converted number as an `Option`, given the types `from` and `to` (TYP-46).
             fn ast_try_convert(value, from, to) -> Word = TryConvert;
+            /// The bits of a floating-point number as a whole number, or back: the same word, which
+            /// only its type tells apart.
+            fn ast_float_bits(word) -> Word = FloatBits;
             /// The nearest whole number, with a half going away from zero (TYP-47).
             fn ast_float_round(value, number) -> Word = FloatRound;
             /// A number raised to a power (TYP-47).

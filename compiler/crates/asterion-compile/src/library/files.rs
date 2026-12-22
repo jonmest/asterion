@@ -62,6 +62,34 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/console.ast"),
     ),
     (
+        "std/grpc",
+        include_str!("../../../../../stdlib/src/grpc.ast"),
+    ),
+    (
+        "std/grpc/details",
+        include_str!("../../../../../stdlib/src/grpc/details.ast"),
+    ),
+    (
+        "std/grpc/link",
+        include_str!("../../../../../stdlib/src/grpc/link.ast"),
+    ),
+    (
+        "std/grpc/status",
+        include_str!("../../../../../stdlib/src/grpc/status.ast"),
+    ),
+    (
+        "std/grpc/stream",
+        include_str!("../../../../../stdlib/src/grpc/stream.ast"),
+    ),
+    (
+        "std/grpc/health",
+        include_str!("../../../../../stdlib/src/grpc/health.ast"),
+    ),
+    (
+        "std/grpc/reflection",
+        include_str!("../../../../../stdlib/src/grpc/reflection.ast"),
+    ),
+    (
         "std/proto",
         include_str!("../../../../../stdlib/src/proto.ast"),
     ),

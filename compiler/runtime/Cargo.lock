@@ -55,6 +55,7 @@ dependencies = [
  "asterion-abi",
  "asterion-runtime-compress",
  "asterion-runtime-fibers",
+ "asterion-runtime-grpc",
  "asterion-runtime-http",
  "asterion-runtime-io",
  "asterion-runtime-kafka",
@@ -89,6 +90,22 @@ dependencies = [
  "asterion-runtime-objects",
  "corosensei",
  "libc",
+]
+
+[[package]]
+name = "asterion-runtime-grpc"
+version = "0.0.0"
+dependencies = [
+ "asterion-runtime-http",
+ "asterion-runtime-io",
+ "asterion-runtime-objects",
+ "asterion-runtime-panics",
+ "asterion-runtime-tasks",
+ "asterion-runtime-values",
+ "bytes",
+ "h2",
+ "http",
+ "tokio",
 ]
 
 [[package]]

@@ -1,0 +1,512 @@
+//! Tells tools such as `grpcurl` which services a server has, and what their messages are.
+//! `added` does it with one line.
+//! `cargo xtask codegen` makes its first part from the `.proto` files in
+//! `compiler/crates/asterion-proto/protos/`.
+
+import std/proto/schema
+import std/async with Async
+import std/grpc
+import std/proto
+
+/// A question about the services of a server.
+pub type ServerReflectionRequest = {
+  host: String,
+  message_request: Option[ServerReflectionRequestMessageRequest],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// What `message_request` of `ServerReflectionRequest` can be.
+pub type ServerReflectionRequestMessageRequest =
+  | FileByFilename(String)
+  | FileContainingSymbol(String)
+  | FileContainingExtension(ExtensionRequest)
+  | AllExtensionNumbersOfType(String)
+  | ListServices(String)
+  deriving (Eq, Debug)
+
+/// Asks for a field that a file adds to a message of another one.
+pub type ExtensionRequest = {
+  containing_type: String,
+  extension_number: i32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// The answer to a question.
+pub type ServerReflectionResponse = {
+  valid_host: String,
+  original_request: Option[ServerReflectionRequest],
+  message_response: Option[ServerReflectionResponseMessageResponse],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// What `message_response` of `ServerReflectionResponse` can be.
+pub type ServerReflectionResponseMessageResponse =
+  | FileDescriptorResponse(FileDescriptorResponse)
+  | AllExtensionNumbersResponse(ExtensionNumberResponse)
+  | ListServicesResponse(ListServiceResponse)
+  | ErrorResponse(ErrorResponse)
+  deriving (Eq, Debug)
+
+/// Descriptions of files, each a `FileDescriptorProto`.
+pub type FileDescriptorResponse = {
+  file_descriptor_proto: Array[Array[u8]],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// The numbers of the fields that others add to a message.
+pub type ExtensionNumberResponse = {
+  base_type_name: String,
+  extension_number: Array[i32],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// The services of the server.
+pub type ListServiceResponse = {
+  service: Array[ServiceResponse],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A service of the server.
+pub type ServiceResponse = {
+  name: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// Why a question has no answer.
+pub type ErrorResponse = {
+  error_code: i32,
+  error_message: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// Says which services a server has and what their messages are, for tools such as `grpcurl`.
+pub effect ServerReflection {
+  fn server_reflection_info(
+    requests: grpc.Stream[ServerReflectionRequest],
+  ) -> grpc.Stream[ServerReflectionResponse] does Fail[grpc.Status]
+}
+
+/// Runs `body` with each operation of `ServerReflection` sent to the server at `target`.
+pub fn server_reflection_at[T, E](
+  target: grpc.Target,
+  body: fn() -> T does (ServerReflection, E),
+) -> T does grpc.Grpc, Async, E {
+  with scope, over = grpc.sending
+  handle body() {
+    ServerReflection.server_reflection_info(requests) => resume(
+      try grpc.exchange_many(
+        scope,
+        over,
+        target,
+        "/grpc.reflection.v1.ServerReflection/ServerReflectionInfo",
+        requests,
+      ),
+    )
+  }
+}
+
+/// The service `ServerReflection` for `grpc.serve`. `code` is the handler of `ServerReflection` that answers, and
+/// is around each call.
+pub fn server_reflection_service[E](
+  code: kept fn(fn() -> grpc.Answered does (ServerReflection, Async)) -> grpc.Answered does (
+    grpc.Caller,
+    Async,
+    E,
+  ),
+) -> grpc.Service[E] {
+  grpc.service(
+    "grpc.reflection.v1.ServerReflection",
+    reflection_file,
+    fn(call) code(fn() {
+      match call.method() {
+        "ServerReflectionInfo" =>
+          call.answer_many_with_many(fn(requests) ServerReflection.server_reflection_info(requests))
+        _ => call.answer_unknown()
+      }
+    }),
+  )
+}
+
+impl proto.Message for ServerReflectionRequest {
+  fn full_name() -> String { "grpc.reflection.v1.ServerReflectionRequest" }
+  fn file() -> proto.File { reflection_file }
+  fn empty() -> ServerReflectionRequest {
+    ServerReflectionRequest {
+      host: "",
+      message_request: None,
+      unknown: proto.no_unknown(),
+    }
+  }
+  fn to_fields(self) -> Array[proto.Field] {
+    proto.fields(
+      [
+        proto.one(1, proto.string, self.host),
+        match self.message_request {
+          None => []
+          Some(FileByFilename(value)) => proto.always(3, proto.string, value)
+          Some(FileContainingSymbol(value)) => proto.always(4, proto.string, value)
+          Some(FileContainingExtension(value)) => proto.always(5, proto.message(), value)
+          Some(AllExtensionNumbersOfType(value)) => proto.always(6, proto.string, value)
+          Some(ListServices(value)) => proto.always(7, proto.string, value)
+        },
+      ],
+      self.unknown,
+    )
+  }
+  fn from_fields(read: proto.Fields) -> ServerReflectionRequest does Fail[proto.ProtoError] {
+    ServerReflectionRequest {
+      host: read.read_one(1, proto.string),
+      message_request: match read.read_which([3, 4, 5, 6, 7]) {
+        3 =>
+          Some(ServerReflectionRequestMessageRequest.FileByFilename(read.read_one(3, proto.string)))
+        4 => Some(
+          ServerReflectionRequestMessageRequest.FileContainingSymbol(
+            read.read_one(4, proto.string),
+          ),
+        )
+        5 => Some(
+          ServerReflectionRequestMessageRequest.FileContainingExtension(
+            read.read_one(5, proto.message()),
+          ),
+        )
+        6 => Some(
+          ServerReflectionRequestMessageRequest.AllExtensionNumbersOfType(
+            read.read_one(6, proto.string),
+          ),
+        )
+        7 =>
+          Some(ServerReflectionRequestMessageRequest.ListServices(read.read_one(7, proto.string)))
+        _ => None
+      },
+      unknown: read.read_unknown([1, 3, 4, 5, 6, 7]),
+    }
+  }
+}
+
+impl proto.Message for ExtensionRequest {
+  fn full_name() -> String { "grpc.reflection.v1.ExtensionRequest" }
+  fn file() -> proto.File { reflection_file }
+  fn empty() -> ExtensionRequest {
+    ExtensionRequest {
+      containing_type: "",
+      extension_number: 0,
+      unknown: proto.no_unknown(),
+    }
+  }
+  fn to_fields(self) -> Array[proto.Field] {
+    proto.fields(
+      [
+        proto.one(1, proto.string, self.containing_type),
+        proto.one(2, proto.int32, self.extension_number),
+      ],
+      self.unknown,
+    )
+  }
+  fn from_fields(read: proto.Fields) -> ExtensionRequest does Fail[proto.ProtoError] {
+    ExtensionRequest {
+      containing_type: read.read_one(1, proto.string),
+      extension_number: read.read_one(2, proto.int32),
+      unknown: read.read_unknown([1, 2]),
+    }
+  }
+}
+
+impl proto.Message for ServerReflectionResponse {
+  fn full_name() -> String { "grpc.reflection.v1.ServerReflectionResponse" }
+  fn file() -> proto.File { reflection_file }
+  fn empty() -> ServerReflectionResponse {
+    ServerReflectionResponse {
+      valid_host: "",
+      original_request: None,
+      message_response: None,
+      unknown: proto.no_unknown(),
+    }
+  }
+  fn to_fields(self) -> Array[proto.Field] {
+    proto.fields(
+      [
+        proto.one(1, proto.string, self.valid_host),
+        proto.optional(2, proto.message(), self.original_request),
+        match self.message_response {
+          None => []
+          Some(ServerReflectionResponseMessageResponse.FileDescriptorResponse(value)) =>
+            proto.always(4, proto.message(), value)
+          Some(AllExtensionNumbersResponse(value)) => proto.always(5, proto.message(), value)
+          Some(ListServicesResponse(value)) => proto.always(6, proto.message(), value)
+          Some(ServerReflectionResponseMessageResponse.ErrorResponse(value)) =>
+            proto.always(7, proto.message(), value)
+        },
+      ],
+      self.unknown,
+    )
+  }
+  fn from_fields(read: proto.Fields) -> ServerReflectionResponse does Fail[proto.ProtoError] {
+    ServerReflectionResponse {
+      valid_host: read.read_one(1, proto.string),
+      original_request: read.read_optional(2, proto.message()),
+      message_response: match read.read_which([4, 5, 6, 7]) {
+        4 => Some(
+          ServerReflectionResponseMessageResponse.FileDescriptorResponse(
+            read.read_one(4, proto.message()),
+          ),
+        )
+        5 => Some(
+          ServerReflectionResponseMessageResponse.AllExtensionNumbersResponse(
+            read.read_one(5, proto.message()),
+          ),
+        )
+        6 => Some(
+          ServerReflectionResponseMessageResponse.ListServicesResponse(
+            read.read_one(6, proto.message()),
+          ),
+        )
+        7 => Some(
+          ServerReflectionResponseMessageResponse.ErrorResponse(read.read_one(7, proto.message())),
+        )
+        _ => None
+      },
+      unknown: read.read_unknown([1, 2, 4, 5, 6, 7]),
+    }
+  }
+}
+
+impl proto.Message for FileDescriptorResponse {
+  fn full_name() -> String { "grpc.reflection.v1.FileDescriptorResponse" }
+  fn file() -> proto.File { reflection_file }
+  fn empty() -> FileDescriptorResponse {
+    FileDescriptorResponse {
+      file_descriptor_proto: [],
+      unknown: proto.no_unknown(),
+    }
+  }
+  fn to_fields(self) -> Array[proto.Field] {
+    proto.fields(
+      [
+        proto.repeated(1, proto.bytes, self.file_descriptor_proto),
+      ],
+      self.unknown,
+    )
+  }
+  fn from_fields(read: proto.Fields) -> FileDescriptorResponse does Fail[proto.ProtoError] {
+    FileDescriptorResponse {
+      file_descriptor_proto: read.read_repeated(1, proto.bytes),
+      unknown: read.read_unknown([1]),
+    }
+  }
+}
+
+impl proto.Message for ExtensionNumberResponse {
+  fn full_name() -> String { "grpc.reflection.v1.ExtensionNumberResponse" }
+  fn file() -> proto.File { reflection_file }
+  fn empty() -> ExtensionNumberResponse {
+    ExtensionNumberResponse {
+      base_type_name: "",
+      extension_number: [],
+      unknown: proto.no_unknown(),
+    }
+  }
+  fn to_fields(self) -> Array[proto.Field] {
+    proto.fields(
+      [
+        proto.one(1, proto.string, self.base_type_name),
+        proto.packed(2, proto.int32, self.extension_number),
+      ],
+      self.unknown,
+    )
+  }
+  fn from_fields(read: proto.Fields) -> ExtensionNumberResponse does Fail[proto.ProtoError] {
+    ExtensionNumberResponse {
+      base_type_name: read.read_one(1, proto.string),
+      extension_number: read.read_repeated(2, proto.int32),
+      unknown: read.read_unknown([1, 2]),
+    }
+  }
+}
+
+impl proto.Message for ListServiceResponse {
+  fn full_name() -> String { "grpc.reflection.v1.ListServiceResponse" }
+  fn file() -> proto.File { reflection_file }
+  fn empty() -> ListServiceResponse {
+    ListServiceResponse {
+      service: [],
+      unknown: proto.no_unknown(),
+    }
+  }
+  fn to_fields(self) -> Array[proto.Field] {
+    proto.fields(
+      [
+        proto.repeated(1, proto.message(), self.service),
+      ],
+      self.unknown,
+    )
+  }
+  fn from_fields(read: proto.Fields) -> ListServiceResponse does Fail[proto.ProtoError] {
+    ListServiceResponse {
+      service: read.read_repeated(1, proto.message()),
+      unknown: read.read_unknown([1]),
+    }
+  }
+}
+
+impl proto.Message for ServiceResponse {
+  fn full_name() -> String { "grpc.reflection.v1.ServiceResponse" }
+  fn file() -> proto.File { reflection_file }
+  fn empty() -> ServiceResponse {
+    ServiceResponse {
+      name: "",
+      unknown: proto.no_unknown(),
+    }
+  }
+  fn to_fields(self) -> Array[proto.Field] {
+    proto.fields(
+      [
+        proto.one(1, proto.string, self.name),
+      ],
+      self.unknown,
+    )
+  }
+  fn from_fields(read: proto.Fields) -> ServiceResponse does Fail[proto.ProtoError] {
+    ServiceResponse {
+      name: read.read_one(1, proto.string),
+      unknown: read.read_unknown([1]),
+    }
+  }
+}
+
+impl proto.Message for ErrorResponse {
+  fn full_name() -> String { "grpc.reflection.v1.ErrorResponse" }
+  fn file() -> proto.File { reflection_file }
+  fn empty() -> ErrorResponse {
+    ErrorResponse {
+      error_code: 0,
+      error_message: "",
+      unknown: proto.no_unknown(),
+    }
+  }
+  fn to_fields(self) -> Array[proto.Field] {
+    proto.fields(
+      [
+        proto.one(1, proto.int32, self.error_code),
+        proto.one(2, proto.string, self.error_message),
+      ],
+      self.unknown,
+    )
+  }
+  fn from_fields(read: proto.Fields) -> ErrorResponse does Fail[proto.ProtoError] {
+    ErrorResponse {
+      error_code: read.read_one(1, proto.int32),
+      error_message: read.read_one(2, proto.string),
+      unknown: read.read_unknown([1, 2]),
+    }
+  }
+}
+
+/// What `grpc/reflection/v1/reflection.proto` says, for JSON and for tools.
+pub let reflection_file: proto.File = proto.file(
+  "CiNncnBjL3JlZmxlY3Rpb24vdjEvcmVmbGVjdGlvbi5wcm90bxISZ3JwYy5yZWZsZWN0aW9uLnYxIvMCChdTZXJ2ZXJSZWZsZWN0aW9uUmVxdWVzdBISCgRob3N0GAEgASgJUgRob3N0EioKEGZpbGVfYnlfZmlsZW5hbWUYAyABKAlIAFIOZmlsZUJ5RmlsZW5hbWUSNgoWZmlsZV9jb250YWluaW5nX3N5bWJvbBgEIAEoCUgAUhRmaWxlQ29udGFpbmluZ1N5bWJvbBJiChlmaWxlX2NvbnRhaW5pbmdfZXh0ZW5zaW9uGAUgASgLMiQuZ3JwYy5yZWZsZWN0aW9uLnYxLkV4dGVuc2lvblJlcXVlc3RIAFIXZmlsZUNvbnRhaW5pbmdFeHRlbnNpb24SQgodYWxsX2V4dGVuc2lvbl9udW1iZXJzX29mX3R5cGUYBiABKAlIAFIZYWxsRXh0ZW5zaW9uTnVtYmVyc09mVHlwZRIlCg1saXN0X3NlcnZpY2VzGAcgASgJSABSDGxpc3RTZXJ2aWNlc0IRCg9tZXNzYWdlX3JlcXVlc3QiZgoQRXh0ZW5zaW9uUmVxdWVzdBInCg9jb250YWluaW5nX3R5cGUYASABKAlSDmNvbnRhaW5pbmdUeXBlEikKEGV4dGVuc2lvbl9udW1iZXIYAiABKAVSD2V4dGVuc2lvbk51bWJlciKuBAoYU2VydmVyUmVmbGVjdGlvblJlc3BvbnNlEh0KCnZhbGlkX2hvc3QYASABKAlSCXZhbGlkSG9zdBJWChBvcmlnaW5hbF9yZXF1ZXN0GAIgASgLMisuZ3JwYy5yZWZsZWN0aW9uLnYxLlNlcnZlclJlZmxlY3Rpb25SZXF1ZXN0Ug9vcmlnaW5hbFJlcXVlc3QSZgoYZmlsZV9kZXNjcmlwdG9yX3Jlc3BvbnNlGAQgASgLMiouZ3JwYy5yZWZsZWN0aW9uLnYxLkZpbGVEZXNjcmlwdG9yUmVzcG9uc2VIAFIWZmlsZURlc2NyaXB0b3JSZXNwb25zZRJyCh5hbGxfZXh0ZW5zaW9uX251bWJlcnNfcmVzcG9uc2UYBSABKAsyKy5ncnBjLnJlZmxlY3Rpb24udjEuRXh0ZW5zaW9uTnVtYmVyUmVzcG9uc2VIAFIbYWxsRXh0ZW5zaW9uTnVtYmVyc1Jlc3BvbnNlEl8KFmxpc3Rfc2VydmljZXNfcmVzcG9uc2UYBiABKAsyJy5ncnBjLnJlZmxlY3Rpb24udjEuTGlzdFNlcnZpY2VSZXNwb25zZUgAUhRsaXN0U2VydmljZXNSZXNwb25zZRJKCg5lcnJvcl9yZXNwb25zZRgHIAEoCzIhLmdycGMucmVmbGVjdGlvbi52MS5FcnJvclJlc3BvbnNlSABSDWVycm9yUmVzcG9uc2VCEgoQbWVzc2FnZV9yZXNwb25zZSJMChZGaWxlRGVzY3JpcHRvclJlc3BvbnNlEjIKFWZpbGVfZGVzY3JpcHRvcl9wcm90bxgBIAMoDFITZmlsZURlc2NyaXB0b3JQcm90byJqChdFeHRlbnNpb25OdW1iZXJSZXNwb25zZRIkCg5iYXNlX3R5cGVfbmFtZRgBIAEoCVIMYmFzZVR5cGVOYW1lEikKEGV4dGVuc2lvbl9udW1iZXIYAiADKAVSD2V4dGVuc2lvbk51bWJlciJUChNMaXN0U2VydmljZVJlc3BvbnNlEj0KB3NlcnZpY2UYASADKAsyIy5ncnBjLnJlZmxlY3Rpb24udjEuU2VydmljZVJlc3BvbnNlUgdzZXJ2aWNlIiUKD1NlcnZpY2VSZXNwb25zZRISCgRuYW1lGAEgASgJUgRuYW1lIlMKDUVycm9yUmVzcG9uc2USHQoKZXJyb3JfY29kZRgBIAEoBVIJZXJyb3JDb2RlEiMKDWVycm9yX21lc3NhZ2UYAiABKAlSDGVycm9yTWVzc2FnZTKJAQoQU2VydmVyUmVmbGVjdGlvbhJ1ChRTZXJ2ZXJSZWZsZWN0aW9uSW5mbxIrLmdycGMucmVmbGVjdGlvbi52MS5TZXJ2ZXJSZWZsZWN0aW9uUmVxdWVzdBosLmdycGMucmVmbGVjdGlvbi52MS5TZXJ2ZXJSZWZsZWN0aW9uUmVzcG9uc2UoATABYgZwcm90bzM=",
+  [],
+)
+
+// From here on, a person wrote this module.
+
+/// The services with one more, which tells tools about all of them. Everyone who can call the server
+/// can then read what its `.proto` files say.
+pub fn added[E](services: Array[grpc.Service[E]]) -> Array[grpc.Service[E]] {
+  let files = services.map(fn(service) service.service_file()).push(reflection_file)
+  let older = "grpc.reflection.v1alpha.ServerReflection"
+  let names = services
+    .map(fn(service) service.service_name())
+    .concat(["grpc.reflection.v1.ServerReflection", older])
+  let service: grpc.Service[E] = server_reflection_service(fn(body) answering(names, files, body))
+  // Older tools ask for the service by the name that it had at first.
+  services.concat([service, service.renamed(older)])
+}
+
+fn answering(
+  names: Array[String],
+  files: Array[proto.File],
+  body: fn() -> grpc.Answered does (ServerReflection, Async),
+) -> grpc.Answered does Async {
+  with scope = async.scope
+  handle body() {
+    ServerReflection.server_reflection_info(requests) => resume(
+      Ok(
+        grpc.stream(scope, fn(out) {
+          while let Some(request) = requests.next() {
+            out.send({
+              ServerReflectionResponse.empty() with
+                valid_host: request.host,
+                original_request: Some(request),
+                message_response: Some(answer(names, files, request)),
+            })
+          }
+        }),
+      ),
+    )
+  }
+}
+
+fn answer(
+  names: Array[String],
+  files: Array[proto.File],
+  request: ServerReflectionRequest,
+) -> ServerReflectionResponseMessageResponse {
+  let file = fn(is_wanted: fn(proto.File) -> Bool) match found(files, is_wanted) {
+    Some(file) => {
+      let all = with_imports([], file).map(fn(file) schema.description(file))
+      ServerReflectionResponseMessageResponse.FileDescriptorResponse({
+        FileDescriptorResponse.empty() with
+          file_descriptor_proto: all,
+      })
+    }
+    None => missing("the server has no such file")
+  }
+  match request.message_request {
+    Some(ListServices(_)) => {
+      let services = names.map(fn(name) { ServiceResponse.empty() with name: name })
+      ListServicesResponse({ ListServiceResponse.empty() with service: services })
+    }
+    Some(FileByFilename(path)) => file(fn(file) schema.path(file) == path)
+    Some(FileContainingSymbol(name)) => file(fn(file) schema.declares(file, name))
+    Some(AllExtensionNumbersOfType(name)) => {
+      if found(files, fn(file) schema.declares(file, name)).is_none() {
+        return missing("the server has no such type")
+      }
+      AllExtensionNumbersResponse({ ExtensionNumberResponse.empty() with base_type_name: name })
+    }
+    Some(FileContainingExtension(_)) => missing("the server has no extensions")
+    None => missing("the request asks for nothing")
+  }
+}
+
+fn missing(message: String) -> ServerReflectionResponseMessageResponse {
+  let error = {
+    ErrorResponse.empty() with
+      error_code: 5,
+      error_message: message,
+  }
+  ServerReflectionResponseMessageResponse.ErrorResponse(error)
+}
+
+/// The first file that is wanted, of these and those that they import.
+fn found(files: Array[proto.File], is_wanted: fn(proto.File) -> Bool) -> Option[proto.File] {
+  files.find_map(fn(file) {
+    if is_wanted(file) { Some(file) } else { found(schema.imports(file), is_wanted) }
+  })
+}
+
+/// The files with one more and all that it imports, each once.
+fn with_imports(files: Array[proto.File], file: proto.File) -> Array[proto.File] {
+  if files.any(fn(known) schema.path(known) == schema.path(file)) { return files }
+  let mut all = files.push(file)
+  for imported in schema.imports(file) { all = with_imports(all, imported) }
+  all
+}

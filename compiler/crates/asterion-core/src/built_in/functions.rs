@@ -2,6 +2,7 @@
 
 use crate::built_in::compress::CompressOperation;
 use crate::built_in::crypto::CryptoOperation;
+use crate::built_in::grpc::GrpcOperation;
 use crate::built_in::operations::{
     AsyncOperation, BitOperation, FloatOperation, RegexOperation, TextOperation, WrappingOperation,
 };
@@ -26,6 +27,8 @@ pub enum BuiltIn {
     Regex(RegexOperation),
     /// Making bytes smaller and back.
     Compress(CompressOperation),
+    /// A call of gRPC that is open.
+    Grpc(GrpcOperation),
     /// The Unicode scalar value of a character, as a `u32` (TYP-57).
     CharCode,
     /// The character with a Unicode scalar value, if the number is one (TYP-57).
@@ -218,6 +221,7 @@ impl BuiltIn {
         .chain(CryptoOperation::ALL.into_iter().map(Self::Crypto))
         .chain(RegexOperation::ALL.into_iter().map(Self::Regex))
         .chain(CompressOperation::ALL.into_iter().map(Self::Compress))
+        .chain(GrpcOperation::ALL.into_iter().map(Self::Grpc))
         .chain(AsyncOperation::ALL.into_iter().map(Self::Async))
         .chain(of_types)
         .chain(conversions)
@@ -239,6 +243,7 @@ impl BuiltIn {
             Self::Crypto(operation) => operation.name().to_owned(),
             Self::Regex(operation) => operation.name().to_owned(),
             Self::Compress(operation) => operation.name().to_owned(),
+            Self::Grpc(operation) => operation.name().to_owned(),
             Self::CharCode => "char_code".to_owned(),
             Self::CharFromCode => "char_from_code".to_owned(),
             Self::ByteLength => "byte_length".to_owned(),

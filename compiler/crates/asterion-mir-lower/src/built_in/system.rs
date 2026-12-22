@@ -108,6 +108,10 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation("Postgres", "commit", RuntimeFunction::PostgresCommit),
     operation("Postgres", "finish", RuntimeFunction::PostgresFinish),
     operation("Postgres", "close", RuntimeFunction::PostgresClose),
+    operation("Grpc", "listen", RuntimeFunction::GrpcListen),
+    operation("Grpc", "next", RuntimeFunction::GrpcNext),
+    operation("Grpc", "stop", RuntimeFunction::GrpcStopServer),
+    operation("Grpc", "open", RuntimeFunction::GrpcOpen),
     operation("Kafka", "open", RuntimeFunction::KafkaOpen),
     operation("Kafka", "send", RuntimeFunction::KafkaSend),
     operation("Kafka", "join", RuntimeFunction::KafkaJoin),
@@ -134,6 +138,7 @@ pub(crate) const SYSTEM_EFFECTS: &[&str] = &[
     "HttpParts",
     "Http",
     "Postgres",
+    "Grpc",
     "Kafka",
 ];
 

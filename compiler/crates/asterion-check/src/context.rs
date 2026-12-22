@@ -32,6 +32,7 @@ const SYSTEM_EFFECTS: &[SystemEffect] = &[
     HTTPS_CLIENT,
     HTTP_PARTS,
     POSTGRES,
+    GRPC,
     KAFKA,
     SystemEffect {
         module: "std/random",
@@ -121,6 +122,12 @@ const HTTP_SETUP: SystemEffect = SystemEffect {
 const POSTGRES: SystemEffect = SystemEffect {
     module: "std/postgres",
     name: "Postgres",
+};
+
+/// Servers and calls of gRPC (PRG-75).
+const GRPC: SystemEffect = SystemEffect {
+    module: "std/grpc",
+    name: "Grpc",
 };
 
 /// The client of Kafka (PRG-31).

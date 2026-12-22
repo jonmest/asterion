@@ -24,6 +24,7 @@ internal = [
     "asterion-abi",
     "asterion-runtime-compress",
     "asterion-runtime-fibers",
+    "asterion-runtime-grpc",
     "asterion-runtime-http",
     "asterion-runtime-io",
     "asterion-runtime-kafka",
@@ -84,6 +85,18 @@ external = [
     "tokio-postgres",
     "tokio-rustls",
 ]
+
+# Servers and calls of gRPC on h2 (decision 0054).
+[crates.asterion-runtime-grpc]
+internal = [
+    "asterion-runtime-http",
+    "asterion-runtime-io",
+    "asterion-runtime-objects",
+    "asterion-runtime-panics",
+    "asterion-runtime-tasks",
+    "asterion-runtime-values",
+]
+external = ["bytes", "h2", "http", "tokio"]
 
 # The client of Kafka on librdkafka, and the members of its groups (decision 0036).
 [crates.asterion-runtime-kafka]
