@@ -187,7 +187,7 @@ fn start(cell: &Cell) -> Option<(u64, Pair)> {
             };
         (code, running(&mut hot))
     };
-    let fiber = fibers::task(code, cell.caught);
+    let fiber = fibers::task(code, cell.caught, cell.opener());
     cell.hot().fiber = fiber;
     Some((fiber, answer))
 }

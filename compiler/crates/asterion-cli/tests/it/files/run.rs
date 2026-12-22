@@ -605,3 +605,45 @@ fn main() -> Unit does Console, Env {
         assert_eq!(outcome.code, Some(0), "{target:?}");
     }
 }
+
+// [MODE-42], [EXP-48]
+#[test]
+fn a_panic_lists_the_same_calls_on_both_targets() {
+    let folder = folder::empty("run_calls_of_a_panic");
+    let orders = "pub fn total(prices: Array[i64], buyers: i64) -> i64 {
+  prices.map(fn(price) price / buyers).fold(0, fn(sum, price) sum + price)
+}
+
+pub fn endless(n: i64) -> i64 { 1 + endless(n + 1) }
+";
+    let main = "import orders
+import std/async with Async
+import std/clock with Duration
+import std/env with Env
+
+fn main() -> Unit does Env, Async {
+  let is_endless = Env.args().get(0) == Some(\"endless\")
+  async.scope(fn(scope) {
+    scope.start(fn() Async.sleep(Duration.seconds(60)))
+    scope.start(fn() {
+      Async.sleep(Duration.millis(1))
+      let _ = if is_endless { orders.endless(0) } else { orders.total([1, 2], 0) }
+    })
+  })
+}
+";
+    fs::write(folder.join("src/orders.ast"), orders).unwrap();
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    let around = "  src/main.ast:12 in a function in main\n  src/main.ast:8 in main\n";
+    let divided = "panic: division by zero\n  src/orders.ast:2 in a function in \
+                   orders.total\n  src/orders.ast:2 in orders.total\n";
+    let full = "panic: the program ran out of stack\n  src/orders.ast:5 in orders.endless\n  \
+                ... the same call many more times\n";
+    for target in [None, Some("native")] {
+        for (argument, errors) in [("total", divided), ("endless", full)] {
+            let outcome = run_with_arguments(&folder, target, &[argument]);
+            assert_eq!(outcome.errors, format!("{errors}{around}"), "{target:?}");
+            assert_eq!(outcome.code, Some(101), "{target:?}");
+        }
+    }
+}

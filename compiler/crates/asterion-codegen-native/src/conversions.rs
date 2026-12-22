@@ -558,6 +558,7 @@ mod tests {
         let local = |name: &str| Local {
             name: name.to_owned(),
             class: Class::Number,
+            site: None,
         };
         let body = Block(vec![
             Statement::Let(LocalId(0), Value::Number(1)),

@@ -74,8 +74,9 @@ pub fn lower_with_standard(
         start: Some(start),
         main,
         tests,
+        sites: Vec::new(),
     };
-    Ok(inline::inline_program(program, &pure))
+    Ok(inline::inline_program(program, &pure, context.sites))
 }
 
 /// The functions of the program that have no effects, which the inliner may copy into callers.
@@ -353,5 +354,6 @@ fn local(name: &str, class: Class) -> Local {
     Local {
         name: name.to_owned(),
         class,
+        site: None,
     }
 }

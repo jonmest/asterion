@@ -272,6 +272,7 @@ impl Context<'_> {
             locals.push(Local {
                 name: name.to_owned(),
                 class: Class::Number,
+                site: None,
             });
             id
         };

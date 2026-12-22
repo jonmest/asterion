@@ -3,13 +3,13 @@
 use std::fmt::Write;
 
 use asterion_abi::Machine;
-use asterion_mir::Program;
+use asterion_mir::{Program, SiteId};
 use cranelift_codegen::binemit::Reloc;
 use cranelift_codegen::control::ControlPlane;
 use cranelift_codegen::ir::{ExternalName, Function, UserFuncName};
 use cranelift_codegen::isa::{self, OwnedTargetIsa};
 use cranelift_codegen::settings::{self, Configurable};
-use cranelift_codegen::{Context, FinalizedRelocTarget};
+use cranelift_codegen::{CompiledCode, Context, FinalizedRelocTarget};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
 use crate::function::{RESULTS, Translator, signature};
@@ -37,6 +37,16 @@ pub(super) struct Compiled {
     /// the loop to a place where the processor runs it fast (see `placement`).
     pub(super) bytes: Vec<u8>,
     pub(super) references: Vec<Reference>,
+    /// The calls that have a place in the code of the program.
+    pub(super) calls: Vec<SiteCall>,
+}
+
+/// A call of a function that has a place in the code of the program.
+pub(super) struct SiteCall {
+    /// Where the instruction after it is, from the start of the function.
+    pub(super) after: u32,
+    /// Its place.
+    pub(super) site: SiteId,
 }
 
 /// Every function starts at a multiple of this many bytes in the image, so that the place of
@@ -213,5 +223,27 @@ fn machine_code(context: &Context, machine: Machine) -> Made<Compiled> {
             addend: relocation.addend,
         });
     }
-    Ok(Compiled { bytes, references })
+    let calls = site_calls(code, lead);
+    Ok(Compiled {
+        bytes,
+        references,
+        calls,
+    })
+}
+
+/// The calls in the code of a function that starts after `lead` bytes, with their places. The
+/// place of a call is that of the code just before the address that it comes back to.
+fn site_calls(code: &CompiledCode, lead: u32) -> Vec<SiteCall> {
+    let places = code.buffer.get_srclocs_sorted();
+    let calls = code.buffer.call_sites().filter_map(|call| {
+        let next = places.partition_point(|place| place.start < call.ret_addr);
+        let place = places.get(next.checked_sub(1)?)?;
+        let site = place.loc;
+        let is_there = call.ret_addr <= place.end && !site.is_default();
+        is_there.then(|| SiteCall {
+            after: call.ret_addr + lead,
+            site: SiteId(site.bits()),
+        })
+    });
+    calls.collect()
 }

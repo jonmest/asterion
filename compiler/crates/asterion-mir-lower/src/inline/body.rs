@@ -1,27 +1,30 @@
 use std::mem;
 
 use asterion_mir::blocks;
-use asterion_mir::{Block, Class, Function, FunctionId, LabelId, Local, LocalId, Program};
+use asterion_mir::{Block, Class, Function, FunctionId, LabelId, Local, LocalId, Program, SiteId};
 use asterion_mir::{Statement, Value};
 use asterion_span::{UnorderedMap, UnorderedSet};
 
 use super::mapped::Mapped;
+use crate::context::Sites;
 
 /// How many statements a function may have and still be inlined.
 const LIMIT: u32 = 48;
 
 /// Inlines the small pure functions of a program.
 #[must_use]
-pub(crate) fn inline_program(mut program: Program, pure: &UnorderedSet<FunctionId>) -> Program {
+pub(crate) fn inline_program(
+    mut program: Program,
+    pure: &UnorderedSet<FunctionId>,
+    mut sites: Sites,
+) -> Program {
     let bodies = candidate_bodies(&program, pure);
-    if bodies.is_empty() {
-        return program;
-    }
     let functions = mem::take(&mut program.functions);
     program.functions = functions
         .into_iter()
-        .map(|function| inline_in_function(function, &bodies))
+        .map(|function| inline_in_function(function, &bodies, &mut sites))
         .collect();
+    program.sites = sites.all;
     program
 }
 
@@ -159,7 +162,11 @@ impl Scan<'_> {
 }
 
 /// Inlines the calls in one function.
-fn inline_in_function(function: Function, bodies: &UnorderedMap<FunctionId, Body>) -> Function {
+fn inline_in_function(
+    function: Function,
+    bodies: &UnorderedMap<FunctionId, Body>,
+    sites: &mut Sites,
+) -> Function {
     let Function {
         name,
         convention,
@@ -171,6 +178,7 @@ fn inline_in_function(function: Function, bodies: &UnorderedMap<FunctionId, Body
         locals,
         bodies,
         next_label: max_label(&body).saturating_add(1),
+        sites,
     };
     let body = caller.block(body);
     Function {
@@ -203,6 +211,7 @@ pub(super) struct Caller<'bodies> {
     locals: Vec<Local>,
     bodies: &'bodies UnorderedMap<FunctionId, Body>,
     next_label: u32,
+    sites: &'bodies mut Sites,
 }
 
 impl Caller<'_> {
@@ -305,6 +314,7 @@ impl Caller<'_> {
             }
             mapped.insert(*parameter, *argument);
         }
+        let outer = site_of(&self.locals, result);
         let base = self.locals.len();
         let mut count = 0usize;
         for (position, _) in body.locals.iter().enumerate() {
@@ -322,9 +332,11 @@ impl Caller<'_> {
                 continue;
             }
             let class = remap_class(&mapped, local.class);
+            let site = self.sites.copied(local.site, outer);
             self.locals.push(Local {
                 name: local.name.clone(),
                 class,
+                site,
             });
         }
         let exit = self.new_label()?;
@@ -347,6 +359,12 @@ impl Caller<'_> {
 fn class_of(locals: &[Local], local: LocalId) -> Option<Class> {
     let position = usize::try_from(local.0).ok()?;
     locals.get(position).map(|found| found.class)
+}
+
+/// Where the code of a local is.
+fn site_of(locals: &[Local], local: LocalId) -> Option<SiteId> {
+    let position = usize::try_from(local.0).ok()?;
+    locals.get(position).and_then(|found| found.site)
 }
 
 /// The class of a local with the types local of an inlined body mapped into the caller.

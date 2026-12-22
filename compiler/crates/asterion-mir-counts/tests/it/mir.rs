@@ -31,10 +31,12 @@ pub(crate) fn function(
             Some(name) => Local {
                 name: name.to_owned(),
                 class: Class::Object,
+                site: None,
             },
             None => Local {
                 name: name.to_owned(),
                 class: Class::Number,
+                site: None,
             },
         });
     Function {
@@ -55,6 +57,7 @@ pub(crate) fn program(functions: Vec<Function>) -> Program {
         start: None,
         main: Some(FunctionId(0)),
         tests: Vec::new(),
+        sites: Vec::new(),
     }
 }
 

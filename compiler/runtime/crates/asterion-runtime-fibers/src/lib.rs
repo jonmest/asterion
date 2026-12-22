@@ -5,4 +5,5 @@
 pub mod calls;
 pub mod fiber_stack;
 pub mod fibers;
+pub mod frames;
 pub mod stack;

@@ -8,6 +8,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 
 use asterion_runtime_fibers::fibers::Results;
+use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::{caught, failure};
 
@@ -83,8 +84,8 @@ pub(crate) enum Place {
 }
 
 /// Runs `root` as the first task of a new scheduler, and every task that it starts, until `root`
-/// ended. Gives back the result of `root`.
-pub(crate) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair {
+/// ended. Gives back the result of `root`. `opener` is the call of the program that does this.
+pub(crate) fn run(clock: Clock, opener: Frame, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair {
     let (sender, receiver) = mpsc::sync_channel(1);
     let done = (clock == Clock::Real).then_some(sender);
     let scheduler = with(|world| {
@@ -94,7 +95,7 @@ pub(crate) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair 
             Clock::Real => world.numbered,
             Clock::Simulated => Numbered::default(),
         };
-        let counts = Arc::new(Counts::new());
+        let counts = Arc::new(Counts::new(opener));
         counts.spawned.store(numbered.tasks, Ordering::Relaxed);
         let origin = Origin {
             scheduler,
@@ -138,7 +139,7 @@ pub(crate) fn run(clock: Clock, root: Box<dyn FnOnce() -> Pair + Send>) -> Pair 
 fn wait_for_threads(scheduler: Id, receiver: &Receiver<Finish>) {
     match receiver.recv() {
         Ok(Finish::Ended) => {}
-        Ok(Finish::Stuck) | Err(_) => failure::panic(&lines::stuck(scheduler)),
+        Ok(Finish::Stuck) | Err(_) => failure::panic_of_all(&lines::stuck(scheduler)),
     }
 }
 

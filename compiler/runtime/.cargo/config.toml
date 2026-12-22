@@ -1,3 +1,7 @@
+# A panic lists the calls that have not ended, which it finds through the frame pointers (`frames.rs`).
+[build]
+rustflags = ["-C", "force-frame-pointers=yes"]
+
 # `ring` compiles a little C and assembly for the musl target. Its C calls only `memset` and
 # `__stack_chk_fail` of the C library, which musl has as well, so the C compiler of the system does
 # and no compiler for musl is needed (decision 0029). A value in the environment comes first:

@@ -26,6 +26,7 @@ use corosensei::stack::Stack;
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
 use crate::fiber_stack::FiberStack;
+use crate::frames::{self, Frame};
 use crate::{calls, stack};
 
 /// The size of the stack of a fiber. Only the pages that it uses take memory.
@@ -148,9 +149,10 @@ pub fn start(fiber: u64, body: u64, handlers: u64, results: Results) -> Pair {
     )
 }
 
-/// A new fiber for a task, which runs `code`.
+/// A new fiber for a task, which runs `code`. For a panic, its calls lead on to `opener`, the code
+/// that waits until the task ends.
 #[must_use]
-pub fn task(code: Box<dyn FnOnce() -> Pair>, caught: Caught) -> u64 {
+pub fn task(code: Box<dyn FnOnce() -> Pair>, caught: Caught, opener: Frame) -> u64 {
     let fiber = new();
     // SAFETY: `fiber` was just made, and its code has not started.
     unsafe { (*memory::pointer::<Fiber>(fiber)).caught = caught };
@@ -160,7 +162,7 @@ pub fn task(code: Box<dyn FnOnce() -> Pair>, caught: Caught) -> u64 {
     let code = Coroutine::with_stack(stack, move |yielder: &Yielder<Pair, Aside>, _: Pair| {
         // SAFETY: as in `start`.
         unsafe { (*memory::pointer::<Fiber>(fiber)).yielder = ptr::from_ref(yielder) };
-        code()
+        frames::linked(opener, code)
     });
     // SAFETY: `fiber` was just made, and its code has not started.
     unsafe { (*memory::pointer::<Fiber>(fiber)).code = Some(code) };

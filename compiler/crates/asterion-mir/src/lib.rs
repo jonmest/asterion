@@ -12,6 +12,6 @@ mod values;
 
 pub use tree::{
     Block, Class, Convention, Function, FunctionId, GlobalId, LabelId, Local, LocalId, Program,
-    Statement, Static, StaticField, StaticId, Test,
+    Site, SiteId, Statement, Static, StaticField, StaticId, Test,
 };
 pub use values::{BitOperator, Compared, Comparison, FloatOperator, Operator, TypeBit, Value};

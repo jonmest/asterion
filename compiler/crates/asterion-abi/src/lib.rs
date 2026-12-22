@@ -3,11 +3,13 @@
 //! The native code generator and the runtime library both use this crate, so that the two sides
 //! cannot disagree.
 
+mod calls;
 mod functions;
 mod image;
 mod layout;
 mod machine;
 
+pub use calls::{Call, CallPlace, Calls, write_calls};
 pub use functions::{FAILED, FIBER_MARK, PANICKED, Returns, RuntimeFunction, TOKEN_MARK};
 pub use image::{HEADER_SIZE, Header, IMAGE_MAGIC, TRAILER_MAGIC, TRAILER_SIZE, Trailer};
 pub use layout::{

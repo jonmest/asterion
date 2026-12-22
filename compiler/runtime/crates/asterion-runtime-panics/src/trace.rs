@@ -1,0 +1,332 @@
+//! Writes a panic: its message, and then the calls that have not ended, the innermost first, each
+//! with its place in the code of the program (MODE-42).
+//!
+//! The calls come from the frames on the stack (`frames`), and their places from the table that the
+//! compiler put into the image (`asterion_abi::Calls`). A call without a place is one of the
+//! standard library or of the runtime library, and is not listed. Nothing here runs before the
+//! program panics, and nothing takes memory, because a signal handler panics too.
+
+use std::fmt::{self, Write};
+use std::ptr;
+use std::slice;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
+
+use asterion_abi::{CallPlace, Calls};
+use asterion_runtime_fibers::frames::{self, Frame};
+
+use crate::failure;
+use crate::listing::{Line, Listing};
+
+/// The table of the calls of the program, and the address that its addresses start at.
+struct Table {
+    calls: Calls<'static>,
+    image: u64,
+}
+
+static TABLE: OnceLock<Table> = OnceLock::new();
+
+/// Whether a panic is being written. The program ends after it, so there is only one.
+static WRITING: AtomicBool = AtomicBool::new(false);
+
+/// The message of the panic, as long as it is not written.
+static UNWRITTEN: (AtomicPtr<u8>, AtomicUsize) =
+    (AtomicPtr::new(ptr::null_mut()), AtomicUsize::new(0));
+
+/// Which calls of a panic are written.
+#[derive(Clone, Copy)]
+pub(crate) enum From {
+    /// None, for a panic that no code of the program caused.
+    Nowhere,
+    /// Those from this one on.
+    Call(Frame),
+    /// Those from this one on, whose number says only how large the stack is, because it is full.
+    FullStack(Frame),
+}
+
+impl From {
+    fn start(self) -> Option<Frame> {
+        match self {
+            From::Nowhere => None,
+            From::Call(start) | From::FullStack(start) => Some(start),
+        }
+    }
+}
+
+/// Hands over the table of the calls of the program, whose image starts at the address `image`.
+pub fn install(table: &'static [u8], image: u64) {
+    if let Some(calls) = Calls::read(table) {
+        TABLE.get_or_init(|| Table { calls, image });
+    }
+}
+
+impl Table {
+    /// The position of the place of a call, if it is one of the program.
+    fn find(&self, frame: Frame) -> Option<u32> {
+        let after = frame.after.checked_sub(self.image)?;
+        self.calls.find(u32::try_from(after).ok()?)
+    }
+
+    /// The place that the function of a place was copied into.
+    fn around(&self, position: u32) -> Option<u32> {
+        self.calls.place(position)?.inside
+    }
+
+    /// Calls `see` with the position of the place of each call from `start` on, until it gives back
+    /// `false`.
+    fn walk(&self, start: Frame, mut see: impl FnMut(u32) -> bool) {
+        // A recursion comes back to the same address again and again: the last address, its place,
+        // and the place around that.
+        let mut last = (0, None, None);
+        let mut next = Some(start);
+        while let Some(frame) = next {
+            if frame.after != last.0 {
+                let place = self.find(frame);
+                last = (
+                    frame.after,
+                    place,
+                    place.and_then(|place| self.around(place)),
+                );
+            }
+            let (_, mut place, mut around) = last;
+            while let Some(position) = place {
+                if !see(position) {
+                    return;
+                }
+                place = around;
+                around = place.and_then(|place| self.around(place));
+            }
+            next = frame.outer();
+        }
+    }
+}
+
+/// Writes a panic with this message to `file`, after the text `before`: the message, and the calls
+/// of `from`. If another thread writes a panic already, waits for the end of the process.
+pub(crate) fn write(file: i32, before: &str, message: &[u8], from: From) {
+    if frames::is_walking() {
+        // Going through the calls failed, and the signal of that came here.
+        write_the_rest(file);
+        return;
+    }
+    if WRITING.swap(true, Ordering::AcqRel) {
+        loop {
+            // SAFETY: `pause` only waits for a signal.
+            unsafe { libc::pause() };
+        }
+    }
+    failure::write_all(file, before.as_bytes());
+    UNWRITTEN.1.store(message.len(), Ordering::Relaxed);
+    UNWRITTEN
+        .0
+        .store(message.as_ptr().cast_mut(), Ordering::Relaxed);
+    let calls = TABLE.get().zip(from.start());
+    let first = calls.and_then(|(table, start)| first_place(table, start));
+    UNWRITTEN.0.store(ptr::null_mut(), Ordering::Relaxed);
+    let mut output = Output::new(file);
+    write_message(&mut output, message, first.as_ref()).ok();
+    output.flush();
+    let counts = if matches!(from, From::FullStack(_)) {
+        Counts::Many
+    } else {
+        Counts::Exact
+    };
+    if let Some((table, start)) = calls {
+        let mut listing = Listing::new();
+        frames::walking(|| {
+            table.walk(start, |position| {
+                listing.add(position);
+                true
+            });
+        });
+        for line in listing.finish() {
+            write_line(&mut output, table, &Counted { line, counts }).ok();
+        }
+        output.flush();
+    }
+}
+
+/// The place of the innermost call that has one.
+fn first_place(table: &Table, start: Frame) -> Option<CallPlace<'static>> {
+    let mut first = None;
+    frames::walking(|| {
+        table.walk(start, |position| {
+            first = Some(position);
+            false
+        });
+    });
+    first.and_then(|position| table.calls.place(position))
+}
+
+/// Writes the message, if it is not written, after going through the calls failed.
+fn write_the_rest(file: i32) {
+    let message = UNWRITTEN.0.swap(ptr::null_mut(), Ordering::Relaxed);
+    if message.is_null() {
+        return;
+    }
+    let length = UNWRITTEN.1.load(Ordering::Relaxed);
+    // SAFETY: `write` put the message there and runs still, so what it borrowed is alive.
+    let message = unsafe { slice::from_raw_parts(message, length) };
+    failure::write_all(file, message);
+}
+
+/// Writes the message of a panic. The line of it that says no more than the place of the first
+/// call is left out, because the line of that call says it as well.
+fn write_message(
+    output: &mut Output,
+    message: &[u8],
+    first: Option<&CallPlace<'_>>,
+) -> fmt::Result {
+    let lines = message.split(|byte| *byte == b'\n');
+    for (position, line) in lines.enumerate() {
+        if first.is_some_and(|first| is_place(line, first)) {
+            continue;
+        }
+        if position > 0 {
+            output.write_char('\n')?;
+        }
+        output.write_bytes(line);
+    }
+    Ok(())
+}
+
+/// Whether a line is that of a place and nothing else, such as `  src/main.ast:6`.
+fn is_place(line: &[u8], place: &CallPlace<'_>) -> bool {
+    let number = line
+        .strip_prefix(b"  ")
+        .and_then(|line| line.strip_prefix(place.file.as_bytes()))
+        .and_then(|line| line.strip_prefix(b":"));
+    let number = number.and_then(|number| str::from_utf8(number).ok());
+    number.and_then(|number| number.parse().ok()) == Some(place.line)
+}
+
+/// A line of the list, with how its calls are counted.
+struct Counted {
+    line: Line,
+    counts: Counts,
+}
+
+/// Whether the numbers of calls are written.
+#[derive(Clone, Copy)]
+enum Counts {
+    Exact,
+    /// They only say how large the stack is, which differs between machines and runs.
+    Many,
+}
+
+impl Counts {
+    fn of(self, number: u64) -> Count {
+        match self {
+            Counts::Exact => Count::Exactly(number),
+            Counts::Many => Count::Many,
+        }
+    }
+}
+
+/// How often calls are repeated or left out.
+enum Count {
+    Exactly(u64),
+    Many,
+}
+
+impl fmt::Display for Count {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Count::Exactly(count) => write!(formatter, "{count}"),
+            Count::Many => formatter.write_str("many"),
+        }
+    }
+}
+
+/// Writes a line of the list, after the end of the line before it.
+fn write_line(output: &mut Output, table: &Table, counted: &Counted) -> fmt::Result {
+    let Counted { line, counts } = *counted;
+    match line {
+        Line::Call(position) => {
+            let Some(place) = table.calls.place(position) else {
+                return Ok(());
+            };
+            let CallPlace {
+                function,
+                file,
+                line,
+                ..
+            } = place;
+            write!(output, "\n  {file}:{line} in {function}")
+        }
+        Line::Again { calls: 1, times } => {
+            let times = counts.of(times);
+            write!(output, "\n  ... the same call {times} more times")
+        }
+        Line::Again { calls, times } => {
+            let times = counts.of(times);
+            write!(output, "\n  ... the same {calls} calls {times} more times")
+        }
+        Line::LeftOut(1) => write!(output, "\n  ... 1 more call"),
+        Line::LeftOut(calls) => write!(output, "\n  ... {} more calls", counts.of(calls)),
+    }
+}
+
+/// Text on its way to a file, in a fixed amount of memory.
+struct Output {
+    file: i32,
+    bytes: [u8; 1024],
+    count: usize,
+}
+
+impl Output {
+    fn new(file: i32) -> Output {
+        Output {
+            file,
+            bytes: [0; 1024],
+            count: 0,
+        }
+    }
+
+    fn write_bytes(&mut self, bytes: &[u8]) {
+        for part in bytes.chunks(self.bytes.len()) {
+            if part.len() > self.bytes.len() - self.count {
+                self.flush();
+            }
+            let end = self.count + part.len();
+            if let Some(room) = self.bytes.get_mut(self.count..end) {
+                room.copy_from_slice(part);
+                self.count = end;
+            }
+        }
+    }
+
+    fn flush(&mut self) {
+        failure::write_all(self.file, self.bytes.get(..self.count).unwrap_or_default());
+        self.count = 0;
+    }
+}
+
+impl Write for Output {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        self.write_bytes(text.as_bytes());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_abi::CallPlace;
+
+    use super::is_place;
+
+    // [MODE-42]
+    #[test]
+    fn only_a_line_with_the_place_alone_is_the_place() {
+        let place = CallPlace {
+            function: "main",
+            file: "src/main.ast",
+            line: 6,
+            inside: None,
+        };
+        assert!(is_place(b"  src/main.ast:6", &place));
+        assert!(!is_place(b"  src/main.ast:61", &place));
+        assert!(!is_place(b"  src/main.ast:6: assert(a)", &place));
+        assert!(!is_place(b"src/main.ast:6", &place));
+    }
+}

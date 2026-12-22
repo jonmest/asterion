@@ -34,6 +34,7 @@ impl<'core> Context<'core> {
             locals.push(Local {
                 name: name.to_owned(),
                 class: Class::Number,
+                site: None,
             });
             id
         };
@@ -298,6 +299,7 @@ fn add_local(locals: &mut Vec<Local>, name: &str, class: Class) -> Lowered<Local
     locals.push(Local {
         name: name.to_owned(),
         class,
+        site: None,
     });
     Ok(id)
 }

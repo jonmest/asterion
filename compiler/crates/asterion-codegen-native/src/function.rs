@@ -6,7 +6,7 @@ use asterion_mir::{Block as MirBlock, Convention, Function, LabelId, LocalId, Pr
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{
     AbiParam, Block, ExtFuncData, ExternalName, FuncRef, GlobalValueData, InstBuilder, MemFlags,
-    Signature, TrapCode, Value,
+    Signature, SourceLoc, TrapCode, Value,
 };
 use cranelift_codegen::isa::CallConv;
 use cranelift_frontend::{FunctionBuilder, Variable};
@@ -256,7 +256,9 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             self.last_call = None;
         }
         self.current = Some(local);
+        self.builder.set_srcloc(self.site(local));
         let result = self.value(local, value);
+        self.builder.set_srcloc(SourceLoc::default());
         self.current = None;
         let value = result?;
         if let Some(block) = self.panic_block.take() {

@@ -10,6 +10,7 @@
 //! happened to standard error and ends the process with the exit code of a panic, so that the
 //! mistake cannot go unseen.
 
+use std::ffi::c_void;
 use std::sync::OnceLock;
 
 /// The functions that the start program hands down.
@@ -17,8 +18,9 @@ use std::sync::OnceLock;
 pub struct Upward {
     /// Stops the program with a message, or leaves the code of `catch_panic`.
     pub panic: fn(&str) -> !,
-    /// The same from a signal handler: it does not allocate.
-    pub panic_from_signal: fn(&'static [u8]) -> !,
+    /// The same from a signal handler, with the third argument of the handler, which says what the
+    /// signal interrupted: it does not allocate.
+    pub panic_from_signal: fn(&'static [u8], *const c_void) -> !,
     /// Lets go of what a value of the runtime library holds, when its object is freed.
     pub native_freed: fn(u64),
 }
@@ -40,9 +42,9 @@ pub fn panic(message: &str) -> ! {
 }
 
 /// Stops the program with a message from a signal handler.
-pub fn panic_from_signal(message: &'static [u8]) -> ! {
+pub fn panic_from_signal(message: &'static [u8], context: *const c_void) -> ! {
     match INSTALLED.get() {
-        Some(upward) => (upward.panic_from_signal)(message),
+        Some(upward) => (upward.panic_from_signal)(message, context),
         None => not_installed(message),
     }
 }

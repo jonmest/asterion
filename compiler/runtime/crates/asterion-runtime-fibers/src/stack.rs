@@ -14,6 +14,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use asterion_runtime_objects::upward;
 
+use crate::frames;
+
 /// The message of the panic, the same as in the JavaScript target.
 const MESSAGE: &[u8] = b"the program ran out of stack";
 
@@ -142,8 +144,12 @@ fn is_stack_overflow(fault: usize, low: usize) -> bool {
 extern "C" fn on_fault(
     signal: libc::c_int,
     info: *mut libc::siginfo_t,
-    _context: *mut libc::c_void,
+    context: *mut libc::c_void,
 ) {
+    if frames::is_walking() {
+        // The panic goes on without the rest of its calls.
+        upward::panic_from_signal(MESSAGE, context);
+    }
     // SAFETY: with `SA_SIGINFO` the system passes a valid `siginfo_t` for this signal.
     let fault = unsafe { info.as_ref() }.map_or(0, |info| {
         // SAFETY: the signal is `SIGSEGV`, for which the address field is set.
@@ -152,7 +158,7 @@ extern "C" fn on_fault(
     if is_stack_overflow(fault, LOW.load(Ordering::Relaxed))
         || is_stack_overflow(fault, FIBER_LOW.get())
     {
-        upward::panic_from_signal(MESSAGE);
+        upward::panic_from_signal(MESSAGE, context);
     }
     // SAFETY: restoring the default action of a signal; the fault repeats and ends the process.
     unsafe {

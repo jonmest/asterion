@@ -1,5 +1,7 @@
 //! Lowers expressions that compute values or steer control flow.
 
+use std::mem;
+
 use asterion_core::{Arithmetic, Comparison as CoreComparison, Expr, ExprId, Field, Literal};
 use asterion_core::{Float, LoopId, Number, Step, Ty, VariableId};
 
@@ -11,8 +13,18 @@ use asterion_mir::Statement;
 use asterion_mir::{Compared, Comparison, Operator, Value};
 
 impl Lowering<'_, '_> {
-    /// Lowers an expression, and gives back the local with its value.
+    /// Lowers an expression, and gives back the local with its value. The locals that are made for
+    /// it know its place, if it can panic.
     pub(crate) fn expression(&mut self, id: ExprId) -> Lowered<Valued> {
+        let place = self.body.places.get(id);
+        let site = place.map(|place| self.context.site(place)).transpose()?;
+        let around = mem::replace(&mut self.at, site);
+        let value = self.expression_here(id);
+        self.at = around;
+        value
+    }
+
+    fn expression_here(&mut self, id: ExprId) -> Lowered<Valued> {
         let body = self.body;
         match &body.expressions[id] {
             Expr::Literal(literal) => self.literal(literal),

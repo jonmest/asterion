@@ -1,0 +1,223 @@
+// The message of a panic is followed by the calls that have not ended, the innermost first
+// (MODE-42): through functions of the standard library, which are left out, through functions
+// without a name, implementations, handlers, tasks, and scopes. Calls that repeat are counted.
+
+import std/async with Async
+import std/clock with Duration
+
+effect Ask {
+  fn ask(question: String) -> i64
+}
+
+trait Shape { fn area(self) -> i64 }
+
+type Square = { side: i64 }
+
+impl Shape for Square {
+  fn area(self) -> i64 { divided(10, self.side) }
+}
+
+fn divided(a: i64, b: i64) -> i64 { a / b }
+
+fn areas[T: Shape](shapes: Array[T]) -> i64 {
+  let all = shapes.map(fn(shape) shape.area())
+  all.fold(0, fn(sum, area) sum + area)
+}
+
+fn depth(n: i64) -> i64 {
+  if n == 0 { divided(1, n) } else { 1 + depth(n - 1) }
+}
+
+fn even(n: i64) -> i64 { if n == 0 { divided(1, n) } else { 1 + odd(n - 1) } }
+
+fn odd(n: i64) -> i64 { 1 + even(n - 1) }
+
+/// Calls itself in a different place each time, by the digits of `path` in base 3.
+fn winding(path: i64, left: i64) -> i64 {
+  if left == 0 { return divided(1, left) }
+  match path % 3 {
+    0 => 1 + winding(path * 7 % 1009, left - 1)
+    1 => 2 + winding(path * 7 % 1009, left - 1)
+    _ => 3 + winding(path * 7 % 1009, left - 1)
+  }
+}
+
+fn asks() -> i64 does Ask {
+  let answer = Ask.ask("how many")
+  divided(10, answer)
+}
+
+fn waits(n: i64) -> i64 does Async {
+  Async.sleep(Duration.millis(1))
+  divided(7, n)
+}
+
+fn starts_two() -> i64 does Async {
+  async.scope(fn(scope) {
+    let first = scope.spawn(fn() waits(1))
+    let second = scope.spawn(fn() waits(0))
+    first.wait() + second.wait()
+  })
+}
+
+fn within_a_time() -> i64 does Async {
+  async.timeout(Duration.millis(100), fn() waits(0)).unwrap_or(1)
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_of_a_panic.ast:20 in MODE_42_calls_of_a_panic.divided
+// |   effects/MODE_42_calls_of_a_panic.ast:17 in MODE_42_calls_of_a_panic.Square.area
+// |   effects/MODE_42_calls_of_a_panic.ast:23 in a function in MODE_42_calls_of_a_panic.areas
+// |   effects/MODE_42_calls_of_a_panic.ast:23 in MODE_42_calls_of_a_panic.areas
+// |   effects/MODE_42_calls_of_a_panic.ast:74 in test "through an implementation and a function of the standard library"
+test "through an implementation and a function of the standard library" {
+  assert(areas([Square { side: 1 }, Square { side: 0 }]) == 1)
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_of_a_panic.ast:20 in MODE_42_calls_of_a_panic.divided
+// |   effects/MODE_42_calls_of_a_panic.ast:28 in MODE_42_calls_of_a_panic.depth
+// |   effects/MODE_42_calls_of_a_panic.ast:28 in MODE_42_calls_of_a_panic.depth
+// |   effects/MODE_42_calls_of_a_panic.ast:83 in test "two calls repeat"
+test "two calls repeat" {
+  assert(depth(1) == 1)
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_of_a_panic.ast:20 in MODE_42_calls_of_a_panic.divided
+// |   effects/MODE_42_calls_of_a_panic.ast:28 in MODE_42_calls_of_a_panic.depth
+// |   ... the same call 300 more times
+// |   effects/MODE_42_calls_of_a_panic.ast:92 in test "a call repeats often"
+test "a call repeats often" {
+  assert(depth(300) == 1)
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_of_a_panic.ast:20 in MODE_42_calls_of_a_panic.divided
+// |   effects/MODE_42_calls_of_a_panic.ast:31 in MODE_42_calls_of_a_panic.even
+// |   effects/MODE_42_calls_of_a_panic.ast:33 in MODE_42_calls_of_a_panic.odd
+// |   ... the same 2 calls 19 more times
+// |   effects/MODE_42_calls_of_a_panic.ast:31 in MODE_42_calls_of_a_panic.even
+// |   effects/MODE_42_calls_of_a_panic.ast:103 in test "two functions call each other"
+test "two functions call each other" {
+  assert(even(41 - 1) == 1)
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_of_a_panic.ast:20 in MODE_42_calls_of_a_panic.divided
+// |   effects/MODE_42_calls_of_a_panic.ast:37 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   ... the same call 6 more times
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:39 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:39 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:39 in MODE_42_calls_of_a_panic.winding
+// |   ... the same call 4 more times
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:39 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:39 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:39 in MODE_42_calls_of_a_panic.winding
+// |   ... the same call 2 more times
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   ... the same call 2 more times
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   ... the same call 3 more times
+// |   effects/MODE_42_calls_of_a_panic.ast:39 in MODE_42_calls_of_a_panic.winding
+// |   ... the same call 2 more times
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:39 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   ... 125 more calls
+// |   effects/MODE_42_calls_of_a_panic.ast:39 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   ... the same call 2 more times
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   ... the same call 2 more times
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:39 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:39 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   ... the same call 3 more times
+// |   effects/MODE_42_calls_of_a_panic.ast:39 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:39 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:40 in MODE_42_calls_of_a_panic.winding
+// |   effects/MODE_42_calls_of_a_panic.ast:41 in MODE_42_calls_of_a_panic.winding
+// |   ... the same call 2 more times
+// |   effects/MODE_42_calls_of_a_panic.ast:169 in test "the middle of a long list is left out"
+test "the middle of a long list is left out" {
+  assert(winding(5, 200) == 1)
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_of_a_panic.ast:20 in MODE_42_calls_of_a_panic.divided
+// |   effects/MODE_42_calls_of_a_panic.ast:179 in a handler in test "a clause of a handler"
+// |   effects/MODE_42_calls_of_a_panic.ast:46 in MODE_42_calls_of_a_panic.asks
+// |   effects/MODE_42_calls_of_a_panic.ast:179 in test "a clause of a handler"
+test "a clause of a handler" {
+  let total =
+    handle asks() { Ask.ask(question) => resume(divided(1, question.byte_len().to_i64() - 8)) }
+  assert(total == 1)
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_of_a_panic.ast:20 in MODE_42_calls_of_a_panic.divided
+// |   effects/MODE_42_calls_of_a_panic.ast:47 in MODE_42_calls_of_a_panic.asks
+// |   effects/MODE_42_calls_of_a_panic.ast:188 in test "the code of a handler whose clause goes on after resume"
+test "the code of a handler whose clause goes on after resume" {
+  let total = handle asks() {
+    Ask.ask(_) => {
+      let rest = resume(0)
+      rest + 1
+    }
+  }
+  assert(total == 1)
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_of_a_panic.ast:20 in MODE_42_calls_of_a_panic.divided
+// |   effects/MODE_42_calls_of_a_panic.ast:201 in test "deferred code"
+test "deferred code" {
+  defer { let _ = divided(1, 0) }
+  assert(1 == 1)
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_of_a_panic.ast:20 in MODE_42_calls_of_a_panic.divided
+// |   effects/MODE_42_calls_of_a_panic.ast:52 in MODE_42_calls_of_a_panic.waits
+// |   effects/MODE_42_calls_of_a_panic.ast:58 in a function in MODE_42_calls_of_a_panic.starts_two
+// |   effects/MODE_42_calls_of_a_panic.ast:55 in MODE_42_calls_of_a_panic.starts_two
+// |   effects/MODE_42_calls_of_a_panic.ast:212 in test "a task leads on to the call that waits for it"
+test "a task leads on to the call that waits for it" {
+  assert(async.simulate(starts_two) == 1)
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_of_a_panic.ast:20 in MODE_42_calls_of_a_panic.divided
+// |   effects/MODE_42_calls_of_a_panic.ast:52 in MODE_42_calls_of_a_panic.waits
+// |   effects/MODE_42_calls_of_a_panic.ast:64 in a function in MODE_42_calls_of_a_panic.within_a_time
+// |   effects/MODE_42_calls_of_a_panic.ast:64 in MODE_42_calls_of_a_panic.within_a_time
+// |   effects/MODE_42_calls_of_a_panic.ast:222 in test "code with a time limit"
+test "code with a time limit" {
+  assert(async.simulate(within_a_time) == 1)
+}

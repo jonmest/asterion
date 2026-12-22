@@ -4,7 +4,7 @@ use asterion_abi::{COUNT, Kind, MASK, MAX_FIELDS, RuntimeFunction, SHAPE, Shape}
 use asterion_mir::{Class, FunctionId, LocalId};
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::types::I64;
-use cranelift_codegen::ir::{InstBuilder, Value};
+use cranelift_codegen::ir::{InstBuilder, SourceLoc, Value};
 
 use crate::function::{self, Translator};
 use crate::problem::{Made, Problem};
@@ -16,6 +16,15 @@ impl Translator<'_, '_> {
         let position = usize::try_from(local).map_err(|_| Problem::TooLarge)?;
         let found = self.function.locals.get(position).map(|local| local.class);
         found.ok_or(Problem::Broken("a local that does not exist"))
+    }
+
+    /// Where the code that computes a local is, as Cranelift keeps it: the position of the place
+    /// in the program, which the table of the calls is made from (MODE-42).
+    pub(crate) fn site(&self, LocalId(local): LocalId) -> SourceLoc {
+        let position = usize::try_from(local).ok();
+        let local = position.and_then(|position| self.function.locals.get(position));
+        let site = local.and_then(|local| local.site);
+        site.map_or_else(SourceLoc::default, |site| SourceLoc::new(site.0))
     }
 
     /// 1 if the value of a local is an object, otherwise 0.

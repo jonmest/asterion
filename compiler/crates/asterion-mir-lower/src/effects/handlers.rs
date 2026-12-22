@@ -212,6 +212,7 @@ impl Context<'_> {
         let local = |name: &str, class: Class| Local {
             name: name.to_owned(),
             class,
+            site: None,
         };
         let (closure, handlers, error, token, failure, types) = (
             LocalId(0),

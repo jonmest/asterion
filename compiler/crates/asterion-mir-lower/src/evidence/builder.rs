@@ -55,6 +55,7 @@ impl<'core> Builder<'core> for Code<'_, 'core> {
         self.locals.push(Local {
             name: name.to_owned(),
             class,
+            site: None,
         });
         Ok(id)
     }

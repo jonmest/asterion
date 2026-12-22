@@ -12,6 +12,7 @@ use std::slice;
 use asterion_abi::{HEADER_SIZE, Header, RuntimeFunction, TRAILER_SIZE, Trailer};
 use asterion_runtime_objects::memory;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::trace;
 
 use crate::table::{TABLE, Table};
 
@@ -123,6 +124,16 @@ impl Image {
             return Err(Problem::Map(io::Error::last_os_error()));
         }
         Ok(())
+    }
+
+    /// Hands the table of the calls to the part that writes panics. The image stays in memory until
+    /// the process ends.
+    pub(crate) fn install_calls(&self) {
+        let size = usize::try_from(self.header.calls_size).unwrap_or_default();
+        trace::install(
+            memory::bytes(self.base, offset(self.header.calls), size),
+            self.base,
+        );
     }
 
     /// The word at `place` in the image, after the fixups.

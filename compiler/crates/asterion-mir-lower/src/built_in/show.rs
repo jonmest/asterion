@@ -36,6 +36,7 @@ impl Code {
         self.locals.push(Local {
             name: "shown".to_owned(),
             class,
+            site: None,
         });
         self.statements.push(Statement::Let(id, value));
         Ok(id)
@@ -47,6 +48,7 @@ impl Code {
         self.locals.push(Local {
             name: "shown".to_owned(),
             class: Class::Object,
+            site: None,
         });
         self.statements.push(Statement::Declare(id));
         Ok(id)
@@ -75,6 +77,7 @@ impl Context<'_> {
         code.locals.push(Local {
             name: "value".to_owned(),
             class,
+            site: None,
         });
         let text = self.show_value(&mut code, ty, LocalId(0))?;
         code.statements.push(Statement::Return(text));

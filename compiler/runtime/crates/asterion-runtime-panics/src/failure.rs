@@ -1,15 +1,17 @@
 //! How a program ends when something goes wrong: panics, and the check that no object was left.
 
 use std::env;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, c_void};
 use std::process;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use asterion_abi::PANICKED as PANICKED_SIGNAL;
+use asterion_runtime_fibers::frames::{self, Frame};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::text;
 
+use crate::trace::{self, From};
 use crate::{caught, console};
 
 /// The exit code of a program that panicked (PRG-05).
@@ -47,29 +49,42 @@ pub fn report_to(file: i32) {
 pub fn panic(message: &str) -> ! {
     caught::leave(message);
     console::flush();
-    let pipe = TEST_PIPE.load(Ordering::Relaxed);
-    if pipe >= 0 {
-        write_all(pipe, message.as_bytes());
-        end(PANICKED);
-    }
-    eprintln!("panic: {message}");
+    write_panic(message.as_bytes(), From::Call(Frame::here()));
     end(PANICKED)
 }
 
-/// Stops the program with a message from a signal handler. It writes the message with `write` only.
-/// Before it, it writes the text that waits in standard output, as `panic` does. The lock of
-/// standard output can be taken again by the thread that holds it, so this does not wait forever.
-pub fn panic_from_signal(message: &'static [u8]) -> ! {
-    caught::leave_from_signal(message);
+/// Stops the program with a message about all of its tasks, which lists no calls: no code of the
+/// program stopped it.
+pub fn panic_of_all(message: &str) -> ! {
+    caught::leave(message);
     console::flush();
+    write_panic(message.as_bytes(), From::Nowhere);
+    end(PANICKED)
+}
+
+/// Writes a panic with the calls of `from`: for a test to the program that runs the tests, and
+/// otherwise to standard error.
+fn write_panic(message: &[u8], from: From) {
     let pipe = TEST_PIPE.load(Ordering::Relaxed);
     if pipe >= 0 {
-        write_all(pipe, message);
+        trace::write(pipe, "", message, from);
     } else {
-        write_all(2, b"panic: ");
-        write_all(2, message);
+        trace::write(2, "panic: ", message, from);
         write_all(2, b"\n");
     }
+}
+
+/// Stops the program with a message from a signal handler, whose third argument is `context`. It
+/// writes the message with `write` only.
+/// Before it, it writes the text that waits in standard output, as `panic` does. The lock of
+/// standard output can be taken again by the thread that holds it, so this does not wait forever.
+pub fn panic_from_signal(message: &'static [u8], context: *const c_void) -> ! {
+    if !frames::is_walking() {
+        caught::leave_from_signal(message);
+        console::flush();
+    }
+    let from = Frame::interrupted(context).map_or(From::Nowhere, From::FullStack);
+    write_panic(message, from);
     // SAFETY: `_exit` ends the process at once and is safe in a signal handler.
     unsafe { libc::_exit(PANICKED) }
 }

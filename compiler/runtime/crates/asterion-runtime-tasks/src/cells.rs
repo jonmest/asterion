@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use asterion_runtime_fibers::fibers::{Caught, Results};
+use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::pair::Pair;
 
 use super::kept::{self, Keeping};
@@ -59,15 +60,18 @@ pub(super) struct Counts {
     pub(super) busy: AtomicU64,
     /// How many tasks `spawn` started, which numbers them (EFF-43).
     pub(super) spawned: AtomicU64,
+    /// The call that started it, and that waits until its first task ends.
+    opener: Frame,
 }
 
 impl Counts {
-    /// What a scheduler that starts now shares.
-    pub(super) fn new() -> Counts {
+    /// What a scheduler that starts now for the call `opener` shares.
+    pub(super) fn new(opener: Frame) -> Counts {
         Counts {
             started: Instant::now(),
             busy: AtomicU64::new(0),
             spawned: AtomicU64::new(0),
+            opener,
         }
     }
 }
@@ -187,6 +191,15 @@ impl Cell {
                 kept: Keeping::default(),
             }),
         })
+    }
+
+    /// The call that waits until it ends, for the calls that a panic lists (MODE-42): the one that
+    /// opened its scope, or that started its scheduler.
+    pub(super) fn opener(&self) -> Frame {
+        match &self.scope {
+            Some(scope) => scope.opener,
+            None => self.counts.opener,
+        }
     }
 
     /// Its scheduler, for a task that it starts.

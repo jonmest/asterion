@@ -113,6 +113,7 @@ mod tests {
 
     use asterion_abi::Kind;
     use asterion_runtime_fibers::fibers::{Caught, Results};
+    use asterion_runtime_fibers::frames::Frame;
     use asterion_runtime_objects::objects;
     use asterion_runtime_objects::pair::Pair;
 
@@ -129,6 +130,7 @@ mod tests {
         let into = Arc::clone(&kept);
         let ended = run(
             Clock::Real,
+            Frame::here(),
             Box::new(move || {
                 *into.lock().unwrap_or_else(PoisonError::into_inner) = body();
                 Pair {

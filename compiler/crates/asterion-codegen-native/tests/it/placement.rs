@@ -12,6 +12,7 @@ fn local(name: &str) -> Local {
     Local {
         name: name.to_owned(),
         class: Class::Number,
+        site: None,
     }
 }
 
@@ -83,6 +84,7 @@ fn program(functions: Vec<Function>) -> Program {
         functions,
         statics: vec![Static::Text("test".to_owned())],
         tests,
+        sites: Vec::new(),
         ..Program::default()
     }
 }

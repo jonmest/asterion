@@ -8,7 +8,7 @@ use crate::effects::{self, Exit, Left, Resumed};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::TypeScope;
 use asterion_mir::Value;
-use asterion_mir::{Block, Class, LabelId, Local, LocalId, Statement, StaticId};
+use asterion_mir::{Block, Class, LabelId, Local, LocalId, SiteId, Statement, StaticId};
 
 /// Whether a chain of handlers has a mark of the function's own row variable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,6 +91,8 @@ pub(crate) struct Lowering<'context, 'core> {
     pub(crate) direct_row_allowed: bool,
     /// Whether the current chain of handlers has a mark of this function's own row variable.
     pub(crate) marked_handlers: HandlersMark,
+    /// Where the expression that is being lowered is, for the calls that a panic lists (MODE-42).
+    pub(crate) at: Option<SiteId>,
 }
 
 /// The closure of a function of a trait in an object of evidence.
@@ -143,6 +145,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             direct_row: None,
             direct_row_allowed: true,
             marked_handlers: HandlersMark::Plain,
+            at: None,
         }
     }
 
@@ -152,6 +155,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
         self.locals.push(Local {
             name: name.to_owned(),
             class,
+            site: self.at,
         });
         Ok(id)
     }

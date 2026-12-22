@@ -7,6 +7,7 @@ use std::mem;
 use asterion_abi::{HEADER_SIZE, Header, Machine, RuntimeFunction, TRAILER_SIZE, Trailer};
 use asterion_mir::{Program, Static};
 
+use super::calls;
 use super::machine::{Compiled, FUNCTION_ALIGNMENT, Reference};
 use super::references::{self, Resolved};
 use crate::image_statics::{self, Word};
@@ -27,6 +28,8 @@ pub(super) struct Layout {
     statics: Vec<u64>,
     statics_start: u64,
     tests: u64,
+    /// The table of the calls, and where it is.
+    calls: (Vec<u8>, u64),
     end: u64,
 }
 
@@ -52,7 +55,9 @@ impl Layout {
             at += static_size(object)?;
         }
         let tests = at;
-        let end = tests + 24 * count(program.tests.len())?;
+        let calls = tests + 24 * count(program.tests.len())?;
+        let table_of_calls = calls::table(program, compiled, &functions)?;
+        let end = calls + count(table_of_calls.len())?;
         Ok(Layout {
             page,
             functions,
@@ -63,6 +68,7 @@ impl Layout {
             statics,
             statics_start,
             tests,
+            calls: (table_of_calls, calls),
             end,
         })
     }
@@ -98,6 +104,8 @@ impl Layout {
             image.address(entry + 8, self.place(Symbol::Static(test.name))?)?;
             image.address(entry + 16, self.place(Symbol::Function(test.function))?)?;
         }
+        let (table, start) = &self.calls;
+        image.put(*start, table)?;
         self.finish(program, image)
     }
 
@@ -148,6 +156,8 @@ impl Layout {
             test_count: count(program.tests.len())?,
             statics: self.statics_start,
             statics_size: self.tests - self.statics_start,
+            calls: self.calls.1,
+            calls_size: count(self.calls.0.len())?,
         };
         image.put(0, &header.bytes())?;
         let size = image

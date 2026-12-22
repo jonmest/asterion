@@ -6,6 +6,7 @@ use std::time::Duration;
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, SYSTEM_ASYNC, Shape};
 use asterion_runtime_fibers::calls;
 use asterion_runtime_fibers::fibers::{self, Results};
+use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_panics::{caught, failure};
@@ -58,6 +59,7 @@ pub extern "C" fn ast_async_scope(body: u64, handlers: u64, key: u64, objects: u
         handlers,
         limit: None,
         results: results(objects),
+        opener: Frame::here(),
     };
     open(target_of(handlers, key), opening)
 }
@@ -76,6 +78,7 @@ pub extern "C" fn ast_async_timeout(
         handlers,
         limit: Some(millis.cast_signed()),
         results: results(objects),
+        opener: Frame::here(),
     };
     open(target_of(handlers, key), opening)
 }
@@ -85,7 +88,8 @@ pub extern "C" fn ast_async_timeout(
 fn open(target: Target, opening: Opening) -> Pair {
     let Some(running) = current(target) else {
         if target == Target::Real {
-            return scheduler::run(Clock::Real, Box::new(move || open(target, opening)));
+            let opener = opening.opener;
+            return scheduler::run(Clock::Real, opener, Box::new(move || open(target, opening)));
         }
         return failure::raised(OUTSIDE);
     };
@@ -183,6 +187,7 @@ pub extern "C" fn ast_async_simulate(body: u64, handlers: u64, key: u64, system:
     let code = objects::field(objects::field(system, 0), 0);
     scheduler::run(
         Clock::Simulated,
+        Frame::here(),
         Box::new(move || {
             let scheduler = innermost(&|_| true).map(|found| found.scheduler);
             let simulated = simulated_handlers(code, scheduler.unwrap_or(0), key, handlers);

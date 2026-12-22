@@ -26,6 +26,24 @@ pub struct GlobalId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LabelId(pub u32);
 
+/// A place in the code of the program that a panic can list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SiteId(pub u32);
+
+/// A place in the code of the program that a panic can list: that of a call, or of something else
+/// that can panic (MODE-42).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Site {
+    /// The function that it is in, as the program names it.
+    pub function: String,
+    /// The path of the file in its package.
+    pub file: String,
+    /// The line.
+    pub line: u32,
+    /// The call that the function was copied into by the inliner.
+    pub inside: Option<SiteId>,
+}
+
 /// A whole program.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Program {
@@ -41,6 +59,8 @@ pub struct Program {
     pub main: Option<FunctionId>,
     /// The tests, for a program that is tested.
     pub tests: Vec<Test>,
+    /// The places of calls. A [`SiteId`] is a position in this list.
+    pub sites: Vec<Site>,
 }
 
 /// A test.
@@ -114,6 +134,9 @@ pub struct Local {
     pub name: String,
     /// Whether it holds objects.
     pub class: Class,
+    /// Where the code that computes its value is. The standard library has no places, and code that
+    /// cannot panic needs none.
+    pub site: Option<SiteId>,
 }
 
 /// Whether a local holds objects, which have reference counts.

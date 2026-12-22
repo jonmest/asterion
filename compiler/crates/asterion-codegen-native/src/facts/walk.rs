@@ -407,6 +407,7 @@ mod tests {
         Local {
             name: name.to_owned(),
             class: Class::Number,
+            site: None,
         }
     }
 

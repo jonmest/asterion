@@ -210,6 +210,7 @@ mod tests {
     use std::sync::{Arc, Mutex, PoisonError};
     use std::thread;
 
+    use asterion_runtime_fibers::frames::Frame;
     use asterion_runtime_objects::pair::Pair;
 
     use super::super::super::scheduler::run;
@@ -223,6 +224,7 @@ mod tests {
         let into = Arc::clone(&kept);
         let ended = run(
             Clock::Real,
+            Frame::here(),
             Box::new(move || {
                 *into.lock().unwrap_or_else(PoisonError::into_inner) = body();
                 Pair {

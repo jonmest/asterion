@@ -17,7 +17,7 @@ pub const IMAGE_MAGIC: u64 = u64::from_le_bytes(*b"ASTIMG01");
 pub const TRAILER_MAGIC: u64 = u64::from_le_bytes(*b"ASTEND01");
 
 /// The size of the header, in bytes. The rest of its page is zero.
-pub const HEADER_SIZE: usize = 15 * 8;
+pub const HEADER_SIZE: usize = 17 * 8;
 
 /// The size of the trailer, in bytes.
 pub const TRAILER_SIZE: usize = 4 * 8;
@@ -57,6 +57,10 @@ pub struct Header {
     pub statics: u64,
     /// The length of the static objects, in bytes.
     pub statics_size: u64,
+    /// Where the table of the calls is, which a panic reads ([`Calls`](crate::Calls)).
+    pub calls: u64,
+    /// The length of the table of the calls, in bytes.
+    pub calls_size: u64,
 }
 
 impl Header {
@@ -79,6 +83,8 @@ impl Header {
             self.test_count,
             self.statics,
             self.statics_size,
+            self.calls,
+            self.calls_size,
         ];
         words.iter().flat_map(|word| word.to_le_bytes()).collect()
     }
@@ -106,6 +112,8 @@ impl Header {
             test_count: next()?,
             statics: next()?,
             statics_size: next()?,
+            calls: next()?,
+            calls_size: next()?,
         })
     }
 }

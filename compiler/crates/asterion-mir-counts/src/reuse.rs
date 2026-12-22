@@ -318,6 +318,7 @@ impl Reuser<'_> {
         self.function.locals.push(Local {
             name: name.to_owned(),
             class,
+            site: None,
         });
         Some(LocalId(id))
     }

@@ -12,16 +12,17 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use asterion_abi::PANICKED;
 use asterion_runtime_fibers::fibers::{Caught, Results};
+use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::{caught, failure};
+use asterion_runtime_panics::failure;
 
 use super::super::cells::{Cell, NewTask, Origin, Thread};
 use super::super::scheduler::{self, Place, Timer, TimerKey};
 use super::super::waking::wake_cell;
 use super::super::{Id, Native, Running, World, answer, cancelled, channels, native, option};
 use super::super::{hand_fiber_to, hand_over, publishers, registry, suspend, with};
-use super::task::{self, Cancel, Closure, Code, Reason, State};
+use super::task::{self, Cancel, Closure, Code, Reason, State, caught_now};
 
 /// How many parts the tasks of a scope are in.
 const PARTS: u64 = 8;
@@ -47,6 +48,8 @@ pub(crate) struct Scope {
     /// For a body on the fiber of the task that opened the scope: that task, which gets the fiber
     /// back when the body ended.
     on_fiber_of: Option<Arc<Cell>>,
+    /// The call that opened it, which waits until its tasks ended.
+    pub(crate) opener: Frame,
     details: Mutex<Details>,
 }
 
@@ -145,6 +148,7 @@ impl Scope {
             left: AtomicU64::new(0),
             cancelling: AtomicBool::new(false),
             on_fiber_of,
+            opener: opening.opener,
             details: Mutex::new(Details {
                 result: None,
                 timeout,
@@ -169,6 +173,8 @@ pub(crate) struct Opening {
     /// The milliseconds of `async.timeout`.
     pub(crate) limit: Option<i64>,
     pub(crate) results: Results,
+    /// The call of the program that opens the scope.
+    pub(crate) opener: Frame,
 }
 
 /// Opens a scope whose body runs next, while the task that opened it waits.
@@ -404,15 +410,6 @@ fn add(running: &Running, opening: &Opening, new: NewScope) -> (Arc<Scope>, Arc<
     registry::add_task(&task);
     opened.join(body);
     (opened, task)
-}
-
-/// Whether the code that runs now is inside of `catch_panic`.
-pub(crate) fn caught_now() -> Caught {
-    if caught::active() {
-        Caught::Yes
-    } else {
-        Caught::No
-    }
 }
 
 /// All tasks of a scope ended: the task that opened it goes on.

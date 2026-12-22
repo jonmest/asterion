@@ -1,7 +1,7 @@
 //! What the lowering of every function can look up in the whole program, and what it adds to it.
 
 use asterion_core::{
-    Definition, EffectDeclaration, FunctionType, Implementation, Trait, Ty, TypeDeclaration,
+    Definition, EffectDeclaration, FunctionType, Implementation, Place, Trait, Ty, TypeDeclaration,
 };
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
@@ -12,7 +12,7 @@ use crate::effects::Texts;
 use crate::evidence::found::declared;
 use crate::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
-use asterion_mir::{Function, FunctionId, GlobalId, Static, StaticId};
+use asterion_mir::{Function, FunctionId, GlobalId, Site, SiteId, Static, StaticId};
 
 /// The whole program while it is lowered.
 pub(crate) struct Context<'core> {
@@ -58,6 +58,8 @@ pub(crate) struct Context<'core> {
     pub(crate) async_handler: Option<StaticId>,
     /// The implementations of `Iter` in the prelude that loops know.
     pub(crate) iterations: Iterations,
+    /// The places of calls, for the calls that a panic lists.
+    pub(crate) sites: Sites,
 }
 
 impl<'core> Context<'core> {
@@ -85,6 +87,7 @@ impl<'core> Context<'core> {
             shown: Vec::new(),
             async_handler: None,
             iterations: control::find_iterations(core, standard),
+            sites: Sites::default(),
         };
         for function in &core.functions {
             let id = context.reserve()?;
@@ -193,6 +196,22 @@ impl<'core> Context<'core> {
         ))
     }
 
+    /// The place of a call, which the program has only once.
+    pub(crate) fn site(&mut self, place: Place) -> Lowered<SiteId> {
+        let Place {
+            function,
+            file,
+            line,
+        } = place;
+        let site = Site {
+            function,
+            file,
+            line,
+            inside: None,
+        };
+        self.sites.add(site).ok_or_else(too_large)
+    }
+
     /// A static object, added to the program.
     pub(crate) fn add_static(&mut self, value: Static) -> Lowered<StaticId> {
         let id = StaticId(u32::try_from(self.statics.len()).map_err(|_| too_large())?);
@@ -254,6 +273,38 @@ impl<'core> Context<'core> {
             arguments: arguments.clone(),
             implementations: &self.core.implementations,
         })
+    }
+}
+
+/// The places of calls. Each is there once.
+#[derive(Default)]
+pub(crate) struct Sites {
+    pub(crate) all: Vec<Site>,
+    known: UnorderedMap<Site, SiteId>,
+}
+
+impl Sites {
+    /// The number of a place, or `None` if there are too many.
+    pub(crate) fn add(&mut self, site: Site) -> Option<SiteId> {
+        if let Some(id) = self.known.get(&site) {
+            return Some(*id);
+        }
+        let id = SiteId(u32::try_from(self.all.len()).ok()?);
+        self.all.push(site.clone());
+        self.known.insert(site, id);
+        Some(id)
+    }
+
+    /// The place `site` of a function that the inliner copied to the call at `outer`. Code without
+    /// a place of its own, as that of the standard library, is at the call.
+    pub(crate) fn copied(&mut self, site: Option<SiteId>, outer: Option<SiteId>) -> Option<SiteId> {
+        let Some(site) = site else {
+            return outer;
+        };
+        let position = usize::try_from(site.0).ok()?;
+        let mut copied = self.all.get(position)?.clone();
+        copied.inside = outer;
+        self.add(copied)
     }
 }
 
