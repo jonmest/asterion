@@ -1,0 +1,113 @@
+//! `type` declarations: records, sum types, and names for the outside (section 2, GRM-05, TYP-67).
+
+use asterion_spec::SpecRule;
+
+use crate::SyntaxKind;
+use crate::grammar::deriving::{self, Named};
+use crate::grammar::items::generics;
+use crate::grammar::{atoms, types};
+use crate::parser::{Marker, NameCase, Parser};
+
+pub(super) fn type_declaration(p: &mut Parser<'_>, item: Marker) {
+    p.eat_keyword(SyntaxKind::OpaqueKw);
+    if !p.eat_keyword(SyntaxKind::TypeKw) {
+        p.expected(SyntaxKind::TypeKw.description());
+    }
+    p.expect(SyntaxKind::UpperIdent);
+    generics(p);
+    outside_name(p);
+    if p.expect(SyntaxKind::Eq) {
+        if p.at(SyntaxKind::Pipe) || types::starts_variants(p) {
+            variant(p);
+            while p.at(SyntaxKind::Pipe) {
+                variant(p);
+            }
+        } else if p.at(SyntaxKind::LBrace) {
+            fields(p);
+        } else if (p.at(SyntaxKind::UpperIdent) || p.recovered_case() == Some(NameCase::Upper))
+            && p.nth(1) == SyntaxKind::LParen
+        {
+            alias_with_content(p);
+        } else {
+            types::ty(p);
+        }
+    }
+    late_outside_name(p, "`type User as \"camelCase\" = ...`");
+    deriving::deriving(p, Named::One);
+    item.complete(p, SyntaxKind::TypeDecl);
+}
+
+/// `type A = B(i32)`: a name with `(` cannot be an alias. The writer meant a type with one variant,
+/// which needs the `|` (GRM-05), so the rest is read as that variant.
+fn alias_with_content(p: &mut Parser<'_>) {
+    p.error(
+        SpecRule::GRM_05,
+        "this is another name for a type, which has no `(`; a type with one variant is written \
+         `type A = | B(...)`",
+    );
+    variant(p);
+}
+
+fn variant(p: &mut Parser<'_>) {
+    let variant = p.start();
+    if p.eat(SyntaxKind::Pipe) {
+        p.expect(SyntaxKind::UpperIdent);
+    } else {
+        // The first variant without a `|` can be on the line after `=`.
+        p.expect_anywhere(SyntaxKind::UpperIdent);
+    }
+    outside_name(p);
+    if p.continues_with(SyntaxKind::LParen) {
+        types::tuple(p);
+    } else if p.continues_with(SyntaxKind::LBrace) {
+        fields(p);
+    }
+    late_outside_name(p, "`Paid as \"paid\" (i32)`");
+    variant.complete(p, SyntaxKind::Variant);
+}
+
+fn fields(p: &mut Parser<'_>) {
+    let fields = p.start();
+    p.bump();
+    p.list(SyntaxKind::RBrace, |p| {
+        let field = p.start();
+        if p.expect(SyntaxKind::LowerIdent) {
+            outside_name(p);
+            types::annotation(p);
+            late_outside_name(p, "`user_id as \"userId\": u32`");
+            field.complete(p, SyntaxKind::Field);
+        }
+    });
+    fields.complete(p, SyntaxKind::FieldList);
+}
+
+/// Reads `as "userId"` after the name of a field, a variant, or a type (TYP-67).
+fn outside_name(p: &mut Parser<'_>) {
+    if !p.at_word("as") || p.at_new_statement() {
+        return;
+    }
+    let outside = p.start();
+    p.bump();
+    if matches!(p.current(), SyntaxKind::LowerIdent | SyntaxKind::UpperIdent) {
+        p.error(
+            SpecRule::TYP_67,
+            "a name for the outside is a text in quotes, as in `user_id as \"userId\": u32`",
+        );
+        p.skip_token();
+    } else {
+        atoms::expect_string(p);
+    }
+    outside.complete(p, SyntaxKind::OutsideName);
+}
+
+/// Reports a name for the outside that comes too late. `form` is how it is written.
+fn late_outside_name(p: &mut Parser<'_>, form: &str) {
+    if !p.at_word("as") || p.at_new_statement() {
+        return;
+    }
+    p.error(
+        SpecRule::TYP_67,
+        format!("a name for the outside comes directly after the name in the code, as in {form}"),
+    );
+    outside_name(p);
+}

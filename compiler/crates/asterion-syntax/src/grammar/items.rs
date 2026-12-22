@@ -1,7 +1,10 @@
 //! Files and declarations (section 2).
 
+mod type_declaration;
+
 use asterion_spec::SpecRule;
 
+use self::type_declaration::type_declaration;
 use super::deriving::{self, Named};
 use super::{SEMICOLON, SEMICOLON_OR_COMMA, atoms, expressions, foreign, statements, types};
 use crate::SyntaxKind;
@@ -295,73 +298,6 @@ fn bounds(p: &mut Parser<'_>) {
             return;
         }
     }
-}
-
-fn type_declaration(p: &mut Parser<'_>, item: Marker) {
-    p.eat_keyword(SyntaxKind::OpaqueKw);
-    if !p.eat_keyword(SyntaxKind::TypeKw) {
-        p.expected(SyntaxKind::TypeKw.description());
-    }
-    p.expect(SyntaxKind::UpperIdent);
-    generics(p);
-    if p.expect(SyntaxKind::Eq) {
-        if p.at(SyntaxKind::Pipe) || types::starts_variants(p) {
-            variant(p);
-            while p.at(SyntaxKind::Pipe) {
-                variant(p);
-            }
-        } else if p.at(SyntaxKind::LBrace) {
-            fields(p);
-        } else if (p.at(SyntaxKind::UpperIdent) || p.recovered_case() == Some(NameCase::Upper))
-            && p.nth(1) == SyntaxKind::LParen
-        {
-            alias_with_content(p);
-        } else {
-            types::ty(p);
-        }
-    }
-    deriving::deriving(p, Named::One);
-    item.complete(p, SyntaxKind::TypeDecl);
-}
-
-/// `type A = B(i32)`: a name with `(` cannot be an alias. The writer meant a type with one variant,
-/// which needs the `|` (GRM-05), so the rest is read as that variant.
-fn alias_with_content(p: &mut Parser<'_>) {
-    p.error(
-        SpecRule::GRM_05,
-        "this is another name for a type, which has no `(`; a type with one variant is written \
-         `type A = | B(...)`",
-    );
-    variant(p);
-}
-
-fn variant(p: &mut Parser<'_>) {
-    let variant = p.start();
-    if p.eat(SyntaxKind::Pipe) {
-        p.expect(SyntaxKind::UpperIdent);
-    } else {
-        // The first variant without a `|` can be on the line after `=`.
-        p.expect_anywhere(SyntaxKind::UpperIdent);
-    }
-    if p.continues_with(SyntaxKind::LParen) {
-        types::tuple(p);
-    } else if p.continues_with(SyntaxKind::LBrace) {
-        fields(p);
-    }
-    variant.complete(p, SyntaxKind::Variant);
-}
-
-fn fields(p: &mut Parser<'_>) {
-    let fields = p.start();
-    p.bump();
-    p.list(SyntaxKind::RBrace, |p| {
-        let field = p.start();
-        if p.expect(SyntaxKind::LowerIdent) {
-            types::annotation(p);
-            field.complete(p, SyntaxKind::Field);
-        }
-    });
-    fields.complete(p, SyntaxKind::FieldList);
 }
 
 fn trait_declaration(p: &mut Parser<'_>, item: Marker) {

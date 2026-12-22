@@ -12,6 +12,20 @@ fn messy_code_becomes_tidy() {
     insta::assert_snapshot!(formatted);
 }
 
+// [TYP-67]
+#[test]
+fn names_for_the_outside_stay_beside_the_names_in_the_code() {
+    let tidy = |code: &str| asterion_fmt::format(code).unwrap();
+    assert_eq!(
+        tidy("type A  as\"camelCase\"={user_id   as  \"id\" :u32,b:u8}deriving(Codec)\n"),
+        "type A as \"camelCase\" = { user_id as \"id\": u32, b: u8 } deriving (Codec)\n"
+    );
+    assert_eq!(
+        tidy("type A=|B  as \"b\"|C as\"c\"(i32)|D as \"d\"{at:u8}\n"),
+        "type A = B as \"b\" | C as \"c\" (i32) | D as \"d\" { at: u8 }\n"
+    );
+}
+
 // [GRM-05]
 #[test]
 fn the_first_bar_of_a_sum_type_depends_on_the_lines() {
