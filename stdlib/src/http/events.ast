@@ -1,7 +1,7 @@
 //! Events over time (`text/event-stream`): one long answer whose parts a page gets as they happen,
 //! with `EventSource` or with `next`.
 
-import std/async with Async
+import std/async with Async, Channel
 import std/clock with Duration
 import std/http with Header, Http, HttpError, HttpParts, Response, Stream, Writer
 import std/json as values with Encode
@@ -72,16 +72,31 @@ pub fn response_from[E](
   http.response_stream(200, headers(), fn(out) send_from(out, next))
 }
 
-/// Writes the events that `next` waits for to `out`, as `response_from` does.
+/// Writes the events that `next` waits for to `out`, as `response_from` does. `next` can wait for
+/// longer than the time between two comments, because another task writes those.
 pub fn send_from[E](
-  out: local Writer,
+  out: Writer,
   next: fn() -> Option[Event] does (Async, E),
 ) -> Unit does HttpParts, Async, Fail[HttpError], E {
+  async.scope(fn(tasks) {
+    let sent: Channel[Unit] = async.channel(tasks, 1)
+    async.start(tasks, fn() keep_alive(out, sent))
+    while let Some(event) = next() {
+      out.write_text(written(event))
+      let _ = sent.try_send(())
+    }
+    sent.close()
+  })
+}
+
+/// Writes a comment to `out` each time that nothing came through `sent` for a while, until that is
+/// closed.
+fn keep_alive(out: Writer, sent: Channel[Unit]) -> Unit does HttpParts, Async, Fail[HttpError] {
   while true {
-    match async.timeout(heartbeat(), next) {
+    match async.timeout(heartbeat(), fn() sent.receive()) {
       None => out.write_text(":\n\n")
+      Some(Some(_)) => ()
       Some(None) => return ()
-      Some(Some(event)) => out.write_text(written(event))
     }
   }
 }

@@ -53,5 +53,6 @@ test "while nothing happens, a comment says that the connection is alive" {
     }
   }
   let text = answer.map(fn(answer) String.from_bytes(answer.body).unwrap_or(""))
-  assert(text.map(fn(text) text.starts_with(":\n\n")) == Ok(true))
+  // Each of the two waits is longer than the time between two comments, and is not begun again.
+  assert(text == Ok(":\n\ndata: late\n\n:\n\n"))
 }

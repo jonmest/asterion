@@ -3190,7 +3190,7 @@ fn client_address(request: Request) -> Option[String]
 fn response_stream[E](
   status: u16,
   headers: Array[Header],
-  body: fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E),
+  body: fn(Writer) -> Unit does (HttpParts, Fail[HttpError], E),
 ) -> Response does HttpParts, Fail[HttpError], E
 
 /// Answers the request whose function runs in this task with status 101 and `headers`, so that its
@@ -3627,9 +3627,10 @@ fn response_from[E](
   next: fn() -> Option[Event] does (Async, E),
 ) -> Response does HttpParts, Async, Fail[HttpError], E
 
-/// Writes the events that `next` waits for to `out`, as `response_from` does.
+/// Writes the events that `next` waits for to `out`, as `response_from` does. `next` can wait for
+/// longer than the time between two comments, because another task writes those.
 fn send_from[E](
-  out: local Writer,
+  out: Writer,
   next: fn() -> Option[Event] does (Async, E),
 ) -> Unit does HttpParts, Async, Fail[HttpError], E
 

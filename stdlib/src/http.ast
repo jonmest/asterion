@@ -569,7 +569,7 @@ fn is_of(asked: Asked, request: Request) -> Bool {
 pub fn response_stream[E](
   status: u16,
   headers: Array[Header],
-  body: fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E),
+  body: fn(Writer) -> Unit does (HttpParts, Fail[HttpError], E),
 ) -> Response does HttpParts, Fail[HttpError], E {
   let asked = match http_answering() {
     Some(asked) => asked
@@ -650,7 +650,7 @@ fn with_missing(headers: Array[Header], more: Array[Header]) -> Array[Header] {
 fn collected[E](
   status: u16,
   headers: Array[Header],
-  body: fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E),
+  body: fn(Writer) -> Unit does (HttpParts, Fail[HttpError], E),
 ) -> Response does HttpParts, Fail[HttpError], E {
   let mut parts: List[Array[u8]] = []
   let mut left: usize = 16777216
