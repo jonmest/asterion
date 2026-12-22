@@ -63,6 +63,8 @@ module.exports = grammar({
     [$.block, $.handle_expression],
     [$._primary_expression, $._pattern_atom],
     [$.block, $.match_expression],
+    // `handle(a)` is a call until clauses follow (GRM-06).
+    [$.identifier, $.handle_expression],
   ],
 
   rules: {
@@ -85,10 +87,13 @@ module.exports = grammar({
         optional(
           seq(
             'with',
-            commaSep1(choice($.identifier, $.type_identifier)),
+            $._imported_name,
+            repeat(seq(',', $._imported_name)),
           ),
         ),
       ),
+
+    _imported_name: ($) => choice($.identifier, $.type_identifier),
 
     module_path: ($) => seq($.identifier, repeat(seq('/', $.identifier))),
 
@@ -169,7 +174,6 @@ module.exports = grammar({
       seq(
         optional($.visibility),
         optional('opaque'),
-        optional('unboxed'),
         'type',
         field('name', $.type_identifier),
         optional(field('type_parameters', $.type_parameters)),
@@ -438,7 +442,7 @@ module.exports = grammar({
               $.index_expression,
             ),
           ),
-          '=',
+          field('operator', choice('=', '+=', '-=', '*=', '/=', '%=')),
           field('right', $._expression),
         ),
       ),
@@ -621,7 +625,6 @@ module.exports = grammar({
         $.self,
         $.self_type,
         $.primitive_type,
-        $.resume_expression,
         $.typed_hole,
         $.identifier,
         $.type_identifier,
@@ -637,8 +640,6 @@ module.exports = grammar({
         $.for_expression,
         $.while_expression,
       ),
-
-    resume_expression: (_) => 'resume',
 
     typed_hole: (_) => token(seq('?', optional(/[a-z_][a-zA-Z0-9_]*/))),
 
@@ -713,6 +714,8 @@ module.exports = grammar({
     handle_expression: ($) =>
       seq(
         'handle',
+        // The scanner gives it before a `(`, where the arguments of a call could start.
+        optional($._no_newline),
         field('value', $._expression),
         '{',
         repeat($.handle_clause),
@@ -939,7 +942,28 @@ module.exports = grammar({
     self_type: (_) => 'Self',
     wildcard: (_) => '_',
     _ident_token: (_) => /[a-z_][a-zA-Z0-9_]*/,
-    identifier: ($) => choice($._ident_token, 'as', 'from', 'pkg'),
+    // Also the words that have a meaning only at certain places (GRM-06).
+    identifier: ($) =>
+      choice(
+        $._ident_token,
+        'as',
+        'from',
+        'pkg',
+        'import',
+        'pub',
+        'type',
+        'opaque',
+        'trait',
+        'impl',
+        'effect',
+        'extern',
+        'test',
+        'local',
+        'kept',
+        'unique',
+        'once',
+        'handle',
+      ),
     type_identifier: (_) => /[A-Z][a-zA-Z0-9_]*/,
   },
 });

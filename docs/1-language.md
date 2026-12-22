@@ -85,6 +85,8 @@ let size = if sizes.is_empty() { 0 } else { sizes[0] }
 let ready = size > 0 && !(size == 5 || size == 7)
 ```
 
+Words that can begin code anywhere, such as `let` and `match`, are never names. Words that mean something only at certain places, such as `type`, `test`, and `handle`, are fine as the names of variables, fields, and parameters: `event.type`.
+
 A pattern can also stand after `let`. If it may not fit, `else` says what happens then. The block after `else` has to leave: with `return`, `break`, `continue`, a failure, or `panic`. So the names hold in all of the code below, which does not move to the right as it would inside of a `match`:
 
 ```ml

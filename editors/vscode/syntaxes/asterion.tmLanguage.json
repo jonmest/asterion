@@ -240,7 +240,7 @@
           }
         },
         {
-          "match": "\\b(import)\\s+([a-z_][a-zA-Z0-9_]*(?:/[a-z_][a-zA-Z0-9_]*)*)(?:\\s+(as)\\s+([a-z_][a-zA-Z0-9_]*))?",
+          "match": "^\\s*(import)\\s+([a-z_][a-zA-Z0-9_]*(?:/[a-z_][a-zA-Z0-9_]*)*)(?:\\s+(as)\\s+([a-z_][a-zA-Z0-9_]*))?",
           "captures": {
             "1": { "name": "keyword.control.import.asterion" },
             "2": { "name": "entity.name.namespace.asterion" },
@@ -263,15 +263,31 @@
       "patterns": [
         {
           "name": "keyword.control.asterion",
-          "match": "\\b(match|if|else|for|while|in|break|continue|return|defer|handle|resume|try|with|does)\\b"
+          "match": "\\b(match|if|else|for|while|in|break|continue|return|defer|try|with|does)\\b"
+        },
+        {
+          "name": "keyword.control.asterion",
+          "match": "(?<!\\.|if |match |while |in )\\bhandle\\b(?=\\s*\\{|\\s+[A-Za-z_0-9(\"'!])|(?<!\\.)\\bhandle\\b(?=\\s+[A-Za-z_0-9])"
+        },
+        {
+          "name": "keyword.control.asterion",
+          "match": "(?<!\\.)\\bresume\\b(?=\\s*\\()"
         },
         {
           "name": "keyword.declaration.asterion",
-          "match": "\\b(module|import|type|opaque|unboxed|trait|impl|effect|fn|let|extern|test|deriving)\\b"
+          "match": "\\b(fn|let|deriving)\\b"
+        },
+        {
+          "name": "keyword.declaration.asterion",
+          "match": "(?<!\\.)\\b(?:(?:type|trait|effect|impl)(?=\\s+[A-Z])|impl(?=\\s*\\[\\s*[A-Z])|opaque(?=\\s+type\\b)|(?:test|extern)(?=\\s+\"))"
         },
         {
           "name": "storage.modifier.asterion",
-          "match": "\\b(pub|mut|local|kept|unique|once)\\b"
+          "match": "\\bmut\\b"
+        },
+        {
+          "name": "storage.modifier.asterion",
+          "match": "(?<!\\.)\\b(?:pub(?=\\s+(?:fn|type|opaque|trait|effect|let)\\b)|(?:local|kept|unique|once)(?=\\s+[A-Za-z_(]))"
         },
         {
           "name": "constant.language.boolean.asterion",
@@ -338,6 +354,10 @@
         {
           "name": "keyword.operator.logical.asterion",
           "match": "&&|\\|\\||!"
+        },
+        {
+          "name": "keyword.operator.assignment.asterion",
+          "match": "[+\\-*/%]="
         },
         {
           "name": "keyword.operator.arithmetic.asterion",

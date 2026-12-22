@@ -52,6 +52,7 @@ pub(crate) fn parse(entry: Entry, text: &str, tokens: &[Token]) -> (GreenNode, V
         last_error: None,
         context: Context::BLOCK,
         nesting: 0,
+        clauses: 0,
         statement_start: 0,
         has_declarations: false,
         recovered_words: Vec::new(),
@@ -101,6 +102,8 @@ pub(crate) struct Parser<'input> {
     last_error: Option<usize>,
     context: Context,
     nesting: u32,
+    /// How many clauses of a `handle` are around the code. In them, `resume` is a word (GRM-06).
+    pub(super) clauses: u32,
     /// The first token of the current statement or declaration.
     pub(super) statement_start: usize,
     /// Whether something other than an import was found (MOD-07).
@@ -257,19 +260,6 @@ impl Parser<'_> {
         found.map(|(_, case)| *case)
     }
 
-    /// Reads an optional `prefix` word before an uppercase name, or the word as the name itself.
-    pub(crate) fn prefixed_upper_name(&mut self, prefix: SyntaxKind) -> bool {
-        let is_name = self.at(prefix)
-            && !matches!(self.nth(1), SyntaxKind::UpperIdent)
-            && !self.nth(1).is_keyword_token();
-        if is_name {
-            self.keyword_as_name(NameCase::Upper);
-            return true;
-        }
-        self.eat(prefix);
-        self.expect(SyntaxKind::UpperIdent)
-    }
-
     /// Reports a keyword used where a name belongs, and binds it as that name.
     pub(crate) fn keyword_as_name(&mut self, case: NameCase) -> bool {
         let kind = self.current();
@@ -278,7 +268,7 @@ impl Parser<'_> {
         }
         if self.recovered(kind).is_none() {
             self.recovered_words.push((kind, case));
-            self.report_keyword(kind, case);
+            self.report_keyword(case);
         }
         self.bump_as(case.token());
         true
@@ -293,22 +283,18 @@ impl Parser<'_> {
         if self.recovered(kind).is_some() {
             self.bump_as(case.token());
         } else {
-            self.report_keyword(kind, case);
+            self.report_keyword(case);
             self.bump();
         }
         true
     }
 
-    fn report_keyword(&mut self, kind: SyntaxKind, case: NameCase) {
+    fn report_keyword(&mut self, case: NameCase) {
         let word = self.current_text().to_owned();
         let suggestion = suggested_name(&word, case);
-        let what = if reserved_for_later(kind) {
-            "reserved for later"
-        } else {
-            "a word of the language"
-        };
         let message = format!(
-            "`{word}` is {what} and cannot be a name: choose another name, such as `{suggestion}`"
+            "`{word}` is a word of the language and cannot be a name: choose another name, such as \
+             `{suggestion}`"
         );
         self.error(SpecRule::LEX_11, message);
     }
@@ -445,14 +431,6 @@ impl Parser<'_> {
     pub(crate) fn nest_rest(&mut self) {
         self.nesting = MAX_NESTING.min(self.nesting + 1);
     }
-}
-
-/// Whether a keyword is only reserved for an idea that is not part of the language yet.
-fn reserved_for_later(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::ModuleKw | SyntaxKind::OnceKw | SyntaxKind::UnboxedKw | SyntaxKind::UniqueKw
-    )
 }
 
 /// Another name that is always valid where a name belongs.

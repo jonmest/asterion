@@ -6,7 +6,7 @@ use crate::SyntaxKind;
 use crate::parser::{Marker, Parser};
 
 pub(super) fn extern_block(p: &mut Parser<'_>, item: Marker) {
-    p.bump();
+    p.bump_as(SyntaxKind::ExternKw);
     atoms::expect_string(p);
     if p.at_word("from") {
         p.bump();
@@ -21,7 +21,7 @@ pub(super) fn extern_block(p: &mut Parser<'_>, item: Marker) {
 
 /// A function of an `extern` block, which MAY have a visibility.
 fn signature(p: &mut Parser<'_>) {
-    if !p.at(SyntaxKind::PubKw) {
+    if !p.at_keyword(SyntaxKind::PubKw) {
         return items::signature(p);
     }
     let function = p.start();

@@ -17,11 +17,13 @@
 - **[LEX-10]** A typed hole is written `?` or `?name`, with no whitespace before the name. `[GRM-15]` distinguishes it from the postfix operator `?`.
 
 ## 4. Keywords
-- **[LEX-11]** The following tokens are reserved keywords and SHALL NOT be used as identifiers (`module` is reserved for future use):
-  - Declarations: `module`, `import`, `pub`, `type`, `opaque`, `unboxed`, `trait`, `impl`, `effect`, `fn`, `does`, `let`, `mut`, `extern`, `test`, `deriving`
-  - Control flow: `match`, `if`, `else`, `for`, `while`, `in`, `break`, `continue`, `return`, `defer`, `handle`, `resume`, `try`, `with`
-  - Modes & literals: `local`, `kept`, `unique`, `once`, `true`, `false`, `self`, `Self`
-  Using one as a name SHALL be reported at the word, saying that it is a word of the language or, for `module`, `unboxed`, `unique`, and `once`, reserved for later, and suggesting another name.
+- **[LEX-11]** **Reserved words** SHALL NOT be used as names. They are the words that can stand where a name can, so that code with such a name would have two readings:
+  - `let`, `defer`, and `with` begin a statement, and `mut` stands before a name.
+  - `fn`, `if`, `match`, `for`, `while`, `try`, `return`, `break`, and `continue` begin an expression.
+  - `else`, `does`, and `deriving` go on with the code before them, also at the start of a line (`[GRM-01]`), and `in` ends a pattern.
+  - `true`, `false`, `self`, and `Self` are values and a type.
+
+  Using one as a name SHALL be reported at the word, saying that it is a word of the language, and suggesting another name. All other words with a meaning, such as `type` and `handle`, have it only at certain places and MAY be names (`[GRM-06]`).
 
 ## 5. Literals
 - **[LEX-12]** Integer literals support decimal (`42`), hexadecimal (`0x2A`), octal (`0o52`), and binary (`0b101010`) forms, with optional `_` visual separators (`1_000_000`).

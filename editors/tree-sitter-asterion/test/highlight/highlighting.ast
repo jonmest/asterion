@@ -60,3 +60,20 @@ pub fn demo[T: Ord](x: T) -> String does Fail[T] {
     // <- variable.builtin
   }
 }
+
+type Event = { type: String, local: i32 }
+// <- keyword
+//             ^ variable.member
+//                           ^ variable.member
+
+fn changed(type: i32, items: local Items) -> Unit does Log {
+//         ^ variable.parameter
+//                           ^ keyword.modifier
+  total += type
+  //    ^ operator
+  handle work() {
+  // <- keyword.conditional
+    Log.add() => resume(())
+    //           ^ keyword.return
+  }
+}

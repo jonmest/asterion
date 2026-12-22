@@ -128,40 +128,50 @@ pub enum SyntaxKind {
     DerivingKw,
     /// `does`
     DoesKw,
-    /// `effect`
-    EffectKw,
     /// `else`
     ElseKw,
-    /// `extern`
-    ExternKw,
     /// `false`
     FalseKw,
     /// `fn`
     FnKw,
     /// `for`
     ForKw,
-    /// `handle`
-    HandleKw,
     /// `if`
     IfKw,
+    /// `in`
+    InKw,
+    /// `let`
+    LetKw,
+    /// `match`
+    MatchKw,
+    /// `mut`
+    MutKw,
+    /// `return`
+    ReturnKw,
+    /// `self`
+    SelfKw,
+    /// `true`
+    TrueKw,
+    /// `try`
+    TryKw,
+    /// `while`
+    WhileKw,
+    /// `with`
+    WithKw,
+    /// `effect`
+    EffectKw,
+    /// `extern`
+    ExternKw,
+    /// `handle`
+    HandleKw,
     /// `impl`
     ImplKw,
     /// `import`
     ImportKw,
-    /// `in`
-    InKw,
     /// `kept`
     KeptKw,
-    /// `let`
-    LetKw,
     /// `local`
     LocalKw,
-    /// `match`
-    MatchKw,
-    /// `module`
-    ModuleKw,
-    /// `mut`
-    MutKw,
     /// `once`
     OnceKw,
     /// `opaque`
@@ -170,28 +180,14 @@ pub enum SyntaxKind {
     PubKw,
     /// `resume`
     ResumeKw,
-    /// `return`
-    ReturnKw,
-    /// `self`
-    SelfKw,
     /// `test`
     TestKw,
     /// `trait`
     TraitKw,
-    /// `true`
-    TrueKw,
-    /// `try`
-    TryKw,
     /// `type`
     TypeKw,
-    /// `unboxed`
-    UnboxedKw,
     /// `unique`
     UniqueKw,
-    /// `while`
-    WhileKw,
-    /// `with`
-    WithKw,
     /// A node.
     Arg,
     /// A node.
@@ -454,38 +450,36 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::DeferKw, "`defer`"),
     (SyntaxKind::DerivingKw, "`deriving`"),
     (SyntaxKind::DoesKw, "`does`"),
-    (SyntaxKind::EffectKw, "`effect`"),
     (SyntaxKind::ElseKw, "`else`"),
-    (SyntaxKind::ExternKw, "`extern`"),
     (SyntaxKind::FalseKw, "`false`"),
     (SyntaxKind::FnKw, "`fn`"),
     (SyntaxKind::ForKw, "`for`"),
-    (SyntaxKind::HandleKw, "`handle`"),
     (SyntaxKind::IfKw, "`if`"),
+    (SyntaxKind::InKw, "`in`"),
+    (SyntaxKind::LetKw, "`let`"),
+    (SyntaxKind::MatchKw, "`match`"),
+    (SyntaxKind::MutKw, "`mut`"),
+    (SyntaxKind::ReturnKw, "`return`"),
+    (SyntaxKind::SelfKw, "`self`"),
+    (SyntaxKind::TrueKw, "`true`"),
+    (SyntaxKind::TryKw, "`try`"),
+    (SyntaxKind::WhileKw, "`while`"),
+    (SyntaxKind::WithKw, "`with`"),
+    (SyntaxKind::EffectKw, "`effect`"),
+    (SyntaxKind::ExternKw, "`extern`"),
+    (SyntaxKind::HandleKw, "`handle`"),
     (SyntaxKind::ImplKw, "`impl`"),
     (SyntaxKind::ImportKw, "`import`"),
-    (SyntaxKind::InKw, "`in`"),
     (SyntaxKind::KeptKw, "`kept`"),
-    (SyntaxKind::LetKw, "`let`"),
     (SyntaxKind::LocalKw, "`local`"),
-    (SyntaxKind::MatchKw, "`match`"),
-    (SyntaxKind::ModuleKw, "`module`"),
-    (SyntaxKind::MutKw, "`mut`"),
     (SyntaxKind::OnceKw, "`once`"),
     (SyntaxKind::OpaqueKw, "`opaque`"),
     (SyntaxKind::PubKw, "`pub`"),
     (SyntaxKind::ResumeKw, "`resume`"),
-    (SyntaxKind::ReturnKw, "`return`"),
-    (SyntaxKind::SelfKw, "`self`"),
     (SyntaxKind::TestKw, "`test`"),
     (SyntaxKind::TraitKw, "`trait`"),
-    (SyntaxKind::TrueKw, "`true`"),
-    (SyntaxKind::TryKw, "`try`"),
     (SyntaxKind::TypeKw, "`type`"),
-    (SyntaxKind::UnboxedKw, "`unboxed`"),
     (SyntaxKind::UniqueKw, "`unique`"),
-    (SyntaxKind::WhileKw, "`while`"),
-    (SyntaxKind::WithKw, "`with`"),
     (SyntaxKind::Arg, "code"),
     (SyntaxKind::ArgList, "code"),
     (SyntaxKind::ArrayExpr, "code"),
@@ -586,7 +580,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::WithStmt, "code"),
 ];
 
-/// Keywords, sorted by text.
+/// Reserved words, sorted by text.
 pub(crate) const KEYWORDS: &[(&str, SyntaxKind)] = &[
     ("Self", SyntaxKind::SelfTypeKw),
     ("break", SyntaxKind::BreakKw),
@@ -594,38 +588,40 @@ pub(crate) const KEYWORDS: &[(&str, SyntaxKind)] = &[
     ("defer", SyntaxKind::DeferKw),
     ("deriving", SyntaxKind::DerivingKw),
     ("does", SyntaxKind::DoesKw),
-    ("effect", SyntaxKind::EffectKw),
     ("else", SyntaxKind::ElseKw),
-    ("extern", SyntaxKind::ExternKw),
     ("false", SyntaxKind::FalseKw),
     ("fn", SyntaxKind::FnKw),
     ("for", SyntaxKind::ForKw),
-    ("handle", SyntaxKind::HandleKw),
     ("if", SyntaxKind::IfKw),
+    ("in", SyntaxKind::InKw),
+    ("let", SyntaxKind::LetKw),
+    ("match", SyntaxKind::MatchKw),
+    ("mut", SyntaxKind::MutKw),
+    ("return", SyntaxKind::ReturnKw),
+    ("self", SyntaxKind::SelfKw),
+    ("true", SyntaxKind::TrueKw),
+    ("try", SyntaxKind::TryKw),
+    ("while", SyntaxKind::WhileKw),
+    ("with", SyntaxKind::WithKw),
+];
+
+/// Words that are keywords only at certain places, sorted by text.
+pub(crate) const WORDS: &[(&str, SyntaxKind)] = &[
+    ("effect", SyntaxKind::EffectKw),
+    ("extern", SyntaxKind::ExternKw),
+    ("handle", SyntaxKind::HandleKw),
     ("impl", SyntaxKind::ImplKw),
     ("import", SyntaxKind::ImportKw),
-    ("in", SyntaxKind::InKw),
     ("kept", SyntaxKind::KeptKw),
-    ("let", SyntaxKind::LetKw),
     ("local", SyntaxKind::LocalKw),
-    ("match", SyntaxKind::MatchKw),
-    ("module", SyntaxKind::ModuleKw),
-    ("mut", SyntaxKind::MutKw),
     ("once", SyntaxKind::OnceKw),
     ("opaque", SyntaxKind::OpaqueKw),
     ("pub", SyntaxKind::PubKw),
     ("resume", SyntaxKind::ResumeKw),
-    ("return", SyntaxKind::ReturnKw),
-    ("self", SyntaxKind::SelfKw),
     ("test", SyntaxKind::TestKw),
     ("trait", SyntaxKind::TraitKw),
-    ("true", SyntaxKind::TrueKw),
-    ("try", SyntaxKind::TryKw),
     ("type", SyntaxKind::TypeKw),
-    ("unboxed", SyntaxKind::UnboxedKw),
     ("unique", SyntaxKind::UniqueKw),
-    ("while", SyntaxKind::WhileKw),
-    ("with", SyntaxKind::WithKw),
 ];
 
 /// Punctuation, with longer tokens before their beginnings.

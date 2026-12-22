@@ -364,7 +364,8 @@ pub(super) fn declaration_range(file: &File, item: ItemId) -> Option<TextRange> 
 use asterion_span::ItemId;
 
 pub(super) fn is_valid_name(name: &str, kind: RenameKind) -> bool {
-    if name == "_" || asterion_syntax::is_keyword(name) {
+    // In the clauses of a `handle`, `resume` is not a name (GRM-06).
+    if name == "_" || name == "resume" || asterion_syntax::is_keyword(name) {
         return false;
     }
     let upper = matches!(

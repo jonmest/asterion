@@ -22,25 +22,12 @@ const CLOSING: TokenSet = TokenSet::new(&[
 /// About an assignment in a larger expression (GRM-10).
 pub(crate) const NO_VALUE: &str = "an assignment is a statement of its own and has no value";
 
-/// Keywords that can only start a declaration.
-const DECLARATION: TokenSet = TokenSet::new(&[
-    SyntaxKind::ImportKw,
-    SyntaxKind::PubKw,
-    SyntaxKind::FnKw,
-    SyntaxKind::TypeKw,
-    SyntaxKind::OpaqueKw,
-    SyntaxKind::TraitKw,
-    SyntaxKind::ImplKw,
-    SyntaxKind::EffectKw,
-    SyntaxKind::ExternKw,
-    SyntaxKind::TestKw,
-]);
-
 impl Parser<'_> {
     /// Whether the current token starts a line with a declaration. Unfinished code before it
     /// should not swallow it.
     pub(crate) fn at_declaration(&self) -> bool {
-        self.at_any(DECLARATION) && self.spacing(0) == Spacing::NewLine && !self.at_closure()
+        let is_function = self.at(SyntaxKind::FnKw) && !self.at_closure();
+        (is_function || self.at_declaration_word()) && self.spacing(0) == Spacing::NewLine
     }
 
     /// Whether the current token starts a closure such as `fn(a) a + 1`. A declaration has a name

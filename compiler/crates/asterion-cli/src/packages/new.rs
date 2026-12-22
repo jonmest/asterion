@@ -358,7 +358,8 @@ mod tests {
         assert_eq!(suggestion("2048"), None);
         assert_eq!(suggestion("std"), None);
         assert_eq!(suggestion("hello"), None);
-        assert_eq!(suggestion("type").as_deref(), Some("type_"));
-        assert_eq!(suggestion("Type").as_deref(), Some("type_"));
+        assert_eq!(suggestion("match").as_deref(), Some("match_"));
+        assert_eq!(suggestion("Match").as_deref(), Some("match_"));
+        assert_eq!(suggestion("Type").as_deref(), Some("type"));
     }
 }

@@ -87,6 +87,8 @@ pub(super) fn statement(p: &mut Parser<'_>) {
         defer.complete(p, SyntaxKind::DeferStmt);
     } else if p.at(SyntaxKind::WithKw) && !p.at_recovered_keyword() {
         with_statement(p);
+    } else if p.at_declaration_word() {
+        p.expected("an expression");
     } else if let Some(Body::Value(value)) = body(p) {
         value.precede(p).complete(p, SyntaxKind::ExprStmt);
     }
@@ -254,6 +256,7 @@ fn at_let_name(p: &Parser<'_>) -> bool {
 
 fn bind_pat(p: &mut Parser<'_>) {
     let name = p.start();
+    p.check_bound_name();
     p.bump();
     name.complete(p, SyntaxKind::BindPat);
 }

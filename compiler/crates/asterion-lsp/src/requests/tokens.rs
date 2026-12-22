@@ -352,7 +352,6 @@ fn is_keyword(kind: SyntaxKind) -> bool {
             | SyntaxKind::LetKw
             | SyntaxKind::LocalKw
             | SyntaxKind::MatchKw
-            | SyntaxKind::ModuleKw
             | SyntaxKind::MutKw
             | SyntaxKind::OnceKw
             | SyntaxKind::OpaqueKw
@@ -365,7 +364,6 @@ fn is_keyword(kind: SyntaxKind) -> bool {
             | SyntaxKind::TrueKw
             | SyntaxKind::TryKw
             | SyntaxKind::TypeKw
-            | SyntaxKind::UnboxedKw
             | SyntaxKind::UniqueKw
             | SyntaxKind::WhileKw
             | SyntaxKind::WithKw

@@ -361,12 +361,12 @@ fn member(function: &Declaration, symbols: &SymbolTable) -> Option<Member> {
     })
 }
 
-/// Stands for the imports of a file, which belong to no declaration. `import` is a keyword, so no
-/// declaration has this name.
+/// Stands for the imports of a file, which belong to no declaration. No declaration has this name,
+/// because names have no spaces.
 pub(crate) fn imports_id(file: FileId, symbols: &SymbolTable) -> ItemId {
     ItemId {
         file,
-        name: symbols.intern("import"),
+        name: symbols.intern("the imports"),
         earlier_duplicates: 0,
     }
 }

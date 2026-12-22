@@ -275,7 +275,7 @@ impl Parser<'_> {
             return;
         };
         let next = self.next_on_line(1);
-        if next.is_some_and(SyntaxKind::is_keyword_token) {
+        if next.is_some_and(|next| next.is_keyword_token() || self.is_word(1)) {
             self.error(SpecRule::GRM_21, advice);
             self.skip_token();
         }

@@ -11,6 +11,7 @@ mod mistakes;
 mod operators;
 mod recover;
 mod state;
+mod words;
 
 pub(crate) use context::{Braces, Context};
 pub(crate) use events::{Completed, Marker};
