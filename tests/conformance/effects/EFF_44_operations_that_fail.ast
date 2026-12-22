@@ -42,9 +42,9 @@ test "the failure can leave the handle" {
 }
 
 // panics: it failed with NoTable
-// |   effects/EFF_44_operations_that_fail.ast:45 in a function in test "nothing catches the failure"
+// |   effects/EFF_44_operations_that_fail.ast:49 in a function in test "nothing catches the failure"
 // |   effects/EFF_44_operations_that_fail.ast:10 in EFF_44_operations_that_fail.run
-// |   effects/EFF_44_operations_that_fail.ast:45 in test "nothing catches the failure"
+// |   effects/EFF_44_operations_that_fail.ast:49 in test "nothing catches the failure"
 test "nothing catches the failure" {
   let _ = run(fn() Db.query(3))
 }

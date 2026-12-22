@@ -40,7 +40,7 @@ test "large product" { let _ = multiply(3037000500, 3037000500) }
 test "no positive counterpart" { let _ = negate(-2147483648) }
 
 // panics: the result does not fit `i8`
-// |   types/TYP_43_overflow.ast:44 in test "no positive counterpart of a written number"
+// |   types/TYP_43_overflow.ast:45 in test "no positive counterpart of a written number"
 test "no positive counterpart of a written number" {
   let _: i8 = -(-128)
 }

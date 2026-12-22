@@ -5,13 +5,13 @@ fn first(a: i32, b: i32) -> i32 { a - b }
 test "arguments" { let _ = first(panic("left"), panic("right")) }
 
 // panics: written first
-// |   expressions/EXP_03_order.ast:9 in test "labeled arguments"
+// |   expressions/EXP_03_order.ast:10 in test "labeled arguments"
 test "labeled arguments" {
   let _ = first(b: panic("written first"), a: panic("a"))
 }
 
 // panics: left
-// |   expressions/EXP_03_order.ast:13 in test "operators"
+// |   expressions/EXP_03_order.ast:16 in test "operators"
 test "operators" {
   let _ = first(panic("left"), 1) + first(panic("right"), 1)
 }

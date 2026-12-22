@@ -187,7 +187,7 @@ test "facts bound and leave out checks where they can" {
 }
 
 // panics: the result does not fit `i8`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:175 in test "constant i8 addition overflows"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:194 in test "constant i8 addition overflows"
 test "constant i8 addition overflows" {
   let a: i8 = 100
   let b: i8 = 28
@@ -196,143 +196,143 @@ test "constant i8 addition overflows" {
 
 // panics: the result does not fit `i8`
 // |   types/TYP_43_arithmetic_at_the_edges.ast:4 in TYP_43_arithmetic_at_the_edges.add8
-// |   types/TYP_43_arithmetic_at_the_edges.ast:181 in test "i8 add above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:202 in test "i8 add above the largest"
 test "i8 add above the largest" {
   let max: i8 = 127
   let _ = add8(max, 1)
 }
 
 // panics: the result does not fit `i16`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:5 in TYP_43_arithmetic_at_the_edges.add16
-// |   types/TYP_43_arithmetic_at_the_edges.ast:186 in test "i16 add above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:6 in TYP_43_arithmetic_at_the_edges.add16
+// |   types/TYP_43_arithmetic_at_the_edges.ast:210 in test "i16 add above the largest"
 test "i16 add above the largest" {
   let max: i16 = 32767
   let _ = add16(max, 1)
 }
 
 // panics: the result does not fit `i32`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:6 in TYP_43_arithmetic_at_the_edges.add32
-// |   types/TYP_43_arithmetic_at_the_edges.ast:191 in test "i32 add above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:8 in TYP_43_arithmetic_at_the_edges.add32
+// |   types/TYP_43_arithmetic_at_the_edges.ast:218 in test "i32 add above the largest"
 test "i32 add above the largest" {
   let max: i32 = 2147483647
   let _ = add32(max, 1)
 }
 
 // panics: the result does not fit `i64`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:7 in TYP_43_arithmetic_at_the_edges.add64
-// |   types/TYP_43_arithmetic_at_the_edges.ast:196 in test "i64 add above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:10 in TYP_43_arithmetic_at_the_edges.add64
+// |   types/TYP_43_arithmetic_at_the_edges.ast:226 in test "i64 add above the largest"
 test "i64 add above the largest" {
   let max: i64 = 9223372036854775807
   let _ = add64(max, 1)
 }
 
 // panics: the result does not fit `u8`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:8 in TYP_43_arithmetic_at_the_edges.add_unsigned8
-// |   types/TYP_43_arithmetic_at_the_edges.ast:201 in test "u8 add above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:12 in TYP_43_arithmetic_at_the_edges.add_unsigned8
+// |   types/TYP_43_arithmetic_at_the_edges.ast:234 in test "u8 add above the largest"
 test "u8 add above the largest" {
   let max: u8 = 255
   let _ = add_unsigned8(max, 1)
 }
 
 // panics: the result does not fit `u16`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:9 in TYP_43_arithmetic_at_the_edges.add_unsigned16
-// |   types/TYP_43_arithmetic_at_the_edges.ast:206 in test "u16 add above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:14 in TYP_43_arithmetic_at_the_edges.add_unsigned16
+// |   types/TYP_43_arithmetic_at_the_edges.ast:242 in test "u16 add above the largest"
 test "u16 add above the largest" {
   let max: u16 = 65535
   let _ = add_unsigned16(max, 1)
 }
 
 // panics: the result does not fit `u32`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:10 in TYP_43_arithmetic_at_the_edges.add_unsigned32
-// |   types/TYP_43_arithmetic_at_the_edges.ast:211 in test "u32 add above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:16 in TYP_43_arithmetic_at_the_edges.add_unsigned32
+// |   types/TYP_43_arithmetic_at_the_edges.ast:250 in test "u32 add above the largest"
 test "u32 add above the largest" {
   let max: u32 = 4294967295
   let _ = add_unsigned32(max, 1)
 }
 
 // panics: the result does not fit `u64`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:11 in TYP_43_arithmetic_at_the_edges.add_unsigned64
-// |   types/TYP_43_arithmetic_at_the_edges.ast:218 in test "u64 add above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:18 in TYP_43_arithmetic_at_the_edges.add_unsigned64
+// |   types/TYP_43_arithmetic_at_the_edges.ast:258 in test "u64 add above the largest"
 test "u64 add above the largest" {
   let max: u64 = 18446744073709551615
   let _ = add_unsigned64(max, 1)
 }
 
 // panics: the result does not fit `usize`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:12 in TYP_43_arithmetic_at_the_edges.add_size
-// |   types/TYP_43_arithmetic_at_the_edges.ast:224 in test "usize add above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:20 in TYP_43_arithmetic_at_the_edges.add_size
+// |   types/TYP_43_arithmetic_at_the_edges.ast:266 in test "usize add above the largest"
 test "usize add above the largest" {
   let max: usize = 9007199254740991
   let _ = add_size(max, 1)
 }
 
 // panics: the result does not fit `i8`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:20 in TYP_43_arithmetic_at_the_edges.subtract8
-// |   types/TYP_43_arithmetic_at_the_edges.ast:229 in test "i8 subtract below the smallest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:32 in TYP_43_arithmetic_at_the_edges.subtract8
+// |   types/TYP_43_arithmetic_at_the_edges.ast:274 in test "i8 subtract below the smallest"
 test "i8 subtract below the smallest" {
   let min: i8 = -128
   let _ = subtract8(min, 1)
 }
 
 // panics: the result does not fit `u8`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:21 in TYP_43_arithmetic_at_the_edges.subtract_unsigned8
-// |   types/TYP_43_arithmetic_at_the_edges.ast:234 in test "u8 subtract below zero"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:34 in TYP_43_arithmetic_at_the_edges.subtract_unsigned8
+// |   types/TYP_43_arithmetic_at_the_edges.ast:282 in test "u8 subtract below zero"
 test "u8 subtract below zero" {
   let zero: u8 = 0
   let _ = subtract_unsigned8(zero, 1)
 }
 
 // panics: the result does not fit `i8`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:14 in TYP_43_arithmetic_at_the_edges.multiply8
-// |   types/TYP_43_arithmetic_at_the_edges.ast:239 in test "i8 multiply above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:22 in TYP_43_arithmetic_at_the_edges.multiply8
+// |   types/TYP_43_arithmetic_at_the_edges.ast:290 in test "i8 multiply above the largest"
 test "i8 multiply above the largest" {
   let max: i8 = 127
   let _ = multiply8(max, 2)
 }
 
 // panics: the result does not fit `i32`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:15 in TYP_43_arithmetic_at_the_edges.multiply32
-// |   types/TYP_43_arithmetic_at_the_edges.ast:244 in test "i32 multiply above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:24 in TYP_43_arithmetic_at_the_edges.multiply32
+// |   types/TYP_43_arithmetic_at_the_edges.ast:298 in test "i32 multiply above the largest"
 test "i32 multiply above the largest" {
   let max: i32 = 2147483647
   let _ = multiply32(max, 2)
 }
 
 // panics: the result does not fit `u8`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:16 in TYP_43_arithmetic_at_the_edges.multiply_unsigned8
-// |   types/TYP_43_arithmetic_at_the_edges.ast:249 in test "u8 multiply above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:26 in TYP_43_arithmetic_at_the_edges.multiply_unsigned8
+// |   types/TYP_43_arithmetic_at_the_edges.ast:306 in test "u8 multiply above the largest"
 test "u8 multiply above the largest" {
   let max: u8 = 255
   let _ = multiply_unsigned8(max, 2)
 }
 
 // panics: the result does not fit `u32`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:17 in TYP_43_arithmetic_at_the_edges.multiply_unsigned32
-// |   types/TYP_43_arithmetic_at_the_edges.ast:256 in test "u32 multiply above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:28 in TYP_43_arithmetic_at_the_edges.multiply_unsigned32
+// |   types/TYP_43_arithmetic_at_the_edges.ast:314 in test "u32 multiply above the largest"
 test "u32 multiply above the largest" {
   let max: u32 = 4294967295
   let _ = multiply_unsigned32(max, 2)
 }
 
 // panics: the result does not fit `usize`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:18 in TYP_43_arithmetic_at_the_edges.multiply_size
-// |   types/TYP_43_arithmetic_at_the_edges.ast:264 in test "usize multiply above the largest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:30 in TYP_43_arithmetic_at_the_edges.multiply_size
+// |   types/TYP_43_arithmetic_at_the_edges.ast:322 in test "usize multiply above the largest"
 test "usize multiply above the largest" {
   let max: usize = 9007199254740991
   let _ = multiply_size(max, 2)
 }
 
 // panics: the result does not fit `i8`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:22 in TYP_43_arithmetic_at_the_edges.negate8
-// |   types/TYP_43_arithmetic_at_the_edges.ast:270 in test "i8 negate of the smallest"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:36 in TYP_43_arithmetic_at_the_edges.negate8
+// |   types/TYP_43_arithmetic_at_the_edges.ast:330 in test "i8 negate of the smallest"
 test "i8 negate of the smallest" {
   let min: i8 = -128
   let _ = negate8(min)
 }
 
 // panics: the result does not fit `i8`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:24 in TYP_43_arithmetic_at_the_edges.divide8
-// |   types/TYP_43_arithmetic_at_the_edges.ast:278 in test "i8 divide the smallest by minus one"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:38 in TYP_43_arithmetic_at_the_edges.divide8
+// |   types/TYP_43_arithmetic_at_the_edges.ast:339 in test "i8 divide the smallest by minus one"
 test "i8 divide the smallest by minus one" {
   let min: i8 = -128
   let minus_one: i8 = -1
@@ -346,15 +346,15 @@ test "i8 remainder of the smallest by minus one is zero" {
 }
 
 // panics: division by zero
-// |   types/TYP_43_arithmetic_at_the_edges.ast:26 in TYP_43_arithmetic_at_the_edges.divide_unsigned8
-// |   types/TYP_43_arithmetic_at_the_edges.ast:292 in test "u8 divide by zero"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:42 in TYP_43_arithmetic_at_the_edges.divide_unsigned8
+// |   types/TYP_43_arithmetic_at_the_edges.ast:353 in test "u8 divide by zero"
 test "u8 divide by zero" {
   let zero: u8 = 0
   let _ = divide_unsigned8(200, zero)
 }
 
 // panics: the result does not fit `usize`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:300 in test "one less than an empty array length overflows"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:361 in test "one less than an empty array length overflows"
 test "one less than an empty array length overflows" {
   let empty: Array[i64] = []
   let length = empty.len()
@@ -362,15 +362,15 @@ test "one less than an empty array length overflows" {
 }
 
 // panics: the result does not fit `i64`
-// |   types/TYP_43_arithmetic_at_the_edges.ast:38 in TYP_43_arithmetic_at_the_edges.overrun
-// |   types/TYP_43_arithmetic_at_the_edges.ast:308 in test "a bound that is not strict leaves the check in"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:54 in TYP_43_arithmetic_at_the_edges.overrun
+// |   types/TYP_43_arithmetic_at_the_edges.ast:369 in test "a bound that is not strict leaves the check in"
 test "a bound that is not strict leaves the check in" {
   let max: i64 = 9223372036854775807
   let _ = overrun(max)
 }
 
 // panics: cannot shift a `u8` by 8 bits
-// |   types/TYP_43_arithmetic_at_the_edges.ast:315 in test "a constant shift by the width still panics"
+// |   types/TYP_43_arithmetic_at_the_edges.ast:376 in test "a constant shift by the width still panics"
 test "a constant shift by the width still panics" {
   let byte: u8 = 1
   let _ = byte.shift_left(8)

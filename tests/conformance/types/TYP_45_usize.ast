@@ -6,5 +6,5 @@ test "the largest size" {
 
 // panics: the result does not fit `usize`
 // |   types/TYP_45_usize.ast:1 in TYP_45_usize.next
-// |   types/TYP_45_usize.ast:8 in test "one more"
+// |   types/TYP_45_usize.ast:10 in test "one more"
 test "one more" { let _ = next(9007199254740991) }

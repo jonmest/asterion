@@ -68,7 +68,7 @@ test "an empty array of a type parameter gets elements" {
 }
 
 // panics: there is no element at position 2 in an array with 2 elements
-// |   expressions/EXP_07_arrays_that_grow_in_place.ast:73 in test "a change at a position after the end"
+// |   expressions/EXP_07_arrays_that_grow_in_place.ast:75 in test "a change at a position after the end"
 test "a change at a position after the end" {
   let mut items = ["a"]
   items = items.push("b")
