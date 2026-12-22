@@ -254,13 +254,13 @@ fn problem_of_derived(
 ) -> Option<(String, &'static str)> {
     let Ok(of) = derived.of else { return None };
     let name = context.text(of.name);
-    // Only `Decode` and `FromAttribute` have a function in parentheses (MOD-21).
-    let has_function = derived.function.is_some();
-    let (message, note) = if has_function && name != "Decode" && name != "FromAttribute" {
+    // Only these have a function in parentheses (MOD-21).
+    let is_checked = ["Decode", "FromAttribute", "FromColumn"].contains(&name.as_str());
+    let (message, note) = if derived.function.is_some() && !is_checked {
         let message = format!("`{name}` cannot have a function in parentheses");
         (
             message,
-            "only `Decode` and `FromAttribute` have one, as in `Decode(parse)`",
+            "only `Decode`, `FromAttribute`, and `FromColumn` have one, as in `Decode(parse)`",
         )
     } else {
         let is_written = [
@@ -271,6 +271,7 @@ fn problem_of_derived(
             "Encode",
             "Decode",
             "FromRow",
+            "FromColumn",
             "Arguments",
             "FromCsv",
             "ToAttribute",

@@ -26,6 +26,11 @@ pub type Weekday =
   | Sunday
   deriving (Eq, Ord, Debug)
 
+/// The name in English, such as `Monday`.
+impl Display for Weekday {
+  fn display(self) -> String { self.debug() }
+}
+
 /// Why text could not be read as a `Time`.
 pub type TimeError = { text: String, problem: TimeProblem }
   deriving (Eq, Debug)

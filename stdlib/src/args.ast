@@ -1,10 +1,13 @@
 //! Options, arguments, and commands of a program, read into a type of its own, and their help.
 
-import std/clock with Time
+import std/clock with Duration, Time
 import std/console with Console, StandardError
+import std/date with Date, DateTime, TimeOfDay
 import std/decimal with Decimal
 import std/env with Env
 import std/map with Map
+import std/uuid with Uuid
+import std/zone with Zone
 
 /// Types that arguments can be read as. `deriving (Arguments)` writes it for a record, whose fields
 /// are the options, and for a sum type, whose variants are commands or the choices of an option. A
@@ -199,6 +202,32 @@ impl Arguments for Decimal { fn reader() -> Reader[Self] { value(decimal.parse) 
 
 /// A time in ISO 8601, as `clock.parse` reads it.
 impl Arguments for Time { fn reader() -> Reader[Self] { value(clock.parse) } }
+
+/// A length of time such as `1h30m` or `1.5s`.
+impl Arguments for Duration { fn reader() -> Reader[Self] { value(clock.parse_duration) } }
+
+/// A date such as `2026-12-22`.
+impl Arguments for Date { fn reader() -> Reader[Self] { value(date.parse) } }
+
+/// A time such as `09:30`.
+impl Arguments for TimeOfDay { fn reader() -> Reader[Self] { value(date.parse_time) } }
+
+/// A date with a time, such as `2026-12-22T09:30`.
+impl Arguments for DateTime { fn reader() -> Reader[Self] { value(date.parse_date_time) } }
+
+/// The name of a zone, such as `Europe/Stockholm`.
+impl Arguments for Zone { fn reader() -> Reader[Self] { value(zone.named) } }
+
+impl Arguments for Uuid { fn reader() -> Reader[Self] { value(uuid.parse) } }
+
+impl Arguments for Char {
+  fn reader() -> Reader[Self] {
+    value(fn(text) match text.chars() {
+      [character] => character
+      _ => Fail.raise("it is one character")
+    })
+  }
+}
 
 /// `None` if nothing is given.
 impl[T: Arguments] Arguments for Option[T] {

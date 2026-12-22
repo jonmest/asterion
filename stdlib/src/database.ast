@@ -7,6 +7,7 @@ import std/database/types with Cell, FromColumn, Value
 import std/decimal with Decimal
 import std/json with Json
 import std/uuid with Uuid
+import std/zone with Zone
 
 /// A statement and its values, which go to the server apart from its text. `sql` makes one.
 pub opaque type Query = { text: Array[String], values: Array[Value] }
@@ -157,6 +158,11 @@ impl ToPart for DateTime {
 }
 
 impl ToPart for Uuid { fn to_part(self) -> Part { Single(Id(self)) } }
+
+/// The name of the zone, as text.
+impl ToPart for Zone { fn to_part(self) -> Part { Single(Text("${self}")) } }
+
+impl ToPart for Char { fn to_part(self) -> Part { Single(Text("${self}")) } }
 
 impl ToPart for Json { fn to_part(self) -> Part { Single(Document(self.to_text())) } }
 

@@ -66,7 +66,7 @@ fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> S
     let has_function = syntax.function().is_some() && !is_half;
     let of = Derivable::named(name).filter(|of| match of {
         // Without a function, an `opaque` type gets a message that asks for one.
-        Derivable::Decode | Derivable::FromAttribute => true,
+        Derivable::Decode | Derivable::FromAttribute | Derivable::FromColumn => true,
         // Nor can it be read without a check, so it gets a message that says so.
         Derivable::Arguments | Derivable::Arbitrary => !has_function,
         Derivable::Eq

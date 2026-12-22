@@ -7,6 +7,11 @@ pub(crate) fn is_wrapper(item: &ast::TypeDecl) -> bool {
     item.opaque().is_some() && item.fields().is_none() && item.variants().next().is_none()
 }
 
+/// `opaque type A = B`
+pub(super) fn is_opaque_around(syntax: &ast::Item) -> bool {
+    matches!(syntax, ast::Item::TypeDecl(item) if is_wrapper(item))
+}
+
 /// `opaque type A = ...`
 pub(super) fn is_opaque(syntax: &ast::Item) -> bool {
     matches!(syntax, ast::Item::TypeDecl(item) if item.opaque().is_some())

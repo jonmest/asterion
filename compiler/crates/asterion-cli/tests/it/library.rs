@@ -5,3 +5,4 @@ mod crypto;
 mod http;
 mod objects;
 mod regex;
+mod types;

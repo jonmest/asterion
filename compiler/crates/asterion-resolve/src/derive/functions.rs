@@ -3,7 +3,9 @@
 use asterion_diag::ErrorReported;
 use asterion_span::{ItemId, NodeId};
 
-use super::signature::{self, ARGS, CSV, DATABASE, DYNAMO, Derivable, JSON, PROPERTY};
+use super::signature::{
+    self, ARGS, CSV, DATABASE, DATABASE_TYPES, DYNAMO, Derivable, JSON, PROPERTY,
+};
 use crate::lowering::Lowering;
 use crate::modules::names::{Definition, Primitive};
 use crate::signature::{FunctionSignature, Parameter};
@@ -44,6 +46,10 @@ impl Lowering<'_> {
                 let error = self.library_type(DATABASE, "DatabaseError", place);
                 effects = self.failing_with(error, node);
                 (self.library_type(DATABASE, "Row", place), target)
+            }
+            Derivable::FromColumn => {
+                effects = self.failing_with(text, node);
+                (self.library_type(DATABASE_TYPES, "Cell", place), target)
             }
             Derivable::FromCsv => {
                 let error = self.library_type(CSV, "CsvError", place);

@@ -70,6 +70,10 @@ pub(crate) fn body(
             let column = rows::column(&lowering.names, of.module()?)?;
             writer.read_row(&definition, *row, column)
         }
+        (Derivable::FromColumn, [cell]) => {
+            let checked = rows::checked(&lowering.names)?;
+            writer.read_column(*cell, check?, checked)
+        }
         (Derivable::Arguments, []) => {
             let comments = Comments::of(item, symbols);
             writer.reader(&definition, &comments, &Args::find(&lowering.names)?)

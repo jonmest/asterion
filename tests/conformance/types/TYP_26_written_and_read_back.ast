@@ -1,9 +1,10 @@
 //! What `Encode` writes, `Decode` reads: every type of the library that has both, alone, in a
 //! list, in an `Option`, and as a key.
 
-import std/clock with Time
-import std/date as dates with Date, DateTime
+import std/clock with Duration, Time
+import std/date as dates with Date, DateTime, TimeOfDay
 import std/decimal with Decimal
+import std/http/url with Url
 import std/json with Decode, DecodeError, Encode, Json
 import std/map with Map
 import std/property with forall
@@ -62,8 +63,11 @@ test "text and others" {
 
 test "times and dates" {
   forall(fn(time: Time) comes_back(time))
+  forall(fn(length: Duration) comes_back(length))
+  assert(json.encode_text(Duration.minutes(90)) == "\"1h 30m\"")
+  assert(json.encode_text(Duration.millis(3_600_001)) == "\"1h 1ms\"")
   forall(fn(date: Date) {
-    let time = dates.in_utc(clock.from_unix_millis(37_815_250)).time
+    let time: TimeOfDay = dates.in_utc(clock.from_unix_millis(37_815_250)).time
     comes_back(date)
     comes_back(time)
     comes_back(DateTime { date, time })
@@ -72,6 +76,15 @@ test "times and dates" {
 }
 
 fn try_zone(name: String) -> Zone { (try zone.named(name)).expect("a zone") }
+
+test "a URL" {
+  for text in ["https://shop.example:8080/a%20b/?q=%26#top", "http://[::1]"] {
+    let read: Url = (try url.parse(text)).expect("a URL")
+    same(read)
+    same([read])
+    same(Map.from_array([(1, read)]))
+  }
+}
 
 test "a UUID" {
   let text = "0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88"

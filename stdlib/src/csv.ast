@@ -1,6 +1,12 @@
 //! Comma-separated values: rows from text, records from rows, and writing with quotes where they are
 //! needed. `std/csv_files` reads them from a file.
 
+import std/clock with Duration, Time
+import std/date with Date, DateTime, TimeOfDay
+import std/decimal with Decimal
+import std/uuid with Uuid
+import std/zone with Zone
+
 /// How to read or write CSV. A separator is one character; `header` says that the first row has
 /// the names of the columns; `guard_formulas` puts `'` before a value that a spreadsheet could
 /// take for a formula.
@@ -51,131 +57,123 @@ pub trait FromField {
   fn from_field(text: String) -> Self does Fail[String]
 }
 
-impl FromField for String {
-  fn from_field(text: String) -> String { text }
+/// Reads the text of a field with a function that takes one text, such as `i32.parse`.
+fn read_with[T, X: Display](
+  text: String,
+  parse: fn(String) -> T does Fail[X],
+) -> T does Fail[String] {
+  match try parse(text) {
+    Ok(value) => value
+    Err(problem) => Fail.raise("${problem}")
+  }
 }
+
+impl FromField for String { fn from_field(text: String) -> String { text } }
 
 /// Reads `true` or `false`. Nothing else is a `Bool`.
 impl FromField for Bool {
   fn from_field(text: String) -> Bool does Fail[String] {
-    if text == "true" {
-      true
-    } else if text == "false" {
-      false
-    } else {
-      Fail.raise("`${text}` is not `true` or `false`")
+    match text {
+      "true" => true
+      "false" => false
+      _ => Fail.raise("`${text}` is not `true` or `false`")
     }
   }
 }
 
-/// Reads an `i8`.
+impl FromField for Char {
+  fn from_field(text: String) -> Char does Fail[String] {
+    match text.chars() {
+      [character] => character
+      _ => Fail.raise("`${text}` is not one character")
+    }
+  }
+}
+
 impl FromField for i8 {
-  fn from_field(text: String) -> i8 does Fail[String] {
-    match try i8.parse(text) {
-      Ok(value) => value
-      Err(error) => Fail.raise("${error}")
-    }
-  }
+  fn from_field(text: String) -> i8 does Fail[String] { read_with(text, i8.parse) }
 }
 
-/// Reads an `i16`.
 impl FromField for i16 {
-  fn from_field(text: String) -> i16 does Fail[String] {
-    match try i16.parse(text) {
-      Ok(value) => value
-      Err(error) => Fail.raise("${error}")
-    }
-  }
+  fn from_field(text: String) -> i16 does Fail[String] { read_with(text, i16.parse) }
 }
 
-/// Reads an `i32`.
 impl FromField for i32 {
-  fn from_field(text: String) -> i32 does Fail[String] {
-    match try i32.parse(text) {
-      Ok(value) => value
-      Err(error) => Fail.raise("${error}")
-    }
-  }
+  fn from_field(text: String) -> i32 does Fail[String] { read_with(text, i32.parse) }
 }
 
-/// Reads an `i64`.
 impl FromField for i64 {
-  fn from_field(text: String) -> i64 does Fail[String] {
-    match try i64.parse(text) {
-      Ok(value) => value
-      Err(error) => Fail.raise("${error}")
-    }
-  }
+  fn from_field(text: String) -> i64 does Fail[String] { read_with(text, i64.parse) }
 }
 
-/// Reads a `u8`.
 impl FromField for u8 {
-  fn from_field(text: String) -> u8 does Fail[String] {
-    match try u8.parse(text) {
-      Ok(value) => value
-      Err(error) => Fail.raise("${error}")
-    }
-  }
+  fn from_field(text: String) -> u8 does Fail[String] { read_with(text, u8.parse) }
 }
 
-/// Reads a `u16`.
 impl FromField for u16 {
-  fn from_field(text: String) -> u16 does Fail[String] {
-    match try u16.parse(text) {
-      Ok(value) => value
-      Err(error) => Fail.raise("${error}")
-    }
-  }
+  fn from_field(text: String) -> u16 does Fail[String] { read_with(text, u16.parse) }
 }
 
-/// Reads a `u32`.
 impl FromField for u32 {
-  fn from_field(text: String) -> u32 does Fail[String] {
-    match try u32.parse(text) {
-      Ok(value) => value
-      Err(error) => Fail.raise("${error}")
-    }
-  }
+  fn from_field(text: String) -> u32 does Fail[String] { read_with(text, u32.parse) }
 }
 
-/// Reads a `u64`.
 impl FromField for u64 {
-  fn from_field(text: String) -> u64 does Fail[String] {
-    match try u64.parse(text) {
-      Ok(value) => value
-      Err(error) => Fail.raise("${error}")
-    }
-  }
+  fn from_field(text: String) -> u64 does Fail[String] { read_with(text, u64.parse) }
 }
 
-/// Reads a `usize`.
 impl FromField for usize {
-  fn from_field(text: String) -> usize does Fail[String] {
-    match try usize.parse(text) {
-      Ok(value) => value
-      Err(error) => Fail.raise("${error}")
-    }
-  }
+  fn from_field(text: String) -> usize does Fail[String] { read_with(text, usize.parse) }
 }
 
-/// Reads an `f32`.
 impl FromField for f32 {
-  fn from_field(text: String) -> f32 does Fail[String] {
-    match try f32.parse(text) {
-      Ok(value) => value
-      Err(error) => Fail.raise("${error}")
-    }
+  fn from_field(text: String) -> f32 does Fail[String] { read_with(text, f32.parse) }
+}
+
+impl FromField for f64 {
+  fn from_field(text: String) -> f64 does Fail[String] { read_with(text, f64.parse) }
+}
+
+impl FromField for Decimal {
+  fn from_field(text: String) -> Decimal does Fail[String] { read_with(text, decimal.parse) }
+}
+
+/// A time in ISO 8601, such as `2026-12-18T19:31:52Z`.
+impl FromField for Time {
+  fn from_field(text: String) -> Time does Fail[String] { read_with(text, clock.parse) }
+}
+
+/// A length of time such as `1h30m`.
+impl FromField for Duration {
+  fn from_field(text: String) -> Duration does Fail[String] {
+    read_with(text, clock.parse_duration)
   }
 }
 
-/// Reads an `f64`.
-impl FromField for f64 {
-  fn from_field(text: String) -> f64 does Fail[String] {
-    match try f64.parse(text) {
-      Ok(value) => value
-      Err(error) => Fail.raise("${error}")
-    }
+/// A date such as `2026-12-22`.
+impl FromField for Date {
+  fn from_field(text: String) -> Date does Fail[String] { read_with(text, date.parse) }
+}
+
+/// A time such as `09:30`.
+impl FromField for TimeOfDay {
+  fn from_field(text: String) -> TimeOfDay does Fail[String] { read_with(text, date.parse_time) }
+}
+
+/// A date with a time, such as `2026-12-22T09:30`.
+impl FromField for DateTime {
+  fn from_field(text: String) -> DateTime does Fail[String] {
+    read_with(text, date.parse_date_time)
   }
+}
+
+/// The name of a zone, such as `Europe/Stockholm`.
+impl FromField for Zone {
+  fn from_field(text: String) -> Zone does Fail[String] { read_with(text, zone.named) }
+}
+
+impl FromField for Uuid {
+  fn from_field(text: String) -> Uuid does Fail[String] { read_with(text, uuid.parse) }
 }
 
 /// An empty field is `None`; another field is read as `T`.
