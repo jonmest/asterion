@@ -250,6 +250,7 @@ programs/PRG_32_aws_signatures.ast
 programs/PRG_32_digests.ast
 programs/PRG_32_dynamo.ast
 programs/PRG_32_dynamo_client.ast
+programs/PRG_32_keys_that_cannot_be_renewed.ast
 programs/PRG_33_log.ast
 programs/PRG_34_metrics.ast
 programs/PRG_35_traces.ast

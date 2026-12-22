@@ -421,7 +421,8 @@ fn region_from_env() -> String does Env, Fail[AwsError]
 fn source_from_env() -> Source does Env, Fail[AwsError]
 
 /// Runs `body` with the keys of `source`. Temporary ones are kept, and tasks that need new ones at
-/// the same time ask for them once.
+/// the same time ask for them once. Keys that are about to end are used until then, so an address
+/// that does not answer stops nothing before.
 fn with_keys[T, E](
   source: Source,
   body: fn() -> T does (AwsKeys, E),

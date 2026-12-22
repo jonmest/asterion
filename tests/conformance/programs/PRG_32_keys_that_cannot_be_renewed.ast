@@ -1,0 +1,76 @@
+//! Temporary keys of AWS when the address that gives them does not answer. The tests play it.
+
+import std/async with Async
+import std/aws with AwsError, AwsKeys, Keys, Source
+import std/clock with Clock, Duration, Time
+import std/http with Http
+
+fn answer(minute: i64) -> String {
+  "{\"AccessKeyId\":\"a\",\"SecretAccessKey\":\"s\",\"Token\":\"t\",\"Expiration\":\"${Time.from_unix_millis(minute * 60000)}\"}"
+}
+
+/// Runs `body` with keys from an address that gives these answers and then hangs. The clock stands
+/// still. Also gives how often the address was asked.
+fn asking[T](answers: Array[String], body: fn() -> T does (AwsKeys, Async)) -> (T, usize) {
+  let mut asked = 0_usize
+  let mut rest = ""
+  with async.simulate
+  let source = Source.Container { url: "http://role", token: None }
+  handle aws.with_keys(source, body) {
+    Clock.now() => resume(Time.from_unix_millis(0))
+    Http.open(_) => {
+      asked = asked + 1
+      match answers.get(asked - 1) {
+        Some(text) => { rest = text }
+        None => Async.sleep(Duration.seconds(3600))
+      }
+      resume(Ok(http.stream(1, 200, [])))
+    }
+    Http.read(_, _) => {
+      let text = rest
+      rest = ""
+      resume(Ok(text.to_bytes()))
+    }
+    Http.close(_) => resume(())
+    return value => (value, asked)
+  }
+}
+
+/// The keys, if they come within so many seconds.
+fn within(seconds: i64) -> Option[Result[Keys, AwsError]] does AwsKeys, Async {
+  async.timeout(Duration.seconds(seconds), fn() try AwsKeys.current())
+}
+
+/// What `count` tasks get at the same time.
+fn at_once(
+  count: usize,
+  seconds: i64,
+) -> Array[Option[Result[Keys, AwsError]]] does AwsKeys, Async {
+  with tasks = async.scope
+  let started = "-".repeat(count).chars().map(fn(_) tasks.spawn(fn() within(seconds)))
+  started.map(fn(task) task.wait())
+}
+
+test "keys that are about to end are used while the address does not answer" {
+  let (found, asked) = asking([answer(4)]) {
+    let first = within(1)
+    at_once(5, 3).push(first).concat(at_once(5, 3))
+  }
+  let good = Some(Ok(aws.keys("a", "s").with_session("t")))
+  assert(found.len() == 11 && found.all(fn(one) one == good))
+  assert(asked == 2)
+}
+
+fn twenty() -> Array[Char] { "-".repeat(20).chars() }
+
+test "an address that only has keys that are about to end is not asked each time" {
+  let answers = twenty().map(fn(_) answer(4))
+  let (found, asked) = asking(answers) { twenty().map(fn(_) within(1).is_some()) }
+  assert(found.all(fn(is_there) is_there) && asked == 2)
+}
+
+test "tasks that wait for keys share the failure" {
+  let (found, asked) = asking([], fn() at_once(5, 7))
+  let bad = Some(Err(AwsError.NoKeys("`http://role` did not answer")))
+  assert(found.all(fn(one) one == bad) && asked == 3)
+}

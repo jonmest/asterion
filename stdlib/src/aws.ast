@@ -113,40 +113,53 @@ pub effect AwsKeys {
 }
 
 /// Runs `body` with the keys of `source`. Temporary ones are kept, and tasks that need new ones at
-/// the same time ask for them once.
+/// the same time ask for them once. Keys that are about to end are used until then, so an address
+/// that does not answer stops nothing before.
 pub fn with_keys[T, E](
   source: Source,
   body: fn() -> T does (AwsKeys, E),
 ) -> T does Http, Async, Clock, E {
   let mut held: Option[Loaded] = None
+  // Until then, nobody asks again for keys to follow those that are about to end.
+  let mut pause: Option[Time] = None
+  // How often no keys came, and why the last time.
+  let mut failures = 0
+  let mut failure = NoKeys("there are none")
   let loading = async.lock()
   handle body() {
     AwsKeys.current() => match source {
       Given(keys) => resume(Ok(keys))
       Container { .. } | Machine(_) => {
         let now = Clock.now()
-        let found = if lasts(held, now, Duration.seconds(300)) {
-          Ok(held)
+        let before = held
+        let found = if lasts(before, now, Duration.seconds(300)) {
+          before
+        } else if lasts(before, now, Duration.seconds(0)) {
+          // One task asks, for a short time, and the others go on with the old keys.
+          if pause.map(fn(end) end <= now).unwrap_or(true) {
+            pause = Some(now.plus(Duration.seconds(60)))
+            if let Some(Ok(loaded)) = async.timeout(Duration.seconds(2), fn() try load(source)) {
+              held = Some(loaded)
+            }
+          }
+          held.or(before)
         } else {
+          let seen = failures
           async.alone(loading, fn() {
-            // Another task can have loaded them meanwhile.
-            if lasts(held, now, Duration.seconds(300)) { return Ok(held) }
+            // Another task can have loaded them meanwhile, or found out that there are none.
+            if lasts(held, now, Duration.seconds(0)) || failures != seen { return () }
             match try load(source) {
-              Ok(loaded) => {
-                held = Some(loaded)
-                Ok(held)
+              Ok(loaded) => { held = Some(loaded) }
+              Err(error) => {
+                held = None
+                failures = failures + 1
+                failure = error
               }
-              // The old ones are used to their end.
-              Err(error) =>
-                if lasts(held, now, Duration.seconds(0)) { Ok(held) } else { Err(error) }
             }
           })
+          held
         }
-        resume(match found {
-          Ok(Some(loaded)) => Ok(loaded.keys)
-          Ok(None) => Err(NoKeys("there are none"))
-          Err(error) => Err(error)
-        })
+        resume(found.map(fn(loaded) loaded.keys).ok_or(failure))
       }
     }
     AwsKeys.refused(keys) => match source {
