@@ -71,3 +71,12 @@ fn again[T, X, E](body: fn() -> T does (Fail[X], E)) -> T does Fail[X], E {
 fn a() -> i32 { again { 4 } }
 fn b() -> i32 does Fail[String] { again { Fail.raise("no") } }
 => main:4 error[EFF-06] `again { 4 }`: `again` passes on a failure, but the code that it gets here cannot fail (do the same without `again`, or give it code that can fail)
+
+effect Log { fn write(text: String) -> Unit }
+fn a() -> Unit does Log {
+  let fine = fn(text: String) -> Unit { Log.write(text) }
+  let none = fn(text: String) -> Unit does () { Log.write(text) }
+  fine("a")
+  none("b")
+}
+=> main:4 error[EFF-06] `Log.write(text)`: `write` can use the effect `Log`, but this closure should not (handle the effect with `handle`, or do it before, as in `let value = ...`, and use the value here)

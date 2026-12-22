@@ -39,3 +39,11 @@ fn again[T, X, E](body: fn() -> T does (Fail[X], E)) -> T does Fail[X], E {
 }
 fn a() -> i32 { again { 4 } }
 fn b() -> i32 does Fail[String] { again { Fail.raise("no") } }
+----
+effect Log { fn write(text: String) -> Unit }
+fn a() -> Unit does Log {
+  let fine = fn(text: String) -> Unit { Log.write(text) }
+  let none = fn(text: String) -> Unit does () { Log.write(text) }
+  fine("a")
+  none("b")
+}

@@ -127,7 +127,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 
 ## 7. Closures
 - **[EXP-26]** A closure is written with `fn`, as the type of a function is: `fn(x, y) x + y`, `fn() 0`, or `fn(x: i32) -> i32 { ... }`. Its body is one expression or a block. With a result type, it is a block. A declaration has a name after `fn`, and a closure has `(`. The body of a declaration is a block, or `=` and one expression, which means the same as a block with only that expression: `fn double(x: i32) -> i32 = x * 2` is `fn double(x: i32) -> i32 { x * 2 }`. The expression may start on the line after `=` and ends where the value of a `let` would (`[GRM-01]`). The result type is still written (`[TYP-16]`). A `test` has a block, and a function without a body, in an `effect` or an `extern` block, has no `=`.
-- **[EXP-27]** Closure parameter types, return types, effect rows, and modes are inferred from context and captured bindings per `[MODE-20]`.
+- **[EXP-27]** Closure parameter types, return types, effect rows, and modes are inferred from context and captured bindings per `[MODE-20]`. Each is inferred on its own: a closure with a result type and without `does`, as `fn(text: String) -> Unit { print_line(text) }`, has the effects that its code has. `does ()` says that it has none.
 
 ## 8. String Interpolation & Tagged Templates
 - **[EXP-28]** Plain interpolated strings (`"Hello, ${name}!"`) require each interpolated expression to implement `Display`, and evaluate to `String`. `value.display()` gives the same text as `"${value}"`. There is no third way, such as `to_string()`, and the message for a call of `to_string` that does not exist names these two.
