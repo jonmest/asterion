@@ -253,7 +253,7 @@ mod tests {
         let id = "00010203-0405-0607-0809-0a0b0c0d0e0f";
         let raw: Vec<u8> = (0..16).collect();
         assert_eq!(read(&Type::UUID, &raw), Some(Value::Id(id.into())));
-        assert_eq!(read(&Type::DATE, &[0; 4]), None);
+        assert_eq!(read(&Type::INTERVAL, &[0; 16]), None);
     }
 
     // [PRG-28]
