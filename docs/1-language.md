@@ -552,6 +552,8 @@ test "two pages" {
 }
 ```
 
+Code that waits and also looks at the clock runs with `async.simulate_at(start, body)`. `Clock.now()` is `start` at first, and goes on with everything that sleeps.
+
 Tasks send each other values through a `Channel`. `s.channel(capacity)` makes one for the scope `s`, and `capacity` says how many values can wait in it. `send` waits while the channel is full, and `receive` waits while it is empty. `close` says that no more values come: `receive` then gives the values that are left, and then `None`, and `send` fails with `Closed`. The end of the scope closes the channel too. Here, one task makes numbers and another adds them:
 
 ```ml

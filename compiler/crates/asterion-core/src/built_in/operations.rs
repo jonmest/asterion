@@ -302,11 +302,13 @@ pub enum AsyncOperation {
     Publish,
     /// Counts the subscribers of a publisher.
     Subscribers,
+    /// How long the simulation around the code has run.
+    Elapsed,
 }
 
 impl AsyncOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 18] = [
+    pub(super) const ALL: [Self; 19] = [
         Self::Scope,
         Self::Spawn,
         Self::Start,
@@ -325,6 +327,7 @@ impl AsyncOperation {
         Self::Subscribe,
         Self::Publish,
         Self::Subscribers,
+        Self::Elapsed,
     ];
 
     /// Its name in code.
@@ -348,6 +351,7 @@ impl AsyncOperation {
             Self::Subscribe => "async_subscribe",
             Self::Publish => "async_publish",
             Self::Subscribers => "async_subscribers",
+            Self::Elapsed => "async_elapsed",
         }
     }
 }

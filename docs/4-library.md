@@ -437,6 +437,10 @@ fn timeout[T, E](
 /// Runs `body` with tasks taking turns in start order and a clock that jumps to the next timer.
 fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
 
+/// `simulate` with the time of day, for code that looks at it: `Clock.now()` is `start` at first, and
+/// goes on with everything that sleeps.
+fn simulate_at[T, E](start: Time, body: fn() -> T does (Async, Clock, E)) -> T does E
+
 /// Makes a lock that lets only one task at a time run code under it.
 fn lock() -> Lock does Async
 
