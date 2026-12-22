@@ -3786,6 +3786,92 @@ What only tests can do.
 fn assert_panics[T, E](body: fn() -> T does E) -> String does E
 ```
 
+## `std/trace`
+Traces: which parts the work for a request has, how long each took, and which program did it.
+
+```ml
+/// A place in a trace, as the header `traceparent` names it: the ID of the trace with 32 hex
+/// digits, the ID of a span with 16, and whether the trace is kept.
+pub type Place = { trace: String, span: String, is_kept: Bool }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a span stands for.
+pub type SpanKind =
+  /// A part of the work of a program.
+  | Internal
+  /// The answer to a request.
+  | Server
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A piece of work that ended.
+pub type Span = {
+  name: String,
+  kind: SpanKind,
+  place: Place,
+  /// The ID of the span that it is a part of.
+  parent: Option[String],
+  fields: Array[Field],
+  start: Time,
+  /// Whether it was left by a failure or stopped, or its answer has a status from 500 on.
+  has_failed: Bool,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Following the work of a program, wherever its handler sends the spans.
+pub effect Trace {
+  /// The place in the trace that the code runs in.
+  fn current() -> Option[Place]
+  /// Starts a span below `parent`, or a new trace. `None` if nobody keeps it.
+  fn begin(parent: Option[Place]) -> Option[(Place, Time)]
+  /// Gives a span that ended now to the handler.
+  fn end(span: Span) -> Unit
+}
+```
+
+```ml
+/// Runs `body` as a span with this name and these fields, a part of the span around it, also in
+/// tasks that `body` starts. The fields become JSON only if the span is sent.
+fn span[T, E](
+  name: String,
+  fields: Array[Field],
+  body: fn() -> T does (Trace, E),
+) -> T does Trace, E
+
+/// Answers a request with `body` as a span with the method and the path as its name, and the
+/// status as a field. If the request has the header `traceparent`, the span is a part of the
+/// caller's.
+fn request[E](
+  request: Request,
+  body: fn() -> Response does (Trace, E),
+) -> Response does Trace, E
+
+/// Runs `body`, and gives each of its requests the header `traceparent` with the span around this
+/// call, so that the spans of the service that is asked are parts of that span.
+fn passed_on[T, E](body: fn() -> T does (Http, E)) -> T does Http, Trace, E
+
+/// Runs `body`, and sends its spans once a second to `url`, which takes them as OTLP over HTTP with
+/// JSON, such as `http://127.0.0.1:4318/v1/traces` of an OpenTelemetry Collector or of Jaeger.
+/// `service` is the name of the program there. The spans of the last second are sent when `body`
+/// ends or is stopped. If they cannot be sent, they are lost, and the log has a warning when that
+/// starts. A trace whose caller does not keep it is not sent.
+fn sent_to[T, E](
+  url: String,
+  service: String,
+  body: fn() -> T does (Trace, Async, E),
+) -> T does Http, Async, Clock, Random, Log, E
+
+/// Runs `body` and keeps none of its spans. `request` and `passed_on` still carry the trace of a
+/// caller on.
+fn ignored[T, E](body: fn() -> T does (Trace, E)) -> T does E
+
+/// Runs `body` and gives its result with its spans in the order in which they ended, for a test.
+/// Their IDs are numbers from 1 on, and each starts at the start of 1970.
+fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E
+```
+
 ## `std/u16`
 Functions for `u16`.
 
