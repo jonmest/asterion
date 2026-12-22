@@ -138,6 +138,23 @@ fn a_member_waits_with_new_messages_until_the_servers_hear_what_is_done() {
 
 // [PRG-31]
 #[test]
+fn a_member_without_partitions_leaves_its_group_as_well() {
+    if !has_client() {
+        return;
+    }
+    let program = built("kafka_idle", include_str!("idle/main.ast"));
+    Server::during(Fault::Idle, |server| {
+        let output = Command::new(&program)
+            .env("KAFKA_SERVERS", server.servers())
+            .output()
+            .unwrap();
+        assert_eq!(text(&output.stdout), "None\n");
+        assert_eq!(server.counts(), (0, None, 1));
+    });
+}
+
+// [PRG-31]
+#[test]
 fn servers_that_cannot_be_reached_are_a_failure_at_once() {
     if !has_client() {
         return;

@@ -49,6 +49,8 @@ it. It uses `asterion-abi`, `asterion-runtime-objects`,
   of the member is locked, so the problem has a lock of its own.
 - **The last use of a consumer ends on the thread of its member**, because dropping it leaves the
   group. Nothing else may keep it.
+- **A member leaves by `unsubscribe` first, and is dropped then.** `librdkafka` 2.16.0 does not tell the
+  servers that a member without partitions ends (its pull request 5613, decision 0036).
 - **A partition gets its queue before it is assigned.** Later, its first messages could already be
   in the queue that all partitions share.
 

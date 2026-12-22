@@ -31,6 +31,9 @@ const TELL: Duration = Duration::from_secs(3);
 /// while other members come and go.
 const TELL_LAST: Duration = Duration::from_secs(8);
 
+/// How long a member that leaves waits until its partitions are given up and it has said so.
+const LEAVE_GROUP: Duration = Duration::from_secs(4);
+
 /// The number of bytes that the name of a topic can have in Kafka.
 const LONGEST_NAME: usize = 249;
 
@@ -129,8 +132,15 @@ impl Shared {
             while !lock(&self.state).is_settled() && Instant::now() < until {
                 self.turn(&consumer);
             }
+            // The end of the consumer alone does not leave a group that gave it no partition, and
+            // the other members would wait until its silence is over. The end of its topics does.
+            consumer.unsubscribe();
+            let until = Instant::now() + LEAVE_GROUP;
+            while native::is_in_group(&consumer) && Instant::now() < until {
+                self.turn(&consumer);
+            }
         }
-        // The last use of the consumer ends here. That leaves the group, and waits for it.
+        // The last use of the consumer ends here. That waits until the servers heard that it left.
         let mut state = lock(&self.state);
         state.lines = Lines::new();
         state.consumer = None;

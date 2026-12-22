@@ -50,6 +50,8 @@ pub(super) enum Fault {
     Damage,
     /// It refuses for 4 seconds to hear what is done, as in the middle of sharing out partitions.
     Refuse,
+    /// It gives the member no partition, as if another one had it.
+    Idle,
 }
 
 /// What the server keeps.
@@ -140,12 +142,12 @@ impl Server {
                 answer.int(0).short(0).short(-1);
                 self.address(answer);
             }
-            11 => join(request, answer),
+            11 => self.join(request, answer),
             13 => {
                 self.kept.lock().unwrap().left += 1;
                 answer.int(0).short(0);
             }
-            14 => sync(request, answer),
+            14 => self.sync(request, answer),
             18 => {
                 answer.short(if version == 0 { 0 } else { UNSUPPORTED });
                 answer.int(i32::try_from(KNOWN.len()).unwrap());
@@ -226,6 +228,39 @@ impl Server {
         answer.bytes(&found);
     }
 
+    /// The one member of a group shares out the partitions, unless there seems to be another one.
+    fn join(&self, request: &mut Request<'_>, answer: &mut Answer) {
+        request.text();
+        request.take(4 + 4);
+        request.text();
+        request.text();
+        request.int();
+        let (protocol, topics) = (request.text(), request.bytes());
+        answer.int(0).short(0).int(1).text(&protocol);
+        if self.fault == Fault::Idle {
+            answer.text("other").text("member").int(0);
+        } else {
+            answer.text("member").text("member");
+            answer.int(1).text("member").bytes(topics);
+        }
+    }
+
+    fn sync(&self, request: &mut Request<'_>, answer: &mut Answer) {
+        answer.int(0).short(0);
+        if self.fault == Fault::Idle {
+            // The version, no topics, and no data of the user.
+            answer.bytes(&[0; 2 + 4 + 4]);
+            return;
+        }
+        request.text();
+        request.int();
+        request.text();
+        request.text();
+        request.int();
+        request.text();
+        answer.bytes(request.bytes());
+    }
+
     fn commit(&self, request: &mut Request<'_>, answer: &mut Answer) {
         request.text();
         request.int();
@@ -267,29 +302,6 @@ fn list_offsets(request: &mut Request<'_>, answer: &mut Answer) {
     let time = request.place(Request::long);
     assert_eq!(time, -2, "a new group starts with the oldest messages");
     answer.int(0).place().short(0).long(-1).long(0);
-}
-
-/// The one member of a group shares out the partitions.
-fn join(request: &mut Request<'_>, answer: &mut Answer) {
-    request.text();
-    request.take(4 + 4);
-    request.text();
-    request.text();
-    request.int();
-    let (protocol, topics) = (request.text(), request.bytes());
-    answer.int(0).short(0).int(1).text(&protocol);
-    answer.text("member").text("member");
-    answer.int(1).text("member").bytes(topics);
-}
-
-fn sync(request: &mut Request<'_>, answer: &mut Answer) {
-    request.text();
-    request.int();
-    request.text();
-    request.text();
-    request.int();
-    request.text();
-    answer.int(0).short(0).bytes(request.bytes());
 }
 
 /// The rest of a request.

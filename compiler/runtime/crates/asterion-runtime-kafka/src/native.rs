@@ -7,8 +7,9 @@ use std::ffi::{CStr, c_char, c_void};
 use std::{ptr, slice};
 
 use rdkafka::bindings::{
-    rd_kafka_commit_queue, rd_kafka_header_get_all, rd_kafka_headers_t, rd_kafka_message_headers,
-    rd_kafka_queue_destroy, rd_kafka_queue_get_consumer, rd_kafka_resp_err_t,
+    rd_kafka_commit_queue, rd_kafka_header_get_all, rd_kafka_headers_t, rd_kafka_mem_free,
+    rd_kafka_memberid, rd_kafka_message_headers, rd_kafka_queue_destroy,
+    rd_kafka_queue_get_consumer, rd_kafka_resp_err_t,
 };
 use rdkafka::consumer::{BaseConsumer, Consumer as _, ConsumerContext};
 use rdkafka::message::BorrowedMessage;
@@ -121,4 +122,19 @@ pub(crate) fn tell<C: ConsumerContext>(consumer: &BaseConsumer<C>, done: &[Done]
     // SAFETY: this ends only our use of the queue.
     unsafe { rd_kafka_queue_destroy(queue) };
     error == rd_kafka_resp_err_t::RD_KAFKA_RESP_ERR_NO_ERROR
+}
+
+/// Whether the servers gave a consumer a name in its group that it did not give back yet.
+pub(crate) fn is_in_group<C: ConsumerContext>(consumer: &BaseConsumer<C>) -> bool {
+    let client = consumer.client().native_ptr();
+    // SAFETY: the client is there as long as the consumer.
+    let name = unsafe { rd_kafka_memberid(client) };
+    if name.is_null() {
+        return false;
+    }
+    // SAFETY: the name ends with a zero, and it is ours now.
+    let is_empty = unsafe { CStr::from_ptr(name) }.is_empty();
+    // SAFETY: nothing uses the name after this.
+    unsafe { rd_kafka_mem_free(client, name.cast()) };
+    !is_empty
 }
