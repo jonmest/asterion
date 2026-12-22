@@ -1,0 +1,44 @@
+import modules/shapes with Draw, Named, Shape, square
+import modules/shapes/span
+
+test "functions are called with the name of the index" {
+  assert(shapes.area(shapes.circle(1)) == 3)
+  assert(shapes.both(square(2)) == 45)
+  assert(shapes.most == 100)
+}
+
+test "a type comes with its variants and fields" {
+  let shape: Shape = Square(2)
+  assert(shape == square(2))
+  assert(shapes.Shape.Circle { radius: 2 } == shapes.circle(2))
+
+  let radius = match shapes.circle(7) {
+    Circle { radius } => radius
+    Square(_) => 0
+  }
+
+  assert(radius == 7)
+}
+
+test "a function is called on a value whatever file it is in" {
+  assert(square(3).scaled(2).area() == 36)
+  assert(square(3).sides() == 4)
+  assert(square(3).corner() == 40)
+  assert(square(3).both() == 50)
+}
+
+test "a function is called with the name of the type or the effect" {
+  assert(Shape.circle(1).area() == Shape.area(shapes.circle(1)))
+  assert(shapes.on_paper { Draw.drawn(square(2)) } == 4)
+  assert(shapes.on_paper { Draw.line(5) } == 5)
+}
+
+test "a trait that is passed on is the same trait" {
+  assert(square(1).name() == "square")
+  assert(Named.name(shapes.circle(1)) == "circle")
+}
+
+test "functions with the same name are found in the module of their type" {
+  assert(shapes.Span.of(2).scaled(3).seconds == 6)
+  assert(span.scaled(span.of(1), 4) == span.of(4))
+}
