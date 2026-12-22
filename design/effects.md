@@ -66,8 +66,8 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Read a line | `read_line()` | `PRG-11` | done | |
 | | Read the whole input | `read_all()` | `PRG-11` | done | |
 | | Write any value with `Display`, with no import: the functions of the prelude | `print_line(value)`, `print(value)` | `PRG-11`, `MOD-20` | done | |
-| | Write a line to the standard error | | | open | |
 | | Colors, size of the window, single keys | | | open | |
+| `StandardError` | Write a line to the standard error, and ask whether it is a terminal | `print_line(text)`, `is_terminal()` | `PRG-33` | done | |
 | `Env` | Arguments of the program | `args()` | `PRG-12` | done | |
 | | Read a variable, or fail | `var(name)` | `PRG-12` | done | `try` gives a variable that may be missing |
 | | Current folder | | | open | |

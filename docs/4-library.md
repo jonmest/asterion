@@ -580,6 +580,15 @@ pub effect Console {
   /// The rest of the standard input.
   fn read_all() -> String
 }
+
+/// The standard error, where a program writes what is about its work and not its result, such as a
+/// log.
+pub effect StandardError {
+  /// Writes text and a line end after it, in one piece, so that lines of several tasks do not mix.
+  fn print_line(text: String) -> Unit
+  /// Whether the standard error is a terminal, so that a person reads the lines as they come.
+  fn is_terminal() -> Bool
+}
 ```
 
 ```ml

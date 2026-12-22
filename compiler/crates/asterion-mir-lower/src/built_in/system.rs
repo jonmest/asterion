@@ -27,11 +27,21 @@ const fn operation(
 }
 
 /// The operations of the system effects that the native target has.
-const SYSTEM_OPERATIONS: [SystemOperation; 50] = [
+const SYSTEM_OPERATIONS: [SystemOperation; 52] = [
     operation("Console", "print", RuntimeFunction::Print),
     operation("Console", "print_line", RuntimeFunction::PrintLine),
     operation("Console", "read_line", RuntimeFunction::ReadLine),
     operation("Console", "read_all", RuntimeFunction::ReadAll),
+    operation(
+        "StandardError",
+        "print_line",
+        RuntimeFunction::PrintErrorLine,
+    ),
+    operation(
+        "StandardError",
+        "is_terminal",
+        RuntimeFunction::IsErrorTerminal,
+    ),
     operation("Env", "args", RuntimeFunction::EnvArgs),
     operation("Env", "var", RuntimeFunction::EnvVar),
     operation("Clock", "now", RuntimeFunction::ClockNow),
@@ -85,8 +95,9 @@ const SYSTEM_OPERATIONS: [SystemOperation; 50] = [
 ];
 
 /// The effects of the system that the native target has.
-pub(crate) const SYSTEM_EFFECTS: [&str; 13] = [
+pub(crate) const SYSTEM_EFFECTS: [&str; 14] = [
     "Console",
+    "StandardError",
     "Env",
     "Clock",
     "Random",

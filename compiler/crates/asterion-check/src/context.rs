@@ -21,7 +21,7 @@ pub struct Context<'program> {
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
-const SYSTEM_EFFECTS: [SystemEffect; 15] = [
+const SYSTEM_EFFECTS: [SystemEffect; 16] = [
     FILES,
     NET,
     HTTP,
@@ -40,6 +40,7 @@ const SYSTEM_EFFECTS: [SystemEffect; 15] = [
         name: "Clock",
     },
     CONSOLE,
+    STANDARD_ERROR,
     SystemEffect {
         module: "std/env",
         name: "Env",
@@ -58,6 +59,12 @@ const FILES: SystemEffect = SystemEffect {
 const CONSOLE: SystemEffect = SystemEffect {
     module: "std/console",
     name: "Console",
+};
+
+/// The output for errors and logs (PRG-33).
+const STANDARD_ERROR: SystemEffect = SystemEffect {
+    module: "std/console",
+    name: "StandardError",
 };
 
 /// Waiting without using the processor (EFF-20).

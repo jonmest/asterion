@@ -3178,6 +3178,16 @@ const $ = (() => {
     Console: { print, print_line: printLine, read_line: readLine, read_all: readAll },
   });
 
+  // part: errors needs: core
+  // The standard error, which is the console in a browser. `console.error` writes a line in one
+  // piece.
+  Object.assign(system, {
+    StandardError: {
+      print_line: (text) => console.error("%s", text),
+      is_terminal: () => globalThis.process?.stderr?.isTTY === true,
+    },
+  });
+
   // part: input needs: console, core
   // Waiting for input on the stream of the system, without blocking the processor.
   let inputFailure = undefined;

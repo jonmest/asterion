@@ -1,5 +1,6 @@
-//! What compiled code calls for the effects of the system: standard output and input, arguments and
-//! environment variables, the clock, random bytes, digests, keys of passwords, files, and the network.
+//! What compiled code calls for the effects of the system: standard output, error, and input, arguments
+//! and environment variables, the clock, random bytes, digests, keys of passwords, files, and the
+//! network.
 
 use asterion_runtime_io as io;
 use asterion_runtime_io::machine::{clock, digests, env, input, passwords, random};
@@ -15,6 +16,14 @@ pub(crate) extern "C" fn ast_print_line(text: u64) {
 
 pub(crate) extern "C" fn ast_print(text: u64) {
     console::print(text::bytes(text), console::Ending::Nothing);
+}
+
+pub(crate) extern "C" fn ast_print_error_line(text: u64) {
+    console::print_error_line(text::bytes(text));
+}
+
+pub(crate) extern "C" fn ast_is_error_terminal() -> u64 {
+    u64::from(console::is_error_terminal())
 }
 
 pub(crate) extern "C" fn ast_read_line() -> u64 {

@@ -123,6 +123,10 @@ macro_rules! with_runtime_functions {
             fn ast_print_line(text) -> Nothing = PrintLine;
             /// Writes text to standard output.
             fn ast_print(text) -> Nothing = Print;
+            /// Writes text and a line break to the standard error, in one piece (PRG-33).
+            fn ast_print_error_line(text) -> Nothing = PrintErrorLine;
+            /// One if the standard error is a terminal (PRG-33).
+            fn ast_is_error_terminal() -> Word = IsErrorTerminal;
             /// A panic with a message (EXP-34).
             fn ast_panic(message) -> Panic = Panic;
             /// A panic because a result does not fit its type (TYP-43). `number` is the code of the
