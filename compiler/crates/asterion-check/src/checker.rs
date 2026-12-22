@@ -4,7 +4,7 @@ use std::mem;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
-    Body, EffectRef, Expr, ExprId, LocalId, Located, ParamId, PatternId, Primitive, Signature,
+    Body, EffectRef, ExprId, LocalId, Located, ParamId, PatternId, Primitive, Signature,
     SignatureKind, TypeId, TypeRef,
 };
 use asterion_span::{Arena, ItemId, NodeId, Symbol};
@@ -99,12 +99,7 @@ impl<'program> Checker<'program, '_> {
     pub(crate) fn declaration(&mut self) {
         let signature = self.signature;
         // What cannot be found out because of a name that is not there is no mistake of its own.
-        let mut expressions = self.body.expressions.iter();
-        let failed = expressions.find_map(|(_, expression)| match expression.content {
-            Expr::Error(error) => Some(error),
-            _ => None,
-        });
-        self.note_failed(failed.or_else(|| signature.error()));
+        self.note_failed(self.body.error().or_else(|| signature.error()));
         let mut row = self.unifier.types.pure();
         let mut limit = Limit::Constant;
         let want = match &signature.kind {

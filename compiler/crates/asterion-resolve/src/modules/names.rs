@@ -9,6 +9,9 @@ use crate::modules::item_tree::{Item, ItemTree, Visibility};
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::packages::Modules;
 
+/// Whether a name occurs in a file.
+pub type Mentions<'program> = dyn Fn(FileId, &str) -> bool + 'program;
+
 /// What every step needs to know about the whole program.
 #[derive(Clone, Copy)]
 pub struct Program<'program> {
@@ -20,7 +23,7 @@ pub struct Program<'program> {
     pub trees: &'program dyn Fn(FileId) -> &'program ItemTree,
     /// Whether a name occurs in a file. This is asked before its declarations, because those of a
     /// module that the program does not reach are only read when a message needs them.
-    pub mentions: &'program dyn Fn(FileId, &str) -> bool,
+    pub mentions: &'program Mentions<'program>,
 }
 
 impl<'program> Program<'program> {

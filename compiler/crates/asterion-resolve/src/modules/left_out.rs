@@ -6,6 +6,15 @@ use crate::modules::elsewhere;
 use crate::modules::item_tree::ItemKind;
 use crate::modules::names::Program;
 
+/// What stands before the dot of a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalledOn {
+    /// A value, as in `shape.area()`.
+    Value,
+    /// A type, as in `Shape.unit()`.
+    Type,
+}
+
 /// A trait with a function `name`, in a module that the program does not reach yet.
 pub struct TraitElsewhere {
     /// The path of the module.
@@ -15,13 +24,13 @@ pub struct TraitElsewhere {
 }
 
 /// Finds a trait whose function `name` the file `from` could call after an import of a module that
-/// the program does not reach yet. With `on_value`, only a function with `self` counts.
+/// the program does not reach yet. On a value, only a function with `self` counts.
 #[must_use]
 pub fn trait_elsewhere(
     program: Program<'_>,
     from: FileId,
     name: Symbol,
-    on_value: bool,
+    called: CalledOn,
 ) -> Option<TraitElsewhere> {
     let name = program.text(name);
     let mut modules = elsewhere::usable_modules(program, from);
@@ -35,7 +44,7 @@ pub fn trait_elsewhere(
             };
             let whole = program.text(item.id.name);
             let (owner, function) = whole.split_once('.')?;
-            let fits = function == name && (takes_self || !on_value);
+            let fits = function == name && (takes_self || called == CalledOn::Type);
             (fits && item.visible_to(from, program.modules)).then(|| TraitElsewhere {
                 module: module.clone(),
                 name: owner.to_owned(),

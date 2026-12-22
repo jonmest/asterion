@@ -140,6 +140,16 @@ struct LibraryFile {
     tree: Arc<ItemTree>,
 }
 
+impl From<File> for LibraryFile {
+    fn from(file: File) -> Self {
+        Self {
+            id: file.id,
+            map: file.map,
+            tree: file.tree,
+        }
+    }
+}
+
 /// The standard library, read, resolved, and checked once for every test.
 struct Library {
     /// The names of the standard library and the programs that use it.
@@ -207,15 +217,7 @@ impl Library {
             implementations: &implementations,
         };
         let bodies = check_all(&context, bodies, &mut diagnostics);
-        let files = builder
-            .files
-            .into_iter()
-            .map(|file| LibraryFile {
-                id: file.id,
-                map: file.map,
-                tree: file.tree,
-            })
-            .collect();
+        let files = builder.files.into_iter().map(LibraryFile::from).collect();
         Self {
             symbols: builder.symbols,
             modules,

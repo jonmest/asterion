@@ -50,7 +50,7 @@ fn answer(request: Request) -> Response does Notes {
 "#;
 
 /// The side of the caller, which the program that only answers does not have.
-const THROUGH: &str = r#"
+const THROUGH: &str = r"
 fn through[T, E](
   send: fn(NotesCall) -> Answer does (Fail[CallProblem], E),
   body: fn() -> T does (Notes, E),
@@ -60,7 +60,7 @@ fn through[T, E](
     Notes.count() => resume(remote.value(send(Count)))
   }
 }
-"#;
+";
 
 const CALLER: &str = r#"import std/async with Async
 import std/console with Console

@@ -11,12 +11,20 @@ use asterion_render::Sources;
 
 use crate::disk;
 
+/// A message that was shown.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Shown {
+    path: PathBuf,
+    /// Where it starts in the file.
+    start: u32,
+    text: String,
+}
+
 /// The standard library, and the messages that were shown already: packages of a workspace use each
 /// other, and a mistake in one of them is said once.
 pub(crate) struct Session {
     library: Library,
-    /// The file of each message, the place in it, and the text.
-    shown: RefCell<BTreeSet<(PathBuf, u32, String)>>,
+    shown: RefCell<BTreeSet<Shown>>,
 }
 
 impl Session {
@@ -36,9 +44,11 @@ impl Session {
         let path = Path::new(sources.files[span.file].path());
         // The files of the standard library are not on the disk.
         let path = disk::full_path(path).unwrap_or_else(|_| path.to_owned());
-        let start = u32::from(span.range.start());
-        let key = (path, start, report.message().to_owned());
-        self.shown.borrow_mut().insert(key)
+        self.shown.borrow_mut().insert(Shown {
+            path,
+            start: u32::from(span.range.start()),
+            text: report.message().to_owned(),
+        })
     }
 
     /// Lets every message be shown again, before the same packages are compiled once more.

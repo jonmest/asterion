@@ -13,6 +13,7 @@ use crate::modules::elsewhere::Missing;
 use crate::modules::item_tree::Item;
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Constructor, Definition, Names};
+use crate::modules::other_names::Parts;
 use crate::modules::{module_scope, other_names, suggest};
 use crate::types::{Owner, TypeRef};
 
@@ -207,7 +208,7 @@ pub fn unknown_variant(name: Symbol, names: &Names<'_>, place: Anchor) -> Report
     let message = format!("there is no type or variant called `{text}` here");
     let report = Report::new(SpecRule::MOD_24, location, message);
     let missing = Missing::used(names.program, place.item.file, name);
-    if let Some(advice) = missing.other_name_of_known(true) {
+    if let Some(advice) = missing.other_name_of_known(Parts::Included) {
         return advice.on(report);
     }
     if let Some(report) =

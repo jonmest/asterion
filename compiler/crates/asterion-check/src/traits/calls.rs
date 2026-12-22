@@ -2,7 +2,7 @@
 //! `Square.unit()`.
 
 use asterion_diag::{Edit, ErrorReported, Hint, Report};
-use asterion_resolve::{Definition, ExprId, Member, ParamId, Signature, TraitElsewhere};
+use asterion_resolve::{CalledOn, Definition, ExprId, Member, ParamId, Signature, TraitElsewhere};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -185,9 +185,12 @@ impl Checker<'_, '_> {
                 return self.with_advice_about_not_named(report, of);
             }
             let program = self.context.program();
-            let on_value = form == Form::Value;
+            let called = match form {
+                Form::Value => CalledOn::Value,
+                Form::Type => CalledOn::Type,
+            };
             let elsewhere =
-                asterion_resolve::trait_elsewhere(program, self.item.file, name, on_value);
+                asterion_resolve::trait_elsewhere(program, self.item.file, name, called);
             if let Some(TraitElsewhere { module, name }) = elsewhere {
                 return report.hint(self.import_of_trait(module, name));
             }

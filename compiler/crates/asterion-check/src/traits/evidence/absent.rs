@@ -83,9 +83,10 @@ impl Checker<'_, '_> {
             return false;
         };
         let is_error = |found: Option<Definition>| matches!(found, Some(Definition::Error(_)));
-        let error = match *self.unifier.get(ty) {
-            Ty::Named(item, _) => self.failed_deriving(item),
-            _ => None,
+        let error = if let Ty::Named(item, _) = *self.unifier.get(ty) {
+            self.failed_deriving(item)
+        } else {
+            None
         };
         self.note_failed(error);
         // Nothing says what the type is, because of another mistake.
