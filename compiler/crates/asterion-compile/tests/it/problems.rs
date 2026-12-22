@@ -635,3 +635,30 @@ fn a_name_that_is_not_imported_is_reported_once_in_a_file() {
          fn fourth() -> Unit does Async { () }\n"
     ));
 }
+
+// [ARC-22], [MOD-24]
+#[test]
+fn a_record_that_is_not_imported_names_the_module_that_has_it() {
+    let compilation = program::compile(
+        "//! file: rooms\n\
+         pub type Room = { id: i32 }\n\
+         pub type Rooms = { all: Array[Room] }\n\
+         //! file: main\n\
+         import rooms with Rooms\n\
+         fn all() -> Rooms { Rooms { all: [Room { id: 1 }] } }\n\
+         fn main() -> Unit { console.log(\"a\") }\n",
+    );
+    let notes = compilation.diagnostics.iter();
+    let notes: Vec<&str> = notes
+        .flat_map(|diagnostic| diagnostic.report().notes())
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            "write `import rooms with Room` at the top of the file",
+            "write `import std/console` at the top of the file",
+            "a line is written with `print_line(...)`",
+        ]
+    );
+}

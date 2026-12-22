@@ -8,7 +8,7 @@ use asterion_spec::SpecRule;
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::paths;
-use crate::lowering::Lowering;
+use crate::lowering::{self, After, Lowering};
 use crate::modules::item_tree::Item;
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Constructor, Definition, Names};
@@ -198,6 +198,11 @@ pub fn unknown_variant(name: Symbol, names: &Names<'_>, place: Anchor) -> Report
         };
     }
     if let Some(report) = found.and_then(|found| creates_nothing(found, &text, names, location)) {
+        return report;
+    }
+    if let Some(report) =
+        lowering::not_imported(names, place.item.file, name, After::Other, location)
+    {
         return report;
     }
     let own = names.own.names().iter();

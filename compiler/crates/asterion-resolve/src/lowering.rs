@@ -243,31 +243,17 @@ impl<'program> Lowering<'program> {
     /// a module before a dot, if this module only has to import it. The words are the same
     /// wherever the name stands in the file, and it is reported once.
     fn not_imported(&self, token: &SyntaxToken, place: Location) -> Option<Report> {
-        let modules = self.names.program.modules;
-        let (text, from) = (token.text(), self.item.file);
-        let name = self.symbol(token);
-        let is_upper = text.starts_with(|first: char| first.is_ascii_uppercase());
-        let is_before_dot = token.next_token().is_some_and(|next| next.text() == ".");
-        let mut imports = Vec::new();
-        for path in modules.importable_from(from) {
-            let is_module = is_before_dot && path.rsplit('/').next() == Some(text);
-            let declares = |file| {
-                let found = (self.names.program.trees)(file).named(name);
-                found.is_some_and(|item| item.visible_to(from, modules))
-            };
-            if is_module {
-                imports.push(format!("`import {path}`"));
-            } else if is_upper && modules.find_from(from, &path).is_some_and(declares) {
-                imports.push(format!("`import {path} with {text}`"));
-            }
-        }
-        if imports.is_empty() {
-            return None;
-        }
-        let message = format!("`{text}` is not imported here");
-        let advice = format!("write {} at the top of the file", imports.join(" or "));
-        let report = Report::new(SpecRule::MOD_24, place, message);
-        Some(report.note(advice).once())
+        let after = match token.next_token() {
+            Some(next) if next.text() == "." => After::Dot,
+            _ => After::Other,
+        };
+        not_imported(
+            &self.names,
+            self.item.file,
+            self.symbol(token),
+            after,
+            place,
+        )
     }
 
     /// Finds the declaration `token` in another module, or in this one. `missing` says what is wrong
@@ -367,4 +353,52 @@ impl<'program> Lowering<'program> {
             }
         }
     }
+}
+
+/// What stands after a name that is not known.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum After {
+    /// A dot, so that the name can be that of a module.
+    Dot,
+    Other,
+}
+
+/// The report about `name`, if modules that can be imported into the file `from` declare a type or
+/// something like it with this name, or are called so and it stands before a dot.
+pub(crate) fn not_imported(
+    names: &Names<'_>,
+    from: FileId,
+    name: Symbol,
+    after: After,
+    place: Location,
+) -> Option<Report> {
+    let modules = names.program.modules;
+    let text = names.program.text(name);
+    let text = text.as_str();
+    let is_upper = text.starts_with(|first: char| first.is_ascii_uppercase());
+    let mut imports = Vec::new();
+    for path in modules.importable_from(from) {
+        let is_module = after == After::Dot && path.rsplit('/').next() == Some(text);
+        let declares = |file| {
+            let found = (names.program.trees)(file).named(name);
+            found.is_some_and(|item| item.visible_to(from, modules))
+        };
+        if is_module {
+            imports.push(format!("`import {path}`"));
+        } else if is_upper && modules.find_from(from, &path).is_some_and(declares) {
+            imports.push(format!("`import {path} with {text}`"));
+        }
+    }
+    if imports.is_empty() {
+        return None;
+    }
+    let message = format!("`{text}` is not imported here");
+    let advice = format!("write {} at the top of the file", imports.join(" or "));
+    let report = Report::new(SpecRule::MOD_24, place, message).note(advice);
+    // `console.log` is written differently, and not a missing import.
+    let report = match suggest::foreign(text) {
+        Some(advice) => report.note(advice),
+        None => report,
+    };
+    Some(report.once())
 }
