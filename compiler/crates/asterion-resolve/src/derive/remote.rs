@@ -5,15 +5,19 @@
 //! remembers where that part is, so that a message about it points there, and everything else
 //! points at `Remote`.
 
+pub(crate) mod rules;
+pub(crate) mod short;
+mod streams;
+
 use std::sync::Arc;
 
 use asterion_span::{ItemId, TextRange, TextSize};
 use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
 
-use crate::derive::remote_rules::{self, Operation};
-use crate::derive::remote_short::ApiFunction;
-use crate::derive::remote_streams::Answer;
+use crate::derive::remote::rules::Operation;
+use crate::derive::remote::short::ApiFunction;
+use crate::derive::remote::streams::Answer;
 use crate::source_map::{self, Declaration, Ids, Parent};
 
 /// The modules of the library that the written code names, with the names that stand for them.
@@ -142,7 +146,7 @@ pub(crate) fn declarations(
 /// without `Remote`, or when nothing can be written, which the effect reports. The short forms
 /// are written only next to a function `api`.
 fn written(effect: &ast::Effect, id: ItemId, api: ApiFunction) -> Option<(String, Origin)> {
-    let place = remote_rules::remote_after_deriving(effect)?;
+    let place = rules::remote_after_deriving(effect)?;
     let has_errors = effect
         .syntax()
         .descendants()
@@ -150,7 +154,7 @@ fn written(effect: &ast::Effect, id: ItemId, api: ApiFunction) -> Option<(String
     if has_errors || effect.generics().is_some() {
         return None;
     }
-    let all = remote_rules::operations(effect);
+    let all = rules::operations(effect);
     let operations: Vec<_> = all.iter().filter(|operation| operation.is_sent()).collect();
     if operations.is_empty() {
         return None;

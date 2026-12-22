@@ -10,6 +10,7 @@ mod numbers;
 mod objects;
 mod panics;
 mod postgres;
+mod regex;
 mod system;
 mod text;
 
@@ -60,6 +61,9 @@ pub(crate) use panics::{ast_division_by_zero, ast_no_element, ast_overflow, ast_
 pub(crate) use postgres::{
     ast_postgres_begin, ast_postgres_close, ast_postgres_commit, ast_postgres_finish,
     ast_postgres_open, ast_postgres_run,
+};
+pub(crate) use regex::{
+    ast_regex_capture, ast_regex_find_all, ast_regex_group_names, ast_regex_valid,
 };
 pub(crate) use system::{
     ast_clock_now, ast_env_args, ast_env_var, ast_files_close, ast_files_create_folder,

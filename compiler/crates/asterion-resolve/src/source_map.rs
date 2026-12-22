@@ -11,8 +11,8 @@ use asterion_syntax::ast::{self, AstNode, Item};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 use crate::derive::form;
+use crate::derive::remote::short::ApiFunction;
 use crate::derive::remote::{self, Origin};
-use crate::derive::remote_short::ApiFunction;
 use crate::derive::signature;
 use crate::derive::signature::Derivable;
 
@@ -299,6 +299,7 @@ fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> S
         | Derivable::Display
         | Derivable::Encode
         | Derivable::FromRow
+        | Derivable::FromCsv
         | Derivable::ToAttribute => !is_wrapper && !has_function,
     });
     match of {

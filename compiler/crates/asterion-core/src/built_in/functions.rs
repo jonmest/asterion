@@ -2,7 +2,7 @@
 
 use crate::built_in::crypto::CryptoOperation;
 use crate::built_in::operations::{
-    AsyncOperation, BitOperation, FloatOperation, TextOperation, WrappingOperation,
+    AsyncOperation, BitOperation, FloatOperation, RegexOperation, TextOperation, WrappingOperation,
 };
 use crate::ty::{Float, Integer, Number};
 
@@ -17,6 +17,8 @@ pub enum BuiltIn {
     JsonText,
     /// Digests, keys, signatures, and hiding bytes.
     Crypto(CryptoOperation),
+    /// A function of `std/regex` (PRG-51).
+    Regex(RegexOperation),
     /// The Unicode scalar value of a character, as a `u32` (TYP-57).
     CharCode,
     /// The character with a Unicode scalar value, if the number is one (TYP-57).
@@ -205,6 +207,7 @@ impl BuiltIn {
         .into_iter()
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
         .chain(CryptoOperation::ALL.into_iter().map(Self::Crypto))
+        .chain(RegexOperation::ALL.into_iter().map(Self::Regex))
         .chain(AsyncOperation::ALL.into_iter().map(Self::Async))
         .chain(of_types)
         .chain(conversions)
@@ -222,6 +225,7 @@ impl BuiltIn {
             Self::QuoteCharacter => "quote_character".to_owned(),
             Self::JsonText => "json_text".to_owned(),
             Self::Crypto(operation) => operation.name().to_owned(),
+            Self::Regex(operation) => operation.name().to_owned(),
             Self::CharCode => "char_code".to_owned(),
             Self::CharFromCode => "char_from_code".to_owned(),
             Self::ByteLength => "byte_length".to_owned(),

@@ -1,7 +1,7 @@
 //! Lowers the functions that every target has itself, and the text of values.
 
 use asterion_abi::{NumberType, RuntimeFunction};
-use asterion_core::{BuiltIn, Definition, ExprId, Integer, TextOperation, Ty};
+use asterion_core::{BuiltIn, Definition, ExprId, Integer, RegexOperation, TextOperation, Ty};
 
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Feature, Lowered, Problem};
@@ -38,6 +38,7 @@ impl Lowering<'_, '_> {
                 self.assign("written", Ty::String, written)
             }
             (BuiltIn::Crypto(operation), _) => self.crypto(operation, &values),
+            (BuiltIn::Regex(operation), _) => self.regex_built_in(operation, &values),
             (BuiltIn::QuoteCharacter, [character]) => {
                 let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);
                 self.assign("quoted", Ty::String, quoted)
@@ -66,6 +67,55 @@ impl Lowering<'_, '_> {
             ) => self.number_built_in(function, &values),
             _ => Err(Problem::NotYet(Feature::BuiltIn(function.name()))),
         }
+    }
+
+    /// A function of `std/regex` (PRG-51).
+    fn regex_built_in(&mut self, operation: RegexOperation, values: &[Valued]) -> Lowered<Valued> {
+        match operation {
+            RegexOperation::Valid => match values {
+                [pattern] => {
+                    let found = Value::Runtime(RuntimeFunction::RegexValid, vec![pattern.local]);
+                    self.assign("problem", Ty::String, found)
+                }
+                _ => Self::regex_not_yet(operation),
+            },
+            RegexOperation::FindAll => match values {
+                [pattern, text] => self.regex_offsets(RuntimeFunction::RegexFindAll, pattern, text),
+                _ => Self::regex_not_yet(operation),
+            },
+            RegexOperation::Capture => match values {
+                [pattern, text] => self.regex_offsets(RuntimeFunction::RegexCapture, pattern, text),
+                _ => Self::regex_not_yet(operation),
+            },
+            RegexOperation::GroupNames => match values {
+                [pattern] => {
+                    let ty = Ty::Array(Box::new(Ty::String));
+                    let names =
+                        Value::Runtime(RuntimeFunction::RegexGroupNames, vec![pattern.local]);
+                    self.assign("names", ty, names)
+                }
+                _ => Self::regex_not_yet(operation),
+            },
+        }
+    }
+
+    /// The character offsets that a function of `std/regex` gives.
+    fn regex_offsets(
+        &mut self,
+        function: RuntimeFunction,
+        pattern: &Valued,
+        text: &Valued,
+    ) -> Lowered<Valued> {
+        let ty = Ty::Array(Box::new(Ty::Integer(Integer::I64)));
+        let locals = vec![pattern.local, text.local];
+        self.assign("offsets", ty, Value::Runtime(function, locals))
+    }
+
+    /// A function of `std/regex` whose arity does not fit.
+    fn regex_not_yet(operation: RegexOperation) -> Lowered<Valued> {
+        Err(Problem::NotYet(Feature::BuiltIn(
+            BuiltIn::Regex(operation).name(),
+        )))
     }
 
     /// A built-in function of characters or bytes, or text as characters or bytes.

@@ -16,7 +16,7 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
-// Traits: Eq, Debug, Arguments, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn
+// Traits: Eq, Debug, Arguments, FromField, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn
 
 /// The result of something that can fail.
 pub type Result[T, E] =
@@ -1299,6 +1299,98 @@ fn check(
 fn read_without_checking(token: local String) -> Option[(Json, Claims)]
 ```
 
+## `std/csv`
+Comma-separated values: rows from text and from a file read in parts, records from rows, and writing with quotes where they are needed.
+
+- `Row`, an opaque type. One row of CSV, with the line on which it starts, the names of the columns, and its fields. Traits: `Eq`, `Debug`.
+- `Parser`, an opaque type. A parser of CSV that one text part after another can be fed into.
+
+```ml
+/// How to read or write CSV. A separator is one character; `header` says that the first row has
+/// the names of the columns; `guard_formulas` puts `'` before a value that a spreadsheet could
+/// take for a formula.
+pub type Options = {
+  separator: Char,
+  header: Bool,
+  guard_formulas: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why CSV could not be read or did not fit a record. For a value or a missing column, `column` is
+/// its name; for a mistake in the text, it is the position in the line counted from one.
+pub type CsvError = { line: usize, column: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Types that a field of CSV can be read as.
+pub trait FromField {
+  /// Reads a value of this type from the text of a field.
+  fn from_field(text: String) -> Self does Fail[String]
+}
+
+/// Types that a row of CSV can be read as. `deriving (FromCsv)` writes it for a record: each field
+/// is read from the column with its name.
+pub trait FromCsv {
+  /// Reads a value of this type from a row.
+  fn from_csv(row: Row) -> Self does Fail[CsvError]
+}
+```
+
+```ml
+/// The usual options: a comma, names in the first row, and no change to formulas.
+fn options() -> Options
+
+/// The line on which `row` starts, counted from one.
+fn line(row: local Row) -> usize
+
+/// The fields of `row`, in order.
+fn values(row: local Row) -> Array[String]
+
+/// The first value of the column `name` of `row`, or `None` if there is no such column or the row
+/// is shorter.
+fn field(row: local Row, name: local String) -> Option[String]
+
+/// Reads the column `name` of a row as `T`. Fails if the column is missing, is there twice, or its
+/// value does not fit.
+fn column[T: FromField](row: local Row, name: local String) -> T does Fail[CsvError]
+
+/// A parser with no text yet.
+fn parser(options: Options) -> Parser
+
+/// Feeds text to the parser and gives back the parser and the rows that ended in this text.
+fn feed(parser: local Parser, text: local String) -> (Parser, Array[Row]) does Fail[CsvError]
+
+/// Ends the text. Gives the last row, if the text did not end with a line end.
+fn finish(parser: local Parser) -> Array[Row] does Fail[CsvError]
+
+/// Parses a whole text.
+fn parse(text: String, options: Options) -> Array[Row] does Fail[CsvError]
+
+/// Reads a file in parts and gives its rows.
+fn read(
+  path: String,
+  options: Options,
+) -> Array[Row] does Files, Fail[FileError], Fail[CsvError]
+
+/// Reads records of `T` from rows.
+fn records[T: FromCsv](rows: Array[Row]) -> Array[T] does Fail[CsvError]
+
+/// Reads records of `T` from a text.
+fn parse_records[T: FromCsv](text: String, options: Options) -> Array[T] does Fail[CsvError]
+
+/// Reads records of `T` from a file read in parts.
+fn read_records[T: FromCsv](
+  path: String,
+  options: Options,
+) -> Array[T] does Files, Fail[FileError], Fail[CsvError]
+
+/// One row as CSV text, without a line end.
+fn write_row(values: Array[String], options: Options) -> String
+
+/// Rows as CSV text, each on a line with `\r\n` at its end.
+fn write(rows: Array[Array[String]], options: Options) -> String
+```
+
 ## `std/decimal`
 Exact numbers with decimal places.
 
@@ -1535,6 +1627,7 @@ pub type Options = {
   /// How long one try of a request can take.
   request_limit: Duration,
 }
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -3177,6 +3270,7 @@ pub type Options = {
   /// How long connecting can take, and how long a message can take until it is kept.
   limit: Duration,
 }
+// Traits: Eq, Debug
 
 /// The client of Kafka, which only the native target has. `connect` performs its operations.
 pub effect Kafka {
@@ -4044,6 +4138,7 @@ pub type Options = {
   /// How long one statement can take.
   limit: Duration,
 }
+// Traits: Eq, Debug
 
 /// The client of Postgres, which only the native target has. `connect` performs its operations.
 pub effect Postgres {
@@ -4214,6 +4309,68 @@ fn text(length: usize, characters: local String) -> String does Random
 
 /// `text`, or `None` if `characters` is empty.
 fn checked_text(length: usize, characters: local String) -> Option[String] does Random
+```
+
+## `std/regex`
+Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple part that means the same there works; another pattern says that only the native target has it.
+
+- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Traits: `Eq`.
+
+```ml
+/// Why a pattern is not a regular expression.
+pub type RegexError = { pattern: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// A part of text that a pattern matched, with its position counted in characters as `String.take`
+/// and `String.skip` count them.
+pub type Match = { start: usize, end: usize, text: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// One capture group of a match, with its name if it has one, and no match if the group did not
+/// take part.
+pub type Group = { name: Option[String], capture: Option[Match] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The whole match and its capture groups.
+pub type Captures = { whole: Match, groups: Array[Group] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The pattern in `text`, or a failure that says what is wrong with it.
+fn compile(text: String) -> Pattern does Fail[RegexError]
+
+/// The pattern in a template such as `regex"[a-z]+"`. Values in `${}` are put into the pattern as
+/// written. A pattern that is wrong stops the program.
+fn regex(fragments: Array[String], values: Array[String]) -> Pattern
+
+/// The text of a pattern, for messages and tests.
+fn text(pattern: local Pattern) -> String
+
+/// The first match of a pattern in text, or `None`.
+fn find(pattern: local Pattern, text: String) -> Option[Match]
+
+/// Every match of a pattern in text, from the left, without overlaps.
+fn find_all(pattern: local Pattern, text: String) -> Array[Match]
+
+/// Whether a pattern matches a part of text.
+fn is_match(pattern: local Pattern, text: String) -> Bool
+
+/// The first match of a pattern in text and its capture groups, or `None`.
+fn captures(pattern: local Pattern, text: String) -> Option[Captures]
+
+/// The capture group with the name `name`, or `None` if there is none or it did not take part.
+fn named(captures: local Captures, name: local String) -> Option[Match]
+
+/// Replaces each match of a pattern by the text that `change` gives for it.
+fn replace(pattern: local Pattern, text: String, change: fn(Match) -> String) -> String
+
+/// The pieces of text around the matches of a pattern, from the left.
+fn split(pattern: local Pattern, text: String) -> Array[String]
 ```
 
 ## `std/remote`
