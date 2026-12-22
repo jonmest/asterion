@@ -696,6 +696,58 @@ fn from_base64(text: local String) -> Option[Array[u8]]
 fn from_base64_url(text: local String) -> Option[Array[u8]]
 ```
 
+## `std/crypto/aead`
+Hiding bytes and protecting them from changes (AEAD), where the program chooses the algorithm and the nonce, for formats that others have set. `std/crypto` has `seal` and `open`, which choose.
+
+- `Key`, an opaque type. A secret key together with its algorithm. Traits: `Debug`.
+
+```ml
+/// An algorithm. Each has a nonce of 12 bytes, and adds 16 bytes to what it hides.
+pub type Algorithm =
+  /// AES in the mode GCM with a key of 16 bytes.
+  | Aes128Gcm
+  /// AES in the mode GCM with a key of 32 bytes.
+  | Aes256Gcm
+  /// ChaCha20 with Poly1305 (RFC 8439), with a key of 32 bytes.
+  | ChaCha20Poly1305
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// How many bytes its key has.
+fn key_length(algorithm: Algorithm) -> usize
+
+/// A new random key.
+fn new_key(algorithm: Algorithm) -> Key does Random
+
+/// A key from its bytes, or `None` if the algorithm has keys of another length.
+fn key(algorithm: Algorithm, bytes: local Array[u8]) -> Option[Key]
+
+/// The bytes of the key.
+fn key_to_bytes(key: local Key) -> Array[u8]
+
+/// `bytes` hidden, with the 16 bytes at the end that protect them and `bound`, which is not hidden
+/// and can be empty. `None` if `nonce`
+/// does not have 12 bytes. Never use a nonce twice with one key: who sees two such results can find
+/// out what was hidden and change it unseen. The nonce is no secret, so it is sent along.
+fn seal(
+  key: local Key,
+  nonce: local Array[u8],
+  bytes: local Array[u8],
+  bound: local Array[u8],
+) -> Option[Array[u8]]
+
+/// The bytes that `seal` hid, or `None` if the key, the nonce, or `bound` is another one, or if
+/// anything was changed.
+fn open(
+  key: local Key,
+  nonce: local Array[u8],
+  sealed: local Array[u8],
+  bound: local Array[u8],
+) -> Option[Array[u8]]
+```
+
 ## `std/crypto/digest`
 Digests of bytes with an algorithm that the program chooses, and the same with a secret key (HMAC), at once or in parts.
 
