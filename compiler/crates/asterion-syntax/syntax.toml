@@ -79,7 +79,7 @@ Underscore = "_"
 [nodes]
 Error = {}
 SourceFile = { imports = "Import*", items = "Item*" }
-Import = { path = "LowerIdent*", names = "ImportList" }
+Import = { visibility = "Visibility", path = "LowerIdent*", names = "ImportList" }
 ImportList = { names = "ImportName*" }
 ImportName = { lower = "LowerIdent", upper = "UpperIdent" }
 Visibility = {}

@@ -1,13 +1,13 @@
 # 02 — Modules, Visibility & Opaque Types
 
 ## 1. File-to-Module Mapping
-- **[MOD-01]** Each `.ast` source file defines exactly one module; the module path is derived from the file path relative to the package source root (e.g., `src/domain/order.ast` maps to `domain/order`).
+- **[MOD-01]** Each `.ast` source file defines exactly one module; the module path is derived from the file path relative to the package source root (e.g., `src/domain/order.ast` maps to `domain/order`). A file `lib.ast` is the module of its folder: `src/yaml/lib.ast` is `yaml`, next to `src/yaml/parser.ast`, which is `yaml/parser`. The same holds in `tests/`. Only `src/lib.ast` itself has the path `lib` inside of its package, and the name of the package outside (`[PKG-05]`). Two files for one module, such as `src/yaml.ast` and `src/yaml/lib.ast`, are an error that names both.
 - **[MOD-02]** Nested inline `module { ... }` blocks inside a file are NOT permitted in v1; file boundaries are module boundaries.
 - **[MOD-03]** Test files MAY live alongside source files (e.g., `order_test.ast`) or in a dedicated `tests/` directory; test modules MAY import internal (`pub(pkg)`) or public items per `[MOD-10]`. A test file is a module whose name ends in `_test`, or one in the directory `tests/` next to `src/`, whose path starts with `tests/`. A directory `tests/` inside `src/` holds ordinary modules; a package with test files in `tests/` next to `src/` SHALL NOT also have it, because their paths would be the same. Test files are left out of normal builds, and only test files MAY import them. Those of a dependency are not read.
 
 ## 2. Acyclic Dependency Graph
 - **[MOD-04]** Module imports SHALL form a directed acyclic graph (DAG) across the entire workspace.
-- **[MOD-05]** If module `A` transitively imports module `A`, the compiler SHALL reject the build and emit the full cycle path (e.g., `order -> billing -> user -> order`).
+- **[MOD-05]** If module `A` transitively imports module `A`, the compiler SHALL reject the build and emit the full cycle path (e.g., `order -> billing -> user -> order`). If one of them is an index (`[MOD-33]`) that another one imports, the message SHALL be at that import, and say which modules to import instead: the parts of a folder import each other, and not their index.
 - **[MOD-06]** Mutually recursive types or functions SHALL be defined within the same module.
 
 ## 3. Imports & Resolution
@@ -22,13 +22,42 @@
 - **[MOD-29]** **No duplicate names:** Names SHALL be unique among the declarations of a module, the fields of a record or variant, the variants of a type, the operations of an effect, the functions of a trait or implementation, the parameters and the type parameters of a declaration, and the variables of a pattern. The alternatives of an or-pattern are separate patterns (`[EXP-13]`).
 - **[MOD-09]** Wildcard imports (`import domain/order with *`) are NOT permitted; every unqualified symbol in scope SHALL be explicitly named.
 
+### Passing on
+- **[MOD-33]** **An index:** `pub import` passes on declarations of other modules of the package, as if they were declared here for everyone. `pub(pkg) import` passes them on to the package only. A module with such an import is an **index**. Most are the `lib.ast` of a folder (`[MOD-01]`):
+  ```ml
+  /// YAML, as people write it in settings files.
+
+  /// Reading
+  pub import yaml/parser with parse, parse_all
+
+  /// Writing
+  pub import yaml/writer with encode_text, to_text
+  ```
+  Others write `import yaml` and `yaml.parse(text)`, or `import yaml with parse`, and do not have to know the files. For them, `[MOD-31]` and `[MOD-32]` work as if `parse` were declared in `yaml`.
+  - Everything with a name of its own can be passed on: types, effects, traits, functions, and top-level values. A type comes with its variants and fields, an effect with its operations and what `deriving (Remote)` wrote for it, and a trait with its functions. An opaque type stays opaque (`[MOD-14]`).
+  - The names after `with` are needed. A whole module is not passed on: others import `net/route` by its path, if it has something for them. A name is passed on as it is, and not under another one.
+  - The names can also be used in the index itself, but the import gives the module no name there: `import yaml/parser` does, next to it. So `pub import shapes/area with area` is fine, and `as` is an error.
+  - A name that is passed on is never unused (`[ARC-21]`). An index can have declarations and other imports of its own, and several imports that pass on names of one module.
+- **[MOD-34]** **One place for each name:** A declaration has one module that others import it from. So a module can pass on only what `pub(pkg)` makes visible to it, and each name of a module can be passed on by one index only. A `pub import` of something that is `pub` already is an error, also if it is from another package, and so is a second index for one name. The word before a declaration says who can import it from its own file, and the word before `import` who can import it from the index:
+  ```ml
+  // src/yaml/parser.ast
+  pub(pkg) fn parse(text: String) -> Json does Fail[DecodeError] { ... }
+
+  // src/yaml/lib.ast
+  pub import yaml/parser with parse
+  ```
+  - An index can pass on what another index passes on with `pub(pkg) import`. The last one is the place of the name.
+  - **The same thing everywhere:** What is passed on is the same declaration, wherever it is imported from. Messages, the editor, the documentation (`[CMD-06]`), and the comparison of versions (`[PKG-14]`) name its module as others import it: `yaml.parse`, and never `yaml/parser.parse`. The place of a line in a file, as in a panic (`[MODE-26]`), is still that of its file.
+  - Another package can import a module only if it has a declaration that is `pub`, or an index that passes one on with `pub import`. For `import yaml/parser`, the message SHALL show the import of the index that has its names.
+  - Inside of the package, a module can import both `yaml` and `yaml/parser`. Messages and the editor offer the index, except to a module that the index itself imports, which would be a circle (`[MOD-05]`).
+
 ## 4. Visibility
 - **[MOD-10]** All top-level declarations (`fn`, `type`, `trait`, `effect`, `let`) are module-private by default.
 - **[MOD-11]** Visibility modifiers:
   - *(none)*: visible only within the declaring module.
   - `pub(pkg)`: visible to all modules within the same package (including package tests), hidden from external packages.
   - `pub`: visible to all modules and external packages.
-- **[MOD-12]** A declaration SHALL NOT mention a type, trait, or effect that is less visible than itself. A `pub` function, for example, cannot return a private or `pub(pkg)` type.
+- **[MOD-12]** A declaration SHALL NOT mention a type, trait, or effect that is less visible than itself. A `pub` function, for example, cannot return a private or `pub(pkg)` type. A declaration that an index passes on is as visible as the index makes it (`[MOD-33]`). So if `yaml` passes on `parse` with `pub import`, it also passes on each type of its package that `parse` takes or gives, and the message says so.
 
 ## 5. Opaque Types
 - **[MOD-13]** An opaque type is declared with `pub opaque type Name = UnderlyingType` (or `pub(pkg) opaque type ...`).

@@ -52,14 +52,20 @@ pub(super) fn at_item(p: &Parser<'_>) -> bool {
 
 pub(super) fn item(p: &mut Parser<'_>) {
     if p.at_keyword(SyntaxKind::ImportKw) {
-        return import(p);
+        let start = p.start();
+        return import(p, start);
     }
-    p.begin_declarations();
     p.skip_declaration_word();
     let item = p.start();
     let has_visibility = p.at_keyword(SyntaxKind::PubKw);
     if has_visibility {
         visibility(p);
+        if p.at_keyword(SyntaxKind::ImportKw) {
+            return import(p, item);
+        }
+    }
+    p.begin_declarations();
+    if has_visibility {
         if WITHOUT_VISIBILITY.contains(p.declaration_word()) {
             let message = format!("{} cannot have `pub`", p.declaration_word().description());
             p.error(SpecRule::MOD_11, message);
@@ -101,11 +107,11 @@ pub(super) fn item(p: &mut Parser<'_>) {
     }
 }
 
-fn import(p: &mut Parser<'_>) {
+/// An import, whose visibility was read if it has one: `pub import yaml/parser with parse`.
+fn import(p: &mut Parser<'_>, import: Marker) {
     if p.has_declarations() {
         p.error(SpecRule::MOD_07, "imports go before all declarations");
     }
-    let import = p.start();
     p.bump_as(SyntaxKind::ImportKw);
     p.report_import_braces();
     p.expect(SyntaxKind::LowerIdent);

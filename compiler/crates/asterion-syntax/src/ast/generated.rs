@@ -1259,6 +1259,11 @@ impl Import {
     pub fn path(&self) -> impl Iterator<Item = SyntaxToken> + use<> {
         support::tokens(&self.syntax, SyntaxKind::LowerIdent)
     }
+    /// The visibility, if present.
+    #[must_use]
+    pub fn visibility(&self) -> Option<Visibility> {
+        support::child(&self.syntax, 0)
+    }
 }
 
 /// A `ImportList` node.

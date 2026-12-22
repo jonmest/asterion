@@ -13,3 +13,13 @@ test a { }
 pub impl A for B { }
 ----
 let limit: i32 = 5 else { panic("") }
+----
+let limit: i32 = 5
+pub import a with b
+----
+/// Not a group.
+import a with b
+----
+pub(all) import a with b
+----
+pub pub import a with b
