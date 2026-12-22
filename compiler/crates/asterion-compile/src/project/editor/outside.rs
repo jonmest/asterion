@@ -22,7 +22,8 @@ impl Compilation {
     pub fn seen_by_others(&self) -> String {
         let mut seen = String::new();
         let files = self.index.kept.iter().flat_map(|kept| &kept.files);
-        for file in files.filter(|file| file.package == PackageId::PROGRAM) {
+        let own = files.filter(|file| file.package == PackageId::PROGRAM);
+        for file in own {
             seen.push_str(&file.module);
             for item in file.syntax.items() {
                 if !matches!(item, ast::Item::Test(_)) {

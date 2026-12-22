@@ -163,9 +163,9 @@ fn fields_that_are_missing_are_added() {
 fn a_misspelled_field_is_corrected() {
     let user = "pub type User = { name: String }\n\n";
     let title = "Change it to `name`";
-    let read = format!("{user}pub fn show(user: User) -> String {{ user.^nam }}\n");
+    let read = format!("{user}pub fn show(user: User) -> String {{ user.^nme }}\n");
     assert!(fixed(&read, title).contains("{ user.name }"));
-    let made = format!("{user}pub fn ada() -> User {{ User {{ ^nam: \"Ada\" }} }}\n");
+    let made = format!("{user}pub fn ada() -> User {{ User {{ ^nme: \"Ada\" }} }}\n");
     assert!(fixed(&made, title).contains("User { name: \"Ada\" }"));
 }
 
@@ -174,12 +174,12 @@ fn a_misspelled_field_is_corrected() {
 fn a_name_that_is_not_there_becomes_the_right_one() {
     for (text, title, wanted) in [
         (
-            "pub fn f() -> i32 {\n  let count = 1\n  let _ = count\n  ^coutn\n}\n",
+            "pub fn f() -> i32 {\n  let count = 1\n  let _ = count\n  ^cont\n}\n",
             "Change it to `count`",
             "  count\n}",
         ),
         (
-            "pub fn f(a: ^Strng) -> String { a }\n",
+            "pub fn f(a: ^Sting) -> String { a }\n",
             "Change it to `String`",
             "a: String",
         ),
@@ -199,7 +199,7 @@ fn a_name_that_is_not_there_becomes_the_right_one() {
             "let _ = B.One",
         ),
         (
-            "pub effect Log {\n  fn write(text: String) -> Unit\n}\n\npub fn f() -> Unit does Log { Log.^wrte(\"a\") }\n",
+            "pub effect Log {\n  fn write(text: String) -> Unit\n}\n\npub fn f() -> Unit does Log { Log.^writ(\"a\") }\n",
             "Change it to `write`",
             "{ Log.write(\"a\") }",
         ),

@@ -21,7 +21,7 @@ messages on the given streams.
 2. **Server state.** `server.rs` tracks the protocol phase (`initialize`, running, shutdown),
    negotiates position encoding, and dispatches requests. `text.rs` converts between the editor's
    line and UTF-16/UTF-8 columns and the compiler's byte offsets.
-3. **Workspace and analysis.** `workspace.rs` keeps open document text (which replaces the disk
+3. **Workspace and analysis.** `workspace/documents.rs` keeps open document text (which replaces the disk
    copy), groups files by package root, and caches the latest and previous `Compilation` for each
    package. A change only marks its package. Analysis runs when no other message is already
    waiting, or before a request needs it, so several edits become one analysis. The server calls
@@ -48,16 +48,16 @@ messages on the given streams.
    Where the compiler warns that a value from outside reaches the operation (`[TYP-65]`), the
    hint is left out, because the warning says more, and its quick fix is offered anywhere on the
    warning instead.
-   `requests/` answers the other requests: `uses.rs` finds every use of a declaration in all packages
+   `requests/` answers the other requests, and `renaming/uses.rs` finds every use of a declaration in all packages
    of the workspace, for `textDocument/references` and for renaming, `textDocument/documentHighlight`
    marks the uses in one file,
    `textDocument/inlayHint` shows inferred types and effects that were not written,
    `textDocument/foldingRange` folds blocks, matches, declarations, comments, and imports,
    `workspace/symbol` finds names by a part of them, `textDocument/semanticTokens/full`
    gives the kind of each word, and `textDocument/rename` with `textDocument/prepareRename`
-   changes a name in every file that uses it. `requests/checked.rs` compiles the result before the
+   changes a name in every file that uses it. `renaming/checked.rs` compiles the result before the
    editor gets it, and refuses it if a name would stand for something else or there is a new error.
-   `requests/moving.rs` changes the imports of a file that gets another path.
+   `renaming/moving.rs` changes the imports of a file that gets another path.
 5. **Typing in incomplete code.** Completion and signature help read the text around the cursor
    to see what is asked. If the latest analysis could not check the code before the cursor, they
    fall back to the previous analysis; offset positions are unchanged for text that did not
@@ -98,10 +98,11 @@ Diagnostics are sent as `textDocument/publishDiagnostics` notifications.
 | Path | What is in it |
 |---|---|
 | `src/server.rs` | The message loop, lifecycle, capabilities, dispatch |
-| `src/workspace.rs` | Open documents, package analyses, diagnostic publication |
+| `src/workspace/documents.rs` | Open documents, package analyses, diagnostic publication |
 | `src/answers.rs` | Hover, definition, outline, formatting, and code action answers |
 | `src/workspace/dependents.rs` | The packages that use a changed one |
-| `src/requests/` | Uses, highlights, rename with its check, moved files, inlay hints, folding ranges, workspace symbols, capabilities, and semantic tokens |
+| `src/renaming/` | Every use of a name, rename with its check, and moved files |
+| `src/requests/` | Lists of uses, highlights, inlay hints, folding ranges, workspace symbols, capabilities, and semantic tokens |
 | `src/typing/` | Completion candidates and signature help |
 | `src/hints/` | The fixes of messages and where their text goes, and hints for checked code that can panic with their fixes |
 | `src/host.rs` | The `Host` trait for packages, real paths, standard-library files, and workspace packages |

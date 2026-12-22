@@ -19,9 +19,20 @@ thread_local! {
 pub(super) struct Member {
     pub(super) name: &'static str,
     pub(super) uses: &'static [&'static str],
-    /// The module and the text of each file.
-    pub(super) files: Vec<(String, String)>,
+    pub(super) files: Vec<File>,
 }
+
+/// A file of a package.
+#[derive(Clone)]
+pub(super) struct File {
+    /// The path of its module.
+    module: String,
+    text: String,
+}
+
+/// Why the server refuses a rename, in the words that the editor shows.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Refused(pub(super) String);
 
 /// All packages, with the marked place.
 #[derive(Clone)]
@@ -42,9 +53,10 @@ pub(super) fn member(
     uses: &'static [&'static str],
     files: &[(&str, &str)],
 ) -> Member {
-    let files = files
-        .iter()
-        .map(|(module, text)| ((*module).to_owned(), (*text).to_owned()));
+    let files = files.iter().map(|(module, text)| File {
+        module: (*module).to_owned(),
+        text: (*text).to_owned(),
+    });
     Member {
         name,
         uses,
@@ -65,7 +77,7 @@ impl World {
         let mut members = members.to_vec();
         let mut marked = None;
         for member in &mut members {
-            for (module, text) in &mut member.files {
+            for File { module, text } in &mut member.files {
                 let Some(at) = text.find('^') else { continue };
                 text.remove(at);
                 let before = text.get(..at).unwrap();
@@ -110,7 +122,7 @@ impl World {
     fn open_marked(&self) -> Value {
         let first = || {
             let member = &self.members[0];
-            path(member.name, &member.files[0].0)
+            path(member.name, &member.files[0].module)
         };
         let path = self
             .marked
@@ -127,7 +139,7 @@ impl World {
     pub(super) fn text(&self, wanted: &str) -> &str {
         let files = self.members.iter().flat_map(|member| {
             let files = member.files.iter();
-            files.map(|(module, text)| (path(member.name, module), text))
+            files.map(|file| (path(member.name, &file.module), &file.text))
         });
         let mut files = files.filter(|(path, _)| path == wanted);
         files.next().expect("the file is there").1
@@ -155,12 +167,12 @@ impl World {
     }
 
     /// The marked place with the name `new_name`: every changed file, or why it is refused.
-    pub(super) fn renamed(&self, new_name: &str) -> Result<Self, String> {
+    pub(super) fn renamed(&self, new_name: &str) -> Result<Self, Refused> {
         let mut params = self.place();
         params["newName"] = json!(new_name);
         let answer = self.ask("textDocument/rename", &params);
         match answer["error"]["message"].as_str() {
-            Some(message) => Err(message.to_owned()),
+            Some(message) => Err(Refused(message.to_owned())),
             None => Ok(self.with(&answer["result"])),
         }
     }
@@ -186,7 +198,7 @@ impl World {
         }
         for member in &mut changed.members {
             let start = format!("file:///work/{}/src/", member.name);
-            for (module, text) in &mut member.files {
+            for File { module, text } in &mut member.files {
                 let own = uri(&path(member.name, module));
                 if let Some(edits) = edits.remove(&own) {
                     *text = applied(text, edits.as_array().unwrap());
@@ -237,7 +249,7 @@ impl World {
     pub(super) fn problems(&self) -> Vec<String> {
         let mut found = Vec::new();
         for member in &self.members {
-            let messages = self.session(&[self.open(&path(member.name, &member.files[0].0))]);
+            let messages = self.session(&[self.open(&path(member.name, &member.files[0].module))]);
             for (uri, diagnostics) in memory::published(&messages) {
                 let shown = diagnostics.iter().filter(|shown| shown["severity"] != 4);
                 found.extend(shown.map(|shown| format!("{uri}: {}", shown["message"])));
@@ -300,7 +312,7 @@ impl Host for World {
             let is_first = *at == first;
             // As from the disk: the test files of other packages are not read.
             let files = member.files.iter();
-            let files = files.filter(|(module, _)| is_first || !module.ends_with("_test"));
+            let files = files.filter(|file| is_first || !file.module.ends_with("_test"));
             let dependencies = member.uses.iter().map(|name| Dependency {
                 name: (*name).to_owned(),
                 package: order
@@ -313,10 +325,10 @@ impl Host for World {
                 name: Some(member.name.to_owned()),
                 dependencies: dependencies.collect(),
                 sources: files
-                    .map(|(module, text)| Source {
-                        path: path(member.name, module),
-                        module: module.clone(),
-                        text: text.clone(),
+                    .map(|file| Source {
+                        path: path(member.name, &file.module),
+                        module: file.module.clone(),
+                        text: file.text.clone(),
                         origin: Origin::Source,
                     })
                     .collect(),

@@ -8,10 +8,10 @@ use asterion_span::TextSize;
 use serde_json::{Value, json};
 
 use crate::host::Host;
+use crate::renaming::edits::{Edits, Moved};
+use crate::renaming::uses::{self, Target};
+use crate::renaming::{checked, moving};
 use crate::reply;
-use crate::requests::edits::{Edits, Moved};
-use crate::requests::uses::{self, Target};
-use crate::requests::{checked, moving};
 use crate::text;
 use crate::workspace::{Analyzed, Around, Workspace};
 

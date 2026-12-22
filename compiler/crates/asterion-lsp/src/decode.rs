@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::requests::rename::FilesOfEditor;
+use crate::renaming::rename::FilesOfEditor;
 use crate::text::{Encoding, Position, Range};
 
 /// The number or text that a request is answered with.

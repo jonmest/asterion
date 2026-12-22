@@ -5,11 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::host::{Host, Loaded};
-use crate::workspace::{Around, Publication, Workspace, cleared};
+use crate::workspace::{Around, Publication, Workspace, documents};
 
 /// Which packages still have to be checked, and why they are checked at all.
 #[derive(Default)]
-pub(super) struct Dependents {
+pub(crate) struct Dependents {
     /// The folder of each package that has to be checked, with a path in it.
     waiting: BTreeMap<PathBuf, PathBuf>,
     /// The packages that a package is checked for, because they changed and it uses them.
@@ -99,7 +99,7 @@ impl Workspace {
             }
             let analysis = self.analyzes.remove(&dependent);
             let published = analysis.into_iter().flat_map(|analysis| analysis.published);
-            publications.extend(published.map(cleared));
+            publications.extend(published.map(documents::cleared));
         }
         publications
     }

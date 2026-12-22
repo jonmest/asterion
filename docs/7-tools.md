@@ -151,10 +151,14 @@ vim.lsp.config("asterion", {
   root_markers = { "asterion.toml" },
 })
 vim.lsp.enable("asterion")
--- Offers names while you type, and writes their imports.
+-- Offers names after each letter. Ctrl-Y chooses one, and writes its import.
+vim.o.completeopt = "menuone,noinsert,popup"
 vim.api.nvim_create_autocmd("LspAttach", {
   callback = function(event)
-    vim.lsp.completion.enable(true, event.data.client_id, event.buf, { autotrigger = true })
+    local client = vim.lsp.get_client_by_id(event.data.client_id)
+    local letters = "._abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    client.server_capabilities.completionProvider.triggerCharacters = vim.split(letters, "")
+    vim.lsp.completion.enable(true, client.id, event.buf, { autotrigger = true })
   end,
 })
 ```

@@ -16,11 +16,11 @@ use crate::decode::{
 };
 use crate::hints;
 use crate::host::Host;
+use crate::renaming::edits::Moved;
+use crate::renaming::moving;
+use crate::renaming::rename::{self, FilesOfEditor, Refusal};
 use crate::reply::{self, Failure};
 use crate::requests;
-use crate::requests::edits::Moved;
-use crate::requests::moving;
-use crate::requests::rename::{self, FilesOfEditor, Refusal};
 use crate::text::{self, Encoding, Range};
 use crate::typing::{completion, signature};
 use crate::uri;

@@ -8,6 +8,7 @@ mod decode;
 mod diagnostics;
 mod hints;
 mod host;
+mod renaming;
 mod reply;
 mod requests;
 mod server;

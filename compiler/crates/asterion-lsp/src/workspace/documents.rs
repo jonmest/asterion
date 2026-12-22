@@ -14,10 +14,7 @@ use crate::diagnostics::{self, Shown};
 use crate::host::{Host, Loaded, Unreadable};
 use crate::text::{self, Encoding};
 use crate::uri;
-
-mod dependents;
-
-use dependents::Dependents;
+use crate::workspace::dependents::Dependents;
 
 /// What the server has besides the documents: where files come from, and how it answers.
 pub(crate) struct Around<'server, H> {
@@ -35,13 +32,13 @@ pub(crate) struct Document {
 }
 
 /// What the compiler found out about one package.
-struct Analysis {
+pub(super) struct Analysis {
     /// Unless the packages could not be read.
     compilation: Option<Compilation>,
     /// The analysis before it, for completion after code that the latest one could not check.
     earlier: Option<Compilation>,
     /// The files that have diagnostics in the editor, by their address.
-    published: BTreeSet<String>,
+    pub(super) published: BTreeSet<String>,
     /// What other packages can notice of it.
     seen: String,
 }
@@ -84,15 +81,15 @@ impl Program<'_> {
 /// All documents and analyzes.
 #[derive(Default)]
 pub(crate) struct Workspace {
-    documents: BTreeMap<String, Document>,
+    pub(super) documents: BTreeMap<String, Document>,
     /// The folder of the package of each document whose package has been read.
-    roots: BTreeMap<String, PathBuf>,
-    analyzes: BTreeMap<PathBuf, Analysis>,
+    pub(super) roots: BTreeMap<String, PathBuf>,
+    pub(super) analyzes: BTreeMap<PathBuf, Analysis>,
     /// The documents whose packages have to be analyzed again.
-    changed: BTreeSet<String>,
+    pub(super) changed: BTreeSet<String>,
     /// Those of them after whose change the packages that use theirs are checked in any case.
-    saved: BTreeSet<String>,
-    dependents: Dependents,
+    pub(super) saved: BTreeSet<String>,
+    pub(super) dependents: Dependents,
     /// The folder with the sources of the standard library, whose files are not analyzed.
     pub(crate) library: Option<PathBuf>,
 }
@@ -230,7 +227,11 @@ impl Workspace {
     }
 
     /// Analyses the package at `path`, which is not open, and returns its diagnostics.
-    fn check(&mut self, path: &Path, around: &mut Around<'_, impl Host>) -> Vec<Publication> {
+    pub(super) fn check(
+        &mut self,
+        path: &Path,
+        around: &mut Around<'_, impl Host>,
+    ) -> Vec<Publication> {
         let loaded = around.host.packages(path);
         self.analyze_shown(&uri::from_path(path), loaded, around)
     }
@@ -475,7 +476,8 @@ fn own_files(loaded: &Loaded) -> BTreeSet<PathBuf> {
     sources.map(|source| PathBuf::from(&source.path)).collect()
 }
 
-fn cleared(uri: String) -> Publication {
+/// Removes the diagnostics of a file.
+pub(super) fn cleared(uri: String) -> Publication {
     Publication {
         uri,
         diagnostics: Vec::new(),

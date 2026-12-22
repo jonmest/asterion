@@ -51,12 +51,12 @@ fn a_module_is_renamed_with_its_file_and_its_imports() {
 // [PKG-24]
 #[test]
 fn a_module_does_not_get_a_name_that_changes_other_code() {
-    let kept = world().renamed("start").err().unwrap();
+    let kept = world().renamed("start").err().unwrap().0;
     assert_eq!(
         kept,
         "`start` would then stand for something else in shop/src/main.ast:5"
     );
-    let main = world().renamed("main").err().unwrap();
+    let main = world().renamed("main").err().unwrap().0;
     assert_eq!(main, "`main` already exists here");
 }
 
@@ -68,7 +68,7 @@ fn a_package_keeps_its_name() {
         member("shop", &[], &[("lib", "pub fn one() -> i32 { 1 }\n")]),
         member("shop_page", &["shop"], &[("lib", user)]),
     ]);
-    let refused = world.renamed("market").err().unwrap();
+    let refused = world.renamed("market").err().unwrap().0;
     assert!(refused.contains("`shop` is a package"), "{refused}");
 }
 

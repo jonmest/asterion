@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 
 use crate::decode::Declarations;
 use crate::host::{self, Host};
+use crate::renaming::uses::{self, Place};
 use crate::reply;
-use crate::requests::uses::{self, Place};
 use crate::text;
 use crate::uri;
 use crate::workspace::{Analyzed, Around, Workspace};

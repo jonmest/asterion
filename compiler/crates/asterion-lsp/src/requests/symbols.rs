@@ -77,11 +77,9 @@ fn files(workspace: &Workspace, around: &mut Around<'_, impl Host>) -> BTreeMap<
         let Ok(loaded) = around.host.packages(&path) else {
             continue;
         };
-        for source in loaded
-            .packages
-            .into_iter()
-            .flat_map(|package| package.sources)
-        {
+        let packages = loaded.packages.into_iter();
+        let sources = packages.flat_map(|package| package.sources);
+        for source in sources {
             let open = workspace.text_at(source.path.as_ref()).map(str::to_owned);
             let text = open.unwrap_or(source.text);
             let module = source.module;

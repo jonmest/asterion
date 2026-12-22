@@ -104,13 +104,11 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
             let second = second.map(|place| named(place, second_form));
             first.into_iter().chain(second).collect()
         };
+        let alone = |place: Option<Span>| both(place, None, [Form::Alone; 2]);
         if let Some(field) = ast::RecordExprField::cast(parent.clone()) {
             let place = self.field(&parent, token);
             if field.value().is_some() {
-                return place
-                    .map(|place| named(place, Form::Alone))
-                    .into_iter()
-                    .collect();
+                return alone(place);
             }
             let forms = [Form::ShortField, Form::ShortVariable];
             return both(place, self.shorthand_value(token), forms);
@@ -118,10 +116,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
         if let Some(field) = ast::RecordPatField::cast(parent.clone()) {
             let place = self.field(&parent, token);
             if field.pattern().is_some() {
-                return place
-                    .map(|place| named(place, Form::Alone))
-                    .into_iter()
-                    .collect();
+                return alone(place);
             }
             let forms = [Form::ShortField, Form::ShortVariable];
             return both(place, Some(self.declared_variable(token)), forms);
@@ -129,10 +124,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
         if let Some(argument) = ast::Arg::cast(parent.clone()) {
             let place = self.parameter(&argument, token);
             if argument.value().is_some() || argument.placeholder().is_some() {
-                return place
-                    .map(|place| named(place, Form::Alone))
-                    .into_iter()
-                    .collect();
+                return alone(place);
             }
             let forms = [Form::ShortParameter, Form::ShortArgument];
             return both(place, self.shorthand_value(token), forms);

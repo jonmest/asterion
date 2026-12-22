@@ -7,7 +7,7 @@ use asterion_compile::{Compilation, Imported, Library, Source};
 use asterion_span::{FileId, TextRange};
 
 use crate::host::Host;
-use crate::requests::edits::{Edits, Moved};
+use crate::renaming::edits::{Edits, Moved};
 use crate::workspace::{Around, Program, Workspace};
 
 /// The module that has the name of its package in imports.

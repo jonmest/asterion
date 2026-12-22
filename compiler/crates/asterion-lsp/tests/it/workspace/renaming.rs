@@ -238,7 +238,7 @@ fn a_place_in_another_package_renames_the_same() {
 }
 
 fn refused(text: &str, new_name: &str) -> String {
-    World::file(text).renamed(new_name).err().unwrap()
+    World::file(text).renamed(new_name).err().unwrap().0
 }
 
 // [PKG-24]

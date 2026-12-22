@@ -104,7 +104,8 @@ impl Edits {
         let changes = self.files.get(path);
         let changes = || changes.into_iter().flat_map(|file| file.changes.values());
         let mut start = u32::from(range.start());
-        for change in changes().filter(|change| change.end <= range.start()) {
+        let before = changes().filter(|change| change.end <= range.start());
+        for change in before {
             start += length(&change.text);
             start -= u32::from(change.end - change.start);
         }

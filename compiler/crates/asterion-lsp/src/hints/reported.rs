@@ -1,7 +1,7 @@
 //! Quick fixes for errors and warnings whose message says what to change (PKG-24).
 
 use asterion_compile::Compilation;
-use asterion_compile::asterion_syntax;
+use asterion_compile::asterion_syntax::{self, SyntaxNode};
 use asterion_diag::{Diagnostic, Edit, Hint, Report};
 use asterion_span::{FileId, TextRange, TextSize};
 use serde_json::{Map, Value, json};
@@ -157,7 +157,7 @@ fn changes<'report>(
 /// The changes of the text of one file.
 fn changes_in(compilation: &Compilation, file: FileId, edits: &[&Edit]) -> Option<Vec<Change>> {
     let source = compilation.files[file].text();
-    let root = asterion_syntax::parse(source).syntax();
+    let root: SyntaxNode = asterion_syntax::parse(source).syntax();
     let layout = Layout {
         source,
         root: &root,

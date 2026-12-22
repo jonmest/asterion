@@ -9,9 +9,9 @@ use asterion_span::{FileId, TextRange, TextSize};
 
 use crate::diagnostics;
 use crate::host::{Host, Loaded};
-use crate::requests::edits::{Edits, Part, Spot};
-use crate::requests::moving;
-use crate::requests::rename::Refusal;
+use crate::renaming::edits::{Edits, Part, Spot};
+use crate::renaming::moving;
+use crate::renaming::rename::Refusal;
 use crate::workspace::{Around, Document, Program, Workspace};
 
 /// Checks that every name of the program still stands for the same declaration after the changes,
