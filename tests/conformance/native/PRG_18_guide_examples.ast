@@ -1,4 +1,4 @@
-// The examples of the part "The Network" in `docs/1-language.md`, as tests: a request function
+// What `docs/8-services.md` says about requests and answers, as tests: a request function
 // with an effect of the program whose handler is around `serve`, and short own handlers of `Http`.
 
 import std/async with Async

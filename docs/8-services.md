@@ -1,0 +1,822 @@
+# Services
+
+What programs use that talk to others: web servers, databases, messages, accounts, and logs. Read parts 1 to 6 of [the language](1-language.md) first. Every section here stands alone, so take the ones that you need:
+
+- [Asking a server](#asking-a-server), and [answering requests](#answering-requests)
+- [Keeping data](#keeping-data), and what happens [when saving fails](#when-saving-fails)
+- [Running a service](#running-a-service): how it ends, how it is started again, and images
+- [SQL databases](#sql-databases), [Redis](#redis), [DynamoDB](#dynamodb), and [files in an object storage](#files-in-an-object-storage)
+- [Passwords and keys](#passwords-and-keys), [signing in](#signing-in), and [tokens](#tokens)
+- [Logs, numbers, and traces](#logs-numbers-and-traces)
+- [Kafka](#kafka), and [gRPC](#grpc)
+- [Large bodies, events, and web sockets](#large-bodies-events-and-web-sockets), [TLS](#tls), and [connections without HTTP](#connections-without-http)
+
+A page with a service behind it is in [Start](0-start.md), and part 8 of [the language](1-language.md) has more about it.
+
+## Asking a Server
+`Http.get` sends a request and gives the response:
+
+```ml
+import std/http with Http, HttpError
+
+fn title(url: String) -> String does Http, Fail[HttpError] {
+  let response = Http.get(url)
+  if response.is_ok() { response.text() } else { "no title (${response.status})" }
+}
+
+test "a missing book has no title" {
+  let found = http.answered(fn(_) http.empty(404)) { try title("https://example.com/books/2") }
+  assert(found == Ok("no title (404)"))
+}
+```
+
+A server that says 404 has answered, so this is no failure. `Http.get` fails when the request fails or the answer is not whole. In a test, `http.answered` answers with a function.
+
+A **client** is for asking one server many times. It keeps the address, the headers, and a time limit, and reads and writes JSON. Here a status such as 404 is a failure, `Unexpected`, with the whole answer:
+
+```ml
+import std/async with Async
+import std/http with Http, HttpError
+import std/http/client
+
+type Book = { id: u32, title: String } deriving (Codec)
+type NewBook = { title: String } deriving (Codec)
+
+fn rename(id: u32, title: String) -> Book does Http, Async, Fail[HttpError] {
+  let shop = client.at("https://shop.example.com/api").with_bearer("the token")
+  shop.put("/books/${id}", NewBook { title })
+}
+```
+
+`url.path(["books", title])` of `std/http/url` puts a text from outside into an address. `resilience.retry` of `std/resilience` tries again, with `resilience.for_http` to decide when.
+
+## Answering Requests
+A web server is an array of **routes**. Each says which requests a function answers. `http.serve` runs that function in a task of its own, so a slow request does not hold up the others:
+
+```ml
+import std/http with Refusal, Request, Response, Route
+import std/http/route
+
+type Order = { id: u32, item: String } deriving (Eq, Debug, Codec)
+type NewOrder = { item: String, count: i32 } deriving (Codec)
+
+effect Orders {
+  fn find(id: u32) -> Option[Order]
+  fn place(order: NewOrder) -> Order
+}
+
+fn find(request: Request) -> Response does Orders, Fail[Refusal] {
+  let id: u32 = request.part("id")
+  http.json(200, Orders.find(id).or_fail(http.refusal(404, "there is no order ${id}")))
+}
+
+fn place(request: Request) -> Response does Orders, Fail[Refusal] {
+  let order: NewOrder = request.read_json()
+  http.json(201, Orders.place(order))
+}
+
+fn routes() -> Array[Route[Orders]] {
+  [route.get("/orders/:id", find), route.post("/orders", place)]
+}
+```
+
+`:id` is a part of the path, and `request.part("id")` reads it as the type that the program asks for. `read_json`, `read_query`, `read_form`, and `read_headers` read a record. What does not fit is answered with status 422 and every mistake:
+
+```json
+{"title":"Unprocessable Content","status":422,"detail":"the body does not fit","mistakes":[
+  {"at":["item"],"problem":"the field `item` is missing"},
+  {"at":["count"],"problem":"expected a whole number, found a string"}]}
+```
+
+A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, and `or_fail` takes one for an `Option`. Any other failure in the function gives status 500. Its text goes to the error output and not to whoever asked, and the server goes on. 404, 405, `HEAD`, and `OPTIONS` need no code.
+
+A test asks the routes without a server:
+
+<!-- goes on -->
+```ml
+test "an order is found, or there is none" {
+  let ask = fn(path) {
+    handle http.answer(routes(), http.request(Get, path)) {
+      Orders.find(id) => resume(if id == 7 { Some(Order { id, item: "tea" }) } else { None })
+      Orders.place(new) => resume(Order { id: 8, item: new.item })
+    }
+  }
+  assert(ask("/orders/7").text() == "{\"id\":7,\"item\":\"tea\"}")
+  assert(ask("/orders/8").status == 404 && ask("/orders/x").status == 404)
+}
+```
+
+### Around Routes
+`route.around` puts a function around routes. `next()` is the answer of the route inside. The function can also handle an effect of the routes, which is how they learn who asks:
+
+```ml
+import std/http with Route
+import std/http/around
+import std/http/route
+
+effect Caller { fn name() -> String }
+
+fn mine() -> Array[Route[Caller]] {
+  [route.get("/me", fn(_) http.response(200, "you are ${Caller.name()}"))]
+}
+
+fn service() -> Array[Route[()]] {
+  let signed_in = mine() |> route.around(fn(request, next) {
+    let name = request.cookie("session").or_fail(around.signed_out())
+    handle next() { Caller.name() => resume(name) }
+  })
+  signed_in |> route.around_all(fn(request, next) {
+    with around.safe_headers
+    with around.cors(request, around.for_pages_of(["https://shop.example.com"]))
+    next()
+  })
+}
+```
+
+`route.around_all` is also around 404 and 405. `around.within` is a time limit, and `around.packed(request)` sends text in fewer bytes. `route.group("/api", routes)` puts a path in front, and `route.files("/", folder)` answers with files.
+
+## Keeping Data
+What a server remembers between requests comes from an effect whose handler is around `serve`, so all requests share it. The answers here are `visit 1`, `visit 2`, and so on:
+
+```ml
+import std/http with Route
+import std/http/route
+
+effect Visits { fn next() -> i32 }
+
+fn routes() -> Array[Route[Visits]] {
+  [route.get("/", fn(_) http.response(200, "visit ${Visits.next()}"))]
+}
+
+fn main() {
+  let mut visits = 0
+  handle http.serve("127.0.0.1:8080", routes()) {
+    Visits.next() => {
+      visits += 1
+      resume(visits)
+    }
+  }
+}
+```
+
+### When Saving Fails
+A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `http.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and `try` in the clause. Then only the request that wanted to save gets status 500:
+
+```ml
+import std/files with FileError, Files
+import std/http with Request, Response
+import std/http/route
+
+effect Notes {
+  fn add(note: String) -> Unit does Fail[FileError]
+}
+
+/// Runs `body` with notes in the file at `path`.
+fn in_file[T, E](path: String, body: fn() -> T does (Notes, E)) -> T does Files, E {
+  let mut notes = (try Files.read_text(path)).unwrap_or("")
+  handle body() {
+    Notes.add(note) => {
+      let changed = "${notes}${note}\n"
+      let saved = try Files.save_text(path, changed)
+      if saved.is_ok() { notes = changed }
+      resume(saved)
+    }
+  }
+}
+
+fn add(request: Request) -> Response does Notes, Fail[FileError] {
+  Notes.add(request.query("note").unwrap_or("nothing"))
+  http.empty(204)
+}
+
+fn main() {
+  with in_file("notes.txt")
+  http.serve("127.0.0.1:8080", [route.post("/notes", add)])
+}
+
+test "a failed save is a failure of the one who saves" {
+  with files.in_memory([])
+  with files.failing("notes.txt", Other("the disk is full"))
+  with in_file("notes.txt")
+  assert((try Notes.add("tea")).is_err())
+}
+```
+
+`resume(try save(...))` is the short form when there is nothing to do between. [`examples/projects_board`](../examples/projects_board) keeps accounts and projects in one file this way. For more than a small file, take [SQLite](#sql-databases).
+
+## Running a Service
+`asterion build shop` writes one executable, `shop/dist/shop`. Copy it to a server; nothing else has to be installed. In a container or for others, it has to listen at `0.0.0.0:8080`, because `127.0.0.1` is only the machine itself.
+
+**It ends** when it gets `SIGTERM` or Ctrl-C. `http.serve` then stops: requests that still run are cancelled, and their `defer` expressions run, so a transaction is taken back. If you need to finish them, let your load balancer send no new requests before you stop the service.
+
+**It has to be started again** by something else. A panic, such as `items[9]`, ends the program, also in the function of one route. With systemd, this file in `/etc/systemd/system/shop.service` does it, and starts the service with the machine:
+
+```ini
+[Service]
+ExecStart=/srv/shop/shop
+Restart=always
+User=shop
+WorkingDirectory=/srv/shop
+Environment=SHOP_ADDRESS=127.0.0.1:8080
+EnvironmentFile=/etc/shop.env
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`sudo systemctl enable --now shop` starts it, and `journalctl -u shop` shows what it wrote. Put keys and passwords into `/etc/shop.env`, which only root can read, with lines such as `SHOP_KEY=...`. [Settings](1-language.md#settings) reads all of them into a record.
+
+`kill -QUIT` with the number of the process, or Ctrl-\\ in its terminal, writes what each task waits for, and the service goes on.
+
+### An Image
+Many servers run programs from **images**: a program packed with the files it needs. `asterion build --image` writes one as a file, without Docker:
+
+```text
+$ asterion build --image shop
+wrote shop/dist/shop.tar
+it is the image shop:1.4.0 for linux/amd64
+its root certificates are those in /etc/ssl/certs/ca-certificates.crt
+load it with: docker load --input shop/dist/shop.tar
+start it with: docker run --read-only --cap-drop ALL --publish 8080:8080 --env DATABASE_URL=... shop:1.4.0
+```
+
+There is nothing in it but the program, the files that the package names, and the root certificates. There is no shell, and the program does not run as root. What it needs is in its `asterion.toml`:
+
+```toml
+[image]
+files = ["templates"]
+ports = [8080]
+environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
+```
+
+- The program is started in the folder that has `files`, so `templates/page.html` is found as with `asterion run`.
+- A variable without a value has to be set by whoever starts the image. Never give a password a value here: everybody who has the image can read it.
+- A program that writes files needs a folder from outside, such as `--volume /srv/shop:/data`, which the user 65532 may write to.
+- `name = "ghcr.io/acme/shop"` is another name than that of the package. The version is the tag.
+- `docker run --restart always` starts it again after it ended.
+
+`asterion build --image` for a page with its service, such as `examples/projects_board`, gives one image with both.
+
+## SQL Databases
+`std/database` asks a database in SQL. Code has the effect `Database`, and `main` decides which one it is. `sqlite.connect` takes a file, so there is no server to run. A small service needs nothing else:
+
+```ml
+import std/database with Database, DatabaseError, Migration, sql
+import std/sqlite
+
+type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
+
+fn tables() -> Array[Migration] {
+  let orders = sql"""
+    create table orders (id integer primary key, customer text not null, note text)
+    """
+  [Migration { name: "orders", statements: [orders] }]
+}
+
+fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
+  Database.query(sql"select id, customer, note from orders where customer = ${customer}")
+}
+
+fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseError] {
+  database.transaction {
+    let count = Database.affected_rows(sql"update orders set customer = ${customer} where id = ${id}")
+    if count == 0 { Fail.raise(DatabaseError.NoRow) }
+  }
+}
+
+fn main() {
+  with sqlite.connect("shop.db")
+  let _ = Database.migrate(tables())
+  Database.execute(sql"insert into orders (customer) values (${"Ada"})")
+  print_line("${orders_of("Ada").len()} orders")
+}
+
+test "an order moves to somebody else" {
+  let moved: Result[usize, DatabaseError] = try {
+    with sqlite.in_memory
+    let _ = Database.migrate(tables())
+    Database.execute(sql"insert into orders (id, customer) values (7, ${"Ada"})")
+    move_order(7, "Ben")
+    orders_of("Ben").len()
+  }
+  assert(moved == Ok(1))
+}
+```
+
+- A value in `${}` goes to the database apart from the text, so no input can change what a statement does. A query in `${}` becomes a part of the new one.
+- `query` gives all rows, `one` and `maybe` a single one, `value` the only column of it, and `column_of` a column of all rows. `execute` runs a statement, and `affected_rows` also says how many rows it changed.
+- `deriving (FromRow)` reads each field from the column with its name. A column that is missing or has another type is a failure that names it.
+- `transaction` keeps all changes at its end, or takes them back if the block fails or is stopped. A broken rule of a table is `Violated`, with the name of the constraint.
+- `migrate` applies each migration once.
+
+For **PostgreSQL**, only `main` is different: `with postgres.connect(Env.var("DATABASE_URL"))` of `std/postgres`, with an address such as `postgres://user:password@host:5432/name`. It uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine.
+
+[`examples/notes_database`](../examples/notes_database) is a small service with SQLite, and [`examples/orders_database`](../examples/orders_database) one with PostgreSQL and Redis.
+
+## Redis
+`std/redis` keeps values in Redis or Valkey, which all machines of a service can ask: who is signed in, what was looked up a moment ago, what is waiting to be done.
+
+```ml
+import std/clock with Duration
+import std/env with Env
+import std/redis with Redis, RedisError, cmd
+import std/redis/scores
+
+type Visitor = { name: String, visits: i64 } deriving (Eq, Codec)
+
+fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
+  let visits = Redis.increase("visits:${name}")
+  Redis.set("session:${session}", Visitor { name, visits }, ends: After(Duration.minutes(30)))
+  let _ = scores.set("most_visits", name, visits.round_to_f64())
+  visits
+}
+
+fn main() {
+  with redis.connect(Env.var("REDIS_URL"))
+  print_line("visit ${welcome("a1", "Ada")}")
+  let visitor: Option[Visitor] = Redis.get("session:a1")
+  let length: i64 = Redis.ask(cmd"strlen ${"session:a1"}")
+  print_line("${visitor.is_some()} ${length > 0}")
+}
+```
+
+`ends` says when a value is gone by itself. `redis.cached(key, ends) { ... }` gives the value of a key, or makes it once and keeps it. Lists, sets, hashes, scores, streams, and locks have modules below `std/redis`, and `cmd` writes every other command. With `redis://`, the connection is not encrypted; use `rediss://` between machines. In a test, `with memory.keep` of `std/redis/memory` needs no server.
+
+## DynamoDB
+`std/dynamo` asks DynamoDB, the database of AWS:
+
+```ml
+import std/dynamo with Dynamo, DynamoError, expr, key
+
+type Link = { code: String, url: String, visits: i64, note: Option[String] }
+  deriving (ToAttribute, FromAttribute)
+
+fn keep(link: Link) -> Unit does Dynamo, Fail[DynamoError] {
+  Dynamo.write(dynamo.put("links", link).only_if(expr"attribute_not_exists(code)"))
+}
+
+fn visit(code: String) -> Option[Link] does Dynamo, Fail[DynamoError] {
+  Dynamo.write_and_get(dynamo.update("links", key("code", code), expr"add visits ${1}"))
+}
+
+fn popular() -> Array[Link] does Dynamo, Fail[DynamoError] {
+  Dynamo.all({ dynamo.scan("links") with filter: Some(expr"visits > ${100}") })
+}
+
+fn main() {
+  with dynamo.connect(dynamo.options_from_env())
+  keep(Link { code: "tea", url: "https://example.com", visits: 0, note: None })
+  print_line("${visit("tea").is_some()} ${popular().len()}")
+}
+```
+
+`put`, `update`, and `delete` only make a write. `write` does one, and `transact_write` several together or none. A condition that is not true is the failure `ConditionFailed`. A search is read with `page`, `each`, or `all`. The region and the keys come from `AWS_REGION`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`, or from the machine that the program runs on. `dynamo.answered` answers in a test. [`examples/links_database`](../examples/links_database) is a whole service.
+
+## Files in an Object Storage
+A service on several machines keeps the files of its users in an object storage, where each file has a key. `std/objects` works with every server that speaks the protocol of S3:
+
+```ml
+import std/clock with Duration
+import std/objects with ObjectError, Objects, about
+import std/objects/server
+
+fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectError] {
+  let _ = Objects.put("letters/${name}", letter.to_bytes(), about("text/plain"), only: IfAbsent)
+}
+
+fn main() {
+  with server.keep(server.options_from_env())
+  keep_letter("tea.txt", "Dear Ada")
+  print_line(Objects.get("letters/tea.txt").text())
+  print_line(Objects.download_link("letters/tea.txt", Duration.minutes(10)))
+}
+```
+
+`options_from_env` reads `OBJECTS_ADDRESS`, `OBJECTS_BUCKET`, `OBJECTS_KEY`, and `OBJECTS_SECRET`. With `only: IfAbsent`, `put` fails if the key is taken. A link lets a browser read or write one object for some time, so that large files do not pass through the service. `put_parts` and `get_parts` are for files that are larger than the memory. `with memory.keep` of `std/objects/memory` is for tests, and `with folder.keep("data")` of `std/objects/folder` for your own machine. [`examples/photo_album`](../examples/photo_album) uses all of this.
+
+## Passwords and Keys
+`std/crypto/password` keeps passwords as hashes, which nobody can turn back:
+
+```ml
+import std/async with Async
+import std/crypto/password
+import std/random with Random
+
+effect Accounts {
+  fn hash_of(name: String) -> Option[String]
+  fn keep(name: String, hash: String) -> Unit
+}
+
+fn sign_up(name: String, secret: String) -> Unit does Accounts, Random, Async {
+  Accounts.keep(name, password.hash(secret))
+}
+
+fn is_right(name: String, secret: String) -> Bool does Accounts, Async {
+  password.matches(secret, Accounts.hash_of(name))
+}
+```
+
+`matches` also takes `None`, for a name that does not exist, and is then as slow as for a wrong password. So nobody can find out from the time which names exist. `password.needs_new(hash)` says that a hash was made with less work than new ones have.
+
+`std/crypto` seals bytes, so that only who has the key can read or change them, and signs them:
+
+```ml
+import std/crypto
+
+fn main() {
+  let key = crypto.new_key()
+  let sealed = crypto.seal(key, "a letter".to_bytes(), bound: "customer 7")
+  let opened = crypto.open(key, sealed, bound: "customer 7")
+  print_line("${opened == Some("a letter".to_bytes())}")
+}
+```
+
+**A key for a service** is 32 random bytes, written as `base64url` without `=` at its end. This makes one:
+
+```sh
+openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
+```
+
+Put it into the environment, and never into the code. The program reads it at its start:
+
+```ml
+import std/crypto with Key
+import std/env with Env
+
+fn key() -> Key does Env, Fail[String] {
+  let text = (try Env.var("SHOP_KEY")).ok().or_fail("set SHOP_KEY")
+  crypto.key_from_text(text).or_fail("SHOP_KEY is not a key: it needs 32 bytes in base64url")
+}
+
+test "the form of a key" {
+  let made = "x8Hn2Yw0m1b3kq9VtJrLcE5zP7uSdG4fAoQiN6hUeKM"
+  assert(crypto.key_from_text(made).is_some())
+  assert(crypto.key_from_text("${made}=").is_none())
+}
+```
+
+`crypto.derive(key, "cookies")` makes another key for each purpose out of one. `sha256`, `hmac_sha256`, `hex`, and `is_same` are there as well. When another system wants a certain algorithm, look into `aead`, `digest`, `keys`, `signature`, and `agreement` below `std/crypto`.
+
+## Signing In
+`std/session` says who is signed in. A function around the routes gives them the effect `Session[T]`, where `T` is what the program keeps with a session, or `Unit` for nothing more than the person:
+
+```ml
+import std/clock with Clock
+import std/crypto with Key
+import std/http with Request, Response, Route
+import std/http/route
+import std/random with Random
+import std/session with Session
+
+fn me(_request: Request) -> Response does Session[Unit] {
+  match Session.current() {
+    Some(found) => http.response(200, "you are ${found.person}")
+    None => http.redirect(303, "/in")
+  }
+}
+
+fn leave(_request: Request) -> Response does Session[Unit] {
+  Session.stop()
+  http.redirect(303, "/")
+}
+
+fn service(key: Key) -> Array[Route[(Clock, Random)]] {
+  [route.get("/me", me), route.post("/leave", leave)]
+    |> route.around(fn(request, next) {
+      with session.sealed(session.settings(key), request)
+      next()
+    })
+}
+```
+
+`Session.start(person, value)` signs somebody in, after a password was right. `sealed` keeps everything in a cookie that only the service can read, with [the key of the service](#passwords-and-keys). `session.stored` keeps sessions in a store, so that one ends at once when it is deleted there: `with sessions.keep` of `std/redis/sessions` is one in Redis, and for your own database you handle `SessionStore`.
+
+The route of a form begins with `Session.check_form(request)`, and the page has `Session.form_token()` in a hidden field `form_token`. So no other site can send the form for the person. `with around.same_site(request, [])` does it without a field, where no proxy changes the headers.
+
+`std/oauth` signs people in with an account at Google, Microsoft, GitHub, Apple, a Keycloak of your own, or another provider of OpenID Connect:
+
+```ml
+import std/clock with Clock
+import std/crypto with Key
+import std/http with Route
+import std/oauth with OAuth
+import std/oauth/providers
+import std/oauth/sign_in
+import std/random with Random
+import std/session with Session
+
+fn routes(
+  id: String,
+  secret: String,
+  key: Key,
+) -> Array[Route[(OAuth, Clock, Random, Session[Unit])]] {
+  let app = oauth.app(providers.google(), id, secret)
+  let google = sign_in.at(app, "https://shop.example.com/in/back", key)
+  sign_in.routes(google, "/in", fn(_, found) match found {
+    Ok(found) => {
+      Session.start(found.person.key(), ())
+      http.redirect(303, found.to)
+    }
+    Err(Cancelled) => http.redirect(303, "/")
+    Err(problem) => Fail.raise(sign_in.refusal(problem))
+  })
+}
+```
+
+A link to `/in?to=/orders` leads to the provider and back to `/orders`. The provider needs `https://shop.example.com/in/back` in its list. `main` writes `with oauth.connect` around the server. `person.key()` says who somebody is; an e-mail address does not, because it can go to somebody else. In a test, `with pretend.connect(there)` of `std/oauth/pretend` is the provider.
+
+## Tokens
+An API for other programs puts `api.checked` around its routes. A route says what it needs, and who asks is in `Bearer.access()`:
+
+```ml
+import std/clock with Clock
+import std/http with Refusal, Request, Response, Route
+import std/http/route
+import std/oauth with OAuth
+import std/oauth/api with Bearer
+import std/oauth/providers
+
+fn place(_request: Request) -> Response does Bearer, Fail[Refusal] {
+  api.needs("orders:write")
+  http.response(201, "for ${Bearer.access().subject.unwrap_or("nobody")}")
+}
+
+fn orders() -> Array[Route[(OAuth, Clock)]] {
+  let guard = api.guard(providers.openid("https://id.example.com"), "https://orders.example.com")
+  [route.post("/orders", place)]
+    |> route.around(fn(request, next) {
+      with api.checked(guard, request)
+      next()
+    })
+}
+```
+
+The other side gets its tokens with `std/oauth/access`: `with access.to(access.service(app, address, ["orders:read"]))` puts one on every request to that address, and gets a new one before it ends. A program for the command line uses `access.on_device`, which shows a code and waits until the person agreed in a browser.
+
+`std/crypto/token` makes and checks signed tokens (JWT) without a provider:
+
+```ml
+import std/clock with Clock, Duration
+import std/crypto/token with CheckingKey, SigningKey, TokenError
+import std/random with Random
+
+fn made(name: String, key: SigningKey) -> String does Clock, Random {
+  let claims = token.claims(name, Clock.now().plus(Duration.minutes(10)))
+  token.sign({ claims with issuer: Some("accounts"), audience: ["board"] }, key)
+}
+
+fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenError] {
+  token.check(text, [key], token.rules(audience: "board")).subject
+}
+```
+
+The key says the algorithm, never the token, and it belongs to one issuer.
+
+## Logs, Numbers, and Traces
+Code that logs has the effect `Log`, and `main` decides where the entries go:
+
+```ml
+import std/log with Log
+
+fn place(item: String, count: i32) -> Unit does Log {
+  Log.info("order placed", [log.field("item", item), log.field("count", count)])
+}
+
+fn main() {
+  with log.to_standard_error(Info, ByTerminal)
+  with log.with_fields([log.field("shop", "Lund")])
+  place("tea", 2)
+}
+```
+
+In a terminal, that is `2026-12-22T08:57:16.004Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON. The levels are `Log.detail`, `Log.info`, `Log.warning`, and `Log.error`. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. A `Secret` cannot get into a field.
+
+`std/metrics` counts and measures for Prometheus, and `Metrics.page()` is the answer to it:
+
+```ml
+import std/http with Request, Response
+import std/metrics with Counter, Metrics
+
+let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])
+
+fn answer(request: Request) -> Response does Metrics {
+  if request.path() == "/metrics" { return Metrics.page() }
+  Metrics.count(orders, ["tea"])
+  http.response(201, "placed")
+}
+```
+
+`std/trace` says which parts the work for a request has and how long each took: `with trace.span("ask the stock", [])` makes the rest of a block a part. `trace.sent_to` in `main` sends all of them to an OpenTelemetry Collector, and `trace.ignored` to nobody.
+
+Each of the three has a function for the code of one request. This writes a line for each request, measures it, and traces it:
+
+<!-- from: examples/orders_database/src/main.ast -->
+```ml
+let orders = orders_routes(settings)
+  |> route.around_all(fn(request, next) {
+    with log.request(request)
+    with metrics.request(request)
+    with trace.request(request)
+    next()
+  })
+```
+
+If the request has a `request-id`, all entries of its code have it too.
+
+`std/inspect` shows what a running program does: a profile of the processor and of the memory, for `go tool pprof` and speedscope, and the list of tasks. These show the insides of the service, so only you may ask for them:
+
+```ml
+import std/clock with Duration
+import std/http with Request, Response
+import std/inspect with Inspect, InspectError
+
+fn look(request: Request) -> Response does Inspect, Fail[InspectError] {
+  match request.path() {
+    "/inspect/processor" => file(Inspect.processor(Duration.seconds(10)))
+    "/inspect/memory" => file(Inspect.memory())
+    _ => http.response(200, Inspect.tasks())
+  }
+}
+
+fn file(bytes: Array[u8]) -> Response { Response { status: 200, headers: [], body: bytes } }
+```
+
+## Kafka
+`std/kafka` sends messages to Kafka and reads them:
+
+```ml
+import std/env with Env
+import std/kafka with KafkaError, Messages, Received
+
+type Placed = { id: i64, customer: String } deriving (Codec)
+
+fn place(order: Placed) -> Unit does Messages, Fail[KafkaError] {
+  let _ = kafka.send(kafka.json("orders", order).with_key(order.customer))
+}
+
+fn bill(received: Received) -> Unit does Messages, Console, Fail[KafkaError] {
+  let read: Result[Placed, KafkaError] = try received.decode()
+  match read {
+    Ok(order) => print_line("a bill for ${order.customer}")
+    Err(_) => { let _ = kafka.send(received.forward("orders-unread")) }
+  }
+}
+
+fn main() {
+  with kafka.connect(Env.var("KAFKA_SERVERS"))
+  place(Placed { id: 7, customer: "Ada" })
+  kafka.consume(kafka.group("billing", ["orders"]), bill)
+}
+```
+
+`send` waits until every replica has the message. Messages with the same key stay in order. Programs with the same group share out the messages.
+
+A message is done only when the function returned for it. If the program ends before that, the message comes again. So nothing is lost, but a message can come twice, and the function has to be safe to repeat. A failure that the function lets go on ends `consume`, so `bill` sends what it cannot read to a topic of its own.
+
+The servers look like `one.example.com:9093,two.example.com:9093`, with `plaintext://` in front for a server on the same machine without TLS. Programs with Kafka need `just runtime-kafka` once. `kafka.in_memory` is for tests. [`examples/orders_events`](../examples/orders_events) writes events, and [`examples/orders_billing`](../examples/orders_billing) reads them.
+
+## gRPC
+Services in all languages call each other with gRPC. `asterion proto` makes a module from each `.proto` file in the folder `proto` of a package. This is a part of `examples/parcels`:
+
+```proto
+message Parcel {
+  string to = 1;
+  int32 weight = 2;
+}
+
+service Parcels {
+  rpc Send(Parcel) returns (Receipt);
+  rpc Track(TrackRequest) returns (stream Step);
+}
+```
+
+The module has a record for each message and an effect for the service. The caller uses the effect, and `parcels_at` sends it to a server:
+
+<!-- from: examples/parcels/src/main.ast -->
+```ml
+/// Sends a parcel, and writes each step on its way.
+pub fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[Status] {
+  let receipt = Parcels.send({ Parcel.empty() with to: to, weight: weight })
+  print_line("parcel ${receipt.id} costs ${receipt.price} cents")
+  let steps = Parcels.track({ TrackRequest.empty() with id: receipt.id })
+  while let Some(step) = steps.next() {
+    let time = step.at.map(fn(at) "${at.time()}").unwrap_or("some time")
+    print_line("${time} ${step.kind.debug()}")
+  }
+}
+```
+
+The service handles the same effect, and `grpc.serve` runs its handler around each call:
+
+<!-- from: examples/parcels/src/carrier.ast -->
+```ml
+pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, Async, E {
+  with scope = async.scope
+  handle body() {
+    Parcels.send(parcel) => resume(
+      try {
+        let price = price(parcel)
+        { Receipt.empty() with id: Book.add(parcel), price: price }
+      },
+    )
+    Parcels.track(request) => resume(
+      try {
+        if !Book.has(request.id) { Fail.raise(grpc.status(NotFound, "no parcel ${request.id}")) }
+        grpc.stream(scope, fn(out) {
+          for kind in [StepKind.Taken, StepKind.OnTheWay, StepKind.Delivered] {
+            out.send({ Step.empty() with kind: kind, at: Some(known.timestamp(Clock.now())) })
+            Async.sleep(Duration.millis(300))
+          }
+        })
+      },
+    )
+  }
+}
+```
+
+- `Parcel.empty()` is a message without anything in it. Filling it with `with` keeps working when the file gets another field. A message in a field is an `Option`, a `oneof` an `Option` of a sum type, and an `enum` has the variant `Other(number)`.
+- A failure is a `Status` with a code such as `NotFound`. A call fails with `DeadlineExceeded` after 30 seconds, or after the time of `grpc.within(limit) { ... }`.
+- `health.added` tells whoever starts the server whether it works, and `reflection.added` tells tools such as `grpcurl` what it has.
+- A test runs the code of the caller under the handler of the service, without a server.
+
+`proto.encode` and `proto.decode` are for messages alone, and `std/proto/json` has the JSON that other languages expect.
+
+## Large Bodies, Events, and Web Sockets
+A body can go in parts, so that a large file is never in memory at once. That is the effect `HttpParts`. `std/http/events` sends **events**, which a page reads with `EventSource`. This sends one each second until the client goes away, which stops the function:
+
+```ml
+import std/async with Async
+import std/clock with Duration
+import std/http with HttpError, HttpParts, Request, Response
+import std/http/events
+
+fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
+  let mut second = 0
+  events.response(fn(send) {
+    while true {
+      send(events.json(second))
+      Async.sleep(Duration.seconds(1))
+      second += 1
+    }
+  })
+}
+```
+
+`http.response_stream` writes any body in parts. A body of a request has at most 2 MiB, unless the route says `.at_most(bytes)`. With `.in_parts()`, the function reads it itself, for example a form with files:
+
+```ml
+import std/http with HttpError, HttpParts, Refusal, Request, Response, Route
+import std/http/form
+import std/http/route
+
+fn upload(request: Request) -> Response does HttpParts, Fail[HttpError], Fail[Refusal] {
+  let mut sizes: Array[String] = []
+  http.each_part(request, form.limits(), fn(part, next) {
+    let mut size = 0
+    let mut bytes = next()
+    while !bytes.is_empty() {
+      size += bytes.len()
+      bytes = next()
+    }
+    sizes = sizes.push("${part.file.unwrap_or(part.name)}: ${size}")
+  })
+  http.json(200, sizes)
+}
+
+fn photos() -> Route[HttpParts] { route.post("/photos", upload).in_parts() }
+```
+
+On a **web socket**, both sides send messages whenever they want. `socket.accept` answers a route with one, and `socket.connect` is the client. Pages of other sites are refused:
+
+```ml
+import std/async with Async
+import std/http with HttpParts, Refusal, Request, Response
+import std/http/socket
+
+fn repeat(request: Request) -> Response does HttpParts, Async, Fail[Refusal] {
+  socket.accept(request, socket.settings(), fn(chat) {
+    while let Some(message) = chat.next() { chat.send(message) }
+  })
+}
+```
+
+`std/compress` makes bytes smaller (`Gzip`, `Zstd`, and `Brotli`), and `std/compress/zip` reads and writes zip files. [`examples/web_server`](../examples/web_server) sends files and events.
+
+## TLS
+Most services stand behind a proxy that speaks `https` with the browsers. A server can also do it itself, with the PEM files of its certificate and its key. It looks at the files again while it runs, so a new certificate needs no restart:
+
+```ml
+import std/http with TlsKeys
+import std/http/route
+
+fn main() {
+  let keys = TlsKeys { certificate: "server.pem", key: "server-key.pem" }
+  let hello = route.get("/", fn(_) http.response(200, "hello over TLS"))
+  http.serve_with("0.0.0.0:8443", http.settings().with_keys(keys), [hello])
+}
+```
+
+`http.settings()` has more to change: `connections`, how many are open at once, which is 10000, and `clients`, which asks callers for certificates. `http.client_name(request)` is then the name of the program that calls, and `http.with_certificate(keys, ...)` sends one. [`examples/https_server`](../examples/https_server) makes certificates for a try.
+
+## Connections Without HTTP
+`std/net` carries bytes from one program to another. `net.serve` calls a function with each connection in a task of its own, `Net.read_line` and `Net.write_text` read and write lines, and `Net.close` ends a connection. `Net.connect_tls` opens an encrypted one. [`examples/echo_server`](../examples/echo_server) sends back every line that it gets.

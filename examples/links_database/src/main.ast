@@ -37,7 +37,7 @@ fn keep(request: Request) -> Response does Dynamo, Clock, Fail[Refusal], Fail[Dy
 
 fn main() {
   with dynamo.connect(dynamo.options_from_env())
-  if dynamo.create_table(links.table()) { Console.print_line("made the table `links`") }
+  if Dynamo.create_table(links.table()) { Console.print_line("made the table `links`") }
   Console.print_line("the service is at http://127.0.0.1:8085")
   http.serve("127.0.0.1:8085", routes())
 }

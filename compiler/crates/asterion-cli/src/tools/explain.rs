@@ -17,13 +17,18 @@ pub(crate) fn command() -> Command {
         )
 }
 
-/// Prints the rule named `id`, or says that there is none.
+/// Prints the rule named `id`, after a wrong and a right program if there are any. Or says that there
+/// is no such rule.
 pub(crate) fn run(id: &str, out: &mut impl Write, err: &mut impl Write) -> io::Result<ExitCode> {
     let Some(rule) = SpecRule::from_id(id) else {
         writeln!(err, "There is no rule `{id}`. Rules look like `MODE-41`.")?;
         return Ok(ExitCode::FAILURE);
     };
+    writeln!(out, "{rule}\n")?;
+    if let Some(mistake) = rule.mistake() {
+        writeln!(out, "{mistake}\n\nThe rule:")?;
+    }
     // The terminal does not show Markdown, and bold markers only get in the way.
-    writeln!(out, "{rule}\n\n{}", rule.text().replace("**", ""))?;
+    writeln!(out, "{}", rule.text().replace("**", ""))?;
     Ok(ExitCode::SUCCESS)
 }

@@ -1,103 +1,157 @@
 # The Language
 
-What Asterion looks like, from simple to special. Most programs need only parts 1 to 6. [Start](0-start.md) is the short way in: how what you know from another language is written here, and two whole programs.
+Everything you can write, in the order in which you need it. Read [Start](0-start.md) before this. Parts 1 to 6 are enough for most programs, so read those and look into the others when you need them. [Services](8-services.md) is about web servers, databases, and other programs on a network, and [the library](4-library.md) lists every function.
 
-The compiler checks and runs all of it.
-
-## 1. Data
-A **record** has several values together. A **sum type** is one of several cases, called variants.
+A comment such as `// 8` beside a line says what the line gives. To try it, put the functions into `src/main.ast` and the line into `main`, inside of `print_line`:
 
 ```ml
-type Order = { id: i32, total: i32 }
+fn double(number: i32) -> i32 = number * 2
 
-type Problem =
-  | Empty
-  | TooExpensive { limit: i32 }
-
-type Ready = | Ready
-```
-
-A sum type with one variant writes `|` before it, as `Ready` does. Without the `|`, `type Step = Ready` would make `Step` another name for an existing type, so the compiler asks for the `|`.
-
-There is no `null`. A value that may be missing is an `Option`: `Some(5)` or `None`.
-
-A type says after `deriving` what the compiler should write for it. `Eq` lets two values be compared with `==`, `Ord` with `<` too, and `Debug` gives the text for developers, `order.debug()`:
-
-```ml
-type Size = { width: i32, height: i32 } deriving (Eq, Debug)
-
-fn is_square(size: Size) -> Bool = size == { size with height: size.width }
-```
-
-Nothing changes after it was created. This makes a new order and leaves the old one alone:
-
-```ml
-fn discount(order: Order) -> Order {
-  { order with total: order.total - 5 }
+fn main() {
+  print_line(double(4))
+  print_line([3, 1, 2].sort().debug())
 }
 ```
 
-At the top level of a module, `let name: Type = value` makes a value that every function in it can use. Such a value must be **pure**: it cannot use an effect, and it is made before `main` runs. The type is written, except when the value is one plain literal such as `let limit = 10`, `let name = "tea"`, or `let rate = 0.25`, which show their type (`i32`, `String`, `f64`).
+`print_line` takes text and numbers. For everything else, write `.debug()` behind it. The tests of the repository compile the code on this page, and run what can run.
+
+## 1. Values and Functions
+```ml
+fn price(count: i32, each: i32 = 4) -> i32 {
+  let whole = count * each
+  if count >= 10 { whole - 5 } else { whole }
+}
+
+price(2)   // 8
+price(2, each: 5)   // 10
+```
+
+A function says the types of its parameters and of its result. The compiler finds the types inside of it. The last line is the result, and `return` is only for leaving early. `if` is a value, as `match` is. A parameter with a default value, such as `each`, can be left out, and is given by its name.
+
+A function with one expression can be written with `=`. One that gives nothing has the result `Unit`:
 
 ```ml
-let empty_order: Order = Order { id: 0, total: 0 }
+fn double(number: i32) -> i32 = number * 2
 
-fn is_empty(order: Order) -> Bool {
-  order.id == empty_order.id
+fn greet(name: String) -> Unit does Console {
+  print_line("Hello, ${name}!")
 }
 ```
 
-## 2. Functions and `match`
-The last line of a function is its result. `match` looks at which case a value is.
+`does Console` says that `greet` writes to the terminal ([part 5](#5-effects-and-tests)).
 
-```ml
-fn describe(problem: Problem) -> String {
-  match problem {
-    Empty => "The order is empty."
-    TooExpensive { limit } if limit < 50 => "Far too expensive."
-    TooExpensive { .. } => "Too expensive."
-  }
-}
-```
-
-If you forget a case, the compiler says which one. When you add a variant later, it shows you every place that has to handle it.
-
-A function whose body is one expression can write it after `=` instead of in braces. It means the same as the block:
-
-```ml
-fn is_free(order: Order) -> Bool = order.total == 0
-```
-
-`let` gives a value a name, and `let mut` makes a variable that can get another value later. `sum += number` means `sum = sum + number`, and `-=`, `*=`, `/=`, and `%=` work the same way, also for a field, as in `state.count += 1`, and for a position in an array, as in `counts[i] += 1`. `if` and `match` are values. `for` goes through an array, a map, or a range such as `0..n`, and `while` goes on as long as its condition is true:
+`let` gives a value a name, and `let mut` makes a variable that can get another value:
 
 ```ml
 fn sum_of_even(numbers: Array[i32]) -> i32 {
   let mut sum = 0
   for number in numbers {
-    if number % 2 != 0 { continue }   // `break` ends the loop, and `return` the function
+    if number % 2 != 0 { continue }
     sum += number
   }
   sum
 }
 
-let sizes = [3, 5]
-let size = if sizes.is_empty() { 0 } else { sizes[0] }
-let ready = size > 0 && !(size == 5 || size == 7)
+sum_of_even([1, 2, 3, 4])   // 6
 ```
 
-Words that can begin code anywhere, such as `let` and `match`, are never names. Words that mean something only at certain places, such as `type`, `test`, and `handle`, are fine as the names of variables, fields, and parameters: `event.type`.
+`sum += number` means `sum = sum + number`. It also works for a field, `state.count += 1`, and a place in an array, `counts[i] += 1`. `for` goes through an array, a map, or a range: `0..3` is 0, 1, 2, and `0..=3` has 3 as well. `while` goes on as long as its condition is true, and `break` ends a loop. `&&`, `||`, and `!` are and, or, and not.
 
-A parameter can have a default value after `=`. A call leaves it out, or gives it by its name, so a call says only what is special about it:
+A **closure** is a function without a name:
 
 ```ml
-fn label(text: String, size: i32 = 12, notes: Array[String] = []) -> String {
-  "${text} (${size}) ${notes.len()}"
-}
-
-let small = label("Tea", size: 8)   // "Tea (8) 0"
+let numbers = [3, 1, 2]
+numbers.map(fn(number) number * 2)   // [6, 2, 4]
+numbers.filter(fn(number) number > 1)   // [3, 2]
 ```
 
-A pattern can also stand after `let`. If it may not fit, `else` says what happens then. The block after `else` has to leave: with `return`, `break`, `continue`, a failure, or `panic`. So the names hold in all of the code below, which does not move to the right as it would inside of a `match`:
+A closure without parameters at the end of a call can be written as a block after it. So `f(a) { ... }` means `f(a, fn() { ... })`:
+
+```ml
+let nothing: Option[i32] = None
+nothing.unwrap_or_else(fn() { 6 * 7 })   // 42
+nothing.unwrap_or_else { 6 * 7 }   // 42
+```
+
+The block is still a function: its last line is its value, and `return` cannot leave the function around it.
+
+At the top of a file, `let` makes a value for the whole file. Its type is written, except for a plain number or text. It cannot do anything outside of the program:
+
+```ml
+let most: usize = 10
+let names: Array[String] = ["Ada", "Ben"]
+
+fn has_room(count: usize) -> Bool = names.len() + count <= most
+```
+
+### What Stands Before the Dot
+| You write | What it calls |
+|---|---|
+| `text.trim()` | A function for this kind of value. It needs no import |
+| `Duration.seconds(5)` | A function that makes a value of a type, or reads one |
+| `Files.read_text(path)`, `Log.info(...)`, `Http.get(url)` | A function that does something outside of the program, after the effect that it needs |
+| `json.parse(text)`, `files.in_memory(...)`, `async.map(...)` | Every other function of a module, after the module |
+| `price(2)` | A function of this file |
+
+`import std/files with Files` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
+
+`value |> f(a)` means `f(value, a)`, so steps read from left to right, also for a function that has no dot. `_` puts the value at another place:
+
+```ml
+fn plus(number: i32, more: i32) -> i32 = number + more
+
+3 |> plus(4) |> i32.max(5)   // 7
+100 |> i32.clamp(250, 0, _)   // 100
+```
+
+## 2. Records, Choices, and `match`
+A **record** has several values together. A **sum type** is one of several cases, its **variants**:
+
+```ml
+type Order = { id: i32, total: i32 } deriving (Eq, Debug)
+
+type Problem =
+  | Empty
+  | TooExpensive { limit: i32 }
+  | Unknown(String)
+  deriving (Eq, Debug)
+
+fn describe(problem: Problem) -> String {
+  match problem {
+    Empty => "The order is empty."
+    TooExpensive { limit } if limit < 50 => "Far too expensive."
+    TooExpensive { .. } => "Too expensive."
+    Unknown(text) => text
+  }
+}
+
+describe(TooExpensive { limit: 20 })   // "Far too expensive."
+```
+
+If you forget a case, the compiler says which one. When you add a variant later, it shows every place that has to handle it. A sum type with a single variant needs a `|` before it: `type Ready = | Ready`.
+
+`deriving` lets the compiler write what a type needs: `Eq` for `==`, `Ord` for `<` and sorting, and `Debug` for `order.debug()`, the text for developers.
+
+Nothing changes after it was made. `with` makes a new record and leaves the old one alone:
+
+<!-- goes on -->
+```ml
+let order = Order { id: 1, total: 20 }
+let cheaper = { order with total: order.total - 5 }
+cheaper   // Order { id: 1, total: 15 }
+order.total   // 20
+```
+
+There is no `null`. A value that may be missing is an `Option`: `Some(5)` or `None`:
+
+```ml
+let ages = Map.from_array([("Ada", 36), ("Ben", 41)])
+ages.get("Ada")   // Some(36)
+ages.get("Cleo").unwrap_or(0)   // 0
+ages.get("Ada").map(fn(age) age + 1)   // Some(37)
+```
+
+`if let` looks into one case. `let` with `else` takes a value apart and leaves the function if it does not fit, so the code below need not move to the right:
 
 ```ml
 fn entry(line: String) -> Option[(String, i32)] {
@@ -105,36 +159,266 @@ fn entry(line: String) -> Option[(String, i32)] {
   let Ok(number) = try i32.parse(amount) else { return None }
   Some((name, number))
 }
+
+fn shown(line: String) -> String {
+  if let Some((name, amount)) = entry(line) { "${name}: ${amount}" } else { "nothing" }
+}
+
+shown("tea,4")   // "tea: 4"
+shown("tea")   // "nothing"
 ```
 
-The block does not get the value that did not fit. When it needs a part of it, such as the error in an `Err`, use `match`.
+`(String, i32)` is a **tuple**, a pair without names. Its parts are `pair.0` and `pair.1`.
 
-Numbers of different types are never mixed on their own. `count.to_f64()` converts one if every value fits, and `count.try_to_i32()` gives an `Option` if one may not. `i32.parse(text)` reads a number, and can fail. Text with values in it is `"${name}: ${count}"`; there is no `+` for text.
-
-You can call a function in three ways. They mean the same:
+### A Type That Checks Its Values
+Only the file that declares an `opaque` type can make one. So whoever has an `Email` knows that somebody looked at it:
 
 ```ml
-let a = discount(order)
-let b = order.discount()     // works for functions in the module that defines Order
-let c = order |> discount()  // works for every function
+pub opaque type Email = String deriving (Eq, Debug)
+
+pub fn email(text: String) -> Email does Fail[String] {
+  if !text.contains("@") { Fail.raise("an address needs an `@`") }
+  Email(text)
+}
 ```
 
-A function that makes a value has none to stand after, so it is called after its type, as in `Duration.seconds(5)`. A function that reaches the outside is called after what it reaches, as in `Files.read_text(path)`. Both only need the type or the effect in the import, as in `import std/files with Files`. The name before the dot says what the call is about: `Time.seconds(5)` is an error, because no `Time` goes in or comes out.
-
-`x |> f(a)` means `f(x, a)`: what is on the left becomes the first argument, and `_` puts it somewhere else. So several steps read from left to right, without brackets inside of brackets:
+## 3. Text, Numbers, and Lists
+Text with values in it is `"${name}: ${count}"`. There is no `+` for text:
 
 ```ml
-let best = first.max(last).max(limit)
-let same = first |> i32.max(last) |> i32.max(limit)
-let capped = limit |> i32.clamp(price, 0, _)   // clamp(price, 0, limit)
+"  Ada  ".trim()   // "Ada"
+"a,b,c".split(",")   // ["a", "b", "c"]
+"key = value".split_once(" = ")   // Some(("key", "value"))
+" to  be ".words()   // ["to", "be"]
+["to", "be"].join(" ")   // "to be"
+"7".pad_start(3, '0')   // "007"
+"Ada".strip_prefix("A")   // Some("da")
 ```
 
-`i32.max(last)` on its own is not a function that waits for one more number: a call always gets all of its arguments, and a closure such as `fn(x: i32) x.max(5)` is how a function with one of them fixed is written.
-
-## 3. Effects
-A function that only calculates is called **pure**. Everything else has to say what it does, after `does`:
+Text over several lines stands between `"""`. It begins on the line after the first quotes, and what the last quotes are indented by is taken away from every line:
 
 ```ml
+import std/json
+
+let tea = """
+  {
+    "item": "tea",
+    "note": "say \"please\""
+  }
+  """
+json.parse(tea).field("item")   // Some(Text("tea"))
+```
+
+A backslash is an ordinary character there, so JSON and patterns stay as they are. `${...}` still puts in a value, and `$${` is the text `${`. It works in front of SQL too:
+
+<!-- with
+import std/database with Database, DatabaseError, sql
+type Order = { id: i64, total: i64 } deriving (FromRow)
+-->
+```ml
+fn orders_of(name: String) -> Array[Order] does Database, Fail[DatabaseError] {
+  Database.query(sql"""
+    select id, total
+    from orders
+    where customer = ${name}
+    """)
+}
+```
+
+### Numbers
+A whole number is an `i32` and one with a point is an `f64`, unless its place asks for another type. Lengths and positions are `usize`. Different types are never mixed on their own:
+
+```ml
+let count: i32 = 7
+count.to_f64() / 2.0   // 3.5
+count.to_i64()   // 7
+let many: i64 = 5000000000
+many.try_to_i32()   // None
+i32.parse("12")   // 12
+7 / 2   // 3
+3.max(4)   // 4
+2.pow(10)   // 1024
+2.5.with_places(2)   // "2.50"
+```
+
+`to_` converts if every value fits, and `try_to_` gives an `Option` if one may not. A result that does not fit and a division by zero stop the program. With numbers from outside, use `checked_add`, `checked_div`, and the [others that cannot stop it](5-safe.md).
+
+Money is a `Decimal`, which is exact. The compiler checks a number that is written in the program:
+
+```ml
+import std/decimal with Decimal
+
+decimal"0.1" + decimal"0.2" == decimal"0.3"   // true
+Decimal.parse("84.50").divided(Decimal.from(4), 2)   // Some(21.13)
+decimal"1.5".with_places(2)   // "1.50"
+```
+
+### Arrays, Maps, and Ranges
+```ml
+let items = [3, 1, 2]
+items.len()   // 3
+items[0]   // 3
+items.get(9)   // None
+items.push(5)   // [3, 1, 2, 5]
+items.sort()   // [1, 2, 3]
+items.sort_by_key(fn(item) -item)   // [3, 2, 1]
+items.find(fn(item) item < 3)   // Some(1)
+items.fold(0, fn(sum, item) sum + item)   // 6
+items.enumerate()   // [(0, 3), (1, 1), (2, 2)]
+items.chunks(2)   // [[3, 1], [2]]
+items.group_by(fn(item) item % 2 == 0)   // Map.from_array([(false, [3, 1]), (true, [2])])
+["a", "b", "a"].count_by(fn(word) word)   // Map.from_array([("a", 2), ("b", 1)])
+Array.repeat(0, 3)   // [0, 0, 0]
+```
+
+`items[9]` stops the program, because it is a mistake in it. `get` is for a position that comes from outside.
+
+`items.push(5)` gives a new array, and `items` stays as it is. To collect in a loop, put the new one into the same variable. This is fast, because an array that only one variable has is changed in place:
+
+```ml
+fn squares(count: i32) -> Array[i32] {
+  let mut found = []
+  for number in 1..=count { found = found.push(number * number) }
+  found
+}
+
+squares(4)   // [1, 4, 9, 16]
+```
+
+A `Map` keeps values by key, and a `Set` keeps different values. Both are in the order of their keys:
+
+```ml
+let stock = Map.from_array([("tea", 4), ("cake", 2)])
+let more = stock.insert("bread", 1).update("tea", fn(old) old.unwrap_or(0) + 10)
+more.get("tea")   // Some(14)
+more.keys()   // ["bread", "cake", "tea"]
+Set.from_array([2, 1, 2]).contains(1)   // true
+```
+
+A range can go backwards or in steps, and be mapped:
+
+```ml
+(0..3).reverse().to_array()   // [2, 1, 0]
+(0..10).step_by(4).to_array()   // [0, 4, 8]
+(1..=3).map(fn(number) number * number)   // [1, 4, 9]
+```
+
+`List[T]` is a list whose first element is taken off quickly, for code that calls itself: `[first, ..rest]` is a pattern for it. In all other cases, take an array.
+
+### Patterns
+`std/regex` finds and changes text with regular expressions, which the compiler checks:
+
+```ml
+import std/regex
+
+regex"\d{4}".find_all("from 1999 to 2026").map(fn(found) found.text)   // ["1999", "2026"]
+regex"\s+".replace("to   be", fn(_) " ")   // "to be"
+```
+
+The name before the quotes is a **tag**: a function that gets the text and its values apart from each other. So `sql"..."` can send the values to the database on their own. A dollar sign is `\\$` in a pattern.
+
+## 4. When Something Fails
+A function that can fail says so, with `Fail` and the type of what goes wrong:
+
+```ml
+type Problem = | Empty | TooExpensive { limit: i32 } deriving (Eq, Debug)
+
+impl Display for Problem {
+  fn display(self) -> String {
+    match self {
+      Empty => "the order is empty"
+      TooExpensive { limit } => "the order is above ${limit}"
+    }
+  }
+}
+
+fn check(total: i32) -> i32 does Fail[Problem] {
+  if total == 0 { Fail.raise(Empty) }
+  if total > 100 { Fail.raise(TooExpensive { limit: 100 }) }
+  total
+}
+
+fn sum_of_checked(first: i32, second: i32) -> i32 does Fail[Problem] {
+  check(first) + check(second)
+}
+```
+
+`Fail.raise` ends the function. A failure goes on to whoever called, as in `sum_of_checked`, whose type then has to say it. `Display` is the text of a value for people.
+
+To look at a failure, write `try`. It gives a `Result`, which is `Ok` or `Err`:
+
+<!-- goes on -->
+```ml
+fn answer(total: i32) -> String {
+  match try check(total) {
+    Ok(total) => "we ship it for ${total}"
+    Err(Empty) => "add something first"
+    Err(problem) => "sorry: ${problem}"
+  }
+}
+
+answer(20)   // "we ship it for 20"
+answer(500)   // "sorry: the order is above 100"
+```
+
+`try` takes everything that follows it. Put it into parentheses to go on with the `Result`:
+
+```ml
+(try i32.parse("many")).unwrap_or(1)   // 1
+(try i32.parse("12")).ok()   // Some(12)
+```
+
+These change one form into another:
+
+| From | To | Write |
+|---|---|---|
+| `Option` | a failure | `value.or_fail(problem)` |
+| `Result` | a failure | `result?`, or `result.or_fail()` |
+| a failure | `Result` | `try f()` |
+| `Result` | `Option` | `result.ok()` |
+| `Option` | `Result` | `value.ok_or(problem)` |
+| either | a value | `unwrap_or(other)`, `match` |
+
+A failure that leaves `main` is written to the error output, and the program ends with exit code 1. Its type needs a `Display`, or is a `String`. So this is how a command says that something is wrong:
+
+```ml
+import std/env with Env
+
+fn main() {
+  let file = Env.args().first().or_fail("name a file, as in `asterion run report sales.csv`")
+  print_line("reading ${file}")
+}
+```
+
+`defer` runs an expression when its block ends, also after a failure:
+
+<!-- with
+import std/files with FileError, Files
+-->
+```ml
+fn first_line(path: String) -> Option[String] does Files, Fail[FileError] {
+  let file = Files.open(path, Read)
+  defer Files.close(file)
+  Files.read_line(file)
+}
+```
+
+A mistake in the program itself, such as `items[9]`, is not a failure but a **panic**: the program ends with exit code 101, and nothing can catch it. The message has the calls that led there:
+
+```text
+panic: division by zero
+  src/main.ast:6 in share
+  src/main.ast:21 in main
+```
+
+## 5. Effects and Tests
+A function that only calculates is called **pure**. Everything else says after `does` what it does: `Console` for the terminal, `Files` for files, `Fail[Problem]` for a failure. These are **effects**. The compiler checks them, so the first line of a function tells you all that it can do.
+
+You can declare effects of your own. This one says what can be asked for, and not how it is done:
+
+```ml
+type Order = { id: i32, total: i32 } deriving (Eq, Debug)
+
 effect Store {
   fn load(id: i32) -> Order
   fn save(order: Order) -> Unit
@@ -142,14 +426,13 @@ effect Store {
 
 fn apply_discount(id: i32) -> Unit does Store {
   let order = Store.load(id)
-  Store.save(order.discount())
+  Store.save({ order with total: order.total - 5 })
 }
 ```
 
-`effect Store` lists what can be asked for. It does not say how it is done. `apply_discount` says: whoever calls me has to provide a `Store`.
+Whoever calls `apply_discount` has to provide a `Store`, with a **handler**. This one always has the same order, which is enough for a test:
 
-Providing it is the job of a **handler**. This one always gives the same order, which is enough for a test:
-
+<!-- goes on -->
 ```ml
 test "a discount is saved" {
   let mut saved = 0
@@ -164,57 +447,66 @@ test "a discount is saved" {
 }
 ```
 
-`asterion test` runs every `test` of a package. A test can stand next to the code it checks, or in a module of its own whose name ends in `_test`, such as `order_test.ast`; such a module is left out when the program is built. `asterion test --only total` runs only the tests with `total` in their module or name. Code marked `ml` in a `///` comment is an example, which runs as a test too; [the tools](7-tools.md) have more about it.
+Each operation has a clause. `resume(x)` goes back to where the operation was called and goes on there with `x`. A program uses another handler, which asks a database, and `apply_discount` stays the same. So there are no mocks and nothing to inject.
 
-A test can also say what holds for every input, and let the computer make up the inputs. `forall` calls a function with 100 of them:
+A clause can call `resume` once. If it ends without it, the rest of the code under `handle` is left out, and the value of the clause is that of the whole `handle`. Give a value such as `false` there: a clause that ends with `()` gets a warning, because it looks as if `resume` was forgotten.
 
+### Handlers as Functions
+A handler that is used more than once is a function that takes the code as a block. `E` stands for everything else that the code does:
+
+<!-- goes on -->
 ```ml
-import std/property with forall
+/// Runs `body` with these orders. Changes are kept until it ends.
+fn in_memory[T, E](orders: Map[i32, Order], body: fn() -> T does (Store, E)) -> T does E {
+  let mut orders = orders
+  handle body() {
+    Store.load(id) => resume(orders.get_or(id, Order { id, total: 0 }))
+    Store.save(order) => {
+      orders = orders.insert(order.id, order)
+      resume(())
+    }
+  }
+}
 
-test "a discount never makes a price larger" {
-  forall(fn(price: u16) { assert(discounted(price) <= price) })
+test "a discount is kept" {
+  with in_memory(Map.new())
+  Store.save(Order { id: 7, total: 20 })
+  apply_discount(7)
+  assert(Store.load(7).total == 15)
 }
 ```
 
-If the function fails for one, `forall` looks for a simpler one that fails as well, so the message shows `1` and not `48213`. The inputs are the same every time, until `asterion test --seed 7` asks for others. A record or a sum type gets `deriving (Arbitrary)` to be an input, and an `opaque` type writes `impl Arbitrary`, so that only values that its module allows are made.
+`with in_memory(orders)` puts the rest of the block under the handler, so the code does not move to the right. It means `in_memory(orders) { the rest }`. A name before `=` is a parameter of that block: `with scope = async.scope` means `async.scope(fn(scope) { the rest })`.
 
-If a clause comes to its end without `resume`, the rest of the code in the `handle` is left out, and the value of the clause is the value of the `handle`. Such a clause that ends with `()` gets a warning, because it looks as if it forgot `resume`. To stop on purpose, give a value that says so, such as `false`.
-
-`resume(x)` means: go back to where `Store.load` was called, and continue there with `x`. A handler can do this only once for each call, because continuing the same code twice would also run its cleanup twice.
-
-The real program uses a different handler, one that talks to a database. `apply_discount` stays the same. This is why Asterion needs no mocks and no dependency injection.
-
-A program often needs the same effects in many places. `effect` with `=` gives them one name:
+An operation can fail. The clause then resumes with a `Result`. An operation has at most one `Fail`, so use one type with several variants for several problems:
 
 ```ml
-effect App = Store, Log
-
-fn checkout(id: i32) -> i32 does App {
-  Log.write("order ${id}")
-  Store.load(id)
+effect Shop {
+  fn buy(item: String) -> i32 does Fail[String]
 }
+
+fn open_shop[T, E](body: fn() -> T does (Shop, E)) -> T does E {
+  handle body() {
+    Shop.buy(item) => resume(if item == "tea" { Ok(4) } else { Err("we have no ${item}") })
+  }
+}
+
+open_shop { try Shop.buy("cake") }   // Err("we have no cake")
 ```
 
-`does App` means exactly `does Store, Log`. The name has no operations of its own, and a handler still handles `Store` and `Log`.
+If the work of a clause can fail itself, write `resume(try save(order))`. Then the failure goes to the code that called the operation. Without `try`, it goes to where the handler stands and ends all code under it.
 
-A program starts at `main` in `src/main.ast`. What it does outside of the program, such as writing text, are **system effects**. `Console` writes and reads text:
+`effect App = Store, Shop` gives several effects one name, for functions that need all of them.
 
-```ml
-fn main() {
-  let best = 11
-  print_line("Hello!")
-  print_line(best)                // 11
-  print_line("best: ${best}")     // best: 11
-  print_line([2, 7, 9].debug())   // [2, 7, 9]
-}
-```
+### `main`
+A program starts at `main` in `src/main.ast`. It is the only function that may leave out its effects, because nothing calls it. `asterion build` says what they are, as in `the program uses Console, Files`. If you write them, as in `fn main() -> Unit does Console`, everything else is an error. That is good for a program that must never open a connection.
 
-`print_line` writes the text of a value for people, which its type gives with `Display`, and a line end. `print` writes it without one. Numbers, `Bool`, `Char`, and text have `Display`. Arrays, lists, and `Option` only have `Debug`, text for developers that looks like the code, so they are written with `.debug()`. `Console`, `print`, and `print_line` need no import. The other system effects do, such as `import std/clock with Clock`, so the top of a file says what more it reaches. A test handles `Console` like any other effect, and `Console.print_line(text)` is the operation that `print_line` calls.
+`print_line` and `print` need no import. They write everything that has a `Display`: text, numbers, `Bool`, and types with your own `impl Display`. Lists, `Option`, and records have `.debug()`.
 
-`main` is the only function that can leave out what it does, because nothing calls it: the compiler finds it in the code. `asterion build` and `asterion audit` print it, as in `the program uses Console`, and an editor shows it after `main()`. You can also write it, as in `fn main() -> Unit does Console`. The compiler then refuses everything else, which is good for a program that must never open a connection. An effect of your own needs a handler before it reaches `main` in both cases.
+### Looking at a Value
+`echo` shows a value while you look for a mistake, with its place and its code, and gives the value back. It works in every function, without a change of its type:
 
-To look at a value while you find a mistake, put `echo` around it. It shows the place, the code, and the value on the error output, and gives the value back:
-
+<!-- warns -->
 ```ml
 fn average(prices: Array[i32]) -> i32 {
   echo(prices.fold(0, fn(sum, price) sum + price)) / 3
@@ -225,72 +517,61 @@ fn average(prices: Array[i32]) -> i32 {
 src/main.ast:2: prices.fold(0, fn(sum, price) sum + price) = 36
 ```
 
-`echo` is no effect, so it works in every function without a change of its type. `todo()` stands for code that you still have to write, whatever its type is, and stops the program there. Both get a warning, and `asterion build` and `asterion publish` refuse them.
+`todo()` stands for code that is not written yet, whatever its type is, and stops the program there. Both get a warning, and `asterion build` refuses them. [A debugger](7-tools.md#step-through-a-program) shows more.
 
-## 4. Failure
-Failure is an effect too. It is called `Fail`:
+### Tests
+`asterion test` runs every `test` of a package, and `asterion test --only discount` those with this text in their module or name. A test can be in the file that it checks, or in one whose name ends in `_test`, such as `order_test.ast`.
+
+A test has no effects: it cannot reach a file, the network, or the clock by accident. The library has handlers that need nothing outside:
+
+| Instead of | A test writes |
+|---|---|
+| `Files` and `FileSystem` | `with files.in_memory([("a.txt", "old")])`, and `files.failing(path, problem)` for one path that fails |
+| `Console` | `console.collected(input: "Ada\n") { greet() }`, which gives the result and what was written |
+| `Clock` | `with clock.at(time)` |
+| `Random` | `with random.seeded(7)` |
+| `Async` | `async.simulate { ... }`, in which waiting takes no time |
+| `Http` | `http.answered(answer) { ... }`, with your own answers |
+| `Log` | `log.collected { ... }` |
+| `Database` | `with sqlite.in_memory`, a real database without a file |
 
 ```ml
-fn check(order: Order) -> Order does Fail[Problem] {
-  if order.total == 0 { Fail.raise(Empty) }
-  order
+import std/console
+import std/files with FileError, Files
+
+fn add_name(name: String) -> Unit does Files, Console, Fail[FileError] {
+  let names = Files.read_text("names.txt")
+  Files.save_text("names.txt", "${names}${name}\n")
+  print_line("added ${name}")
+}
+
+test "a name is added" {
+  with files.in_memory([("names.txt", "Ada\n")])
+  let (_, written) = console.collected { add_name("Ben") }
+  assert(Files.read_text("names.txt") == "Ada\nBen\n")
+  assert(written.output == "added Ben\n")
+}
+
+test "the old names stay when the disk is full" {
+  with files.in_memory([("names.txt", "Ada\n")])
+  let added = try files.failing("names.txt", Other("the disk is full")) {
+    console.collected { add_name("Ben") }
+  }
+  assert(added.is_err())
 }
 ```
 
-`Fail.raise` does not come back. The handler for `Fail` does not call `resume`, so the rest of the function never runs.
+A failure that nothing catches ends a test, and is shown with the calls that led there. A test that takes longer than 60 seconds fails and says what it waits for.
 
-To look at the failure yourself, write `try`. You get a `Result`, which is either `Ok` or `Err`:
-
-```ml
-match try check(order) {
-  Ok(order) => ship(order)
-  Err(Empty) => explain()
-}
-```
-
-An operation of an effect can name one `Fail`, and no more: whoever handles it answers with a single `Result`. What can go wrong in several ways is one type with several variants.
-
-Without `try`, the failure goes on to whoever called your function. Its type then has to say so, with `Fail[Problem]`. So you can see in the type that a function can fail, but not at each call inside it.
-
-A `Result` is an ordinary value, so you can also store it or put it in a list. `?` turns it back into a `Fail`:
+`forall` calls a function with 100 made-up values, and shows the simplest one that fails. `assert_panics` runs a function that has to panic:
 
 ```ml
-let order = result?   // the order, or Fail
-```
-
-Cleanup is written with `defer`. It runs when the block ends, also after a failure:
-
-```ml
-let file = open(path)
-defer file.close()
-```
-
-A failure can also leave `main`, if its type has a text, its `Display`. The text is then written to the error output, and the program ends with exit code 1. This is how a command says that something went wrong; there is no function that ends the program:
-
-```ml
-fn main() {
-  let path = Env.args().first().or_fail("name a file, as in `asterion run report sales.csv`")
-  print_line("reading ${path}")
-}
-```
-
-What stands after the folder in `asterion run report sales.csv` are the arguments of the program, which `Env.args()` of `std/env` gives. A program with options reads them into a record instead ([A Program for the Command Line](#a-program-for-the-command-line)), and can end with an exit code of its own.
-
-A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program with exit code 101 and cannot be caught. The functions in [Functions that cannot stop the program](5-safe.md) give `None` or `Err` instead of a panic when a value comes from outside.
-
-The message says how the program got there: the calls that have not ended, the innermost first, each with its line and its function. Functions of the standard library are left out, and calls that repeat are counted:
-
-```text
-panic: division by zero
-  src/main.ast:6 in depth
-  ... the same call 20 more times
-  src/main.ast:21 in main
-```
-
-Only a test can expect a panic. `assert_panics` of `std/testing` runs a function that has to panic, and gives the message of the panic. The compiler refuses it anywhere else, so a program still cannot catch one:
-
-```ml
+import std/property with forall
 import std/testing with assert_panics
+
+test "going back and forth changes nothing" {
+  forall(fn(items: Array[i32]) { assert(items.reverse().reverse() == items) })
+}
 
 test "an index outside of the array stops the program" {
   let items = [1, 2, 3]
@@ -298,147 +579,14 @@ test "an index outside of the array stops the program" {
 }
 ```
 
-## 5. The Standard Library
-Common tasks are functions in the standard library. Call them on a value, such as `items.map(...)`.
+A type of your own needs `deriving (Arbitrary)` for `forall`.
 
-`Option` and `Result` hold a value that may be missing or may be an error. `map` changes the value, `and_then` goes on to the next step, and `unwrap_or` gives a default. `ok_or` makes a `Result`, and `or_fail` gives the value or fails:
-
-```ml
-fn half(n: i32) -> Result[i32, String] { if n % 2 == 0 { Ok(n / 2) } else { Err("odd") } }
-let some: Option[i32] = Some(8)
-some.map(fn(n) n + 1).unwrap_or(0)  // 9
-some.and_then(fn(n) if n > 0 { Some(n) } else { None })  // Some(8)
-let none: Option[i32] = None
-none.unwrap_or(0)   // 0
-none.ok_or("missing")   // Err("missing")
-let good: Result[i32, String] = Ok(8)
-good.map(fn(n) n * 2).unwrap_or(0)   // 16
-good.and_then(half)   // Ok(4)
-fn need(value: Option[i32]) -> i32 does Fail[String] { value.or_fail("missing") }
-fn need_result(result: Result[i32, String]) -> i32 does Fail[String] { result.or_fail() }
-```
-
-Arrays and lists have the same functions, and each gives its kind back:
-
-```ml
-let items = [3, 1, 2]
-items.map(fn(n) n * 2)   // [6, 2, 4]
-items.filter(fn(n) n > 1)   // [3, 2]
-items.find(fn(n) n > 1)   // Some(3)
-items.any(fn(n) n == 2)   // true
-items.sort()   // [1, 2, 3]
-items.sort_by(fn(a, b) Ord.compare(b, a))   // [3, 2, 1]
-items.zip(["a", "b"])   // [(3, "a"), (1, "b")]
-items.enumerate()   // [(0, 3), (1, 1), (2, 2)]
-items.take(2)   // [3, 1]
-items.chunks(2)   // [[3, 1], [2]]
-items.group_by(fn(n) n % 2).get(1)   // Some([3, 1])
-Array.repeat(0, 3)   // [0, 0, 0]
-let list: List[i32] = [3, 1, 2]
-list.map(fn(n) n * 2)   // [6, 2, 4]
-```
-
-A range has some of them too. `reverse` and `step_by` give a range again, so a loop over the result makes no array:
-
-```ml
-(1..=3).map(fn(n) n * n)   // [1, 4, 9]
-(0..10).step_by(4).to_array()   // [0, 4, 8]
-(0..3).reverse().to_array()   // [2, 1, 0]
-```
-
-```ml
-fn numbers(count: i32) -> Array[i32] {
-  let mut items: Array[i32] = []
-  for number in 0..count { items = items.push(number) }
-  items
-}
-```
-
-An index or a slice that comes from outside can be outside the array: `get`, `checked_set`, and `checked_slice` give `None` instead of stopping the program; see [Functions that cannot stop the program](5-safe.md).
-
-Assigning a new array to the same `mut` variable, as in `items = items.push(x)` or `items[i] = x`, is fast in a loop: while only that variable can reach the array, it is changed **in place** instead of copied. The same holds for an array in a field of a record in a `mut` variable, such as `state.items = state.items.push(x)`, and for an array that a handler collects into. It copies when the old array can still be seen, such as after `let copy = items`, after passing it to a function that keeps it or returning it, or when it is put in a variant or another array. A change also copies when the code that computes it can change the variable: in a handler, an operation, `resume`, or a call with effects; in a closure, any call. The first change after the array comes from elsewhere makes one copy.
-
-`fn(n) n * 2` is a closure: a function without a name. When the last argument is a closure without parameters, its block can follow the call instead. `f(a) { ... }` means `f(a, fn() { ... })`, and without other arguments the parentheses go away. The block is still a closure: its last line is its value, and `return` cannot leave it. What a closure does counts for the function that runs it, so a closure never says its effects, also not when it says its result, as in `fn(id: i32) -> Order { Store.load(id) }`.
-
-```ml
-let missing: Option[i32] = None
-missing.unwrap_or_else(fn() { 6 * 7 })   // 42
-missing.unwrap_or_else { 6 * 7 }   // the same
-```
-
-Functions that each take a block, such as handlers, nest one inside the other, and the code drifts to the right. `with` at the start of a statement passes the rest of the block to a call instead, as the block after it: `with f(a)` followed by more lines means `f(a) { more lines }`. Names before `=` are the parameters of that block, so `with scope = async.scope` means `async.scope(fn(scope) { ... })`. It is only a way of writing: the two forms mean the same, and the rest still cannot `return` from the function around it. A `with` needs lines after it in its block. This is `main` of `examples/notes_api`:
-
-```ml
-fn main() {
-  with storage.file_notes(folder)
-  with routes.counting_requests
-  with scope = async.scope
-  let changes: Publisher[Versioned[Change]] = scope.publisher()
-  with routes.publishing(changes)
-  http.serve(address(), [route.all(answer)])
-}
-```
-
-`Map` keeps values by key, and `Set` keeps different values in order:
-
-```ml
-let scores = Map.from_array([("Ada", 10), ("Ben", 20)])
-scores.get_or("Ada", 0)   // 10
-scores.get_or("Cleo", 0)   // 0
-scores.merge(Map.from_array([("Ben", 30)])).get_or("Ben", 0)   // 30
-Set.from_array([2, 1, 2]).union(Set.from_array([3])).to_array()   // [1, 2, 3]
-```
-
-Text has functions too:
-
-```ml
-"  Ada  ".trim()   // "Ada"
-"Ada".to_upper()   // "ADA"
-"Ada".strip_prefix("A")   // Some("da")
-"7".pad_start(3, '0')   // "007"
-"a,b,c".split(",")   // ["a", "b", "c"]
-" to  be ".words()   // ["to", "be"]
-```
-
-Numbers have functions too:
-
-```ml
-3.max(4)   // 4
-2.5.with_places(2)   // "2.50"
-i32.min(3, 4)   // 3
-(-3).abs()   // 3
-2.pow(10)   // 1024
-2.5.clamp(0.0, 1.0)   // 1.0
-```
-
-A divisor or a result that comes from outside can be zero or too large: the `checked_*` functions, such as `checked_div` and `checked_add`, give `None` instead of stopping the program; see [Functions that cannot stop the program](5-safe.md).
-
-Every function that the standard library has is in [`4-library.md`](4-library.md).
-
-### Patterns for Text
-`std/regex` finds, takes apart, and changes text with regular expressions. The name before the quotes in `regex"..."` is a **tag**: it gets the text and the values in it apart from each other. The compiler checks the pattern:
-
-```ml
-import std/regex
-
-fn years(text: String) -> Array[String] {
-  regex"\b\d{4}\b".find_all(text).map(fn(found) found.text)
-}
-
-fn without_prices(text: String) -> String {
-  regex"\\$\d+(\.\d\d)?".replace(text, fn(_) "[price]")
-}
-```
-
-A backslash in the text of a tag needs no second one, unless it begins an escape of the language: `\\`, `\n`, `\r`, `\t`, `\"`, `\$`, or `\u{...}`. So a dollar sign is `\\$` in a pattern, because `\$` is only `$`, the end of the text. In an ordinary string, as in `regex.compile("\\d+")`, each backslash is written twice.
-
-### A Program for the Command Line
-`std/args` reads the arguments of a program into a record. The type of a field says how it is read, and the comment above it is its help:
+## 6. Programs
+### Arguments and Options
+`Env.args()` gives the arguments as text. For options, `std/args` reads them into a record. The comment above a field is its help:
 
 ```ml
 import std/args with Program
-import std/console with StandardError
-import std/env with Env
 
 /// Shrinks pictures.
 type Options = {
@@ -456,219 +604,189 @@ fn program() -> Program {
   args.program("shrink").short("verbose", 'v').default("size", "800").positional("pictures")
 }
 
-fn main() -> ExitCode does Env, Console, StandardError {
+fn main() -> ExitCode {
   with options: Options = args.run(program())
   for picture in options.pictures { print_line("${picture} to ${options.size}") }
   exit_code(if options.pictures.is_empty() { 1 } else { 0 })
 }
 ```
 
-`shrink -v --size=400 a.png b.png` runs the code after `with`. `shrink --help` writes the help, and `shrink --sise 400` ends with the exit code 2 after one message:
+`shrink -v --size=400 a.png b.png` runs the code after `with`, and `shrink --help` writes the help. A mistake ends the program with exit code 2:
 
 ```text
 error: there is no option `--sise`: did you mean `--size`?
 `shrink --help` shows what can be given
 ```
 
-A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its own options. A sum type whose variants hold nothing is a choice, as in `--color never`. A test needs no arguments of the system, because `args.parse(program(), ["-v", "a.png"])` is a function without effects that gives a `Result`.
+A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `args.parse(program(), ["-v", "a.png"])` does the same for a test, without an effect.
 
-`std/path` puts paths together and takes them apart, and `std/files` works with whole files and folders:
-
+### Files
 ```ml
-for entry in files.walk("notes") {
-  if path.extension(entry.path) == Some("md") { print_line(files.read_text(entry.path)) }
+import std/files with FileSystem, Files
+import std/path
+
+fn main() {
+  let report = Files.read_text("sales.csv").lines().take(10).join("\n")
+  Files.save_text("report.txt", report)
+  Files.save_text("token.txt", "a secret", private: true)
+  Files.save("large.csv", fn(file) {
+    for number in 0..1000 { Files.write_text(file, "${number}\n") }
+  })
+  Files.move("report.txt", "/mnt/backup/report.txt")
+  with entry = FileSystem.each(".", leave_out: Some([".git"]))
+  if let Ok(entry) = entry { if path.extension(entry.path) == Some("md") { print_line(entry.path) } }
 }
-files.save_text("report.txt", report)   // the whole old file or the whole new one, also after a crash
-files.save_text("token.txt", token, private: true)   // only its user can read it
-files.with_temporary_folder(fn(folder) {
-  files.copy("report.txt", path.join(folder, "copy.txt"))
-})   // the folder is gone, also after a failure
 ```
 
-What `files.walk` and temporary folders need is the effect `FileSystem`, which only native programs have.
+`save_text` and `save` replace a file as a whole: after a crash there is the old file or the new one, and not a half. `private: true` makes a file that only its user can read. `move` also works to another disk. `each` visits everything in a folder, and gives an error for a folder that it cannot open instead of ending. What stands under `FileSystem`, `files.with_temporary_folder` too, is only for native programs.
 
-A program can carry files inside itself, so that it is one file to install. `packed.text("schema.sql")` of `std/packed` is the content of `src/schema.sql` at the time when the program was built, and a file that is missing is an error then:
+`packed.text("schema.sql")` of `std/packed` is the content of `src/schema.sql` when the program was built, so a program can carry its files inside itself.
+
+### JSON
+`deriving (Codec)` lets a type be written as JSON and read from it:
 
 ```ml
-import std/packed
+import std/json
 
-let schema: String = packed.text("schema.sql")
-let logo: Array[u8] = packed.bytes("logo.png")
+type Item = { name: String, count: i32, note: Option[String] } deriving (Eq, Debug, Codec)
+
+json.encode_text(Item { name: "tea", count: 2, note: None })   // "{\"name\":\"tea\",\"count\":2,\"note\":null}"
+let item: Item = json.decode_text("{\"name\":\"tea\",\"count\":2}")
+item.count   // 2
+let wrong: Result[Array[Item], json.DecodeError] = try json.decode_text("[{\"name\":\"tea\"}]")
+wrong.map_err(fn(error) "${error}")   // Err("[0]: the field `count` is missing")
 ```
 
-`examples/log_report` uses all of this, and `examples/word_count` is a small one with options.
+The type says what to read, so write it where nothing else decides it. A field that is missing is `None` for an `Option`, and an error otherwise. `encode_text(value, indent: 2)` is for people. An `i64` and a `u64` are written as text, `"5"`, because JavaScript rounds large numbers.
+
+`Decode(email)` after `deriving` lets an `opaque` type check what it reads with its function `email`.
+
+JSON without a type of yours is a `Json`:
+
+```ml
+import std/json
+
+let user = json.parse("{\"user\":{\"name\":\"Ada\",\"age\":36}}")
+user.at(["user", "age"]).and_then(json.as_number)   // Some(36.0)
+```
+
+`std/toml`, `std/yaml`, and `std/csv` read the other common forms.
+
+### Settings
+`std/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
+
+```ml
+import std/env with Env
+import std/files with Files
+import std/secret with Secret
+import std/settings with SettingsError
+
+type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
+  deriving (Decode)
+
+fn config() -> Config does Env, Files, Fail[SettingsError] {
+  settings.new()
+    .default("host", "localhost")
+    .default("port", 8080)
+    .with_optional_file("shop.toml")
+    .with_env("SHOP")
+    .with_args(Env.args())
+    .read()
+}
+```
+
+`SHOP_LOG_FILE` and `--log-file` both fill `log_file`. All mistakes are told at once:
+
+```text
+error: shop.toml: prot: there is no setting `prot`: did you mean `port`?
+settings: `token` is missing: set `SHOP_TOKEN` or give `--token`
+```
+
+A `Secret` cannot be written into a text, a log, or JSON. `config.token.reveal()` gives the value where it is needed.
+
+### Dates and Time Zones
+A `Duration` is a length of time, a `Time` a moment, and a `Date` a day in a calendar:
+
+```ml
+import std/clock with Duration, Time
+import std/date
+import std/zone
+
+Duration.parse("1m 30s").to_seconds()   // 90
+let start = Time.parse("2026-12-22T09:00:00Z")
+"${start.plus(Duration.hours(36))}"   // "2026-12-23T21:00:00.000Z"
+"${date"2027-01-31".plus_months(1)}"   // "2027-02-28"
+"${zone.named("Europe/Stockholm").at(start).time}"   // "10:00:00"
+```
+
+`Clock.now()` is the present moment. `Clock.elapsed_nanos()` never goes back, so it is for measuring. `Env.zone()` is the time zone of the machine. `std/format` writes and reads dates with a pattern: `pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")`. Keep the name of the zone with a date in the future, because countries change their clocks. A `Duration` is never negative: use `time.minus(duration)` to go back.
 
 ### Other Programs
-`std/process` runs other programs. A command is a program and a list of arguments, and `process.output` gives what it writes:
-
 ```ml
 import std/process with ProcessError, Processes
 
 fn branch(folder: String) -> String does Processes, Fail[ProcessError] {
   let git = process.command("git", ["branch", "--show-current"])
-  process.output({ git with folder: Some(folder) }).trim()
+  Processes.output({ git with folder: Some(folder) }).trim()
 }
 ```
 
-No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a `ProcessError`, whose text has what the program wrote to its error output. `Processes.run` gives every exit code as a result instead. The other fields of a command are its environment variables, its input, limits for the time and the size of its output, and `Shown` for an output that goes to the terminal.
+No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a failure with what it wrote to its error output. `Processes.run` gives every exit code as a result instead. `process.started(command, fn(program) { ... })` talks with a program while it runs, and stops it when the block ends. In a test, `process.answered` answers in place of the programs, as in [`examples/repositories`](../examples/repositories).
 
-`process.started` runs a program while the code goes on, to talk with it:
+### How a Program Ends
+Ctrl-C, `SIGTERM`, and a closed terminal ask a program to stop. `main` then stops where it waits or at the next thing that it writes, and its `defer` expressions run: a temporary folder is removed, and a transaction is taken back. A second Ctrl-C ends it at once. A loop that only calculates has no place to stop, so the program ends after 2 seconds without its `defer` expressions, unless the loop calls `async.check()`.
 
-```ml
-process.started(process.command("bc", []), fn(calculator) {
-  calculator.write_text("6 * 7\n")
-  print_line(Processes.read_line(calculator, Output).unwrap_or("nothing"))   // 42
-})   // the program is gone, also after a failure
-```
+If the output is lost, the program stops in the same way. `report | head` ends silently, and a full disk gives `error: cannot write to the standard output: no space left on device` and exit code 1.
 
-A program that was started never stays behind. When the block ends, its task is cancelled, or the whole program ends, it is asked to stop, with everything that it started itself, and is ended after 5 seconds if it does not. A block given to `started` cannot pass the program to other tasks. For that, use `Processes.start` and `defer Processes.stop(program)`.
+To end with your own exit code, `main` gives an `ExitCode`, as above. `Console.is_terminal()` says whether colors make sense, and `StandardError.print("\r${percent} %")` writes a number that goes up in one place.
 
-In a test, `process.answered` answers in the place of the programs. `examples/repositories` asks `git`, and has such a test.
-
-## 6. Waiting and Tasks
-Waiting is an effect too, called `Async`. A function that waits says so in its type, like every other effect:
+## 7. Waiting and Tasks
+There is no `await`: a call waits for its result. A function that waits has the effect `Async`. To do something for many items at once, use `async.map`. It works on a few at a time and keeps their order:
 
 ```ml
 import std/async with Async
 import std/clock with Duration
+import std/http with Http, HttpError
+
+fn sizes(addresses: Array[String]) -> Array[usize] does Async, Http, Fail[HttpError] {
+  async.map(addresses, fn(address) Http.get(address).body.len(), at_once: 8)
+}
 
 fn main() {
-  Async.sleep(Duration.millis(500))
+  let limit = Duration.seconds(5)
+  let found = async.timeout(limit) { sizes(["https://example.com", "https://example.org"]) }
+  match found {
+    Some(sizes) => print_line(sizes.debug())
+    None => print_line("that took longer than ${limit}")
+  }
 }
 ```
 
-`Duration` is shown as text, such as `250ms`, `1.5s`, `1m 30s`, `2h 5m`, or `3d 4h`. A `Time` is shown in UTC as ISO 8601 with milliseconds, and `Time.parse` reads that text:
+If one of them fails, the others are stopped, and the failure goes on. `async.timeout` gives `None` when the time is up, and `async.first([a, b])` gives the result of whatever ends first. `Async.sleep(Duration.millis(500))` waits. [`std/resilience`](4-library.md) tries again after a failure.
 
-```ml
-import std/clock with Duration, Time
-
-fn main() {
-  let at = Time.parse("2026-12-18T19:31:52.004Z")
-  print_line("${Duration.millis(90000)} ${at}")
-}
-```
-
-`time.plus(duration)` and `time.minus(duration)` go forward and back, `later.since(earlier)` is the time between two moments, and durations have `+`, `-`, and `times`. So the start of the last seven days is `Clock.now().minus(Duration.days(7))`. A length of time is never negative: `Duration.days(-7)` stops the program and says so.
-
-The clock of the machine can be set, also backwards. To measure, take the difference of two calls of `Clock.elapsed_nanos()`, which counts nanoseconds and never goes back:
-
-```ml
-let start = Clock.elapsed_nanos()
-let found = search(board)
-print_line("${(Clock.elapsed_nanos() - start) / 1000} microseconds")
-```
-
-`clock.at(time)` stops the clock for a test, as in `clock.at(Time.parse("2026-12-24T12:00:00Z")) { greeting() }`.
-
-Tasks run while other code goes on. `async.scope` gives you a place to start them. `spawn` starts a task and gives a `Task`; `wait` waits for the task and gives its result. Two pages load at once here, so it takes about 50 ms instead of 100 ms. `start` is `spawn` for a task whose result nobody needs:
+### Tasks
+A **task** is code that runs while other code goes on. It belongs to a scope, which ends when all of its tasks have ended:
 
 ```ml
 import std/async with Async
+import std/clock with Duration
 
 effect Pages {
   fn load(name: String) -> String
 }
 
 fn fetch_two() -> String does Pages, Async {
-  async.scope(fn(s) {
-    let first = s.spawn { Pages.load("intro") }
-    let second = s.spawn { Pages.load("guide") }
-    "${first.wait()} ${second.wait()}"
-  })
+  with scope = async.scope
+  let first = scope.spawn { Pages.load("intro") }
+  let second = scope.spawn { Pages.load("guide") }
+  "${first.wait()} ${second.wait()}"
 }
-```
 
-A scope ends only when all of its tasks have ended. If a task fails and nothing inside it handles the failure, the other tasks of the scope are cancelled: their `defer` expressions run, and then the failure leaves `async.scope`.
-
-Most programs need no scope of their own. `async.map` does something for each item, a few at the same time, and gives the results in the order of the items. `async.first` gives the result of whatever ends first, and cancels the rest:
-
-```ml
-let pages = async.map(addresses, fn(address) http.get(address), at_once: 8)
-let answer = async.first([fn() ask("one.example"), fn() ask("two.example")])
-```
-
-`task.cancel()` stops one task and leaves the others of its scope alone.
-
-`async.timeout(limit, body)` gives `Some(result)`, or cancels `body` and gives `None` when the time is up:
-
-```ml
-let pages = async.timeout(Duration.millis(100)) { fetch_two() }
-```
-
-A task cannot change a `mut` variable from outside; copy the value before you start the task. Tasks share values by returning them, which `wait` gives back. The compiler reports this attempt:
-
-```ml
-fn fail_to_add() -> Unit does Async {
-  let mut total = 0
-  async.scope(fn(s) {
-    s.start {
-      total += 1
-    }
-  })
-}
-```
-
-```text
-error[EFF-31]: the block after the call shares the variable `total`, so it cannot run as a task
-  = note: to use the value that `total` has now, copy it first, as in `let now = total`
-```
-
-Tasks can run at the same time, on different processor cores, as they do in machine code. In JavaScript they take turns, but a program must not rely on that: the compiler checks the same rules for both, so that a program that works in one works in the other.
-
-The one place where tasks meet is a handler around their scope, because every task uses it. A clause of such a handler may keep a `mut` variable: the handler then deals with one operation at a time, as if the clause had a lock, until the clause calls `resume`, ends, or waits. The code under the `handle` must not use that variable while its tasks run; the `return` clause and the code after the `handle` can:
-
-```ml
-fn count_visits() -> i32 does Async {
-  let mut count = 0
-  handle async.scope(fn(s) {
-    s.start { Counter.add(1) }
-    s.start { Counter.add(1) }
-    count
-  }) {
-    Counter.add(amount) => {
-      count += amount
-      resume(())
-    }
-  }
-}
-```
-
-```text
-error[EFF-33]: the code under this `handle` uses `count`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time
-  = note: use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value
-```
-
-Another task can come between two operations, even when neither waits. To read and change the count together, write one operation that does both, such as `Counter.add(1)`, rather than `Counter.get()` and then `Counter.set(...)`.
-
-Tasks can also share something outside the program, such as a file. Other tasks can run while a task waits, so two tasks that read it, wait, and then write it can undo each other's work. `async.lock()` makes a `Lock`, and `async.alone(lock) { ... }` runs the body when no other task runs code under that lock. Tasks get their turn in the order in which they came, and the lock is free again however the body ends: with a result, a failure, or cancellation. Calling `alone` with a lock inside its own body waits forever, so it is a panic.
-
-```ml
-import std/async with Async
-import std/clock with Duration
-
-fn main() {
-  let lock = async.lock()
-  async.scope(fn(s) {
-    s.start {
-      async.alone(lock) {
-        print_line("first")
-        Async.sleep(Duration.millis(10))
-        print_line("first done")
-      }
-    }
-    s.start { async.alone(lock) { print_line("second") } }
-  })
-}
-```
-
-A test has no effects, so it runs waiting code with `async.simulate`. No real time passes, and tasks take turns in a fixed order:
-
-```ml
-test "two pages" {
+test "two pages at once" {
   let pages = async.simulate {
     handle fetch_two() {
       Pages.load(name) => {
-        Async.sleep(Duration.millis(1000))
+        Async.sleep(Duration.seconds(1))
         resume("<h1>${name}</h1>")
       }
     }
@@ -677,839 +795,77 @@ test "two pages" {
 }
 ```
 
-Code that waits and also looks at the clock runs with `async.simulate_at(start, body)`. `Clock.now()` is `start` at first, and goes on with everything that sleeps.
+`scope.start { ... }` is for a task whose result nobody needs, and `task.cancel()` stops one. If a task fails, the others of the scope are stopped, their `defer` expressions run, and the failure leaves the scope. In `async.simulate`, no real time passes, and the tasks take turns in a fixed order. `async.simulate_at(start) { ... }` has a clock too, which goes on with every sleep.
 
-Tasks send each other values through a `Channel`. `s.channel(capacity)` makes one for the scope `s`, and `capacity` says how many values can wait in it. `send` waits while the channel is full, and `receive` waits while it is empty. `close` says that no more values come: `receive` then gives the values that are left, and then `None`, and `send` fails with `Closed`. `for` receives until then. The end of the scope closes the channel too. Here, one task makes numbers and another adds them:
+Tasks run on several processor cores, so a task cannot change a `mut` variable from outside:
+
+<!-- wrong: EFF-31 -->
+<!-- with
+import std/async with Async
+-->
+```ml
+fn count() -> i32 does Async {
+  let mut total = 0
+  async.scope(fn(scope) { scope.start { total += 1 } })
+  total
+}
+```
+
+```text
+error[EFF-31]: the block after the call shares the variable `total`, so it cannot run as a task
+  = note: to use the value that `total` has now, copy it first, as in `let now = total`
+```
+
+Let each task give its result, which `wait` returns. If the tasks have to change one thing together, put it into a handler around the scope. A handler deals with one operation at a time:
+
+```ml
+import std/async with Async
+
+effect Counter {
+  fn add(amount: i32) -> Unit
+}
+
+fn count_visits() -> i32 does Async {
+  let mut count = 0
+  handle async.scope(fn(scope) {
+    scope.start { Counter.add(1) }
+    scope.start { Counter.add(1) }
+  }) {
+    Counter.add(amount) => {
+      count += amount
+      resume(())
+    }
+  }
+  count
+}
+
+async.simulate { count_visits() }   // 2
+```
+
+Another task can come between two operations. So write one operation that does both steps, such as `Counter.add(1)`, and not `get` and then `set`. For something outside of the program, such as a file that is read and then written, `async.lock()` makes a lock, and `async.alone(lock) { ... }` runs code that only one task at a time may run.
+
+### Channels
+Tasks send each other values through a `Channel`. `scope.channel(8)` makes one in which 8 values can wait. `send` waits while it is full, and `for` receives until somebody calls `close`:
 
 ```ml
 import std/async with Async, Channel
 
 fn total(count: i32) -> i32 does Async {
-  async.scope(fn(s) {
-    let numbers: Channel[i32] = s.channel(8)
-    s.start {
-      defer numbers.close()
-      let _ = try for n in 1..=count { numbers.send(n) }
-    }
-    let mut sum = 0
-    for n in numbers { sum += n }
-    sum
-  })
-}
-```
-
-A value that is sent cannot be changed by anyone, so the sender and the receiver can both go on using it. A channel cannot carry a `local` value, or a closure that shares a `mut` variable. `examples/account_actor` is a task that owns a bank account and answers messages, each question with a channel for its answer.
-
-If every task waits and nothing can wake one, such as a receiver whose channel nobody closes, the program stops with a panic that lists what each task waits for, and its calls:
-
-```text
-panic: the program cannot go on: every task waits, and nothing can wake one
-  `main` waits to receive from channel 1
-  src/main.ast:9 in a function in main
-  src/main.ast:5 in main
-```
-
-## 7. The Network
-A program asks a web server with the effect `Http`. `http.get` sends a request and gives the response:
-
-```ml
-import std/http with Http, HttpError
-
-fn title(url: String) -> String does Http, Fail[HttpError] {
-  let response = http.get(url)
-  if response.is_ok() { response.text() } else { "no title (${response.status})" }
-}
-
-title("http://127.0.0.1:8000/books/1")   // "Dune"
-title("http://127.0.0.1:8000/books/2")   // "no title (404)"
-title("http://127.0.0.1:9999/books/1")   // fails: `http://127.0.0.1:9999/books/1`: connect ECONNREFUSED 127.0.0.1:9999
-```
-
-A server that says 404 has still answered, so this is not a failure. `is_ok` says whether the status is from 200 to 299, and `text` reads the body as text. `http.get` fails with an `HttpError` when the request fails or the answer is not whole.
-
-A request waits, so several can run at once, with the tools of part 6. This asks for all pages at once, and gives `None` if they take longer than two seconds:
-
-```ml
-fn load_all(urls: Array[String]) -> Option[Array[Response]] does Http, Async, Fail[HttpError] {
-  async.timeout(Duration.seconds(2)) {
-    async.scope(fn(s) {
-      let tasks = urls.map(fn(url) s.spawn { http.get(url) })
-      tasks.map(fn(task) task.wait())
-    })
-  }
-}
-```
-
-Most programs ask one server many times. A client keeps its address, its headers, and a time limit, and reads and writes JSON:
-
-```ml
-import std/http/client
-
-type Book = { id: i64, title: String } deriving (Codec)
-type NewBook = { title: String } deriving (Codec)
-
-fn rename(id: i64, title: String) -> Book does Http, Async, Fail[HttpError] {
-  let shop = client.at("https://shop.example.com/api").with_bearer("the token")
-  shop.put("/books/${id}", NewBook { title })
-}
-```
-
-Here a status such as 404 is a failure: `Unexpected`, which has the whole answer. A text from outside belongs into an address with `url.path(["books", title])` of `std/http/url`, which escapes it.
-
-A web server is an array of **routes**. Each says which requests a function answers. `http.serve` finds the route for a request and runs its function in a task of its own, so a slow request does not hold up the others:
-
-```ml
-import std/async with Async
-import std/http with HttpError, HttpServer, Refusal, Request, Response, Route
-import std/http/route
-
-type Order = { id: i64, item: String } deriving (Eq, Debug, Codec)
-type NewOrder = { item: String, count: i32 } deriving (Codec)
-
-effect Orders {
-  fn find(id: i64) -> Option[Order]
-  fn place(order: NewOrder) -> Order
-}
-
-fn find(request: Request) -> Response does Orders, Fail[Refusal] {
-  let id: i64 = request.part("id")
-  http.json(200, Orders.find(id).or_fail(http.refusal(404, "there is no order ${id}")))
-}
-
-fn place(request: Request) -> Response does Orders, Fail[Refusal] {
-  let order: NewOrder = request.read_json()
-  http.json(201, Orders.place(order))
-}
-
-fn routes() -> Array[Route[Orders]] {
-  [route.get("/orders/:id", find), route.post("/orders", place)]
-}
-```
-
-`:id` is a part of the path, and `request.part("id")` reads it as the type that the program asks for. `read_json`, `read_query`, `read_form`, and `read_headers` read a record, and `deriving (Decode)` is all that its type needs. What does not fit never reaches the rest of the function. The answer then names every mistake:
-
-```sh
-curl -s http://127.0.0.1:8080/orders -H 'content-type: application/json' -d '{"count":"two"}'
-# {"title":"Unprocessable Content","status":422,"detail":"the body does not fit","mistakes":[
-#   {"at":["item"],"problem":"the field `item` is missing"},
-#   {"at":["count"],"problem":"expected a whole number, found a string"}]}
-```
-
-A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, `or_fail` takes one for an `Option`, and `?` for a `Result`. Any other failure gives status 500, its text goes to the error output and not to whoever asked, and the server goes on. 404, 405, `HEAD`, and `OPTIONS` need no code.
-
-A test asks the routes without a server, and code that asks servers is tested against routes with `http.answered`:
-
-```ml
-test "an order is found, or there is none" {
-  let ask = fn(path) {
-    handle http.answer(routes(), http.request(Get, path)) {
-      Orders.find(id) => resume(if id == 7 { Some(Order { id, item: "tea" }) } else { None })
-      Orders.place(new) => resume(Order { id: 8, item: new.item })
-    }
-  }
-  assert(ask("/orders/7").text() == "{\"id\":\"7\",\"item\":\"tea\"}")
-  assert(ask("/orders/8").status == 404 && ask("/orders/x").status == 404)
-}
-
-test "a missing book has no title" {
-  let found = http.answered(fn(_) http.empty(404)) { try title("https://example.com/books/2") }
-  assert(found == Ok("no title (404)"))
-}
-```
-
-`route.around` puts a function around routes. `next()` is the answer of the route inside. The function can also answer an effect of the routes, which is how they learn who asks: a route that performs `Session` does not fit anywhere else. `route.around_all` is also around 404 and 405, as a log should be:
-
-```ml
-import std/http/around
-
-effect Session { fn name() -> String }
-
-fn mine() -> Array[Route[Session]] {
-  [route.get("/me", fn(_) http.response(200, "you are ${Session.name()}"))]
-}
-
-fn service() -> Array[Route[()]] {
-  let signed_in = mine() |> route.around(fn(request, next) {
-    let name = request.cookie("session").or_fail(around.signed_out())
-    handle next() { Session.name() => resume(name) }
-  })
-  signed_in |> route.around_all(fn(request, next) {
-    with around.safe_headers
-    with around.cors(request, around.for_pages_of(["https://shop.example.com"]))
-    next()
-  })
-}
-```
-
-A real program does not do this by hand: `std/session` and `std/oauth` say who asks, as *Signing In* below shows. `log.request`, `metrics.request`, and `trace.request` go around routes in the same way, and `around.within` is a time limit. `with around.packed(request)` sends text in fewer bytes to clients that can read them, and leaves out answers whose length could tell a secret to another site. `http.new_cookie` makes a cookie that scripts and other sites cannot use, and `with_cookie` puts it into an answer. `route.group("/api", routes)` has a path in front, and `route.files("/", folder)` answers with files.
-
-What a server remembers between requests comes from an effect. Its handler is around `serve`, so every request asks the same handler. The answers here are `visit 1`, `visit 2`, and so on. A test gives the routes its own handler of `Visits`, and a real program could give one that uses a database. `examples/web_server` is a whole server like this, with its tests:
-
-```ml
-effect Visits { fn next() -> i32 }
-
-fn visits() -> Array[Route[Visits]] {
-  [route.get("/", fn(_) http.response(200, "visit ${Visits.next()}"))]
-}
-
-fn main() {
-  let mut visits = 0
-  handle http.serve("127.0.0.1:8080", visits()) {
-    Visits.next() => {
-      visits += 1
-      resume(visits)
-    }
-  }
-}
-```
-
-A body can also go in parts, with the effect `HttpParts`, so a large file or a long answer is never in memory at once. `http.response_stream` sends the status and headers at once, and then the body as the function writes it. Each write waits until the client can take more, so a client that reads slowly slows the writer down. `std/http/events` sends events this way, which a page reads with `EventSource`. This sends one each second until the client goes away, which cancels the task of the request:
-
-```ml
-import std/http/events
-
-fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
-  let mut second = 0
-  events.response(fn(send) {
-    while true {
-      send(events.json(second))
-      Async.sleep(Duration.seconds(1))
-      second += 1
-    }
-  })
-}
-```
-
-A body of a request has at most 2 MiB, and `route.post("/orders", place).at_most(bytes)` sets another limit. With `in_parts`, the function reads it itself, with `http.reading`, or a form with files with `http.each_part`. Limits say how much of a form it takes, and the name of a file has no folders in it:
-
-```ml
-import std/http/form
-
-fn upload(request: Request) -> Response does HttpParts, Fail[HttpError], Fail[Refusal] {
-  let mut sizes: Array[String] = []
-  http.each_part(request, form.limits(), fn(part, next) {
-    let mut size = 0
-    let mut bytes = next()
-    while !bytes.is_empty() {
-      size += bytes.len()
-      bytes = next()
-    }
-    sizes = sizes.push("${part.file.unwrap_or(part.name)}: ${size}")
-  })
-  http.json(200, sizes)
-}
-
-let photos: Route[HttpParts] = route.post("/photos", upload).in_parts()
-```
-
-On a **web socket**, both sides send messages whenever they want. `socket.accept` of `std/http/socket` answers a route with one, and `socket.connect` is the client. Pages of other sites are refused, because a browser would send the cookies of the person:
-
-```ml
-import std/http/socket
-
-fn echo(request: Request) -> Response does HttpParts, Async, Fail[Refusal] {
-  socket.accept(request, socket.settings(), fn(chat) {
-    while let Some(message) = chat.next() { chat.send(message) }
-  })
-}
-```
-
-`examples/web_server` sends files and events, and `examples/url_shortener` and `examples/orders_database` are services with JSON.
-
-`Net` is lower: a connection that carries bytes from one program to another, without HTTP. `net.serve` calls a function with each connection in a task of its own, `net.read_line` and `net.write_text` read and write lines, and `Net.close` ends the connection. A program should close what it opens, with `defer`. If it forgets, a file, a connection, or a server is closed when nothing refers to it anymore. `Net.connect_tls` opens an encrypted connection to a server, whose certificate is checked. `examples/echo_server` sends back every line it gets, and tests this with an own handler of `Net`.
-
-A server can also speak TLS itself, for `https` URLs, with the effect `HttpSetup`, which listens with settings. It needs two PEM files: the certificate of the server, with those that lead from it to a root, and its private key. `http.serve_with` reads them before it listens, and fails with `NoAnswer` if one cannot be read or the key does not belong to the certificate. It looks at the files again while it runs, so a new certificate needs no restart. Each client chooses HTTP/2 or HTTP/1.1, and the routes are the same as for `serve`:
-
-```ml
-fn main() {
-  let keys = TlsKeys { certificate: "server.pem", key: "server-key.pem" }
-  let hello = route.get("/", fn(_) http.response(200, "hello over TLS"))
-  http.serve_with("127.0.0.1:8443", http.settings().with_keys(keys), [hello])
-}
-```
-
-A server can also ask its clients for certificates, so that it knows which program calls it. The setting `clients` of `Tls` is `Required` or `Optional`, with the PEM file of the root that the certificates must lead to, and `http.client_name(request)` gives the name in the certificate:
-
-```ml
-fn main() {
-  let keys = TlsKeys { certificate: "server.pem", key: "server-key.pem" }
-  let tls = Tls { keys, clients: Required("clients.pem") }
-  let hello = route.get("/", fn(request) {
-    http.response(200, "hello ${http.client_name(request).unwrap_or("nobody")}")
-  })
-  http.serve_with("127.0.0.1:8443", { http.settings() with tls: Some(tls) }, [hello])
-}
-```
-
-A client presents its certificate with `http.with_certificate(keys, fn() http.get(url))`, which has the effect `HttpsClient`.
-
-A server has at most 10000 connections open at once, and more wait until one closes. `http.serve_with(address, { http.settings() with connections: 500 }, routes)` has at most 500. A connection on which no request was open for 5 seconds is closed, and so is one whose client sends nothing of a body for 10 seconds while the server waits for it.
-
-A page can ask servers, but cannot be one, and cannot send a body in parts, because `fetch` in a browser cannot do that everywhere. So naming `HttpServer` or `HttpParts` in a package for the browser is an error (part 11).
-
-### A Database
-`std/database` asks a database in SQL. Code performs the effect `Database`, and `main` decides which one it is. `postgres.connect` connects it to a Postgres server:
-
-```ml
-import std/env with Env
-import std/database with Database, DatabaseError, sql
-import std/postgres
-
-type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
-
-fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-  database.query(sql"select id, customer, note from orders where customer = ${customer}")
-}
-
-fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseError] {
-  database.transaction {
-    let changed = database.affected_rows(sql"update orders set customer = ${customer} where id = ${id}")
-    if changed == 0 { Fail.raise(DatabaseError.NoRow) }
-    database.execute(sql"insert into moves (order_id) values (${id})")
-  }
-}
-
-fn main() {
-  with postgres.connect(Env.var("DATABASE_URL"))
-  move_order(7, "Ada")
-  Console.print_line("${orders_of("Ada").len()} orders")
-}
-```
-
-A value in a `${}` goes to the server apart from the text, so no input can change what a statement does. A query in a `${}` becomes a piece of the new one, which is how conditions are put together. `deriving (FromRow)` reads each field from the column with its name, and a column that is missing or has another type is a failure that names it. The changes of a `transaction` are kept together at its end, or taken back if it fails or is cancelled. A broken rule of a table comes back as `Violated` with the name of the constraint.
-
-The address looks like `postgres://user:password@host:5432/name`. The connection uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. `examples/orders_database` is a web service with all of this and with migrations, which `database.migrate` applies once.
-
-With `std/sqlite`, the same code asks a database that is a file and a part of the program, so there is no server to run. A small tool or service needs nothing else:
-
-```ml
-import std/database with Database, DatabaseError, Migration, sql
-import std/sqlite
-
-fn tables() -> Array[Migration] {
-  let notes = sql"create table notes (id integer primary key, title text not null unique)"
-  [Migration { name: "notes", statements: [notes] }]
-}
-
-fn titles() -> Array[String] does Database, Fail[DatabaseError] {
-  database.column_of(sql"select title from notes order by title")
-}
-
-fn main() {
-  with sqlite.connect("notes.db")
-  let _ = database.migrate(tables())
-  database.execute(sql"insert into notes (title) values (${"tea"}) on conflict do nothing")
-  Console.print_line(titles().debug())
-}
-```
-
-SQLite has only five types, `integer`, `real`, `text`, `blob`, and `any`. The columns of a table take nothing else than what they say, a `Bool` is stored as 0 or 1, and a `Time`, a `Decimal`, a `Uuid`, `Json`, and an array as text, and they are read back as they were.
-
-A test needs neither a server nor a file. `with sqlite.in_memory` gives it a new database that runs real SQL, and `database.answered` handles `Database` with a function that gives the rows for each query. `examples/notes_database` is a web service that is tested this way.
-
-`std/dynamo` asks DynamoDB, the database of AWS, in the same way. Code performs the effect `Dynamo`, and `dynamo.connect` connects it:
-
-```ml
-import std/dynamo with Dynamo, DynamoError, expr, key
-
-type Link = { code: String, url: String, visits: i64, note: Option[String] }
-  deriving (ToAttribute, FromAttribute)
-
-fn keep(link: Link) -> Unit does Dynamo, Fail[DynamoError] {
-  dynamo.write(dynamo.put("links", link).only_if(expr"attribute_not_exists(code)"))
-}
-
-fn visit(code: String) -> Option[Link] does Dynamo, Fail[DynamoError] {
-  dynamo.write_and_get(dynamo.update("links", key("code", code), expr"add visits ${1}"))
-}
-
-fn popular() -> Array[Link] does Dynamo, Fail[DynamoError] {
-  dynamo.all({ dynamo.scan("links") with filter: Some(expr"visits > ${100}") })
-}
-
-fn main() {
-  with dynamo.connect(dynamo.options_from_env())
-  keep(Link { code: "tea", url: "https://example.com", visits: 0, note: None })
-  Console.print_line("${visit("tea").is_some()} ${popular().len()}")
-}
-```
-
-In `expr`, every word that is not a keyword or a function is the name of an attribute, and names and values go to the server apart from the text. `put`, `update`, and `delete` only make a write: `dynamo.write` does it, and `dynamo.transact_write` does several together or none. A condition that is not true is the failure `ConditionFailed`. A search is read with `page`, which also gives the search for the next page, with `each`, or with `all`. Requests that DynamoDB did not take are sent again for up to 15 seconds.
-
-`options_from_env` takes the region from `AWS_REGION` and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or from the container or the virtual machine that the program runs in. `AWS_ENDPOINT_URL_DYNAMODB` is the address of a DynamoDB for tests. A test needs none: `dynamo.answered` handles `Dynamo` with a function. `examples/links_database` is a web service with all of this.
-### What All Machines Know
-`std/redis` keeps values in Redis or Valkey, a server that all machines of a service can ask: who is signed in, what was looked up a moment ago, what is waiting to be done. Code performs the effect `Redis`, and `redis.connect` connects it:
-
-```ml
-import std/clock with Duration
-import std/env with Env
-import std/redis with Redis, RedisError, cmd
-import std/redis/scores
-
-type Visitor = { name: String, visits: i64 } deriving (Codec)
-
-fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
-  let visits = redis.increase("visits:${name}")
-  redis.set("session:${session}", Visitor { name, visits }, ends: After(Duration.seconds(1800)))
-  let _ = scores.set("most_visits", name, visits.round_to_f64())
-  visits
-}
-
-fn main() {
-  with redis.connect(Env.var("REDIS_URL"))
-  Console.print_line("visit ${welcome("a1", "Ada")}")
-  let visitor: Option[Visitor] = redis.get("session:a1")
-  let best: Array[(String, f64)] = scores.top("most_visits", 3)
-  let length: i64 = redis.ask(cmd"strlen ${"session:a1"}")
-  Console.print_line("${visitor.is_some()} ${best.len()} ${length > 0}")
-}
-```
-
-A value is stored as text, as digits, or as JSON, and `ends` says when it is gone by itself. `redis.cached(key, ends) { ... }` gives the value of a key, or makes it once and keeps it. Lists, sets, hashes, and scores have modules of their own below `std/redis`, and `cmd` writes every other command: each `${}` is one part of it, whatever is in it. `redis.transaction` runs several with nothing in between.
-
-`redis.publish` tells something to everybody who runs `redis.listen` at the moment. What must not be lost goes into a stream: `streams.consume` shares out its entries among the members of a group, and one that nobody was done with comes again. `locks.alone` runs code that only one program at a time may run.
-
-The address looks like `rediss://user:password@host:6379/0`. With `redis://`, the connection is not encrypted, which is for a server on the same machine. A test needs no server: `with memory.keep` of `std/redis/memory` handles `Redis`, and in `async.simulate_at` its values end with the time that the code sleeps. `examples/orders_database` is tested this way. It keeps its sessions in Redis with `std/redis/sessions`.
-
-### Files in an Object Storage
-A service that runs on several machines keeps the files of its users in an object storage: a server where each file has a key. `std/objects` works with every server that speaks the protocol of S3, rented or your own. Code performs the effect `Objects`, and `server.keep` connects it:
-
-```ml
-import std/clock with Duration
-import std/objects with ObjectError, Objects, about
-import std/objects/server
-
-fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectError] {
-  objects.put("letters/${name}", letter.to_bytes(), about("text/plain"), only: IfAbsent)
-}
-
-fn main() {
-  with server.keep(server.options_from_env())
-  keep_letter("tea.txt", "Dear Ada")
-  print_line(objects.get("letters/tea.txt").text())
-  objects.each(objects.search("letters/"), fn(item) print_line("${item.key}: ${item.size}"))
-  print_line(objects.download_link("letters/tea.txt", Duration.seconds(600)))
-}
-```
-
-`options_from_env` reads the address of the server, the bucket, and the keys from `OBJECTS_ADDRESS`, `OBJECTS_BUCKET`, `OBJECTS_KEY`, and `OBJECTS_SECRET`. With `only: IfAbsent`, `put` fails if the key is taken, and with `only: IfVersion(version)` if somebody else wrote the object since it was read.
-
-`put_parts` writes a file that is larger than the memory, as in `with write = objects.put_parts(key, about("video/mp4"))`, and `get_parts` reads one. If the code that writes fails or is stopped, nothing is left of the file.
-
-`download_link` gives a URL with which anyone can read one object for some time, and `upload_link` a request with which a browser writes one, so that large files do not pass through the service. `examples/photo_album` does that.
-
-A test runs the same code with `with memory.keep` of `std/objects/memory`, without a server. During development, `with folder.keep("data")` of `std/objects/folder` keeps the objects as files. Only the native target has these modules.
-
-### Messages
-`std/kafka` sends messages to Kafka and reads them. Code performs the effect `Messages`, and `kafka.connect` connects it to servers:
-
-```ml
-import std/env with Env
-import std/kafka with KafkaError, Messages, Received
-
-type Placed = { id: i64, customer: String } deriving (Codec)
-
-fn place(order: Placed) -> Unit does Messages, Fail[KafkaError] {
-  let _ = kafka.send(kafka.json("orders", order).with_key(order.customer))
-}
-
-fn bill(received: Received) -> Unit does Messages, Console, Fail[KafkaError] {
-  let read: Result[Placed, KafkaError] = try received.decode()
-  match read {
-    Ok(order) => Console.print_line("a bill for ${order.customer}")
-    Err(_) => { let _ = kafka.send(received.forward("orders-unread")) }
-  }
-}
-
-fn main() {
-  with kafka.connect(Env.var("KAFKA_SERVERS"))
-  place(Placed { id: 7, customer: "Ada" })
-  kafka.consume(kafka.group("billing", ["orders"]), bill)
-}
-```
-
-`kafka.send` waits until every replica keeps the message. Messages with the same key stay in order. `kafka.consume` makes the program a member of a group: programs with the same group share out the messages, each partition to one of them. Messages of different partitions are handled at the same time, and those of one partition one after the other.
-
-A message is done only when the function returned for it. If the program crashes before that, or the function fails, the message comes again, to this program or to another one of the group. So nothing is lost, but a message can come twice, and the function has to be safe to repeat, for example by keeping the number of an order that it handled. What becomes of a message that cannot be read or handled stands in the function: `bill` sends it to a topic of its own. A failure that the function lets go on ends `consume`.
-
-The servers look like `one.example.com:9093,two.example.com:9093`. The connection uses TLS unless `plaintext://` stands in front, which is for a server on the same machine. `kafka.connect_with` takes a user and a password as well. The runtime library for Kafka is built with `just runtime-kafka`. A test needs no server: `kafka.in_memory` keeps the topics in memory and gives back what was sent. `examples/orders_events` is a web service that writes events, and `examples/orders_billing` reads them.
-
-### gRPC and Protocol Buffers
-Services in all languages call each other with gRPC. A `.proto` file says what one can ask of a service, and `asterion proto` makes a module from each one in the folder `proto` of a package. This is a part of `proto/parcels.proto` of `examples/parcels`:
-
-```proto
-message Parcel {
-  string to = 1;
-  int32 weight = 2;
-}
-
-service Parcels {
-  rpc Send(Parcel) returns (Receipt);
-  rpc Track(TrackRequest) returns (stream Step);
-}
-```
-
-`src/parcels.ast` then has a record for each message and an effect for the service. The caller performs the effect, and `parcels_at` sends it to a server:
-
-```ml
-import parcels with Parcel, Parcels, TrackRequest
-import std/async with Async
-import std/grpc with Status
-import std/proto
-
-fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[Status] {
-  let receipt = Parcels.send({ Parcel.empty() with to: to, weight: weight })
-  let steps = Parcels.track({ TrackRequest.empty() with id: receipt.id })
-  while let Some(step) = steps.next() { print_line(step.kind.debug()) }
-}
-
-fn main() {
-  with parcels.parcels_at(grpc.target("https://parcels.example.com:443"))
-  send("Lund", 500)
-}
-```
-
-`Parcel.empty()` is a message without anything in it. Filling it with `with` keeps working when the file gets another field. A message in a field, and a field with `optional`, is an `Option`, a `oneof` is an `Option` of a sum type, and an `enum` has the variant `Other(number)` for numbers that a newer program sends.
-
-The service handles the same effect. `carrying` is its handler, and `grpc.serve` runs it around each call:
-
-```ml
-fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Async, E {
   with scope = async.scope
-  handle body() {
-    Parcels.send(parcel) => resume(try receipt(parcel))
-    Parcels.track(request) => resume(Ok(grpc.stream(scope, fn(out) {
-      for step in Book.steps(request.id) { out.send(step) }
-    })))
+  let numbers: Channel[i32] = scope.channel(8)
+  scope.start {
+    defer numbers.close()
+    let _ = try for number in 1..=count { numbers.send(number) }
   }
+  let mut sum = 0
+  for number in numbers { sum += number }
+  sum
 }
 
-fn receipt(parcel: Parcel) -> Receipt does Book, Fail[Status] {
-  if parcel.weight <= 0 { Fail.raise(grpc.status(InvalidArgument, "it weighs nothing")) }
-  { Receipt.empty() with id: Book.add(parcel) }
-}
-
-fn main() {
-  with in_memory
-  let services = [parcels.parcels_service(carrying)] |> health.added() |> reflection.added()
-  grpc.serve("0.0.0.0:50051", services)
-}
+async.simulate { total(4) }   // 10
 ```
 
-A failure is a `Status` with a code such as `NotFound`, a text, and details for programs: `status.with_detail(message)` adds one, and `status.detail()` finds it. A call fails with `DeadlineExceeded` after 30 seconds, or after the time of `grpc.within(limit) { ... }` around it. The server hears how much time is left, and what it calls itself has no more. When a caller leaves, its code on the server is cancelled.
-
-`health.added` tells whoever starts the server whether it works, and `reflection.added` tells tools such as `grpcurl` what it has. The code of a service reads what the caller sent besides the request with `grpc.header(name)`, which is the effect `Caller`. A test needs no server: it runs the code of the caller under `carrying`. `examples/parcels` has all of this.
-
-Messages are also useful alone. `proto.encode(order)` gives bytes, `proto.decode(bytes)` reads them, and `std/proto/json` has the JSON that other languages expect.
-
-### Dates and Time Zones
-`std/date` has dates, which are days in a calendar and not moments, and `std/zone` says what the clocks of a place show at a moment, and at which moment they show something:
-
-```ml
-import std/clock with Clock, Time
-import std/date with DateError, DateTime, TimeOfDay
-import std/format with pattern
-import std/zone with Zone
-
-fn reminder(zone: local Zone) -> Time does Clock, Fail[DateError] {
-  let today = zone.at(Clock.now()).date
-  zone.time(DateTime { date: today.plus_months(1), time: TimeOfDay.of(9, 0, 0) })
-}
-
-fn main() {
-  let stockholm = zone.named("Europe/Stockholm")
-  let long = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year} at ${Hour}:${Minute}"
-  print_line(long.format(reminder(stockholm), stockholm))
-}
-```
-
-One month after the 31st of January is the last day of February. A time in the hour that the clocks jump over in spring becomes one hour later, and of the hour that they show twice in autumn, `time` takes the first one. A program that wants something else asks `times`, which gives all moments: none, one, or two. A pattern also reads text, as in `pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")`. The database of time zones is part of the program, so it needs no files of the system; a page uses the one of the browser. Keep the name of the zone with a date in the future, because countries change their clocks. `Clock` is the only way to the present time, so a test chooses which day it is. A date that is written in the program is `date"2026-12-24"` after `import std/date`; the compiler checks it, so it cannot fail as `Date.parse(text)` can.
-
-### What a Service Says
-`std/log` writes what a program does. Code performs the effect `Log`, so its type shows that it logs, and `main` decides where the entries go:
-
-```ml
-import std/log with Log
-
-fn place(item: String, count: i32) -> Unit does Log {
-  log.info("order placed", [log.field("item", item), log.field("count", count)])
-}
-
-fn main() {
-  with log.to_standard_error(Info, ByTerminal)
-  with log.with_fields([log.field("shop", "Lund")])
-  place("tea", 2)
-}
-```
-
-In a terminal, that is `2026-12-22T08:57:16.004Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON with `time`, `level`, `message`, and `fields`. The levels are `log.detail`, `log.info`, `log.warning`, and `log.error`, and entries below the level that `main` names are left out. A field takes any value with `Encode`. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. In a test, `log.collected` gives the entries as values.
-
-A password that must never be seen has the type `Secret[String]`. A program that puts one into a field, into a text, or into JSON does not compile, and `reveal` gives the value where it is needed.
-
-`std/metrics` counts and measures. A counter, a gauge, or a histogram is a value at the top of a file, with the names of its labels, and `metrics.page()` is the answer to Prometheus:
-
-```ml
-import std/http with Request, Response
-import std/metrics with Counter, Metrics
-
-let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])
-
-fn answer(request: Request) -> Response does Metrics {
-  if request.path() == "/metrics" { return metrics.page() }
-  metrics.count(orders, ["tea"])
-  http.response(201, "placed")
-}
-```
-
-`std/trace` says which parts the work for a request has and how long each took: `with trace.span("ask the stock", [])` makes the rest of a block a span. `with trace.passed_on` lets the requests of the rest carry the trace on to other services. `trace.sent_to` in `main` sends all spans to an OpenTelemetry Collector or to Jaeger, and `trace.ignored` to nobody.
-
-Each of the three has a function `request` for the code of one request. This service writes a line for each request, measures it, and has it as a span:
-
-```ml
-let service = orders() |> route.around_all(fn(request, next) {
-  with log.request(request)
-  with metrics.request(request)
-  with trace.request(request)
-  next()
-})
-http.serve("127.0.0.1:8084", service)
-```
-
-If the request has a `request-id`, all entries that its code writes have it too. A failure is answered with status 500, and its text is in the entry. `examples/orders_database` has all of this.
-
-A native program also shows what it does right now. `kill -QUIT` with its number, or Ctrl-\\ in its terminal, writes to the standard error what each task waits for, for how long, and its calls, and the program goes on. `std/inspect` gives the same text to the program, and profiles of the processor and of the memory, as files that `go tool pprof` and speedscope open:
-
-```ml
-import std/clock with Duration
-import std/http with Request, Response
-import std/inspect with Inspect, InspectError
-
-fn look(request: Request) -> Response does Inspect, Fail[InspectError] {
-  match request.path() {
-    "/inspect/processor" => file(Inspect.processor(Duration.seconds(10)))
-    "/inspect/memory" => file(Inspect.memory())
-    _ => http.response(200, Inspect.tasks())
-  }
-}
-
-fn file(bytes: Array[u8]) -> Response { Response { status: 200, headers: [], body: bytes } }
-```
-
-These answers show the insides of the service, so the code before `look` has to make sure that only you can ask for them. `inspect.measure()` before `metrics.page()` adds the memory, the tasks, the threads, the open files and connections, and the use of the database to the page for Prometheus.
-
-### Secrets, Signatures, and Tokens
-`std/crypto` has cryptography with nothing to choose. `seal` hides bytes so that only who has the key can read or change them, and `sign` shows who wrote something:
-
-```ml
-import std/crypto
-
-fn main() {
-  let key = crypto.new_key()
-  let sealed = crypto.seal(key, "a letter".to_bytes(), bound: "customer 7")
-  let opened = crypto.open(key, sealed, bound: "customer 7")
-  print_line("${opened == Some("a letter".to_bytes())}")   // true
-
-  let mine = crypto.new_signing_key()
-  let signature = crypto.sign(mine, "a letter".to_bytes())
-  print_line("${crypto.verify(crypto.verifying_key(mine), "a letter".to_bytes(), signature)}")   // true
-}
-```
-
-A program keeps its key as text, with `crypto.key_to_text` and `crypto.key_from_text`, in a file that is saved with `private: true`, and makes another one for each purpose with `crypto.derive(key, "cookies")`. `crypto.sha256`, `hmac_sha256`, `is_same`, `hex`, and `base64_url` are there as well.
-
-`std/crypto/password` keeps passwords. `matches` takes what the store has for a name, also `None`, and then takes as long as for a wrong password, so that nobody can find out from the time which names exist. After a right one, `needs_new` says whether to keep a new hash, because the old one has less work than new ones have:
-
-```ml
-import std/async with Async
-import std/crypto/password
-import std/random with Random
-
-effect Accounts {
-  fn hash_of(name: String) -> Option[String]
-  fn keep(name: String, hash: String) -> Unit
-}
-
-fn sign_in(name: String, secret: String) -> Bool does Accounts, Random, Async {
-  let stored = Accounts.hash_of(name)
-  if !password.matches(secret, stored) { return false }
-  if stored.map(fn(hash) password.needs_new(hash)) == Some(true) {
-    Accounts.keep(name, password.hash(secret))
-  }
-  true
-}
-```
-
-`std/crypto/token` makes the signed tokens (JWT) that many services send to each other, and checks them. The key says the algorithm, never the token, and it belongs to one issuer, so a list with the keys of several issuers is safe. `rules` asks for an audience and an end:
-
-```ml
-import std/clock with Clock, Duration
-import std/crypto/keys
-import std/crypto/token with CheckingKey, SigningKey, TokenError
-import std/random with Random
-
-fn made(name: String, key: SigningKey) -> String does Clock, Random {
-  let claims = token.claims(name, Clock.now().plus(Duration.seconds(600)))
-  token.sign({ claims with issuer: Some("accounts"), audience: ["board"] }, key)
-}
-
-fn key_of_accounts(pem: String) -> Option[CheckingKey] {
-  keys.public_from_pem(pem).and_then(fn(key) token.checking_key(key, issuer: "accounts"))
-}
-
-fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenError] {
-  let rules = { token.rules(audience: "board") with leeway: Duration.seconds(60) }
-  token.check(text, [key], rules).subject
-}
-```
-
-When another system says which algorithm, which nonce, or which form of a key it wants, the modules `aead`, `digest`, `keys`, `signature`, and `agreement` below `std/crypto` have each of these to choose. A page has only `std/crypto/encoding`, with bytes as text and `is_same`.
-
-### Signing In
-`std/session` says who is signed in. A function around the routes gives them the effect `Session[T]`, where `T` is what the program keeps with a session, or `Unit` for nothing more than the person:
-
-```ml
-import std/clock with Clock
-import std/crypto with Key
-import std/http with Refusal, Request, Response, Route
-import std/http/route
-import std/random with Random
-import std/session with Session
-
-fn me(_request: Request) -> Response does Session[Unit] {
-  match Session.current() {
-    Some(found) => http.response(200, "you are ${found.person}")
-    None => http.redirect(303, "/in")
-  }
-}
-
-fn leave(_request: Request) -> Response does Session[Unit] {
-  Session.stop()
-  http.redirect(303, "/")
-}
-
-fn service(key: Key) -> Array[Route[(Clock, Random)]] {
-  [route.get("/me", me), route.post("/leave", leave)]
-    |> route.around(fn(request, next) {
-      with session.sealed(session.settings(key), request)
-      next()
-    })
-}
-```
-
-`Session.start(person, value)` signs somebody in, after a password was right or a provider said who it is. `sealed` keeps all in a cookie that only the service can read. `session.stored` keeps sessions in a store: `with sessions.keep` of `std/redis/sessions` is one in Redis, and a program handles `SessionStore` with a few lines for its database. Then a session is over at once when it is deleted there, and `SessionStore.delete_all(person)` signs somebody out everywhere.
-
-A page with a form puts `Session.form_token()` into a hidden field `form_token`, and the route of the form begins with `session.check_form(request)`. So no other site can send the form with the session of a person. Where browsers reach the service without a proxy that changes headers, `with around.same_site(request, [])` does the same without a field.
-
-`std/oauth` signs people in with an account that they have elsewhere, at Google, Microsoft, GitHub, Apple, Auth0, a Keycloak of your own, or another provider of OpenID Connect:
-
-```ml
-import std/clock with Clock
-import std/crypto with Key
-import std/http with Route
-import std/oauth with OAuth
-import std/oauth/providers
-import std/oauth/sign_in
-import std/random with Random
-import std/session with Session
-
-fn routes(
-  id: String,
-  secret: String,
-  key: Key,
-) -> Array[Route[(OAuth, Clock, Random, Session[Unit])]] {
-  let app = oauth.app(providers.google(), id, secret)
-  let google = sign_in.at(app, "https://shop.example.com/in/back", key)
-  sign_in.routes(google, "/in", fn(_, found) match found {
-    Ok(found) => {
-      Session.start(found.person.key(), ())
-      http.redirect(303, found.to)
-    }
-    Err(Cancelled) => http.redirect(303, "/")
-    Err(problem) => Fail.raise(sign_in.refusal(problem))
-  })
-}
-```
-
-A link to `/in?to=/orders` leads to the provider and back to `/orders`. The provider needs `https://shop.example.com/in/back` in its list. `main` writes `with oauth.connect` once, around the server. `person.key()` says who somebody is. An address for e-mail does not: it can go to somebody else, and only `has_checked_email` says that the provider looked.
-
-A test needs no provider. `with pretend.connect(there)` of `std/oauth/pretend` runs one in the test, and `pretend.agree(answer, "ada")` is what the browser of Ada sends back.
-
-An API that others call with tokens puts `api.checked` around its routes. A route says what it needs, and who asks is in `Bearer.access()`:
-
-```ml
-import std/clock with Clock
-import std/http with Refusal, Request, Response, Route
-import std/http/route
-import std/oauth with OAuth
-import std/oauth/api with Bearer
-import std/oauth/providers
-
-fn place(_request: Request) -> Response does Bearer, Fail[Refusal] {
-  api.needs("orders:write")
-  http.response(201, "for ${Bearer.access().subject.unwrap_or("nobody")}")
-}
-
-fn orders() -> Array[Route[(OAuth, Clock)]] {
-  let guard = api.guard(providers.openid("https://id.example.com"), "https://orders.example.com")
-  [route.post("/orders", place)]
-    |> route.around(fn(request, next) {
-      with api.checked(guard, request)
-      next()
-    })
-}
-```
-
-The other side gets its tokens with `std/oauth/access`. All requests below the address of the service have one, which is renewed before it ends:
-
-```ml
-import std/async with Async
-import std/clock with Clock
-import std/http with Http, HttpError
-import std/http/client
-import std/oauth with App, OAuth
-import std/oauth/access
-
-type Order = { id: i64 } deriving (Decode)
-
-fn all_orders(app: App) -> Array[Order] does OAuth, Http, Async, Clock, Fail[HttpError] {
-  let orders = access.service(app, "https://orders.example.com", ["orders:read"])
-  with access.to(orders)
-  client.at(orders.address).get("/orders")
-}
-```
-
-A program for the command line uses `access.on_device`, which shows a code and an address, and waits until the person agreed there.
-
-### Smaller Bytes and Zip Files
-`std/compress` makes bytes smaller, and `unpack` brings them back. `Gzip` is the form that everything reads, `Zstd` is fast, and `Brotli` makes text the smallest:
-
-```ml
-import std/compress
-
-fn main() {
-  let letter = "tea and cake, ".repeat(100).to_bytes()
-  let small = compress.pack(Gzip, letter)
-  print_line("${small.len() < 100}")                                 // true
-  print_line("${compress.unpack(Gzip, small, most: 5000) == letter}")   // true
-}
-```
-
-A few bytes can stand for a million, so `unpack` stops at a limit, which is 16 MiB if the program names none. For bytes that do not fit into the memory, `pack_parts` stands between the code that makes them and the function that takes them, as in `with write = compress.pack_parts(Gzip, fn(part) http.write(out, part))`. `unpack_parts` is the way back.
-
-`std/compress/zip` puts many files into one:
-
-```ml
-import std/compress/zip
-
-fn main() {
-  let packed = zip.pack([("letter.txt", "Hello".to_bytes()), ("photos/tea.txt", [])])
-  let archive = zip.open(packed)
-  for entry in zip.entries(archive) { print_line("${entry.name}: ${entry.size}") }
-  print_line(zip.read(archive, "letter.txt").debug())
-}
-```
-
-`zip.open_file` opens one on the disk, `zip.extract` unpacks it into a folder, and `zip.pack_parts` writes one while it is sent. A name such as `../../etc/passwd`, which would lead out of the folder, is a failure. Both modules are only on the native target.
+`send` fails with `Closed` after `close`, which is why there is a `try`. [`examples/account_actor`](../examples/account_actor) is a task that owns a bank account and answers messages. If every task waits and nothing can wake one, the program stops and says what each of them waits for.
 
 ## 8. Pages
 [Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page of `ui` is made of.
@@ -1621,6 +977,7 @@ A failure that the operation declares, as `Fail[String]` of `add`, reaches the p
 
 Next to `api`, `deriving (Remote)` also writes `Notes.exchange(body, answer)`, which is `remote.exchange` with `api()` and `Notes.through` filled in. In a page of components, `ask` takes it and waits for the answer, so that each call is one line, and `live` loads data with it. From `examples/notes_components/src/app.ast`:
 
+<!-- from: examples/notes_components/src/app.ast -->
 ```ml
 button("Add") {
   if let Some(input) = checked(form) {
@@ -1670,31 +1027,31 @@ A page that is open while the service is updated gets the text "Load the page ag
 
 An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Stream[Versioned[Change]]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `Notes.receive(request, serving)` in `routes.ast` gives each call to `serving`, the handler of `Notes`, and sends a stream as `text/event-stream`, one JSON value for each change:
 
+<!-- from: examples/notes_api/src/routes.ast -->
 ```ml
-// Around the stored notes: every change is published with its version, and a subscription is a
-// channel.
 let mut version: u64 = 0
 let publish = fn(change: Change) {
   version += 1
   changes.publish(Versioned { version, value: change })
 }
+
 handle body() {
+
   Store.remove(id) => {
     let note = Store.remove(id)
     if note.is_some() { publish(Gone { id, stats: current_stats() }) }
     resume(note)
   }
-  Changes.subscribe() => resume(changes.subscribe(64))
+  Changes.subscribe() => resume(changes.subscribe(waiting_changes()))
   Changes.version() => resume(version)
-}
-// In the handler of `Notes`: a call of `changes` gets a subscription as a stream.
-handle body() {
-  Notes.changes() => resume(remote.stream(Changes.subscribe()))
 }
 ```
 
+The handler of `Notes` answers `Notes.changes()` with `resume(remote.stream(Changes.subscribe()))`.
+
 The page says which stream its data follows where it loads the data, with `live` of `ui/data`, and says in one function what a change does to what it shows. The runner of the page opens the stream while a component wants it, and closes it when none does:
 
+<!-- from: examples/notes_components/src/app.ast -->
 ```ml
 let after = fn(notes, change) listed_after(notes, change, searched)
 let list = live(Notes.exchange, changes(), after) { Notes.list(searched) }
@@ -1705,6 +1062,7 @@ let list = live(Notes.exchange, changes(), after) { Notes.list(searched) }
 ### The first page comes from the server
 A page that loads its data with its script shows nothing until the script has run and its first calls have come back. The notes service sends the first page complete instead: it draws the page's own components, answers their first loads itself, and sends the HTML with the notes in it. The script then takes the page over without a flash and without asking again for what it has. The page's code does not change for it. The service writes, in `examples/notes_api/src/components_page.ast`:
 
+<!-- from: examples/notes_api/src/components_page.ast -->
 ```ml
 fn answered(
   page: Request,
@@ -1758,6 +1116,7 @@ The example also shows accounts. `password.hash` of `std/crypto/password` makes 
 ### A service that calls another service
 `examples/orders` is a service whose own code calls another service, `examples/stock`. Each of the two APIs is an effect in a package of its own, `stock_api` and `orders_api`, next to its `api`:
 
+<!-- from: examples/stock_api/src/lib.ast -->
 ```ml
 /// What the stock service can do.
 pub effect Stock {
@@ -1773,6 +1132,7 @@ pub fn api() -> Api { Api { path: "/api/stock", version: "1" } }
 
 The real code of the order service is an ordinary handler of `Orders`. It uses `Stock` as it would use any other effect, and does not know that the stock is in another program:
 
+<!-- from: examples/orders/src/taking.ast -->
 ```ml
 fn place(item: String, count: i32) -> Order does Stock, Book, Fail[OrderProblem] {
   if count < 1 { Fail.raise(NoCount) }
@@ -1792,6 +1152,7 @@ pub fn taking_orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Bo
 
 Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, and `Orders.receive(request, taking_orders)` says that a request asks for `Orders`, which `taking_orders` does; it gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`, and `logged` writes a line for it:
 
+<!-- from: examples/orders/src/main.ast -->
 ```ml
 fn main() {
   Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
@@ -1814,6 +1175,7 @@ pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
 
 A test runs `place` against the real code of the stock service in one process, with no calls at all, because without `at` the effect is handled by the shelf directly:
 
+<!-- from: examples/orders/src/orders_test.ast -->
 ```ml
 test "an order takes the items from the stock, and the stock refuses more than it has" {
   let result = shelf.shelf(rows()) {
@@ -1862,102 +1224,153 @@ When the stock service is stopped, an order gets 503, and the order service goes
 {"problem":"the service cannot be reached: `http://127.0.0.1:8090/api/stock/reserve`: the server refused the connection (connect ECONNREFUSED 127.0.0.1:8090)"}
 ```
 
-## 9. `local` and `kept`
-You rarely write these words yourself, but you will see them in libraries.
-
-**`local` means: use it, but do not keep it.**
+## 9. Traits
+A **trait** is a list of functions that a type offers. Other languages call it an interface. `Display` is one that you have seen. You need your own only for code that works with several types that have something in common:
 
 ```ml
-let order = transaction(fn(tx) tx.load(1))   // fine
-let saved = transaction(fn(tx) tx)           // error: tx ends with the transaction
-```
+/// Something with a price in cents.
+trait Priced {
+  fn price(self) -> i32
 
-The signature of `transaction` says so: its `body` gets a `local Tx`.
-
-```ml
-fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, E
-```
-
-The functions of the library that only read a value, such as `len`, `get`, `contains`, and `fold`, take it as `local`, so you can call them with a `local` value.
-
-```ml
-fn plain(count: i32) -> i32 { count + 1 }
-
-fn use(count: local i32) -> i32 { plain(count) + count }
-
-fn total(items: local Array[i32]) -> i32 {
-  let mut sum = 0
-  for item in items { sum += item }
-  sum
+  /// What it costs with tax. A type can write its own.
+  fn with_tax(self) -> i32 { self.price() * 125 / 100 }
 }
-```
 
-A number, `Bool`, `Char`, or `Unit` is copied when it is passed or stored, so `local` says nothing for it: `use` can pass `count` to `plain`, which does not take a `local` value, and it can be returned or stored like any other value. No other type is like this; a `String`, a record, or an `opaque` type such as `Duration` is not copied.
+type Tea = { grams: i32 } deriving (Eq, Debug)
+type Cup = | Small | Large deriving (Eq, Debug)
 
-A `for` loop can go through a `local` `Array`, `List`, `Map`, `Set`, or `Range`. Each item that it binds is `local` too, except for these copied types, so the loop can read `item` but cannot keep it in another array or in a returned value.
-
-A function that you pass to another one is `local` automatically. Here, `map` uses `change`, but cannot keep it:
-
-```ml
-fn map[A, B, E](items: List[A], change: fn(A) -> B does E) -> List[B] does E
-```
-
-Some functions have to keep it. They write `kept`:
-
-```ml
-fn button(text: String, on_click: kept fn() -> Unit) -> Button
-```
-
-## 10. JSON
-`deriving (Encode, Decode)` lets values of a type be written as JSON and read from it. `Codec` stands for both.
-
-```ml
-import std/json
-
-type Item = { name: String, count: i32 } deriving (Eq, Codec)
-
-test "an item as JSON" {
-  let text: String = json.encode_text(Item { name: "Tea", count: 2 })   // {"name":"Tea","count":2}
-  let item: Item = json.decode_text(text)                                // or Fail[DecodeError]
-  assert(text == "{\"name\":\"Tea\",\"count\":2}")
-  assert(item == Item { name: "Tea", count: 2 })
+impl Priced for Tea {
+  fn price(self) -> i32 { self.grams * 4 }
 }
+
+impl Priced for Cup {
+  fn price(self) -> i32 {
+    match self {
+      Small => 300
+      Large => 500
+    }
+  }
+}
+
+Tea { grams: 100 }.with_tax()   // 500
 ```
 
-A `DecodeError` says where the JSON does not fit, as text for people, such as `items[3].price`, and as data for programs, `at`, such as `["items", "3", "price"]`, so that a form or a file can show the problem beside the part that has it. `by_check` says that the function of an opaque type refused the value, rather than that the JSON has the wrong form.
+A function for every type with the trait names it as a **bound**, after a type parameter. `+` asks for two:
 
-An `i64` or `u64` is written as text, as in `"5"`, because a number in JSON cannot hold all of them exactly. The smaller number types are written as numbers.
+<!-- goes on -->
+```ml
+fn cheapest[T: Priced](items: Array[T]) -> Option[T] {
+  items.min_by(fn(a, b) a.price().compare(b.price()))
+}
 
-An `opaque` type checks its values, so reading must not skip the check. It names the function that checks:
+fn list[T: Priced + Debug](items: Array[T]) -> String {
+  items.map(fn(item) "${item.debug()} ${item.price()}").join(", ")
+}
+
+cheapest([Large, Small])   // Some(Small)
+list([Tea { grams: 5 }])   // "Tea { grams: 5 } 20"
+```
+
+An `impl` can be for a generic type, with bounds of its own. This stack is one of `Priced` things, and so `Priced` itself:
+
+<!-- goes on -->
+```ml
+type Stack[T] = { items: Array[T] }
+
+impl[T: Priced] Priced for Stack[T] {
+  fn price(self) -> i32 { self.items.fold(0, fn(sum, item) sum + item.price()) }
+}
+
+Stack { items: [Small, Large] }.price()   // 800
+```
+
+The operators are traits of the library. `==` is `Eq` and `<` is `Ord`, which are derived. For `+`, write `Add`:
 
 ```ml
-pub opaque type Email = String deriving (Eq, Encode, Decode(parse))
+type Point = { x: i32, y: i32 } deriving (Eq, Debug)
 
-pub fn parse(text: String) -> Email does Fail[String] {
-  if text.contains("@") { Email(text) } else { Fail.raise("an address needs an `@`") }
+impl Add for Point {
+  fn add(self, other: Point) -> Point { Point { x: self.x + other.x, y: self.y + other.y } }
 }
+
+Point { x: 1, y: 2 } + Point { x: 3, y: 4 }   // Point { x: 4, y: 6 }
 ```
 
-Money is calculated with `Decimal` from `std/decimal`, which is exact: `0.1 + 0.2 == 0.3`. An amount in the program is `decimal"2.35"`, which the compiler checks. `price.rounded(2)` rounds it, `total.divided(Decimal.from(3), 2)` divides it, and `with_places(2)` writes `1.5` as `1.50`. An `f64` has `with_places` too: `"${share.with_places(1)} %"`.
+A trait can leave a type open, which each `impl` chooses. `C.Item` is that type, and a bound can ask for one:
+
+```ml
+trait Container {
+  type Item
+  fn first_item(self) -> Option[Self.Item]
+}
+
+type Numbers = { all: Array[i32] }
+
+impl Container for Numbers {
+  type Item = i32
+  fn first_item(self) -> Option[i32] { self.all.first() }
+}
+
+fn first_or[C: Container](items: C, other: C.Item) -> C.Item { items.first_item().unwrap_or(other) }
+
+fn plus_one[C: Container[Item = i32]](items: C) -> i32 { first_or(items, 0) + 1 }
+
+plus_one(Numbers { all: [4] })   // 5
+```
+
+### Different Types in One Array
+`Array[Priced]` does not exist: all elements of an array have one type. If you know all kinds, make a sum type of them. If others add kinds later, use a record of functions. A function in a field needs parentheses when it is called, because `shape.area()` looks for a function of the module:
+
+```ml
+type Shape = { name: String, area: fn() -> f64 }
+
+fn square(side: f64) -> Shape { Shape { name: "square", area: fn() side * side } }
+
+let shapes = [square(2.0), Shape { name: "point", area: fn() 0.0 }]
+shapes.map(fn(shape) (shape.area)())   // [4.0, 0.0]
+```
+
+## 10. `local` and `kept`
+These words say whether a function may keep what it is given. You need them in two cases.
+
+**A function that keeps a function writes `kept`.** Without it, a function that you are given can only be called. To return it, to store it, or to start it as a task, write `kept` before its type:
+
+```ml
+fn both(first: kept fn(i32) -> Bool, second: kept fn(i32) -> Bool) -> fn(i32) -> Bool {
+  fn(number) first(number) && second(number)
+}
+
+let small = both(fn(number) number > 0, fn(number) number < 10)
+small(7)   // true
+```
+
+The compiler asks for it:
+
+<!-- wrong: MODE-05 -->
+```ml
+fn negated(check: fn(i32) -> Bool) -> fn(i32) -> Bool = fn(number) !check(number)
+```
+
+```text
+error[MODE-05]: this closure uses `check`, which is `local`, so it cannot be returned
+  = note: a function that is passed is `local`; write `kept` before the type of `check` to keep it
+```
+
+There is a reason for the difference. A closure that is only called can change a `mut` variable around it, as `fn(item) { sum += item }` does. One that is kept cannot, because the variable may be gone by then.
+
+**A value that must not be kept is `local`.** A library gives one to a block when the value ends with the block, such as the scope of `async.scope`. You can use it there, and pass it to parameters that are `local` too. Returning or storing it is an error. The functions of the library that only read a value, such as `len` and `contains`, take it as `local`. Numbers, `Bool`, and `Char` are copied, so the word says nothing for them.
 
 ## 11. Packages
-A package is a folder with `asterion.toml` and the modules in `src/`. Names come from other modules with `import`:
+A package is a folder with `asterion.toml` and modules in `src/`. Every file is a module, and `src/orders/price.ast` is `orders/price`. `pub` before a declaration lets other modules use it, and `pub(pkg)` only those of the same package:
 
-```ml
+```text
+import orders/price                // a module of this package, used as `price.total(...)`
+import std/json                    // a module of the library
 import shop_api with Item, Money   // the package `shop_api`, and two names from it
-import std/json                    // used as `json.parse(...)`
+import std/json as j               // under another name
 ```
 
-`import` brings in modules, types, effects, and functions, but not the variants of a type. Import the type, and write the variant alone where the type is expected, or with its type elsewhere:
-
-```ml
-import std/http with Method
-
-fn is_read(method: Method) -> Bool { method == Get || method == Head }
-let first: Method = Method.Get
-```
-
-A variant written alone can also take its type from the effects of a call. In a function with `does Page[Event]`, `page.on_click(Back)` finds that `Back` is an `Event` from `Page[Event]`. If the effects do not decide it, write the type, as `Method.Get`.
+Types, effects, traits, and functions can be imported by name. Variants cannot: write one alone where its type is expected, as in `status == Paid`, or after its type, as in `Status.Paid`. Modules cannot import each other in a circle.
 
 `asterion.toml` names the package and what it uses:
 
@@ -1968,57 +1381,41 @@ version = "1.0.0"
 
 [dependencies]
 shop_api = { path = "../shop_api" }
-ui = { git = "https://example.com/ui.git", commit = "<the full ID of a commit>" }
+json_extra = { git = "https://example.com/json_extra.git", version = "2.1" }
 
 [dev_dependencies]
 fixtures = { path = "../fixtures" }
 
 [trust]
-foreign = ["ui"]
+foreign = ["charts"]
 ```
 
-- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with `targets = ["browser"]` and its JavaScript in `src/page.js`. With `--app`, `asterion new shop --app` makes a workspace with an API package, a page package, and a service package: one typed call from the page to the service, a test in each, and `asterion dev` and `asterion build` work at once. Inside a workspace, `asterion new` and `asterion init` add the package to the workspace's list.
-- A dependency is a folder, or comes from a Git repository, as `json = { git = "https://example.com/json.git", version = "2.1" }`. This is the newest version that has the Git tag `v2.1.0` or a later one before `v3.0.0`. With `commit` instead of `version`, it is one commit. `asterion.lock` records the version, the commit, and the content hash of each one, so later builds use the same, and a build stops if the content is different.
-- A program has one version of each package. If two packages need versions that are not compatible, the build fails and shows who needs what.
-- `asterion update` moves packages to the newest compatible versions, and `asterion update json` only this one. `asterion update json@2` moves to a version that is not compatible, and changes `asterion.toml`. It lists what changed, and refuses a package that changed more than its version says.
-- `[dev_dependencies]` are only for test files: modules whose names end in `_test`, and those in `tests/` next to `src/`.
-- A folder whose `asterion.toml` has `[workspace]` with `packages = ["shop", "shop_api"]` is a **workspace**. Its packages share one `asterion.lock`, and `asterion test` there runs the tests of each.
+- **Dependencies** are folders or come from Git. `version = "2.1"` is the newest version with the Git tag `v2.1.0` or a later one before `v3.0.0`, and `commit = "..."` one commit. `asterion.lock` keeps what was chosen, so later builds use the same. `asterion update` moves to newer versions, and `asterion update json_extra@3` to one that may break the program.
+- **`[dev_dependencies]`** are only for tests: files whose names end in `_test`, and those in `tests/` beside `src/`.
+- **`[trust]`** names the packages whose foreign code the program may run. A package with `extern` declarations can do what its types do not show. `asterion audit` lists each package with what it can do.
+- **A workspace** is a folder whose `asterion.toml` has `[workspace]` with `packages = ["shop", "shop_api"]`. Its packages share one `asterion.lock`, and `asterion test` there runs the tests of all. `asterion new` in it adds a package to the list.
 - Nothing from a package runs when it is fetched or built.
-- A package with `extern` declarations can do what its types do not show. A function in an `extern` block can be `pub` or `pub(pkg)`, like any other function, so another module can call it without a wrapper. The program has to name a dependency under `[trust]` only when the program reaches one of its `extern` functions: from `main` for a build or run, or from a test for `asterion test`. The message says which function and the way there. `asterion audit` lists each dependency, its system effects, whether it has `extern` declarations, and for one that has them, whether `main` reaches one and the way there; without `main` it follows every public function, and with `--tests` it also follows the tests and lists under its own heading what only they reach.
-- `asterion build` writes the program into `dist`: one executable file for Linux, or for a page `main.js`, which a browser loads, with a `dist/index.html` if the package has no `index.html` of its own. Next to a page it also writes `dist/build.json`, which lists the system effects of `main`, whether the build contains foreign code, every package with its commit and content hash, one hash of all that the build read, and the hash of each file that it wrote. The same input gives the same bytes on every machine, so a build can be checked by building it again.
-- `asterion publish` makes the Git tag of the version in `asterion.toml`, such as `v2.1.3`, and prints the command that sends it to others. It first compares the package with its earlier versions, and runs the tests. A version that is too low for what changed is refused, with the smallest one that is allowed. `asterion publish --check` does the same without the Git tag, and with `--against <folder>` it only compares two folders.
 
-A program becomes one of two things: **machine code**, for services and commands, or **JavaScript**, for pages in a browser. A package says which:
+`asterion new shop` makes a package with a small program and its test. `--library` makes one without `main`, `--page` a page, and `--app` a page with its service. `asterion init` does the same in the current folder.
 
-```toml
-[package]
-name = "cart"
-targets = ["browser"]
-```
+`asterion publish` makes the Git tag of a version. It runs the tests first, compares the public declarations with those of earlier versions, and refuses a number that is too low for what changed. There is no place yet where all packages are listed.
 
-- A program without the key is for `native`, which is machine code, and a library is for both. So only a page needs the line.
-- Files, connections, web servers, the environment, options of a command, cryptography, databases, and Kafka are only in native programs, and foreign code of JavaScript is only in the browser. The page of each module of [the library](4-library.md) says where it works. Using what a target of the package does not have is an error at the import, also in an editor:
+### What a Program Becomes
+A program is **machine code** or, for a page, **JavaScript**. `asterion build` writes it into `dist`: one executable for Linux that needs nothing else installed, or `main.js` with an `index.html`. `targets = ["browser"]` under `[package]` says that a program is a page. A library is for both, unless it says otherwise.
 
-  ```text
-  error[PKG-03]: `std/files` works only in native programs, and this module is for the browser
-  ```
-- A library for both can keep a part for the browser: `browser_modules = ["screen"]` names its modules. `examples/ui` does that, so a service can write the first page with the components of the page.
-- `asterion test` runs the tests of a library for both as machine code, and checks it for both. `asterion test --target browser` runs them as JavaScript. That needs Node, as the tests of a page do. Nothing else needs it.
-- Native programs run on Linux. On another system, `asterion build --target linux-x64` writes one for a machine or a container that has it, and pages work as everywhere.
-
-A page is a program that runs in a browser. Three commands make one and show it:
+Files, web servers, databases, and much of the library are only in native programs. [The library](4-library.md) says for each module where it works, and an import that does not fit is an error:
 
 ```text
-asterion new --page hello
-cd hello
-asterion dev
+error[PKG-03]: `std/files` works only in native programs, and this module is for the browser
 ```
 
-`asterion dev` prints an address such as `http://127.0.0.1:8080/` to open in the browser. After each change to a file of the package, it builds the page again and the browser loads it again. If the build fails, the messages are in the terminal and over the page, until the next good build. A page that asks its own server, as `examples/notes_components` asks `examples/notes_api`, names it with `--api http://127.0.0.1:8082`: what is not a file goes there. Ctrl-C ends it.
+- `asterion build --target linux-arm64` builds for the other machine, after `just runtime-for linux-arm64`.
+- `asterion test --target browser` runs the tests of a library as JavaScript, which needs Node.
+- A library for both can keep modules for the browser: `browser_modules = ["screen"]`.
+- `dist/build.json` lists what went into a build, with the effects of the program and a hash of each file. The same input gives the same bytes on every machine.
 
-An editor shows the messages of the compiler while you type, when it runs `asterion lsp`, the **language server**. It shows the same errors and warnings as `asterion test`, also in files that are not open, the type of the code under the cursor with the doc comment of what a name refers to, the way from a name to its declaration, also into the standard library, the outline of a file, what can be written at the cursor (completion) with the parameters of the call around it, it changes a name everywhere it is used (rename), and it formats a file. The editor starts the server itself: Neovim and Helix need a line that names the command, and VS Code an extension with a client for it.
-
-A package can sort its modules into **layers**. A module then imports only from its own layer and from the layers that its layer uses:
+### Layers
+A large package can say which of its modules may import which:
 
 ```toml
 [layers]
@@ -2027,76 +1424,9 @@ app = { modules = ["app"], uses = ["domain"] }
 adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
 ```
 
-### Looking for a mistake
-When a program does something else than you think, look at it while it runs. `asterion debug` builds a native program for a **debugger** and starts the one that you have, `gdb` or `lldb`. You then say where it stops, a **breakpoint**, and go on from line to line:
-
-```text
-$ asterion debug examples/word_count README.md
-(gdb) break main.ast:46
-(gdb) run
-Thread 3 "program" hit Breakpoint 1, count_text (
-    text="# Asterion\n\nA small, strictly typed language for application"...)
-    at src/main.ast:46
-46	      words += 1
-(gdb) info locals
-character = '#'
-in_word = false
-words = 0
-lines = 0
-(gdb) next
-47	      in_word = true
-```
-
-These commands of `gdb` are enough for most questions. Pressing Enter does the last one again:
-
-| Command | What it does |
-|---|---|
-| `break orders.ast:11`, `break orders.total` | Stops at a line, or at the start of a function |
-| `run`, `continue` | Starts the program, and goes on after a stop |
-| `next`, `step`, `finish` | Goes to the next line, into the function that the line calls, and out of the function |
-| `bt`, `up`, `down` | Lists the calls, and goes to the code that called this one, and back |
-| `info locals`, `info args`, `print order.lines` | Shows the variables, the parameters, and one value |
-| `tasks`, `task 3`, `task main` | Lists the tasks with what they do, and goes to one: then `bt` and `info locals` are about it |
-
-- A panic stops the program where it happened, before it ends, so `info locals` still has the values that led to it.
-- `asterion debug --test "the total"` runs the first test with this text in its module and name, and not `main`.
-- Ctrl-C stops a program that hangs. `tasks` then says what each task waits for.
-- `lldb` has the same commands but for these: `breakpoint set -f orders.ast -l 11`, `frame variable`, and `expression order->lines`. `task 3` lists the calls of a task there, without its variables.
-- The program is not optimized, so it is slower than one of `asterion build`, and all tasks run on one thread.
-
-In VS Code, with [our extension](../editors/vscode/README.md) and gdb 14 or later, click left of a line and press F5. The browser debugs a page.
-
-### A container image
-Most servers run programs from **images**: a program packed with the files it needs. `asterion build --image` writes one for a native program, as one file and without Docker:
-
-```text
-$ asterion build --image shop
-wrote shop/dist/shop.tar
-it is the image shop:1.4.0 for linux/amd64
-its root certificates are those in /etc/ssl/certs/ca-certificates.crt
-load it with: docker load --input shop/dist/shop.tar
-start it with: docker run --read-only --cap-drop ALL --publish 8080:8080 --env DATABASE_URL=... shop:1.4.0
-```
-
-There is nothing in the image but the program, the files that the package names, and, if the program can use TLS, the list of root certificates that says which servers to trust. There is no shell, and the program does not run as root. What it needs is in its `asterion.toml`:
-
-```toml
-[image]
-files = ["templates"]
-ports = [8080]
-environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
-```
-
-- `files` are taken along with their paths. The program is started in the folder that has them, so `templates/page.html` is found as with `asterion run`. What starts with `.` inside of a folder, such as `.env`, stays out, and the build says so. If you need such a file, name it too: `files = ["site", "site/.well-known"]`.
-- A variable with a value is set in the image, and one without has to be set by whoever starts it. A password or a key belongs to the second kind, because everybody who has the image can read what is in it.
-- A server in a container has to listen at `0.0.0.0`: `127.0.0.1` is only the container itself.
-- `name = "ghcr.io/acme/shop"` gives the image another name than the package, such as the one that a registry needs. The version of the package is its tag.
-- A program that writes files needs a folder from outside, such as `--volume /srv/shop:/data`, which the user 65532 may write to.
-- The root certificates are those of the computer that builds, so an image gets new ones when it is built again after an update of the system. `SSL_CERT_FILE=roots.pem asterion build --image` takes them from a file instead.
-
-The image is for the machines whose runtime library is installed: this one, and the other one after `just runtime-for` ([part 2](2-compiler.md)). `--target linux-arm64` builds for that one alone. `asterion build --image` for an app, such as `examples/projects_board`, gives one image of the service with the files of the page in it.
-
 ## What Is Missing
-Replies that cannot be forgotten, and waiting on several channels at once.
+- Waiting on several channels at once, and a reply that nobody can forget to send.
+- A trait as the type of a value, and traits with type parameters.
+- A place where packages are published.
 
-A place that all packages are published to, and time limits, retries, and one log of all calls between a page and its service. They are ideas for later, in [`design/later/`](../design/later).
+Ideas that are worked out are in [`design/later/`](../design/later). None of them is promised.

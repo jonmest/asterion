@@ -155,11 +155,11 @@ fn run(
   }
   let mut entries = if options.sample { parse_entries(sample) } else { [] }
   for place in options.logs {
-    for file in log_files(place) { entries = entries.concat(parse_entries(files.read_text(file))) }
+    for file in log_files(place) { entries = entries.concat(parse_entries(Files.read_text(file))) }
   }
   let report = format_report(report_from(entries, options.top))
   match options.save {
-    Some(file) => files.save_text(file, "${report}\n")
+    Some(file) => Files.save_text(file, "${report}\n")
     None => print_line(report)
   }
   exit_code(0)
@@ -247,6 +247,6 @@ test "the logs of a folder are read, and the report is saved" {
   let options = Options { top: 10, save: Some("report.txt"), sample: false, logs: ["logs"] }
   let (_, written) = console.collected { run(options) }
   assert(written.output == "" && written.errors == "")
-  let report = files.read_text("report.txt")
+  let report = Files.read_text("report.txt")
   assert(report == "top paths:\n  2 /a\nstatuses:\n  200 2\np50: 10ms\np99: 30ms\n")
 }

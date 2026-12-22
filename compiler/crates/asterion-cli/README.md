@@ -19,7 +19,7 @@ files, look at the environment or clock, and print (STD-12, STD-13).
   a website in `dist/doc`. The examples that `asterion-doc` finds in comments are compiled with the
   tests, as `Excerpt`s (`program/sources.rs`).
 - **`new`, `init`** create a new program, library, or page package. **`fmt`** formats files or
-  checks them. **`explain`** prints a specification rule. **`audit`** reports what dependencies
+  checks them. **`explain`** prints a specification rule, after a wrong and a right program for it if `docs/9-mistakes.md` has them. **`audit`** reports what dependencies
   can do and where the program reaches their foreign code.
 - **`build`, `run`, `test`** compile the package in a folder. `packages/search/targets.rs` says for
   which target, from `asterion.toml` and `--target` (PKG-03); `linux-x64` or `linux-arm64` names
@@ -112,7 +112,8 @@ and the native runner start external programs.
 Most compiler tests are in-process (TST-02); this crate's integration tests run the real
 `asterion` binary for flags, exit codes, and complete workflows. They cover `explain`, `fmt`,
 builds, `run`, `test`, `dev`, packages, Git, conformance programs, native object-count checks,
-and random programs compared across targets. Native tests need the runtime library.
+and random programs compared across targets. `tests/it/library/documents/` compiles and runs the code
+in the documents (GRD-19). Native tests need the runtime library.
 
 From the repository root:
 
