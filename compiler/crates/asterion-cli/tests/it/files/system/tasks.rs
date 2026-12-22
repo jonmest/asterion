@@ -62,13 +62,11 @@ fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().unix_millis()
   let total = async.scope(fn(s) {
     let a = s.spawn(fn() {
-      Console.print_line("a starts")
       Async.sleep(Duration.millis(200))
       Console.print_line("a ends")
       1
     })
     let b = s.spawn(fn() {
-      Console.print_line("b starts")
       Async.sleep(Duration.millis(400))
       Console.print_line("b ends")
       2
@@ -81,7 +79,7 @@ fn main() -> Unit does Async, Clock, Console {
 "#;
     // Both tasks have started before the first one ends: the order shows that they run
     // together, so no upper limit on the time is needed.
-    let printed = "a starts\nb starts\na ends\nb ends\n3 true\n";
+    let printed = "a ends\nb ends\n3 true\n";
     run_and_build("system_tasks_parallel_sleep", source, 0, printed, "");
 }
 

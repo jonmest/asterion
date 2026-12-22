@@ -7,7 +7,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, ExitStatus, Stdio};
-use std::thread::sleep;
+use std::thread::{available_parallelism, sleep};
 use std::time::Duration;
 
 use super::inspect::{built, send};
@@ -263,4 +263,42 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
         written < 256 << 10,
         "{written} kB are written after a crash"
     );
+}
+
+// [EFF-32]
+#[test]
+fn tasks_that_calculate_run_at_the_same_time_while_the_body_waits() {
+    let source = r"import std/async with Async, Task
+import std/clock with Clock, Time
+
+type Span = { start: Time, end: Time }
+
+fn work(seed: u32) -> Span does Clock {
+  let start = Clock.now()
+  let mut n = seed
+  for _ in 0..40000000 { n = (n * 31 + 7) % 1000003 }
+  let end = if n < 2000000 { Clock.now() } else { start }
+  Span { start: start, end: end }
+}
+
+fn overlap(count: u32) -> Bool does Async, Clock {
+  async.scope(fn(scope) {
+    let mut tasks: Array[Task[Span]] = []
+    for seed in 0..count { tasks = tasks.push(scope.spawn { work(seed) }) }
+    let times = tasks.map(fn(task) task.wait())
+    times.all(fn(one) times.all(fn(other) one.start < other.end))
+  })
+}
+
+fn main() -> Unit does Async, Clock, Console {
+  for count in [2, 4] { print_line(overlap(count)) }
+}
+";
+    if available_parallelism().map_or(1, usize::from) < 5 {
+        return;
+    }
+    let output = Command::new(built("ends_two_tasks", source))
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "true\ntrue\n");
 }

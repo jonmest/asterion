@@ -23,7 +23,8 @@ turns, and the one way in which work outside of the program waits for a task (de
   own. What the tasks of a scheduler count together without the table (`Counts`).
 - **`scheduler/`.** `run.rs`: a simulation runs its tasks one after the other on the stack that
   started it, in a fixed order; a scheduler of `main` hands every task that becomes ready to the
-  threads of Tokio (`threads.rs`). `timers.rs`: the timers, in the order in which they are due.
+  threads of Tokio (`threads.rs`), and keeps it on its own thread only while no other one is free.
+  `timers.rs`: the timers, in the order in which they are due.
 - **`scopes/`.** Scopes (`scope.rs`), whose tasks are in 8 parts with a lock each and a count;
   starting and ending tasks (`task.rs`); cancelling either (`cancel.rs`);
   and ending the scopes around a task that a panic left (`panicked.rs`).
