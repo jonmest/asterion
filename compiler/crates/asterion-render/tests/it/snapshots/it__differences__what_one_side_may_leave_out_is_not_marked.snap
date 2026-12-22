@@ -1,0 +1,14 @@
+---
+source: crates/asterion-render/tests/it/differences.rs
+expression: "shown(message, difference, Color::Plain)"
+---
+error[TYP-15]: `f` can use the effect `Mail`, which is not allowed here
+ --> src/main.ast:2:21
+  |
+2 |   ui.run_page(init, update, view)
+  |                     ^^^^^^
+  |
+  = expected: fn() -> Unit does (Log)
+  = actual:   fn() -> Unit does (   Mail)
+  =                                 ++++
+  = see: asterion explain TYP-15

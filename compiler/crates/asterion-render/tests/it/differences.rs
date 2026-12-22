@@ -202,3 +202,45 @@ fn json_keeps_both_types_as_data() {
     );
     insta::assert_snapshot!(serde_json::to_string_pretty(&difference["parts"]).unwrap());
 }
+
+// [ARC-22]
+#[test]
+fn long_parts_that_are_the_same_are_shortened_so_that_one_line_is_enough() {
+    let parameters = vec![
+        both(same("Map[String, Array[Option[Order]]]")),
+        both(changed("i32", "i64")),
+        both(same("fn(Order, Customer) -> Result[Invoice, Problem]")),
+    ];
+    let result = same("Result[Map[String, Invoice], Problem]");
+    let difference = Difference::new(function(parameters, result), None);
+    let message = "the second parameter of `f` should be `i32`, but is `i64`";
+    insta::assert_snapshot!(shown(message, difference, Color::Plain));
+}
+
+// [ARC-22]
+#[test]
+fn lines_far_from_a_difference_are_left_out() {
+    let mut parameters: Vec<_> = (1..=9)
+        .map(|number| both(same(&format!("FirstParameter{number}"))))
+        .collect();
+    parameters.push(both(changed("i32", "i64")));
+    let difference = Difference::new(function(parameters, same("Unit")), None);
+    let message = "the tenth parameter of `f` should be `i32`, but is `i64`";
+    insta::assert_snapshot!(shown(message, difference, Color::Plain));
+}
+
+// [ARC-22], [EFF-09]
+#[test]
+fn what_one_side_may_leave_out_is_not_marked() {
+    let missing = Item {
+        only: Some(Side::Expected),
+        part: Part::Fits {
+            expected: "Log".to_owned(),
+            actual: String::new(),
+        },
+    };
+    let effects = list(" does (", vec![missing, only(Side::Actual, "Mail")], ")");
+    let difference = Difference::new(Part::Sequence(vec![same("fn() -> Unit"), effects]), None);
+    let message = "`f` can use the effect `Mail`, which is not allowed here";
+    insta::assert_snapshot!(shown(message, difference, Color::Plain));
+}

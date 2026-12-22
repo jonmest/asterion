@@ -1,0 +1,20 @@
+---
+source: crates/asterion-render/tests/it/differences.rs
+expression: "shown(message, difference, Color::Plain)"
+---
+error[TYP-15]: the tenth parameter of `f` should be `i32`, but is `i64`
+ --> src/main.ast:2:21
+  |
+2 |   ui.run_page(init, update, view)
+  |                     ^^^^^^
+  |
+  = expected (-) and actual (+):
+  =     fn(
+  =       FirstParameter1,
+  =       ...
+  =       FirstParameter9,
+  =   -   i32,
+  =   +   i64,
+  =       ^^^
+  =     ) -> Unit
+  = see: asterion explain TYP-15

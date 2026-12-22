@@ -17,7 +17,8 @@ into a current span. It does not compile anything and does not decide what is an
   without escape codes so pipes and files stay readable.
 - **Differences.** `difference.rs` and `layout.rs` render a structured `Difference` as two
   aligned lines with `^`, `+`, and `-` marks when it fits, or as a line-by-line diff when it is
-  long. Color reinforces the marks and never replaces them.
+  long. In a long one, `...` stands for the inside of long parts that are the same on both sides.
+  Color, blue for the expected side and orange for the actual one, reinforces the marks and never replaces them.
 - **JSON output.** `to_json` produces one JSON value per diagnostic, with severity, rule,
   message, resolved byte spans and line/column positions, labels, notes, hints, and the
   structured difference.

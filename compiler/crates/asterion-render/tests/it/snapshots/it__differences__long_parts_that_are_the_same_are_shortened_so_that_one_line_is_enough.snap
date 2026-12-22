@@ -1,0 +1,14 @@
+---
+source: crates/asterion-render/tests/it/differences.rs
+expression: "shown(message, difference, Color::Plain)"
+---
+error[TYP-15]: the second parameter of `f` should be `i32`, but is `i64`
+ --> src/main.ast:2:21
+  |
+2 |   ui.run_page(init, update, view)
+  |                     ^^^^^^
+  |
+  = expected: fn(Map[...], i32, fn(...) -> Result[...]) -> Result[...]
+  = actual:   fn(Map[...], i64, fn(...) -> Result[...]) -> Result[...]
+  =                        ^^^
+  = see: asterion explain TYP-15

@@ -72,6 +72,13 @@ impl Piece {
         }
     }
 
+    fn fits(side: Side, text: String) -> Self {
+        Self {
+            mark: Mark::Fits,
+            ..Self::only(side, text)
+        }
+    }
+
     pub(crate) fn text(&self, side: Side) -> &str {
         match side {
             Side::Expected => &self.expected,
@@ -86,14 +93,73 @@ pub(crate) fn width(text: &str) -> usize {
     text.chars().count()
 }
 
-/// The lines of a difference, each at most `limit` columns wide where that is possible.
+/// The lines of a difference, each at most `limit` columns wide where that is possible. If it is
+/// too long for one line, long parts that are the same on both sides are shortened.
 pub(crate) fn lines(part: &Part, limit: usize) -> Vec<Line> {
     let mut layout = Layout {
         lines: vec![Line::default()],
         limit,
     };
-    layout.place(part, 0);
+    if flat_width(part) > limit {
+        layout.place(&shortened(part), 0);
+    } else {
+        layout.place(part, 0);
+    }
     layout.lines
+}
+
+/// The same, where `...` stands for what is in the brackets of a long part that is the same on both
+/// sides, because it does not help to find the difference.
+fn shortened(part: &Part) -> Part {
+    match part {
+        Part::Same(text) => Part::Same(without_brackets(text)),
+        Part::Sequence(parts) => Part::Sequence(parts.iter().map(shortened).collect()),
+        Part::List(list) => Part::List(List {
+            open: list.open.clone(),
+            items: list
+                .items
+                .iter()
+                .map(|item| Item {
+                    only: item.only,
+                    part: match item.only {
+                        Some(_) => item.part.clone(),
+                        None => shortened(&item.part),
+                    },
+                })
+                .collect(),
+            close: list.close.clone(),
+        }),
+        Part::Changed { .. } | Part::Fits { .. } | Part::Only(..) => part.clone(),
+    }
+}
+
+/// `Map[...]` for `Map[String, Array[Order]]`, if that is long.
+fn without_brackets(text: &str) -> String {
+    const LONG: usize = 20;
+    if width(text) <= LONG {
+        return text.to_owned();
+    }
+    let mut short = String::new();
+    let mut depth = 0_usize;
+    let mut has_left_out = false;
+    for c in text.chars() {
+        if matches!(c, ')' | ']') {
+            depth = depth.saturating_sub(1);
+            if depth == 0 && has_left_out {
+                short.push_str("...");
+                has_left_out = false;
+            }
+        }
+        if depth == 0 {
+            short.push(c);
+        } else {
+            has_left_out = true;
+        }
+        if matches!(c, '(' | '[') {
+            depth += 1;
+        }
+    }
+    short
 }
 
 struct Layout {
@@ -176,10 +242,18 @@ impl Layout {
         let (mut expected_before, mut actual_before) = (false, false);
         for item in &list.items {
             let (expected, actual) = (is_on(item, Side::Expected), is_on(item, Side::Actual));
+            let is_optional = matches!(item.part, Part::Fits { .. });
+            let one = |side| {
+                if is_optional {
+                    Piece::fits(side, ", ".to_owned())
+                } else {
+                    Piece::only(side, ", ".to_owned())
+                }
+            };
             let separator = match (expected && expected_before, actual && actual_before) {
                 (true, true) => Some(Piece::same(", ")),
-                (true, false) => Some(Piece::only(Side::Expected, ", ".to_owned())),
-                (false, true) => Some(Piece::only(Side::Actual, ", ".to_owned())),
+                (true, false) => Some(one(Side::Expected)),
+                (false, true) => Some(one(Side::Actual)),
                 (false, false) => None,
             };
             if let Some(separator) = separator {
@@ -209,6 +283,10 @@ impl Layout {
 
     fn item(&mut self, item: &Item, tail: usize) {
         match item.only {
+            // One that the other side may leave out.
+            Some(side) if matches!(item.part, Part::Fits { .. }) => {
+                self.push(Piece::fits(side, item.part.text(side)));
+            }
             Some(side) => self.push(Piece::only(side, item.part.text(side))),
             None => self.place(&item.part, tail),
         }
