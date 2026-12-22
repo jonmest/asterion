@@ -23,13 +23,13 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
 "#;
 
 /// Asks for `path` on `connection`.
-fn ask(connection: &mut TcpStream, path: &str) {
+pub(super) fn ask(connection: &mut TcpStream, path: &str) {
     let request = format!("GET {path} HTTP/1.1\r\nhost: a\r\n\r\n");
     connection.write_all(request.as_bytes()).unwrap();
 }
 
 /// What comes on `connection` within `limit`, up to the path that the answer ends with.
-fn answer(connection: &mut TcpStream, path: &str, limit: Duration) -> bool {
+pub(super) fn answer(connection: &mut TcpStream, path: &str, limit: Duration) -> bool {
     connection.set_read_timeout(Some(limit)).unwrap();
     let mut text = Vec::new();
     let mut part = [0; 1024];
@@ -47,7 +47,7 @@ fn answer(connection: &mut TcpStream, path: &str, limit: Duration) -> bool {
 }
 
 /// A new connection, once the server listens.
-fn connect(port: &str) -> TcpStream {
+pub(super) fn connect(port: &str) -> TcpStream {
     let address = format!("127.0.0.1:{port}");
     for _ in 0..200 {
         if let Ok(connection) = TcpStream::connect(&address) {

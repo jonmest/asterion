@@ -3962,8 +3962,8 @@ const $ = (() => {
   });
 
   // part: server needs: addresses, core, http, keys, tasks
-  // The web server, which only Node has. A server keeps requests that arrive while nobody waits
-  // for them, in order. Each request body is read whole, at most 16 MB; a larger one is answered
+  // The web server, which only Node has. A server keeps requests that are complete while nobody
+  // waits for them, in the order in which they were. Each request body is read whole, at most 16 MB; a larger one is answered
   // with 413 without reaching the program.
   const MAX_REQUEST_BODY = 16 * 1024 * 1024;
   const openServers = new Map();
@@ -4066,13 +4066,11 @@ const $ = (() => {
     entry.skipped = true;
     entry.complete = true;
     entry.chunks = [];
-    if (entry.resolveReady !== undefined) entry.resolveReady();
   };
   const stopServerState = (server) => {
     if (server.closed) return;
     server.closed = true;
     openServers.delete(server.number);
-    for (const entry of server.queue) dropEntry(entry);
     server.queue = [];
     for (const asked of openAsked.values()) {
       if (asked.server === server) asked.entry.dropped = true;
@@ -4136,18 +4134,13 @@ const $ = (() => {
       parts: server.parts,
       bodyEnded: false,
       task: null,
-      ready: null,
-      resolveReady: undefined,
     };
-    entry.ready = new Promise((resolve) => {
-      entry.resolveReady = resolve;
-    });
     const settle = () => {
       if (entry.complete) return;
       entry.complete = true;
       if (!entry.dropped) entry.request.body = flattenChunks(entry.chunks, entry.total);
       entry.chunks = [];
-      entry.resolveReady();
+      server.queue.push(entry);
       wakeServer(server);
     };
     const skip = (status) => {
@@ -4155,7 +4148,6 @@ const $ = (() => {
       entry.skipped = true;
       entry.complete = true;
       entry.chunks = [];
-      entry.resolveReady();
       if (!entry.dropped && !res.writableEnded && !res.destroyed) {
         try {
           res.writeHead(status, { "content-length": "0" });
@@ -4169,30 +4161,24 @@ const $ = (() => {
       } catch {
         // The request is already gone.
       }
-      wakeServer(server);
     };
     res.on("close", () => {
       if (!res.writableFinished) cancelAskedTask(entry);
     });
     if (entry.parts) {
       entry.complete = true;
-      entry.resolveReady();
       req.pause();
       server.queue.push(entry);
       req.on("end", () => {
         entry.bodyEnded = true;
       });
       res.on("close", () => {
-        if (!entry.answered && !res.writableFinished) {
-          entry.dropped = true;
-          wakeServer(server);
-        }
+        if (!entry.answered && !res.writableFinished) entry.dropped = true;
       });
       wakeServer(server);
       return;
     }
     const declared = Number(req.headers["content-length"]);
-    server.queue.push(entry);
     req.on("data", (chunk) => {
       if (entry.skipped || entry.dropped) return;
       const part = chunk instanceof Uint8Array ? chunk : Uint8Array.from(chunk);
@@ -4204,19 +4190,10 @@ const $ = (() => {
       entry.chunks.push(part);
     });
     req.on("end", settle);
-    req.on("aborted", () => {
-      dropEntry(entry);
-      wakeServer(server);
-    });
-    req.on("error", () => {
-      dropEntry(entry);
-      wakeServer(server);
-    });
+    req.on("aborted", () => dropEntry(entry));
+    req.on("error", () => dropEntry(entry));
     res.on("close", () => {
-      if (!entry.answered && !res.writableFinished) {
-        dropEntry(entry);
-        wakeServer(server);
-      }
+      if (!entry.answered && !res.writableFinished) dropEntry(entry);
     });
     if (Number.isFinite(declared) && declared > MAX_REQUEST_BODY) skip(413);
   };
@@ -4389,13 +4366,7 @@ const $ = (() => {
     if (server === undefined || server.closed) panic("the server was stopped");
     while (true) {
       while (server.queue.length > 0) {
-        const entry = server.queue[0];
-        if (!entry.complete) {
-          yield new PromiseWait(entry.ready, () => {});
-          if (server.closed) break;
-          continue;
-        }
-        server.queue.shift();
+        const entry = server.queue.shift();
         if (entry.skipped || entry.dropped) continue;
         lastStream = newStreamNumber();
         const number = lastStream;
