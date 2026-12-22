@@ -14,6 +14,7 @@ fn uses_everything(callee: u32) -> Function {
     let number = |name: &str| Local {
         name: name.to_owned(),
         class: Class::Number,
+        site: None,
     };
     let values = vec![
         Value::Call(FunctionId(callee), Vec::new()),
