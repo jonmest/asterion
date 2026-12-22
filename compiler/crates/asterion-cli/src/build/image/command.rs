@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use std::slice;
 
 use asterion_codegen_native::Machine;
-use asterion_compile::{Library, PackageTarget};
+use asterion_compile::PackageTarget;
 use toml::Table;
 
 use crate::build;
@@ -23,6 +23,7 @@ use crate::build::record::{self, Build, File};
 use crate::disk::{self, Use};
 use crate::packages::manifest;
 use crate::packages::search::targets::{self, Purpose};
+use crate::program::Session;
 use crate::text;
 
 /// The user and the group that the program runs as: not root, and by number, so that the image
@@ -50,7 +51,7 @@ struct Subject<'build> {
 pub(crate) fn build(
     path: &Path,
     machine: Option<Machine>,
-    library: &Library,
+    library: &Session,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
     if let Err(problem) = targets::chosen(path, Some(PackageTarget::Native), Purpose::Program) {
@@ -72,7 +73,7 @@ pub(crate) fn build(
 pub(crate) fn build_app(
     app: &App,
     machine: Option<Machine>,
-    library: &Library,
+    library: &Session,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
     if let Err(error) = app.check() {
@@ -144,7 +145,7 @@ fn settings(path: &Path) -> Settings {
 fn write(
     subject: &Subject<'_>,
     machine: Option<Machine>,
-    library: &Library,
+    library: &Session,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
     let Some(prepared) = native::prepared(subject.program, library, err)? else {

@@ -5,11 +5,11 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use asterion_compile::{Change, Library, Number, Surface};
+use asterion_compile::{Change, Number, Surface};
 
 use crate::packages::lock::Mode;
 use crate::packages::version::{Numbers, Version};
-use crate::program;
+use crate::program::{self, Session};
 
 /// A state of a package: what other packages see of it, and the version that it says.
 pub(crate) struct State {
@@ -45,7 +45,7 @@ impl Comparison {
 
 /// The state of the package at `path`. `None` if it has errors, which are then shown.
 pub(crate) fn state(path: &Path, mode: Mode, err: &mut impl Write) -> io::Result<Option<State>> {
-    let Some(compiled) = program::compile_as(path, mode, &Library::for_few(), err)? else {
+    let Some(compiled) = program::compile_as(path, mode, &Session::new(), err)? else {
         return Ok(None);
     };
     let version = compiled.version.clone();

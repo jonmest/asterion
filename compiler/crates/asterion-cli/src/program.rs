@@ -2,6 +2,7 @@
 
 mod compile;
 mod input;
+mod session;
 mod sources;
 
 pub(crate) use compile::{
@@ -9,4 +10,5 @@ pub(crate) use compile::{
     compile_files, compile_silently, compile_tests, is_trusted,
 };
 pub(crate) use input::{INPUT, compile_to_run};
+pub(crate) use session::Session;
 pub(crate) use sources::{Files, root, sources};

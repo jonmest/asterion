@@ -4,8 +4,6 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use asterion_compile::Library;
-
 use crate::build::app::{self, App};
 use crate::build::record::File;
 use crate::build::target::{self, Target};
@@ -13,6 +11,7 @@ use crate::build::{self, native, record};
 use crate::disk::{self, Use};
 use crate::packages::manifest;
 use crate::packages::search::targets::Purpose;
+use crate::program::Session;
 use crate::text;
 
 /// Builds the service of `app` in its own package, for the machine of `asked` or for this one. Gives
@@ -20,7 +19,7 @@ use crate::text;
 pub(crate) fn service(
     app: &App,
     asked: Option<Target>,
-    library: &Library,
+    library: &Session,
     err: &mut impl Write,
 ) -> io::Result<Option<PathBuf>> {
     match target::chosen(&app.service, asked, Purpose::Program, err)? {
@@ -46,7 +45,7 @@ pub(crate) fn build_at(
 ) -> io::Result<Option<ExitCode>> {
     match app::at(path) {
         Ok(None) => Ok(None),
-        Ok(Some(app)) => build(&app, target, &Library::for_few(), err).map(Some),
+        Ok(Some(app)) => build(&app, target, &Session::new(), err).map(Some),
         Err(error) => {
             writeln!(err, "{error}")?;
             Ok(Some(ExitCode::FAILURE))
@@ -58,7 +57,7 @@ pub(crate) fn build_at(
 fn build(
     app: &App,
     target: Option<Target>,
-    library: &Library,
+    library: &Session,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
     if let Err(error) = app.check() {

@@ -106,7 +106,7 @@
   - A package belongs to the nearest workspace above it, if that one lists it. The `asterion.lock` of all packages of a workspace is the one next to the file of the workspace (`[PKG-08]`); they have none of their own.
   - A package from Git has one commit in the whole workspace. Packages of the workspace that name different commits of it are an error.
   - `asterion update` writes the lock file for all packages of the workspace, wherever it is started.
-  - `asterion check`, `asterion test`, `asterion build`, and `asterion audit` for the directory of the workspace run for each of its packages, in the order of the list. The other commands need one package. For an app, `asterion build` and `asterion dev` do what `[PKG-30]` says instead.
+  - `asterion check`, `asterion test`, `asterion build`, and `asterion audit` for the directory of the workspace run for each of its packages, in the order of the list. A mistake in a package that others of them use is shown once. The other commands need one package. For an app, `asterion build` and `asterion dev` do what `[PKG-30]` says instead.
   - The packages of a workspace use each other by `path`, like other packages. `[trust]` stays with each program (`[PKG-11]`).
 - **[PKG-20]** **A new package:** `asterion new <name>` makes the directory `<name>` with a package of that name in it. `asterion init` makes one in the current directory, and the name of the directory is the name of the package. Either writes:
   - `asterion.toml` with `name` and the version `0.1.0`, and no dependencies;

@@ -4,7 +4,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use asterion_compile::{Library, PackageTarget};
+use asterion_compile::PackageTarget;
 
 use crate::build::dist;
 use crate::build::foreign::{self, Wanted};
@@ -12,7 +12,7 @@ use crate::build::page;
 use crate::build::record::{Build, File};
 use crate::changes;
 use crate::disk::{self, Use};
-use crate::program::{self, Compiled, Place};
+use crate::program::{self, Compiled, Place, Session};
 use crate::text;
 
 /// Writes the program at `path` as a JavaScript module that a page can load: `dist/main.js`,
@@ -20,7 +20,7 @@ use crate::text;
 /// page of its own (PKG-21). The
 /// foreign code of a dependency `ui` is in `dist/foreign-ui`. `dist/build.json` says what went into
 /// the build (PKG-19). If `path` is a single file, `dist` is next to it.
-pub(crate) fn run(path: &Path, library: &Library, err: &mut impl Write) -> io::Result<ExitCode> {
+pub(crate) fn run(path: &Path, library: &Session, err: &mut impl Write) -> io::Result<ExitCode> {
     let Some(mut compiled) = program::compile(path, Some(PackageTarget::Browser), library, err)?
     else {
         return Ok(ExitCode::FAILURE);
