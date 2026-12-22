@@ -596,7 +596,7 @@ fn main() -> Unit does HttpServer, HttpSetup, Async, Fail[HttpError] {
 
 A client presents its certificate with `http.with_certificate(keys, fn() http.get(url))`, which has the effect `HttpsClient`.
 
-A server has at most 10000 connections open at once, and more wait until one closes. `http.serve_with` takes this number as a setting, next to bodies in parts and TLS: `http.serve_with(address, { http.settings() with connections: 500 }, answer)` has at most 500, with the effect `HttpSetup`. A connection on which no request was open for 5 seconds is closed.
+A server has at most 10000 connections open at once, and more wait until one closes. `http.serve_with` takes this number as a setting, next to bodies in parts and TLS: `http.serve_with(address, { http.settings() with connections: 500 }, answer)` has at most 500, with the effect `HttpSetup`. A connection on which no request was open for 5 seconds is closed, and so is one whose client sends nothing of a body for 10 seconds while the server waits for it.
 
 A program in a browser can ask servers, but cannot be one: `serve` and `serve_tls` fail there with `NotAllowed`. It cannot send a body in parts either, because `fetch` in a browser cannot do that everywhere.
 

@@ -20,9 +20,19 @@ use crate::writers;
 
 /// A request that waits for its answer.
 struct Waiting {
-    answer: oneshot::Sender<Response<Outgoing>>,
+    /// Takes the answer, unless the connection of the request was cut off.
+    answer: Option<oneshot::Sender<Response<Outgoing>>>,
     gone: Arc<Gone>,
     peer: Arc<Peer>,
+}
+
+impl Waiting {
+    /// Sends the answer. A client that went away gets nothing.
+    fn send(self, response: Response<Outgoing>) {
+        if let Some(answer) = self.answer {
+            drop(answer.send(response));
+        }
+    }
 }
 
 /// How many parts the table of waiting requests has, each with a lock of its own, so that the
@@ -49,7 +59,11 @@ pub(crate) fn waits(
     gone: Arc<Gone>,
     peer: Arc<Peer>,
 ) {
-    let waiting = Waiting { answer, gone, peer };
+    let waiting = Waiting {
+        answer: Some(answer),
+        gone,
+        peer,
+    };
     part(number).insert(number, waiting);
 }
 
@@ -63,6 +77,14 @@ pub(crate) fn watch_of(number: u64) -> Option<Arc<Gone>> {
     part(number)
         .get(&number)
         .map(|waiting| Arc::clone(&waiting.gone))
+}
+
+/// Cuts off the client of the request `number` if it waits: hyper closes the connection, and an
+/// answer that still comes goes nowhere.
+pub(crate) fn cut_off(number: u64) {
+    if let Some(waiting) = part(number).get_mut(&number) {
+        waiting.answer = None;
+    }
 }
 
 /// Forgets the request `number` if it waits: its request function stopped without an answer, so
@@ -123,7 +145,7 @@ pub fn answer(asked: u64, response: u64) -> Pair {
     let Some(made) = whole_response(response) else {
         return unsendable(&waiting.peer.from);
     };
-    drop(waiting.answer.send(made));
+    waiting.send(made);
     Pair {
         value: results::ok_number(0),
         status: 0,
@@ -141,7 +163,7 @@ pub fn answer_parts(asked: u64, status: u64, headers: u64) -> Pair {
         writers::forget(writer);
         return unsendable(&waiting.peer.from);
     };
-    drop(waiting.answer.send(made));
+    waiting.send(made);
     Pair {
         value: results::ok_object(shapes::writer(writer)),
         status: 0,

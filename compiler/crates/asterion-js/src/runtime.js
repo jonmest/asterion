@@ -4094,10 +4094,33 @@ const $ = (() => {
     for (const server of [...openServers.values()]) stopServerState(server);
     openServers.clear();
   };
+  // How long a client may take for the head of a request, and how long it may send nothing of a
+  // body that the server waits for.
+  const WAITING_FOR_A_HEAD = 5000;
+  const WAITING_FOR_A_BODY = 10000;
+  // The code of HTTP/2 for a stream that is not needed anymore.
+  const CANCEL = 8;
+  // Ends a request whose client sends nothing: its connection, or over HTTP/2 only its stream.
+  const cutOff = (req) => {
+    if (req.httpVersionMajor === 2) req.stream.close(CANCEL);
+    else req.destroy();
+  };
+  // Cuts off a request whose body the server reads, or lets go, when nothing of it comes.
+  const watchBody = (req) => {
+    const { headers } = req;
+    const isPlain = req.httpVersionMajor !== 2;
+    if (isPlain && !("content-length" in headers || "transfer-encoding" in headers)) return;
+    const timer = setTimeout(cutOff, WAITING_FOR_A_BODY, req);
+    const stop = () => clearTimeout(timer);
+    req.on("data", () => timer.refresh());
+    req.on("end", stop);
+    req.on("close", stop);
+  };
   const requestArrived = (server, req, res) => {
     req.on("error", () => {});
     res.on("error", () => {});
     const method = httpMethod(req.method);
+    if (method === null || !server.parts) watchBody(req);
     if (method === null) {
       if (!res.writableEnded && !res.destroyed) {
         try {
@@ -4223,10 +4246,17 @@ const $ = (() => {
   };
   // A server of HTTP, or of HTTP/2 and HTTP/1.1 over TLS with `keys` (PRG-18).
   const createNodeServer = (http, read, clients) => {
-    if (read === null) return http.createServer();
+    // Node would end a body that takes more than 5 minutes, also one that comes steadily.
+    const times = {
+      headersTimeout: WAITING_FOR_A_HEAD,
+      requestTimeout: 0,
+      connectionsCheckingInterval: 1000,
+    };
+    if (read === null) return http.createServer(times);
     const http2 = globalThis.process.getBuiltinModule("node:http2");
     return http2.createSecureServer({
       ...read,
+      ...times,
       requestCert: clients.tag !== "NotAsked",
       rejectUnauthorized: clients.tag === "Required",
       allowHTTP1: true,
@@ -4495,10 +4525,14 @@ const $ = (() => {
   };
   const bodyReader = (entry) => {
     const req = entry.req;
-    const pending = { chunks: [], ended: entry.bodyEnded, failed: null, wake: null };
+    const pending = { chunks: [], ended: entry.bodyEnded, failed: null, wake: null, timer: null };
+    const forget = () => {
+      clearTimeout(pending.timer);
+      pending.wake = null;
+    };
     const wake = () => {
       const waiter = pending.wake;
-      pending.wake = null;
+      forget();
       if (waiter !== null) waiter();
     };
     req.on("data", (chunk) => {
@@ -4527,18 +4561,17 @@ const $ = (() => {
             else if (pending.failed !== null) reject(pending.failed);
             else {
               pending.wake = attempt;
+              pending.timer = setTimeout(cutOff, WAITING_FOR_A_BODY, req);
               req.resume();
             }
           };
           attempt();
         }),
       // A read whose wait was cancelled leaves its chunk for the next read.
-      forget: () => {
-        pending.wake = null;
-      },
+      forget,
       cancel: () => {
         pending.chunks = [];
-        pending.wake = null;
+        forget();
       },
     };
   };

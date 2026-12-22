@@ -13,25 +13,19 @@ use asterion_runtime_values::bytes;
 use http_body_util::BodyExt;
 use hyper::body::{Bytes, Incoming};
 use tokio::sync::Mutex as Lock;
+use tokio::time;
 
 use crate::client::AnswerBody;
 use crate::kept;
-use crate::problems::{self, HttpProblem};
+use crate::problems::HttpProblem;
 use crate::server::answers;
-
-/// Whose body a stream reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Source {
-    /// The answer to a request of the client.
-    Answer,
-    /// A request of a server in parts.
-    Request,
-}
+use crate::server::arrived::SILENCE;
+use crate::server::gone::Gone;
 
 /// Where the bytes of a body come from.
 enum Body {
-    /// A body of hyper, which a server reads in parts.
-    Incoming(Incoming),
+    /// A request of a server in parts.
+    Request(Incoming),
     /// An answer of the client, decoded as it is read.
     Answer(AnswerBody),
 }
@@ -47,25 +41,26 @@ struct Reading {
 /// A stream that is open.
 struct Open {
     url: String,
-    source: Source,
+    /// For the body of a request: what knows whether its client went away.
+    gone: Option<Arc<Gone>>,
     reading: Lock<Reading>,
 }
 
 /// The streams that are open, by their number.
 static OPEN: Mutex<BTreeMap<u64, Arc<Open>>> = Mutex::new(BTreeMap::new());
 
-/// Keeps `body` as the open stream `number`.
-pub(super) fn keep(number: u64, url: &str, body: Incoming, source: Source) {
-    insert(number, url, Body::Incoming(body), source);
+/// Keeps the body of the request `number` of a server in parts as an open stream.
+pub(super) fn keep_request(number: u64, url: &str, body: Incoming, gone: Arc<Gone>) {
+    insert(number, url, Body::Request(body), Some(gone));
 }
 
 /// Keeps the answer `body` of the client as the open stream `number`.
 pub(super) fn keep_answer(number: u64, url: &str, body: AnswerBody) {
-    insert(number, url, Body::Answer(body), Source::Answer);
+    insert(number, url, Body::Answer(body), None);
 }
 
 /// Keeps a body as the open stream `number`.
-fn insert(number: u64, url: &str, body: Body, source: Source) {
+fn insert(number: u64, url: &str, body: Body, gone: Option<Arc<Gone>>) {
     let reading = Reading {
         body,
         buffered: Bytes::new(),
@@ -73,7 +68,7 @@ fn insert(number: u64, url: &str, body: Body, source: Source) {
     };
     let open = Open {
         url: url.to_owned(),
-        source,
+        gone,
         reading: Lock::new(reading),
     };
     let mut streams = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -102,7 +97,15 @@ pub fn read(stream: u64, count: u64) -> Pair {
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let waited = reactor::wait(async move {
         let mut reading = found.reading.lock().await;
-        next(&mut reading, count, found.source).await
+        let Some(gone) = &found.gone else {
+            return next(&mut reading, count).await;
+        };
+        let read = time::timeout(SILENCE, next(&mut reading, count)).await;
+        read.unwrap_or_else(|_| {
+            answers::cut_off(number);
+            gone.left();
+            Err(HttpProblem::client_gone())
+        })
     });
     results::answer(waited, |read| match read {
         Ok(bytes) => results::ok_object(bytes::array(&bytes)),
@@ -111,20 +114,17 @@ pub fn read(stream: u64, count: u64) -> Pair {
 }
 
 /// The next bytes of a body, at most `count`.
-async fn next(reading: &mut Reading, count: usize, source: Source) -> Result<Bytes, HttpProblem> {
+async fn next(reading: &mut Reading, count: usize) -> Result<Bytes, HttpProblem> {
     if !reading.buffered.is_empty() {
         let taken = count.min(reading.buffered.len());
         return Ok(reading.buffered.split_to(taken));
     }
     while !reading.ended {
         let frame = match &mut reading.body {
-            Body::Incoming(body) => body.frame().await.map(|frame| match frame {
-                Ok(frame) => Ok(frame),
-                Err(error) => Err(match source {
-                    Source::Answer => problems::of_hyper(&error),
-                    Source::Request => HttpProblem::client_gone(),
-                }),
-            }),
+            Body::Request(body) => {
+                let frame = body.frame().await;
+                frame.map(|frame| frame.map_err(|_| HttpProblem::client_gone()))
+            }
             Body::Answer(body) => body.frame().await,
         };
         match frame {
@@ -175,10 +175,7 @@ pub(crate) fn unused(number: u64) {
 /// Forgets the body of the request `number` of a server in parts, when its request function ends.
 pub fn end_body(number: u64) {
     let mut streams = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    if streams
-        .get(&number)
-        .is_some_and(|open| open.source == Source::Request)
-    {
+    if streams.get(&number).is_some_and(|open| open.gone.is_some()) {
         streams.remove(&number);
     }
 }

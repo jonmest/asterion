@@ -31,7 +31,7 @@ use super::secure::{self, Keys};
 use crate::io::Io;
 use crate::problems::{self, HttpProblem};
 use crate::shapes::{self, Settings, Tls};
-use crate::streams::{self, Source};
+use crate::streams;
 use crate::timer;
 
 /// A server that listens.
@@ -44,9 +44,7 @@ struct Server {
 }
 
 /// How long a connection may wait for the head of a request, between requests and before the
-/// first one: then it is closed. Node, under the JavaScript target, closes a connection that waits
-/// between requests after 5 seconds as well, but waits 60 seconds for the first head and for one
-/// that has begun. The same time holds between the requests of HTTP/2 (`idle.rs`).
+/// first one: then it is closed, as on JavaScript. The same time holds between the requests of HTTP/2 (`idle.rs`).
 pub(super) const WAITING_FOR_A_HEAD: Duration = Duration::from_secs(5);
 
 /// How many connections a server has open at once, unless its settings say another number.
@@ -252,7 +250,8 @@ pub fn next(server: u64) -> Pair {
 fn asked(arrived: Arrived) -> u64 {
     let number = handles::number(Handle::Asked);
     if let Some(in_parts) = arrived.in_parts {
-        streams::keep(number, &in_parts.url, in_parts.body, Source::Request);
+        let gone = Arc::clone(&arrived.gone);
+        streams::keep_request(number, &in_parts.url, in_parts.body, gone);
     }
     let request = arrived.request.take();
     let asked = shapes::asked(number, request, &arrived.peer);

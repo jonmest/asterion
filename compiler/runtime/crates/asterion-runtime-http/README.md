@@ -31,6 +31,8 @@ files), `rustls` with `ring`, `rustls-native-certs`, `tokio`, and `tokio-rustls`
     the others in the system (`servers.rs`). It lets the program have as many files open as the
     system allows (`open_files.rs`). A connection of HTTP/2 is closed when no request was open for
     5 seconds, as hyper does for HTTP/1.1, and carries at most 100 requests at once (`idle.rs`).
+    A request whose client sends nothing of the body for 10 seconds, while the server or the
+    program waits for it, is cut off (`arrived.rs`, `streams.rs`).
 - **The features `tls` and `compression`.** TLS and HTTP/2, for the client and for servers, which
   the start program without them leaves out (`client/without_tls.rs`, `server/without_tls.rs`),
   and brotli and zstd for answers of the client (decision 0035). `executor.rs` runs the work of

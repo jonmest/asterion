@@ -1,15 +1,20 @@
 //! A request that arrives at a server: the server reads its body whole, or keeps it to be read in
 //! parts, and gives it to the program, then waits for the answer of the program.
 
+use std::error::Error;
 use std::mem;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
+use std::time::Duration;
 
 use asterion_runtime_objects::objects;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
-use hyper::body::{Bytes, Incoming};
+use hyper::body::{Body, Bytes, Frame, Incoming, SizeHint};
 use hyper::header::{CONTENT_LENGTH, HOST};
 use hyper::{Request, Response, StatusCode, Version};
 use tokio::sync::{mpsc, oneshot};
+use tokio::time::{self, Sleep};
 
 use super::gone::{Gone, Watch};
 use crate::outgoing::{Broken, Outgoing};
@@ -18,6 +23,55 @@ use crate::shapes;
 /// The largest body of a request that a server reads whole. A larger one is answered with 413
 /// without reaching the program.
 const MOST: usize = 16 * 1024 * 1024;
+
+/// How long a client may send nothing of a body that the server waits for.
+pub(crate) const SILENCE: Duration = Duration::from_secs(10);
+
+/// A body that fails when nothing of it came for `SILENCE`.
+struct Steady<B> {
+    body: B,
+    /// Ends when nothing came for too long, while the server waits.
+    silence: Option<Pin<Box<Sleep>>>,
+}
+
+impl<B> Body for Steady<B>
+where
+    B: Body<Data = Bytes> + Unpin,
+    B::Error: Error + Send + Sync + 'static,
+{
+    type Data = Bytes;
+    type Error = Box<dyn Error + Send + Sync>;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
+        if let Poll::Ready(frame) = Pin::new(&mut self.body).poll_frame(context) {
+            // A frame of HTTP/2 without bytes is no progress.
+            let empty =
+                matches!(&frame, Some(Ok(frame)) if frame.data_ref().is_some_and(Bytes::is_empty));
+            if !empty {
+                self.silence = None;
+            }
+            return Poll::Ready(frame.map(|frame| frame.map_err(Into::into)));
+        }
+        let silence = self
+            .silence
+            .get_or_insert_with(|| Box::pin(time::sleep(SILENCE)));
+        silence
+            .as_mut()
+            .poll(context)
+            .map(|()| Some(Err(Broken.into())))
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.body.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        self.body.size_hint()
+    }
+}
 
 /// How a server gives the bodies of requests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,13 +176,19 @@ pub(crate) async fn arrived(
     let request = Request::from_parts(parts, ());
     let (whole, in_parts) = match arrival.bodies {
         Bodies::InParts => (Bytes::new(), Some(incoming)),
-        Bodies::Whole => match Limited::new(incoming, MOST).collect().await {
-            Ok(collected) => (collected.to_bytes(), None),
-            Err(error) if error.is::<LengthLimitError>() => {
-                return Ok(empty(StatusCode::PAYLOAD_TOO_LARGE));
+        Bodies::Whole => {
+            let body = Steady {
+                body: incoming,
+                silence: None,
+            };
+            match Limited::new(body, MOST).collect().await {
+                Ok(collected) => (collected.to_bytes(), None),
+                Err(error) if error.is::<LengthLimitError>() => {
+                    return Ok(empty(StatusCode::PAYLOAD_TOO_LARGE));
+                }
+                Err(_) => return Err(Broken),
             }
-            Err(_) => return Err(Broken),
-        },
+        }
     };
     // The values of the program are made once the body is whole, so that nothing holds them while
     // it comes.

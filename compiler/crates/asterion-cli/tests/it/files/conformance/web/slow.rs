@@ -103,3 +103,167 @@ fn a_connection_that_is_reset_while_it_waits_costs_no_place_on_both_targets() {
         assert_eq!(server.problems(), "", "{target}");
     }
 }
+
+// [PRG-18]
+#[test]
+fn a_connection_without_a_whole_head_is_closed_on_both_targets() {
+    for target in TARGETS {
+        let server = serving("slow_heads", target, ECHO);
+        let mut half = connect(&server.port);
+        half.write_all(b"GET /half HTTP/1.1\r\nhost:").unwrap();
+        let silent = connect(&server.port);
+        let mut waiting = connect(&server.port);
+        ask(&mut waiting, "/waiting");
+        assert!(!answer(&mut waiting, "/waiting", SOON), "{target}");
+        assert!(answer(&mut waiting, "/waiting", SOON), "{target}");
+        drop((half, silent));
+    }
+}
+
+/// A server over TLS with five places, which reads bodies whole or in parts as `PARTS` says, and
+/// answers with the size of the body. It prints when its function for `/parts` ends.
+const SIZES: &str = r#"import std/async with Async
+import std/clock with Duration
+import std/http with Http, HttpError, HttpServer, HttpSetup, Request, Response, Tls, TlsKeys
+
+fn size(request: Request) -> Response does Async, Console, Http, Fail[HttpError] {
+  if !PARTS { return http.response(200, "${request.body.len()}") }
+  if request.url == "/pause" { Async.sleep(Duration.millis(11000)) }
+  defer print_line("${request.url} ended")
+  let body = http.body_stream(request)
+  let mut total: usize = 0
+  let mut part = Http.read(body, 100)
+  while part.len() > 0 {
+    total = total + part.len()
+    part = Http.read(body, 100)
+  }
+  http.response(200, "${total}")
+}
+
+fn main() -> Unit does Async, Console, Http, HttpServer, HttpSetup, Fail[HttpError] {
+  let keys = TlsKeys { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
+  let tls = Some(Tls { keys, clients: NotAsked })
+  let settings = { http.settings() with connections: 5, in_parts: PARTS, tls }
+  let probe = HttpSetup.listen("127.0.0.1:0", settings)
+  let address = http.address(probe)
+  HttpServer.stop(probe)
+  print_line(address)
+  http.serve_with(address, settings, size)
+}
+"#;
+
+/// Fills the five places of the server: with a connection that says nothing, a body over HTTP/1.1
+/// and one over HTTP/2 that stop, a body that comes slowly, and a client that pauses while the
+/// program does not read. A sixth waits for a place. Says how each ended, and which of them ended
+/// between 9.5 and 13 seconds.
+const STOPS: &str = r#"
+const fs = require("node:fs");
+const http2 = require("node:http2");
+const net = require("node:net");
+const tls = require("node:tls");
+const port = Number(process.env.PORT);
+const ca = fs.readFileSync(`${process.env.CERTS}/root.pem`);
+const wait = (time) => new Promise((done) => setTimeout(done, time));
+const plain = () =>
+  new Promise((done, failed) => {
+    const socket = net.connect(port, "127.0.0.1", () => done(socket));
+    socket.on("error", failed);
+  });
+const patiently = async () => {
+  for (let turn = 0; turn < 200; turn += 1) {
+    try {
+      return await plain();
+    } catch {
+      await wait(20);
+    }
+  }
+};
+let start = 0;
+const closed = (what) =>
+  new Promise((done) => {
+    what.on("error", () => {});
+    what.on("close", () => {
+      const after = Date.now() - start;
+      done(after > 9500 && after < 13000 ? "closed" : `closed after ${after}`);
+    });
+  });
+const secure = () => tls.connect({ port, host: "127.0.0.1", servername: "localhost", ca });
+const answered = (socket) =>
+  new Promise((done) => {
+    let text = "";
+    socket.on("data", (part) => (text += part));
+    socket.on("error", (error) => done(error.code));
+    socket.on("close", () => done(text.split("\r\n\r\n").pop()));
+  });
+const head = (path, size) =>
+  `POST ${path} HTTP/1.1\r\nhost: a\r\nconnection: close\r\ncontent-length: ${size}\r\n\r\n`;
+(async () => {
+  const silent = await patiently();
+  start = Date.now();
+  const results = [closed(silent)];
+  const half = secure();
+  half.write(`${head("/half", 5)}he`);
+  results.push(closed(half));
+  const session = http2.connect(`https://localhost:${port}`, { ca });
+  session.on("error", () => {});
+  const stream = session.request({ ":path": "/stream", ":method": "POST" });
+  stream.write("he");
+  results.push(closed(stream));
+  const steady = secure();
+  steady.write(head("/steady", 7));
+  results.push(answered(steady));
+  for (let turn = 0; turn < 7; turn += 1) setTimeout(() => steady.write("a"), turn * 1900);
+  const pause = secure();
+  pause.write(head("/pause", 4));
+  results.push(answered(pause));
+  setTimeout(() => pause.write("rest"), PARTS ? 11500 : 100);
+  await wait(500);
+  const last = secure();
+  last.write(head("/last", 0));
+  results.push(answered(last));
+  console.log((await Promise.all(results)).join(" "));
+  process.exit();
+})();
+"#;
+
+/// Runs the clients that stop against a server on `target`.
+fn stops(target: &str, parts: &str) -> Vec<String> {
+    let name = format!("slow_stops_{parts}");
+    let server = serving(&name, target, &SIZES.replace("PARTS", parts));
+    let printed = by_node(&STOPS.replace("PARTS", parts), &server.port);
+    assert_eq!(printed, "closed closed closed 7 4 0\n", "{target}");
+    server.printed()
+}
+
+// [PRG-18]
+#[test]
+fn a_body_that_stops_loses_its_place_on_native() {
+    stops("native", "false");
+}
+
+// [PRG-18]
+#[test]
+fn a_body_that_stops_loses_its_place_on_javascript() {
+    stops("javascript", "false");
+}
+
+/// The functions of a server in parts that ended: all, also those whose client stopped.
+const ENDED: [&str; 5] = [
+    "/half ended",
+    "/last ended",
+    "/pause ended",
+    "/steady ended",
+    "/stream ended",
+];
+
+// [PRG-19]
+#[test]
+fn a_body_in_parts_that_stops_ends_its_function_on_native() {
+    assert_eq!(stops("native", "true"), ENDED);
+}
+
+// [PRG-19]
+#[test]
+fn a_body_in_parts_that_stops_ends_its_function_on_javascript() {
+    assert_eq!(stops("javascript", "true"), ENDED);
+}

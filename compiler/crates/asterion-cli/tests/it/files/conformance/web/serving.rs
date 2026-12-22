@@ -1,7 +1,7 @@
 //! Programs that serve until the test ends, on either target.
 
 use std::io::{BufRead, BufReader, Read};
-use std::process::{Child, ChildStderr, Command, Stdio};
+use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
 
 use crate::files::conformance::same;
 use crate::files::conformance::tls;
@@ -12,6 +12,7 @@ pub(super) const TARGETS: [&str; 2] = ["javascript", "native"];
 /// A program that serves, which is killed when the test ends.
 pub(super) struct Serving {
     process: Child,
+    output: BufReader<ChildStdout>,
     problems: ChildStderr,
     /// The port in the first line that it printed, which is its address.
     pub(super) port: String,
@@ -24,6 +25,16 @@ impl Serving {
         let mut text = String::new();
         self.problems.read_to_string(&mut text).unwrap();
         text
+    }
+
+    /// Ends the program, and gives back the lines that it printed after its address, sorted.
+    pub(super) fn printed(mut self) -> Vec<String> {
+        drop(self.process.kill());
+        let mut text = String::new();
+        self.output.read_to_string(&mut text).unwrap();
+        let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+        lines.sort();
+        lines
     }
 }
 
@@ -75,6 +86,7 @@ pub(super) fn serving(name: &str, target: &str, source: &str) -> Serving {
     let port = port.to_owned();
     Serving {
         process,
+        output,
         problems,
         port,
     }
