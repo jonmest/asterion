@@ -38,13 +38,9 @@
   - The names after `with` are needed. A whole module is not passed on: others import `net/route` by its path, if it has something for them. A name is passed on as it is, and not under another one.
   - The names can also be used in the index itself, but the import gives the module no name there: `import yaml/parser` does, next to it. So `pub import shapes/area with area` is fine, and `as` is an error.
   - A name that is passed on is never unused (`[ARC-21]`). An index can have declarations and other imports of its own, and several imports that pass on names of one module.
-- **[MOD-34]** **One place for each name:** A declaration has one module that others import it from. So a module can pass on only what `pub(pkg)` makes visible to it, and each name of a module can be passed on by one index only. A `pub import` of something that is `pub` already is an error, also if it is from another package, and so is a second index for one name. The word before a declaration says who can import it from its own file, and the word before `import` who can import it from the index:
+- **[MOD-34]** **One place for each name:** A declaration has one module that others import it from. So a module can pass on only what `pub(pkg)` makes visible to it, and each name of a module can be passed on by one index only. A `pub import` of something that is `pub` already is an error, also if it is from another package, and so is a second index for one name. The word before a declaration says who can import it from its own file, and the word before `import` who can import it from the index. If `src/yaml/lib.ast` has the import above, `src/yaml/parser.ast` has:
   ```ml
-  // src/yaml/parser.ast
-  pub(pkg) fn parse(text: String) -> Json does Fail[DecodeError] { ... }
-
-  // src/yaml/lib.ast
-  pub import yaml/parser with parse
+  pub(pkg) fn parse(text: String) -> Json { read(text) }
   ```
   - An index can pass on what another index passes on with `pub(pkg) import`. The last one is the place of the name.
   - **The same thing everywhere:** What is passed on is the same declaration, wherever it is imported from. Messages, the editor, the documentation (`[CMD-06]`), and the comparison of versions (`[PKG-14]`) name its module as others import it: `yaml.parse`, and never `yaml/parser.parse`. The place of a line in a file, as in a panic (`[MODE-26]`), is still that of its file.

@@ -28,7 +28,8 @@ fn other_files(folder: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The names that the file `name` imports and that are files of `tests/conformance`.
+/// The names that the file `name` imports and that are files of `tests/conformance`, and the index of
+/// its folder.
 fn imports(name: &str) -> Vec<String> {
     let text = fs::read_to_string(root().join(file_of(name).unwrap())).unwrap();
     let imported = text.lines().filter_map(|line| {
@@ -38,7 +39,10 @@ fn imports(name: &str) -> Vec<String> {
     });
     let paths = imported.filter_map(|rest| rest.split_whitespace().next());
     let files = paths.filter(|path| file_of(path).is_some());
-    files.map(str::to_owned).collect()
+    // The functions of the types of a part can be behind the index of its folder.
+    let folder = name.rsplit_once('/').map(|(folder, _)| folder);
+    let index = folder.filter(|folder| root().join(folder).join("lib.ast").is_file());
+    files.chain(index).map(str::to_owned).collect()
 }
 
 /// The names in `part` and the files that they import, and those files import, sorted.

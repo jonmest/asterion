@@ -302,7 +302,8 @@ impl<'program> Missing<'program> {
                 owner: text(owner),
             },
         };
-        for item in items.iter().map(|given| given.item) {
+        let items = items.iter().map(|given| given.item);
+        for item in items {
             if item.variants(self.from).contains(&self.name) {
                 return Some(part(VARIANT, item));
             }

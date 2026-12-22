@@ -108,7 +108,8 @@ fn items(module: &Read, all: &[Read]) -> Vec<Item> {
     let mut items = Vec::new();
     let mut heading = String::new();
     let passing = module.passing.iter();
-    for import in passing.filter(|import| import.audience == Audience::Everyone) {
+    let passing = passing.filter(|import| import.audience == Audience::Everyone);
+    for import in passing {
         if !import.heading.is_empty() {
             heading.clone_from(&import.heading);
         }

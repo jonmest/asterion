@@ -143,7 +143,8 @@ impl Modules {
         let mut links = Vec::new();
         for (_, index) in self.iter() {
             let imports = trees(index).imports.iter();
-            for import in imports.filter(|import| import.passes_on()) {
+            let passing = imports.filter(|import| import.passes_on());
+            for import in passing {
                 let Some(from) = self.find_from(index, &import.path) else {
                     continue;
                 };
@@ -292,7 +293,8 @@ impl<'program> Program<'program> {
     fn passed_by_left_out(&self, file: FileId) -> Vec<Given<'program>> {
         let mut given = Vec::new();
         let imports = (self.trees)(file).imports.iter();
-        for import in imports.filter(|import| import.passes_on()) {
+        let passing = imports.filter(|import| import.passes_on());
+        for import in passing {
             // The library has no circles, so this comes to an end.
             let Some(from) = self.modules.find_in_library(&import.path) else {
                 continue;

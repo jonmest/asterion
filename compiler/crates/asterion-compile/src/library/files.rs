@@ -1,5 +1,6 @@
 //! The files of the standard library, which are inside the compiler.
 
+use super::folders::FOLDERS;
 use super::pages::PAGES;
 
 const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
@@ -470,60 +471,12 @@ const LIBRARY: &[(&str, &str)] = &[
         "std/debug",
         include_str!("../../../../../stdlib/src/debug.ast"),
     ),
-    (
-        "std/yaml/anchors",
-        include_str!("../../../../../stdlib/src/yaml/anchors.ast"),
-    ),
-    (
-        "std/yaml/block_text",
-        include_str!("../../../../../stdlib/src/yaml/block_text.ast"),
-    ),
-    (
-        "std/yaml/blocks",
-        include_str!("../../../../../stdlib/src/yaml/blocks.ast"),
-    ),
-    (
-        "std/yaml/cursor",
-        include_str!("../../../../../stdlib/src/yaml/cursor.ast"),
-    ),
-    (
-        "std/yaml/flow",
-        include_str!("../../../../../stdlib/src/yaml/flow.ast"),
-    ),
-    (
-        "std/yaml/lib",
-        include_str!("../../../../../stdlib/src/yaml/lib.ast"),
-    ),
-    (
-        "std/yaml/lines",
-        include_str!("../../../../../stdlib/src/yaml/lines.ast"),
-    ),
-    (
-        "std/yaml/maps",
-        include_str!("../../../../../stdlib/src/yaml/maps.ast"),
-    ),
-    (
-        "std/yaml/parser",
-        include_str!("../../../../../stdlib/src/yaml/parser.ast"),
-    ),
-    (
-        "std/yaml/plain",
-        include_str!("../../../../../stdlib/src/yaml/plain.ast"),
-    ),
-    (
-        "std/yaml/quoted",
-        include_str!("../../../../../stdlib/src/yaml/quoted.ast"),
-    ),
-    (
-        "std/yaml/writer",
-        include_str!("../../../../../stdlib/src/yaml/writer.ast"),
-    ),
 ];
 
 /// The standard library that the compiler brings: the path and the text of each module, in a
 /// fixed order. The prelude is the first one.
 pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
-    let files = LIBRARY.iter().chain(PAGES);
+    let files = LIBRARY.iter().chain(FOLDERS).chain(PAGES);
     let modules = files.map(|(path, text)| (path.strip_suffix(OF_FOLDER).unwrap_or(path), *text));
     [("prelude", PRELUDE)].into_iter().chain(modules)
 }
@@ -532,7 +485,7 @@ pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
 /// `std/yaml/lib.ast` for `std/yaml`, which is a folder.
 #[must_use]
 pub fn library_path(module: &str) -> String {
-    let mut files = LIBRARY.iter().chain(PAGES);
+    let mut files = LIBRARY.iter().chain(FOLDERS).chain(PAGES);
     let of_folder = files.any(|(path, _)| path.strip_suffix(OF_FOLDER) == Some(module));
     let end = if of_folder { OF_FOLDER } else { "" };
     format!("{module}{end}.ast")

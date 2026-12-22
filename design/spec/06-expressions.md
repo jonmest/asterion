@@ -168,13 +168,12 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-39]** `value.name(args)` calls the function `name` from the module that defines the type of `value`, passing `value` as the first argument. If that module has no visible function `name`, it looks in the index that passes the type on (`[MOD-33]`), and then in the next one. If none of them has one, it calls the trait method `name` implemented for the type. A trait takes part in this only if the calling module can name it: it is declared in that module, imported into it (directly, or through an imported module whose name can be written before the trait's name, as in `shapes.Area`, when the trait is visible), or in the prelude. A trait that the calling module cannot name is not used, even when it is public and implemented for the type. If several traits that the calling module can name offer one, the call is a compile-time error; write `Trait.name(value, args)` instead, and the message lists them and shows how to write the call with each. If a trait that the calling module cannot name has the function, the message SHALL say which trait and module it belongs to, and SHALL show the `import` line that would make it nameable when it can be imported. If the calling module, or one that it imports, has a function `name` that takes such a value first, the message SHALL show the call without a dot, `name(value, args)`. `tx.commit()` and `Tx.commit(tx)` are therefore the same call.
   - The type of `value` SHALL be known at that point; otherwise the compiler asks for an annotation, at the parameter if `value` is a parameter of a closure (`[TYP-41]`).
   - The module does not need to be imported.
-  - **Behind an index:** To a module of another package, the functions of a type are therefore those that `yaml` has if they are written `yaml.name(value)`: `document.get("name")` works if the index `yaml` passes on both `Document` and `get`, whatever files they are in. If two types of a folder need functions with the same name, such as `parse`, one index cannot have both. Then these functions are `pub` in the module of their type, and only the type is passed on. `day.plus(1)` and `time.plus(1)` find them there:
+  - **Behind an index:** To a module of another package, the functions of a type are therefore those that `yaml` has if they are written `yaml.name(value)`: `document.get("name")` works if the index `yaml` passes on both `Document` and `get`, whatever files they are in. If two types of a folder need functions with the same name, such as `parse`, one index cannot have both. Then these functions are `pub` in the module of their type, and only the type is passed on. `day.plus(1)` and `time.plus(1)` find them there. `src/date/time.ast` and `src/date/lib.ast`:
     ```ml
-    // src/date/time.ast
     pub(pkg) type Time = { seconds: i32 }
-    pub fn plus(time: Time, seconds: i32) -> Time { ... }
-
-    // src/date/lib.ast
+    pub fn plus(time: Time, more: i32) -> Time { Time { seconds: time.seconds + more } }
+    ```
+    ```ml
     pub import date/day with Day
     pub import date/time with Time
     ```
