@@ -1374,6 +1374,25 @@ Each effect is in the module of the standard library with its name, such as `std
   - It is made from samples, about one for each 512 KiB that the program takes for objects, so the numbers are estimates. An object that an earlier one was changed into in place keeps the place and the type of that one. The memory of the runtime library itself, such as that of connections, is not in it.
   - Only a program that can call `processor` or `memory` contains the names that these need, and only its objects are sampled.
   - `Inspect.numbers()` gives a record `Numbers`: the memory of the whole program, its tasks, its threads and those that run a task, its open files and connections, and for each database of `std/postgres`, and each file of `std/sqlite`, its open, used, and possible connections and the tasks that wait for one. `inspect.measure()` puts these numbers into `Metrics` (`[PRG-34]`), as gauges whose names start with `asterion_`, right before `metrics.page()`.
+- **[PRG-76]** **A debugger:** `asterion debug [<path>] [<arguments>...]` builds a native program and starts the debugger that is installed, gdb or else lldb, with the program and its arguments. The person goes on with the commands of the debugger:
+  ```text
+  $ asterion debug
+  (gdb) break orders.ast:11
+  (gdb) run
+  Thread 3 "program" hit Breakpoint 1, orders.total (order=Order { id: 7, lines: [Line { name: "tea", count: 2 }] }) at src/orders.ast:11
+  11	    sum += part
+  (gdb) info locals
+  part = 3.0
+  line = Line { name: "tea", count: 2 }
+  sum = 0.0
+  ```
+  - **Places:** A breakpoint is at a line of a file, or at a function by the name that a panic gives it (`[MODE-42]`). A step goes from line to line of the program, and passes over the standard library and the runtime library. In gdb, `step` goes into a function that the program gave to a library, as in `orders.map(fn(order) ...)`, and from the end of a scope to the code that opened it. The calls are those of a panic, also those of a task and through a handler.
+  - **Values:** A variable is there from its line to the end of its block, with its value as the program writes it: `Sent("Ada", 3)`, `[1, 2]`, `Map { "tea": 4 }`, and a function as its name and its place. A value whose type only the caller of a generic function knows is shown without the names of its fields. An expression such as `order.id + 1` reads fields and calculates as C does; lldb wants `order->id + 1`. In a list of calls, only the start of a long value is shown. A debugger cannot change a variable.
+  - **Panics:** The program stops after the message of a panic, in the code that panicked, before anything else happens.
+  - **Tasks:** `tasks` lists the tasks with what they do and where, with the numbers of `[EFF-43]`. `task 3` goes to a task, until the program goes on: gdb shows its calls and variables as those of any code, and lldb lists its calls.
+  - **Tests:** `--test <text>` runs the first test with the text in `<module>: <name>`, and not `main`.
+  - **Editors:** With `--dap`, an editor speaks the Debug Adapter Protocol with it over the standard input and output, for which gdb 14 or later is needed. If there is nothing to debug, the answer to its first request has the messages of the compiler.
+  - **What is different:** The program is not optimized, a variable keeps its value longer than it would, and all tasks run on one thread, so that a step stays with its task. It does the same otherwise. Ctrl-C stops the program for the debugger. `asterion build` and `asterion run` do not change.
 
 ## 8. Cryptography
 - **[PRG-36]** **`std/crypto`** hides bytes, signs them, and makes keys, with nothing to choose. The modules below it leave every choice to the program, for formats that others have set:

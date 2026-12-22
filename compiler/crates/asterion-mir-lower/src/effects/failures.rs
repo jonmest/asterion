@@ -10,9 +10,7 @@ use crate::code::function::Lowering;
 use crate::context::Context;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types;
-use asterion_mir::{
-    Class, Convention, Function, FunctionId, Statement, Static, StaticField, StaticId,
-};
+use asterion_mir::{Class, FunctionId, Statement, Static, StaticField, StaticId};
 use asterion_mir::{LocalId, Value};
 
 /// How the failures of an entry are written.
@@ -102,17 +100,8 @@ impl<'core> Context<'core> {
             value: text,
             signal,
         });
-        let (code, locals) = lowering.finish();
-        self.define(
-            id,
-            Function {
-                name: format!("{effect}.raise of the system"),
-                convention: Convention::Code,
-                parameters: vec![closure, handlers, value],
-                locals,
-                body: code,
-            },
-        )?;
+        let name = format!("{effect}.raise of the system");
+        lowering.finish(id, name, vec![closure, handlers, value])?;
         Ok(id)
     }
 }

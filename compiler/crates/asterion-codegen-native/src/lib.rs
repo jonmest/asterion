@@ -3,10 +3,10 @@
 
 mod conversions;
 mod counts;
+mod debug;
 mod facts;
 mod function;
 mod image;
-mod image_statics;
 mod numbers;
 mod objects;
 mod problem;
@@ -14,5 +14,5 @@ mod symbols;
 mod values;
 
 pub use asterion_abi::{Machine, StartMark};
-pub use image::{Size, clif, compile, executable, size};
+pub use image::{Size, clif, compile, executable, executable_for_debugger, size};
 pub use problem::Problem;

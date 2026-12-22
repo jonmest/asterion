@@ -31,7 +31,7 @@ lint:
 # The browser test passes without a browser, and those of Kafka without its start programs, so the
 # last lines say whether they ran.
 test: runtime
-    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt
+    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/debugger-*.txt
     @# Whoever built the client of Kafka once has it built again, so that it fits the compiler.
     if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
     @# The same for the start programs of the other machine.
@@ -41,6 +41,7 @@ test: runtime
     cargo test --workspace --locked --doc --quiet
     @cat target/tmp/browser-test.txt 2>/dev/null || echo "the browser test did not run: it wrote no report"
     @cat target/tmp/kafka-tests.txt 2>/dev/null || echo "the tests of programs with Kafka did not run: they wrote no report"
+    @cat target/tmp/debugger-*.txt 2>/dev/null || echo "the tests with a debugger did not run: they wrote no report"
 
 fmt:
     cargo fmt

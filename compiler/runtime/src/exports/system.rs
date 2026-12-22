@@ -7,6 +7,7 @@ use asterion_runtime_io as io;
 use asterion_runtime_io::machine::{clock, env, input, random, zones};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
+use asterion_runtime_tasks as tasks;
 use asterion_runtime_values::text;
 
 use crate::coverage;
@@ -69,6 +70,10 @@ pub(crate) extern "C" fn ast_zone_offset(name: u64, seconds: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_inspect_tasks() -> u64 {
     inspect::tasks()
+}
+
+pub(crate) extern "C" fn ast_debugger_tasks() -> u64 {
+    text::new(&tasks::tasks_for_debugger())
 }
 
 pub(crate) extern "C" fn ast_inspect_processor(millis: u64) -> Pair {

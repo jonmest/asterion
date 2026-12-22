@@ -318,6 +318,16 @@ The runtime library is the Cargo workspace in `compiler/runtime/`: the start pro
 
 The READMEs of [`asterion-mir`](../compiler/crates/asterion-mir/README.md), [`asterion-mir-lower`](../compiler/crates/asterion-mir-lower/README.md), [`asterion-mir-counts`](../compiler/crates/asterion-mir-counts/README.md), [`asterion-mir-verify`](../compiler/crates/asterion-mir-verify/README.md), [`asterion-codegen-native`](../compiler/crates/asterion-codegen-native/README.md), [`asterion-abi`](../compiler/crates/asterion-abi/README.md), and [`asterion-runtime`](../compiler/runtime/README.md) describe each step and its checks.
 
+### For a debugger
+`asterion debug` (`[PRG-76]`) builds a program that gdb and lldb can read. It goes the same way with these differences:
+
+- `asterion_mir_lower::lower_for_debugger` also gives `Names`: each function with its name, its file, and its variables, and each type with its fields. Each variable has a local of its own, and no value is let go of before the block of its variable ends.
+- The counts are added, but the passes that make a program faster do not run, and Cranelift does not optimize. Each variable is stored in the frame of its function, where the debugger reads it.
+- `asterion_codegen_native::executable_for_debugger` writes an ELF file whose header names the image as well, so that the system maps it, with the sections of DWARF: names, lines, variables, types, and how each function makes its frame. `readelf` and `objdump` read them.
+- The scripts in `asterion-cli/src/build/debug/` show the values, the calls, and the tasks. `asterion_values.py` is for both debuggers.
+
+`ASTERION_FOR_DEBUGGER=1` makes a debug build of `asterion` build every program like this, so `ASTERION_FOR_DEBUGGER=1 asterion build` leaves a file to look at. [Decision 0060](../design/decisions/0060-debuggers.md) says why it is so.
+
 ### Releases
 `just dist` makes the files of a release in `compiler/target/dist`: an archive for `linux-x64` and one for `linux-arm64`, `install.sh`, the extension for VS Code, and `SHA256SUMS`. It needs `clang` and `npm`, and works on both kinds of machine. An archive has `asterion`, `ast`, the start programs for both machines, and the licenses of all packages inside.
 
@@ -345,7 +355,7 @@ installed asterion 0.1.0 (fce2cbd18495 2026-12-22) in /tmp/asterion
 | `ASTERION_DEBUG_CLIF` | If it is set, even to `0`, a native build prints to the error stream, for each function, the Cranelift IR after Cranelift has optimized it and the instructions it chose before the registers are named. It is long: use it on a small program. |
 | `ASTERION_CHECK_MIR` | The check of MIR runs after lowering and after adding reference counts unless this variable is exactly `0`. |
 
-A debug build of `asterion` also reads `ASTERION_COUNT_SLIP` to break reference counts on purpose in tests of the checks; release builds ignore it.
+A debug build of `asterion` also reads `ASTERION_COUNT_SLIP` to break reference counts on purpose in tests of the checks, and `ASTERION_FOR_DEBUGGER` to build every program as `asterion debug` does; release builds ignore both.
 
 ### What is not there yet
 The `Feature` enum in `compiler/crates/asterion-mir-lower/src/problem.rs` lists what the native target refuses. The compiler shows the message after `not yet on the native target:` and writes no executable.

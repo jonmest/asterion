@@ -70,10 +70,10 @@ pub(crate) use regex::{
     ast_regex_capture, ast_regex_find_all, ast_regex_group_names, ast_regex_valid,
 };
 pub(crate) use system::{
-    ast_clock_now, ast_env_args, ast_env_var, ast_files_close, ast_files_create_folder,
-    ast_files_create_temporary_folder, ast_files_entries, ast_files_info, ast_files_list,
-    ast_files_open, ast_files_permissions, ast_files_read, ast_files_read_line, ast_files_remove,
-    ast_files_rename, ast_files_seek, ast_files_set_permissions, ast_files_write,
+    ast_clock_now, ast_debugger_tasks, ast_env_args, ast_env_var, ast_files_close,
+    ast_files_create_folder, ast_files_create_temporary_folder, ast_files_entries, ast_files_info,
+    ast_files_list, ast_files_open, ast_files_permissions, ast_files_read, ast_files_read_line,
+    ast_files_remove, ast_files_rename, ast_files_seek, ast_files_set_permissions, ast_files_write,
     ast_inspect_memory, ast_inspect_numbers, ast_inspect_processor, ast_inspect_tasks,
     ast_is_error_terminal, ast_net_accept, ast_net_close, ast_net_connect, ast_net_connect_tls,
     ast_net_listen, ast_net_read, ast_net_stop, ast_net_write, ast_print, ast_print_error_line,

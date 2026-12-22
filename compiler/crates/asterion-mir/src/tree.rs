@@ -4,6 +4,7 @@
 
 use asterion_abi::Kind;
 
+use crate::names::Names;
 use crate::values::Value;
 
 /// A local variable of a function.
@@ -64,6 +65,8 @@ pub struct Program {
     pub tests: Vec<Test>,
     /// The places of the code. A [`SiteId`] is a position in this list.
     pub sites: Vec<Site>,
+    /// What a debugger shows of it, in a program that is built for one.
+    pub names: Option<Names>,
 }
 
 impl Program {

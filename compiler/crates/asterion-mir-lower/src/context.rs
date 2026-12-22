@@ -8,6 +8,7 @@ use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
 
 use crate::built_in::Shown;
+use crate::code::names::Naming;
 use crate::control::{self, Iterations};
 use crate::effects::Texts;
 use crate::evidence::found::declared;
@@ -66,6 +67,8 @@ pub(crate) struct Context<'core> {
     pub(crate) sites: Sites,
     /// Whether the program can make a profile, which names the types of new objects.
     pub(crate) is_profiled: bool,
+    /// What a debugger shows, in a program that is built for one.
+    pub(crate) naming: Option<Naming>,
 }
 
 impl<'core> Context<'core> {
@@ -96,6 +99,7 @@ impl<'core> Context<'core> {
             iterations: control::find_iterations(core, standard),
             sites: Sites::default(),
             is_profiled: is_profiled(core, standard),
+            naming: None,
         };
         for function in &core.functions {
             let id = context.reserve()?;

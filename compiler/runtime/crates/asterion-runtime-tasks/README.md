@@ -31,7 +31,7 @@ turns, and the one way in which work outside of the program waits for a task (de
   clauses tasks run at the same time.
 - **`waiting/`.** Waking tasks (`waking.rs`), the lines of what tasks wait for and the message when
   every task of a simulation waits (`lines.rs`), work outside of the program (`outside.rs`), and what
-  every task does now, for a person who asks (`seen.rs`).
+  every task does now, for a person who asks (`seen.rs`) and for a debugger (`debugger.rs`, PRG-76).
 - **`stopping.rs`.** Whether the system asked the program to stop, and the stop signal that then
   passes through the rest of `main`. The thread that waits for the signals of the system is part of
   the start program; it only calls `ask` and `stop_main`.
