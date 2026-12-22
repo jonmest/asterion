@@ -132,8 +132,16 @@ impl Api {
             "{} {}{} HTTP/1.1\r\n",
             request.method, self.base, request.target
         );
+        let mut host = self.host.clone();
         for line in &request.headers {
             let name = line.split(':').next().unwrap_or_default().trim();
+            if name.eq_ignore_ascii_case("host") {
+                host = line
+                    .get(name.len().saturating_add(1)..)
+                    .unwrap_or_default()
+                    .trim()
+                    .to_owned();
+            }
             let is_own = [
                 "host",
                 "connection",
@@ -150,7 +158,7 @@ impl Api {
         }
         // The server closes the connection after its answer, so the answer ends there.
         head.push_str("host: ");
-        head.push_str(&self.host);
+        head.push_str(&host);
         head.push_str("\r\nconnection: close\r\n\r\n");
         stream.write_all(head.as_bytes())?;
         stream.write_all(&request.body)?;

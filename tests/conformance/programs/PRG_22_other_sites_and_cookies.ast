@@ -1,0 +1,97 @@
+// A call that changes something from a page of another site is refused, a browser must send JSON
+// when it sends a body, and several `cookie` headers are read as one: [PRG-22].
+
+import std/http with Request, Response
+import std/remote with Answer, Api, Caller
+
+effect Sites {
+  fn read() -> String
+  fn change() -> String
+}
+
+type SitesCall =
+  | Read
+  | Change
+  deriving (Eq, Debug, Codec)
+
+impl remote.Call for SitesCall {
+  fn reads(operation: String) -> Bool { operation == "read" }
+}
+
+fn api() -> Api { Api { path: "/api/sites", version: "1" } }
+
+fn serve(call: SitesCall) -> Answer does Caller {
+  match call {
+    Read => remote.reply(Caller.header("cookie").unwrap_or("none"))
+    Change => remote.reply("changed")
+  }
+}
+
+fn route(request: Request) -> Response {
+  remote.answer(api(), request, serve).unwrap_or(http.response(404, "not found"))
+}
+
+fn body(response: Response) -> String { String.from_bytes(response.body).unwrap_or("") }
+
+fn changing() -> Request {
+  http
+    .request(Post, "/api/sites/change")
+    .with_text("{}")
+    .with_header("content-type", "application/json")
+}
+
+fn changing_from(origin: String, host: String) -> Request {
+  changing().with_header("origin", origin).with_header("host", host)
+}
+
+test "a call that changes something is refused from another site or origin" {
+  let cross = changing().with_header("sec-fetch-site", "cross-site")
+  assert(route(cross).status == 403)
+  let same_site = changing().with_header("sec-fetch-site", "same-site")
+  assert(route(same_site).status == 403)
+  let elsewhere = changing_from("https://other.test", "board.test")
+  assert(route(elsewhere).status == 403)
+  let other_port = changing_from("https://board.test:8443", "board.test")
+  assert(route(other_port).status == 403)
+  let same = changing_from("https://board.test", "board.test")
+  assert(route(same).status == 200)
+  let same_none = changing().with_header("sec-fetch-site", "none")
+  assert(route(same_none).status == 200)
+}
+
+test "a browser call with a body must be JSON, and a program sends no such headers" {
+  let browser = changing()
+    .with_header("sec-fetch-site", "same-origin")
+    .with_header("content-type", "text/plain")
+  assert(route(browser).status == 415)
+  let plain = http
+    .request(Post, "/api/sites/change")
+    .with_text("{}")
+    .with_header("content-type", "text/plain")
+  assert(route(plain).status == 200)
+}
+
+test "a service names the origins that may call it" {
+  let request = changing_from("https://other.test", "board.test")
+  let answered = remote.answer_from(api(), ["https://other.test"], request, serve)
+  assert(answered.map(fn(response) response.status) == Some(200))
+}
+
+test "a read is not refused from another site" {
+  let request = http
+    .request(Get, "/api/sites/read?")
+    .with_header("origin", "https://other.test")
+    .with_header("host", "board.test")
+  assert(route(request).status == 200)
+}
+
+test "several cookie headers of a request are read as one" {
+  let request = http
+    .request(Post, "/api/sites/read")
+    .with_header("content-type", "application/json")
+    .with_text("{}")
+    .add_header("cookie", "a=1")
+    .add_header("cookie", "session=abc")
+  let response = route(request)
+  assert(body(response) == "\"a=1; session=abc\"")
+}

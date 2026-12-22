@@ -454,20 +454,106 @@ fn unreadable_arguments(error: DecodeError) -> Response {
   json_response(400, Json.Object([("problem", Json.Text(error.display())), ("invalid", invalid)]))
 }
 
+/// Where a host and its port are, without regard to case.
+type Place = { host: String, port: String }
+
+/// The host and port of an authority, with `default_port` when it has none.
+fn place_of(authority: local String, default_port: String) -> Option[Place] {
+  let text = authority.trim().to_lower()
+  if text.is_empty() { return None }
+  if text.starts_with("[") {
+    return match text.split_once("]:") {
+      Some((host, port)) if !port.is_empty() => Some(Place { host: "${host}]", port })
+      None if text.ends_with("]") => Some(Place { host: text, port: default_port })
+      _ => None
+    }
+  }
+  match text.split_once(":") {
+    Some((host, port)) if !host.is_empty() && !port.is_empty() => Some(Place { host, port })
+    Some(_) => None
+    None => Some(Place { host: text, port: default_port })
+  }
+}
+
+/// The place of an `origin` header, or `None` if it cannot be read.
+fn origin_place(origin: local String) -> Option[Place] {
+  let text = origin.trim()
+  match text.split_once("://") {
+    Some((scheme, rest)) => {
+      let default = if scheme.to_lower() == "https" {
+        "443"
+      } else if scheme.to_lower() == "http" {
+        "80"
+      } else {
+        return None
+      }
+      place_of(rest, default)
+    }
+    None => None
+  }
+}
+
+/// Whether the origin of `request` has the host and port of its `host` header, or is one of the
+/// origins that the service names.
+fn same_place(origin: local String, host: local String) -> Bool {
+  let default = match origin.trim().split_once("://") {
+    Some((scheme, _)) if scheme.to_lower() == "https" => "443"
+    Some((scheme, _)) if scheme.to_lower() == "http" => "80"
+    _ => return false
+  }
+  match (origin_place(origin), place_of(host, default)) {
+    (Some(left), Some(right)) => left.host == right.host && left.port == right.port
+    _ => false
+  }
+}
+
+/// Whether `request` comes from a page of another site, for a call that changes something.
+fn from_another_site(origins: Array[String], request: Request) -> Bool {
+  match http.header(request, "origin") {
+    Some(origin) => {
+      let origin_text = origin.trim().to_lower()
+      if origins.any(fn(allowed) allowed.trim().to_lower() == origin_text) { return false }
+      let host = http.header(request, "host").unwrap_or("")
+      if !same_place(origin, host) { return true }
+    }
+    None => ()
+  }
+  match http.header(request, "sec-fetch-site") {
+    Some(site) => {
+      let value = site.trim().to_lower()
+      value != "same-origin" && value != "none"
+    }
+    None => false
+  }
+}
+
+/// Whether a browser sent `request`, so that its content type is checked.
+fn from_browser(request: Request) -> Bool {
+  http.header(request, "sec-fetch-site").is_some() || http.header(request, "origin").is_some()
+}
+
+/// Whether the media type of the body of `request` is `application/json`.
+fn is_json(request: Request) -> Bool {
+  let kind = http.header(request, "content-type").unwrap_or("")
+  kind.split(";").first().unwrap_or("").trim().to_lower() == "application/json"
+}
+
 /// The call of `operation` that `request` asks for, or the response that refuses it. The version
 /// is checked first, so that an older caller that sends `GET` for an operation that no longer only
 /// reads gets 409 and loads the page again.
 fn call_in[C: Decode + Call](
   api: Api,
+  origins: Array[String],
   request: Request,
   operation: String,
   limit: usize,
 ) -> Result[C, Response] {
-  try call_or_refusal(api, request, operation, limit)
+  try call_or_refusal(api, origins, request, operation, limit)
 }
 
 fn call_or_refusal[C: Decode + Call](
   api: Api,
+  origins: Array[String],
   request: Request,
   operation: String,
   limit: usize,
@@ -482,13 +568,19 @@ fn call_or_refusal[C: Decode + Call](
   let missing = fn() problem(404, "there is no operation `${operation}`")
   // A name is in lower case with `_` between its words, so `Small` names no operation.
   if snake(pascal(operation)) != operation { Fail.raise(missing()) }
+  let reads = C.reads(operation)
+  if !reads && from_another_site(origins, request) {
+    Fail.raise(problem(403, "a call that changes something cannot come from another site"))
+  }
+  if !request.body.is_empty() && from_browser(request) && !is_json(request) {
+    Fail.raise(problem(415, "a call with a body is sent with content-type application/json"))
+  }
   if request.body.len() > limit {
     Fail.raise(problem(413, "the body is larger than ${limit} bytes"))
   }
   let named = fn(arguments: Array[(String, Json)]) {
     Json.Object([("type", Json.Text(pascal(operation)))].concat(arguments))
   }
-  let reads = C.reads(operation)
   let arguments = match request.method {
     Post => body_arguments(request)
     Get if reads => query_arguments(request)
@@ -577,20 +669,25 @@ fn path_of(request: Request) -> String {
 /// request is not one of `api`.
 fn called_within[C: Decode + Call](
   api: Api,
+  origins: Array[String],
   request: Request,
   limit: usize,
 ) -> Option[Result[C, Response]] {
-  operation_of(api, request).map(fn(operation) call_in(api, request, operation, limit))
+  operation_of(api, request).map(fn(operation) call_in(api, origins, request, operation, limit))
 }
 
 /// The call that `request` asks for with the default body limit, or the response that refuses it.
-fn called[C: Decode + Call](api: Api, request: Request) -> Option[Result[C, Response]] {
-  called_within(api, request, longest_body())
+fn called[C: Decode + Call](
+  api: Api,
+  origins: Array[String],
+  request: Request,
+) -> Option[Result[C, Response]] {
+  called_within(api, origins, request, longest_body())
 }
 
 /// The call that `request` asks for, if it is a call of `api` that the service would accept.
 pub fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C] {
-  match called(api, request) {
+  match called(api, [], request) {
     Some(Ok(call)) => Some(call)
     Some(Err(_)) | None => None
   }
@@ -605,10 +702,11 @@ type Reply =
 /// with `Caller` handled for this request.
 fn respond[C: Decode + Call, E](
   api: Api,
+  origins: Array[String],
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Reply] does E {
-  match called(api, request) {
+  match called(api, origins, request) {
     None => None
     Some(Err(refused)) => Some(Whole(finished(api, request, refused)))
     Some(Ok(call)) => Some(served(api, request, call, serve))
@@ -629,7 +727,7 @@ fn served[C, E](
       Values(stream) => Events(stream)
     }
   } {
-    Caller.header(name) => resume(http.header(request, name))
+    Caller.header(name) => resume(header_of(request, name))
     Caller.deny(reason) => Whole(problem(403, reason))
   }
   match reply {
@@ -657,6 +755,14 @@ fn finished(api: Api, request: Request, response: Response) -> Response {
   } else {
     response
   }
+}
+
+/// The value of the header `name` of `request`: the first one, except that all `cookie` headers
+/// are read as one, joined with `; `.
+fn header_of(request: Request, name: String) -> Option[String] {
+  if name.to_lower() != "cookie" { return http.header(request, name) }
+  let values = http.header_values(request, "cookie")
+  if values.is_empty() { None } else { Some(values.join("; ")) }
 }
 
 /// The header `request-id` of a request or a response, which a page sends with each call so that a
@@ -696,7 +802,7 @@ pub fn answer[C: Decode + Call, E](
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Response] does E {
-  answer_within(api, request, longest_body(), serve)
+  answer_within_from(api, [], request, longest_body(), serve)
 }
 
 /// `answer`, with `limit` bytes as the largest body that it takes. A larger body is answered with
@@ -707,7 +813,31 @@ pub fn answer_within[C: Decode + Call, E](
   limit: usize,
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Response] does E {
-  let call: C = match called_within(api, request, limit) {
+  answer_within_from(api, [], request, limit, serve)
+}
+
+/// `answer_within`, with the origins that may call a service that changes something besides its
+/// own. A browser sends the origin of its page and `sec-fetch-site`; a call of another site is
+/// refused with status 403, and a call with a body is refused with 415 unless its content type is
+/// `application/json`.
+pub fn answer_from[C: Decode + Call, E](
+  api: Api,
+  origins: Array[String],
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Option[Response] does E {
+  answer_within_from(api, origins, request, longest_body(), serve)
+}
+
+/// `answer_from`, with `limit` bytes as the largest body that it takes.
+pub fn answer_within_from[C: Decode + Call, E](
+  api: Api,
+  origins: Array[String],
+  request: Request,
+  limit: usize,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Option[Response] does E {
+  let call: C = match called_within(api, origins, request, limit) {
     None => return None
     Some(Err(refused)) => return Some(finished(api, request, refused))
     Some(Ok(call)) => call
@@ -733,7 +863,17 @@ pub fn answer_in_parts[C: Decode + Call, E](
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Response] does Http, HttpParts, Async, E {
-  match respond(api, request, serve) {
+  answer_in_parts_from(api, [], request, serve)
+}
+
+/// `answer_in_parts` with the origins of `answer_from`.
+pub fn answer_in_parts_from[C: Decode + Call, E](
+  api: Api,
+  origins: Array[String],
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Option[Response] does Http, HttpParts, Async, E {
+  match respond(api, origins, request, serve) {
     None => None
     Some(Whole(response)) => Some(response)
     Some(Events(stream)) => Some(send_events(api, stream))
@@ -1172,7 +1312,7 @@ pub fn api_service[C: Decode + Call, T, E](
   handle body() {
     Http.open(request) => {
       count = count + 1
-      let (head, events) = match respond(api, request, serve) {
+      let (head, events) = match respond(api, [], request, serve) {
         None => (problem(404, "there is no such call"), None)
         Some(Whole(response)) => (response, None)
         Some(Events(stream)) =>
