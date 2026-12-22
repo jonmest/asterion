@@ -1,16 +1,34 @@
 //! A web service that keeps orders in Postgres. `README.md` says how to run it.
 
 import std/async with Async
+import std/clock with Clock
+import std/console with StandardError
 import std/env with Env, EnvError
-import std/http with HttpError, HttpServer, Request, Response
+import std/http with Http, HttpError, HttpServer, Request, Response
 import std/json with DecodeError
+import std/log with Entry, Log
+import std/metrics with Counter, Metrics
 import std/postgres with Column, Database, DatabaseError, Postgres, Query, Rows
+import std/random with Random
+import std/trace with Trace
 
 import orders with NewOrder, OrderError
 import tables
 
+let orders_placed: Counter = metrics.counter("orders_placed_total", "Orders that were placed.", [])
+
+/// Answers `GET /metrics` for Prometheus, and every other request with an entry in the log, a
+/// measurement, and a span.
+fn serve(request: Request) -> Response does Database, Log, Metrics, Trace, Clock {
+  if request.path() == "/metrics" { return metrics.page() }
+  with log.request(request)
+  with metrics.request(request)
+  with trace.request(request)
+  answer(request)
+}
+
 /// Answers `POST /orders` and `GET /orders/<number>`.
-fn answer(request: Request) -> Response does Database, Fail[DatabaseError] {
+fn answer(request: Request) -> Response does Database, Log, Metrics, Trace, Fail[DatabaseError] {
   let path = request.path()
   if request.method == Post && path == "/orders" { return place(request) }
   match (request.method, path.strip_prefix("/orders/")) {
@@ -22,15 +40,21 @@ fn answer(request: Request) -> Response does Database, Fail[DatabaseError] {
   }
 }
 
-fn place(request: Request) -> Response does Database, Fail[DatabaseError] {
+fn place(request: Request) -> Response does Database, Log, Metrics, Trace, Fail[DatabaseError] {
   let read: Result[NewOrder, DecodeError] =
     try json.decode_text(String.from_bytes(request.body).unwrap_or(""))
   match read {
     Err(problem) => http.response(400, "${problem}")
     Ok(order) => {
-      let placed: Result[i64, OrderError] = try orders.place(order)
+      let placed: Result[i64, OrderError] = trace.span("place the order", [
+        log.field("lines", order.lines.len()),
+      ]) { try orders.place(order) }
       match placed {
-        Ok(id) => http.json(201, "{\"id\":\"${id}\"}")
+        Ok(id) => {
+          log.info("order placed", [log.field("order", id), log.field("customer", order.customer)])
+          metrics.count(orders_placed, [])
+          http.json(201, "{\"id\":\"${id}\"}")
+        }
         Err(NoLines) => http.response(400, "an order needs lines")
         Err(WrongQuantity) => http.response(400, "a quantity has to be more than 0")
         Err(UnknownItem) => http.response(400, "there is no such item")
@@ -47,15 +71,28 @@ fn find(id: i64) -> Response does Database, Fail[DatabaseError] {
   }
 }
 
+/// Sends the traces to the address in `TRACES_URL`, if there is one.
+fn traced[T, E](
+  body: fn() -> T does (Trace, Async, E),
+) -> T does Env, Http, Async, Clock, Random, Log, E {
+  match try Env.var("TRACES_URL") {
+    Ok(url) => trace.sent_to(url, "orders", body)
+    Err(_) => trace.ignored(body)
+  }
+}
+
 fn main() -> Unit
-  does Env, Console, Postgres, HttpServer, Async, Fail[EnvError], Fail[DatabaseError],
-    Fail[HttpError] {
+  does Env, Console, StandardError, Clock, Random, Postgres, Http, HttpServer, Async,
+    Fail[EnvError], Fail[DatabaseError], Fail[HttpError] {
+  with log.to_standard_error(Info, ByTerminal)
+  with metrics.in_memory
+  with traced
   with postgres.connect(Env.var("DATABASE_URL"))
   for name in postgres.migrate(tables.migrations()) {
     Console.print_line("applied `${name}`")
   }
   Console.print_line("the service is at http://127.0.0.1:8084")
-  http.serve("127.0.0.1:8084", answer)
+  http.serve("127.0.0.1:8084", serve)
 }
 
 /// Answers as a database would that has 10 of each item and no order.
@@ -74,9 +111,18 @@ fn small_database(query: Query) -> Rows does Fail[DatabaseError] {
   }
 }
 
-fn posted(text: String) -> Response {
+fn posted(text: String) -> Response { posted_with_log(text).0 }
+
+/// The answer to an order, and what the service wrote into its log.
+fn posted_with_log(text: String) -> (Response, Array[Entry]) {
   let request = http.request(Post, "/orders").with_text(text)
-  match try postgres.answered(small_database, fn() answer(request)) {
+  with log.collected
+  let answered = postgres.answered(small_database) {
+    with metrics.in_memory
+    with trace.ignored
+    try answer(request)
+  }
+  match answered {
     Ok(response) => response
     Err(error) => panic("${error}")
   }
@@ -91,4 +137,14 @@ test "an order is placed with its number, or refused with the reason" {
   assert(order(11).status == 409)
   assert(posted("{\"customer\":\"Ada\",\"lines\":[]}").status == 400)
   assert((try posted("{}").text()) == Ok("the field `customer` is missing"))
+}
+
+test "the log says who placed which order, and nothing about one that is refused" {
+  let order = fn(quantity: i32) {
+    let text = "{\"customer\":\"Ada\",\"lines\":[{\"item\":\"tea\",\"quantity\":${quantity}}]}"
+    posted_with_log(text).1
+  }
+  let fields = [log.field("order", "7"), log.field("customer", "Ada")]
+  assert(order(2) == [Entry { level: Info, message: "order placed", fields }])
+  assert(order(11) == [])
 }
