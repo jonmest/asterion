@@ -46,11 +46,13 @@ const DERIVED: &[(&str, &str)] = &[
     ("FromAttribute", "std/dynamo"),
     ("FromColumn", "std/database/types"),
     ("FromCsv", "std/csv"),
+    ("FromField", "std/csv"),
     ("FromRow", "std/database"),
     ("Remote", "std/async"),
     ("Remote", "std/http"),
     ("Remote", "std/remote"),
     ("ToAttribute", "std/dynamo"),
+    ("ToPart", "std/database"),
 ];
 
 /// The modules of their own that types of another module have (MOD-19), which code that has such a

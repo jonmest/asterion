@@ -97,6 +97,17 @@ test "a UUID" {
   comes_back((try Uuid.parse(text)).expect("a UUID"))
 }
 
+type Color = Red | Green deriving (Eq, Ord, Debug, Codec)
+
+type Paint = Clear | Of(Color) | Mixed { from: Array[Color] } deriving (Eq, Ord, Debug, Codec)
+
+test "sum types" {
+  comes_back(Red)
+  comes_back(Clear)
+  comes_back(Of(Green))
+  comes_back(Mixed { from: [Red, Green] })
+}
+
 opaque type Name = String deriving (Eq, Ord, Debug, Encode, Decode(name))
 
 fn name(text: String) -> Name does Fail[String] {

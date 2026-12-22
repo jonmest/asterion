@@ -7,7 +7,20 @@ use asterion_resolve::{
     EffectRef, FunctionType, Located, ParamId, Row, Signature, SignatureKind, Target,
     TypeDefinition, TypeId, TypeRef,
 };
-use asterion_span::{ItemId, NodeId};
+use asterion_span::{ItemId, NodeId, Symbol};
+
+use crate::project::Project;
+
+/// The name of a field or a variant, with that for the outside if it is another one: a change of it
+/// changes the JSON (TYP-67).
+pub(crate) fn with_outside(project: &Project<'_>, name: Symbol, outside: Symbol) -> String {
+    let written = project.text(name);
+    if name == outside {
+        written
+    } else {
+        format!("{written} as \"{}\"", project.text(outside))
+    }
+}
 
 /// The type that an alias stands for, with the signature that its types belong to.
 pub(crate) struct Alias {

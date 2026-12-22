@@ -2114,7 +2114,8 @@ pub type Options = {
 pub type CsvError = { line: usize, column: String, problem: String } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
-/// Types that a field of CSV can be read as.
+/// Types that a field of CSV can be read as. `deriving (FromField)` writes it for a sum type whose
+/// variants all hold nothing, which is read from the name of the variant.
 pub trait FromField {
   /// Reads a value of this type from the text of a field.
   fn from_field(text: String) -> Self does Fail[String]
@@ -2212,7 +2213,8 @@ pub type Part =
   | Piece(Query)
 // Traits: Eq, Debug
 
-/// Types whose values can stand in a `${}` of `sql`.
+/// Types whose values can stand in a `${}` of `sql`. `deriving (ToPart)` writes it for an opaque type
+/// around another, and for a sum type whose variants all hold nothing, which is text.
 pub trait ToPart {
   /// The part that `self` stands for.
   fn to_part(self) -> Part
@@ -2504,7 +2506,9 @@ pub type Cell = { value: Value, kind: String } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Types whose values can be read from a column. A failure says why, such as
-/// `` `i32` cannot be read from `text` ``.
+/// `` `i32` cannot be read from `text` ``. `deriving (FromColumn)` writes it for a sum type whose
+/// variants all hold nothing, which is text with the name of the variant or an enum of Postgres, and
+/// `deriving (FromColumn(check))` for an opaque type around another.
 pub trait FromColumn {
   /// Reads a value of this type.
   fn from_column(cell: Cell) -> Self does Fail[String]
@@ -3018,7 +3022,7 @@ fn decode_value[T: FromAttribute](
 ) -> T does Fail[DecodeError]
 
 /// Fails because a sum type has no such variant, for `deriving (FromAttribute)`.
-fn unknown_variant[T](name: local String) -> T does Fail[DecodeError]
+fn unknown_variant[T](item: local Attribute, name: local String) -> T does Fail[DecodeError]
 
 /// Passes a value to the function that checks it, for `FromAttribute(parse)`.
 fn checked[A, T, X: Display](
@@ -6815,8 +6819,8 @@ pub trait Encode {
   /// Returns the JSON value of `self`.
   fn encode(self) -> Json
 
-  /// Whether the type is `String`, or an opaque type around it, so that a value can be the name of
-  /// a field. A `Map` with such keys becomes an object.
+  /// Whether the type is `String`, an opaque type around it, or a sum type whose variants all hold
+  /// nothing, so that a value can be the name of a field. A `Map` with such keys becomes an object.
   fn is_text() -> Bool { false }
 
   /// Whether `null` is the JSON of a value of the type. An `Option` of such a type cannot use
@@ -11936,9 +11940,10 @@ fn with_optional_file[T](sources: Sources[T], path: String) -> Sources[T] does F
 fn with_text[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
 
 /// Adds environment variables. The field `database_url` is `SHOP_DATABASE_URL` with the prefix
-/// `SHOP`, and the field `url` of the record `database` too. Text is taken as it is. A `Bool` is
-/// `true`, `false`, `1`, or `0`, a variant that holds nothing its name as `std/args` writes it, and
-/// a list or a map is YAML, as `[1, 2]`. An empty variable is `None` for an `Option`.
+/// `SHOP`, also if files call it `databaseUrl`, and so is the field `url` of the record `database`.
+/// Text is taken as it is. A `Bool` is `true`, `false`, `1`, or `0`, a variant that holds nothing its
+/// name as `std/args` writes it, and a list or a map is YAML, as `[1, 2]`. An empty variable is
+/// `None` for an `Option`.
 fn with_env[T](sources: Sources[T], prefix: String) -> Sources[T] does Env
 
 /// Adds the arguments of a command line, which `Env.args()` gives: `--database-url x` or

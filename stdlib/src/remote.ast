@@ -431,7 +431,9 @@ fn parts(json: Json) -> (String, Array[(String, Json)]) {
         _ => arguments = arguments.push((name, value))
       }
     }
-    Null | Boolean(_) | Number(_) | Text(_) | List(_) => ()
+    // No operation of the effect has arguments.
+    Text(variant) => operation = snake(variant)
+    Null | Boolean(_) | Number(_) | List(_) => ()
   }
 
   (operation, arguments)

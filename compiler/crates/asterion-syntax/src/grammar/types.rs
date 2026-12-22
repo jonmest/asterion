@@ -200,6 +200,14 @@ pub(super) fn starts_variants(p: &Parser<'_>) -> bool {
     let is_open = |kind| matches!(kind, SyntaxKind::LParen | SyntaxKind::LBrace);
     let is_close = |kind| matches!(kind, SyntaxKind::RParen | SyntaxKind::RBrace);
     let mut ahead = 1;
+    // Its name for the outside: `as "open"`.
+    if p.nth(1) == SyntaxKind::LowerIdent && p.nth(2) == SyntaxKind::Quote {
+        ahead = 3;
+        while !matches!(p.nth(ahead), SyntaxKind::Quote | SyntaxKind::EndOfFile) {
+            ahead += 1;
+        }
+        ahead += 1;
+    }
     let mut depth = 0_usize;
     // What a variant holds is in brackets after its name.
     while is_open(p.nth(ahead)) || depth > 0 {
