@@ -36,6 +36,10 @@ pub(crate) extern "C" fn ast_try_convert(value: u64, from: u64, to: u64) -> u64 
     numbers::try_convert(value, from, to)
 }
 
+pub(crate) extern "C" fn ast_float_bits(word: u64) -> u64 {
+    word
+}
+
 pub(crate) extern "C" fn ast_float_round(value: u64, number: u64) -> u64 {
     numbers::float_round(value, number)
 }

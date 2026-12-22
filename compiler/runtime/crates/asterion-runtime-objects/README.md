@@ -13,6 +13,8 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
   belongs to one task and changes with plain writes; a count of `-n` means `n` references of
   objects that tasks share, which change atomically; `STATIC` (0) is never freed. Freeing an
   object lets go of the objects in its fields.
+- **`left.rs`** is the list of objects that are left to visit while an object is freed or shared, and
+  says which objects one leads to: those in its fields, and for handlers also those around them.
 - **`samples.rs`** keeps a few of the objects that live, with the calls that made them, for the
   profile of the memory (PRG-57). Only a program that can make one asks for it (`objects::sample`).
 - **`reuse.rs`** keeps blocks that a thread freed, 64 of each size up to 256 bytes and 4 of each

@@ -9,9 +9,10 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{text, values};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+#[cfg(feature = "tls")]
+use tokio::io;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::Mutex as Lock;
 
 use super::problems::{self, NetProblem};
@@ -20,15 +21,23 @@ use crate::handles::{self, Handle};
 use crate::race::{self, Stopper};
 use crate::reactor::{self, Work};
 use crate::results;
+#[cfg(feature = "tls")]
+use crate::tls;
 
 /// The most that one read of the system takes.
 const PART: usize = 65536;
 
+/// The two directions of a connection, with TLS or without it.
+struct Halves {
+    reader: Box<dyn AsyncRead + Send + Unpin>,
+    writer: Box<dyn AsyncWrite + Send + Unpin>,
+}
+
 /// A connection that is open.
 pub(super) struct Connection {
     peer: String,
-    reader: Lock<OwnedReadHalf>,
-    writer: Lock<OwnedWriteHalf>,
+    reader: Lock<Box<dyn AsyncRead + Send + Unpin>>,
+    writer: Lock<Box<dyn AsyncWrite + Send + Unpin>>,
     /// The other side ended its sending: writing fails from then on, as on JavaScript.
     ended: AtomicBool,
     /// The connection was lost: reading fails from then on.
@@ -41,14 +50,28 @@ static OPEN: Mutex<BTreeMap<u64, Arc<Connection>>> = Mutex::new(BTreeMap::new())
 
 /// Keeps a stream as an open connection, and gives back its `Connection`.
 pub(super) fn opened(stream: TcpStream) -> u64 {
-    let peer = stream
-        .peer_addr()
-        .map_or_else(|_| "unknown".to_owned(), addresses::text);
+    let peer = peer(&stream);
     let (reader, writer) = stream.into_split();
+    let halves = Halves {
+        reader: Box::new(reader),
+        writer: Box::new(writer),
+    };
+    kept(&peer, halves)
+}
+
+/// The address of the other side.
+fn peer(stream: &TcpStream) -> String {
+    stream
+        .peer_addr()
+        .map_or_else(|_| "unknown".to_owned(), addresses::text)
+}
+
+/// Keeps both directions as an open connection, and gives back its `Connection`.
+fn kept(peer: &str, halves: Halves) -> u64 {
     let connection = Connection {
-        peer: peer.clone(),
-        reader: Lock::new(reader),
-        writer: Lock::new(writer),
+        peer: peer.to_owned(),
+        reader: Lock::new(halves.reader),
+        writer: Lock::new(halves.writer),
         ended: AtomicBool::new(false),
         lost: AtomicBool::new(false),
         closed: Stopper::new(),
@@ -57,7 +80,7 @@ pub(super) fn opened(stream: TcpStream) -> u64 {
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     open.insert(number, Arc::new(connection));
     let held = handles::held(Handle::Connection, number);
-    values::fields(0, &[number, text::new(&peer), held], 0b110)
+    values::fields(0, &[number, text::new(peer), held], 0b110)
 }
 
 /// The open connection of a `Connection`. Panics for one that was closed.
@@ -87,6 +110,47 @@ pub fn connect(address: u64) -> Pair {
     results::answer(waited, |connected| match connected {
         Ok(stream) => results::ok_object(opened(stream)),
         Err(problem) => problem.failure(&address),
+    })
+}
+
+/// `Net.connect_tls(address)`.
+#[cfg(feature = "tls")]
+#[must_use]
+pub fn connect_tls(address: u64) -> Pair {
+    let address = text::string(address);
+    let Some(parsed) = addresses::parse(&address) else {
+        return results::answer(reactor::Waited::Done(()), |()| {
+            NetProblem::BadAddress.failure(&address)
+        });
+    };
+    let target = address.clone();
+    let waited = reactor::wait(Work::Connection, async move {
+        let connected = TcpStream::connect((parsed.host.as_str(), parsed.port)).await;
+        let stream = connected.map_err(|error| problems::of(&error, "connect", &target))?;
+        let peer = peer(&stream);
+        let encrypted = tls::connect(&parsed.host, stream).await;
+        let encrypted = encrypted.map_err(|problem| NetProblem::Other(problem.0))?;
+        let (reader, writer) = io::split(encrypted);
+        let halves = Halves {
+            reader: Box::new(reader),
+            writer: Box::new(writer),
+        };
+        Ok((peer, halves))
+    });
+    results::answer(waited, |connected: Result<_, NetProblem>| match connected {
+        Ok((peer, halves)) => results::ok_object(kept(&peer, halves)),
+        Err(problem) => problem.failure(&address),
+    })
+}
+
+/// `Net.connect_tls(address)` of a start program without TLS, which `asterion` gives to no program
+/// that calls this.
+#[cfg(not(feature = "tls"))]
+#[must_use]
+pub fn connect_tls(address: u64) -> Pair {
+    let missing = NetProblem::Other("this start program has no TLS".to_owned());
+    results::answer(reactor::Waited::Done(()), |()| {
+        missing.failure(&text::string(address))
     })
 }
 
@@ -150,7 +214,12 @@ pub fn write(connection: u64, bytes: u64) -> Pair {
         let stopped = found.closed.stopped();
         let writing = async {
             let mut writer = found.writer.lock().await;
-            writer.write_all(&bytes).await.map_err(|_| {
+            let written = match writer.write_all(&bytes).await {
+                // TLS keeps the last part until then.
+                Ok(()) => writer.flush().await,
+                Err(error) => Err(error),
+            };
+            written.map_err(|_| {
                 found.lost.store(true, Ordering::Relaxed);
                 NetProblem::Closed
             })

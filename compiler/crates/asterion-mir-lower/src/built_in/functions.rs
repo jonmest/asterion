@@ -20,13 +20,9 @@ impl Lowering<'_, '_> {
             values.push(self.expression(*argument)?);
         }
         match (function, values.as_slice()) {
-            (BuiltIn::ArrayLength, [array]) => {
+            (BuiltIn::ArrayLength | BuiltIn::ByteLength, [value]) => {
                 let usize = Ty::Integer(Integer::Usize);
-                self.assign("length", usize, Value::Length(array.local))
-            }
-            (BuiltIn::ByteLength, [text]) => {
-                let usize = Ty::Integer(Integer::Usize);
-                self.assign("length", usize, Value::Length(text.local))
+                self.assign("length", usize, Value::Length(value.local))
             }
             (BuiltIn::Text(operation), _) => self.text_operation(operation, &values),
             (BuiltIn::Quote, [text]) => {
@@ -39,7 +35,9 @@ impl Lowering<'_, '_> {
             }
             (BuiltIn::Crypto(operation), _) => self.crypto(operation, &values),
             (BuiltIn::Regex(operation), _) => self.regex_built_in(operation, &values),
+            (BuiltIn::Sqlite(operation), _) => self.sqlite(operation, &values),
             (BuiltIn::Compress(operation), _) => self.compress(operation, &values),
+            (BuiltIn::Grpc(operation), _) => self.grpc(operation, &values),
             (BuiltIn::ZoneIsKnown | BuiltIn::ZoneOffset | BuiltIn::TestSeed, _) => {
                 self.of_system(function, &values)
             }

@@ -195,7 +195,7 @@ fn secure(_: &Target, _: TcpStream) -> Ready<Result<Connection, HttpProblem>> {
 }
 
 /// Connects to the target, trying each of its addresses.
-async fn connect(target: &Target) -> Result<TcpStream, HttpProblem> {
+pub(super) async fn connect(target: &Target) -> Result<TcpStream, HttpProblem> {
     let found = lookup_host((target.host.as_str(), target.port)).await;
     let addresses = found.map_err(|_| problems::name_not_found(&target.host))?;
     let mut last = Err(problems::name_not_found(&target.host));

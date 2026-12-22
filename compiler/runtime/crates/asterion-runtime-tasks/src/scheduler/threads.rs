@@ -18,7 +18,7 @@ use super::super::cells::{Cell, Hot, Thread};
 use super::super::scopes::{self, Code, State};
 use super::super::{After, Running, answer, enter, leave, with};
 use super::run::check_end;
-use super::timers::{fire, now, rearm};
+use super::timers::{fire, rearm, time};
 
 /// The runtime of Tokio, with a thread for each processor core, or as many as
 /// `TOKIO_WORKER_THREADS` says.
@@ -83,7 +83,7 @@ pub(crate) fn after(action: After) {
             tokio().spawn(async move {
                 time::sleep(Duration::from_millis(millis)).await;
                 with(|world| {
-                    let now = now(world, scheduler).max(key.due);
+                    let now = time(world, scheduler).max(key.due);
                     fire(world, scheduler, now);
                     rearm(world, scheduler, key);
                     check_end(world, scheduler);

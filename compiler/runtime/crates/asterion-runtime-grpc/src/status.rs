@@ -1,0 +1,165 @@
+//! The status with which a call ends, and what stands for one when HTTP/2 or the connection ends it.
+
+use http::{HeaderMap, StatusCode};
+
+/// How a call ended.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Status {
+    /// The number of gRPC, where 0 is a call that worked.
+    pub(crate) code: u32,
+    pub(crate) message: String,
+    /// The headers at the end, without those that say the status.
+    pub(crate) trailers: HeaderMap,
+}
+
+pub(crate) const CANCELLED: u32 = 1;
+const UNKNOWN: u32 = 2;
+pub(crate) const INVALID_ARGUMENT: u32 = 3;
+pub(crate) const DEADLINE_EXCEEDED: u32 = 4;
+const PERMISSION_DENIED: u32 = 7;
+pub(crate) const RESOURCE_EXHAUSTED: u32 = 8;
+pub(crate) const UNIMPLEMENTED: u32 = 12;
+pub(crate) const INTERNAL: u32 = 13;
+pub(crate) const UNAVAILABLE: u32 = 14;
+const UNAUTHENTICATED: u32 = 16;
+
+/// The names of the headers that say the status.
+pub(crate) const CODE: &str = "grpc-status";
+pub(crate) const MESSAGE: &str = "grpc-message";
+
+impl Status {
+    pub(crate) fn new(code: u32, message: impl Into<String>) -> Status {
+        Status {
+            code,
+            message: message.into(),
+            trailers: HeaderMap::new(),
+        }
+    }
+
+    /// The status of a call whose time is up.
+    pub(crate) fn late() -> Status {
+        Status::new(DEADLINE_EXCEEDED, "the time for the call is up")
+    }
+
+    /// The status of a call whose use the program ended.
+    pub(crate) fn over() -> Status {
+        Status::new(CANCELLED, "the call was ended")
+    }
+
+    /// The status for the end of a stream or a connection of HTTP/2.
+    pub(crate) fn of_h2(error: &h2::Error) -> Status {
+        let code = match error.reason() {
+            Some(h2::Reason::CANCEL) => CANCELLED,
+            Some(h2::Reason::ENHANCE_YOUR_CALM) => RESOURCE_EXHAUSTED,
+            Some(h2::Reason::INADEQUATE_SECURITY) => PERMISSION_DENIED,
+            Some(reason) if reason != h2::Reason::REFUSED_STREAM && !error.is_go_away() => INTERNAL,
+            // Nothing was done, or the connection broke: another try may work.
+            Some(_) | None => UNAVAILABLE,
+        };
+        Status::new(code, format!("the call broke off: {error}"))
+    }
+
+    /// The status that the last headers of a call say. Without one, `http` stands for it, which is
+    /// the status of an answer that is not of gRPC, such as one of a proxy.
+    pub(crate) fn of_trailers(mut trailers: HeaderMap, http: StatusCode) -> Status {
+        let code = trailers.remove(CODE);
+        let code = code.and_then(|code| code.to_str().ok()?.parse().ok());
+        let message = trailers.remove(MESSAGE);
+        let message = message.map(|message| unescaped(message.as_bytes()));
+        match code {
+            Some(code) => Status {
+                code,
+                message: message.unwrap_or_default(),
+                trailers,
+            },
+            None => Status {
+                trailers,
+                ..Status::of_http(http)
+            },
+        }
+    }
+
+    /// The status for an answer that is not of gRPC.
+    pub(crate) fn of_http(http: StatusCode) -> Status {
+        let code = match http.as_u16() {
+            400 => INTERNAL,
+            401 => UNAUTHENTICATED,
+            403 => PERMISSION_DENIED,
+            404 => UNIMPLEMENTED,
+            429 | 502..=504 => UNAVAILABLE,
+            _ => UNKNOWN,
+        };
+        let message = if http == StatusCode::OK {
+            "the server ended the call without a status".to_owned()
+        } else {
+            format!("the server answered with the status {http} of HTTP")
+        };
+        Status::new(code, message)
+    }
+}
+
+/// A message as a header can have it: bytes that are not plain characters as `%` and two digits.
+pub(crate) fn escaped(message: &str) -> String {
+    let mut out = String::with_capacity(message.len());
+    for byte in message.bytes() {
+        if (b' '..=b'~').contains(&byte) && byte != b'%' {
+            out.push(char::from(byte));
+        } else {
+            out.push('%');
+            for digit in [byte / 16, byte % 16] {
+                let digit = char::from_digit(u32::from(digit), 16).unwrap_or('0');
+                out.push(digit.to_ascii_uppercase());
+            }
+        }
+    }
+    out
+}
+
+/// The message in a header. What is not written as it should be stays as it is.
+fn unescaped(message: &[u8]) -> String {
+    let mut out = Vec::with_capacity(message.len());
+    let mut rest = message;
+    while let Some((&first, after)) = rest.split_first() {
+        let digits = after.split_at_checked(2).and_then(|(digits, after)| {
+            let digits = str::from_utf8(digits).ok()?;
+            let value = u8::from_str_radix(digits, 16).ok()?;
+            (first == b'%').then_some((value, after))
+        });
+        let (byte, after) = digits.unwrap_or((first, after));
+        out.push(byte);
+        rest = after;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use http::{HeaderMap, HeaderValue, StatusCode};
+
+    use super::{Status, escaped, unescaped};
+
+    // [PRG-75]
+    #[test]
+    fn messages_go_through_a_header() {
+        let message = "50% för\nAda \t☺";
+        assert_eq!(escaped("50% ö"), "50%25 %C3%B6");
+        assert_eq!(unescaped(escaped(message).as_bytes()), message);
+        assert_eq!(unescaped(b"5% %zz %4"), "5% %zz %4");
+    }
+
+    // [PRG-75]
+    #[test]
+    fn an_answer_without_a_status_has_the_one_that_http_stands_for() {
+        let code = |http| Status::of_trailers(HeaderMap::new(), http).code;
+        assert_eq!(code(StatusCode::OK), 2);
+        assert_eq!(code(StatusCode::NOT_FOUND), 12);
+        assert_eq!(code(StatusCode::BAD_GATEWAY), 14);
+        let mut said = HeaderMap::new();
+        said.insert("grpc-status", HeaderValue::from_static("5"));
+        said.insert("grpc-message", HeaderValue::from_static("no%20order"));
+        said.insert("x-more", HeaderValue::from_static("1"));
+        let status = Status::of_trailers(said, StatusCode::OK);
+        assert_eq!((status.code, status.message.as_str()), (5, "no order"));
+        assert_eq!(status.trailers.len(), 1);
+    }
+}

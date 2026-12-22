@@ -38,6 +38,12 @@ pub const MAX_FIELDS: usize = 64;
 /// the scheduler of `async.simulate` as its second field (EFF-21, EFF-24).
 pub const SYSTEM_ASYNC: u16 = 0xa5;
 
+/// The tag of an object of handlers, and of a handler. Each of its fields is 0 or the address of an
+/// object, also one that the mask does not mark: the object does not count the handlers around it,
+/// because they live longer. A task that gets the object reaches them all the same, so sharing it
+/// shares them too (EFF-32).
+pub const HANDLERS: u16 = u16::MAX;
+
 /// What kind of object a shape describes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {

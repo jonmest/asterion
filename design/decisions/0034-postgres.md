@@ -6,7 +6,7 @@
 The first thing most people build is a service with a database behind it. `[PRG-09]` shows how a database is reached: an application effect, and a function that handles it. What was missing is the client.
 
 ## Choice
-- **Two effects in `std/postgres`** (`[PRG-28]`). Code performs `Database`, which a test handles without a server. `connect` handles it with the system effect `Postgres`, whose operations are functions of the runtime library.
+- **Two effects** (`[PRG-28]`), at first both in `std/postgres`, until SQLite came and `Database` moved to `std/database` (`0052-sqlite.md`). Code performs `Database`, which a test handles without a server. `connect` handles it with the system effect `Postgres`, whose operations are functions of the runtime library.
 - **A crate `asterion-runtime-postgres`** on `tokio-postgres` `=0.7.19` (MIT OR Apache-2.0), without its default features but with `runtime`, which opens the connections. It may use `asterion-abi`, `asterion-runtime-io`, `asterion-runtime-objects`, `asterion-runtime-panics`, `asterion-runtime-values`, `rustls`, `rustls-native-certs`, `tokio`, and `tokio-rustls`.
 - **TLS with the `rustls` that the web client has.** The crate `tokio-postgres-rustls` would bring a reader of certificates for one more check during the login (channel binding). Our 60 lines do without it, because the certificate is always checked.
 - **A pool of our own**, about 150 lines on a semaphore of Tokio. A connection whose statement was stopped in the middle is never used again, which a general pool cannot know.
@@ -26,5 +26,4 @@ The first thing most people build is a service with a database behind it. `[PRG-
 - **An effect with a function as an argument for transactions.** Operations take values. `transaction` is a function that handles `Database` for its body instead, so its statements go to its connection.
 
 ## Reconsider if
-- Another database is added. `Database`, `Query`, and the rows would then move to a module that both share.
 - Answers get too large for the memory. They are read whole now.

@@ -1,0 +1,63 @@
+// Tasks on all processor cores perform an operation whose clause performs one of the handler around
+// it. A task gets only the inner handler, and reaches the outer one and what it keeps through it,
+// so both are marked as shared (EFF-32).
+
+import std/async with Async
+
+effect Links {
+  fn next() -> Option[String]
+  fn give(link: String) -> Unit
+}
+
+effect Ask { fn ask(n: i32) -> usize }
+
+/// Handles `Links` for code with any other effects.
+fn keeping[T, E](body: fn() -> T does (Links, E)) -> (T, usize) does E {
+  let mut free: Array[String] = []
+  let mut count: usize = 0
+  handle body() {
+    Links.next() => {
+      let link = free.last()
+      free = free.take(free.len().max(1) - 1)
+      resume(link)
+    }
+    Links.give(link) => {
+      count = count + 1
+      free = free.push(link)
+      resume(())
+    }
+    return value => (value, count)
+  }
+}
+
+fn asked(n: i32) -> usize does Links {
+  let link = Links.next().unwrap_or("link ${n % 3}")
+  Links.give(link)
+  link.byte_len()
+}
+
+fn asking[T, E](body: fn() -> T does (Ask, E)) -> T does Links, E {
+  handle body() { Ask.ask(n) => resume(asked(n)) }
+}
+
+fn run() -> usize does Ask, Async {
+  async.scope(fn(scope) {
+    let tasks = [0, 1, 2, 3, 4, 5, 6, 7].map(fn(task) {
+      scope.spawn {
+        let mut sum: usize = 0
+        for n in 0..2000 { sum = sum + Ask.ask(n + task) }
+        sum
+      }
+    })
+    tasks.fold(0, fn(sum, task) sum + task.wait())
+  })
+}
+
+fn main() -> Unit does (Console, Async) {
+  let (sum, count) = keeping(fn() asking(run))
+  Console.print_line("${sum} and ${count}")
+  let (sum, count) = keeping {
+    handle run() { Ask.ask(n) => resume(asked(n)) }
+  }
+  Console.print_line("${sum} and ${count}")
+}

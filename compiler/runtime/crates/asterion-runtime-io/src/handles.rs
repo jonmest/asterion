@@ -28,16 +28,20 @@ pub enum Handle {
     Asked,
     /// A `Writer` of `std/http`.
     Writer,
-    /// A `Pool` of `std/postgres`.
+    /// A `Pool` of `std/postgres` or `std/sqlite`.
     Pool,
-    /// A `Transaction` of `std/postgres`.
+    /// A `Transaction` of `std/database`.
     Transaction,
     /// A `Process` of `std/process`.
     Process,
+    /// A `Server` of `std/grpc`.
+    GrpcServer,
+    /// A `Link` of `std/grpc`.
+    GrpcCall,
 }
 
 impl Handle {
-    const ALL: [Handle; 10] = [
+    const ALL: [Handle; 12] = [
         Handle::File,
         Handle::Connection,
         Handle::Listener,
@@ -48,6 +52,8 @@ impl Handle {
         Handle::Pool,
         Handle::Transaction,
         Handle::Process,
+        Handle::GrpcServer,
+        Handle::GrpcCall,
     ];
 
     /// The first word of its `Held`, which no value of `asterion-runtime-tasks` has.
@@ -63,6 +69,8 @@ impl Handle {
             Handle::Pool => 108,
             Handle::Transaction => 109,
             Handle::Process => 110,
+            Handle::GrpcServer => 111,
+            Handle::GrpcCall => 112,
         }
     }
 }
@@ -138,6 +146,12 @@ static TRANSACTIONS: Numbers = Numbers::after(0);
 /// The numbers of processes.
 static PROCESSES: Numbers = Numbers::after(0);
 
+/// The numbers of servers of gRPC.
+static GRPC_SERVERS: Numbers = Numbers::after(0);
+
+/// The numbers of calls of gRPC.
+static GRPC_CALLS: Numbers = Numbers::after(0);
+
 /// The numbers that a kind of handle takes its own from.
 fn numbers(handle: Handle) -> &'static Numbers {
     match handle {
@@ -150,6 +164,8 @@ fn numbers(handle: Handle) -> &'static Numbers {
         Handle::Pool => &POOLS,
         Handle::Transaction => &TRANSACTIONS,
         Handle::Process => &PROCESSES,
+        Handle::GrpcServer => &GRPC_SERVERS,
+        Handle::GrpcCall => &GRPC_CALLS,
     }
 }
 

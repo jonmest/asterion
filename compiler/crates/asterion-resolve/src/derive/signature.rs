@@ -25,7 +25,7 @@ pub(crate) enum Derivable {
     Encode,
     /// `Decode` of `std/json`.
     Decode,
-    /// `FromRow` of `std/postgres`, only for records.
+    /// `FromRow` of `std/database`, only for records.
     FromRow,
     /// `Arguments` of `std/args`.
     Arguments,
@@ -43,7 +43,7 @@ pub(crate) enum Derivable {
 pub(crate) const JSON: &str = "std/json";
 
 /// The module with the rows of a database and the trait for them.
-pub(crate) const POSTGRES: &str = "std/postgres";
+pub(crate) const DATABASE: &str = "std/database";
 
 /// The module with the options of a program and the trait for them.
 pub(crate) const ARGS: &str = "std/args";
@@ -100,7 +100,7 @@ impl Derivable {
         match self {
             Self::Eq | Self::Ord | Self::Debug | Self::Display => None,
             Self::Encode | Self::Decode => Some(JSON),
-            Self::FromRow => Some(POSTGRES),
+            Self::FromRow => Some(DATABASE),
             Self::Arguments => Some(ARGS),
             Self::FromCsv => Some(CSV),
             Self::ToAttribute | Self::FromAttribute => Some(DYNAMO),
@@ -314,7 +314,7 @@ impl Lowering<'_> {
     }
 
     /// The trait that a name after `deriving` means. `Encode`, `Decode`, and `Codec` mean the
-    /// traits of `std/json`, `FromRow` that of `std/postgres`, `FromCsv` that of `std/csv`,
+    /// traits of `std/json`, `FromRow` that of `std/database`, `FromCsv` that of `std/csv`,
     /// `Arguments` that of `std/args`, and `ToAttribute` and `FromAttribute` those of `std/dynamo`, and
     /// `Arbitrary` that of `std/property`, if the module has no such name of its own (TYP-39, PRG-28,
     /// PRG-32, PRG-50, PRG-52, MOD-25).

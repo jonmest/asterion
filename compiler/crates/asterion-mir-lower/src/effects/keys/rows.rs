@@ -16,7 +16,7 @@
 
 use std::ptr;
 
-use asterion_abi::RuntimeFunction;
+use asterion_abi::{HANDLERS, RuntimeFunction};
 use asterion_core::{Body, Effects, Expr, Function as CoreFunction, Ty, Used};
 use asterion_span::ItemId;
 
@@ -90,7 +90,14 @@ impl<'core> Lowering<'_, 'core> {
             let key = self.local_value("key", Class::Number, Value::Static(key))?;
             fields.extend([key, parent]);
         }
-        self.local_value("handlers", Class::Object, Value::New { tag: 0, fields })
+        self.local_value(
+            "handlers",
+            Class::Object,
+            Value::New {
+                tag: HANDLERS,
+                fields,
+            },
+        )
     }
 
     /// Where a function that is called finds the handlers of its row variable: those of the row
@@ -153,7 +160,14 @@ impl<'core> Lowering<'_, 'core> {
         let parent = self.context.text(PARENT)?;
         let parent = self.local_value("key", Class::Number, Value::Static(parent))?;
         let fields = vec![key, given, parent, got];
-        let started = self.local_value("handlers", Class::Object, Value::New { tag: 0, fields })?;
+        let started = self.local_value(
+            "handlers",
+            Class::Object,
+            Value::New {
+                tag: HANDLERS,
+                fields,
+            },
+        )?;
         self.handlers = Some(started);
         self.marked_handlers = HandlersMark::Marked;
         Ok(())

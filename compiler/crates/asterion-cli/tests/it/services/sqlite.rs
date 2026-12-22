@@ -1,0 +1,56 @@
+//! Programs that keep a database in a file (PRG-70). Those that only have one in memory are in
+//! `tests/conformance/native`. Needs the start programs next to `asterion`: `just runtime`.
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use crate::files::folder;
+
+/// What `sqlite/file/main.ast` prints for a folder.
+fn expected(folder: &str) -> String {
+    [
+        "1 migration",
+        "1 is there",
+        "0 and still 0",
+        "1 while another one writes",
+        "92 things",
+        "None",
+        "None",
+        "TimedOut(\"a statement took longer than 500ms\")",
+        "TimedOut(\"a statement took longer than 500ms\")",
+        "92 things",
+        "TimedOut(\"another program used the database for longer than 200ms\")",
+        "wal",
+        "3 files",
+        "[\"copy.db\", \"things.db\"]",
+        "93",
+        "NotConnected(\"file is not a database\")",
+        &format!("NotConnected(\"unable to open database file: {folder}/nowhere/a.db\")"),
+        "",
+    ]
+    .join("\n")
+}
+
+// [PRG-70]
+#[test]
+fn a_program_keeps_a_database_in_a_file_that_tasks_and_programs_share() {
+    let folder = folder::empty("sqlite_file").join("data");
+    fs::create_dir(&folder).unwrap();
+    let folder = folder.to_str().unwrap();
+    let program = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/services/sqlite/file");
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args([
+            "run",
+            "--target",
+            "native",
+            program.to_str().unwrap(),
+            folder,
+        ])
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap();
+    let failure = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{failure}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), expected(folder));
+}

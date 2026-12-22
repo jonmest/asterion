@@ -53,14 +53,15 @@ pub type Numbers = {
   /// connections of the network, also those that wait for others.
   files: i64,
   connections: i64,
-  /// The databases that `std/postgres` is connected to.
+  /// The databases that the program is connected to, except those in memory.
   databases: Array[DatabaseNumbers],
 }
   deriving (Eq, Debug)
 
 /// How much of the connections to a database a program uses.
 pub type DatabaseNumbers = {
-  /// The host, the port, and the name of the database, such as `localhost:5432/shop`.
+  /// The host, the port, and the name of the database, such as `localhost:5432/shop`, or
+  /// the path of the file of SQLite.
   address: String,
   /// The connections that are open, and those of them that are used now.
   connections: i64,

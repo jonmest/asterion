@@ -1,15 +1,13 @@
 //! Moments, dates, and times of day as Postgres counts and writes them. It counts the microseconds
 //! and the days since the start of 2000.
 
-use super::Value;
+use asterion_runtime_database::{DAY, Day, Value};
 
 /// The milliseconds from the start of 1970 to the start of 2000.
 const TO_2000: i64 = 946_684_800_000;
 
 /// The days from the start of 1970 to the start of 2000.
 const DAYS_TO_2000: i64 = 10_957;
-
-const DAY: i64 = 86_400_000;
 
 /// The milliseconds since 1970 of the microseconds of Postgres, rounded down, or `None` for
 /// `infinity` and `-infinity`, which are no moments.
@@ -60,53 +58,25 @@ pub(crate) fn shown_text(day: i64, millis: i64) -> String {
     written(day, Some((millis, "")))
 }
 
-/// The text of a time of day for Postgres, such as `09:30:00.250`.
-pub(crate) fn hours_text(millis: i64) -> String {
-    let seconds = millis / 1000;
-    format!(
-        "{:02}:{:02}:{:02}.{:03}",
-        seconds / 3600,
-        seconds / 60 % 60,
-        seconds % 60,
-        millis % 1000,
-    )
-}
-
 /// A date, and after it a time of day with its zone if there is one.
 fn written(days: i64, time: Option<(i64, &str)>) -> String {
-    let (year, month, day) = date(days);
+    let day = Day::of(days);
     // Postgres has no year 0: the year before 1 is 1 BC.
-    let (year, end) = if year < 1 {
-        (1 - year, " BC")
+    let (year, end) = if day.year < 1 {
+        (1 - day.year, " BC")
     } else {
-        (year, "")
+        (day.year, "")
     };
     let time = time.map_or_else(String::new, |(millis, zone)| {
-        format!(" {}{zone}", hours_text(millis))
+        format!(" {}{zone}", asterion_runtime_database::hours_text(millis))
     });
-    format!("{year:04}-{month:02}-{day:02}{time}{end}")
-}
-
-/// The year, month, and day of the Gregorian calendar, this many days after the start of 1970.
-/// The year begins in March here, so that the day that leap years add is its last one.
-fn date(days: i64) -> (i64, i64, i64) {
-    let days = days + 719_468;
-    let era = days.div_euclid(146_097);
-    let day_of_era = days.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month + 2) / 5 + 1;
-    let month = if month < 10 { month + 3 } else { month - 9 };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (year, month, day)
+    format!("{year:04}{}{time}{end}", day.rest)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        Value, day_from_postgres, day_text, from_postgres, hours_from_postgres, hours_text,
+        Value, day_from_postgres, day_text, from_postgres, hours_from_postgres,
         shown_from_postgres, shown_text, text,
     };
 
@@ -138,7 +108,6 @@ mod tests {
         assert_eq!(day_from_postgres(i32::MIN), None);
         assert_eq!(hours_from_postgres(1999), Some(Value::Hours(1)));
         assert_eq!(hours_from_postgres(86_400_000_000), None);
-        assert_eq!(hours_text(34_200_250), "09:30:00.250");
         let shown = Value::Shown {
             day: 10_956,
             millis: 86_399_999,

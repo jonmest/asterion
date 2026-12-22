@@ -128,16 +128,19 @@ fn a_module_cannot_have_the_name_of_a_dependency() {
 fn a_name_that_a_dependency_has_names_the_import_to_write() {
     let compilation = compile(
         "//! package: shop -> shapes\n//! file: main\nimport std/http with Square\n\
-         fn one(square: Square, side: Side) -> Unit { double(1) }\n\
+         fn one(square: Square, side: Side) -> Unit { paint_twice(1) }\n\
          //! package: shapes\n//! file: lib\npub type Square = { side: i32 }\n\
          //! file: parts\npub type Side = { length: i32 }\n\
-         pub fn double(count: i32) -> i32 { count * 2 }\n\
+         pub fn paint_twice(count: i32) -> i32 { count * 2 }\n\
          pub(pkg) type Hidden = { length: i32 }\n\
          //! package: other\n//! file: lib\npub type Side = { length: i32 }\n",
     );
-    let reports = compilation.diagnostics.iter().map(|found| found.report());
+    let reports = compilation
+        .diagnostics
+        .iter()
+        .map(asterion_diag::Diagnostic::report);
     let hints: Vec<_> = reports
-        .flat_map(|report| report.hints())
+        .flat_map(asterion_diag::Report::hints)
         .map(|hint| hint.message.as_str())
         .collect();
     assert_eq!(
@@ -146,7 +149,7 @@ fn a_name_that_a_dependency_has_names_the_import_to_write() {
             "`Square` is in `shapes`: write `import shapes with Square`",
             "`Side` is in `shapes/parts`: write `import shapes/parts with Side` at the top of \
              the file",
-            "`double` is in `shapes/parts`: write `import shapes/parts with double` at the top of \
+            "`paint_twice` is in `shapes/parts`: write `import shapes/parts with paint_twice` at the top of \
              the file",
         ]
     );

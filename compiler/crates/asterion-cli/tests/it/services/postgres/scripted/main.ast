@@ -2,7 +2,8 @@
 
 import std/clock with Duration
 import std/env with Env, EnvError
-import std/postgres with Database, DatabaseError, FromRow, Postgres, sql
+import std/database with Database, DatabaseError, FromRow, sql
+import std/postgres with Postgres
 
 type Order = { id: i32, customer: String, note: Option[String] }
   deriving (Debug, FromRow)
@@ -18,29 +19,29 @@ fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
 }
 
 fn orders(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-  postgres.query(sql"select * from orders where customer = ${customer}")
+  database.query(sql"select * from orders where customer = ${customer}")
 }
 
 fn add(customer: String) -> usize does Database, Fail[DatabaseError] {
-  postgres.execute(sql"insert into orders (customer) values (${customer})")
+  database.execute(sql"insert into orders (customer) values (${customer})")
 }
 
 fn work() -> Unit does Database, Console, Fail[DatabaseError] {
   show(try orders("'; drop table orders; --"))
   let wrong: Result[Array[Wrong], DatabaseError] =
-    try postgres.query(sql"select * from orders where customer = ${"Ada"}")
+    try database.query(sql"select * from orders where customer = ${"Ada"}")
   show(wrong)
   show(try add("Ada"))
   show(try add("twice"))
-  show(try postgres.transaction { add("Ada") })
+  show(try database.transaction { add("Ada") })
   show(
-    try postgres.transaction {
-      show(try postgres.transaction { add("twice") })
+    try database.transaction {
+      show(try database.transaction { add("twice") })
       add("Bob")
     },
   )
-  show(try postgres.transaction { add("twice") })
-  show(try postgres.execute(sql"select sleep"))
+  show(try database.transaction { add("twice") })
+  show(try database.execute(sql"select sleep"))
   show(try add("Eve"))
 }
 

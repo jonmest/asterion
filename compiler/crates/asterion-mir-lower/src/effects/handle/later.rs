@@ -7,7 +7,7 @@
 //! once its code ends or another clause gives it. A clause that ends without `resume` gives the
 //! result of the `handle`, and the runtime library stops the code that waits on the fiber.
 
-use asterion_abi::RuntimeFunction;
+use asterion_abi::{HANDLERS, RuntimeFunction};
 use asterion_core::{Clause, ExprId, Handler, Return, Ty, VariableId};
 
 use crate::code::function::{Lowering, Valued};
@@ -278,7 +278,15 @@ impl Lowering<'_, '_> {
             captured.extend(self.scope.captured());
             fields.push(self.local_value("stub", Class::Object, Value::Closure(stub, captured))?);
         }
-        let object = self.local_value("handler", Class::Object, Value::New { tag: 0, fields })?;
+        fields.extend(self.handlers);
+        let object = self.local_value(
+            "handler",
+            Class::Object,
+            Value::New {
+                tag: HANDLERS,
+                fields,
+            },
+        )?;
         self.bind(handler.variable, object);
         Ok(given)
     }

@@ -4,10 +4,12 @@
 mod compress;
 mod crypto;
 mod functions;
+mod grpc;
 mod numbers;
 mod panics;
 mod show;
 mod show_nested;
+mod sqlite;
 mod system;
 mod tasks;
 mod web;

@@ -1,7 +1,7 @@
 //! Writes and checks the files that are generated from others (GRD-08).
 
-use super::library;
 use super::rules::spec_rules;
+use super::{library, proto};
 use crate::Result;
 use crate::files::Repository;
 use crate::spec;
@@ -11,7 +11,8 @@ use crate::syntax::Schema;
 fn generate(repository: &Repository) -> Result<Vec<(&'static str, String)>> {
     let schema = Schema::read(repository)?;
     let rules = spec::rules(repository)?;
-    Ok(vec![
+    let mut generated = proto::modules(repository)?;
+    generated.extend([
         (
             "compiler/crates/asterion-spec/src/generated.rs",
             spec_rules(&rules)?,
@@ -26,7 +27,8 @@ fn generate(repository: &Repository) -> Result<Vec<(&'static str, String)>> {
         ),
         ("docs/4-library.md", library::page(repository, &rules)?),
         ("docs/6-ui.md", library::ui_page(repository)?),
-    ])
+    ]);
+    Ok(generated)
 }
 
 /// Writes all generated files.

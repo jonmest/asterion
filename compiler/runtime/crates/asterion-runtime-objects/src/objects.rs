@@ -17,6 +17,7 @@ use std::sync::{Mutex, PoisonError};
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
 
 use crate::checks::{self, Checking};
+use crate::left::Left;
 use crate::{memory, reuse, samples, upward};
 
 pub use crate::checks::{alive, sample};
@@ -160,7 +161,7 @@ pub fn release(object: u64) {
     while let Some(object) = next {
         check(object);
         if is_last(object) {
-            push_objects(object, &mut left);
+            left.push_objects(object);
             let shape = memory::read(object, SHAPE);
             match Kind::from_code(shape & 0xff) {
                 Some(Kind::Native) => upward::native_freed(object),
@@ -295,7 +296,8 @@ pub fn share(object: u64) {
             continue;
         }
         memory::write(object, COUNT, (-count).cast_unsigned());
-        push_objects(object, &mut left);
+        left.push_objects(object);
+        left.push_handlers(object);
     }
 }
 
@@ -310,7 +312,7 @@ pub fn make_static(object: u64) {
         check(object);
         memory::write(object, COUNT, STATIC.cast_unsigned());
         checks::count_alive(-1);
-        push_objects(object, &mut left);
+        left.push_objects(object);
     }
 }
 
@@ -334,72 +336,6 @@ pub fn is_only(object: u64) -> bool {
             true
         }
         _ => false,
-    }
-}
-
-/// How many objects `Left` keeps on the stack before it needs memory of its own.
-const NEAR: usize = 16;
-
-/// The objects that are left to visit, the last one first. The first `NEAR` are on the stack, so
-/// that letting go of or sharing an ordinary object needs no memory.
-struct Left {
-    near: [u64; NEAR],
-    /// How many of `near` are used.
-    used: usize,
-    /// The objects that came while `near` was full, after those in it.
-    far: Vec<u64>,
-}
-
-impl Left {
-    const fn new() -> Left {
-        Left {
-            near: [0; NEAR],
-            used: 0,
-            far: Vec::new(),
-        }
-    }
-
-    fn push(&mut self, object: u64) {
-        if self.far.is_empty()
-            && let Some(slot) = self.near.get_mut(self.used)
-        {
-            *slot = object;
-            self.used += 1;
-            return;
-        }
-        self.far.push(object);
-    }
-
-    fn pop(&mut self) -> Option<u64> {
-        if let Some(object) = self.far.pop() {
-            return Some(object);
-        }
-        self.used = self.used.checked_sub(1)?;
-        self.near.get(self.used).copied()
-    }
-}
-
-/// Adds the objects that `object` holds to `left`.
-fn push_objects(object: u64, left: &mut Left) {
-    let Some(shape) = Shape::from_word(memory::read(object, SHAPE)) else {
-        return;
-    };
-    match shape.kind {
-        Kind::Fields | Kind::Closure => {
-            let mask = memory::read(object, MASK);
-            for field in 0..shape.fields.min(64) {
-                if mask & (1 << field) != 0 {
-                    left.push(memory::read(object, field_offset(field)));
-                }
-            }
-        }
-        Kind::Objects => {
-            let length = memory::read(object, LENGTH);
-            for element in 0..u32::try_from(length).unwrap_or(0) {
-                left.push(memory::read(object, field_offset(element)));
-            }
-        }
-        Kind::Text | Kind::Numbers | Kind::Native => {}
     }
 }
 

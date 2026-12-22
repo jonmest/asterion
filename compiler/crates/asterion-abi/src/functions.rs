@@ -102,6 +102,8 @@ macro_rules! with_runtime_functions {
             fn ast_async_publish(publisher, value, objects) -> Nothing = AsyncPublish;
             /// `async.subscribers(publisher)`.
             fn ast_async_subscribers(publisher) -> Word = AsyncSubscribers;
+            /// The milliseconds that the simulation around the code has run (EFF-24).
+            fn ast_async_elapsed() -> Word = AsyncElapsed;
             /// Deferred code with effects starts: its task is not cancelled until it ends (EFF-36).
             fn ast_defer_enter() -> Nothing = DeferEnter;
             /// Deferred code with effects ended, in a block that the stop with `value` and `signal`
@@ -364,6 +366,9 @@ macro_rules! with_runtime_functions {
             fn ast_read_float(text, number) -> Word = ReadFloat;
             /// The converted number as an `Option`, given the types `from` and `to` (TYP-46).
             fn ast_try_convert(value, from, to) -> Word = TryConvert;
+            /// The bits of a floating-point number as a whole number, or back: the same word, which
+            /// only its type tells apart.
+            fn ast_float_bits(word) -> Word = FloatBits;
             /// The nearest whole number, with a half going away from zero (TYP-47).
             fn ast_float_round(value, number) -> Word = FloatRound;
             /// A number raised to a power (TYP-47).

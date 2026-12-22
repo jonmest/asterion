@@ -700,7 +700,7 @@ fn a_name_that_another_module_has_names_the_import_to_write() {
         "//! file: main\n\
          import std/web with Route\n\
          import std/http/server with serve\n\
-         import std/clock with Request, sleep, Json, print_line, Some, Unknown\n\
+         import std/clock with Request, sleep, Json, print_line, Some, Nowhere\n\
          import std/json with Null, encode\n\
          import std/jsn as j with Decode\n\
          import json\n\

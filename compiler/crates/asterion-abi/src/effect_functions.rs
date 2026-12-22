@@ -63,6 +63,8 @@ macro_rules! with_effect_functions {
             fn ast_net_accept(listener) -> Pair = NetAccept;
             /// `Net.connect(address)`.
             fn ast_net_connect(address) -> Pair = NetConnect;
+            /// `Net.connect_tls(address)`.
+            fn ast_net_connect_tls(address) -> Pair = NetConnectTls;
             /// `Net.read(connection, count)`.
             fn ast_net_read(connection, count) -> Pair = NetRead;
             /// `Net.write(connection, bytes)`.
@@ -103,19 +105,50 @@ macro_rules! with_effect_functions {
             fn ast_https_open(request, keys) -> Pair = HttpsOpen;
             /// `HttpSetup.listen(address, settings)`.
             fn ast_http_setup_listen(address, settings) -> Pair = HttpSetupListen;
-            // The client of Postgres (PRG-28).
-            /// `Postgres.open(options)`.
+            // The clients of databases (PRG-28, PRG-70).
+            /// `Postgres.open(options)` (PRG-28).
             fn ast_postgres_open(options) -> Pair = PostgresOpen;
-            /// `Postgres.run(pool, within, query)`.
-            fn ast_postgres_run(pool, within, query) -> Pair = PostgresRun;
-            /// `Postgres.begin(pool, within, isolation)`.
-            fn ast_postgres_begin(pool, within, isolation) -> Pair = PostgresBegin;
-            /// `Postgres.commit(transaction)`.
-            fn ast_postgres_commit(transaction) -> Pair = PostgresCommit;
-            /// `Postgres.finish(transaction)`.
-            fn ast_postgres_finish(transaction) -> Nothing = PostgresFinish;
-            /// `Postgres.close(pool)`.
-            fn ast_postgres_close(pool) -> Nothing = PostgresClose;
+            /// `Sqlite.open(options)` (PRG-70).
+            fn ast_sqlite_open(options) -> Pair = SqliteOpen;
+            /// `run(pool, within, query)` of both databases.
+            fn ast_database_run(pool, within, query) -> Pair = DatabaseRun;
+            /// `begin(pool, within, isolation)` of both.
+            fn ast_database_begin(pool, within, isolation) -> Pair = DatabaseBegin;
+            /// `commit(transaction)` of both.
+            fn ast_database_commit(transaction) -> Pair = DatabaseCommit;
+            /// `finish(transaction)` of both.
+            fn ast_database_finish(transaction) -> Nothing = DatabaseFinish;
+            /// `close(pool)` of both.
+            fn ast_database_close(pool) -> Nothing = DatabaseClose;
+            /// A new database of `SQLite` in memory, without an operation of the program.
+            fn ast_sqlite_memory() -> Word = SqliteMemory;
+            // Calls of gRPC (PRG-75).
+            /// `Grpc.listen(address, settings)`.
+            fn ast_grpc_listen(address, settings) -> Pair = GrpcListen;
+            /// `Grpc.next(server)`.
+            fn ast_grpc_next(server) -> Pair = GrpcNext;
+            /// `Grpc.stop(server)`.
+            fn ast_grpc_stop_server(server) -> Pair = GrpcStopServer;
+            /// `Grpc.open(outgoing)`.
+            fn ast_grpc_open(outgoing) -> Pair = GrpcOpen;
+            /// `grpc_receive(link)`: the next message, or the end.
+            fn ast_grpc_receive(link) -> Pair = GrpcReceive;
+            /// `grpc_send(link, bytes, is_small)`: whether the other side takes more.
+            fn ast_grpc_send(link, bytes, is_small) -> Pair = GrpcSend;
+            /// `grpc_start(link, headers)`: sends the first headers of an answer.
+            fn ast_grpc_start(link, headers) -> Pair = GrpcStart;
+            /// `grpc_end(link, code, message, trailers)`: ends an answer.
+            fn ast_grpc_end(link, code, message, trailers) -> Pair = GrpcEnd;
+            /// `grpc_trail(link, headers)`: adds headers to the end of an answer.
+            fn ast_grpc_trail(link, headers) -> Nothing = GrpcTrail;
+            /// `grpc_done(link)`: ends the messages of a request.
+            fn ast_grpc_done(link) -> Pair = GrpcDone;
+            /// `grpc_head(link)`: the first headers of an answer.
+            fn ast_grpc_head(link) -> Pair = GrpcHead;
+            /// `grpc_left(link)`: waits for the end, and says whether the client left.
+            fn ast_grpc_left(link) -> Pair = GrpcLeft;
+            /// `grpc_stop(link)`: ends the use of a call.
+            fn ast_grpc_stop(link) -> Nothing = GrpcStop;
             // The client of Kafka (PRG-31).
             /// `Kafka.open(options)`.
             fn ast_kafka_open(options) -> Pair = KafkaOpen;

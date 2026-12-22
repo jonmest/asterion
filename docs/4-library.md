@@ -16,7 +16,7 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
-// Traits: Eq, Debug, Arguments, FromField, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn, Arbitrary
+// Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, Arbitrary, FromReply
 
 /// The result of something that can fail.
 pub type Result[T, E] =
@@ -437,6 +437,10 @@ fn timeout[T, E](
 /// Runs `body` with tasks taking turns in start order and a clock that jumps to the next timer.
 fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
 
+/// `simulate` with the time of day, for code that looks at it: `Clock.now()` is `start` at first, and
+/// goes on with everything that sleeps.
+fn simulate_at[T, E](start: Time, body: fn() -> T does (Async, Clock, E)) -> T does E
+
 /// Makes a lock that lets only one task at a time run code under it.
 fn lock() -> Lock does Async
 
@@ -649,8 +653,8 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`, `Arbitrary`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arbitrary`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arbitrary`, `ToParts`.
 
 ```ml
 /// The current time.
@@ -1757,18 +1761,296 @@ fn read_records[T: FromCsv](
 ) -> Array[T] does Files, Fail[FileError], Fail[CsvError]
 ```
 
+## `std/database`
+Databases that speak SQL as an effect: queries whose values are always parameters, rows as records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Query`, an opaque type. A statement and its values, which go to the server apart from its text. `sql` makes one. Traits: `Eq`, `Debug`, `ToPart`.
+- `Rows`, an opaque type. The answer of the database to a statement. Traits: `Eq`, `Debug`.
+- `Row`, an opaque type. One row of an answer. Traits: `Eq`, `Debug`.
+- `Transaction`, an opaque type. A transaction that has begun. `Database.finish` ends its use.
+
+```ml
+/// What a `${}` of `sql` stands for: a value, or a piece of a query.
+pub type Part =
+  | Single(Value)
+  | Piece(Query)
+// Traits: Eq, Debug
+
+/// Types whose values can stand in a `${}` of `sql`.
+pub trait ToPart {
+  /// The part that `self` stands for.
+  fn to_part(self) -> Part
+
+  /// The part that an array of the type stands for: one value, which is an array of the database.
+  fn array_to_part(items: Array[Self]) -> Part {
+    Single(Items(items.map(fn(item) item.to_part().single())))
+  }
+}
+
+/// The name of a column of an answer, and the name of its type in the database, as in `Cell`.
+pub type Column = { name: String, kind: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The rule that a change broke.
+pub type Constraint =
+  /// `unique` or `primary key`.
+  | Unique
+  | ForeignKey
+  | Check
+  | NotNull
+  | Exclusion
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why the database did not do what was asked.
+pub type DatabaseError =
+  /// No connection could be opened, or no file, with the reason.
+  | NotConnected(String)
+  /// The connection was lost. Whether the last statement had an effect is not known.
+  | ConnectionLost(String)
+  /// A time limit ran out: that of `Options`, one of the server, or that for other programs that
+  /// use the same file.
+  | TimedOut(String)
+  /// A change broke a rule of a table. `name` is the name of the constraint, or of the column for
+  /// `NotNull`. SQLite names no table for `Check` and `ForeignKey`, and no `ForeignKey`.
+  | Violated { constraint: Constraint, name: String, table: String, message: String }
+  /// Another transaction came in between, or two waited for each other. The same transaction can
+  /// succeed when it runs again.
+  | Conflict(String)
+  /// The database refused the statement for another reason, with the code of Postgres (SQLSTATE)
+  /// or the name that SQLite gives its code, such as `SQLITE_FULL`.
+  | Rejected { code: String, message: String }
+  /// A value does not fit the place in the statement where it stands.
+  | BadValue(String)
+  /// A column cannot be read as the type of its field, or is not there.
+  | BadColumn { column: String, problem: String }
+  /// `one` or `value` found no row.
+  | NoRow
+  /// `one`, `maybe`, or `value` found this many rows.
+  | ManyRows(usize)
+  /// The migrations that were applied are not the first ones of the list.
+  | BadMigration { name: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// How a transaction runs beside others. In SQLite only one transaction that can change something
+/// runs at a time, so the first three are the same there.
+pub type Isolation =
+  /// What the database is set to. In Postgres that is `read committed` unless somebody changed it:
+  /// each statement sees what others have kept by then.
+  | AsSet
+  /// The data as it was when the transaction began.
+  | RepeatableRead
+  /// As if the transactions ran one after the other. A transaction for which that is not possible
+  /// fails with `Conflict`.
+  | Serializable
+  /// The data as it was when the transaction began, for several queries that belong together. It
+  /// can change nothing, and in SQLite it does not wait for those that do.
+  | ReadOnly
+  /// For changes of the tables, as `migrate` makes them: one after the other among all programs.
+  /// SQLite looks at the references between tables at its end instead of meanwhile, so that a table
+  /// can be made anew under its old name.
+  | Migrating
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A database. Its operations wait, so other tasks can run meanwhile. Programs use the functions
+/// of this module, which perform them.
+pub effect Database {
+  /// Runs a statement inside a transaction, or on its own.
+  fn run(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
+  /// Begins a transaction, or a part of `within` that can be taken back alone.
+  fn begin(
+    within: Option[Transaction],
+    isolation: Isolation,
+  ) -> Transaction does Fail[DatabaseError]
+  /// Keeps the changes of a transaction.
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+  /// Ends the use of a transaction, and takes its changes back if it was not committed. It does
+  /// not wait.
+  fn finish(transaction: Transaction) -> Unit
+}
+
+/// Types that a whole row can be read as. `deriving (FromRow)` writes it for a record: each field
+/// is read from the column with its name.
+pub trait FromRow {
+  /// Reads a value of this type.
+  fn from_row(row: Row) -> Self does Fail[DatabaseError]
+}
+
+/// A change of the tables, with a name that no other one in its list has.
+pub type Migration = { name: String, statements: Array[Query] }
+```
+
+```ml
+/// Makes a query of a template such as `sql"select name from users where id = ${id}"`. A value
+/// becomes a parameter, and never a part of the text. A query in a `${}` becomes a piece of the
+/// new one, with its own values.
+fn sql(text: Array[String], parts: Array[Part]) -> Query
+
+/// Makes a part of what stands in a `${}` of `sql`.
+fn embed[T: ToPart](value: T) -> Part
+
+/// The text of a query, with `$1` for its first value.
+fn text(query: local Query) -> String
+
+/// The values of a query, in order.
+fn values(query: local Query) -> Array[Value]
+
+/// The pieces with `between` between them, as in `join(conditions, sql" and ")`.
+fn join(pieces: Array[Query], between: Query) -> Query
+
+/// The name of a table, a column, or something else as a piece of a query, in quotes, so that
+/// any text is only a name.
+fn name(name: local String) -> Query
+
+/// Makes an answer with rows, for an own handler of `Database`. Each row has a value for each
+/// column.
+fn rows(columns: Array[Column], rows: Array[Array[Value]]) -> Rows
+
+/// Makes the answer of a statement that changed `count` rows, for an own handler of `Database`.
+fn changed(count: usize) -> Rows
+
+/// Makes a transaction from a number, so an own handler of `Database` can return one.
+fn transaction_of(number: i64) -> Transaction
+
+/// The number of a transaction, which the handler of `Database` gave it.
+fn number(transaction: local Transaction) -> i64
+
+/// Runs `body` with a database that is only a function from a statement to its answer, for tests.
+/// Transactions do nothing.
+fn answered[T, E](
+  answer: kept fn(Query) -> Rows does (Fail[DatabaseError], E),
+  body: fn() -> T does (Database, E),
+) -> T does E
+
+/// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if
+/// it fails, panics, or is cancelled. Inside another transaction, only the changes of `body` are
+/// taken back.
+fn transaction[T, E](
+  body: fn() -> T does (Database, E),
+) -> T does Database, Fail[DatabaseError], E
+
+/// `transaction` with a level. Only the outermost transaction can have one.
+fn transaction_at[T, E](
+  isolation: Isolation,
+  body: fn() -> T does (Database, E),
+) -> T does Database, Fail[DatabaseError], E
+
+/// Reads the column `name` of a row. Fails with `BadColumn` if there is none, or more than one.
+fn column[T: FromColumn](row: local Row, name: local String) -> T does Fail[DatabaseError]
+
+/// Runs a query and reads each row of its answer.
+fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one row. Fails with `NoRow` or `ManyRows` if it is not.
+fn one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one row or none. Fails with `ManyRows` if it is not.
+fn maybe[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer has one column, and reads it for each row.
+fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one value, as in `database.value(sql"select count(*) from orders")`.
+fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError]
+
+/// Runs a statement and gives the number of rows that it changed, or found.
+fn execute(query: Query) -> usize does Database, Fail[DatabaseError]
+
+/// Applies the migrations that the database does not have yet, in order and in one transaction,
+/// and gives their names. Programs that start at the same time wait for each other. The table
+/// `asterion_migrations` remembers the applied ones. Fails with `BadMigration` if they are not
+/// the first ones of the list, or if a statement of one has changed since.
+fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fail[DatabaseError]
+```
+
+## `std/database/types`
+The values of a database, and how a column is read as a type of the program.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// A value of a database, as it goes there and comes back. What stands here first is its type in
+/// Postgres, and then the one in SQLite, which has only five.
+pub type Value =
+  | Null
+  /// `bool`, or `integer` with 0 and 1.
+  | Flag(Bool)
+  /// `int2`, `int4`, `int8`, or `oid`, or `integer`.
+  | Whole(i64)
+  /// `float4` or `float8`, or `real`.
+  | Float(f64)
+  /// The digits of a `numeric`, or `text`.
+  | Exact(String)
+  | Text(String)
+  /// `timestamptz`, or `text` in UTC such as `2026-12-24 09:30:00.250`.
+  | Moment(Time)
+  /// `uuid`, or `text`.
+  | Id(Uuid)
+  /// The text of a `json` or `jsonb`, or `text`.
+  | Document(String)
+  /// `bytea`, or `blob`.
+  | Bytes(Array[u8])
+  /// An array, or `text` with an array of JSON.
+  | Items(Array[Value])
+  /// A value of a type that this module does not read. A cast in the query makes it one that it
+  /// does, as in `day::text`.
+  | Unread
+  /// `date`, or `text` such as `2026-12-24`.
+  | Day(Date)
+  /// `time`, or `text` such as `09:30:00.250`.
+  | Hours(TimeOfDay)
+  /// `timestamp`, which has no time zone, or `text` such as `2026-12-24 09:30:00.250`.
+  | Shown { date: Date, time: TimeOfDay }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug, ToPart
+
+/// A value in a row, and the name of its type in the database: such as `int4` or `text[]` in
+/// Postgres, and in SQLite `INTEGER`, `REAL`, `TEXT`, or `BLOB`, or `ANY` for a column with several.
+pub type Cell = { value: Value, kind: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Types whose values can be read from a column. A failure says why, such as
+/// `` `i32` cannot be read from `text` ``.
+pub trait FromColumn {
+  /// Reads a value of this type.
+  fn from_column(cell: Cell) -> Self does Fail[String]
+
+  /// Reads an array of values of this type: an array of Postgres, or text of SQLite with JSON.
+  fn array_from_column(cell: Cell) -> Array[Self] does Fail[String] {
+    let kind = cell.kind.strip_suffix("[]").unwrap_or(cell.kind)
+    match cell.value {
+      Items(items) => items.map(fn(value) Self.from_column(Cell { value, kind }))
+      Text(text) if cell.is_loose() =>
+        elements(text).map(fn(value) Self.from_column(Cell { value, kind: "ANY" }))
+      _ => unfit(cell, "an array")
+    }
+  }
+}
+```
+
+```ml
+/// Fails because a value cannot be read as the type `wanted`.
+fn unfit[T](cell: local Cell, wanted: local String) -> T does Fail[String]
+```
+
 ## `std/date`
 Dates, times of day, and the two together, without a time zone.  A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment: it starts at another moment in each time zone. `std/zone` goes from one to the other.
 
-- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`, `Arbitrary`.
-- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Arbitrary`.
+- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
 
 ```ml
 /// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
 /// depends on the time zone.
 pub type DateTime = { date: Date, time: TimeOfDay }
   deriving (Eq, Ord)
-// Traits: Eq, Ord, Display, Debug, Encode, Decode, ToPart, FromColumn
+// Traits: Eq, Ord, Display, Debug, ToPart, FromColumn, Encode, Decode
 
 /// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
 /// days of January can be in the last week of the year before.
@@ -1867,7 +2149,7 @@ fn as_utc(local_time: local DateTime) -> Time
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`, `Arbitrary`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -2348,6 +2630,12 @@ fn exp(value: f32) -> f32
 /// The natural logarithm of `value`.
 fn ln(value: f32) -> f32
 
+/// The bits of `value` as IEEE 754 has them: the sign, the exponent, and the fraction.
+fn to_bits(value: f32) -> u32
+
+/// The number with these bits.
+fn from_bits(bits: u32) -> f32
+
 fn to_f64(value: f32) -> f64
 
 fn try_to_i8(value: f32) -> Option[i8]
@@ -2434,6 +2722,12 @@ fn exp(value: f64) -> f64
 /// The natural logarithm of `value`.
 fn ln(value: f64) -> f64
 
+/// The bits of `value` as IEEE 754 has them: the sign, the exponent, and the fraction.
+fn to_bits(value: f64) -> u64
+
+/// The number with these bits.
+fn from_bits(bits: u64) -> f64
+
 /// The nearest `f32`. A number beyond the largest `f32` becomes infinity, and `NaN` stays `NaN`.
 fn round_to_f32(value: f64) -> f32
 
@@ -2476,7 +2770,7 @@ Files and folders, and the files of a page.
 
 Works only in native programs (`[PKG-03]`).
 
-- `File`, an opaque type. A file that is open. `Files.close` ends its use.
+- `File`, an opaque type. A file that is open. `Files.close` ends its use. Traits: `Debug`.
 
 ```ml
 /// What a file is opened for.
@@ -2761,6 +3055,823 @@ fn parse_date(pattern: local Pattern, text: String) -> Date does Fail[DateError]
 
 /// Reads the text of a date and a time of day. The offset is read and left out.
 fn parse_date_time(pattern: local Pattern, text: String) -> DateTime does Fail[DateError]
+```
+
+## `std/grpc`
+Calls of gRPC, which programs in all languages speak: a service is an effect that `asterion proto` makes from a `.proto` file, the caller performs it, and a server handles it.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Server`, an opaque type. A server that listens.
+- `Arrived`, an opaque type. A call that came to a server.
+- `Over`, an opaque type. Says when the calls that send streams are over, because the code that makes them has ended.
+- `Answered`, an opaque type. How the server ended a call, which goes through the handler of a service.
+- `Call`, an opaque type. A call for the code that `asterion proto` writes.
+- `Service[E]`, an opaque type. A service for `serve`. The function of each service that `asterion proto` makes gives one. Traits: `Debug`.
+
+```ml
+/// Why a call failed, as all programs with gRPC say it.
+pub type Code = statuses.Code
+// Traits: Eq, Display, Debug
+
+/// How a call failed.
+pub type Status = statuses.Status
+// Traits: Eq, Display, Debug
+
+/// Messages of a type that come one after the other.
+pub type Stream[T] = streams.Stream[T]
+// Traits: Debug
+
+/// What came for a call of `ask_with_headers`: the `answer`, and what the server said besides it,
+/// `headers` before it and `trailers` after it.
+pub type Replied[A] = open.Replied[A]
+// Traits: Eq, Debug
+
+/// Connections of gRPC: those of the caller, and servers. The operations are for the functions of
+/// this module, and for functions that go around calls, as `with_headers` does.
+pub effect Grpc {
+  /// Starts to take calls at `address`, such as `0.0.0.0:50051`. Port 0 lets the system choose.
+  fn listen(address: String, settings: Settings) -> Server does Fail[Status]
+  /// Waits for the next call.
+  fn next(server: local Server) -> Arrived does Fail[Status]
+  /// Ends the use of a server, and the calls on it.
+  fn stop(server: Server) -> Unit
+  /// Begins a call, on a connection that is kept for the calls after it.
+  fn open(call: Outgoing) -> Link does Fail[Status]
+}
+
+/// How a call begins.
+pub type Outgoing = {
+  url: String,
+  keys: Option[TlsKeys],
+  /// The service and the method, such as `/shop.v1.Orders/Place`.
+  method: String,
+  headers: Array[Header],
+  /// How many milliseconds the call may take. The `async.timeout` around a call holds as well.
+  limit: Option[i64],
+  /// The most bytes of a message that is taken.
+  most: usize,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Where a service is, and how it is asked. `target(url)` gives the usual settings, to change with
+/// `with`.
+pub type Target = {
+  /// `https://` for TLS, or `http://` without it, with a host and a port.
+  url: String,
+  /// What every call tells the server besides its request, such as who calls.
+  headers: Array[Header],
+  /// How long a call may take whose answer is one message. For others, use `async.timeout`.
+  limit: Option[Duration],
+  /// The certificate that the client presents to a server that asks for one.
+  keys: Option[TlsKeys],
+  /// The most bytes of a message that is taken.
+  most: usize,
+  /// Whether large messages are made smaller with gzip.
+  compresses: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How a server works. `settings()` gives the usual ones, to change with `with`.
+pub type Settings = {
+  /// How many connections the server has open at once. More wait until one closes.
+  connections: usize,
+  /// How many calls are open at once. More fail with `Unavailable`.
+  calls: usize,
+  /// The most bytes of a message that is taken.
+  most: usize,
+  /// What a server needs to speak TLS.
+  tls: Option[Tls],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What the code of a service knows of the call that it answers.
+pub effect Caller {
+  /// The service and the method, such as `/shop.v1.Orders/Place`.
+  fn method() -> String
+  /// What the caller said besides the request.
+  fn headers() -> Array[Header]
+  /// The address of the caller.
+  fn address() -> String
+  /// The name in the certificate that the caller presented, if the server asks for one.
+  fn name() -> Option[String]
+  /// Says something before the answer. It goes out at once, and only the first time counts.
+  fn send_headers(headers: Array[Header]) -> Unit
+  /// Says something after the answer.
+  fn add_trailers(trailers: Array[Header]) -> Unit
+}
+```
+
+```ml
+/// The failure of a call, as in `Fail.raise(grpc.status(NotFound, "there is no order 7"))`.
+fn status(code: Code, message: String) -> Status
+
+/// A stream of what `body` sends with `out.send(message)`, which runs as a task of the scope. The
+/// stream ends when `body` ends, and fails when `body` fails.
+fn stream[T, E](
+  scope: local Scope[E],
+  body: kept fn(streams.Out[T]) -> Unit does (Async, Fail[Status], E),
+) -> Stream[T] does Async
+
+/// A stream of these messages.
+fn stream_of[T, E](scope: local Scope[E], items: Array[T]) -> Stream[T] does Async
+
+/// A stream of what comes through a channel, such as that of a task that subscribed to a
+/// `Publisher`. It ends when the channel is closed, and closes the channel when it is ended early.
+fn from_channel[T](channel: Channel[T]) -> Stream[T]
+
+/// The address that a server listens at, with the port that the system chose.
+fn address(server: local Server) -> String
+
+/// The service at a URL such as `https://orders.example.com:443`, with 30 seconds for each answer
+/// and messages of at most 4 MiB. Without TLS, the URL starts with `http://`.
+fn target(url: String) -> Target
+
+/// Calls a method with one message for one message. `asterion proto` writes the calls of this and
+/// of the next functions.
+fn ask[Q: Message, A: Message](
+  target: Target,
+  method: String,
+  request: Q,
+) -> A does Grpc, Async, Fail[Status]
+
+/// The same as `ask`, with what the server said besides the answer.
+fn ask_with_headers[Q: Message, A: Message](
+  target: Target,
+  method: String,
+  request: Q,
+) -> Replied[A] does Grpc, Async, Fail[Status]
+
+/// Calls a method with one message for a stream.
+fn ask_for_many[Q: Message, A: Message](
+  target: Target,
+  method: String,
+  request: Q,
+) -> Stream[A] does Grpc, Async, Fail[Status]
+
+/// Runs `body` with a scope for the tasks that send the streams of its calls. When `body` ends, they
+/// stop.
+fn sending[T, E](body: fn(local Scope[E], Over) -> T does (Async, E)) -> T does Async, E
+
+/// Calls a method with a stream for one message.
+fn send_many[Q: Message, A: Message, E](
+  scope: local Scope[E],
+  over: Over,
+  target: Target,
+  method: String,
+  requests: Stream[Q],
+) -> A does Grpc, Async, Fail[Status]
+
+/// Calls a method with a stream for a stream.
+fn exchange_many[Q: Message, A: Message, E](
+  scope: local Scope[E],
+  over: Over,
+  target: Target,
+  method: String,
+  requests: Stream[Q],
+) -> Stream[A] does Grpc, Async, Fail[Status]
+
+/// Runs `body`, and gives each of its calls these headers as well, such as the ID of the request
+/// that they are for. It goes around the functions that end in `_at`.
+fn with_headers[T, E](
+  headers: Array[Header],
+  body: fn() -> T does (Grpc, E),
+) -> T does Grpc, E
+
+/// Runs `body` for at most this long. A call that is open then is broken off, and fails with
+/// `DeadlineExceeded`. The server hears how much time there is.
+fn within[T, E](
+  limit: Duration,
+  body: fn() -> T does (Async, Fail[Status], E),
+) -> T does Async, Fail[Status], E
+
+/// The usual settings: 10000 connections, 10000 calls, messages of at most 4 MiB, and no TLS.
+fn settings() -> Settings
+
+/// The value of the first header of the caller with this name, without regard to case.
+fn header(name: local String) -> Option[String] does Caller
+
+/// Runs the code of a service in a test, as if a caller said these headers.
+fn called_with[T, E](headers: Array[Header], body: fn() -> T does (Caller, E)) -> T does E
+
+/// Why the call failed, or `None` if it did not.
+fn failure(answered: local Answered) -> Option[Status]
+
+/// The name of the method, such as `Place`.
+fn method(call: local Call) -> String
+
+/// Makes a service from its whole name, its file, and the function that answers a call.
+fn service[E](
+  name: String,
+  file: File,
+  answer: kept fn(Call) -> Answered does (Caller, Async, E),
+) -> Service[E]
+
+/// The same service under another whole name, for clients that know it by an older one.
+fn renamed[E](service: Service[E], name: String) -> Service[E]
+
+/// The whole name of a service, such as `shop.v1.Orders`.
+fn service_name[E](service: local Service[E]) -> String
+
+/// The `.proto` file of a service.
+fn service_file[E](service: local Service[E]) -> File
+
+/// Answers a call with one message for one message. `asterion proto` writes the calls of this and
+/// of the next functions.
+fn answer[Q: Message, A: Message, E](
+  call: Call,
+  code: fn(Q) -> A does (Fail[Status], E),
+) -> Answered does Async, E
+
+/// Answers a call with one message with a stream.
+fn answer_with_many[Q: Message, A: Message, E](
+  call: Call,
+  code: fn(Q) -> Stream[A] does (Fail[Status], E),
+) -> Answered does Async, E
+
+/// Answers a call with a stream with one message.
+fn answer_many[Q: Message, A: Message, E](
+  call: Call,
+  code: fn(Stream[Q]) -> A does (Fail[Status], E),
+) -> Answered does Async, E
+
+/// Answers a call with a stream with a stream.
+fn answer_many_with_many[Q: Message, A: Message, E](
+  call: Call,
+  code: fn(Stream[Q]) -> Stream[A] does (Fail[Status], E),
+) -> Answered does Async, E
+
+/// Answers a call of a method that the service does not have.
+fn answer_unknown(call: Call) -> Answered does Async
+
+/// Takes the calls at `address`, such as `0.0.0.0:50051`, with the usual settings, and answers each
+/// with one of the services in a task of its own.
+fn serve[E](
+  address: String,
+  services: Array[Service[E]],
+) -> Unit does Grpc, Async, Fail[Status], E
+
+/// The same with settings.
+fn serve_with[E](
+  address: String,
+  settings: Settings,
+  services: Array[Service[E]],
+) -> Unit does Grpc, Async, Fail[Status], E
+
+/// Answers the calls of a server that listens already, until that is cancelled.
+fn answer_calls[E](
+  server: local Server,
+  settings: Settings,
+  services: Array[Service[E]],
+) -> Unit does Grpc, Async, Fail[Status], E
+```
+
+## `std/grpc/details`
+What programs can read about a call of gRPC that failed, as messages that all languages have: `status.with_detail(...)` adds one, and `status.detail()` finds it. `cargo xtask codegen` makes its first part from the `.proto` files in `compiler/crates/asterion-proto/protos/`.
+
+```ml
+/// Why a call failed, as `std/grpc` sends it when it has details.
+pub type Status = {
+  /// The number of a `Code` of `std/grpc`.
+  code: i32,
+  message: String,
+  /// What programs can read about it, such as `BadRequest`.
+  details: Array[known.Any],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Why a call failed, for programs.
+pub type ErrorInfo = {
+  /// A name such as `CARD_EXPIRED`, which stays the same.
+  reason: String,
+  /// Who gives the reason its meaning, such as `payments.example.com`.
+  domain: String,
+  /// More about it, by name.
+  metadata: Map[String, String],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// When the caller can try again.
+pub type RetryInfo = {
+  /// How long it should wait at least.
+  retry_delay: Option[known.Duration],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Where the failure happened, for those who work on the server.
+pub type DebugInfo = {
+  stack_entries: Array[String],
+  detail: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Which limits the caller went over.
+pub type QuotaFailure = {
+  violations: Array[QuotaFailureViolation],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+pub type QuotaFailureViolation = {
+  subject: String,
+  description: String,
+  api_service: String,
+  quota_metric: String,
+  quota_id: String,
+  quota_dimensions: Map[String, String],
+  quota_value: i64,
+  future_quota_value: Option[i64],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What has to be true before the call can work.
+pub type PreconditionFailure = {
+  violations: Array[PreconditionFailureViolation],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+pub type PreconditionFailureViolation = {
+  type: String,
+  subject: String,
+  description: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Which fields of the request are wrong.
+pub type BadRequest = {
+  field_violations: Array[BadRequestFieldViolation],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+pub type BadRequestFieldViolation = {
+  /// The path of the field, such as `items[3].price`.
+  field: String,
+  description: String,
+  reason: String,
+  localized_message: Option[LocalizedMessage],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What finds the request in the logs of the server.
+pub type RequestInfo = {
+  request_id: String,
+  serving_data: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The thing that the call is about, as one that does not exist.
+pub type ResourceInfo = {
+  resource_type: String,
+  resource_name: String,
+  owner: String,
+  description: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Where one can read more.
+pub type Help = {
+  links: Array[HelpLink],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+pub type HelpLink = {
+  description: String,
+  url: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A text for the person who uses the program.
+pub type LocalizedMessage = {
+  /// The language of the text, such as `sv-SE`.
+  locale: String,
+  message: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+## `std/grpc/health`
+Says whether the services of a server work, to whoever starts it or sends calls to it, such as Kubernetes. `added` does it with one line. `cargo xtask codegen` makes its first part from the `.proto` files in `compiler/crates/asterion-proto/protos/`.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Asks about a service.
+pub type HealthCheckRequest = {
+  /// The whole name of the service, or nothing for the server as a whole.
+  service: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Whether a service works.
+pub type HealthCheckResponse = {
+  status: HealthCheckResponseServingStatus,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Asks about all services.
+pub type HealthListRequest = {
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Whether each service works, by its name.
+pub type HealthListResponse = {
+  statuses: Map[String, HealthCheckResponse],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Whether a service works.
+pub type HealthCheckResponseServingStatus =
+  | Unknown
+  | Serving
+  | NotServing
+  /// Only `watch` says this. `check` fails with `NotFound`.
+  | ServiceUnknown
+  /// A number that this program does not know.
+  | Other(i32)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Says whether the services of a server work.
+pub effect Health {
+  /// Whether a service works now.
+  fn check(request: HealthCheckRequest) -> HealthCheckResponse does Fail[grpc.Status]
+  /// All services that the server knows about.
+  fn list(request: HealthListRequest) -> HealthListResponse does Fail[grpc.Status]
+  /// The same, and then each change.
+  fn watch(request: HealthCheckRequest) -> grpc.Stream[HealthCheckResponse] does Fail[grpc.Status]
+}
+```
+
+```ml
+/// Runs `body` with each operation of `Health` sent to the server at `target`.
+fn health_at[T, E](
+  target: grpc.Target,
+  body: fn() -> T does (Health, E),
+) -> T does grpc.Grpc, Async, E
+
+/// The service `Health` for `grpc.serve`. `code` is the handler of `Health` that answers, and
+/// is around each call.
+fn health_service[E](
+  code: kept fn(fn() -> grpc.Answered does (Health, Async)) -> grpc.Answered does (
+    grpc.Caller,
+    Async,
+    E,
+  ),
+) -> grpc.Service[E]
+
+/// The services with one more, which says that each of them works as long as the server runs.
+fn added[E](services: Array[grpc.Service[E]]) -> Array[grpc.Service[E]]
+
+/// The services with one more, which says whether each of them works as `is_well` says for its whole
+/// name. The name of the server as a whole is empty.
+fn added_with[E](
+  services: Array[grpc.Service[E]],
+  is_well: kept fn(String) -> Bool does (Async, E),
+) -> Array[grpc.Service[E]]
+```
+
+## `std/grpc/link`
+The messages of a call of gRPC that is open. Programs use `std/grpc` instead.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Link`, an opaque type. A call that is open, on either side. Traits: `Eq`, `Debug`.
+
+```ml
+/// What came for a call of `ask_with_headers`.
+pub type Replied[A] = {
+  answer: A,
+  /// What the server said besides the answer: before it, and after it.
+  headers: Array[Header],
+  trailers: Array[Header],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Sends a message. False if the other side takes no more.
+fn sent[T: Message](link: local Link, message: T, is_small: Bool) -> Bool does Async
+
+/// The only message on a call.
+fn only[T: Message](link: local Link, most: usize) -> T does Async, Fail[Status]
+
+/// The messages on a call.
+fn stream_on[T: Message](link: Link, most: usize) -> Stream[T]
+
+/// The only message of an answer, with what is around it.
+fn replied[A: Message](link: local Link, most: usize) -> Replied[A] does Async, Fail[Status]
+
+/// Says that no more messages of a request come.
+fn done(link: local Link) -> Unit does Async
+
+/// Ends the use of a call. One that is not over is broken off, so that the other side stops.
+fn stop(link: local Link) -> Unit
+
+/// Sends the first headers of an answer.
+fn start(link: local Link, headers: Array[Header]) -> Unit does Async
+
+/// Adds headers to the end of an answer.
+fn trail(link: local Link, trailers: Array[Header]) -> Unit
+
+/// Ends an answer with its status, or as one that worked.
+fn end(link: local Link, status: Option[Status]) -> Unit does Async
+
+/// Waits until an answer is over, and says whether the caller left before.
+fn left(link: local Link) -> Bool does Async
+```
+
+## `std/grpc/reflection`
+Tells tools such as `grpcurl` which services a server has, and what their messages are. `added` does it with one line. `cargo xtask codegen` makes its first part from the `.proto` files in `compiler/crates/asterion-proto/protos/`.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// A question about the services of a server.
+pub type ServerReflectionRequest = {
+  host: String,
+  message_request: Option[ServerReflectionRequestMessageRequest],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What `message_request` of `ServerReflectionRequest` can be.
+pub type ServerReflectionRequestMessageRequest =
+  | FileByFilename(String)
+  | FileContainingSymbol(String)
+  | FileContainingExtension(ExtensionRequest)
+  | AllExtensionNumbersOfType(String)
+  | ListServices(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Asks for a field that a file adds to a message of another one.
+pub type ExtensionRequest = {
+  containing_type: String,
+  extension_number: i32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The answer to a question.
+pub type ServerReflectionResponse = {
+  valid_host: String,
+  original_request: Option[ServerReflectionRequest],
+  message_response: Option[ServerReflectionResponseMessageResponse],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What `message_response` of `ServerReflectionResponse` can be.
+pub type ServerReflectionResponseMessageResponse =
+  | FileDescriptorResponse(FileDescriptorResponse)
+  | AllExtensionNumbersResponse(ExtensionNumberResponse)
+  | ListServicesResponse(ListServiceResponse)
+  | ErrorResponse(ErrorResponse)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Descriptions of files, each a `FileDescriptorProto`.
+pub type FileDescriptorResponse = {
+  file_descriptor_proto: Array[Array[u8]],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The numbers of the fields that others add to a message.
+pub type ExtensionNumberResponse = {
+  base_type_name: String,
+  extension_number: Array[i32],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The services of the server.
+pub type ListServiceResponse = {
+  service: Array[ServiceResponse],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A service of the server.
+pub type ServiceResponse = {
+  name: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a question has no answer.
+pub type ErrorResponse = {
+  error_code: i32,
+  error_message: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Says which services a server has and what their messages are, for tools such as `grpcurl`.
+pub effect ServerReflection {
+  fn server_reflection_info(
+    requests: grpc.Stream[ServerReflectionRequest],
+  ) -> grpc.Stream[ServerReflectionResponse] does Fail[grpc.Status]
+}
+```
+
+```ml
+/// Runs `body` with each operation of `ServerReflection` sent to the server at `target`.
+fn server_reflection_at[T, E](
+  target: grpc.Target,
+  body: fn() -> T does (ServerReflection, E),
+) -> T does grpc.Grpc, Async, E
+
+/// The service `ServerReflection` for `grpc.serve`. `code` is the handler of `ServerReflection` that answers, and
+/// is around each call.
+fn server_reflection_service[E](
+  code: kept fn(fn() -> grpc.Answered does (ServerReflection, Async)) -> grpc.Answered does (
+    grpc.Caller,
+    Async,
+    E,
+  ),
+) -> grpc.Service[E]
+
+/// The services with one more, which tells tools about all of them. Everyone who can call the server
+/// can then read what its `.proto` files say.
+fn added[E](services: Array[grpc.Service[E]]) -> Array[grpc.Service[E]]
+```
+
+## `std/grpc/status`
+How a call of gRPC fails. Programs use `std/grpc`, which has these types too.
+
+```ml
+/// Why a call failed, as all programs with gRPC say it.
+pub type Code =
+  /// Who asked does not want the answer any more.
+  | Cancelled
+  /// Nothing more is known, as when a server does not say.
+  | Unknown
+  /// The request is wrong, whatever the server has.
+  | InvalidArgument
+  /// The time for the call was up before the answer.
+  | DeadlineExceeded
+  | NotFound
+  | AlreadyExists
+  /// The caller may not do this. Without a caller that is known, it is `Unauthenticated`.
+  | PermissionDenied
+  /// A limit was reached, or the server has no more room.
+  | ResourceExhausted
+  /// What the server has is not in the state for this, as a folder that is not empty.
+  | FailedPrecondition
+  /// Another call came in between. Trying all of it again can work.
+  | Aborted
+  /// The request goes past the end of something.
+  | OutOfRange
+  /// The server does not have this method.
+  | Unimplemented
+  /// Something broke that should not.
+  | Internal
+  /// The server cannot be reached, or does not take calls now. Trying again can work.
+  | Unavailable
+  /// Something was lost for good.
+  | DataLoss
+  /// It is not known who calls.
+  | Unauthenticated
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// How a call failed.
+pub type Status = {
+  code: Code,
+  /// Why, for people who work with the programs. It can be shown to everyone who calls.
+  message: String,
+  /// Why, for programs: messages such as those of `std/grpc/details`.
+  details: Array[Any],
+  /// More that the server sent at the end, as names and values.
+  trailers: Array[Header],
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The number of a code. A call that worked has the number 0, which is no code.
+fn number(code: Code) -> u32
+
+/// The code with a number. One that is not known is `Unknown`.
+fn code_of(number: u32) -> Code
+
+/// The failure of a call, as in `Fail.raise(grpc.status(NotFound, "there is no order 7"))`.
+fn status(code: Code, message: String) -> Status
+
+/// The status with one more detail for programs, such as a `RetryInfo` or a `BadRequest` of
+/// `std/grpc/details`, or a message of your own.
+fn with_detail[T: Message](status: Status, detail: T) -> Status
+
+/// The first detail of a type, as in `let retry: Option[RetryInfo] = status.detail()`.
+fn detail[T: Message](status: Status) -> Option[T]
+
+/// Whether the same call can work a moment later, as `resilience.retry` asks.
+fn is_transient(status: Status) -> Bool
+
+/// The status in the end of a call, which is not 0.
+fn received(number: u32, message: String, trailers: Array[Header]) -> Status
+
+/// The bytes in the value of a header whose name ends in `-bin`.
+fn binary(value: String) -> Option[Array[u8]]
+
+/// The headers at the end of a call that failed.
+fn sent(status: Status) -> Array[Header]
+```
+
+## `std/grpc/stream`
+Messages that come one after the other, as calls of gRPC send and give them. Programs use `std/grpc`, which has these types and functions too.
+
+- `Stream[T]`, an opaque type. Messages of a type that come one after the other. Traits: `Debug`.
+- `Out[T]`, an opaque type. Where the code of `grpc.stream` puts its messages.
+
+```ml
+/// A stream from the function that gives the next message and the one that ends it early.
+fn pulled[T](
+  pull: kept fn() -> Option[T] does (Async, Fail[Status]),
+  stop: kept fn() -> Unit does Async,
+) -> Stream[T]
+
+/// The next message, after waiting for it, or `None` at the end. Fails as the call that gives the
+/// messages does.
+fn next[T](stream: Stream[T]) -> Option[T] does Async, Fail[Status]
+
+/// Ends the use of a stream before its end, so that whoever sends the messages stops. Ending it
+/// twice does nothing.
+fn close[T](stream: Stream[T]) -> Unit does Async
+
+/// Calls `use_one` with each message, and ends the stream if that fails.
+fn each[T, E](
+  stream: Stream[T],
+  use_one: fn(T) -> Unit does (Async, Fail[Status], E),
+) -> Unit does Async, Fail[Status], E
+
+/// All messages. A stream with more than `most` of them fails with `ResourceExhausted`, so that it
+/// cannot fill the memory.
+fn all[T](stream: Stream[T], most: usize = 10000) -> Array[T] does Async, Fail[Status]
+
+/// Sends a message once there is room for it. Fails with `Cancelled` when nobody wants the messages
+/// any more, which ends the code that sends them.
+fn send[T](out: Out[T], item: T) -> Unit does Async, Fail[Status]
+
+/// A stream of what `body` sends, which runs as a task of the scope. The stream ends when `body`
+/// ends, and fails when `body` fails.
+fn stream[T, E](
+  scope: local Scope[E],
+  body: kept fn(Out[T]) -> Unit does (Async, Fail[Status], E),
+) -> Stream[T] does Async
+
+/// A stream of these messages.
+fn stream_of[T, E](scope: local Scope[E], items: Array[T]) -> Stream[T] does Async
+
+/// A stream of what comes through a channel, such as that of a task that subscribed to a
+/// `Publisher`. It ends when the channel is closed, and closes the channel when it is ended early.
+fn from_channel[T](channel: Channel[T]) -> Stream[T]
 ```
 
 ## `std/http`
@@ -4466,7 +5577,7 @@ pub type Numbers = {
   /// connections of the network, also those that wait for others.
   files: i64,
   connections: i64,
-  /// The databases that `std/postgres` is connected to.
+  /// The databases that the program is connected to, except those in memory.
   databases: Array[DatabaseNumbers],
 }
   deriving (Eq, Debug)
@@ -4474,7 +5585,8 @@ pub type Numbers = {
 
 /// How much of the connections to a database a program uses.
 pub type DatabaseNumbers = {
-  /// The host, the port, and the name of the database, such as `localhost:5432/shop`.
+  /// The host, the port, and the name of the database, such as `localhost:5432/shop`, or
+  /// the path of the file of SQLite.
   address: String,
   /// The connections that are open, and those of them that are used now.
   connections: i64,
@@ -4507,7 +5619,7 @@ pub type Json =
   | List(Array[Json])
   | Object(Array[(String, Json)])
   deriving (Eq, Debug)
-// Traits: Eq, Debug, Encode, Decode, ToPart, FromColumn
+// Traits: Eq, Debug, ToPart, FromColumn, Encode, Decode
 
 /// Why JSON could not be read, or does not fit a type. It is the first mistake, and has the others
 /// that were found with it: `mistakes` gives all of them.
@@ -5293,6 +6405,10 @@ pub effect Net {
   fn accept(listener: local Listener) -> Connection does Fail[NetError]
   /// Opens a connection to another program at `address`.
   fn connect(address: String) -> Connection does Fail[NetError]
+  /// Opens an encrypted connection (TLS) to a server at `address`. Its certificate has to be for the
+  /// host in the address and lead to a root certificate of the system, or of the file that
+  /// `SSL_CERT_FILE` names.
+  fn connect_tls(address: String) -> Connection does Fail[NetError]
   /// The next bytes, at most `count`, and at least one unless the other side has ended its
   /// sending. At the end, the array is empty.
   fn read(connection: local Connection, count: usize) -> Array[u8] does Fail[NetError]
@@ -6614,161 +7730,13 @@ fn relative(path: String, folder: String) -> Option[String]
 ```
 
 ## `std/postgres`
-Postgres as an effect: queries whose values are always parameters, rows as records, transactions, and migrations.
+Postgres: how a program connects to it. Everything else is in `std/database`.
 
 Works only in native programs (`[PKG-03]`).
 
-- `Query`, an opaque type. A statement and its values, which go to the server apart from its text. `sql` makes one. Traits: `Eq`, `Debug`, `ToPart`.
-- `Rows`, an opaque type. The answer of the server to a statement. Traits: `Eq`, `Debug`.
-- `Row`, an opaque type. One row of an answer. Traits: `Eq`, `Debug`.
-- `Transaction`, an opaque type. A transaction that has begun. `Database.finish` ends its use.
 - `Pool`, an opaque type. Connections to a server. `Postgres.close` ends their use.
 
 ```ml
-/// A value of Postgres, as it goes to the server and comes back.
-pub type Value =
-  | Null
-  | Flag(Bool)
-  /// `int2`, `int4`, `int8`, or `oid`.
-  | Whole(i64)
-  /// `float4` or `float8`.
-  | Float(f64)
-  /// The digits of a `numeric`.
-  | Exact(String)
-  | Text(String)
-  /// `timestamptz`.
-  | Moment(Time)
-  | Id(Uuid)
-  /// The text of a `json` or `jsonb`.
-  | Document(String)
-  /// `bytea`.
-  | Bytes(Array[u8])
-  /// An array.
-  | Items(Array[Value])
-  /// A value of a type that this module does not read. A cast in the query makes it one that it
-  /// does, as in `day::text`.
-  | Unread
-  /// `date`.
-  | Day(Date)
-  /// `time`.
-  | Hours(TimeOfDay)
-  /// `timestamp`, which has no time zone.
-  | Shown { date: Date, time: TimeOfDay }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug, ToPart
-
-/// What a `${}` of `sql` stands for: a value, or a piece of a query.
-pub type Part =
-  | Single(Value)
-  | Piece(Query)
-// Traits: Eq, Debug
-
-/// Types whose values can stand in a `${}` of `sql`.
-pub trait ToPart {
-  /// The part that `self` stands for.
-  fn to_part(self) -> Part
-
-  /// The part that an array of the type stands for: one value, which is an array of Postgres.
-  fn array_to_part(items: Array[Self]) -> Part {
-    Single(Items(items.map(fn(item) item.to_part().single())))
-  }
-}
-
-/// A value in a row, and the name of its type in Postgres, such as `int4` or `text[]`.
-pub type Cell = { value: Value, kind: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Types whose values can be read from a column. A failure says why, such as
-/// `` `i32` cannot be read from `text` ``.
-pub trait FromColumn {
-  /// Reads a value of this type.
-  fn from_column(cell: Cell) -> Self does Fail[String]
-
-  /// Reads an array of values of this type, which is an array of Postgres.
-  fn array_from_column(cell: Cell) -> Array[Self] does Fail[String] {
-    let kind = cell.kind.strip_suffix("[]").unwrap_or(cell.kind)
-    match cell.value {
-      Items(items) => items.map(fn(value) Self.from_column(Cell { value, kind }))
-      _ => unfit(cell, "an array")
-    }
-  }
-}
-
-/// The name of a column of an answer, and the name of its type in Postgres.
-pub type Column = { name: String, kind: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The rule that a change broke.
-pub type Constraint =
-  /// `unique` or `primary key`.
-  | Unique
-  | ForeignKey
-  | Check
-  | NotNull
-  | Exclusion
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why Postgres did not do what was asked.
-pub type DatabaseError =
-  /// No connection could be opened, with the reason.
-  | NotConnected(String)
-  /// The connection was lost. Whether the last statement had an effect is not known.
-  | ConnectionLost(String)
-  /// A time limit ran out: that of `Options`, or one of the server.
-  | TimedOut(String)
-  /// A change broke a rule of a table. `name` is the name of the constraint, or of the column for
-  /// `NotNull`.
-  | Violated { constraint: Constraint, name: String, table: String, message: String }
-  /// Another transaction came in between, or two waited for each other. The same transaction can
-  /// succeed when it runs again.
-  | Conflict(String)
-  /// The server refused the statement for another reason, with the code of Postgres (SQLSTATE).
-  | Rejected { code: String, message: String }
-  /// A value does not fit the place in the statement where it stands.
-  | BadValue(String)
-  /// A column cannot be read as the type of its field, or is not there.
-  | BadColumn { column: String, problem: String }
-  /// `one` or `value` found no row.
-  | NoRow
-  /// `one`, `maybe`, or `value` found this many rows.
-  | ManyRows(usize)
-  /// The migrations that were applied are not the first ones of the list.
-  | BadMigration { name: String, problem: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// What a transaction sees of others that run at the same time.
-pub type Isolation =
-  /// What the database is set to, which is `read committed` unless somebody changed it.
-  | AsSet
-  /// The data as it was when the transaction began.
-  | RepeatableRead
-  /// As if the transactions ran one after the other. A transaction for which that is not possible
-  /// fails with `Conflict`.
-  | Serializable
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A database. Its operations wait, so other tasks can run meanwhile. Programs use the functions
-/// of this module, which perform them.
-pub effect Database {
-  /// Runs a statement inside a transaction, or on its own.
-  fn run(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
-  /// Begins a transaction, or a part of `within` that can be taken back alone.
-  fn begin(
-    within: Option[Transaction],
-    isolation: Isolation,
-  ) -> Transaction does Fail[DatabaseError]
-  /// Keeps the changes of a transaction.
-  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
-  /// Ends the use of a transaction, and takes its changes back if it was not committed. It does
-  /// not wait.
-  fn finish(transaction: Transaction) -> Unit
-}
-
 /// How to reach a database, and how much of it to use.
 pub type Options = {
   /// The address, such as `postgres://user:password@host:5432/name`. The connection is encrypted
@@ -6806,56 +7774,9 @@ pub effect Postgres {
   /// Closes the connections.
   fn close(pool: Pool) -> Unit
 }
-
-/// Types that a whole row can be read as. `deriving (FromRow)` writes it for a record: each field
-/// is read from the column with its name.
-pub trait FromRow {
-  /// Reads a value of this type.
-  fn from_row(row: Row) -> Self does Fail[DatabaseError]
-}
-
-/// A change of the tables, with a name that no other one in its list has.
-pub type Migration = { name: String, statements: Array[Query] }
 ```
 
 ```ml
-/// Makes a query of a template such as `sql"select name from users where id = ${id}"`. A value
-/// becomes a parameter, and never a part of the text. A query in a `${}` becomes a piece of the
-/// new one, with its own values.
-fn sql(text: Array[String], parts: Array[Part]) -> Query
-
-/// Makes a part of what stands in a `${}` of `sql`.
-fn embed[T: ToPart](value: T) -> Part
-
-/// The text of a query for the server, with `$1` for its first value.
-fn text(query: local Query) -> String
-
-/// The values of a query, in order.
-fn values(query: local Query) -> Array[Value]
-
-/// The pieces with `between` between them, as in `join(conditions, sql" and ")`.
-fn join(pieces: Array[Query], between: Query) -> Query
-
-/// The name of a table, a column, or something else as a piece of a query, in quotes, so that
-/// any text is only a name.
-fn name(name: local String) -> Query
-
-/// Fails because a value cannot be read as the type `wanted`.
-fn unfit[T](cell: local Cell, wanted: local String) -> T does Fail[String]
-
-/// Makes an answer with rows, for an own handler of `Database`. Each row has a value for each
-/// column.
-fn rows(columns: Array[Column], rows: Array[Array[Value]]) -> Rows
-
-/// Makes the answer of a statement that changed `count` rows, for an own handler of `Database`.
-fn changed(count: usize) -> Rows
-
-/// Makes a transaction from a number, so an own handler of `Database` can return one.
-fn transaction_of(number: i64) -> Transaction
-
-/// The number of a transaction, which the handler of `Database` gave it.
-fn number(transaction: local Transaction) -> i64
-
 /// The options for an address: at most 10 connections, 10 seconds to wait for one, and 30 seconds
 /// for a statement.
 fn options(url: String) -> Options
@@ -6872,53 +7793,6 @@ fn connect_with[T, E](
   options: Options,
   body: fn() -> T does (Database, E),
 ) -> T does Postgres, Fail[DatabaseError], E
-
-/// Runs `body` with a database that is only a function from a statement to its answer, for tests.
-/// Transactions do nothing.
-fn answered[T, E](
-  answer: kept fn(Query) -> Rows does (Fail[DatabaseError], E),
-  body: fn() -> T does (Database, E),
-) -> T does E
-
-/// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if
-/// it fails, panics, or is cancelled. Inside another transaction, only the changes of `body` are
-/// taken back.
-fn transaction[T, E](
-  body: fn() -> T does (Database, E),
-) -> T does Database, Fail[DatabaseError], E
-
-/// `transaction` with a level. Only the outermost transaction can have one.
-fn transaction_at[T, E](
-  isolation: Isolation,
-  body: fn() -> T does (Database, E),
-) -> T does Database, Fail[DatabaseError], E
-
-/// Reads the column `name` of a row. Fails with `BadColumn` if there is none, or more than one.
-fn column[T: FromColumn](row: local Row, name: local String) -> T does Fail[DatabaseError]
-
-/// Runs a query and reads each row of its answer.
-fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one row. Fails with `NoRow` or `ManyRows` if it is not.
-fn one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one row or none. Fails with `ManyRows` if it is not.
-fn maybe[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer has one column, and reads it for each row.
-fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one value, as in `postgres.value(sql"select count(*) from orders")`.
-fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError]
-
-/// Runs a statement and gives the number of rows that it changed, or found.
-fn execute(query: Query) -> usize does Database, Fail[DatabaseError]
-
-/// Applies the migrations that the database does not have yet, in order and in one transaction,
-/// and gives their names. Programs that start at the same time wait for each other. The table
-/// `asterion_migrations` remembers the applied ones. Fails with `BadMigration` if they are not
-/// the first ones of the list, or if a statement of one has changed since.
-fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fail[DatabaseError]
 ```
 
 ## `std/process`
@@ -6951,7 +7825,7 @@ pub type Command = {
   within: Option[Duration],
 }
   deriving (Eq)
-// Traits: Eq
+// Traits: Eq, Debug, ToParts
 
 /// The environment variables of a program: names and values.
 pub type Variables =
@@ -7120,6 +7994,484 @@ fn variant(count: usize) -> usize does Choices
 fn made[T: Arbitrary]() -> T does Choices
 ```
 
+## `std/proto`
+Protocol Buffers: messages as records, and as the bytes that programs in other languages read. `asterion proto` makes the records, and what is needed here for them, from `.proto` files.
+
+- `Unknown`, an opaque type. The fields of a message that the program does not know, because it was built with an older `.proto` file than whoever sent the message. Traits: `Eq`, `Debug`.
+- `Kind[T]`, an opaque type. How the values of a type go into a field and come back. Each type of a `.proto` file has one, such as `proto.sint32`. Traits: `Eq`, `Debug`.
+- `Fields`, an opaque type. The fields in the bytes of a message, which `from_fields` reads.
+
+```ml
+/// Why bytes or JSON are not the message that the program reads.
+pub type ProtoError = wire.ProtoError
+// Traits: Eq, Display, Debug
+
+/// A field of a message in its bytes.
+pub type Field = wire.Field
+// Traits: Eq, Debug
+
+/// A `.proto` file, with what it says about its messages.
+pub type File = schema.File
+// Traits: Debug
+
+/// A message of a `.proto` file. `asterion proto` writes the implementation.
+pub trait Message {
+  /// Its whole name, such as `shop.v1.Order`.
+  fn full_name() -> String
+  /// The `.proto` file that has it.
+  fn file() -> File
+  /// The message without anything in it: zeros, empty texts, and `None`. So
+  /// `{ Order.empty() with id: 7 }` still compiles when the message gets another field.
+  fn empty() -> Self
+  fn to_fields(self) -> Array[Field]
+  fn from_fields(read: Fields) -> Self does Fail[ProtoError]
+}
+
+/// An `enum` of a `.proto` file. `asterion proto` writes the implementation.
+pub trait Enumeration {
+  fn number(self) -> i32
+  fn from_number(number: i32) -> Self
+}
+```
+
+```ml
+/// Reads what `asterion proto` writes about a `.proto` file: a `FileDescriptorProto` in base64. It
+/// panics for another text.
+fn file(text: String, imports: Array[File]) -> File
+
+/// The bytes of a message.
+fn encode[T: Message](message: T) -> Array[u8]
+
+/// The message in bytes. Fields that the program does not know stay in the message, in the field
+/// `unknown`, and `encode` writes them again.
+fn decode[T: Message](bytes: local Array[u8]) -> T does Fail[ProtoError]
+
+/// No unknown fields.
+fn no_unknown() -> Unknown
+
+/// The kind of an `enum`.
+fn enumeration[T: Enumeration]() -> Kind[T]
+
+/// The kind of a message.
+fn message[T: Message]() -> Kind[T]
+
+/// The kind of a message in the old form of `proto2` that is called a group.
+fn group[T: Message]() -> Kind[T]
+
+/// All fields of a message, from those of each field, and the unknown ones at the end.
+fn fields(known: Array[Array[Field]], unknown: Unknown) -> Array[Field]
+
+/// A field that is left out when it has the value that it has without being there.
+fn one[T](number: u32, kind: Kind[T], value: T) -> Array[Field]
+
+/// A field that is always written, such as the one of a `oneof` that a message has.
+fn always[T](number: u32, kind: Kind[T], value: T) -> Array[Field]
+
+/// A field that says whether it is there.
+fn optional[T](number: u32, kind: Kind[T], value: Option[T]) -> Array[Field]
+
+/// A `repeated` field, each value for itself.
+fn repeated[T](number: u32, kind: Kind[T], values: Array[T]) -> Array[Field]
+
+/// A `repeated` field of numbers, all together.
+fn packed[T](number: u32, kind: Kind[T], values: Array[T]) -> Array[Field]
+
+/// A `map` field.
+fn map[K, V](number: u32, key: Kind[K], value: Kind[V], entries: Map[K, V]) -> Array[Field]
+
+/// Fields, to read them as `from_fields` does.
+fn fields_of(all: Array[Field]) -> Fields
+
+/// The field `number`, if it is there. If it is there several times, the last one counts, and
+/// messages become one, as the rules of Protocol Buffers say.
+fn read_optional[T](
+  fields: Fields,
+  number: u32,
+  kind: Kind[T],
+) -> Option[T] does Fail[ProtoError]
+
+/// The field `number`, or what it is without being there.
+fn read_one[T](fields: Fields, number: u32, kind: Kind[T]) -> T does Fail[ProtoError]
+
+/// The field `number`, which has to be there.
+fn read_required[T](fields: Fields, number: u32, kind: Kind[T]) -> T does Fail[ProtoError]
+
+/// The values of a `repeated` field, together or each for itself.
+fn read_repeated[T](
+  fields: Fields,
+  number: u32,
+  kind: Kind[T],
+) -> Array[T] does Fail[ProtoError]
+
+/// The entries of a `map` field.
+fn read_map[K: Ord, V](
+  fields: Fields,
+  number: u32,
+  key: Kind[K],
+  value: Kind[V],
+) -> Map[K, V] does Fail[ProtoError]
+
+/// Which of the fields of a `oneof` is there: the last one, or 0 for none.
+fn read_which(fields: Fields, numbers: Array[u32]) -> u32
+
+/// The fields with other numbers than these.
+fn read_unknown(fields: Fields, known: Array[u32]) -> Unknown
+```
+
+## `std/proto/json`
+Messages of Protocol Buffers as JSON, in the form that `proto3` says, which programs in other languages read. It comes from what the `.proto` file says, so every message has it.
+
+```ml
+/// The message as JSON. Its fields have the names of the `.proto` file with a capital letter where
+/// a `_` was, and fields that are empty are left out.
+fn to_json[T: Message](message: T) -> Json
+
+/// The message as the text of JSON.
+fn to_text[T: Message](message: T) -> String
+
+/// The message in JSON. Fails with the place of a field that the message does not have, or whose
+/// value does not fit.
+fn from_json[T: Message](json: Json) -> T does Fail[ProtoError]
+
+/// The message in the text of JSON.
+fn from_text[T: Message](text: local String) -> T does Fail[ProtoError]
+```
+
+## `std/proto/known`
+The messages of `google/protobuf` that `.proto` files import: moments, lengths of time, any message, and JSON. `cargo xtask codegen` makes its first part from the `.proto` files in `compiler/crates/asterion-proto/protos/`.
+
+```ml
+/// Any message, with the name of its type. `known.any` makes one, and `unpacked` reads it.
+pub type Any = {
+  /// The name of the type after the last `/`, such as `type.googleapis.com/shop.v1.Order`.
+  type_url: String,
+  /// The bytes of the message.
+  value: Array[u8],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A length of time, also one below zero. `span` makes a `Duration` of `std/clock` from it, and `known.duration` goes back.
+pub type Duration = {
+  seconds: i64,
+  /// The billionths of a second, with the same sign as the seconds.
+  nanos: i32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Ord, Add, Display, Debug, Arbitrary, ToParts
+
+/// A message without anything in it.
+pub type Empty = {
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Names of fields, such as those that a request changes.
+pub type FieldMask = {
+  /// Each with dots between the names, such as `customer.name`.
+  paths: Array[String],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A JSON object. `to_json` and `from_json` of `std/proto/json` go between it and `Json`.
+pub type Struct = {
+  fields: Map[String, Value],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A JSON value.
+pub type Value = {
+  kind: Option[ValueKind],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug, ToPart
+
+/// What `kind` of `Value` can be.
+pub type ValueKind =
+  | NullValue(NullValue)
+  | NumberValue(f64)
+  | StringValue(String)
+  | BoolValue(Bool)
+  | StructValue(Struct)
+  | ListValue(ListValue)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A JSON list.
+pub type ListValue = {
+  values: Array[Value],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The `null` of JSON.
+pub type NullValue =
+  | NullValue
+  /// A number that this program does not know.
+  | Other(i32)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A moment. `time` makes a `Time` of `std/clock` from it, and `known.timestamp` goes back.
+pub type Timestamp = {
+  /// The seconds since the start of 1970 in UTC.
+  seconds: i64,
+  /// The billionths of a second after them, never below zero.
+  nanos: i32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `double` that can be missing. Newer `.proto` files say `optional` instead.
+pub type DoubleValue = {
+  value: f64,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `float` that can be missing. Newer `.proto` files say `optional` instead.
+pub type FloatValue = {
+  value: f32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `int64` that can be missing. Newer `.proto` files say `optional` instead.
+pub type Int64Value = {
+  value: i64,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `uint64` that can be missing. Newer `.proto` files say `optional` instead.
+pub type UInt64Value = {
+  value: u64,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `int32` that can be missing. Newer `.proto` files say `optional` instead.
+pub type Int32Value = {
+  value: i32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `uint32` that can be missing. Newer `.proto` files say `optional` instead.
+pub type UInt32Value = {
+  value: u32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `bool` that can be missing. Newer `.proto` files say `optional` instead.
+pub type BoolValue = {
+  value: Bool,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `string` that can be missing. Newer `.proto` files say `optional` instead.
+pub type StringValue = {
+  value: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `bytes` that can be missing. Newer `.proto` files say `optional` instead.
+pub type BytesValue = {
+  value: Array[u8],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The moment as a `Time`, which has no less than thousandths of a second.
+fn time(timestamp: local Timestamp) -> Time
+
+/// A `Time` as a message.
+fn timestamp(time: local Time) -> Timestamp
+
+/// The length of time as a `Duration` of `std/clock`, which has thousandths of a second and nothing
+/// below zero.
+fn span(duration: local Duration) -> clock.Duration
+
+/// A `Duration` of `std/clock` as a message.
+fn duration(span: local clock.Duration) -> Duration
+
+/// A message with the name of its type.
+fn any[T: proto.Message](message: T) -> Any
+
+/// The whole name of the type of a message.
+fn type_name(any: local Any) -> String
+
+/// The message inside, or `None` if it is one of another type. Fails if its bytes are broken.
+fn unpacked[T: proto.Message](any: local Any) -> Option[T] does Fail[proto.ProtoError]
+```
+
+## `std/proto/schema`
+What a `.proto` file says about its messages, for what works with every message: JSON, and the service of gRPC that tells tools which messages there are. `asterion proto` writes a `File` into each module that it makes.
+
+- `File`, an opaque type. A `.proto` file. Traits: `Debug`.
+
+```ml
+/// What a message has.
+pub type Shape = {
+  fields: Array[FieldShape],
+  /// Whether it is the entry of a `map`, with a key and a value.
+  is_entry: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A field of a message.
+pub type FieldShape = {
+  name: String,
+  /// Its name in JSON, such as `unitPrice` for `unit_price`.
+  json_name: String,
+  number: u32,
+  is_repeated: Bool,
+  /// Its place in the list of the `oneof`s of the message, if it is in one.
+  choice: Option[u64],
+  holds: Holds,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The type of a field.
+pub type Holds =
+  /// A type such as `sint32`, with the name that `.proto` files have for it.
+  | Plain(String)
+  /// A message with this whole name.
+  | Inside(String)
+  /// A message in the old form of a group.
+  | InGroup(String)
+  /// An `enum` with this whole name.
+  | Named(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Reads the description of a file: a `FileDescriptorProto` in base64. It panics if the text is
+/// something else, because only `asterion proto` writes it.
+fn file(text: String, imports: Array[File]) -> File
+
+/// The path of the file, such as `shop/v1/orders.proto`.
+fn path(file: local File) -> String
+
+/// The description of the file: a `FileDescriptorProto`.
+fn description(file: local File) -> Array[u8]
+
+/// The files that this one imports.
+fn imports(file: local File) -> Array[File]
+
+/// The whole names of the services in the file.
+fn services(file: local File) -> Array[String]
+
+/// Whether the file itself has a message, an `enum`, or a service with this whole name, or a part
+/// of one, such as a method of a service.
+fn declares(file: local File, name: local String) -> Bool
+
+/// The message with this whole name, in the file or in one that it imports.
+fn message(file: local File, name: local String) -> Option[Shape]
+
+/// The names of the numbers of the `enum` with this whole name.
+fn names(file: local File, name: local String) -> Option[Array[(i32, String)]]
+```
+
+## `std/proto/special`
+The parts of the JSON of Protocol Buffers that need no description of a message: the values of plain types, and the messages of `google/protobuf` that have a JSON of their own. Programs use `std/proto/json` instead.
+
+```ml
+/// Whether the JSON of a message is something else than an object with its fields.
+fn is_special(name: local String) -> Bool
+
+/// The JSON of a value of a plain type.
+fn plain_written(kind: String, value: Wire) -> Json
+
+/// The value of a plain type in JSON.
+fn plain_read(kind: String, json: Json) -> Wire does Fail[ProtoError]
+
+/// The JSON of a message that is a text or a plain value there.
+fn written(name: String, fields: Array[Field]) -> Option[Json]
+
+/// The fields of a message whose JSON is a text or a plain value.
+fn read(name: String, json: Json) -> Option[Array[Field]] does Fail[ProtoError]
+```
+
+## `std/proto/wire`
+The bytes of Protocol Buffers: fields with numbers, before anything says what they mean. Programs use `std/proto` instead.
+
+```ml
+/// Why bytes or JSON are not the message that the program reads.
+pub type ProtoError = {
+  /// Where in the JSON the problem is, such as `items[3].price`, or nothing.
+  place: String,
+  problem: String,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// The value of a field in the form that it has in the bytes.
+pub type Wire =
+  | Varint(u64)
+  | Fixed64(u64)
+  | Fixed32(u32)
+  | Bytes(Array[u8])
+  | Group(Array[Field])
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A field of a message in its bytes.
+pub type Field = { number: u32, value: Wire } deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// How deep messages can be inside of each other: 100, as in the libraries of others.
+fn deepest() -> u32
+
+/// How many fields the bytes of one message can have: a million. A field without anything in it is
+/// two bytes, and many times that in the memory.
+fn most_fields() -> usize
+
+/// Fails because bytes are not a message.
+fn broken[T](problem: String) -> T does Fail[ProtoError]
+
+/// The bytes of fields, one after the other.
+fn join(fields: Array[Field]) -> Array[u8]
+
+/// The bytes of values one after the other without their numbers, as those of a packed field.
+fn pack(values: Array[Wire]) -> Array[u8]
+
+/// The fields in the bytes of a message.
+fn split(bytes: local Array[u8]) -> Array[Field] does Fail[ProtoError]
+
+/// Fails because messages are too deep inside of each other.
+fn too_deep[T]() -> T does Fail[ProtoError]
+
+/// The values in the bytes of a packed field, whose numbers have the form `code`.
+fn unpack(bytes: local Array[u8], code: u32) -> Array[Wire] does Fail[ProtoError]
+```
+
 ## `std/random`
 Random values.
 
@@ -7151,6 +8503,650 @@ fn text(length: usize, characters: local String) -> String does Random
 
 /// `text`, or `None` if `characters` is empty.
 fn checked_text(length: usize, characters: local String) -> Option[String] does Random
+```
+
+## `std/redis`
+Redis and Valkey as an effect: values that every program can reach, with an end if they need one. The modules below this one have lists, sets, hashes, scores, streams, locks, and a server in memory for tests.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Command`, an opaque type. A command as a list of parts, which go to the server apart from each other. `cmd` makes one. Traits: `Eq`, `Debug`, `ToParts`.
+- `Parts`, an opaque type. What a `${}` of `cmd` stands for: one part, or several.
+- `Listener`, an opaque type. A connection that listens. `Redis.leave` ends its use.
+
+```ml
+/// Why Redis did not do what was asked.
+pub type RedisError =
+  /// No connection could be opened, with the reason.
+  | NotConnected(String)
+  /// The connection was lost. Whether the last commands had an effect is not known.
+  | ConnectionLost(String)
+  /// A time limit of `Options` ran out. Whether the last commands had an effect is not known.
+  | TimedOut(String)
+  /// The server refused a command, with its word for the reason, such as `WRONGTYPE`.
+  | Rejected { code: String, message: String }
+  /// A value or a reply cannot be read as the type that was asked for.
+  | Unreadable(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Types whose values can stand in a `${}` of `cmd`.
+pub trait ToParts {
+  /// The parts that `self` stands for.
+  fn to_parts(self) -> Array[Array[u8]]
+
+  /// The parts that an array of the type stands for.
+  fn array_to_parts(items: Array[Self]) -> Array[Array[u8]] {
+    items.flat_map(fn(item) item.to_parts())
+  }
+}
+
+/// What to listen to.
+pub type Topic =
+  /// The messages that are published under this name.
+  | Named(String)
+  /// Those of every name that fits a pattern such as `orders:*`.
+  | Like(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What comes to somebody who listens.
+pub type Heard =
+  /// It begins, or it begins again after the connection was lost: messages from before are missing,
+  /// so this is the time to look up how things are.
+  | Listening
+  | Message { topic: String, content: Array[u8] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A server of Redis. Its operations wait, so other tasks can run meanwhile. Programs use the
+/// functions of this module and of those below it, which perform them.
+pub effect Redis {
+  /// Sends commands one right after the other over one connection, and gives the reply to each.
+  /// `wait` is how long the server may take because a command asks it to wait.
+  fn send(commands: Array[Command], wait: Duration) -> Array[Reply] does Fail[RedisError]
+  /// Opens a connection that hears everything that is published to the topics from then on.
+  fn listen(topics: Array[Topic]) -> Listener does Fail[RedisError]
+  /// Waits for the next messages.
+  fn hear(listener: local Listener) -> Array[Heard] does Fail[RedisError]
+  /// Closes the connection of a listener.
+  fn leave(listener: Listener) -> Unit
+}
+
+/// When a value is gone by itself.
+pub type Ends =
+  | Never
+  /// After this time from now.
+  | After(Duration)
+  /// At this time.
+  | At(Time)
+  /// When the value that it replaces would be.
+  | AsBefore
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How to reach a server, and how much of it to use.
+pub type Options = {
+  /// The address, such as `rediss://user:password@host:6379/0`. With `rediss`, the connection is
+  /// encrypted and the certificate of the server checked; with `redis`, it is neither.
+  url: String,
+  /// The largest number of connections that are open at the same time. One that listens is one more.
+  connections: usize,
+  /// How long to wait for a connection.
+  wait: Duration,
+  /// How long commands that are sent together can take.
+  limit: Duration,
+  /// The most bytes that the replies to them can have.
+  most: usize,
+}
+// Traits: Eq, Debug
+```
+
+```ml
+/// Makes a command of a template such as `cmd"set ${key} ${value} ex ${60}"`. Its words are the
+/// parts, and each `${}` is one part, or a piece of one, whatever is in it. An array is as many
+/// parts as it has elements.
+fn cmd(text: Array[String], values: Array[Parts]) -> Command
+
+/// Makes the parts of what stands in a `${}` of `cmd`.
+fn embed[T: ToParts](value: T) -> Parts
+
+/// The parts of a command, for an own handler of `Redis`.
+fn parts(command: local Command) -> Array[Array[u8]]
+
+/// Reads the bytes of a value that `set` stored, or another program: text as it is, a number as its
+/// digits, and everything else as JSON.
+fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError]
+
+/// Makes a listener from a number, so an own handler of `Redis` can return one.
+fn listener(number: i32) -> Listener
+
+/// The number of a listener, which the handler of `Redis` gave it.
+fn number(listener: local Listener) -> i32
+
+/// Sends a command and reads its reply, as in `let count: i64 = redis.ask(cmd"strlen ${key}")`.
+fn ask[T: FromReply](command: Command) -> T does Redis, Fail[RedisError]
+
+/// Sends several commands at once, which takes the time of one, and gives the reply to each. Other
+/// programs can come in between, and a refusal is a reply like the others.
+fn ask_all(commands: Array[Command]) -> Array[Reply] does Redis, Fail[RedisError]
+
+/// Runs several commands with nothing in between, and gives the reply to each. If one of them is no
+/// command, none runs, and this fails. One that is refused for what is stored leaves the changes of
+/// the others: its refusal is a reply.
+fn transaction(commands: Array[Command]) -> Array[Reply] does Redis, Fail[RedisError]
+
+/// Runs a script in Lua, which does everything it does with nothing in between. It finds `keys` in
+/// `KEYS` and `values` in `ARGV`.
+fn script[T: FromReply](
+  text: String,
+  keys: Array[String],
+  values: Array[String],
+) -> T does Redis, Fail[RedisError]
+
+/// The value of a key, or `None` if there is none.
+fn get[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// The values of several keys, in the same order.
+fn get_all[T: Decode](keys: Array[String]) -> Array[Option[T]] does Redis, Fail[RedisError]
+
+/// Gives a key a value, in place of the one before, whatever that was.
+fn set[T: Encode](
+  key: String,
+  value: T,
+  ends: Ends = Never,
+) -> Unit does Redis, Fail[RedisError]
+
+/// Gives a key a value if it has none, and says whether it did.
+fn set_if_absent[T: Encode](
+  key: String,
+  value: T,
+  ends: Ends = Never,
+) -> Bool does Redis, Fail[RedisError]
+
+/// The value of a key, which is gone then: only one of those who ask at the same time gets it.
+fn take[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// Adds to the number of a key, which is 0 if there is none, and gives the sum.
+fn increase(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
+
+/// Removes a key with everything in it, and says whether it was there.
+fn remove(key: String) -> Bool does Redis, Fail[RedisError]
+
+/// Removes several keys, and gives the number of those that were there.
+fn remove_all(keys: Array[String]) -> usize does Redis, Fail[RedisError]
+
+/// Whether a key is there.
+fn has(key: String) -> Bool does Redis, Fail[RedisError]
+
+/// Says when a key is gone, and gives whether it is there now.
+fn set_end(key: String, ends: Ends) -> Bool does Redis, Fail[RedisError]
+
+/// How long a key is still there, or `None` if it has no end or is not there.
+fn time_left(key: String) -> Option[Duration] does Redis, Fail[RedisError]
+
+/// Calls `each` with every key that fits a pattern such as `user:*`, a few at a time, so that the
+/// server goes on with other work. A key that comes or goes meanwhile may be left out, and one can
+/// come twice.
+fn each_key[E](
+  pattern: String,
+  each: fn(String) -> Unit does E,
+) -> Unit does Redis, Fail[RedisError], E
+
+/// The value of a key, or else what `make` gives, which is kept under the key for the next ones.
+/// Several who ask at the same time may each make it.
+fn cached[T: Encode + Decode, E](
+  key: String,
+  ends: Ends,
+  make: fn() -> T does E,
+) -> T does Redis, Fail[RedisError], E
+
+/// Sends a message to everybody who listens to a topic now, and gives how many heard it. Nobody
+/// keeps it.
+fn publish[T: Encode](topic: String, message: T) -> usize does Redis, Fail[RedisError]
+
+/// Calls `each` with `Listening` and then with every message to the topics, until the task is
+/// cancelled or `each` fails. If the connection is lost, it connects again, for as long as that
+/// takes, and `Listening` comes once more.
+fn listen[E](
+  topics: Array[Topic],
+  each: fn(Heard) -> Unit does E,
+) -> Unit does Redis, Async, Fail[RedisError], E
+
+/// The options for an address: at most 10 connections, 5 seconds to wait for one, 5 seconds for
+/// commands, and 64 MiB for their replies.
+fn options(url: String) -> Options
+
+/// Connects to the server at `url`, runs `body` with it, and closes the connections however `body`
+/// ends.
+fn connect[T, E](
+  url: String,
+  body: fn() -> T does (Redis, E),
+) -> T does Net, Async, Clock, Fail[RedisError], E
+
+/// `connect` with options.
+fn connect_with[T, E](
+  options: Options,
+  body: fn() -> T does (Redis, E),
+) -> T does Net, Async, Clock, Fail[RedisError], E
+```
+
+## `std/redis/hashes`
+Hashes of Redis: values with names of their own under one key, which can be read and changed one by one.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Gives a field a value.
+fn set[T: Encode](key: String, field: String, value: T) -> Unit does Redis, Fail[RedisError]
+
+/// Gives several fields their values at once.
+fn set_all[T: Encode](
+  key: String,
+  fields: Map[String, T],
+) -> Unit does Redis, Fail[RedisError]
+
+/// The value of a field, or `None` if there is none.
+fn get[T: Decode](key: String, field: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// All fields with their values.
+fn all[T: Decode](key: String) -> Map[String, T] does Redis, Fail[RedisError]
+
+/// Adds to the number in a field, which is 0 if there is none, and gives the sum.
+fn increase(key: String, field: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
+
+/// Removes a field, and says whether it was there.
+fn remove(key: String, field: String) -> Bool does Redis, Fail[RedisError]
+
+/// Whether a field is there.
+fn has(key: String, field: String) -> Bool does Redis, Fail[RedisError]
+
+/// How many fields there are.
+fn len(key: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/redis/lists`
+Lists of Redis: a line of values that programs share, such as work that is waiting. A list that has nothing in it is not there, so the first value makes it.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Adds a value at the end, and gives how many there are then.
+fn push[T: Encode](list: String, value: T) -> usize does Redis, Fail[RedisError]
+
+/// Adds several values at the end, in order.
+fn push_all[T: Encode](list: String, values: Array[T]) -> usize does Redis, Fail[RedisError]
+
+/// Adds a value at the beginning.
+fn push_first[T: Encode](list: String, value: T) -> usize does Redis, Fail[RedisError]
+
+/// Takes the first value away. Only one of those who ask at the same time gets it.
+fn take_first[T: Decode](list: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// Takes the last value away.
+fn take_last[T: Decode](list: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// Takes the first value away, or waits for one for at most `wait`. Those who wait get one in the
+/// order in which they came. It uses a connection while it waits.
+fn wait_for_first[T: Decode](
+  list: String,
+  wait: Duration,
+) -> Option[T] does Redis, Fail[RedisError]
+
+/// The values from one position to another, which is included. The first one has the position 0, and
+/// the last one -1.
+fn items[T: Decode](
+  list: String,
+  from: i64 = 0,
+  to: i64 = -1,
+) -> Array[T] does Redis, Fail[RedisError]
+
+/// Keeps only the last `count` values, as for a log that must not grow.
+fn keep_last(list: String, count: usize) -> Unit does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(list: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/redis/locks`
+A lock that programs on several machines share, with an end, so that a program that crashed does not keep it.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Why code did not run under a lock, or not to its end.
+pub type LockError =
+  /// Somebody else had it for all of the time that this program wanted to wait.
+  | NotFree(String)
+  /// It could not be kept: the server was not reached in time, or it forgot the lock.
+  | Lost(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// Runs `body` while no other program runs code under the lock `name`, and waits up to `wait` until
+/// it is free. The lock ends by itself after `ends` if this program stops without giving it back.
+/// Meanwhile it is kept, however long `body` takes. If that does not work, `body` is cancelled
+/// before the lock can end, and this fails with `Lost`.
+///
+/// No lock with an end is safe alone: a program that stood still can go on for a moment after the
+/// end, and a server that takes the place of another may not know the lock. So `body` gets a number
+/// that is larger for everybody who has the lock later. What it writes to can refuse a number that
+/// is smaller than the last one that it saw.
+fn alone[T, E](
+  name: String,
+  ends: Duration,
+  wait: Duration,
+  body: fn(i64) -> T does (Async, E),
+) -> T does Redis, Async, Clock, Fail[LockError], Fail[RedisError], E
+```
+
+## `std/redis/memory`
+A server of Redis in memory, for tests: `with memory.keep` handles `Redis` of `std/redis` without a server. It knows the commands of `std/redis` and of the modules below it, and a few more.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Runs `body` with a server that is empty at the beginning. Values end by `Clock`, so in
+/// `async.simulate_at` they end with the time that the code sleeps. A command that it does not
+/// know, and a script, is refused as Redis refuses an unknown command.
+fn keep[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E
+```
+
+## `std/redis/scores`
+Scores of Redis, which it calls sorted sets: different values, each with a number that orders them, such as the points of players or the time at which something is due.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Gives a value a score, and says whether the value is new.
+fn set[T: Encode](scores: String, value: T, score: f64) -> Bool does Redis, Fail[RedisError]
+
+/// Adds to the score of a value, which is 0 if it is new, and gives the sum.
+fn increase[T: Encode](scores: String, value: T, by: f64) -> f64 does Redis, Fail[RedisError]
+
+/// The score of a value, or `None` if it is not there.
+fn get[T: Encode](scores: String, value: T) -> Option[f64] does Redis, Fail[RedisError]
+
+/// How many values have a higher score, so 0 for the best one. Of values with the same score, the
+/// one whose text is later comes first.
+fn rank[T: Encode](scores: String, value: T) -> Option[usize] does Redis, Fail[RedisError]
+
+/// The values with the highest scores, the highest first.
+fn top[T: Decode](
+  scores: String,
+  count: usize,
+) -> Array[(T, f64)] does Redis, Fail[RedisError]
+
+/// The values with a score from `low` to `high`, both included, the lowest first.
+fn between[T: Decode](
+  scores: String,
+  low: f64,
+  high: f64,
+  most: usize = 1000,
+) -> Array[(T, f64)] does Redis, Fail[RedisError]
+
+/// Removes a value, and says whether it was there.
+fn remove[T: Encode](scores: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Removes the values with a score from `low` to `high`, both included, and gives their number.
+fn remove_between(scores: String, low: f64, high: f64) -> usize does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(scores: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/redis/sessions`
+The sessions of `std/session` in Redis, so that every machine of a service knows who is signed
+in. A session is gone by itself when it ends.
+
+```ml
+with redis.connect(Env.var("REDIS_URL"))
+with sessions.keep
+```
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Handles `SessionStore` for `body` with Redis.
+fn keep[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, Fail[RedisError], E
+```
+
+## `std/redis/sets`
+Sets of Redis: different values without an order.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Adds a value, and says whether it was not there before.
+fn add[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Removes a value, and says whether it was there.
+fn remove[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Whether a value is there.
+fn has[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Takes any one of the values away.
+fn take[T: Decode](set: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// All values, in no order.
+fn items[T: Decode](set: String) -> Array[T] does Redis, Fail[RedisError]
+
+/// The values that are in every one of the sets.
+fn in_all[T: Decode](sets: Array[String]) -> Array[T] does Redis, Fail[RedisError]
+
+/// The values that are in at least one of the sets.
+fn in_any[T: Decode](sets: Array[String]) -> Array[T] does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(set: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/redis/stock`
+What a server of Redis in memory does with each command, for `std/redis/memory`.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// What is under a key.
+pub type Stored =
+  | Bytes(Array[u8])
+  | Line(Array[Array[u8]])
+  | Different(Set[String])
+  | Fields(Map[String, Array[u8]])
+  | Scores(Map[String, f64])
+  | Stream(Log)
+
+/// What is under a key, and until when.
+pub type Kept = { value: Stored, ends: Option[Time] }
+// Traits: Eq, Debug, Encode, Decode
+
+/// What the server has.
+pub effect Stock {
+  fn now() -> Time
+  fn find(key: String) -> Option[Kept]
+  fn keys() -> Array[String]
+  fn put(key: String, value: Kept) -> Unit
+  fn remove(key: String) -> Bool
+  /// Gives how many hear it.
+  fn publish(topic: String, content: Array[u8]) -> usize
+}
+```
+
+```ml
+/// The reply to a command.
+fn answer(parts: Array[Array[u8]]) -> Reply does Stock
+
+/// Whether text fits a pattern with `*` for any text, `?` for one character, and `[abc]` for one of
+/// some.
+fn fits(pattern: String, text: String) -> Bool
+```
+
+## `std/redis/stock_streams`
+What a server of Redis in memory does with the commands for streams, for `std/redis/memory`.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Log`, an opaque type. A stream. Traits: `Eq`, `Debug`.
+
+```ml
+/// A stream without entries.
+fn empty() -> Log
+
+/// The stream after a command, and the reply to the command.
+fn answer(
+  log: Log,
+  name: String,
+  words: Array[String],
+  given: Array[Array[u8]],
+  now: Time,
+) -> (Log, Reply) does Fail[Reply]
+```
+
+## `std/redis/streams`
+Streams of Redis: a log of values that groups of programs read, each value one of the group, and again until somebody is done with it.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// A value in a stream, with the name that the server gave it, such as `1798104600250-0`.
+pub type Entry = { id: String, content: Array[u8] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Where a group that is new begins.
+pub type Start =
+  | Oldest
+  /// With what is added after the group was made.
+  | Newest
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A member of a group.
+pub type Group = {
+  stream: String,
+  name: String,
+  /// The name of this program in the group, which no other member has at the same time. After a
+  /// restart with the same name, it begins with what it was not done with.
+  member: String,
+  start: Start,
+  /// How many values it takes at once. The others wait in the program.
+  at_once: usize,
+  /// After this time without a sign of being done, a value goes to another member.
+  again: Duration,
+}
+// Traits: Eq, Debug
+```
+
+```ml
+/// Reads the value of an entry.
+fn decode[T: Decode](entry: local Entry) -> T does Fail[RedisError]
+
+/// Adds a value at the end, and gives its name. With `most`, the oldest values go when there are
+/// about that many.
+fn add[T: Encode](
+  stream: String,
+  value: T,
+  most: usize = 0,
+) -> String does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(stream: String) -> usize does Redis, Fail[RedisError]
+
+/// The values after the one with the name `after`, or from the first one, the oldest first.
+fn entries(
+  stream: String,
+  after: String = "",
+  most: usize = 100,
+) -> Array[Entry] does Redis, Fail[RedisError]
+
+/// A member of the group `name`, which begins with the oldest value, takes 10 at once, and gets what
+/// another member was not done with for a minute.
+fn group(stream: String, name: String, member: String) -> Group
+
+/// Calls `handle` with each value that comes to this member, one after the other, until the task is
+/// cancelled or something fails. A value is done when `handle` returned for it. One that is not
+/// done comes again, to this member or to another one, so none is lost and one can come twice.
+fn consume[E](
+  group: Group,
+  handle_entry: fn(Entry) -> Unit does E,
+) -> Unit does Redis, Fail[RedisError], E
+```
+
+## `std/redis/values`
+How replies and values of Redis become values of the program, and back.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Types that a reply can be read as.
+pub trait FromReply {
+  /// Reads a reply that is no refusal.
+  fn from_reply(reply: Reply) -> Self does Fail[String]
+
+  /// Reads an array of the type.
+  fn array_from_reply(reply: Reply) -> Array[Self] does Fail[String] {
+    match reply {
+      Several(items) => items.map(fn(item) Self.from_reply(item))
+      _ => unfit(reply, "an array")
+    }
+  }
+}
+```
+
+```ml
+/// Fails because a reply is not what was asked for.
+fn unfit[T](reply: local Reply, wanted: local String) -> T does Fail[String]
+
+/// The bytes that stand for a value in Redis: text as it is, a number as its digits, and everything
+/// else as JSON.
+fn stored[T: Encode](value: T) -> Array[u8]
+
+/// Reads the bytes that `stored` made, or another program.
+fn value_of[T: Decode](bytes: Array[u8]) -> T does Fail[String]
+```
+
+## `std/redis/wire`
+The protocol of Redis: how commands are written, and how replies are read (RESP 2).
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// What the server replies to a command.
+pub type Reply =
+  /// There is no value.
+  | Nothing
+  | Count(i64)
+  /// Text or other bytes.
+  | Data(Array[u8])
+  | Several(Array[Reply])
+  /// The server refused the command, with a word for the reason, such as `WRONGTYPE`.
+  | Refused { code: String, message: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug, FromReply
+
+/// Why bytes are no reply, as text such as `a wrong length`.
+pub type Broken = | Broken(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The bytes that come from a server.
+pub effect Incoming {
+  /// The next line without its end.
+  fn line() -> Array[u8]
+  /// The next `count` bytes, and after them the end of a line, which is left out.
+  fn exactly(count: usize) -> Array[u8]
+}
+```
+
+```ml
+/// The bytes of commands, each a list of parts.
+fn written(commands: local Array[Array[Array[u8]]]) -> Array[u8]
+
+/// Reads one reply.
+fn reply() -> Reply does Incoming, Fail[Broken]
 ```
 
 ## `std/regex`
@@ -8093,6 +10089,76 @@ fn with_arguments[T](sources: Sources[T], arguments: Array[String]) -> Sources[T
 fn read[T: Decode](sources: Sources[T]) -> Result[T, Array[Problem]]
 ```
 
+## `std/sqlite`
+SQLite: a database that is one file, or only in memory, in the process of the program. Everything else is in `std/database`.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Pool`, an opaque type. A database that is open. `Sqlite.close` ends its use.
+
+```ml
+/// Which file, and how much of it to use.
+pub type Options = {
+  /// The file. If it is not there, it is made, but its folder is not.
+  path: String,
+  /// How many connections read at the same time. One more writes.
+  readers: usize,
+  /// How long to wait for a connection, and for other programs that use the file.
+  wait: Duration,
+  /// How long one statement can take.
+  limit: Duration,
+}
+// Traits: Eq, Debug
+
+/// Files with a database, which only the native target has. `connect` performs its operations.
+pub effect Sqlite {
+  /// Opens the file, so that one that is no database is a failure at once.
+  fn open(options: Options) -> Pool does Fail[DatabaseError]
+  /// Like `Database.run`.
+  fn run(
+    pool: local Pool,
+    within: Option[Transaction],
+    query: Query,
+  ) -> Rows does Fail[DatabaseError]
+  /// Like `Database.begin`.
+  fn begin(
+    pool: local Pool,
+    within: Option[Transaction],
+    isolation: Isolation,
+  ) -> Transaction does Fail[DatabaseError]
+  /// Like `Database.commit`.
+  fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+  /// Like `Database.finish`.
+  fn finish(transaction: Transaction) -> Unit
+  /// Closes the file.
+  fn close(pool: Pool) -> Unit
+}
+```
+
+```ml
+/// The options for a file: 4 connections that read, 10 seconds to wait, and 30 seconds for a
+/// statement.
+fn options(path: String) -> Options
+
+/// Opens the database in the file `path`, runs `body` with it, and closes the file however `body`
+/// ends.
+fn connect[T, E](
+  path: String,
+  body: fn() -> T does (Database, E),
+) -> T does Sqlite, Fail[DatabaseError], E
+
+/// `connect` with options.
+fn connect_with[T, E](
+  options: Options,
+  body: fn() -> T does (Database, E),
+) -> T does Sqlite, Fail[DatabaseError], E
+
+/// Runs `body` with a new, empty database that is only in memory and gone afterwards, for tests
+/// that run real SQL. It has one connection, so what is outside of a transaction waits for its
+/// end; where no other task runs at the same time, as in a test, that is the failure `Conflict`.
+fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E
+```
+
 ## `std/string`
 Functions for text. `text.byte_len()` finds them without an import.
 
@@ -8800,7 +10866,7 @@ fn checked_pow(value: usize, exponent: u32) -> Option[usize]
 ## `std/uuid`
 UUIDs: 128 bits that name something, such as the row of a table.
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
 
 ```ml
 /// Text that is not a UUID.

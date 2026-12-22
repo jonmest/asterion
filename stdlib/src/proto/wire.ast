@@ -1,0 +1,229 @@
+//! The bytes of Protocol Buffers: fields with numbers, before anything says what they mean. Programs
+//! use `std/proto` instead.
+
+/// Why bytes or JSON are not the message that the program reads.
+pub type ProtoError = {
+  /// Where in the JSON the problem is, such as `items[3].price`, or nothing.
+  place: String,
+  problem: String,
+} deriving (Eq, Debug)
+
+impl Display for ProtoError {
+  fn display(self) -> String {
+    if self.place.is_empty() { self.problem } else { "${self.place}: ${self.problem}" }
+  }
+}
+
+/// The value of a field in the form that it has in the bytes.
+pub type Wire =
+  | Varint(u64)
+  | Fixed64(u64)
+  | Fixed32(u32)
+  | Bytes(Array[u8])
+  | Group(Array[Field])
+  deriving (Eq, Debug)
+
+/// A field of a message in its bytes.
+pub type Field = { number: u32, value: Wire } deriving (Eq, Debug)
+
+/// How deep messages can be inside of each other: 100, as in the libraries of others.
+pub fn deepest() -> u32 { 100 }
+
+/// How many fields the bytes of one message can have: a million. A field without anything in it is
+/// two bytes, and many times that in the memory.
+pub fn most_fields() -> usize { 1000000 }
+
+/// Fails because bytes are not a message.
+pub fn broken[T](problem: String) -> T does Fail[ProtoError] {
+  Fail.raise(ProtoError { place: "", problem })
+}
+
+/// The last eight bits of a number.
+fn low(number: u64) -> u8 { (number % 256).try_to_u8().unwrap_or(0) }
+
+/// A number with seven bits in each byte, the lowest first.
+fn varint_bytes(number: u64) -> Array[u8] {
+  let mut out: Array[u8] = []
+  let mut left = number
+  while left >= 128 {
+    out = out.push(low(left % 128 + 128))
+    left /= 128
+  }
+  out.push(low(left))
+}
+
+/// A number with as many bytes as `count` says, the lowest first.
+fn fixed_bytes(number: u64, count: i32) -> Array[u8] {
+  let mut out: Array[u8] = []
+  let mut left = number
+  for _ in 0..count {
+    out = out.push(low(left))
+    left /= 256
+  }
+  out
+}
+
+/// What stands before the value of a field: its number, and the form of the value.
+fn tag(number: u32, code: u64) -> u64 { number.to_u64() * 8 + code }
+
+/// The bytes of fields, one after the other.
+pub fn join(fields: Array[Field]) -> Array[u8] {
+  let mut out: Array[u8] = []
+  for field in fields {
+    let code: u64 = match field.value {
+      Varint(_) => 0
+      Fixed64(_) => 1
+      Bytes(_) => 2
+      Group(_) => 3
+      Fixed32(_) => 5
+    }
+    let start = tag(field.number, code)
+    out = if start < 128 { out.push(low(start)) } else { out.concat(varint_bytes(start)) }
+    match field.value {
+      Varint(number) => {
+        out = if number < 128 { out.push(low(number)) } else { out.concat(varint_bytes(number)) }
+      }
+      Bytes(bytes) => {
+        out = out.concat(varint_bytes(bytes.len().to_u64()))
+        out = out.concat(bytes)
+      }
+      Fixed64(number) => out = out.concat(fixed_bytes(number, 8))
+      Fixed32(number) => out = out.concat(fixed_bytes(number.to_u64(), 4))
+      Group(inside) => {
+        out = out.concat(join(inside))
+        out = out.concat(varint_bytes(tag(field.number, 4)))
+      }
+    }
+  }
+  out
+}
+
+/// The bytes of values one after the other without their numbers, as those of a packed field.
+pub fn pack(values: Array[Wire]) -> Array[u8] {
+  let mut out: Array[u8] = []
+  for value in values {
+    match value {
+      Varint(number) => {
+        out = if number < 128 { out.push(low(number)) } else { out.concat(varint_bytes(number)) }
+      }
+      Fixed64(number) => out = out.concat(fixed_bytes(number, 8))
+      Fixed32(number) => out = out.concat(fixed_bytes(number.to_u64(), 4))
+      Bytes(_) | Group(_) => ()
+    }
+  }
+  out
+}
+
+/// The number that starts at a place, and the place after it.
+fn varint(bytes: local Array[u8], from: usize) -> (u64, usize) does Fail[ProtoError] {
+  let mut value: u64 = 0
+  let mut shift: usize = 0
+  let mut at = from
+  while at < bytes.len() {
+    let byte = bytes[at]
+    at += 1
+    value = value.bit_or((byte % 128).to_u64().shift_left(shift))
+    if byte < 128 { return (value, at) }
+    shift += 7
+    if shift > 63 { broken("a number has more than ten bytes") }
+  }
+  broken("they end in the middle of a number")
+}
+
+/// The number in the `count` bytes from a place.
+fn fixed(bytes: local Array[u8], from: usize, count: usize) -> u64 does Fail[ProtoError] {
+  if from + count > bytes.len() { broken("they end in the middle of a number") }
+  let mut value: u64 = 0
+  for position in 0..count {
+    value = value.bit_or(bytes[from + position].to_u64().shift_left(position * 8))
+  }
+  value
+}
+
+/// The fields in the bytes of a message.
+pub fn split(bytes: local Array[u8]) -> Array[Field] does Fail[ProtoError] {
+  let (fields, _) = fields_from(bytes, 0, 0, 0)
+  fields
+}
+
+/// The fields from a place up to the end of the group `group`, or of the bytes for the group 0, and
+/// the place after them.
+fn fields_from(
+  bytes: local Array[u8],
+  from: usize,
+  group: u32,
+  depth: u32,
+) -> (Array[Field], usize) does Fail[ProtoError] {
+  let mut fields: Array[Field] = []
+  let mut at = from
+  while at < bytes.len() {
+    let (start, after) = varint(bytes, at)
+    at = after
+    let number = (start / 8).try_to_u32().unwrap_or(0)
+    if number == 0 || number > 536870911 { broken("a field has the number ${start / 8}") }
+    if fields.len() == most_fields() { broken("it has more than ${most_fields()} fields") }
+    let value = match start % 8 {
+      0 => {
+        let (value, after) = varint(bytes, at)
+        at = after
+        Varint(value)
+      }
+      1 => {
+        at += 8
+        Fixed64(fixed(bytes, at - 8, 8))
+      }
+      2 => {
+        let (length, after) = varint(bytes, at)
+        let end = length.try_to_usize().filter(fn(length) length <= bytes.len() - after)
+        let end = after
+          + end.or_fail(ProtoError { place: "", problem: "they end in the middle of a field" })
+        at = end
+        Bytes(bytes.slice(after, end))
+      }
+      3 => {
+        if depth == deepest() { too_deep() }
+        let (inside, after) = fields_from(bytes, at, number, depth + 1)
+        at = after
+        Group(inside)
+      }
+      4 if number == group => return (fields, at)
+      5 => {
+        at += 4
+        Fixed32(fixed(bytes, at - 4, 4).try_to_u32().unwrap_or(0))
+      }
+      code => broken("the field ${number} has the unknown form ${code}")
+    }
+    fields = fields.push(Field { number, value })
+  }
+  if group != 0 { broken("they end in the middle of a group") }
+  (fields, at)
+}
+
+/// Fails because messages are too deep inside of each other.
+pub fn too_deep[T]() -> T does Fail[ProtoError] {
+  broken("it has messages inside of each other more than ${deepest()} deep")
+}
+
+/// The values in the bytes of a packed field, whose numbers have the form `code`.
+pub fn unpack(bytes: local Array[u8], code: u32) -> Array[Wire] does Fail[ProtoError] {
+  let mut values: Array[Wire] = []
+  let mut at: usize = 0
+  while at < bytes.len() {
+    match code {
+      1 => {
+        values = values.push(Fixed64(fixed(bytes, at, 8)))
+        at += 8
+      }
+      5 => {
+        values = values.push(Fixed32(fixed(bytes, at, 4).try_to_u32().unwrap_or(0)))
+        at += 4
+      }
+      _ => {
+        let (value, after) = varint(bytes, at)
+        values = values.push(Varint(value))
+        at = after
+      }
+    }
+  }
+  values
+}
