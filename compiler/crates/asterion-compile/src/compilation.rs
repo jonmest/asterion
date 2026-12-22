@@ -17,7 +17,7 @@ use crate::trust::Audited;
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
 
 /// The other modules of the standard library.
-const LIBRARY: [(&str, &str); 51] = [
+const LIBRARY: [(&str, &str); 57] = [
     (
         "std/option",
         include_str!("../../../../stdlib/src/option.ast"),
@@ -106,6 +106,30 @@ const LIBRARY: [(&str, &str); 51] = [
         include_str!("../../../../stdlib/src/metrics.ast"),
     ),
     ("std/net", include_str!("../../../../stdlib/src/net.ast")),
+    (
+        "std/objects",
+        include_str!("../../../../stdlib/src/objects.ast"),
+    ),
+    (
+        "std/objects/folder",
+        include_str!("../../../../stdlib/src/objects/folder.ast"),
+    ),
+    (
+        "std/objects/links",
+        include_str!("../../../../stdlib/src/objects/links.ast"),
+    ),
+    (
+        "std/objects/memory",
+        include_str!("../../../../stdlib/src/objects/memory.ast"),
+    ),
+    (
+        "std/objects/requests",
+        include_str!("../../../../stdlib/src/objects/requests.ast"),
+    ),
+    (
+        "std/objects/server",
+        include_str!("../../../../stdlib/src/objects/server.ast"),
+    ),
     (
         "std/postgres",
         include_str!("../../../../stdlib/src/postgres.ast"),

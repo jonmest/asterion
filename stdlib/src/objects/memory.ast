@@ -1,0 +1,198 @@
+//! An object storage in memory, for tests: `with memory.keep` handles `Objects` of `std/objects`
+//! without a server.
+
+import std/clock with Duration, Time
+import std/crypto/digest with hex, sha256
+import std/http with Header
+import std/objects with
+  About,
+  Condition,
+  Info,
+  Item,
+  Link,
+  Object,
+  ObjectError,
+  Objects,
+  Page,
+  Part,
+  Purpose,
+  Search,
+  Upload
+
+type Stored = { info: Info, bytes: Array[u8] }
+
+/// An object in parts that is not finished.
+type Begun = { upload: Upload, about: About, parts: Map[usize, (Part, Array[u8])] }
+
+/// Runs `body` with a storage that is empty at the beginning. Its first object is written at the
+/// start of 2026, and each other one a second later. A link has the key in it and leads nowhere: a
+/// test that wants to go on as if somebody used an upload link writes the object itself.
+pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
+  let mut stored: Map[String, Stored] = Map.new()
+  let mut begun: Map[String, Begun] = Map.new()
+  let mut count: i64 = 0
+  let store = fn(key: String, bytes: Array[u8], about: About, has_digest: Bool) {
+    let digest = hex(sha256(bytes))
+    let changed = Time.from_unix_millis(1767225600000 + count * 1000)
+    count = count + 1
+    let info = Info {
+      key,
+      size: bytes.len().to_u64(),
+      changed,
+      version: digest.take(32),
+      about,
+      sha256: if has_digest { Some(digest) } else { None },
+    }
+    stored = stored.insert(key, Stored { info, bytes })
+  }
+  handle body() {
+    Objects.put(key, bytes, about, only) => resume(match refused(stored, key, only) {
+      Some(error) => Err(error)
+      None => Ok(store(key, bytes, about, true))
+    })
+    Objects.read(key, from, count, version) => resume(match stored.get(key) {
+      None => Err(NotFound(key))
+      Some(found) if version.is_some() && version != Some(found.info.version) => Err(Changed(key))
+      Some(found) => {
+        let start = from.try_to_usize().unwrap_or(found.bytes.len())
+        Ok(Object { info: found.info, bytes: found.bytes.skip(start).take(count) })
+      }
+    })
+    Objects.info(key) => resume(stored.get(key).map(fn(found) found.info).ok_or(NotFound(key)))
+    Objects.delete(key) => {
+      stored = stored.remove(key)
+      resume(Ok(()))
+    }
+    Objects.list(search) => {
+      let items = stored.values().map(fn(found) {
+        let Info { key, size, changed, version, .. } = found.info
+        Item { key, size, changed, version }
+      })
+      resume(Ok(page_of(items, search)))
+    }
+    Objects.copy(from, to, about) => resume(match stored.get(from) {
+      None => Err(NotFound(from))
+      Some(found) => {
+        let has_digest = found.info.sha256.is_some()
+        Ok(store(to, found.bytes, about.unwrap_or(found.info.about), has_digest))
+      }
+    })
+    Objects.link(purpose, lasting) => resume(Ok(link(purpose, lasting)))
+    Objects.begin(key, about) => {
+      let upload = Upload { key, id: "${count}" }
+      count = count + 1
+      begun = begun.insert(upload.id, Begun { upload, about, parts: Map.new() })
+      resume(Ok(upload))
+    }
+    Objects.add(upload, number, bytes) => resume(match begun.get(upload.id) {
+      None => Err(unknown(upload))
+      Some(found) => {
+        let version = hex(sha256(bytes)).take(32)
+        let part = Part { number, version, size: bytes.len().to_u64() }
+        let parts = found.parts.insert(number, (part, bytes))
+        begun = begun.insert(upload.id, { found with parts: parts })
+        Ok(part)
+      }
+    })
+    Objects.parts(upload) => resume(match begun.get(upload.id) {
+      None => Err(unknown(upload))
+      Some(found) => Ok(found.parts.values().map(fn(part) part.0))
+    })
+    Objects.finish(upload, parts, only) => {
+      let found = begun.get(upload.id)
+      let bytes = match found {
+        Some(found) => parts.filter_map(fn(part) match found.parts.get(part.number) {
+          Some((other, bytes)) if other.version == part.version => Some(bytes)
+          _ => None
+        })
+        None => []
+      }
+      resume(match (found, refused(stored, upload.key, only)) {
+        (None, _) => Err(unknown(upload))
+        (_, Some(error)) => Err(error)
+        (Some(found), None) if bytes.len() == parts.len() && !parts.is_empty() => {
+          begun = begun.remove(upload.id)
+          Ok(store(upload.key, bytes.flatten(), found.about, false))
+        }
+        _ => Err(Invalid("a part of the object `${upload.key}` was not written"))
+      })
+    }
+    Objects.cancel(upload) => {
+      begun = begun.remove(upload.id)
+      resume(Ok(()))
+    }
+  }
+}
+
+fn unknown(upload: Upload) -> ObjectError {
+  Invalid("the object `${upload.key}` is not being written in parts any more")
+}
+
+/// Why an object cannot be written, if its condition does not hold.
+fn refused(stored: local Map[String, Stored], key: String, only: Condition) -> Option[ObjectError] {
+  let version = stored.get(key).map(fn(found) found.info.version)
+  let holds = match only {
+    Always => true
+    IfAbsent => version.is_none()
+    IfVersion(wanted) => version == Some(wanted)
+  }
+  if holds { None } else { Some(Changed(key)) }
+}
+
+fn link(purpose: Purpose, lasting: Duration) -> Link {
+  let url = fn(key: String, query: Array[(String, String)]) {
+    let path = key.split("/").map(fn(segment) http.encode_segment(segment)).join("/")
+    let query = http.encode_query(query.push(("lasting", "${lasting.to_millis() / 1000}")))
+    "https://objects.example/${path}?${query}"
+  }
+  match purpose {
+    Download { key, .. } => Link { method: Get, url: url(key, []), headers: [] }
+    UploadWhole { key, about, .. } => {
+      let headers = [Header { name: "content-type", value: about.kind }]
+      Link { method: Put, url: url(key, []), headers }
+    }
+    UploadPart { upload, number, .. } => {
+      let query = [("upload", upload.id), ("part", "${number}")]
+      Link { method: Put, url: url(upload.key, query), headers: [] }
+    }
+  }
+}
+
+/// The page of `search` in a list of all objects, for a handler of its own that has such a list in
+/// the order of their keys.
+pub fn page_of(items: Array[Item], search: Search) -> Page {
+  let mut found: List[Item] = []
+  let mut folders: List[String] = []
+  let mut count: usize = 0
+  // Where the page before ended: a key, or the beginning of keys that were put together.
+  let mut last = search.start.unwrap_or("")
+  let mut is_whole = true
+  for item in items {
+    let key = item.key
+    let is_new = key > last && !(last.ends_with("/") && search.by_folder && key.starts_with(last))
+    if key.starts_with(search.prefix) && is_new {
+      if count >= search.limit {
+        is_whole = false
+        break
+      }
+      let rest = key.strip_prefix(search.prefix).unwrap_or(key)
+      last = match rest.split_once("/") {
+        Some((folder, _)) if search.by_folder => {
+          let folder = "${search.prefix}${folder}/"
+          folders = [folder, ..folders]
+          folder
+        }
+        _ => {
+          found = [item, ..found]
+          key
+        }
+      }
+      count = count + 1
+    }
+  }
+  Page {
+    items: found.reverse().to_array(),
+    folders: folders.reverse().to_array(),
+    next: if is_whole { None } else { Some({ search with start: Some(last) }) },
+  }
+}

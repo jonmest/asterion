@@ -1,0 +1,182 @@
+//! Everything that `std/objects` can do, with each of its storages: in memory, in the folder that
+//! `OBJECTS_FOLDER` names, or on the server that the other variables name. All print the same.
+
+import std/async with Async
+import std/clock with Clock, Duration
+import std/env with Env
+import std/files with Files
+import std/http with Http
+import std/objects with ObjectError, Objects, about
+import std/objects/folder
+import std/objects/links
+import std/objects/memory
+import std/objects/server
+import std/random with Random
+
+/// Shows how something ended.
+fn show[T: Debug, E](
+  name: String,
+  body: fn() -> T does (Fail[ObjectError], E),
+) -> Unit does Console, E {
+  Console.print_line("${name}: ${(try body()).debug()}")
+}
+
+fn clean() -> Unit does Objects, Fail[ObjectError] {
+  with item = objects.each(objects.search("story/"))
+  objects.delete(item.key)
+}
+
+fn whole() -> Unit does Objects, Console, Fail[ObjectError] {
+  let letter = {
+    about("text/plain; charset=utf-8") with
+      metadata: [("by", " Zoë  50% "), ("place", "here")],
+      cache: Some("max-age=60"),
+      disposition: Some(objects.save_as("ä letter.txt")),
+  }
+  objects.put("story/a letter+ä.txt", "tea".to_bytes(), letter)
+  let found = objects.get("story/a letter+ä.txt")
+  show("text", fn() found.text())
+  Console.print_line("the same is known: ${found.info == objects.info("story/a letter+ä.txt")}")
+  Console.print_line("the same is said: ${found.info.about == letter}")
+  Console.print_line("${found.info.size} ${found.info.sha256.debug()}")
+  objects.put("story/empty", [], about("text/plain"))
+  show("empty", fn() objects.get("story/empty").bytes)
+  show("missing", fn() objects.get("story/none"))
+  show("missing info", fn() objects.find("story/none"))
+  show("too large", fn() objects.get("story/a letter+ä.txt", most: 2))
+  show("some", fn() String.from_bytes(Objects.read("story/a letter+ä.txt", 1, 1, None).bytes))
+  show(
+    "more than there is",
+    fn() String.from_bytes(Objects.read("story/a letter+ä.txt", 1, 100, None).bytes),
+  )
+  show("behind the end", fn() Objects.read("story/a letter+ä.txt", 3, 5, None).bytes)
+  show("another version", fn() Objects.read("story/a letter+ä.txt", 0, 5, Some("old")).bytes)
+  objects.copy("story/a letter+ä.txt", "story/copy")
+  let copied = objects.get("story/copy")
+  Console.print_line(
+    "copied: ${copied.bytes == found.bytes && copied.info.about == letter} ${copied.info.sha256 == found.info.sha256}",
+  )
+  objects.copy("story/a letter+ä.txt", "story/copy", about: Some(about("text/html")))
+  show("copied with another kind", fn() objects.info("story/copy").about)
+  show("copy of nothing", fn() objects.copy("story/none", "story/copy"))
+  objects.delete("story/copy")
+  show("deleted", fn() objects.find("story/copy"))
+  show("deleted twice", fn() objects.delete("story/copy"))
+}
+
+fn conditions() -> Unit does Objects, Console, Fail[ObjectError] {
+  let put = fn(text: String, only: objects.Condition) {
+    objects.put("story/turn", text.to_bytes(), about("text/plain"), only:)
+  }
+  show("first", fn() put("one", IfAbsent))
+  show("second", fn() put("two", IfAbsent))
+  let version = objects.info("story/turn").version
+  show("with the version", fn() put("three", IfVersion(version)))
+  show("with the old version", fn() put("four", IfVersion(version)))
+  show("what is there", fn() objects.get("story/turn").text())
+}
+
+fn lists() -> Unit does Objects, Console, Fail[ObjectError] {
+  for name in ["b/1", "b/2", "b-c", "a", "c/d/e", "b/3", "z & <y>"] {
+    objects.put("story/list/${name}", name.to_bytes(), about("text/plain"))
+  }
+  let keys = fn(page: objects.Page) page.items.map(fn(item) item.key.skip(11))
+  let whole = objects.page(objects.search("story/list/"))
+  Console.print_line("all: ${keys(whole).debug()} ${whole.next.is_none()}")
+  Console.print_line("sizes: ${whole.items.map(fn(item) item.size).debug()}")
+  Console.print_line("versions: ${whole.items[0].version == objects.info("story/list/a").version}")
+  let mut next = Some({ objects.search("story/list/") with limit: 2, by_folder: true })
+  while let Some(search) = next {
+    let page = objects.page(search)
+    Console.print_line("page: ${keys(page).debug()} ${page.folders.debug()}")
+    next = page.next
+  }
+  let mut count = 0
+  objects.each({ objects.search("story/list/b") with limit: 1 }, fn(_) { count = count + 1 })
+  Console.print_line("each: ${count}")
+  show("nothing", fn() keys(objects.page(objects.search("story/nothing"))))
+}
+
+fn parts() -> Unit does Objects, Console, Fail[ObjectError] {
+  let piece = "0123456789abcdef".repeat(65536).to_bytes()
+  {
+    with write = objects.put_parts("story/large", about("text/large"))
+    for _ in 0..6 { write(piece) }
+    write("end".to_bytes())
+  }
+  let info = objects.info("story/large")
+  Console.print_line("large: ${info.size} ${info.about.kind} ${info.sha256.debug()}")
+  let mut size: usize = 0
+  let mut last: Array[u8] = []
+  objects.get_parts("story/large", fn(part) {
+    size = size + part.len()
+    last = part
+  })
+  Console.print_line("read: ${size} ${String.from_bytes(last.skip(last.len() - 5)).debug()}")
+  let stopped = fn() {
+    with write = objects.put_parts("story/stopped", about("text/large"))
+    for _ in 0..6 { write(piece) }
+    Fail.raise(ObjectError.Invalid("no more"))
+  }
+  show("stopped", stopped)
+  show("nothing is left", fn() objects.find("story/stopped"))
+  {
+    with write = objects.put_parts("story/small", about("text/plain"), only: IfAbsent)
+    write("te".to_bytes())
+    write("a".to_bytes())
+  }
+  show("small", fn() objects.get("story/small").text())
+  let upload = Objects.begin("story/own", about("text/plain"))
+  let first = Objects.add(upload, 1, piece.concat(piece).concat(piece).concat(piece).concat(piece))
+  let old = Objects.add(upload, 2, "old".to_bytes())
+  let second = Objects.add(upload, 2, "new".to_bytes())
+  Console.print_line("parts: ${Objects.parts(upload) == [first, second]} ${old == second}")
+  show("not there yet", fn() objects.find("story/own"))
+  let gone = try Objects.finish(upload, [first, old], Always)
+  Console.print_line("a part that is gone: ${match gone { Err(Invalid(_)) => "invalid", _ => "?" }}")
+  Objects.finish(upload, [first, second], IfAbsent)
+  show("own", fn() objects.info("story/own").size)
+  let upload = Objects.begin("story/own", about("text/plain"))
+  let part = Objects.add(upload, 1, "tea".to_bytes())
+  show("parts with a condition", fn() Objects.finish(upload, [part], IfAbsent))
+  Objects.cancel(upload)
+  Objects.cancel(upload)
+  show("cancelled", fn() Objects.add(upload, 1, []))
+}
+
+fn refusals() -> Unit does Objects, Console {
+  for key in ["", "/a", "a//b", "a/../b", "a\u{7}", "é".repeat(513)] {
+    show("a bad key", fn() objects.find(key).is_none())
+  }
+  let with_metadata = fn(name: String, value: String) {
+    show("metadata", fn() {
+      objects.put("story/bad", [], { about("text/plain") with metadata: [(name, value)] })
+    })
+  }
+  with_metadata("Big", "")
+  with_metadata("sha256", "")
+  with_metadata("long", "x".repeat(2000))
+  show("a long link", fn() objects.download_link("story/a", Duration.seconds(604801)))
+}
+
+fn story() -> Unit does Objects, Console, Fail[ObjectError] {
+  clean()
+  whole()
+  conditions()
+  lists()
+  parts()
+  refusals()
+  clean()
+  show("clean", fn() objects.page(objects.search("story/")).items)
+}
+
+fn main() -> Unit does Console, Env, Files, Http, Random, Clock, Async, Fail[ObjectError] {
+  match (try Env.var("OBJECTS_FOLDER"), try Env.var("OBJECTS_ADDRESS")) {
+    (Ok(path), _) => {
+      let links = links.at("http://localhost/files", Random.bytes(32))
+      folder.keep(path, story, links: Some(links))
+    }
+    (_, Ok(_)) => server.keep(server.options_from_env(), story)
+    _ => memory.keep(story)
+  }
+}

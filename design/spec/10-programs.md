@@ -1113,6 +1113,47 @@ Each effect is in the module of the standard library with its name, such as `std
   - **The key says the algorithm, never the token.** A secret is for HS256, HS384, or HS512, a key of the kind `Ed25519` for EdDSA, `P256` for ES256, `P384` for ES384, and `Rsa` for RS256, or for the other scheme with RSA that `rsa` says. A token that names another algorithm than the key, `none` among them, is not genuine. A secret that is shorter than the digest is `None` unless `allow_short` is `true`.
   - `check` looks at the signature first. A token that no key made, or whose header has `crit`, fails with `NotGenuine` and nothing else. A key with a name takes no token with another name.
   - Then it checks the claims: `Unreadable` if one does not have its form, `Expired` and `NotYetValid` with the time, `NoEnd` for a token without `exp`, `WrongIssuer`, and `WrongAudience`. The program turns a check off by name, as in `{ rules with audience: None }`. `leeway` is how much the clocks may differ, which is nothing at first.
+- **[PRG-68]** **Object storage:** `std/objects` has the application effect `Objects`, which code that keeps files under a key performs, and three modules below it have a handler named `keep` for it: `std/objects/server` for a server that speaks the protocol of S3, `std/objects/folder` for development, and `std/objects/memory` for tests:
+  ```ml
+  fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectError] {
+    objects.put("letters/${name}", letter.to_bytes(), about("text/plain"), only: IfAbsent)
+  }
+
+  fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[ObjectError] {
+    with server.keep(server.options_from_env())
+    keep_letter("tea.txt", "Dear Ada")
+    print_line(objects.get("letters/tea.txt").text())
+    print_line(objects.download_link("letters/tea.txt", Duration.seconds(600)))
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `about` | `fn(String) -> About` for the kind of the content; its other fields are `metadata`, `cache`, `disposition`, and `encoding` |
+  | `put` | `fn(String, Array[u8], About, only: Condition = Always) -> Unit` |
+  | `put_parts[T, E]` | `fn(String, About, only: Condition = Always, part: usize = 5242880, body) -> T`, whose `body` gets a function that takes the next bytes |
+  | `get` | `fn(String, most: usize = 104857600) -> Object`, with its `info` and its `bytes`; `text` gives them as a `String` |
+  | `get_parts[E]` | `fn(String, fn(Array[u8]) -> Unit does E) -> Unit`, with at most 4 MiB at once |
+  | `put_file`, `get_file` | `fn(String, String, About, only: Condition = Always) -> Unit` and `fn(String, String) -> Unit`, for a key and the path of a file, with `Files` and `Fail[FileError]` |
+  | `info`, `find`, `delete` | `fn(String) -> Info`, `fn(String) -> Option[Info]`, and `fn(String) -> Unit` |
+  | `copy` | `fn(String, String, about: Option[About] = None) -> Unit` inside the storage |
+  | `search`, `page`, `each[E]` | `fn(String) -> Search` for the beginning of keys, `fn(Search) -> Page`, and `fn(Search, fn(Item) -> Unit does E) -> Unit` |
+  | `download_link` | `fn(String, Duration, save_as: Option[String] = None) -> String` |
+  | `upload_link`, `part_link` | `fn(String, Duration, About, only: Condition = Always, size: Option[u64] = None) -> Link`, and `fn(Upload, usize, Duration, size: Option[u64] = None) -> Link` |
+
+  All but `about` and `search` have the effects `Objects` and `Fail[ObjectError]`. The operations of `Objects` can be performed too: `read` for some bytes from a position on, and `begin`, `add`, `parts`, `finish`, and `cancel` for an object whose parts somebody else sends.
+
+  - **Keys** have 1 to 1024 bytes, no control characters, no `/` at the beginning, and no empty part, `.`, or `..` between slashes. Anything else fails with `Invalid`, so that a key means the same in every storage. The names of `metadata` have small letters, digits, and `-`; all names and values together have at most 2000 bytes. A value can be any text.
+  - **Conditions:** `IfAbsent` writes only where there is no object, and `IfVersion(version)` only if the object still has the version that `info` gave. Otherwise the write fails with `Changed`. Some servers take no conditions and do not say so. The client asks for the object before it writes with one, so with such a server only two writes at the same time go wrong.
+  - **In parts:** `put_parts` sends the bytes whenever there are 5 MiB of them, and more after every 1000 parts, so an object can have more than 400 GB. The object is there when the body has ended. If the body fails or its task is cancelled, also by Ctrl-C, the parts are removed. Only a crash leaves them, which most servers can be told to remove after some days. Fewer than 5 MiB are written at once. Reading in parts fails with `Changed` if somebody writes the object meanwhile.
+  - **Checks:** Everything that is sent carries its SHA-256, with which the server checks it. An object that is written at once also keeps it as metadata, which `Info` gives as `sha256`. `get` and `get_parts` compare it with what came, and fail with `Damaged`. The bytes are those that are kept: a content that is packed, as `encoding` says, is not unpacked.
+  - **Links** last from 1 second to 7 days, and at most as long as temporary keys do. The request has to have the headers in `Link`, and with a `size` exactly this many bytes. Making one sends nothing. A page that sends a file to a link of another server needs the permission of that server (CORS).
+  - **The server:** `options(address, bucket, keys)` can be changed with `with`: `region` (`us-east-1`), `bucket_in_name` if the bucket is a part of the name of the server and not of the path, `link_address` if others reach the server under another name, `tries` (4), and `request_limit` (60 seconds). `options_from_env` reads `OBJECTS_ADDRESS`, `OBJECTS_BUCKET`, `OBJECTS_KEY`, `OBJECTS_SECRET`, `OBJECTS_REGION`, and `OBJECTS_LINK_ADDRESS`. `given_keys` makes the keys of two texts; a program on AWS can give a `Source` of `std/aws` instead (`[PRG-32]`).
+  - **Repeating:** A request without an answer, or with one that says that the server has too much to do, is sent again after a random wait below a limit that grows from 200 milliseconds to 5 seconds. A write whose answer was lost has a mark by which the client knows its own object, so that it does not take it for one of somebody else.
+  - **The folder:** `folder.keep(path, links: Some(links))` keeps each object as a file at its key, and what is said about it in the folder `.objects`. A file that somebody puts there is an object as well. A key cannot be a file and a folder at the same time, and one program at a time uses the folder. The program makes the links itself: `links.at(address, secret)`, and `links.answer(links, request)` for the requests to that address.
+  - **In memory:** `memory.keep` starts empty, needs no other effect, and gives the same times in each test. Its links lead nowhere.
+  - **Failures** are the variants of `ObjectError`: `NotFound`, `Changed`, `NotAllowed`, `TooLarge`, `Damaged`, `Invalid`, `NoAnswer`, and `Rejected` with the name that the server has for every other one. The secret key is in no text that these modules make.
+  - The modules use `std/crypto`, so only the native target has them (`[PRG-36]`).
 - **[PRG-73]** **Smaller bytes:** `std/compress` makes bytes smaller and back, in the forms `Gzip` (RFC 1952), `Zlib` (RFC 1950), `Deflate` (RFC 1951), `Zstd` (RFC 8878), and `Brotli` (RFC 7932), and `std/compress/zip` reads and writes zip files:
   ```ml
   fn album(photos: Array[Photo], out: local Writer) -> Unit does HttpParts, Fail[HttpError], Fail[ZipError] {
