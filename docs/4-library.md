@@ -11620,7 +11620,7 @@ Functions for text. `text.byte_len()` finds them without an import.
 /// assert("déjà".char_count() == 4)
 /// ```
 ///
-/// Also known as `len`, `length`, `size`.
+/// Also known as `len`, `length`, `size`, `byte_length`, `byte_count`.
 fn byte_len(text: local String) -> usize
 
 /// The characters of the text, each as a Unicode scalar value.

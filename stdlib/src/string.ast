@@ -39,7 +39,7 @@ extern "intrinsic" {
 }
 
 /// How many bytes the text needs in UTF-8. That is not the number of its characters.
-/// also: len, length, size
+/// also: len, length, size, byte_length, byte_count
 ///
 /// ```ml
 /// assert("déjà".byte_len() == 6)
