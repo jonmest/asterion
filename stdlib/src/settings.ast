@@ -394,7 +394,7 @@ fn with_records(value: Json, shape: Shape, depth: usize) -> Json {
 fn told[T](sources: Sources[T], whole: Json, mistake: DecodeError) -> Option[Problem] {
   let at = mistake.at
   let settings = settings_in(sources.shape, [])
-  let is_missing = !at.is_empty() && value_at(whole, at).is_none()
+  let is_missing = !at.is_empty() && whole.at(at).is_none()
   if sources.unread.contains(at) || is_missing && sources.is_incomplete {
     None
   } else if is_missing && settings.any(fn(setting) setting.at == at) {
@@ -449,13 +449,4 @@ fn origin_of(origins: Map[String, String], at: Array[String]) -> String {
     at = at.take(at.len() - 1)
   }
   "settings"
-}
-
-/// The value at `at`, which can be inside of lists.
-fn value_at(json: Json, at: Array[String]) -> Option[Json] {
-  at.fold(Some(json), fn(found, step) match found {
-    Some(List(items)) => (try usize.parse(step)).ok().and_then(fn(position) items.get(position))
-    Some(json) => json.field(step)
-    None => None
-  })
 }

@@ -86,17 +86,17 @@ fn refuse(word: Word, why: String) -> Never does Fail[String] {
 }
 
 /// The field `name` of a record, for `deriving (Arguments)`. `about` is the comment above it.
-pub fn part[T: Arguments](name: String, about: String) -> Part[T] {
+pub(pkg) fn part[T: Arguments](name: String, about: String) -> Part[T] {
   let reader: Reader[T] = T.reader()
   let shape = if name.is_empty() { reader.shape } else { as_field(reader.shape) }
   Part { described: Described { name: dashed(name), about: first_paragraph(about), shape }, reader }
 }
 
 /// The description of a field, for `deriving (Arguments)`.
-pub fn described[T](part: Part[T]) -> Described { part.described }
+pub(pkg) fn described[T](part: Part[T]) -> Described { part.described }
 
 /// The value of a field, for `deriving (Arguments)`.
-pub fn take[T](part: Part[T], given: Given) -> T does Fail[String] {
+pub(pkg) fn take[T](part: Part[T], given: Given) -> T does Fail[String] {
   let here = match part.described.shape {
     Single(_) => Words(given.values.get_or(part.described.name, []))
     Group(_, _) | Commands(_, _, _) | Impossible(_) => Below
@@ -105,7 +105,7 @@ pub fn take[T](part: Part[T], given: Given) -> T does Fail[String] {
 }
 
 /// The reader of a record that `make` makes, for `deriving (Arguments)`.
-pub fn record[T](
+pub(pkg) fn record[T](
   about: String,
   parts: Array[Described],
   make: kept fn(Given) -> T does Fail[String],
@@ -114,7 +114,7 @@ pub fn record[T](
 }
 
 /// A variant with what it holds, for `deriving (Arguments)`.
-pub fn variant(name: String, about: String, parts: Array[Described]) -> Variant {
+pub(pkg) fn variant(name: String, about: String, parts: Array[Described]) -> Variant {
   let own = first_paragraph(about)
   let about = match parts {
     [{ name: "", shape: Group(inside, _), .. }] if own.is_empty() => inside
@@ -124,7 +124,7 @@ pub fn variant(name: String, about: String, parts: Array[Described]) -> Variant 
 }
 
 /// The reader of a sum type, for `deriving (Arguments)`. `make` gets the name of the variant.
-pub fn choice[T](
+pub(pkg) fn choice[T](
   about: String,
   variants: Array[Variant],
   make: kept fn(String, Given) -> T does Fail[String],
@@ -148,7 +148,7 @@ pub fn choice[T](
 }
 
 /// Ends the `match` of a derived `Arguments`, which has an arm for each variant.
-pub fn unknown(name: String) -> Never { panic("there is no variant `${name}`") }
+pub(pkg) fn unknown(name: String) -> Never { panic("there is no variant `${name}`") }
 
 /// Variants that hold nothing are the choices of an option.
 fn as_field(shape: Shape) -> Shape {

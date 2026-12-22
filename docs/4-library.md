@@ -161,35 +161,6 @@ pub type Stop =
 /// Reads a value with a function that takes one text, such as `i32.parse`.
 fn value[T, X: Display](read: kept fn(String) -> T does Fail[X]) -> Reader[T]
 
-/// The field `name` of a record, for `deriving (Arguments)`. `about` is the comment above it.
-fn part[T: Arguments](name: String, about: String) -> Part[T]
-
-/// The description of a field, for `deriving (Arguments)`.
-fn described[T](part: Part[T]) -> Described
-
-/// The value of a field, for `deriving (Arguments)`.
-fn take[T](part: Part[T], given: Given) -> T does Fail[String]
-
-/// The reader of a record that `make` makes, for `deriving (Arguments)`.
-fn record[T](
-  about: String,
-  parts: Array[Described],
-  make: kept fn(Given) -> T does Fail[String],
-) -> Reader[T]
-
-/// A variant with what it holds, for `deriving (Arguments)`.
-fn variant(name: String, about: String, parts: Array[Described]) -> Variant
-
-/// The reader of a sum type, for `deriving (Arguments)`. `make` gets the name of the variant.
-fn choice[T](
-  about: String,
-  variants: Array[Variant],
-  make: kept fn(String, Given) -> T does Fail[String],
-) -> Reader[T]
-
-/// Ends the `match` of a derived `Arguments`, which has an arm for each variant.
-fn unknown(name: String) -> Never
-
 /// A program with the name that its help shows.
 fn program(name: String) -> Program
 
@@ -5695,20 +5666,44 @@ fn mistakes(error: DecodeError) -> Array[DecodeError]
 /// Reads a JSON value from text.
 fn parse(text: local String) -> Json does Fail[DecodeError]
 
-/// The value as text, without spaces: the fields of an object in their order, the escapes `\"`,
-/// `\\`, `\n`, `\r`, `\t`, and `\u00` with two small hex digits for another character before the
-/// space in a string, and a number as `null` if JSON does not have it, a whole number below 10^15
-/// without `.`, and another one as its text.
-fn to_text(json: local Json) -> String
+/// The value as text: the fields of an object in their order, the escapes `\"`, `\\`, `\n`, `\r`,
+/// `\t`, and `\u00` with two small hex digits for another character before the space in a string,
+/// and a number as `null` if JSON does not have it, a whole number below 10^15 without `.`, and
+/// another one as its text. It has no spaces and is on one line, unless `indent` is above 0: then
+/// each element and field has its own line, with that many spaces for each list or object around
+/// it.
+fn to_text(json: local Json, indent: usize = 0) -> String
 
 /// The value of the field `name` of an object.
 fn field(json: local Json, name: local String) -> Option[Json]
 
-/// Writes a value as JSON text.
-fn encode_text[T: Encode](value: T) -> String
+/// The value inside of objects and lists, by the names of the fields and the positions in lists:
+/// `json.at(["items", "0", "price"])`. `None` if there is none.
+fn at(json: Json, path: local Array[String]) -> Option[Json]
+
+/// The text, if the value is one.
+fn as_text(json: local Json) -> Option[String]
+
+/// The number, if the value is one.
+fn as_number(json: local Json) -> Option[f64]
+
+/// The `Bool`, if the value is one.
+fn as_bool(json: local Json) -> Option[Bool]
+
+/// The elements, if the value is a list.
+fn as_list(json: local Json) -> Option[Array[Json]]
+
+/// Writes a value as JSON text, on one line, or with an `indent` for people as `to_text` does.
+fn encode_text[T: Encode](value: T, indent: usize = 0) -> String
 
 /// Reads a value from JSON text.
 fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
+
+/// Writes a value as the bytes of JSON text in UTF-8.
+fn encode_bytes[T: Encode](value: T) -> Array[u8]
+
+/// Reads a value from the bytes of JSON text in UTF-8.
+fn decode_bytes[T: Decode](bytes: local Array[u8]) -> T does Fail[DecodeError]
 
 /// Fails because the JSON is not what a type needs.
 fn expected[T](what: local String, found: local Json) -> T does Fail[DecodeError]
@@ -5730,39 +5725,6 @@ fn inside_element[T](
 /// Reads the field `name` of an object. A field that is not there is read as `null`, which only
 /// fits a type that has `null` (TYP-39).
 fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[DecodeError]
-
-/// `decode_field` with its failure as a value, for a record that tells every mistake (TYP-39).
-fn try_field[T: Decode](json: Json, name: local String) -> Result[T, DecodeError]
-
-/// The mistake in a field that was read (TYP-39).
-fn mistake[T](read: Result[T, DecodeError]) -> Option[DecodeError]
-
-/// The value of a field that was read, or a failure with all the mistakes in `found` if there are some
-/// (TYP-39).
-fn without[T](
-  found: Array[Option[DecodeError]],
-  read: Result[T, DecodeError],
-) -> T does Fail[DecodeError]
-
-/// Reads the name of the variant from the JSON of a value of a sum type (TYP-26).
-fn decode_variant(json: Json) -> String does Fail[DecodeError]
-
-/// Reads the value at `position` of a variant that has `count` values without names (TYP-26).
-fn decode_value[T: Decode](
-  json: local Json,
-  position: usize,
-  count: usize,
-) -> T does Fail[DecodeError]
-
-/// Passes a value that was read to the function that checks the values of an opaque type. If the
-/// function fails, reading fails with the text of its error, and with `by_check` (MOD-21).
-fn checked[A, T, X: Display](
-  value: A,
-  check: fn(A) -> T does Fail[X],
-) -> T does Fail[DecodeError]
-
-/// Fails because a sum type has no variant with this name (TYP-39).
-fn unknown_variant[T](name: local String) -> T does Fail[DecodeError]
 ```
 
 ## `std/kafka`

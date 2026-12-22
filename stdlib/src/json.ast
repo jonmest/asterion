@@ -85,11 +85,31 @@ pub fn parse(text: local String) -> Json does Fail[DecodeError] {
   json
 }
 
-/// The value as text, without spaces: the fields of an object in their order, the escapes `\"`,
-/// `\\`, `\n`, `\r`, `\t`, and `\u00` with two small hex digits for another character before the
-/// space in a string, and a number as `null` if JSON does not have it, a whole number below 10^15
-/// without `.`, and another one as its text.
-pub fn to_text(json: local Json) -> String { json_text(json) }
+/// The value as text: the fields of an object in their order, the escapes `\"`, `\\`, `\n`, `\r`,
+/// `\t`, and `\u00` with two small hex digits for another character before the space in a string,
+/// and a number as `null` if JSON does not have it, a whole number below 10^15 without `.`, and
+/// another one as its text. It has no spaces and is on one line, unless `indent` is above 0: then
+/// each element and field has its own line, with that many spaces for each list or object around
+/// it.
+pub fn to_text(json: local Json, indent: usize = 0) -> String {
+  if indent == 0 { json_text(json) } else { indented(json, " ".repeat(indent), "\n") }
+}
+
+/// The value as text on several lines. `line` is the end of a line and the spaces of the next.
+fn indented(json: local Json, step: String, line: String) -> String {
+  let inside = "${line}${step}"
+  match json {
+    List(items) if !items.is_empty() => {
+      let items = items.map(fn(item) indented(item, step, inside))
+      "[${inside}${items.join(",${inside}")}${line}]"
+    }
+    Object(fields) if !fields.is_empty() => {
+      let fields = fields.map(fn(field) "${quoted(field.0)}: ${indented(field.1, step, inside)}")
+      "{${inside}${fields.join(",${inside}")}${line}}"
+    }
+    _ => json_text(json)
+  }
+}
 
 /// The value of the field `name` of an object.
 pub fn field(json: local Json, name: local String) -> Option[Json] {
@@ -104,6 +124,52 @@ pub fn field(json: local Json, name: local String) -> Option[Json] {
       found
     }
     Null | Boolean(_) | Number(_) | Text(_) | List(_) => None
+  }
+}
+
+/// The value inside of objects and lists, by the names of the fields and the positions in lists:
+/// `json.at(["items", "0", "price"])`. `None` if there is none.
+pub fn at(json: Json, path: local Array[String]) -> Option[Json] {
+  let mut found = Some(json)
+  for step in path {
+    found = match found {
+      Some(List(items)) => (try usize.parse(step)).ok().and_then(fn(position) items.get(position))
+      Some(inside) => inside.field(step)
+      None => None
+    }
+  }
+  found
+}
+
+/// The text, if the value is one.
+pub fn as_text(json: local Json) -> Option[String] {
+  match json {
+    Text(text) => Some(text)
+    _ => None
+  }
+}
+
+/// The number, if the value is one.
+pub fn as_number(json: local Json) -> Option[f64] {
+  match json {
+    Number(number) => Some(number)
+    _ => None
+  }
+}
+
+/// The `Bool`, if the value is one.
+pub fn as_bool(json: local Json) -> Option[Bool] {
+  match json {
+    Boolean(value) => Some(value)
+    _ => None
+  }
+}
+
+/// The elements, if the value is a list.
+pub fn as_list(json: local Json) -> Option[Array[Json]] {
+  match json {
+    List(items) => Some(items)
+    _ => None
   }
 }
 
@@ -173,12 +239,25 @@ fn takes_null(shape: local Shape) -> Bool {
   }
 }
 
-/// Writes a value as JSON text.
-pub fn encode_text[T: Encode](value: T) -> String { value.encode().to_text() }
+/// Writes a value as JSON text, on one line, or with an `indent` for people as `to_text` does.
+pub fn encode_text[T: Encode](value: T, indent: usize = 0) -> String {
+  value.encode().to_text(indent: indent)
+}
 
 /// Reads a value from JSON text.
 pub fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError] {
   T.decode(parse(text))
+}
+
+/// Writes a value as the bytes of JSON text in UTF-8.
+pub fn encode_bytes[T: Encode](value: T) -> Array[u8] { encode_text(value).to_bytes() }
+
+/// Reads a value from the bytes of JSON text in UTF-8.
+pub fn decode_bytes[T: Decode](bytes: local Array[u8]) -> T does Fail[DecodeError] {
+  match String.from_bytes(bytes) {
+    Some(text) => decode_text(text)
+    None => failed("the bytes are not text in UTF-8")
+  }
 }
 
 /// Fails because the JSON is not what a type needs.
@@ -283,12 +362,12 @@ pub fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[De
 }
 
 /// `decode_field` with its failure as a value, for a record that tells every mistake (TYP-39).
-pub fn try_field[T: Decode](json: Json, name: local String) -> Result[T, DecodeError] {
+pub(pkg) fn try_field[T: Decode](json: Json, name: local String) -> Result[T, DecodeError] {
   try decode_field(json, name)
 }
 
 /// The mistake in a field that was read (TYP-39).
-pub fn mistake[T](read: Result[T, DecodeError]) -> Option[DecodeError] {
+pub(pkg) fn mistake[T](read: Result[T, DecodeError]) -> Option[DecodeError] {
   match read {
     Ok(_) => None
     Err(error) => Some(error)
@@ -297,7 +376,7 @@ pub fn mistake[T](read: Result[T, DecodeError]) -> Option[DecodeError] {
 
 /// The value of a field that was read, or a failure with all the mistakes in `found` if there are some
 /// (TYP-39).
-pub fn without[T](
+pub(pkg) fn without[T](
   found: Array[Option[DecodeError]],
   read: Result[T, DecodeError],
 ) -> T does Fail[DecodeError] {
@@ -308,10 +387,12 @@ pub fn without[T](
 }
 
 /// Reads the name of the variant from the JSON of a value of a sum type (TYP-26).
-pub fn decode_variant(json: Json) -> String does Fail[DecodeError] { decode_field(json, "type") }
+pub(pkg) fn decode_variant(json: Json) -> String does Fail[DecodeError] {
+  decode_field(json, "type")
+}
 
 /// Reads the value at `position` of a variant that has `count` values without names (TYP-26).
-pub fn decode_value[T: Decode](
+pub(pkg) fn decode_value[T: Decode](
   json: local Json,
   position: usize,
   count: usize,
@@ -326,7 +407,7 @@ pub fn decode_value[T: Decode](
 
 /// Passes a value that was read to the function that checks the values of an opaque type. If the
 /// function fails, reading fails with the text of its error, and with `by_check` (MOD-21).
-pub fn checked[A, T, X: Display](
+pub(pkg) fn checked[A, T, X: Display](
   value: A,
   check: fn(A) -> T does Fail[X],
 ) -> T does Fail[DecodeError] {
@@ -338,7 +419,7 @@ pub fn checked[A, T, X: Display](
 }
 
 /// Fails because a sum type has no variant with this name (TYP-39).
-pub fn unknown_variant[T](name: local String) -> T does Fail[DecodeError] {
+pub(pkg) fn unknown_variant[T](name: local String) -> T does Fail[DecodeError] {
   Fail.raise(DecodeError {
     place: "type",
     at: ["type"],
