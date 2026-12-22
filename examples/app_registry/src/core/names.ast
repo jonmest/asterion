@@ -1,0 +1,10 @@
+/// The names that the core knows things by. It never looks inside of them.
+
+pub opaque type AppId = String deriving (Eq, Ord, Debug, Display)
+
+/// Who may switch an app on or off, such as `billing` or `security`.
+pub opaque type Source = String deriving (Eq, Ord, Debug, Display)
+
+pub fn app(id: String) -> AppId { AppId(id) }
+
+pub fn source(name: String) -> Source { Source(name) }
