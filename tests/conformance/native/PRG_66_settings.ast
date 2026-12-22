@@ -25,13 +25,13 @@ type Config = {
 } deriving (Decode, Debug)
 
 fn base() -> Sources[Config] {
-  settings.new().with_defaults("""
-    host = "localhost"
-    port = 8080
-    ratio = 1.0
-    is_open = false
-    password = ""
-    """)
+  settings
+    .new()
+    .default("host", "localhost")
+    .default("port", 8080)
+    .default("ratio", 1.0)
+    .default("is_open", false)
+    .default("password", "")
 }
 
 /// What `sources` say, or the text of what is wrong.
@@ -197,7 +197,7 @@ type Service = { pool: Pool, rules: Array[Rule], keys: Map[String, Pool], next: 
 type Rule = { name: String, folder: Option[String] } deriving (Debug, Decode)
 
 test "a missing record is told by what is in it" {
-  let sources: Sources[Service] = settings.new().with_defaults("rules = []\nkeys = {}")
+  let sources: Sources[Service] = settings.new().with_text("base.toml", "rules = []\nkeys = {}")
   let text = with_variables([]) { said(sources.with_env("X")) }
   assert(text == "settings: `pool.size` is missing: set `X_POOL_SIZE`")
 }
@@ -320,4 +320,11 @@ test "a file is read by the end of its name, and a missing one can be allowed" {
 test "a source that cannot be read does not make the others look incomplete" {
   let sources: Sources[Pool] = settings.new().with_text("pool.toml", "size = = 3")
   assert(said(sources) == "pool.toml: line 1, column 8: this is not a value")
+}
+
+test "a default of a record inside, and one with a wrong name or value" {
+  let sources: Sources[Service] =
+    settings.new().with_text("base.toml", "rules = []\nkeys = {}").default("pool.size", 4)
+  assert(said(sources.default("pool.sise", 4)).contains("did you mean `size`"))
+  assert(said(sources.default("pool.size", "many")).starts_with("defaults: pool.size:"))
 }

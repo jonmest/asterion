@@ -10554,15 +10554,18 @@ Filling a record with the settings of a program, from default values, files, env
 variables, and the command line. A later source replaces what an earlier one says:
 
 ```ml
+import std/env with Env
+import std/files with Files
+import std/log with Secret
+import std/settings with SettingsError
+
 type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
   deriving (Decode)
 
 fn config() -> Config does Env, Files, Fail[SettingsError] {
   settings.new()
-    .with_defaults("""
-      host = "localhost"
-      port = 8080
-      """)
+    .default("host", "localhost")
+    .default("port", 8080)
     .with_optional_file("shop.toml")
     .with_env("SHOP")
     .with_args(Env.args())
@@ -10596,9 +10599,10 @@ pub type SettingsError = { problems: Array[Problem] }
 /// No sources yet. The type of the record follows from what `read` gives.
 fn new[T: Decode]() -> Sources[T]
 
-/// Adds default values, written in TOML as in a file. A setting that has none has to come from
-/// another source, unless its field is an `Option`.
-fn with_defaults[T](sources: Sources[T], defaults: local String) -> Sources[T]
+/// The value of a setting that no later source has. `pool.size` is the field `size` of the record
+/// `pool`. A setting without a default has to come from another source, unless its field is an
+/// `Option`.
+fn default[T, V: Encode](sources: Sources[T], name: String, value: V) -> Sources[T]
 
 /// Adds a file in TOML, YAML, or JSON, as the end of its name says.
 fn with_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
