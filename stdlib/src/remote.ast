@@ -675,25 +675,6 @@ pub fn request_id[T: HasHeaders](message: T) -> Option[String] {
   Some(id)
 }
 
-/// Runs `body` with each request that it sends carrying the `request-id` of `request`, as
-/// `request_id` gives it, in place of one that the request had. So a service that calls another
-/// service for a request passes its ID on, and one ID finds the lines of one call in the logs of
-/// both. Without such an ID, the requests are sent as they are.
-pub fn on_behalf_of[T, E](request: Request, body: fn() -> T does (Http, E)) -> T does Http, E {
-  let id = request_id(request)
-  handle body() {
-    Http.open(sent) => {
-      let passed_on = match id {
-        Some(id) => http.with_header(sent, "request-id", id)
-        None => sent
-      }
-      resume(try Http.open(passed_on))
-    }
-    Http.read(stream, count) => resume(try Http.read(stream, count))
-    Http.close(stream) => resume(Http.close(stream))
-  }
-}
-
 /// The name of the operation that `request` calls, if its path is one of `api`, whether or not the
 /// service has such an operation, so that the log of a service names each call without reading
 /// paths. Its status says whether the service took the call.

@@ -29,11 +29,9 @@ fn main() -> Unit does Env, Console, Http, HttpServer, Async, Fail[HttpError] {
   }
 }
 
-/// Answers a call of `Orders`, with `Stock` answered by the stock service, and the `request-id` of
-/// `request` on each call of it. When the stock service cannot be reached, this request gets 503,
-/// and the service goes on.
+/// Answers a call of `Orders`, with `Stock` answered by the stock service. When the stock service
+/// cannot be reached, this request gets 503, and the service goes on.
 pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
-  with remote.on_behalf_of(request)
   let answered = try Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
   match answered {
     Ok(Some(response)) => response

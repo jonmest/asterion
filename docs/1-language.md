@@ -923,7 +923,6 @@ fn main() -> Unit does Env, Console, Http, HttpServer, Async, Fail[HttpError] {
 }
 
 pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
-  with remote.on_behalf_of(request)
   let answered = try Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
   match answered {
     Ok(Some(response)) => response
@@ -933,7 +932,7 @@ pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
 }
 ```
 
-`Stock.at` is inside `answer`, around one request, and not around `http.serve`. A call that does not reach the stock service ends the code under `at` with a `CallProblem`, so here it ends one request, which gets 503 with the reason from `remote.unavailable`, and the service goes on. Around `http.serve`, the same problem would end the server. `remote.on_behalf_of(request)` puts the `request-id` of the order on each call of the stock service, so that one ID finds the order in the logs of both services; it is around `at`, because `receive` is inside `at` and does not see the calls that `at` sends. `at` also waits at most 30 seconds for each answer; another limit is the long form, `Stock.through(fn(call) remote.send_within(stock_api.api(), address, limit, call)) { ... }`.
+`Stock.at` is inside `answer`, around one request, and not around `http.serve`. A call that does not reach the stock service ends the code under `at` with a `CallProblem`, so here it ends one request, which gets 503 with the reason from `remote.unavailable`, and the service goes on. Around `http.serve`, the same problem would end the server. `at` also waits at most 30 seconds for each answer; another limit is the long form, `Stock.through(fn(call) remote.send_within(stock_api.api(), address, limit, call)) { ... }`.
 
 A test runs `place` against the real code of the stock service in one process, with no calls at all, because without `at` the effect is handled by the shelf directly:
 
@@ -972,11 +971,11 @@ curl -s -X POST http://127.0.0.1:8091/api/orders/place -d '{"item":"tea","count"
 # {"type":"NotInStock","item":"tea","left":3}
 ```
 
-Each service writes a line for each call, with its operation and its `request-id`. The first order is in both logs under the ID that `curl` sent:
+Each service writes a line for each call, with its operation and its `request-id`, if it has one. The first order is in the log of the order service under the ID that `curl` sent:
 
 ```text
 POST /api/orders/place 200 place request 7c41e0b29a5d83f6
-POST /api/stock/reserve 200 reserve request 7c41e0b29a5d83f6
+POST /api/stock/reserve 200 reserve
 ```
 
 When the stock service is stopped, an order gets 503, and the order service goes on answering, as `curl -s http://127.0.0.1:8091/api/orders/placed` shows:

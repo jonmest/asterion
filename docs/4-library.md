@@ -2735,12 +2735,6 @@ fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C]
 /// `_`, so that it can be written into a log as it is.
 fn request_id[T: HasHeaders](message: T) -> Option[String]
 
-/// Runs `body` with each request that it sends carrying the `request-id` of `request`, as
-/// `request_id` gives it, in place of one that the request had. So a service that calls another
-/// service for a request passes its ID on, and one ID finds the lines of one call in the logs of
-/// both. Without such an ID, the requests are sent as they are.
-fn on_behalf_of[T, E](request: Request, body: fn() -> T does (Http, E)) -> T does Http, E
-
 /// The name of the operation that `request` calls, if its path is one of `api`, whether or not the
 /// service has such an operation, so that the log of a service names each call without reading
 /// paths. Its status says whether the service took the call.

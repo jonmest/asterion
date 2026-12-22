@@ -29,8 +29,8 @@ pub fn answer(request: Request) -> Response does Stock {
   Stock.receive(request, fn(call) call()).unwrap_or(http.response(404, "not found"))
 }
 
-/// Writes a line for `request` into the log, with the operation and the `request-id`, which the
-/// order service passes on from the order that it answers, and gives `response`.
+/// Writes a line for `request` into the log, with the operation and the `request-id`, if it has
+/// one, and gives `response`.
 fn logged(request: Request, response: Response) -> Response does Console {
   let operation = match remote.operation_of(stock_api.api(), request) {
     Some(operation) => " ${operation}"
