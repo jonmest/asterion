@@ -285,7 +285,9 @@ impl Profile {
 
 impl Drop for Profile {
     fn drop(&mut self) {
-        if let Some(mut timers) = lock(&PROFILE).take() {
+        // Locked until the end, so that no other profile takes samples at the same time.
+        let mut running = lock(&PROFILE);
+        if let Some(mut timers) = running.take() {
             timers.end(|_| true);
         }
         self.take(|_| {});
