@@ -9,28 +9,46 @@ import util/json as j
 
 // about f
 
-pub(pkg) fn f[T: Eq + Hash](a: T, mut b: local List[T]) -> T does Http, Log, E { a }
+pub(pkg) fn f[T: Eq + Hash](a: T, mut b: local List[T]) -> T does Http, Log, E {
+  a
+}
+
 fn empty() -> Unit {}
-fn one_line() -> i32 { let a = 1; a + 2 }
+
+fn one_line() -> i32 {
+  let a = 1
+  a + 2
+}
+
 pub type Status = Open | Paid deriving (Eq)
+
 type Long =
   | FirstAlternative { id: OrderId, items: List[Item] }
   | SecondAlternative(Money, Time)
   | Third
   deriving (Eq, Debug)
+
 type Commented =
   | A // first
 
   // about B
   | B
   deriving (Eq)
+
 type P = { x: f64, y: f64 } deriving (Eq)
+
 type Q = {
   x: f64,
   y: f64,
 }
+
 type F = fn(i32, i32) -> i32 does (Http, Log)
-effect State[S] { fn get() -> S; fn put(s: S) -> Unit }
+
+effect State[S] {
+  fn get() -> S
+  fn put(s: S) -> Unit
+}
+
 fn g() -> Unit {
   let x = -1 * (2 + 3) // why
   let total =
@@ -39,6 +57,7 @@ fn g() -> Unit {
   let either =
     first_long_name_of_a_condition || second_long_name_of_a_condition || third_long_name_of_it
   let name = some_function_with_a_long_name(first_argument, second_argument, third_argument, 4)
+
   let long = some_function_with_a_long_name(
     first_argument,
     second_argument,
@@ -47,27 +66,43 @@ fn g() -> Unit {
     5,
   )
   x |> f(_, 1) |> g()?
-  let saved = try { check(order); save(order) }
+
+  let saved = try {
+    check(order)
+    save(order)
+  }
+
   x
-    // explain
-    |> f() // trailing
-    |> g()?
+  // explain
+  |> f() // trailing
+  |> g()?
+
   items.filter(fn(a) a.ok).map(fn(a) a.value)
   items
     .filter(fn(item) item.is_available)
     .map(fn(item) item.price * item.quantity)
     .sum_all_of_them()
     .round()
+
   orders
     .first()
     .unwrap_or(b)
+
   if a { b } else if c { d } else { e }
   if some_long_condition(a) {
     some_long_function_name(b)
   } else {
     another_long_function_name(c, d, e)
   }
-  match status { Open => 1, Paid if x > 2 => { f(); 2 } }
+
+  match status {
+    Open => 1
+    Paid if x > 2 => {
+      f()
+      2
+    }
+  }
+
   match status {
     Open => 1 // one
     // two
@@ -75,37 +110,53 @@ fn g() -> Unit {
       very_long_function_name(with_some_arguments, and_more_arguments, and_even_more_args)
     _ => { order with total: 5, paid: true }
   }
+
   Async.scope(fn(s) {
     s.spawn(fn() work(1))
     s.spawn(fn() work(2))
     s.spawn(fn() work(3))
     s.join_everything()
   })
-  handle run() { Http.get(url) => resume(url), return x => x }
+
+  handle run() {
+    Http.get(url) => resume(url)
+    return x => x
+  }
+
   f(
     a, /* odd */
     b,
   )
+
   f(
     /* why */
   )
+
   let odd = /* here */ 5
   while let Some(x) = queue.pop() { x() }
   for i in 0..=n { total = total + i }
+
   let (a, b): (i32, i32) = (1, 2)
   let one = (1,)
   let s = sql"select ${ a+b }"
+
   let raw = """
       kept   as is
     """
+
   let c = fn(a: i32, b) -> i32 { a + b }
   defer close()
   ?todo
   items[0].name = -5
 }
+
 test "adds" { assert(1 + 1 == 2) }
 impl[T: Eq] Eq for List[T] { fn eq(self, other: Self) -> Bool { true } }
 extern "js" { fn now() -> f64 }
+
 fn main() -> Unit
-  does Env, Net, ForeignCode, Async, Console, Random, Clock, Files, StartupFailures { run() }
+  does Env, Net, ForeignCode, Async, Console, Random, Clock, Files, StartupFailures
+{
+  run()
+}
 // the end

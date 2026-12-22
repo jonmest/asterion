@@ -1,7 +1,5 @@
-//! A description of text with places where lines can break, and a printer that decides which of
-//! them do.
+//! A description of text with places where lines can break.
 
-use std::iter;
 use std::rc::Rc;
 
 /// Text with optional line breaks.
@@ -15,32 +13,66 @@ pub(crate) enum Doc {
     SoftLine,
     /// Always a line break.
     HardLine,
+    /// Nothing, but the group around it breaks.
+    BreakParent,
     /// An additional empty line, if the surrounding group is broken.
     Blank,
     /// Several pieces after each other.
     Concat(Vec<Doc>),
     /// Lines in here are indented by one more level.
     Indent(Box<Doc>),
+    /// Like [`Self::Indent`], except after a line that starts with a closing bracket: then it
+    /// stands under that bracket.
+    Hanging(Box<Doc>),
     /// Is put on one line if it fits. If `broken`, it never is.
-    Group { content: Box<Doc>, broken: bool },
+    Group {
+        content: Box<Doc>,
+        broken: bool,
+        /// How long it is on one line.
+        length: usize,
+    },
     /// Text that depends on whether the surrounding group is broken.
     IfBroken {
         broken: &'static str,
         flat: &'static str,
     },
-    /// What follows `=` or `=>`. Goes on the next line if that keeps it in one piece.
-    Value(Box<Doc>),
+    /// What follows `=` or `=>`.
+    Value { content: Box<Doc>, moves: Moves },
     /// A comment that goes to the end of the current line.
     LineSuffix(String),
-    /// `before` on one line and the start of `last` right after it, as in `f(a, fn() {`, if that
-    /// fits. Otherwise `otherwise`.
-    Hug {
-        before: Box<Doc>,
-        last: Box<Doc>,
-        otherwise: Box<Doc>,
-    },
+    /// `f(a, fn() {` and what follows, if that much fits on the line.
+    Hug(Box<Hug>),
     /// A piece that is also used somewhere else, such as in both ways of writing a [`Self::Hug`].
     Shared(Rc<Doc>),
+}
+
+/// Two ways to write something whose last part has brackets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Hug {
+    /// What is on one line, with the start of `last` right after it.
+    pub(crate) before: Doc,
+    pub(crate) last: Doc,
+    /// What is written if it is short enough for one line, or if the start does not fit.
+    pub(crate) otherwise: Doc,
+    pub(crate) whole: Option<Whole>,
+}
+
+/// A part of a [`Hug`] that is better kept in one piece: if it fits on a line of its own, the other
+/// way is taken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Whole {
+    pub(crate) content: Doc,
+    /// How many levels it is indented on that line.
+    pub(crate) levels: usize,
+}
+
+/// When a value goes on the next line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Moves {
+    /// If that keeps it in one piece.
+    ToStayWhole,
+    /// Whenever it takes several lines and does not start as a [`Doc::Hug`].
+    ToStandAlone,
 }
 
 impl Doc {
@@ -58,21 +90,74 @@ impl Doc {
 
     /// Tries to keep the content on one line.
     pub(crate) fn group(self) -> Self {
-        let broken = self.forces_break();
+        self.group_within(usize::MAX)
+    }
+
+    /// Keeps the content on one line only if it is at most `most` characters long.
+    pub(crate) fn group_within(self, most: usize) -> Self {
+        let length = self.length();
+        let broken = self.forces_break() || length > most;
         Self::Group {
             content: Box::new(self),
             broken,
+            length,
+        }
+    }
+
+    /// How long the content is on one line.
+    pub(crate) fn length(&self) -> usize {
+        match self {
+            Self::Text(text) => text.chars().count(),
+            Self::Line => 1,
+            Self::Concat(parts) => parts.iter().map(Self::length).sum(),
+            Self::Indent(content) | Self::Hanging(content) => content.length(),
+            Self::Value { content, .. } => content.length() + 1,
+            Self::Group { length, .. } => *length,
+            Self::IfBroken { flat, .. } => flat.chars().count(),
+            Self::Hug(hug) => hug.otherwise.length(),
+            Self::Shared(content) => content.length(),
+            Self::SoftLine
+            | Self::HardLine
+            | Self::BreakParent
+            | Self::Blank
+            | Self::LineSuffix(_) => 0,
+        }
+    }
+
+    /// The [`Hug`] that this is, if it is nothing else.
+    pub(crate) fn as_hug(&self) -> Option<&Hug> {
+        match self {
+            Self::Hug(hug) => Some(hug),
+            Self::Shared(content) => content.as_hug(),
+            Self::Concat(parts) => match parts.as_slice() {
+                [only] => only.as_hug(),
+                _ => None,
+            },
+            Self::Text(_)
+            | Self::Line
+            | Self::SoftLine
+            | Self::HardLine
+            | Self::BreakParent
+            | Self::Blank
+            | Self::Indent(_)
+            | Self::Hanging(_)
+            | Self::Group { .. }
+            | Self::IfBroken { .. }
+            | Self::Value { .. }
+            | Self::LineSuffix(_) => None,
         }
     }
 
     /// Whether the content cannot be on one line.
     pub(crate) fn forces_break(&self) -> bool {
         match self {
-            Self::HardLine | Self::Blank | Self::LineSuffix(_) => true,
+            Self::HardLine | Self::BreakParent | Self::Blank | Self::LineSuffix(_) => true,
             Self::Group { broken, .. } => *broken,
             Self::Concat(parts) => parts.iter().any(Self::forces_break),
-            Self::Indent(content) | Self::Value(content) => content.forces_break(),
-            Self::Hug { otherwise, .. } => otherwise.forces_break(),
+            Self::Indent(content) | Self::Hanging(content) | Self::Value { content, .. } => {
+                content.forces_break()
+            }
+            Self::Hug(hug) => hug.otherwise.forces_break(),
             Self::Shared(content) => content.forces_break(),
             Self::Text(text) => text.contains('\n'),
             Self::Line | Self::SoftLine | Self::IfBroken { .. } => false,
@@ -89,289 +174,5 @@ impl From<&str> for Doc {
 impl<const N: usize> From<[Doc; N]> for Doc {
     fn from(parts: [Doc; N]) -> Self {
         Self::Concat(parts.into())
-    }
-}
-
-/// Whether the lines of a group break.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Mode {
-    Flat,
-    Broken,
-}
-
-/// A piece that still has to be printed.
-#[derive(Debug, Clone, Copy)]
-struct Piece<'doc> {
-    indent: usize,
-    mode: Mode,
-    doc: &'doc Doc,
-}
-
-impl<'doc> Piece<'doc> {
-    /// Another piece with the same surroundings.
-    fn with(self, doc: &'doc Doc) -> Self {
-        Self { doc, ..self }
-    }
-}
-
-struct Printer<'doc> {
-    out: String,
-    width: usize,
-    column: usize,
-    pieces: Vec<Piece<'doc>>,
-    /// Comments for the end of the current line.
-    suffixes: Vec<&'doc str>,
-}
-
-const INDENT: usize = 2;
-
-/// Prints `doc` with lines of at most `width` characters where possible.
-pub(crate) fn print(doc: &Doc, width: usize) -> String {
-    let mut printer = Printer {
-        out: String::new(),
-        width,
-        column: 0,
-        pieces: vec![Piece {
-            indent: 0,
-            mode: Mode::Broken,
-            doc,
-        }],
-        suffixes: Vec::new(),
-    };
-    while let Some(piece) = printer.pieces.pop() {
-        printer.piece(piece);
-    }
-    printer.end_line();
-    printer.out
-}
-
-impl<'doc> Printer<'doc> {
-    fn piece(&mut self, piece: Piece<'doc>) {
-        let Piece { indent, mode, doc } = piece;
-        match doc {
-            Doc::Text(text) => self.text(text),
-            Doc::Line if mode == Mode::Flat => self.text(" "),
-            Doc::SoftLine | Doc::Blank if mode == Mode::Flat => {}
-            Doc::Line | Doc::SoftLine | Doc::HardLine => {
-                self.end_line();
-                self.out.push('\n');
-                self.out.extend(iter::repeat_n(' ', indent));
-                self.column = indent;
-            }
-            Doc::Blank => {
-                self.end_line();
-                self.out.push('\n');
-            }
-            Doc::Shared(content) => self.pieces.push(piece.with(content)),
-            Doc::Concat(parts) => {
-                let parts = parts.iter().rev();
-                self.pieces.extend(parts.map(|part| piece.with(part)));
-            }
-            Doc::Indent(content) => self.pieces.push(Piece {
-                indent: indent + INDENT,
-                mode,
-                doc: content,
-            }),
-            Doc::Group { content, broken } => {
-                let flat = !broken && self.fits(content, self.column);
-                let mode = if flat { Mode::Flat } else { Mode::Broken };
-                self.pieces.push(Piece {
-                    indent,
-                    mode,
-                    doc: content,
-                });
-            }
-            Doc::Value(content) => self.value(piece, content),
-            Doc::IfBroken { broken, flat } => {
-                self.text(if mode == Mode::Broken { broken } else { flat });
-            }
-            Doc::LineSuffix(comment) => self.suffixes.push(comment),
-            Doc::Hug {
-                before,
-                last,
-                otherwise,
-            } => self.hug(piece, [before, last, otherwise]),
-        }
-    }
-
-    /// Prints `content` after `=` or `=>`, on the next line if it fits there in one piece but not
-    /// on this line.
-    fn value(&mut self, piece: Piece<'doc>, content: &'doc Doc) {
-        let next_line = piece.indent + INDENT;
-        let moves = piece.mode == Mode::Broken
-            && !content.forces_break()
-            && !self.fits(content, self.column + 1)
-            && self.fits(content, next_line);
-        if moves {
-            let piece = Piece {
-                indent: next_line,
-                ..piece
-            };
-            self.pieces.push(piece.with(content));
-            self.piece(piece.with(&Doc::HardLine));
-        } else {
-            self.pieces.push(piece.with(content));
-            self.text(" ");
-        }
-    }
-
-    /// Prints a [`Doc::Hug`].
-    fn hug(&mut self, piece: Piece<'doc>, [before, last, otherwise]: [&'doc Doc; 3]) {
-        let pieces = vec![(Mode::Flat, before), (piece.mode, last)];
-        if self.fits_all(pieces, self.column, &self.pieces) {
-            self.pieces.push(piece.with(last));
-            self.pieces.push(Piece {
-                mode: Mode::Flat,
-                ..piece.with(before)
-            });
-        } else {
-            self.pieces.push(piece.with(otherwise));
-        }
-    }
-
-    fn text(&mut self, text: &str) {
-        self.out.push_str(text);
-        match text.rsplit_once('\n') {
-            Some((_, last_line)) => self.column = last_line.chars().count(),
-            None => self.column += text.chars().count(),
-        }
-    }
-
-    /// Adds comments and removes spaces at the end of the line.
-    fn end_line(&mut self) {
-        for comment in self.suffixes.drain(..) {
-            self.out.push(' ');
-            self.out.push_str(comment);
-        }
-        self.out.truncate(self.out.trim_end_matches(' ').len());
-    }
-
-    /// Whether `content` fits on one line if it starts at `column`, together with what follows up to
-    /// the next place where a line can break.
-    fn fits(&self, content: &'doc Doc, column: usize) -> bool {
-        self.fits_all(vec![(Mode::Flat, content)], column, &self.pieces)
-    }
-
-    /// Like [`Self::fits`], for several pieces, each with its own mode. The first is printed first.
-    /// `following` is what comes after them, the next piece last.
-    fn fits_all(
-        &self,
-        mut pieces: Vec<(Mode, &'doc Doc)>,
-        column: usize,
-        following: &[Piece<'doc>],
-    ) -> bool {
-        let mut left = self.width.saturating_sub(column);
-        pieces.reverse();
-        let mut following = following.iter().enumerate().rev();
-        loop {
-            let (mode, doc) = match pieces.pop() {
-                Some(next) => next,
-                None => match following.next() {
-                    // A value that would go on the next line ends this one.
-                    Some((index, piece)) if self.moves(*piece, index) => return true,
-                    Some((_, piece)) => (piece.mode, piece.doc),
-                    None => return true,
-                },
-            };
-            let text = match doc {
-                Doc::Text(text) => text.as_str(),
-                Doc::Line if mode == Mode::Flat => " ",
-                Doc::Line | Doc::SoftLine | Doc::Blank | Doc::HardLine if mode == Mode::Broken => {
-                    return true;
-                }
-                Doc::HardLine => return false,
-                Doc::IfBroken { broken, .. } if mode == Mode::Broken => broken,
-                Doc::IfBroken { flat, .. } => flat,
-                Doc::Concat(parts) => {
-                    pieces.extend(parts.iter().rev().map(|part| (mode, part)));
-                    ""
-                }
-                Doc::Indent(content)
-                | Doc::Hug {
-                    otherwise: content, ..
-                } => {
-                    pieces.push((mode, content));
-                    ""
-                }
-                Doc::Shared(content) => {
-                    pieces.push((mode, content));
-                    ""
-                }
-                Doc::Value(content) => {
-                    pieces.push((mode, content));
-                    " "
-                }
-                Doc::Group { content, broken } => {
-                    pieces.push((if *broken { Mode::Broken } else { mode }, content));
-                    ""
-                }
-                Doc::Line | Doc::SoftLine | Doc::Blank | Doc::LineSuffix(_) => "",
-            };
-            let (first_line, has_more) = text
-                .split_once('\n')
-                .map_or((text, false), |(first, _)| (first, true));
-            let Some(rest) = left.checked_sub(first_line.chars().count()) else {
-                return false;
-            };
-            if has_more {
-                return true;
-            }
-            left = rest;
-        }
-    }
-
-    /// Whether `piece`, at `index` in the pieces that are still to be printed, is a value that
-    /// would go on the next line because it fits there in one piece.
-    fn moves(&self, piece: Piece<'doc>, index: usize) -> bool {
-        let Doc::Value(content) = piece.doc else {
-            return false;
-        };
-        let after = self.pieces.get(..index).unwrap_or_default();
-        piece.mode == Mode::Broken
-            && !content.forces_break()
-            && self.fits_all(vec![(Mode::Flat, content)], piece.indent + INDENT, after)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Doc, print};
-
-    fn call() -> Doc {
-        let arguments = [Doc::SoftLine, "a,".into(), Doc::Line, "b".into()];
-        Doc::from([
-            "f(".into(),
-            Doc::from(arguments).indent(),
-            Doc::SoftLine,
-            ")".into(),
-        ])
-        .group()
-    }
-
-    #[test]
-    fn groups_break_when_they_do_not_fit() {
-        assert_eq!(print(&call(), 7), "f(a, b)");
-        assert_eq!(print(&call(), 6), "f(\n  a,\n  b\n)");
-    }
-
-    #[test]
-    fn what_follows_a_group_counts() {
-        assert_eq!(print(&[call(), "?".into()].into(), 7), "f(\n  a,\n  b\n)?");
-        assert_eq!(
-            print(&[call(), Doc::HardLine, "long text".into()].into(), 7),
-            "f(a, b)\nlong text"
-        );
-    }
-
-    #[test]
-    fn comments_go_to_the_end_of_the_line() {
-        let doc = [
-            "a".into(),
-            Doc::LineSuffix("// c".into()),
-            ";".into(),
-            Doc::HardLine,
-            "b".into(),
-        ];
-        assert_eq!(print(&doc.into(), 80), "a; // c\nb");
     }
 }

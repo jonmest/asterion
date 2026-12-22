@@ -183,8 +183,10 @@ fn questions(server: &mut Server, main: &str, prices: &str) {
     );
     server.send(&formatting);
     let formatted = server.receive_with(r#""id":4"#);
+    // The standard library is a group of its own among the imports.
+    let tidy = MAIN.replace("\nimport prices", "\n\nimport prices");
     assert!(
-        formatted.contains(&format!(r#""newText":{}"#, quoted(MAIN))),
+        formatted.contains(&format!(r#""newText":{}"#, quoted(&tidy))),
         "{formatted}"
     );
 }

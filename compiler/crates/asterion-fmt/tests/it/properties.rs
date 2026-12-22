@@ -1,6 +1,6 @@
 //! What holds for all code (TST-06).
 
-use proptest::prelude::{Just, Strategy, prop};
+use proptest::prelude::{Strategy, prop};
 use proptest::{prop_assert, prop_assert_eq, prop_oneof, proptest};
 
 /// Space between two tokens inside brackets, often with a comment.
@@ -54,19 +54,65 @@ fn expression() -> impl Strategy<Value = String> {
                 one().prop_map(|(a, x, b)| format!("f(a) {{{a}{x}{b}}}")),
                 one().prop_map(|(a, x, b)| format!("a.div {{{a}{x}{b}}}.e()")),
                 one().prop_map(|(a, x, b)| format!("({a}{x}{b})")),
+                one().prop_map(|(a, x, b)| format!("f({a}{x}{b})")),
+                one().prop_map(|(a, x, b)| format!("a.f({a}{x}{b})")),
+                one().prop_map(|(a, x, b)| format!("[{a}{x}{b}]")),
+                two().prop_map(|(a, x, b, c, y, d)| { format!("f({a}({x}{b},{c}{y}{d}))") }),
+                two().prop_map(|(a, x, b, c, y, d)| { format!("a.b({a}{x}{b}){c}.c({y}{d})") }),
+                two().prop_map(|(a, x, b, c, y, d)| {
+                    format!("module{a}.b({x}{b}){c}.c({y}{d}).d()")
+                }),
+                two().prop_map(|(a, x, b, c, y, d)| {
+                    format!("handle {x} {{{a}A.b(_) =>{b}{x},{c}A.c() => {y}{d}}}")
+                }),
                 one().prop_map(|(a, x, b)| format!("R {{{a}x:{b}{x}}}")),
                 one().prop_map(|(a, x, b)| format!("{{ a with {a}x: {x}{b}}}")),
             ]
         })
 }
 
+/// Statements of all kinds that blank lines depend on, with gaps between them.
+fn block() -> impl Strategy<Value = String> {
+    let statement = (0..5_usize, expression(), gap()).prop_map(|(kind, value, gap)| {
+        let start = ["let y = ", "with y = ", "with ", "y = ", ""];
+        let start = start.get(kind).copied().unwrap_or_default();
+        format!("  {start}{value}{gap}\n")
+    });
+    prop::collection::vec(statement, 1..9).prop_map(|statements| statements.concat())
+}
+
+fn import() -> impl Strategy<Value = String> {
+    let paths = prop::sample::select(&["std/json", "std/http", "ui/page", "module", "orders as o"]);
+    let names = prop::sample::select(&[
+        "",
+        " with B, a, A",
+        " with\n  B, // c\n  A",
+        " with A_long_name, Another_long_name, a_long_name_too, one_more_long_name, and_a_last_one",
+    ]);
+    let end = prop::sample::select(&["\n", "\n\n", " // c\n", "\n// c\n", "\n\n// c\n\n"]);
+    (paths, names, end).prop_map(|(path, names, end)| format!("import {path}{names}{end}"))
+}
+
+fn declaration() -> impl Strategy<Value = String> {
+    let short = prop::sample::select(&[
+        "type A = B | C",
+        "type A = { a: i32, b: i32 } deriving (Eq)",
+        "type A = {\n  /// d\n  a: A,\n  b: B }\n  deriving (Eq)",
+        "type A = String deriving (Eq)",
+        "/// d\ntype A =\n  /// d\n  | B // c\n  | C\n  deriving (Eq)",
+        "let a = 1",
+        "effect E { fn a() -> i32; fn b() -> i32 }",
+    ]);
+    let short = (short, gap()).prop_map(|(short, gap)| format!("{short}{gap}\n"));
+    let long = (block(), gap()).prop_map(|(block, gap)| format!("fn f() {{\n{block}}}{gap}\n"));
+    prop_oneof![1 => short, 2 => long]
+}
+
 fn file() -> impl Strategy<Value = String> {
-    let statements = prop::collection::vec((expression(), gap()), 1..4);
-    (statements, Just("fn f() -> Unit {\n")).prop_map(|(statements, start)| {
-        let body = statements
-            .into_iter()
-            .map(|(value, gap)| format!("  let y = {value}{gap}\n"));
-        format!("{start}{}}}\n", body.collect::<String>())
+    let imports = prop::collection::vec(import(), 0..4);
+    let declarations = prop::collection::vec(declaration(), 1..4);
+    (imports, declarations).prop_map(|(imports, declarations)| {
+        format!("{}{}", imports.concat(), declarations.concat())
     })
 }
 
@@ -91,6 +137,9 @@ fn long_and_deep_code_does_not_crash() {
         format!("a{}", ".b()".repeat(300)),
         format!("a{}", " |> b()".repeat(300)),
         format!("{}a{}", "f(".repeat(150), ")".repeat(150)),
+        format!("{}a{}", "f(a, fn() ".repeat(40), ")".repeat(40)),
+        format!("{}a{}", "f(a, fn() { b\n".repeat(40), "})".repeat(40)),
+        format!("{}a{}", "a == [b, ".repeat(40), "]".repeat(40)),
         format!("{}a{}", "{ ".repeat(150), " }".repeat(150)),
     ];
     for case in cases {

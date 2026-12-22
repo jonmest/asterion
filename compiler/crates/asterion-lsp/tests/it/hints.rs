@@ -691,6 +691,11 @@ fn an_import_that_is_missing_can_be_added() {
     let (_, changed) = fixed(code, "Route");
     let start = "import std/clock\nimport std/http with Route\nimport std/json with Json\n\n";
     assert!(changed.starts_with(start), "{changed}");
+    // The standard library comes before other modules, as the formatter puts it.
+    let code = "import app\n\nfn f(a: Route) -> Unit {}\n";
+    let (_, changed) = fixed(code, "Route");
+    let start = "import std/http with Route\nimport app\n\n";
+    assert!(changed.starts_with(start), "{changed}");
     let code = "import std/http as web with Request\n\nfn f(a: Route, b: Request) -> Unit {}\n";
     let (titles, changed) = fixed(code, "Route");
     let line = "import std/http as web with Request, Route";
