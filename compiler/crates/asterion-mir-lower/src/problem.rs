@@ -42,8 +42,6 @@ pub enum Feature {
     ForeignCode,
     /// Values outside of functions that need effects.
     Program,
-    /// The text of a failure that ends `main`, given by a function of a trait (MOD-23).
-    TraitFailureText,
     /// The text of a failure of a type that ends a test (MOD-23).
     FailureText(String),
 }
@@ -77,7 +75,6 @@ impl fmt::Display for Feature {
             Feature::RequiredTrait => "traits that other traits require",
             Feature::ForeignCode => "foreign code",
             Feature::Program => "this kind of program",
-            Feature::TraitFailureText => "failures of `main` whose text a trait gives",
             Feature::FailureText(ty) => {
                 return write!(formatter, "failures of the type `{ty}` that end a test");
             }

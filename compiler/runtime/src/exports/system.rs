@@ -17,11 +17,11 @@ pub(crate) extern "C" fn ast_print(text: u64) {
     console::print(text::bytes(text), console::Ending::Nothing);
 }
 
-pub(crate) extern "C" fn ast_read_line() -> u64 {
+pub(crate) extern "C" fn ast_read_line() -> Pair {
     input::read_line()
 }
 
-pub(crate) extern "C" fn ast_read_all() -> u64 {
+pub(crate) extern "C" fn ast_read_all() -> Pair {
     input::read_all()
 }
 
