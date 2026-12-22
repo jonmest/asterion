@@ -9,11 +9,50 @@ use crate::files::{self, Repository};
 
 /// Packages that come without the text of their license, and the package of the same authors, from
 /// the same repository and with the same license, that has it.
-const TEXT_ELSEWHERE: [(&str, &str); 4] = [
+const TEXT_ELSEWHERE: [(&str, &str); 5] = [
     ("alloc-stdlib", "alloc-no-stdlib"),
     ("cranelift-assembler-x64", "cranelift-codegen"),
     ("cranelift-bitset", "cranelift-codegen"),
+    ("rdkafka-sys", "rdkafka"),
     ("wasmtime-internal-core", "cranelift-codegen"),
+];
+
+/// A C library whose code a package brings along.
+struct Library {
+    package: &'static str,
+    name: &'static str,
+    license: &'static str,
+    /// The file with the texts of its licenses, in the folder of the package.
+    file: &'static str,
+}
+
+/// The C libraries in the start programs, whose licenses are not those of their packages.
+/// `librdkafka` names those of the code that it took from others too, such as lz4 and snappy.
+const LIBRARIES: [Library; 4] = [
+    Library {
+        package: "openssl-src",
+        name: "OpenSSL",
+        license: "Apache-2.0",
+        file: "openssl/LICENSE.txt",
+    },
+    Library {
+        package: "rdkafka-sys",
+        name: "librdkafka",
+        license: "BSD-2-Clause and those in its text",
+        file: "librdkafka/LICENSES.txt",
+    },
+    Library {
+        package: "libz-sys",
+        name: "zlib",
+        license: "Zlib",
+        file: "src/zlib/LICENSE",
+    },
+    Library {
+        package: "zstd-sys",
+        name: "zstd",
+        license: "BSD-3-Clause",
+        file: "zstd/LICENSE",
+    },
 ];
 
 /// The license of the C library that static programs contain. Rust brings version 1.2.5 of it.
@@ -43,6 +82,9 @@ pub(crate) fn write(repository: &Repository, out: &mut impl Write) -> Result<()>
     for package in &packages {
         let Package { name, version, .. } = package;
         writeln!(out, "{name} {version}: {}", package.license)?;
+        if let Some(Library { name, license, .. }) = library_of(package)? {
+            writeln!(out, "{name} in {}: {license}", package.name)?;
+        }
     }
     writeln!(out, "musl 1.2.5: MIT")?;
     let mut texts = texts(&packages)?;
@@ -61,6 +103,11 @@ fn texts(packages: &[Package]) -> Result<Texts> {
         for text in texts_of(package, packages)? {
             let of = found.entry(text).or_default();
             of.push(format!("{} {}", package.name, package.version));
+        }
+        if let Some(library) = library_of(package)? {
+            let text = files::text(&package.folder.join(library.file))?;
+            let of = found.entry(plain(&text)).or_default();
+            of.push(library.name.to_owned());
         }
     }
     Ok(found)
@@ -87,10 +134,27 @@ fn texts_of(package: &Package, packages: &[Package]) -> Result<Vec<String>> {
         )
         .into());
     }
-    let texts = texts.iter().map(|text| text.replace("\r\n", "\n"));
-    Ok(texts
-        .map(|text| text.trim_matches('\n').to_owned())
-        .collect())
+    Ok(texts.iter().map(|text| plain(text)).collect())
+}
+
+/// A text without line breaks at its ends, and with the same line breaks everywhere.
+fn plain(text: &str) -> String {
+    text.replace("\r\n", "\n").trim_matches('\n').to_owned()
+}
+
+/// The C library that `package` brings along. An error if it has to bring one that is not known.
+fn library_of(package: &Package) -> Result<Option<&'static Library>> {
+    let library = LIBRARIES
+        .iter()
+        .find(|library| library.package == package.name);
+    if library.is_none() && packages::is_source(&package.name) {
+        return Err(format!(
+            "{} is the code of a C library: look for the text of its license, and add it here",
+            package.name
+        )
+        .into());
+    }
+    Ok(library)
 }
 
 fn is_license(name: &str) -> bool {
@@ -100,7 +164,7 @@ fn is_license(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Package, is_license, texts_of, write};
+    use super::{Package, is_license, library_of, texts_of, write};
     use crate::files::{self, Repository};
 
     #[test]
@@ -113,6 +177,11 @@ mod tests {
             "\nring 0.17",
             "\nmusl 1.2.5: MIT\n",
             "Rich Felker, et al.",
+            "\nOpenSSL in openssl-src: Apache-2.0\n",
+            "\nlibrdkafka in rdkafka-sys: ",
+            "Magnus Edenhill",
+            "LZ4 Library",
+            "Jean-loup Gailly",
         ] {
             assert!(text.contains(part), "{part}");
         }
@@ -134,6 +203,11 @@ mod tests {
         assert!(texts_of(package, &packages).is_err());
         files::write_file(&folder.join("LICENSE-MIT.md"), "\nfree\r\nto use\n").unwrap();
         assert_eq!(texts_of(package, &packages).unwrap(), ["free\nto use"]);
+        let source = Package {
+            name: "a-src".to_owned(),
+            ..package.clone()
+        };
+        assert!(library_of(&source).is_err() && library_of(package).unwrap().is_none());
     }
 
     #[test]

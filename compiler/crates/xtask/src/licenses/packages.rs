@@ -53,7 +53,8 @@ fn metadata(repository: &Repository, workspace: &str, target: &str) -> Result<Va
 }
 
 /// The packages that `program` is linked with. Those that only run while it is built, which are
-/// build scripts and macros, are not inside of it.
+/// build scripts and macros, are not inside of it. But a package that a build script takes the code
+/// of a C library from is: by habit, its name ends with `-src`.
 fn inside(metadata: &Value, program: &str) -> Result<BTreeSet<Package>> {
     let packages: BTreeMap<&str, &Value> = by_id(&metadata["packages"])?;
     let nodes = metadata.pointer("/resolve/nodes");
@@ -76,8 +77,21 @@ fn inside(metadata: &Value, program: &str) -> Result<BTreeSet<Package>> {
         }
         let node = nodes.get(id).ok_or("a package is not resolved")?;
         let dependencies = list(&node["deps"])?.iter();
-        let linked = dependencies.filter(|dependency| is_linked(dependency));
-        waiting.extend(linked.filter_map(|dependency| dependency["pkg"].as_str()));
+        for dependency in dependencies {
+            let to = dependency["pkg"].as_str().ok_or("a package has no ID")?;
+            if is_of_kind(dependency, None) {
+                waiting.push(to);
+                continue;
+            }
+            // Only its C code is inside, and nothing that it needs to compile that.
+            let code = packages.get(to).filter(|package| {
+                let name = package["name"].as_str();
+                name.is_some_and(is_source) && is_of_kind(dependency, Some("build"))
+            });
+            if let Some(code) = code {
+                found.insert(read(code)?);
+            }
+        }
     }
     Ok(found)
 }
@@ -99,10 +113,15 @@ fn is_macro(package: &Value) -> bool {
     kinds.any(|kinds| kinds.iter().any(|kind| kind == "proc-macro"))
 }
 
-/// Whether a dependency is an ordinary one, and not only for tests or build scripts.
-fn is_linked(dependency: &Value) -> bool {
+/// Whether the package with this name is the code of a C library.
+pub(crate) fn is_source(name: &str) -> bool {
+    name.ends_with("-src")
+}
+
+/// Whether a dependency is of this kind: `build` or `dev`, or none for an ordinary one.
+fn is_of_kind(dependency: &Value, wanted: Option<&str>) -> bool {
     let mut kinds = dependency["dep_kinds"].as_array().into_iter().flatten();
-    kinds.any(|kind| kind["kind"].is_null())
+    kinds.any(|kind| kind["kind"].as_str() == wanted)
 }
 
 fn read(package: &Value) -> Result<Package> {
@@ -144,18 +163,19 @@ mod tests {
             "packages": [
                 package("own", "bin"), package("linked", "lib"), package("below", "lib"),
                 package("macros", "proc-macro"), package("in-macros", "lib"),
-                package("tests", "lib"), package("script", "lib"),
+                package("tests", "lib"), package("script", "lib"), package("c-src", "lib"),
             ],
             "resolve": { "nodes": [
                 node("own", &[("linked", None), ("macros", None), ("tests", Some("dev"))]),
                 node("linked", &[("below", None), ("script", Some("build"))]),
-                node("below", &[]), node("macros", &[("in-macros", None)]),
+                node("below", &[("c-src", Some("build"))]), node("c-src", &[("script", None)]),
+                node("macros", &[("in-macros", None)]),
                 node("in-macros", &[]), node("tests", &[]), node("script", &[]),
             ]},
         });
         let found = inside(&metadata, "own").unwrap();
         let names: Vec<_> = found.iter().map(|package| package.name.as_str()).collect();
-        assert_eq!(names, ["below", "linked"]);
+        assert_eq!(names, ["below", "c-src", "linked"]);
         assert!(inside(&metadata, "nothing").is_err());
     }
 }
