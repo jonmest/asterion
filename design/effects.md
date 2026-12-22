@@ -69,33 +69,36 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Read a line | `read_line()` | `PRG-11` | done | |
 | | Read the whole input | `read_all()` | `PRG-11` | done | |
 | | Write any value with `Display`, with no import: the functions of the prelude | `print_line(value)`, `print(value)` | `PRG-11`, `MOD-20` | done | |
-| | Colors, size of the window, single keys | | | open | |
-| `StandardError` | Write a line to the standard error, and ask whether it is a terminal | `print_line(text)`, `is_terminal()` | `PRG-33` | done | |
+| | Whether the output is a terminal | `is_terminal()` | `PRG-11` | done | |
+| | Collect what is written, in a test | `collected` of `std/console` | `PRG-11` | done | Both outputs |
+| | Size of the window, single keys | | | open | |
+| `StandardError` | Write to the standard error with and without a line end, and ask whether it is a terminal | `print(text)`, `print_line(text)`, `is_terminal()` | `PRG-33` | done | |
 | `Inspect` | What every task does, as text | `tasks()` | `PRG-55` | done | Machine code only |
 | | A profile of the processor time, and one of the objects that live | `processor(time)`, `memory()` | `PRG-56`, `PRG-57` | done | The same |
 | | Memory, tasks, threads, files, connections, and the use of databases | `numbers()`, and `measure` of `std/inspect` | `PRG-57` | done | The same |
 | `Env` | Arguments of the program | `args()` | `PRG-12` | done | |
 | | Options and commands as a record, with help | `run`, `parse` of `std/args` | `PRG-52` | done | |
 | | Read a variable, or fail | `var(name)` | `PRG-12` | done | `try` gives a variable that may be missing |
+| | Time zone of the machine | `zone()` | `PRG-12` | done | |
 | | Current folder | | | open | |
 | | Change variables | | | open | Probably never, because other tasks would see the change |
 | `Clock` | Current time | `now()` | `PRG-14` | done | |
 | | A time as text in ISO 8601, its date and time in UTC, and adding lengths of time | `parse`, `year` to `second`, `weekday`, `plus`, `since` of `std/clock`, and `Display` and JSON of `Time` | `PRG-14` | done | |
 | | Dates, time zones, and patterns for their text | functions of `std/date`, `std/zone`, and `std/format` | `PRG-58`, `PRG-59` | done | |
 | | Measure how long something takes | | | open | The current time can jump, so this needs its own operation |
-| | Time zone of the system | | | open | |
 | `Random` | Random bytes | `bytes(count)` | `PRG-15` | done | |
 | | Numbers, text, and one of several values | functions of `std/random` | `PRG-15` | done | |
-| | The same numbers again, from a start value | | | open | An own handler can do this, so the system does not have to |
+| | The same numbers again, from a start value, in a test | `seeded` of `std/random` | `PRG-15` | done | |
 | `Files` | Open, read, write, and close a file | `open`, `read`, `read_line`, `write`, `seek`, `close` | `PRG-13` | done | |
 | | Read and write a whole text | `read_text`, `write_text` of `std/files` | `PRG-13` | done | |
-| | Read a whole file, and replace one so that a crash leaves the old or the new file | `read_bytes`, `save_text`, `save_bytes` of `std/files` | `PRG-13` | done | Two tasks that save the same path at the same time write the same new file |
+| | Read a whole file, and replace one so that a crash leaves the old or the new file | `keep(file)`, and `read_bytes`, `save`, `save_text`, `save_bytes` of `std/files` | `PRG-13` | done | |
 | | Size and date of a file | `info(path)` | `PRG-13` | done | |
-| | List, create, rename, and delete files and folders | `list`, `create_folder`, `rename`, `remove` | `PRG-13` | done | |
+| | List, create, move, and delete files and folders | `list`, `create_folder`, `move`, `remove`, and `exists` of `std/files` | `PRG-13` | done | |
+| | Files without a disk, in a test | `in_memory`, `failing` of `std/files` | `PRG-13` | done | `FileSystem` too |
 | | A type for paths | | | open | Paths are text, which `std/path` changes (`PRG-53`) |
 | | Copy a file, and write at the end of one | `copy`, `append_text` of `std/files` | `PRG-53` | done | |
 | | Notice changes to files | | | open | `Async` |
-| `FileSystem` | What is in a folder without following links, permissions, and temporary folders | `entries`, `permissions`, `set_permissions`, `create_temporary_folder`, and `walk`, `remove_all`, `with_temporary_folder`, `with_temporary_file` of `std/files` | `PRG-53` | done | Native programs only |
+| `FileSystem` | What is in a folder without following links, permissions, and temporary folders | `entries`, `permissions`, `set_permissions`, `create_temporary_folder`, `remove_all`, and `walk`, `each`, `with_temporary_folder`, `with_temporary_file` of `std/files` | `PRG-53` | done | Native programs only |
 | `Net` | Connect and listen (TCP), and a server with a task for each connection | `listen`, `accept`, `connect`, `read`, `write`, `close`, `stop`, and `serve`, `connected`, `read_line`, `write_text` of `std/net` | `PRG-17` | done | Native programs only |
 | | Encrypted connections (TLS) | | | open | The same |
 | | Single messages (UDP) | | | open | The same |
@@ -139,6 +142,6 @@ These are ordinary effects. A handler function connects them to a system effect 
 1. **Which operations that are "open" above are worth having?** An operation is added when a program needs it.
 2. **Can a function be limited to a part of an effect,** such as only reading files? Today, it needs its own smaller effect, and a handler that uses `Files`.
 
-`Console` is one effect for reading and writing (`PRG-11`). A handler needs a clause for every operation (`EFF-39`), so a test that handles `Console` has four clauses.
+`Console` is one effect for reading and writing (`PRG-11`). A handler needs a clause for every operation (`EFF-39`), so a test that handles `Console` itself has five clauses. `console.collected` does it for most tests.
 
 `Files` waits for `Async` only when `main` names both effects (`PRG-13`); otherwise it blocks.

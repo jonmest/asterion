@@ -34,6 +34,7 @@ fn memory_file[E](content: Array[u8], code: fn() -> Unit does (Files, E)) -> Mem
       resume(Ok(()))
     }
     Files.seek(_, _) => resume(Ok(()))
+    Files.keep(_) => resume(Ok(()))
     Files.close(file) => {
       assert(file.number() == opened)
       closed = closed + 1
@@ -42,7 +43,7 @@ fn memory_file[E](content: Array[u8], code: fn() -> Unit does (Files, E)) -> Mem
     Files.info(path) => resume(missing(path))
     Files.list(path) => resume(missing(path))
     Files.create_folder(_) => resume(Ok(()))
-    Files.rename(from, _) => resume(missing(from))
+    Files.move(from, _) => resume(missing(from))
     Files.remove(path) => resume(missing(path))
     return _ => Memory { content: stored, opened, closed }
   }
@@ -86,6 +87,7 @@ test "a failure says what is wrong with which path" {
   let error = fn(problem) FileError { path: "a/b", problem }.display()
   assert(error(NotFound) == "`a/b` does not exist" && error(IsFolder) == "`a/b` is a folder")
   assert(error(Exists) == "`a/b` exists already" && error(Other("full")) == "`a/b`: full")
-  assert(error(NotAllowed) == "`a/b` cannot be used in this way")
+  assert(error(NotAllowed) == "there is no permission to use `a/b`")
+  assert(error(WrongMode) == "`a/b` was not opened for this")
   assert(error(NotText) == "`a/b` is not text in UTF-8")
 }

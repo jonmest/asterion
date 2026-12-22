@@ -41,6 +41,15 @@ pub(crate) extern "C" fn ast_print_error_line(text: u64) -> Pair {
     tasks::after_writing()
 }
 
+pub(crate) extern "C" fn ast_print_error(text: u64) -> Pair {
+    console::print_error(text::bytes(text));
+    tasks::after_writing()
+}
+
+pub(crate) extern "C" fn ast_is_output_terminal() -> u64 {
+    u64::from(console::is_output_terminal())
+}
+
 pub(crate) extern "C" fn ast_is_error_terminal() -> u64 {
     u64::from(console::is_error_terminal())
 }
@@ -59,6 +68,10 @@ pub(crate) extern "C" fn ast_env_args() -> u64 {
 
 pub(crate) extern "C" fn ast_env_var(name: u64) -> u64 {
     env::var(name)
+}
+
+pub(crate) extern "C" fn ast_env_zone() -> u64 {
+    env::zone()
 }
 
 pub(crate) extern "C" fn ast_clock_now() -> u64 {
@@ -121,6 +134,10 @@ pub(crate) extern "C" fn ast_files_seek(file: u64, position: u64) -> Pair {
     io::file_seek(file, position)
 }
 
+pub(crate) extern "C" fn ast_files_keep(file: u64) -> Pair {
+    io::file_keep(file)
+}
+
 pub(crate) extern "C" fn ast_files_close(file: u64) {
     io::file_close(file);
 }
@@ -137,8 +154,8 @@ pub(crate) extern "C" fn ast_files_create_folder(path: u64) -> Pair {
     io::create_folder(path)
 }
 
-pub(crate) extern "C" fn ast_files_rename(from: u64, to: u64) -> Pair {
-    io::file_rename(from, to)
+pub(crate) extern "C" fn ast_files_move(from: u64, to: u64) -> Pair {
+    io::file_move(from, to)
 }
 
 pub(crate) extern "C" fn ast_files_remove(path: u64) -> Pair {
@@ -159,6 +176,10 @@ pub(crate) extern "C" fn ast_files_set_permissions(path: u64, permissions: u64) 
 
 pub(crate) extern "C" fn ast_files_create_temporary_folder() -> Pair {
     io::create_temporary_folder()
+}
+
+pub(crate) extern "C" fn ast_files_remove_all(path: u64) -> Pair {
+    io::file_remove_all(path)
 }
 
 pub(crate) extern "C" fn ast_processes_run(command: u64) -> Pair {

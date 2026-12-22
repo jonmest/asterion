@@ -26,6 +26,7 @@ fn capture_console[T, E](body: fn() -> T does (Console, E)) -> (T, List[String])
       let (result, rest) = resume(())
       (result, [line, ..rest])
     }
+    Console.is_terminal() => resume(false)
     Console.read_line() => resume(None)
     Console.read_all() => resume("")
     return value => (value, [])

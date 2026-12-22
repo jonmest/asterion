@@ -1,0 +1,175 @@
+// Files in memory, for tests of programs that use files.
+
+import std/files with Entry, FileError, FileSystem, Files, Info
+import std/path
+
+fn shown[T](result: Result[T, FileError]) -> String {
+  match result {
+    Ok(_) => "fine"
+    Err(error) => "${error}"
+  }
+}
+
+test "a note is saved" {
+  with files.in_memory([("a.txt", "old")])
+  Files.save_text("a.txt", "new")
+  assert(Files.read_text("a.txt") == "new")
+  assert(Files.list(".") == ["a.txt"])
+}
+
+test "the old notes stay when the disk is full" {
+  with files.in_memory([("notes/a.txt", "old")])
+  let saved = try files.failing("notes/a.txt", Other("the disk is full")) {
+    Files.save_text("notes/a.txt", "new")
+  }
+  assert(shown(saved) == "`notes/a.txt`: the disk is full")
+  assert(Files.read_text("notes/a.txt") == "old")
+}
+
+test "a file is written, read by lines, and read in parts" {
+  with files.in_memory([])
+  files.opened("a.txt", Write, fn(file) {
+    file.write_text("one\r\ntwo\n\nlast")
+    Files.seek(file, 0)
+    file.write_text("O")
+  })
+  Files.append_text("a.txt", "!")
+  with file = files.opened("a.txt", Read)
+  let mut lines: Array[String] = []
+  while let Some(line) = Files.read_line(file) { lines = lines.push(line) }
+  assert(lines == ["One", "two", "", "last!"])
+  assert(Files.read(file, 5).is_empty())
+  Files.seek(file, 1)
+  assert(Files.read(file, 2) == "ne".to_bytes())
+  assert(shown(try file.write_text("x")) == "`a.txt` was not opened for this")
+  assert(shown(try Files.keep(file)) == "`a.txt` was not opened for this")
+}
+
+test "an open file is still there after it was replaced and removed" {
+  with files.in_memory([("a", "old")])
+  with file = files.opened("a", Read)
+  Files.save_text("a", "new")
+  Files.remove("a")
+  assert(Files.read(file, 9) == "old".to_bytes())
+  assert(!Files.exists("a"))
+}
+
+test "a file that is not kept leaves no trace" {
+  with files.in_memory([("a", "old")])
+  let failed: Result[Unit, String] = try Files.save("a", fn(file) {
+    file.write_text("half")
+    Fail.raise("no more")
+  })
+  assert(failed == Err("no more"))
+  assert(Files.read_text("a") == "old" && Files.list(".") == ["a"])
+  Files.save("a", fn(file) {
+    file.write_text("whole")
+    assert(Files.read_text("a") == "old")
+  })
+  assert(Files.read_text("a") == "whole")
+}
+
+test "operations fail as on a disk" {
+  with files.in_memory([("a.txt", "a"), ("in/b.txt", "b")])
+  assert(shown(try Files.open("none/a.txt", Write)) == "`none/a.txt` does not exist")
+  assert(shown(try Files.open("a.txt/x", Write)) == "`a.txt/x` does not exist")
+  assert(shown(try Files.open("in", Read)) == "`in` is a folder")
+  assert(shown(try Files.save_text("in", "x")) == "`in` is a folder")
+  assert(shown(try Files.open("a.txt", CreateNew)) == "`a.txt` exists already")
+  assert(shown(try Files.open("in", CreateNew)) == "`in` exists already")
+  assert(shown(try Files.list("a.txt")) == "`a.txt`: it is not a folder")
+  assert(shown(try Files.list("none")) == "`none` does not exist")
+  assert(shown(try Files.create_folder("a.txt")) == "`a.txt` exists already")
+  assert(shown(try Files.create_folder("a.txt/b")) == "`a.txt/b` does not exist")
+  assert(shown(try Files.info("none")) == "`none` does not exist")
+  let full = "`in`: ENOTEMPTY: directory not empty, rmdir 'in'"
+  assert(shown(try Files.remove("in")) == full)
+  assert(shown(try Files.remove("none")) == "`none` does not exist")
+}
+
+test "files and folders move" {
+  with files.in_memory([("a", "a"), ("b", "b"), ("in/deep/c", "c"), ("full/d", "d")])
+  Files.move("a", "b")
+  assert(Files.read_text("b") == "a" && !Files.exists("a"))
+  Files.move("in", "out")
+  assert(Files.read_text("out/deep/c") == "c" && !Files.exists("in"))
+  assert(shown(try Files.move("none", "x")) == "`none` does not exist")
+  assert(shown(try Files.move("b", "none/b")) == "`none/b` does not exist")
+  assert(shown(try Files.move("b", "out")) == "`out` is a folder")
+  assert(shown(try Files.move("out", "b")) == "`b` exists already")
+  assert(shown(try Files.move("out", "full")) == "`full` exists already")
+  assert(shown(try Files.move("out", "out/in")).starts_with("`out`: EINVAL"))
+  Files.create_folder("empty")
+  Files.move("out", "./empty/")
+  assert(Files.list("empty") == ["deep"])
+}
+
+test "sizes, dates, and permissions" {
+  with files.in_memory([("a", "four"), ("b", "")])
+  let before = Files.info("a")
+  assert(
+    before
+      == Info {
+        size: 4,
+        changed: before.changed,
+        is_folder: false,
+        is_file: true,
+        is_link: false,
+      },
+  )
+  assert(Files.info(".").is_folder)
+  FileSystem.set_permissions("a", 0o755)
+  Files.save_text("a", "changed")
+  assert(FileSystem.permissions("a") == 0o755 && FileSystem.permissions("b") == 0o600)
+  assert(Files.info("a").changed > before.changed)
+  let refused = shown(try FileSystem.set_permissions("a", 0o1777))
+  assert(refused == "`a`: 0o1777 is more than the permissions 0o777")
+}
+
+test "a folder is walked, copied into, and removed" {
+  with files.in_memory([("tree/b", "b"), ("tree/a/c", "c"), ("other", "o")])
+  let entries = [
+    Entry { path: "tree/a", kind: Folder },
+    Entry { path: "tree/a/c", kind: PlainFile },
+    Entry { path: "tree/b", kind: PlainFile },
+  ]
+  assert(FileSystem.walk("tree") == entries)
+  Files.copy("other", "tree/a/c")
+  assert(Files.read_text("tree/a/c") == "o")
+  FileSystem.remove_all("tree")
+  FileSystem.remove_all("tree")
+  assert(Files.list(".") == ["other"])
+}
+
+test "one closed folder does not end the walk" {
+  with files.in_memory([("a/1", ""), ("b/2", ""), ("b/.git/3", ""), ("c/4", "")])
+  with files.failing("b/", NotAllowed)
+  let mut found: Array[String] = []
+  FileSystem.each(".", fn(entry) {
+    found = found.push(match entry {
+      Ok(entry) => entry.path
+      Err(error) => "${error}"
+    })
+  })
+  assert(found == ["./a", "./a/1", "./b", "there is no permission to use `./b`", "./c", "./c/4"])
+}
+
+test "names are left out with everything in them" {
+  with files.in_memory([("a/.git/1", ""), ("a/b/.git/2", ""), ("a/b/3", ""), ("a/4.tmp", "")])
+  let mut found: Array[String] = []
+  FileSystem.each("a", leave_out: Some([".git", "4.tmp"]), visit: fn(entry) {
+    found = found.push(entry.map(fn(entry) entry.path).unwrap_or("?"))
+  })
+  assert(found == ["a/b", "a/b/3"])
+}
+
+test "a folder and a file for a while" {
+  with files.in_memory([])
+  let gone = files.with_temporary_folder(fn(folder) {
+    Files.save_text(path.join(folder, "a"), "a")
+    folder
+  })
+  assert(!Files.exists(gone))
+  with file = files.with_temporary_file
+  assert(Files.read_text(file).is_empty())
+}

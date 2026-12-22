@@ -15,6 +15,11 @@ pub fn is_known(name: u64) -> bool {
     data(name).is_some()
 }
 
+/// Whether the database has a zone with this name.
+pub(super) fn has(name: &str) -> bool {
+    data_of(name).is_some()
+}
+
 /// The seconds that the zone `name` is ahead of UTC, `seconds` after the start of 1970, or zero for
 /// a zone that is not in the database.
 #[must_use]
@@ -26,7 +31,10 @@ pub fn offset(name: u64, seconds: i64) -> i64 {
 
 /// The data of a zone. The database finds a name in any letters, and here only its own counts.
 fn data(name: u64) -> Option<&'static [u8]> {
-    let name = str::from_utf8(text::bytes(name)).ok()?;
+    data_of(str::from_utf8(text::bytes(name)).ok()?)
+}
+
+fn data_of(name: &str) -> Option<&'static [u8]> {
     let (found, data) = jiff_tzdb::get(name)?;
     (found == name).then_some(data)
 }

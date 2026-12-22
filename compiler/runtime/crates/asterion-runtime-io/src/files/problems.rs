@@ -3,6 +3,9 @@
 
 use std::io;
 
+use asterion_runtime_objects::pair::Pair;
+
+use crate::reactor::{self, Work};
 use crate::results;
 
 /// A variant of `FileProblem`.
@@ -10,6 +13,7 @@ use crate::results;
 pub(crate) enum FileProblem {
     NotFound,
     NotAllowed,
+    WrongMode,
     IsFolder,
     Exists,
     NotText,
@@ -23,12 +27,32 @@ impl FileProblem {
         match self {
             FileProblem::NotFound => results::problem(0, None),
             FileProblem::NotAllowed => results::problem(1, None),
-            FileProblem::IsFolder => results::problem(2, None),
-            FileProblem::Exists => results::problem(3, None),
-            FileProblem::NotText => results::problem(4, None),
-            FileProblem::Other(message) => results::problem(5, Some(message)),
+            FileProblem::WrongMode => results::problem(2, None),
+            FileProblem::IsFolder => results::problem(3, None),
+            FileProblem::Exists => results::problem(4, None),
+            FileProblem::NotText => results::problem(5, None),
+            FileProblem::Other(message) => results::problem(6, Some(message)),
         }
     }
+}
+
+/// A failure, with the path that it is about.
+#[derive(Debug)]
+pub(crate) struct Failed {
+    pub path: String,
+    pub problem: FileProblem,
+}
+
+/// Runs work on a thread for work that blocks, and makes the answer of its operation.
+pub(crate) fn wait<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Failed> + Send + 'static,
+    make: impl FnOnce(T) -> u64,
+) -> Pair {
+    let waited = reactor::wait_blocking(Work::File, work);
+    results::answer(waited, |result| match result {
+        Ok(value) => make(value),
+        Err(failed) => results::err(results::error(&failed.path, failed.problem.object())),
+    })
 }
 
 /// A failed call of the system: its name, as Node names it, and the paths that it was given.
@@ -43,7 +67,7 @@ pub(crate) struct Call<'path> {
 pub(crate) fn of(error: &io::Error, call: Call<'_>) -> FileProblem {
     match error.raw_os_error() {
         Some(libc::ENOENT | libc::ENOTDIR) => FileProblem::NotFound,
-        Some(libc::EACCES | libc::EPERM | libc::EBADF) => FileProblem::NotAllowed,
+        Some(libc::EACCES | libc::EPERM) => FileProblem::NotAllowed,
         Some(libc::EISDIR) => FileProblem::IsFolder,
         Some(libc::EEXIST) => FileProblem::Exists,
         Some(number) => FileProblem::Other(message(number, error, call)),

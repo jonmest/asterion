@@ -24,6 +24,8 @@ const TYPES: &[(&str, &str)] = &[
 
 const VARIANT: &str = "a variant of";
 
+const OPERATION: &str = "an operation of the effect";
+
 /// What a name is in the module that has it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Role {
@@ -203,6 +205,22 @@ impl Missing<'_> {
         (role != Role::Declared).then(|| self.hint(&Found { role, path }))
     }
 
+    /// Says how to perform the operation with this name of an effect of the module `file`, which was
+    /// called like a function of the module.
+    pub(crate) fn operation_of(&self, file: FileId) -> Option<Advice> {
+        let Some(Role::Part {
+            what: OPERATION,
+            owner,
+        }) = self.role_in(file)
+        else {
+            return None;
+        };
+        let name = self.program.text(self.name);
+        Some(Advice::Note(format!(
+            "`{name}` is an operation of the effect `{owner}`: write `{owner}.{name}(...)`"
+        )))
+    }
+
     fn is_upper(&self) -> bool {
         let text = self.program.text(self.name);
         text.starts_with(|first: char| first.is_ascii_uppercase())
@@ -239,7 +257,7 @@ impl Missing<'_> {
             if let ItemKind::Effect(operations) = &item.kind
                 && operations.contains(&self.name)
             {
-                return Some(part("an operation of the effect", item));
+                return Some(part(OPERATION, item));
             }
             // It is called `Encode.encode`.
             if item.kind == ItemKind::TraitFunction

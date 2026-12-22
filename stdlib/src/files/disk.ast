@@ -1,0 +1,237 @@
+/// What `files.in_memory` keeps instead of a disk: folders and files by their paths. Its functions
+/// fail where a disk does.
+
+import std/path
+
+/// Why something could not be done, and with which path.
+pub type Refused = { path: String, reason: Reason }
+
+/// What stands in the way.
+pub type Reason =
+  | Missing
+  /// It is a folder, where a file was needed.
+  | IsFolder
+  | IsThere
+  /// Another reason, in the words of a system.
+  | Because(String)
+
+/// What is at a path. A folder has no content.
+type Thing = { permissions: u32, content: Option[usize] }
+
+/// The bytes of a file, and at which change of the disk they were written.
+type Content = { bytes: Array[u8], changed: i64 }
+
+/// Folders and files. A file that is open has the number of its content, so it can still be read
+/// after somebody removed it or put another one at its path.
+pub opaque type Disk = { things: Map[String, Thing], contents: Array[Content], changes: i64 }
+
+/// What is known about a file or folder.
+pub type About = { size: usize, changed: i64, is_folder: Bool }
+
+/// A disk with these files, each a path and a text, and with their folders.
+pub fn with_files(files: Array[(String, String)]) -> Disk {
+  let mut disk = Disk { things: Map.new(), contents: [], changes: 0 }
+  for folder in [".", "/", "/tmp"] { disk = with_folder(disk, folder) }
+  for (path, text) in files {
+    let path = clean(path)
+    for folder in above(path) { disk = with_folder(disk, folder) }
+    let (next, content) = with_content(disk)
+    disk = put(next, path, content).write(content, 0, text.to_bytes())
+  }
+  disk
+}
+
+/// One way to write each path. An empty one leads to nothing.
+fn clean(given: String) -> String {
+  if given.is_empty() { given } else { path.normalize(given) }
+}
+
+/// The folder that a path is directly in. The two at the top, and what goes above them, are in
+/// themselves.
+fn folder_of(place: String) -> String {
+  match path.parent(place) {
+    Some(folder) => folder
+    None => if place == "/" || place == ".." { place } else { "." }
+  }
+}
+
+/// The folders above a path, the outermost first.
+fn above(path: String) -> Array[String] {
+  let mut folders: Array[String] = []
+  let mut folder = folder_of(path)
+  while !folders.contains(folder) {
+    folders = folders.push(folder)
+    folder = folder_of(folder)
+  }
+  folders.reverse()
+}
+
+/// Whether a path is somewhere below a folder.
+fn is_below(path: String, folder: String) -> Bool { path != folder && above(path).contains(folder) }
+
+/// The paths of what is directly in a folder, in their order.
+fn inside(disk: local Disk, folder: String) -> Array[String] {
+  disk.things.keys().filter(fn(path) path != folder && folder_of(path) == folder)
+}
+
+fn with_thing(disk: Disk, path: String, thing: Thing) -> Disk {
+  { disk with things: disk.things.insert(path, thing) }
+}
+
+fn with_folder(disk: Disk, path: String) -> Disk {
+  if disk.things.contains(path) { return disk }
+  with_thing(disk, path, Thing { permissions: 0o700, content: None })
+}
+
+fn refuse[T](path: String, reason: Reason) -> T does Fail[Refused] {
+  Fail.raise(Refused { path, reason })
+}
+
+fn find(disk: local Disk, path: String) -> Thing does Fail[Refused] {
+  match disk.things.get(clean(path)) {
+    Some(thing) => thing
+    None => refuse(path, Missing)
+  }
+}
+
+fn is_folder(disk: local Disk, path: String) -> Bool {
+  disk.things.get(path).map(fn(thing) thing.content.is_none()).unwrap_or(false)
+}
+
+/// Fails unless something new can be at a path.
+fn has_folder(disk: local Disk, path: String) -> Unit does Fail[Refused] {
+  let place = clean(path)
+  if place.is_empty() || !is_folder(disk, folder_of(place)) { refuse(path, Missing) }
+}
+
+/// The number of the content of a file.
+pub fn content(disk: local Disk, path: String) -> usize does Fail[Refused] {
+  find(disk, path).content.or_fail(Refused { path, reason: IsFolder })
+}
+
+/// A new content that is at no path yet, and its number.
+pub fn with_content(disk: Disk) -> (Disk, usize) {
+  let number = disk.contents.len()
+  let contents = disk.contents.push(Content { bytes: [], changed: disk.changes })
+  ({ disk with contents }, number)
+}
+
+/// Fails unless a file can be written at a path, where another file may be.
+pub fn takes_file(disk: local Disk, path: String) -> Unit does Fail[Refused] {
+  if is_folder(disk, clean(path)) || path.ends_with("/") { refuse(path, IsFolder) }
+  has_folder(disk, path)
+}
+
+/// Puts a content at a path. It gets the permissions of the file that it replaces.
+pub fn put(disk: Disk, path: String, content: usize) -> Disk {
+  let path = clean(path)
+  let permissions = disk.things.get(path).map(fn(old) old.permissions).unwrap_or(0o600)
+  with_thing(disk, path, Thing { permissions, content: Some(content) })
+}
+
+/// The bytes of a content.
+pub fn bytes(disk: local Disk, content: usize) -> Array[u8] {
+  disk.contents.get(content).map(fn(found) found.bytes).unwrap_or([])
+}
+
+/// Writes bytes into a content, from a place on. If it ends before that, zeros fill it up.
+pub fn write(disk: Disk, content: usize, from: usize, bytes: Array[u8]) -> Disk {
+  let mut old = disk.bytes(content)
+  while old.len() < from { old = old.push(0) }
+  let new = old.take(from).concat(bytes).concat(old.skip(from + bytes.len()))
+  let changes = disk.changes + 1
+  let contents = disk.contents.set(content, Content { bytes: new, changed: changes })
+  { disk with contents, changes }
+}
+
+/// Takes all bytes out of a content.
+pub fn empty(disk: Disk, content: usize) -> Disk {
+  let changes = disk.changes + 1
+  let contents = disk.contents.set(content, Content { bytes: [], changed: changes })
+  { disk with contents, changes }
+}
+
+/// Describes a file or folder.
+pub fn about(disk: local Disk, path: String) -> About does Fail[Refused] {
+  match find(disk, path).content.and_then(fn(content) disk.contents.get(content)) {
+    Some(found) => About { size: found.bytes.len(), changed: found.changed, is_folder: false }
+    None => About { size: 0, changed: 0, is_folder: true }
+  }
+}
+
+/// The names of what is directly in a folder, in their order.
+pub fn names(disk: local Disk, folder: String) -> Array[String] does Fail[Refused] {
+  if find(disk, folder).content.is_some() { refuse(folder, Because("it is not a folder")) }
+  inside(disk, clean(folder)).map(fn(found) path.name(found))
+}
+
+/// Creates a folder and those above it that are missing.
+pub fn create_folder(disk: Disk, path: String) -> Disk does Fail[Refused] {
+  let place = clean(path)
+  if place.is_empty() { return disk }
+  if disk.things.contains(place) && !is_folder(disk, place) { refuse(path, IsThere) }
+  let folders = above(place).push(place)
+  if folders.any(fn(folder) disk.things.contains(folder) && !is_folder(disk, folder)) {
+    refuse(path, Missing)
+  }
+  folders.fold(disk, with_folder)
+}
+
+/// Gives a file or folder a new path.
+pub fn move(disk: Disk, from: String, to: String) -> Disk does Fail[Refused] {
+  let _ = find(disk, from)
+  let (old, new) = (clean(from), clean(to))
+  if old == new { return disk }
+  if is_below(new, old) {
+    refuse(from, Because("EINVAL: invalid argument, rename '${from}' -> '${to}'"))
+  }
+  has_folder(disk, to)
+  if disk.things.contains(new) {
+    let is_folder_moved = is_folder(disk, old)
+    if is_folder(disk, new) && !is_folder_moved { refuse(to, IsFolder) }
+    if is_folder_moved && (!is_folder(disk, new) || !inside(disk, new).is_empty()) {
+      refuse(to, IsThere)
+    }
+  }
+  let mut things = disk.things
+  for (path, thing) in disk.things.to_array() {
+    if path == old || is_below(path, old) {
+      things = things.remove(path).insert("${new}${path.strip_prefix(old).unwrap_or("")}", thing)
+    }
+  }
+  { disk with things }
+}
+
+/// Removes a file, or a folder that is empty.
+pub fn remove(disk: Disk, path: String) -> Disk does Fail[Refused] {
+  let _ = find(disk, path)
+  if !inside(disk, clean(path)).is_empty() {
+    refuse(path, Because("ENOTEMPTY: directory not empty, rmdir '${path}'"))
+  }
+  { disk with things: disk.things.remove(clean(path)) }
+}
+
+/// Removes what is at a path and below it, if there is something.
+pub fn remove_all(disk: Disk, path: String) -> Disk {
+  let place = clean(path)
+  { disk with things: disk.things.filter(fn(other, _) other != place && !is_below(other, place)) }
+}
+
+/// The permissions of a file or folder.
+pub fn permissions(disk: local Disk, path: String) -> u32 does Fail[Refused] {
+  find(disk, path).permissions
+}
+
+/// Changes the permissions of a file or folder.
+pub fn set_permissions(disk: Disk, path: String, permissions: u32) -> Disk does Fail[Refused] {
+  let thing = find(disk, path)
+  if permissions > 0o777 {
+    let given = "0o${octal(permissions)}"
+    refuse(path, Because("${given} is more than the permissions 0o777"))
+  }
+  with_thing(disk, clean(path), { thing with permissions })
+}
+
+fn octal(number: u32) -> String {
+  if number < 8 { "${number}" } else { "${octal(number / 8)}${number % 8}" }
+}
