@@ -42,10 +42,10 @@ test "text is shown as it is written" { assert("a\nb" >= "b") }
 
 // panics: an assertion does not hold
 // |   modules/MOD_23_assertion_messages.ast:51: assert(order == Order { id: 1, name: "a", items: [] })
-// |     left:
-// |       Order { id: 1, name: "a", items: ["first item", "second item"] }
-// |     right:
-// |       Order { id: 1, name: "a", items: [] }
+// |     left (-) and right (+):
+// |     - Order { id: 1, name: "a", items: ["first item", "second item"] }
+// |     + Order { id: 1, name: "a", items: [] }
+// |                                         ---------------------------
 test "long values are on their own lines" {
   let order = Order { id: 1, name: "a", items: ["first item", "second item"] }
   assert(order == Order { id: 1, name: "a", items: [] })
