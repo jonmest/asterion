@@ -150,10 +150,16 @@ internal = [
 ]
 external = ["corosensei", "libc"]
 
+# ML-KEM-768 of mlkem-native, whose files in C are in the crate (decision 0067).
+[crates.asterion-runtime-mlkem]
+internal = []
+external = ["cc", "zeroize"]
+
 # Files, the network, the reactor that they wait on, and the effects that need no reactor.
 [crates.asterion-runtime-io]
 internal = [
     "asterion-abi",
+    "asterion-runtime-mlkem",
     "asterion-runtime-objects",
     "asterion-runtime-panics",
     "asterion-runtime-tasks",
@@ -163,7 +169,6 @@ external = [
     "argon2",
     "jiff-tzdb",
     "libc",
-    "mlkem-native",
     "ring",
     "rustls",
     "rustls-native-certs",
@@ -327,4 +332,4 @@ external = ["clap", "clap_complete", "rustix", "sha2", "signal-hook", "toml"]
 
 [crates.xtask]
 internal = ["asterion-doc", "asterion-fmt", "asterion-proto", "asterion-syntax"]
-external = ["serde_json", "toml"]
+external = ["serde_json", "sha2", "toml"]

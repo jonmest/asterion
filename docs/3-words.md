@@ -147,7 +147,7 @@ Every technical word we use, sorted by where you meet it.
 | **Metadata**, **trailers** | What goes with a call of gRPC besides its messages, as names and values. *Trailers* are those at the end, where the server says how the call went |
 | **Reflection** (of gRPC) | A service that tells tools which other services a server has, and what their messages are |
 | **SASL**, **SCRAM** | The ways in which a program says who it is to a server such as Kafka. With SCRAM, the server never gets the password itself |
-| **rustls**, **ring**, **mlkem-native** | A Rust library for TLS, the library of cryptography in Rust, C, and assembly under it, and the one in C that adds ML-KEM |
+| **rustls**, **ring**, **mlkem-native** | A Rust library for TLS, the library of cryptography in Rust, C, and assembly under it, and the code in C that adds ML-KEM |
 | **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
 | **Subscription** | A stream that a page keeps open while a component wants the data that follows it, or a channel that a `Publisher` gives each reader |

@@ -164,13 +164,13 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "asterion-abi",
+ "asterion-runtime-mlkem",
  "asterion-runtime-objects",
  "asterion-runtime-panics",
  "asterion-runtime-tasks",
  "asterion-runtime-values",
  "jiff-tzdb",
  "libc",
- "mlkem-native",
  "ring",
  "rustls",
  "rustls-native-certs",
@@ -190,6 +190,14 @@ dependencies = [
  "asterion-runtime-values",
  "rdkafka",
  "tokio",
+]
+
+[[package]]
+name = "asterion-runtime-mlkem"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "zeroize",
 ]
 
 [[package]]
@@ -844,25 +852,6 @@ dependencies = [
  "libc",
  "wasi 0.11.1+wasi-snapshot-preview1",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "mlkem-native"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "663db70fa600a5fa6fe873cf910c080756e48e948346a57088dffd3ce5a99c0d"
-dependencies = [
- "mlkem-native-sys",
- "zeroize",
-]
-
-[[package]]
-name = "mlkem-native-sys"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "acb5ed9887d067f370076328215d62f8709e46cc70af211a99f5315860fac8f9"
-dependencies = [
- "cc",
 ]
 
 [[package]]

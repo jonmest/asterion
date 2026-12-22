@@ -1,5 +1,5 @@
 //! The key exchange X25519MLKEM768 of TLS 1.3 (RFC 10024) for rustls: X25519 of `ring` together
-//! with ML-KEM-768 (FIPS 203) of `mlkem-native`. Whoever records a connection has to break both to
+//! with ML-KEM-768 (FIPS 203) of mlkem-native, in `asterion-runtime-mlkem`. Whoever records a connection has to break both to
 //! read it, so a quantum computer is not enough. `ring` has no ML-KEM (decision 0067).
 //!
 //! The client sends a public key of each, and the server answers with a public key of X25519 and
@@ -7,16 +7,15 @@
 
 use std::fmt::{self, Debug, Formatter};
 
-use mlkem_native::mlkem768::{self, Ciphertext, PublicKey, SecretKey};
+use asterion_runtime_mlkem::keys::{
+    self, HIDDEN, PAIR_SEED, PRIVATE, PUBLIC, SECRET, SECRET_SEED, Secret,
+};
 use ring::agreement::{self, EphemeralPrivateKey, UnparsedPublicKey, X25519};
 use ring::rand::{SecureRandom, SystemRandom};
 use rustls::crypto::{ActiveKeyExchange, CompletedKeyExchange, SharedSecret, SupportedKxGroup};
 use rustls::ffdhe_groups::FfdheGroup;
 use rustls::{Error, NamedGroup, PeerMisbehaved, ProtocolVersion};
 use zeroize::Zeroizing;
-
-/// The size of a public key and of a secret of X25519.
-const X25519_BYTES: usize = 32;
 
 /// The problem of a part from the other side that cannot be used. The connection ends with the
 /// alert `illegal_parameter`.
@@ -62,7 +61,7 @@ impl SupportedKxGroup for Mixed {
 pub(super) struct Started {
     x25519: EphemeralPrivateKey,
     x25519_public: agreement::PublicKey,
-    mlkem: SecretKey,
+    mlkem: Secret<PRIVATE>,
     /// Both public keys, as they are sent.
     share: Vec<u8>,
 }
@@ -71,33 +70,26 @@ impl Started {
     /// The keys of a client: `x25519`, and that of ML-KEM made of the random bytes `seed`.
     pub(super) fn new(
         x25519: EphemeralPrivateKey,
-        seed: &[u8; mlkem768::KEYPAIR_COINS_BYTES],
+        seed: &[u8; PAIR_SEED],
     ) -> Result<Box<Started>, Error> {
         let x25519_public = x25519.compute_public_key().map_err(|_| failed())?;
-        let mut started = Box::new(Started {
+        let mlkem = keys::pair(seed).ok_or_else(failed)?;
+        let share = [&mlkem.public, x25519_public.as_ref()].concat();
+        Ok(Box::new(Started {
             x25519,
             x25519_public,
-            mlkem: SecretKey::uninit(),
-            share: Vec::new(),
-        });
-        let mut public = PublicKey::uninit();
-        // The key is made in its place, so that no copy of it stays behind.
-        mlkem768::keypair_derand(seed, &mut public, &mut started.mlkem).map_err(|_| failed())?;
-        let mut mlkem_public = [0; mlkem768::PUBLIC_KEY_BYTES];
-        public.export(&mut mlkem_public);
-        started.share = [&mlkem_public, started.x25519_public.as_ref()].concat();
-        Ok(started)
+            mlkem: mlkem.private,
+            share,
+        }))
     }
 }
 
 impl ActiveKeyExchange for Started {
     fn complete(self: Box<Self>, share: &[u8]) -> Result<SharedSecret, Error> {
-        let theirs = Parts::of(share)?;
-        let hidden = Ciphertext::try_from(theirs.mlkem).map_err(|_| REFUSED)?;
-        let mut mlkem_secret = mlkem768::SharedSecret::uninit();
+        let theirs = Parts::<HIDDEN>::of(share)?;
         // This fails only for a damaged key of our own. If the server hid nothing with our key, the
         // secret is another one than that of the server, as FIPS 203 says, and nobody can go on.
-        mlkem768::decapsulate(&self.mlkem, &hidden, &mut mlkem_secret).map_err(|_| failed())?;
+        let mlkem_secret = keys::find(&self.mlkem, theirs.mlkem).ok_or_else(failed)?;
         joined(&mlkem_secret, self.x25519, theirs.x25519)
     }
 
@@ -129,47 +121,42 @@ impl ActiveKeyExchange for Started {
 pub(super) fn answer(
     share: &[u8],
     x25519: EphemeralPrivateKey,
-    seed: &[u8; mlkem768::ENCAPSULATION_COINS_BYTES],
+    seed: &[u8; SECRET_SEED],
 ) -> Result<CompletedKeyExchange, Error> {
-    let theirs = Parts::of(share)?;
+    let theirs = Parts::<PUBLIC>::of(share)?;
     let own_public = x25519.compute_public_key().map_err(|_| failed())?;
-    let mut public = PublicKey::uninit();
-    public.import(theirs.mlkem).map_err(|_| REFUSED)?;
-    let mut hidden = Ciphertext::uninit();
-    let mut mlkem_secret = mlkem768::SharedSecret::uninit();
     // This also checks the key of the client, as FIPS 203 asks in section 7.2.
-    mlkem768::encapsulate_derand(&public, seed, &mut hidden, &mut mlkem_secret)
-        .map_err(|_| REFUSED)?;
+    let made = keys::hide(theirs.mlkem, seed).ok_or(REFUSED)?;
     Ok(CompletedKeyExchange {
         group: NamedGroup::X25519MLKEM768,
-        pub_key: [hidden.as_bytes(), own_public.as_ref()].concat(),
-        secret: joined(&mlkem_secret, x25519, theirs.x25519)?,
+        pub_key: [&made.hidden, own_public.as_ref()].concat(),
+        secret: joined(&made.secret, x25519, theirs.x25519)?,
     })
 }
 
-/// What the other side sent. Whoever uses a part checks its length.
-struct Parts<'share> {
-    mlkem: &'share [u8],
+/// What the other side sent, with `LENGTH` bytes of ML-KEM. `ring` checks the length of the rest.
+struct Parts<'share, const LENGTH: usize> {
+    mlkem: &'share [u8; LENGTH],
     x25519: &'share [u8],
 }
 
-impl Parts<'_> {
-    fn of(share: &[u8]) -> Result<Parts<'_>, Error> {
-        let (mlkem, x25519) = share.split_last_chunk::<X25519_BYTES>().ok_or(REFUSED)?;
+impl<const LENGTH: usize> Parts<'_, LENGTH> {
+    fn of(share: &[u8]) -> Result<Parts<'_, LENGTH>, Error> {
+        let (mlkem, x25519) = share.split_first_chunk().ok_or(REFUSED)?;
         Ok(Parts { mlkem, x25519 })
     }
 }
 
 /// The secret of ML-KEM with that of X25519 after it.
 fn joined(
-    mlkem_secret: &mlkem768::SharedSecret,
+    mlkem_secret: &Secret<SECRET>,
     x25519: EphemeralPrivateKey,
     theirs: &[u8],
 ) -> Result<SharedSecret, Error> {
     agreed(x25519, theirs, |x25519_secret| {
         // `concat` makes the memory large enough at once, so that no part stays behind when it
         // grows. rustls overwrites it after use.
-        SharedSecret::from([mlkem_secret.as_bytes(), x25519_secret].concat())
+        SharedSecret::from([mlkem_secret.bytes(), x25519_secret].concat())
     })
 }
 

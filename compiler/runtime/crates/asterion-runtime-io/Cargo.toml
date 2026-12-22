@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 asterion-abi.workspace = true
+asterion-runtime-mlkem = { workspace = true, optional = true }
 asterion-runtime-objects.workspace = true
 asterion-runtime-panics.workspace = true
 asterion-runtime-tasks.workspace = true
@@ -15,7 +16,6 @@ asterion-runtime-values.workspace = true
 argon2.workspace = true
 jiff-tzdb.workspace = true
 libc.workspace = true
-mlkem-native = { workspace = true, optional = true }
 ring.workspace = true
 rustls = { workspace = true, optional = true }
 rustls-native-certs = { workspace = true, optional = true }
@@ -26,7 +26,7 @@ zeroize.workspace = true
 # TLS for connections that a program opens, which only the full start program has (decision 0051).
 [features]
 default = ["tls"]
-tls = ["dep:mlkem-native", "dep:rustls", "dep:rustls-native-certs", "dep:tokio-rustls"]
+tls = ["dep:asterion-runtime-mlkem", "dep:rustls", "dep:rustls-native-certs", "dep:tokio-rustls"]
 
 [lints]
 workspace = true
