@@ -218,8 +218,8 @@ fn name(
         writeln!(
             err,
             "error: `{repository}` cannot be the name of an image, which has small letters, \
-             digits, and single `.`, `_`, and `-` between them, and no version: write another one \
-             as `name` under `[image]` in `{}`",
+             digits, and single `.`, `_`, and `-` between them, at most 255 characters, and no \
+             version: write another one as `name` under `[image]` in `{}`",
             manifest::FILE
         )?;
     }

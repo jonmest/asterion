@@ -5,6 +5,12 @@ use std::fmt::{self, Display, Formatter};
 /// The registry that a name without one means, as Docker and others read it.
 const USUAL_REGISTRY: &str = "docker.io";
 
+/// The longest name that Docker and registries take, without the tag.
+const MOST: usize = 255;
+
+/// The longest tag that they take.
+const MOST_OF_TAG: usize = 128;
+
 /// The name of an image.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Name {
@@ -21,18 +27,28 @@ impl Name {
             Some((registry, path)) if is_registry(registry) => path,
             Some(_) | None => repository,
         };
-        path.split('/').all(is_part).then(|| Self {
+        let name = Self {
             repository: repository.to_owned(),
             tag,
-        })
+        };
+        let is_name = path.split('/').all(is_part)
+            && name.tag.len() <= MOST_OF_TAG
+            && name.full_repository().len() <= MOST;
+        is_name.then_some(name)
     }
 
     /// The name with its registry, also if it is the usual one.
     pub(super) fn full(&self) -> String {
-        match self.repository.split_once('/') {
-            Some((registry, _)) if is_registry(registry) => self.to_string(),
-            Some(_) => format!("{USUAL_REGISTRY}/{self}"),
-            None => format!("{USUAL_REGISTRY}/library/{self}"),
+        format!("{}:{}", self.full_repository(), self.tag)
+    }
+
+    /// The same without the tag.
+    fn full_repository(&self) -> String {
+        let repository = &self.repository;
+        match repository.split_once('/') {
+            Some((registry, _)) if is_registry(registry) => repository.clone(),
+            Some(_) => format!("{USUAL_REGISTRY}/{repository}"),
+            None => format!("{USUAL_REGISTRY}/library/{repository}"),
         }
     }
 }
@@ -50,10 +66,17 @@ fn is_registry(first: &str) -> bool {
         Some((host, port)) => (host, Some(port)),
         None => (first, None),
     };
-    let is_host = |letter: char| letter.is_ascii_alphanumeric() || letter == '.' || letter == '-';
+    let is_letter = |letter: char| letter.is_ascii_alphanumeric();
+    let is_label = |label: &str| {
+        let is_ended = label.starts_with(is_letter) && label.ends_with(is_letter);
+        is_ended
+            && label
+                .chars()
+                .all(|letter| is_letter(letter) || letter == '-')
+    };
     let is_port = |port: &str| !port.is_empty() && port.chars().all(|c| c.is_ascii_digit());
     let is_address = host == "localhost" || host.contains('.') || port.is_some();
-    is_address && !host.is_empty() && host.chars().all(is_host) && port.is_none_or(is_port)
+    is_address && host.split('.').all(is_label) && port.is_none_or(is_port)
 }
 
 /// Whether a part of a name is what registries take: small letters and digits, and between them
@@ -90,5 +113,22 @@ mod tests {
         ] {
             assert_eq!(Name::new(wrong, String::new()), None, "{wrong}");
         }
+    }
+
+    // [PKG-31]
+    #[test]
+    fn a_name_that_docker_would_not_load_is_none() {
+        for wrong in [
+            "..x/shop",
+            "-x.y/shop",
+            "x-.y/shop",
+            "x..y/shop",
+            ":80/shop",
+        ] {
+            assert_eq!(Name::new(wrong, String::new()), None, "{wrong}");
+        }
+        let long = |length| Name::new(&format!("a.b/{}", "a".repeat(length)), "1".to_owned());
+        assert!(long(251).is_some() && long(252).is_none());
+        assert!(Name::new("shop", "1".repeat(129)).is_none());
     }
 }
