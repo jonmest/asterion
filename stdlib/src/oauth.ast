@@ -1,17 +1,28 @@
-//! OAuth 2 and OpenID Connect: signing in with an account of somebody else, taking tokens as an API,
-//! and asking other services in the name of a program or of a person.
-//!
-//! This module has what the parts below it share: a `Provider`, which has the accounts, an `App`,
-//! which is this program as the provider knows it, and `connect`, which asks providers and keeps what
-//! they say. `std/oauth/providers` has the providers that many use, `std/oauth/sign_in` signs people
-//! in, `std/oauth/api` checks the tokens of requests, and `std/oauth/access` gets tokens for them.
-//!
-//! ```ml
-//! let app = oauth.app(providers.google(), id, secret)
-//! let google = sign_in.at(app, "https://shop.example.com/sign-in/back", key)
-//! with oauth.connect
-//! http.serve(address, sign_in.routes(google, "/sign-in", signed_in))
-//! ```
+/// OAuth 2 and OpenID Connect: signing in with an account of somebody else, taking tokens as an API,
+/// and asking other services in the name of a program or of a person.
+///
+/// This module has what the parts below it share: a `Provider`, which has the accounts, an `App`,
+/// which is this program as the provider knows it, and `connect`, which asks providers and keeps what
+/// they say. `std/oauth/providers` has the providers that many use, `std/oauth/sign_in` signs people
+/// in, `std/oauth/api` checks the tokens of requests, and `std/oauth/access` gets tokens for them.
+///
+/// ```ml
+/// import std/crypto
+/// import std/http
+/// import std/oauth
+/// import std/oauth/providers
+/// import std/oauth/sign_in
+///
+/// fn main() {
+///   let app = oauth.app(providers.google(), "id", "secret")
+///   let google = sign_in.at(app, "https://shop.example.com/sign-in/back", crypto.new_key())
+///   with oauth.connect
+///   http.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
+///     Ok(found) => http.redirect(303, found.to)
+///     Err(problem) => Fail.raise(sign_in.refusal(problem))
+///   }))
+/// }
+/// ```
 
 import std/async with Async
 import std/clock with Clock, Duration, Time

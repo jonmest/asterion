@@ -2,6 +2,7 @@
 
 pub(crate) mod app;
 mod command;
+pub(crate) mod debug;
 pub(crate) mod dev;
 mod dist;
 pub(crate) mod foreign;

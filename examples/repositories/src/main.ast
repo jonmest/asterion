@@ -1,6 +1,6 @@
-//! Shows the branch, the changed files, and the last commit of Git repositories.
-//!
-//! Run it with `asterion run examples/repositories -- . ../another`.
+/// Shows the branch, the changed files, and the last commit of Git repositories.
+///
+/// Run it with `asterion run examples/repositories -- . ../another`.
 
 import std/console with StandardError
 import std/env with Env

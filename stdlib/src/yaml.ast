@@ -1,6 +1,6 @@
-//! YAML 1.2 as people use it: maps, lists, scalars over several lines, block texts, anchors with
-//! a limit, several documents, and merge keys from YAML 1.1. Tags and complex keys are a clear
-//! failure.
+/// YAML 1.2 as people use it: maps, lists, scalars over several lines, block texts, anchors with
+/// a limit, several documents, and merge keys from YAML 1.1. Tags and complex keys are a clear
+/// failure.
 
 import std/json with Decode, DecodeError, Encode, Json
 

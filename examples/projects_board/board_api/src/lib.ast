@@ -1,4 +1,4 @@
-//! What the page can ask of the service of the projects board, and the checks that both do.
+/// What the page can ask of the service of the projects board, and the checks that both do.
 
 import std/remote with Api, Stream, Versioned
 

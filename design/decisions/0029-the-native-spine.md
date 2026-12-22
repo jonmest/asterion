@@ -90,7 +90,7 @@ A task of `main` cannot use an operation of a `handle` around its scope whose cl
 
 ### What leaving out the linker costs
 `0027` expected an ordinary ELF file from libwild. The image after `asterion-start` differs from one in these ways:
-- **No names for tools.** `perf`, `gdb`, and `lldb` see one executable whose code they cannot name: the image is mapped from the end of the file and has no symbols or debug information. A profile shows addresses in an anonymous mapping.
+- **No names for tools.** `perf`, `gdb`, and `lldb` see one executable whose code they cannot name: the image is mapped from the end of the file and has no symbols or debug information. A profile shows addresses in an anonymous mapping. `asterion debug` builds another form of the file, which debuggers can read (`0060`).
 - **No positions in machine traces.** A panic of the program prints the position that the compiler put into the message, as on JavaScript, so `[MODE-26]` is kept. But a crash in the runtime library, or a stack overflow, cannot say which function of the program it was in, because the runtime library has no table from addresses to functions.
 - **Start time.** Each start reads the trailer, maps the image, fills in the table and the addresses, and changes the protection of the code: one `mmap` and one `mprotect`, plus a loop over those addresses. For the programs of the tests this is far below a millisecond; it grows with the number of those addresses, not the size of the code.
 - **Memory shared between processes.** The image is a private mapping that the start writes to (the table and those addresses), so the pages it writes are copied for each process. The code pages are not written, so they stay shared. An ELF file would share its data pages until written, too, so the difference is the pages of the table and of those addresses.
@@ -125,4 +125,4 @@ A task of `main` cannot use an operation of a `handle` around its scope whose cl
 
 ## Reconsider if
 - libwild drops `colored` or makes it optional: then real linking with libwild is a small change of the last step.
-- Programs need debuggers or profilers with names, or C libraries: then take one of the ways out above.
+- Programs need profilers with names, or C libraries: then take one of the ways out above. Debuggers have the second one since `0060`.

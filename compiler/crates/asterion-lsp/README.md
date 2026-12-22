@@ -60,6 +60,10 @@ messages on the given streams.
    fall back to the previous analysis; offset positions are unchanged for text that did not
    change, so no wait for a new analysis is needed.
 
+`requests/debugging.rs` is not a part of the server: it answers an editor that wants to debug a
+program with a mistake, in the Debug Adapter Protocol, whose messages have the same frame (PRG-76).
+When there is a program, the debugger answers.
+
 ## Requests
 
 The server announces these capabilities in its answer to `initialize`:

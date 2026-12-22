@@ -1,5 +1,5 @@
-//! Streams of Redis: a log of values that groups of programs read, each value one of the group, and
-//! again until somebody is done with it.
+/// Streams of Redis: a log of values that groups of programs read, each value one of the group, and
+/// again until somebody is done with it.
 
 import std/clock with Duration
 import std/json with Decode, Encode

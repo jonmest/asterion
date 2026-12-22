@@ -1,6 +1,6 @@
-//! Redis and Valkey as an effect: values that every program can reach, with an end if they need one.
-//! The modules below this one have lists, sets, hashes, scores, streams, locks, and a server in
-//! memory for tests.
+/// Redis and Valkey as an effect: values that every program can reach, with an end if they need one.
+/// The modules below this one have lists, sets, hashes, scores, streams, locks, and a server in
+/// memory for tests.
 
 import std/async with Async, Channel
 import std/clock with Clock, Duration, Time

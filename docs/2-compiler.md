@@ -123,7 +123,7 @@ An `if` becomes a `match` with the cases `true` and `false`, and so do `&&` and 
 
 Before a target gets the program, everything that it never uses is removed (`asterion-core/src/used.rs`). Otherwise, every program would contain the whole prelude. Changes of arrays that only one variable can reach, directly, in a field of its record, or in a field of a record in its array, are marked, so that a target can make them in place (`asterion-core/src/in_place.rs`, [decision 0022](../design/decisions/0022-arrays-changed-in-place.md)).
 
-This crate also runs all the steps before it. Code that cannot become Core yet is reported in `code/unsupported.rs`.
+This crate also runs all the steps before it. Code that cannot become Core yet is reported in `code/scans/unsupported.rs`.
 
 The standard library goes through these steps once, as a `Library` that each compilation gets (`library/parts.rs`). For a single program, only the modules that it can reach go through them, which takes about a fifth of the time for a small one. If there is a message about the program, it is compiled again with all modules, because a message can name one that it does not import. Only the code of the program goes through them each time: `asterion dev` builds again in a fraction of the time, and a test that compiles many programs shares one `Library`. Two things in a program can change what the checker finds out about the standard library: a trait with a function that has the name of one in a trait of the standard library, and an implementation of a trait of the standard library for a type that is not the program's own, which is an error anyway. The standard library is then checked again together with the program (`project/reuse.rs`), so that the result is always the one that compiling everything at once gives.
 
@@ -300,7 +300,7 @@ The runtime library is the Cargo workspace in `compiler/runtime/`: the start pro
 
 | Crate | What it holds | What it may use | `unsafe` blocks |
 |---|---|---|---|
-| `asterion-runtime` | The start program `asterion-start`: loading the program image, the table of runtime functions, the functions that compiled code calls, the thread that waits for the request to stop the program, and the test runner | `asterion-abi`, the eleven crates below, `libc` | 27 |
+| `asterion-runtime` | The start program `asterion-start`: loading the program image, the table of runtime functions, the functions that compiled code calls, the thread that waits for the request to stop the program, the test runner, and the note of what tests reach | `asterion-abi`, the eleven crates below, `libc` | 29 |
 | `asterion-runtime-grpc` | Calls of gRPC on `h2`: servers, connections of the client that calls share, messages in both directions, time limits, and the status at the end | `asterion-runtime-http`, `asterion-runtime-io`, `asterion-runtime-objects`, `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-values`, `bytes`, `h2`, `http`, `tokio` | 0 |
 | `asterion-runtime-http` | Web servers and the client on hyper: requests that arrive, answers whole or in parts, bodies read and written in parts, and the bytes that a reader of a stream gave back | `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`, `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `http-body-util`, `hyper`, `libc`, `tokio` | 4 |
 | `asterion-runtime-inspect` | Looking into a running program: the text about what every task does, profiles in the format of pprof, and numbers of the runtime library | `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`, `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `flate2`, `tokio` | 0 (`#![forbid(unsafe_code)]`) |
@@ -318,6 +318,16 @@ The runtime library is the Cargo workspace in `compiler/runtime/`: the start pro
 
 The READMEs of [`asterion-mir`](../compiler/crates/asterion-mir/README.md), [`asterion-mir-lower`](../compiler/crates/asterion-mir-lower/README.md), [`asterion-mir-counts`](../compiler/crates/asterion-mir-counts/README.md), [`asterion-mir-verify`](../compiler/crates/asterion-mir-verify/README.md), [`asterion-codegen-native`](../compiler/crates/asterion-codegen-native/README.md), [`asterion-abi`](../compiler/crates/asterion-abi/README.md), and [`asterion-runtime`](../compiler/runtime/README.md) describe each step and its checks.
 
+### For a debugger
+`asterion debug` (`[PRG-76]`) builds a program that gdb and lldb can read. It goes the same way with these differences:
+
+- `asterion_mir_lower::lower_for_debugger` also gives `Names`: each function with its name, its file, and its variables, and each type with its fields. Each variable has a local of its own, and no value is let go of before the block of its variable ends.
+- The counts are added, but the passes that make a program faster do not run, and Cranelift does not optimize. Each variable is stored in the frame of its function, where the debugger reads it.
+- `asterion_codegen_native::executable_for_debugger` writes an ELF file whose header names the image as well, so that the system maps it, with the sections of DWARF: names, lines, variables, types, and how each function makes its frame. `readelf` and `objdump` read them.
+- The scripts in `asterion-cli/src/build/debug/` show the values, the calls, and the tasks. `asterion_values.py` is for both debuggers.
+
+`ASTERION_FOR_DEBUGGER=1` makes a debug build of `asterion` build every program like this, so `ASTERION_FOR_DEBUGGER=1 asterion build` leaves a file to look at. [Decision 0060](../design/decisions/0060-debuggers.md) says why it is so.
+
 ### Releases
 `just dist` makes the files of a release in `compiler/target/dist`: an archive for `linux-x64` and one for `linux-arm64`, `install.sh`, the extension for VS Code, and `SHA256SUMS`. It needs `clang` and `npm`, and works on both kinds of machine. An archive has `asterion`, `ast`, the start programs for both machines, and the licenses of all packages inside.
 
@@ -325,7 +335,7 @@ To make a release, a person sets `version` in `compiler/Cargo.toml` and pushes a
 
 ```text
 $ sh install.sh --from "file://$PWD/compiler/target/dist" --to /tmp/asterion
-installed asterion 0.0.0 (fce2cbd18495 2026-12-22) in /tmp/asterion
+installed asterion 0.1.0 (fce2cbd18495 2026-12-22) in /tmp/asterion
 ```
 
 [Decision 0040](../design/decisions/0040-releases.md) says why it is so, and which parts of a release come out the same when they are built again.
@@ -336,6 +346,8 @@ installed asterion 0.0.0 (fce2cbd18495 2026-12-22) in /tmp/asterion
 | `ASTERION_RUNTIME` | The file of the start program for every program, instead of `asterion-start` or `asterion-start-plain` next to `asterion`. If it cannot be read, the compiler prints `error: cannot read the runtime library of the native target at <path>: <reason>` and tells you that `just runtime` builds it; it exits with 1. A file that was built for another version of `asterion` is refused as well: a start program has a mark with a number that is made from the list of the functions of the runtime library and the form of the image. |
 | `ASTERION_RUN_WITH` | The program that `asterion run` and `asterion test` start for an executable that is for another machine, with the executable and its arguments after it, such as `qemu-aarch64-static`. Without it they start the executable itself, which works only if the system knows how to run it. For a program for this machine it has no effect. |
 | `ASTERION_PARENT` | `asterion` sets it to the number of its own process when it waits for a program, such as the tests of one package in a workspace. The program then ends when `asterion` ends, however that happens |
+| `ASTERION_PASSED_TESTS` | `asterion test --watch` sets it for the `asterion test` that it starts: a file with a number for each test that passed. A test that would get the same number again, because nothing that it can reach is different, is left out |
+| `ASTERION_COVERAGE` | `asterion test --coverage` sets it for the program that runs the tests: a file in memory with a byte for each place in `Program::points`, which the runtime library sets to 1 when the program comes there. The code calls it only when it was compiled for this |
 | `ASTERION_CHECK_OBJECTS` | When it is set to anything other than `0`, the runtime library checks at the end whether any object is still alive: an object left alive means that a reference count is wrong, and `main` then exits with code 3 after printing `objects still alive: <alive> of <made>`. The value `2` also marks every object before it and poisons it when it is freed, so that a count changed after the free stops the program at once with `the compiler made a mistake: the reference count of an object changed after it was freed, so a count was one too low before`. `asterion test` sets `ASTERION_CHECK_OBJECTS=2` for the tests; `build` and `run` do not set it. When the value is `1` and no object is left alive, `main` writes `objects made: <made>` to standard error before it ends. |
 | `ASTERION_DEBUG_CORE` | If it is set, even to `0`, the compiler prints Core to the error stream before lowering it to MIR. |
 | `ASTERION_DEBUG_MIR` | If it is set, even to `0`, the compiler prints MIR with its reference counts and the number of each statement to the error stream. On a failure of the check of MIR, this is shown instead of the hint to set it. |
@@ -343,7 +355,7 @@ installed asterion 0.0.0 (fce2cbd18495 2026-12-22) in /tmp/asterion
 | `ASTERION_DEBUG_CLIF` | If it is set, even to `0`, a native build prints to the error stream, for each function, the Cranelift IR after Cranelift has optimized it and the instructions it chose before the registers are named. It is long: use it on a small program. |
 | `ASTERION_CHECK_MIR` | The check of MIR runs after lowering and after adding reference counts unless this variable is exactly `0`. |
 
-A debug build of `asterion` also reads `ASTERION_COUNT_SLIP` to break reference counts on purpose in tests of the checks; release builds ignore it.
+A debug build of `asterion` also reads `ASTERION_COUNT_SLIP` to break reference counts on purpose in tests of the checks, and `ASTERION_FOR_DEBUGGER` to build every program as `asterion debug` does; release builds ignore both.
 
 ### What is not there yet
 The `Feature` enum in `compiler/crates/asterion-mir-lower/src/problem.rs` lists what the native target refuses. The compiler shows the message after `not yet on the native target:` and writes no executable.
@@ -368,7 +380,7 @@ The `Feature` enum in `compiler/crates/asterion-mir-lower/src/problem.rs` lists 
 Two entries of the enum, `clauses of operations with type parameters` and `failures of the type ... that end a test`, have no lowering path that returns them at the moment. An operation of a system effect for which the runtime library has no function has the message `not yet on the native target: <operation>` in `asterion-mir-lower/src/statics.rs`.
 
 ### Tasks and processor cores
-`std/async` runs in the runtime library. Each task runs on a fiber, a stack of its own: 8 MiB of address space, of which only the used pages take memory. In `main`, the tasks of a scope are handed to the threads of Tokio: by default one thread for each processor core, so tasks can run at the same time on different cores. A task that waits puts its fiber aside; when it is ready again, a thread of Tokio goes on with it. Values that one task hands to another (the closure and handlers of a task, a value sent on a channel or published, the result of a task, or a value stored in a handler that tasks share) are marked shared, so from then on their reference counts change in atomic steps. In a test, or under `async.simulate`, there is one thread and a fixed order: tasks take turns one after another in the order they were started, with a simulated clock.
+`std/async` runs in the runtime library. Each task runs on a fiber, a stack of its own: 8 MiB of address space, of which only the used pages take memory. In `main`, the tasks of a scope are handed to the threads of Tokio: by default one thread for each processor core, so tasks can run at the same time on different cores. A task that waits puts its fiber aside; when it is ready again, a thread of Tokio goes on with it: one that has nothing to do, if there is one, and otherwise the thread that made it ready, once its own task waits. Values that one task hands to another (the closure and handlers of a task, a value sent on a channel or published, the result of a task, or a value stored in a handler that tasks share) are marked shared, so from then on their reference counts change in atomic steps. In a test, or under `async.simulate`, there is one thread and a fixed order: tasks take turns one after another in the order they were started, with a simulated clock.
 
 On JavaScript, tasks take turns on one thread: a task runs until it waits, and then another one runs. A task that waits on a channel, a lock, a timer, or another task lets the others go on, but two tasks never run at the same moment. `[EFF-32]` says that a program shall not rely on either order, on either target, so a program that works on one works on the other. `async.simulate` has the same fixed order on both targets.
 
@@ -396,6 +408,7 @@ A program can see these differences between the targets, which [decision 0029](.
 | [`asterion-diag`](../compiler/crates/asterion-diag/README.md) | What a message consists of: a rule, a place, a text, and hints |
 | [`asterion-render`](../compiler/crates/asterion-render/README.md) | Shows messages in color, or as data for other programs |
 | [`asterion-fmt`](../compiler/crates/asterion-fmt/README.md) | The formatter |
+| [`asterion-doc`](../compiler/crates/asterion-doc/README.md) | The documentation of packages, in the terminal, as a website, and as `4-library.md`, and the examples in comments |
 | [`asterion-proto`](../compiler/crates/asterion-proto/README.md) | Code from `.proto` files, for `asterion proto`: a record for each message, and an effect for each service |
 | [`asterion-lsp`](../compiler/crates/asterion-lsp/README.md) | The language server. It speaks the Language Server Protocol over the streams that `asterion lsp` gives it, and gets the files from there as well. After a change, it compiles the package again with `asterion_compile::analyze`, which also makes an `Index`: the type and the declaration at each place of the code, and what the program declares, which `Compilation::members`, `names`, and `variants` turn into the candidates of completion. Completion reads the text in the editor to find out what is asked, such as what can follow a dot, and answers from the latest analysis even if the text changed since, because a place before the change is the same place in both texts. Code before a dot that the analysis could not check, as in `model.title.`, where the dot has no name after it, is found in the analysis before, or in an analysis of the text without the dot. Signature help finds the function of a call among the same candidates. The sources of the standard library are written into the cache folder by `asterion-cli`, so that a jump to a declaration of the library lands in a file ([decision 0025](../design/decisions/0025-a-language-server.md)) |
 | [`asterion-cli`](../compiler/crates/asterion-cli/README.md) | The `asterion` command |

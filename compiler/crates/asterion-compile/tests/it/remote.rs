@@ -75,6 +75,7 @@ fn report_dependency(program_text: &str, dependency_text: &str) -> String {
         origin: Origin::Source,
     };
     let main = Package {
+        excerpts: Vec::new(),
         name: Some("shop".to_owned()),
         line: None,
         dependencies: vec![Dependency {
@@ -88,6 +89,7 @@ fn report_dependency(program_text: &str, dependency_text: &str) -> String {
         sources: vec![source("main", program_text)],
     };
     let model = Package {
+        excerpts: Vec::new(),
         name: Some("model".to_owned()),
         line: None,
         dependencies: Vec::new(),

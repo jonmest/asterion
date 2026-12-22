@@ -164,7 +164,7 @@ test "a discount is saved" {
 }
 ```
 
-`asterion test` runs every `test` of a package. A test can stand next to the code it checks, or in a module of its own whose name ends in `_test`, such as `order_test.ast`; such a module is left out when the program is built. `asterion test --only total` runs only the tests with `total` in their module or name.
+`asterion test` runs every `test` of a package. A test can stand next to the code it checks, or in a module of its own whose name ends in `_test`, such as `order_test.ast`; such a module is left out when the program is built. `asterion test --only total` runs only the tests with `total` in their module or name. Code marked `ml` in a `///` comment is an example, which runs as a test too; [the tools](7-tools.md) have more about it.
 
 A test can also say what holds for every input, and let the computer make up the inputs. `forall` calls a function with 100 of them:
 
@@ -665,11 +665,13 @@ fn total(count: i32) -> i32 does Async {
 
 A value that is sent cannot be changed by anyone, so the sender and the receiver can both go on using it. A channel cannot carry a `local` value, or a closure that shares a `mut` variable. `examples/account_actor` is a task that owns a bank account and answers messages, each question with a channel for its answer.
 
-If every task waits and nothing can wake one, such as a receiver whose channel nobody closes, the program stops with a panic that lists what each task waits for:
+If every task waits and nothing can wake one, such as a receiver whose channel nobody closes, the program stops with a panic that lists what each task waits for, and its calls:
 
 ```text
 panic: the program cannot go on: every task waits, and nothing can wake one
   `main` waits to receive from channel 1
+  src/main.ast:9 in a function in main
+  src/main.ast:5 in main
 ```
 
 ## 7. The Network
@@ -926,9 +928,9 @@ fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError
 
 fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseError] {
   database.transaction {
-    let changed = database.execute(sql"update orders set customer = ${customer} where id = ${id}")
+    let changed = database.affected_rows(sql"update orders set customer = ${customer} where id = ${id}")
     if changed == 0 { Fail.raise(DatabaseError.NoRow) }
-    let _ = database.execute(sql"insert into moves (order_id) values (${id})")
+    database.execute(sql"insert into moves (order_id) values (${id})")
   }
 }
 
@@ -961,7 +963,7 @@ fn titles() -> Array[String] does Database, Fail[DatabaseError] {
 fn main() {
   with sqlite.connect("notes.db")
   let _ = database.migrate(tables())
-  let _ = database.execute(sql"insert into notes (title) values (${"tea"}) on conflict do nothing")
+  database.execute(sql"insert into notes (title) values (${"tea"}) on conflict do nothing")
   Console.print_line(titles().debug())
 }
 ```
@@ -1989,6 +1991,45 @@ domain = { modules = ["domain"], uses = [] }
 app = { modules = ["app"], uses = ["domain"] }
 adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
 ```
+
+### Looking for a mistake
+When a program does something else than you think, look at it while it runs. `asterion debug` builds a native program for a **debugger** and starts the one that you have, `gdb` or `lldb`. You then say where it stops, a **breakpoint**, and go on from line to line:
+
+```text
+$ asterion debug examples/word_count README.md
+(gdb) break main.ast:46
+(gdb) run
+Thread 3 "program" hit Breakpoint 1, count_text (
+    text="# Asterion\n\nA small, strictly typed language for application"...)
+    at src/main.ast:46
+46	      words += 1
+(gdb) info locals
+character = '#'
+in_word = false
+words = 0
+lines = 0
+(gdb) next
+47	      in_word = true
+```
+
+These commands of `gdb` are enough for most questions. Pressing Enter does the last one again:
+
+| Command | What it does |
+|---|---|
+| `break orders.ast:11`, `break orders.total` | Stops at a line, or at the start of a function |
+| `run`, `continue` | Starts the program, and goes on after a stop |
+| `next`, `step`, `finish` | Goes to the next line, into the function that the line calls, and out of the function |
+| `bt`, `up`, `down` | Lists the calls, and goes to the code that called this one, and back |
+| `info locals`, `info args`, `print order.lines` | Shows the variables, the parameters, and one value |
+| `tasks`, `task 3`, `task main` | Lists the tasks with what they do, and goes to one: then `bt` and `info locals` are about it |
+
+- A panic stops the program where it happened, before it ends, so `info locals` still has the values that led to it.
+- `asterion debug --test "the total"` runs the first test with this text in its module and name, and not `main`.
+- Ctrl-C stops a program that hangs. `tasks` then says what each task waits for.
+- `lldb` has the same commands but for these: `breakpoint set -f orders.ast -l 11`, `frame variable`, and `expression order->lines`. `task 3` lists the calls of a task there, without its variables.
+- The program is not optimized, so it is slower than one of `asterion build`, and all tasks run on one thread.
+
+In VS Code, with [our extension](../editors/vscode/README.md) and gdb 14 or later, click left of a line and press F5. The browser debugs a page.
 
 ### A container image
 Most servers run programs from **images**: a program packed with the files it needs. `asterion build --image` writes one for a native program, as one file and without Docker:

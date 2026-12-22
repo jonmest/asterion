@@ -16,6 +16,12 @@ program. The command line supplies the files; targets receive the Core `Program`
   values, with names, layers, and visibility between them.
 - `compile_with(library, packages, packed)` does the same with a function that reads the files that
   `std/packed` puts into the program; without one, naming such a file is an error (PRG-54).
+- `Excerpt` is code that is no whole file, in `Package::excerpts`: lines that are run as `main`, whose
+  effects the checker finds out (CMD-04), or an example in a comment, which becomes a test. Messages
+  show the text as it was written, not what the compiler added.
+- `compile_with_coverage(library, packages, packed)` does the same, with code that notes where the
+  program was (CMD-03). `code/scans/coverage.rs` says which places these are, and `Program::points` where
+  each of them is.
 - `analyze(library, packages)` does the same and also fills an `Index` with the type and
   declaration at each place and the hints that the editor shows without writing them, for the
   language server.
@@ -53,7 +59,7 @@ All return a `Compilation`:
    foreign calls run over all declarations together.
 5. **Lower to Core.** Each declaration is lowered to Core (`code/`), along with traits,
    implementations, tests, top-level values, and the start of `main`. Code that is valid but
-   cannot become Core yet is reported by `code/unsupported.rs` instead of being dropped.
+   cannot become Core yet is reported by `code/scans/unsupported.rs` instead of being dropped.
 6. **Produce extras.** The crate also builds the public surface and API description, the
    dependency audit, unused and array-copy warnings, and optional index/outline/completion data
    and inlay hints.
@@ -71,7 +77,8 @@ If an error was reported, `program` is `None`. Warnings alone do not prevent Cor
 | `src/library.rs` | `Library`, and the files of the standard library |
 | `src/project/` | All files of a program together; checking, reuse, lowering, index, rename, and inlay hints |
 | `src/code/` | Source-level code and checked facts lowered into Core |
-| `src/files.rs` | Source, package, dependency, and origin types |
+| `src/files/` | Source, package, dependency, and origin types, and a file after parsing |
+| `src/files/excerpts.rs` | `Excerpt`: what is added to lines and examples, and the way back to the places in their text |
 | `src/start.rs` | Finding `main`, its failures, and lowering the program start |
 | `src/shapes.rs`, `src/clashes.rs` | Type parameter questions and package/module name clashes |
 | `src/trust.rs` | Auditing effects and foreign code of dependencies |

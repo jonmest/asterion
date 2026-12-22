@@ -78,7 +78,7 @@ fn the_smallest_program_leaves_out_what_main_does() {
     assert_eq!((outcome.output.as_str(), outcome.code), ("hi\n", Some(0)));
 }
 
-// [PRG-76], [PRG-05]
+// [PRG-78], [PRG-05]
 #[test]
 fn main_without_effects_has_those_of_its_code() {
     let program = "import std/random
@@ -182,8 +182,8 @@ fn a_build_refuses_what_is_still_being_worked_on() {
     let path = folder.to_str().unwrap();
     let write = |text: &str| fs::write(folder.join("src/main.ast"), text).unwrap();
     write("fn main() { print_line(echo(1)) }\n");
-    let why = "error: the program is not finished: it uses `echo` at src/main.ast:1, which only \
-               `asterion run`, `asterion test`, and `asterion dev` allow\n";
+    let why = "error: the program is not finished: it uses `echo` at src/main.ast:1. Take that \
+               out first, or try the program with `asterion run`\n";
     for target in ["native", "browser"] {
         let built = outcome(&["build", "--target", target, path]);
         assert!(built.errors.ends_with(why), "{}", built.errors);

@@ -2,14 +2,13 @@
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
-use crate::build::app::{App, keeper};
+use crate::build::app::App;
 use crate::disk;
+use crate::tools::watch::Kept;
 
 /// How long one look for the service waits.
 const LOOK: Duration = Duration::from_millis(20);
@@ -19,8 +18,7 @@ const PATIENCE: u32 = 500;
 
 /// A service that runs.
 pub(crate) struct Running {
-    /// `asterion` with the command of `keeper`, which has the service as its child.
-    keeper: Child,
+    service: Kept,
     /// Where the service listens.
     pub(crate) address: SocketAddr,
 }
@@ -37,18 +35,13 @@ impl Running {
     pub(crate) fn start(app: &App, program: &Path) -> io::Result<Start> {
         let root = disk::full_path(&app.root)?;
         let address = free_address()?;
-        let mut command = Command::new(disk::self_path()?);
-        command.arg(keeper::COMMAND);
-        let keeper = command
-            .arg(disk::full_path(program)?)
+        let mut command = Kept::command(disk::full_path(program)?.as_os_str())?;
+        command
             .env(&app.address, address.to_string())
             .env(&app.files, disk::full_path(&app.page)?)
-            .current_dir(root)
-            .stdin(Stdio::piped())
-            // Ctrl-C is for `asterion dev` only. The service then ends as its keeper says.
-            .process_group(0)
-            .spawn()?;
-        let mut running = Self { keeper, address };
+            .current_dir(root);
+        let service = Kept::start(command)?;
+        let mut running = Self { service, address };
         for _ in 0..PATIENCE {
             if let Some(ended) = running.ended()? {
                 return Ok(Start::Failed(ended));
@@ -67,7 +60,7 @@ impl Running {
 
     /// How the service ended, if it did.
     pub(crate) fn ended(&mut self) -> io::Result<Option<String>> {
-        let status = self.keeper.try_wait()?;
+        let status = self.service.ended()?;
         Ok(status.map(|status| {
             format!(
                 "the service ended with {status}: the terminal of `asterion dev` shows what it \
@@ -77,10 +70,8 @@ impl Running {
     }
 
     /// Ends the service, and waits until it is gone.
-    pub(crate) fn stop(mut self) -> io::Result<()> {
-        // Closing the pipe is what tells the keeper.
-        drop(self.keeper.stdin.take());
-        self.keeper.wait().map(|_| ())
+    pub(crate) fn stop(self) -> io::Result<()> {
+        self.service.stop()
     }
 }
 

@@ -1,5 +1,5 @@
-//! Tests of the showcase scenarios: every scenario runs the real engine and clearing code under
-//! the simulated clock and must leave every invariant holding.
+/// Tests of the showcase scenarios: every scenario runs the real engine and clearing code under
+/// the simulated clock and must leave every invariant holding.
 
 import scenarios
 import sim

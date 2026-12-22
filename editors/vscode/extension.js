@@ -1,16 +1,21 @@
-// Starts `asterion lsp` for `.ast` files and connects VS Code to it.
-const { workspace, window } = require("vscode");
+// Starts `asterion lsp` for `.ast` files, connects VS Code to it, and debugs programs.
+const vscode = require("vscode");
 const { LanguageClient } = require("vscode-languageclient/node");
+const debugging = require("./debugging.js");
 
 let client;
 
+/** `asterion` on the PATH, unless the setting names another program. */
+function command() {
+  return vscode.workspace.getConfiguration("asterion").get("server.path") || "asterion";
+}
+
 function activate(context) {
-  // `asterion` on the PATH, unless the setting names another program.
-  const command = workspace.getConfiguration("asterion").get("server.path") || "asterion";
-  const server = { command, args: ["lsp"] };
+  context.subscriptions.push(...debugging.register(vscode, command));
+  const server = { command: command(), args: ["lsp"] };
   const options = {
     documentSelector: [{ scheme: "file", language: "asterion" }],
-    outputChannel: window.createOutputChannel("Asterion"),
+    outputChannel: vscode.window.createOutputChannel("Asterion"),
   };
   client = new LanguageClient("asterion", "Asterion", server, options);
   context.subscriptions.push(client);

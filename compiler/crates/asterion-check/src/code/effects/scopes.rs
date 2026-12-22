@@ -39,7 +39,7 @@ pub(crate) enum Scope {
 pub(crate) enum Limit {
     /// The signature of the function lists them.
     Signature,
-    /// `main` leaves them out, and has those that its code has (PRG-76).
+    /// `main` leaves them out, and has those that its code has (PRG-78).
     Main,
     /// The code around a closure, or the closure itself, says which ones it can have.
     Closure,

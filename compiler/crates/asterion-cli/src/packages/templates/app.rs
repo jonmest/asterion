@@ -15,7 +15,7 @@ files = "PACKAGE_UPPER_FILES"
 "#;
 
 /// The package that both the page and the service use.
-const API: &str = r#"//! What the page can ask of the service.
+const API: &str = r#"/// What the page can ask of the service.
 
 import std/remote with Api
 
@@ -35,7 +35,7 @@ test "the API says where the service answers" {
 "#;
 
 /// The page: one typed call to the service, and a button that asks again.
-const PAGE: &str = r#"//! The page: asks the service for its greeting and shows it.
+const PAGE: &str = r#"/// The page: asks the service for its greeting and shows it.
 
 import PACKAGE_NAME_api with Greeting
 import std/async with Async
@@ -67,7 +67,7 @@ fn main() {
 "#;
 
 /// The page test: the real page code against a service in the same process.
-const PAGE_TEST: &str = r#"//! The page asks the service for its greeting, without a browser or a network.
+const PAGE_TEST: &str = r#"/// The page asks the service for its greeting, without a browser or a network.
 
 import PACKAGE_NAME_api with Greeting
 import main
@@ -104,7 +104,7 @@ const INDEX: &str = r#"<!doctype html>
 "#;
 
 /// The service: answers `Greeting`, and sends the files of the page.
-const SERVICE: &str = r#"//! The service: answers `Greeting` and sends the files of the page.
+const SERVICE: &str = r#"/// The service: answers `Greeting` and sends the files of the page.
 
 import PACKAGE_NAME_api with Greeting
 import std/env with Env

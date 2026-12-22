@@ -366,7 +366,7 @@ impl Checker<'_, '_> {
 
     fn explain(&self, report: Report, want: Want) -> Report {
         match want.because {
-            // Only `main` can leave out the type of its result (PRG-76).
+            // Only `main` can leave out the type of its result (PRG-78).
             Because::Result(NodeId::ROOT) => report.note(
                 "`main` gives `Unit`, unless it says another result, as in `fn main() -> ExitCode`",
             ),

@@ -1,13 +1,13 @@
-//! The order service. Its API is the effect `Orders` of `orders_api`, and its real code
-//! (`src/taking.ast`) uses `Stock`, which the stock service of `examples/stock` answers over HTTP.
-//! It listens at `127.0.0.1:8091`, or at the address in `ORDERS_ADDRESS`, and finds the stock
-//! service at `http://127.0.0.1:8090`, or at the address in `STOCK_URL`:
-//!
-//! ```sh
-//! asterion run examples/stock &
-//! asterion run examples/orders
-//! curl -s -X POST http://127.0.0.1:8091/api/orders/place -d '{"item":"tea","count":2}'
-//! ```
+/// The order service. Its API is the effect `Orders` of `orders_api`, and its real code
+/// (`src/taking.ast`) uses `Stock`, which the stock service of `examples/stock` answers over HTTP.
+/// It listens at `127.0.0.1:8091`, or at the address in `ORDERS_ADDRESS`, and finds the stock
+/// service at `http://127.0.0.1:8090`, or at the address in `STOCK_URL`:
+///
+/// ```sh
+/// asterion run examples/stock &
+/// asterion run examples/orders
+/// curl -s -X POST http://127.0.0.1:8091/api/orders/place -d '{"item":"tea","count":2}'
+/// ```
 
 import std/async with Async
 import std/console with Console

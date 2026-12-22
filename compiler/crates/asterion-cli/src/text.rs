@@ -13,7 +13,7 @@ use asterion_span::{FileId, SourceFiles, Span, TextRange, TextSize};
 use asterion_spec::SpecRule;
 
 use crate::build::Aim;
-use crate::disk;
+use crate::{command_line, disk, program};
 
 /// Reads the file at `path`. If that does not work, says why and returns nothing.
 pub(crate) fn read(path: &Path, err: &mut impl Write) -> io::Result<Option<String>> {
@@ -27,6 +27,17 @@ pub(crate) fn read(path: &Path, err: &mut impl Write) -> io::Result<Option<Strin
         }
         Err(error) => {
             writeln!(err, "{}: {error}", path.display())?;
+            Ok(None)
+        }
+    }
+}
+
+/// Reads the standard input. If it is not text, says so and returns nothing.
+pub(crate) fn read_input(err: &mut impl Write) -> io::Result<Option<String>> {
+    match io::read_to_string(io::stdin().lock()) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) => {
+            writeln!(err, "standard input: {error}")?;
             Ok(None)
         }
     }
@@ -76,6 +87,16 @@ pub(crate) fn errors() -> Shown<StderrLock<'static>> {
 /// The standard output, for what a command says.
 pub(crate) fn output() -> Shown<StdoutLock<'static>> {
     Shown(io::stdout().lock())
+}
+
+/// Clears the terminal, if the standard output is one, for what `--watch` shows next.
+pub(crate) fn clear_screen() -> io::Result<()> {
+    let mut output = io::stdout();
+    if output.is_terminal() {
+        output.write_all(b"\x1b[2J\x1b[H")?;
+        output.flush()?;
+    }
+    Ok(())
 }
 
 /// Where the text of `asterion` goes. Names, paths, and what Git says can come from a stranger, so
@@ -138,8 +159,8 @@ pub(crate) fn color_variable() -> Option<&'static str> {
 /// and without `NO_COLOR`. Every command accepts `--color`, and only messages and the results of
 /// tests read it, so it is read here from the command line again instead of being passed through
 /// every command.
-fn color(output: &impl IsTerminal) -> Color {
-    let matches = crate::command().try_get_matches_from(disk::arguments());
+pub(crate) fn color(output: &impl IsTerminal) -> Color {
+    let matches = command_line::command().try_get_matches_from(disk::arguments());
     let chosen = matches.ok().and_then(|matches| chosen(&matches));
     match chosen.as_deref() {
         Some("always") => Color::Ansi,
@@ -166,7 +187,7 @@ fn not_utf8(file: FileId, offset: usize) -> Report {
 }
 
 /// What a program can do to the outside world: the effects of the system that its `main` has, which
-/// its signature may not say (PRG-76).
+/// its signature may not say (PRG-78).
 pub(crate) fn uses(compilation: &Compilation) -> String {
     let effects = &compilation.effects;
     if effects.is_empty() {
@@ -197,8 +218,8 @@ pub(crate) fn unfinished(compilation: &Compilation) -> Option<String> {
         format!("{} and {last}", shown.join(", "))
     };
     Some(format!(
-        "the program is not finished: it uses {places}, which only `asterion run`, `asterion test`, \
-         and `asterion dev` allow"
+        "the program is not finished: it uses {places}. Take that out first, or try the program with \
+         `asterion run`"
     ))
 }
 
@@ -218,6 +239,11 @@ pub(crate) fn refuses_unfinished(
 
 /// Reports that a program cannot start, because it is a library (PRG-01).
 pub(crate) fn no_main(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
+    if path == Path::new(program::INPUT) {
+        let message = "there is nothing to run: write a few lines, or a function `main`";
+        writeln!(err, "standard input: {message}")?;
+        return Ok(ExitCode::FAILURE);
+    }
     let place = if disk::is_file(path) {
         ""
     } else {

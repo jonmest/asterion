@@ -204,6 +204,10 @@ Every technical word we use, sorted by where you meet it.
 | **Node** | A program that runs JavaScript outside of a browser. The tests of pages run with it |
 | **Promise** | A JavaScript value for a result that comes later, such as the answer of `fetch` |
 | **Language server** | A program that an editor starts and asks about the code: its errors, the type at a place, where a name is declared. `asterion lsp` is the one for Asterion |
+| **Debugger**, **gdb**, **lldb** | A program that runs another one, stops it where a person wants, and shows its calls and variables. gdb and lldb are the two that Linux systems have |
+| **Breakpoint** | A place in the code at which a debugger stops the program |
+| **Step** | Going on in a debugger until the next line of the code |
+| **Debug Adapter Protocol** | How an editor and a debugger talk with each other, as the Language Server Protocol is for language servers |
 | **Language Server Protocol**, **LSP** | How editors and language servers speak with each other, so that one server works in every editor |
 | **Completion** | What an editor offers to write at the place of the cursor while code is typed, such as the fields and functions after `value.`. The language server finds them |
 | **Signature help** | What an editor shows inside the parentheses of a call: the declaration of the function, with the parameter at the cursor marked |
@@ -235,6 +239,9 @@ Every technical word we use, sorted by where you meet it.
 | **Property**, **seed** (of a test) | A *property* is what a function promises for every input, such as that sorting keeps all elements. `forall` of `std/property` tries it with inputs that are made up. They follow from a number, the *seed*, so the same seed gives the same inputs |
 | **Test runner** | The part of the start program that runs each test of a native program in a child process |
 | **Trailer** | A short record at the end of a native executable that says where the program image starts and how long it is |
+| **ELF** | The form of the files with programs on Linux. Its header says which parts of the file go where in the memory |
+| **DWARF** | The form in which a program says for debuggers which code belongs to which line, and where its variables are |
+| **Frame** | The part of the stack that belongs to one call: its variables, and where the call goes on when it ends |
 | **Fixup** | A place in the program image that the start program fills with an address when it loads the program |
 | **Image base** | The address in memory where the start program maps the program image; each fixup gets this address added |
 | **Runtime function table**, **entry** (of a function) | The list of functions that the runtime library offers to compiled code, in a fixed order. The start program fills the table with the addresses of their entries when it loads the image. The *entry* of such a function is a few instructions that note where the program called it, and then go on with the function |
@@ -290,6 +297,8 @@ Every technical word we use, sorted by where you meet it.
 |---|---|
 | **Spec** | The exact rules of the language, in `design/spec/` |
 | **Lint** | A check for suspicious or forbidden code. Clippy is the one for Rust |
+| **Coverage** | Which lines of a program its tests reach. `asterion test --coverage` shows it |
+| **lcov** | A format of text for coverage that editors and other tools read |
 | **Snapshot** | A file with the expected output of a test. If the output changes, the test fails until someone accepts the new one |
 | **Random test**, **property test** | A test that makes up its own input, thousands of times |
 | **Ratchet** | A number that may only get better, such as how many rules have no test |

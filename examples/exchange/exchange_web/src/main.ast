@@ -1,17 +1,17 @@
-//! The exchange trading floor page, written as a component app (`ui/components`). The exchange
-//! service of `examples/exchange/exchange` answers its calls and its one change stream.
-//!
-//! From the root of the repository:
-//!
-//! ```sh
-//! asterion build examples/exchange/exchange_web
-//! asterion run examples/exchange/exchange -- clearing /tmp/exchange/clearing
-//! asterion run examples/exchange/exchange -- exchange /tmp/exchange/engine
-//! asterion dev examples/exchange/exchange_web --api http://127.0.0.1:8093
-//! ```
-//!
-//! `asterion test examples/exchange/exchange_web` checks the forms and the pure update code
-//! without a browser.
+/// The exchange trading floor page, written as a component app (`ui/components`). The exchange
+/// service of `examples/exchange/exchange` answers its calls and its one change stream.
+///
+/// From the root of the repository:
+///
+/// ```sh
+/// asterion build examples/exchange/exchange_web
+/// asterion run examples/exchange/exchange -- clearing /tmp/exchange/clearing
+/// asterion run examples/exchange/exchange -- exchange /tmp/exchange/engine
+/// asterion dev examples/exchange/exchange_web --api http://127.0.0.1:8093
+/// ```
+///
+/// `asterion test examples/exchange/exchange_web` checks the forms and the pure update code
+/// without a browser.
 
 import app
 import ui/screen

@@ -17,7 +17,7 @@ use asterion_runtime_panics::failure;
 
 use super::super::cells::{self, Cell};
 use super::super::scopes::{Cancel, Reason, State};
-use super::super::{Clock, Id, Target, answer, cancel, cancelled, current, suspend, with};
+use super::super::{Id, Target, answer, cancel, cancelled, current, stopping, suspend, with};
 
 /// The result of work outside of the program.
 pub(crate) type Outcome = Box<dyn Any + Send>;
@@ -119,7 +119,7 @@ impl Slot {
 /// without a turn through its scheduler.
 pub fn park(work: Work, start: impl FnOnce(Deliver) -> Abort) -> Parked {
     let Some(running) = current(Target::Real) else {
-        return Parked::Outside;
+        return stopping::stop_main_here().map_or(Parked::Outside, Parked::Stopped);
     };
     let slot = Arc::new(Slot(Mutex::new(Shared {
         result: None,
@@ -232,24 +232,6 @@ pub(crate) fn unhook(work: &Slot) {
     if let Some(abort) = abort {
         abort();
     }
-}
-
-/// The system asks the program to stop (PRG-05): cancels the first task of each scheduler of
-/// `main`, so that `main` stops as a task that is cancelled. Gives back whether there was one.
-#[must_use]
-pub fn stop_main() -> bool {
-    with(|world| {
-        let roots: Vec<Id> = world
-            .schedulers
-            .values()
-            .filter(|found| found.clock == Clock::Real)
-            .map(|found| found.root)
-            .collect();
-        for root in &roots {
-            cancel::cancel_task(world, *root);
-        }
-        !roots.is_empty()
-    })
 }
 
 /// Cancels a task from anywhere, as when the client of its request went away (EFF-36).

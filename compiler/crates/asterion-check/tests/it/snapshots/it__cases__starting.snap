@@ -61,10 +61,10 @@ fn main() {
 fn other() -> Unit does Console { main() }
 test "a" { main() }
 fn main() { let again = main }
-=> main:1 error[PRG-76] `main`: nothing can call `main`, because it does not say what it can do (put this code into a function of its own, with its effects after `does`, and call that one)
-=> main:2 error[PRG-76] `main`: nothing can call `main`, because it does not say what it can do (put this code into a function of its own, with its effects after `does`, and call that one)
+=> main:1 error[PRG-78] `main`: nothing can call `main`, because it does not say what it can do (put this code into a function of its own, with its effects after `does`, and call that one)
+=> main:2 error[PRG-78] `main`: nothing can call `main`, because it does not say what it can do (put this code into a function of its own, with its effects after `does`, and call that one)
 => main:3 warning[ARC-21] `again`: `again` is never used; write `_` if that is on purpose
-=> main:3 error[PRG-76] `main`: nothing can call `main`, because it does not say what it can do (put this code into a function of its own, with its effects after `does`, and call that one)
+=> main:3 error[PRG-78] `main`: nothing can call `main`, because it does not say what it can do (put this code into a function of its own, with its effects after `does`, and call that one)
 
 fn main() { 3 }
 => main:1 error[TYP-15] `3`: this should be `Unit`, but is `i32` (`main` gives `Unit`, unless it says another result, as in `fn main() -> ExitCode`)

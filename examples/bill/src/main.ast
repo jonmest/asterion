@@ -1,4 +1,4 @@
-//! Shares a bill: asks for the total and the number of people, and says what each one pays.
+/// Shares a bill: asks for the total and the number of people, and says what each one pays.
 
 import std/decimal with Decimal
 

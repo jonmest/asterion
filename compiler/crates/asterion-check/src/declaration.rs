@@ -4,8 +4,8 @@ use std::mem;
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{
-    Binding, Bound, Derived, Enclosing, FunctionSignature, Generic, ItemKind, ParamId, Payload,
-    Signature, SignatureKind, TypeDefinition, TypeId,
+    Binding, Bound, Derived, Enclosing, FunctionSignature, Generic, Item, ItemKind, ParamId,
+    Payload, Signature, SignatureKind, TypeDefinition, TypeId,
 };
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
@@ -164,7 +164,7 @@ fn is_derived_from_mistake(item: ItemId, signature: &Signature, context: &Contex
     };
     let generics = signature.generics.len();
     let itself = Enclosing { item, generics };
-    is_derived.is_some_and(|item| item.is_derived)
+    is_derived.is_some_and(Item::is_derived)
         && (implementation.of.is_err() || functions::is_in_broken_implementation(itself, context))
 }
 
@@ -184,10 +184,7 @@ fn check_generics(
     let outer = enclosing.map_or(0, |enclosing| enclosing.generics);
     let around = enclosing.and_then(|enclosing| context.implementation(enclosing.item));
     let is_in_implementation = around.is_some();
-    let is_derived = context
-        .program()
-        .item(item)
-        .is_some_and(|item| item.is_derived);
+    let is_derived = context.program().item(item).is_some_and(Item::is_derived);
     for (position, generic) in signature.generics.iter().enumerate().skip(outer) {
         let parameter = ParamId::new(position);
         // The trait decides what an unused type parameter of an implementation stands for.
@@ -253,13 +250,13 @@ fn problem_of_derived(
 ) -> Option<(String, &'static str)> {
     let Ok(of) = derived.of else { return None };
     let name = context.text(of.name);
-    // Only `Decode` and `FromAttribute` have a function in parentheses (MOD-21).
-    let has_function = derived.function.is_some();
-    let (message, note) = if has_function && name != "Decode" && name != "FromAttribute" {
+    // Only these have a function in parentheses (MOD-21).
+    let is_checked = ["Decode", "FromAttribute", "FromColumn"].contains(&name.as_str());
+    let (message, note) = if derived.function.is_some() && !is_checked {
         let message = format!("`{name}` cannot have a function in parentheses");
         (
             message,
-            "only `Decode` and `FromAttribute` have one, as in `Decode(parse)`",
+            "only `Decode`, `FromAttribute`, and `FromColumn` have one, as in `Decode(parse)`",
         )
     } else {
         let is_written = [
@@ -270,6 +267,7 @@ fn problem_of_derived(
             "Encode",
             "Decode",
             "FromRow",
+            "FromColumn",
             "Arguments",
             "FromCsv",
             "ToAttribute",

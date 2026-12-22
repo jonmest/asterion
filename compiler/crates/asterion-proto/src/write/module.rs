@@ -144,7 +144,7 @@ impl Writer<'_> {
     fn head(&mut self, own: &[&File]) {
         match own {
             [only] if library::known(&only.path).is_none() => self.line(&format!(
-                "//! Made by `asterion proto` from `{}`. Change that file, and not this one.",
+                "/// Made by `asterion proto` from `{}`. Change that file, and not this one.",
                 only.path
             )),
             _ => {}

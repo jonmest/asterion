@@ -2,16 +2,18 @@
 
 use std::mem;
 
-use asterion_core::{Body, ExprId, LoopId, Ty, VariableId};
+use asterion_core::{Body, ExprId, LoopId, Place, Ty, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
 
+use crate::code::names::Bound;
 use crate::code::rounds::Rounds;
 use crate::context::Context;
 use crate::effects::{self, Exit, Left, Resumed};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::TypeScope;
 use asterion_mir::Value;
-use asterion_mir::{Block, Class, LabelId, Local, LocalId, SiteId, Statement, StaticId};
+use asterion_mir::{Block, Class, Convention, Function, FunctionId, LabelId, Local, LocalId};
+use asterion_mir::{SiteId, Statement, StaticId};
 
 /// Whether a chain of handlers has a mark of the function's own row variable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +102,12 @@ pub(crate) struct Lowering<'context, 'core> {
     pub(crate) rounds: Option<Rounds>,
     /// Where the expression that is being lowered is, for the calls that a panic lists (MODE-42).
     pub(crate) at: Option<SiteId>,
+    /// Where the function starts, if it is code of the program.
+    pub(crate) start: Option<Place>,
+    /// The type of what the function gives back, once its code is lowered.
+    pub(crate) gives: Option<Ty>,
+    /// The variables that a debugger shows.
+    pub(crate) bound: Vec<Bound>,
 }
 
 /// The closure of a function of a trait in an object of evidence.
@@ -155,6 +163,9 @@ impl<'context, 'core> Lowering<'context, 'core> {
             marked_handlers: HandlersMark::Plain,
             rounds: None,
             at: None,
+            start: None,
+            gives: None,
+            bound: Vec::new(),
         }
     }
 
@@ -294,12 +305,18 @@ impl<'context, 'core> Lowering<'context, 'core> {
     /// Remembers the local of a Core variable.
     pub(crate) fn bind(&mut self, variable: VariableId, local: LocalId) {
         self.variables.insert(variable, local);
+        self.note_variable(variable, local);
     }
 
     /// Gives a Core variable its value, in a new cell if clauses share it: an object
     /// whose one field holds the value.
     pub(crate) fn bind_value(&mut self, variable: VariableId, local: LocalId) -> Lowered<()> {
         if !self.is_cell(variable) {
+            let local = if self.body.variables[variable].is_mutable {
+                local
+            } else {
+                self.own_local(variable, local)?
+            };
             self.bind(variable, local);
             return Ok(());
         }
@@ -436,17 +453,31 @@ impl<'context, 'core> Lowering<'context, 'core> {
     /// Puts the prologue in its place in the innermost block, once the code after it is lowered.
     pub(crate) fn place_prologue(&mut self) {
         let prologue = mem::take(&mut self.prologue);
+        self.forget_places(&prologue);
         if let Some(block) = self.blocks.last_mut() {
             let at = self.prologue_at.min(block.len());
             block.splice(at..at, prologue);
         }
     }
 
-    /// The statements of the function, once it is lowered.
-    pub(crate) fn finish(mut self) -> (Block, Vec<Local>) {
+    /// Adds the function to the program, once its code is lowered.
+    pub(crate) fn finish(
+        mut self,
+        id: FunctionId,
+        name: String,
+        parameters: Vec<LocalId>,
+    ) -> Lowered<()> {
         self.place_prologue();
+        self.note_function(id, &parameters)?;
         let statements = self.blocks.pop().unwrap_or_default();
-        (Block(statements), self.locals)
+        let function = Function {
+            name,
+            convention: Convention::Code,
+            parameters,
+            locals: self.locals,
+            body: Block(statements),
+        };
+        self.context.define(id, function)
     }
 }
 

@@ -1,10 +1,14 @@
-//! The operations of an effect, as they are declared (EFF-02, EFF-44).
+//! The effects of declarations: the operations of an effect (EFF-02, EFF-44), and what a function
+//! says that it does, or leaves out.
+
+use std::mem;
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{Operation, ParamId, Signature, SignatureKind};
-use asterion_span::ItemId;
+use asterion_resolve::{FunctionSignature, Operation, ParamId, Row, Signature, SignatureKind};
+use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
+use crate::checker::Checker;
 use crate::code::effects::generics;
 use crate::context::Context;
 use crate::declaration;
@@ -12,7 +16,8 @@ use crate::traits::bounds;
 use crate::traits::evidence::remote;
 use crate::types::display::Writer;
 use crate::types::parameters;
-use crate::types::ty::Types;
+use crate::types::ty::{TyId, Types};
+use crate::types::unify::{Origin, VariableKind};
 use crate::types::written;
 use crate::types::written::Written;
 
@@ -118,5 +123,40 @@ pub(crate) fn check(
         if let Some((node, rule, message)) = problem {
             diagnostics.error(Report::new(rule, Location::node(item, node), message));
         }
+    }
+}
+
+impl Checker<'_, '_> {
+    /// The effects that the code of this function can have: any, for a `main` that leaves them out
+    /// (PRG-78).
+    pub(crate) fn own_effects(&mut self, function: &FunctionSignature) -> TyId {
+        if function.finds_effects {
+            let kind = VariableKind::Row;
+            return self.unifier.variable(kind, Origin::Effects, NodeId::ROOT);
+        }
+        self.own_row(&function.effects)
+    }
+
+    /// The effects in the signature of this declaration.
+    fn own_row(&mut self, row: &Row) -> TyId {
+        let mut hidden = Diagnostics::default();
+        let types = &self.signature.types;
+        let before = self.found.named.len();
+        let row = self.in_written(types, &mut hidden, |written, source| {
+            written.row(row, source, NodeId::ROOT)
+        });
+        self.found.named.truncate(before);
+        self.simplify(row, NodeId::ROOT)
+    }
+
+    /// Effects that are written in the code.
+    pub(crate) fn written_row(&mut self, row: &Row, node: NodeId) -> TyId {
+        let mut diagnostics = mem::take(&mut self.diagnostics);
+        let types = &self.body.types;
+        let row = self.in_written(types, &mut diagnostics, |written, source| {
+            written.row(row, source, node)
+        });
+        self.diagnostics = diagnostics;
+        self.simplify(row, node)
     }
 }

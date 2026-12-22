@@ -45,7 +45,7 @@ constant    = "let" lower ":" type "=" expr ;
 test        = "test" string block ;
 extern      = "extern" string [ "from" string ] "{" { [ visibility ] signature } "}" ;
 ```
-Every function has a `->` with the type of its result, except a `main` that leaves it out (`[PRG-76]`).
+Every function has a `->` with the type of its result, except a `main` that leaves it out (`[PRG-78]`).
 
 - **[GRM-05]** The variants of a sum type have `|` between them: `type Caller = Anyone | Customer(String)`. A `|` MAY also be before the first one, and it SHALL be there if the type has only one variant. `type A = B` is therefore always an alias, and `type A = | B` is always a sum type with one variant. `type A = B(i32)` is an error, because a name followed by `(` cannot be an alias, and the message says that the `|` is missing. If the `B` of `type A = B` is not a name that exists, the message says the same, as the writer may have meant a variant. The formatter writes the first `|` when each variant is on its own line, and leaves it out when all are on one line.
 - **[GRM-06]** **Words with a meaning only at certain places:** Everywhere else, these are ordinary names of variables, fields, parameters, functions, and modules:

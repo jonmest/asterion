@@ -1,5 +1,5 @@
-//! The providers that many programs use, for `oauth.app`, each with what is special about it. Every
-//! other one that follows OpenID Connect is `openid(issuer)`.
+/// The providers that many programs use, for `oauth.app`, each with what is special about it. Every
+/// other one that follows OpenID Connect is `openid(issuer)`.
 
 import std/crypto/keys with PrivateKey
 import std/crypto/token

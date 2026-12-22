@@ -3,6 +3,7 @@ import std/decimal with Decimal
 import std/database with Column, Database, DatabaseError, Migration, Query, Rows, ToPart, sql
 import std/database/types with Cell, FromColumn, Value
 import std/uuid
+import std/zone with Zone
 
 opaque type OrderId = i64
   deriving (Eq, Debug, ToPart)
@@ -124,6 +125,46 @@ test "a number is read only from a type that always fits, or checked" {
   )
 }
 
+opaque type Room = String deriving (Eq, Debug, ToPart, FromColumn(room))
+
+fn room(name: String) -> Room does Fail[String] {
+  if name.is_empty() { Fail.raise("a room has a name") } else { Room(name) }
+}
+
+opaque type Doors = Option[i64] deriving (Eq, Debug, ToPart, FromColumn(doors))
+
+fn doors(count: Option[i64]) -> Doors does Fail[String] { Doors(count) }
+
+type Booking = { room: Room, doors: Doors, zone: Zone, sign: Option[Char] }
+  deriving (Eq, Debug, FromRow)
+
+test "an opaque type is a column, and its function checks what is read" {
+  let read_booking = fn(name: String) {
+    let columns = [
+      column("room", "text"),
+      column("doors", "int8"),
+      column("zone", "text"),
+      column("sign", "text"),
+    ]
+    let row: Array[Value] = [Text(name), Null, Text("Europe/Stockholm"), Text("a")]
+    let booking: Result[Booking, DatabaseError] =
+      try database.answered(fn(_) database.rows(columns, [row])) { database.one(sql"") }
+    booking
+  }
+  let zone = (try zone.named("Europe/Stockholm")).expect("a zone")
+  let booking = Booking { room: Room("Blue"), doors: Doors(None), zone, sign: Some('a') }
+  assert(read_booking("Blue") == Ok(booking))
+  assert(read_booking("") == Err(BadColumn { column: "room", problem: "a room has a name" }))
+  assert(
+    sql"${Room("Blue")}${zone}${'a'}".values()
+      == [Text("Blue"), Text("Europe/Stockholm"), Text("a")],
+  )
+  let rooms: Result[Array[Room], String] = read(Items([Text("Blue"), Text("")]), "text[]")
+  assert(rooms == Err("a room has a name"))
+  let nowhere: Result[Zone, String] = read(Text("Moon/Sea"), "text")
+  assert(nowhere.is_err())
+}
+
 /// As many rows as the first value of a query says.
 fn counted(query: Query) -> Rows {
   let numbers: Array[Array[Value]] = [[Whole(0)], [Whole(1)]]
@@ -135,15 +176,25 @@ fn counted(query: Query) -> Rows {
   database.rows([column("n", "int8")], numbers.take(count))
 }
 
-test "one, maybe, value, and execute look at the number of rows" {
+test "one, maybe, value, and affected_rows look at the number of rows" {
   let results = database.answered(counted) {
     let none: Result[i64, DatabaseError] = try database.value(sql"${0}")
     let one: Result[i64, DatabaseError] = try database.value(sql"${1}")
     let two: Result[i64, DatabaseError] = try database.value(sql"${2}")
     let all: Result[Array[i64], DatabaseError] = try database.column_of(sql"${2}")
-    (none, one, two, all, try database.execute(sql"${2}"))
+    (none, one, two, all, try database.affected_rows(sql"${2}"))
   }
   assert(results == (Err(NoRow), Ok(0), Err(ManyRows(2)), Ok([0, 1]), Ok(2)))
+}
+
+test "maybe_value can find nothing, and execute gives nothing" {
+  let results = database.answered(counted) {
+    let none: Result[Option[i64], DatabaseError] = try database.maybe_value(sql"${0}")
+    let one: Result[Option[i64], DatabaseError] = try database.maybe_value(sql"${1}")
+    let two: Result[Option[i64], DatabaseError] = try database.maybe_value(sql"${2}")
+    (none, one, two, try database.execute(sql"${2}"))
+  }
+  assert(results == (Ok(None), Ok(Some(0)), Err(ManyRows(2)), Ok(())))
 }
 
 /// Runs `body` with a database that writes down what it is asked, and gives that.
@@ -181,13 +232,13 @@ fn log[T](body: fn() -> T does Database) -> (T, String) {
 test "a transaction is committed at its end and only finished after a failure" {
   let (result, asked) = log {
     try database.transaction {
-      let _ = database.execute(sql"a")
+      database.execute(sql"a")
       let inner = try database.transaction {
-        let _ = database.execute(sql"b")
+        database.execute(sql"b")
         if true { Fail.raise(DatabaseError.NoRow) }
       }
       assert(inner == Err(NoRow))
-      let _ = database.execute(sql"c")
+      database.execute(sql"c")
       5
     }
   }

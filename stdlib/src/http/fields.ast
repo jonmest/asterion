@@ -1,8 +1,8 @@
-//! Records from names and texts, as in a query, a form, headers, or the parts of a path, and back.
-//! A type needs only `deriving (Decode)`, the same as for JSON.
-//!
-//! A text says nothing of its type, so each value is read as what the type asks for: as text, as a
-//! number, as true or false, as the name of a variant without values, and as a list.
+/// Records from names and texts, as in a query, a form, headers, or the parts of a path, and back.
+/// A type needs only `deriving (Decode)`, the same as for JSON.
+///
+/// A text says nothing of its type, so each value is read as what the type asks for: as text, as a
+/// number, as true or false, as the name of a variant without values, and as a list.
 
 import std/json as values with Decode, DecodeError, Encode, Json
 

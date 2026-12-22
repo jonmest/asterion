@@ -1,8 +1,8 @@
-//! The clearing house in memory: the `Clearing` effect handled by the pure ledger.
-//!
-//! `memory_with_failures` does the same, but refuses the first `fail_settles` settlement calls as
-//! if the clearing house were having a bad day. A test uses it to see that trades stay unsettled
-//! until the clearing house works again, and that settling twice moves nothing twice.
+/// The clearing house in memory: the `Clearing` effect handled by the pure ledger.
+///
+/// `memory_with_failures` does the same, but refuses the first `fail_settles` settlement calls as
+/// if the clearing house were having a bad day. A test uses it to see that trades stay unsettled
+/// until the clearing house works again, and that settling twice moves nothing twice.
 
 import clearing_api with Clearing, ClearingProblem
 import exchange_api with Trader, TradeView, known_traders

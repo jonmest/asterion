@@ -17,7 +17,7 @@ use crate::effects::Resumed;
 use crate::effects::exits::{Exit, Handled};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::{TypeScope, TypeText};
-use asterion_mir::{Class, Convention, Function, LocalId, Statement};
+use asterion_mir::{Class, LocalId, Statement};
 use asterion_mir::{TypeBit, Value};
 
 /// Where an expression is in a clause.
@@ -222,16 +222,9 @@ impl Lowering<'_, '_> {
         };
         let body = self.body;
         let mut inner = Lowering::new(self.context, body);
+        inner.start = body.places.of_code(clause.value).map(|(place, _)| place);
         let (parameters, ty) = inner.clause_body(clause, &outside)?;
-        let (code, locals) = inner.finish();
-        let function = Function {
-            name: format!("clause {}", clause.operation),
-            convention: Convention::Code,
-            parameters,
-            locals,
-            body: code,
-        };
-        self.context.define(id, function)?;
+        inner.finish(id, format!("clause {}", clause.operation), parameters)?;
         let closure = self.local_value("clause", Class::Object, Value::Closure(id, captured))?;
         Ok((closure, ty))
     }

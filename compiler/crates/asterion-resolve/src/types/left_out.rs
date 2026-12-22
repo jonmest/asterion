@@ -1,4 +1,4 @@
-//! Types that a declaration leaves out: of the result of `main` (PRG-76), of a `let` with a literal
+//! Types that a declaration leaves out: of the result of `main` (PRG-78), of a `let` with a literal
 //! (TYP-16), and those that have to be written.
 
 use asterion_diag::Report;
@@ -72,7 +72,7 @@ impl Lowering<'_> {
                 || !has_result && self.is_called_main(function, parent))
     }
 
-    /// Whether a function is a `main` that may leave out its result and its effects (PRG-76). A
+    /// Whether a function is a `main` that may leave out its result and its effects (PRG-78). A
     /// public one says what it does, as every public function.
     pub(crate) fn is_main(&self, function: &ast::Fn, parent: &Parent) -> bool {
         self.audience == Visibility::Private && self.is_called_main(function, parent)

@@ -44,6 +44,6 @@ fn main() -> Unit
     print_line(endless.debug())
     let other: Result[Named, DatabaseError] = try database.one(sql"select now() as name")
     print_line(other.debug())
-    print_line((try database.execute(sql"select ${date.midnight()}::date")).debug())
+    print_line((try database.affected_rows(sql"select ${date.midnight()}::date")).debug())
   }
 }

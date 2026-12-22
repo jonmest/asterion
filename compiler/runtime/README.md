@@ -74,15 +74,18 @@ time.
    calls `start::run`, which installs the upward calls first.
 2. `load.rs` reads the trailer at the end of `/proc/self/exe`, maps the image privately into
    memory, copies the table of runtime functions (`table.rs`) into the image, adds the image base
-   to every listed fixup, and makes the code pages executable.
-3. A program with `main` starts the thread that waits for Ctrl-C, `SIGTERM`, and `SIGQUIT`
+   to every listed fixup, and makes the code pages executable. In a program for a debugger, the
+   system has already mapped the image, and `load.rs` only fills it in.
+3. A program with `main` starts the thread that waits for Ctrl-C, `SIGTERM`, `SIGHUP`, and `SIGQUIT`
    (`stopping.rs`).
 4. `start.rs` runs the code that computes values outside functions, then `main` or the test
    runner, on a thread with a guarded stack.
 5. A normal end returns the program's exit code. A failure is printed. If object checking is on,
    live objects at the end are reported and the exit code is failure.
-6. `tests.rs` runs each test in a child process, so a panic or a failed check ends only that
-   test. Output matches the JavaScript test runner.
+6. `tests.rs` runs each test in a child process (`tests/running.rs`), so a panic or a failed check
+   ends only that test, and a thread of the child ends it when its time is up. Output matches the
+   JavaScript test runner.
+   `coverage.rs` notes what the tests reach, if `asterion test --coverage` asks for it.
 
 ## Where to change what
 

@@ -1,10 +1,10 @@
-//! The pure clearing ledger: accounts with cash and shares, holds for open orders, and settlement.
-//!
-//! A hold reserves cash for a buy order or shares for a sell order. A trade consumes the holds of
-//! its two orders, moves cash to the seller and shares to the buyer, and is remembered by its
-//! number so that settling it a second time does nothing. `problems` checks what must stay true
-//! through every operation: cash and shares are never negative, held amounts never exceed their
-//! balances, and the totals of cash and of each symbol never change.
+/// The pure clearing ledger: accounts with cash and shares, holds for open orders, and settlement.
+///
+/// A hold reserves cash for a buy order or shares for a sell order. A trade consumes the holds of
+/// its two orders, moves cash to the seller and shares to the buyer, and is remembered by its
+/// number so that settling it a second time does nothing. `problems` checks what must stay true
+/// through every operation: cash and shares are never negative, held amounts never exceed their
+/// balances, and the totals of cash and of each symbol never change.
 
 import clearing_api with ClearingProblem
 import exchange_api with

@@ -1,11 +1,12 @@
 # The standard library
 
-What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`). For the page library `ui` of the examples, see [its page](6-ui.md).
+What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`). For the page library `ui` of the examples, see [its page](6-ui.md). `asterion doc` shows the same in a terminal and as a website.
 
 This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
 
 ## The prelude: what needs no import
-What every module can use without importing it. It also has the effect `Console` and the functions `print` and `print_line` of `std/console`.
+What every module can use without importing it. It also has the effect `Console` and the
+functions `print` and `print_line` of `std/console`.
 
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
 - `Range[T]`, an opaque type. Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it. Traits: `Iter`.
@@ -136,7 +137,7 @@ fn assert(condition: Bool) -> Unit
 ## `std/args`
 Options, arguments, and commands of a program, read into a type of its own, and their help.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Reader[T]`, an opaque type. How a value is read. `value` makes one from a function that reads text.
 - `Described`, an opaque type. A field: its name on the command line, what is said about it, and what there is to give for it. The name is empty for what a variant holds without a name.
@@ -169,35 +170,6 @@ pub type Stop =
 ```ml
 /// Reads a value with a function that takes one text, such as `i32.parse`.
 fn value[T, X: Display](read: kept fn(String) -> T does Fail[X]) -> Reader[T]
-
-/// The field `name` of a record, for `deriving (Arguments)`. `about` is the comment above it.
-fn part[T: Arguments](name: String, about: String) -> Part[T]
-
-/// The description of a field, for `deriving (Arguments)`.
-fn described[T](part: Part[T]) -> Described
-
-/// The value of a field, for `deriving (Arguments)`.
-fn take[T](part: Part[T], given: Given) -> T does Fail[String]
-
-/// The reader of a record that `make` makes, for `deriving (Arguments)`.
-fn record[T](
-  about: String,
-  parts: Array[Described],
-  make: kept fn(Given) -> T does Fail[String],
-) -> Reader[T]
-
-/// A variant with what it holds, for `deriving (Arguments)`.
-fn variant(name: String, about: String, parts: Array[Described]) -> Variant
-
-/// The reader of a sum type, for `deriving (Arguments)`. `make` gets the name of the variant.
-fn choice[T](
-  about: String,
-  variants: Array[Variant],
-  make: kept fn(String, Given) -> T does Fail[String],
-) -> Reader[T]
-
-/// Ends the `match` of a derived `Arguments`, which has an arm for each variant.
-fn unknown(name: String) -> Never
 
 /// A program with the name that its help shows.
 fn program(name: String) -> Program
@@ -248,6 +220,12 @@ fn is_empty[T](items: local Array[T]) -> Bool
 
 /// The element at a position, which is counted from zero, or `None` if the position is not in the
 /// array. `items[position]` panics instead.
+///
+/// ```ml
+/// let items = ["a", "b"]
+/// assert(items.get(1) == Some("b"))
+/// assert(items.get(2) == None)
+/// ```
 fn get[T](items: local Array[T], position: usize) -> Option[T]
 
 /// The first element, or `None` if the array is empty.
@@ -257,10 +235,18 @@ fn first[T](items: local Array[T]) -> Option[T]
 fn last[T](items: local Array[T]) -> Option[T]
 
 /// The first element for which `condition` is true, or `None` if none fits.
+///
+/// ```ml
+/// assert([3, 8, 9].find(fn(number) number > 5) == Some(8))
+/// ```
 fn find[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Option[T] does E
 
 /// The position of the first element for which `condition` is true, counted from zero, or `None`
 /// if none fits.
+///
+/// ```ml
+/// assert(["a", "b"].position(fn(item) item == "b") == Some(1))
+/// ```
 fn position[T, E](
   items: local Array[T],
   condition: fn(T) -> Bool does E,
@@ -287,18 +273,34 @@ fn min[T: Ord](items: local Array[T]) -> Option[T]
 fn max[T: Ord](items: local Array[T]) -> Option[T]
 
 /// Changes each element.
+///
+/// ```ml
+/// assert([1, 2, 3].map(fn(number) number * 2) == [2, 4, 6])
+/// ```
 fn map[A, B, E](items: local Array[A], change: fn(A) -> B does E) -> Array[B] does E
 
 /// Keeps the elements for which `condition` is true.
+///
+/// ```ml
+/// assert([1, 2, 3, 4].filter(fn(number) number % 2 == 0) == [2, 4])
+/// ```
 fn filter[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
 
 /// Changes each element into an array, and joins the results in order.
+///
+/// ```ml
+/// assert(["a b", "c"].flat_map(fn(line) line.split(" ")) == ["a", "b", "c"])
+/// ```
 fn flat_map[A, B, E](
   items: local Array[A],
   change: fn(A) -> Array[B] does E,
 ) -> Array[B] does E
 
 /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+///
+/// ```ml
+/// assert([1, 2, 3].fold(10, fn(sum, number) sum + number) == 16)
+/// ```
 fn fold[T, R, E](items: local Array[T], start: R, combine: fn(R, T) -> R does E) -> R does E
 
 /// An array with the elements of `items`, and then those of `others`.
@@ -316,20 +318,42 @@ fn take[T](items: local Array[T], count: usize) -> Array[T]
 fn skip[T](items: local Array[T], count: usize) -> Array[T]
 
 /// Pairs of elements from both arrays, up to the end of the shorter one.
+///
+/// ```ml
+/// assert(["a", "b"].zip([1, 2, 3]) == [("a", 1), ("b", 2)])
+/// ```
 fn zip[A, B](items: local Array[A], others: local Array[B]) -> Array[(A, B)]
 
 /// Pairs of each element's position, counted from zero, and the element itself.
+///
+/// ```ml
+/// for (position, item) in ["a", "b"].enumerate() {
+///   assert(["a", "b"][position] == item)
+/// }
+/// ```
 fn enumerate[T](items: local Array[T]) -> Array[(usize, T)]
 
 /// The elements ordered from smallest to largest. Equal elements keep their order.
+///
+/// ```ml
+/// assert([3, 1, 2].sort() == [1, 2, 3])
+/// ```
 fn sort[T: Ord](items: local Array[T]) -> Array[T]
 
 /// The elements ordered by `compare`. Equal elements keep their order.
+///
+/// ```ml
+/// assert([1, 3, 2].sort_by(fn(a, b) b.compare(a)) == [3, 2, 1])
+/// ```
 fn sort_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T]
 
 /// An array with the same elements, and `item` at the end. Others that have the array keep it as
 /// it was. `items = items.push(item)` in a loop takes time in proportion to the length: when
 /// nothing but the variable can reach the array, it gets longer in place instead of being copied.
+///
+/// ```ml
+/// assert([1, 2].push(3) == [1, 2, 3])
+/// ```
 fn push[T](items: local Array[T], item: T) -> Array[T]
 
 /// An array with `item` at `position`, and the other elements as they are. Others that have the
@@ -340,6 +364,10 @@ fn set[T](items: local Array[T], position: usize, item: T) -> Array[T]
 
 /// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,
 /// or `to` is larger than the length; `checked_slice` gives `None` instead.
+///
+/// ```ml
+/// assert(["a", "b", "c", "d"].slice(1, 3) == ["b", "c"])
+/// ```
 fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T]
 
 /// `set`, or `None` if the position is not in the array.
@@ -358,22 +386,40 @@ fn find_map[A, B, E](
 ) -> Option[B] does E
 
 /// Changes each element into an `Option`, and keeps the values of the `Some` ones.
+///
+/// ```ml
+/// assert(["1", "x", "3"].filter_map(fn(text) (try i32.parse(text)).ok()) == [1, 3])
+/// ```
 fn filter_map[A, B, E](
   items: local Array[A],
   change: fn(A) -> Option[B] does E,
 ) -> Array[B] does E
 
 /// An array with the elements of each inner array, in order.
+///
+/// ```ml
+/// assert([[1, 2], [3]].flatten() == [1, 2, 3])
+/// ```
 fn flatten[T](items: local Array[Array[T]]) -> Array[T]
 
 /// A pair of the elements for which `condition` is true and those for which it is false, each in
 /// order.
+///
+/// ```ml
+/// let (small, large) = [1, 9, 2].partition(fn(number) number < 5)
+/// assert(small == [1, 2])
+/// assert(large == [9])
+/// ```
 fn partition[T, E](
   items: local Array[T],
   condition: fn(T) -> Bool does E,
 ) -> (Array[T], Array[T]) does E
 
 /// The elements ordered by the key that `key` gives. Elements with equal keys keep their order.
+///
+/// ```ml
+/// assert(["ccc", "a", "bb"].sort_by_key(fn(word) word.byte_len()) == ["a", "bb", "ccc"])
+/// ```
 fn sort_by_key[T, K: Ord](items: local Array[T], key: fn(T) -> K) -> Array[T]
 
 /// The smallest element by `compare`, whose function has no effects, or `None` if the array is
@@ -386,12 +432,22 @@ fn max_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
 
 /// The total of all elements with `+`, or `None` if there are no elements. Panics if an addition
 /// does not fit; `checked_sum` gives `None` instead.
+///
+/// ```ml
+/// assert([1, 2, 3].sum() == Some(6))
+/// let none: Array[i32] = []
+/// assert(none.sum() == None)
+/// ```
 fn sum[T: Add](items: local Array[T]) -> Option[T]
 
 /// `sum`, or `None` if an addition does not fit.
 fn checked_sum[T: CheckedAdd](items: local Array[T]) -> Option[T]
 
 /// The elements joined with `separator` between them.
+///
+/// ```ml
+/// assert(["a", "b", "c"].join(" + ") == "a + b + c")
+/// ```
 fn join(items: local Array[String], separator: local String) -> String
 ```
 
@@ -493,7 +549,7 @@ fn subscribers[T](publisher: Publisher[T]) -> usize does Async
 ## `std/aws`
 What every service of AWS asks for: keys, and requests that are signed with them.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Keys`, an opaque type. Keys that requests are signed with. The secret one is in no text that this module makes. Traits: `Eq`, `Debug`.
 
@@ -585,7 +641,8 @@ fn sign_url(
 ```
 
 ## `std/cache`
-Values in memory by key: each has an end, a limit on how many are kept, the least used go first, and many callers that ask for one key at the same time share one computation.
+Values in memory by key: each has an end, a limit on how many are kept, the least used go
+first, and many callers that ask for one key at the same time share one computation.
 
 ```ml
 /// The answer of a cache to an ask.
@@ -662,8 +719,8 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arbitrary`, `ToParts`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arguments`, `FromField`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
 
 ```ml
 /// The current time.
@@ -683,7 +740,7 @@ pub type Weekday =
   | Saturday
   | Sunday
   deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Debug
+// Traits: Eq, Ord, Display, Debug
 
 /// Why text could not be read as a `Time`.
 pub type TimeError = { text: String, problem: TimeProblem }
@@ -794,9 +851,10 @@ fn parse(text: String) -> Time does Fail[TimeError]
 ```
 
 ## `std/compress`
-Making bytes smaller and back: gzip, zlib, deflate, zstd, and brotli, at once or in parts. `std/compress/zip` has files with many files in them.
+Making bytes smaller and back: gzip, zlib, deflate, zstd, and brotli, at once or in parts.
+`std/compress/zip` has files with many files in them.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// A form of smaller bytes.
@@ -875,9 +933,10 @@ fn crc32(bytes: local Array[u8], before: u32 = 0) -> u32
 ```
 
 ## `std/compress/zip`
-Zip files: what is in them, reading and writing one file of them after the other, and unpacking them into a folder. A name that leads out of that folder is refused.
+Zip files: what is in them, reading and writing one file of them after the other, and unpacking
+them into a folder. A name that leads out of that folder is refused.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Archive[E]`, an opaque type. A zip file that is read. `E` is what reading its bytes needs.
 
@@ -1017,9 +1076,11 @@ fn print_line[T: Display](value: local T) -> Unit does Console
 ```
 
 ## `std/crypto`
-Cryptography where nothing is left to choose: hiding bytes, signing them, keys, digests, and bytes as text. The modules below it, such as `std/crypto/aead`, leave every choice to the program, for formats that others have set.
+Cryptography where nothing is left to choose: hiding bytes, signing them, keys, digests, and
+bytes as text. The modules below it, such as `std/crypto/aead`, leave every choice to the program,
+for formats that others have set.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Key`, an opaque type. A secret key of 32 bytes, for `seal`, `open`, and `derive`. Traits: `Debug`.
 - `SigningKey`, an opaque type. The secret half of a pair of keys for signatures (Ed25519). Traits: `Debug`.
@@ -1124,9 +1185,10 @@ fn from_base64_url(written: local String) -> Option[Array[u8]]
 ```
 
 ## `std/crypto/aead`
-Hiding bytes and protecting them from changes (AEAD), where the program chooses the algorithm and the nonce, for formats that others have set. `std/crypto` has `seal` and `open`, which choose.
+Hiding bytes and protecting them from changes (AEAD), where the program chooses the algorithm and
+the nonce, for formats that others have set. `std/crypto` has `seal` and `open`, which choose.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Key`, an opaque type. A secret key together with its algorithm. Traits: `Debug`.
 
@@ -1180,9 +1242,10 @@ fn open(
 ```
 
 ## `std/crypto/agreement`
-Agreeing on a secret with someone whose public key is known, and making keys of a secret (HKDF), with the keys of `std/crypto/keys`.
+Agreeing on a secret with someone whose public key is known, and making keys of a secret (HKDF),
+with the keys of `std/crypto/keys`.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// The secret that both sides get, each from its own private key and the public key of the other
@@ -1214,9 +1277,10 @@ fn agreed_key(
 ```
 
 ## `std/crypto/digest`
-Digests of bytes with an algorithm that the program chooses, and the same with a secret key (HMAC), at once or in parts.
+Digests of bytes with an algorithm that the program chooses, and the same with a secret key
+(HMAC), at once or in parts.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Unfinished`, an opaque type. A digest whose bytes come in parts, such as those of a large file.
 
@@ -1278,7 +1342,8 @@ fn hex(bytes: local Array[u8]) -> String
 ```
 
 ## `std/crypto/encoding`
-Bytes as text, in hexadecimal digits and in base64, and comparing them. This part of `std/crypto` works in a page as well.
+Bytes as text, in hexadecimal digits and in base64, and comparing them. This part of
+`std/crypto` works in a page as well.
 
 ```ml
 /// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
@@ -1308,9 +1373,10 @@ fn from_base64_url(text: local String) -> Option[Array[u8]]
 ```
 
 ## `std/crypto/key_set`
-The public keys that somebody signs tokens with, as JSON (JSON Web Key Set, RFC 7517), which a provider of accounts has at an address. `std/oauth` asks for them and keeps them.
+The public keys that somebody signs tokens with, as JSON (JSON Web Key Set, RFC 7517), which a
+provider of accounts has at an address. `std/oauth` asks for them and keeps them.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// The keys of a set that check the tokens of `issuer`, or of any issuer with `None`. Each has the
@@ -1328,9 +1394,10 @@ fn write(all: Array[(String, PublicKey)]) -> Json
 ```
 
 ## `std/crypto/keys`
-Pairs of keys for `std/crypto/signature`, `std/crypto/agreement`, and `std/crypto/token`: making them, and reading and writing them as PEM, as DER, or as plain bytes.
+Pairs of keys for `std/crypto/signature`, `std/crypto/agreement`, and `std/crypto/token`: making
+them, and reading and writing them as PEM, as DER, or as plain bytes.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `PrivateKey`, an opaque type. The secret half of a pair of keys. Traits: `Debug`.
 - `PublicKey`, an opaque type. The half that everyone can have. Traits: `Eq`, `Debug`.
@@ -1426,7 +1493,7 @@ fn private_from_der(bytes: local Array[u8]) -> Option[PrivateKey]
 ## `std/crypto/password`
 What a service keeps of a password.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// A function that makes a key of a password slowly, and how much work that is. The more work, the
@@ -1487,9 +1554,10 @@ fn needs_new_with(hash: local String, method: Method) -> Bool
 ```
 
 ## `std/crypto/signature`
-Signatures with an algorithm that the program chooses, with the keys of `std/crypto/keys`, for formats that others have set. `std/crypto` has `sign` and `verify`, which choose Ed25519.
+Signatures with an algorithm that the program chooses, with the keys of `std/crypto/keys`, for
+formats that others have set. `std/crypto` has `sign` and `verify`, which choose Ed25519.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// How a signature is made, and how it is written.
@@ -1535,9 +1603,10 @@ fn verify(
 ```
 
 ## `std/crypto/token`
-Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when, which only the holder of a key can make.
+Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when,
+which only the holder of a key can make.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `SigningKey`, an opaque type. A key that makes tokens. It has one algorithm, and the token has no say in it. Traits: `Debug`.
 - `CheckingKey`, an opaque type. A key that checks tokens. It takes only tokens that say its own algorithm. Traits: `Debug`.
@@ -1672,7 +1741,8 @@ fn read_without_checking(token: local String) -> Option[(Json, Claims)]
 ```
 
 ## `std/csv`
-Comma-separated values: rows from text, records from rows, and writing with quotes where they are needed. `std/csv_files` reads them from a file.
+Comma-separated values: rows from text, records from rows, and writing with quotes where they are
+needed. `std/csv_files` reads them from a file.
 
 - `Row`, an opaque type. One row of CSV, with the line on which it starts, the names of the columns, and its fields. Traits: `Eq`, `Debug`.
 - `Parser`, an opaque type. A parser of CSV that one text part after another can be fed into.
@@ -1754,7 +1824,7 @@ fn write(rows: Array[Array[String]], options: Options) -> String
 ## `std/csv_files`
 Comma-separated values from a file, which is read in parts.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Reads a file in parts and gives its rows.
@@ -1771,9 +1841,10 @@ fn read_records[T: FromCsv](
 ```
 
 ## `std/database`
-Databases that speak SQL as an effect: queries whose values are always parameters, rows as records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
+Databases that speak SQL as an effect: queries whose values are always parameters, rows as
+records, transactions, and migrations. `std/postgres` and `std/sqlite` connect to one.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Query`, an opaque type. A statement and its values, which go to the server apart from its text. `sql` makes one. Traits: `Eq`, `Debug`, `ToPart`.
 - `Rows`, an opaque type. The answer of the database to a statement. Traits: `Eq`, `Debug`.
@@ -1838,7 +1909,7 @@ pub type DatabaseError =
   | BadColumn { column: String, problem: String }
   /// `one` or `value` found no row.
   | NoRow
-  /// `one`, `maybe`, or `value` found this many rows.
+  /// `one`, `maybe`, `value`, or `maybe_value` found this many rows.
   | ManyRows(usize)
   /// The migrations that were applied are not the first ones of the list.
   | BadMigration { name: String, problem: String }
@@ -1967,8 +2038,17 @@ fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[Databa
 /// Runs a query whose answer is one value, as in `database.value(sql"select count(*) from orders")`.
 fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError]
 
-/// Runs a statement and gives the number of rows that it changed, or found.
-fn execute(query: Query) -> usize does Database, Fail[DatabaseError]
+/// The same as `value`, for an answer that can have no row, as in
+/// `database.maybe_value(sql"select hash from accounts where name = ${name}")`.
+fn maybe_value[T: FromColumn](query: Query) -> Option[T] does Database, Fail[DatabaseError]
+
+/// Runs a statement whose answer does not matter, such as `create table` or `insert`.
+fn execute(query: Query) -> Unit does Database, Fail[DatabaseError]
+
+/// Runs a statement and gives the number of rows that it changed, as in
+/// `database.affected_rows(sql"delete from orders where id = ${id}") > 0`. For a `select`, it is the
+/// number of rows that were found.
+fn affected_rows(query: Query) -> usize does Database, Fail[DatabaseError]
 
 /// Applies the migrations that the database does not have yet, in order and in one transaction,
 /// and gives their names. Programs that start at the same time wait for each other. The table
@@ -1980,7 +2060,7 @@ fn migrate(migrations: Array[Migration]) -> Array[String] does Database, Fail[Da
 ## `std/database/types`
 The values of a database, and how a column is read as a type of the program.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// A value of a database, as it goes there and comes back. What stands here first is its type in
@@ -2049,17 +2129,20 @@ fn unfit[T](cell: local Cell, wanted: local String) -> T does Fail[String]
 ```
 
 ## `std/date`
-Dates, times of day, and the two together, without a time zone.  A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment: it starts at another moment in each time zone. `std/zone` goes from one to the other.
+Dates, times of day, and the two together, without a time zone.
 
-- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Arbitrary`.
-- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
+A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment:
+it starts at another moment in each time zone. `std/zone` goes from one to the other.
+
+- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Arbitrary`.
+- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
 
 ```ml
 /// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
 /// depends on the time zone.
 pub type DateTime = { date: Date, time: TimeOfDay }
   deriving (Eq, Ord)
-// Traits: Eq, Ord, Display, Debug, ToPart, FromColumn, Encode, Decode
+// Traits: Eq, Ord, Display, Debug, Arguments, FromField, ToPart, FromColumn, Encode, Decode
 
 /// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
 /// days of January can be in the last week of the year before.
@@ -2158,7 +2241,7 @@ fn as_utc(local_time: local DateTime) -> Time
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -2196,9 +2279,10 @@ fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Optio
 ```
 
 ## `std/dynamo`
-DynamoDB as an effect: items as records, conditions whose names and values never become a part of their text, answers page by page, and transactions.
+DynamoDB as an effect: items as records, conditions whose names and values never become a part
+of their text, answers page by page, and transactions.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Expression`, an opaque type. A condition or a change in the language of DynamoDB. `expr` makes one. Names of attributes and values go to the server apart from its text. Traits: `Eq`, `Debug`, `ToAttribute`.
 
@@ -2572,7 +2656,7 @@ fn connect[T, E](
 ## `std/env`
 What a program is started with.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Why a variable of the environment could not be read.
@@ -2777,7 +2861,7 @@ fn checked_clamp(value: f64, low: f64, high: f64) -> Option[f64]
 ## `std/files`
 Files and folders, and the files of a page.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `File`, an opaque type. A file that is open. `Files.close` ends its use. Traits: `Debug`.
 
@@ -2976,7 +3060,7 @@ fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fai
 ## `std/foreign`
 Code that is not written in Asterion.
 
-Works only in the browser (`[PKG-03]`).
+Works only in the browser.
 
 ```ml
 /// Marks functions that call foreign code. It has no operations, so a test cannot replace it.
@@ -2984,7 +3068,10 @@ pub effect IO {}
 ```
 
 ## `std/format`
-Patterns for the text of dates and times, which write it and read it.  A pattern is a text with parts: `pattern"${Day} ${MonthName} ${Year}"` writes `05 July 2026`. The parts are variants of `DatePart`, so the compiler finds one that does not exist.
+Patterns for the text of dates and times, which write it and read it.
+
+A pattern is a text with parts: `pattern"${Day} ${MonthName} ${Year}"` writes `05 July 2026`.
+The parts are variants of `DatePart`, so the compiler finds one that does not exist.
 
 - `Pattern`, an opaque type. How the text of a date or a time looks. `pattern` makes one. Traits: `Eq`, `Debug`.
 
@@ -3067,9 +3154,10 @@ fn parse_date_time(pattern: local Pattern, text: String) -> DateTime does Fail[D
 ```
 
 ## `std/grpc`
-Calls of gRPC, which programs in all languages speak: a service is an effect that `asterion proto` makes from a `.proto` file, the caller performs it, and a server handles it.
+Calls of gRPC, which programs in all languages speak: a service is an effect that `asterion proto`
+makes from a `.proto` file, the caller performs it, and a server handles it.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Server`, an opaque type. A server that listens.
 - `Arrived`, an opaque type. A call that came to a server.
@@ -3336,7 +3424,13 @@ fn answer_calls[E](
 ```
 
 ## `std/grpc/details`
-What programs can read about a call of gRPC that failed, as messages that all languages have: `status.with_detail(...)` adds one, and `status.detail()` finds it. `cargo xtask codegen` makes its first part from the `.proto` files in `compiler/crates/asterion-proto/protos/`.
+What programs can read about a call of gRPC that failed, as messages that all languages
+have: `status.with_detail(...)` adds one, and `status.detail()` finds it.
+`cargo xtask codegen` makes its first part from the `.proto` files in
+`compiler/crates/asterion-proto/protos/`.
+
+- `status_file: proto.File`, a value. What `google/rpc/status.proto` says, for JSON and for tools.
+- `error_details_file: proto.File`, a value. What `google/rpc/error_details.proto` says, for JSON and for tools.
 
 ```ml
 /// Why a call failed, as `std/grpc` sends it when it has details.
@@ -3488,9 +3582,14 @@ pub type LocalizedMessage = {
 ```
 
 ## `std/grpc/health`
-Says whether the services of a server work, to whoever starts it or sends calls to it, such as Kubernetes. `added` does it with one line. `cargo xtask codegen` makes its first part from the `.proto` files in `compiler/crates/asterion-proto/protos/`.
+Says whether the services of a server work, to whoever starts it or sends calls to it, such
+as Kubernetes. `added` does it with one line.
+`cargo xtask codegen` makes its first part from the `.proto` files in
+`compiler/crates/asterion-proto/protos/`.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
+
+- `health_file: proto.File`, a value. What `grpc/health/v1/health.proto` says, for JSON and for tools.
 
 ```ml
 /// Asks about a service.
@@ -3579,7 +3678,7 @@ fn added_with[E](
 ## `std/grpc/link`
 The messages of a call of gRPC that is open. Programs use `std/grpc` instead.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Link`, an opaque type. A call that is open, on either side. Traits: `Eq`, `Debug`.
 
@@ -3627,9 +3726,14 @@ fn left(link: local Link) -> Bool does Async
 ```
 
 ## `std/grpc/reflection`
-Tells tools such as `grpcurl` which services a server has, and what their messages are. `added` does it with one line. `cargo xtask codegen` makes its first part from the `.proto` files in `compiler/crates/asterion-proto/protos/`.
+Tells tools such as `grpcurl` which services a server has, and what their messages are.
+`added` does it with one line.
+`cargo xtask codegen` makes its first part from the `.proto` files in
+`compiler/crates/asterion-proto/protos/`.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
+
+- `reflection_file: proto.File`, a value. What `grpc/reflection/v1/reflection.proto` says, for JSON and for tools.
 
 ```ml
 /// A question about the services of a server.
@@ -3834,7 +3938,8 @@ fn sent(status: Status) -> Array[Header]
 ```
 
 ## `std/grpc/stream`
-Messages that come one after the other, as calls of gRPC send and give them. Programs use `std/grpc`, which has these types and functions too.
+Messages that come one after the other, as calls of gRPC send and give them. Programs use
+`std/grpc`, which has these types and functions too.
 
 - `Stream[T]`, an opaque type. Messages of a type that come one after the other. Traits: `Debug`.
 - `Out[T]`, an opaque type. Where the code of `grpc.stream` puts its messages.
@@ -3884,9 +3989,11 @@ fn from_channel[T](channel: Channel[T]) -> Stream[T]
 ```
 
 ## `std/http`
-Requests to web servers, and web servers that answer them. The modules below it have the rest: `std/http/route` the routes of a server and what goes around them, `std/http/client` a client with a base address and time limits, and `form`, `events`, `socket`, and `url` what their names say.
+Requests to web servers, and web servers that answer them. The modules below it have the rest:
+`std/http/route` the routes of a server and what goes around them, `std/http/client` a client with
+a base address and time limits, and `form`, `events`, `socket`, and `url` what their names say.
 
-`HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` work only in native programs (`[PKG-03]`).
+`HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` work only in native programs.
 
 - `Stream`, an opaque type. An answer whose body is read in parts. `Http.close` ends its use. Traits: `Debug`.
 - `Server`, an opaque type. A web server that takes requests. `HttpServer.stop` ends its use.
@@ -4515,17 +4622,27 @@ What goes around the function of a route. Each is written with `with` before the
 `log.request`, `metrics.request`, and `trace.request`:
 
 ```ml
+import std/async with Async
+import std/clock with Clock, Duration
+import std/http with Route
+import std/http/around
+import std/http/route
+import std/log with Log
+
+effect App = Async, Clock, Log
+
 fn service() -> Array[Route[App]] {
-orders() |> route.around_all(fn(request, next) {
-with log.request(request)
-with around.safe_headers
-with around.within(Duration.seconds(20))
-next()
-})
+  let orders = [route.get("/orders", fn(_) http.response(200, "none"))]
+  orders |> route.around_all(fn(request, next) {
+    with log.request(request)
+    with around.safe_headers
+    with around.within(Duration.seconds(20))
+    next()
+  })
 }
 ```
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Which pages of other sites may read the answers of a server (CORS). `for_pages_of` makes one, to
@@ -4604,9 +4721,18 @@ A client for one server: its address, the headers that every request has, and li
 and out.
 
 ```ml
-let shop = client.at("https://shop.example.com/api").with_bearer(token)
-let book: Book = shop.get("/books/7")
-let made: Book = shop.post("/books", NewBook { title: "Dune" })
+import std/async with Async
+import std/http with Http, HttpError
+import std/http/client
+
+type NewBook = { title: String } deriving (Encode)
+type Book = { id: i64, title: String } deriving (Decode)
+
+fn added(token: String) -> Book does Http, Async, Fail[HttpError] {
+  let shop = client.at("https://shop.example.com/api").with_bearer(token)
+  let _seventh: Book = shop.get("/books/7")
+  shop.post("/books", NewBook { title: "Dune" })
+}
 ```
 
 ```ml
@@ -4690,7 +4816,8 @@ fn opened[T, E](
 ```
 
 ## `std/http/events`
-Events over time (`text/event-stream`): one long answer whose parts a page gets as they happen, with `EventSource` or with `next`.
+Events over time (`text/event-stream`): one long answer whose parts a page gets as they happen,
+with `EventSource` or with `next`.
 
 ```ml
 /// One event. `text` and `json` make one, to change with `with`.
@@ -4762,7 +4889,11 @@ fn next(stream: local Stream) -> Option[Event] does Http, Fail[EventError]
 ```
 
 ## `std/http/fields`
-Records from names and texts, as in a query, a form, headers, or the parts of a path, and back. A type needs only `deriving (Decode)`, the same as for JSON.  A text says nothing of its type, so each value is read as what the type asks for: as text, as a number, as true or false, as the name of a variant without values, and as a list.
+Records from names and texts, as in a query, a form, headers, or the parts of a path, and back.
+A type needs only `deriving (Decode)`, the same as for JSON.
+
+A text says nothing of its type, so each value is read as what the type asks for: as text, as a
+number, as true or false, as the name of a variant without values, and as a list.
 
 ```ml
 /// Reads a record from names and texts. A name that comes several times is a list, and a list that
@@ -4779,7 +4910,9 @@ fn write[T: Encode](value: T) -> Array[(String, String)]
 ```
 
 ## `std/http/form`
-Forms with files (`multipart/form-data`, RFC 7578): read in parts, so that a file is never all in memory, and written. `http.each_part` reads the form of a request, and `http.with_form_parts` sends one.
+Forms with files (`multipart/form-data`, RFC 7578): read in parts, so that a file is never all in
+memory, and written. `http.each_part` reads the form of a request, and `http.with_form_parts` sends
+one.
 
 - `Boundary`, an opaque type. What stands between the parts of a form that is sent in parts.
 
@@ -4867,9 +5000,18 @@ fn whole(parts: Array[(Part, Array[u8])]) -> (String, Array[u8])
 ```
 
 ## `std/http/route`
-The routes of a server: which function answers which requests.  A path is a text with parts that have a name: `/orders/:id` answers `/orders/7`, and `request.part("id")` is the 7. `*` at the end stands for all that is left: `/files/*path`. If several routes fit, the one that says most counts, whatever their order: `/orders/new` before `/orders/:id`, and that before `/*path`.  The type of a route says which effects its function has, and those of one array are the same. An app gives them one name, `effect App = Database, Log`, and has an `Array[Route[App]]`. A part of it that is used elsewhere can leave the others open: `fn health[E]() -> Array[Route[(Clock, E)]]`.
+The routes of a server: which function answers which requests.
 
-Works only in native programs (`[PKG-03]`).
+A path is a text with parts that have a name: `/orders/:id` answers `/orders/7`, and
+`request.part("id")` is the 7. `*` at the end stands for all that is left: `/files/*path`. If
+several routes fit, the one that says most counts, whatever their order: `/orders/new` before
+`/orders/:id`, and that before `/*path`.
+
+The type of a route says which effects its function has, and those of one array are the same. An
+app gives them one name, `effect App = Database, Log`, and has an `Array[Route[App]]`. A part of it
+that is used elsewhere can leave the others open: `fn health[E]() -> Array[Route[(Clock, E)]]`.
+
+Works only in native programs.
 
 ```ml
 /// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and
@@ -4954,9 +5096,11 @@ fn list[E](routes: Array[Route[E]]) -> Array[String]
 ```
 
 ## `std/http/socket`
-Web sockets (RFC 6455): a connection on which both sides send messages whenever they want, on a server and in a client. In a page, `std/remote` gives values over time, which most pages need.
+Web sockets (RFC 6455): a connection on which both sides send messages whenever they want, on a
+server and in a client. In a page, `std/remote` gives values over
+time, which most pages need.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Socket`, an opaque type. A web socket that is open. Tasks can share it: one waits for messages, and others send some.
 
@@ -5003,11 +5147,18 @@ fn settings() -> Settings
 /// It is for the function of a route with `Get`:
 ///
 /// ```ml
-/// route.get("/echo", fn(request) {
-///   socket.accept(request, socket.settings(), fn(chat) {
-///     while let Some(message) = chat.next() { chat.send(message) }
+/// import std/async with Async
+/// import std/http with HttpParts, Route
+/// import std/http/route
+/// import std/http/socket
+///
+/// fn echo() -> Route[(HttpParts, Async)] {
+///   route.get("/echo", fn(request) {
+///     socket.accept(request, socket.settings(), fn(chat) {
+///       while let Some(message) = chat.next() { chat.send(message) }
+///     })
 ///   })
-/// })
+/// }
 /// ```
 fn accept[E](
   request: Request,
@@ -5065,7 +5216,7 @@ pub type Url = {
   fragment: Option[String],
 }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, Encode, Decode
 
 /// Why a text is not a URL.
 pub type UrlError =
@@ -5544,9 +5695,14 @@ fn checked_pow(value: i8, exponent: u32) -> Option[i8]
 ```
 
 ## `std/inspect`
-Looking into a program while it runs: what every task does, where the time of the processor goes, and which objects fill the memory.  What these functions give shows the insides of a program: its functions, its files, and how much it has to do. A route that answers with it has to be closed to everybody but the people who run the program.
+Looking into a program while it runs: what every task does, where the time of the processor goes,
+and which objects fill the memory.
 
-Works only in native programs (`[PKG-03]`).
+What these functions give shows the insides of a program: its functions, its files, and how much
+it has to do. A route that answers with it has to be closed to everybody but the people who run
+the program.
+
+Works only in native programs.
 
 ```ml
 /// Looking into the program itself. Only a native program can.
@@ -5616,7 +5772,8 @@ fn measure() -> Unit does Inspect, Metrics
 ```
 
 ## `std/json`
-JSON values, how they are read from text and written as text, and how values of other types become JSON and back.
+JSON values, how they are read from text and written as text, and how values of other types
+become JSON and back.
 
 ```ml
 /// A JSON value. The fields of an object keep their order.
@@ -5668,12 +5825,33 @@ pub trait Decode {
   /// this type.
   fn decode(json: Json) -> Self does Fail[DecodeError]
 
-  /// The same as `Encode.is_text`.
-  fn is_text() -> Bool { false }
-
-  /// The same as `Encode.can_be_null`.
-  fn can_be_null() -> Bool { false }
+  /// What a value is read from, which `deriving` writes. Without it nothing is known, so that
+  /// `std/settings` cannot find the fields of the type or tell a text from a number.
+  fn shape() -> Shape { AnyValue }
 }
+
+/// What the values of a type are read from. The parts are in a function, because a type can have a
+/// part of its own type.
+pub type Shape =
+  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
+  | AnyText
+  /// Text with a form of its own, such as a `Date` or the digits of an `i64`.
+  | FormedText
+  | Flag
+  | Numeric
+  /// A list, with the shape of its elements.
+  | Elements(fn() -> Shape)
+  /// An object with any names, and the shape of its values.
+  | Entries(fn() -> Shape)
+  /// `null`, or a value with this shape.
+  | Nullable(fn() -> Shape)
+  /// A record, with the names of its fields.
+  | Fields(fn() -> Array[(String, Shape)])
+  /// A sum type, with the names of its variants and the fields of each.
+  | Variants(fn() -> Array[(String, Array[(String, Shape)])])
+  /// Nothing more is known than that it is JSON.
+  | AnyValue
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -5683,20 +5861,44 @@ fn mistakes(error: DecodeError) -> Array[DecodeError]
 /// Reads a JSON value from text.
 fn parse(text: local String) -> Json does Fail[DecodeError]
 
-/// The value as text, without spaces: the fields of an object in their order, the escapes `\"`,
-/// `\\`, `\n`, `\r`, `\t`, and `\u00` with two small hex digits for another character before the
-/// space in a string, and a number as `null` if JSON does not have it, a whole number below 10^15
-/// without `.`, and another one as its text.
-fn to_text(json: local Json) -> String
+/// The value as text: the fields of an object in their order, the escapes `\"`, `\\`, `\n`, `\r`,
+/// `\t`, and `\u00` with two small hex digits for another character before the space in a string,
+/// and a number as `null` if JSON does not have it, a whole number below 10^15 without `.`, and
+/// another one as its text. It has no spaces and is on one line, unless `indent` is above 0: then
+/// each element and field has its own line, with that many spaces for each list or object around
+/// it.
+fn to_text(json: local Json, indent: usize = 0) -> String
 
 /// The value of the field `name` of an object.
 fn field(json: local Json, name: local String) -> Option[Json]
 
-/// Writes a value as JSON text.
-fn encode_text[T: Encode](value: T) -> String
+/// The value inside of objects and lists, by the names of the fields and the positions in lists:
+/// `json.at(["items", "0", "price"])`. `None` if there is none.
+fn at(json: Json, path: local Array[String]) -> Option[Json]
+
+/// The text, if the value is one.
+fn as_text(json: local Json) -> Option[String]
+
+/// The number, if the value is one.
+fn as_number(json: local Json) -> Option[f64]
+
+/// The `Bool`, if the value is one.
+fn as_bool(json: local Json) -> Option[Bool]
+
+/// The elements, if the value is a list.
+fn as_list(json: local Json) -> Option[Array[Json]]
+
+/// Writes a value as JSON text, on one line, or with an `indent` for people as `to_text` does.
+fn encode_text[T: Encode](value: T, indent: usize = 0) -> String
 
 /// Reads a value from JSON text.
 fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
+
+/// Writes a value as the bytes of JSON text in UTF-8.
+fn encode_bytes[T: Encode](value: T) -> Array[u8]
+
+/// Reads a value from the bytes of JSON text in UTF-8.
+fn decode_bytes[T: Decode](bytes: local Array[u8]) -> T does Fail[DecodeError]
 
 /// Fails because the JSON is not what a type needs.
 fn expected[T](what: local String, found: local Json) -> T does Fail[DecodeError]
@@ -5718,45 +5920,13 @@ fn inside_element[T](
 /// Reads the field `name` of an object. A field that is not there is read as `null`, which only
 /// fits a type that has `null` (TYP-39).
 fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[DecodeError]
-
-/// `decode_field` with its failure as a value, for a record that tells every mistake (TYP-39).
-fn try_field[T: Decode](json: Json, name: local String) -> Result[T, DecodeError]
-
-/// The mistake in a field that was read (TYP-39).
-fn mistake[T](read: Result[T, DecodeError]) -> Option[DecodeError]
-
-/// The value of a field that was read, or a failure with all the mistakes in `found` if there are some
-/// (TYP-39).
-fn without[T](
-  found: Array[Option[DecodeError]],
-  read: Result[T, DecodeError],
-) -> T does Fail[DecodeError]
-
-/// Reads the name of the variant from the JSON of a value of a sum type (TYP-26).
-fn decode_variant(json: Json) -> String does Fail[DecodeError]
-
-/// Reads the value at `position` of a variant that has `count` values without names (TYP-26).
-fn decode_value[T: Decode](
-  json: local Json,
-  position: usize,
-  count: usize,
-) -> T does Fail[DecodeError]
-
-/// Passes a value that was read to the function that checks the values of an opaque type. If the
-/// function fails, reading fails with the text of its error, and with `by_check` (MOD-21).
-fn checked[A, T, X: Display](
-  value: A,
-  check: fn(A) -> T does Fail[X],
-) -> T does Fail[DecodeError]
-
-/// Fails because a sum type has no variant with this name (TYP-39).
-fn unknown_variant[T](name: local String) -> T does Fail[DecodeError]
 ```
 
 ## `std/kafka`
-Kafka as an effect: messages that are kept before the program goes on, and groups of programs that share out messages, each of which is done only when the function for it returned.
+Kafka as an effect: messages that are kept before the program goes on, and groups of programs
+that share out messages, each of which is done only when the function for it returned.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Member`, an opaque type. A member of a group. `Messages.leave` ends the membership.
 - `Client`, an opaque type. Connections to servers. `Kafka.close` ends their use. Traits: `Eq`, `Debug`.
@@ -6208,7 +6378,10 @@ fn request[X: Display, E](
 ```
 
 ## `std/map`
-Maps, which keep values by their keys.  The entries are kept in a balanced tree, so finding, adding, and removing a key take logarithmic time. Going through a map visits its entries in the order of the keys.
+Maps, which keep values by their keys.
+
+The entries are kept in a balanced tree, so finding, adding, and removing a key take
+logarithmic time. Going through a map visits its entries in the order of the keys.
 
 - `Map[K, V]`, an opaque type. A map from keys to values. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
@@ -6218,16 +6391,37 @@ fn new[K, V]() -> Map[K, V]
 
 /// A map built from `(key, value)` pairs. For keys that are equal by `Ord`, the first key stays
 /// and the last value wins.
+///
+/// ```ml
+/// import std/map
+///
+/// let prices = map.from_array([("tea", 3), ("bread", 2)])
+/// assert(prices.get("tea") == Some(3))
+/// ```
 fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V]
 
 /// A map with the same entries, except that `key` is now linked to `value`. If an equal key
 /// by `Ord` is already in the map, that earlier key stays and its value is replaced.
+///
+/// ```ml
+/// import std/map
+///
+/// let prices = map.new().insert("tea", 3).insert("tea", 4)
+/// assert(prices.to_array() == [("tea", 4)])
+/// ```
 fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V]
 
 /// The value linked to `key`, if it is in the map.
 fn get[K: Ord, V](map: local Map[K, V], key: local K) -> Option[V]
 
 /// The value linked to `key`, or `default` if `key` is not in the map.
+///
+/// ```ml
+/// import std/map
+///
+/// let counts = map.from_array([("a", 2)])
+/// assert(counts.get_or("b", 0) == 0)
+/// ```
 fn get_or[K: Ord, V](map: local Map[K, V], key: local K, default: V) -> V
 
 /// The value linked to `key`, or what `make` gives if `key` is not in the map.
@@ -6289,6 +6483,15 @@ fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V]
 
 /// A map with the entries of both maps, calling `combine(mine, theirs)` for a key that both
 /// have. If two keys are equal by `Ord`, the key of this map stays.
+///
+/// ```ml
+/// import std/map
+///
+/// let mine = map.from_array([("a", 1), ("b", 1)])
+/// let theirs = map.from_array([("b", 2)])
+/// let both = mine.merge_with(theirs, fn(one, other) one + other)
+/// assert(both.to_array() == [("a", 1), ("b", 3)])
+/// ```
 fn merge_with[K: Ord, V, E](
   map: Map[K, V],
   other: Map[K, V],
@@ -6299,6 +6502,12 @@ fn merge_with[K: Ord, V, E](
 fn to_array[K, V](map: local Map[K, V]) -> Array[(K, V)]
 
 /// The keys of the map, in order.
+///
+/// ```ml
+/// import std/map
+///
+/// assert(map.from_array([("b", 1), ("a", 2)]).keys() == ["a", "b"])
+/// ```
 fn keys[K, V](map: local Map[K, V]) -> Array[K]
 
 /// The values of the map, in the order of their keys.
@@ -6306,7 +6515,8 @@ fn values[K, V](map: local Map[K, V]) -> Array[V]
 ```
 
 ## `std/metrics`
-Measurements of a program, kept in memory: counters, gauges, and histograms, and the page on which Prometheus reads them.
+Measurements of a program, kept in memory: counters, gauges, and histograms, and the page on
+which Prometheus reads them.
 
 - `Counter`, an opaque type. A number that only grows, such as the orders since the program started. `counter` makes one.
 - `Gauge`, an opaque type. A number that goes up and down, such as the open connections. `gauge` makes one.
@@ -6378,7 +6588,7 @@ fn request[X, E](
 ## `std/net`
 Network connections (TCP).
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Listener`, an opaque type. A listener that takes connections. `Net.stop` ends its use.
 - `Connection`, an opaque type. A connection to another program. `Net.close` ends its use.
@@ -6493,13 +6703,24 @@ they say. `std/oauth/providers` has the providers that many use, `std/oauth/sign
 in, `std/oauth/api` checks the tokens of requests, and `std/oauth/access` gets tokens for them.
 
 ```ml
-let app = oauth.app(providers.google(), id, secret)
-let google = sign_in.at(app, "https://shop.example.com/sign-in/back", key)
-with oauth.connect
-http.serve(address, sign_in.routes(google, "/sign-in", signed_in))
+import std/crypto
+import std/http
+import std/oauth
+import std/oauth/providers
+import std/oauth/sign_in
+
+fn main() {
+  let app = oauth.app(providers.google(), "id", "secret")
+  let google = sign_in.at(app, "https://shop.example.com/sign-in/back", crypto.new_key())
+  with oauth.connect
+  http.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
+    Ok(found) => http.redirect(303, found.to)
+    Err(problem) => Fail.raise(sign_in.refusal(problem))
+  }))
+}
 ```
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// A service that has the accounts of people or of programs and gives tokens for them.
@@ -6704,12 +6925,21 @@ Tokens for requests to other services: in the name of this program, in that of a
 in, and for a program that has no browser.
 
 ```ml
-let orders = access.service(app, "https://orders.example.com", ["orders:read"])
-with access.to(orders)
-let all: Array[Order] = client.at(orders.address).get("/orders")
+import std/async with Async
+import std/clock with Clock
+import std/http with Http, HttpError
+import std/http/client
+import std/oauth with App, OAuth
+import std/oauth/access
+
+fn orders(app: App) -> Array[String] does Http, OAuth, Clock, Async, Fail[HttpError] {
+  let orders = access.service(app, "https://orders.example.com", ["orders:read"])
+  with access.to(orders)
+  client.at(orders.address).get("/orders")
+}
 ```
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// What a provider gives for an account.
@@ -6799,17 +7029,35 @@ Taking tokens as an API: a function around routes that checks the token of each 
 answers those without a good one as RFC 6750 says.
 
 ```ml
-let guard = api.guard(providers.openid("https://id.example.com"), "https://orders.example.com")
-orders() |> route.around(fn(request, next) {
-with api.checked(guard, request)
-next()
-})
+import std/clock with Clock
+import std/http with Route
+import std/http/route
+import std/oauth with OAuth
+import std/oauth/api with Bearer
+import std/oauth/providers
+
+fn orders() -> Array[Route[Bearer]] {
+  let all = route.get("/orders", fn(_) {
+    api.needs("orders:read")
+    http.response(200, "none")
+  })
+  [all]
+}
+
+fn service() -> Array[Route[(OAuth, Clock)]] {
+  let provider = providers.openid("https://id.example.com")
+  let guard = api.guard(provider, "https://orders.example.com")
+  orders() |> route.around(fn(request, next) {
+    with api.checked(guard, request)
+    next()
+  })
+}
 ```
 
 A route behind it asks for what it needs with `api.needs("orders:write")`, and knows from
 `Bearer.access()` who asks.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// How an API checks tokens. `guard` and `asking` make one, to change with `with`.
@@ -6894,14 +7142,17 @@ says, and checks what a real one checks. It takes the place of any provider of
 `std/oauth/providers`, at the same addresses.
 
 ```ml
-let there = pretend.provider(app, back: "https://shop.test/sign-in/back", [ada])
-with pretend.connect(there)
-let started = http.answer(routes, http.request(Get, "/sign-in"))
-let back = pretend.agree(started, "ada")
-let answer = http.answer(routes, back)
+import std/clock with Duration
+import std/oauth
+import std/oauth/pretend
+import std/oauth/providers
+
+let app = oauth.app(providers.google(), "id", "secret")
+let there = pretend.provider(app, "https://shop.test/sign-in/back", [])
+assert(there.lives == Duration.minutes(10))
 ```
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// A provider that knows one app and some people. `provider` makes it, to change with `with`.
@@ -6957,9 +7208,10 @@ fn signing_key() -> SigningKey
 ```
 
 ## `std/oauth/providers`
-The providers that many programs use, for `oauth.app`, each with what is special about it. Every other one that follows OpenID Connect is `openid(issuer)`.
+The providers that many programs use, for `oauth.app`, each with what is special about it. Every
+other one that follows OpenID Connect is `openid(issuer)`.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// A provider that follows OpenID Connect, by its issuer: the address below which it has
@@ -7002,9 +7254,11 @@ fn auth0(domain: String) -> Provider
 ```
 
 ## `std/oauth/shared`
-Answers that many tasks need and that one of them gets for all. `std/oauth` keeps the keys and the tokens of providers with it. `std/cache` is for values of a program that are all kept for the same time.
+Answers that many tasks need and that one of them gets for all. `std/oauth` keeps the keys and the
+tokens of providers with it. `std/cache` is for values of a program that are all kept for the same
+time.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// A value, when it was made, and until when it is good.
@@ -7056,23 +7310,33 @@ Signing people in with their account at a provider (OpenID Connect, and OAuth 2 
 the code flow, PKCE, `state`, and `nonce`, as RFC 9700 asks for.
 
 ```ml
-let app = oauth.app(providers.google(), id, secret)
-let google = sign_in.at(app, "https://shop.example.com/sign-in/google/back", key)
+import std/clock with Clock
+import std/crypto with Key
+import std/http with Route
+import std/oauth with OAuth
+import std/oauth/providers
+import std/oauth/sign_in
+import std/random with Random
+import std/session with Session
 
-sign_in.routes(google, "/sign-in/google", fn(_, found) match found {
-Ok(found) => {
-Session.start(found.person.key(), found.person.name)
-http.redirect(303, found.to)
+fn service(key: Key) -> Array[Route[(OAuth, Clock, Random, Session[String])]] {
+  let app = oauth.app(providers.google(), "id", "secret")
+  let google = sign_in.at(app, "https://shop.example.com/sign-in/google/back", key)
+  sign_in.routes(google, "/sign-in/google", fn(_, found) match found {
+    Ok(found) => {
+      Session.start(found.person.key(), found.person.name.unwrap_or("someone"))
+      http.redirect(303, found.to)
+    }
+    Err(Cancelled) => http.redirect(303, "/")
+    Err(problem) => Fail.raise(sign_in.refusal(problem))
+  })
 }
-Err(Cancelled) => http.redirect(303, "/")
-Err(problem) => Fail.raise(sign_in.refusal(problem))
-})
 ```
 
 What has to be known between the two requests is sealed in a cookie, so that a service needs no
 store for it.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// How people sign in at one provider. `at` makes it, to change with `with`.
@@ -7190,9 +7454,12 @@ fn sign_out(app: App, id: Option[String], to: String) -> Response does OAuth, Fa
 ```
 
 ## `std/objects`
-Object storage as an effect: files with a key, which many programs read and write, whole or in parts, and links that let somebody without a key use one of them. `std/objects/server` keeps them on a server, `std/objects/folder` in a folder during development, and `std/objects/memory` in memory for tests.
+Object storage as an effect: files with a key, which many programs read and write, whole or in
+parts, and links that let somebody without a key use one of them. `std/objects/server` keeps
+them on a server, `std/objects/folder` in a folder during development, and `std/objects/memory`
+in memory for tests.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// What is said about an object when it is written. `about` makes one, to change with `with`.
@@ -7477,9 +7744,11 @@ fn part_link(
 ```
 
 ## `std/objects/folder`
-An object storage in a folder on the disk, for development: `with folder.keep("data")` handles `Objects` of `std/objects`. Each object is a file at its key, so an editor can open it, and a file that somebody puts there is an object. One program at a time uses a folder.
+An object storage in a folder on the disk, for development: `with folder.keep("data")` handles
+`Objects` of `std/objects`. Each object is a file at its key, so an editor can open it, and a file
+that somebody puts there is an object. One program at a time uses a folder.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Runs `body` with the objects in the folder at `path`, which is made if it is missing. The program
@@ -7495,9 +7764,10 @@ fn keep[T, E](
 ```
 
 ## `std/objects/links`
-Links for a storage that has no server of its own, such as `std/objects/folder`: the program makes them itself, and answers those who use them.
+Links for a storage that has no server of its own, such as `std/objects/folder`: the program
+makes them itself, and answers those who use them.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Links`, an opaque type. Where the links go, and the secret that shows that this program made them.
 
@@ -7518,9 +7788,10 @@ fn answer(links: Links, request: Request) -> Response does Objects, Clock
 ```
 
 ## `std/objects/memory`
-An object storage in memory, for tests: `with memory.keep` handles `Objects` of `std/objects` without a server.
+An object storage in memory, for tests: `with memory.keep` handles `Objects` of `std/objects`
+without a server.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Runs `body` with a storage that is empty at the beginning. Its first object is written at the
@@ -7534,9 +7805,11 @@ fn page_of(items: Array[Item], search: Search) -> Page
 ```
 
 ## `std/objects/requests`
-Requests to a server that keeps objects and speaks the protocol of S3: their addresses, their signatures, sending them again, and reading what comes back. `std/objects/server` is what programs use.
+Requests to a server that keeps objects and speaks the protocol of S3: their addresses, their
+signatures, sending them again, and reading what comes back. `std/objects/server` is what programs
+use.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// How to reach a bucket on a server. `options` of `std/objects/server` makes them.
@@ -7610,9 +7883,10 @@ fn escaped(text: String) -> String
 ```
 
 ## `std/objects/server`
-An object storage on a server that speaks the protocol of S3, as most of them do, their own or rented ones: `with server.keep(options)` handles `Objects` of `std/objects`.
+An object storage on a server that speaks the protocol of S3, as most of them do, their own or
+rented ones: `with server.keep(options)` handles `Objects` of `std/objects`.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Keys that the server gave this program: the name of the key, and the secret.
@@ -7645,9 +7919,17 @@ fn is_some[T](option: local Option[T]) -> Bool
 fn is_none[T](option: local Option[T]) -> Bool
 
 /// Changes the value, if there is one.
+///
+/// ```ml
+/// assert(Some(2).map(fn(number) number + 1) == Some(3))
+/// ```
 fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Option[B] does E
 
 /// Uses `next` to make the next step from the value, if there is one.
+///
+/// ```ml
+/// assert(Some("7").and_then(fn(text) (try i32.parse(text)).ok()) == Some(7))
+/// ```
 fn and_then[A, B, E](
   option: local Option[A],
   next: fn(A) -> Option[B] does E,
@@ -7660,6 +7942,10 @@ fn filter[A, E](option: local Option[A], condition: fn(A) -> Bool does E) -> Opt
 fn or[A](option: local Option[A], other: Option[A]) -> Option[A]
 
 /// The value, or `default` if there is none.
+///
+/// ```ml
+/// assert(["a"].get(4).unwrap_or("none") == "none")
+/// ```
 fn unwrap_or[A](option: local Option[A], default: A) -> A
 
 /// The value, or what `make` gives if there is none.
@@ -7669,6 +7955,14 @@ fn unwrap_or_else[A, E](option: local Option[A], make: fn() -> A does E) -> A do
 fn ok_or[A, E](option: local Option[A], error: E) -> Result[A, E]
 
 /// The value, or fails with `error` if there is none.
+///
+/// ```ml
+/// fn port(text: Option[String]) -> String does Fail[String] {
+///   text.or_fail("give a port")
+/// }
+///
+/// assert((try port(None)) == Err("give a port"))
+/// ```
 fn or_fail[A, E](option: local Option[A], error: E) -> A does Fail[E]
 
 /// An array with the value if there is one, and no elements otherwise.
@@ -7695,7 +7989,8 @@ fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
 ```
 
 ## `std/packed`
-Files that are read when a program is built, and that the program then carries inside itself. Their paths start at the folder of the modules of the package, `src`, and are literals.
+Files that are read when a program is built, and that the program then carries inside itself.
+Their paths start at the folder of the modules of the package, `src`, and are literals.
 
 ```ml
 /// The content of a file as text, as in `packed.text("schema.sql")`. A file that is missing or not
@@ -7741,7 +8036,7 @@ fn relative(path: String, folder: String) -> Option[String]
 ## `std/postgres`
 Postgres: how a program connects to it. Everything else is in `std/database`.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Pool`, an opaque type. Connections to a server. `Postgres.close` ends their use.
 
@@ -7807,7 +8102,7 @@ fn connect_with[T, E](
 ## `std/process`
 Other programs: running them, reading what they write, and stopping them.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Process`, an opaque type. A program that was started. `Processes.stop` ends its use.
 
@@ -8004,10 +8299,26 @@ fn made[T: Arbitrary]() -> T does Choices
 ```
 
 ## `std/proto`
-Protocol Buffers: messages as records, and as the bytes that programs in other languages read. `asterion proto` makes the records, and what is needed here for them, from `.proto` files.
+Protocol Buffers: messages as records, and as the bytes that programs in other languages read.
+`asterion proto` makes the records, and what is needed here for them, from `.proto` files.
 
 - `Unknown`, an opaque type. The fields of a message that the program does not know, because it was built with an older `.proto` file than whoever sent the message. Traits: `Eq`, `Debug`.
 - `Kind[T]`, an opaque type. How the values of a type go into a field and come back. Each type of a `.proto` file has one, such as `proto.sint32`. Traits: `Eq`, `Debug`.
+- `int32: Kind[i32]`, a value. 
+- `int64: Kind[i64]`, a value. 
+- `uint32: Kind[u32]`, a value. 
+- `uint64: Kind[u64]`, a value. 
+- `sint32: Kind[i32]`, a value. 
+- `sint64: Kind[i64]`, a value. 
+- `bool: Kind[Bool]`, a value. 
+- `fixed64: Kind[u64]`, a value. 
+- `sfixed64: Kind[i64]`, a value. 
+- `double: Kind[f64]`, a value. 
+- `fixed32: Kind[u32]`, a value. 
+- `sfixed32: Kind[i32]`, a value. 
+- `float: Kind[f32]`, a value. 
+- `bytes: Kind[Array[u8]]`, a value. 
+- `string: Kind[String]`, a value. 
 - `Fields`, an opaque type. The fields in the bytes of a message, which `from_fields` reads.
 
 ```ml
@@ -8128,7 +8439,8 @@ fn read_unknown(fields: Fields, known: Array[u32]) -> Unknown
 ```
 
 ## `std/proto/json`
-Messages of Protocol Buffers as JSON, in the form that `proto3` says, which programs in other languages read. It comes from what the `.proto` file says, so every message has it.
+Messages of Protocol Buffers as JSON, in the form that `proto3` says, which programs in other
+languages read. It comes from what the `.proto` file says, so every message has it.
 
 ```ml
 /// The message as JSON. Its fields have the names of the `.proto` file with a capital letter where
@@ -8147,7 +8459,18 @@ fn from_text[T: Message](text: local String) -> T does Fail[ProtoError]
 ```
 
 ## `std/proto/known`
-The messages of `google/protobuf` that `.proto` files import: moments, lengths of time, any message, and JSON. `cargo xtask codegen` makes its first part from the `.proto` files in `compiler/crates/asterion-proto/protos/`.
+The messages of `google/protobuf` that `.proto` files import: moments, lengths of time, any
+message, and JSON.
+`cargo xtask codegen` makes its first part from the `.proto` files in
+`compiler/crates/asterion-proto/protos/`.
+
+- `any_file: proto.File`, a value. What `google/protobuf/any.proto` says, for JSON and for tools.
+- `duration_file: proto.File`, a value. What `google/protobuf/duration.proto` says, for JSON and for tools.
+- `empty_file: proto.File`, a value. What `google/protobuf/empty.proto` says, for JSON and for tools.
+- `field_mask_file: proto.File`, a value. What `google/protobuf/field_mask.proto` says, for JSON and for tools.
+- `struct_file: proto.File`, a value. What `google/protobuf/struct.proto` says, for JSON and for tools.
+- `timestamp_file: proto.File`, a value. What `google/protobuf/timestamp.proto` says, for JSON and for tools.
+- `wrappers_file: proto.File`, a value. What `google/protobuf/wrappers.proto` says, for JSON and for tools.
 
 ```ml
 /// Any message, with the name of its type. `known.any` makes one, and `unpacked` reads it.
@@ -8169,7 +8492,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Display, Debug, Arbitrary, ToParts
+// Traits: Eq, Ord, Add, Display, Debug, Arguments, FromField, Encode, Decode, Arbitrary, ToParts
 
 /// A message without anything in it.
 pub type Empty = {
@@ -8339,7 +8662,9 @@ fn unpacked[T: proto.Message](any: local Any) -> Option[T] does Fail[proto.Proto
 ```
 
 ## `std/proto/schema`
-What a `.proto` file says about its messages, for what works with every message: JSON, and the service of gRPC that tells tools which messages there are. `asterion proto` writes a `File` into each module that it makes.
+What a `.proto` file says about its messages, for what works with every message: JSON, and the
+service of gRPC that tells tools which messages there are. `asterion proto` writes a `File` into
+each module that it makes.
 
 - `File`, an opaque type. A `.proto` file. Traits: `Debug`.
 
@@ -8408,7 +8733,9 @@ fn names(file: local File, name: local String) -> Option[Array[(i32, String)]]
 ```
 
 ## `std/proto/special`
-The parts of the JSON of Protocol Buffers that need no description of a message: the values of plain types, and the messages of `google/protobuf` that have a JSON of their own. Programs use `std/proto/json` instead.
+The parts of the JSON of Protocol Buffers that need no description of a message: the values of
+plain types, and the messages of `google/protobuf` that have a JSON of their own. Programs use
+`std/proto/json` instead.
 
 ```ml
 /// Whether the JSON of a message is something else than an object with its fields.
@@ -8428,7 +8755,8 @@ fn read(name: String, json: Json) -> Option[Array[Field]] does Fail[ProtoError]
 ```
 
 ## `std/proto/wire`
-The bytes of Protocol Buffers: fields with numbers, before anything says what they mean. Programs use `std/proto` instead.
+The bytes of Protocol Buffers: fields with numbers, before anything says what they mean. Programs
+use `std/proto` instead.
 
 ```ml
 /// Why bytes or JSON are not the message that the program reads.
@@ -8515,9 +8843,11 @@ fn checked_text(length: usize, characters: local String) -> Option[String] does 
 ```
 
 ## `std/redis`
-Redis and Valkey as an effect: values that every program can reach, with an end if they need one. The modules below this one have lists, sets, hashes, scores, streams, locks, and a server in memory for tests.
+Redis and Valkey as an effect: values that every program can reach, with an end if they need one.
+The modules below this one have lists, sets, hashes, scores, streams, locks, and a server in
+memory for tests.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Command`, an opaque type. A command as a list of parts, which go to the server apart from each other. `cmd` makes one. Traits: `Eq`, `Debug`, `ToParts`.
 - `Parts`, an opaque type. What a `${}` of `cmd` stands for: one part, or several.
@@ -8741,9 +9071,10 @@ fn connect_with[T, E](
 ```
 
 ## `std/redis/hashes`
-Hashes of Redis: values with names of their own under one key, which can be read and changed one by one.
+Hashes of Redis: values with names of their own under one key, which can be read and changed one
+by one.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Gives a field a value.
@@ -8775,9 +9106,10 @@ fn len(key: String) -> usize does Redis, Fail[RedisError]
 ```
 
 ## `std/redis/lists`
-Lists of Redis: a line of values that programs share, such as work that is waiting. A list that has nothing in it is not there, so the first value makes it.
+Lists of Redis: a line of values that programs share, such as work that is waiting. A list that
+has nothing in it is not there, so the first value makes it.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Adds a value at the end, and gives how many there are then.
@@ -8818,9 +9150,10 @@ fn len(list: String) -> usize does Redis, Fail[RedisError]
 ```
 
 ## `std/redis/locks`
-A lock that programs on several machines share, with an end, so that a program that crashed does not keep it.
+A lock that programs on several machines share, with an end, so that a program that crashed does
+not keep it.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Why code did not run under a lock, or not to its end.
@@ -8852,9 +9185,10 @@ fn alone[T, E](
 ```
 
 ## `std/redis/memory`
-A server of Redis in memory, for tests: `with memory.keep` handles `Redis` of `std/redis` without a server. It knows the commands of `std/redis` and of the modules below it, and a few more.
+A server of Redis in memory, for tests: `with memory.keep` handles `Redis` of `std/redis` without
+a server. It knows the commands of `std/redis` and of the modules below it, and a few more.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Runs `body` with a server that is empty at the beginning. Values end by `Clock`, so in
@@ -8864,9 +9198,10 @@ fn keep[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E
 ```
 
 ## `std/redis/scores`
-Scores of Redis, which it calls sorted sets: different values, each with a number that orders them, such as the points of players or the time at which something is due.
+Scores of Redis, which it calls sorted sets: different values, each with a number that orders
+them, such as the points of players or the time at which something is due.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Gives a value a score, and says whether the value is new.
@@ -8911,11 +9246,21 @@ The sessions of `std/session` in Redis, so that every machine of a service knows
 in. A session is gone by itself when it ends.
 
 ```ml
-with redis.connect(Env.var("REDIS_URL"))
-with sessions.keep
+import std/http with Request, Response
+import std/redis with Redis
+import std/redis/sessions
+import std/session with SessionStore
+
+fn answered(
+  request: Request,
+  service: fn(Request) -> Response does SessionStore,
+) -> Response does Redis, Fail[redis.RedisError] {
+  with sessions.keep
+  service(request)
+}
 ```
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Handles `SessionStore` for `body` with Redis.
@@ -8925,7 +9270,7 @@ fn keep[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, Fail[Redi
 ## `std/redis/sets`
 Sets of Redis: different values without an order.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Adds a value, and says whether it was not there before.
@@ -8956,7 +9301,7 @@ fn len(set: String) -> usize does Redis, Fail[RedisError]
 ## `std/redis/stock`
 What a server of Redis in memory does with each command, for `std/redis/memory`.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// What is under a key.
@@ -8996,7 +9341,7 @@ fn fits(pattern: String, text: String) -> Bool
 ## `std/redis/stock_streams`
 What a server of Redis in memory does with the commands for streams, for `std/redis/memory`.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Log`, an opaque type. A stream. Traits: `Eq`, `Debug`.
 
@@ -9015,9 +9360,10 @@ fn answer(
 ```
 
 ## `std/redis/streams`
-Streams of Redis: a log of values that groups of programs read, each value one of the group, and again until somebody is done with it.
+Streams of Redis: a log of values that groups of programs read, each value one of the group, and
+again until somebody is done with it.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// A value in a stream, with the name that the server gave it, such as `1798104600250-0`.
@@ -9087,7 +9433,7 @@ fn consume[E](
 ## `std/redis/values`
 How replies and values of Redis become values of the program, and back.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// Types that a reply can be read as.
@@ -9120,7 +9466,7 @@ fn value_of[T: Decode](bytes: Array[u8]) -> T does Fail[String]
 ## `std/redis/wire`
 The protocol of Redis: how commands are written, and how replies are read (RESP 2).
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// What the server replies to a command.
@@ -9159,7 +9505,8 @@ fn reply() -> Reply does Incoming, Fail[Broken]
 ```
 
 ## `std/regex`
-Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple part that means the same there works; another pattern says that only the native target has it.
+Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple
+part that means the same there works; another pattern says that only the native target has it.
 
 - `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Traits: `Eq`, `Debug`.
 
@@ -9222,7 +9569,12 @@ fn split(pattern: local Pattern, text: String) -> Array[String]
 ```
 
 ## `std/remote`
-Calls to the operations of an effect from another program, over HTTP with JSON (PRG-20).  The effect is the API. A package that both programs use declares it, a sum type with one variant for each operation, a handler that turns each operation into a call, and a function that turns a call back into the operation. This module does the rest: the requests, the answers, and the problems of the way between the two programs.
+Calls to the operations of an effect from another program, over HTTP with JSON (PRG-20).
+
+The effect is the API. A package that both programs use declares it, a sum type with one
+variant for each operation, a handler that turns each operation into a call, and a function
+that turns a call back into the operation. This module does the rest: the requests, the answers,
+and the problems of the way between the two programs.
 
 - `Stream[T]`, an opaque type. Values of type `T` that come one after another, the result of an operation that gives many values over time (PRG-24). The service makes one from a channel with `stream`, and the caller reads it with `next`. Traits: `Debug`.
 - `Live[C]`, an opaque type. What a page that shows a value and listens to its changes knows about their versions, so that an answer that was made before a change cannot hide it, whichever comes first. Traits: `Eq`, `Debug`.
@@ -9578,7 +9930,8 @@ fn api_service[C: Decode + Call, T, E](
 ```
 
 ## `std/resilience`
-Wrappers that go around a block: retries, a breaker, a limit on how many run at once, and a rate limit. They use `Async`, and `Clock` when they need the time.
+Wrappers that go around a block: retries, a breaker, a limit on how many run at once, and a
+rate limit. They use `Async`, and `Clock` when they need the time.
 
 ```ml
 /// How `retry` tries again.
@@ -9775,6 +10128,11 @@ fn is_ok[T, E](result: local Result[T, E]) -> Bool
 fn is_err[T, E](result: local Result[T, E]) -> Bool
 
 /// Changes the value if it is `Ok`.
+///
+/// ```ml
+/// let price: Result[i32, String] = Ok(3)
+/// assert(price.map(fn(number) number * 2) == Ok(6))
+/// ```
 fn map[T, U, E, X](
   result: local Result[T, E],
   change: fn(T) -> U does X,
@@ -9799,6 +10157,11 @@ fn unwrap_or[T, E](result: local Result[T, E], default: T) -> T
 fn unwrap_or_else[T, E, X](result: local Result[T, E], make: fn(E) -> T does X) -> T does X
 
 /// The value as `Some` if it is `Ok`, and `None` otherwise.
+///
+/// ```ml
+/// assert((try i32.parse("12")).ok() == Some(12))
+/// assert((try i32.parse("x")).ok() == None)
+/// ```
 fn ok[T, E](result: local Result[T, E]) -> Option[T]
 
 /// The error as `Some` if it is `Err`, and `None` otherwise.
@@ -9829,22 +10192,29 @@ Who is signed in: a session for each browser, in a cookie that nobody can read o
 store of the program.
 
 ```ml
-fn service() -> Array[Route[App]] {
-pages() |> route.around_all(fn(request, next) {
-with session.sealed(session.settings(key), request)
-next()
-})
+import std/clock with Clock
+import std/crypto with Key
+import std/http with Request, Response, Route
+import std/http/route
+import std/random with Random
+import std/session with Session
+
+fn me(_request: Request) -> Response does Session[String] {
+  match Session.current() {
+    Some(found) => http.response(200, "you are ${found.value}")
+    None => http.redirect(303, "/sign-in")
+  }
 }
 
-fn me(_request: Request) -> Response does Session[Name] {
-match Session.current() {
-Some(found) => http.response(200, "you are ${found.value}")
-None => http.redirect(303, "/sign-in")
-}
+fn service(key: Key) -> Array[Route[(Clock, Random)]] {
+  [route.get("/me", me)] |> route.around_all(fn(request, next) {
+    with session.sealed(session.settings(key), request)
+    next()
+  })
 }
 ```
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 ```ml
 /// How sessions are kept. `settings` makes one, to change with `with`.
@@ -9975,7 +10345,10 @@ fn in_memory[T, E](most: usize, body: fn() -> T does (SessionStore, E)) -> T doe
 ```
 
 ## `std/set`
-Sets, which keep values without repeats.  A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are visited in order.
+Sets, which keep values without repeats.
+
+A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are
+visited in order.
 
 - `Set[T]`, an opaque type. A collection of different values, with no order of adding. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
@@ -10041,67 +10414,89 @@ fn to_array[T](set: local Set[T]) -> Array[T]
 ```
 
 ## `std/settings`
-Filling a record from defaults, a TOML, YAML, or JSON file, environment variables with a prefix, and the command line, in the order that the program writes. The fields of the type are found through `Decode`, so a field without a default is read from the environment and the command line too, and is reported by its name when it is nowhere.
-
-Works only in native programs (`[PKG-03]`).
-
-- `Sources[T]`, an opaque type. The sources so far, and the object that they make together. `T` is the type that `read` will fill, whose field names are found through `Decode` before the environment and command line are read.
+Filling a record with the settings of a program, from default values, files, environment
+variables, and the command line. A later source replaces what an earlier one says:
 
 ```ml
-/// One thing that is wrong with a setting, and where the value came from.
+import std/env with Env
+import std/files with Files
+import std/log with Secret
+import std/settings with SettingsError
+
+type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
+  deriving (Decode)
+
+fn config() -> Config does Env, Files, Fail[SettingsError] {
+  settings.new()
+    .default("host", "localhost")
+    .default("port", 8080)
+    .with_optional_file("shop.toml")
+    .with_env("SHOP")
+    .with_args(Env.args())
+    .read()
+}
+```
+
+`SHOP_LOG_FILE` and `--log-file` both fill `log_file`. All that is wrong is told at once: a
+setting that is missing, a value that does not fit, and a name that no field has.
+
+Works only in native programs.
+
+- `Sources[T]`, an opaque type. The sources so far, for a record of type `T`.
+
+```ml
+/// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
+/// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
+/// it is `settings`.
 pub type Problem = { source: String, place: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
+/// a setting.
+pub type SettingsError = { problems: Array[Problem] }
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 ```
 
 ```ml
-/// Starts the settings with a `Json` object of default values, and finds the fields of `T` through
-/// `Decode` so that fields without a default are read from the environment and the command line
-/// too.
-fn defaults[T: Decode](json: Json) -> Sources[T]
+/// No sources yet. The type of the record follows from what `read` gives.
+fn new[T: Decode]() -> Sources[T]
 
-/// The same as `defaults`, from a value that `Encode` writes.
-fn defaults_of[T: Encode + Decode](value: T) -> Sources[T]
+/// The value of a setting that no later source has. `pool.size` is the field `size` of the record
+/// `pool`. A setting without a default has to come from another source, unless its field is an
+/// `Option`.
+fn default[T, V: Encode](sources: Sources[T], name: String, value: V) -> Sources[T]
 
-/// Adds a TOML text as one source, with `name` in its problems.
-fn with_toml[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
-
-/// Adds a YAML text as one source, with `name` in its problems.
-fn with_yaml[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
-
-/// Adds a JSON text as one source, with `name` in its problems.
-fn with_json[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
-
-/// Adds a file as one source. The name of the file says whether it is TOML, YAML, or JSON. A file
-/// that cannot be read is one of the problems.
+/// Adds a file in TOML, YAML, or JSON, as the end of its name says.
 fn with_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
 
-/// The same as `with_file`, but a file that is not there does nothing.
+/// The same as `with_file`, but a file that is not there says nothing.
 fn with_optional_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
 
-/// Adds environment variables that start with `prefix` as one source. The name of each setting is
-/// the upper-case names of its path joined with `_`, so `database_url` is `PREFIX_DATABASE_URL`.
-/// A value of a setting whose default is text stays text; another value is read as YAML.
+/// The same as `with_file`, for the text of a file with this name.
+fn with_text[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
+
+/// Adds environment variables. The field `database_url` is `SHOP_DATABASE_URL` with the prefix
+/// `SHOP`, and the field `url` of the record `database` too. Text is taken as it is. A `Bool` is
+/// `true`, `false`, `1`, or `0`, a variant that holds nothing its name as `std/args` writes it, and
+/// a list or a map is YAML, as `[1, 2]`. An empty variable is `None` for an `Option`.
 fn with_env[T](sources: Sources[T], prefix: String) -> Sources[T] does Env
 
-/// Adds the arguments of the command line as one source, such as `--port 8080` or
-/// `--port=8080`. `_` and `-` in a name are the same, and `--` may be left out only for values
-/// after a name. A Boolean setting may stand alone to mean `true`.
-fn with_args[T](sources: Sources[T]) -> Sources[T] does Env
+/// Adds the arguments of a command line, which `Env.args()` gives: `--database-url x` or
+/// `--database-url=x` for `database_url`, with values as in the environment. A `Bool` without a value
+/// is `true`. A value that begins with `--` needs the `=`.
+fn with_args[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
 
-/// The same as `with_args`, with the arguments given.
-fn with_arguments[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
-
-/// Reads the record of type `T` from the sources, and gives all the problems in one list. A
-/// value that fails is replaced by its default, or by an empty one, so that what is checked after it
-/// can be found too. No value, and no `Secret`, is in a problem.
-fn read[T: Decode](sources: Sources[T]) -> Result[T, Array[Problem]]
+/// The record that the sources make together, or everything that is wrong with them.
+fn read[T: Decode](sources: Sources[T]) -> T does Fail[SettingsError]
 ```
 
 ## `std/sqlite`
-SQLite: a database that is one file, or only in memory, in the process of the program. Everything else is in `std/database`.
+SQLite: a database that is one file, or only in memory, in the process of the program.
+Everything else is in `std/database`.
 
-Works only in native programs (`[PKG-03]`).
+Works only in native programs.
 
 - `Pool`, an opaque type. A database that is open. `Sqlite.close` ends its use.
 
@@ -10173,9 +10568,18 @@ Functions for text. `text.byte_len()` finds them without an import.
 
 ```ml
 /// How many bytes the text needs in UTF-8. That is not the number of its characters.
+///
+/// ```ml
+/// assert("déjà".byte_len() == 6)
+/// assert("déjà".char_count() == 4)
+/// ```
 fn byte_len(text: local String) -> usize
 
 /// The characters of the text, each as a Unicode scalar value.
+///
+/// ```ml
+/// assert("déjà".chars() == ['d', 'é', 'j', 'à'])
+/// ```
 fn chars(text: local String) -> Array[Char]
 
 /// A text made of the characters, in order.
@@ -10201,10 +10605,19 @@ fn ends_with(text: local String, end: local String) -> Bool
 
 /// The pieces of the text between the separators, from the left. Panics if the separator is empty;
 /// `checked_split` gives `None` instead.
+///
+/// ```ml
+/// assert("a, b,c".split(",") == ["a", " b", "c"])
+/// ```
 fn split(text: local String, separator: local String) -> Array[String]
 
 /// The two pieces around the first separator, or `None` if there is no separator. Panics if the
 /// separator is empty; `checked_split_once` gives `None` instead.
+///
+/// ```ml
+/// assert("name=Ada=1".split_once("=") == Some(("name", "Ada=1")))
+/// assert("name".split_once("=") == None)
+/// ```
 fn split_once(text: local String, separator: local String) -> Option[(String, String)]
 
 /// `split`, or `None` if the separator is empty.
@@ -10214,9 +10627,17 @@ fn checked_split(text: local String, separator: local String) -> Option[Array[St
 fn checked_split_once(text: local String, separator: local String) -> Option[(String, String)]
 
 /// The lines of the text. Each line ends with `\n` or `\r\n`.
+///
+/// ```ml
+/// assert("one\ntwo\n".lines() == ["one", "two"])
+/// ```
 fn lines(text: local String) -> Array[String]
 
 /// The text without spaces, tabs, and line ends at both ends.
+///
+/// ```ml
+/// assert("  tea \n".trim() == "tea")
+/// ```
 fn trim(text: local String) -> String
 
 /// The text without spaces, tabs, and line ends at the start.
@@ -10227,6 +10648,10 @@ fn trim_end(text: local String) -> String
 
 /// The text with every `part` changed to `new`, from the left. Panics if `part` is empty or the
 /// result is too long (`[TYP-62]`); `checked_replace` gives `None` instead.
+///
+/// ```ml
+/// assert("1.000.000".replace(".", " ") == "1 000 000")
+/// ```
 fn replace(text: local String, part: local String, new: local String) -> String
 
 /// `replace`, or `None` if `part` is empty or the text cannot be that long.
@@ -10237,6 +10662,10 @@ fn checked_replace(
 ) -> Option[String]
 
 /// The parts with `separator` between them.
+///
+/// ```ml
+/// assert(["bread", "tea"].join(", ") == "bread, tea")
+/// ```
 fn join(separator: local String, parts: local Array[String]) -> String
 
 /// The text repeated `count` times. Panics if the result is too long (`[TYP-62]`); `checked_repeat`
@@ -10253,6 +10682,11 @@ fn to_upper(text: local String) -> String
 fn to_lower(text: local String) -> String
 
 /// The text without `start` at the beginning, or `None` if it does not begin with `start`.
+///
+/// ```ml
+/// assert("v1.2".strip_prefix("v") == Some("1.2"))
+/// assert("1.2".strip_prefix("v") == None)
+/// ```
 fn strip_prefix(text: local String, start: local String) -> Option[String]
 
 /// The text without `end` at the end, or `None` if it does not end with `end`.
@@ -10262,6 +10696,10 @@ fn strip_suffix(text: local String, end: local String) -> Option[String]
 fn char_count(text: local String) -> usize
 
 /// The first `count` characters, or the whole text if it has fewer.
+///
+/// ```ml
+/// assert("Asterion".take(3) == "Ast")
+/// ```
 fn take(text: local String, count: usize) -> String
 
 /// The text without its first `count` characters, or empty text if it has fewer.
@@ -10270,11 +10708,19 @@ fn skip(text: local String, count: usize) -> String
 /// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
 /// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_start` gives `None`
 /// instead.
+///
+/// ```ml
+/// assert("7".pad_start(3, '0') == "007")
+/// ```
 fn pad_start(text: local String, count: usize, fill: Char) -> String
 
 /// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
 /// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_end` gives `None`
 /// instead.
+///
+/// ```ml
+/// assert("tea".pad_end(6, '.') == "tea...")
+/// ```
 fn pad_end(text: local String, count: usize, fill: Char) -> String
 
 /// `repeat`, or `None` if the text cannot be that long.
@@ -10875,7 +11321,7 @@ fn checked_pow(value: usize, exponent: u32) -> Option[usize]
 ## `std/uuid`
 UUIDs: 128 bits that name something, such as the row of a table.
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
 
 ```ml
 /// Text that is not a UUID.
@@ -10894,7 +11340,9 @@ fn new_random() -> Uuid does Random
 ```
 
 ## `std/yaml`
-YAML 1.2 as people use it: maps, lists, scalars over several lines, block texts, anchors with a limit, several documents, and merge keys from YAML 1.1. Tags and complex keys are a clear failure.
+YAML 1.2 as people use it: maps, lists, scalars over several lines, block texts, anchors with
+a limit, several documents, and merge keys from YAML 1.1. Tags and complex keys are a clear
+failure.
 
 ```ml
 /// Reads YAML text into a `Json` value. `no`, `yes`, `on`, and `off` are text, as YAML 1.2 says.
@@ -10915,9 +11363,12 @@ fn encode_text[T: Encode](value: T) -> String
 ```
 
 ## `std/zone`
-Time zones, by their names in the database of the IANA, such as `Europe/Stockholm`.  A `Time` is a moment and has no zone. The functions here say what the calendars and clocks of a zone show at a moment, and at which moment they show something.
+Time zones, by their names in the database of the IANA, such as `Europe/Stockholm`.
 
-- `Zone`, an opaque type. A time zone that the database has. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`.
+A `Time` is a moment and has no zone. The functions here say what the calendars and clocks of a
+zone show at a moment, and at which moment they show something.
+
+- `Zone`, an opaque type. A time zone that the database has. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
 
 ```ml
 /// A name that the database of time zones does not have.

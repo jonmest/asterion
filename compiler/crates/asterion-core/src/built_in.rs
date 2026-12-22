@@ -5,6 +5,7 @@ mod crypto;
 mod functions;
 mod grpc;
 mod operations;
+mod operators;
 mod sqlite;
 
 pub use compress::CompressOperation;
@@ -14,4 +15,5 @@ pub use grpc::GrpcOperation;
 pub use operations::{
     AsyncOperation, BitOperation, FloatOperation, RegexOperation, TextOperation, WrappingOperation,
 };
+pub use operators::{Arithmetic, Comparison};
 pub use sqlite::SqliteOperation;

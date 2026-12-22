@@ -21,7 +21,7 @@
 
 ## 2. Effect Rows & Purity
 - **[EFF-04]** Every function type carries an effect row, written after `does`: `fn send(mail: Mail) -> Unit does Net, Log`. In a function type, several effects go in parentheses (`[GRM-22]`).
-- **[EFF-05]** Omitting `does` denotes a **pure** function, whose effect row is empty. Only `main` MAY leave out effects that it has (`[PRG-76]`), and those of a closure are inferred (`[EXP-27]`). Where an empty row has to be written, it is `does ()`.
+- **[EFF-05]** Omitting `does` denotes a **pure** function, whose effect row is empty. Only `main` MAY leave out effects that it has (`[PRG-78]`), and those of a closure are inferred (`[EXP-27]`). Where an empty row has to be written, it is `does ()`.
 - **[EFF-06]** A pure function SHALL NOT invoke any effect operation, perform ambient I/O, or call an effectful function unless all of its effects are locally handled inside the function body.
   - A pure function always gives the same result for the same arguments, except that it MAY panic or run forever.
   - The compiler MAY reorder, share, or skip pure calls only if the program's effects and panics stay the same and happen in the same order.
@@ -262,9 +262,13 @@
   ```text
   `async.simulate` cannot go on: every task waits, and nothing can wake one
     the body of `async.simulate` waits to receive from channel 1
+      src/shop.ast:31 in shop.orders
     task 1 waits to send to channel 2, which is full
-    task 2 waits for task 1
+      src/shop.ast:12 in shop.fill
+      src/shop.ast:29 in a function in shop.orders
+    src/shop.ast:40 in test "orders are filled"
   ```
   - The first task is `main`, or the body of `async.simulate`. The tasks of `spawn` and `start` are `task 1`, `task 2`, and so on, in the order in which they were started. The body of `async.scope` and of `async.timeout` is the task that called it. Channels are numbered in the order in which they were made.
   - A task that waits for its scope has no line, because the tasks of the scope have one.
+  - The calls of each task (`[MODE-42]`) come after its line. Those that all of them have are at the end, once. JavaScript does not keep the calls of code that waits, so there the message has none.
   - A program that waits for something from outside is not stopped, because it can still be woken.

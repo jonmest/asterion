@@ -7,6 +7,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use asterion_runtime_panics::console;
 use rustls::crypto::ring;
 use rustls::server::{ServerConfig, WebPkiClientVerifier};
 use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
@@ -119,10 +120,11 @@ impl Keys {
         match made {
             Ok(acceptor) => kept.acceptor = acceptor,
             Err(problem) => {
-                eprintln!(
+                let line = format!(
                     "error: the server goes on with the keys that it has, because {}",
                     problem.message()
                 );
+                console::print_error_line(line.as_bytes());
             }
         }
     }

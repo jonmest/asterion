@@ -1,5 +1,5 @@
-//! `parcels serve` carries parcels, and `parcels send Lund 500` sends one of 500 grams and follows
-//! it.
+/// `parcels serve` carries parcels, and `parcels send Lund 500` sends one of 500 grams and follows
+/// it.
 
 import carrier
 import parcels with Parcel, Parcels, TrackRequest

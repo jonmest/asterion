@@ -1,4 +1,4 @@
-//! A `main` that leaves out its effects, which are then those of its code (PRG-76).
+//! A `main` that leaves out its effects, which are then those of its code (PRG-78).
 
 use std::mem;
 
@@ -69,7 +69,7 @@ impl Checker<'_, '_> {
         let message = "nothing can call `main`, because it does not say what it can do";
         let advice = "put this code into a function of its own, with its effects after `does`, and \
                     call that one";
-        let report = Report::new(SpecRule::PRG_76, self.place(node), message).note(advice);
+        let report = Report::new(SpecRule::PRG_78, self.place(node), message).note(advice);
         let error = self.report(report);
         self.poison(error)
     }

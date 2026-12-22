@@ -5,6 +5,7 @@
 pub mod blocks;
 mod calculations;
 pub mod ends;
+pub mod names;
 pub mod ownership;
 pub mod print;
 mod tree;

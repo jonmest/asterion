@@ -1,4 +1,4 @@
-//! A web service that keeps notes in one file. `README.md` says how to run it.
+/// A web service that keeps notes in one file. `README.md` says how to run it.
 
 import std/clock with Clock, Time
 import std/database with Database, DatabaseError

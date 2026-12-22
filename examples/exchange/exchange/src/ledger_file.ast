@@ -1,5 +1,5 @@
-//! Reading and writing the clearing service's ledger file, with the atomic whole-file save of
-//! `std/files`.
+/// Reading and writing the clearing service's ledger file, with the atomic whole-file save of
+/// `std/files`.
 
 import ledger
 import std/files with Files, FileProblem

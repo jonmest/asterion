@@ -9,6 +9,15 @@ files, look at the environment or clock, and print (STD-12, STD-13).
 
 ## Main commands
 
+- **`check`** shows the errors and warnings of a package with its tests, and builds nothing. It
+  compiles with `Files::Everything`, and shows each problem of a workspace once.
+- **`test --coverage`** compiles code that notes where it was (`program::Code::Covered`), and shows
+  what the tests reached (`tools/coverage.rs`).
+- **`--watch`** of `check`, `run`, and `test` starts `asterion` again without it after each change
+  (`tools/watch/`). `dev` uses the same code to find changes and to end what it started.
+- **`doc`** shows documentation, which `asterion-doc` makes from the source text, in the terminal or as
+  a website in `dist/doc`. The examples that `asterion-doc` finds in comments are compiled with the
+  tests, as `Excerpt`s (`program/sources.rs`).
 - **`new`, `init`** create a new program, library, or page package. **`fmt`** formats files or
   checks them. **`explain`** prints a specification rule. **`audit`** reports what dependencies
   can do and where the program reaches their foreign code.
@@ -16,6 +25,9 @@ files, look at the environment or clock, and print (STD-12, STD-13).
   which target, from `asterion.toml` and `--target` (PKG-03); `linux-x64` or `linux-arm64` names
   another machine.
   `build --image` writes a container image of the executable.
+  `run -` takes the program from the standard input (`program/input.rs`), as a file or as a few lines.
+- **`debug`** builds a native program for a debugger, and starts gdb or lldb with the scripts in
+  `build/debug/` (PRG-76). With `--dap`, an editor speaks with gdb.
 - **`dev`** builds and serves a page, watches its files, rebuilds after changes, and reloads
   connected pages or shows their errors. It can pass requests to a backend under `--api`.
 - **`api describe|check|accept`**, **`publish`**, and **`update`** compare public
@@ -58,17 +70,20 @@ and the native runner start external programs.
 
 | Path | What is in it |
 |---|---|
-| `src/main.rs` | Command-line definition and dispatch |
-| `src/program.rs` | Turning a folder into packages, sources, and a `Compilation` |
+| `src/main.rs` | Starting the command that the arguments name |
+| `src/command_line.rs` | What `asterion` accepts, and what `--version` says; `build.rs` asks Git for the commit |
+| `src/tools/` | `check`, `doc`, `explain`, and `fmt`, and the table of `test --coverage` |
+| `src/tools/watch/` | `--watch`: which files changed, ending a program with `asterion`, and which tests can have another result |
+| `src/program.rs`, `src/program/` | Turning a folder into packages, sources, and a `Compilation` |
 | `src/run.rs`, `src/test.rs` | Running the JavaScript of pages and of their tests with Node |
 | `src/build/` | `build`, page files, `build.json`, and the `dev` server |
 | `src/build/native/` | The native pipeline from compile to executable, and starting it |
+| `src/build/debug/` | `debug`: finding the debugger, starting it, and the scripts in Python that show values, calls, and tasks |
 | `src/build/dist.rs`, `src/build/record.rs` | The folder `dist` and its `build.json`, for every kind of build |
 | `src/build/image/` | The container image of `build --image` |
 | `src/packages/` | Manifest, lock file, workspaces, Git fetching, search, layers, versions, new packages |
 | `src/changes/` | API and public-surface comparison for `api`, `publish`, and `update`, and modules from `.proto` files for `proto` |
 | `src/audit.rs` | Foreign-code reachability and trust checks |
-| `src/explain.rs`, `src/fmt.rs` | Rule text and file formatting commands |
 | `src/disk.rs`, `src/text.rs` | File access and small terminal message helpers |
 
 ## Heads-up when changing it
@@ -87,7 +102,7 @@ and the native runner start external programs.
   `target/release`, and `just runtime-kafka` the one with the client of Kafka. Those for another machine have its name at the end
   (`just runtime-for`).
 - **Debug switches are read here.** `ASTERION_DEBUG_CORE`, `ASTERION_DEBUG_MIR`,
-  `ASTERION_DEBUG_CLIF`, `ASTERION_CHECK_MIR`, `ASTERION_CHECK_OBJECTS`, and debug-only `ASTERION_COUNT_SLIP` affect
+  `ASTERION_DEBUG_CLIF`, `ASTERION_CHECK_MIR`, `ASTERION_CHECK_OBJECTS`, and debug-only `ASTERION_COUNT_SLIP` and `ASTERION_FOR_DEBUGGER` affect
   compiler or runtime checks without changing the language.
 - **Do not let ordering depend on the filesystem.** Sort package files, foreign files, and
   diagnostic output so builds are reproducible.
@@ -108,4 +123,5 @@ cargo nextest run -p asterion-cli --locked
 ```
 
 `just check` runs all checks and the full test suite. The tests that run programs with Kafka need
-`just runtime-kafka` as well, and say when they are skipped.
+`just runtime-kafka` as well, and those with a debugger need gdb or lldb. Both say when they are
+skipped.

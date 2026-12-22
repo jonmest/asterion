@@ -274,7 +274,7 @@ fn inlay_hints_show_inferred_types_and_effects() {
     );
 }
 
-// [PKG-24], [PRG-76]
+// [PKG-24], [PRG-78]
 #[test]
 fn an_inlay_hint_shows_the_effects_that_main_leaves_out() {
     let text = "fn main() { print_line(\"hi\") }\n\nfn quiet() -> Unit {}\n";

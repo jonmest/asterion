@@ -1,9 +1,9 @@
-//! The deterministic simulation: the same engine and clearing code as the services, with a
-//! stopped clock, an in-memory clearing house, and no network.
-//!
-//! `simulated` runs `body` with a fresh exchange. Tasks take turns in a fixed order, time never
-//! moves, and the clearing house can be told to fail the first few settlements. Scenarios and
-//! their invariant checks live here and in `checks.ast`.
+/// The deterministic simulation: the same engine and clearing code as the services, with a
+/// stopped clock, an in-memory clearing house, and no network.
+///
+/// `simulated` runs `body` with a fresh exchange. Tasks take turns in a fixed order, time never
+/// moves, and the clearing house can be told to fail the first few settlements. Scenarios and
+/// their invariant checks live here and in `checks.ast`.
 
 import clearing_api with Clearing, ClearingProblem
 import clearing_room

@@ -1,9 +1,9 @@
-//! A URL shortener served over HTTP with its state in a handler.
-//!
-//! Run it with `asterion run examples/url_shortener`. `POST /links` takes JSON `{"url": ...}`
-//! and answers `{"code": ...}`. `GET /<code>` answers 302 with `location`. `GET
-//! /links/<code>/stats` answers `{"code": ..., "hits": ...}`. Tests ask the routes through the
-//! in-memory handler of `Links`, without sockets.
+/// A URL shortener served over HTTP with its state in a handler.
+///
+/// Run it with `asterion run examples/url_shortener`. `POST /links` takes JSON `{"url": ...}`
+/// and answers `{"code": ...}`. `GET /<code>` answers 302 with `location`. `GET
+/// /links/<code>/stats` answers `{"code": ..., "hits": ...}`. Tests ask the routes through the
+/// in-memory handler of `Links`, without sockets.
 
 import std/char with from_code
 import std/console with Console

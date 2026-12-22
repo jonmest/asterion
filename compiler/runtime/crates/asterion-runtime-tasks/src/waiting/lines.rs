@@ -1,5 +1,8 @@
 //! What the program says when every task waits and nothing can wake one (EFF-43).
 
+use asterion_runtime_fibers::asleep;
+use asterion_runtime_panics::trace;
+
 use super::super::scopes::{Reason, State};
 use super::super::{Clock, Id, World, registry, with};
 
@@ -7,14 +10,26 @@ use super::super::{Clock, Id, World, registry, with};
 struct Line {
     number: u64,
     text: String,
+    /// The addresses that its calls come back to, the innermost first.
+    calls: Vec<u64>,
+}
+
+/// Whether the message lists the calls of each task.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum With {
+    /// Those that only some of the tasks have are under each task, and those that all have at the
+    /// end.
+    Calls,
+    /// None, for `catch_panic` (MOD-30).
+    Nothing,
 }
 
 /// The message of the panic when the tasks of the scheduler cannot go on.
-pub(crate) fn stuck(scheduler: Id) -> String {
-    with(|world| message(world, scheduler))
+pub(crate) fn stuck(scheduler: Id, with_calls: With) -> String {
+    with(|world| message(world, scheduler, with_calls))
 }
 
-fn message(world: &World, scheduler: Id) -> String {
+fn message(world: &World, scheduler: Id, with_calls: With) -> String {
     let Some(found) = world.schedulers.get(&scheduler) else {
         return String::new();
     };
@@ -31,6 +46,14 @@ fn message(world: &World, scheduler: Id) -> String {
     let mut lines = Vec::new();
     visit(world, found.root, 0, &mut lines);
     lines.sort_by_key(|line| line.number);
+    let shared = if with_calls == With::Calls {
+        shared_calls(&mut lines)
+    } else {
+        for line in &mut lines {
+            line.calls.clear();
+        }
+        Vec::new()
+    };
     let mut parts = vec![heading.to_owned()];
     for line in lines {
         let name = if line.number == 0 {
@@ -38,9 +61,25 @@ fn message(world: &World, scheduler: Id) -> String {
         } else {
             format!("task {}", line.number)
         };
-        parts.push(format!("  {name} waits {}", line.text));
+        let calls = trace::listed(&line.calls).replace('\n', "\n  ");
+        parts.push(format!("  {name} waits {}{calls}", line.text));
     }
-    parts.join("\n")
+    parts.join("\n") + &trace::listed(&shared)
+}
+
+/// Takes the outermost calls that all of the tasks have from each of them, and gives them back.
+fn shared_calls(lines: &mut [Line]) -> Vec<u64> {
+    let mut shared = Vec::new();
+    while let Some(outer) = lines.first().and_then(|line| line.calls.last().copied())
+        && lines.iter().all(|line| line.calls.last() == Some(&outer))
+    {
+        for line in &mut *lines {
+            line.calls.pop();
+        }
+        shared.push(outer);
+    }
+    shared.reverse();
+    shared
 }
 
 /// Adds a line for the task, or for the tasks of the scope that it waits for. The body of a scope
@@ -49,9 +88,9 @@ fn visit(world: &World, task: Id, number: u64, lines: &mut Vec<Line>) {
     let Some(found) = registry::task(task) else {
         return;
     };
-    let (state, child) = {
+    let (state, child, fiber) = {
         let hot = found.hot();
-        (hot.state, hot.child)
+        (hot.state, hot.child, hot.fiber)
     };
     if let Some(scope) = child.and_then(registry::scope) {
         for inner in scope.tasks() {
@@ -68,6 +107,8 @@ fn visit(world: &World, task: Id, number: u64, lines: &mut Vec<Line>) {
         lines.push(Line {
             number,
             text: text(world, reason),
+            // Nothing goes on with a task while every task waits.
+            calls: asleep::waiting(fiber).map_or_else(Vec::new, |waiting| waiting.calls),
         });
     }
 }

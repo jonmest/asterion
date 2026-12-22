@@ -10,17 +10,14 @@ use asterion_compile::Library;
 use crate::build::app::{self, App, Running, Start};
 use crate::build::dev::events::Outcome;
 use crate::build::dev::proxy::Api;
-use crate::build::dev::watch::{Directly, Watched};
 use crate::build::{self, Aim};
 use crate::packages::search::targets;
+use crate::tools::watch::{Directly, Watched};
 
 /// A package that is built again after its changes.
 struct Part {
     folder: PathBuf,
     watched: Watched,
-    /// Whether it changed. It is built once its files stay the same for one look, as an editor can
-    /// write a file in several steps.
-    has_changed: bool,
     /// How its last build went, or its start.
     outcome: Outcome,
 }
@@ -55,21 +52,9 @@ impl Part {
     fn new(folder: &Path, directly: Directly) -> Self {
         Self {
             folder: folder.to_owned(),
-            watched: Watched::new(folder, directly),
-            has_changed: false,
+            watched: Watched::new(vec![folder.to_owned()], directly),
             outcome: Outcome::Good,
         }
-    }
-
-    /// Whether the part has to be built now.
-    fn is_due(&mut self) -> bool {
-        if self.watched.changed() {
-            self.has_changed = true;
-            return false;
-        }
-        let is_due = self.has_changed;
-        self.has_changed = false;
-        is_due
     }
 }
 
@@ -142,8 +127,9 @@ impl Builds {
 
     /// Builds what changed since the last look. Whether something is different for the open pages.
     pub(crate) fn look(&mut self, err: &mut impl Write) -> io::Result<bool> {
-        let is_page_due = self.page.is_due();
-        let is_service_due = (self.service.as_mut()).is_some_and(|service| service.part.is_due());
+        let is_page_due = self.page.watched.settled().is_some();
+        let is_service_due =
+            (self.service.as_mut()).is_some_and(|service| service.part.watched.settled().is_some());
         if is_page_due || is_service_due {
             writeln!(err, "\nchanged: building again")?;
         }
@@ -198,7 +184,11 @@ impl Builds {
 fn built(path: &Path, library: &Library, err: &mut impl Write) -> io::Result<Outcome> {
     shown(err, |err| {
         if let Some(problem) = targets::not_a_page(path) {
-            writeln!(err, "{problem}")?;
+            writeln!(
+                err,
+                "{problem}\n  `asterion run --watch` runs a program that is no page again after \
+                 each change"
+            )?;
             return Ok(false);
         }
         Ok(build::run(path, library, Aim::Working, err)? == ExitCode::SUCCESS)

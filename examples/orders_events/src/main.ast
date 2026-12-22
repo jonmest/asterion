@@ -1,4 +1,4 @@
-//! A web service that writes an event to Kafka for each order. `README.md` says how to run it.
+/// A web service that writes an event to Kafka for each order. `README.md` says how to run it.
 
 import std/env with Env
 import std/http with Refusal, Request, Response, Route

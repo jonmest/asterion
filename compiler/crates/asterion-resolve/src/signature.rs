@@ -144,7 +144,7 @@ pub struct FunctionSignature {
     /// The effects.
     pub effects: Row,
     /// Whether this is `main` without `does`: then `effects` is empty, and the checker finds out
-    /// which effects it has (PRG-76).
+    /// which effects it has (PRG-78).
     pub finds_effects: bool,
 }
 

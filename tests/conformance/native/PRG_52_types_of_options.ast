@@ -1,0 +1,48 @@
+//! An option can be each type of the library that has a text.
+
+import std/args with Stop
+import std/clock with Duration
+import std/date with Date, DateTime, TimeOfDay
+import std/uuid with Uuid
+
+type Options = {
+  day: Date,
+  start: TimeOfDay,
+  shown: DateTime,
+  wait: Duration,
+  mark: Char,
+  ids: Array[Uuid],
+} deriving (Arguments, Debug)
+
+fn read(arguments: Array[String]) -> String {
+  let options: Result[Options, Stop] = args.parse(args.program("tidy"), arguments)
+  match options {
+    Ok(
+      options,
+    ) => "${options.day} ${options.start} ${options.shown} ${options.wait} ${options.mark} ${options.ids.len()}"
+    Err(Help(text)) | Err(Version(text)) | Err(Wrong(text)) => text.lines()[0]
+  }
+}
+
+fn usual() -> Array[String] {
+  ["--day=2026-12-22", "--start=09:30", "--shown=2026-12-22T09:30"]
+}
+
+test "each type is read from its text" {
+  let ids = ["--ids=0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88"]
+  assert(
+    read(usual().concat(["--wait=1.5s", "--mark=å"]).concat(ids))
+      == "2026-12-22 09:30:00 2026-12-22T09:30:00 1.5s å 1",
+  )
+}
+
+test "what does not fit is told with its option" {
+  assert(
+    read(usual().concat(["--wait=soon", "--mark=a"]))
+      == "`--wait` cannot be `soon`: `soon` is not a length of time such as `1h30m` or `1.5s`",
+  )
+  assert(
+    read(usual().concat(["--wait=1s", "--mark=ab"]))
+      == "`--mark` cannot be `ab`: it is one character",
+  )
+}

@@ -1,6 +1,6 @@
 # Asterion for VS Code
 
-Syntax highlighting and language configuration for Asterion (`.ast`) files.
+Syntax highlighting, the messages of the compiler while you type, and debugging for Asterion (`.ast`) files.
 
 ## Local installation
 
@@ -19,6 +19,36 @@ Reload VS Code (`Developer: Reload Window`). Any `.ast` file will now use Asteri
 just dist-extension
 code --install-extension compiler/target/dist-extension/asterion-vscode.vsix
 ```
+
+## Debugging
+
+Click left of a line number to set a breakpoint, and press F5. That needs gdb 14 or later, and nothing else. It debugs the program of the open file. To give arguments or to debug a test, write a `.vscode/launch.json`:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Shop",
+      "type": "asterion",
+      "request": "launch",
+      "path": "${workspaceFolder}",
+      "args": ["--port", "8080"]
+    },
+    {
+      "name": "One test",
+      "type": "asterion",
+      "request": "launch",
+      "path": "${workspaceFolder}",
+      "test": "the total of an order"
+    }
+  ]
+}
+```
+
+`path` is the folder of the package or a file. In the debug console, `tasks` lists the tasks of the program, `task 3` goes to one, and a text such as `order.lines` shows a value. What a program prints is there as well; it cannot read input.
+
+The extension runs `asterion debug --dap <path>`, which speaks the Debug Adapter Protocol, so other editors can do the same.
 
 ## Reuse in other tools
 

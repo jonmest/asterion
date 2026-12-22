@@ -3,12 +3,12 @@
 use std::mem;
 
 use asterion_diag::{ErrorReported, Report};
-use asterion_resolve::{Expr, ExprId, LocalId, PatternId};
+use asterion_resolve::{Expr, ExprId, LocalId, PatternId, SignatureKind};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
 use crate::checked::{
-    Checked, ClauseFixing, ConstantUse, Creator, Defaulted, Evidence, Performed, Placed,
+    Checked, ClauseFixing, ConstantUse, Creator, Defaulted, Evidence, Failure, Performed, Placed,
     Unfinished, Use,
 };
 use crate::checker::Checker;
@@ -17,6 +17,8 @@ use crate::code::effects::missing::Missing;
 use crate::code::effects::resume::Stopping;
 use crate::code::effects::sources::InClosure;
 use crate::code::effects::tasks::HandledCode;
+use crate::program::start;
+use crate::traits::search::Search;
 use crate::types::mismatch::FixedNumber;
 use crate::types::ty::{Ty, TyId, Types};
 use crate::types::unify::Mismatch;
@@ -92,7 +94,7 @@ pub(crate) struct Found {
     pub(crate) handlers: Vec<HandledCode>,
     /// What the code of closures performs, for the places in messages about it.
     pub(crate) in_closures: Vec<InClosure>,
-    /// What the code of a `main` that leaves out its effects performs (PRG-76).
+    /// What the code of a `main` that leaves out its effects performs (PRG-78).
     pub(crate) of_main: Vec<effects::scopes::Performed>,
     /// The effects that the function has and its signature does not say, for one message at the end.
     pub(crate) missing: Vec<Missing>,
@@ -178,12 +180,7 @@ impl Checker<'_, '_> {
             }
         }
         for UseAt { id, mut used } in mem::take(&mut found.functions) {
-            for argument in &mut used.arguments {
-                *argument = self.finish_type(*argument, &mut checked.types, &mut done, used.node);
-            }
-            for evidence in &mut used.evidence {
-                self.finish_evidence(evidence, &mut checked.types, &mut done, used.node);
-            }
+            self.finish_use(&mut used, &mut checked.types, &mut done);
             checked.functions.insert(id, used.clone());
             checked.uses.push(used);
         }
@@ -199,6 +196,7 @@ impl Checker<'_, '_> {
         checked.clause_types.clone_from(&self.clause_types);
         self.collect_clause_fixed(&mut checked, &mut done);
         self.collect_effects(&found, &mut checked, &mut done);
+        self.collect_failures(found.row, &mut checked, &mut done);
         for (_, expr) in self.body.expressions.iter() {
             if let Expr::Const(item) = expr.content {
                 let node = expr.node;
@@ -265,12 +263,7 @@ impl Checker<'_, '_> {
         | Placed::Assertion(used)
         | Placed::Comparison(used)
         | Placed::Library(used)) = &mut placed;
-        for argument in &mut used.arguments {
-            *argument = self.finish_type(*argument, types, done, used.node);
-        }
-        for evidence in &mut used.evidence {
-            self.finish_evidence(evidence, types, done, used.node);
-        }
+        self.finish_use(used, types, done);
         placed
     }
 
@@ -363,6 +356,51 @@ impl Checker<'_, '_> {
         if let Some(row) = found.row {
             let row = self.finish_type(row, &mut checked.types, done, NodeId::ROOT);
             checked.row = Some(row);
+        }
+    }
+
+    /// The failures that can end a test, with the functions that write them as text (MOD-23).
+    fn collect_failures(
+        &mut self,
+        row: Option<TyId>,
+        checked: &mut Checked,
+        done: &mut UnorderedMap<TyId, TyId>,
+    ) {
+        let Some(row) = row.filter(|_| self.signature.kind == SignatureKind::Test) else {
+            return;
+        };
+        let functions = [("Debug", "debug"), ("Display", "display")];
+        let functions = functions.map(|(of, name)| self.context.function_in_prelude(of, name));
+        for effect in self.unifier.effects(row).known {
+            let Some(error) = self.error_of(effect) else {
+                continue;
+            };
+            let mut search = Search::new(self.context, self.signature, &mut self.unifier);
+            let mut functions = functions.iter().flatten();
+            let text =
+                functions.find_map(|item| start::text_of(&self.context, &mut search, error, *item));
+            let Some(mut text) = text else {
+                continue;
+            };
+            self.finish_use(&mut text, &mut checked.types, done);
+            let effect = self.finish_type(effect, &mut checked.types, done, NodeId::ROOT);
+            checked.uses.push(text.clone());
+            checked.failures.push(Failure { effect, text });
+        }
+    }
+
+    /// The types of a function that is used.
+    fn finish_use(
+        &mut self,
+        used: &mut Use,
+        types: &mut Types,
+        done: &mut UnorderedMap<TyId, TyId>,
+    ) {
+        for argument in &mut used.arguments {
+            *argument = self.finish_type(*argument, types, done, used.node);
+        }
+        for evidence in &mut used.evidence {
+            self.finish_evidence(evidence, types, done, used.node);
         }
     }
 

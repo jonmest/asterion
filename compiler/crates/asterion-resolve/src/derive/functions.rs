@@ -3,7 +3,9 @@
 use asterion_diag::ErrorReported;
 use asterion_span::{ItemId, NodeId};
 
-use super::signature::{self, ARGS, CSV, DATABASE, DYNAMO, Derivable, JSON, PROPERTY};
+use super::signature::{
+    self, ARGS, CSV, DATABASE, DATABASE_TYPES, DYNAMO, Derivable, JSON, PROPERTY,
+};
 use crate::lowering::Lowering;
 use crate::modules::names::{Definition, Primitive};
 use crate::signature::{FunctionSignature, Parameter};
@@ -45,6 +47,10 @@ impl Lowering<'_> {
                 effects = self.failing_with(error, node);
                 (self.library_type(DATABASE, "Row", place), target)
             }
+            Derivable::FromColumn => {
+                effects = self.failing_with(text, node);
+                (self.library_type(DATABASE_TYPES, "Cell", place), target)
+            }
             Derivable::FromCsv => {
                 let error = self.library_type(CSV, "CsvError", place);
                 effects = self.failing_with(error, node);
@@ -73,6 +79,16 @@ impl Lowering<'_> {
                 .collect(),
             result,
             effects,
+            finds_effects: false,
+        }
+    }
+
+    /// The signature of `shape` of `Decode`.
+    pub(super) fn shape_function(&mut self, place: Place) -> FunctionSignature {
+        FunctionSignature {
+            parameters: Vec::new(),
+            result: self.library_type(JSON, "Shape", place),
+            effects: Row::default(),
             finds_effects: false,
         }
     }

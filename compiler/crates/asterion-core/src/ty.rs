@@ -26,7 +26,7 @@ pub struct Fixed {
 }
 
 /// A type.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Ty {
     /// A type for whole numbers.
     Integer(Integer),
@@ -122,7 +122,7 @@ impl Ty {
 }
 
 /// The types for whole numbers (TYP-01).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Integer {
     /// `i8`
     I8,
@@ -240,7 +240,7 @@ fn list(types: &[Ty]) -> String {
 }
 
 /// The types for floating-point numbers (TYP-02).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Float {
     /// `f32`
     F32,

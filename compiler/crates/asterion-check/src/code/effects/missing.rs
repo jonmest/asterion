@@ -135,7 +135,7 @@ impl Checker<'_, '_> {
         report.note("to look at a value while you find a mistake, `echo(value)` needs no effect")
     }
 
-    /// Says that `main` can leave out its effects (PRG-76).
+    /// Says that `main` can leave out its effects (PRG-78).
     fn with_advice_for_main(&self, report: Report) -> Report {
         let item = self.context.program().item(self.item);
         let is_private = item.is_some_and(|item| item.visibility == Visibility::Private);
