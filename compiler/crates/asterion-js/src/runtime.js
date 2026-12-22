@@ -4084,11 +4084,13 @@ const $ = (() => {
     return socket?.remotePort === undefined ? host : netAddressText(host, socket.remotePort);
   };
   const hasCertificate = (socket) => socket.getPeerCertificate().raw !== undefined;
-  // The common name in the certificate that a client presented and that was accepted.
+  // The common name in the certificate that a client presented and that was accepted, if it has
+  // exactly one. Node gives several as an array.
   const clientName = (server, socket) => {
     if (!server.asksClients || !socket.authorized) return NONE;
-    const name = [socket.getPeerCertificate().subject?.CN].flat()[0];
-    return name === undefined ? NONE : { tag: "Some", _0: name };
+    const name = socket.getPeerCertificate().subject?.CN;
+    const isName = typeof name === "string" && name !== "" && !name.includes("\0");
+    return isName ? { tag: "Some", _0: name } : NONE;
   };
   const flattenChunks = (chunks, total) => {
     const all = new Array(total);

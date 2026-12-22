@@ -5,7 +5,7 @@ use std::process::Command;
 
 use crate::files::conformance::{same, tls};
 
-use super::serving::{TARGETS, serving};
+use super::serving::{TARGETS, by_node, serving};
 
 /// A server that asks for certificates as `CLIENTS` says, and answers with the name of the client.
 const SERVER: &str = r#"import std/async with Async
@@ -191,4 +191,43 @@ fn own_handlers_know_the_certificates_of_clients() {
         String::from_utf8_lossy(&tested.stdout),
         String::from_utf8_lossy(&tested.stderr)
     );
+}
+
+/// Asks the server with a certificate for a name with a zero in it, and with one for two names.
+const ODD: &str = r#"
+const fs = require("node:fs");
+const https = require("node:https");
+const read = (name) => fs.readFileSync(`${process.env.CERTS}/${name}.pem`);
+const options = { host: "localhost", port: process.env.PORT, ca: read("root"), key: read("key") };
+const ask = (name) =>
+  new Promise((done, failed) => {
+    const request = https.get({ ...options, cert: read(name), agent: false }, (response) => {
+      let text = "";
+      response.on("data", (part) => (text += part));
+      response.on("end", () => done(text));
+    });
+    request.on("error", failed);
+  });
+const patiently = async (name) => {
+  for (let turn = 0; turn < 200; turn += 1) {
+    try {
+      return await ask(name);
+    } catch {
+      await new Promise((done) => setTimeout(done, 20));
+    }
+  }
+};
+(async () => console.log(await patiently("client_with_zero"), await ask("client_two_names")))();
+"#;
+
+// [PRG-18]
+#[test]
+fn a_client_without_exactly_one_clear_name_has_none_on_both_targets() {
+    let source = SERVER
+        .replace("clients.pem", "odd_clients.pem")
+        .replace("CLIENTS", "Required");
+    for target in TARGETS {
+        let server = serving("clients_odd", target, &source);
+        assert_eq!(by_node(ODD, &server.port), "None None\n", "{target}");
+    }
 }
