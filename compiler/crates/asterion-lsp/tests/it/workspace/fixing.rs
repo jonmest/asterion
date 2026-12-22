@@ -220,6 +220,35 @@ fn what_other_languages_write_is_changed() {
     assert!(fixed(chain, "Change it to `else if`").contains("else if n > 1 { 2 }"));
 }
 
+// [PKG-24], [GRM-10], [GRM-21]
+#[test]
+fn an_operator_or_word_of_another_language_is_changed() {
+    for (statement, title, wanted) in [
+        (
+            "^var n = 1\n  n += 1",
+            "Change it to `let mut`",
+            "let mut n = 1",
+        ),
+        ("^const n = 1", "Change it to `let`", "let n = 1"),
+        ("let mut n = 1\n  n^++", "Change it to `n += 1`", "n += 1\n"),
+        ("let n = 1 ^=== 1", "Change it to `==`", "let n = 1 == 1"),
+        (
+            "let n = true ^and false",
+            "Change it to `&&`",
+            "let n = true && false",
+        ),
+        (
+            "let n = if 1 ^= 1 { 2 } else { 3 }",
+            "Change it to `==`",
+            "if 1 == 1 {",
+        ),
+    ] {
+        let text = format!("pub fn f() -> Unit {{\n  {statement}\n  let _ = n\n}}\n");
+        let main = fixed(&text, title);
+        assert!(main.contains(wanted), "{main}");
+    }
+}
+
 // [PKG-24], [MOD-10]
 #[test]
 fn a_private_name_becomes_one_of_the_package() {

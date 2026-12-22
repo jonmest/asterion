@@ -52,9 +52,9 @@ fn add(
     let source = &compilation.files[file];
     let to = |module: FileId| {
         let path = Path::new(compilation.files[module].path());
-        let moved = moved.iter().find(|moved| moved.from == path)?;
+        let new_path = moved.iter().find_map(|moved| moved.path_of(path))?;
         let old = compilation.source_module(module)?;
-        let new = module_at(path, old, &moved.to)?;
+        let new = module_at(path, old, &new_path)?;
         (old != ROOT && new != ROOT).then(|| (old.to_owned(), new))
     };
     let imports = compilation.imports_in(library, file);

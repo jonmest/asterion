@@ -40,6 +40,18 @@ pub enum Said {
     Below,
 }
 
+impl SyntaxFix {
+    /// The change of the text at `range` to `meant`, which the message of the error says.
+    pub(crate) fn to(meant: &str, range: TextRange) -> Self {
+        Self {
+            message: format!("change it to `{meant}`"),
+            range,
+            text: meant.to_owned(),
+            said: Said::InMessage,
+        }
+    }
+}
+
 impl SyntaxError {
     pub(crate) fn new(rule: SpecRule, range: TextRange, message: impl Into<String>) -> Self {
         Self {

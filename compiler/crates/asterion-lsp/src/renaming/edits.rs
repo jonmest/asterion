@@ -19,11 +19,24 @@ pub(crate) struct Change {
     pub(crate) text: String,
 }
 
-/// A file that gets another path.
+/// A file or folder that gets another path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Moved {
     pub(crate) from: PathBuf,
     pub(crate) to: PathBuf,
+}
+
+impl Moved {
+    /// The new path of a file, if it is this one or in this folder.
+    pub(crate) fn path_of(&self, path: &Path) -> Option<PathBuf> {
+        let below = path.strip_prefix(&self.from).ok()?;
+        // Joining an empty path would add a slash.
+        Some(if below.as_os_str().is_empty() {
+            self.to.clone()
+        } else {
+            self.to.join(below)
+        })
+    }
 }
 
 /// The changes of one file.
@@ -91,11 +104,8 @@ impl Edits {
     /// The path of a file after the changes.
     pub(crate) fn path_of(&self, path: &str) -> String {
         let mut moved = self.moved.iter();
-        let moved = moved.find(|moved| moved.from == Path::new(path));
-        moved.map_or_else(
-            || path.to_owned(),
-            |moved| moved.to.to_string_lossy().into_owned(),
-        )
+        let new = moved.find_map(|moved| moved.path_of(Path::new(path)));
+        new.map_or_else(|| path.to_owned(), |new| new.to_string_lossy().into_owned())
     }
 
     /// Where a name is after the changes. If a change wrote two names in its place, `part` says

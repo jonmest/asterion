@@ -106,14 +106,32 @@ fn a_file_that_the_editor_moves_changes_the_imports() {
             .module("shop", "deep/one")
             .contains("{ kept_store.empty() }")
     );
+}
 
-    // A folder takes its modules along.
+// [PKG-24]
+#[test]
+fn a_folder_that_the_editor_moves_takes_its_modules_along() {
+    let world = World::new(&[member(
+        "shop",
+        &[],
+        &[
+            (
+                "main",
+                "import data/store\nimport data/deep/one\n\npub fn f() -> i32 { store.count() + one.count() }\n",
+            ),
+            ("data/store", "pub fn count() -> i32 { 1 }\n"),
+            ("data/deep/one", "pub fn count() -> i32 { 1 }\n"),
+        ],
+    )]);
     let files = json!({ "files": [{
-        "oldUri": "file:///work/shop/src/deep",
-        "newUri": "file:///work/shop/src/far",
+        "oldUri": "file:///work/shop/src/data",
+        "newUri": "file:///work/shop/src/kept",
     }] });
-    assert_eq!(
-        world.ask("workspace/willRenameFiles", &files)["result"],
-        json!(null)
+    let answer = world.ask("workspace/willRenameFiles", &files);
+    let changed = world.with(&answer["result"]);
+    let main = changed.module("shop", "main");
+    assert!(
+        main.starts_with("import kept/store\nimport kept/deep/one\n\n"),
+        "{main}"
     );
 }
