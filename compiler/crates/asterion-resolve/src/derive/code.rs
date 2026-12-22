@@ -72,8 +72,7 @@ pub(crate) fn body(
             writer.checked(definition, *value, check, &json)
         }
         (Derivable::FromRow | Derivable::FromCsv, [row]) => {
-            let module = of.module()?;
-            let column = rows::column(&lowering.names, module)?;
+            let column = rows::column(&lowering.names, of.module()?)?;
             writer.read_row(&definition, *row, column)
         }
         (Derivable::Arguments, []) => {
