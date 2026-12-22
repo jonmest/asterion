@@ -12,7 +12,7 @@ mod parse;
 mod parser;
 mod tree;
 
-pub use error::SyntaxError;
+pub use error::{SyntaxError, SyntaxFix};
 pub use kind::{SyntaxKind, is_keyword, is_word};
 pub use parse::{Entry, Parse, parse, parse_as};
 pub use tree::{

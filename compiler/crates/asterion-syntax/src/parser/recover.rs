@@ -1,10 +1,11 @@
 //! Continuing after an error (ARC-02).
 
+use asterion_span::TextRange;
 use asterion_spec::SpecRule;
 
 use super::{Context, Parser, Spacing};
-use crate::SyntaxKind;
 use crate::kind::TokenSet;
+use crate::{SyntaxFix, SyntaxKind};
 
 const OPENING: TokenSet = TokenSet::new(&[
     SyntaxKind::LParen,
@@ -85,6 +86,8 @@ impl Parser<'_> {
             self.bump();
             return;
         }
+        // After a block, and before an arm, it is clear that the next one starts here.
+        let is_clear = self.position > 0 && self.previous_text() == "}" || self.at_arm();
         let reported = self.missing_line_end.replace(self.position);
         // One message is enough for a line on which several are missing.
         if !reported.is_some_and(|reported| self.is_same_line_as(reported)) {
@@ -92,20 +95,27 @@ impl Parser<'_> {
                 self.error(SpecRule::GRM_10, NO_VALUE);
             } else {
                 let found = self.found();
-                self.error(
-                    SpecRule::GRM_01,
-                    format!("expected a new line or `;` before {found}"),
-                );
+                let message = format!("expected a new line or `;` before {found}");
+                let fix = is_clear.then(|| self.new_line(&found));
+                self.error_with(SpecRule::GRM_01, message, fix);
             }
         }
-        // After a block, and before an arm, it is clear that the next one starts here.
-        let is_clear = self.position > 0 && self.previous_text() == "}" || self.at_arm();
         if is_clear {
             return;
         }
         self.skip_until(separators);
         if self.at_any(separators) {
             self.bump();
+        }
+    }
+
+    /// Starts a new line before the current token `found`, as deep as the line that it is on.
+    fn new_line(&self, found: &str) -> SyntaxFix {
+        let before = self.input.end_of_previous(self.position).end();
+        SyntaxFix {
+            message: format!("put {found} on a line of its own"),
+            range: TextRange::new(before, self.input.range(self.position).start()),
+            text: format!("\n{}", self.input.indentation(before)),
         }
     }
 

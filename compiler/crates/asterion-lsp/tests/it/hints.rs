@@ -647,11 +647,11 @@ fn applied(source: &str, action: &Value) -> String {
         })
         .collect();
     edits.sort_by_key(|(start, _, _)| *start);
-    let mut changed = source.to_owned();
+    let mut result = source.to_owned();
     for (start, end, text) in edits.into_iter().rev() {
-        changed.replace_range(start..end, text);
+        result.replace_range(start..end, text);
     }
-    changed
+    result
 }
 
 /// The titles of the actions at `part`, and the text after the first one.
@@ -740,4 +740,16 @@ fn an_import_that_is_wrong_can_be_changed() {
         let (_, changed) = fixed(&format!("{before}{end}"), part);
         assert_eq!(changed, format!("{after}{end}"), "{before}");
     }
+}
+
+// [PKG-24], [GRM-01]
+#[test]
+fn a_statement_after_a_block_can_go_on_its_own_line() {
+    let code = "fn main() -> Unit {\n  for x in [1] { let _ = x } exit(1)\n}\n";
+    let (titles, changed) = fixed(code, "exit");
+    assert_eq!(titles, ["put `exit` on a line of its own"]);
+    let after = "fn main() -> Unit {\n  for x in [1] { let _ = x }\n  exit(1)\n}\n";
+    assert_eq!(changed, after);
+    let arms = "fn f(n: i32) -> i32 {\n  match n { 1 => { 2 } _ => 3 }\n}\n";
+    assert!(fixed(arms, "_ => 3").1.contains("{ 2 }\n  _ => 3 }"));
 }

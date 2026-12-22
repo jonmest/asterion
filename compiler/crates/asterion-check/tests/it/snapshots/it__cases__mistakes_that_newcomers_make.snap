@@ -127,7 +127,7 @@ fn a() -> i32 {
   if true { 1 } 2
 }
 => main:2 error[EXP-18] `1`: this should be `Unit`, but is `i32` (an `if` without `else` has no value)
-=> main:2 error[GRM-01] `2`: expected a new line or `;` before `2`
+=> main:2 error[GRM-01] `2`: expected a new line or `;` before `2` (hint: put `2` on a line of its own)
 
 fn a(n: i32) -> i32 {
   if n > 0 { 1 } elif n < 0 { 2 } else { 3 }

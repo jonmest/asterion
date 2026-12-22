@@ -11,7 +11,7 @@ use super::events::Event;
 use super::input::{Input, InputToken, Spacing};
 use crate::kind::TokenSet;
 use crate::lexer::Token;
-use crate::{Entry, SyntaxError, SyntaxKind, grammar};
+use crate::{Entry, SyntaxError, SyntaxFix, SyntaxKind, grammar};
 
 /// How deeply code can be nested before the parser gives up (ARC-20).
 const MAX_NESTING: u32 = 200;
@@ -332,6 +332,16 @@ impl Parser<'_> {
     /// Reports an error about the current token. Only the first error at each token counts,
     /// because the others are usually caused by it.
     pub(crate) fn error(&mut self, rule: SpecRule, message: impl Into<String>) {
+        self.error_with(rule, message, None);
+    }
+
+    /// Like [`Parser::error`], with a change that solves it.
+    pub(super) fn error_with(
+        &mut self,
+        rule: SpecRule,
+        message: impl Into<String>,
+        fix: Option<SyntaxFix>,
+    ) {
         if self.last_error != Some(self.position) {
             self.last_error = Some(self.position);
             let range = if self.is_cut_off() {
@@ -339,7 +349,9 @@ impl Parser<'_> {
             } else {
                 self.input.range(self.position)
             };
-            self.errors.push(SyntaxError::new(rule, range, message));
+            let mut error = SyntaxError::new(rule, range, message);
+            error.fix = fix;
+            self.errors.push(error);
         }
     }
 
