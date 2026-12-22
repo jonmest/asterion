@@ -371,4 +371,5 @@ The [page library `ui`](6-ui.md) lists every public function of [`examples/ui/sr
 - [`examples/notes_database`](../examples/notes_database) is a small one with SQLite, which is one file to run.
 - [The language](1-language.md) explains everything in order; most programs need its parts 1 to 6.
 - `asterion explain EFF-06` shows the rule behind a message.
+- `asterion debug` starts a debugger with your program. [The language](1-language.md) shows a session.
 - [`editors/`](../editors) has syntax colors for editors, and `asterion lsp` is the language server.

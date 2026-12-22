@@ -1974,6 +1974,45 @@ app = { modules = ["app"], uses = ["domain"] }
 adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
 ```
 
+### Looking for a mistake
+When a program does something else than you think, look at it while it runs. `asterion debug` builds a native program for a **debugger** and starts the one that you have, `gdb` or `lldb`. You then say where it stops, a **breakpoint**, and go on from line to line:
+
+```text
+$ asterion debug examples/word_count README.md
+(gdb) break main.ast:46
+(gdb) run
+Thread 3 "program" hit Breakpoint 1, count_text (
+    text="# Asterion\n\nA small, strictly typed language for application"...)
+    at src/main.ast:46
+46	      words = words + 1
+(gdb) info locals
+character = '#'
+in_word = false
+words = 0
+lines = 0
+(gdb) next
+47	      in_word = true
+```
+
+These commands of `gdb` are enough for most questions. Pressing Enter does the last one again:
+
+| Command | What it does |
+|---|---|
+| `break orders.ast:11`, `break orders.total` | Stops at a line, or at the start of a function |
+| `run`, `continue` | Starts the program, and goes on after a stop |
+| `next`, `step`, `finish` | Goes to the next line, into the function that the line calls, and out of the function |
+| `bt`, `up`, `down` | Lists the calls, and goes to the code that called this one, and back |
+| `info locals`, `info args`, `print order.lines` | Shows the variables, the parameters, and one value |
+| `tasks`, `task 3`, `task main` | Lists the tasks with what they do, and goes to one: then `bt` and `info locals` are about it |
+
+- A panic stops the program where it happened, before it ends, so `info locals` still has the values that led to it.
+- `asterion debug --test "the total"` runs the first test with this text in its module and name, and not `main`.
+- Ctrl-C stops a program that hangs. `tasks` then says what each task waits for.
+- `lldb` has the same commands but for these: `breakpoint set -f orders.ast -l 11`, `frame variable`, and `expression order->lines`. `task 3` lists the calls of a task there, without its variables.
+- The program is not optimized, so it is slower than one of `asterion build`, and all tasks run on one thread.
+
+In VS Code, with [our extension](../editors/vscode/README.md) and gdb 14 or later, click left of a line and press F5. The browser debugs a page.
+
 ### A container image
 Most servers run programs from **images**: a program packed with the files it needs. `asterion build --image` writes one for a native program, as one file and without Docker:
 
