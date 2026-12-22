@@ -3,37 +3,23 @@
 //! (`design/decisions/0029-the-native-spine.md`).
 
 use std::io::{self, Write};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, ExitStatus};
 
 use asterion_codegen_native::Machine;
-use asterion_compile::{Library, Program};
+use asterion_compile::{Library, PackageTarget, Program};
 use asterion_mir_counts::Slip;
 use asterion_mir_verify::Stage;
 use asterion_span::{FileId, UnorderedSet};
 
+use crate::changes::api;
 use crate::disk;
 use crate::program;
+use crate::run::Replace;
 use crate::text;
 
 use super::starts::{self, Start};
-
-/// What the build of an executable is for.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Purpose {
-    /// It runs `main`.
-    Main,
-    /// It runs the tests.
-    Tests,
-}
-
-/// Whether the runtime library for a machine is there, which `asterion build` puts into each
-/// executable.
-pub(crate) fn is_available(machine: Machine) -> bool {
-    [Start::Plain, Start::Full]
-        .into_iter()
-        .all(|start| runtime_path(start, machine).is_ok_and(|path| disk::is_file(&path)))
-}
 
 /// Writes the executable of the program at `path` into `dist`, named after the package.
 pub(crate) fn build(
@@ -53,7 +39,7 @@ pub(crate) fn built(
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<Option<PathBuf>> {
-    let Some(Executable { bytes, name }) = executable(path, machine, library, Purpose::Main, err)?
+    let Some(Executable { bytes, name }) = executable(path, machine, library, Wanted::Build, err)?
     else {
         return Ok(None);
     };
@@ -76,11 +62,15 @@ pub(crate) fn run(
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
     let library = Library::new();
-    let Some(Executable { bytes, .. }) = executable(path, machine, &library, Purpose::Main, err)?
+    let Some(Executable { bytes, .. }) = executable(path, machine, &library, Wanted::Run, err)?
     else {
         return Ok(ExitCode::FAILURE);
     };
-    start(&bytes, machine, arguments, Objects::Unchecked, err)
+    let how = How {
+        objects: Objects::Unchecked,
+        replace: Replace::Yes,
+    };
+    start(&bytes, machine, arguments, how, err)
 }
 
 /// Runs the tests of the program at `path`. The runtime library counts the objects, and a test
@@ -90,13 +80,18 @@ pub(crate) fn test(
     path: &Path,
     machine: Machine,
     library: &Library,
+    replace: Replace,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let Some(Executable { bytes, .. }) = executable(path, machine, library, Purpose::Tests, err)?
+    let Some(Executable { bytes, .. }) = executable(path, machine, library, Wanted::Test, err)?
     else {
         return Ok(ExitCode::FAILURE);
     };
-    start(&bytes, machine, &[], Objects::Checked, err)
+    let how = How {
+        objects: Objects::Checked,
+        replace,
+    };
+    start(&bytes, machine, &[], how, err)
 }
 
 /// Whether the runtime library checks the objects: it fails if one is left alive, and stops when
@@ -107,18 +102,39 @@ enum Objects {
     Unchecked,
 }
 
-/// Runs an executable from a temporary file, and removes the file when it ends. One for another
-/// machine runs through the program that `ASTERION_RUN_WITH` names, or by itself if the system
-/// knows how to run it.
+/// How an executable runs.
+#[derive(Clone, Copy)]
+struct How {
+    objects: Objects,
+    replace: Replace,
+}
+
+/// Runs an executable. `asterion` becomes the program if nothing has to happen after it, so a
+/// signal reaches the program and no child outlives `asterion` (PRG-05). A machine that does not
+/// run programs from memory gets a temporary file instead, and so does a program for another
+/// machine, which runs through the program that `ASTERION_RUN_WITH` names, or by itself if the
+/// system knows how to run it.
 fn start(
     bytes: &[u8],
     machine: Machine,
     arguments: &[String],
-    objects: Objects,
+    how: How,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let file = disk::temporary_executable("asterion-native", bytes)?;
     let is_here = Machine::here() == Some(machine);
+    let in_memory = is_here.then(|| disk::executable_in_memory("asterion-native", bytes));
+    if let Some((_file, path)) = in_memory.flatten() {
+        let mut command = Command::new(path);
+        command.arg0("asterion-native");
+        prepare(&mut command, arguments, how);
+        if how.replace == Replace::Yes {
+            // This comes back only if the system refuses the file.
+            let _refused = command.exec();
+        } else if let Ok(status) = command.status() {
+            return Ok(code_of(status));
+        }
+    }
+    let file = disk::temporary_executable("asterion-native", bytes)?;
     let mut command = match disk::variable("ASTERION_RUN_WITH").filter(|_| !is_here) {
         Some(program) => {
             let mut command = Command::new(program);
@@ -127,11 +143,7 @@ fn start(
         }
         None => Command::new(&file),
     };
-    command.args(arguments);
-    if objects == Objects::Checked {
-        command.env("ASTERION_CHECK_OBJECTS", "2");
-        command.envs(text::color_variable().map(|name| (name, "1")));
-    }
+    prepare(&mut command, arguments, how);
     let status = command.status();
     disk::remove(&file)?;
     let status = match status {
@@ -146,10 +158,31 @@ fn start(
         }
         status => status?,
     };
+    Ok(code_of(status))
+}
+
+/// Gives the program its arguments and what the runtime library reads from the environment.
+fn prepare(command: &mut Command, arguments: &[String], how: How) {
+    command.args(arguments);
+    if how.objects == Objects::Checked {
+        command.env("ASTERION_CHECK_OBJECTS", "2");
+        command.envs(text::color_variable().map(|name| (name, "1")));
+    }
+}
+
+/// The exit code of a program that ended. There is none if a signal ended it.
+fn code_of(status: ExitStatus) -> ExitCode {
     let code = status.code().map(u8::try_from);
-    Ok(code
-        .and_then(Result::ok)
-        .map_or(ExitCode::FAILURE, ExitCode::from))
+    code.and_then(Result::ok)
+        .map_or(ExitCode::FAILURE, ExitCode::from)
+}
+
+/// What an executable is wanted for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Wanted {
+    Build,
+    Run,
+    Test,
 }
 
 /// An executable, and the name of its file.
@@ -163,27 +196,38 @@ fn executable(
     path: &Path,
     machine: Machine,
     library: &Library,
-    purpose: Purpose,
+    wanted: Wanted,
     err: &mut impl Write,
 ) -> io::Result<Option<Executable>> {
-    let compiled = match purpose {
-        Purpose::Main => program::compile(path, library, err)?,
-        Purpose::Tests => program::compile_tests(path, library, err)?,
+    let compiled = match wanted {
+        Wanted::Build | Wanted::Run => {
+            program::compile(path, Some(PackageTarget::Native), library, err)?
+        }
+        Wanted::Test => program::compile_tests(path, PackageTarget::Native, library, err)?,
     };
     let Some(mut compiled) = compiled else {
         return Ok(None);
     };
-    let Some(program) = compiled.compilation.program.take() else {
+    // The accepted APIs are compared by a build and by the tests (PRG-27).
+    if wanted != Wanted::Run && compiled.compilation.program.is_some() {
+        api::warn(path, &compiled.compilation.apis, err)?;
+    }
+    let Some(mut program) = compiled.compilation.program.take() else {
         return Ok(None);
     };
+    // The tests of modules for the browser run there only (PKG-03).
+    program.tests.retain(|test| {
+        let is_for_browser = compiled.targets.is_browser_module(&test.module);
+        wanted != Wanted::Test || !is_for_browser
+    });
     let name = compiled.places.first().and_then(|place| place.name.clone());
-    let program = match purpose {
-        Purpose::Main if program.main.is_none() => {
+    let program = match wanted {
+        Wanted::Test => program.for_tests(),
+        Wanted::Build | Wanted::Run if program.main.is_none() => {
             program::no_main(path, err)?;
             return Ok(None);
         }
-        Purpose::Main => program.for_main(),
-        Purpose::Tests => program.for_tests(),
+        Wanted::Build | Wanted::Run => program.for_main(),
     };
     let standard = standard_files(&program, library);
     let Some(image) = image(&program, machine, &standard, err)? else {

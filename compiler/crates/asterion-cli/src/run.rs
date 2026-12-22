@@ -1,4 +1,4 @@
-//! `asterion run`
+//! `asterion run` for the browser: the JavaScript of a page or of its tests, with Node.
 
 use std::io::{self, ErrorKind, Write};
 use std::iter;
@@ -8,9 +8,8 @@ use std::process::{Child, Command, ExitCode};
 use std::thread;
 use std::time::Duration;
 
-use asterion_compile::Library;
+use asterion_compile::{Library, PackageTarget};
 
-use crate::build::starts;
 use crate::disk;
 use crate::program::{self, Wanted};
 
@@ -26,17 +25,13 @@ pub(crate) enum Replace {
 /// Runs the program at `path` with `arguments` (PRG-12), and ends with its exit code (PRG-05).
 pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io::Result<ExitCode> {
     let library = Library::new();
-    let compiled = program::compile(path, &library, err)?;
+    let compiled = program::compile(path, Some(PackageTarget::Browser), &library, err)?;
     let Some((Some(program), places)) =
         compiled.map(|compiled| (compiled.compilation.program, compiled.places))
     else {
         return Ok(ExitCode::FAILURE);
     };
     let program = program.for_main();
-    if let Some(problem) = starts::only_native(&program, &library) {
-        writeln!(err, "error: {problem}")?;
-        return Ok(ExitCode::FAILURE);
-    }
     let functions = program.foreign.iter().map(|function| Wanted {
         name: &function.name,
         file: &function.file,
@@ -231,7 +226,8 @@ fn node_error(error: io::Error, err: &mut impl Write) -> io::Result<ExitCode> {
     }
     writeln!(
         err,
-        "programs run with Node, which is not installed: https://nodejs.org"
+        "the JavaScript of a page runs here with Node, which is not installed: \
+         https://nodejs.org. Native programs do not need it"
     )?;
     Ok(ExitCode::FAILURE)
 }

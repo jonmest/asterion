@@ -61,13 +61,6 @@ pub(crate) fn needed(program: &Program, library: &Library) -> Start {
         .unwrap_or(Start::Plain)
 }
 
-/// Why `program` cannot become JavaScript, if it reaches something that only the native target has.
-pub(crate) fn only_native(program: &Program, library: &Library) -> Option<&'static str> {
-    (needed(program, library) == Start::Postgres).then_some(
-        "this program connects to Postgres, which only the native target can: use `--target native`",
-    )
-}
-
 /// The start program that the operations in some code need.
 fn needed_by(body: &Body, library: &Library) -> Start {
     let mut needed = Start::Plain;

@@ -9,6 +9,7 @@ mod layers;
 mod lsp;
 mod new;
 mod programs;
+mod targets;
 mod trust;
 mod versions;
 mod workspaces;

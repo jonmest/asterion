@@ -146,6 +146,7 @@ fn read(root: &Path, err: &mut Vec<u8>) -> io::Result<Option<Vec<Package>>> {
             line: package.version.as_ref().map(Version::line),
             dependencies: package.dependencies,
             layers: package.layers,
+            targets: package.targets.package,
             offers,
             sources,
         });

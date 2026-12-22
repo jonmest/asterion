@@ -6,7 +6,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use asterion_compile::{Compilation, Library, Origin, Package, Source, Used};
+use asterion_compile::{
+    Compilation, Library, Origin, Package, PackageTarget, PackageTargets, Source, Used,
+};
 use asterion_render::Sources;
 
 use crate::build::record;
@@ -25,6 +27,8 @@ pub(crate) struct Compiled {
     pub(crate) places: Vec<Place>,
     /// The version that its `asterion.toml` gives it.
     pub(crate) version: Option<Version>,
+    /// What it is compiled for (PKG-03).
+    pub(crate) targets: PackageTargets,
     /// The packages that its `asterion.toml` trusts (PKG-11).
     pub(crate) trusted: Vec<String>,
     /// The packages that only its tests can reach (PKG-18).
@@ -43,19 +47,28 @@ pub(crate) struct Place {
     pub(crate) version: Option<Version>,
 }
 
-/// Compiles the program at `path` with `library`, and shows its problems. `None` if its files
-/// cannot be read.
+/// Compiles the program at `path` with `library` for `target`, if a command chose one, and shows
+/// its problems. `None` if its files cannot be read.
 pub(crate) fn compile(
     path: &Path,
+    target: Option<PackageTarget>,
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
-    compile_as(path, Mode::Keep, library, err)
+    let request = Request {
+        mode: Mode::Keep,
+        files: Files::Program,
+        trust: Trust::Checked,
+        target,
+        library,
+    };
+    compile_files(&Target::Program(path), &request, err)
 }
 
 /// Compiles the program at `path` together with its test files (MOD-03).
 pub(crate) fn compile_tests(
     path: &Path,
+    target: PackageTarget,
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
@@ -63,6 +76,7 @@ pub(crate) fn compile_tests(
         mode: Mode::Keep,
         files: Files::WithTests,
         trust: Trust::Checked,
+        target: Some(target),
         library,
     };
     compile_files(&Target::Program(path), &request, err)
@@ -105,6 +119,8 @@ pub(crate) struct Request<'library> {
     pub(crate) mode: Mode,
     pub(crate) files: Files,
     pub(crate) trust: Trust,
+    /// The target that a command was told to use, or uses (PKG-03).
+    pub(crate) target: Option<PackageTarget>,
     /// The standard library, which the compilations of one process share.
     pub(crate) library: &'library Library,
 }
@@ -136,6 +152,7 @@ pub(crate) fn compile_as(
         mode,
         files: Files::Program,
         trust: Trust::Checked,
+        target: None,
         library,
     };
     compile_files(&Target::Program(path), &request, err)
@@ -159,6 +176,7 @@ pub(crate) fn compile_fetched(
         mode,
         files: Files::Program,
         trust: Trust::Checked,
+        target: None,
         library: &Library::new(),
     };
     compile_files(&target, &request, err)
@@ -198,11 +216,15 @@ pub(crate) fn compile_files(
             foreign: folder(&package.folder),
             version: package.version.clone(),
         });
+        // Only the program itself is for what a command was told to use.
+        let asked = request.target.filter(|_| packages.is_empty());
+        let targets = package.targets.or_asked(asked);
         packages.push(Package {
             name: package.name,
             line: package.version.as_ref().map(Version::line),
             dependencies: package.dependencies,
             layers: package.layers,
+            targets,
             offers,
             sources,
         });
@@ -214,6 +236,7 @@ pub(crate) fn compile_files(
         return Ok(None);
     }
     let read = record::sources(&packages);
+    let targets = packages.first().map(|package| package.targets.clone());
     let compilation = asterion_compile::compile_packages(request.library, packages);
     let sources = Sources {
         files: &compilation.files,
@@ -225,6 +248,7 @@ pub(crate) fn compile_files(
         version: places.first().and_then(|place| place.version.clone()),
         compilation,
         places,
+        targets: targets.unwrap_or_default(),
         trusted,
         only_for_tests,
         read,

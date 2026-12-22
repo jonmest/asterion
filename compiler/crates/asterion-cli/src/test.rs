@@ -1,10 +1,10 @@
-//! `asterion test`
+//! `asterion test` for the browser.
 
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use asterion_compile::Library;
+use asterion_compile::{Library, PackageTarget};
 
 use crate::changes;
 use crate::program::{self, Wanted};
@@ -18,7 +18,7 @@ pub(crate) fn run(
     replace: Replace,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let compiled = program::compile_tests(path, library, err)?;
+    let compiled = program::compile_tests(path, PackageTarget::Browser, library, err)?;
     if let Some(compiled) = compiled
         .as_ref()
         .filter(|compiled| compiled.compilation.program.is_some())

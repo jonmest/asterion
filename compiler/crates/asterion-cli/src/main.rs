@@ -22,13 +22,13 @@ use std::process::ExitCode;
 
 use asterion_compile::Library;
 use asterion_lsp::Ending;
-use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::build::app;
 use crate::build::target::{self, Target};
 use crate::changes::commands;
 use crate::packages::new::{self, Kind};
+use crate::packages::targets::Purpose;
 use crate::packages::{editor, workspace};
 use crate::run::Replace;
 
@@ -91,18 +91,21 @@ fn main() -> io::Result<ExitCode> {
 
 /// Runs `asterion build`, for the target that the arguments choose.
 fn build_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
-    let target = target::chosen(arguments);
-    // The page and the service of an app are built together (PKG-30).
-    let is_chosen = arguments.value_source("target") == Some(ValueSource::CommandLine);
-    let service = is_chosen.then_some(target);
+    let asked = target::asked(arguments);
     let path = program_path(arguments);
-    if let Some(code) = app::build_at(path, service, &mut io::stderr().lock())? {
+    // The page and the service of an app are built together (PKG-30).
+    if let Some(code) = app::build_at(path, asked, &mut io::stderr().lock())? {
         return Ok(code);
     }
-    each(path, Heading::Errors, |path, std, _, err| match target {
-        Target::JavaScript => build::run(path, std, err),
-        Target::Native(machine) => build::native::build(path, machine, std, err),
-    })
+    each(
+        path,
+        Heading::Errors,
+        |path, std, _, err| match target::chosen(path, asked, Purpose::Program, err)? {
+            Some(Target::Browser) => build::run(path, std, err),
+            Some(Target::Native(machine)) => build::native::build(path, machine, std, err),
+            None => Ok(ExitCode::FAILURE),
+        },
+    )
 }
 
 /// Runs `asterion run`, on the target that the arguments choose.
@@ -110,21 +113,25 @@ fn run_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let passed = arguments.get_many::<String>("arguments");
     let passed: Vec<String> = passed.into_iter().flatten().cloned().collect();
     let (path, err) = (program_path(arguments), &mut io::stderr().lock());
-    match target::chosen(arguments) {
-        Target::JavaScript => run::run(path, &passed, err),
-        Target::Native(machine) => build::native::run(path, machine, &passed, err),
+    match target::chosen(path, target::asked(arguments), Purpose::Program, err)? {
+        Some(Target::Browser) => run::run(path, &passed, err),
+        Some(Target::Native(machine)) => build::native::run(path, machine, &passed, err),
+        None => Ok(ExitCode::FAILURE),
     }
 }
 
 /// Runs `asterion test`, on the target that the arguments choose.
 fn test_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
-    let path = program_path(arguments);
-    match target::chosen(arguments) {
-        Target::JavaScript => each(path, Heading::Output, test::run),
-        Target::Native(machine) => each(path, Heading::Output, |path, std, _, err| {
-            build::native::test(path, machine, std, err)
-        }),
-    }
+    let (path, asked) = (program_path(arguments), target::asked(arguments));
+    each(
+        path,
+        Heading::Output,
+        |path, std, replace, err| match target::chosen(path, asked, Purpose::Tests, err)? {
+            Some(Target::Browser) => test::run(path, std, replace, err),
+            Some(Target::Native(machine)) => build::native::test(path, machine, std, replace, err),
+            None => Ok(ExitCode::FAILURE),
+        },
+    )
 }
 
 /// Runs `asterion new` or `asterion init`, if it is one of them (PKG-20).
@@ -250,7 +257,7 @@ fn command() -> Command {
         .subcommand(
             about_program(
                 "build",
-                "Writes a program as JavaScript that a page can load, or as an executable, into `dist`",
+                "Writes a program into `dist`: an executable, or JavaScript for a page",
             )
             .arg(target::argument()),
         )

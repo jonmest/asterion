@@ -26,6 +26,12 @@ pub(crate) fn manifest(name: &str, dependencies: &[&str]) -> String {
     format!("[package]\nname = \"{name}\"\n\n[dependencies]\n{lines}")
 }
 
+/// The same for a page, or for a package that calls JavaScript (PKG-03).
+pub(crate) fn page_manifest(name: &str, dependencies: &[&str]) -> String {
+    let targets = format!("name = \"{name}\"\ntargets = [\"browser\"]\n");
+    manifest(name, dependencies).replacen(&format!("name = \"{name}\"\n"), &targets, 1)
+}
+
 /// What `asterion run` says about packages that cannot be used.
 pub(crate) fn problem(name: &str, files: &[(&str, &str)]) -> String {
     let folder = folder_with(name, files);

@@ -8,6 +8,7 @@ pub(crate) mod manifest;
 pub(crate) mod new;
 pub(crate) mod offers;
 pub(crate) mod search;
+pub(crate) mod targets;
 pub(crate) mod update;
 pub(crate) mod version;
 pub(crate) mod workspace;

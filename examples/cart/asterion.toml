@@ -1,5 +1,6 @@
 [package]
 name = "cart"
+targets = ["browser"]
 
 [dependencies]
 shop_api = { path = "../shop_api" }

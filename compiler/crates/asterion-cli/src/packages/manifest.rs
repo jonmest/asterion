@@ -4,10 +4,11 @@ use std::collections::BTreeSet;
 use std::fmt::{self, Display, Formatter};
 use std::path::{Component, Path};
 
-use asterion_compile::Layer;
+use asterion_compile::{Layer, PackageTargets};
 use toml::de::Error;
 
 use crate::packages::layers;
+use crate::packages::targets;
 use crate::packages::version::{Requirement, Version};
 use toml::{Table, Value};
 
@@ -15,7 +16,7 @@ use toml::{Table, Value};
 pub(crate) const FILE: &str = "asterion.toml";
 
 /// Keys of rules that are not part of the language yet.
-const LATER: [&str; 2] = ["asterion", "targets"];
+const LATER: [&str; 1] = ["asterion"];
 
 /// The content of an `asterion.toml`.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -29,6 +30,8 @@ pub(crate) struct Manifest {
     pub(crate) trusted: Vec<String>,
     /// The layers of the package (PKG-09).
     pub(crate) layers: Vec<Layer>,
+    /// What the package is compiled for, if the file says it (PKG-03).
+    pub(crate) targets: Option<PackageTargets>,
 }
 
 /// A line of `[dependencies]`.
@@ -79,6 +82,10 @@ pub(crate) enum ManifestError {
     /// A key of a rule that is not part of the language yet.
     NotYet(String),
     UnknownKey(String),
+    /// A name in `targets` that is no target, or no name at all (PKG-03).
+    Target(String),
+    /// `browser_modules` in a package that is not for both targets (PKG-03).
+    BrowserModules,
     /// The file of a workspace, where the file of a package is needed (PKG-04).
     Workspace,
     NoName,
@@ -137,6 +144,22 @@ impl Display for ManifestError {
             Self::Syntax(problem) => write!(f, "{}", problem.trim_end()),
             Self::NotYet(key) => write!(f, "`{key}` is not supported yet"),
             Self::UnknownKey(key) => write!(f, "`{key}` is not a key of `{FILE}`"),
+            Self::Target(name) => {
+                if name == "node" {
+                    f.write_str("Node is not a target: a service is a native program. ")?;
+                } else if !name.is_empty() {
+                    write!(f, "`{name}` is not a target. ")?;
+                }
+                write!(
+                    f,
+                    "`targets` is `[\"native\"]`, `[\"browser\"]`, or `[\"native\", \"browser\"]`"
+                )
+            }
+            Self::BrowserModules => write!(
+                f,
+                "`browser_modules` is for a package that is for both targets: write `targets = \
+                 [\"native\", \"browser\"]` too, or leave it out"
+            ),
             Self::Workspace => write!(
                 f,
                 "this file describes a workspace, not a package: name one of its packages"
@@ -257,7 +280,8 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
         ],
     )?;
     let package = section(&table, "package")?.ok_or(ManifestError::NoName)?;
-    only_keys(package, &["name", "version"])?;
+    let [targets, browser_modules] = targets::KEYS;
+    only_keys(package, &["name", "version", targets, browser_modules])?;
     let version = match package.get("version") {
         Some(Value::String(text)) => {
             let wrong = || ManifestError::Number(text.clone());
@@ -292,6 +316,7 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
         dev_dependencies,
         trusted: trusted(&table)?,
         layers,
+        targets: targets::parse(package)?,
     })
 }
 
@@ -485,6 +510,7 @@ mod tests {
             dev_dependencies: Vec::new(),
             trusted: Vec::new(),
             layers: Vec::new(),
+            targets: None,
         };
         assert_eq!(parse(text), Ok(expected));
     }
