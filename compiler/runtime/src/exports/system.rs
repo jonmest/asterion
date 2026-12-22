@@ -4,7 +4,7 @@
 
 use asterion_runtime_io as io;
 use asterion_runtime_io::machine::{clock, digests, env, input, passwords, random};
-use asterion_runtime_io::reactor;
+use asterion_runtime_io::reactor::{self, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
@@ -53,7 +53,8 @@ pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
 pub(crate) extern "C" fn ast_password_key(password: u64, salt: u64) -> Pair {
     let password = text::bytes(password).to_vec();
     let salt = bytes::to_vec(salt);
-    let waited = reactor::wait_blocking(move || passwords::derive(&password, &salt));
+    let waited =
+        reactor::wait_blocking(Work::Password, move || passwords::derive(&password, &salt));
     results::answer(waited, |key| bytes::array(&key))
 }
 

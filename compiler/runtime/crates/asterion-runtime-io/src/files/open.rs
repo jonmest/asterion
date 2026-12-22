@@ -15,7 +15,7 @@ use asterion_runtime_values::{text, values};
 
 use super::problems::{self, Call, FileProblem};
 use crate::handles::{self, Handle};
-use crate::reactor;
+use crate::reactor::{self, Work};
 use crate::results;
 
 /// The most that one read of the system takes.
@@ -62,7 +62,7 @@ pub fn open(path: u64, mode: u64) -> Pair {
     let path = text::string(path);
     let mode = mode_of(mode);
     let given = path.clone();
-    let opened = reactor::wait_blocking(move || open_file(given, mode));
+    let opened = reactor::wait_blocking(Work::File, move || open_file(given, mode));
     results::answer(opened, |result| match result {
         Ok(file) => {
             let number = handles::number(Handle::File);
@@ -132,7 +132,7 @@ fn with_file<T: Send + 'static>(
     make: impl FnOnce(T) -> u64,
 ) -> Pair {
     let file = file_of(file);
-    let waited = reactor::wait_blocking(move || {
+    let waited = reactor::wait_blocking(Work::File, move || {
         let mut file = file.lock().unwrap_or_else(PoisonError::into_inner);
         work(&mut file)
     });

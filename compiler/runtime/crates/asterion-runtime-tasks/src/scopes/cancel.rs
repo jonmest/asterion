@@ -171,7 +171,7 @@ fn unhook(world: &mut World, task: &Cell, reason: Reason) {
         }
         Reason::Scope | Reason::Turn => {}
         Reason::Lock(lock) => locks::unhook(world, lock, task.id),
-        Reason::Outside => {
+        Reason::Outside(_) => {
             let work = task.hot().outside.clone();
             if let Some(work) = work {
                 outside::unhook(&work);

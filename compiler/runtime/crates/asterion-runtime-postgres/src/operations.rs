@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 
 use asterion_runtime_io::handles::{self, Handle};
-use asterion_runtime_io::reactor::{self, Waited};
+use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -76,7 +76,7 @@ fn wait<T: Send + 'static>(work: impl Future<Output = T> + Send + 'static) -> Wa
         context.waker().wake_by_ref();
         Poll::Pending
     });
-    reactor::wait(async move {
+    reactor::wait(Work::Database, async move {
         there.await;
         work.await
     })

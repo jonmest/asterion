@@ -24,6 +24,7 @@ internal = [
     "asterion-abi",
     "asterion-runtime-fibers",
     "asterion-runtime-http",
+    "asterion-runtime-inspect",
     "asterion-runtime-io",
     "asterion-runtime-objects",
     "asterion-runtime-panics",
@@ -105,6 +106,11 @@ internal = [
     "asterion-runtime-values",
 ]
 external = ["libc", "ring", "tokio"]
+
+# Looking into a running program: what every task does (decision 0045).
+[crates.asterion-runtime-inspect]
+internal = ["asterion-runtime-panics", "asterion-runtime-tasks"]
+external = []
 
 # Tasks, schedulers, scopes, channels, publishers, locks, turns, and the park interface.
 [crates.asterion-runtime-tasks]

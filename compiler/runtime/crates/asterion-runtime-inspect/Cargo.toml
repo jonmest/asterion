@@ -1,0 +1,13 @@
+[package]
+name = "asterion-runtime-inspect"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+asterion-runtime-panics.workspace = true
+asterion-runtime-tasks.workspace = true
+
+[lints]
+workspace = true

@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_runtime_io::handles::{self, Handle};
-use asterion_runtime_io::reactor::{self, Waited};
+use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
 use http_body_util::{BodyExt, Limited};
@@ -138,7 +138,7 @@ fn open_with(request: u64, keys: Option<&TlsKeys>) -> Pair {
         headers: request.headers,
         body: Sent::Whole(body),
     };
-    let waited = reactor::wait(exchange(asked));
+    let waited = reactor::wait(Work::Answer, exchange(asked));
     results::answer(waited, |answered| match answered {
         Ok(response) => stream_of(response, &url),
         Err(problem) => problem.failure(&url),

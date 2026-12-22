@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use asterion_runtime_io::reactor::{self, Waited};
+use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -95,7 +95,7 @@ pub fn read(stream: u64, count: u64) -> Pair {
         return results::answer(Waited::Done(()), |()| results::ok_object(bytes::array(&[])));
     }
     let count = usize::try_from(count).unwrap_or(usize::MAX);
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::BodyRead, async move {
         let mut reading = found.reading.lock().await;
         let Some(gone) = &found.gone else {
             return next(&mut reading, count).await;

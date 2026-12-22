@@ -12,6 +12,8 @@ mod files;
 #[cfg(test)]
 mod image;
 #[cfg(test)]
+mod inspect;
+#[cfg(test)]
 mod postgres;
 #[cfg(test)]
 mod program;

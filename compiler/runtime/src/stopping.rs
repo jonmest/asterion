@@ -1,20 +1,22 @@
 //! Ctrl-C and `SIGTERM` (PRG-05): the system asks the program to stop. `main` is stopped as a task
 //! that is cancelled, so its pending `defer` expressions run, and when its tasks ended, the program
 //! ends by the same signal, as on JavaScript. A second request ends the program at once. As on
-//! JavaScript, there is no time limit for the `defer` expressions.
+//! JavaScript, there is no time limit for the `defer` expressions. And `SIGQUIT` (PRG-55): a person
+//! asks what every task does, which is written to the standard error, and the program goes on.
 //!
-//! The two signals are blocked on every thread, and one thread of its own waits for them and notes
-//! the request with the tasks (`tasks::ask`), which stop `main`.
+//! The signals are blocked on every thread, and one thread of its own waits for them and notes a
+//! request to stop with the tasks (`tasks::ask`), which stop `main`.
 
 use std::mem;
 use std::ptr;
 use std::thread;
 
+use asterion_runtime_inspect as inspect;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
 use asterion_runtime_tasks as tasks;
 
-/// The set of the two signals.
+/// The set of the three signals.
 fn signals() -> libc::sigset_t {
     // SAFETY: an all-zero `sigset_t` is a valid value, which `sigemptyset` sets anew.
     let mut set: libc::sigset_t = unsafe { mem::zeroed() };
@@ -24,10 +26,12 @@ fn signals() -> libc::sigset_t {
     unsafe { libc::sigaddset(&raw mut set, libc::SIGINT) };
     // SAFETY: as above.
     unsafe { libc::sigaddset(&raw mut set, libc::SIGTERM) };
+    // SAFETY: as above.
+    unsafe { libc::sigaddset(&raw mut set, libc::SIGQUIT) };
     set
 }
 
-/// Blocks the two signals on the calling thread, and on every thread that it starts from now on,
+/// Blocks the signals on the calling thread, and on every thread that it starts from now on,
 /// and starts the thread that waits for them. Called before any other thread starts.
 pub(crate) fn install() {
     let set = signals();
@@ -43,13 +47,19 @@ pub(crate) fn install() {
     drop(started);
 }
 
-/// Waits for the signals: the first one stops `main`, the second one ends the program.
+/// Waits for the signals: the first request to stop stops `main`, and the second one ends the
+/// program.
 fn wait_for_signals() {
     let set = signals();
     loop {
         let mut signal = 0;
         // SAFETY: `set` holds signals that every thread blocks, and `signal` is valid for writing.
         if unsafe { libc::sigwait(&raw const set, &raw mut signal) } != 0 {
+            continue;
+        }
+        if signal == libc::SIGQUIT {
+            // With an empty line after it, so that one text after another can be read.
+            console::print_error_line(inspect::text_of_tasks().as_bytes());
             continue;
         }
         let first = tasks::ask(signal);

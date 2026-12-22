@@ -27,12 +27,13 @@ image.
 
 ## The crates
 
-The workspace is the start program on top of eight crates in layers (decision 0030). A crate uses
+The workspace is the start program on top of nine crates in layers (decision 0030). A crate uses
 only the crates below it, as `compiler/layers.toml` says, and each has a README of its own.
 
 ```text
 asterion-runtime (asterion-start)   the start, the table of exports, Ctrl-C        libc
 asterion-runtime-http               web servers and the client                     hyper, rustls, compression, tokio
+asterion-runtime-inspect            what every task does
 asterion-runtime-postgres           the client of Postgres                         tokio-postgres, rustls, tokio
 asterion-runtime-io                 files, the network, the reactor, the machine   tokio, libc
 asterion-runtime-tasks              schedulers, scopes, channels, locks, park      tokio
@@ -55,7 +56,8 @@ time.
 2. `load.rs` reads the trailer at the end of `/proc/self/exe`, maps the image privately into
    memory, copies the table of runtime functions (`table.rs`) into the image, adds the image base
    to every listed fixup, and makes the code pages executable.
-3. A program with `main` starts the thread that waits for Ctrl-C and `SIGTERM` (`stopping.rs`).
+3. A program with `main` starts the thread that waits for Ctrl-C, `SIGTERM`, and `SIGQUIT`
+   (`stopping.rs`).
 4. `start.rs` runs the code that computes values outside functions, then `main` or the test
    runner, on a thread with a guarded stack.
 5. A normal end returns the program's exit code. A failure is printed. If object checking is on,
@@ -79,6 +81,7 @@ time.
 - **Files, the network, the clock, input, arguments, random bytes.** `asterion-runtime-io`.
 - **The web.** `asterion-runtime-http`.
 - **Postgres.** `asterion-runtime-postgres`.
+- **Looking into a running program.** `asterion-runtime-inspect`.
 
 ## Heads-up when changing it
 
