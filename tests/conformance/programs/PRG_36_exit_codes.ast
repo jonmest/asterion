@@ -1,5 +1,7 @@
 // [PRG-36]
 
+import std/testing with assert_panics
+
 test "an exit code is a number from 0 to 255" {
   assert(exit_code(0) == exit_code(0))
   assert(exit_code(7) != exit_code(8))
