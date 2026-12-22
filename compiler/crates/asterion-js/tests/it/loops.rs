@@ -281,9 +281,10 @@ fn declared_types(names: &Names) -> Vec<TypeDeclaration> {
         fields: Box::default(),
     };
     let range = [
-        field("from", t.clone()),
-        field("to", t),
-        field("has_end", Ty::Bool),
+        field("first", t.clone()),
+        field("last", t),
+        field("step", Ty::Integer(Integer::U64)),
+        field("is_empty", Ty::Bool),
     ];
     let countdown = Definition::Record([field("from", I64)].into());
     let link = VariantType {
@@ -329,12 +330,18 @@ fn named(names: &Names, home: Home, name: &str, arguments: &[Ty]) -> Ty {
     }
 }
 
-/// `0..10` as the prelude makes it, without the upper end.
+/// `0..10` as the prelude makes it.
 fn range_of_ten(code: &mut Writer, ty: &Ty) -> ExprId {
-    let from = code.number(0);
-    let to = code.number(10);
-    let end = code.add(Expr::Literal(Literal::Bool(false)));
-    let fields = [("from", from), ("to", to), ("has_end", end)];
+    let first = code.number(0);
+    let last = code.number(9);
+    let step = code.add(Expr::Literal(Literal::Integer(1, Integer::U64)));
+    let is_empty = code.add(Expr::Literal(Literal::Bool(false)));
+    let fields = [
+        ("first", first),
+        ("last", last),
+        ("step", step),
+        ("is_empty", is_empty),
+    ];
     let fields = fields.map(|(name, value)| Field {
         name: name.to_owned(),
         value,

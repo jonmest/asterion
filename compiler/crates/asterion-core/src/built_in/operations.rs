@@ -161,6 +161,8 @@ pub enum TextOperation {
     /// The lines as an array. A line ends with `\n` or `\r\n`, and the last one can end with the
     /// text.
     Lines,
+    /// The pieces between spaces, tabs, `\n`, and `\r` as an array, without empty ones.
+    Words,
     /// The text without spaces, tabs, `\n`, and `\r` at the start. No other character is removed.
     TrimStart,
     /// The same for the end.
@@ -208,13 +210,14 @@ pub enum TextOperation {
 
 impl TextOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 26] = [
+    pub(super) const ALL: [Self; 27] = [
         Self::Contains,
         Self::StartsWith,
         Self::EndsWith,
         Self::Split,
         Self::SplitFirst,
         Self::Lines,
+        Self::Words,
         Self::TrimStart,
         Self::TrimEnd,
         Self::Replace,
@@ -246,6 +249,7 @@ impl TextOperation {
             Self::Split => "text_split",
             Self::SplitFirst => "text_split_first",
             Self::Lines => "text_lines",
+            Self::Words => "text_words",
             Self::TrimStart => "text_trim_start",
             Self::TrimEnd => "text_trim_end",
             Self::Replace => "text_replace",

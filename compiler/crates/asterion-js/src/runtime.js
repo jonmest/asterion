@@ -1176,6 +1176,7 @@ const $ = (() => {
   Object.assign(exported, {
     quote_character: (value) => `'${value === '"' ? value : value === "'" ? "\\'" : quote(value).slice(1, -1)}'`,
     char_code: (character) => character.codePointAt(0),
+    char_is_letter: (character) => /\p{Alphabetic}/u.test(character),
     char_from_code: (code) =>
       code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)
         ? { tag: "None" }
@@ -1208,6 +1209,7 @@ const $ = (() => {
       if (last !== "") lines.push(last);
       return lines;
     },
+    text_words: (text) => text.split(/[ \t\n\r]+/).filter((word) => word !== ""),
     // `trimStart` and `trimEnd` of JavaScript remove more kinds of space.
     text_trim_start: (text) => {
       let start = 0;

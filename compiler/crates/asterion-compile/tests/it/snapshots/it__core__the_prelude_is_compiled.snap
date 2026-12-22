@@ -485,41 +485,145 @@ fn impl Debug for (A,B,C).debug[A: Debug, B: Debug, C: Debug](#0 self: (A, B, C)
 fn impl Debug for (A,B,C,D).debug[A: Debug, B: Debug, C: Debug, D: Debug](#0 self: (A, B, C, D)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ", ", debug[C] by {#2}(#0.2), ", ", debug[D] by {#3}(#0.3), ")")
 fn impl Debug for (A,B,C,D,E).debug[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug](#0 self: (A, B, C, D, E)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ", ", debug[C] by {#2}(#0.2), ", ", debug[D] by {#3}(#0.3), ", ", debug[E] by {#4}(#0.4), ")")
 fn impl Debug for (A,B,C,D,E,F).debug[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F: Debug](#0 self: (A, B, C, D, E, F)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ", ", debug[C] by {#2}(#0.2), ", ", debug[D] by {#3}(#0.3), ", ", debug[E] by {#4}(#0.4), ", ", debug[F] by {#5}(#0.5), ")")
-fn impl Step for i8.after(#0 self: i8) i8.add(#0, 1i8)
-fn impl Step for i16.after(#0 self: i16) i16.add(#0, 1i16)
-fn impl Step for i32.after(#0 self: i32) i32.add(#0, 1i32)
-fn impl Step for i64.after(#0 self: i64) i64.add(#0, 1i64)
-fn impl Step for u8.after(#0 self: u8) u8.add(#0, 1u8)
-fn impl Step for u16.after(#0 self: u16) u16.add(#0, 1u16)
-fn impl Step for u32.after(#0 self: u32) u32.add(#0, 1u32)
-fn impl Step for u64.after(#0 self: u64) u64.add(#0, 1u64)
-fn impl Step for usize.after(#0 self: usize) usize.add(#0, 1usize)
-fn range[T: Step](#0 from: T, #1 to: T) Range[T] { from: #0, to: #1, has_end: false }
-fn range_with_end[T: Step](#0 from: T, #1 to: T) Range[T] { from: #0, to: #1, has_end: true }
-fn impl Iter for Range[T].start[T: Step](#0 self: Range[T]) match match match compare[T] by {#0.Ord}(#0.from, #0.to) {
+fn impl Step for i8.number_after(#0 self: i8) i8.add(#0, 1i8)
+fn impl Step for i8.number_before(#0 self: i8) i8.subtract(#0, 1i8)
+fn impl Step for i8.place_of_number(#0 self: i8) whole(i64.add(to_i64(#0), 128i64))
+fn impl Step for i8.number_at(#0 place: u64) unwrap_or[i8](try_to_i8(i64.subtract(narrow(#0), 128i64)), 0i8)
+fn impl Step for i16.number_after(#0 self: i16) i16.add(#0, 1i16)
+fn impl Step for i16.number_before(#0 self: i16) i16.subtract(#0, 1i16)
+fn impl Step for i16.place_of_number(#0 self: i16) whole(i64.add(to_i64(#0), 32768i64))
+fn impl Step for i16.number_at(#0 place: u64) unwrap_or[i16](try_to_i16(i64.subtract(narrow(#0), 32768i64)), 0i16)
+fn impl Step for i32.number_after(#0 self: i32) i32.add(#0, 1i32)
+fn impl Step for i32.number_before(#0 self: i32) i32.subtract(#0, 1i32)
+fn impl Step for i32.place_of_number(#0 self: i32) whole(i64.add(to_i64(#0), 2147483648i64))
+fn impl Step for i32.number_at(#0 place: u64) unwrap_or[i32](try_to_i32(i64.subtract(narrow(#0), 2147483648i64)), 0i32)
+fn impl Step for i64.number_after(#0 self: i64) i64.add(#0, 1i64)
+fn impl Step for i64.number_before(#0 self: i64) i64.subtract(#0, 1i64)
+fn impl Step for i64.place_of_number(#0 self: i64) match i64.less(#0, 0i64) {
+  true => whole(i64.add(i64.add(#0, 9223372036854775807i64), 1i64))
+  false => u64.add(whole(#0), 9223372036854775808u64)
+}
+fn impl Step for i64.number_at(#0 place: u64) match u64.less(#0, 9223372036854775808u64) {
+  true => i64.subtract(i64.subtract(narrow(#0), 9223372036854775807i64), 1i64)
+  false => narrow(u64.subtract(#0, 9223372036854775808u64))
+}
+fn impl Step for u8.number_after(#0 self: u8) u8.add(#0, 1u8)
+fn impl Step for u8.number_before(#0 self: u8) u8.subtract(#0, 1u8)
+fn impl Step for u8.place_of_number(#0 self: u8) to_u64(#0)
+fn impl Step for u8.number_at(#0 place: u64) unwrap_or[u8](try_to_u8(#0), 0u8)
+fn impl Step for u16.number_after(#0 self: u16) u16.add(#0, 1u16)
+fn impl Step for u16.number_before(#0 self: u16) u16.subtract(#0, 1u16)
+fn impl Step for u16.place_of_number(#0 self: u16) to_u64(#0)
+fn impl Step for u16.number_at(#0 place: u64) unwrap_or[u16](try_to_u16(#0), 0u16)
+fn impl Step for u32.number_after(#0 self: u32) u32.add(#0, 1u32)
+fn impl Step for u32.number_before(#0 self: u32) u32.subtract(#0, 1u32)
+fn impl Step for u32.place_of_number(#0 self: u32) to_u64(#0)
+fn impl Step for u32.number_at(#0 place: u64) unwrap_or[u32](try_to_u32(#0), 0u32)
+fn impl Step for u64.number_after(#0 self: u64) u64.add(#0, 1u64)
+fn impl Step for u64.number_before(#0 self: u64) u64.subtract(#0, 1u64)
+fn impl Step for u64.place_of_number(#0 self: u64) #0
+fn impl Step for u64.number_at(#0 place: u64) #0
+fn impl Step for usize.number_after(#0 self: usize) usize.add(#0, 1usize)
+fn impl Step for usize.number_before(#0 self: usize) usize.subtract(#0, 1usize)
+fn impl Step for usize.place_of_number(#0 self: usize) to_u64(#0)
+fn impl Step for usize.number_at(#0 place: u64) unwrap_or[usize](try_to_usize(#0), 0usize)
+fn whole(#0 number: i64) unwrap_or[u64](try_to_u64(#0), 0u64)
+fn narrow(#0 number: u64) unwrap_or[i64](try_to_i64(#0), 0i64)
+fn range[T: Step](#0 from: T, #1 to: T) match match compare[T] by {#0.Ord}(#0, #1) {
   Less{} => true
   _ => false
 } {
-  true => true
-  false => match #0.has_end {
-    true => eq[T] by {#0.Ord.Eq}(#0.from, #0.to)
-    false => false
-  }
+  true => Range[T] { first: #0, last: number_before[T] by {#0}(#1), step: 1u64, is_empty: false }
+  false => Range[T] { first: #0, last: #0, step: 1u64, is_empty: true }
+}
+fn range_with_end[T: Step](#0 from: T, #1 to: T) match match compare[T] by {#0.Ord}(#0, #1) {
+  Greater{} => false
+  _ => true
 } {
-  true => Option[T].Some { _0: #0.from }
-  false => Option[T].None { }
+  true => Range[T] { first: #0, last: #1, step: 1u64, is_empty: false }
+  false => Range[T] { first: #0, last: #0, step: 1u64, is_empty: true }
+}
+fn range_backwards[T](#0 range: Range[T]) Range[T] { first: #0.last, last: #0.first, step: #0.step, is_empty: #0.is_empty }
+fn range_with_step[T: Step](#0 range: Range[T], #1 count: usize) {
+  let (#2 first: u64, #3 last: u64) = (place_of_number[T] by {#0}(#0.first), place_of_number[T] by {#0}(#0.last))
+  let #4 distance: u64 = match u64.less(#2, #3) {
+    true => u64.subtract(#3, #2)
+    false => u64.subtract(#2, #3)
+  }
+  let #5 count: u64 = to_u64(#1)
+  let #6 rounds: u64 = u64.divide(u64.divide(#4, #0.step), #5)
+  match u64.equal(#6, 0u64) {
+    true => return Range[T] { last: #0.first, first: #0.first, step: #0.step, is_empty: #0.is_empty }
+    false => ()
+  }
+  let #7 step: u64 = u64.multiply(#0.step, #5)
+  let #8 way: u64 = u64.multiply(#6, #7)
+  Range[T] { last: number_at[T] by {#0}(match u64.less(#2, #3) {
+    true => u64.add(#2, #8)
+    false => u64.subtract(#2, #8)
+  }), step: #7, first: #0.first, is_empty: #0.is_empty }
+}
+fn is_in_range[T: Step](#0 range: Range[T], #1 number: T) {
+  let (#2 low: T, #3 high: T) = match match compare[T] by {#0.Ord}(#0.first, #0.last) {
+    Less{} => true
+    _ => false
+  } {
+    true => (#0.first, #0.last)
+    false => (#0.last, #0.first)
+  }
+  match match match #0.is_empty {
+    true => true
+    false => match compare[T] by {#0.Ord}(#1, #2) {
+      Less{} => true
+      _ => false
+    }
+  } {
+    true => true
+    false => match compare[T] by {#0.Ord}(#1, #3) {
+      Greater{} => true
+      _ => false
+    }
+  } {
+    true => return false
+    false => ()
+  }
+  u64.equal(u64.remainder(u64.subtract(place_of_number[T] by {#0}(#1), place_of_number[T] by {#0}(#2)), #0.step), 0u64)
+}
+fn impl Iter for Range[T].start[T: Step](#0 self: Range[T]) match #0.is_empty {
+  true => Option[T].None { }
+  false => Option[T].Some { _0: #0.first }
 }
 fn impl Iter for Range[T].next[T: Step](#0 self: Range[T], #1 state: Option[T]) match #1 {
-  None{} => Option[(T, Option[T])].None { }
-  Some{_0: #2 number: T} => match compare[T] by {#0.Ord}(#2, #0.to) {
-    Greater{} => Option[(T, Option[T])].None { }
-    Equal{} => match #0.has_end {
-      true => Option[(T, Option[T])].Some { _0: (#2, Option[T].None { }) }
-      false => Option[(T, Option[T])].None { }
+  Some{_0: #2 number: T} if not(#0.is_empty) => match compare[T] by {#0.Ord}(#2, #0.last) {
+    Equal{} => Option[(T, Option[T])].Some { _0: (#2, Option[T].None { }) }
+    Less{} if match compare[T] by {#0.Ord}(#0.first, #0.last) {
+      Less{} => true
+      _ => false
+    } => Option[(T, Option[T])].Some { _0: (#2, Option[T].Some { _0: following[T] by {#0}(#0, #2) }) }
+    Greater{} if match compare[T] by {#0.Ord}(#0.first, #0.last) {
+      Greater{} => true
+      _ => false
+    } => Option[(T, Option[T])].Some { _0: (#2, Option[T].Some { _0: following[T] by {#0}(#0, #2) }) }
+    _ => Option[(T, Option[T])].None { }
+  }
+  _ => Option[(T, Option[T])].None { }
+}
+fn following[T: Step](#0 range: Range[T], #1 number: T) {
+  let #2 goes_up: Bool = match compare[T] by {#0.Ord}(#0.first, #0.last) {
+    Less{} => true
+    _ => false
+  }
+  match u64.equal(#0.step, 1u64) {
+    true => match #2 {
+      true => number_after[T] by {#0}(#1)
+      false => number_before[T] by {#0}(#1)
     }
-    Less{} => {
-      let #3 after: T = after[T] by {#0}(#2)
-      Option[(T, Option[T])].Some { _0: (#2, Option[T].Some { _0: #3 }) }
+    false => {
+      let #3 place: u64 = place_of_number[T] by {#0}(#1)
+      number_at[T] by {#0}(match #2 {
+        true => u64.add(#3, #0.step)
+        false => u64.subtract(#3, #0.step)
+      })
     }
   }
 }
@@ -1656,6 +1760,94 @@ fn or_else[T, E, F, X](#0 result: Result[T, E], #1 next: fn(E) -> Result[T, F] d
   Ok{_0: #2 value: T} => Result[T, F].Ok { _0: #2 }
   Err{_0: #3 error: E} => #1(#3)
 }
+fn then(#0 order: Ordering, #1 next: Ordering) match impl Eq for Ordering.eq(#0, Ordering.Equal { }) {
+  true => #1
+  false => #0
+}
+fn reverse[T](#0 range: Range[T]) range_backwards[T](#0)
+fn step_by[T: Step](#0 range: Range[T], #1 count: usize) step_by_at[T] by {#0}("", #0, #1)
+fn step_by_at[T: Step](#0 place: String, #1 range: Range[T], #2 count: usize) {
+  match usize.equal(#2, 0usize) {
+    true => panic_at(#0, "a range cannot have a step of 0")
+    false => ()
+  }
+  range_with_step[T] by {#0}(#1, #2)
+}
+fn contains[T: Step](#0 range: Range[T], #1 number: T) is_in_range[T] by {#0}(#0, #1)
+fn map[T: Step, R, E](#0 range: Range[T], #1 change: fn(T) -> R does E) does E {
+  let mut #2 result: Array[R] = array_from_list(List[R].of())
+  {
+    let #3 items: Range[T] = #0
+    let mut #4 state: Option[T] = impl Iter for Range[T].start[T] by {#0}(#3)
+    loop0 match impl Iter for Range[T].next[T] by {#0}(#3, #4) {
+      Some{_0: (#6 number: T, #5 next: Option[T])} => {
+        #4 = #5
+        {
+          #2 = array_grow(#2, #1(#6))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #2
+}
+fn filter[T: Step, E](#0 range: Range[T], #1 condition: fn(T) -> Bool does E) does E {
+  let mut #2 result: Array[T] = array_from_list(List[T].of())
+  {
+    let #3 items: Range[T] = #0
+    let mut #4 state: Option[T] = impl Iter for Range[T].start[T] by {#0}(#3)
+    loop0 match impl Iter for Range[T].next[T] by {#0}(#3, #4) {
+      Some{_0: (#6 number: T, #5 next: Option[T])} => {
+        #4 = #5
+        match #1(#6) {
+          true => {
+            #2 = array_grow(#2, #6)
+            ()
+          }
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #2
+}
+fn any[T: Step, E](#0 range: Range[T], #1 condition: fn(T) -> Bool does E) does E {
+  {
+    let #2 items: Range[T] = #0
+    let mut #3 state: Option[T] = impl Iter for Range[T].start[T] by {#0}(#2)
+    loop0 match impl Iter for Range[T].next[T] by {#0}(#2, #3) {
+      Some{_0: (#5 number: T, #4 next: Option[T])} => {
+        #3 = #4
+        match #1(#5) {
+          true => return true
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  false
+}
+fn all[T: Step, E](#0 range: Range[T], #1 condition: fn(T) -> Bool does E) does E {
+  {
+    let #2 items: Range[T] = #0
+    let mut #3 state: Option[T] = impl Iter for Range[T].start[T] by {#0}(#2)
+    loop0 match impl Iter for Range[T].next[T] by {#0}(#2, #3) {
+      Some{_0: (#5 number: T, #4 next: Option[T])} => {
+        #3 = #4
+        match not(#1(#5)) {
+          true => return false
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  true
+}
+fn to_array[T: Step](#0 range: Range[T]) map[T, T, ()] by {#0}(#0, fn(#1 number: T) #1)
 fn len[T](#0 items: List[T]) {
   let mut #1 total: usize = 0usize
   let mut #2 rest: List[T] = #0
@@ -2018,6 +2210,41 @@ fn skip[T](#0 items: List[T], #1 count: usize) {
   }
   List[T].of()
 }
+fn take_while[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E) does E to_list[T](take_while[T, E](to_array[T](#0), #1))
+fn skip_while[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E) does E {
+  let mut #2 rest: List[T] = #0
+  loop0 match #2 {
+    Link{_0: #3 first: T, _1: #4 tail: List[T]} => {
+      match not(#1(#3)) {
+        true => break loop0
+        false => ()
+      }
+      #2 = #4
+      ()
+    }
+    _ => break loop0
+  }
+  #2
+}
+fn chunks[T](#0 items: List[T], #1 size: usize) chunks_at[T]("", #0, #1)
+fn chunks_at[T](#0 place: String, #1 items: List[T], #2 size: usize) {
+  match usize.equal(#2, 0usize) {
+    true => panic_at(#0, "a group needs at least one element")
+    false => ()
+  }
+  to_list[List[T]](map[Array[T], List[T], ()](chunks[T](to_array[T](#1), #2), fn(#3 chunk: Array[T]) to_list[T](#3)))
+}
+fn windows[T](#0 items: List[T], #1 size: usize) windows_at[T]("", #0, #1)
+fn windows_at[T](#0 place: String, #1 items: List[T], #2 size: usize) {
+  match usize.equal(#2, 0usize) {
+    true => panic_at(#0, "a group needs at least one element")
+    false => ()
+  }
+  to_list[List[T]](map[Array[T], List[T], ()](windows[T](to_array[T](#1), #2), fn(#3 window: Array[T]) to_list[T](#3)))
+}
+fn distinct[T: Ord](#0 items: List[T]) to_list[T](distinct[T] by {#0}(to_array[T](#0)))
+fn group_by[T, K: Ord, E](#0 items: List[T], #1 key: fn(T) -> K does E) does E map_values[K, Array[T], List[T], ()](group_by[T, K, E] by {#0}(to_array[T](#0), #1), fn(#2 value: K, #3 group: Array[T]) to_list[T](#3))
+fn count_by[T, K: Ord, E](#0 items: List[T], #1 key: fn(T) -> K does E) does E count_by[T, K, E] by {#0}(to_array[T](#0), #1)
 fn zip[A, B](#0 items: List[A], #1 others: List[B]) {
   let mut #2 done: List[(A, B)] = List[(A, B)].of()
   let mut #3 left: List[A] = #0
@@ -3223,20 +3450,17 @@ fn impl Iter for Set[T].next[T](#0 self: Set[T], #1 state: (Array[T], usize)) {
     false => Option[(T, (Array[T], usize))].None { }
   }
 }
-fn impl Eq for DecimalError.eq(#0 self: DecimalError, #1 other: DecimalError) match #0 {
-  TooManyPlaces{} => match #1 {
-    TooManyPlaces{} => true
-  }
-}
-fn impl Debug for DecimalError.debug(#0 self: DecimalError) match #0 {
-  TooManyPlaces{} => join("TooManyPlaces")
-}
-fn impl Display for DecimalError.display(#0 self: DecimalError) "this number has more decimal places"
 fn zero() Decimal { negative: false, digits: List[i32].of(), places: 0usize }
+fn decimal(#0 text: Array[String], #1 _values: Array[Never]) expect[Decimal, ParseError](try #2 handler: Fail[ParseError] parse(join(#0, "")) with #2, "a number")
 fn from(#0 number: i64) match try #1 handler: Fail[ParseError] parse(join(i64.text(#0))) with #1 {
   Ok{_0: #2 decimal: Decimal} => #2
   Err{_0: _} => zero()
 }
+fn from_f64(#0 number: f64) match is_finite(#0) {
+  true => ok[Decimal, ParseError](try #1 handler: Fail[ParseError] parse(without_exponent(join(f64.text(#0)))) with #1)
+  false => Option[Decimal].None { }
+}
+fn round_to_f64(#0 value: Decimal) read_f64(text(#0, #0.places))
 fn parse(#0 text: String) does Fail[ParseError] {
   let #1 characters: Array[Char] = chars(#0)
   let #2 negative: Bool = match usize.greater(len[Char](#1), 0usize) {
@@ -3301,13 +3525,8 @@ fn parse(#0 text: String) does Fail[ParseError] {
   normal(#2, #4, #6)
 }
 fn decimal_places(#0 value: Decimal) #0.places
-fn with_places(#0 value: Decimal, #1 places: usize) does Fail[DecimalError] {
-  match usize.greater(#0.places, #1) {
-    true => perform Fail[DecimalError].raise(DecimalError.TooManyPlaces { })
-    false => ()
-  }
-  text(#0, #1)
-}
+fn with_places(#0 value: Decimal, #1 places: usize) text(rounded(#0, #1), #1)
+fn abs(#0 value: Decimal) Decimal { negative: false, digits: #0.digits, places: #0.places }
 fn rounded(#0 value: Decimal, #1 places: usize) match usize.less_or_equal(#0.places, #1) {
   true => Decimal { negative: #0.negative, digits: #0.digits, places: #0.places }
   false => unwrap_or[Decimal](divided(#0, from(1i64), #1), zero())
@@ -3901,6 +4120,24 @@ fn fold[T, R, E](#0 items: Array[T], #1 start: R, #2 combine: fn(R, T) -> R does
   }
   #3
 }
+fn repeat[T](#0 item: T, #1 count: usize) {
+  let mut #2 result: Array[T] = array_from_list(List[T].of())
+  {
+    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, #1)
+    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
+      Some{_0: (_, #5 next: Option[usize])} => {
+        #4 = #5
+        {
+          #2 = array_grow(#2, #0)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #2
+}
 fn concat[T](#0 items: Array[T], #1 others: Array[T]) array_concat(#0, #1)
 fn reverse[T](#0 items: Array[T]) array_reverse(#0)
 fn take[T](#0 items: Array[T], #1 count: usize) array_take(#0, #1)
@@ -3910,6 +4147,158 @@ fn skip[T](#0 items: Array[T], #1 count: usize) {
     false => len[T](#0)
   }
   array_slice(#0, #2, len[T](#0))
+}
+fn take_while[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does E array_slice(#0, 0usize, end_of_start[T, E](#0, #1))
+fn skip_while[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does E array_slice(#0, end_of_start[T, E](#0, #1), len[T](#0))
+fn end_of_start[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does E {
+  let mut #2 count: usize = 0usize
+  loop0 match match usize.less(#2, len[T](#0)) {
+    true => #1(array_element(#0, #2))
+    false => false
+  } {
+    true => {
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn chunks[T](#0 items: Array[T], #1 size: usize) chunks_at[T]("", #0, #1)
+fn chunks_at[T](#0 place: String, #1 items: Array[T], #2 size: usize) {
+  match usize.equal(#2, 0usize) {
+    true => panic_at(#0, "a group needs at least one element")
+    false => ()
+  }
+  let mut #3 result: Array[Array[T]] = array_from_list(List[Array[T]].of())
+  let mut #4 from: usize = 0usize
+  loop0 match usize.less(#4, len[T](#1)) {
+    true => {
+      let #5 to: usize = match usize.greater(usize.subtract(len[T](#1), #4), #2) {
+        true => usize.add(#4, #2)
+        false => len[T](#1)
+      }
+      #3 = array_grow(#3, array_slice(#1, #4, #5))
+      #4 = #5
+      ()
+    }
+    false => break loop0
+  }
+  #3
+}
+fn windows[T](#0 items: Array[T], #1 size: usize) windows_at[T]("", #0, #1)
+fn windows_at[T](#0 place: String, #1 items: Array[T], #2 size: usize) {
+  match usize.equal(#2, 0usize) {
+    true => panic_at(#0, "a group needs at least one element")
+    false => ()
+  }
+  let mut #3 result: Array[Array[T]] = array_from_list(List[Array[T]].of())
+  let mut #4 from: usize = 0usize
+  loop0 match usize.less_or_equal(#2, usize.subtract(len[T](#1), #4)) {
+    true => {
+      #3 = array_grow(#3, array_slice(#1, #4, usize.add(#4, #2)))
+      #4 = usize.add(#4, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #3
+}
+fn distinct[T: Ord](#0 items: Array[T]) {
+  let #3 sorted: Array[(usize, T)] = sort_by[(usize, T)](enumerate[T](#0), fn(#1 left: (usize, T), #2 right: (usize, T)) compare[T] by {#0}(#1.1, #2.1))
+  let mut #4 is_first: Array[Bool] = repeat[Bool](true, len[T](#0))
+  {
+    let #5 items: Range[usize] = range[usize] by {impl Step for usize}(1usize, len[(usize, T)](#3))
+    let mut #6 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#5)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#5, #6) {
+      Some{_0: (#8 place: usize, #7 next: Option[usize])} => {
+        #6 = #7
+        {
+          let (#9 position: usize, #10 item: T) = array_element(#3, #8)
+          match impl Eq for Ordering.eq(compare[T] by {#0}(#10, array_element(#3, usize.subtract(#8, 1usize)).1), Ordering.Equal { }) {
+            true => {
+              {
+                let #11 position: usize = #9
+                #4 = array_with_owned(#4, #11, false)
+              }
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  let mut #12 result: Array[T] = array_from_list(List[T].of())
+  {
+    let #13 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, len[T](#0))
+    let mut #14 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#13)
+    loop1 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#13, #14) {
+      Some{_0: (#16 position: usize, #15 next: Option[usize])} => {
+        #14 = #15
+        match array_element(#4, #16) {
+          true => {
+            #12 = array_grow(#12, array_element(#0, #16))
+            ()
+          }
+          false => ()
+        }
+      }
+      _ => break loop1
+    }
+  }
+  #12
+}
+fn group_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E {
+  let #5 sorted: Array[(K, T)] = sort_by[(K, T)](map[T, (K, T), E](#0, fn(#2 item: T) does E (#1(#2), #2)), fn(#3 left: (K, T), #4 right: (K, T)) compare[K] by {#0}(#3.0, #4.0))
+  let mut #6 groups: Array[(K, Array[T])] = array_from_list(List[(K, Array[T])].of())
+  let mut #7 position: usize = 0usize
+  loop0 match usize.less(#7, len[(K, T)](#5)) {
+    true => {
+      let #8 shared: K = array_element(#5, #7).0
+      let mut #9 group: Array[T] = array_from_list(List[T].of())
+      loop1 match match usize.less(#7, len[(K, T)](#5)) {
+        true => impl Eq for Ordering.eq(compare[K] by {#0}(array_element(#5, #7).0, #8), Ordering.Equal { })
+        false => false
+      } {
+        true => {
+          #9 = array_grow(#9, array_element(#5, #7).1)
+          #7 = usize.add(#7, 1usize)
+          ()
+        }
+        false => break loop1
+      }
+      #6 = array_grow(#6, (#8, #9))
+      ()
+    }
+    false => break loop0
+  }
+  from_array[K, Array[T]] by {#0}(#6)
+}
+fn count_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E {
+  let #2 keys: Array[K] = sort[K] by {#0}(map[T, K, E](#0, #1))
+  let mut #3 counts: Array[(K, usize)] = array_from_list(List[(K, usize)].of())
+  let mut #4 position: usize = 0usize
+  loop0 match usize.less(#4, len[K](#2)) {
+    true => {
+      let #5 start: usize = #4
+      loop1 match match usize.less(#4, len[K](#2)) {
+        true => impl Eq for Ordering.eq(compare[K] by {#0}(array_element(#2, #4), array_element(#2, #5)), Ordering.Equal { })
+        false => false
+      } {
+        true => {
+          #4 = usize.add(#4, 1usize)
+          ()
+        }
+        false => break loop1
+      }
+      #3 = array_grow(#3, (array_element(#2, #5), usize.subtract(#4, #5)))
+      ()
+    }
+    false => break loop0
+  }
+  from_array[K, usize] by {#0}(#3)
 }
 fn zip[A, B](#0 items: Array[A], #1 others: Array[B]) {
   let #2 length: usize = match usize.less(len[A](#0), len[B](#1)) {
@@ -24001,6 +24390,7 @@ fn checked_split_once(#0 text: String, #1 separator: String) match is_empty(#1) 
   false => split_once(#0, #1)
 }
 fn lines(#0 text: String) text_lines(#0)
+fn words(#0 text: String) text_words(#0)
 fn trim(#0 text: String) trim_end(trim_start(#0))
 fn trim_start(#0 text: String) text_trim_start(#0)
 fn trim_end(#0 text: String) text_trim_end(#0)
@@ -25301,6 +25691,169 @@ fn impl Display for ParseError.display(#0 self: ParseError) match #0 {
   NotANumber{} => "this is not a number"
   OutOfRange{} => "this number is too small or too large"
 }
+fn hex(#0 value: u64) {
+  let #1 digits: Array[Char] = chars("0123456789abcdef")
+  let mut #2 text: Array[Char] = Array[Char].of()
+  let mut #3 left: u64 = #0
+  loop0 match match u64.greater(#3, 0u64) {
+    true => true
+    false => is_empty[Char](#2)
+  } {
+    true => {
+      #2 = array_push_owned(#2, array_element(#1, unwrap_or[usize](try_to_usize(u64.remainder(#3, 16u64)), 0usize)))
+      #3 = u64.divide(#3, 16u64)
+      ()
+    }
+    false => break loop0
+  }
+  from_chars(reverse[Char](array_share(#2)))
+}
+fn signed_hex(#0 value: i64) {
+  match i64.greater_or_equal(#0, 0i64) {
+    true => return hex(unwrap_or[u64](try_to_u64(#0), 0u64))
+    false => ()
+  }
+  join("-", hex(u64.add(unwrap_or[u64](try_to_u64(i64.negate(i64.add(#0, 1i64))), 0u64), 1u64)))
+}
+fn parse_hex(#0 text: String) does Fail[ParseError] {
+  let (#1 is_negative: Bool, #2 size: u64) = hex_parts(#0)
+  match match #1 {
+    true => u64.greater(#2, 0u64)
+    false => false
+  } {
+    true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+    false => ()
+  }
+  #2
+}
+fn parse_signed_hex(#0 text: String) does Fail[ParseError] {
+  let (#1 is_negative: Bool, #2 size: u64) = hex_parts(#0)
+  match match #1 {
+    true => u64.greater(#2, 0u64)
+    false => false
+  } {
+    true => i64.subtract(i64.negate(or_fail[i64, ParseError](try_to_i64(u64.subtract(#2, 1u64)), ParseError.OutOfRange { })), 1i64)
+    false => or_fail[i64, ParseError](try_to_i64(#2), ParseError.OutOfRange { })
+  }
+}
+fn hex_parts(#0 text: String) does Fail[ParseError] {
+  let #1 characters: Array[Char] = chars(#0)
+  let #2 is_negative: Bool = impl Eq for Option[T].eq[Char] by {impl Eq for Char}(first[Char](#1), Option[Char].Some { _0: '-' })
+  let #3 digits: Array[Char] = match #2 {
+    true => skip[Char](#1, 1usize)
+    false => #1
+  }
+  match is_empty[Char](#3) {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  let #5 values: Array[u32] = map[Char, u32, Fail[ParseError]](#3, fn(#4 digit: Char) does Fail[ParseError] or_fail[u32, ParseError](hex_value(#4), ParseError.NotANumber { }))
+  let mut #6 size: u64 = 0u64
+  {
+    let #7 items: Array[u32] = #5
+    let mut #8 state: usize = impl Iter for Array[T].start[u32](#7)
+    loop0 match impl Iter for Array[T].next[u32](#7, #8) {
+      Some{_0: (#10 value: u32, #9 next: usize)} => {
+        #8 = #9
+        {
+          match u64.greater(#6, 1152921504606846975u64) {
+            true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+            false => ()
+          }
+          #6 = u64.add(u64.multiply(#6, 16u64), to_u64(#10))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  (#2, #6)
+}
+fn hex_value(#0 digit: Char) match is_digit(#0) {
+  true => to_digit(#0)
+  false => match match Char.greater_or_equal(#0, 'a') {
+    true => Char.less_or_equal(#0, 'f')
+    false => false
+  } {
+    true => Option[u32].Some { _0: u32.subtract(code(#0), 87u32) }
+    false => match match Char.greater_or_equal(#0, 'A') {
+      true => Char.less_or_equal(#0, 'F')
+      false => false
+    } {
+      true => Option[u32].Some { _0: u32.subtract(code(#0), 55u32) }
+      false => Option[u32].None { }
+    }
+  }
+}
+fn without_exponent(#0 text: String) match split_once(#0, "e") {
+  Some{_0: (#1 digits: String, #2 exponent: String)} => {
+    let (#3 sign: String, #4 digits: String) = without_sign(#1)
+    let (#5 whole: String, #6 fraction: String) = unwrap_or[(String, String)](split_once(#4, "."), (#4, ""))
+    let #7 fraction: String = match String.equal(#6, "0") {
+      true => ""
+      false => #6
+    }
+    let #8 digits: String = join(#5, #7)
+    match strip_prefix(#2, "-") {
+      Some{_0: #9 places: String} => join(#3, "0.", repeat("0", usize.subtract(count_of(#9), 1usize)), #8)
+      None{} => join(#3, pad_end(#8, usize.add(count_of(#2), 1usize), '0'))
+    }
+  }
+  _ => return #0
+}
+fn count_of(#0 digits: String) unwrap_or[usize, ParseError](try #1 handler: Fail[ParseError] parse(#0) with #1, 1usize)
+fn rounded_text(#0 text: String, #1 places: usize) {
+  let (#2 sign: String, #3 digits: String) = without_sign(#0)
+  let (#4 whole: String, #5 fraction: String) = unwrap_or[(String, String)](split_once(#3, "."), (#3, ""))
+  let #6 kept: String = join(#4, pad_end(take(#5, #1), #1, '0'))
+  let #7 goes_up: Bool = String.greater_or_equal(take(skip(#5, #1), 1usize), "5")
+  let #8 kept: String = match #7 {
+    true => after(#6)
+    false => #6
+  }
+  let #10 sign: String = match all[Char, ()](chars(#8), fn(#9 digit: Char) Char.equal(#9, '0')) {
+    true => ""
+    false => #2
+  }
+  match usize.equal(#1, 0usize) {
+    true => return join(#10, #8)
+    false => ()
+  }
+  let #11 point: usize = usize.subtract(byte_len(#8), #1)
+  join(#10, take(#8, #11), ".", skip(#8, #11))
+}
+fn without_sign(#0 text: String) match strip_prefix(#0, "-") {
+  Some{_0: #1 digits: String} => ("-", #1)
+  None{} => ("", #0)
+}
+fn after(#0 digits: String) {
+  let #1 start: Array[Char] = chars(#0)
+  let mut #2 changed: Array[Char] = #1
+  let mut #3 position: usize = len[Char](#1)
+  loop0 match usize.greater(#3, 0usize) {
+    true => {
+      #3 = usize.subtract(#3, 1usize)
+      match Char.not_equal(array_element(#1, #3), '9') {
+        true => {
+          {
+            let #5 old: Array[Char] = #2
+            let #4 position: usize = #3
+            #2 = array_with_owned(#5, #4, unwrap_or[Char](from_code(u32.add(code(array_element(#1, #3)), 1u32)), '9'))
+          }
+          return from_chars(array_share(#2))
+        }
+        false => ()
+      }
+      {
+        let #6 position: usize = #3
+        #2 = array_with_owned(#2, #6, '0')
+      }
+      ()
+    }
+    false => break loop0
+  }
+  join("1", from_chars(array_share(#2)))
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -25312,6 +25865,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_i8(#0)
 }
+fn smallest() -128i8
+fn largest() 127i8
+fn to_hex(#0 value: i8) signed_hex(to_i64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[i8, ParseError](try_to_i8(parse_signed_hex(#0)), ParseError.OutOfRange { })
 fn to_i16(#0 value: i8) convert_i8_to_i16(#0)
 fn to_i32(#0 value: i8) convert_i8_to_i32(#0)
 fn to_i64(#0 value: i8) convert_i8_to_i64(#0)
@@ -25551,6 +26108,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_i16(#0)
 }
+fn smallest() -32768i16
+fn largest() 32767i16
+fn to_hex(#0 value: i16) signed_hex(to_i64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[i16, ParseError](try_to_i16(parse_signed_hex(#0)), ParseError.OutOfRange { })
 fn to_i32(#0 value: i16) convert_i16_to_i32(#0)
 fn to_i64(#0 value: i16) convert_i16_to_i64(#0)
 fn to_f64(#0 value: i16) convert_i16_to_f64(#0)
@@ -25794,6 +26355,13 @@ fn is_whitespace(#0 character: Char) match match match Char.equal(#0, ' ') {
 } {
   true => true
   false => Char.equal(#0, '\r')
+}
+fn is_letter(#0 character: Char) char_is_letter(#0)
+fn to_upper(#0 character: Char) only(to_upper(from_chars(Array[Char].of(#0))), #0)
+fn to_lower(#0 character: Char) only(to_lower(from_chars(Array[Char].of(#0))), #0)
+fn only(#0 text: String, #1 other: Char) match chars(#0) {
+  [#2 character: Char] => #2
+  _ => #1
 }
 fn is_ascii_letter(#0 character: Char) match match Char.greater_or_equal(#0, 'a') {
   true => Char.less_or_equal(#0, 'z')
@@ -26829,6 +27397,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_i32(#0)
 }
+fn smallest() -2147483648i32
+fn largest() 2147483647i32
+fn to_hex(#0 value: i32) signed_hex(to_i64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[i32, ParseError](try_to_i32(parse_signed_hex(#0)), ParseError.OutOfRange { })
 fn to_i64(#0 value: i32) convert_i32_to_i64(#0)
 fn to_f64(#0 value: i32) convert_i32_to_f64(#0)
 fn round_to_f32(#0 value: i32) convert_i32_to_f32(#0)
@@ -27068,6 +27640,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_i64(#0)
 }
+fn smallest() -9223372036854775808i64
+fn largest() 9223372036854775807i64
+fn to_hex(#0 value: i64) signed_hex(#0)
+fn parse_hex(#0 text: String) does Fail[ParseError] parse_signed_hex(#0)
 fn round_to_f64(#0 value: i64) convert_i64_to_f64(#0)
 fn round_to_f32(#0 value: i64) convert_i64_to_f32(#0)
 fn try_to_i8(#0 value: i64) try_convert_i64_to_i8(#0)
@@ -27307,6 +27883,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_u8(#0)
 }
+fn smallest() 0u8
+fn largest() 255u8
+fn to_hex(#0 value: u8) hex(to_u64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[u8, ParseError](try_to_u8(parse_hex(#0)), ParseError.OutOfRange { })
 fn to_i16(#0 value: u8) convert_u8_to_i16(#0)
 fn to_i32(#0 value: u8) convert_u8_to_i32(#0)
 fn to_i64(#0 value: u8) convert_u8_to_i64(#0)
@@ -27459,6 +28039,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_u16(#0)
 }
+fn smallest() 0u16
+fn largest() 65535u16
+fn to_hex(#0 value: u16) hex(to_u64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[u16, ParseError](try_to_u16(parse_hex(#0)), ParseError.OutOfRange { })
 fn to_i32(#0 value: u16) convert_u16_to_i32(#0)
 fn to_i64(#0 value: u16) convert_u16_to_i64(#0)
 fn to_u32(#0 value: u16) convert_u16_to_u32(#0)
@@ -27611,6 +28195,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_u32(#0)
 }
+fn smallest() 0u32
+fn largest() 4294967295u32
+fn to_hex(#0 value: u32) hex(to_u64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[u32, ParseError](try_to_u32(parse_hex(#0)), ParseError.OutOfRange { })
 fn to_i64(#0 value: u32) convert_u32_to_i64(#0)
 fn to_u64(#0 value: u32) convert_u32_to_u64(#0)
 fn to_usize(#0 value: u32) convert_u32_to_usize(#0)
@@ -27763,6 +28351,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_u64(#0)
 }
+fn smallest() 0u64
+fn largest() 18446744073709551615u64
+fn to_hex(#0 value: u64) hex(#0)
+fn parse_hex(#0 text: String) does Fail[ParseError] parse_hex(#0)
 fn round_to_f64(#0 value: u64) convert_u64_to_f64(#0)
 fn round_to_f32(#0 value: u64) convert_u64_to_f32(#0)
 fn try_to_i8(#0 value: u64) try_convert_u64_to_i8(#0)
@@ -27915,6 +28507,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_usize(#0)
 }
+fn smallest() 0usize
+fn largest() 9007199254740991usize
+fn to_hex(#0 value: usize) hex(to_u64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[usize, ParseError](try_to_usize(parse_hex(#0)), ParseError.OutOfRange { })
 fn to_i64(#0 value: usize) convert_usize_to_i64(#0)
 fn to_u64(#0 value: usize) convert_usize_to_u64(#0)
 fn to_f64(#0 value: usize) convert_usize_to_f64(#0)
@@ -28068,6 +28664,16 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   #1
 }
+fn with_places(#0 value: f32, #1 places: usize) {
+  let #2 text: String = join(f32.text(#0))
+  match is_finite(#0) {
+    true => rounded_text(without_exponent(#2), #1)
+    false => #2
+  }
+}
+fn pi() 3.1415927410125732f32
+fn smallest() -3.4028234663852886e38f32
+fn largest() 3.4028234663852886e38f32
 fn sqrt(#0 value: f32) sqrt_f32(#0)
 fn pow(#0 value: f32, #1 power: f32) pow_f32(#0, #1)
 fn abs(#0 value: f32) abs_f32(#0)
@@ -28126,6 +28732,16 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   #1
 }
+fn with_places(#0 value: f64, #1 places: usize) {
+  let #2 text: String = join(f64.text(#0))
+  match is_finite(#0) {
+    true => rounded_text(without_exponent(#2), #1)
+    false => #2
+  }
+}
+fn pi() 3.141592653589793f64
+fn smallest() -1.7976931348623157e308f64
+fn largest() 1.7976931348623157e308f64
 fn sqrt(#0 value: f64) sqrt_f64(#0)
 fn pow(#0 value: f64, #1 power: f64) pow_f64(#0, #1)
 fn abs(#0 value: f64) abs_f64(#0)
@@ -38003,39 +38619,66 @@ impl Debug for (A,B,C,D,E,F)[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F
   debug = impl Debug for (A,B,C,D,E,F).debug[A, B, C, D, E, F] by {#0, #1, #2, #3, #4, #5}
 }
 impl Step for i8 {
-  after = impl Step for i8.after
+  number_after = impl Step for i8.number_after
+  number_before = impl Step for i8.number_before
+  place_of_number = impl Step for i8.place_of_number
+  number_at = impl Step for i8.number_at
   Ord = impl Ord for i8
 }
 impl Step for i16 {
-  after = impl Step for i16.after
+  number_after = impl Step for i16.number_after
+  number_before = impl Step for i16.number_before
+  place_of_number = impl Step for i16.place_of_number
+  number_at = impl Step for i16.number_at
   Ord = impl Ord for i16
 }
 impl Step for i32 {
-  after = impl Step for i32.after
+  number_after = impl Step for i32.number_after
+  number_before = impl Step for i32.number_before
+  place_of_number = impl Step for i32.place_of_number
+  number_at = impl Step for i32.number_at
   Ord = impl Ord for i32
 }
 impl Step for i64 {
-  after = impl Step for i64.after
+  number_after = impl Step for i64.number_after
+  number_before = impl Step for i64.number_before
+  place_of_number = impl Step for i64.place_of_number
+  number_at = impl Step for i64.number_at
   Ord = impl Ord for i64
 }
 impl Step for u8 {
-  after = impl Step for u8.after
+  number_after = impl Step for u8.number_after
+  number_before = impl Step for u8.number_before
+  place_of_number = impl Step for u8.place_of_number
+  number_at = impl Step for u8.number_at
   Ord = impl Ord for u8
 }
 impl Step for u16 {
-  after = impl Step for u16.after
+  number_after = impl Step for u16.number_after
+  number_before = impl Step for u16.number_before
+  place_of_number = impl Step for u16.place_of_number
+  number_at = impl Step for u16.number_at
   Ord = impl Ord for u16
 }
 impl Step for u32 {
-  after = impl Step for u32.after
+  number_after = impl Step for u32.number_after
+  number_before = impl Step for u32.number_before
+  place_of_number = impl Step for u32.place_of_number
+  number_at = impl Step for u32.number_at
   Ord = impl Ord for u32
 }
 impl Step for u64 {
-  after = impl Step for u64.after
+  number_after = impl Step for u64.number_after
+  number_before = impl Step for u64.number_before
+  place_of_number = impl Step for u64.place_of_number
+  number_at = impl Step for u64.number_at
   Ord = impl Ord for u64
 }
 impl Step for usize {
-  after = impl Step for usize.after
+  number_after = impl Step for usize.number_after
+  number_before = impl Step for usize.number_before
+  place_of_number = impl Step for usize.place_of_number
+  number_at = impl Step for usize.number_at
   Ord = impl Ord for usize
 }
 impl Iter for Range[T][T: Step] {
@@ -38160,15 +38803,6 @@ impl Iter for Set[T][T] {
   type State = (Array[T], usize)
   start = impl Iter for Set[T].start[T]
   next = impl Iter for Set[T].next[T]
-}
-impl Eq for DecimalError {
-  eq = impl Eq for DecimalError.eq
-}
-impl Debug for DecimalError {
-  debug = impl Debug for DecimalError.debug
-}
-impl Display for DecimalError {
-  display = impl Display for DecimalError.display
 }
 impl Add for Decimal {
   add = impl Add for Decimal.add

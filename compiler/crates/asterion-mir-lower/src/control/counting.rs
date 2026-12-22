@@ -7,11 +7,11 @@
 //! never goes around. A `continue` leaves the body through a labeled block whose end is where
 //! that test and add happen.
 //!
-//! A range held in a variable is read once as `from`, `to`, and `has_end`, and counted with
-//! `index` and `remaining`, the distance from `from` to the last number. A round gives
-//! `from + index` to the pattern and adds one to `index`. No program lives long enough to count
-//! all the numbers of a 64-bit type with this form. The direct loop calls nothing and makes no
-//! object.
+//! Another range, such as one held in a variable or `(a..b).reverse()`, is read once as `first`,
+//! `last`, `step`, and `is_empty`. `left` is the distance from the number of a round to the last
+//! one. A round takes the number, and then moves the number and `left` on by the step. After the
+//! last round, the number can go around, but nothing reads it. The direct loop calls nothing and
+//! makes no object.
 
 use asterion_abi::NumberType;
 use asterion_core::{Expr, ExprId, Integer, Ty};
@@ -35,15 +35,21 @@ struct Counting {
     integer: Integer,
 }
 
-/// The locals of a counting loop.
+/// The locals of a loop over a range that is read from its record.
 #[derive(Debug, Clone, Copy)]
 struct Counter {
-    /// The first number.
-    from: LocalId,
-    /// How many rounds started, as a whole number of 64 bits without a sign.
-    index: LocalId,
-    /// The distance from the first number to the last one, in the same type as `index`.
-    remaining: LocalId,
+    /// The number of this round.
+    number: LocalId,
+    /// Whether there is a round.
+    more: LocalId,
+    /// The distance from `number` to the last number, as a whole number of 64 bits without a sign.
+    left: LocalId,
+    /// The distance between two numbers, in the same type as `left`.
+    step: LocalId,
+    /// `step`, or what goes around to `-step` if the numbers go down.
+    change: LocalId,
+    /// 0 in the same type as `left`.
+    zero: LocalId,
     /// The type of the numbers.
     integer: Integer,
 }
@@ -66,10 +72,11 @@ impl Lowering<'_, '_> {
                 .assign(name, ty, Value::Field(items.local, position))?
                 .local)
         };
-        let from = read(self, "from", ty.clone())?;
-        let to = read(self, "to", ty.clone())?;
-        let has_end = read(self, "has_end", Ty::Bool)?;
-        let counter = self.counter(integer, from, to, has_end)?;
+        let first = read(self, "first", ty.clone())?;
+        let last = read(self, "last", ty)?;
+        let step = read(self, "step", Ty::Integer(Integer::U64))?;
+        let is_empty = read(self, "is_empty", Ty::Bool)?;
+        let counter = self.counter(integer, [first, last], step, is_empty)?;
         let label = self.loop_label(found.id);
         self.exits.push(Exit::Loop(label));
         let block = self.block(|this| this.round(found, &counter));
@@ -228,78 +235,61 @@ impl Lowering<'_, '_> {
         Ok(())
     }
 
-    /// The locals before the loop: `index` is 0 and `remaining` is the distance to the last
-    /// number if there is a round, and `index` is 1 and `remaining` 0 if there is none.
+    /// The locals before the loop, for a range from the first of `ends` to the last.
     fn counter(
         &mut self,
         integer: Integer,
-        from: LocalId,
-        to: LocalId,
-        has_end: LocalId,
+        ends: [LocalId; 2],
+        step: LocalId,
+        is_empty: LocalId,
     ) -> Lowered<Counter> {
         let count = Ty::Integer(Integer::U64);
-        let less = self.compare_numbers(Comparison::Less, integer, from, to)?;
-        let within = self.compare_numbers(Comparison::LessOrEqual, integer, from, to)?;
-        let one = self.number(count.clone(), 1)?.local;
+        let [first, last] = ends;
         let zero = self.number(count.clone(), 0)?.local;
-        let index = self.assign("index", count.clone(), Value::Copy(one))?.local;
-        let remaining = self.assign("remaining", count, Value::Copy(zero))?.local;
-        let more = self.assign("more", Ty::Bool, Value::Copy(less))?.local;
-        let (with_end, ()) = self.block(|this| {
-            this.emit(Statement::Set(more, within));
+        let number = self.assign("item", Ty::Integer(integer), Value::Copy(first))?;
+        let distance = self.distance(last, first)?;
+        let left = self.assign("left", count.clone(), Value::Copy(distance))?;
+        let change = self.assign("change", count, Value::Copy(step))?;
+        let goes_down = self.compare_numbers(Comparison::Less, integer, last, first)?;
+        let (then, ()) = self.block(|this| {
+            let distance = this.distance(first, last)?;
+            this.emit(Statement::Set(left.local, distance));
+            let back = this.distance(zero, step)?;
+            this.emit(Statement::Set(change.local, back));
             Ok(())
         })?;
         self.emit(Statement::If {
-            condition: has_end,
-            then: with_end,
+            condition: goes_down,
+            then,
             otherwise: Block::default(),
         });
-        let (some, ()) = self.block(|this| {
-            let distance = this.distance(to, from)?;
-            let (finished, ()) = this.block(|this| {
-                let before = this.wrapping_one(Operator::Subtract, Integer::U64, distance, one)?;
-                this.emit(Statement::Set(distance, before));
-                Ok(())
-            })?;
-            this.emit(Statement::If {
-                condition: has_end,
-                then: Block::default(),
-                otherwise: finished,
-            });
-            this.emit(Statement::Set(remaining, distance));
-            this.emit(Statement::Set(index, zero));
-            Ok(())
-        })?;
-        self.emit(Statement::If {
-            condition: more,
-            then: some,
-            otherwise: Block::default(),
-        });
+        let more = self.assign("more", Ty::Bool, Value::Not(is_empty))?;
         Ok(Counter {
-            from,
-            index,
-            remaining,
+            number: number.local,
+            more: more.local,
+            left: left.local,
+            step,
+            change: change.local,
+            zero,
             integer,
         })
     }
 
-    /// One round: leaves if there is none, gives the number to the pattern, counts on, and runs the
+    /// One round: leaves if there is none, gives the number to the pattern, moves on, and runs the
     /// body.
     fn round(&mut self, found: &ForLoop, counter: &Counter) -> Lowered<()> {
         let label = self.loop_label(found.id);
-        let within = self.compare_numbers(
-            Comparison::LessOrEqual,
-            Integer::U64,
-            counter.index,
-            counter.remaining,
-        )?;
-        self.leave_unless(within, label);
-        let number =
-            self.wrapping_one(Operator::Add, counter.integer, counter.from, counter.index)?;
-        let item = self.assign("item", Ty::Integer(counter.integer), Value::Copy(number))?;
-        let one = self.number(Ty::Integer(Integer::U64), 1)?;
-        let next = self.wrapping_one(Operator::Add, Integer::U64, counter.index, one.local)?;
-        self.emit(Statement::Set(counter.index, next));
+        self.leave_unless(counter.more, label);
+        let ty = Ty::Integer(counter.integer);
+        let item = self.assign("number", ty, Value::Copy(counter.number))?;
+        let more =
+            self.compare_numbers(Comparison::Less, Integer::U64, counter.zero, counter.left)?;
+        self.emit(Statement::Set(counter.more, more));
+        let left = self.distance(counter.left, counter.step)?;
+        self.emit(Statement::Set(counter.left, left));
+        let (number, change) = (counter.number, counter.change);
+        let next = self.wrapping_one(Operator::Add, counter.integer, number, change)?;
+        self.emit(Statement::Set(number, next));
         self.bind_pattern(found.item, &item)?;
         self.expression(found.round)?;
         Ok(())

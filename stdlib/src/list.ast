@@ -337,6 +337,62 @@ pub fn skip[T](items: List[T], count: usize) -> List[T] {
   []
 }
 
+/// The elements before the first one for which `condition` is false.
+pub fn take_while[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> List[T] does E {
+  items.to_array().take_while(condition).to_list()
+}
+
+/// The elements from the first one for which `condition` is false.
+pub fn skip_while[T, E](items: List[T], condition: fn(T) -> Bool does E) -> List[T] does E {
+  let mut rest = items
+  while let [first, ..tail] = rest {
+    if !condition(first) { break }
+    rest = tail
+  }
+  rest
+}
+
+/// The elements in groups of `size`, in order. The last group has fewer if there are not enough.
+/// Panics if `size` is 0.
+pub fn chunks[T](items: local List[T], size: usize) -> List[List[T]] { chunks_at("", items, size) }
+
+/// `chunks`, for a caller that says where the call is (MODE-26).
+fn chunks_at[T](place: local String, items: local List[T], size: usize) -> List[List[T]] {
+  if size == 0 { panic_at(place, "a group needs at least one element") }
+  items.to_array().chunks(size).map(fn(chunk) chunk.to_list()).to_list()
+}
+
+/// Each run of `size` elements that are next to each other, from the first one. There is none if
+/// the list has fewer. Panics if `size` is 0.
+pub fn windows[T](items: local List[T], size: usize) -> List[List[T]] {
+  windows_at("", items, size)
+}
+
+/// `windows`, for a caller that says where the call is (MODE-26).
+fn windows_at[T](place: local String, items: local List[T], size: usize) -> List[List[T]] {
+  if size == 0 { panic_at(place, "a group needs at least one element") }
+  items.to_array().windows(size).map(fn(window) window.to_list()).to_list()
+}
+
+/// The elements without those that are equal to an earlier one by `Ord`.
+pub fn distinct[T: Ord](items: local List[T]) -> List[T] { items.to_array().distinct().to_list() }
+
+/// The elements in groups with the same key. In each group, they are in their order.
+pub fn group_by[T, K: Ord, E](
+  items: local List[T],
+  key: fn(T) -> K does E,
+) -> Map[K, List[T]] does E {
+  items.to_array().group_by(key).map_values(fn(_, group) group.to_list())
+}
+
+/// How many elements have each key.
+pub fn count_by[T, K: Ord, E](
+  items: local List[T],
+  key: fn(T) -> K does E,
+) -> Map[K, usize] does E {
+  items.to_array().count_by(key)
+}
+
 /// Pairs of elements from both lists, up to the end of the shorter one.
 pub fn zip[A, B](items: List[A], others: List[B]) -> List[(A, B)] {
   let mut done: List[(A, B)] = []
