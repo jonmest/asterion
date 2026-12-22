@@ -59,6 +59,7 @@ pub struct Report {
     notes: Vec<String>,
     hints: Vec<Hint>,
     difference: Option<Box<Difference>>,
+    is_once: bool,
 }
 
 impl Report {
@@ -81,6 +82,7 @@ impl Report {
             notes: Vec::new(),
             hints: Vec::new(),
             difference: None,
+            is_once: false,
         }
     }
 
@@ -107,6 +109,20 @@ impl Report {
     pub fn difference(mut self, difference: Difference) -> Self {
         self.difference = Some(Box::new(difference));
         self
+    }
+
+    /// Says that one report with this message is enough for a file, because one change solves the
+    /// problem everywhere in it, as an import does.
+    #[must_use]
+    pub fn once(mut self) -> Self {
+        self.is_once = true;
+        self
+    }
+
+    /// Whether one report with this message is enough for a file.
+    #[must_use]
+    pub fn is_once(&self) -> bool {
+        self.is_once
     }
 
     /// Suggests a change.

@@ -207,7 +207,14 @@ impl<'program> Lowering<'program> {
         }
         let text = token.text();
         let place = self.place(self.node(token.clone()));
+        if let Some(report) = self.not_imported(token, place) {
+            return self.diagnostics.error(report);
+        }
         let message = format!("there is no {what} called `{text}` here");
+        if let Some(advice) = suggest::foreign(text) {
+            let report = Report::new(SpecRule::MOD_24, place, message).note(advice);
+            return self.diagnostics.error(report);
+        }
         let own = self.names.own.names().iter();
         let prelude = self.names.prelude.into_iter().flat_map(ModuleScope::names);
         // The modules that the prelude imports cannot be used here.
@@ -230,6 +237,37 @@ impl<'program> Lowering<'program> {
             None => report,
         };
         self.diagnostics.error(report)
+    }
+
+    /// The report about a type, effect, or trait that another module declares for others, or about
+    /// a module before a dot, if this module only has to import it. The words are the same
+    /// wherever the name stands in the file, and it is reported once.
+    fn not_imported(&self, token: &SyntaxToken, place: Location) -> Option<Report> {
+        let modules = self.names.program.modules;
+        let (text, from) = (token.text(), self.item.file);
+        let name = self.symbol(token);
+        let is_upper = text.starts_with(|first: char| first.is_ascii_uppercase());
+        let is_before_dot = token.next_token().is_some_and(|next| next.text() == ".");
+        let mut imports = Vec::new();
+        for path in modules.importable_from(from) {
+            let is_module = is_before_dot && path.rsplit('/').next() == Some(text);
+            let declares = |file| {
+                let found = (self.names.program.trees)(file).named(name);
+                found.is_some_and(|item| item.visible_to(from, modules))
+            };
+            if is_module {
+                imports.push(format!("`import {path}`"));
+            } else if is_upper && modules.find_from(from, &path).is_some_and(declares) {
+                imports.push(format!("`import {path} with {text}`"));
+            }
+        }
+        if imports.is_empty() {
+            return None;
+        }
+        let message = format!("`{text}` is not imported here");
+        let advice = format!("write {} at the top of the file", imports.join(" or "));
+        let report = Report::new(SpecRule::MOD_24, place, message);
+        Some(report.note(advice).once())
     }
 
     /// Finds the declaration `token` in another module, or in this one. `missing` says what is wrong

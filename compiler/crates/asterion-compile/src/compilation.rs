@@ -157,9 +157,17 @@ impl Compilation {
         self.modules.get(&file).map(String::as_str)
     }
 
+    /// Puts the messages in the order of the code, and leaves out those that say again what one
+    /// before them in the file said.
     fn sort(&mut self) {
         let mut diagnostics = mem::take(&mut self.diagnostics);
         diagnostics.sort_by_cached_key(|diagnostic| self.position(diagnostic));
+        let mut seen = UnorderedSet::default();
+        diagnostics.retain(|diagnostic| {
+            let report = diagnostic.report();
+            let file = self.position(diagnostic).map(|(file, _)| file);
+            !report.is_once() || seen.insert((file, report.message().to_owned()))
+        });
         self.diagnostics = diagnostics;
     }
 

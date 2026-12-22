@@ -11,6 +11,7 @@ text or JSON, and `asterion-lsp` turns it into editor diagnostics.
 
 - **`Report`.** A diagnostic's content: an optional `SpecRule`, one main `Location`, a message,
   labels at other places, notes, hints with suggested edits, and an optional `Difference`.
+  `once` marks a problem that one change solves in the whole file, so that it is shown once.
 - **`Location`.** Either a text range, used by the lexer and parser, or a node anchor, used by
   later stages. Anchors are resolved to current positions only when the diagnostic is shown
   (PAT-12), so changes to earlier text do not invalidate them.

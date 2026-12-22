@@ -573,3 +573,16 @@ fn several_names_after_decode_on_a_type_say_that_only_remote_takes_them() {
         "type Thing = { x: i32 }\n  deriving (Decode(a, b))\n"
     ));
 }
+
+// [ARC-22], [MOD-24]
+#[test]
+fn a_name_that_is_not_imported_is_reported_once_in_a_file() {
+    assert_snapshot!(problems(
+        "//! file: main\n\
+         fn first() -> Unit does Async { Async.sleep(Duration.millis(5)) }\n\
+         fn second(limit: Duration) -> Unit does Async { Async.sleep(limit) }\n\
+         fn third() -> Unit { let _ = json.parse(\"1\") }\n\
+         //! file: other\n\
+         fn fourth() -> Unit does Async { () }\n"
+    ));
+}

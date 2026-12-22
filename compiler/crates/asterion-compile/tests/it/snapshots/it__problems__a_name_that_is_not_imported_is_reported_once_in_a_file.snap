@@ -1,0 +1,8 @@
+---
+source: crates/asterion-compile/tests/it/problems.rs
+expression: "problems(\"//! file: main\\n\\\n         fn first() -> Unit does Async { Async.sleep(Duration.millis(5)) }\\n\\\n         fn second(limit: Duration) -> Unit does Async { Async.sleep(limit) }\\n\\\n         fn third() -> Unit { let _ = json.parse(\\\"1\\\") }\\n\\\n         //! file: other\\n\\\n         fn fourth() -> Unit does Async { () }\\n\")"
+---
+main.ast:1 error[MOD-24] `Async` is not imported here
+main.ast:1 error[MOD-24] `Duration` is not imported here
+main.ast:3 error[MOD-24] `json` is not imported here
+other.ast:1 error[MOD-24] `Async` is not imported here
