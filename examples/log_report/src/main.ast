@@ -6,9 +6,11 @@
 //! `asterion run examples/log_report -- /tmp/server.log`.
 
 import std/console with Console
+import std/csv with Options, Row
 import std/env with Env
 import std/files with Files
 import std/map with Map
+import std/regex as re with Pattern, regex
 
 /// One parsed line of the log.
 pub type Entry = {
@@ -27,28 +29,37 @@ pub type Report = {
   p99: Option[i64],
 } deriving (Eq, Debug)
 
+/// The space-separated fields of a log line, as CSV with a space for its separator.
+fn line_options() -> Options { { csv.options() with separator: ' ', header: false } }
+
+let duration_pattern: Pattern = regex"^(?<ms>[0-9]+)ms$"
+
 /// Reads one line, or gives `None` if it is not four fields with a status and a time in `ms`.
 pub fn parse_line(line: String) -> Option[Entry] {
-  let fields = line.trim().split(" ")
-  let (method, path, status_text, time_text) = match (
-    fields.get(0),
-    fields.get(1),
-    fields.get(2),
-    fields.get(3),
-  ) {
-    (Some(method), Some(path), Some(status_text), Some(time_text)) =>
-      (method, path, status_text, time_text)
+  let rows = match try csv.parse(line.trim(), line_options()) {
+    Ok(rows) => rows
+    Err(_) => return None
+  }
+  let row: Row = match rows.first() {
+    Some(row) => row
+    None => return None
+  }
+  let (method, path, status_text, time_text) = match row.values() {
+    [method, path, status_text, time_text] => (method, path, status_text, time_text)
     _ => return None
   }
   let status = match try u16.parse(status_text) {
     Ok(value) => value
     Err(_) => return None
   }
-  let number = match time_text.strip_suffix("ms") {
-    Some(number) => number
+  let duration_text = match duration_pattern.captures(time_text) {
+    Some(found) => match found.named("ms") {
+      Some(ms) => ms.text
+      None => return None
+    }
     None => return None
   }
-  let duration = match try i64.parse(number) {
+  let duration = match try i64.parse(duration_text) {
     Ok(value) if value >= 0 => value
     Ok(_) | Err(_) => return None
   }
