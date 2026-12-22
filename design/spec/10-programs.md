@@ -33,6 +33,7 @@
   | `Random` | Secure random numbers |
   | `Env` | Arguments and environment variables |
   | `Files` | File system |
+  | `FileSystem` | Links, permissions, and temporary folders (`[PRG-53]`), on the native target only |
   | `Net` | Network connections |
   | `Http` | Requests to web servers |
   | `HttpsClient` | Requests that present a certificate |
@@ -104,6 +105,50 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - `args` returns the arguments of the program, without the name of the program itself.
   - `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`.
+- **[PRG-52]** **Options of a command:** `std/args` reads the arguments of a program into a record of the program, and writes its help. `deriving (Arguments)` writes how for a record or a sum type that is not `opaque`; the name after `deriving` needs no import, as for `Encode` (`[TYP-39]`):
+  ```ml
+  import std/args
+  import std/console with StandardError
+  import std/env with Env
+
+  /// Greets people.
+  type Options = {
+    /// Writes in capital letters.
+    loud: Bool,
+    /// How often to greet.
+    times: u32,
+    /// Who to greet.
+    names: Array[String],
+  } deriving (Arguments)
+
+  fn main() -> ExitCode does Env, Console, StandardError {
+    let program = args.program("greet").short("loud", 'l').default("times", "1").positional("names")
+    with options: Options = args.run(program)
+    for name in options.names { greet(name, options) }
+    exit_code(0)
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `program` | `fn(String) -> Program`, with the name that the help shows |
+  | `version` | `fn(Program, String) -> Program`: adds the option `--version` |
+  | `short` | `fn(Program, String, Char) -> Program`: a letter for a field, as in `-l` |
+  | `default` | `fn(Program, String, String) -> Program`: the text that a field is read from if nothing is given |
+  | `variable` | `fn(Program, String, String) -> Program`: an environment variable for a field |
+  | `positional` | `fn(Program, String) -> Program`: a field that is given without a name |
+  | `run[T: Arguments, E]` | `fn(Program, fn(T) -> ExitCode does E) -> ExitCode does (Env, Console, StandardError, E)` |
+  | `parse[T: Arguments]` | `fn(Program, Array[String]) -> Result[T, Stop]` |
+  | `parse_with[T: Arguments]` | `fn(Program, Array[String], Array[(String, String)]) -> Result[T, Stop]`, with environment variables |
+  | `value[T, X: Display]` | `fn(kept fn(String) -> T does Fail[X]) -> Reader[T]`, for `impl Arguments` of a type that is read from one text |
+
+  - **Fields:** A field `dry_run` is the option `--dry-run`. A `Bool` is `true` if the option is there. An `Option[T]` is `None` without it, an `Array[T]` has every value that is given, and any other type has to be given once. Text, numbers, `Decimal`, `Time`, and a sum type whose variants hold nothing are read from one text: the variant `NeverAsk` from `never-ask`. The fields of a record inside the record are options of the same command.
+  - **Commands:** A sum type is a list of commands if a variant holds something, or if it is the type of the whole program. The variant `AddNote` is the command `add-note`, and what it holds is a record, its own named fields, or another list of commands. An option can be given after every command below the one that it belongs to.
+  - **Writing them:** A value comes after a space or `=`, as in `--port 80` and `--port=80`, and after a letter also directly, as in `-p80`. Letters of options without a value can stand together, as in `-lw`. After `--`, nothing is an option. A value that begins with `-` and is not a number needs the `=`. A field with `positional` takes its values in the order of the fields: each one that has to be given gets one, and an `Array` gets what the others leave.
+  - **Sources:** What the arguments say comes first, then the variable, then the default. A variable of a `Bool` is `true`, `false`, `1`, or `0`.
+  - **Help:** `--help` and `-h` give the first paragraph of the documentation comment of the type or variant, how to write the command, and for each argument, option, and command the first paragraph of its comment, with its default and its variable.
+  - **`parse`** needs no effect, so a test calls it with an array of texts. `Stop` is `Help(text)`, `Version(text)`, or `Wrong(text)`, which has the one thing that is wrong, and the nearest name if a name is unknown. `run` reads `Env`, writes the first two to the standard output with the exit code 0, and `Wrong` to the standard error with the exit code 2. Otherwise it runs the function, whose `ExitCode` it gives.
+  - **Mistakes in the description** are a bug of the program, so every call panics, whatever the arguments are: a name that no field has, two fields or letters that are the same in one command, or a type that a command line cannot have, such as `Option[Array[T]]`.
 - **[PRG-13]** **`Files`:**
   ```ml
   pub effect Files {
@@ -153,7 +198,55 @@ Each effect is in the module of the standard library with its name, such as `std
   - `opened` takes a path, a mode, and the code that uses the file. `read_text` takes a path, returns the whole file, and fails with `NotText` if it is not UTF-8. `write_text` writes the text as UTF-8. `read_bytes` takes a path and returns the whole file. `file(number)` makes a `File` and `number(file)` returns its number, so that a test can handle `Files`.
   - **Numbers of files** are from 1 to the largest `i32`. After that they start again at 1, without those in use. On the native target, a number is in use until the last reference to its file goes, so a file that was closed never stands for another one. On JavaScript, a number is in use until its file is closed.
   - `save_text(path, text)` and `save_bytes(path, bytes)` replace the whole file at `path`, or create it. They write a new file whose path is `path` with `.tmp` at its end, close it, and rename it to `path`, so that a crash or a failure leaves the whole old file or the whole new one, and never a part. If writing or renaming fails, they remove the new file and fail with the error of the operation that failed; its path is the one of the new file, except for renaming, whose error has `path`. A program SHOULD NOT save to the same path from two tasks at the same time, because both write the same new file. `save_text` writes the text as UTF-8.
+  - On the native target, `rename` waits until the content of a file is on the disk before the file gets its new name. So after a crash of the whole machine as well, what `save_text` and `save_bytes` replace is the whole old file or the whole new one, though it can be the old one if the crash comes at once.
 - The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks.
+- **[PRG-53]** **Paths and folders:** `std/path` changes paths as text and looks at no disk. `std/files` has functions for whole files and folders. What `Files` cannot do is in the system effect `FileSystem`, which is an effect of its own, so that a handler of `Files` needs no more clauses (`[EFF-39]`):
+  ```ml
+  pub effect FileSystem {
+    fn entries(path: String) -> Array[Entry] does Fail[FileError]
+    fn permissions(path: String) -> u32 does Fail[FileError]
+    fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
+    fn create_temporary_folder() -> String does Fail[FileError]
+  }
+
+  pub type Entry = { path: String, kind: Kind }
+  pub type Kind = PlainFile | Folder | Link | Special
+  ```
+
+  | Function of `std/path` | Result |
+  |---|---|
+  | `join(folder, path)` | `path` inside `folder`, or `path` if it starts at the root or `folder` is empty |
+  | `parent(path)` | The path without its last name: `Some("a")` for `a/b`, `None` for `a` and `/` |
+  | `name(path)` | The last name: `b.txt` for `a/b.txt`, and `""` for `/` |
+  | `extension(path)` | What comes after the last `.` of the name: `Some("txt")`. `None` for `a` and `.profile` |
+  | `normalize(path)` | The path without `.`, `//`, and a `/` at the end, and without `..` where a name comes before it. `.` if nothing is left |
+  | `relative(path, folder)` | The way from `folder` to `path`: `../c` for `a/c` from `a/b`. `None` if only one starts at the root, or if `folder` goes up further than `path` |
+
+  | Function of `std/files` | Type |
+  |---|---|
+  | `walk` | `fn(String) -> Array[Entry] does (FileSystem, Fail[FileError])` |
+  | `append_text` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
+  | `copy` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
+  | `remove_all` | `fn(String) -> Unit does (Files, FileSystem, Fail[FileError])` |
+  | `with_temporary_folder[T, E]`, `with_temporary_file[T, E]` | `fn(fn(String) -> T does (Files, FileSystem, E)) -> T does (Files, FileSystem, Fail[FileError], E)` |
+
+  - `normalize` and `relative` only read the text, so they are wrong about a path with a link before `..`.
+  - **`entries`** gives what is directly in a folder, each with the path of the folder before its name, in the order of `Ord` for `String`. A link is a `Link`, whatever it points to. **`walk`** gives everything below a folder, a folder before what is in it, and does not follow links, so it always ends.
+  - **`permissions`** are the last nine bits of a file or folder as Unix has them: `0o600` for a file that only its user reads and writes, `0o644` for one that everybody reads, `0o755` for a program or an open folder. More bits are refused.
+  - **`append_text`** writes text at the end of a file, and creates the file if needed. **`copy`** copies the content of a file and replaces the file at the second path in one step as `save_bytes` does, so copying a file to itself changes nothing. The copy has the permissions of every new file (`[PRG-13]`).
+  - **`remove_all`** removes a file, or a folder with everything in it. It removes a link and not what it points to, and does nothing if there is nothing at the path.
+  - **`with_temporary_folder`** makes an empty folder that only the user can open, in the folder of the system for such files, which is `TMPDIR` or `/tmp`. It passes the path to the function, and removes the folder with everything in it when the function ends, however it ends. **`with_temporary_file`** does the same with an empty file.
+  - The real `FileSystem` handler waits when that of `Files` does.
+- **[PRG-54]** **Files inside the program:** `packed.text(path)` and `packed.bytes(path)` of `std/packed` are the content of a file at the time when the program is built, as a `String` or an `Array[u8]`. The program carries it and needs no file when it runs:
+  ```ml
+  import std/packed
+
+  let schema: String = packed.text("schema.sql")
+  ```
+  - The path starts at the folder of the modules of the package, `src`, whichever module names it. It is a text literal without `${ }`, so that the code says which files the program has. Anything else, and naming the functions without calling them, is a compile-time error.
+  - It is a compile-time error if there is no file at the path, if the path or a link leads out of the folder, or if a file for `text` is not UTF-8.
+  - A changed file is a changed program: `asterion dev` builds again (`[PKG-22]`), and `build.json` has another `input` (`[PKG-19]`).
+  - A top-level `let` reads the bytes once. In a function, every call of `packed.bytes` makes the array again.
 - **[PRG-14]** **`Clock`:**
   ```ml
   pub effect Clock {
