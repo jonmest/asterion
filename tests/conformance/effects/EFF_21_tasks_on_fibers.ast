@@ -29,6 +29,7 @@ test "tasks wait for each other and give back objects" {
       Log.write(first.wait())
     })
   })
+
   assert(lines == ["FIRST and second", "FIRST"])
 }
 
@@ -79,20 +80,19 @@ test "a handle whose clause resumes later inside tasks that wait" {
               rest
             }
           }
+
           Log.write("task ${k}: ${total}")
         })
       }
     })
   })
-  assert(
-    lines
-      == [
-        "task 1 asked 10",
-        "task 1 asked 1",
-        "task 1: 22",
-        "task 2 asked 10",
-        "task 2 asked 2",
-        "task 2: 24",
-      ],
-  )
+
+  assert(lines == [
+    "task 1 asked 10",
+    "task 1 asked 1",
+    "task 1: 22",
+    "task 2 asked 10",
+    "task 2 asked 2",
+    "task 2: 24",
+  ])
 }

@@ -39,6 +39,7 @@ test "a task that waits stops, runs its `defer`, and leaves the others alone" {
       short.wait()
     })
   }
+
   assert(result == "short")
   assert(lines == ["long is cleaned up", "short ends", "short is cleaned up"])
 }
@@ -56,6 +57,7 @@ test "a task stops with the tasks of its own scope" {
       outer.cancel()
     })
   }
+
   assert(lines.sort() == ["body is cleaned up", "inner is cleaned up"])
 }
 
@@ -70,6 +72,7 @@ test "a task that has not started never does, and one that ended keeps its resul
       done.wait()
     })
   }
+
   assert(result == "done" && lines == ["done ends", "done is cleaned up"])
 }
 
@@ -88,6 +91,7 @@ test "a task can stop itself" {
       let _ = own.try_send(task)
     })
   }
+
   assert(lines == [])
 }
 
@@ -103,6 +107,7 @@ test "waiting for a task that was cancelled is a panic" {
       })
     }
   }
+
   let before = assert_panics {
     let _ = logged {
       async.scope(fn(s) {
@@ -114,5 +119,6 @@ test "waiting for a task that was cancelled is a panic" {
       })
     }
   }
+
   assert(after == expected && before == expected)
 }

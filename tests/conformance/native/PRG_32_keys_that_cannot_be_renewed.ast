@@ -20,9 +20,11 @@ fn asking[T](answers: Array[String], body: fn() -> T does (AwsKeys, Async)) -> (
   let mut rest = ""
   with async.simulate
   let source = Source.Container { url: "http://role", token: None }
+
   handle aws.with_keys(source, body) {
     Clock.now() => resume(Time.from_unix_millis(0))
     Clock.elapsed_nanos() => resume(0)
+
     Http.open(_) => {
       asked = asked + 1
       match answers.get(asked - 1) {
@@ -31,11 +33,13 @@ fn asking[T](answers: Array[String], body: fn() -> T does (AwsKeys, Async)) -> (
       }
       resume(Ok(http.stream(1, 200, [])))
     }
+
     Http.read(_, _) => {
       let text = rest
       rest = ""
       resume(Ok(text.to_bytes()))
     }
+
     Http.close(_) => resume(())
     return value => (value, asked)
   }
@@ -106,6 +110,7 @@ test "keys come without encryption only from this machine and from the services 
   ] {
     assert(at_address(good) == Ok(Container { url: good, token: None }))
   }
+
   for bad in [
     "http://keys.example/role",
     "http://127.0.0.1.example/role",
@@ -122,6 +127,7 @@ test "a region cannot lead a request to another host" {
   for region in ["evil.test/x?", "", "eu-north-1.evil", "a@b"] {
     let options = dynamo.options(region, Given(aws.keys("a", "s")))
     let mut asked = false
+
     let written: Result[Unit, DynamoError] = async.simulate {
       handle dynamo.connect(options, fn() try dynamo.delete_all("t", [key("id", 1)])) {
         Http.open(_) => {
@@ -135,6 +141,7 @@ test "a region cannot lead a request to another host" {
         Random.bytes(count) => resume("0".repeat(count).to_bytes())
       }
     }
+
     let problem = AwsError.NotSet("${region.debug()} is not a region of AWS")
     assert(written == Err(NotSetUp(problem)) && !asked)
   }

@@ -42,6 +42,7 @@ pub fn parse_all(text: local String) -> Array[Json] does Fail[DecodeError] {
   let mut documents: List[Json] = []
   let mut current: Array[String] = []
   let mut has_document = false
+
   for line in lines {
     let marker = marker_text(line)
     if marker == "---" {
@@ -60,9 +61,11 @@ pub fn parse_all(text: local String) -> Array[Json] does Fail[DecodeError] {
       current = current.push(line)
     }
   }
+
   if has_document || has_content(current) {
     documents = [parse_lines(current, final_newline), ..documents]
   }
+
   reverse(documents).to_array()
 }
 
@@ -70,7 +73,9 @@ fn lines_of(text: local String) -> (Array[String], Bool) {
   let normalized = text.replace("\r\n", "\n").replace("\r", "\n")
   let final_newline = normalized.ends_with("\n")
   let mut lines = normalized.split("\n")
-  if final_newline && lines.len() > 0 { lines = lines.take(lines.len() - 1) }
+  if final_newline && lines.len() > 0 {
+    lines = lines.take(lines.len() - 1)
+  }
   (lines, final_newline)
 }
 
@@ -94,17 +99,22 @@ fn parse_lines(lines: local Array[String], final_newline: Bool) -> Json does Fai
   let mut at: usize = 0
   let mut anchors: Map[String, Json] = Map.new()
   let mut budget: usize = most_values()
+
   handle parse_root(lines, final_newline) {
     Cursor.at() => resume(at)
+
     Cursor.set_at(next) => {
       at = next
       resume(())
     }
+
     Cursor.anchor(name) => resume(anchors.get(name))
+
     Cursor.remember(name, value) => {
       anchors = anchors.insert(name, value)
       resume(())
     }
+
     Cursor.take(count) => {
       if budget < count {
         resume(false)
@@ -132,7 +142,9 @@ pub fn to_text(json: local Json) -> String {
 
 /// Writes a value of a type as YAML text through `Encode`.
 /// also: serialize, marshal
-pub fn encode_text[T: Encode](value: T) -> String { to_text(value.encode()) }
+pub fn encode_text[T: Encode](value: T) -> String {
+  to_text(value.encode())
+}
 
 fn parse_root(
   lines: local Array[String],
@@ -140,23 +152,30 @@ fn parse_root(
 ) -> Json does Cursor, Fail[DecodeError] {
   let at = skip_blank(lines)
   if at >= lines.len() { return Null }
+
   let line = lines[at]
   let trimmed = line.trim()
+
   if marker_text(line) == "---" {
     Cursor.set_at(at + 1)
   } else if trimmed.starts_with("--- ") && strip_comment(trimmed).trim() != "---" {
     fail(at + 1, 1, "a value after `---` on the same line is not supported")
   }
+
   let start = skip_blank(lines)
   if start >= lines.len() { return Null }
+
   let line = lines[start]
   let (indent, _) = indent_of(lines, start)
+
   if marker_text(line) == "..." {
     Cursor.set_at(start + 1)
     return Null
   }
+
   let value = parse_block(lines, final_newline, indent)
   let rest = skip_blank(lines)
+
   if rest < lines.len() {
     let text = lines[rest].trim()
     if marker_text(lines[rest]) == "..." {
@@ -167,20 +186,29 @@ fn parse_root(
       }
       return value
     }
+
     if marker_text(lines[rest]) == "---" {
       fail(rest + 1, 1, "there is more than one document in this YAML text")
     }
+
     if text.starts_with("%") {
       fail(rest + 1, 1, "directives are not supported")
     }
-    fail(rest + 1, indent_column(lines, rest), "there is more text after the value")
+
+    fail(
+      rest + 1,
+      indent_column(lines, rest),
+      "there is more text after the value",
+    )
   }
+
   value
 }
 
 fn skip_blank(lines: local Array[String]) -> usize does Cursor {
   let mut at = Cursor.at()
   let mut moving = true
+
   while moving && at < lines.len() {
     let trimmed = lines[at].trim()
     if trimmed.is_empty() || trimmed.starts_with("#") {
@@ -189,6 +217,7 @@ fn skip_blank(lines: local Array[String]) -> usize does Cursor {
       moving = false
     }
   }
+
   Cursor.set_at(at)
   at
 }
@@ -197,7 +226,11 @@ fn indent_of(lines: local Array[String], at: usize) -> (usize, usize) {
   let line = lines[at]
   let characters = line.chars()
   let mut indent = 0
-  while indent < characters.len() && characters[indent] == ' ' { indent += 1 }
+
+  while indent < characters.len() && characters[indent] == ' ' {
+    indent += 1
+  }
+
   if indent < characters.len() && characters[indent] == '\t' {
     // A tab before the first word is not an indent.
     (indent, indent + 1)
@@ -214,7 +247,9 @@ fn indent_column(lines: local Array[String], at: usize) -> usize {
 fn require_spaces(text: local String, line: usize) -> Unit does Fail[DecodeError] {
   let characters = text.chars()
   let mut position = 0
-  while position < characters.len() && characters[position] == ' ' { position += 1 }
+  while position < characters.len() && characters[position] == ' ' {
+    position += 1
+  }
   if position < characters.len() && characters[position] == '\t' {
     fail(line, position + 1, "a tab cannot be the indent of a line")
   }
@@ -222,7 +257,9 @@ fn require_spaces(text: local String, line: usize) -> Unit does Fail[DecodeError
 
 fn line_starts_sequence(line: local String, indent: usize) -> Bool {
   let characters = line.chars()
-  if indent >= characters.len() || characters[indent] != '-' { return false }
+  if indent >= characters.len() || characters[indent] != '-' {
+    return false
+  }
   indent + 1 == characters.len() || characters[indent + 1] == ' '
 }
 
@@ -233,12 +270,15 @@ fn parse_block(
 ) -> Json does Cursor, Fail[DecodeError] {
   let at = skip_blank(lines)
   if at >= lines.len() { return Null }
+
   let line = lines[at]
   require_spaces(line, at + 1)
+
   let start = text_after(line, indent)
   if start.starts_with("?") {
     fail(at + 1, indent + 1, "complex names are not supported")
   }
+
   if line_starts_sequence(line, indent) {
     parse_sequence(lines, final_newline, indent)
   } else if has_mapping_colon(line, indent) {
@@ -252,7 +292,11 @@ fn parse_block(
 
 fn text_after(line: local String, column: usize) -> String {
   let characters = line.chars()
-  if column >= characters.len() { "" } else { String.from_chars(characters.skip(column)) }
+  if column >= characters.len() {
+    ""
+  } else {
+    String.from_chars(characters.skip(column))
+  }
 }
 
 fn parse_nested_value(
@@ -280,6 +324,7 @@ fn parse_sequence(
 ) -> Json does Cursor, Fail[DecodeError] {
   let mut items: Array[Json] = []
   let mut more = true
+
   while more {
     let at = skip_blank(lines)
     if at >= lines.len() {
@@ -287,6 +332,7 @@ fn parse_sequence(
     } else {
       let line = lines[at]
       require_spaces(line, at + 1)
+
       let (current_indent, _) = indent_of(lines, at)
       if current_indent != indent || !line_starts_sequence(line, indent) {
         more = false
@@ -296,6 +342,7 @@ fn parse_sequence(
         let spaces = rest.chars().len() - trimmed.chars().len()
         let column = indent + 1 + spaces
         let text = strip_comment(trimmed)
+
         if text.trim().is_empty() {
           Cursor.set_at(at + 1)
           let next = skip_blank(lines)
@@ -323,6 +370,7 @@ fn parse_sequence(
       }
     }
   }
+
   List(items)
 }
 
@@ -361,11 +409,13 @@ fn parse_mapping_tail(
       fail(1, 1, "a map needs names and values")
     }
   }
+
   let mut state = Folding { fields: [], explicit: [] }
   for pair in initial {
     let (name, value) = pair
     state = add_pair(state, name, value, first_line, indent + 1)
   }
+
   let mut more = true
   while more {
     let at = skip_blank(lines)
@@ -374,6 +424,7 @@ fn parse_mapping_tail(
     } else {
       let line = lines[at]
       require_spaces(line, at + 1)
+
       let (current_indent, _) = indent_of(lines, at)
       if current_indent != indent || line_starts_sequence(line, indent) {
         more = false
@@ -381,6 +432,7 @@ fn parse_mapping_tail(
         more = false
       } else {
         Cursor.set_at(at + 1)
+
         let entry = parse_mapping_entry(
           lines,
           final_newline,
@@ -389,6 +441,7 @@ fn parse_mapping_tail(
           at + 1,
           indent + 1,
         )
+
         match entry {
           Object(pairs) => for pair in pairs {
             let (name, value) = pair
@@ -402,6 +455,7 @@ fn parse_mapping_tail(
       }
     }
   }
+
   Object(state.fields)
 }
 
@@ -423,14 +477,17 @@ fn add_pair(
   if name == "<<" {
     return merge_source(state, value, line, column)
   }
+
   if has_name(state.explicit, name) {
     fail(line, column, "the name `${name}` is there twice")
   }
+
   let explicit = state.explicit.push(name)
   let fields = match field_position(state.fields, name) {
     Some(position) => state.fields.set(position, (name, value))
     None => state.fields.push((name, value))
   }
+
   Folding { fields, explicit }
 }
 
@@ -442,6 +499,7 @@ fn merge_source(
 ) -> Folding does Fail[DecodeError] {
   match source {
     Object(pairs) => add_merged_fields(state, pairs)
+
     List(items) => {
       let mut result = state
       for item in items {
@@ -452,6 +510,7 @@ fn merge_source(
       }
       result
     }
+
     _ => fail(line, column, "a merge key needs a map or a list of maps")
   }
 }
@@ -492,16 +551,20 @@ fn parse_mapping_entry(
       } else {
         parse_key(raw_key, line, column)
       }
+
       let _spaces = count_leading_spaces(rest, lines, line)
       let rest = rest.trim_start()
       let stripped = strip_comment(rest)
+
       let value = if stripped.trim().is_empty() {
         parse_nested_value(lines, final_newline, indent, line)
       } else {
         parse_inline(lines, final_newline, stripped, indent, indent + 1, line)
       }
+
       Object([(key, value)])
     }
+
     None => fail(line, column, "expected `name: value` in a map")
   }
 }
@@ -511,17 +574,26 @@ fn count_leading_spaces(text: local String, lines: local Array[String], line: us
   let _ = line
   let characters = text.chars()
   let mut count = 0
-  while count < characters.len() && characters[count] == ' ' { count += 1 }
+  while count < characters.len() && characters[count] == ' ' {
+    count += 1
+  }
   count
 }
 
 fn parse_key(raw: local String, line: usize, column: usize) -> String does Fail[DecodeError] {
   let key = raw.trim()
-  if key.is_empty() { fail(line, column, "the name of a setting is missing") }
-  if key.starts_with("?") { fail(line, column, "complex names are not supported") }
+  if key.is_empty() {
+    fail(line, column, "the name of a setting is missing")
+  }
+
+  if key.starts_with("?") {
+    fail(line, column, "complex names are not supported")
+  }
+
   if key.starts_with("!") || key.starts_with("&") || key.starts_with("*") {
     fail(line, column, "a name cannot have an anchor or a tag")
   }
+
   if key.starts_with("\"") {
     match parse_quoted(key, line, column) {
       Some((value, end)) if end == key.chars().len() => value
@@ -559,6 +631,7 @@ fn split_entry(text: local String) -> Option[(String, String, usize)] {
   let mut quote: Option[Char] = None
   let mut depth = 0
   let mut is_escaped = false
+
   while position < characters.len() {
     let character = characters[position]
     match quote {
@@ -575,6 +648,7 @@ fn split_entry(text: local String) -> Option[(String, String, usize)] {
           is_escaped = false
         }
       }
+
       None => {
         if character == '"' || character == '\'' {
           quote = Some(character)
@@ -598,8 +672,10 @@ fn split_entry(text: local String) -> Option[(String, String, usize)] {
         }
       }
     }
+
     position += 1
   }
+
   None
 }
 
@@ -608,6 +684,7 @@ fn strip_comment(text: local String) -> String {
   let mut position = 0
   let mut quote: Option[Char] = None
   let mut is_escaped = false
+
   while position < characters.len() {
     let character = characters[position]
     match quote {
@@ -624,6 +701,7 @@ fn strip_comment(text: local String) -> String {
           is_escaped = false
         }
       }
+
       None => {
         if character == '"' || character == '\'' {
           quote = Some(character)
@@ -635,18 +713,23 @@ fn strip_comment(text: local String) -> String {
         }
       }
     }
+
     position += 1
   }
+
   text.trim_end()
 }
 
 fn quote_is_closed(text: local String) -> Bool {
   let characters = text.chars()
   if characters.len() == 0 { return false }
+
   let quote = characters[0]
   if quote != '"' && quote != '\'' { return false }
+
   let mut position = 1
   let mut escaped = false
+
   while position < characters.len() {
     let character = characters[position]
     if quote == '"' {
@@ -664,8 +747,10 @@ fn quote_is_closed(text: local String) -> Bool {
         return true
       }
     }
+
     position += 1
   }
+
   false
 }
 
@@ -677,6 +762,7 @@ fn gather_quoted(
 ) -> (String, usize) {
   let mut text = "${start}"
   let mut at = from
+
   while !quote_is_closed(text) && at < lines.len() {
     let line = lines[at]
     if line.trim().is_empty() {
@@ -691,6 +777,7 @@ fn gather_quoted(
       at += 1
     }
   }
+
   (text, at)
 }
 
@@ -700,6 +787,7 @@ fn flow_is_complete(text: local String) -> Bool {
   let mut depth = 0
   let mut quote_code: u32 = 0
   let mut escaped = false
+
   while position < characters.len() {
     let character = characters[position]
     if quote_code == 39 {
@@ -735,8 +823,10 @@ fn flow_is_complete(text: local String) -> Bool {
         position += 1
       }
     }
+
     position += 1
   }
+
   depth == 0 && quote_code == 0
 }
 
@@ -760,9 +850,11 @@ fn gather_plain(
   let mut at = from
   let mut blanks = 0
   let mut moving = true
+
   while moving && at < lines.len() {
     let line = lines[at]
     let clean = strip_comment(line).trim()
+
     if line.trim().is_empty() {
       blanks += 1
       at += 1
@@ -784,15 +876,18 @@ fn gather_plain(
       }
     }
   }
+
   (text, at)
 }
 
 fn fold_scalar_text(text: local String) -> String {
   if !text.contains("\n") { return text.trim() }
+
   let lines = text.split("\n")
   let mut result = ""
   let mut pending_blank = 0
   let mut first = true
+
   for line in lines {
     let trimmed = line.trim()
     if trimmed.is_empty() {
@@ -811,9 +906,11 @@ fn fold_scalar_text(text: local String) -> String {
         }
         result = "${result}${trimmed}"
       }
+
       pending_blank = 0
     }
   }
+
   result
 }
 
@@ -827,26 +924,45 @@ fn parse_inline(
 ) -> Json does Cursor, Fail[DecodeError] {
   let trimmed = text.trim()
   if trimmed.is_empty() { return Null }
-  if trimmed.starts_with("!") { fail(line, 1, "tags are not supported") }
-  if trimmed.starts_with("%") { fail(line, 1, "directives are not supported") }
-  if trimmed.starts_with("&") {
-    return parse_anchor(lines, final_newline, trimmed, base_indent, continuation_indent, line)
+
+  if trimmed.starts_with("!") {
+    fail(line, 1, "tags are not supported")
   }
+
+  if trimmed.starts_with("%") {
+    fail(line, 1, "directives are not supported")
+  }
+
+  if trimmed.starts_with("&") {
+    return parse_anchor(
+      lines,
+      final_newline,
+      trimmed,
+      base_indent,
+      continuation_indent,
+      line,
+    )
+  }
+
   if trimmed.starts_with("*") {
     let name = alias_name(trimmed, line)
     return resolve_alias(name, line)
   }
+
   if trimmed.starts_with("|") || trimmed.starts_with(">") {
     return parse_block_scalar(lines, final_newline, trimmed, base_indent, line)
   }
+
   if trimmed.starts_with("[") || trimmed.starts_with("{") {
     let (flow_text, next) = gather_flow(lines, trimmed, Cursor.at())
     Cursor.set_at(next)
     return parse_flow(flow_text, line)
   }
+
   if trimmed.starts_with("\"") || trimmed.starts_with("'") {
     let (quoted_text, next) = gather_quoted(lines, trimmed, Cursor.at(), continuation_indent)
     Cursor.set_at(next)
+
     match parse_quoted(quoted_text, line, 1) {
       Some((value, end)) => {
         let rest = String.from_chars(quoted_text.chars().skip(end)).trim()
@@ -858,9 +974,11 @@ fn parse_inline(
       None => fail(line, 1, "the text is not closed on this line")
     }
   }
+
   let plain_start = strip_comment(trimmed).trim()
   let (raw, next) = gather_plain(lines, plain_start, Cursor.at(), continuation_indent)
   Cursor.set_at(next)
+
   let plain = fold_scalar_text(raw)
   let value = plain_scalar(plain)
   let _ = Cursor.take(1)
@@ -869,7 +987,9 @@ fn parse_inline(
 }
 
 fn check_budget(line: usize) -> Unit does Cursor, Fail[DecodeError] {
-  if !Cursor.take(0) { fail(line, 1, "the document has too many values") }
+  if !Cursor.take(0) {
+    fail(line, 1, "the document has too many values")
+  }
 }
 
 fn alias_name(trimmed: local String, line: usize) -> String does Fail[DecodeError] {
@@ -878,6 +998,7 @@ fn alias_name(trimmed: local String, line: usize) -> String does Fail[DecodeErro
   let trimmed_name = name.trim()
   let characters = trimmed_name.chars()
   let mut end = 0
+
   while end < characters.len()
     && characters[end] != ' '
     && characters[end] != '\t'
@@ -886,6 +1007,7 @@ fn alias_name(trimmed: local String, line: usize) -> String does Fail[DecodeErro
     && characters[end] != '}' {
     end += 1
   }
+
   if end == 0 { fail(line, 1, "an alias needs a name") }
   String.from_chars(characters.slice(0, end))
 }
@@ -914,6 +1036,7 @@ fn count_nodes(json: local Json) -> usize {
 fn anchor_name(trimmed: local String, line: usize) -> (String, String) does Fail[DecodeError] {
   let characters = trimmed.chars()
   let mut end = 1
+
   while end < characters.len()
     && characters[end] != ' '
     && characters[end] != '\t'
@@ -922,13 +1045,16 @@ fn anchor_name(trimmed: local String, line: usize) -> (String, String) does Fail
     && characters[end] != '}' {
     end += 1
   }
+
   if end == 1 { fail(line, 1, "an anchor needs a name") }
+
   let name = String.from_chars(characters.slice(1, end))
   let rest = if end >= characters.len() {
     ""
   } else {
     String.from_chars(characters.slice(end, characters.len())).trim_start()
   }
+
   (name, rest)
 }
 
@@ -944,8 +1070,16 @@ fn parse_anchor(
   let value = if rest.is_empty() {
     parse_nested_value(lines, final_newline, base_indent, line)
   } else {
-    parse_inline(lines, final_newline, strip_comment(rest), base_indent, continuation_indent, line)
+    parse_inline(
+      lines,
+      final_newline,
+      strip_comment(rest),
+      base_indent,
+      continuation_indent,
+      line,
+    )
   }
+
   Cursor.remember(name, value)
   value
 }
@@ -961,6 +1095,7 @@ fn parse_block_scalar(
   let rest = String.from_chars(header.chars().skip(1)).trim()
   let mut chomp: i32 = 0
   let mut explicit: Option[usize] = None
+
   for character in strip_comment(rest).chars() {
     if character == '-' {
       if chomp != 0 { fail(line, 1, "a block text has two chomping marks") }
@@ -978,17 +1113,21 @@ fn parse_block_scalar(
       fail(line, 1, "there is more after the header of a block text")
     }
   }
+
   let mut at = Cursor.at()
   let mut content_indent = match explicit {
     Some(count) => base_indent + count
     None => 0
   }
+
   let mut found_content = false
   let mut starts_block = true
   let mut scan = at
+
   while !found_content && scan < lines.len() {
     let current = lines[scan]
     let trimmed = current.trim()
+
     if trimmed.is_empty() {
       scan += 1
     } else {
@@ -1003,6 +1142,7 @@ fn parse_block_scalar(
       }
     }
   }
+
   if !found_content && !starts_block {
     let mut text = ""
     if chomp == 1 {
@@ -1017,16 +1157,21 @@ fn parse_block_scalar(
         text = "\n".repeat(blanks)
       }
     }
+
     let _ = Cursor.take(1)
     return Text(text)
   }
+
   if !found_content { content_indent = base_indent + 1 }
+
   let mut content: List[String] = []
   let mut has_final_newline = true
   let mut moving = true
+
   while moving && at < lines.len() {
     let current = lines[at]
     let trimmed = current.trim()
+
     if trimmed.is_empty() {
       content = ["", ..content]
       has_final_newline = at + 1 < lines.len() || final_newline
@@ -1042,13 +1187,16 @@ fn parse_block_scalar(
       }
     }
   }
+
   Cursor.set_at(at)
+
   let raw = reverse(content).to_array()
   let text = if folded {
     fold_lines(raw, has_final_newline, chomp)
   } else {
     literal_lines(raw, has_final_newline, chomp)
   }
+
   let _ = Cursor.take(1)
   check_budget(line)
   Text(text)
@@ -1067,10 +1215,12 @@ fn literal_lines(lines: local Array[String], final_newline: Bool, chomp: i32) ->
 
 fn fold_lines(lines: local Array[String], final_newline: Bool, chomp: i32) -> String {
   if lines.len() == 0 { return "" }
+
   let mut text = ""
   let mut index = 0
   let mut previous_text = false
   let mut previous_more = false
+
   while index < lines.len() {
     let line = lines[index]
     if line.trim().is_empty() {
@@ -1079,11 +1229,13 @@ fn fold_lines(lines: local Array[String], final_newline: Bool, chomp: i32) -> St
         blanks += 1
         index += 1
       }
+
       let mut added = 0
       while added < blanks {
         text = "${text}\n"
         added += 1
       }
+
       previous_text = false
       previous_more = false
     } else {
@@ -1095,12 +1247,14 @@ fn fold_lines(lines: local Array[String], final_newline: Bool, chomp: i32) -> St
           text = "${text} "
         }
       }
+
       text = "${text}${line}"
       previous_text = true
       previous_more = more
       index += 1
     }
   }
+
   if final_newline { text = "${text}\n" }
   match chomp {
     -1 => trim_end_matches_newlines(text)
@@ -1139,21 +1293,30 @@ fn flow_value(
   line: usize,
   depth: usize,
 ) -> (Json, usize) does Cursor, Fail[DecodeError] {
-  if depth >= deepest() { fail(line, at + 1, "the flow values are more than ${deepest()} deep") }
+  if depth >= deepest() {
+    fail(line, at + 1, "the flow values are more than ${deepest()} deep")
+  }
+
   let mut position = skip_flow_space(characters, at)
-  if position >= characters.len() { fail(line, position + 1, "a flow value is missing") }
+  if position >= characters.len() {
+    fail(line, position + 1, "a flow value is missing")
+  }
+
   match characters[position] {
     '[' => {
       position = skip_flow_space(characters, position + 1)
+
       let mut items: Array[Json] = []
       if position < characters.len() && characters[position] == ']' {
         return (List(items), position + 1)
       }
+
       let mut more = true
       while more {
         let (item, end) = flow_value(characters, position, line, depth + 1)
         items = items.push(item)
         position = skip_flow_space(characters, end)
+
         if position < characters.len() && characters[position] == ',' {
           position = skip_flow_space(characters, position + 1)
           if position < characters.len() && characters[position] == ']' {
@@ -1165,32 +1328,41 @@ fn flow_value(
           fail(line, position + 1, "expected `,` or `]` in a flow list")
         }
       }
+
       (List(items), position + 1)
     }
+
     '{' => {
       position = skip_flow_space(characters, position + 1)
+
       let mut state = Folding { fields: [], explicit: [] }
       if position < characters.len() && characters[position] == '}' {
         return (Object(state.fields), position + 1)
       }
+
       let mut more = true
       while more {
         let key_position = position
         let key_value = flow_key(characters, position, line)
         let key = key_value.0
         position = skip_flow_space(characters, key_value.1)
+
         if position >= characters.len() || characters[position] != ':' {
           fail(line, position + 1, "expected `:` after a name in a flow map")
         }
+
         position = skip_flow_space(characters, position + 1)
+
         let (value, end) = if position < characters.len()
           && (characters[position] == ',' || characters[position] == '}') {
           (Json.Null, position)
         } else {
           flow_value(characters, position, line, depth + 1)
         }
+
         state = add_pair(state, key, value, line, key_position + 1)
         position = skip_flow_space(characters, end)
+
         if position < characters.len() && characters[position] == ',' {
           position = skip_flow_space(characters, position + 1)
           if position < characters.len() && characters[position] == '}' {
@@ -1202,8 +1374,10 @@ fn flow_value(
           fail(line, position + 1, "expected `,` or `}` in a flow map")
         }
       }
+
       (Object(state.fields), position + 1)
     }
+
     '"' | '\'' => {
       let start = String.from_chars(characters.skip(position))
       match parse_quoted(start, line, position + 1) {
@@ -1211,7 +1385,9 @@ fn flow_value(
         None => fail(line, position + 1, "the text is not closed on this line")
       }
     }
+
     '!' => fail(line, position + 1, "tags are not supported")
+
     '*' => {
       let rest = String.from_chars(characters.skip(position))
       let name = alias_name(rest, line)
@@ -1222,22 +1398,27 @@ fn flow_value(
       }
       (value, end)
     }
+
     '&' => {
       let rest = String.from_chars(characters.skip(position))
       let (name, _after) = anchor_name(rest, line)
       let after_chars = rest.chars()
       let mut gap = 1 + name.chars().len()
+
       while gap < after_chars.len() && (after_chars[gap] == ' ' || after_chars[gap] == '\t') {
         gap += 1
       }
+
       let (value, end) = if gap >= after_chars.len() {
         fail(line, position + 1, "an anchor in a flow value needs a value")
       } else {
         flow_value(characters, position + gap, line, depth + 1)
       }
+
       Cursor.remember(name, value)
       (value, end)
     }
+
     _ => {
       let mut end = position
       while end < characters.len()
@@ -1251,6 +1432,7 @@ fn flow_value(
             characters[end - 1] == '\n')) {
         end += 1
       }
+
       let raw = String.from_chars(characters.slice(position, end)).trim()
       if raw.is_empty() { fail(line, position + 1, "a value is missing") }
       (plain_scalar(fold_scalar_text(raw)), end)
@@ -1264,7 +1446,10 @@ fn flow_key(
   line: usize,
 ) -> (String, usize) does Cursor, Fail[DecodeError] {
   let position = skip_flow_space(characters, at)
-  if position >= characters.len() { fail(line, position + 1, "a name is missing") }
+  if position >= characters.len() {
+    fail(line, position + 1, "a name is missing")
+  }
+
   let character = characters[position]
   if character == '"' || character == '\'' {
     let start = String.from_chars(characters.skip(position))
@@ -1293,6 +1478,7 @@ fn flow_key(
 fn skip_flow_space(characters: local Array[Char], at: usize) -> usize {
   let mut at = at
   let mut moving = true
+
   while moving && at < characters.len() {
     if characters[at] == ' ' || characters[at] == '\t' || characters[at] == '\n' {
       at += 1
@@ -1308,6 +1494,7 @@ fn skip_flow_space(characters: local Array[Char], at: usize) -> usize {
       moving = false
     }
   }
+
   at
 }
 
@@ -1327,6 +1514,7 @@ fn skip_folded_break(characters: local Array[Char], at: usize) -> (usize, usize)
   let mut position = at
   let mut breaks = 0
   let mut moving = true
+
   while moving && position < characters.len() {
     let character = characters[position]
     if character == ' ' || character == '\t' {
@@ -1338,6 +1526,7 @@ fn skip_folded_break(characters: local Array[Char], at: usize) -> (usize, usize)
       moving = false
     }
   }
+
   (position, breaks)
 }
 
@@ -1358,9 +1547,11 @@ fn append_fold(characters: List[Char], breaks: usize) -> List[Char] {
 fn parse_quoted(text: local String, _line: usize, _column: usize) -> Option[(String, usize)] {
   let characters = text.chars()
   if characters.len() == 0 { return None }
+
   if characters[0] == '\'' {
     let mut position = 1
     let mut characters_out: List[Char] = []
+
     while position < characters.len() {
       let character = characters[position]
       if character == '\'' {
@@ -1380,15 +1571,18 @@ fn parse_quoted(text: local String, _line: usize, _column: usize) -> Option[(Str
         position += 1
       }
     }
+
     None
   } else if characters[0] == '"' {
     let mut position = 1
     let mut characters_out: List[Char] = []
+
     while position < characters.len() {
       let character = characters[position]
       if character == '"' {
         return Some((String.from_chars(reverse(characters_out).to_array()), position + 1))
       }
+
       if character == '\n' {
         characters_out = drop_trailing_space(characters_out)
         let (next, breaks) = skip_folded_break(characters, position)
@@ -1397,6 +1591,7 @@ fn parse_quoted(text: local String, _line: usize, _column: usize) -> Option[(Str
       } else if character == '\\' {
         let next = position + 1
         if next >= characters.len() { return None }
+
         if characters[next] == '\n' {
           let mut after = next + 1
           while after < characters.len()
@@ -1406,6 +1601,7 @@ fn parse_quoted(text: local String, _line: usize, _column: usize) -> Option[(Str
           position = after
         } else {
           position = next
+
           let escaped = characters[position]
           let piece = match escaped {
             '0' => Some('\u{0}')
@@ -1425,27 +1621,33 @@ fn parse_quoted(text: local String, _line: usize, _column: usize) -> Option[(Str
             '_' => Some('\u{a0}')
             'L' => Char.from_code(8232)
             'P' => Char.from_code(8233)
+
             'x' => {
               let (code, end) = hex_escape(characters, position + 1, 2)
               position = end - 1
               Char.from_code(code)
             }
+
             'u' => {
               let (code, end) = hex_escape(characters, position + 1, 4)
               position = end - 1
               Char.from_code(code)
             }
+
             'U' => {
               let (code, end) = hex_escape(characters, position + 1, 8)
               position = end - 1
               Char.from_code(code)
             }
+
             _ => None
           }
+
           match piece {
             Some(piece) => characters_out = [piece, ..characters_out]
             None => return None
           }
+
           position += 1
         }
       } else {
@@ -1453,6 +1655,7 @@ fn parse_quoted(text: local String, _line: usize, _column: usize) -> Option[(Str
         position += 1
       }
     }
+
     None
   } else {
     None
@@ -1462,6 +1665,7 @@ fn parse_quoted(text: local String, _line: usize, _column: usize) -> Option[(Str
 fn hex_escape(characters: local Array[Char], at: usize, count: usize) -> (u32, usize) {
   let mut value: u32 = 0
   let mut position = 0
+
   while position < count {
     let digit = match characters.get(at + position) {
       Some(character) => {
@@ -1476,14 +1680,18 @@ fn hex_escape(characters: local Array[Char], at: usize, count: usize) -> (u32, u
           None
         }
       }
+
       None => None
     }
+
     match digit {
       Some(digit) => value = value * 16 + digit
       None => value = 0
     }
+
     position += 1
   }
+
   (value, at + count)
 }
 
@@ -1491,12 +1699,15 @@ fn plain_scalar(text: String) -> Json {
   if text.is_empty() || text == "~" || text == "null" || text == "Null" || text == "NULL" {
     return Null
   }
+
   if text == "true" || text == "True" || text == "TRUE" {
     return Boolean(true)
   }
+
   if text == "false" || text == "False" || text == "FALSE" {
     return Boolean(false)
   }
+
   match number_scalar(text) {
     Some(json) => json
     None => Text(text)
@@ -1506,34 +1717,41 @@ fn plain_scalar(text: String) -> Json {
 fn number_scalar(text: local String) -> Option[Json] {
   let characters = text.chars()
   if characters.len() == 0 { return None }
+
   let mut position = 0
   let negative = characters[0] == '-'
   if characters[0] == '+' || characters[0] == '-' { position = 1 }
+
   let rest = String.from_chars(characters.skip(position))
   if rest == ".inf" || rest == ".Inf" || rest == ".INF" {
     return Some(Number(if negative { -1.0 / 0.0 } else { 1.0 / 0.0 }))
   }
+
   if rest == ".nan" || rest == ".Nan" || rest == ".NAN" {
     return Some(Number(0.0 / 0.0))
   }
+
   if rest.starts_with("0x") || rest.starts_with("0X") {
     return match parse_base(text, position + 2, 16) {
       Some(value) => Some(integer_json(if negative { -value } else { value }))
       None => None
     }
   }
+
   if rest.starts_with("0o") || rest.starts_with("0O") {
     return match parse_base(text, position + 2, 8) {
       Some(value) => Some(integer_json(if negative { -value } else { value }))
       None => None
     }
   }
+
   if rest.starts_with("0b") || rest.starts_with("0B") {
     return match parse_base(text, position + 2, 2) {
       Some(value) => Some(integer_json(if negative { -value } else { value }))
       None => None
     }
   }
+
   if is_integer_text(rest) {
     let signed = if negative { "-${rest}" } else { rest }
     return match try i64.parse(signed) {
@@ -1541,6 +1759,7 @@ fn number_scalar(text: local String) -> Option[Json] {
       Err(_) => None
     }
   }
+
   if is_float_text(rest) {
     let mut cleaned = rest
     if cleaned.starts_with(".") { cleaned = "0${cleaned}" }
@@ -1551,6 +1770,7 @@ fn number_scalar(text: local String) -> Option[Json] {
       Err(_) => None
     }
   }
+
   None
 }
 
@@ -1565,12 +1785,17 @@ fn integer_json(value: i64) -> Json {
 fn parse_base(text: local String, start: usize, base: i64) -> Option[i64] {
   let characters = text.chars()
   if start >= characters.len() { return None }
+
   let mut value: i64 = 0
   let mut position = start
+
   while position < characters.len() {
     let character = characters[position]
     let digit = if character.is_digit() {
-      match character.to_digit() { Some(digit) => Some(digit.to_i64()), None => None }
+      match character.to_digit() {
+        Some(digit) => Some(digit.to_i64())
+        None => None
+      }
     } else if character.code() >= 97 && character.code() <= 102 {
       Some(character.code().to_i64() - 87)
     } else if character.code() >= 65 && character.code() <= 70 {
@@ -1578,6 +1803,7 @@ fn parse_base(text: local String, start: usize, base: i64) -> Option[i64] {
     } else {
       None
     }
+
     match digit {
       Some(digit) if digit < base => {
         value = match value.checked_mul(base) {
@@ -1590,8 +1816,10 @@ fn parse_base(text: local String, start: usize, base: i64) -> Option[i64] {
       }
       Some(_) | None => return None
     }
+
     position += 1
   }
+
   Some(value)
 }
 
@@ -1607,13 +1835,16 @@ fn is_integer_text(text: local String) -> Bool {
 fn is_float_text(text: local String) -> Bool {
   let characters = text.chars()
   if characters.len() == 0 { return false }
+
   let mut position = 0
   let mut digits_before = 0
   let mut digits_after = 0
+
   while position < characters.len() && characters[position].is_digit() {
     digits_before += 1
     position += 1
   }
+
   let mut has_dot = false
   if position < characters.len() && characters[position] == '.' {
     has_dot = true
@@ -1623,7 +1854,9 @@ fn is_float_text(text: local String) -> Bool {
       position += 1
     }
   }
+
   if digits_before == 0 && digits_after == 0 { return false }
+
   let mut has_exp = false
   if position < characters.len() && (characters[position] == 'e' || characters[position] == 'E') {
     has_exp = true
@@ -1637,6 +1870,7 @@ fn is_float_text(text: local String) -> Bool {
     }
     if position == start { return false }
   }
+
   if position != characters.len() { return false }
   if has_dot || has_exp { true } else { false }
 }
@@ -1694,11 +1928,14 @@ fn write_value(
     Null | Boolean(_) | Number(_) | Text(_) => {
       ["${write_scalar(json)}\n", ..pieces]
     }
+
     List(items) if items.len() == 0 => ["[]\n", ..pieces]
     Object(fields) if fields.len() == 0 => ["{}\n", ..pieces]
+
     List(items) => {
       let mut lines = pieces
       let mut position = 0
+
       while position < items.len() {
         let item = items[position]
         if is_block(item) {
@@ -1709,8 +1946,10 @@ fn write_value(
         }
         position += 1
       }
+
       lines
     }
+
     Object(fields) => {
       let mut lines = pieces
       for field in fields {
@@ -1719,9 +1958,13 @@ fn write_value(
           lines = ["${indent_text(indent)}${quoted(name)}:\n", ..lines]
           lines = write_value(lines, value, indent + 2, false)
         } else {
-          lines = ["${indent_text(indent)}${quoted(name)}: ${write_scalar(value)}\n", ..lines]
+          lines = [
+            "${indent_text(indent)}${quoted(name)}: ${write_scalar(value)}\n",
+            ..lines
+          ]
         }
       }
+
       lines
     }
   }

@@ -31,16 +31,19 @@ fn text(key: Json, name: String) -> Option[String] {
 /// Fails if the key is one to leave out.
 fn read_one(key: Json, issuer: Option[String]) -> CheckingKey does Fail[Unit] {
   if text(key, "use").unwrap_or("sig") != "sig" { Fail.raise(()) }
+
   let public = public_key(key)
   let rsa = match keys.public_kind(public) {
     Rsa => Some(rsa_scheme(text(key, "alg").unwrap_or("RS256")))
     _ => None
   }
+
   // An issuer with a part to fill in, as `{tenantid}`, says nothing of one issuer.
   let own = text(key, "issuer").filter(fn(own) !own.contains("{"))
   let issuer = own.or(issuer)
   let made = token.checking_key(public, issuer.unwrap_or(""), rsa: rsa).or_fail(())
   let made = if issuer.is_none() { token.of_any_issuer(made) } else { made }
+
   match text(key, "kid") {
     Some(id) => token.checking_named(made, id)
     None => made
@@ -63,10 +66,12 @@ fn public_key(key: Json) -> PublicKey does Fail[Unit] {
   let bytes = fn(name: String) {
     text(key, name).and_then(fn(text) from_base64_url(text)).or_fail(())
   }
+
   let point = fn(kind: Kind) {
     let start: Array[u8] = [4]
     keys.public_from_bytes(kind, start.concat(bytes("x")).concat(bytes("y")))
   }
+
   let found = match (text(key, "kty").or_fail(()), text(key, "crv").unwrap_or("")) {
     ("RSA", _) => keys.rsa_public_key(bytes("n"), bytes("e"))
     ("EC", "P-256") => point(P256)
@@ -74,6 +79,7 @@ fn public_key(key: Json) -> PublicKey does Fail[Unit] {
     ("OKP", "Ed25519") => keys.public_from_bytes(Ed25519, bytes("x"))
     _ => None
   }
+
   found.or_fail(())
 }
 
@@ -88,15 +94,27 @@ pub fn write(all: Array[(String, PublicKey)]) -> Json {
 /// Fails if the key cannot sign.
 fn write_one(id: String, key: PublicKey) -> Json does Fail[Unit] {
   let (kind, algorithm, numbers) = match keys.public_kind(key) {
-    Ed25519 => ("OKP", "EdDSA", [("crv", "Ed25519"), ("x", base64_url(keys.public_to_bytes(key)))])
+    Ed25519 => (
+      "OKP",
+      "EdDSA",
+      [("crv", "Ed25519"), ("x", base64_url(keys.public_to_bytes(key)))],
+    )
+
     P256 => ("EC", "ES256", point_of("P-256", key))
     P384 => ("EC", "ES384", point_of("P-384", key))
+
     Rsa => {
       let (modulus, exponent) = keys.rsa_numbers(key).or_fail(())
-      ("RSA", "RS256", [("n", base64_url(modulus)), ("e", base64_url(exponent))])
+      (
+        "RSA",
+        "RS256",
+        [("n", base64_url(modulus)), ("e", base64_url(exponent))],
+      )
     }
+
     X25519 => return Fail.raise(())
   }
+
   let about = [("kty", kind), ("use", "sig"), ("alg", algorithm), ("kid", id)]
   Json.Object(about.concat(numbers).map(fn(field) (field.0, Json.Text(field.1))))
 }
@@ -104,5 +122,9 @@ fn write_one(id: String, key: PublicKey) -> Json does Fail[Unit] {
 fn point_of(curve: String, key: PublicKey) -> Array[(String, String)] {
   let point = keys.public_to_bytes(key).skip(1)
   let half = point.len() / 2
-  [("crv", curve), ("x", base64_url(point.take(half))), ("y", base64_url(point.skip(half)))]
+  [
+    ("crv", curve),
+    ("x", base64_url(point.take(half))),
+    ("y", base64_url(point.skip(half))),
+  ]
 }

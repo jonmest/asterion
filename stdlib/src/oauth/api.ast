@@ -45,8 +45,7 @@ pub type Guard = {
   way: Way,
   /// How much the clock of the provider may differ.
   leeway: Duration,
-}
-  deriving (Debug)
+} deriving (Debug)
 
 /// How a guard finds out whether a token holds.
 pub type Way =
@@ -78,8 +77,7 @@ pub type Access = {
   scopes: Array[String],
   /// Everything else that the token says, by the names of the claims.
   more: Array[(String, Json)],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// The token of the request that is answered. `checked` is its handler, and a test can have its own.
 pub effect Bearer {
@@ -105,7 +103,7 @@ pub fn needs(scope: String) -> Unit does Bearer, Fail[Refusal] {
     let challenge = "Bearer error=\"insufficient_scope\", scope=\"${scope}\""
     Fail.raise(
       http.refusal(403, "the token is not good for `${scope}`")
-        |> http.with_header("www-authenticate", challenge),
+      |> http.with_header("www-authenticate", challenge),
     )
   }
 }
@@ -114,15 +112,22 @@ pub fn needs(scope: String) -> Unit does Bearer, Fail[Refusal] {
 /// is not taken, because addresses are written down in many places.
 pub fn access_of(guard: Guard, request: Request) -> Access does OAuth, Clock, Fail[Refusal] {
   if http.header_values(request, "authorization").len() > 1 {
-    refuse(400, "invalid_request", "there is more than one header `authorization`")
+    refuse(
+      400,
+      "invalid_request",
+      "there is more than one header `authorization`",
+    )
   }
+
   let token = around.bearer(request)
   let wrong = fn(words: String) refuse(401, "invalid_token", words)
   if token.byte_len() > 16384 { return wrong("the token is too long") }
+
   let found = match guard.way {
     WithKeys => try with_keys(guard, token)
     ByAsking(app, life) => try by_asking(guard, app, life, token)
   }
+
   match found {
     Ok(access) => access
     Err(BadToken(error)) => wrong("${error}")
@@ -164,12 +169,15 @@ pub fn check(
     Some(Text(name)) => Some(name)
     _ => None
   }
+
   let keys = OAuth.keys(provider, name)
   let claims = (try token.check(text, keys, rules)).map_err(fn(error) OAuthError.BadToken(error))?
+
   let tenant = match field(claims.more, "tid") {
     Some(Text(tenant)) => tenant
     _ => "{tenantid}"
   }
+
   let issuer = OAuth.addresses(provider).issuer.replace("{tenantid}", tenant)
   if claims.issuer != Some(issuer) { Fail.raise(BadToken(WrongIssuer)) }
   claims
@@ -185,15 +193,18 @@ fn access_from(
 ) -> Access does Fail[OAuthError] {
   // It belongs to a key that the sender has to show, which is not checked here (RFC 7800).
   if field(more, "cnf").is_some() { Fail.raise(BadToken(WrongKind)) }
+
   let text = fn(name: String) match field(more, name) {
     Some(Text(text)) => Some(text)
     _ => None
   }
+
   let words = fn(name: String) match field(more, name) {
     Some(Text(text)) => text.split(" ").filter(fn(one) !one.is_empty())
     Some(List(all)) => all.filter_map(fn(one) if let Text(text) = one { Some(text) } else { None })
     _ => []
   }
+
   Access {
     subject,
     client: text("client_id").or(text("azp")).or(text("appid")),
@@ -213,10 +224,15 @@ fn by_asking(
   let address = address.or_fail(OAuthError.NotOffered("asking about tokens"))
   let form = [("token", text), ("token_type_hint", "access_token")]
   let answer = OAuth.send(app, address, form, For(life))
+
   let Object(said) = answer.json else {
     return Fail.raise(Unreadable("it did not say whether the token holds"))
   }
-  if field(said, "active") != Some(Json.Boolean(true)) { Fail.raise(BadToken(NotGenuine)) }
+
+  if field(said, "active") != Some(Json.Boolean(true)) {
+    Fail.raise(BadToken(NotGenuine))
+  }
+
   // A provider that names no audience says with its answer that the token is for who asks.
   let is_ours = match field(said, "aud") {
     None => true
@@ -224,15 +240,23 @@ fn by_asking(
     Some(one) => one == Json.Text(guard.audience)
   }
   if !is_ours { Fail.raise(BadToken(WrongAudience)) }
+
   // The answer can be older than the end of the token.
   if let Some(Number(seconds)) = field(said, "exp") {
-    let end = (seconds * 1000.0).floor().try_to_i64().map(fn(all) clock.from_unix_millis(all))
+    let end = (seconds * 1000.0)
+      .floor()
+      .try_to_i64()
+      .map(fn(all) clock.from_unix_millis(all))
     let end = end.or_fail(OAuthError.Unreadable("the end of the token is no time"))
-    if end.plus(guard.leeway) <= Clock.now() { Fail.raise(BadToken(Expired(end))) }
+    if end.plus(guard.leeway) <= Clock.now() {
+      Fail.raise(BadToken(Expired(end)))
+    }
   }
+
   let subject = match field(said, "sub") {
     Some(Text(subject)) => Some(subject)
     _ => None
   }
+
   access_from(subject, said)
 }

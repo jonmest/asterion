@@ -9,8 +9,7 @@ type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
-opaque type Quantity = i32
-  deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
+opaque type Quantity = i32 deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
 
 fn quantity(count: i32) -> Quantity does Fail[String] {
   if count >= 1 && count <= 99 {
@@ -74,15 +73,18 @@ test "a 200 or 422 answer that does not fit the operation is Unreadable" {
     count_with(http.response(200, "not json"))
       == Err(Unreadable("character 1: this is not a value. Did you mean `null`?")),
   )
+
   assert(
     count_with(http.response(200, "\"text\""))
       == Err(Unreadable("expected a whole number, found a string")),
   )
+
   assert(amount_with(http.response(200, "0")) == Err(Unreadable("the quantity must be 1 to 99")))
   assert(
     add_with(http.response(422, "{\"wrong\":1}"))
       == Err(Unreadable("the field `reason` is missing")),
   )
+
   assert(
     count_with(http.response(200, ""))
       == Err(Unreadable("character 1: the text ends where a value has to be")),

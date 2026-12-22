@@ -29,14 +29,18 @@ type Add = {
 } deriving (Arguments, Eq, Debug)
 
 /// Other places.
-type Remote = Push(Add) | Pull
-  deriving (Arguments, Eq, Debug)
+type Remote = Push(Add) | Pull deriving (Arguments, Eq, Debug)
 
 fn program() -> Program {
-  args.program("notes").short("verbose", 'v').short("limit", 'n').positional("words")
+  args.program("notes")
+    .short("verbose", 'v')
+    .short("limit", 'n')
+    .positional("words")
 }
 
-fn read(arguments: Array[String]) -> Result[Options, Stop] { args.parse(program(), arguments) }
+fn read(arguments: Array[String]) -> Result[Options, Stop] {
+  args.parse(program(), arguments)
+}
 
 fn done(verbose: Bool, command: Command) -> Result[Options, Stop] {
   Ok(Options { verbose, command })
@@ -81,6 +85,7 @@ test "each command has its own help" {
     "  -h, --help     Shows this help.",
   ]
   assert(read(["-h"]) == Err(Help(whole.join("\n"))))
+
   let push = [
     "This is said only where a variant has no comment.",
     "",
@@ -93,17 +98,15 @@ test "each command has its own help" {
     "  -v, --verbose  Says more.",
     "  -h, --help     Shows this help.",
   ]
+
   assert(read(["remote", "push", "--help"]) == Err(Help(push.join("\n"))))
 }
 
-type Choice = Start | Stop
-  deriving (Arguments, Eq, Debug)
+type Choice = Start | Stop deriving (Arguments, Eq, Debug)
 
-type Maybe = { choice: Option[Remote] }
-  deriving (Arguments, Eq, Debug)
+type Maybe = { choice: Option[Remote] } deriving (Arguments, Eq, Debug)
 
-type Bare = Named(String) | Other
-  deriving (Arguments, Debug)
+type Bare = Named(String) | Other deriving (Arguments, Debug)
 
 test "a sum type alone is commands, and an option of commands can be left out" {
   let read_choice = fn(arguments: Array[String]) {
@@ -111,10 +114,12 @@ test "a sum type alone is commands, and an option of commands can be left out" {
     read
   }
   assert(read_choice(["stop"]) == Ok(Stop))
+
   let read_maybe = fn(arguments: Array[String]) {
     let read: Result[Maybe, Stop] = args.parse(args.program("a"), arguments)
     read
   }
+
   assert(read_maybe([]) == Ok(Maybe { choice: None }))
   assert(read_maybe(["pull"]) == Ok(Maybe { choice: Some(Pull) }))
 }

@@ -17,9 +17,11 @@ test "a subscriber leaves when the scope of the task that listened ends" {
         Async.sleep(Duration.millis(10))
         news.subscribers()
       })
+
       (listening, news.subscribers())
     })
   }
+
   assert(counts == (1, 0))
 }
 
@@ -29,6 +31,7 @@ test "subscribing and leaving 10,000 times beside 10,000 others keeps only the o
       let news: Publisher[i32] = s.publisher()
       let mut others: Array[Channel[i32]] = []
       for _ in 0..10000 { others = others.push(news.subscribe(1)) }
+
       let mut wrong = 0
       for _ in 0..10000 {
         let mine = news.subscribe(1)
@@ -36,12 +39,15 @@ test "subscribing and leaving 10,000 times beside 10,000 others keeps only the o
         mine.close()
         if news.subscribers() != 10000 { wrong = wrong + 1 }
       }
+
       news.publish(1)
+
       let full = news.subscribers()
       news.publish(2)
       (wrong, full, news.subscribers())
     })
   }
+
   // Each of the others has room for one value, so the second value drops all of them.
   assert(counts == (0, 10000, 0))
 }

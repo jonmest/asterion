@@ -8,10 +8,15 @@ fn caught[T: Runner, E](runner: T, code: fn() -> i32 does E) -> Result[i32, i32]
   try runner.run(code)
 }
 
-fn caught_directly[E](code: fn() -> i32 does E) -> Result[i32, i32] does E { try 1.run(code) }
+fn caught_directly[E](code: fn() -> i32 does E) -> Result[i32, i32] does E {
+  try 1.run(code)
+}
 
 fn is_outside(result: Result[Result[i32, i32], i32]) -> Bool {
-  match result { Err(99) => true, _ => false }
+  match result {
+    Err(99) => true
+    _ => false
+  }
 }
 
 test "`try` does not catch a failure that a type parameter hides" {

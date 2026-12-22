@@ -30,7 +30,9 @@ pub fn parent(path: String) -> Option[String] {
 
 /// The last name of the path: `b.txt` for `a/b.txt`, and `""` for `/`.
 /// also: basename, file_name, filename
-pub fn name(path: String) -> String { without_end(path).split("/").last().unwrap_or("") }
+pub fn name(path: String) -> String {
+  without_end(path).split("/").last().unwrap_or("")
+}
 
 /// What comes after the last `.` of the name: `Some("gz")` for `a.tar.gz`. `None` for a name without
 /// one, and for one that only begins or ends with it, such as `.profile`.
@@ -62,14 +64,18 @@ pub fn normalize(path: String) -> String {
 /// also: relative_to
 pub fn relative(path: String, folder: String) -> Option[String] {
   if path.starts_with("/") != folder.starts_with("/") { return None }
+
   let to = names_of(path)
   let from = names_of(folder)
   let mut shared: usize = 0
+
   while shared < to.len() && shared < from.len() && to[shared] == from[shared] {
     shared += 1
   }
+
   let up = from.skip(shared)
   if up.contains("..") { return None }
+
   let way = up.map(fn(_) "..").concat(to.skip(shared))
   if way.is_empty() { Some(".") } else { Some(way.join("/")) }
 }
@@ -78,6 +84,7 @@ pub fn relative(path: String, folder: String) -> Option[String] {
 fn names_of(path: String) -> Array[String] {
   let is_rooted = path.starts_with("/")
   let mut names: Array[String] = []
+
   for name in path.split("/") {
     if name == ".." {
       let is_above = names.last().unwrap_or("..") == ".."
@@ -90,6 +97,7 @@ fn names_of(path: String) -> Array[String] {
       names = names.push(name)
     }
   }
+
   names
 }
 

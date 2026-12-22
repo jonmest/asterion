@@ -25,10 +25,12 @@ test "a loop gets every value, and ends when the channel is closed" {
     }
     sum
   })
+
   let none = numbers(0, fn(line) {
     for _ in line { panic("a value") }
     3
   })
+
   assert(sum == 55 && none == 3)
 }
 
@@ -56,5 +58,6 @@ test "the channel of a loop is found once" {
     for (n, _) in found() { sum += n }
     sum
   })
+
   assert(sum == 6 && looks == 1)
 }

@@ -17,11 +17,13 @@ test "a sum that does not fit an i64" {
     largest.checked_add(Duration.millis(0)).map(fn(total) total.to_millis())
       == Some(9223372036854775807),
   )
+
   assert(largest.checked_add(Duration.millis(1)) == None)
   assert(
     Duration.millis(5000000000000000000)
       .checked_add(Duration.millis(5000000000000000000))
       == None,
   )
+
   assert(Duration.millis(5000000000000000000).checked_add(Duration.millis(1)) != None)
 }

@@ -1,7 +1,9 @@
 import std/async with Async
 import std/clock with Duration
 
-fn sleep_ms(ms: i64) -> Unit does Async { Async.sleep(Duration.millis(ms)) }
+fn sleep_ms(ms: i64) -> Unit does Async {
+  Async.sleep(Duration.millis(ms))
+}
 
 fn chain(ms: i64) -> i64 does Async {
   sleep_ms(ms)
@@ -40,6 +42,7 @@ test "a handler can stop waiting code" {
       if ms == 2 { 42 } else { resume(()) }
     }
   }
+
   assert(result == 42)
   assert(seen == [1, 2])
 }
@@ -95,6 +98,7 @@ test "defer runs in reverse order across waits and failures" {
       }
     }
   })
+
   assert(result == Err("nope"))
   assert(steps == [1, 2, 3, 5])
   assert(seen == [10, 40])
@@ -103,6 +107,7 @@ test "defer runs in reverse order across waits and failures" {
 fn while_and_for() -> i32 does Async {
   let mut total = 0
   let mut index = 0
+
   while index < 5 {
     index = index + 1
     sleep_ms(index.to_i64())
@@ -110,6 +115,7 @@ fn while_and_for() -> i32 does Async {
     if index == 4 { break }
     total = total + index
   }
+
   for item in [10, 20, 30] {
     let added = match item {
       10 => {
@@ -122,8 +128,10 @@ fn while_and_for() -> i32 does Async {
         return total + 100
       }
     }
+
     total = total + added
   }
+
   total
 }
 
@@ -144,6 +152,7 @@ test "expressions containing waiting blocks and conditionals" {
         20
       }
     }
+
     let a = 1
       + (if pick(true) == 10 {
         sleep_ms(5)
@@ -151,12 +160,15 @@ test "expressions containing waiting blocks and conditionals" {
       } else {
         3
       })
+
     let b = {
       sleep_ms(6)
       4
     }
+
     a + b
   })
+
   assert(result == 7)
   assert(seen == [3, 5, 6])
 }
@@ -207,6 +219,7 @@ test "a handler clause can wait on an outer Async" {
       }
     }
   })
+
   assert(value == 2)
   assert(seen == [6, 9])
 
@@ -230,6 +243,7 @@ test "a handler clause can wait on an outer Async" {
       }
     }
   })
+
   assert(after == 30)
   assert(after_seen == [10])
 }
@@ -237,6 +251,7 @@ test "a handler clause can wait on an outer Async" {
 fn jump_across_try_and_handle() -> i32 does Async {
   let mut sum = 0
   let mut i = 0
+
   while i < 4 {
     i = i + 1
     let _: Result[Unit, String] = try {
@@ -247,6 +262,7 @@ fn jump_across_try_and_handle() -> i32 does Async {
       sum = sum + i
     }
   }
+
   handle {
     sleep_ms(50)
     if sum == 1 { return sum + 9 }
@@ -284,6 +300,7 @@ test "jumps across try/handle, waiting return clauses, and switching row at tail
       }
     }
   })
+
   assert(returned == 10)
   assert(ret_seen == [8])
 

@@ -5,13 +5,19 @@ type Record = { field: i32 }
 fn add(a: i32, b: i32) -> i32 { a + b }
 
 test "blocks, if, match, and handle are values" {
-  let block = { let a = 2; a * 3 }
+  let block = {
+    let a = 2
+    a * 3
+  }
+
   let choice = if block > 5 { 4 } else { 5 }
   let none: Option[i32] = None
+
   let selected = match none {
     Some(n) => n
     None => 6
   }
+
   let handled = handle Ask.ask() { Ask.ask() => resume(7) }
   let stopped = handle {
     let _ = Ask.ask()
@@ -19,16 +25,28 @@ test "blocks, if, match, and handle are values" {
   } {
     Ask.ask() => 9
   }
+
   assert(add(block, choice) == 10)
   assert(selected + handled == 13 && stopped == 9)
+
   let values: List[i32] = [block, choice, selected, handled]
   assert(values == [6, 4, 6, 7])
+
   let record = Record {
     field: match none {
       Some(_) => 1
       None => 8
     },
   }
-  assert(1 + { let x = 2; x * 3 } == 7)
+
+  assert(
+    1
+      + {
+        let x = 2
+        x * 3
+      }
+      == 7,
+  )
+
   if { true } { assert(record.field == 8) }
 }

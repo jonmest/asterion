@@ -31,7 +31,11 @@ pub fn is_empty[T](items: local Array[T]) -> Bool { items.len() == 0 }
 /// assert(items.get(2) == None)
 /// ```
 pub fn get[T](items: local Array[T], position: usize) -> Option[T] {
-  if position < items.len() { Some(array_element(items, position)) } else { None }
+  if position < items.len() {
+    Some(array_element(items, position))
+  } else {
+    None
+  }
 }
 
 /// The first element, or `None` if the array is empty.
@@ -199,6 +203,7 @@ pub fn flat_map[A, B, E](
 ) -> Array[B] does E {
   let mut result: Array[B] = array_from_list([])
   let mut index = 0
+
   while index < items.len() {
     let part = change(items[index])
     let mut inner = 0
@@ -208,6 +213,7 @@ pub fn flat_map[A, B, E](
     }
     index += 1
   }
+
   result
 }
 
@@ -248,13 +254,17 @@ pub fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T] {
 
 /// An array with the same elements in the opposite order.
 /// also: reversed
-pub fn reverse[T](items: local Array[T]) -> Array[T] { array_reverse(items) }
+pub fn reverse[T](items: local Array[T]) -> Array[T] {
+  array_reverse(items)
+}
 
 /// The first `count` elements, or all elements if there are fewer. Others that have the array
 /// keep it as it was, but `items = items.take(count)` makes it shorter in place when nothing but
 /// the variable can reach it.
 /// also: limit
-pub fn take[T](items: local Array[T], count: usize) -> Array[T] { array_take(items, count) }
+pub fn take[T](items: local Array[T], count: usize) -> Array[T] {
+  array_take(items, count)
+}
 
 /// The elements after the first `count`, or an empty array if there are fewer.
 /// also: drop, slice_from
@@ -346,14 +356,19 @@ pub fn distinct[T: Ord](items: local Array[T]) -> Array[T] {
   // Equal elements are next to each other here, the earliest one first.
   let sorted = items.enumerate().sort_by(fn(left, right) Ord.compare(left.1, right.1))
   let mut is_first = repeat(true, items.len())
+
   for place in 1..sorted.len() {
     let (position, item) = sorted[place]
-    if Ord.compare(item, sorted[place - 1].1) == Ordering.Equal { is_first[position] = false }
+    if Ord.compare(item, sorted[place - 1].1) == Ordering.Equal {
+      is_first[position] = false
+    }
   }
+
   let mut result: Array[T] = array_from_list([])
   for position in 0..items.len() {
     if is_first[position] { result = array_grow(result, items[position]) }
   }
+
   result
 }
 
@@ -371,8 +386,10 @@ pub fn group_by[T, K: Ord, E](
   let sorted = items
     .map(fn(item) (key(item), item))
     .sort_by(fn(left, right) Ord.compare(left.0, right.0))
+
   let mut groups: Array[(K, Array[T])] = array_from_list([])
   let mut position = 0
+
   while position < sorted.len() {
     let shared = sorted[position].0
     let mut group: Array[T] = array_from_list([])
@@ -382,6 +399,7 @@ pub fn group_by[T, K: Ord, E](
     }
     groups = array_grow(groups, (shared, group))
   }
+
   Map.from_array(groups)
 }
 
@@ -399,6 +417,7 @@ pub fn count_by[T, K: Ord, E](
   let keys = items.map(key).sort()
   let mut counts: Array[(K, usize)] = array_from_list([])
   let mut position: usize = 0
+
   while position < keys.len() {
     let start = position
     while position < keys.len() && Ord.compare(keys[position], keys[start]) == Ordering.Equal {
@@ -406,6 +425,7 @@ pub fn count_by[T, K: Ord, E](
     }
     counts = array_grow(counts, (keys[start], position - start))
   }
+
   Map.from_array(counts)
 }
 
@@ -508,16 +528,26 @@ fn slice_at[T](place: local String, items: local Array[T], from: usize, to: usiz
 
 /// `set`, or `None` if the position is not in the array.
 pub fn checked_set[T](items: local Array[T], position: usize, item: T) -> Option[Array[T]] {
-  if position < items.len() { Some(array_with(items, position, item)) } else { None }
+  if position < items.len() {
+    Some(array_with(items, position, item))
+  } else {
+    None
+  }
 }
 
 /// `slice`, or `None` if `from` is larger than `to`, or `to` is larger than the length.
 pub fn checked_slice[T](items: local Array[T], from: usize, to: usize) -> Option[Array[T]] {
-  if from > to || to > items.len() { None } else { Some(array_slice(items, from, to)) }
+  if from > to || to > items.len() {
+    None
+  } else {
+    Some(array_slice(items, from, to))
+  }
 }
 
 /// A list with the same elements.
-pub fn to_list[T](items: local Array[T]) -> List[T] { before(items, []) }
+pub fn to_list[T](items: local Array[T]) -> List[T] {
+  before(items, [])
+}
 
 /// The elements of `items`, and then `list`.
 fn before[T](items: local Array[T], list: List[T]) -> List[T] {
@@ -578,6 +608,7 @@ pub fn filter_map[A, B, E](
 pub fn flatten[T](items: local Array[Array[T]]) -> Array[T] {
   let mut result: Array[T] = array_from_list([])
   let mut index = 0
+
   while index < items.len() {
     let inner = items[index]
     let mut position = 0
@@ -587,6 +618,7 @@ pub fn flatten[T](items: local Array[Array[T]]) -> Array[T] {
     }
     index += 1
   }
+
   result
 }
 
@@ -606,6 +638,7 @@ pub fn partition[T, E](
   let mut fitting: Array[T] = array_from_list([])
   let mut others: Array[T] = array_from_list([])
   let mut position = 0
+
   while position < items.len() {
     let item = items[position]
     if condition(item) {
@@ -615,6 +648,7 @@ pub fn partition[T, E](
     }
     position += 1
   }
+
   (fitting, others)
 }
 
@@ -679,8 +713,10 @@ pub fn sum[T: Add](items: local Array[T]) -> Option[T] {
 /// `sum`, or `None` if an addition does not fit.
 pub fn checked_sum[T: CheckedAdd](items: local Array[T]) -> Option[T] {
   if items.len() == 0 { return None }
+
   let mut total = items[0]
   let mut index = 1
+
   while index < items.len() {
     match total.try_add(items[index]) {
       Some(next) => total = next
@@ -688,6 +724,7 @@ pub fn checked_sum[T: CheckedAdd](items: local Array[T]) -> Option[T] {
     }
     index += 1
   }
+
   Some(total)
 }
 

@@ -1,6 +1,5 @@
 /// Tests of the rules of the board, with the calls that a page sends and what is stored in memory.
 
-import board_api with Board, Name, Password, Title
 import std/async with Async
 import std/clock with Clock, from_unix_millis
 import std/crypto with Key
@@ -8,6 +7,8 @@ import std/http with Http, HttpError, HttpParts, Request, Response
 import std/random with Random
 import std/remote with Problem
 import std/session
+
+import board_api with Board, Name, Password, Title
 import elsewhere
 import routes
 import store with Store
@@ -29,6 +30,7 @@ fn board[T](
     async.scope(fn(scope) {
       let mut count = 0
       with store.holding(store.nothing(), fn(_) (), scope.publisher())
+
       whole {
         handle body() {
           Clock.now() => resume(from_unix_millis(1000))
@@ -57,43 +59,59 @@ fn called[T, X](
 ) -> Called[T, X] does Store, Clock, Random, Http, HttpParts, Async, Fail[String] {
   let (request, read) = exchange
   let request = request.with_header("cookie", cookie)
+
   let response = {
     with store.sessions
     with elsewhere.named(None)
     with session.stored(session.settings(key()), request)
     routes.answer(request).expect("an answer")
   }
+
   let set = response.header("set-cookie").map(fn(set) {
     assert(set.ends_with("SameSite=Lax; Secure; HttpOnly"))
     set.split_once(";").map(fn(split) split.0).unwrap_or("")
   })
+
   Called { result: read(Ok(response)), cookie: set.unwrap_or(cookie) }
 }
 
-fn key() -> Key { crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes") }
+fn key() -> Key {
+  crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes")
+}
 
-fn name(text: String) -> Name { (try board_api.name(text)).expect("a name") }
+fn name(text: String) -> Name {
+  (try board_api.name(text)).expect("a name")
+}
 
-fn password(text: String) -> Password { (try board_api.password(text)).expect("a password") }
+fn password(text: String) -> Password {
+  (try board_api.password(text)).expect("a password")
+}
 
-fn title(text: String) -> Title { (try board_api.title(text)).expect("a title") }
+fn title(text: String) -> Title {
+  (try board_api.title(text)).expect("a title")
+}
 
 test "an account is made once, and only its password signs in" {
   board {
     let sign_up = fn() Board.sign_up(name("Ada"), password("correct horse"))
     let made = called("", Board.exchange(sign_up, fn(result) result))
     assert(made.result == Ok(()) && made.cookie.starts_with("__Host-session="))
+
     let me = called(made.cookie, Board.exchange(fn() Board.me(), fn(result) result))
     assert(me.result == Ok(Some("Ada")))
     assert(called("", Board.exchange(sign_up, fn(result) result)).result == Err(Failed(NameTaken)))
+
     let enter = fn(name_text: String, secret: String) {
       let sign_in = fn() Board.sign_in(name(name_text), password(secret))
       called("", Board.exchange(sign_in, fn(result) result))
     }
+
     assert(enter("Ada", "wrong horses").result == Err(Failed(WrongPassword)))
     assert(enter("Bo", "correct horse").result == Err(Failed(WrongPassword)))
+
     let again = enter("Ada", "correct horse")
     assert(again.result == Ok(()) && again.cookie != made.cookie)
+
     // The password itself is stored nowhere.
     assert(!Store.now().value.debug().contains("correct horse"))
   }
@@ -104,16 +122,21 @@ test "the projects are for those who are signed in" {
     let add = Board.exchange(fn() Board.add(title("Tea")), fn(result) result)
     let denied = called("__Host-session=guess", add)
     assert(denied.result == Err(OnTheWay(Denied("Sign in first."))))
+
     let sign_up = fn() Board.sign_up(name("Ada"), password("correct horse"))
     let ada = called("", Board.exchange(sign_up, fn(result) result)).cookie
     assert(called(ada, add).result.map(fn(project) project.owner) == Ok("Ada"))
+
     let start = Board.exchange(fn() Board.move_to(1, Active), fn(result) result)
     assert(called(ada, start).result.map(fn(project) project.stage) == Ok(Active))
+
     let gone = Board.exchange(fn() Board.delete(9), fn(result) result)
     assert(called(ada, gone).result == Err(Failed(NoProject { id: 9 })))
+
     let sign_out = Board.exchange(fn() Board.sign_out(), fn(result) result)
     let out: Called[Unit, Never] = called(ada, sign_out)
     assert(out.cookie == "__Host-session=")
+
     // The old cookie is worth nothing any more.
     assert(called(ada, start).result == Err(OnTheWay(Denied("Sign in first."))))
   }
@@ -125,14 +148,17 @@ test "a change that cannot be saved fails alone, and changes nothing" {
     with scope = async.scope
     let save = fn(_) { if is_full { Fail.raise("the disk is full") } }
     with store.holding(store.nothing(), save, scope.publisher())
+
     let add = fn(title: String) {
       try Store.change(fn(stored) store.with_project(stored, title, "Ada"))
     }
+
     assert(add("Tea").is_ok())
     is_full = true
     assert(add("Cake") == Err("the disk is full"))
     is_full = false
     assert(add("Bread").is_ok())
+
     let titles = Store.now().value.projects.map(fn(project) "${project.title}")
     assert(titles == ["Tea", "Bread"])
   }

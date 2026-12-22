@@ -34,6 +34,7 @@ fn retry[T, X](attempts: i32, action: fn() -> T does (Async, Fail[X])) -> T does
 test "sleep waits between retries" {
   let mut tries = 0
   let mut slept: Array[i64] = []
+
   let result: Result[String, String] = handle (try retry(4, fn() {
     tries = tries + 1
     if tries < 3 { Fail.raise("later") } else { "ok" }
@@ -43,6 +44,7 @@ test "sleep waits between retries" {
       resume(())
     }
   }
+
   assert(result == Ok("ok"))
   assert(tries == 3)
   assert(slept == [1000, 1000])

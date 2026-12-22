@@ -21,18 +21,24 @@ pub fn shared[Event](one: Spot[Event], other: Spot[Event]) -> usize {
 pub type Use =
   /// Type text into it.
   | Typed
+
   /// Tick it, or take the tick away.
   | Ticked
+
   /// Choose one of its options.
   | Chosen
+
   /// Press it.
   | Pressed
+
   /// Follow it to another address.
   | Followed
   deriving (Eq, Debug)
 
 /// Every element of the page, in the order of its text.
-pub fn all[Event](page: Html[Event]) -> Array[Spot[Event]] { below(page, [], []) }
+pub fn all[Event](page: Html[Event]) -> Array[Spot[Event]] {
+  below(page, [], [])
+}
 
 fn below[Event](
   node: Html[Event],
@@ -110,14 +116,20 @@ fn names[Event](spots: Array[Spot[Event]], spot: Spot[Event]) -> Array[Option[St
 
 /// The `label` around a field, or the one that names its `id`.
 fn label_of[Event](spots: Array[Spot[Event]], spot: Spot[Event]) -> Option[Html[Event]] {
-  if let Some(around) = spot.within.find(is_label) { return Some(around) }
+  if let Some(around) = spot.within.find(is_label) {
+    return Some(around)
+  }
   let Some(id) = value_of(spot.node, "id") else { return None }
   let found = spots.find(fn(other) is_label(other.node) && value_of(other.node, "for") == Some(id))
   found.map(fn(other) other.node)
 }
 
 fn is_label[Event](node: Html[Event]) -> Bool {
-  if let Element { name: "label", attributes: _, children: _ } = node { true } else { false }
+  if let Element { name: "label", attributes: _, children: _ } = node {
+    true
+  } else {
+    false
+  }
 }
 
 /// The text of a label, without what is in the fields inside of it.
@@ -192,23 +204,39 @@ fn sent[Event](spot: Spot[Event]) -> Array[Event] {
 pub fn click_events[Event](spot: Spot[Event]) -> Array[Event] {
   let is_ticked = has_flag(spot.node, "checked") || value_of(spot.node, "checked").is_some()
   let ticks = attributes(spot.node).filter_map(fn(attribute) {
-    if let OnCheck(event) = attribute { Some(event(!is_ticked)) } else { None }
+    if let OnCheck(event) = attribute {
+      Some(event(!is_ticked))
+    } else {
+      None
+    }
   })
+
   let all = ticks.concat(press_events(spot))
-  if all.is_empty() { panic("nothing happens on a click on this element of the page") }
+  if all.is_empty() {
+    panic("nothing happens on a click on this element of the page")
+  }
+
   all
 }
 
 /// The events of a field that gets the text `content`.
 pub fn input_events[Event](spot: Spot[Event], content: String) -> Array[Event] {
   attributes(spot.node).filter_map(fn(attribute) {
-    if let OnInput(event) = attribute { Some(event(content)) } else { None }
+    if let OnInput(event) = attribute {
+      Some(event(content))
+    } else {
+      None
+    }
   })
 }
 
 /// Whether `spot` is a field for one line, in which Enter sends the form around it.
 pub fn is_line[Event](spot: Spot[Event]) -> Bool {
-  if let Element { name: "input", attributes: _, children: _ } = spot.node { true } else { false }
+  if let Element { name: "input", attributes: _, children: _ } = spot.node {
+    true
+  } else {
+    false
+  }
 }
 
 /// What Enter does in a field of a form: a press on the first button that sends the form, as in a
@@ -219,10 +247,12 @@ pub fn sent_by_enter[Event](spot: Spot[Event]) -> Array[Event] {
       if let OnSubmit(_) = attribute { true } else { false }
     }),
   )
+
   let Some(form) = form else { return [] }
   let senders = usable(all(form), [Pressed]).filter(fn(spot) {
     value_of(spot.node, "type").unwrap_or("submit") == "submit"
   })
+
   match senders.first() {
     Some(sender) if is_off(sender.node) => {
       panic("the form cannot be sent now: its button `${html.text_of(sender.node)}` is off")
@@ -233,4 +263,6 @@ pub fn sent_by_enter[Event](spot: Spot[Event]) -> Array[Event] {
 }
 
 /// Whether a form that hears that it is sent is around `spot`.
-pub fn is_in_form[Event](spot: Spot[Event]) -> Bool { !sent(spot).is_empty() }
+pub fn is_in_form[Event](spot: Spot[Event]) -> Bool {
+  !sent(spot).is_empty()
+}

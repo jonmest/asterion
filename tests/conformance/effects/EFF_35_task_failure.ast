@@ -25,43 +25,59 @@ test "failure in body cancels running tasks and runs their defer before propagat
         Async.sleep(Duration.millis(50))
         Log.write("t1-after")
       })
+
       s.start(fn() {
         defer Log.write("t2-defer")
         Log.write("t2-start")
         Async.sleep(Duration.millis(50))
         Log.write("t2-after")
       })
+
       Async.sleep(Duration.millis(10))
       Log.write("body-fail")
       Fail.raise("body broke")
     })
+
     Log.write("outside")
     outcome
   })
   assert(result == Err("body broke"))
-  assert(events == ["t1-start", "t2-start", "body-fail", "t1-defer", "t2-defer", "outside"])
+
+  assert(events == [
+    "t1-start",
+    "t2-start",
+    "body-fail",
+    "t1-defer",
+    "t2-defer",
+    "outside",
+  ])
 }
 
 test "failure in a task cancels waiting body and sibling tasks" {
   let (result, events) = record(fn() {
     let outcome: Result[i32, String] = try async.scope(fn(s) {
       defer Log.write("body-defer")
+
       let worker = s.spawn(fn() {
         defer Log.write("worker-defer")
         Async.sleep(Duration.millis(10))
         Fail.raise("worker broke")
       })
+
       s.start(fn() {
         defer Log.write("sibling-defer")
         Async.sleep(Duration.millis(100))
         Log.write("sibling-after")
       })
+
       let value = worker.wait()
       Log.write("body-after")
       value
     })
+
     outcome
   })
+
   assert(result == Err("worker broke"))
   assert(events == ["worker-defer", "body-defer", "sibling-defer"])
 }
@@ -80,8 +96,10 @@ test "two tasks failing at the same simulated time keep the first failure" {
         Fail.raise("second")
       })
     })
+
     outcome
   })
+
   assert(result == Err("first"))
   assert(events == ["first-defer", "second-defer"])
 }
@@ -99,8 +117,10 @@ test "try around spawn does not catch a failure raised by the task" {
       assert(inner == Err("from-body"))
       Log.write("after-inner-try")
     })
+
     outer
   })
+
   assert(result == Err("from-task"))
   assert(events == ["after-inner-try"])
 }
@@ -118,8 +138,10 @@ test "two tasks failing without waiting keep the first and skip the second" {
         Fail.raise("second")
       })
     })
+
     outcome
   })
+
   assert(result == Err("first"))
   assert(events == ["first-defer"])
 }
@@ -135,14 +157,17 @@ test "try inside a task keeps its failure from the other tasks" {
         Log.write("a-caught")
         r
       })
+
       let b = s.spawn(fn() {
         Async.sleep(Duration.millis(15))
         Log.write("b-done")
         42
       })
+
       (a.wait(), b.wait())
     })
   })
+
   assert(pair == (Err("local error"), 42))
   assert(events == ["a-caught", "b-done"])
 }

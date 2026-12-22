@@ -39,7 +39,9 @@ fn post(body: String) -> Response {
   route(http.request(Post, "/api/shop/place").with_text(body))
 }
 
-fn text(response: Response) -> String { String.from_bytes(response.body).unwrap_or("") }
+fn text(response: Response) -> String {
+  String.from_bytes(response.body).unwrap_or("")
+}
 
 fn order(counts: String) -> String {
   "{\"order\":{\"items\":[{\"product\":\"Tea\",\"count\":${counts}}]}}"
@@ -48,13 +50,16 @@ fn order(counts: String) -> String {
 test "a value that a check refuses is answered 400 with its place and reason as data" {
   let response = post(order("100"))
   assert(response.status == 400)
+
   let place = "order.items[0].count"
   let invalid =
     "{\"at\":[\"order\",\"items\",\"0\",\"count\"],\"reason\":\"the quantity must be 1 to 99\"}"
+
   assert(
     text(response)
       == "{\"problem\":\"${place}: the quantity must be 1 to 99\",\"invalid\":${invalid}}",
   )
+
   let at = ["order", "items", "0", "count"]
   assert(
     remote.read(api(), Ok(response)).err()
@@ -68,22 +73,22 @@ test "a call of the wrong form is still refused without data" {
     text(response)
       == "{\"problem\":\"order.items[0].count: expected a whole number, found a string\"}",
   )
-  assert(
-    remote.read(api(), Ok(response)).err()
-      == Some(Refused {
-        status: 400,
-        message: "order.items[0].count: expected a whole number, found a string",
-      }),
+
+  assert(remote.read(api(), Ok(response)).err() == Some(Refused {
+    status: 400,
+    message: "order.items[0].count: expected a whole number, found a string",
+  }))
+
+  let older = http.response(
+    400,
+    "{\"problem\":\"order.items[0].count: the quantity must be 1 to 99\"}",
   )
-  let older =
-    http.response(400, "{\"problem\":\"order.items[0].count: the quantity must be 1 to 99\"}")
-  assert(
-    remote.read(api(), Ok(older)).err()
-      == Some(Refused {
-        status: 400,
-        message: "order.items[0].count: the quantity must be 1 to 99",
-      }),
-  )
+
+  assert(remote.read(api(), Ok(older)).err() == Some(Refused {
+    status: 400,
+    message: "order.items[0].count: the quantity must be 1 to 99",
+  }))
+
   assert(post(order("3")).status == 200)
 }
 

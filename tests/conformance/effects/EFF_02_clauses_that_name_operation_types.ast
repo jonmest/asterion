@@ -14,7 +14,9 @@ fn fill() -> Unit does Store {
   Store.put("text", "two")
 }
 
-fn fill_with[V: Debug](value: V) -> Unit does Store { Store.put("given", value) }
+fn fill_with[V: Debug](value: V) -> Unit does Store {
+  Store.put("given", value)
+}
 
 fn keep_any[T](value: T) -> Unit does Keep[T] { Keep.keep(value) }
 
@@ -34,6 +36,7 @@ fn shown_all(code: fn() -> Unit does Store) -> Array[String] {
       resume(())
     }
   }
+
   seen
 }
 
@@ -50,6 +53,7 @@ fn shown_after(code: fn() -> Unit does Store) -> Array[String] {
       }
     }
   }
+
   seen
 }
 

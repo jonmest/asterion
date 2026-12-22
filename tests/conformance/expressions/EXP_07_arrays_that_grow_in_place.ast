@@ -28,11 +28,13 @@ test "an array grows past its room while earlier names keep theirs" {
   let mut items: Array[String] = []
   let mut earlier: Array[Array[String]] = []
   let mut count = 0
+
   while count < 9 {
     items = items.push("${count}")
     earlier = earlier.push(items)
     count = count + 1
   }
+
   items[0] = "x"
   assert(
     joined(items) == "x12345678"

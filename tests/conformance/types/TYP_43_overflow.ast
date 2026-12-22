@@ -41,4 +41,6 @@ test "no positive counterpart" { let _ = negate(-2147483648) }
 
 // panics: the result does not fit `i8`
 // |   types/TYP_43_overflow.ast:44 in test "no positive counterpart of a written number"
-test "no positive counterpart of a written number" { let _: i8 = -(-128) }
+test "no positive counterpart of a written number" {
+  let _: i8 = -(-128)
+}

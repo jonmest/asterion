@@ -65,31 +65,38 @@ fn fake_network[T, E](
   let mut stopped: Array[i32] = []
   let mut next_listener = 0
   let mut next_id = 0
+
   for entry in initial {
     if entry.id > next_id { next_id = entry.id }
   }
+
   let result = handle body() {
     Net.listen(address) => {
       next_listener = next_listener + 1
+
       let id = next_listener
       let actual = if address == "127.0.0.1:0" {
         "127.0.0.1:${4000 + id}"
       } else {
         address
       }
+
       listeners = listeners.push(FakeListener {
         id,
         address: actual,
         pending: incoming,
         stopped: false,
       })
+
       resume(Ok(net.listener(id, actual)))
     }
+
     Net.accept(listener) => {
       let address = net.address(listener)
       let pos = listener_at(listeners, address)
       let entry = listeners[pos]
       if entry.stopped { panic("the listener was stopped") }
+
       if entry.pending.len() == 0 {
         Async.sleep(Duration.millis(1000))
         resume(Err(NetError { address, problem: Closed }))
@@ -102,6 +109,7 @@ fn fake_network[T, E](
         resume(Ok(net.connection(found.id, found.peer)))
       }
     }
+
     Net.connect(address) => {
       match connections.position(fn(entry) entry.peer == address && !entry.claimed) {
         None => resume(Err(NetError { address, problem: Refused }))
@@ -112,20 +120,22 @@ fn fake_network[T, E](
         }
       }
     }
+
     Net.connect_tls(address) => resume(Err(NetError { address, problem: Refused }))
+
     Net.read(connection, count) => {
       let id = net.number(connection)
       let pos = connection_at(connections, id, "unknown connection")
       let entry = connections[pos]
       if entry.closed { panic("the connection was closed") }
+
       if count == 0 || entry.index >= entry.parts.len() {
         resume(Ok([]))
       } else {
         let chunk = entry.parts[entry.index]
         if count < chunk.len() {
-          connections = connections.set(pos, {
-            entry with
-              parts: entry.parts.set(entry.index, chunk.skip(count)),
+          connections = connections.set(pos, { entry with
+            parts: entry.parts.set(entry.index, chunk.skip(count)),
           })
           resume(Ok(chunk.take(count)))
         } else {
@@ -134,6 +144,7 @@ fn fake_network[T, E](
         }
       }
     }
+
     Net.write(connection, bytes) => {
       let id = net.number(connection)
       let pos = connection_at(connections, id, "unknown connection")
@@ -142,6 +153,7 @@ fn fake_network[T, E](
       connections = connections.set(pos, { entry with written: entry.written.concat(bytes) })
       resume(Ok(()))
     }
+
     Net.close(connection) => {
       let id = net.number(connection)
       let pos = connection_at(connections, id, "unknown connection")
@@ -151,6 +163,7 @@ fn fake_network[T, E](
       closed = closed.push(id)
       resume(())
     }
+
     Net.stop(listener) => {
       let address = net.address(listener)
       let pos = listener_at(listeners, address)
@@ -161,6 +174,7 @@ fn fake_network[T, E](
       resume(())
     }
   }
+
   (result, NetworkLog { connections, listeners, closed, stopped })
 }
 
@@ -177,11 +191,14 @@ test "read_line handles every line end and reads across parts" {
     fake_network([input], [], fn() {
       try net.connected("fake:1", fn(connection) {
         let mut lines: Array[String] = []
-        while let Some(line) = net.read_line(connection) { lines = lines.push(line) }
+        while let Some(line) = net.read_line(connection) {
+          lines = lines.push(line)
+        }
         lines
       })
     })
   })
+
   assert(outcome == Ok(["a", "b", "c", "last"]))
   assert(log.closed == [1] && log.connections[0].closed)
 }
@@ -202,6 +219,7 @@ test "write_text writes UTF-8 through the handler" {
 test "connected closes however the code ends" {
   let first = make_connection(1, "fake:1", [])
   let second = make_connection(2, "fake:1", [])
+
   let (values, log) = async.simulate(fn() {
     fake_network([first, second], [], fn() {
       let normal = try net.connected("fake:1", fn(connection) {
@@ -214,6 +232,7 @@ test "connected closes however the code ends" {
       (normal, failed)
     })
   })
+
   let (normal, failed) = values
   assert(normal == Ok(()))
   assert(failed == Err(NetError { address: "fake:1", problem: Other("stop early") }))
@@ -224,12 +243,15 @@ test "connected closes however the code ends" {
 test "serve starts a task per connection and ends with the failure of one" {
   let first = make_connection(1, "client:1", [])
   let second = make_connection(2, "client:2", [])
+
   let (outcome, log) = async.simulate(fn() {
     fake_network([first, second], [1, 2], fn() {
       let result: Result[Unit, NetError] = try net.serve("127.0.0.1:0", fn(connection) {
         defer Net.close(connection)
+
         let id = net.number(connection)
         net.write_text(connection, "started ${id}\n")
+
         if id == 2 {
           Async.sleep(Duration.millis(5))
           Fail.raise(NetError {
@@ -241,16 +263,16 @@ test "serve starts a task per connection and ends with the failure of one" {
           net.write_text(connection, "late ${id}\n")
         }
       })
+
       result
     })
   })
-  assert(
-    outcome
-      == Err(NetError {
-        address: "client:2",
-        problem: Other("connection failed"),
-      }),
-  )
+
+  assert(outcome == Err(NetError {
+    address: "client:2",
+    problem: Other("connection failed"),
+  }))
+
   assert(log.stopped == [1] && log.listeners[0].stopped)
   assert(log.closed.len() == 2)
   assert(log.connections[0].written == "started 1\n".to_bytes())
@@ -260,11 +282,13 @@ test "serve starts a task per connection and ends with the failure of one" {
 test "address and peer read listeners and connections" {
   let incoming = make_connection(1, "client:1", [])
   let outgoing = make_connection(2, "other:2", [])
+
   let (values, log) = async.simulate(fn() {
     fake_network([incoming, outgoing], [1], fn() {
       let listener = unwrap_net(try Net.listen("127.0.0.1:0"))
       let accepted = unwrap_net(try Net.accept(listener))
       let connected = unwrap_net(try Net.connect("other:2"))
+
       let seen = (
         net.address(listener),
         net.peer(accepted),
@@ -272,12 +296,14 @@ test "address and peer read listeners and connections" {
         net.peer(connected),
         net.number(connected),
       )
+
       Net.close(accepted)
       Net.close(connected)
       Net.stop(listener)
       seen
     })
   })
+
   assert(values == ("127.0.0.1:4001", "client:1", 1, "other:2", 2))
   assert(log.closed == [1, 2] && log.stopped == [1])
 }

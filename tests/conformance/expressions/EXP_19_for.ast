@@ -80,9 +80,12 @@ test "loops inside of loops, and closures that keep their element" {
       pairs = pairs + 1
     }
   }
+
   assert(pairs == 6)
+
   let mut later: List[fn() -> i32] = []
   for i in 0..3 { later = [fn() i, ..later] }
+
   let mut results: List[i32] = []
   for get in later { results = [get(), ..results] }
   assert(results == [0, 1, 2])
@@ -94,12 +97,15 @@ test "the items are evaluated once, and can fail" {
     1
   }
   assert(wrong == Err("stop"))
+
   let mut items = [1, 2]
   let mut rounds = 0
+
   for _ in items {
     items = [1, 2, 3, 4]
     rounds = rounds + 1
   }
+
   assert(rounds == 2)
 }
 
@@ -128,15 +134,20 @@ test "ranges of every size, also negative ones" {
   let mut text = ""
   for i in -2..2 { text = "${text}${i} " }
   assert(text == "-2 -1 0 1 ")
+
   let mut count = 0
   for _ in 3..3 { count = count + 1 }
   for _ in 3..=3 { count = count + 10 }
+
   let small: i8 = -128
   for _ in small..=-127 { count = count + 100 }
+
   let large: u64 = 18446744073709551614
   for _ in large..=18446744073709551615 { count = count + 1000 }
+
   let size: usize = 2
   for _ in 0..size { count = count + 10000 }
+
   let long: i64 = -1
   for _ in long..1 { count = count + 100000 }
   assert(count == 222210)

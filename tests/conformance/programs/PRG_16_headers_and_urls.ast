@@ -8,40 +8,40 @@ fn names(headers: Array[Header]) -> Array[String] {
 }
 
 test "with_header replaces and add_header adds, on a request as on a response" {
-  let request = http
-    .request(Get, "https://example.test/")
+  let request = http.request(Get, "https://example.test/")
     .with_header("Accept", "text/plain")
     .add_header("accept", "text/html")
     .with_header("X-One", "1")
   assert(names(request.headers) == ["Accept=text/plain", "accept=text/html", "X-One=1"])
+
   let replaced = request.with_header("ACCEPT", "application/json")
   assert(names(replaced.headers) == ["ACCEPT=application/json", "X-One=1"])
-  let response = http
-    .response(200, "hi")
+
+  let response = http.response(200, "hi")
     .add_header("Set-Cookie", "a=1")
     .add_header("set-cookie", "b=2")
-  assert(
-    names(response.headers)
-      == [
-        "content-type=text/plain; charset=utf-8",
-        "Set-Cookie=a=1",
-        "set-cookie=b=2",
-      ],
-  )
+
+  assert(names(response.headers) == [
+    "content-type=text/plain; charset=utf-8",
+    "Set-Cookie=a=1",
+    "set-cookie=b=2",
+  ])
+
   let one_cookie = response.with_header("Set-Cookie", "c=3")
   assert(names(one_cookie.headers) == ["content-type=text/plain; charset=utf-8", "Set-Cookie=c=3"])
 }
 
 test "header and header_values read a request and a response without regard to case" {
-  let request: Request = http
-    .request(Get, "/a")
+  let request: Request = http.request(Get, "/a")
     .add_header("Accept", "text/plain")
     .add_header("ACCEPT", "text/html")
+
   assert(http.header(request, "accept") == Some("text/plain"))
   assert(request.header("Accept") == Some("text/plain"))
   assert(http.header_values(request, "accept") == ["text/plain", "text/html"])
   assert(request.header("missing") == None)
   assert(request.header_values("missing") == [])
+
   let response: Response = http.response(200, "").add_header("Vary", "a").add_header("vary", "b")
   assert(response.header("VARY") == Some("a"))
   assert(response.header_values("Vary") == ["a", "b"])
@@ -91,22 +91,27 @@ test "path keeps % codes, and query reads them with + as a space" {
 test "the text of a failure starts with words of the language and keeps the system's" {
   let url = "http://127.0.0.1:9"
   let text = fn(problem) HttpError { url, problem }.display()
+
   assert(
     text(Refused("connect ECONNREFUSED 127.0.0.1:9"))
       == "`http://127.0.0.1:9`: the server refused the connection (connect ECONNREFUSED 127.0.0.1:9)",
   )
+
   assert(
     text(NameNotFound("getaddrinfo ENOTFOUND a.invalid"))
       == "`http://127.0.0.1:9`: the name of the server was not found (getaddrinfo ENOTFOUND a.invalid)",
   )
+
   assert(
     text(TimedOut("Connect Timeout Error"))
       == "`http://127.0.0.1:9`: the time to wait for an answer ran out (Connect Timeout Error)",
   )
+
   assert(
     text(Closed("other side closed"))
       == "`http://127.0.0.1:9`: the connection was closed before the answer was whole (other side closed)",
   )
+
   assert(
     text(NoAnswer("no answer came (Failed to fetch)"))
       == "`http://127.0.0.1:9`: no answer came (Failed to fetch)",

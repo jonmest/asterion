@@ -1,7 +1,9 @@
 effect Tally { fn next() -> i32 }
 effect Log { fn write(text: String) -> Unit }
 
-fn count_three() -> i32 does Tally { Tally.next() + Tally.next() + Tally.next() }
+fn count_three() -> i32 does Tally {
+  Tally.next() + Tally.next() + Tally.next()
+}
 
 fn counted(start: i32) -> (i32, i32) {
   let mut seen = start
@@ -39,6 +41,7 @@ fn stop_at(limit: i32) -> String {
       resume(())
     }
   }
+
   "${result}: ${lines}"
 }
 

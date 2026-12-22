@@ -31,11 +31,12 @@ fn route(request: Request) -> Response {
   remote.answer(api(), request, serve).unwrap_or(http.response(404, "not found"))
 }
 
-fn body(response: Response) -> String { String.from_bytes(response.body).unwrap_or("") }
+fn body(response: Response) -> String {
+  String.from_bytes(response.body).unwrap_or("")
+}
 
 fn changing() -> Request {
-  http
-    .request(Post, "/api/sites/change")
+  http.request(Post, "/api/sites/change")
     .with_text("{}")
     .with_header("content-type", "application/json")
 }
@@ -47,14 +48,19 @@ fn changing_from(origin: String, host: String) -> Request {
 test "a call that changes something is refused from another site or origin" {
   let cross = changing().with_header("sec-fetch-site", "cross-site")
   assert(route(cross).status == 403)
+
   let same_site = changing().with_header("sec-fetch-site", "same-site")
   assert(route(same_site).status == 403)
+
   let elsewhere = changing_from("https://other.test", "board.test")
   assert(route(elsewhere).status == 403)
+
   let other_port = changing_from("https://board.test:8443", "board.test")
   assert(route(other_port).status == 403)
+
   let same = changing_from("https://board.test", "board.test")
   assert(route(same).status == 200)
+
   let same_none = changing().with_header("sec-fetch-site", "none")
   assert(route(same_none).status == 200)
 }
@@ -64,8 +70,7 @@ test "a browser call with a body must be JSON, and a program sends no such heade
     .with_header("sec-fetch-site", "same-origin")
     .with_header("content-type", "text/plain")
   assert(route(browser).status == 415)
-  let plain = http
-    .request(Post, "/api/sites/change")
+  let plain = http.request(Post, "/api/sites/change")
     .with_text("{}")
     .with_header("content-type", "text/plain")
   assert(route(plain).status == 200)
@@ -78,16 +83,14 @@ test "a service names the origins that may call it" {
 }
 
 test "a read is not refused from another site" {
-  let request = http
-    .request(Get, "/api/sites/read?")
+  let request = http.request(Get, "/api/sites/read?")
     .with_header("origin", "https://other.test")
     .with_header("host", "board.test")
   assert(route(request).status == 200)
 }
 
 test "several cookie headers of a request are read as one" {
-  let request = http
-    .request(Post, "/api/sites/read")
+  let request = http.request(Post, "/api/sites/read")
     .with_header("content-type", "application/json")
     .with_text("{}")
     .add_header("cookie", "a=1")

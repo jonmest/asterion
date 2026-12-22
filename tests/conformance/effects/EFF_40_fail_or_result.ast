@@ -69,6 +69,7 @@ test "try catches only the matching Fail and passes other Fail errors through" {
 test "Result collects failures without stopping later items" {
   let mails: List[Mail] = [Mail { to: "a@b.test" }, Mail { to: "bad" }, Mail { to: "c@b.test" }]
   let mut sent: List[String] = []
+
   let results = handle send_all(mails) {
     Net.send(mail) => {
       if mail.to.contains("@") {
@@ -79,13 +80,18 @@ test "Result collects failures without stopping later items" {
       }
     }
   }
+
   let expected: List[Result[Unit, MailError]] = [Ok(()), Err(Rejected("bad")), Ok(())]
   assert(results == expected)
+
   let expected_sent: List[String] = ["c@b.test", "a@b.test"]
   assert(sent == expected_sent)
 }
 
-type Stored = { primary: Result[Email, EmailError], cache: Map[String, Result[Email, EmailError]] }
+type Stored = {
+  primary: Result[Email, EmailError],
+  cache: Map[String, Result[Email, EmailError]],
+}
 
 test "Result can be stored, sent through effects, and turned back into Fail" {
   let first: Result[Email, EmailError] = try parse_email("ok@b.test")
@@ -100,6 +106,7 @@ test "Result can be stored, sent through effects, and turned back into Fail" {
     Queue.push(try parse_email("x@b.test"))
     Queue.push(try parse_email("nope"))
   })
+
   let expected: List[Result[Email, EmailError]] =
     [Ok(Email { address: "x@b.test" }), Err(MissingAt)]
   assert(queued == expected)

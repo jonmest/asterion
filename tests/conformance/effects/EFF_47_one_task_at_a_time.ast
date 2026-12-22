@@ -31,6 +31,7 @@ test "tasks get the lock in the order in which they came" {
         })
       })
       Async.sleep(Duration.millis(1))
+
       let second = s.spawn(fn() {
         async.alone(lock, fn() {
           Log.write("second")
@@ -38,15 +39,18 @@ test "tasks get the lock in the order in which they came" {
         })
       })
       Async.sleep(Duration.millis(1))
+
       let third = s.spawn(fn() {
         async.alone(lock, fn() {
           Log.write("third")
           "three"
         })
       })
+
       (first.wait(), second.wait(), third.wait())
     })
   })
+
   assert(result == ("one", "two", "three"))
   assert(events == ["first-start", "first-end", "second", "third"])
 }
@@ -65,15 +69,18 @@ test "a lock is free after its body fails" {
         outcome
       })
       Async.sleep(Duration.millis(1))
+
       let next = s.spawn(
         fn() async.alone(lock, fn() {
           Log.write("next")
           "ok"
         }),
       )
+
       (failing.wait(), next.wait())
     })
   })
+
   assert(result == (Err("bad"), "ok"))
   assert(events == ["failing-start", "failing-after", "next"])
 }
@@ -89,27 +96,39 @@ test "a task cancelled while it waits does not get the lock" {
           Log.write("holder-end")
         })
       })
+
       Async.sleep(Duration.millis(1))
+
       let waiting = async.timeout(Duration.millis(10), fn() {
         async.alone(lock, fn() {
           Log.write("cancelled-body")
           ()
         })
       })
+
       Log.write("timed-out:${waiting == None}")
       Async.sleep(Duration.millis(1))
+
       let next = s.spawn(fn() {
         async.alone(lock, fn() {
           Log.write("next")
           "next-result"
         })
       })
+
       let after = next.wait()
       Log.write("after:${after}")
     })
   })
   assert(value == ())
-  assert(events == ["holder-start", "timed-out:true", "holder-end", "next", "after:next-result"])
+
+  assert(events == [
+    "holder-start",
+    "timed-out:true",
+    "holder-end",
+    "next",
+    "after:next-result",
+  ])
 }
 
 test "timeout around alone ends the body and frees the lock" {
@@ -122,6 +141,7 @@ test "timeout around alone ends the body and frees the lock" {
         7
       })
     })
+
     let slow = async.timeout(Duration.millis(10), fn() {
       async.alone(lock, fn() {
         Log.write("slow-start")
@@ -130,14 +150,17 @@ test "timeout around alone ends the body and frees the lock" {
         8
       })
     })
+
     let after = async.timeout(Duration.millis(20), fn() {
       async.alone(lock, fn() {
         Log.write("after")
         9
       })
     })
+
     (fast, slow, after)
   })
+
   assert(result == (Some(7), None, Some(9)))
   assert(events == ["fast", "slow-start", "after"])
 }
@@ -148,6 +171,7 @@ test "a lock is an ordinary value and different locks can be nested" {
     let locks: Array[Lock] = [outer]
     let kept_lock = locks[0]
     let inner = async.lock()
+
     async.alone(kept_lock, fn() {
       Log.write("outer")
       async.scope(fn(s) {
@@ -160,16 +184,19 @@ test "a lock is an ordinary value and different locks can be nested" {
           })
         })
         Async.sleep(Duration.millis(1))
+
         let second = s.spawn(fn() {
           async.alone(inner, fn() {
             Log.write("inner-second")
             2
           })
         })
+
         first.wait() + second.wait()
       })
     })
   })
+
   assert(result == 3)
   assert(events == ["outer", "inner-first-start", "inner-first-end", "inner-second"])
 }
@@ -209,5 +236,6 @@ test "a panic in alone is passed on" {
       Async.sleep(Duration.millis(10))
     })
   })
+
   ()
 }

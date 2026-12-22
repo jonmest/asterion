@@ -23,7 +23,9 @@ pub type Stream[T] = streams.Stream[T]
 pub type Replied[A] = open.Replied[A]
 
 /// The failure of a call, as in `Fail.raise(grpc.status(NotFound, "there is no order 7"))`.
-pub fn status(code: Code, message: String) -> Status { statuses.status(code, message) }
+pub fn status(code: Code, message: String) -> Status {
+  statuses.status(code, message)
+}
 
 /// A stream of what `body` sends with `out.send(message)`, which runs as a task of the scope. The
 /// stream ends when `body` ends, and fails when `body` fails.
@@ -41,7 +43,9 @@ pub fn stream_of[T, E](scope: local Scope[E], items: Array[T]) -> Stream[T] does
 
 /// A stream of what comes through a channel, such as that of a task that subscribed to a
 /// `Publisher`. It ends when the channel is closed, and closes the channel when it is ended early.
-pub fn from_channel[T](channel: Channel[T]) -> Stream[T] { streams.from_channel(channel) }
+pub fn from_channel[T](channel: Channel[T]) -> Stream[T] {
+  streams.from_channel(channel)
+}
 
 /// What the runtime library has of a server. When the last reference to it goes, the server stops.
 type Held = { number: i32 }
@@ -95,14 +99,19 @@ pub opaque type Arrived = {
 pub type Target = {
   /// `https://` for TLS, or `http://` without it, with a host and a port.
   url: String,
+
   /// What every call tells the server besides its request, such as who calls.
   headers: Array[Header],
+
   /// How long a call may take whose answer is one message. For others, use `async.timeout`.
   limit: Option[Duration],
+
   /// The certificate that the client presents to a server that asks for one.
   keys: Option[TlsKeys],
+
   /// The most bytes of a message that is taken.
   most: usize,
+
   /// Whether large messages are made smaller with gzip.
   compresses: Bool,
 } deriving (Eq, Debug)
@@ -133,6 +142,7 @@ fn opened(target: Target, method: String, limit: Option[Duration]) -> Link does 
   } else {
     target.headers
   }
+
   Grpc.open(Outgoing {
     url: target.url,
     keys: target.keys,
@@ -301,14 +311,19 @@ pub fn settings() -> Settings {
 pub effect Caller {
   /// The service and the method, such as `/shop.v1.Orders/Place`.
   fn method() -> String
+
   /// What the caller said besides the request.
   fn headers() -> Array[Header]
+
   /// The address of the caller.
   fn address() -> String
+
   /// The name in the certificate that the caller presented, if the server asks for one.
   fn name() -> Option[String]
+
   /// Says something before the answer. It goes out at once, and only the first time counts.
   fn send_headers(headers: Array[Header]) -> Unit
+
   /// Says something after the answer.
   fn add_trailers(trailers: Array[Header]) -> Unit
 }
@@ -335,7 +350,9 @@ pub fn called_with[T, E](headers: Array[Header], body: fn() -> T does (Caller, E
 pub opaque type Answered = { status: Option[Status] }
 
 /// Why the call failed, or `None` if it did not.
-pub fn failure(answered: local Answered) -> Option[Status] { answered.status }
+pub fn failure(answered: local Answered) -> Option[Status] {
+  answered.status
+}
 
 /// A call for the code that `asterion proto` writes.
 pub opaque type Call = { link: Link, method: String, is_small: Bool, most: usize }
@@ -360,13 +377,19 @@ pub fn service[E](
 }
 
 /// The same service under another whole name, for clients that know it by an older one.
-pub fn renamed[E](service: Service[E], name: String) -> Service[E] { { service with name: name } }
+pub fn renamed[E](service: Service[E], name: String) -> Service[E] {
+  { service with name: name }
+}
 
 /// The whole name of a service, such as `shop.v1.Orders`.
-pub fn service_name[E](service: local Service[E]) -> String { service.name }
+pub fn service_name[E](service: local Service[E]) -> String {
+  service.name
+}
 
 /// The `.proto` file of a service.
-pub fn service_file[E](service: local Service[E]) -> File { service.file }
+pub fn service_file[E](service: local Service[E]) -> File {
+  service.file
+}
 
 /// Runs `body`, and ends the call as it ended.
 fn ending[E](
@@ -477,16 +500,26 @@ type Gone = | Gone
 fn take[E](arrived: Arrived, most: usize, services: Array[Service[E]]) -> Unit does Async, E {
   let link = arrived.link
   defer open.stop(link)
-  let (name, method) =
-    arrived.method.strip_prefix("/").unwrap_or("").split_once("/").unwrap_or(("", ""))
+
+  let (name, method) = arrived.method
+    .strip_prefix("/")
+    .unwrap_or("")
+    .split_once("/")
+    .unwrap_or(("", ""))
+
   let call = Call { link, method, is_small: arrived.is_small, most }
   let Some(service) = services.find(fn(service) service.name == name) else {
-    open.end(link, Some(status(Unimplemented, "the server has no service `${name}`")))
+    open.end(
+      link,
+      Some(status(Unimplemented, "the server has no service `${name}`")),
+    )
     return ()
   }
+
   let code = service.answer
   let _: Result[Unit, Gone] = try async.scope(fn(scope) {
     scope.start(fn() if open.left(link) { Fail.raise(Gone) })
+
     let answered = with_caller(arrived, fn() match arrived.limit {
       Some(limit) => async.timeout(Duration.millis(limit), fn() code(call)).is_some()
       None => {
@@ -494,6 +527,7 @@ fn take[E](arrived: Arrived, most: usize, services: Array[Service[E]]) -> Unit d
         true
       }
     })
+
     // Only the first end of a call counts. This one is for code that gave none, so that the caller
     // does not wait for ever.
     open.end(
@@ -514,10 +548,12 @@ fn with_caller[T, E](arrived: Arrived, body: fn() -> T does (Caller, E)) -> T do
     Caller.headers() => resume(arrived.headers)
     Caller.address() => resume(arrived.from)
     Caller.name() => resume(arrived.client)
+
     Caller.send_headers(headers) => {
       open.start(link, headers)
       resume(())
     }
+
     Caller.add_trailers(trailers) => {
       open.trail(link, trailers)
       resume(())

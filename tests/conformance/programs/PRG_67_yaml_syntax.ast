@@ -43,13 +43,20 @@ escaped: "joined\
 flow: [one
   two, three]
 """)
+
   assert(json.field("plain") == Some(Json.Text("first second third")))
   assert(json.field("next") == Some(Json.Number(3.0)))
+
   check(
     json.field("spaced") == Some(Json.Text("first second\nthird")),
     json.field("spaced").debug(),
   )
-  check(json.field("double") == Some(Json.Text("one two\nthree")), json.field("double").debug())
+
+  check(
+    json.field("double") == Some(Json.Text("one two\nthree")),
+    json.field("double").debug(),
+  )
+
   assert(json.field("single") == Some(Json.Text("a b")))
   assert(json.field("escaped") == Some(Json.Text("joinedline")))
   assert(json.field("flow") == Some(Json.List([Json.Text("one two"), Json.Text("three")])))
@@ -72,17 +79,21 @@ map: {
 none:
 tilde: ~
 """)
+
   let list = match json.field("list") {
     Some(Json.List(items)) => items
     other => panic("${other.debug()}")
   }
+
   check(list.len() == 3, "${list.len()}")
   assert(list[0] == Json.Number(1.0) && list[1] == Json.Text("two"))
   assert(list[2].field("b") == Some(Json.List([Json.Boolean(true), Json.Boolean(false)])))
+
   let map = match json.field("map") {
     Some(value) => value
     None => panic("no map")
   }
+
   assert(map.field("host") == Some(Json.Text("localhost")))
   assert(map.field("port") == Some(Json.Number(8080.0)))
   assert(map.field("empty") == Some(Json.Null))
@@ -104,10 +115,12 @@ nested:
 'single key': 2
 ...
 """)
+
   let nested = match json.field("nested") {
     Some(Json.List(items)) => items
     other => panic("${other.debug()}")
   }
+
   check(nested.len() == 3, nested.debug())
   assert(nested[0] == Json.List([Json.Text("a"), Json.Text("b")]))
   assert(nested[1] == Json.List([Json.List([Json.Text("deep")])]))
@@ -124,21 +137,26 @@ name: one
 ... # end
 """)
   assert(one.field("name") == Some(Json.Text("one")))
-  let documents = match try yaml.parse_all(
-    "---\n# first\nname: one\n---\nname: two\n...\n# after\n",
-  ) {
+
+  let documents = match try yaml.parse_all("---\n# first\nname: one\n---\nname: two\n...\n# after\n") {
     Ok(items) => items
     Err(error) => panic("${error}")
   }
+
   check(documents.len() == 2, "${documents.len()}")
   assert(documents[0].field("name") == Some(Json.Text("one")))
   assert(documents[1].field("name") == Some(Json.Text("two")))
+
   let empty: Array[Json] = match try yaml.parse_all("# only a comment\n") {
     Ok(items) => items
     Err(error) => panic("${error}")
   }
   assert(empty.len() == 0)
-  check(failure("---\na: 1\n---\nb: 2\n").contains("more than one document"), "two documents")
+
+  check(
+    failure("---\na: 1\n---\nb: 2\n").contains("more than one document"),
+    "two documents",
+  )
 }
 
 test "merge keys from YAML 1.1 merge maps and lists of maps" {
@@ -157,24 +175,30 @@ list_merge:
   c: 99
 flow_merge: { <<: *base, a: 5, d: 4 }
 """)
+
   let merged = match json.field("merged") {
     Some(value) => value
     None => panic("no merged")
   }
+
   assert(merged.field("a") == Some(Json.Number(1.0)))
   assert(merged.field("b") == Some(Json.Number(9.0)))
   assert(merged.field("<<") == None)
+
   let listed = match json.field("list_merge") {
     Some(value) => value
     None => panic("no list_merge")
   }
+
   assert(listed.field("a") == Some(Json.Number(1.0)))
   assert(listed.field("b") == Some(Json.Number(2.0)))
   assert(listed.field("c") == Some(Json.Number(99.0)))
+
   let flow = match json.field("flow_merge") {
     Some(value) => value
     None => panic("no flow_merge")
   }
+
   assert(flow.field("a") == Some(Json.Number(5.0)))
   assert(flow.field("b") == Some(Json.Number(2.0)))
   assert(flow.field("d") == Some(Json.Number(4.0)))
@@ -185,6 +209,9 @@ test "tags and complex keys stay clear failures" {
   assert(failure("? [a, b]\n: value\n").contains("complex"))
   assert(failure("a: 1\na: 2\n").contains("twice"))
   assert(failure("a: 1\n\tb: 2\n").contains("tab"))
-  check(failure("a: [1, 2\n").contains("[") || failure("a: [1, 2\n").contains("]"), "unclosed flow")
+  check(
+    failure("a: [1, 2\n").contains("[") || failure("a: [1, 2\n").contains("]"),
+    "unclosed flow",
+  )
   assert(failure("a: \"open\n").contains("closed"))
 }

@@ -4,8 +4,7 @@
 import std/http with Request, Response
 import std/remote with Api
 
-opaque type Quantity = i32
-  deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
+opaque type Quantity = i32 deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
 
 fn quantity(count: i32) -> Quantity does Fail[String] {
   if count >= 1 && count <= 99 {
@@ -44,11 +43,13 @@ test "a Quantity made on the page arrives as the same Quantity" {
     Ok(value) => value
     Err(_) => panic("five is a valid quantity")
   }
+
   let (result, seen) = service {
     http.answered(route) {
       try Shop.through(fn(call) remote.send(api(), "", call)) { Shop.pass_quantity(made) }
     }
   }
+
   assert(seen == ["5"])
   assert(result == Ok(made))
 }

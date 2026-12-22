@@ -33,8 +33,7 @@ pub type Client = {
   most: usize,
   /// Whether it goes on to the address that an answer points to, at most 20 times.
   follows_redirects: Bool,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// A client for the server at `address`, whose answers may take 30 seconds and have 16 MiB, and that
 /// follows answers that point elsewhere.
@@ -72,12 +71,12 @@ pub fn prepared(client: Client, request: Request) -> Request does Fail[HttpError
   } else {
     return Fail.raise(HttpError { url: request.url, problem: BadUrl })
   }
+
   let more = client.headers.filter(fn(header) http.header(request, header.name) == None)
-  {
-    request with
-      url: url,
-      headers: request.headers.concat(more),
-      follows_redirects: client.follows_redirects && request.follows_redirects,
+  { request with
+    url: url,
+    headers: request.headers.concat(more),
+    follows_redirects: client.follows_redirects && request.follows_redirects,
   }
 }
 
@@ -92,7 +91,10 @@ pub fn send(client: Client, request: Request) -> Response does Http, Async, Fail
 }
 
 fn ran_out(client: Client, request: Request) -> HttpError {
-  HttpError { url: request.url, problem: TimedOut("no answer within ${client.within}") }
+  HttpError {
+    url: request.url,
+    problem: TimedOut("no answer within ${client.within}"),
+  }
 }
 
 /// Sends a request, and gives the value of its answer in JSON. A status that is not from 200 to 299

@@ -10,23 +10,12 @@
 /// - total cash and total shares are the same as at the start;
 /// - once every trade has settled, the holds equal what open orders still need.
 
+import std/decimal with Decimal
+
 import clearing_api with Clearing
 import exchange_api with
-  AccountView,
-  BookLevel,
-  BookView,
-  Exchange,
-  OrderStatus,
-  OrderView,
-  Price,
-  Side,
-  Symbol,
-  TradeView,
-  empty_account,
-  known_symbols,
-  known_traders,
-  price_amount
-import std/decimal with Decimal
+  AccountView, BookLevel, BookView, Exchange, OrderStatus, OrderView, Price, Side, Symbol,
+  TradeView, empty_account, known_symbols, known_traders, price_amount
 
 /// Everything a person can see of the exchange at one moment.
 pub type Snapshot = {
@@ -39,11 +28,15 @@ pub type Snapshot = {
 /// Reads a snapshot through the public effects.
 pub fn gather() -> Snapshot does Exchange, Clearing {
   let mut books: Array[BookView] = []
-  for symbol in known_symbols() { books = books.push(Exchange.book(symbol).value) }
+  for symbol in known_symbols() {
+    books = books.push(Exchange.book(symbol).value)
+  }
+
   let accounts: Array[AccountView] = match try Clearing.ledger() {
     Ok(accounts) => accounts
     Err(_) => []
   }
+
   Snapshot {
     books,
     orders: Exchange.orders().value,
@@ -80,6 +73,7 @@ fn book_problems(book: BookView) -> Array[String] {
   let mut found: Array[String] = []
   let name = "${book.symbol}"
   let mut previous_bid: Option[Price] = None
+
   for level in book.bids {
     if price_amount(level.price) <= Decimal.zero() || level.quantity <= 0 || level.orders <= 0 {
       found = found.push("${name} bid level at ${level.price} has a bad quantity or count")
@@ -92,6 +86,7 @@ fn book_problems(book: BookView) -> Array[String] {
     }
     previous_bid = Some(level.price)
   }
+
   let mut previous_ask: Option[Price] = None
   for level in book.asks {
     if price_amount(level.price) <= Decimal.zero() || level.quantity <= 0 || level.orders <= 0 {
@@ -105,24 +100,29 @@ fn book_problems(book: BookView) -> Array[String] {
     }
     previous_ask = Some(level.price)
   }
+
   match (book.bids.first(), book.asks.first()) {
     (Some(bid), Some(ask)) if bid.price >= ask.price => {
       found = found.push("${name} is crossed: bid ${bid.price} and ask ${ask.price}")
     }
     _ => ()
   }
+
   found
 }
 
 fn account_problems(account: AccountView) -> Array[String] {
   let mut found: Array[String] = []
   let name = "${account.trader}"
+
   if account.cash < Decimal.zero() {
     found = found.push("${name} has negative cash ${account.cash}")
   }
+
   if account.held_cash < Decimal.zero() || account.held_cash > account.cash {
     found = found.push("${name} has held cash ${account.held_cash} of ${account.cash}")
   }
+
   for position in account.positions {
     if position.shares < 0 {
       found = found.push("${name} has negative ${position.symbol} shares")
@@ -131,6 +131,7 @@ fn account_problems(account: AccountView) -> Array[String] {
       found = found.push("${name} holds ${position.held} of ${position.shares} ${position.symbol}")
     }
   }
+
   found
 }
 
@@ -183,31 +184,29 @@ pub fn problems(snapshot: Snapshot) -> Array[String] {
   for book in snapshot.books {
     for problem in book_problems(book) { found = found.push(problem) }
   }
+
   for symbol in known_symbols() {
     let book = book_for(snapshot, symbol)
     let open_bids = open_remaining(snapshot, symbol, Side.Buy)
     let open_asks = open_remaining(snapshot, symbol, Side.Sell)
     if sum_levels(book.bids) != open_bids {
-      found = found.push(
-        "${symbol} bids show ${sum_levels(book.bids)} shares but open buy orders have ${open_bids}",
-      )
+      found = found.push("${symbol} bids show ${sum_levels(book.bids)} shares but open buy orders have ${open_bids}")
     }
     if sum_levels(book.asks) != open_asks {
-      found = found.push(
-        "${symbol} asks show ${sum_levels(book.asks)} shares but open sell orders have ${open_asks}",
-      )
+      found = found.push("${symbol} asks show ${sum_levels(book.asks)} shares but open sell orders have ${open_asks}")
     }
   }
+
   for order in snapshot.orders {
     if order.filled < 0 || order.filled > order.quantity {
       found = found.push("order ${order.id} filled ${order.filled} of ${order.quantity}")
     }
+
     let from_tape = traded_with(snapshot, order.id)
     if from_tape != order.filled {
-      found = found.push(
-        "order ${order.id} says filled ${order.filled} but the tape adds up to ${from_tape}",
-      )
+      found = found.push("order ${order.id} says filled ${order.filled} but the tape adds up to ${from_tape}")
     }
+
     match order.status {
       OrderStatus.Filled if order.filled != order.quantity => {
         found = found.push("order ${order.id} is filled but filled only ${order.filled}")
@@ -218,42 +217,44 @@ pub fn problems(snapshot: Snapshot) -> Array[String] {
       _ => ()
     }
   }
+
   if snapshot.accounts.is_empty() {
     found = found.push("there are no accounts in the snapshot")
   }
+
   for account in snapshot.accounts {
-    for problem in account_problems(account) { found = found.push(problem) }
+    for problem in account_problems(account) {
+      found = found.push(problem)
+    }
   }
+
   let expected_cash = Decimal.from(100000 * known_traders().len().to_i64())
   if sum_cash(snapshot.accounts) != expected_cash {
     found = found.push("accounts hold ${sum_cash(snapshot.accounts)} cash, not ${expected_cash}")
   }
+
   for symbol in known_symbols() {
     let name = "${symbol}"
     let expected_shares = 1000 * known_traders().len().try_to_i32().unwrap_or(0)
     if total_shares(snapshot.accounts, name) != expected_shares {
-      found = found.push(
-        "accounts hold ${total_shares(snapshot.accounts, name)} ${name} shares, not ${expected_shares}",
-      )
+      found = found.push("accounts hold ${total_shares(snapshot.accounts, name)} ${name} shares, not ${expected_shares}")
     }
   }
+
   let all_settled = snapshot.tape.all(fn(trade) trade.settled)
   if all_settled {
     if sum_held_cash(snapshot.accounts) != expected_held_cash(snapshot) {
-      found = found.push(
-        "held cash is ${sum_held_cash(snapshot.accounts)} but open buy orders need ${expected_held_cash(snapshot)}",
-      )
+      found = found.push("held cash is ${sum_held_cash(snapshot.accounts)} but open buy orders need ${expected_held_cash(snapshot)}")
     }
     for symbol in known_symbols() {
       let name = "${symbol}"
       let expected = expected_held_shares(snapshot, name)
       if held_shares(snapshot.accounts, name) != expected {
-        found = found.push(
-          "held ${name} shares are ${held_shares(snapshot.accounts, name)} but open sell orders need ${expected}",
-        )
+        found = found.push("held ${name} shares are ${held_shares(snapshot.accounts, name)} but open sell orders need ${expected}")
       }
     }
   }
+
   found
 }
 

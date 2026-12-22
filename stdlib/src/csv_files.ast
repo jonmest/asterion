@@ -16,6 +16,7 @@ fn read_chunks(
   let mut rows: Array[Row] = []
   let mut rest: Array[u8] = []
   let mut bytes = Files.read(file, chunk_size())
+
   while !bytes.is_empty() {
     let combined = rest.concat(bytes)
     let (text, leftover) = split_utf8(combined, csv.place(current))
@@ -25,6 +26,7 @@ fn read_chunks(
     rest = leftover
     bytes = Files.read(file, chunk_size())
   }
+
   if !rest.is_empty() { Fail.raise(not_text(csv.place(current))) }
   rows.concat(csv.finish(current))
 }
@@ -34,6 +36,7 @@ fn read_chunks(
 fn split_utf8(bytes: Array[u8], place: (usize, usize)) -> (String, Array[u8]) does Fail[CsvError] {
   match String.from_bytes(bytes) {
     Some(text) => (text, [])
+
     None => {
       let len = bytes.len()
       let mut drop = 1

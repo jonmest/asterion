@@ -6,10 +6,14 @@ test "arguments" { let _ = first(panic("left"), panic("right")) }
 
 // panics: written first
 // |   expressions/EXP_03_order.ast:9 in test "labeled arguments"
-test "labeled arguments" { let _ = first(b: panic("written first"), a: panic("a")) }
+test "labeled arguments" {
+  let _ = first(b: panic("written first"), a: panic("a"))
+}
 
 // panics: left
 // |   expressions/EXP_03_order.ast:13 in test "operators"
-test "operators" { let _ = first(panic("left"), 1) + first(panic("right"), 1) }
+test "operators" {
+  let _ = first(panic("left"), 1) + first(panic("right"), 1)
+}
 
 test "labels decide the parameter" { assert(first(b: 1, a: 3) == 2) }

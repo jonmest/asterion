@@ -12,15 +12,20 @@ test "others keep the old array" {
 }
 
 test "places inside of arrays, records, and tuples" {
-  let mut cart =
-    Cart { items: [Item { name: "a", amount: 1 }, Item { name: "b", amount: 2 }], count: 2 }
+  let mut cart = Cart {
+    items: [Item { name: "a", amount: 1 }, Item { name: "b", amount: 2 }],
+    count: 2,
+  }
   cart.items[1].amount = 5
+
   assert(
     cart.items[1] == Item { name: "b", amount: 5 } && cart.items[0].amount == 1 && cart.count == 2,
   )
+
   let mut rows = [[1, 2], [3, 4]]
   rows[1][0] = 30
   assert(rows == [[1, 2], [30, 4]])
+
   let mut pair = ([1], "x")
   pair.0[0] = 2
   assert(pair == ([2], "x"))
@@ -29,6 +34,7 @@ test "places inside of arrays, records, and tuples" {
 test "positions come first, once each, and from left to right" {
   let mut rows = [[0, 0], [0, 0]]
   let mut steps: List[i32] = []
+
   handle {
     rows[Log.write(1)][Log.write(2)] = if Log.write(3) == 1 { 7 } else { 8 }
   } {
@@ -37,6 +43,7 @@ test "positions come first, once each, and from left to right" {
       resume(1)
     }
   }
+
   assert(rows == [[0, 0], [0, 7]] && steps == [3, 2, 1])
 }
 

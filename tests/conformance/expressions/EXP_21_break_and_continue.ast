@@ -17,6 +17,7 @@ test "they end a loop and a round" {
 test "they belong to the innermost loop" {
   let mut pairs = 0
   let mut x = 0
+
   while x < 3 {
     x = x + 1
     let mut y = 0
@@ -26,12 +27,14 @@ test "they belong to the innermost loop" {
       pairs = pairs + 1
     }
   }
+
   assert(pairs == 6)
 }
 
 test "they can be a part of an expression" {
   let mut numbers: List[Option[i32]] = [Some(1), None, Some(2), Some(0), Some(9)]
   let mut sum = 0
+
   while let [first, ..rest] = numbers {
     numbers = rest
     let number = match first {
@@ -41,12 +44,14 @@ test "they can be a part of an expression" {
     }
     sum = sum + number + (if number > 8 { break } else { 0 })
   }
+
   assert(sum == 3 && numbers == [Some(9)])
 }
 
 test "conditions of arms do not end the loop" {
   let mut x = 0
   let mut small = 0
+
   while x < 5 {
     x = x + 1
     match x {
@@ -55,6 +60,7 @@ test "conditions of arms do not end the loop" {
       _ => continue
     }
   }
+
   assert(x == 4 && small == 2)
 }
 
@@ -64,15 +70,23 @@ test "a condition of an inner loop can leave the outer one" {
     rounds = rounds + 1
     while if rounds == 3 { break } else { false } { panic("never") }
   }
+
   while true {
-    while { if rounds == 3 { break }; true } { panic("never") }
+    while {
+      if rounds == 3 { break }
+      true
+    } {
+      panic("never")
+    }
   }
+
   assert(rounds == 3)
 }
 
 test "they run deferred code and leave `try`" {
   let mut log = ""
   let mut round = 0
+
   while round < 3 {
     round = round + 1
     defer { log = "${log}${round}" }
@@ -83,5 +97,6 @@ test "they run deferred code and leave `try`" {
     }
     log = match result { Err(text) => "${log}${text}" }
   }
+
   assert(log == "1failed23")
 }

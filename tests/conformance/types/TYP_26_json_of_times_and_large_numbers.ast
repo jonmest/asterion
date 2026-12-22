@@ -45,10 +45,13 @@ test "a number that is not exact, not whole, or does not fit" {
   let below: Result[i64, String] = back("-9007199254740992")
   let above_u64: Result[u64, String] = back("1e300")
   assert(above == Err(large) && below == Err(large) && above_u64 == Err(large))
+
   let part: Result[i64, String] = back("1.5")
   assert(part == Err("expected a string of digits or a whole number, found a number"))
+
   let negative: Result[u64, String] = back("-1")
   assert(negative == Err("the number does not fit `u64`"))
+
   let truth: Result[i64, String] = back("true")
   assert(truth == Err("expected a string of digits or a whole number, found true or false"))
 }

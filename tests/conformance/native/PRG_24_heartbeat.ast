@@ -46,9 +46,11 @@ fn fake[T, E](
 ) -> T does Async, E {
   let mut asked = false
   let mut log: Array[String] = []
+
   handle body() {
     Seen.writes() => resume(log)
     HttpServer.listen(_) => resume(Ok(http.server(1, "127.0.0.1:8083")))
+
     HttpServer.next(_) => if asked {
       Async.sleep(Duration.seconds(3600))
       resume(Err(HttpError { url: "127.0.0.1:8083", problem: NoAnswer("no more requests") }))
@@ -57,18 +59,24 @@ fn fake[T, E](
       let request = remote.request(api(), "", NotesCall.Changes)
       resume(Ok(http.asked(1, request, "10.0.0.1:1")))
     }
+
     HttpServer.read(_, _) => resume(Ok([]))
+
     HttpServer.answer(_, response) => {
       log = log.push("answer ${response.status}")
       resume(Ok(()))
     }
+
     HttpServer.stop(_) => resume(())
     HttpParts.read(_, _) => panic("the service does not read bodies in parts")
+
     HttpParts.answer(_, status, _) => {
       log = log.push("open ${status}")
       resume(Ok(http.writer(1)))
     }
+
     HttpParts.send(_) => panic("the service sends no request")
+
     HttpParts.write(_, bytes) => {
       let text = String.from_bytes(bytes).unwrap_or("?")
       log = log.push(text)
@@ -79,15 +87,19 @@ fn fake[T, E](
         Gone | Stays => resume(Ok(()))
       }
     }
+
     HttpParts.end(_) => {
       log = log.push("end")
       resume(Ok(()))
     }
+
     HttpParts.reply(_) => panic("the service sends no request")
+
     HttpParts.stop(_) => {
       log = log.push("stop")
       resume(())
     }
+
     Http.open(_) => panic("the service opens no stream")
     Http.read(_, _) => panic("the service opens no stream")
     Http.close(_) => panic("the service opens no stream")
@@ -112,12 +124,15 @@ fn written(
     async.scope(fn(s) {
       let news: Publisher[Change] = s.publisher()
       let mut seen: Array[(Array[String], usize)] = []
+
       let _ = try fake(gone) {
         async.scope(fn(inner) {
           inner.start {
             let _ = try http.serve("127.0.0.1:8083", [route.all(fn(request) answer(news, request))])
           }
+
           inner.start { meanwhile(news) }
+
           let mut now: i64 = 0
           for second in seconds {
             Async.sleep(Duration.seconds(second - now))
@@ -125,9 +140,11 @@ fn written(
             let now_seen = (Seen.writes(), news.subscribers())
             seen = seen.push(now_seen)
           }
+
           Fail.raise(Done)
         })
       }
+
       seen
     })
   }
@@ -137,15 +154,12 @@ fn quiet(news: Publisher[Change]) -> Unit does Async { let _ = news }
 
 test "a quiet stream gets a comment after 15 seconds, and again 15 seconds later" {
   let seen = written(Stays, [14, 16, 29, 31], quiet)
-  assert(
-    seen
-      == [
-        (["open 200"], 1),
-        (["open 200", ":\n\n"], 1),
-        (["open 200", ":\n\n"], 1),
-        (["open 200", ":\n\n", ":\n\n"], 1),
-      ],
-  )
+  assert(seen == [
+    (["open 200"], 1),
+    (["open 200", ":\n\n"], 1),
+    (["open 200", ":\n\n"], 1),
+    (["open 200", ":\n\n", ":\n\n"], 1),
+  ])
 }
 
 test "a stream with a value every 10 seconds gets no comment" {

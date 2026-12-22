@@ -5,7 +5,6 @@
 /// the old one, and tells every page that listens what changed. If that fails, nothing changed, and
 /// only the call that wanted the change fails.
 
-import board_api with Change, Project, Stage
 import std/async with Async, Channel, Publisher
 import std/clock with Clock
 import std/files with FileError, Files
@@ -13,10 +12,15 @@ import std/json
 import std/remote with Versioned
 import std/session with Kept, SessionStore
 
+import board_api with Change, Project, Stage
+
 /// An account, with the hash of its password (`std/crypto/password`), or with who it is at the
 /// provider that they sign in at.
-pub type Account = { name: String, password: Option[String], person: Option[String] }
-  deriving (Eq, Debug, Codec)
+pub type Account = {
+  name: String,
+  password: Option[String],
+  person: Option[String],
+} deriving (Eq, Debug, Codec)
 
 /// Somebody who is signed in, as `std/session` keeps it. `id` is a digest, so that who reads the file
 /// cannot sign in with it.
@@ -49,14 +53,20 @@ pub effect Store {
 
 /// Adds an account. `None` if its name is taken.
 pub fn with_account(stored: Stored, account: Account) -> Option[Stored] {
-  if stored.accounts.any(fn(other) other.name == account.name) { return None }
+  if stored.accounts.any(fn(other) other.name == account.name) {
+    return None
+  }
   Some({ stored with accounts: stored.accounts.push(account) })
 }
 
 /// Puts another hash of the same password into the account with this name.
 pub fn with_new_hash(stored: Stored, name: String, hash: String) -> Stored {
   let accounts = stored.accounts.map(fn(account) {
-    if account.name == name { { account with password: Some(hash) } } else { account }
+    if account.name == name {
+      { account with password: Some(hash) }
+    } else {
+      account
+    }
   })
   { stored with accounts }
 }
@@ -67,13 +77,17 @@ pub fn with_new_hash(stored: Stored, name: String, hash: String) -> Stored {
 pub fn for_person(stored: Stored, person: String, wanted: String) -> (Stored, String) {
   let known = stored.accounts.find(fn(account) account.person == Some(person))
   if let Some(account) = known { return (stored, account.name) }
+
   let mut count = 1
   while true {
     let name = if count == 1 { wanted } else { "${wanted} ${count}" }
     let account = Account { name, password: None, person: Some(person) }
-    if let Some(changed) = with_account(stored, account) { return (changed, name) }
+    if let Some(changed) = with_account(stored, account) {
+      return (changed, name)
+    }
     count += 1
   }
+
   panic("unreachable")
 }
 
@@ -86,23 +100,30 @@ pub fn sessions[T, E](
   let change = fn(next: kept fn(Array[Entry]) -> Array[Entry]) {
     Store.change(fn(stored) ({ stored with sessions: next(stored.sessions) }, ()))
   }
+
   let change_one = fn(id: String, next: kept fn(Kept) -> Kept) change(fn(all) {
     all.map(fn(one) if one.id == id { { one with record: next(one.record) } } else { one })
   })
+
   handle body() {
     SessionStore.find(id) => {
       let found = Store.now().value.sessions.find(fn(one) one.id == id)
       resume(found.map(fn(one) one.record))
     }
+
     SessionStore.add(id, record) => {
       let now = Clock.now()
       resume(change(fn(all) all.filter(fn(one) one.record.ends > now).push(Entry { id, record })))
     }
+
     SessionStore.change(id, value) => resume(change_one(id, fn(record) { record with value }))
+
     SessionStore.renew(id, used, ends) => {
       resume(change_one(id, fn(record) { record with used, ends }))
     }
+
     SessionStore.delete(id) => resume(change(fn(all) all.filter(fn(one) one.id != id)))
+
     SessionStore.delete_all(person) => {
       resume(change(fn(all) all.filter(fn(one) one.record.person != person)))
     }
@@ -134,11 +155,14 @@ pub fn failed_try(stored: Stored, name: String, now_ms: i64) -> Stored {
     Some(entry) => entry.failures + 1
     None => 1
   }
+
   let until = now_ms + try_wait_ms()
   let made = Try { name, failures, until_ms: until }
+
   let tries = stored.tries
     .filter(fn(entry) entry.name != name && entry.until_ms > now_ms)
     .push(made)
+
   { stored with tries }
 }
 
@@ -202,15 +226,19 @@ pub fn holding[T, E](
   let mut version: u64 = 0
   let changing = async.lock()
   let mut watching: Array[(String, Channel[Versioned[Change]])] = []
+
   handle body() {
     Store.now() => resume(Versioned { version, value: stored })
+
     Store.change(next) => resume(
       try async.alone(changing) {
         let (changed, learned) = next(stored)
         if changed != stored { save(changed) }
+
         let all = changes_between(stored.projects, changed.projects)
         let still = changed.sessions.map(fn(session) session.id)
         let mut active: Array[(String, Channel[Versioned[Change]])] = []
+
         for (id, channel) in watching {
           if still.contains(id) {
             active = active.push((id, channel))
@@ -218,15 +246,19 @@ pub fn holding[T, E](
             async.close(channel)
           }
         }
+
         watching = active
         stored = changed
+
         for change in all {
           version += 1
           changes.publish(Versioned { version, value: change })
         }
+
         learned
       },
     )
+
     Store.subscribe(id) => {
       let channel = changes.subscribe(waiting_changes())
       watching = watching.push((id, channel))

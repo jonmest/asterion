@@ -1,6 +1,8 @@
 fn next(size: usize) -> usize { size + 1 }
 
-test "the largest size" { assert(next(9007199254740990) == 9007199254740991) }
+test "the largest size" {
+  assert(next(9007199254740990) == 9007199254740991)
+}
 
 // panics: the result does not fit `usize`
 // |   types/TYP_45_usize.ast:1 in TYP_45_usize.next

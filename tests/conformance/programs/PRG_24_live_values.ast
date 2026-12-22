@@ -3,7 +3,9 @@
 
 import std/remote with Live, Versioned
 
-fn at(version: u64, value: String) -> Versioned[String] { Versioned { version, value } }
+fn at(version: u64, value: String) -> Versioned[String] {
+  Versioned { version, value }
+}
 
 /// The changes that a page applies for `changes`, one after another, and what it has afterwards.
 fn heard(live: Live[String], changes: Array[Versioned[String]]) -> (Live[String], Array[String]) {
@@ -57,11 +59,14 @@ test "a load that misses changes that the stream did not give is stale" {
   let (early, _) = remote.loaded(nothing, 2)
   let (behind, applied) = heard(early, [at(6, "six"), at(7, "seven")])
   assert(applied.is_empty())
+
   let (_, old) = remote.loaded(behind, 2)
   assert(old == Stale)
+
   let (waiting, _) = heard(remote.live(), [at(6, "six")])
   let (_, also_old) = remote.loaded(waiting, 2)
   assert(also_old == Stale)
+
   let (_, load) = remote.loaded(behind, 5)
   assert(load == Fresh(["six", "seven"]))
 }

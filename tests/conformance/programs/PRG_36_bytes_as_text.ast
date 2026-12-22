@@ -12,6 +12,7 @@ test "base64 of RFC 4648" {
     ("fooba", "Zm9vYmE=", "Zm9vYmE"),
     ("foobar", "Zm9vYmFy", "Zm9vYmFy"),
   ]
+
   for (text, filled, short) in rows {
     let bytes = text.to_bytes()
     assert(encoding.base64(bytes) == filled && encoding.base64_url(bytes) == short)
@@ -20,14 +21,29 @@ test "base64 of RFC 4648" {
     )
     assert(encoding.from_base64_url(short) == Some(bytes))
   }
+
   assert(encoding.base64([251, 255]) == "+/8=" && encoding.base64_url([251, 255]) == "-_8")
 }
 
 test "text that is not base64 is none" {
-  for text in ["Z", "Zg=", "Zg===", "Zh==", "Zm9=", "Zm9v=", "Z g=", "-_8=", "=", "Zm9vZ"] {
+  for text in [
+    "Z",
+    "Zg=",
+    "Zg===",
+    "Zh==",
+    "Zm9=",
+    "Zm9v=",
+    "Z g=",
+    "-_8=",
+    "=",
+    "Zm9vZ",
+  ] {
     assert(encoding.from_base64(text) == None)
   }
-  for text in ["Zg==", "+/8", "Zh", "Z", "Zm\n"] { assert(encoding.from_base64_url(text) == None) }
+
+  for text in ["Zg==", "+/8", "Zh", "Z", "Zm\n"] {
+    assert(encoding.from_base64_url(text) == None)
+  }
 }
 
 test "hexadecimal digits, small and capital" {
@@ -35,7 +51,9 @@ test "hexadecimal digits, small and capital" {
   assert(
     encoding.from_hex("000fA0Ff") == Some([0, 15, 160, 255]) && encoding.from_hex("") == Some([]),
   )
-  for text in ["0", "0g", "0x00", " 00"] { assert(encoding.from_hex(text) == None) }
+  for text in ["0", "0g", "0x00", " 00"] {
+    assert(encoding.from_hex(text) == None)
+  }
 }
 
 test "bytes are the same only if every one is" {

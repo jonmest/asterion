@@ -11,7 +11,10 @@ fn count_lines(code: fn() -> Unit does Console) -> i32 {
     Console.is_terminal() => resume(false)
     Console.read_line() => resume(None)
     Console.read_all() => resume("")
-    Console.print_line(_) => { let rest = resume(()); rest + 1 }
+    Console.print_line(_) => {
+      let rest = resume(())
+      rest + 1
+    }
     return _ => 0
   }
 }

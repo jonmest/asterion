@@ -24,7 +24,11 @@ fn count(n: i32, items: List[i32]) -> List[i32] {
 }
 
 fn length[T](items: List[T], before: i32) -> i32 {
-  if let [_, ..rest] = items { length(rest, before + 1) } else { before }
+  if let [_, ..rest] = items {
+    length(rest, before + 1)
+  } else {
+    before
+  }
 }
 
 fn shape(items: List[i32]) -> i32 {

@@ -17,12 +17,15 @@ fn embed[T: ToSql](value: T) -> SqlValue { value.to_sql() }
 
 type Query = { text: Array[String], values: Array[SqlValue] } deriving (Eq, Debug)
 
-fn sql(text: Array[String], values: Array[SqlValue]) -> Query { Query { text, values } }
+fn sql(text: Array[String], values: Array[SqlValue]) -> Query {
+  Query { text, values }
+}
 
 /// Joins the text, with every number doubled.
 fn doubled(text: Array[String], numbers: Array[i32]) -> String {
   let mut result = ""
   let mut position = 0
+
   for part in text {
     result = "${result}${part}"
     match numbers.get(position) {
@@ -31,10 +34,13 @@ fn doubled(text: Array[String], numbers: Array[i32]) -> String {
     }
     position = position + 1
   }
+
   result
 }
 
-fn count[T](text: Array[String], values: Array[T]) -> (usize, usize) { (text.len(), values.len()) }
+fn count[T](text: Array[String], values: Array[T]) -> (usize, usize) {
+  (text.len(), values.len())
+}
 
 effect Log { fn write(text: String) -> Unit }
 

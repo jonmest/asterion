@@ -57,17 +57,21 @@ test "an error says where the JSON does not fit" {
     problem("{\"name\":\"a\",\"count\":\"x\"}", item)
       == "count: expected a whole number, found a string",
   )
+
   assert(problem("3", item) == ": expected an object, found a number")
   assert(problem("{\"type\":\"Gone\"}", Status.Open) == "type: there is no variant `Gone`")
   assert(problem("{\"id\":1}", Status.Open) == ": the field `type` is missing")
+
   assert(
     problem("{\"type\":\"Paid\",\"values\":[1]}", Status.Open)
       == "values: expected a list with 2 values, found a list",
   )
+
   assert(
     problem("{\"type\":\"Paid\",\"values\":[1,2]}", Status.Open)
       == "values[1]: expected a string, found a number",
   )
+
   assert(
     problem(
       "{\"type\":\"Placed\",\"id\":1,\"items\":[{\"name\":\"a\",\"count\":true}]}",

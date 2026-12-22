@@ -14,7 +14,9 @@ fn firsts[I: Iter](items: I) -> Firsts[I] {
 
 fn first_of[I: Iter](of: Firsts[I]) -> Option[I.Item] { of.first }
 
-fn with_first[I: Iter](of: Firsts[I], item: I.Item) -> Firsts[I] { { of with first: Some(item) } }
+fn with_first[I: Iter](of: Firsts[I], item: I.Item) -> Firsts[I] {
+  { of with first: Some(item) }
+}
 
 fn first_or[I: Iter](of: local Firsts[I], other: I.Item) -> I.Item {
   match of {
@@ -133,7 +135,9 @@ test "deriving with a bound that fixes the type" {
 }
 
 impl Eq for Firsts[Array[i32]] {
-  fn eq(self, other: Self) -> Bool { self.first == other.first && self.rest == other.rest }
+  fn eq(self, other: Self) -> Bool {
+    self.first == other.first && self.rest == other.rest
+  }
 }
 
 test "an implementation by hand for the types that need it" {

@@ -24,11 +24,10 @@ pub fn openid(issuer: String) -> Provider {
 /// Accounts of Google. The claim `hd` of a person is the domain of their organization: compare it if
 /// only one organization may sign in, because everybody has an account at Google.
 pub fn google() -> Provider {
-  {
-    openid("https://accounts.google.com") with
-      name: "Google",
-      person: InToken,
-      renewing: WithParameters([("access_type", "offline"), ("prompt", "consent")]),
+  { openid("https://accounts.google.com") with
+    name: "Google",
+    person: InToken,
+    renewing: WithParameters([("access_type", "offline"), ("prompt", "consent")]),
   }
 }
 
@@ -37,12 +36,11 @@ pub fn google() -> Provider {
 /// people. With one of these three, anybody can make an account that says any address for e-mail, so
 /// `has_checked_email` is false, and only `person.key()` says who somebody is.
 pub fn microsoft(tenant: String) -> Provider {
-  {
-    openid("https://login.microsoftonline.com/${tenant}/v2.0") with
-      name: "Microsoft",
-      addresses: ToldWithIssuer,
-      person: InToken,
-      secret_in: InForm,
+  { openid("https://login.microsoftonline.com/${tenant}/v2.0") with
+    name: "Microsoft",
+    addresses: ToldWithIssuer,
+    person: InToken,
+    secret_in: InForm,
   }
 }
 
@@ -62,6 +60,7 @@ pub fn github() -> Provider {
     device: Some("${start}/device/code"),
     names_issuer: false,
   }
+
   Provider {
     name: "GitHub",
     issuer: addresses.issuer,
@@ -78,14 +77,13 @@ pub fn github() -> Provider {
 /// `apple_app` makes its app. Its browser comes back with a form, so if `around.same_site` is around
 /// the routes, `https://appleid.apple.com` has to be in its list.
 pub fn apple() -> Provider {
-  {
-    openid("https://appleid.apple.com") with
-      name: "Apple",
-      person: InToken,
-      scopes: ["openid", "name", "email"],
-      renewing: Always,
-      secret_in: InForm,
-      posts_back: true,
+  { openid("https://appleid.apple.com") with
+    name: "Apple",
+    person: InToken,
+    scopes: ["openid", "name", "email"],
+    renewing: Always,
+    secret_in: InForm,
+    posts_back: true,
   }
 }
 
@@ -95,7 +93,11 @@ pub fn apple() -> Provider {
 pub fn apple_app(id: String, team: String, key: PrivateKey, key_id: String) -> Option[App] {
   if keys.private_kind(key) != P256 { return None }
   token.signing_key(key).map(fn(key) {
-    App { provider: apple(), id, proof: SignedForTeam(team, token.named(key, key_id)) }
+    App {
+      provider: apple(),
+      id,
+      proof: SignedForTeam(team, token.named(key, key_id)),
+    }
   })
 }
 
@@ -104,11 +106,18 @@ pub fn apple_app(id: String, team: String, key: PrivateKey, key_id: String) -> O
 /// Its tokens for an API name the API in `aud` only if the client has a mapper for its audience.
 pub fn keycloak(address: String, realm: String) -> Provider {
   let address = address.strip_suffix("/").unwrap_or(address)
-  { openid("${address}/realms/${realm}") with name: "Keycloak", person: InToken }
+  { openid("${address}/realms/${realm}") with
+    name: "Keycloak",
+    person: InToken,
+  }
 }
 
 /// The accounts of a tenant of Auth0, by its domain, such as `shop.eu.auth0.com`. Its tokens are for
 /// an API only if the sign-in asks for one: `{ sign_in with more: [("audience", api)] }`.
 pub fn auth0(domain: String) -> Provider {
-  { openid("https://${domain}/") with name: "Auth0", person: InToken, secret_in: InForm }
+  { openid("https://${domain}/") with
+    name: "Auth0",
+    person: InToken,
+    secret_in: InForm,
+  }
 }

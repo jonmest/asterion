@@ -6,7 +6,9 @@ import std/objects with Link, ObjectError, Objects, Purpose, about
 import std/objects/links with Links
 import std/objects/memory
 
-fn made() -> Links { links.at("http://localhost/files", "0123456789abcdef".to_bytes()) }
+fn made() -> Links {
+  links.at("http://localhost/files", "0123456789abcdef".to_bytes())
+}
 
 /// Runs `body` at a time in seconds.
 fn at[T, E](seconds: i64, body: fn() -> T does (Clock, E)) -> T does E {
@@ -43,15 +45,18 @@ test "a link writes and reads an object until its time is over" {
   assert(answer(use_link(up, "tea"), 159).status == 200)
   assert(answer(use_link(up, "tea"), 159).status == 412)
   assert(objects.get("a").text() == "tea")
+
   let down = link(Download { key: "a", save_as: Some("ä.txt") })
   let given = answer(use_link(down, ""), 159)
   assert(given.status == 200)
   assert(given.text() == "tea")
   assert(given.header("content-type") == Some("text/plain"))
+
   assert(
     given.header("content-disposition")
       == Some("attachment; filename=\"_.txt\"; filename*=UTF-8''%C3%A4.txt"),
   )
+
   assert(answer(use_link({ down with method: Put }, "x"), 159).status == 403)
   assert(answer(use_link(link(Download { key: "b", save_as: None }), ""), 159).status == 404)
 }
@@ -60,7 +65,11 @@ test "a link that somebody else made or changed" {
   with memory.keep
   let up = upload(None)
   let other = links.at("http://localhost/files", "another secret!!".to_bytes())
-  let foreign = at(100) { other.make(Download { key: "a", save_as: None }, Duration.seconds(60)) }
+
+  let foreign = at(100) {
+    other.make(Download { key: "a", save_as: None }, Duration.seconds(60))
+  }
+
   for link in [
     foreign,
     { up with url: up.url.replace("link=", "link=x") },

@@ -74,7 +74,9 @@ test "a parameter with `mut` can be shared too" {
 
 effect Tick { fn tick() -> i32 }
 
-fn ticks() -> i32 does Tick { Tick.tick() + Tick.tick() + Tick.tick() }
+fn ticks() -> i32 does Tick {
+  Tick.tick() + Tick.tick() + Tick.tick()
+}
 
 test "shared variables work together with handlers and failures" {
   let mut seen = 0
@@ -86,12 +88,14 @@ test "shared variables work together with handlers and failures" {
     }
   }
   assert(result == 6 && seen == 3)
+
   let mut tries = 0
   let attempt = fn() {
     tries = tries + 1
     if tries < 3 { Fail.raise("again") }
     tries
   }
+
   let first: Result[i32, String] = try attempt()
   let second: Result[i32, String] = try attempt()
   let third: Result[i32, String] = try attempt()
@@ -139,11 +143,13 @@ test "a closure changes an operand" {
     count
   }
   assert(count + grow() == 12)
+
   let mut items = [1, 2]
   let more = fn() {
     items = [7, 8]
     1
   }
+
   assert(items[more()] == 2)
 }
 
@@ -183,13 +189,16 @@ test "a closure changes the array while the position is calculated" {
     items = [7, 8]
     0
   }
+
   items[change()] = 99
   assert(items == [99, 2])
+
   let mut rows = [[1, 2], [3, 4]]
   let other = fn() {
     rows = [[0, 0], [0, 0]]
     1
   }
+
   rows[other()][0] = other()
   assert(rows == [[1, 2], [1, 4]])
 }

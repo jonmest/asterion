@@ -12,6 +12,7 @@ fn run(body: fn() -> Unit) -> Unit { body() }
 test "a change can read the variable that it changes" {
   let mut items = [1, 2]
   let mut counts: Array[usize] = []
+
   run(fn() {
     items = items.push(items[0])
     items = items.concat(items)
@@ -20,18 +21,21 @@ test "a change can read the variable that it changes" {
     items = items.take(items.len() - 1).push(items.len().try_to_i32().unwrap_or(0))
     counts = counts.push(counts.len()).push(counts.len())
   })
+
   assert(items == [1, 2, 1, 1, 2, 1, 7] && counts == [0, 0])
 }
 
 test "an array that someone else has stays as it was" {
   let mut items = [[1]]
   let mut seen: Array[Array[Array[i32]]] = []
+
   let add = fn(n: i32) {
     seen = seen.push(items)
     items = items.push([n])
     items[0] = [n]
   }
   add(2)
+
   let before = items
   add(3)
   assert(before == [[2], [2]] && items == [[3], [2], [3]])
@@ -58,5 +62,6 @@ test "a clause that collects into an array goes on with it" {
       resume(())
     }
   }
+
   assert(items.len() == 5)
 }

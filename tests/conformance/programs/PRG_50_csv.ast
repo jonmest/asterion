@@ -2,8 +2,7 @@
 
 import std/csv with CsvError, Options, Row
 
-type Person = { name: String, age: i32, note: Option[String] }
-  deriving (Eq, Debug, FromCsv)
+type Person = { name: String, age: i32, note: Option[String] } deriving (Eq, Debug, FromCsv)
 
 fn rows_of(text: String, options: Options) -> Array[Row] {
   match try csv.parse(text, options) {
@@ -24,14 +23,12 @@ test "quotes, line ends inside quotes, a byte order mark, and names from the fir
   assert(rows[0].field("name") == Some("Ada, A."))
   assert(rows[0].field("note") == Some("one\r\ntwo"))
   assert(rows[1].values() == ["Bob", "7", ""])
+
   let people = by_name(text)
-  assert(
-    people
-      == [
-        Person { name: "Ada, A.", age: 36, note: Some("one\r\ntwo") },
-        Person { name: "Bob", age: 7, note: None },
-      ],
-  )
+  assert(people == [
+    Person { name: "Ada, A.", age: 36, note: Some("one\r\ntwo") },
+    Person { name: "Bob", age: 7, note: None },
+  ])
 }
 
 test "no header, another separator, and doubled quotes" {
@@ -48,6 +45,7 @@ test "a parser takes parts that end in the middle of a field, a quote, and a lin
   let mut p = csv.parser(csv.options())
   let mut found: Array[Row] = []
   let mut at = 0
+
   while at < text.char_count() {
     let part = text.take(at + 3).skip(at)
     let (next, rows) = csv.feed(p, part)
@@ -55,6 +53,7 @@ test "a parser takes parts that end in the middle of a field, a quote, and a lin
     found = found.concat(rows)
     at = at + 3
   }
+
   let rows = found.concat(csv.finish(p))
   assert(rows.len() == 2)
   assert(rows[0].field("note") == Some("a\r\nb"))
@@ -68,10 +67,12 @@ test "a failure names the line and the column" {
     Ok(_) => assert(false)
     Err(error) => assert(error.line == 2 && error.column == "age")
   }
+
   match people {
     Ok(_) => assert(false)
     Err(error) => assert(error.display().starts_with("line 2, column `age`: "))
   }
+
   match try csv.parse("name\n\"unclosed\n", csv.options()) {
     Ok(_) => assert(false)
     Err(error) => assert(error.line == 3 && error.column == "1")

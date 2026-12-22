@@ -48,6 +48,7 @@ pub fn recorded(request: Request, response: Response) -> Option[Answered] {
     (Some(body), Some(answer)) => (body, answer)
     (None, _) | (_, None) => return None
   }
+
   Some(Answered {
     method: method_name(request.method),
     url: request.url,
@@ -97,7 +98,9 @@ pub fn read(text: String) -> Array[Answered] {
   (try json.decode_text(text)).unwrap_or([])
 }
 
-fn get(url: String) -> Request { http.request(Get, url).with_header("api-version", "2") }
+fn get(url: String) -> Request {
+  http.request(Get, url).with_header("api-version", "2")
+}
 
 fn ok(text: String) -> Response { http.response(200, text) }
 
@@ -108,8 +111,10 @@ test "an answer is used once, for the request with the same method, URL, headers
   assert(take(answers, get("/api/list?q=cake")).0 == None)
   assert(take(answers, http.request(Get, "/api/list?q=tea")).0 == None)
   assert(take(answers, http.request(Post, "/api/list?q=tea")).0 == None)
+
   let (first, rest) = take(answers, get("/api/list?q=tea"))
   assert(first.map(fn(response) response.body) == Some("[1]".to_bytes()))
+
   let (second, rest) = take(rest, get("/api/list?q=tea"))
   assert(second.map(fn(response) response.body) == Some("[2]".to_bytes()))
   assert(take(rest, get("/api/list?q=tea")).0 == None)
@@ -121,8 +126,13 @@ test "the script element cannot be ended or changed by what the answers hold" {
   let written = script(answers)
   let start = "<script type=\"application/json\" id=\"page-answers\">"
   assert(written.starts_with(start))
-  let inside =
-    written.strip_prefix(start).expect("the start").strip_suffix("</script>").expect("end")
+
+  let inside = written
+    .strip_prefix(start)
+    .expect("the start")
+    .strip_suffix("</script>")
+    .expect("end")
+
   assert(!inside.contains("<"))
   assert(read(inside) == answers)
   assert(script([]) == "")

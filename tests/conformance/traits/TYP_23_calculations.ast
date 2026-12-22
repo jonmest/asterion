@@ -17,20 +17,38 @@ impl Eq for Money {
 type Vector = { x: i32, y: i32 }
 
 impl Add for Vector {
-  fn add(self, other: Self) -> Self { Self { x: self.x + other.x, y: self.y + other.y } }
+  fn add(self, other: Self) -> Self {
+    Self { x: self.x + other.x, y: self.y + other.y }
+  }
 }
+
 impl Sub for Vector { fn sub(self, other: Self) -> Self { self + -other } }
+
 impl Mul for Vector {
-  fn mul(self, other: Self) -> Self { Self { x: self.x * other.x, y: self.y * other.y } }
+  fn mul(self, other: Self) -> Self {
+    Self { x: self.x * other.x, y: self.y * other.y }
+  }
 }
+
 impl Div for Vector {
-  fn div(self, other: Self) -> Self { Self { x: self.x / other.x, y: self.y / other.y } }
+  fn div(self, other: Self) -> Self {
+    Self { x: self.x / other.x, y: self.y / other.y }
+  }
 }
+
 impl Rem for Vector {
-  fn rem(self, other: Self) -> Self { Self { x: self.x % other.x, y: self.y % other.y } }
+  fn rem(self, other: Self) -> Self {
+    Self { x: self.x % other.x, y: self.y % other.y }
+  }
 }
+
 impl Neg for Vector { fn neg(self) -> Self { Self { x: -self.x, y: -self.y } } }
-impl Eq for Vector { fn eq(self, other: Self) -> Bool { self.x == other.x && self.y == other.y } }
+
+impl Eq for Vector {
+  fn eq(self, other: Self) -> Bool {
+    self.x == other.x && self.y == other.y
+  }
+}
 
 fn vector(x: i32, y: i32) -> Vector { Vector { x, y } }
 
@@ -55,7 +73,9 @@ fn sum[T: Add](list: List[T], start: T) -> T {
   }
 }
 
-fn distance[T: Sub + Neg + Ord](a: T, b: T) -> T { if a < b { -(a - b) } else { a - b } }
+fn distance[T: Sub + Neg + Ord](a: T, b: T) -> T {
+  if a < b { -(a - b) } else { a - b }
+}
 
 test "generic code calculates with numbers and other types" {
   assert(sum([1, 2, 3], 0) == 6)

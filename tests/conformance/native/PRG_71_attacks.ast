@@ -20,11 +20,17 @@ effect Later { fn pass(time: Duration) -> Unit }
 
 effect World = OAuth, Http, Clock, Random, Later, Async, Fail[OAuthError]
 
-fn key() -> Key { crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes") }
+fn key() -> Key {
+  crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes")
+}
 
-fn id_app() -> App { oauth.app(providers.openid("https://id.test"), "board", "secret") }
+fn id_app() -> App {
+  oauth.app(providers.openid("https://id.test"), "board", "secret")
+}
 
-fn plan() -> SignIn { sign_in.at(id_app(), "https://board.test/in/back", key()) }
+fn plan() -> SignIn {
+  sign_in.at(id_app(), "https://board.test/in/back", key())
+}
 
 fn there() -> Pretend {
   pretend.provider(id_app(), "https://board.test/in/back", [
@@ -37,6 +43,7 @@ fn there() -> Pretend {
 fn world[T](body: fn() -> T does World) -> T {
   let mut now = Time.from_unix_millis(1800000000000)
   let mut next: u8 = 0
+
   let run: Result[T, OAuthError] = async.simulate {
     handle try {
       with pretend.connect(there())
@@ -44,10 +51,12 @@ fn world[T](body: fn() -> T does World) -> T {
     } {
       Clock.now() => resume(now)
       Clock.elapsed_nanos() => resume(0)
+
       Later.pass(time) => {
         now = now.plus(time)
         resume(())
       }
+
       Random.bytes(count) => {
         let mut bytes: Array[u8] = []
         while bytes.len() < count {
@@ -58,6 +67,7 @@ fn world[T](body: fn() -> T does World) -> T {
       }
     }
   }
+
   run.expect("the test itself did not work")
 }
 
@@ -110,14 +120,18 @@ test "a link to come back with works once, and in one browser" {
     let back = pretend.agree(start, "7")
     let first = came(plan(), back)
     assert(who(first) == Ok("7"))
+
     // The next request of the browser has no attempt any more.
     let after = pretend.with_cookies_of(back, first.answer)
     assert(who(came(plan(), after)) == Err(NotStarted))
+
     // Somebody who kept the cookie as well has a code that the provider takes only once.
     assert(who(came(plan(), back)) == Err(Refused("invalid_grant", "")))
+
     // In the browser of somebody else, the link of an attacker does nothing.
     let other = pretend.agree(started(plan()), "8") |> http.with_header("cookie", "a=b")
     assert(who(came(plan(), other)) == Err(NotStarted))
+
     let own = pretend.with_cookies_of(other, started(plan()))
     assert(who(came(plan(), own)) == Err(NotStarted))
   }
@@ -140,11 +154,14 @@ test "the cookie is only for this host, this sign-in, and ten minutes" {
     let line = start.header("set-cookie").expect("a cookie")
     assert(line.starts_with("__Host-oauth-"))
     assert(line.ends_with("Path=/; Max-Age=600; SameSite=Lax; Secure; HttpOnly"))
+
     let back = pretend.agree(start, "7")
     let elsewhere = sign_in.at(id_app(), "https://board.test/other/back", key())
     assert(who(came(elsewhere, back)) == Err(NotStarted))
+
     let own_key = { plan() with key: crypto.new_key() }
     assert(who(came(own_key, back)) == Err(NotStarted))
+
     let changed = back |> http.with_header("cookie", "${back.header("cookie").unwrap_or("")}A")
     assert(who(came(plan(), changed)) == Err(NotStarted))
     Later.pass(Duration.minutes(10))
@@ -156,11 +173,13 @@ test "four tabs can sign in at the same time, and the oldest of five is over" {
   world {
     let mut browser = http.request(Get, "/in")
     let mut backs: List[Request] = []
+
     for _ in 0..5 {
       let start = sign_in.start(plan(), browser, "/")
       browser = pretend.with_cookies_of(browser, start)
       backs = [pretend.agree(start, "7"), ..backs]
     }
+
     let results = backs
       .reverse()
       .to_array()
@@ -170,6 +189,7 @@ test "four tabs can sign in at the same time, and the oldest of five is over" {
         browser = pretend.with_cookies_of(browser, came.answer)
         who(came)
       })
+
     assert(results == [Err(NotStarted), Ok("7"), Ok("7"), Ok("7"), Ok("7")])
     assert(browser.header("cookie") == Some(""))
   }
@@ -191,15 +211,18 @@ test "the answer of another provider is not taken" {
 test "a provider that says that it is another one is not asked for anything" {
   world {
     let evil = { providers.openid("https://evil.test") with issuer: "https://id.test/" }
+
     // It tells `https://id.test`, which is not the same text.
     let found =
       try sign_in.start({ plan() with app: { id_app() with provider: evil } }, back(), "/")
     assert(found.err() == Some(WrongIssuer("https://id.test/", "https://id.test")))
+
     let open = providers.openid("http://id.test")
     let found =
       try sign_in.start({ plan() with app: { id_app() with provider: open } }, back(), "/")
     let address = "http://id.test/.well-known/openid-configuration"
     assert(found.err() == Some(NotSecure(address)))
+
     // A code that comes back without `https` could be read by others.
     let plain = sign_in.at(id_app(), "http://board.test/in/back", key())
     let found = try sign_in.start(plan: plain, request: back(), to: "/")
@@ -226,7 +249,16 @@ test "who says no is not signed in" {
 }
 
 test "a link leads only to a path of this service" {
-  let bad = ["https://evil.test", "//evil.test", "/\\evil.test", "", "orders", "/a b", "/a\n"]
+  let bad = [
+    "https://evil.test",
+    "//evil.test",
+    "/\\evil.test",
+    "",
+    "orders",
+    "/a b",
+    "/a\n",
+  ]
+
   world {
     for to in bad.push("/${"a".repeat(400)}") {
       let back = pretend.agree(sign_in.start(plan(), http.request(Get, "/in"), to), "7")
@@ -241,11 +273,10 @@ test "a link leads only to a path of this service" {
 fn good(start: Response) -> Claims does Clock {
   let link = start.header("location").unwrap_or("")
   let nonce = http.request(Get, link).query("nonce").expect("a nonce")
-  {
-    token.claims("8", Clock.now().plus(Duration.minutes(5))) with
-      issuer: Some("https://id.test"),
-      audience: ["board"],
-      more: [("nonce", Json.Text(nonce))],
+  { token.claims("8", Clock.now().plus(Duration.minutes(5))) with
+    issuer: Some("https://id.test"),
+    audience: ["board"],
+    more: [("nonce", Json.Text(nonce))],
   }
 }
 
@@ -260,34 +291,50 @@ fn with_token(
   who(came(plan(), back))
 }
 
-fn signed(claims: Claims) -> String does Random { token.sign(claims, pretend.signing_key()) }
+fn signed(claims: Claims) -> String does Random {
+  token.sign(claims, pretend.signing_key())
+}
 
 test "an ID token has to be right in everything" {
   world {
     assert(with_token(signed) == Ok("8"))
+
     let refused = [
       // One of an earlier sign-in, or of somebody else.
-      ("nonce", fn(claims: Claims) { claims with more: [("nonce", Json.Text("another"))] }),
+      (
+        "nonce",
+        fn(claims: Claims) { claims with more: [("nonce", Json.Text("another"))] },
+      ),
       ("no nonce", fn(claims: Claims) { claims with more: [] }),
       // One for another app, which its owner could send here.
       ("audience", fn(claims: Claims) { claims with audience: ["evil"] }),
-      ("two", fn(claims: Claims) { claims with audience: ["board", "evil"] }),
+      (
+        "two",
+        fn(claims: Claims) { claims with audience: ["board", "evil"] },
+      ),
       (
         "party",
-        fn(claims: Claims) {
-          claims with
-            more: claims.more.push(("azp", Json.Text("evil"))),
-        },
+        fn(claims: Claims) { claims with more: claims.more.push(("azp", Json.Text("evil"))) },
       ),
-      ("issuer", fn(claims: Claims) { claims with issuer: Some("https://evil.test") }),
+      (
+        "issuer",
+        fn(claims: Claims) { claims with issuer: Some("https://evil.test") },
+      ),
       ("no issuer", fn(claims: Claims) { claims with issuer: None }),
       ("no end", fn(claims: Claims) { claims with expires: None }),
-      ("old", fn(claims: Claims) { claims with expires: Some(Time.from_unix_millis(1000)) }),
+      (
+        "old",
+        fn(claims: Claims) { claims with expires: Some(Time.from_unix_millis(1000)) },
+      ),
       ("nobody", fn(claims: Claims) { claims with subject: None }),
     ]
+
     for (name, change) in refused {
-      if with_token(fn(claims) signed(change(claims))).is_ok() { panic(name) }
+      if with_token(fn(claims) signed(change(claims))).is_ok() {
+        panic(name)
+      }
     }
+
     assert(with_token(fn(claims) signed({ claims with more: [] })) == Err(WrongPerson))
   }
 }
@@ -300,6 +347,7 @@ test "an ID token has to be signed with a key of the provider" {
       "${part("{\"alg\":\"none\"}")}.${body}."
     }
     assert(with_token(unsigned) == Err(BadToken(NotGenuine)))
+
     // The public key as if it were a secret that both sides have.
     let shared = fn(claims: Claims) {
       let own =
@@ -310,8 +358,10 @@ test "an ID token has to be signed with a key of the provider" {
       "${text}.${base64_url(digest.hmac_sha256(public, text.to_bytes()))}"
     }
     assert(with_token(shared) == Err(BadToken(NotGenuine)))
+
     let other = token.signing_key(keys.new_p256()).expect("a key").named("pretend")
     assert(with_token(fn(claims) token.sign(claims, other)) == Err(BadToken(NotGenuine)))
+
     let missing = with_token(fn(_) "no token")
     assert(missing == Err(BadToken(NotGenuine)))
   }

@@ -35,7 +35,12 @@ test "traits" {
 }
 
 test "patterns" {
-  let name = fn(x: f64) match x { 0.0 => "zero", -1.5 => "negative", 2 => "two", _ => "other" }
+  let name = fn(x: f64) match x {
+    0.0 => "zero"
+    -1.5 => "negative"
+    2 => "two"
+    _ => "other"
+  }
   assert(
     name(-0.0) == "zero" && name(-1.5) == "negative" && name(2.0) == "two" && name(3.0) == "other",
   )

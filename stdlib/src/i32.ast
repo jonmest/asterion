@@ -62,15 +62,38 @@ pub fn parse_hex(text: local String) -> i32 does Fail[ParseError] {
 }
 
 pub fn to_i64(value: i32) -> i64 { convert_i32_to_i64(value) }
+
 pub fn to_f64(value: i32) -> f64 { convert_i32_to_f64(value) }
+
 pub fn round_to_f32(value: i32) -> f32 { convert_i32_to_f32(value) }
-pub fn try_to_i8(value: i32) -> Option[i8] { try_convert_i32_to_i8(value) }
-pub fn try_to_i16(value: i32) -> Option[i16] { try_convert_i32_to_i16(value) }
-pub fn try_to_u8(value: i32) -> Option[u8] { try_convert_i32_to_u8(value) }
-pub fn try_to_u16(value: i32) -> Option[u16] { try_convert_i32_to_u16(value) }
-pub fn try_to_u32(value: i32) -> Option[u32] { try_convert_i32_to_u32(value) }
-pub fn try_to_u64(value: i32) -> Option[u64] { try_convert_i32_to_u64(value) }
-pub fn try_to_usize(value: i32) -> Option[usize] { try_convert_i32_to_usize(value) }
+
+pub fn try_to_i8(value: i32) -> Option[i8] {
+  try_convert_i32_to_i8(value)
+}
+
+pub fn try_to_i16(value: i32) -> Option[i16] {
+  try_convert_i32_to_i16(value)
+}
+
+pub fn try_to_u8(value: i32) -> Option[u8] {
+  try_convert_i32_to_u8(value)
+}
+
+pub fn try_to_u16(value: i32) -> Option[u16] {
+  try_convert_i32_to_u16(value)
+}
+
+pub fn try_to_u32(value: i32) -> Option[u32] {
+  try_convert_i32_to_u32(value)
+}
+
+pub fn try_to_u64(value: i32) -> Option[u64] {
+  try_convert_i32_to_u64(value)
+}
+
+pub fn try_to_usize(value: i32) -> Option[usize] {
+  try_convert_i32_to_usize(value)
+}
 
 pub fn checked_add(value: i32, other: i32) -> Option[i32] {
   let max: i32 = 2147483647
@@ -85,7 +108,9 @@ pub fn checked_add(value: i32, other: i32) -> Option[i32] {
 }
 
 impl CheckedAdd for i32 {
-  fn try_add(self, other: Self) -> Option[i32] { checked_add(self, other) }
+  fn try_add(self, other: Self) -> Option[i32] {
+    checked_add(self, other)
+  }
 }
 
 pub fn checked_sub(value: i32, other: i32) -> Option[i32] {
@@ -103,6 +128,7 @@ pub fn checked_sub(value: i32, other: i32) -> Option[i32] {
 pub fn checked_mul(value: i32, other: i32) -> Option[i32] {
   let max: i32 = 2147483647
   let min: i32 = -2147483648
+
   if value > 0 {
     if other > 0 {
       if value > max / other { None } else { Some(value * other) }
@@ -120,12 +146,18 @@ pub fn checked_mul(value: i32, other: i32) -> Option[i32] {
   }
 }
 
-pub fn checked_neg(value: i32) -> Option[i32] { checked_sub(0, value) }
+pub fn checked_neg(value: i32) -> Option[i32] {
+  checked_sub(0, value)
+}
 
 /// `None` if `other` is zero, or if the result does not fit.
 pub fn checked_div(value: i32, other: i32) -> Option[i32] {
   let min: i32 = -2147483648
-  if other == 0 || (value == min && other == -1) { None } else { Some(value / other) }
+  if other == 0 || (value == min && other == -1) {
+    None
+  } else {
+    Some(value / other)
+  }
 }
 
 /// `None` if `other` is zero.
@@ -161,21 +193,45 @@ pub fn saturating_neg(value: i32) -> i32 {
   }
 }
 
-pub fn wrapping_add(value: i32, other: i32) -> i32 { wrapping_add_i32(value, other) }
-pub fn wrapping_sub(value: i32, other: i32) -> i32 { wrapping_sub_i32(value, other) }
-pub fn wrapping_mul(value: i32, other: i32) -> i32 { wrapping_mul_i32(value, other) }
+pub fn wrapping_add(value: i32, other: i32) -> i32 {
+  wrapping_add_i32(value, other)
+}
+
+pub fn wrapping_sub(value: i32, other: i32) -> i32 {
+  wrapping_sub_i32(value, other)
+}
+
+pub fn wrapping_mul(value: i32, other: i32) -> i32 {
+  wrapping_mul_i32(value, other)
+}
+
 pub fn wrapping_neg(value: i32) -> i32 { wrapping_sub(0, value) }
 
-pub fn bit_and(value: i32, other: i32) -> i32 { bit_and_i32(value, other) }
-pub fn bit_or(value: i32, other: i32) -> i32 { bit_or_i32(value, other) }
-pub fn bit_xor(value: i32, other: i32) -> i32 { bit_xor_i32(value, other) }
+pub fn bit_and(value: i32, other: i32) -> i32 {
+  bit_and_i32(value, other)
+}
+
+pub fn bit_or(value: i32, other: i32) -> i32 {
+  bit_or_i32(value, other)
+}
+
+pub fn bit_xor(value: i32, other: i32) -> i32 {
+  bit_xor_i32(value, other)
+}
+
 pub fn bit_not(value: i32) -> i32 { bit_xor(value, -1) }
+
 /// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
 /// `count` is 32 or more, the width of `i32`; `checked_shift_left` gives `None` instead.
-pub fn shift_left(value: i32, count: usize) -> i32 { shift_left_i32(value, count) }
+pub fn shift_left(value: i32, count: usize) -> i32 {
+  shift_left_i32(value, count)
+}
+
 /// `value` moved `count` bits to the right. Panics if `count` is 32 or more, the width of `i32`;
 /// `checked_shift_right` gives `None` instead.
-pub fn shift_right(value: i32, count: usize) -> i32 { shift_right_i32(value, count) }
+pub fn shift_right(value: i32, count: usize) -> i32 {
+  shift_right_i32(value, count)
+}
 
 /// `shift_left`, or `None` if `count` is 32 or more, the width of `i32`.
 pub fn checked_shift_left(value: i32, count: usize) -> Option[i32] {
@@ -188,18 +244,26 @@ pub fn checked_shift_right(value: i32, count: usize) -> Option[i32] {
 }
 
 /// The larger of `value` and `other`.
-pub fn max(value: i32, other: i32) -> i32 { if value > other { value } else { other } }
+pub fn max(value: i32, other: i32) -> i32 {
+  if value > other { value } else { other }
+}
 
 /// The smaller of `value` and `other`.
-pub fn min(value: i32, other: i32) -> i32 { if value < other { value } else { other } }
+pub fn min(value: i32, other: i32) -> i32 {
+  if value < other { value } else { other }
+}
 
 /// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
 /// `None` instead.
-pub fn clamp(value: i32, low: i32, high: i32) -> i32 { clamp_at("", value, low, high) }
+pub fn clamp(value: i32, low: i32, high: i32) -> i32 {
+  clamp_at("", value, low, high)
+}
 
 /// `clamp`, for a caller that says where the call is (MODE-26).
 fn clamp_at(place: local String, value: i32, low: i32, high: i32) -> i32 {
-  if low > high { panic_at(place, "clamp low ${low} is larger than high ${high}") }
+  if low > high {
+    panic_at(place, "clamp low ${low} is larger than high ${high}")
+  }
   if value < low { low } else if value > high { high } else { value }
 }
 
@@ -210,7 +274,9 @@ pub fn checked_clamp(value: i32, low: i32, high: i32) -> Option[i32] {
 
 /// `value` without its sign. Panics when the smallest value has no positive counterpart;
 /// `checked_abs` gives `None` instead.
-pub fn abs(value: i32) -> i32 { if value < 0 { -value } else { value } }
+pub fn abs(value: i32) -> i32 {
+  if value < 0 { -value } else { value }
+}
 
 /// `value` without its sign, or `None` when the smallest value has no positive counterpart.
 pub fn checked_abs(value: i32) -> Option[i32] {
@@ -241,6 +307,7 @@ pub fn checked_pow(value: i32, exponent: u32) -> Option[i32] {
   let mut result: i32 = 1
   let mut base = value
   let mut remaining = exponent
+
   while remaining > 0 {
     if remaining % 2 == 1 {
       match checked_mul(result, base) {
@@ -248,6 +315,7 @@ pub fn checked_pow(value: i32, exponent: u32) -> Option[i32] {
         None => return None
       }
     }
+
     remaining /= 2
     if remaining > 0 {
       match checked_mul(base, base) {
@@ -256,5 +324,6 @@ pub fn checked_pow(value: i32, exponent: u32) -> Option[i32] {
       }
     }
   }
+
   Some(result)
 }

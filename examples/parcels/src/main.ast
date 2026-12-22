@@ -1,14 +1,15 @@
 /// `parcels serve` carries parcels, and `parcels send Lund 500` sends one of 500 grams and follows
 /// it.
 
-import carrier
-import parcels with Parcel, Parcels, TrackRequest
 import std/async with Async
 import std/env with Env
 import std/grpc with Status
 import std/grpc/health
 import std/grpc/reflection
 import std/proto
+
+import carrier
+import parcels with Parcel, Parcels, TrackRequest
 
 /// Sends a parcel, and writes each step on its way.
 pub fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[Status] {

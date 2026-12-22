@@ -11,13 +11,14 @@ import std/uuid
 import events with OrderPlaced
 
 /// What a customer asks for.
-type NewOrder = { customer: String, item: String, quantity: i32 }
-  deriving (Eq, Debug, Codec)
+type NewOrder = { customer: String, item: String, quantity: i32 } deriving (Eq, Debug, Codec)
 
 /// What a customer gets for it: the number of the order, and where its event is.
 type Taken = { id: String, event: String } deriving (Codec)
 
-fn routes() -> Array[Route[(Messages, Random)]] { [route.post("/orders", take)] }
+fn routes() -> Array[Route[(Messages, Random)]] {
+  [route.post("/orders", take)]
+}
 
 /// An order is taken when Kafka keeps its event.
 fn take(request: Request) -> Response does Messages, Random, Fail[Refusal], Fail[KafkaError] {

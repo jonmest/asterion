@@ -3,7 +3,9 @@ effect Ask { fn ask() -> i32 }
 trait Source {
   fn read(self) -> i32 does Ask
   fn next[A, E](self, error: A, code: fn(i32) -> i32 does E) -> i32 does Fail[A], E
-  fn checked[A](self, error: A) -> i32 does Fail[A] { self.next(error, fn(number) number + 1) }
+  fn checked[A](self, error: A) -> i32 does Fail[A] {
+    self.next(error, fn(number) number + 1)
+  }
 }
 
 type Fixed = { number: i32 }
@@ -12,7 +14,9 @@ type Asking = { factor: i32 }
 // It has fewer effects than the trait allows.
 impl Source for Fixed {
   fn read(self) -> i32 { self.number }
-  fn next[A, E](self, error: A, code: fn(i32) -> i32 does E) -> i32 does E { code(self.number) }
+  fn next[A, E](self, error: A, code: fn(i32) -> i32 does E) -> i32 does E {
+    code(self.number)
+  }
 }
 
 impl Source for Asking {
@@ -23,7 +27,9 @@ impl Source for Asking {
 }
 
 impl[T: Source] Source for Option[T] {
-  fn read(self) -> i32 does Ask { if let Some(source) = self { source.read() } else { Ask.ask() } }
+  fn read(self) -> i32 does Ask {
+    if let Some(source) = self { source.read() } else { Ask.ask() }
+  }
   fn next[A, E](self, error: A, code: fn(i32) -> i32 does E) -> i32 does Fail[A], E {
     match self {
       Some(source) => source.next(error, code)
@@ -32,9 +38,13 @@ impl[T: Source] Source for Option[T] {
   }
 }
 
-fn twice[S: Source](source: S) -> i32 does Ask { source.read() + source.read() }
+fn twice[S: Source](source: S) -> i32 does Ask {
+  source.read() + source.read()
+}
 
-fn with_seven[S: Source](source: S) -> i32 { handle twice(source) { Ask.ask() => resume(7) } }
+fn with_seven[S: Source](source: S) -> i32 {
+  handle twice(source) { Ask.ask() => resume(7) }
+}
 
 fn next_or[S: Source](source: S, other: i32) -> i32 does Ask {
   let result = try source.next(other, fn(number) number + Ask.ask())
@@ -70,8 +80,17 @@ test "functions of traits have effects of their own" {
 
 test "failures of a function with a body reach the caller" {
   assert(
-    checked_or(Asking { factor: -1 }, (5, true), fn(pair) { let (number, _) = pair; number }) == 5,
+    checked_or(
+      Asking { factor: -1 },
+      (5, true),
+      fn(pair) {
+        let (number, _) = pair
+        number
+      },
+    )
+      == 5,
   )
+
   assert(checked_or(Some(Asking { factor: 1 }), "no", fn(_) 0) == 2)
   assert(checked_or(Fixed { number: 4 }, "no", fn(_) 0) == 5)
 }

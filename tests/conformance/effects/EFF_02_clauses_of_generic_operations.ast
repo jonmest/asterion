@@ -19,7 +19,9 @@ fn both() -> String does Choose {
   "${number}${word}"
 }
 
-fn name_it[V: Display](value: V) -> String does Choose { Choose.show(value) }
+fn name_it[V: Display](value: V) -> String does Choose {
+  Choose.show(value)
+}
 
 fn twice[V: Display](value: V) -> (String, String) does Choose {
   (name_it(value), Choose.show(value))
@@ -72,6 +74,7 @@ test "a clause that works after resume" {
     Choose.show(_) => resume("")
     Choose.count(_) => resume(0)
   }
+
   assert(found == "2b")
   assert(after == ["picked 2b", "picked 2b"])
 }
@@ -87,13 +90,16 @@ test "a clause after resume with a bound, and a clause that stops" {
     }
     Choose.count(_) => ("", "")
   }
+
   assert(found == ("(1)", "(two)"))
   assert(seen == ["two", "1"])
+
   let stopped = handle { Choose.count([1]) + 5 } {
     Choose.pick(first, _) => resume(first)
     Choose.show(_) => resume("")
     Choose.count(_) => 42
   }
+
   assert(stopped == 42)
 }
 

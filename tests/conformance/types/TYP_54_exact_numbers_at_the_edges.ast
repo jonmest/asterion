@@ -8,7 +8,9 @@ fn exact(text: String) -> Decimal {
   }
 }
 
-fn is_number(text: String) -> Bool { (try Decimal.parse(text)) != Err(ParseError.NotANumber) }
+fn is_number(text: String) -> Bool {
+  (try Decimal.parse(text)) != Err(ParseError.NotANumber)
+}
 
 test "zero and negative zero are the same" {
   assert(exact("0") == Decimal.zero() && exact("-0") == Decimal.zero())

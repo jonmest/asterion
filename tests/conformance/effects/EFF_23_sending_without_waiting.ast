@@ -16,6 +16,7 @@ test "try_send puts the value in while there is room, and gives false when the c
       ([first, second, third], got)
     })
   }
+
   assert(sent == ([true, true, false], [1, 2]))
 }
 
@@ -30,6 +31,7 @@ test "try_send gives the value to a receiver that waits, also when the channel i
       (given, stored, waiting.wait(), numbers.receive())
     })
   }
+
   assert(got == (true, true, Some(7), Some(8)))
 }
 

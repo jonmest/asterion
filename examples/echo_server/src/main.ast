@@ -45,15 +45,18 @@ fn fake_net[T, E](
 ) -> (T, Log) does Async, E {
   let mut connections = initial
   let mut listener: Option[Listener] = None
+
   let result = handle body() {
     Net.listen(address) => {
       let actual = if address == "127.0.0.1:0" { "127.0.0.1:4001" } else { address }
       listener = Some(Listener { address: actual, pending: incoming, stopped: false })
       resume(Ok(net.listener(1, actual)))
     }
+
     Net.accept(_) => {
       match listener {
         None => panic("unknown listener")
+
         Some(current) => {
           if current.stopped { panic("the listener was stopped") }
           if current.pending.len() == 0 {
@@ -69,8 +72,10 @@ fn fake_net[T, E](
         }
       }
     }
+
     Net.connect(address) => resume(Err(NetError { address, problem: Refused }))
     Net.connect_tls(address) => resume(Err(NetError { address, problem: Refused }))
+
     Net.read(connection, count) => {
       let pos = connection_at(connections, net.number(connection))
       let entry = connections[pos]
@@ -79,6 +84,7 @@ fn fake_net[T, E](
       connections = connections.set(pos, { entry with remaining: entry.remaining.skip(count) })
       resume(Ok(part))
     }
+
     Net.write(connection, bytes) => {
       let pos = connection_at(connections, net.number(connection))
       let entry = connections[pos]
@@ -86,6 +92,7 @@ fn fake_net[T, E](
       connections = connections.set(pos, { entry with written: entry.written.concat(bytes) })
       resume(Ok(()))
     }
+
     Net.close(connection) => {
       let pos = connection_at(connections, net.number(connection))
       let entry = connections[pos]
@@ -93,6 +100,7 @@ fn fake_net[T, E](
       connections = connections.set(pos, { entry with closed: true })
       resume(())
     }
+
     Net.stop(_) => {
       match listener {
         None => panic("unknown listener")
@@ -104,10 +112,12 @@ fn fake_net[T, E](
       }
     }
   }
+
   let stopped = match listener {
     Some(current) => current.stopped
     None => false
   }
+
   (result, Log { connections, listener_stopped: stopped })
 }
 
@@ -119,6 +129,7 @@ test "the server echoes each line of every connection" {
     written: [],
     closed: false,
   }
+
   let second = Incoming {
     id: 2,
     peer: "client:2",
@@ -126,11 +137,13 @@ test "the server echoes each line of every connection" {
     written: [],
     closed: false,
   }
+
   let outcome: Result[(Option[Unit], Log), NetError] = try async.simulate {
     with fake_net([first, second], [1, 2])
     with async.timeout(Duration.millis(50))
     net.serve("127.0.0.1:0", echo)
   }
+
   match outcome {
     Err(error) => panic(error.display())
     Ok((result, log)) => {

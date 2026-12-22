@@ -11,8 +11,7 @@ import std/log with Field, Log, Shape
 import std/secret with Secret
 import std/uuid with Uuid
 
-type Account = { name: String, password: Secret[String] }
-  deriving (Debug)
+type Account = { name: String, password: Secret[String] } deriving (Debug)
 
 type Sent =
   | Nothing
@@ -25,6 +24,7 @@ type Sent =
 fn line(shape: Shape, field: Field) -> String {
   let mut written = ""
   let body = fn() log.info("a", [field])
+
   handle log.to_standard_error(Info, shape, body) {
     StandardError.print_line(text) => {
       written = text
@@ -39,9 +39,13 @@ fn line(shape: Shape, field: Field) -> String {
 }
 
 /// The JSON of a value in a log.
-fn logged[T: Debug](value: T) -> String { log.field("value", value).value().to_text() }
+fn logged[T: Debug](value: T) -> String {
+  log.field("value", value).value().to_text()
+}
 
-fn ada() -> Account { Account { name: "Ada", password: Secret.new("hunter2") } }
+fn ada() -> Account {
+  Account { name: "Ada", password: Secret.new("hunter2") }
+}
 
 test "a record with a secret is logged with stars in its place" {
   let account = log.field("account", ada())
@@ -63,6 +67,7 @@ test "a secret shows stars wherever it is" {
   assert(logged(Some(secret)) == stars)
   assert(logged((1, secret)) == "[1,${stars}]")
   assert(logged(Map.from_array([("key", secret)])) == "{\"key\":${stars}}")
+
   let placed = Sent.Placed { id: 7, by: ada() }
   assert(
     logged(placed)
@@ -79,9 +84,11 @@ test "numbers, texts, and what holds them are data and not one text" {
   assert(logged((1, "a", true, 2, 3, 4)) == "[1,\"a\",true,2,3,4]")
   assert(logged(Sent.Nothing) == "{\"type\":\"Nothing\"}")
   assert(logged(Sent.Paid(3, decimal"1.5")) == "{\"type\":\"Paid\",\"values\":[3,\"1.5\"]}")
+
   let none: Option[i32] = None
   assert(logged(none) == "null" && logged(Some(3)) == "3")
   assert(logged(Some(none)) == "{\"some\":null}")
+
   let ok: Result[i32, String] = Ok(1)
   assert(logged(ok) == "{\"type\":\"Ok\",\"values\":[1]}")
 }
@@ -138,11 +145,12 @@ type InParts = { count: i32, hidden: i32 }
 
 impl Debug for InParts {
   fn debug(self) -> String { "InParts(${self.count})" }
-  fn debug_parts(self) -> DebugParts { Object([("count", self.count.debug_parts())]) }
+  fn debug_parts(self) -> DebugParts {
+    Object([("count", self.count.debug_parts())])
+  }
 }
 
-opaque type OrderId = i64
-  deriving (Debug)
+opaque type OrderId = i64 deriving (Debug)
 
 test "a type that writes its own text is that text, or the parts that it gives" {
   assert(logged(ByHand { count: 3 }) == "\"ByHand(3)\"")

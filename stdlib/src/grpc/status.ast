@@ -10,32 +10,45 @@ import std/proto/known with Any
 pub type Code =
   /// Who asked does not want the answer any more.
   | Cancelled
+
   /// Nothing more is known, as when a server does not say.
   | Unknown
+
   /// The request is wrong, whatever the server has.
   | InvalidArgument
+
   /// The time for the call was up before the answer.
   | DeadlineExceeded
   | NotFound
   | AlreadyExists
+
   /// The caller may not do this. Without a caller that is known, it is `Unauthenticated`.
   | PermissionDenied
+
   /// A limit was reached, or the server has no more room.
   | ResourceExhausted
+
   /// What the server has is not in the state for this, as a folder that is not empty.
   | FailedPrecondition
+
   /// Another call came in between. Trying all of it again can work.
   | Aborted
+
   /// The request goes past the end of something.
   | OutOfRange
+
   /// The server does not have this method.
   | Unimplemented
+
   /// Something broke that should not.
   | Internal
+
   /// The server cannot be reached, or does not take calls now. Trying again can work.
   | Unavailable
+
   /// Something was lost for good.
   | DataLoss
+
   /// It is not known who calls.
   | Unauthenticated
   deriving (Eq, Debug)
@@ -110,7 +123,11 @@ pub type Status = {
 /// Such as `there is no order 7 (NOT_FOUND)`.
 impl Display for Status {
   fn display(self) -> String {
-    if self.message.is_empty() { "${self.code}" } else { "${self.message} (${self.code})" }
+    if self.message.is_empty() {
+      "${self.code}"
+    } else {
+      "${self.message} (${self.code})"
+    }
   }
 }
 
@@ -145,10 +162,12 @@ fn details_header() -> String { "grpc-status-details-bin" }
 pub fn received(number: u32, message: String, trailers: Array[Header]) -> Status {
   let is_details = fn(header: Header) header.name == details_header()
   let written = trailers.find(is_details).and_then(fn(header) binary(header.value))
+
   let read = written.and_then(fn(bytes) {
     let read: Result[details.Status, ProtoError] = try proto.decode(bytes)
     read.ok()
   })
+
   Status {
     code: code_of(number),
     message,
@@ -165,11 +184,10 @@ pub fn binary(value: String) -> Option[Array[u8]] {
 /// The headers at the end of a call that failed.
 pub fn sent(status: Status) -> Array[Header] {
   if status.details.is_empty() { return status.trailers }
-  let whole = {
-    details.Status.empty() with
-      code: number(status.code).try_to_i32().unwrap_or(2),
-      message: status.message,
-      details: status.details,
+  let whole = { details.Status.empty() with
+    code: number(status.code).try_to_i32().unwrap_or(2),
+    message: status.message,
+    details: status.details,
   }
   let bytes = proto.encode(whole)
   status.trailers.push(Header { name: details_header(), value: encoding.base64(bytes) })

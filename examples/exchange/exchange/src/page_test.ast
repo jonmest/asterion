@@ -2,11 +2,12 @@
 /// browser, no network, no fake answers. The page checks its fields with the shared functions,
 /// sends calls through the API, and reloads its live values from the answer.
 
+import std/http with Http
+import std/page/visit
+
 import exchange_web/app
 import main
 import sim
-import std/http with Http
-import std/page/visit
 
 /// `Http` for a route that only uses the service's in-process calls.
 fn without_http[T, E](body: fn() -> T does (Http, E)) -> T does E {
@@ -27,6 +28,7 @@ test "the trading floor page validates, submits, and cancels against the real ex
       })
     })
   })
+
   assert(opened.shows("Account: ada"))
   assert(opened.shows("Cash 100000 (held 0)"))
   assert(opened.shows("The book is empty."))
@@ -41,6 +43,7 @@ test "the trading floor page validates, submits, and cancels against the real ex
       })
     })
   })
+
   assert(refused.shows("a price has at most two decimal places"))
   assert(!refused.shows("Order 1:"))
 
@@ -48,8 +51,7 @@ test "the trading floor page validates, submits, and cancels against the real ex
     http.without_server(fn() {
       without_http(fn() {
         http.answered(fn(request) main.exchange_answer(request), fn() {
-          visit
-            .open(app.app(), "/")
+          visit.open(app.app(), "/")
             .type_into("Price", "1.234")
             .click("Submit order")
             .type_into("Price", "10.00")
@@ -58,6 +60,7 @@ test "the trading floor page validates, submits, and cancels against the real ex
       })
     })
   })
+
   assert(submitted.shows("Order 1: open"))
   assert(submitted.shows("Best bid 1 at 10"))
   assert(submitted.shows("Cash 100000 (held 10)"))
@@ -66,14 +69,14 @@ test "the trading floor page validates, submits, and cancels against the real ex
     http.without_server(fn() {
       without_http(fn() {
         http.answered(fn(request) main.exchange_answer(request), fn() {
-          visit
-            .open(app.app(), "/")
+          visit.open(app.app(), "/")
             .click("Submit order")
             .click("Cancel")
         })
       })
     })
   })
+
   assert(cancelled.shows("Cancelled order 1"))
   assert(cancelled.shows("The book is empty."))
   assert(cancelled.shows("Cash 100000 (held 0)"))

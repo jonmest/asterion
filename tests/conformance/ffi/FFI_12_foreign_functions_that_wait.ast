@@ -8,7 +8,9 @@ extern "js" from "./page.js" {
   fn answer_soon(value: i32) -> i32 does Async
 }
 
-fn twice(value: i32) -> i32 does Async { answer_soon(answer_soon(value)) }
+fn twice(value: i32) -> i32 does Async {
+  answer_soon(answer_soon(value))
+}
 
 // panics: the foreign function `answer_soon` waits for a promise, which `async.simulate` cannot do
 // |   ffi/FFI_12_foreign_functions_that_wait.ast:11 in FFI_12_foreign_functions_that_wait.twice

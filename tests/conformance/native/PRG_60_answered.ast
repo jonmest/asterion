@@ -55,7 +55,9 @@ fn talk(command: Command) -> String does Processes, Fail[ProcessError] {
     Processes.end_input(running)
     let first = Processes.read(running, Output, 2)
     let mut lines: Array[String] = []
-    while let Some(line) = Processes.read_line(running, Output) { lines = lines.push(line) }
+    while let Some(line) = Processes.read_line(running, Output) {
+      lines = lines.push(line)
+    }
     let ended = Processes.read(running, Output, 5)
     let error = Processes.read_line(running, Errors)
     "${first.debug()} ${lines.debug()} ${ended.len()} ${error.debug()} ${Processes.wait(running)}"
@@ -89,6 +91,7 @@ test "a process that was stopped is not used again" {
       used
     }
   }
+
   assert(message.contains("the process was stopped"))
 }
 
@@ -101,7 +104,9 @@ test "what a command starts with" {
 }
 
 /// The text of a problem of `git`.
-fn shown(problem: ProcessProblem) -> String { "${ProcessError { program: "git", problem }}" }
+fn shown(problem: ProcessProblem) -> String {
+  "${ProcessError { program: "git", problem }}"
+}
 
 test "the texts of problems" {
   assert(shown(NotFound) == "there is no program `git`")

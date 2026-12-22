@@ -4,8 +4,8 @@
 import std/async with Async, Channel
 import std/clock with Clock, Duration, Time
 import std/http with HttpError, Request, Response
-import std/random with Random
 import std/page/flow with Flow, Input
+import std/random with Random
 
 /// Counts in the state: 1 at the start, 10 after the answer, and 100 in a `defer` at the end.
 fn counting() -> Unit does Flow[i32] {
@@ -51,10 +51,13 @@ test "a flow that the runner stops ends at its wait, and its defers run" {
       let handles: Channel[Channel[Unit]] = scope.channel(1)
       let started = flow.Running { id: 7, key: Some("count"), body: counting }
       scope.start { flow.story(inbox, handles, started, slow) }
+
       let stop = handles.receive().unwrap_or(scope.channel(1))
+
       // The runner's part: give each step the model, apply it, and stop the flow after the first.
       let mut count = 0
       let mut seen: Array[String] = []
+
       for input in inbox {
         match input {
           Stepped(step) => {
@@ -63,15 +66,19 @@ test "a flow that the runner stops ends at its wait, and its defers run" {
             seen = seen.push("${count}")
             stop.close()
           }
+
           Ended(id) => {
             seen = seen.push("ended ${id}")
             inbox.close()
           }
+
           Happened(_) | Started(_) => ()
         }
       }
+
       seen
     })
   }
+
   assert(seen == ["1", "101", "ended 7"])
 }

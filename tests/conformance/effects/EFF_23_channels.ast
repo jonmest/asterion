@@ -39,23 +39,21 @@ test "with a capacity of 1, a sender waits once one value waits" {
       consume(numbers)
     })
   })
+
   // 1 goes straight to the waiting receiver, 2 waits in the channel, and the send of 3 waits.
-  assert(
-    events
-      == [
-        "send 1",
-        "send 2",
-        "send 3",
-        "got 1",
-        "got 2",
-        "got 3",
-        "send 4",
-        "send 5",
-        "got 4",
-        "got 5",
-        "closed",
-      ],
-  )
+  assert(events == [
+    "send 1",
+    "send 2",
+    "send 3",
+    "got 1",
+    "got 2",
+    "got 3",
+    "send 4",
+    "send 5",
+    "got 4",
+    "got 5",
+    "closed",
+  ])
 }
 
 test "with a capacity of 8, a sender goes on until eight values wait" {
@@ -66,6 +64,7 @@ test "with a capacity of 8, a sender goes on until eight values wait" {
       consume(numbers)
     })
   })
+
   let mut expected: Array[String] = []
   for n in 1..=10 { expected = expected.push("send ${n}") }
   for n in 1..=10 { expected = expected.push("got ${n}") }
@@ -86,11 +85,13 @@ test "values come out in the order in which they went in" {
           words.send("d")
         }
       })
+
       let mut all: Array[String] = []
       while let Some(word) = words.receive() { all = all.push(word) }
       all
     })
   })
+
   assert(received == ["a", "b", "c", "d"])
 }
 
@@ -102,10 +103,18 @@ test "after close, receive gives what is left and then None, and send raises Clo
       let _ = try numbers.send(2)
       numbers.close()
       numbers.close()
+
       let sent = try numbers.send(3)
-      (sent, numbers.receive(), numbers.receive(), numbers.receive(), numbers.receive())
+      (
+        sent,
+        numbers.receive(),
+        numbers.receive(),
+        numbers.receive(),
+        numbers.receive(),
+      )
     })
   })
+
   assert(result == (Err(Closed), Some(1), Some(2), None, None))
 }
 
@@ -115,16 +124,19 @@ test "close wakes the senders and receivers that wait" {
       let full: Channel[i32] = s.channel(1)
       let empty: Channel[i32] = s.channel(1)
       let _ = try full.send(1)
+
       let sender = s.spawn(fn() {
         let sent = try full.send(2)
         Log.write("sender woke")
         sent
       })
+
       let receiver = s.spawn(fn() {
         let got = empty.receive()
         Log.write("receiver woke")
         got
       })
+
       Async.sleep(Duration.millis(5))
       Log.write("closing")
       full.close()
@@ -132,6 +144,7 @@ test "close wakes the senders and receivers that wait" {
       (sender.wait(), receiver.wait(), full.receive(), full.receive())
     })
   })
+
   // The waiting value 2 was not sent; the value 1 that was in the channel is still there.
   assert(result == (Err(Closed), None, Some(1), None))
   assert(events == ["closing", "sender woke", "receiver woke"])
@@ -142,14 +155,17 @@ test "senders that wait get their turn in the order in which they came" {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
       let _ = try numbers.send(0)
+
       s.start(fn() {
         let _ = try numbers.send(1)
         Log.write("first sent")
       })
+
       s.start(fn() {
         let _ = try numbers.send(2)
         Log.write("second sent")
       })
+
       Async.sleep(Duration.millis(1))
       for _ in 0..3 {
         match numbers.receive() {
@@ -159,6 +175,7 @@ test "senders that wait get their turn in the order in which they came" {
       }
     })
   })
+
   // The receiver does not wait between its turns, so the senders go on only after it.
   assert(events == ["got 0", "got 1", "got 2", "first sent", "second sent"])
 }
@@ -170,17 +187,21 @@ test "several producers share one channel, and a task closes it when all are don
       let first = s.spawn(fn() {
         for word in ["a1", "a2", "a3"] { let _ = try words.send(word) }
       })
+
       let second = s.spawn(fn() {
         for word in ["b1", "b2", "b3"] { let _ = try words.send(word) }
       })
+
       s.start(fn() {
         first.wait()
         second.wait()
         words.close()
       })
+
       while let Some(word) = words.receive() { Log.write(word) }
     })
   })
+
   assert(events == ["a1", "a2", "a3", "b1", "b2", "b3"])
 }
 
@@ -190,21 +211,25 @@ test "a pipeline of three stages" {
       let numbers: Channel[i32] = s.channel(2)
       let squares: Channel[i32] = s.channel(2)
       s.start(fn() produce(numbers, 1, 5))
+
       s.start(fn() {
         defer squares.close()
         while let Some(n) = numbers.receive() {
           let _ = try squares.send(n * n)
         }
       })
+
       let mut sum = 0
       while let Some(square) = squares.receive() {
         Log.write("square ${square}")
         sum = sum + square
       }
+
       sum
     })
   })
   assert(total == 55)
+
   let squares = events.filter(fn(entry) entry.starts_with("square"))
   assert(squares == ["square 1", "square 4", "square 9", "square 16", "square 25"])
 }
@@ -222,6 +247,7 @@ test "a time limit on receive" {
       (early, late)
     })
   })
+
   assert(result == (None, Some(Some(7))))
 }
 
@@ -253,10 +279,12 @@ test "a value given to a receiver that is cancelled before it runs goes back" {
           Fail.raise("stop")
         })
       })
+
       let _ = try numbers.send(6)
       (stopped, numbers.receive(), numbers.receive())
     })
   })
+
   assert(result == (Err("stop"), Some(5), Some(6)))
 }
 
@@ -274,8 +302,10 @@ test "a task that waits on a channel is cancelled when its scope fails" {
         Fail.raise("broken")
       })
     })
+
     outcome
   })
+
   assert(result == Err("broken"))
   assert(events == ["receiver cleaned up"])
 }
@@ -300,6 +330,7 @@ test "a pool of workers gives results in the order in which they are done" {
       let results: Channel[(usize, i64)] = s.channel(4)
       let durations: Array[i64] = [30, 10, 20, 5, 15]
       let mut workers: Array[Task[Unit]] = []
+
       for _ in 0..3 {
         let worker = s.spawn(fn() {
           while let Some((index, millis)) = jobs.receive() {
@@ -309,25 +340,30 @@ test "a pool of workers gives results in the order in which they are done" {
         })
         workers = workers.push(worker)
       }
+
       let all = workers
       s.start(fn() {
         for worker in all { worker.wait() }
         results.close()
       })
+
       s.start(fn() {
         defer jobs.close()
         for index in 0..durations.len() {
           let _ = try jobs.send((index, durations[index]))
         }
       })
+
       let mut ordered: Array[i64] = [0, 0, 0, 0, 0]
       while let Some((index, value)) = results.receive() {
         Log.write("job ${index}")
         ordered[index] = value
       }
+
       ordered
     })
   })
+
   // Three workers take jobs 0, 1, and 2. Job 1 is done at 10 ms, and its worker takes job 3, done
   // at 15 ms, and then job 4, done at 30 ms. Job 2 is done at 20 ms, and job 0 at 30 ms, before job
   // 4, because its timer was set first.
@@ -350,6 +386,7 @@ test "a value that was sent does not change when the sender changes its array" {
       (items, got, back)
     })
   })
+
   assert(result == ([100, 1, 2, 3], Some([0, 1, 2]), [0, 7, 2]))
 }
 
@@ -364,6 +401,7 @@ test "a channel works the same in every run" {
       })
     })
   }
+
   let (_, first) = run()
   let (_, second) = run()
   assert(first == second)

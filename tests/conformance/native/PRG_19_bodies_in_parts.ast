@@ -32,11 +32,13 @@ fn fake_parts[T, E](
   let mut given: usize = 0
   let mut number = 0
   let mut reads: Array[i32] = []
+
   let result = handle body() {
     HttpServer.listen(address) => {
       log = log.push("listen ${address}")
       resume(Ok(http.server(1, "127.0.0.1:8081")))
     }
+
     HttpServer.next(_) => {
       if given < incoming.len() {
         let entry = incoming[given]
@@ -48,25 +50,30 @@ fn fake_parts[T, E](
         resume(Err(HttpError { url: "127.0.0.1:8081", problem: NoAnswer("no more requests") }))
       }
     }
+
     HttpServer.answer(asked, response) => {
       let text = String.from_bytes(response.body).unwrap_or("?")
       log = log.push("answer ${http.request_of(asked).url} ${response.status} ${text}")
       resume(Ok(()))
     }
+
     HttpServer.stop(_) => {
       log = log.push("stop server")
       resume(())
     }
+
     HttpParts.answer(asked, status, headers) => {
       let url = http.request_of(asked).url
       log = log.push("parts ${url} ${status} ${headers.len()}")
       let position = incoming.position(fn(entry) entry.request.url == url).unwrap_or(0)
       resume(Ok(http.writer((position + 1).try_to_i32().unwrap_or(0))))
     }
+
     HttpParts.send(request) => {
       log = log.push("send ${request.method} ${request.url}")
       resume(Ok(http.writer(100)))
     }
+
     HttpParts.write(writer, bytes) => {
       let text = String.from_bytes(bytes).unwrap_or("?")
       log = log.push("write ${writer.writer_number()} ${text}")
@@ -77,36 +84,45 @@ fn fake_parts[T, E](
         resume(Ok(()))
       }
     }
+
     HttpParts.end(writer) => {
       log = log.push("end ${writer.writer_number()}")
       resume(Ok(()))
     }
+
     HttpParts.reply(writer) => {
       log = log.push("reply ${writer.writer_number()}")
       resume(Ok(http.stream(200, 201, [Header { name: "x-kind", value: "reply" }])))
     }
+
     HttpParts.stop(writer) => {
       log = log.push("stop ${writer.writer_number()}")
       resume(())
     }
+
     Http.open(_) => panic("this test opens no stream")
+
     Http.read(stream, _) => {
       let is_first = !reads.contains(stream.number())
       reads = reads.push(stream.number())
       resume(Ok((if is_first { "saved" } else { "" }).to_bytes()))
     }
+
     HttpServer.read(_, _) => resume(Ok([]))
+
     HttpParts.read(stream, _) => {
       let number = stream.number()
       let index = reads.filter(fn(read) read == number).len()
       reads = reads.push(number)
       resume(Ok(part_of(incoming, number, index).to_bytes()))
     }
+
     Http.close(stream) => {
       log = log.push("close ${stream.number()}")
       resume(())
     }
   }
+
   (result, log)
 }
 
@@ -133,6 +149,7 @@ fn count_body(request: Request) -> Response does HttpParts, Fail[HttpError] {
 fn answer(request: Request) -> Response does HttpParts, Async, Fail[HttpError] {
   match request.path() {
     "/upload" => count_body(request)
+
     "/events" => {
       let headers = [Header { name: "content-type", value: "text/event-stream" }]
       http.response_stream(200, headers, fn(out) {
@@ -141,15 +158,18 @@ fn answer(request: Request) -> Response does HttpParts, Async, Fail[HttpError] {
         out.write_text("two")
       })
     }
+
     "/broken" => http.response_stream(200, [], fn(out) {
       out.write_text("first")
       out.write_text("gone")
       out.write_text("never")
     })
+
     "/slow" => http.response_stream(200, [], fn(out) {
       let waited = async.timeout(Duration.millis(10), fn() out.write_text("slow"))
       out.write_text(if waited == None { "gave up" } else { "waited" })
     })
+
     _ => http.response(404, "not found")
   }
 }
@@ -174,7 +194,11 @@ fn post(url: String, parts: Array[String]) -> Incoming {
 
 test "a request function reads its body in parts, and serve sends its answer" {
   let log = serve_for_a_while([post("/upload", ["abc", "defgh", "ij"])])
-  assert(log == ["listen 127.0.0.1:0", "answer /upload 200 10 bytes in 3 parts", "stop server"])
+  assert(log == [
+    "listen 127.0.0.1:0",
+    "answer /upload 200 10 bytes in 3 parts",
+    "stop server",
+  ])
 }
 
 test "an answer in parts sends its head, its parts in order, and its end, and nothing else" {
@@ -215,18 +239,17 @@ test "send_stream sends the head and the parts, and reads the whole reply" {
       })
     })
   })
+
   let (sent, log) = outcome
-  assert(
-    log
-      == [
-        "send PUT https://example.test/files/a",
-        "write 100 a",
-        "write 100 b",
-        "reply 100",
-        "close 200",
-        "stop 100",
-      ],
-  )
+  assert(log == [
+    "send PUT https://example.test/files/a",
+    "write 100 a",
+    "write 100 b",
+    "reply 100",
+    "close 200",
+    "stop 100",
+  ])
+
   match sent {
     Ok(response) => {
       assert(response.status == 201)

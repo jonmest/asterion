@@ -1,8 +1,3 @@
-import adapters/api
-import adapters/payments
-import adapters/store
-import kafka with KafkaError
-import postgres with DbError
 import std/async with Async
 import std/console with Console
 import std/env with Env, EnvError
@@ -12,6 +7,12 @@ import std/http/route
 import std/log
 import std/net with Net
 import std/random with Random
+
+import adapters/api
+import adapters/payments
+import adapters/store
+import kafka with KafkaError
+import postgres with DbError
 
 type Config = { port: u16, database: Secret[String], brokers: String }
 

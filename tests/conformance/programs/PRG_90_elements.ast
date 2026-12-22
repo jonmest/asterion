@@ -1,9 +1,9 @@
 /// Tests of `Page` and of its handlers `tree` and `markup`.
 
+import std/page with Page, button, div, input, li, p, span, text, textarea, ul
 import std/page/find
 import std/page/html with Attribute, Html
 import std/page/markup
-import std/page with Page, button, div, input, li, p, span, text, textarea, ul
 import std/page/tree
 
 type Item = { id: i32, name: String }
@@ -13,11 +13,13 @@ fn form(items: Array[Item], is_busy: Bool) -> Unit does Page[String] {
   div {
     page.class("form")
     p { text("a < b & \"c\"") }
+
     input {
       page.class("title wide")
       page.value("it's \"x\" & <y>")
       page.on_input(fn(t) "typed ${t}")
     }
+
     ul {
       for item in items {
         li {
@@ -26,6 +28,7 @@ fn form(items: Array[Item], is_busy: Bool) -> Unit does Page[String] {
         }
       }
     }
+
     button {
       page.on_click("add")
       if is_busy { page.disabled() }
@@ -97,13 +100,16 @@ test "several elements at the top are kept in their order" {
 test "tree never fails: one node is itself, any other number is inside a div" {
   let none: Html[i32] = tree.tree { () }
   assert(html.render(none) == "<div></div>")
+
   let one: Html[i32] = tree.tree { text("a") }
   assert(html.render(one) == "a")
+
   let two: Html[i32] = tree.tree {
     span { text("a") }
     text("b")
   }
   assert(html.render(two) == "<div><span>a</span>b</div>")
+
   let nodes: Array[Html[i32]] = tree.nodes { () }
   assert(nodes.is_empty())
 }

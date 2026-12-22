@@ -1,12 +1,12 @@
 /// Tests of what a page keeps outside of itself, in its address and in the browser.
 
-import std/testing
 import std/page/components with View, button, field, go, link, query, state, stored
 import std/page/intent
 import std/page/render
 import std/page/routes with Routes, route
 import std/page/session
 import std/page/visit with Visit
+import std/testing
 
 type Show =
   | All
@@ -32,13 +32,21 @@ fn app() -> Routes {
   routes.routes([route("/", shop), route("/other", fn() intent.line("other"))])
 }
 
-fn opened(address: String) -> Visit { visit.without_calls { visit.open(app(), address) } }
+fn opened(address: String) -> Visit {
+  visit.without_calls { visit.open(app(), address) }
+}
 
 test "a state in the address changes the address, and the other states stay" {
   visit.without_calls {
-    let page = opened("/").click("Count").click("Basket").click("Next").type_into("Words", "a & b")
+    let page = opened("/")
+      .click("Count")
+      .click("Basket")
+      .click("Next")
+      .type_into("Words", "a & b")
+
     assert(page.shows("Basket 2 [a & b] 1"))
     assert(page.current.address == "/?show=Basket&page=2&words=a%20%26%20b")
+
     // The first value is not in the address.
     assert(page.click("All").type_into("Words", "").current.address == "/?page=2")
     assert(opened(page.current.address).shows("Basket 2 [a & b] 0"))

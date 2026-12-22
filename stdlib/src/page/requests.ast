@@ -14,6 +14,7 @@ pub fn waiting_time() -> Duration { Duration.seconds(30) }
 pub fn answered(request: Request) -> Result[Response, HttpError] does Http, Async {
   match async.timeout(waiting_time(), fn() try http.send(request)) {
     Some(result) => result
+
     None => {
       // Without the `Display` of `Duration`, which would bring the functions for texts of the
       // runtime into every page.

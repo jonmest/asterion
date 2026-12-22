@@ -3,32 +3,18 @@
 /// draft, each row whether it is in edit or asks before a delete. The page loads the list and
 /// keeps it current with the changes that the service tells.
 
-import notes_shared with Change, NoteInput, NoteProblem, NoteView, Notes, Stats
-import std/remote with Problem, Versioned
-import draft with Edit, Form
-import std/page/components with
-  Action,
-  Cell,
-  Handler,
-  Run,
-  View,
-  ask,
-  button,
-  field,
-  keyed,
-  focus,
-  form,
-  link,
-  long_field,
-  on_input,
-  on_key,
-  state,
-  submit
-import std/page/intent
-import std/page/data with Data, Listen, Updates, listen, live
-import std/page/named with Named, state_with
 import std/page
+import std/page/components with
+  Action, Cell, Handler, Run, View, ask, button, field, focus, form, keyed, link, long_field,
+  on_input, on_key, state, submit
+import std/page/data with Data, Listen, Updates, listen, live
+import std/page/intent
+import std/page/named with Named, state_with
 import std/page/routes with Routes, route, route_with
+import std/remote with Problem, Versioned
+
+import draft with Edit, Form
+import notes_shared with Change, NoteInput, NoteProblem, NoteView, Notes, Stats
 
 /// The pages of the app.
 pub fn app() -> Routes {
@@ -36,13 +22,17 @@ pub fn app() -> Routes {
 }
 
 /// The id of a note in its address, as `3` in `/notes/3`.
-pub fn note_id(text: String) -> Option[i32] { (try i32.parse(text)).ok() }
+pub fn note_id(text: String) -> Option[i32] {
+  (try i32.parse(text)).ok()
+}
 
 /// The address of the page of one note.
 pub fn note_address(id: i32) -> String { "/notes/${id}" }
 
 /// The changes of the notes, as the service tells every page that listens.
-pub fn changes() -> Listen[Versioned[Change]] { listen(Notes.listen) { Notes.changes() } }
+pub fn changes() -> Listen[Versioned[Change]] {
+  listen(Notes.listen) { Notes.changes() }
+}
 
 /// All notes, or those that contain what is typed into the search box.
 fn notes_page() -> Unit does View {
@@ -50,13 +40,16 @@ fn notes_page() -> Unit does View {
   let searched = query.now()
   let after = fn(notes, change) listed_after(notes, change, searched)
   let list = live(Notes.exchange, changes(), after) { Notes.list(searched) }
+
   let stats = live(Notes.exchange, changes(), fn(_, change) Some(stats_of(change))) {
     Notes.stats()
   }
+
   let refresh = fn() {
     list.reload()
     stats.reload()
   }
+
   intent.screen("Notes") {
     stats_line(stats)
     note_form(on_added: fn(_) refresh())
@@ -70,9 +63,11 @@ fn notes_page() -> Unit does View {
 fn note_page(id: i32) -> Unit does View {
   let after = fn(notes, change) listed_after(notes, change, "")
   let all = live(Notes.exchange, changes(), after) { Notes.list("") }
+
   intent.screen("Note ${id}") {
     link("All notes", "/")
     updates_line(data.updates(changes()))
+
     match all.now() {
       Loading => intent.state("Loading the note...")
       Failed(problem) => {
@@ -120,12 +115,15 @@ fn updates_line(updates: Updates) -> Unit does View {
 fn notes_part(list: Data[Array[NoteView]], searched: String, refresh: Run) -> Unit does View {
   match list.now() {
     Loading => intent.state("Loading notes...")
+
     Failed(problem) => {
       intent.problem(draft.on_the_way(problem))
       button("Try again", kind: Plain) { list.reload() }
     }
+
     Loaded(notes) if notes.is_empty() && searched.is_empty() => intent.state("No notes yet.")
     Loaded(notes) if notes.is_empty() => intent.state("No note contains \"${searched}\".")
+
     Loaded(notes) => intent.list {
       for note in notes {
         keyed("${note.id}") { note_row(note, refresh) }
@@ -147,12 +145,15 @@ fn note_form(on_added: Handler[NoteView]) -> Unit does View {
       }
     }
   }
+
   intent.section("New note") {
     form(add) {
       note_fields(draft)
       submit("Add")
     }
-    if let Some(message) = draft.now().errors.other { intent.problem(message) }
+    if let Some(message) = draft.now().errors.other {
+      intent.problem(message)
+    }
   }
 }
 
@@ -200,12 +201,14 @@ fn note_row(note: NoteView, on_changed: Run) -> Unit does View {
   let is_editing = state(false)
   let is_confirming = state(false)
   let problem: Cell[Option[String]] = state(None)
+
   intent.row("${note.id}", note.title) {
     if is_editing.now() {
       note_editor(note, close: fn() is_editing.set(false), on_changed: on_changed)
     } else if is_confirming.now() {
       intent.line(note.text)
       intent.line("Delete this note?")
+
       intent.actions {
         button("Yes, delete", kind: Danger) {
           is_confirming.set(false)
@@ -228,6 +231,7 @@ fn note_row(note: NoteView, on_changed: Run) -> Unit does View {
         link("Open", note_address(note.id))
       }
     }
+
     if let Some(message) = problem.now() { intent.problem(message) }
   }
 }
@@ -244,6 +248,7 @@ fn note_editor(note: NoteView, close: Run, on_changed: Run) -> Unit does View {
       }
     }
   }
+
   form(save) {
     note_fields(draft)
     intent.actions {
@@ -252,7 +257,10 @@ fn note_editor(note: NoteView, close: Run, on_changed: Run) -> Unit does View {
     }
     on_key("Escape") { close() }
   }
-  if let Some(message) = draft.now().errors.other { intent.problem(message) }
+
+  if let Some(message) = draft.now().errors.other {
+    intent.problem(message)
+  }
 }
 
 /// The list after `change`, or `None` when only the service can say it. Without a search, a change

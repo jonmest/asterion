@@ -4,21 +4,24 @@ import std/clock with Clock, Time
 import std/database with Database, DatabaseError, Migration, sql
 
 /// A note.
-pub type Note = { id: i64, title: String, text: String, tags: Array[String], changed_at: Time }
-  deriving (Eq, Debug, FromRow, Encode)
+pub type Note = {
+  id: i64,
+  title: String,
+  text: String,
+  tags: Array[String],
+  changed_at: Time,
+} deriving (Eq, Debug, FromRow, Encode)
 
 /// What a note is made of.
-pub type NewNote = { title: String, text: String, tags: Array[String] }
-  deriving (Decode)
+pub type NewNote = { title: String, text: String, tags: Array[String] } deriving (Decode)
 
 /// All changes of the tables. `search` has every word of the notes, which two triggers keep up to
 /// date.
 pub fn migrations() -> Array[Migration] {
-  [
-    Migration {
-      name: "notes",
-      statements: [
-        sql"""
+  [Migration {
+    name: "notes",
+    statements: [
+      sql"""
         create table notes (
           id integer primary key,
           title text not null unique check (title <> ''),
@@ -27,20 +30,19 @@ pub fn migrations() -> Array[Migration] {
           changed_at text not null
         )
         """,
-        sql"create virtual table search using fts5 (title, text, content = notes, content_rowid = id)",
-        sql"""
+      sql"create virtual table search using fts5 (title, text, content = notes, content_rowid = id)",
+      sql"""
         create trigger note_added after insert on notes begin
           insert into search (rowid, title, text) values (new.id, new.title, new.text);
         end
         """,
-        sql"""
+      sql"""
         create trigger note_removed after delete on notes begin
           insert into search (search, rowid, title, text) values ('delete', old.id, old.title, old.text);
         end
         """,
-      ],
-    },
-  ]
+    ],
+  }]
 }
 
 /// Keeps a note, in place of an older one with the same title.

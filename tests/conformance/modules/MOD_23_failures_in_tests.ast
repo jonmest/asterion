@@ -31,7 +31,9 @@ test "a failure without fields" { Fail.raise(NotFound) }
 
 // panics: it failed with refused: late
 // |   modules/MOD_23_failures_in_tests.ast:34 in test "a type that has only Display"
-test "a type that has only Display" { Fail.raise(Refused { why: "late" }) }
+test "a type that has only Display" {
+  Fail.raise(Refused { why: "late" })
+}
 
 // panics: it failed with a value of `Silent`, which does not implement `Debug`
 // |   modules/MOD_23_failures_in_tests.ast:38 in test "a type that nothing writes"
@@ -39,6 +41,8 @@ test "a type that nothing writes" { Fail.raise(Silent { id: 1 }) }
 
 // panics: it failed with Hidden { key: *** }
 // |   modules/MOD_23_failures_in_tests.ast:42 in test "Debug decides what is shown"
-test "Debug decides what is shown" { Fail.raise(Hidden { key: Secret.new("k") }) }
+test "Debug decides what is shown" {
+  Fail.raise(Hidden { key: Secret.new("k") })
+}
 
 test "the next test still runs" { assert(1 == 1) }

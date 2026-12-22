@@ -23,7 +23,9 @@ fn counting(body: fn() -> i32 does Counter) -> i32 {
   }
 }
 
-fn add_next(number: i32) -> i32 does Counter { number + Counter.next() }
+fn add_next(number: i32) -> i32 does Counter {
+  number + Counter.next()
+}
 
 test "a function that JavaScript calls uses the handler around the call" {
   assert(counting(fn() call_now(add_next) + call_now(add_next)) == 5)

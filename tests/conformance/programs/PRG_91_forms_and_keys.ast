@@ -2,28 +2,15 @@
 /// for text.
 
 import std/http
-import std/remote
-import std/testing
-import std/page/components with
-  Cell,
-  View,
-  button,
-  checkbox,
-  choice,
-  field,
-  focus,
-  form,
-  keyed,
-  long_field,
-  on_click,
-  on_key,
-  on_leave,
-  state,
-  submit
-import std/page/intent
 import std/page
+import std/page/components with
+  Cell, View, button, checkbox, choice, field, focus, form, keyed, long_field, on_click, on_key,
+  on_leave, state, submit
+import std/page/intent
 import std/page/routes with Routes, route
 import std/page/visit with Visit
+import std/remote
+import std/testing
 
 fn opened(view: kept fn() -> Unit does View) -> Visit {
   let app: Routes = routes.routes([route("/", view)])
@@ -45,18 +32,21 @@ fn tasks() -> Unit does View {
   let tasks: Cell[Array[String]] = state([])
   let title = state("")
   let note = state("")
+
   let add = fn() {
     let task = "${title.now()}/${note.now()}"
     tasks.change(fn(old) old.push(task))
     title.set("")
     focus("Title")
   }
+
   form(add) {
     field("Title", title.now(), fn(text) title.set(text))
     long_field("Note", note.now(), fn(text) note.set(text))
     button("Clear", kind: Plain) { title.set("") }
     submit("Add", disabled: title.now().is_empty())
   }
+
   for task in tasks.now() { intent.line("has ${task};") }
 }
 
@@ -97,11 +87,13 @@ test "a form that is sent again while its code runs does nothing" {
         },
       })
     }
+
     form(send) {
       intent.line("sent ${count.now()}")
       submit("Send")
     }
   }
+
   let half = opened(view).halfway("Send", [])
   assert(half.waiting.is_some() && half.visit.shows("sent 1"))
   assert(half.visit.changes() == ["start /form", "set /#0 to 1"])
@@ -125,12 +117,14 @@ test "a choice and a box show the state and change it" {
   visit.without_calls {
     let page = opened(fields)
     assert(page.written().contains("<option value=\"Active\" selected>Active</option>"))
+
     let done = page.choose("Stage", "Done").click("Done")
     assert(done.state_in("/") == Some(Done) && done.state_in("/") == Some(true))
     assert(done.written().contains("<input type=\"checkbox\" name=\"done\" checked>"))
     assert(done.lines() == ["Stage: <Done>", "[x] Done", "[ ] Never", "[*Reset]"])
     assert(done.click("Done").state_in("/") == Some(false))
     assert(done.click("Reset").lines().take(2) == ["Stage: <Planned>", "[ ] Done"])
+
     let wrong = testing.assert_panics { page.choose("Stage", "Late") }
     assert(
       wrong.starts_with("the choice `Stage` has no `Late`: it has `Planned`, `Active`, `Done`"),
@@ -142,6 +136,7 @@ test "a choice and a box show the state and change it" {
 fn row(name: String) -> Unit does View {
   let is_editing = state(false)
   let text = state(name)
+
   intent.row(name, name) {
     if is_editing.now() {
       page.div {
@@ -156,6 +151,7 @@ fn row(name: String) -> Unit does View {
     } else {
       intent.line("${text.now()};")
     }
+
     button("Edit") {
       is_editing.set(true)
       focus("Name")
@@ -187,8 +183,14 @@ test "Tab goes on to the next field or button" {
     let page = opened(fields).press("Tab")
     assert(page.focused() == Some("Stage"))
     assert(page.press("Tab").press("Tab").press("Tab").focused() == Some("Reset"))
+
     assert(
-      page.choose("Stage", "Done").press("Tab").press("Tab").press("Tab").press("Enter").lines()[0]
+      page.choose("Stage", "Done")
+        .press("Tab")
+        .press("Tab")
+        .press("Tab")
+        .press("Enter")
+        .lines()[0]
         == "Stage: <Planned>",
     )
   }

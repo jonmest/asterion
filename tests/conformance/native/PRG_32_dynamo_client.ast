@@ -15,7 +15,10 @@ type Reply =
   | Hangs
 
 fn failure(code: String) -> Reply {
-  Says(400, "{\"__type\":\"com.amazonaws.dynamodb.v20120810#${code}\",\"message\":\"no\"}")
+  Says(
+    400,
+    "{\"__type\":\"com.amazonaws.dynamodb.v20120810#${code}\",\"message\":\"no\"}",
+  )
 }
 
 fn options() -> Options {
@@ -33,6 +36,7 @@ fn against[T](
   let mut answer = ""
   let mut time = 0
   with async.simulate
+
   handle dynamo.connect(options(), fn() try body()) {
     Http.open(request) => {
       let action = request.header("x-amz-target").unwrap_or("")
@@ -42,6 +46,7 @@ fn against[T](
       asked = asked.push(asking)
       assert(request.header("x-amz-security-token") == Some("session"))
       assert(request.header("content-type") == Some("application/x-amz-json-1.0"))
+
       match reply {
         Says(status, text) => {
           answer = text
@@ -54,26 +59,35 @@ fn against[T](
         }
       }
     }
+
     Http.read(_, _) => {
       let text = answer
       answer = ""
       resume(Ok(text.to_bytes()))
     }
+
     Http.close(_) => resume(())
+
     Clock.now() => {
       time = time + 1
       resume(Time.from_unix_millis(time))
     }
+
     Clock.elapsed_nanos() => resume(0)
     Random.bytes(count) => resume("0".repeat(count).to_bytes())
     return value => (value, asked)
   }
 }
 
-type Link = { code: String, url: String, visits: i32 }
-  deriving (Eq, Debug, ToAttribute, FromAttribute)
+type Link = {
+  code: String,
+  url: String,
+  visits: i32,
+} deriving (Eq, Debug, ToAttribute, FromAttribute)
 
-fn link() -> Link { Link { code: "a", url: "https://a.example", visits: 3 } }
+fn link() -> Link {
+  Link { code: "a", url: "https://a.example", visits: 3 }
+}
 
 /// The link as DynamoDB writes it.
 fn written() -> String {
@@ -81,22 +95,26 @@ fn written() -> String {
 }
 
 /// The operations that the server was asked for.
-fn actions(asked: Array[(String, String)]) -> Array[String] { asked.map(fn(one) one.0) }
+fn actions(asked: Array[(String, String)]) -> Array[String] {
+  asked.map(fn(one) one.0)
+}
 
 test "names and values are sent apart from the text of an expression" {
-  let change = dynamo
-    .update("links", key("code", "a"), expr"set visits = visits + ${1}, url = ${"b"}")
-    .only_if(expr"visits < ${10} and ${dynamo.name("set")} = ${true}")
+  let change = dynamo.update(
+    "links",
+    key("code", "a"),
+    expr"set visits = visits + ${1}, url = ${"b"}",
+  )
+  .only_if(expr"visits < ${10} and ${dynamo.name("set")} = ${true}")
+
   let (answer, asked) = against([Says(200, "{\"Attributes\":${written()}}")]) {
     dynamo.write_and_get(change)
   }
   assert(answer == Ok(Some(link())))
-  assert(
-    asked
-      == [
-        (
-          "UpdateItem",
-          """
+
+  assert(asked == [(
+    "UpdateItem",
+    """
           {"TableName":"links","Key":{"code":{"S":"a"}},
           "UpdateExpression":"set #n0 = #n0 + :v0, #n1 = :v1",
           "ConditionExpression":"#n0 < :v2 and #n2 = :v3",
@@ -104,9 +122,7 @@ test "names and values are sent apart from the text of an expression" {
           "ExpressionAttributeValues":{":v0":{"N":"1"},":v1":{"S":"b"},":v2":{"N":"10"},":v3":{"BOOL":true}},
           "ReturnValues":"ALL_NEW"}
           """.replace("\n", ""),
-        ),
-      ],
-  )
+  )])
 }
 
 test "every kind of value has its form in JSON" {
@@ -119,11 +135,13 @@ test "every kind of value has its form in JSON" {
     ("ns", NumberSet(["1"])),
     ("bs", BinarySet(["a".to_bytes(), "ab".to_bytes()])),
   ])
+
   let json = "{\"n\":{\"NULL\":true},\"b\":{\"B\":\"aGVsbG8=\"},\"l\":{\"L\":[{\"BOOL\":false}]},\"m\":{\"M\":{\"x\":{\"N\":\"1\"}}},\"ss\":{\"SS\":[\"a\"]},\"ns\":{\"NS\":[\"1\"]},\"bs\":{\"BS\":[\"YQ==\",\"YWI=\"]}}"
   let (found, asked) = against([Says(200, "{}"), Says(200, "{\"Item\":${json}}")]) {
     dynamo.write(dynamo.put("t", all))
     dynamo.get("t", key("n", 1))
   }
+
   assert(found == Ok(Some(all)))
   assert(asked[0].1.contains("\"Item\":${json}"))
 }
@@ -150,12 +168,17 @@ test "only what can be done twice is sent again when it may have been done" {
       dynamo.write(put.only_if(expr"attribute_not_exists(code)"))
     }
     assert(asked.len() == 1)
-    assert(match answer { Err(NoAnswer(_)) => true, _ => false })
+    assert(match answer {
+      Err(NoAnswer(_)) => true
+      _ => false
+    })
   }
+
   // The server was not reached, so nothing was done.
   let (answer, asked) = against([Breaks(Refused("no")), Says(200, "{}")]) {
     dynamo.write(put.only_if(expr"attribute_not_exists(code)"))
   }
+
   assert(answer == Ok(()) && asked.len() == 2)
 }
 
@@ -164,8 +187,14 @@ test "failures are told apart" {
     ("ConditionalCheckFailedException", ConditionFailed { write: 0 }),
     ("ResourceNotFoundException", NoTable("no")),
     ("AccessDeniedException", DynamoError.NotAllowed("no")),
-    ("ExpiredTokenException", DynamoError.NotAllowed("the time of the keys is over")),
-    ("ValidationException", Rejected { code: "ValidationException", message: "no" }),
+    (
+      "ExpiredTokenException",
+      DynamoError.NotAllowed("the time of the keys is over"),
+    ),
+    (
+      "ValidationException",
+      Rejected { code: "ValidationException", message: "no" },
+    ),
   ] {
     let (answer, asked) = against([failure(code)]) { dynamo.write(dynamo.put("links", link())) }
     assert(answer == Err(error) && asked.len() == 1)
@@ -177,16 +206,19 @@ test "a transaction has a token, and says which condition was not true" {
     400,
     "{\"__type\":\"x#TransactionCanceledException\",\"CancellationReasons\":[{\"Code\":\"None\"},{\"Code\":\"ConditionalCheckFailed\"}]}",
   )
+
   let conflict = Says(
     400,
     "{\"__type\":\"x#TransactionCanceledException\",\"CancellationReasons\":[{\"Code\":\"TransactionConflict\"},{\"Code\":\"None\"}]}",
   )
+
   let (answer, asked) = against([conflict, Says(500, "{}"), refused]) {
     dynamo.transact_write([
       dynamo.delete("links", key("code", "a")),
       dynamo.check("users", key("name", "ada"), expr"attribute_exists(name)"),
     ])
   }
+
   assert(answer == Err(ConditionFailed { write: 1 }))
   assert(asked.len() == 3 && asked[0] == asked[1] && asked[1] == asked[2])
   assert(asked[0].1.contains("\"ClientRequestToken\":\"30303030-3030-4030-b030-303030303030\""))
@@ -196,51 +228,56 @@ test "a transaction has a token, and says which condition was not true" {
 test "what a batch did not do is sent again, and the items come in the order of their keys" {
   let left = "{\"Responses\":{\"links\":[{\"code\":{\"N\":\"2\"}}]},\"UnprocessedKeys\":{\"links\":{\"Keys\":[{\"code\":{\"N\":\"1\"}}]}}}"
   let rest = "{\"Responses\":{\"links\":[{\"code\":{\"N\":\"1\"}}]},\"UnprocessedKeys\":{}}"
+
   let (found, asked) = against([Says(200, left), Says(200, rest)]) {
     dynamo.get_all("links", [key("code", 1.0), key("code", 2), key("code", 3), key("code", 2)])
   }
+
   let item = fn(code: i32) Some(key("code", code))
   assert(found == Ok([item(1), item(2), None, item(2)]))
+
   assert(
-    asked[0].1.contains(
-      "\"Keys\":[{\"code\":{\"N\":\"1.0\"}},{\"code\":{\"N\":\"2\"}},{\"code\":{\"N\":\"3\"}}]",
-    ),
+    asked[0].1.contains("\"Keys\":[{\"code\":{\"N\":\"1.0\"}},{\"code\":{\"N\":\"2\"}},{\"code\":{\"N\":\"3\"}}]"),
   )
+
   assert(asked[1].1.contains("\"Keys\":[{\"code\":{\"N\":\"1\"}}]"))
 
   let left =
     "{\"UnprocessedItems\":{\"links\":[{\"DeleteRequest\":{\"Key\":{\"code\":{\"N\":\"0\"}}}}]}}"
   let mut keys: Array[i32] = []
-  while keys.len() < 30 { keys = keys.push(keys.len().try_to_i32().unwrap_or(0)) }
+
+  while keys.len() < 30 {
+    keys = keys.push(keys.len().try_to_i32().unwrap_or(0))
+  }
+
   let (answer, asked) = against([Says(200, left), Says(200, "{}"), Says(200, "{}")]) {
     dynamo.delete_all("links", keys.map(fn(code) key("code", code)))
   }
   assert(answer == Ok(()))
+
   let counts = asked.map(fn(one) one.1.split("DeleteRequest").len() - 1)
   assert(counts == [25, 1, 5])
 }
 
 test "a search goes on where a page ended" {
   let first = "{\"Items\":[${written()}],\"LastEvaluatedKey\":{\"code\":{\"S\":\"a\"}}}"
-  let search = {
-    dynamo.query("links", expr"owner = ${"ada"}") with
-      index: Some("by_owner"),
-      filter: Some(expr"visits > ${1}"),
-      backwards: true,
-      limit: Some(1),
+  let search = { dynamo.query("links", expr"owner = ${"ada"}") with
+    index: Some("by_owner"),
+    filter: Some(expr"visits > ${1}"),
+    backwards: true,
+    limit: Some(1),
   }
+
   let (found, asked) = against([Says(200, first), Says(200, "{\"Items\":[]}")]) {
     dynamo.all(search)
   }
   assert(found == Ok([link()]) && actions(asked) == ["Query", "Query"])
-  assert(
-    asked[1].1
-      == """
+
+  assert(asked[1].1 == """
       {"TableName":"links","ConsistentRead":false,"IndexName":"by_owner","Limit":1,
       "ExclusiveStartKey":{"code":{"S":"a"}},"KeyConditionExpression":"#n0 = :v0",
       "ScanIndexForward":false,"FilterExpression":"#n1 > :v1",
       "ExpressionAttributeNames":{"#n0":"owner","#n1":"visits"},
       "ExpressionAttributeValues":{":v0":{"S":"ada"},":v1":{"N":"1"}}}
-      """.replace("\n", ""),
-  )
+      """.replace("\n", ""))
 }

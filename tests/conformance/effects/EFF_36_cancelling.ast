@@ -32,20 +32,32 @@ test "defer runs last one first on cancelling, including a defer that waits" {
           async.check()
           Log.write("wait-end")
         }
+
         defer Log.write("third")
         Log.write("running")
         Async.sleep(Duration.millis(100))
         Log.write("after-sleep")
       })
+
       Async.sleep(Duration.millis(10))
       Log.write("cancel")
       Fail.raise("stop")
     })
+
     Log.write("done")
     outcome
   })
   assert(result == Err("stop"))
-  assert(events == ["running", "cancel", "third", "wait-start", "wait-end", "first", "done"])
+
+  assert(events == [
+    "running",
+    "cancel",
+    "third",
+    "wait-start",
+    "wait-end",
+    "first",
+    "done",
+  ])
 }
 
 test "a waiting defer already in progress finishes when cancelled" {
@@ -63,17 +75,26 @@ test "a waiting defer already in progress finishes when cancelled" {
         }
         Log.write("after-inner-block")
       })
+
       s.start(fn() {
         Async.sleep(Duration.millis(5))
         Log.write("fail")
         Fail.raise("stop")
       })
     })
+
     Log.write("done")
     outcome
   })
   assert(result == Err("stop"))
-  assert(events == ["inner-defer-start", "fail", "inner-defer-end", "outer-defer", "done"])
+
+  assert(events == [
+    "inner-defer-start",
+    "fail",
+    "inner-defer-end",
+    "outer-defer",
+    "done",
+  ])
 }
 
 test "check lets other tasks run and stops a long loop when cancelled" {
@@ -90,18 +111,22 @@ test "check lets other tasks run and stops a long loop when cancelled" {
         }
         Log.write("loop-finished")
       })
+
       s.start(fn() {
         Log.write("stopper-1")
         async.check()
         Log.write("stopper-2")
         Fail.raise("enough")
       })
+
       turns = 1
       ()
     })
+
     assert(turns == 1)
     outcome
   })
+
   assert(result == Err("enough"))
   assert(events == ["tick:1", "stopper-1", "tick:2", "stopper-2", "loop-defer"])
 }
@@ -123,14 +148,18 @@ test "cancelling a waiting task cancels inner scopes and tasks inside it" {
           })
           Async.sleep(Duration.millis(100))
         })
+
         Log.write("parent-after")
       })
+
       Async.sleep(Duration.millis(10))
       Fail.raise("abort")
     })
+
     Log.write("outside")
     outcome
   })
+
   assert(result == Err("abort"))
   assert(events == ["inner-body-defer", "child-defer", "parent-defer", "outside"])
 }
@@ -143,16 +172,20 @@ test "cancelling a task cancels another task waiting on it" {
         Async.sleep(Duration.millis(100))
         1
       })
+
       s.start(fn() {
         defer Log.write("waiter-defer")
         let _ = slow.wait()
         Log.write("waiter-after")
       })
+
       Async.sleep(Duration.millis(10))
       Fail.raise("cut")
     })
+
     outcome
   })
+
   assert(result == Err("cut"))
   assert(events == ["slow-defer", "waiter-defer"])
 }
@@ -171,13 +204,16 @@ test "waiting task is cancelled at once without waiting for its sleep" {
         })
         outcome
       })
+
       outer.start(fn() {
         Async.sleep(Duration.millis(20))
         Log.write("clock-20")
       })
+
       inner_result.wait()
     })
   })
+
   assert(result == Err("now"))
   assert(events == ["cancelled-at-10", "clock-20"])
 }
@@ -214,9 +250,11 @@ test "a handler stopping a defer during sibling failure panics even inside try" 
       Async.sleep(Duration.millis(10))
       Fail.raise("first")
     })
+
     true
   }) {
     Abort.stop() => false
   }
+
   ()
 }

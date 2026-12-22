@@ -9,11 +9,13 @@ test "a key and a nonce of the wrong length are refused" {
     for other in [0, length - 1, length + 1] {
       assert(aead.key(algorithm, zeros(other)).is_none())
     }
+
     let key = aead.key(algorithm, zeros(length)).expect("a key has the wrong length")
     for other in [0, 11, 13] {
       assert(aead.seal(key, zeros(other), [], []) == None)
       assert(aead.open(key, zeros(other), zeros(16), []) == None)
     }
+
     assert(aead.open(key, zeros(12), zeros(15), []) == None)
     assert(key.debug() == "Key(${algorithm.debug()}, hidden)")
   }

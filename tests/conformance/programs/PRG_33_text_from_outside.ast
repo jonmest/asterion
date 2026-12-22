@@ -1,16 +1,17 @@
 //! What a log for a person shows of text that a stranger sends.
 
+import std/clock with Clock, Time
+import std/console with StandardError
 import std/json with DecodeError
 import std/log with Field
 import std/secret with Secret
-import std/clock with Clock, Time
-import std/console with StandardError
 import std/uuid with Uuid
 
 /// The line that a terminal gets for an entry.
 fn line(message: String, fields: Array[Field]) -> String {
   let mut written = ""
   let body = fn() log.info(message, fields)
+
   handle log.to_standard_error(Info, Readable, body) {
     StandardError.print_line(text) => {
       written = text
@@ -38,8 +39,7 @@ test "the name of a field cannot end the line" {
   assert(shown == "${start()}a \"a\\n1970 ERROR forged x\"=1 \"\\u001b[31mb\"=2")
 }
 
-type Sent = { user: String, key: Secret[Uuid], names: Secret[Map[String, i32]] }
-  deriving (Decode)
+type Sent = { user: String, key: Secret[Uuid], names: Secret[Map[String, i32]] } deriving (Decode)
 
 fn problem(key: String, names: String) -> String {
   let sent: Result[Sent, DecodeError] =

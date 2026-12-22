@@ -33,11 +33,12 @@ fn answers() -> Array[Route[HttpParts]] {
       )
     }),
   ]
+
   routes
-    |> route.around_all(fn(request, next) {
-      with around.packed(request)
-      next()
-    })
+  |> route.around_all(fn(request, next) {
+    with around.packed(request)
+    next()
+  })
 }
 
 fn ask(path: String, headers: Array[(String, String)]) -> Response does HttpParts {
@@ -50,7 +51,9 @@ fn asked(
   headers: Array[(String, String)],
 ) -> Response does HttpParts {
   let mut request = http.request(method, path)
-  for (name, value) in headers { request = request.with_header(name, value) }
+  for (name, value) in headers {
+    request = request.with_header(name, value)
+  }
   (try http.answer(answers(), request)).unwrap_or(http.empty(500))
 }
 
@@ -86,7 +89,9 @@ test "what comes out is what went in" {
 
 test "some answers stay as they are" {
   with http.without_server
-  for path in ["/short", "/photo", "/kept"] { assert(form(path, "gzip, br") == None) }
+  for path in ["/short", "/photo", "/kept"] {
+    assert(form(path, "gzip, br") == None)
+  }
   assert(form("/packed", "gzip") == Some("br"))
   assert(ask("/packed", [("accept-encoding", "gzip")]).body == long().to_bytes())
   let same = ask("/same", [("accept-encoding", "gzip")])
@@ -99,6 +104,7 @@ test "an answer that could tell a secret to a page of another site is not made s
     let headers = headers.push(("accept-encoding", "gzip"))
     ask("/text", headers).header("content-encoding").is_some()
   }
+
   assert(!is_packed([("cookie", "who=ada")]))
   assert(!is_packed([("cookie", "who=ada"), ("sec-fetch-site", "cross-site")]))
   assert(!is_packed([("cookie", "who=ada"), ("sec-fetch-site", "same-site")]))

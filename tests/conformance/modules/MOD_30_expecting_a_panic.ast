@@ -79,8 +79,10 @@ test "a handler inside of the function does not see the panic" {
         return () => Log.write("returned")
       }
     }
+
     Log.write("after")
   })
+
   assert(entries == ["handled start", "after"])
 }
 
@@ -121,6 +123,7 @@ test "a panic in a task ends the scope and is the panic of the function" {
       })
     })
   }
+
   assert(message.starts_with("task"))
 }
 
@@ -136,6 +139,7 @@ test "a function that waits can be expected to panic inside of a simulation" {
     })
     [first, second]
   })
+
   assert(messages[0].starts_with("slept") && messages[1].starts_with("in a task"))
 }
 

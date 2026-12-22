@@ -12,39 +12,22 @@
 /// `clearing_client.through_http`; in the simulation it is answered in memory by
 /// `clearing_room.memory`. The engine does not know the difference.
 
-import book
-import clearing_api with Clearing, ClearingProblem
-import engine_plan
-import exchange_api with
-  AccountView,
-  BookView,
-  CancelProblem,
-  Change,
-  ClientId,
-  Exchange,
-  OrderInput,
-  OrderProblem,
-  OrderStatus,
-  OrderView,
-  Price,
-  Quantity,
-  Side,
-  Stats,
-  Symbol,
-  TradeView,
-  Trader,
-  empty_account,
-  known_symbols,
-  known_traders
-import journal with BookFile, EngineFile, EngineJournal, SeenFile
 import std/async with Async, Channel, Publisher
 import std/clock with Clock, Duration
 import std/map with Map
 import std/remote with Versioned
 
+import book
+import clearing_api with Clearing, ClearingProblem
+import engine_plan
+import exchange_api with
+  AccountView, BookView, CancelProblem, Change, ClientId, Exchange, OrderInput, OrderProblem,
+  OrderStatus, OrderView, Price, Quantity, Side, Stats, Symbol, TradeView, Trader, empty_account,
+  known_symbols, known_traders
+import journal with BookFile, EngineFile, EngineJournal, SeenFile
+
 /// What a client id already got back from `submit`, so a retry does not place a second order.
-type Seen = { client_id: ClientId, result: Result[OrderView, OrderProblem] }
-  deriving (Eq, Debug)
+type Seen = { client_id: ClientId, result: Result[OrderView, OrderProblem] } deriving (Eq, Debug)
 
 /// A request to the engine task.
 type Msg =
@@ -130,6 +113,7 @@ fn settles(trade: TradeView) -> Bool does Clearing {
 fn settle_pending(trades: Array[TradeView]) -> (Array[TradeView], Array[Change]) does Clearing {
   let mut updated = trades
   let mut events: Array[Change] = []
+
   for trade in trades {
     if !trade.settled {
       if settles(trade) {
@@ -139,6 +123,7 @@ fn settle_pending(trades: Array[TradeView]) -> (Array[TradeView], Array[Change])
       }
     }
   }
+
   (updated, events)
 }
 
@@ -170,6 +155,7 @@ fn release_ready(
 ) -> (Array[i32], Bool) does Clearing {
   let mut remaining: Array[i32] = []
   let mut released = false
+
   for id in pending {
     if trades_settled_for(trades, id) {
       match do_release(id) {
@@ -180,6 +166,7 @@ fn release_ready(
       remaining = remaining.push(id)
     }
   }
+
   (remaining, released)
 }
 
@@ -251,7 +238,10 @@ fn serve(
   initial: Option[EngineFile],
 ) -> Unit does Async, Clock, Clearing, EngineJournal {
   let mut books: Map[Symbol, book.Book] = Map.new()
-  for symbol in known_symbols() { books = books.insert(symbol, book.empty()) }
+  for symbol in known_symbols() {
+    books = books.insert(symbol, book.empty())
+  }
+
   let mut orders: Map[i32, OrderView] = Map.new()
   let mut trades: Array[TradeView] = []
   let mut seen: List[Seen] = []
@@ -259,13 +249,19 @@ fn serve(
   let mut next_trade_id = 1
   let mut release_pending: Array[i32] = []
   let mut version: u64 = 0
+
   match initial {
     Some(saved) => {
       books = saved.books.fold(books, fn(map, entry) map.insert(entry.symbol, entry.book))
+
       let mut restored_orders: Map[i32, OrderView] = Map.new()
-      for order in saved.orders { restored_orders = restored_orders.insert(order.id, order) }
+      for order in saved.orders {
+        restored_orders = restored_orders.insert(order.id, order)
+      }
+
       orders = restored_orders
       trades = saved.trades
+
       seen = saved.seen.to_list().map(fn(entry) Seen {
         client_id: entry.client_id,
         result: match (entry.order, entry.problem) {
@@ -274,33 +270,48 @@ fn serve(
           (None, None) => Err(ClearingUnavailable("a saved client id has no result"))
         },
       })
+
       next_order_id = saved.next_order_id
       next_trade_id = saved.next_trade_id
       release_pending = saved.release_pending
     }
+
     None => ()
   }
+
   for message in inbox {
     match message {
       RetryPending => {
         let (settled, settled_events) = settle_pending(trades)
         trades = settled
+
         let (remaining, released) = release_ready(trades, release_pending)
         release_pending = remaining
+
         if !settled_events.is_empty() || released {
-          EngineJournal.save(
-            snapshot_of(books, orders, trades, seen, next_order_id, next_trade_id, release_pending),
-          )
+          EngineJournal.save(snapshot_of(
+            books,
+            orders,
+            trades,
+            seen,
+            next_order_id,
+            next_trade_id,
+            release_pending,
+          ))
+
           let events = settled_events.concat(account_changes())
           version = announce_all(events, publisher, version)
         }
       }
+
       SubmitOrder { input, reply } => {
         let remembered = seen
           .find(fn(entry) entry.client_id == input.client_id)
           .map(fn(entry) entry.result)
+
         match remembered {
           Some(result) => answer_on(reply, result)
+
           None => {
             let at_ms = Clock.now().unix_millis().round_to_f64()
             match engine_plan.plan_order(
@@ -317,6 +328,7 @@ fn serve(
                 }
                 answer_on(reply, Err(problem))
               }
+
               Ok(plan) => match do_hold(
                 plan.order.id,
                 input.trader,
@@ -331,6 +343,7 @@ fn serve(
                   next_order_id = plan.next_order_id
                   next_trade_id = plan.next_trade_id
                   trades = trades.concat(plan.trades)
+
                   seen = [
                     Seen {
                       client_id: input.client_id,
@@ -338,57 +351,64 @@ fn serve(
                     },
                     ..seen
                   ]
+
                   if plan.order.status == OrderStatus.Filled {
                     release_pending = release_pending.push(plan.order.id)
                   }
+
                   for maker in plan.makers {
                     if maker.status == OrderStatus.Filled {
                       release_pending = release_pending.push(maker.id)
                     }
                   }
+
                   // Save the plan before asking the clearing house to settle, so a crash after
                   // a settlement cannot lose the trade: on restart it is still marked unsettled.
-                  EngineJournal.save(
-                    snapshot_of(
-                      books,
-                      orders,
-                      trades,
-                      seen,
-                      next_order_id,
-                      next_trade_id,
-                      release_pending,
-                    ),
-                  )
+                  EngineJournal.save(snapshot_of(
+                    books,
+                    orders,
+                    trades,
+                    seen,
+                    next_order_id,
+                    next_trade_id,
+                    release_pending,
+                  ))
+
                   let (now_settled, settle_events) = settle_pending(trades)
                   trades = now_settled
+
                   let (remaining_releases, _) = release_ready(trades, release_pending)
                   release_pending = remaining_releases
-                  EngineJournal.save(
-                    snapshot_of(
-                      books,
-                      orders,
-                      trades,
-                      seen,
-                      next_order_id,
-                      next_trade_id,
-                      release_pending,
-                    ),
-                  )
+
+                  EngineJournal.save(snapshot_of(
+                    books,
+                    orders,
+                    trades,
+                    seen,
+                    next_order_id,
+                    next_trade_id,
+                    release_pending,
+                  ))
+
                   let book_view = engine_plan.view_of(books, input.symbol)
                   let mut events: Array[Change] = []
+
                   for maker in plan.makers {
                     events = events.push(Change.OrderUpdated { order: maker, book: book_view })
                   }
+
                   events = events.push(Change.OrderUpdated { order: plan.order, book: book_view })
                   for fresh in plan.trades {
                     let final_trade = trades.find(fn(each) each.id == fresh.id).unwrap_or(fresh)
                     events = events.push(Change.Traded { trade: final_trade, book: book_view })
                   }
+
                   events = events.concat(settle_events)
                   events = events.concat(account_changes())
                   version = announce_all(events, publisher, version)
                   answer_on(reply, Ok(plan.order))
                 }
+
                 Err(problem) => {
                   let mapped = hold_problem(problem)
                   if !is_retryable(mapped) {
@@ -401,8 +421,10 @@ fn serve(
           }
         }
       }
+
       CancelOrder { id, reply } => match engine_plan.plan_cancel(id, orders, books) {
         Err(problem) => answer_on(reply, Err(problem))
+
         Ok(plan) => match do_release(id) {
           Err(problem) => {
             let mapped = match problem {
@@ -411,37 +433,39 @@ fn serve(
             }
             answer_on(reply, Err(CancelProblem.ClearingUnavailable(mapped)))
           }
+
           Ok(()) => {
             books = plan.books
             orders = orders.insert(id, plan.order)
-            EngineJournal.save(
-              snapshot_of(
-                books,
-                orders,
-                trades,
-                seen,
-                next_order_id,
-                next_trade_id,
-                release_pending,
-              ),
-            )
+
+            EngineJournal.save(snapshot_of(
+              books,
+              orders,
+              trades,
+              seen,
+              next_order_id,
+              next_trade_id,
+              release_pending,
+            ))
+
             let book_view = engine_plan.view_of(books, plan.order.symbol)
-            let mut events: Array[Change] = [
-              Change.OrderUpdated {
-                order: plan.order,
-                book: book_view,
-              },
-            ]
+            let mut events: Array[Change] = [Change.OrderUpdated {
+              order: plan.order,
+              book: book_view,
+            }]
+
             events = events.concat(account_changes())
             version = announce_all(events, publisher, version)
             answer_on(reply, Ok(plan.order))
           }
         }
       }
+
       ReadBook { symbol, reply } => answer_on(reply, Versioned {
         version,
         value: engine_plan.view_of(books, symbol),
       })
+
       ReadOrders { reply } => {
         let newest = orders
           .to_array()
@@ -450,13 +474,16 @@ fn serve(
           .take(200)
         answer_on(reply, Versioned { version, value: newest })
       }
+
       ReadTape { reply } => answer_on(reply, Versioned {
         version,
         value: trades.reverse().take(200),
       })
+
       ReadStats { reply } => {
         let all = orders.to_array().map(fn(pair) pair.1)
         let open = all.filter(fn(order) order.status == OrderStatus.Open)
+
         answer_on(reply, Versioned {
           version,
           value: Stats {
@@ -467,6 +494,7 @@ fn serve(
           },
         })
       }
+
       ReadAccount { trader, reply } => {
         let account = match do_account(trader) {
           Ok(account) => account
@@ -490,6 +518,7 @@ pub fn serving[T, E](
     s.start(fn() serve(inbox, publisher, initial))
     s.start(fn() retry_loop(inbox))
     defer inbox.close()
+
     handle body() {
       Exchange.submit(input) => {
         let result = match ask(inbox, fn(channel) SubmitOrder { input, reply: channel }) {
@@ -498,6 +527,7 @@ pub fn serving[T, E](
         }
         resume(result)
       }
+
       Exchange.cancel(id) => {
         let result = match ask(inbox, fn(channel) CancelOrder { id, reply: channel }) {
           Some(result) => result
@@ -505,6 +535,7 @@ pub fn serving[T, E](
         }
         resume(result)
       }
+
       Exchange.book(symbol) => {
         let view = match ask(inbox, fn(channel) ReadBook { symbol, reply: channel }) {
           Some(view) => view
@@ -512,6 +543,7 @@ pub fn serving[T, E](
         }
         resume(view)
       }
+
       Exchange.orders() => {
         let all = match ask(inbox, fn(channel) ReadOrders { reply: channel }) {
           Some(all) => all
@@ -519,6 +551,7 @@ pub fn serving[T, E](
         }
         resume(all)
       }
+
       Exchange.tape() => {
         let all = match ask(inbox, fn(channel) ReadTape { reply: channel }) {
           Some(all) => all
@@ -526,6 +559,7 @@ pub fn serving[T, E](
         }
         resume(all)
       }
+
       Exchange.stats() => {
         let value = match ask(inbox, fn(channel) ReadStats { reply: channel }) {
           Some(value) => value
@@ -536,6 +570,7 @@ pub fn serving[T, E](
         }
         resume(value)
       }
+
       Exchange.account(trader) => {
         let account = match ask(inbox, fn(channel) ReadAccount { trader, reply: channel }) {
           Some(account) => account
@@ -543,6 +578,7 @@ pub fn serving[T, E](
         }
         resume(account)
       }
+
       Exchange.changes() => resume(remote.stream(publisher.subscribe(64)))
     }
   })

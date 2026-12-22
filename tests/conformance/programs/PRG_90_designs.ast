@@ -1,11 +1,11 @@
 /// Tests of `Intent` and of its handlers `plain`, `compact`, and `terminal`.
 
+import std/page with Page
 import std/page/compact
 import std/page/find
 import std/page/html with Html
 import std/page/intent with Intent
 import std/page/markup
-import std/page with Page
 import std/page/plain
 import std/page/terminal
 import std/page/tree
@@ -21,6 +21,7 @@ fn form(name: String, rows: Array[i32]) -> Unit does Intent[Used] {
   intent.section("Person") {
     intent.field("Name", name, Named)
     if name.is_empty() { intent.problem("a person needs a name") }
+
     intent.list {
       for id in rows {
         intent.row("${id}", "Row ${id}") {
@@ -75,18 +76,15 @@ test "the compact design shows the same view with other elements, and the same e
 }
 
 test "the terminal writes the same view as lines of text" {
-  assert(
-    terminal.lines { form("", [4, 5]) }
-      == [
-        "## Person",
-        "  Name: []",
-        "  Problem: a person needs a name",
-        "  - Row 4",
-        "    [!Drop] (Save)",
-        "  - Row 5",
-        "    [!Drop] (Save)",
-      ],
-  )
+  assert(terminal.lines { form("", [4, 5]) } == [
+    "## Person",
+    "  Name: []",
+    "  Problem: a person needs a name",
+    "  - Row 4",
+    "    [!Drop] (Save)",
+    "  - Row 5",
+    "    [!Drop] (Save)",
+  ])
 }
 
 test "elements of Page between words of Intent keep their order" {
@@ -96,9 +94,7 @@ test "elements of Page between words of Intent keep their order" {
   assert(all.map(fn(node) html.render(node)).join("") == expected)
   let compact_text = markup.markup { compact.design { mixed() } }
   assert(
-    compact_text.contains(
-      "<legend>Mixed</legend><span>first</span><span class=\"c-line\">second</span><span>third</span>",
-    ),
+    compact_text.contains("<legend>Mixed</legend><span>first</span><span class=\"c-line\">second</span><span>third</span>"),
   )
 }
 

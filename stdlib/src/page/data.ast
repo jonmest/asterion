@@ -8,9 +8,9 @@
 
 import std/http with HttpError, Request, Response
 import std/json with Decode, Encode, Json
-import std/remote with CallProblem, Heard, Problem, Versioned
 import std/page/components with Call, Exchange
 import std/page/parts with Changes, Follow, Got, Parts, State, Stream, Wanted
+import std/remote with CallProblem, Heard, Problem, Versioned
 
 /// A stream of changes that the page listens to: the request that opens it, and how what is heard
 /// on it is read.
@@ -86,17 +86,20 @@ pub fn live[T: Encode + Decode, C: Encode + Decode, R](
 ) -> Data[T] does Parts {
   let call = components.asked(exchange, body)
   let place = Parts.place(at)
+
   let read = fn(result: Result[Response, HttpError]) -> Result[Got, CallProblem] {
     match (call.read)(result) {
       Ok(loaded) => Ok(Got { value: loaded.value.encode(), version: Some(loaded.version) })
       Err(problem) => Err(on_the_way(problem))
     }
   }
+
   let applied = fn(value: Json, change: Json) -> Option[Json] {
     let current: T = components.decoded(value, place)
     let change: C = components.decoded(change, place)
     apply(current, change).map(fn(next) next.encode())
   }
+
   let follows = Follow { stream: stream(changes), apply: applied }
   Parts.want(Wanted { place, request: call.request, read, follows: Some(follows) })
   Data { place }
@@ -136,7 +139,9 @@ pub fn now[T: Decode](data: Data[T]) -> Load[T] does State {
 }
 
 /// Loads the data again, from the code of an event, as after the service was down.
-pub fn reload[T](data: Data[T]) -> Unit does Changes { Changes.reload(data.place) }
+pub fn reload[T](data: Data[T]) -> Unit does Changes {
+  Changes.reload(data.place)
+}
 
 /// Whether the page hears the changes of `changes` now.
 pub fn updates[C](changes: Listen[C]) -> Updates does State {

@@ -27,10 +27,13 @@ type Loop = {
   running: Array[Running],
   count: i32,
   open: Array[browser.Open],
+
   /// The streams that wait to listen again.
   waiting: Array[String],
+
   /// The address that the browser shows.
   location: String,
+
   /// The field or button that is to get the focus once the page shows it.
   focus: Option[String],
 }
@@ -46,14 +49,17 @@ pub fn run(app: Routes) -> Unit does Runs, Async {
   let current = settled(app, session.start(location), fn(request) Browser.answer(request))
   let (current, shown) = render.shown(app, current)
   Browser.show(shown.nodes)
+
   // The server did not know what this browser keeps, so the page shows it after it took over.
   let (current, shown) =
     render.shown(app, { current with stored: Map.from_array(Browser.stored()) })
   Browser.show(shown.nodes)
+
   async.scope(fn(scope) {
     let inbox: Channel[Input[Session, Event]] = scope.channel(64)
     let handles: Channel[Channel[Unit]] = scope.channel(1)
     scope.start { forward(inbox) }
+
     let mut state = Loop {
       app,
       current: { current with log: [] },
@@ -65,6 +71,7 @@ pub fn run(app: Routes) -> Unit does Runs, Async {
       location,
       focus: None,
     }
+
     while true {
       state = started(scope, inbox, handles, state)
       state = match inbox.receive() {
@@ -100,27 +107,44 @@ fn handled(
 ) -> Loop does Runs, Async {
   let is_end = if let Ended(_) = input { true } else { false }
   let after = match input {
-    Happened(Act { key, overlap, run }) =>
-      begin(scope, inbox, handles, { state with focus: None }, None, as_flow(key, overlap, run))
+    Happened(Act { key, overlap, run }) => begin(
+      scope,
+      inbox,
+      handles,
+      { state with focus: None },
+      None,
+      as_flow(key, overlap, run),
+    )
+
     Happened(Go(address)) => changed(state, Went(address))
     Happened(Back) => changed({ state with location: Browser.address() }, Went(Browser.address()))
     Happened(Kept { name, text }) => changed(state, Kept { name, text })
     Happened(Streamed { stream, heard }) => changed(state, Streamed { stream, heard })
+
     Happened(ListenAgain(stream)) => {
       let waiting = state.waiting.filter(fn(other) other != stream)
       changed({ state with waiting }, ListenAgain(stream))
     }
+
     Stepped(step) => stepped(state, step)
     Started(body) => begin(scope, inbox, handles, state, None, body)
     Ended(id) => { state with running: state.running.filter(fn(flow) flow.id != id) }
   }
+
   // The start of an event and a read change nothing. A draw then would put the old text back into the
   // field that a person types into, and move its cursor. The end of an event draws, so that a field
   // whose change was not taken over shows the state again.
   if after.current.log.is_empty() && !is_end { return after }
+
   let (current, shown) = render.shown(after.app, after.current)
   Browser.show(shown.nodes)
-  let next = { after with current: { current with log: [] }, shown, location: current.address }
+
+  let next = { after with
+    current: { current with log: [] },
+    shown,
+    location: current.address,
+  }
+
   { next with focus: told(after, current) }
 }
 
@@ -129,6 +153,7 @@ fn handled(
 fn told(before: Loop, current: Session) -> Option[String] does Browser {
   let mut focus = before.focus
   let mut is_new = false
+
   for change in current.log {
     match change {
       Set { place, value: _, named: _ } => {
@@ -141,9 +166,11 @@ fn told(before: Loop, current: Session) -> Option[String] does Browser {
       _ => ()
     }
   }
+
   if current.address != before.location {
     Browser.go(current.address, is_new)
   }
+
   focus.filter(fn(label) !Browser.focus(label))
 }
 
@@ -152,7 +179,11 @@ fn told(before: Loop, current: Session) -> Option[String] does Browser {
 fn stepped(state: Loop, step: Step[Session]) -> Loop does Async {
   let _ = step.before.try_send(state.current)
   let is_replaced = step.key.is_some() && !state.running.any(fn(flow) flow.id == step.id)
-  if is_replaced { state } else { { state with current: (step.change)(state.current) } }
+  if is_replaced {
+    state
+  } else {
+    { state with current: (step.change)(state.current) }
+  }
 }
 
 /// The loop after it started the loads that the last draw wants, stopped those that it no longer
@@ -167,23 +198,35 @@ fn started(
   for flow in state.running {
     if !wanted.any(fn(load) load.place == flow.key) { flow.stop.close() }
   }
-  let mut next = {
-    state with
-      running: state.running.filter(fn(flow) wanted.any(fn(load) load.place == flow.key)),
+
+  let mut next = { state with
+    running: state.running.filter(fn(flow) wanted.any(fn(load) load.place == flow.key)),
   }
+
   for pending in session.pending(next.current, next.shown.drawing) {
     let key = pending.load.place
     let is_running = next.running.any(fn(flow) flow.key == key && flow.asked == pending.asked)
+
     if !is_running {
-      next = begin(scope, inbox, handles, next, Some((key, pending.asked)), loading(pending))
+      next = begin(
+        scope,
+        inbox,
+        handles,
+        next,
+        Some((key, pending.asked)),
+        loading(pending),
+      )
     }
   }
+
   let streams = session.streams(next.current, next.shown.drawing).map(fn(open) requests.Wanted {
     request: open.stream.request,
     heard: fn(event) Event.Streamed { stream: open.key, heard: (open.stream.heard)(event) },
   })
+
   let open = browser.keep_open(scope, handles, next.open, streams)
   let mut waiting = next.waiting
+
   for stream in session.paused(next.current) {
     if !waiting.contains(stream) {
       scope.start {
@@ -193,6 +236,7 @@ fn started(
       waiting = waiting.push(stream)
     }
   }
+
   { next with open, waiting }
 }
 
@@ -208,7 +252,11 @@ fn begin(
 ) -> Loop does Runs, Async {
   let id = state.count + 1
   let key = keyed.map(fn(keyed) keyed.0)
-  scope.start { flow.story(inbox, handles, flow.Running { id, key, body }, browser.exchanged) }
+
+  scope.start {
+    flow.story(inbox, handles, flow.Running { id, key, body }, browser.exchanged)
+  }
+
   let Some(stop) = handles.receive() else { panic("the loop of the page ended") }
   let running = match keyed {
     None => state.running
@@ -219,5 +267,6 @@ fn begin(
       state.running.filter(fn(flow) flow.key != key).push(Running { id, key, asked, stop })
     }
   }
+
   { state with running, count: id }
 }

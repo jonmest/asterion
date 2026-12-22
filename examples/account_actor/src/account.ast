@@ -10,8 +10,7 @@ pub type Message =
   | Balance(Channel[i64])
 
 /// Why the account refused to pay.
-pub type Refused = | TooLittleMoney
-  deriving (Eq, Debug)
+pub type Refused = | TooLittleMoney deriving (Eq, Debug)
 
 /// Answers the messages in `inbox` until it is closed. Only this task sees the balance, so two
 /// messages never undo each other's change.

@@ -51,6 +51,7 @@ test "spaces, letters, and digits of a character" {
   assert(
     ' '.is_whitespace() && '\t'.is_whitespace() && '\n'.is_whitespace() && '\r'.is_whitespace(),
   )
+
   assert(!'\u{A0}'.is_whitespace() && !'\u{2003}'.is_whitespace() && !'a'.is_whitespace())
   assert(
     'a'.is_ascii_letter()
@@ -58,12 +59,14 @@ test "spaces, letters, and digits of a character" {
       && 'A'.is_ascii_letter()
       && 'Z'.is_ascii_letter(),
   )
+
   assert(
     !'é'.is_ascii_letter()
       && !'0'.is_ascii_letter()
       && !'_'.is_ascii_letter()
       && !'😀'.is_ascii_letter(),
   )
+
   assert('0'.to_digit() == Some(0) && '7'.to_digit() == Some(7) && '9'.to_digit() == Some(9))
   assert('a'.to_digit() == None && '٣'.to_digit() == None && ' '.to_digit() == None)
 }

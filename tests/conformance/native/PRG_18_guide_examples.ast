@@ -20,7 +20,11 @@ fn answer(request: Request) -> Response does Visits {
 
 fn title(url: String) -> String does Http, Fail[HttpError] {
   let response = http.get(url)
-  if response.is_ok() { response.text() } else { "no title (${response.status})" }
+  if response.is_ok() {
+    response.text()
+  } else {
+    "no title (${response.status})"
+  }
 }
 
 fn counting_visits[T, E](body: fn() -> T does (Visits, E)) -> T does E {
@@ -41,8 +45,10 @@ fn replaying[T, E](
   let mut index = 0
   let mut number = 0
   let mut answers: Array[String] = []
+
   let result = handle body() {
     HttpServer.listen(address) => resume(Ok(http.server(1, address)))
+
     HttpServer.next(server) => {
       match urls.get(index) {
         Some(url) => {
@@ -56,14 +62,18 @@ fn replaying[T, E](
         }
       }
     }
+
     HttpServer.read(_, _) => resume(Ok([]))
+
     HttpServer.answer(_, response) => {
       let text = (try response.text()).unwrap_or("not text")
       answers = answers.push(text)
       resume(Ok(()))
     }
+
     HttpServer.stop(_) => resume(())
   }
+
   (result, answers)
 }
 
@@ -92,6 +102,7 @@ test "a handler around serve keeps its state between requests" {
       )
     })
   })
+
   assert(outcome == Ok((None, ["visit 1", "hello Ada", "visit 2"])))
 }
 
@@ -115,6 +126,7 @@ test "an own handler of Http gives a body once, and then the end" {
     }
     Http.close(_) => resume(())
   }
+
   assert(found == Ok("Dune"))
 }
 

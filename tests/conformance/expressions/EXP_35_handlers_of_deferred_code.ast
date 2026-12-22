@@ -1,6 +1,9 @@
 // Deferred code uses the same handlers as its block, also after the block was stopped.
 
-effect Count { fn next() -> i32; fn stop() -> Unit }
+effect Count {
+  fn next() -> i32
+  fn stop() -> Unit
+}
 
 fn work() -> i32 does Count {
   defer { let _ = Count.next() }
@@ -8,7 +11,13 @@ fn work() -> i32 does Count {
 }
 
 test "the handler of the block" {
-  assert(handle work() { Count.next() => resume(1) * 2 + 1, Count.stop() => 0 } == 7)
+  assert(
+    handle work() {
+      Count.next() => resume(1) * 2 + 1
+      Count.stop() => 0
+    }
+      == 7,
+  )
 }
 
 fn stopped() -> i32 does Count {
@@ -18,7 +27,13 @@ fn stopped() -> i32 does Count {
 }
 
 test "the handler that stopped the block" {
-  assert(handle stopped() { Count.next() => resume(1) + 10, Count.stop() => 5 } == 15)
+  assert(
+    handle stopped() {
+      Count.next() => resume(1) + 10
+      Count.stop() => 5
+    }
+      == 15,
+  )
 }
 
 test "a handler in the deferred code" {

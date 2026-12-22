@@ -24,12 +24,14 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
   let mut titles: Array[String] = []
   handle body() {
     Notes.list(query) => resume(titles.filter(fn(title) title.contains(query)))
+
     Notes.add(title) => if title.is_empty() {
       resume(Err(NoTitle))
     } else {
       titles = titles.push(title)
       resume(Ok(titles.len().try_to_i32().unwrap_or(0)))
     }
+
     Notes.rename(id, title) => match id.try_to_usize() {
       Some(index) if index >= 1 && index <= titles.len() => {
         titles = titles.set(index - 1, title)
@@ -37,6 +39,7 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
       }
       _ => resume(Err(NoNote { id }))
     }
+
     Notes.count() => resume(titles.len())
   }
 }
@@ -70,16 +73,14 @@ test "each operation becomes the call with its name and its arguments" {
       work,
     )
   }
-  assert(
-    sent
-      == [
-        Add { title: "tea" },
-        Add { title: "toast" },
-        Add { title: "" },
-        Rename { id: 7, title: "cake" },
-        List { query: "t" },
-      ],
-  )
+
+  assert(sent == [
+    Add { title: "tea" },
+    Add { title: "toast" },
+    Add { title: "" },
+    Rename { id: 7, title: "cake" },
+    List { query: "t" },
+  ])
 }
 
 test "a problem on the way ends the code that made the call, and the failure of an operation does not" {
@@ -89,12 +90,14 @@ test "a problem on the way ends the code that made the call, and the failure of 
     Notes.count()
   }
   assert(down == Err(Unreachable("down")))
+
   let refused = in_memory {
     try Notes.through(fn(call) Notes.serve(call)) {
       let first = try Notes.add("")
       (first, Notes.count())
     }
   }
+
   assert(refused == Ok((Err(NoTitle), 0)))
 }
 
@@ -105,10 +108,12 @@ test "an answer that does not fit the operation is unreadable" {
     Notes.count()
   }
   assert(wrong.is_err())
+
   let refusal = try Notes.through(fn(_) remote.reply_failing(refuse)) {
     Notes.count()
   }
   assert(refusal == Err(Unreadable("the service refused an operation that cannot fail")))
+
   assert(
     "${CallProblem.Unreadable("the service refused an operation that cannot fail")}"
       == "the answer cannot be read: the service refused an operation that cannot fail",

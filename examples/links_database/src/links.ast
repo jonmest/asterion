@@ -4,8 +4,12 @@ import std/clock with Clock
 import std/dynamo with Attribute, Dynamo, DynamoError, KeyShape, Search, Table, expr, key
 
 /// What somebody asks to keep.
-pub type NewLink = { code: String, url: String, owner: String, days: i64 }
-  deriving (Eq, Debug, Codec)
+pub type NewLink = {
+  code: String,
+  url: String,
+  owner: String,
+  days: i64,
+} deriving (Eq, Debug, Codec)
 
 /// A short link in the table.
 pub type Link = {
@@ -16,21 +20,20 @@ pub type Link = {
   /// The second since 1970 at which it ends. DynamoDB removes the item some time later, if the
   /// table is told that this attribute says when.
   ends: i64,
-}
-  deriving (Eq, Debug, ToAttribute, FromAttribute, Encode)
+} deriving (Eq, Debug, ToAttribute, FromAttribute, Encode)
 
 /// Some links of an owner, and the code after which the next ones begin.
-pub type Links = { links: Array[Link], after: Option[String] }
-  deriving (Eq, Debug, Encode)
+pub type Links = { links: Array[Link], after: Option[String] } deriving (Eq, Debug, Encode)
 
 /// The table, with an index for the links of an owner.
 pub fn table() -> Table {
   Table {
     name: "links",
     key: KeyShape { partition: ("code", TextKey), sort: None },
-    indexes: [
-      ("by_owner", KeyShape { partition: ("owner", TextKey), sort: Some(("code", TextKey)) }),
-    ],
+    indexes: [(
+      "by_owner",
+      KeyShape { partition: ("owner", TextKey), sort: Some(("code", TextKey)) },
+    )],
   }
 }
 
@@ -46,6 +49,7 @@ pub fn add(link: NewLink) -> Bool does Dynamo, Clock, Fail[DynamoError] {
     visits: 0,
     ends: now + link.days * 86400,
   }
+
   let is_free = expr"attribute_not_exists(code) or ends <= ${now}"
   match try Dynamo.write(dynamo.put("links", new).only_if(is_free)) {
     Ok(_) => true
@@ -56,8 +60,7 @@ pub fn add(link: NewLink) -> Bool does Dynamo, Clock, Fail[DynamoError] {
 
 /// Counts a visit and gives where the link leads, or `None` if there is none or it has ended.
 pub fn visit(code: String) -> Option[String] does Dynamo, Clock, Fail[DynamoError] {
-  let change = dynamo
-    .update("links", key("code", code), expr"add visits ${1}")
+  let change = dynamo.update("links", key("code", code), expr"add visits ${1}")
     .only_if(expr"attribute_exists(code) and ends > ${now()}")
   let changed: Result[Option[Link], DynamoError] = try Dynamo.write_and_get(change)
   match changed {
@@ -69,14 +72,19 @@ pub fn visit(code: String) -> Option[String] does Dynamo, Clock, Fail[DynamoErro
 
 /// Up to 20 links of an owner in the order of their codes, after the code `after`.
 pub fn of_owner(owner: String, after: Option[String]) -> Links does Dynamo, Fail[DynamoError] {
-  let first: Search =
-    { dynamo.query("links", expr"owner = ${owner}") with index: Some("by_owner"), limit: Some(20) }
+  let first: Search = { dynamo.query("links", expr"owner = ${owner}") with
+    index: Some("by_owner"),
+    limit: Some(20),
+  }
+
   let start = after.map(fn(code) key("code", code).and("owner", owner))
   let page: dynamo.Page[Link] = Dynamo.page({ first with start: start })
   let last = page.next.and_then(fn(next) next.start).and_then(fn(start) start.field("code"))
+
   let after = match last {
     Some(Attribute.Text(code)) => Some(code)
     _ => None
   }
+
   Links { links: page.items, after }
 }

@@ -37,9 +37,7 @@ test "an upper-case operation name reaches no handler" {
   let (response, reached) = post("/api/borders/Small", "{\"n\":1}")
   let refused = response.status == 404 && text(response).contains("there is no operation `Small`")
   if !reached.is_empty() || !refused {
-    panic(
-      "expected no handler, got ${response.status} ${text(response)} reached=${reached.debug()}",
-    )
+    panic("expected no handler, got ${response.status} ${text(response)} reached=${reached.debug()}")
   }
 }
 

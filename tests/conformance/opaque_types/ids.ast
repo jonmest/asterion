@@ -3,5 +3,7 @@ pub opaque type Range = { low: i32, high: i32 } deriving (Eq, Ord, Debug)
 pub opaque type Size = Small | Large deriving (Eq, Ord)
 
 pub fn id(number: i32) -> Id { Id(number) }
+
 pub fn range(low: i32, high: i32) -> Range { Range { low, high } }
+
 pub fn sizes() -> (Size, Size) { (Small, Large) }

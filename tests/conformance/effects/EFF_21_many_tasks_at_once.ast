@@ -22,6 +22,7 @@ fn watched[T](body: fn() -> T does (Work, Async)) -> (T, i32, i32) {
   let mut running = 0
   let mut most = 0
   let mut began = 0
+
   let result = async.simulate {
     handle body() {
       Work.begin(_) => {
@@ -36,6 +37,7 @@ fn watched[T](body: fn() -> T does (Work, Async)) -> (T, i32, i32) {
       }
     }
   }
+
   assert(running == 0)
   (result, most, began)
 }
@@ -59,6 +61,7 @@ test "the first failure cancels the rest and goes on" {
       at_once: 2,
     )
   }
+
   assert(result == Err("no 20") && began == 3)
 }
 

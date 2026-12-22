@@ -1,5 +1,9 @@
-test "nothing happens if the condition does not hold" { if false { panic("never") } }
+test "nothing happens if the condition does not hold" {
+  if false { panic("never") }
+}
 
 // panics: reached
 // |   expressions/EXP_18_if_without_else.ast:5 in test "the block runs if the condition holds"
-test "the block runs if the condition holds" { if true { panic("reached") } }
+test "the block runs if the condition holds" {
+  if true { panic("reached") }
+}

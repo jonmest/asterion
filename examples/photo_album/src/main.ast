@@ -20,22 +20,28 @@ import std/random with Random
 import std/uuid
 
 /// What a page says about a photo before it sends it.
-type Photo = { kind: String, size: u64 }
-  deriving (Encode, Decode)
+type Photo = { kind: String, size: u64 } deriving (Encode, Decode)
 
 /// Where the page sends the photo, and with which headers.
-type Place = { url: String, headers: Array[(String, String)] }
-  deriving (Encode, Decode)
+type Place = { url: String, headers: Array[(String, String)] } deriving (Encode, Decode)
 
 /// 10 MiB.
 fn most() -> u64 { 10485760 }
 
-fn kinds() -> Array[String] { ["image/png", "image/jpeg", "image/webp", "image/gif"] }
+fn kinds() -> Array[String] {
+  ["image/png", "image/jpeg", "image/webp", "image/gif"]
+}
 
 /// A link for one photo of exactly this kind and size.
 fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError], Fail[Refusal] {
-  if !kinds().contains(photo.kind) { http.refuse(415, "this is not a photo") }
-  if photo.size > most() { http.refuse(413, "a photo has at most 10 MiB") }
+  if !kinds().contains(photo.kind) {
+    http.refuse(415, "this is not a photo")
+  }
+
+  if photo.size > most() {
+    http.refuse(413, "a photo has at most 10 MiB")
+  }
+
   let link = Objects.upload_link(
     "photos/${uuid.new_random()}",
     Duration.seconds(300),
@@ -43,6 +49,7 @@ fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError], Fail
     only: IfAbsent,
     size: Some(photo.size),
   )
+
   let headers = link.headers.map(fn(header) (header.name, header.value))
   http.json(200, Place { url: link.url, headers })
 }
@@ -60,7 +67,10 @@ fn album() -> Response does Objects, Fail[ObjectError] {
 
 /// What the service answers, except the links that it made itself.
 pub fn routes[E]() -> Array[Route[(Objects, Random, E)]] {
-  [route.get("/", fn(_) album()), route.post("/photos", fn(request) place(request.read_json()))]
+  [
+    route.get("/", fn(_) album()),
+    route.post("/photos", fn(request) place(request.read_json())),
+  ]
 }
 
 /// The page asks the service for a link, and sends the photo there.
@@ -122,7 +132,10 @@ fn in_test[T, E](body: fn() -> T does (Objects, Random, E)) -> T does E {
 }
 
 fn ask(kind: String, size: u64) -> Response does Objects, Random, Fail[String] {
-  http.answer(routes(), http.request(Post, "/photos").with_json(Photo { kind, size }))
+  http.answer(
+    routes(),
+    http.request(Post, "/photos").with_json(Photo { kind, size }),
+  )
 }
 
 test "a photo gets a link for its kind and size" {

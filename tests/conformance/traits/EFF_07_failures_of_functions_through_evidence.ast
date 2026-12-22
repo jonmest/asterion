@@ -11,9 +11,13 @@ impl Decode for u8 {
   }
 }
 
-fn decoded[T: Decode](number: i32) -> T does Fail[String] { T.decode(number) }
+fn decoded[T: Decode](number: i32) -> T does Fail[String] {
+  T.decode(number)
+}
 
-fn tried[T: Decode](number: i32) -> Result[T, String] { try T.decode(number) }
+fn tried[T: Decode](number: i32) -> Result[T, String] {
+  try T.decode(number)
+}
 
 test "a failure of a function that evidence gives reaches `try`" {
   let outside: Result[u8, String] = try decoded(256)

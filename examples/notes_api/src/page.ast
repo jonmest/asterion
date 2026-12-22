@@ -20,7 +20,9 @@ fn file_for(folder: String, path: String) -> Option[(String, String)] {
   }
 }
 
-fn missing(message: String) -> Response { http.response(404, message) }
+fn missing(message: String) -> Response {
+  http.response(404, message)
+}
 
 /// The empty element of `index.html` that the page is shown in.
 fn empty_main() -> String { "<main id=\"app\"></main>" }
@@ -43,6 +45,7 @@ pub fn answer[E](
     _ => false
   }
   if !is_read { return None }
+
   let (file, content_type) = match folder {
     None => match file_for(".", path) {
       None => return None
@@ -53,18 +56,20 @@ pub fn answer[E](
       Some(found) => found
     }
   }
+
   match read(file) {
     Some(text) => {
       let typed = fn(response) http.with_header(response, "content-type", content_type)
-      if !text.contains(empty_main()) { return Some(typed(http.response(200, text))) }
+      if !text.contains(empty_main()) {
+        return Some(typed(http.response(200, text)))
+      }
       let filled = http.response(200, text.replace(empty_main(), first_page()))
       Some(http.with_header(typed(filled), "cache-control", "no-store"))
     }
+
     None => {
       Some(
-        missing(
-          "`${file}` is missing: build the page with `asterion build examples/notes_components`",
-        ),
+        missing("`${file}` is missing: build the page with `asterion build examples/notes_components`"),
       )
     }
   }
@@ -99,14 +104,17 @@ test "the page and its scripts are served with their content type" {
     ("web/dist/main.js", "start()"),
     ("web/dist/foreign/page.js", "export {}"),
   ])
+
   let folder = Some("web")
   let index = answer(folder, get("/"), read, written).expect("the page")
   assert(index.status == 200)
   assert(index.header("content-type") == Some("text/html; charset=utf-8"))
   assert(text_of(index) == "<main id=\"app\"><p>the list</p></main>")
+
   let script = answer_without_page(folder, get("/dist/main.js"), read).expect("the program")
   assert(script.header("content-type") == Some("text/javascript; charset=utf-8"))
   assert(text_of(script) == "start()")
+
   assert(
     answer_without_page(folder, get("/dist/foreign/page.js"), read).expect("the script").status
       == 200,
@@ -115,7 +123,10 @@ test "the page and its scripts are served with their content type" {
 
 // [PRG-21]
 test "a page with the first page in it is kept by no cache, and a script may be" {
-  let read = from_table([("web/index.html", "<main id=\"app\"></main>"), ("web/dist/main.js", "")])
+  let read = from_table([
+    ("web/index.html", "<main id=\"app\"></main>"),
+    ("web/dist/main.js", ""),
+  ])
   let index = answer(Some("web"), get("/"), read, written).expect("the page")
   assert(index.header("cache-control") == Some("no-store"))
   let script = answer_without_page(Some("web"), get("/dist/main.js"), read).expect("the program")

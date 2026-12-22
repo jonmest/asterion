@@ -1,8 +1,8 @@
 /// A plain design for `Intent`: a title above each section, a label above each field, and the
 /// classes that `examples/notes_components/index.html` styles.
 
-import std/page/intent with Kind, Part, Piece, Intent
 import std/page with Page
+import std/page/intent with Intent, Kind, Part, Piece
 
 fn kind_class(kind: Kind) -> String {
   match kind {
@@ -23,21 +23,25 @@ fn begin[Event](part: Part) -> Unit does Page[Event] {
       page.class("screen")
       heading("h1", title)
     }
+
     Section(title) => {
       Page.open("section")
       page.class("section")
       heading("h2", title)
     }
+
     List => {
       Page.open("ul")
       page.class("list")
     }
+
     Row { key, title } => {
       Page.open("li")
       page.key(key)
       page.class("row")
       heading("h2", title)
     }
+
     Actions => {
       Page.open("div")
       page.class("actions")
@@ -51,10 +55,12 @@ fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
       page.label {
         page.class("field")
         page.span { page.text(label) }
+
         let tag = match size {
           OneLine | Secret => "input"
           Long => "textarea"
         }
+
         page.element(tag) {
           page.attribute("name", intent.name_of(label))
           if let Secret = size { page.attribute("type", "password") }
@@ -63,6 +69,7 @@ fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
         }
       }
     }
+
     Check { label, is_on, on_change } => page.label {
       page.class("check")
       page.input {
@@ -73,6 +80,7 @@ fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
       }
       page.span { page.text(label) }
     }
+
     Choice { label, value, all, on_change } => page.label {
       page.class("field")
       page.span { page.text(label) }
@@ -83,16 +91,20 @@ fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
         intent.options(value, all)
       }
     }
+
     Action { label, kind, press, ready } => page.button {
       if kind != Plain { page.class(kind_class(kind)) }
       intent.pressed(press, ready)
       page.text(label)
     }
+
     Line(content) => page.p { page.text(content) }
+
     State(content) => page.p {
       page.class("state")
       page.text(content)
     }
+
     Problem(message) => page.p {
       page.class("error")
       page.text(message)

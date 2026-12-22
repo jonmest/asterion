@@ -12,11 +12,13 @@ fn answering[T, E](
   let bytes = part.to_bytes()
   let mut left = count
   let mut closed: usize = 0
+
   let result = handle body() {
     Http.open(_) => {
       left = count
       resume(Ok(http.stream(1, 200, [])))
     }
+
     Http.read(_, _) => {
       if left == 0 {
         resume(Ok([]))
@@ -25,11 +27,13 @@ fn answering[T, E](
         resume(Ok(bytes))
       }
     }
+
     Http.close(_) => {
       closed = closed + 1
       resume(())
     }
   }
+
   (result, closed)
 }
 
