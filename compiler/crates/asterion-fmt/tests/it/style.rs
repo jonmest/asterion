@@ -35,6 +35,14 @@ fn the_first_bar_of_a_sum_type_depends_on_the_lines() {
     assert_eq!(tidy(&long), broken);
 }
 
+// [EXP-29]
+#[test]
+fn the_text_of_a_template_stays_as_it_is() {
+    let code = "let  pattern=regex\"\\w+@\\w+\\.com  \\\\ \\n${ a+b }\\d\"\n";
+    let tidy = "let pattern = regex\"\\w+@\\w+\\.com  \\\\ \\n${ a+b }\\d\"\n";
+    assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
+}
+
 // [FFI-01]
 #[test]
 fn a_foreign_function_keeps_its_visibility() {

@@ -402,3 +402,26 @@ fn name(id: i32) -> String {
           (return_expression
             (string_literal))))
       (identifier))))
+
+================================================================================
+Backslashes in a tagged template
+================================================================================
+
+let pattern = regex"\w+\\\d${n}\."
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (constant_declaration
+    name: (identifier)
+    value: (tagged_template
+      tag: (identifier)
+      (string_content)
+      (string_content)
+      (escape_sequence)
+      (string_content)
+      (string_content)
+      (interpolation
+        (identifier))
+      (string_content)
+      (string_content))))

@@ -119,6 +119,12 @@ assertScope(sampleTokens, "return", "keyword.control.asterion");
 assertScope(sampleTokens, "|>", "keyword.operator.pipeline.asterion");
 assertScope(sampleTokens, "helper", "entity.name.function.call.asterion");
 
+// In a tagged template, a backslash that begins no escape is text; elsewhere it is a mistake.
+const escapes = tokenize('let p = regex"\\w+\\.\\n"\nlet s = "\\w"');
+assertScope(escapes, "\\w+\\.", "string.quoted.double.tagged.asterion");
+assertScope(escapes, "\\n", "constant.character.escape.asterion");
+assertScope(escapes, "\\w", "invalid.illegal.escape.asterion");
+
 // Verify nested block comment and multiline string close cleanly at EOF
 const finalScopes = sampleTokens.finalStack.contentNameScopesList?.toString() ?? "";
 assert.equal(finalScopes, "source.asterion", `Unexpected unclosed scope at EOF: ${finalScopes}`);

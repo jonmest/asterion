@@ -32,7 +32,7 @@ impl BodyLowering<'_> {
 
     /// The value of a string. Without `${ }`, it is a literal.
     pub(crate) fn string(&mut self, text: &ast::StringLit) -> Expr {
-        let parts = self.text_parts(text);
+        let parts = self.text_parts(text, OtherEscapes::Wrong);
         match parts[..] {
             [] => Expr::Literal(Literal::String(self.base.names.program.symbols.intern(""))),
             [TextPart::Fixed(text)] => Expr::Literal(Literal::String(text)),
@@ -53,7 +53,7 @@ impl BodyLowering<'_> {
         }]);
         let mut fragments = vec![String::new()];
         let mut values = Vec::new();
-        for part in self.text_parts(&text) {
+        for part in self.text_parts(&text, OtherEscapes::Kept) {
             match part {
                 TextPart::Fixed(text) => {
                     let text = self.base.text(text);
@@ -102,7 +102,7 @@ impl BodyLowering<'_> {
         TextPart::Value(self.expressions.alloc(Located { content, node }))
     }
 
-    pub(crate) fn text_parts(&mut self, text: &ast::StringLit) -> Box<[TextPart]> {
+    fn text_parts(&mut self, text: &ast::StringLit, others: OtherEscapes) -> Box<[TextPart]> {
         let elements: Vec<_> = text.syntax().children_with_tokens().collect();
         let is_raw = elements
             .first()
@@ -121,7 +121,7 @@ impl BodyLowering<'_> {
                     let around = [neighbor(before), neighbor(elements.get(index + 1))];
                     raw_text(&text, &indentation, around)
                 } else {
-                    unescaped(&text)
+                    unescaped(&text, others)
                 };
                 parts.push(TextPart::Fixed(
                     self.base.names.program.symbols.intern(&text),
@@ -145,7 +145,7 @@ pub fn plain_text(text: &ast::StringLit) -> Option<String> {
     let mut parts = text.syntax().children_with_tokens();
     let is_fixed = text.syntax().children().next().is_none();
     let found = parts.find_map(|part| fixed_text(&part));
-    is_fixed.then(|| unescaped(&found.unwrap_or_default()))
+    is_fixed.then(|| unescaped(&found.unwrap_or_default(), OtherEscapes::Wrong))
 }
 
 fn fixed_text(element: &SyntaxElement) -> Option<String> {
@@ -201,14 +201,23 @@ fn integer(text: &str) -> Option<Literal> {
 
 fn character(text: &str) -> Option<Literal> {
     let inner = text.strip_prefix('\'')?.strip_suffix('\'')?;
-    let value = unescaped(inner);
+    let value = unescaped(inner, OtherEscapes::Wrong);
     let mut characters = value.chars();
     let only = characters.next()?;
     characters.next().is_none().then_some(Literal::Char(only))
 }
 
-/// Replaces escapes (LEX-16). Invalid ones, which the lexer has reported, stay as they are.
-fn unescaped(text: &str) -> String {
+/// What a `\` in a string becomes if it begins no escape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OtherEscapes {
+    /// Anything: the lexer has reported it (LEX-16).
+    Wrong,
+    /// Itself, before the character after it, as in `regex"\w+"` (EXP-29).
+    Kept,
+}
+
+/// Replaces escapes (LEX-16).
+fn unescaped(text: &str, others: OtherEscapes) -> String {
     let mut result = String::with_capacity(text.len());
     let mut rest = text;
     while let Some((before, after)) = rest.split_once('\\') {
@@ -233,7 +242,12 @@ fn unescaped(text: &str) -> String {
                     result.push_str("\\u");
                 }
             }
-            Some(other) => result.push(other),
+            Some(other) => {
+                if others == OtherEscapes::Kept && !matches!(other, '\\' | '"' | '$') {
+                    result.push('\\');
+                }
+                result.push(other);
+            }
             None => result.push('\\'),
         }
     }
@@ -286,7 +300,7 @@ fn raw_text(text: &str, indentation: &str, [before, after]: [Neighbor; 2]) -> St
 
 #[cfg(test)]
 mod tests {
-    use super::{Literal, Neighbor, character, integer, raw_text, unescaped};
+    use super::{Literal, Neighbor, OtherEscapes, character, integer, raw_text, unescaped};
     use crate::modules::names::Primitive;
 
     // [LEX-12]
@@ -307,9 +321,20 @@ mod tests {
     // [LEX-15], [LEX-16]
     #[test]
     fn escapes_are_replaced() {
-        assert_eq!(unescaped(r#"a\n\t\\n\"\$\u{1F600}b"#), "a\n\t\\n\"$😀b");
+        let text = r#"a\n\t\\n\"\$\u{1F600}b"#;
+        for others in [OtherEscapes::Wrong, OtherEscapes::Kept] {
+            assert_eq!(unescaped(text, others), "a\n\t\\n\"$😀b");
+        }
         assert_eq!(character(r"'\''"), Some(Literal::Char('\'')));
         assert_eq!(character("'å'"), Some(Literal::Char('å')));
+    }
+
+    // [EXP-29]
+    #[test]
+    fn a_template_keeps_a_backslash_that_begins_no_escape() {
+        let kept = |text| unescaped(text, OtherEscapes::Kept);
+        assert_eq!(kept(r"\w+@\d\.\u00e9\'\é\"), r"\w+@\d\.\u00e9\'\é\");
+        assert_eq!(kept(r"\\w\\\w\\$\$"), r"\w\\w\$$");
     }
 
     // [LEX-17]

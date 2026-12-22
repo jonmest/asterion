@@ -356,6 +356,23 @@ A divisor or a result that comes from outside can be zero or too large: the `che
 
 Every function that the standard library has is in [`4-library.md`](4-library.md).
 
+### Patterns for Text
+`std/regex` finds, takes apart, and changes text with regular expressions. The name before the quotes in `regex"..."` is a **tag**: it gets the text and the values in it apart from each other. The compiler checks the pattern:
+
+```ml
+import std/regex as re with regex
+
+fn years(text: String) -> Array[String] {
+  regex"\b\d{4}\b".find_all(text).map(fn(found) found.text)
+}
+
+fn without_prices(text: String) -> String {
+  regex"\\$\d+(\.\d\d)?".replace(text, fn(_) "[price]")
+}
+```
+
+A backslash in the text of a tag needs no second one, unless it begins an escape of the language: `\\`, `\n`, `\r`, `\t`, `\"`, `\$`, or `\u{...}`. So a dollar sign is `\\$` in a pattern, because `\$` is only `$`, the end of the text. In an ordinary string, as in `re.compile("\\d+")`, each backslash is written twice.
+
 ### A Program for the Command Line
 `std/args` reads the arguments of a program into a record. The type of a field says how it is read, and the comment above it is its help:
 

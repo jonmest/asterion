@@ -26,7 +26,7 @@ test "find, find all, and character offsets" {
 }
 
 test "captures with names" {
-  let pattern = regex"(?<year>[0-9]{4})-(?<month>[0-9]{2})(?:-(?<day>[0-9]{2}))?"
+  let pattern = regex"(?<year>\d{4})-(?<month>\d{2})(?:-(?<day>\d{2}))?"
   let found = pattern.captures("on 2026-12").expect("no match")
   assert(found.whole == re.Match { start: 3, end: 10, text: "2026-12" })
   assert(found.named("year") == Some(re.Match { start: 3, end: 7, text: "2026" }))
@@ -37,12 +37,12 @@ test "captures with names" {
 }
 
 test "replace with a function, split, and compile" {
-  let numbers = regex"[0-9]+"
+  let numbers = regex"\d+"
   let changed = numbers.replace("a12b3", fn(found) "[${found.text}]")
   assert(changed == "a[12]b[3]")
-  assert(regex", *".split("a, b,c") == ["a", "b", "c"])
+  assert(regex",\s*".split("a, b,c") == ["a", "b", "c"])
   assert(regex"x".split("abc") == ["abc"])
-  let pattern = match try re.compile("[a-z]+") {
+  let pattern = match try re.compile("\\b[a-z]+") {
     Ok(pattern) => pattern
     Err(_) => panic("a valid pattern")
   }
@@ -53,6 +53,17 @@ test "replace with a function, split, and compile" {
   }
   assert(assert_panics { re.regex(["["], []) }.contains("regular expression"))
 }
+
+test "a backslash in a template" {
+  let mail = regex"\b\w+@\w+\.com\b"
+  assert(mail.find("to ann@example.com, now").map(fn(found) found.text) == Some("ann@example.com"))
+  assert(re.text(mail) == "\\b\\w+@\\w+\\.com\\b")
+  assert(regex"\\$\d+".is_match("for $25") && !regex"\\$\d+".is_match("for 25"))
+  assert(regex"5\$".is_match("25") && !regex"5\$".is_match("5$"))
+  assert(regex"a\tb\n\"\u{e9}\S\\\\".is_match("a\tb\n\"é!\\"))
+  let digits = "\\d+"
+  assert(regex"^\s${digits}\s$$".is_match(" 12 "))
+}
 "#;
 
 // [PRG-51]
@@ -62,7 +73,7 @@ fn patterns_find_capture_replace_and_split_with_character_offsets() {
     let errors = String::from_utf8_lossy(&output.stderr).into_owned();
     let results = String::from_utf8_lossy(&output.stdout).into_owned();
     assert_eq!(output.status.code(), Some(0), "{errors}\n{results}");
-    assert!(results.contains("3 of 3 tests passed"), "{results}");
+    assert!(results.contains("4 of 4 tests passed"), "{results}");
 }
 
 // [PRG-51]
@@ -78,6 +89,17 @@ fn a_wrong_pattern_in_a_tag_is_reported_where_it_is_written() {
             "{target}: {errors}"
         );
     }
+}
+
+// [PRG-51], [EXP-29]
+#[test]
+fn a_mistake_in_a_pattern_is_marked_in_the_pattern_as_it_is_written() {
+    let source = "import std/regex as re with regex\n\n\
+                  let bad: re.Pattern = regex\"\\w+\\.\\d(\\s[z-a]\"\n\ntest \"a\" {}\n";
+    let output = run("regex_marked", "native", source);
+    let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+    let marked = "    \\w+\\.\\d(\\s[z-a]\n               ^^^\n";
+    assert!(errors.contains(marked), "{errors}");
 }
 
 // [PRG-51]

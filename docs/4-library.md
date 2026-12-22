@@ -5288,7 +5288,8 @@ pub type Captures = { whole: Match, groups: Array[Group] }
 /// The pattern in `text`, or a failure that says what is wrong with it.
 fn compile(text: String) -> Pattern does Fail[RegexError]
 
-/// The pattern in a template such as `regex"[a-z]+"`. Values in `${}` are put into the pattern as
+/// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
+/// `\\$` is a dollar sign, because `\$` is only `$`. Values in `${}` are put into the pattern as
 /// written. A pattern that is wrong stops the program.
 fn regex(fragments: Array[String], values: Array[String]) -> Pattern
 
