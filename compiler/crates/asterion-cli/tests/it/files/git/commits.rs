@@ -184,7 +184,12 @@ fn a_build_names_the_commit_and_the_hash_of_a_package_from_git() {
     let world = World::new("git_build_record");
     let id = setup::commit(&world.repository, 1);
     world.depend_on(&id);
-    assert!(world.asterion("build").status.success());
+    assert!(
+        world
+            .asterion_with("build", &["--target", "browser"])
+            .status
+            .success()
+    );
     let record = fs::read_to_string(world.folder.join("shop/dist/build.json")).unwrap();
     let lock = world.lock();
     let hash = lock.lines().find_map(|line| line.strip_prefix("sha256 = "));
@@ -201,7 +206,12 @@ fn a_build_names_the_commit_and_the_hash_of_a_package_from_git() {
     let local = "[package]\nname = \"shop\"\n\n[dependencies]\n\
                  json = { path = \"../repository\" }\n";
     fs::write(world.folder.join("shop/asterion.toml"), local).unwrap();
-    assert!(world.asterion("build").status.success());
+    assert!(
+        world
+            .asterion_with("build", &["--target", "browser"])
+            .status
+            .success()
+    );
     let record = fs::read_to_string(world.folder.join("shop/dist/build.json")).unwrap();
     assert!(record.contains("\"name\": \"json\""), "{record}");
     assert!(

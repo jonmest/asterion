@@ -26,6 +26,19 @@ const FOLDERS: [(&str, usize); 10] = [
     ("types", 3),
 ];
 
+/// What the files of a folder run on: those that call JavaScript in the browser (PKG-03), and all
+/// others natively. `native.rs` compares the two targets.
+fn target(folder: &str) -> &'static str {
+    if folder == FOREIGN {
+        "browser"
+    } else {
+        "native"
+    }
+}
+
+/// The folder whose files call JavaScript.
+const FOREIGN: &str = "ffi";
+
 /// The names (`folder/name`) of the files in `folder`, sorted.
 fn names_in(folder: &str) -> Vec<String> {
     let mut names = Vec::new();
@@ -92,7 +105,12 @@ fn programs_say(folder: &str, index: usize, of: usize) {
     let count = lines.iter().filter(|line| !line.starts_with(' ')).count();
     lines.push(format!("{passed} of {count} tests passed"));
 
-    let output = program::asterion(&["test", package.to_str().unwrap()]);
+    let output = program::asterion(&[
+        "test",
+        "--target",
+        target(folder),
+        package.to_str().unwrap(),
+    ]);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     let printed = String::from_utf8(output.stdout).unwrap();
     assert_eq!(printed.lines().collect::<Vec<_>>(), lines);
@@ -127,6 +145,10 @@ fn compile_together(folder: &str) {
     let package =
         PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("compile-together-{folder}"));
     parts::copy_package(&package, &names);
+    if folder == FOREIGN {
+        let manifest = "[package]\nname = \"foreign\"\ntargets = [\"browser\"]\n";
+        fs::write(package.join("asterion.toml"), manifest).unwrap();
+    }
     let output = program::asterion(&["audit", package.to_str().unwrap()]);
     let errors = String::from_utf8(output.stderr).unwrap();
     assert_eq!(errors, "");
@@ -258,13 +280,13 @@ fn types_3_of_3_do_what_the_rules_say() {
     programs_say("types", 2, 3);
 }
 
-/// Runs the tests of every third example, from the one at `index` in the sorted list.
+/// Runs the tests of every fifth example, from the one at `index` in the sorted list.
 fn examples_pass(index: usize) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let mut folders: Vec<_> = fs::read_dir(root).unwrap().map(Result::unwrap).collect();
     folders.sort_by_key(fs::DirEntry::file_name);
     assert!(!folders.is_empty());
-    for folder in folders.iter().skip(index).step_by(3) {
+    for folder in folders.iter().skip(index).step_by(5) {
         let output = program::asterion(&["test", folder.path().to_str().unwrap()]);
         assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
         assert_eq!(output.status.code(), Some(0), "{:?}", folder.path());
@@ -282,16 +304,26 @@ fn examples_pass(index: usize) {
 }
 
 #[test]
-fn examples_1_of_3_pass_their_tests() {
+fn examples_1_of_5_pass_their_tests() {
     examples_pass(0);
 }
 
 #[test]
-fn examples_2_of_3_pass_their_tests() {
+fn examples_2_of_5_pass_their_tests() {
     examples_pass(1);
 }
 
 #[test]
-fn examples_3_of_3_pass_their_tests() {
+fn examples_3_of_5_pass_their_tests() {
     examples_pass(2);
+}
+
+#[test]
+fn examples_4_of_5_pass_their_tests() {
+    examples_pass(3);
+}
+
+#[test]
+fn examples_5_of_5_pass_their_tests() {
+    examples_pass(4);
 }

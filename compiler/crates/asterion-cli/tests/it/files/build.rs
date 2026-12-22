@@ -54,7 +54,10 @@ fn succeed(arguments: &[&str]) -> String {
 fn javascript_gets_only_what_is_passed() {
     // Spaces and other characters in the path need no special care.
     let folder = with_page("run javascript å%20");
-    assert_eq!(succeed(&["run", folder.to_str().unwrap()]), "2 40\n");
+    assert_eq!(
+        succeed(&["run", "--target", "browser", folder.to_str().unwrap()]),
+        "2 40\n"
+    );
 }
 
 // [EXP-07]
@@ -70,7 +73,7 @@ fn a_warning_about_a_copy_does_not_stop_the_build() {
 fn main() -> Unit { assert(grow(3).len() == 6) }
 ";
     fs::write(folder.join("src/main.ast"), main).unwrap();
-    let output = program::asterion(&["build", folder.to_str().unwrap()]);
+    let output = program::asterion(&["build", "--target", "browser", folder.to_str().unwrap()]);
     let messages = String::from_utf8(output.stderr).unwrap();
     assert_eq!(output.status.code(), Some(0), "{messages}");
     assert_eq!(messages.matches("warning[EXP-07]").count(), 1, "{messages}");
@@ -84,7 +87,7 @@ fn hints_about_panics_are_not_in_the_build_output() {
     let main = "fn divide(left: i32, right: i32) -> i32 { left / right }\n\n\
 fn main() -> Unit {\n  let _ = divide(6, 2)\n  let _ = Some(1).expect(\"value\")\n}\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
-    let output = program::asterion(&["build", folder.to_str().unwrap()]);
+    let output = program::asterion(&["build", "--target", "browser", folder.to_str().unwrap()]);
     let messages = String::from_utf8(output.stderr).unwrap();
     assert_eq!(output.status.code(), Some(0), "{messages}");
     for hidden in ["can-panic", "can stop the program", "stops the program"] {
@@ -95,7 +98,7 @@ fn main() -> Unit {\n  let _ = divide(6, 2)\n  let _ = Some(1).expect(\"value\")
 #[test]
 fn a_built_program_needs_only_its_folder() {
     let folder = with_page("build_javascript");
-    succeed(&["build", folder.to_str().unwrap()]);
+    succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     let moved = folder::empty("build_javascript_moved").join("dist");
     fs::rename(folder.join("dist"), &moved).unwrap();
     fs::remove_dir_all(folder.join("src")).unwrap();
@@ -118,7 +121,7 @@ fn main() -> Unit does IO { show() }
     fs::write(&file, main).unwrap();
     let show = "export const show = () => console.log(\"shown\");\n";
     fs::write(folder.join("main.js"), show).unwrap();
-    succeed(&["build", file.to_str().unwrap()]);
+    succeed(&["build", "--target", "browser", file.to_str().unwrap()]);
     let program = folder.join("dist/main.js");
     let output = Command::new("node").arg(program).output().unwrap();
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
@@ -140,16 +143,9 @@ fn main() -> Unit does IO { show() }
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let show = "export const show = () => console.log(\"shown\");\n";
     fs::write(folder.join("src/page.js"), show).unwrap();
-    let ran = program::asterion(&["run", folder.to_str().unwrap()]);
+    let ran = program::asterion(&["run", "--target", "browser", folder.to_str().unwrap()]);
     assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
     assert_eq!(String::from_utf8(ran.stdout).unwrap(), "shown\n");
-    succeed(&["build", folder.to_str().unwrap()]);
-    let built = Command::new("node")
-        .arg(folder.join("dist/main.js"))
-        .output();
-    let built = built.unwrap();
-    assert_eq!(String::from_utf8(built.stderr).unwrap(), "");
-    assert_eq!(String::from_utf8(built.stdout).unwrap(), "shown\n");
 }
 
 #[test]
@@ -157,7 +153,7 @@ fn a_missing_file_is_reported() {
     let folder = with_page("missing_javascript");
     fs::remove_file(folder.join("src/ui/parts/draw.js")).unwrap();
     for command in ["build", "run"] {
-        let output = program::asterion(&[command, folder.to_str().unwrap()]);
+        let output = program::asterion(&[command, "--target", "browser", folder.to_str().unwrap()]);
         let errors = String::from_utf8(output.stderr).unwrap();
         assert!(errors.contains("draw.js: "), "{errors}");
         assert!(errors.contains("`draw`"), "{errors}");
@@ -170,7 +166,7 @@ fn a_missing_file_is_reported() {
 fn a_library_cannot_be_built() {
     let folder = folder::empty("build_library");
     fs::write(folder.join("src/a.ast"), "pub fn one() -> i32 { 1 }\n").unwrap();
-    let output = program::asterion(&["build", folder.to_str().unwrap()]);
+    let output = program::asterion(&["build", "--target", "browser", folder.to_str().unwrap()]);
     let errors = String::from_utf8(output.stderr).unwrap();
     assert!(errors.contains("needs a function `main`"), "{errors}");
     assert!(!output.status.success());
@@ -178,15 +174,10 @@ fn a_library_cannot_be_built() {
 
 /// The files in the `dist` of a program, with their content, sorted.
 fn built(folder: &Path) -> Vec<(String, String)> {
-    succeed(&["build", folder.to_str().unwrap()]);
+    succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     let dist = folder.join("dist");
     let mut files = Vec::new();
-    for name in [
-        "build.json",
-        "main.js",
-        "package.json",
-        "foreign/ui/parts/draw.js",
-    ] {
+    for name in ["build.json", "main.js", "foreign/ui/parts/draw.js"] {
         files.push((
             name.to_owned(),
             fs::read_to_string(dist.join(name)).unwrap(),
@@ -218,7 +209,7 @@ fn a_build_says_what_the_program_can_do_and_what_went_in() {
     let rest = "\",\n  \"name\": null,\n  \"version\": null,\n  \"effects\": [\"IO\"],\n  \
                 \"foreign\": true,\n  \"packages\": [],\n  \"input\": \"";
     assert!(record.contains(rest), "{record}");
-    for name in ["foreign/ui/parts/draw.js", "main.js", "package.json"] {
+    for name in ["foreign/ui/parts/draw.js", "main.js"] {
         assert!(record.contains(&format!("    \"{name}\": \"")), "{record}");
     }
     // Another input gives another hash, also when only foreign code changed.
@@ -244,7 +235,7 @@ fn a_build_removes_what_an_earlier_build_wrote_and_it_does_not() {
     let main = "import std/console with Console\n\n\
                 fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
-    succeed(&["build", folder.to_str().unwrap()]);
+    succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert!(!dist.join("foreign/ui/parts/draw.js").exists());
     assert!(dist.join("main.js").is_file());
     // A file that no build wrote stays.
@@ -265,7 +256,7 @@ fn a_build_keeps_a_file_of_an_earlier_build_that_was_changed_since() {
     let main = "import std/console with Console\n\n\
                 fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
-    succeed(&["build", folder.to_str().unwrap()]);
+    succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert_eq!(fs::read_to_string(&draw).unwrap(), "mine");
 }
 
@@ -285,7 +276,7 @@ fn a_build_removes_nothing_behind_a_link_in_its_folder() {
     // A file from someone else says that an earlier build wrote this.
     let record = "{\n  \"output\": {\n    \"away/kept.txt\": \"0\"\n  }\n}\n";
     fs::write(dist.join("build.json"), record).unwrap();
-    succeed(&["build", folder.to_str().unwrap()]);
+    succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert_eq!(
         fs::read_to_string(outside.join("kept.txt")).unwrap(),
         "mine"
@@ -444,7 +435,7 @@ fn main() -> Unit does Console, Http {
 
 /// The parts of the runtime in the `main.js` that the program in `folder` builds to.
 fn runtime_parts(folder: &Path) -> Vec<String> {
-    succeed(&["build", folder.to_str().unwrap()]);
+    succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     let code = fs::read_to_string(folder.join("dist/main.js")).unwrap();
     let lines = code
         .lines()

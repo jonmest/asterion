@@ -57,7 +57,7 @@ fn results_have_colors_only_when_asked_for() {
     let file = folder::empty("test_colors").join("a.ast");
     fs::write(&file, "test \"a\" { assert(1 == 2) }\ntest \"b\" {}\n").unwrap();
     let path = file.to_str().unwrap();
-    for target in ["javascript", "native"] {
+    for target in ["browser", "native"] {
         let results = |color: &str| {
             let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
             command.args(["test", path, "--target", target, "--color", color]);

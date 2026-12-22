@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 
 use crate::files::folder;
 use crate::files::foreign::page;
-use crate::files::run::run;
+use crate::files::run::run_page;
 use crate::program;
 
 const ROWS: &str = r#"import std/console with Console
@@ -93,10 +93,10 @@ fn callbacks_use_the_real_handlers_also_after_main_ended() {
     fs::write(folder.join("src/page.js"), SYSTEM_PAGE).unwrap();
     let output = "now: the clock runs: true\nmain is done\nlater: the clock runs: true\nafter \
                   main: the clock runs: true\n";
-    let outcome = run(&folder);
+    let outcome = run_page(&folder);
     assert_eq!(outcome.errors, "");
     assert_eq!(outcome.output, output);
-    let built = program::asterion(&["build", folder.to_str().unwrap()]);
+    let built = program::asterion(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert!(built.status.success());
     let node = Command::new("node")
         .arg(folder.join("dist/main.js"))
@@ -151,11 +151,11 @@ fn a_failure_in_a_later_call_ends_the_program_as_at_the_end_of_main() {
     fs::write(folder.join("src/page.js"), FAILING_PAGE).unwrap();
     let output = "deferred now\nJavaScript saw it\ncaught: refused now\nmain is done\ndeferred \
                   later\nthe next call does nothing undefined\n";
-    let outcome = run(&folder);
+    let outcome = run_page(&folder);
     assert_eq!(outcome.output, output);
     assert_eq!(outcome.errors, "error: refused later\n");
     assert_eq!(outcome.code, Some(1));
-    let built = program::asterion(&["build", folder.to_str().unwrap()]);
+    let built = program::asterion(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert!(built.status.success());
     let node = Command::new("node")
         .arg(folder.join("dist/main.js"))
@@ -243,7 +243,7 @@ fn a_callback_reads_input_while_main_waits() {
     fs::write(folder.join("src/page.js"), ENDED_PAGE).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
     let output = command
-        .args(["run", folder.to_str().unwrap()])
+        .args(["run", "--target", "browser", folder.to_str().unwrap()])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

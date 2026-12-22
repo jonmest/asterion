@@ -1,5 +1,4 @@
-//! A web server and the client for real on the native target: they print the same and end the same
-//! as on JavaScript (decision 0029). Needs the runtime library next to `asterion`: `just runtime`.
+//! A web server and the client for real. Needs the runtime library next to `asterion`: `just runtime`.
 
 use crate::files::conformance::same;
 
@@ -75,8 +74,8 @@ fn main() -> Unit does Http, HttpParts, HttpServer, Async, Console, Fail[HttpErr
 
 // [PRG-18], [PRG-19]
 #[test]
-fn web_servers_and_the_client_on_native_are_those_of_javascript() {
-    let printed = same::same_on_both("native_web", WEB);
+fn a_web_server_answers_the_client_of_its_own_program() {
+    let printed = same::printed_natively("native_web", WEB);
     assert_eq!(
         printed,
         "404 text/plain; charset=utf-8 no /missing for none with 0 bytes\n\
@@ -128,8 +127,8 @@ fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
 
 // [PRG-18]
 #[test]
-fn a_request_function_whose_client_left_is_cancelled_on_native_as_on_javascript() {
-    let printed = same::same_on_both("native_left", LEFT);
+fn a_request_function_whose_client_left_is_cancelled() {
+    let printed = same::printed_natively("native_left", LEFT);
     assert_eq!(
         printed,
         "the client left: true\n\

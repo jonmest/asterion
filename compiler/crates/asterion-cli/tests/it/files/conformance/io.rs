@@ -1,5 +1,4 @@
-//! Files and connections for real on the native target: they print the same and end the same as on
-//! JavaScript (decision 0029). Needs the runtime library next to `asterion`: `just runtime`.
+//! Files and connections for real. Needs the runtime library next to `asterion`: `just runtime`.
 
 use super::same;
 
@@ -83,8 +82,8 @@ fn main() -> Unit does Net, Async, Console, Fail[NetError] {
 
 // [PRG-13]
 #[test]
-fn files_on_native_are_the_files_of_javascript() {
-    let printed = same::same_on_both("native_files", FILES);
+fn files_are_opened_read_written_and_removed() {
+    let printed = same::printed_natively("native_files", FILES);
     assert!(
         printed.ends_with("Err(FileError { path: \"data/b.txt\", problem: NotAllowed })\nhi\n")
     );
@@ -92,8 +91,8 @@ fn files_on_native_are_the_files_of_javascript() {
 
 // [PRG-17]
 #[test]
-fn connections_on_native_are_the_connections_of_javascript() {
-    let printed = same::same_on_both("native_net", NET);
+fn a_server_and_a_client_of_one_program_are_connected() {
+    let printed = same::printed_natively("native_net", NET);
     assert_eq!(
         printed,
         "Some(\"echo one\")\nSome(\"echo two\")\nRefused\nBadAddress\nBadAddress\nInUse\n\

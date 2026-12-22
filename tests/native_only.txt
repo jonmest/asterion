@@ -1,0 +1,21 @@
+# The conformance programs that only the native target can run, because they use what a browser does
+# not have (PKG-03). The other programs of native.txt do the same on both targets. A test checks
+# that the compiler refuses each of these for the browser. Paths are below tests/conformance.
+programs/PRG_12_env.ast
+programs/PRG_13_files.ast
+programs/PRG_13_saving_whole_files.ast
+programs/PRG_17_net.ast
+programs/PRG_18_failing_request_functions.ast
+programs/PRG_18_guide_examples.ast
+programs/PRG_18_tls_server.ast
+programs/PRG_18_web_server.ast
+programs/PRG_19_bodies_in_parts.ast
+programs/PRG_24_heartbeat.ast
+programs/PRG_28_database.ast
+programs/PRG_30_passwords.ast
+programs/PRG_32_aws_signatures.ast
+programs/PRG_32_digests.ast
+programs/PRG_32_dynamo.ast
+programs/PRG_32_dynamo_client.ast
+types/TYP_56_places_as_data.ast
+types/TYP_65_values_from_outside.ast

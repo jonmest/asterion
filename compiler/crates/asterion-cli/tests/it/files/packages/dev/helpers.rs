@@ -30,7 +30,7 @@ pub(crate) fn package(name: &str) -> PathBuf {
         fs::remove_dir_all(&folder).unwrap();
     }
     fs::create_dir_all(folder.join("src")).unwrap();
-    let manifest = format!("[package]\nname = \"{name}\"\n");
+    let manifest = format!("[package]\nname = \"{name}\"\ntargets = [\"browser\"]\n");
     fs::write(folder.join("asterion.toml"), manifest).unwrap();
     fs::write(folder.join("src/main.ast"), program("first")).unwrap();
     folder

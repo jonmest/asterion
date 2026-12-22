@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use crate::files::packages::helpers::{self, manifest};
+use crate::files::packages::helpers::{self, page_manifest as manifest};
 use crate::files::run::run;
 use crate::program;
 

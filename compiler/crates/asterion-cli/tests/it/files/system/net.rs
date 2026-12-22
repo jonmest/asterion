@@ -9,7 +9,6 @@ use std::process::{Command, Output, Stdio};
 use std::thread::{self, sleep};
 use std::time::Duration as Time;
 
-use super::browser;
 use super::deadline::DEADLINE;
 use crate::files::folder;
 
@@ -29,18 +28,6 @@ fn run_folder(place: &Path) -> Output {
 fn run(name: &str, source: &str) -> Output {
     let place = write_program(name, source);
     run_folder(&place)
-}
-
-fn build_folder(place: &Path) {
-    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .args(["build", place.to_str().unwrap()])
-        .output()
-        .unwrap();
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
 }
 
 fn run_within(place: &Path, limit: Time) -> Output {
@@ -181,16 +168,6 @@ fn echo_server_serves_three_clients_with_one_slow() {
     let place = write_program("system_net_echo", ECHO_SERVER);
     let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
     command.args(["run", place.to_str().unwrap()]);
-    check_echo_server(&mut command);
-}
-
-// [PRG-17], [PRG-05]
-#[test]
-fn built_program_under_node_serves_the_same_echo_server() {
-    let place = write_program("system_net_echo_node", ECHO_SERVER);
-    build_folder(&place);
-    let mut command = Command::new("node");
-    command.arg(place.join("dist/main.js"));
     check_echo_server(&mut command);
 }
 
@@ -465,115 +442,4 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
         printed.starts_with("127.0.0.1:"),
         "unexpected address: {printed}"
     );
-    build_folder(&place);
-    let mut child = Command::new("node")
-        .arg(place.join("dist/main.js"))
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    for _ in 0..750 {
-        if child.try_wait().unwrap().is_some() {
-            let output = child.wait_with_output().unwrap();
-            assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
-            assert_eq!(output.status.code(), Some(0));
-            return;
-        }
-        sleep(Time::from_millis(20));
-    }
-    drop(child.kill());
-    panic!("the built program did not end with its listener open");
-}
-
-// [PRG-17], [PRG-05], [PRG-11]
-#[test]
-fn listen_and_connect_fail_with_not_allowed_without_node_net() {
-    let source = r#"import std/console with Console
-import std/net with Net, NetError
-
-fn problem[T](result: Result[T, NetError]) -> String {
-  match result {
-    Ok(_) => "ok"
-    Err(error) => match error.problem {
-      NotAllowed => "NotAllowed"
-      _ => "other"
-    }
-  }
-}
-
-fn main() -> Unit does Console, Net {
-  let listen = try Net.listen("127.0.0.1:80")
-  let connect = try Net.connect("127.0.0.1:80")
-  Console.print_line("${problem(listen)} ${problem(connect)}")
-}
-"#;
-    let place = write_program("system_net_browser", source);
-    build_folder(&place);
-    let js = fs::read_to_string(place.join("dist/main.js")).unwrap();
-    let wrapper = format!(
-        "const logs = [];\nconst errors = [];\nconst saved = globalThis.process;\n\
-         globalThis.process = undefined;\nconsole.log = (line) => logs.push(line);\n\
-         console.error = (line) => errors.push(line);\n{js}\n\
-         {}\n",
-        browser::capture(1)
-    );
-    let file = place.join("dist/browser.mjs");
-    fs::write(&file, wrapper).unwrap();
-    let ran = Command::new("node").arg(&file).output().unwrap();
-    assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
-    assert_eq!(
-        String::from_utf8(ran.stdout).unwrap(),
-        "NotAllowed NotAllowed::"
-    );
-}
-
-// [PRG-17], [EFF-20], [FFI-23], [PRG-05]
-#[test]
-fn a_late_panic_closes_an_open_listener() {
-    let source = r#"import std/async with Async
-import std/clock with Duration
-import std/console with Console
-import std/foreign with IO
-import std/net with Net, NetError
-
-extern "js" from "./native.js" {
-  fn later(ms: i32, f: kept fn() -> Unit) -> Unit does IO
-}
-
-fn main() -> Unit does Async, Console, Net, IO, Fail[NetError] {
-  let listener = Net.listen("127.0.0.1:0")
-  Console.print("ready")
-  later(100, fn() panic("cb_boom"))
-  Async.sleep(Duration.seconds(5))
-  Net.stop(listener)
-}
-"#;
-    let place = write_program("system_net_late_panic", source);
-    fs::write(
-        place.join("src/native.js"),
-        "export const later = (ms, f) => { setTimeout(f, ms); };\n",
-    )
-    .unwrap();
-    build_folder(&place);
-    let mut child = Command::new("node")
-        .arg(place.join("dist/main.js"))
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    for _ in 0..300 {
-        if child.try_wait().unwrap().is_some() {
-            let output = child.wait_with_output().unwrap();
-            assert_eq!(output.status.code(), Some(101));
-            assert_eq!(String::from_utf8(output.stdout).unwrap(), "ready");
-            assert_eq!(
-                String::from_utf8(output.stderr).unwrap(),
-                "panic: cb_boom\n  src/main.ast:14 in a function in main\n"
-            );
-            return;
-        }
-        sleep(Time::from_millis(50));
-    }
-    drop(child.kill());
-    panic!("the program did not stop after the late panic");
 }

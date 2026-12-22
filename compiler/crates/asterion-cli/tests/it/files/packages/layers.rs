@@ -6,7 +6,7 @@ use crate::program;
 
 /// A manifest with the layers that `layers` lists.
 fn layered(name: &str, layers: &str) -> String {
-    format!("[package]\nname = \"{name}\"\n\n[layers]\n{layers}")
+    format!("[package]\nname = \"{name}\"\ntargets = [\"browser\"]\n\n[layers]\n{layers}")
 }
 
 /// A dependency `money` and one called `numbers`, which are used by the layer tests.

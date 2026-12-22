@@ -1,7 +1,7 @@
-# The conformance programs that the native target runs as JavaScript does (decision 0029). The
-# test native_programs_do_what_javascript_does runs each on both targets. Paths are below
-# tests/conformance. Add a file once it passes; `cargo xtask ratchet` then lowers the number of
-# conformance files not on the native target.
+# The conformance programs that the native target runs (decision 0029). The test
+# native_programs_do_what_javascript_does runs each on both targets, except those in
+# native_only.txt. Paths are below tests/conformance. Add a file once it passes; `cargo xtask ratchet`
+# then lowers the number of conformance files not on the native target.
 effects/EFF_01_effect_operations.ast
 effects/EFF_02_clauses_of_generic_operations.ast
 effects/EFF_02_clauses_that_name_operation_types.ast

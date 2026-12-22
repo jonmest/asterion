@@ -1,6 +1,6 @@
-//! The client on the native target against servers of the same program: answers that point
-//! elsewhere are followed as `fetch` of Node follows them, and connections are kept between
-//! requests, also when the server closes them. Both targets print the same.
+//! The client of both targets against servers that are native programs: answers that point
+//! elsewhere are followed as `fetch` follows them, and connections are kept between requests, also
+//! when the server closes them. Both targets print the same.
 
 use std::collections::BTreeSet;
 
@@ -57,7 +57,10 @@ fn route(request: Request) -> Response {
   let host = shown("host").split(":").first().unwrap_or("-")
   http.response(200, "${request.method} ${path} q=${query} ${body} bytes, type ${shown("content-type")}, authorization ${shown("authorization")}, cookie ${shown("cookie")}, host ${host}")
 }
+"#;
 
+/// What the client shows of an answer.
+const SHOWN: &str = r#"
 fn kind(problem: HttpProblem) -> String {
   match problem {
     BadUrl => "BadUrl"
@@ -91,59 +94,87 @@ fn asked(method: Method, url: String) -> Request {
 
 /// The client: kept connections, then answers that point elsewhere.
 const MAIN: &str = r#"
-fn main() -> Unit does Http, HttpParts, HttpServer, Net, Async, Console, Fail[HttpError] {
-  let ended = try async.scope(fn(scope) {
-    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
-    let raw_address = net.address(listener)
-    Net.stop(listener)
-    async.start(scope, fn() { let _ = try net.serve(raw_address, raw) })
-    let server = HttpServer.listen("127.0.0.1:0")
-    let address = http.address(server)
-    HttpServer.stop(server)
+fn main() -> Unit does Http, Console, Fail[HttpError] {
+  let address = "ADDRESS"
+  let raw_base = "http://RAW"
+  let again = [0, 1, 2].map(fn(_) (try http.get("${raw_base}/keep")).map(fn(r) http.text(r)))
+  print_line("kept: ${again[0] == again[1] || again[1] == again[2] || again[0] == again[2]}")
+  let closed = [0, 1, 2].map(fn(_) shown(try http.get("${raw_base}/close")).starts_with("200"))
+  print_line("closed by the server: ${closed.debug()}")
+  let base = "http://${address}"
+  for status in ["301", "302", "303", "307", "308"] {
+    for method in [Method.Post, Method.Put] {
+      print_line("${status} ${method}: ${shown(try http.send(asked(method, to("${base}/r${status}", "/end"))))}")
+    }
+  }
+  let other = "http://localhost:${address.split(":").last().unwrap_or("")}/end"
+  print_line("other origin: ${shown(try http.send(asked(Get, to("${base}/r302", other))))}")
+  print_line("relative: ${shown(try http.get(to("${base}/a/b/r302", "../c?q=1")))}")
+  print_line("no location: ${shown(try http.get("${base}/r302"))}")
+  print_line("300: ${shown(try http.get(to("${base}/r300", "/end")))}")
+  print_line("304: ${shown(try http.get(to("${base}/r304", "/end")))}")
+  print_line("loop: ${shown(try http.get("${base}/loop"))}")
+  print_line("ftp: ${shown(try http.get(to("${base}/r302", "ftp://example.com/")))}")
+}
+"#;
+
+/// A body in parts cannot be sent again, which only the native target has.
+const PARTS: &str = r#"
+fn main() -> Unit does Http, HttpParts, Console {
+  let base = "http://ADDRESS"
+  let parts = fn(status) shown(try http.send_stream(http.request(Post, to("${base}/r${status}", "/end")), fn(out) {
+    http.write_text(out, "abc")
+  }))
+  print_line("in parts, 307: ${parts("307")}")
+  print_line("in parts, 303: ${parts("303")}")
+}
+"#;
+
+/// The servers print where they listen, and then go on until the test ends.
+const SERVE: &str = r#"
+fn main() -> Unit does HttpServer, Net, Async, Console, Fail[HttpError], Fail[NetError] {
+  let server = HttpServer.listen("127.0.0.1:0")
+  let address = http.address(server)
+  HttpServer.stop(server)
+  let listener = Net.listen("127.0.0.1:0")
+  async.scope(fn(scope) {
     async.start(scope, fn() http.serve(address, route))
-    let raw_base = "http://${raw_address}"
-    while (try http.get("${raw_base}/ready")).is_err() || (try http.get("http://${address}/ready")).is_err() {
-      Async.sleep(Duration.millis(10))
+    print_line(address)
+    print_line(net.address(listener))
+    while true {
+      let connection = Net.accept(listener)
+      async.start(scope, fn() raw(connection))
     }
-    let again = [0, 1, 2].map(fn(_) (try http.get("${raw_base}/keep")).map(fn(r) http.text(r)))
-    print_line("kept: ${again[0] == again[1] || again[1] == again[2] || again[0] == again[2]}")
-    let closed = [0, 1, 2].map(fn(_) shown(try http.get("${raw_base}/close")).starts_with("200"))
-    print_line("closed by the server: ${closed.debug()}")
-    let base = "http://${address}"
-    for status in ["301", "302", "303", "307", "308"] {
-      for method in [Method.Post, Method.Put] {
-        print_line("${status} ${method}: ${shown(try http.send(asked(method, to("${base}/r${status}", "/end"))))}")
-      }
-    }
-    let other = "http://localhost:${address.split(":").last().unwrap_or("")}/end"
-    print_line("other origin: ${shown(try http.send(asked(Get, to("${base}/r302", other))))}")
-    print_line("relative: ${shown(try http.get(to("${base}/a/b/r302", "../c?q=1")))}")
-    print_line("no location: ${shown(try http.get("${base}/r302"))}")
-    print_line("300: ${shown(try http.get(to("${base}/r300", "/end")))}")
-    print_line("304: ${shown(try http.get(to("${base}/r304", "/end")))}")
-    print_line("loop: ${shown(try http.get("${base}/loop"))}")
-    print_line("ftp: ${shown(try http.get(to("${base}/r302", "ftp://example.com/")))}")
-    let parts = fn(status) shown(try http.send_stream(http.request(Post, to("${base}/r${status}", "/end")), fn(out) {
-      http.write_text(out, "abc")
-    }))
-    print_line("in parts, 307: ${parts("307")}")
-    print_line("in parts, 303: ${parts("303")}")
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
   })
-  print_line(ended.map_err(fn(error) error.url).debug())
 }
 "#;
 
 // [PRG-16], [PRG-19]
 #[test]
 fn the_client_on_native_keeps_connections_and_follows_answers_as_fetch_does() {
-    let imports = "import std/async with Async\n\
-                   import std/clock with Duration\n\
-                   import std/http with HttpError, Http, HttpParts, HttpProblem, HttpServer, \
-                   Method, Request, Response\n\
-                   import std/net with Connection, Net, NetError\n";
-    let source = format!("{imports}{RAW}{ROUTE}{MAIN}");
-    let printed = same::same_on_both("native_client", &source);
+    let serves = "import std/async with Async\n\
+                  import std/http with HttpError, HttpServer, Request, Response\n\
+                  import std/net with Connection, Net, NetError\n";
+    let serving = same::serving("native_client", &format!("{serves}{RAW}{ROUTE}{SERVE}"), 2);
+    let [address, raw] = serving.addresses.as_slice() else {
+        panic!("two servers listen");
+    };
+    let asks = |imports: &str, main: &str| {
+        let main = main.replace("ADDRESS", address).replace("RAW", raw);
+        format!("import std/http with {imports}\n{SHOWN}{main}")
+    };
+    let of_both = "Http, HttpError, HttpProblem, Method, Request, Response";
+    let printed = same::same_on_both("native_client", &asks(of_both, MAIN));
+    let in_parts = asks(
+        "Http, HttpError, HttpParts, HttpProblem, Method, Request, Response",
+        PARTS,
+    );
+    let in_parts = same::printed_natively("native_client_parts", &in_parts);
+    let last = "in parts, 303: 200 GET /end q=- 0 bytes";
+    assert!(
+        in_parts.starts_with("in parts, 307: NoAnswer\n") && in_parts.contains(last),
+        "{in_parts}"
+    );
     let end = |method: &str, bytes: u8, kind: &str| {
         format!(
             "{method} /end q=- {bytes} bytes, type {kind}, authorization secret, cookie c=1, host"
@@ -184,9 +215,6 @@ fn the_client_on_native_keeps_connections_and_follows_answers_as_fetch_does() {
             "304: 304 ",
             "loop: NoAnswer",
             "ftp: NoAnswer",
-            "in parts, 307: NoAnswer",
-            "in parts, 303: 200 GET /end q=- 0",
-            "Err(\"the end\")",
         ],
         "{printed}"
     );
@@ -198,9 +226,7 @@ fn the_client_on_native_keeps_connections_and_follows_answers_as_fetch_does() {
 }
 /// A server that answers with bodies compressed with gzip, deflate, raw deflate, or with a wrong
 /// gzip body, and says which `accept-encoding` the client sent.
-const COMPRESSED: &str = r#"import std/clock with Duration
-import std/async with Async
-import std/http with HttpError, Http, HttpProblem, Response
+const COMPRESSED_SERVER: &str = r#"import std/async with Async
 import std/net with Connection, Net, NetError
 
 fn response(path: String) -> Array[u8] {
@@ -250,6 +276,10 @@ fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
     if path == "/ready" { return }
   }
 }
+"#;
+
+/// What the client asks it.
+const COMPRESSED: &str = r#"import std/http with HttpError, Http, HttpProblem, Response
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -272,45 +302,32 @@ fn shown(result: Result[Response, HttpError]) -> String {
   }
 }
 
-fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
-  let ended = try async.scope(fn(scope) {
-    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
-    let address = net.address(listener)
-    Net.stop(listener)
-    async.start(scope, fn() { let _ = try net.serve(address, answer) })
-    let base = "http://${address}"
-    while (try http.get("${base}/ready")).is_err() {
-      Async.sleep(Duration.millis(10))
-    }
-    print_line("accept-encoding: ${shown(try http.get("${base}/accept-encoding"))}")
-    print_line("gzip: ${shown(try http.get("${base}/gzip"))}")
-    print_line("deflate: ${shown(try http.get("${base}/deflate"))}")
-    print_line("raw deflate: ${shown(try http.get("${base}/raw"))}")
-    print_line("bad gzip: ${shown(try http.get("${base}/bad-gzip"))}")
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+fn main() -> Unit does Http, Console, Fail[HttpError] {
+  let address = "ADDRESS"
+  let base = "http://${address}"
+  print_line("accept-encoding: ${shown(try http.get("${base}/accept-encoding"))}")
+  print_line("gzip: ${shown(try http.get("${base}/gzip"))}")
+  print_line("deflate: ${shown(try http.get("${base}/deflate"))}")
+  print_line("raw deflate: ${shown(try http.get("${base}/raw"))}")
+  print_line("bad gzip: ${shown(try http.get("${base}/bad-gzip"))}")
 }
 "#;
 
 // [PRG-16]
 #[test]
 fn the_client_sends_accept_encoding_and_decodes_gzip_and_deflate_as_node_does() {
-    let printed = same::same_on_both("native_compressed", COMPRESSED);
+    let printed = same::same_client("native_compressed", COMPRESSED_SERVER, COMPRESSED);
     assert_eq!(
         printed,
         "accept-encoding: 200 gzip, deflate, br, zstd\n\
          gzip: 200 hello\n\
          deflate: 200 hello\n\
          raw deflate: 200 hello\n\
-         bad gzip: NoAnswer\n\
-         Err(\"the end\")\n"
+         bad gzip: NoAnswer\n"
     );
 }
 /// A server that answers with the `user-agent` header that it received, in any case of its name.
-const AGENT: &str = r#"import std/clock with Duration
-import std/async with Async
-import std/http with HttpError, Http, HttpProblem, Response
+const AGENT_SERVER: &str = r#"import std/async with Async
 import std/net with Connection, Net, NetError
 
 fn response(path: String) -> Array[u8] {
@@ -361,6 +378,10 @@ fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
     if path == "/ready" { return }
   }
 }
+"#;
+
+/// What the client asks it.
+const AGENT: &str = r#"import std/http with HttpError, Http, HttpProblem, Response
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -383,43 +404,30 @@ fn shown(result: Result[Response, HttpError]) -> String {
   }
 }
 
-fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
-  let ended = try async.scope(fn(scope) {
-    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
-    let address = net.address(listener)
-    Net.stop(listener)
-    async.start(scope, fn() { let _ = try net.serve(address, answer) })
-    let base = "http://${address}"
-    while (try http.get("${base}/ready")).is_err() {
-      Async.sleep(Duration.millis(10))
-    }
-    print_line("default: ${shown(try http.get("${base}/user-agent"))}")
-    let custom = http.request(Get, "${base}/user-agent").with_header("user-agent", "mine")
-    print_line("custom: ${shown(try http.send(custom))}")
-    let upper = http.request(Get, "${base}/user-agent").with_header("User-Agent", "upper")
-    print_line("upper: ${shown(try http.send(upper))}")
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+fn main() -> Unit does Http, Console, Fail[HttpError] {
+  let address = "ADDRESS"
+  let base = "http://${address}"
+  print_line("default: ${shown(try http.get("${base}/user-agent"))}")
+  let custom = http.request(Get, "${base}/user-agent").with_header("user-agent", "mine")
+  print_line("custom: ${shown(try http.send(custom))}")
+  let upper = http.request(Get, "${base}/user-agent").with_header("User-Agent", "upper")
+  print_line("upper: ${shown(try http.send(upper))}")
 }
 "#;
 
 // [PRG-16]
 #[test]
 fn the_client_sends_asterion_as_its_user_agent_on_both_targets() {
-    let printed = same::same_on_both("native_agent", AGENT);
+    let printed = same::same_client("native_agent", AGENT_SERVER, AGENT);
     assert_eq!(
         printed,
         "default: 200 asterion\n\
          custom: 200 mine\n\
-         upper: 200 upper\n\
-         Err(\"the end\")\n"
+         upper: 200 upper\n"
     );
 }
 /// A server that sorts and answers the headers of each request that it receives.
-const HEADERS: &str = r#"import std/clock with Duration
-import std/async with Async
-import std/http with HttpError, Http, Response
+const HEADERS_SERVER: &str = r#"import std/async with Async
 import std/net with Connection, Net, NetError
 
 fn answer(connection: Connection) -> Unit does Net, Async {
@@ -455,6 +463,10 @@ fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
     if path == "/ready" { return }
   }
 }
+"#;
+
+/// What the client asks it.
+const HEADERS: &str = r#"import std/http with HttpError, Http, Response
 
 fn shown(result: Result[Response, HttpError], port: String) -> String {
   match result {
@@ -463,37 +475,27 @@ fn shown(result: Result[Response, HttpError], port: String) -> String {
   }
 }
 
-fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
-  let ended = try async.scope(fn(scope) {
-    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
-    let address = net.address(listener)
-    let port = address.split(":").last().unwrap_or("")
-    Net.stop(listener)
-    async.start(scope, fn() { let _ = try net.serve(address, answer) })
-    let base = "http://127.0.0.1:${port}"
-    while (try http.get("${base}/ready")).is_err() {
-      Async.sleep(Duration.millis(10))
-    }
-    print_line("default:")
-    print_line(shown(try http.get("${base}/headers"), port))
-    print_line("upper host:")
-    print_line(shown(try http.get("http://LOCALHOST:${port}/headers"), port))
-    let custom = http.request(Get, "${base}/headers").with_header("accept", "text/plain").with_header("connection", "close")
-    print_line("custom:")
-    print_line(shown(try http.send(custom), port))
-    let posted = http.request(Post, "${base}/headers").with_text("hi")
-    print_line("post:")
-    print_line(shown(try http.send(posted), port))
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+fn main() -> Unit does Http, Console, Fail[HttpError] {
+  let address = "ADDRESS"
+  let port = address.split(":").last().unwrap_or("")
+  let base = "http://127.0.0.1:${port}"
+  print_line("default:")
+  print_line(shown(try http.get("${base}/headers"), port))
+  print_line("upper host:")
+  print_line(shown(try http.get("http://LOCALHOST:${port}/headers"), port))
+  let custom = http.request(Get, "${base}/headers").with_header("accept", "text/plain").with_header("connection", "close")
+  print_line("custom:")
+  print_line(shown(try http.send(custom), port))
+  let posted = http.request(Post, "${base}/headers").with_text("hi")
+  print_line("post:")
+  print_line(shown(try http.send(posted), port))
 }
 "#;
 
 // [PRG-16]
 #[test]
 fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
-    let printed = same::same_on_both("native_headers", HEADERS);
+    let printed = same::same_client("native_headers", HEADERS_SERVER, HEADERS);
     let block = |lines: &[&str]| lines.join("\n");
     let default = block(&[
         "accept-encoding: gzip, deflate, br, zstd",
@@ -522,13 +524,11 @@ fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
         .collect::<Vec<_>>()
         .join("\n");
     expected.push_str(&posted_sorted);
-    expected.push_str("\nErr(\"the end\")\n");
+    expected.push_str("\n");
     assert_eq!(printed, expected);
 }
 /// A server that answers with the request line and the headers that it received, in order.
-const URLS: &str = r#"import std/clock with Duration
-import std/async with Async
-import std/http with HttpError, Http, HttpProblem, Response
+const URLS_SERVER: &str = r#"import std/async with Async
 import std/net with Connection, Net, NetError
 
 fn answer(connection: Connection) -> Unit does Net, Async {
@@ -553,6 +553,10 @@ fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
     if path == "/ready" { return }
   }
 }
+"#;
+
+/// What the client asks it.
+const URLS: &str = r#"import std/http with HttpError, Http, HttpProblem, Response
 
 fn shown(result: Result[Response, HttpError], port: String) -> String {
   match result {
@@ -575,42 +579,32 @@ fn kind(problem: HttpProblem) -> String {
   }
 }
 
-fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
-  let ended = try async.scope(fn(scope) {
-    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
-    let address = net.address(listener)
-    let port = address.split(":").last().unwrap_or("")
-    Net.stop(listener)
-    async.start(scope, fn() { let _ = try net.serve(address, answer) })
-    let base = "http://127.0.0.1:${port}"
-    while (try http.get("${base}/ready")).is_err() {
-      Async.sleep(Duration.millis(10))
-    }
-    for url in [
-      "${base}/x\u{e9}",
-      "${base}/a b?q=é#x",
-      "${base}/../x/./y",
-      "http://ｌｏｃａｌｈｏｓｔ:${port}/echo#frag",
-      "http://127.0.0.1:${port}/echo#frag",
-    ] {
-      print_line("request:")
-      print_line(shown(try http.get(url), port))
-    }
-    let credentials = try http.get("http://user:pass@127.0.0.1:${port}/echo")
-    match credentials {
-      Ok(_) => print_line("credentials: ok")
-      Err(error) => print_line("credentials: ${kind(error.problem).replace(port, "PORT")}")
-    }
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+fn main() -> Unit does Http, Console, Fail[HttpError] {
+  let address = "ADDRESS"
+  let port = address.split(":").last().unwrap_or("")
+  let base = "http://127.0.0.1:${port}"
+  for url in [
+    "${base}/x\u{e9}",
+    "${base}/a b?q=é#x",
+    "${base}/../x/./y",
+    "http://ｌｏｃａｌｈｏｓｔ:${port}/echo#frag",
+    "http://127.0.0.1:${port}/echo#frag",
+  ] {
+    print_line("request:")
+    print_line(shown(try http.get(url), port))
+  }
+  let credentials = try http.get("http://user:pass@127.0.0.1:${port}/echo")
+  match credentials {
+    Ok(_) => print_line("credentials: ok")
+    Err(error) => print_line("credentials: ${kind(error.problem).replace(port, "PORT")}")
+  }
 }
 "#;
 
 // [PRG-16]
 #[test]
 fn the_client_reads_urls_as_a_browser_does_on_both_targets() {
-    let printed = same::same_on_both("native_urls", URLS);
+    let printed = same::same_client("native_urls", URLS_SERVER, URLS);
     let headers = "accept-encoding: gzip, deflate, br, zstd\n\
                    accept-language: *\n\
                    accept: */*\n\
@@ -628,13 +622,11 @@ fn the_client_reads_urls_as_a_browser_does_on_both_targets() {
         request("GET /echo HTTP/1.1", "127.0.0.1"),
     ]
     .join("\n");
-    expected.push_str("\ncredentials: NoAnswer\nErr(\"the end\")\n");
+    expected.push_str("\ncredentials: NoAnswer\n");
     assert_eq!(printed, expected);
 }
 /// A server that closes in the middle of a body or sends a header of 20,000 bytes.
-const PROBLEMS: &str = r#"import std/clock with Duration
-import std/async with Async
-import std/http with HttpError, Http, HttpProblem
+const PROBLEMS_SERVER: &str = r#"import std/async with Async
 import std/net with Connection, Net, NetError
 
 fn answer(connection: Connection) -> Unit does Net, Async {
@@ -661,6 +653,10 @@ fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
     if path == "/ready" { return }
   }
 }
+"#;
+
+/// What the client asks it.
+const PROBLEMS: &str = r#"import std/http with HttpError, Http, HttpProblem
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -676,66 +672,54 @@ fn kind(problem: HttpProblem) -> String {
   }
 }
 
-fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
-  let ended = try async.scope(fn(scope) {
-    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
-    let address = net.address(listener)
-    Net.stop(listener)
-    async.start(scope, fn() { let _ = try net.serve(address, answer) })
-    let base = "http://${address}"
-    while (try http.get("${base}/ready")).is_err() {
-      Async.sleep(Duration.millis(10))
-    }
-    http.opened(http.request(Get, "${base}/closemid"), fn(stream) {
-      let mut got = 0
-      let mut failed = "-"
-      let mut done = false
-      while !done {
-        let step: Result[Array[u8], HttpError] = try Http.read(stream, 1000)
-        match step {
-          Ok(bytes) => {
-            if bytes.len() == 0 { done = true } else { got = got + bytes.len() }
-          }
-          Err(error) => {
-            failed = kind(error.problem)
-            done = true
-          }
+fn main() -> Unit does Http, Console, Fail[HttpError] {
+  let address = "ADDRESS"
+  let base = "http://${address}"
+  http.opened(http.request(Get, "${base}/closemid"), fn(stream) {
+    let mut got = 0
+    let mut failed = "-"
+    let mut done = false
+    while !done {
+      let step: Result[Array[u8], HttpError] = try Http.read(stream, 1000)
+      match step {
+        Ok(bytes) => {
+          if bytes.len() == 0 { done = true } else { got = got + bytes.len() }
+        }
+        Err(error) => {
+          failed = kind(error.problem)
+          done = true
         }
       }
-      print_line("closemid: ${got} ${failed}")
-    })
-    match (try http.get("${base}/small")) {
-      Ok(response) => print_line("small: ${response.status}")
-      Err(error) => print_line("small: ${kind(error.problem)}")
     }
-    match (try http.get("${base}/large")) {
-      Ok(_) => print_line("large: ok")
-      Err(error) => print_line("large: ${kind(error.problem)}")
-    }
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
+    print_line("closemid: ${got} ${failed}")
   })
-  print_line(ended.map_err(fn(error) error.url).debug())
+  match (try http.get("${base}/small")) {
+    Ok(response) => print_line("small: ${response.status}")
+    Err(error) => print_line("small: ${kind(error.problem)}")
+  }
+  match (try http.get("${base}/large")) {
+    Ok(_) => print_line("large: ok")
+    Err(error) => print_line("large: ${kind(error.problem)}")
+  }
 }
 "#;
 
 // [PRG-16]
 #[test]
 fn the_client_reports_a_body_cut_short_and_large_headers_as_fetch_does() {
-    let printed = same::same_on_both("native_problems", PROBLEMS);
+    let printed = same::same_client("native_problems", PROBLEMS_SERVER, PROBLEMS);
     assert_eq!(
         printed,
         "closemid: 10 Closed\n\
          small: 200\n\
-         large: NoAnswer\n\
-         Err(\"the end\")\n"
+         large: NoAnswer\n"
     );
 }
 /// A server that answers with bodies compressed with gzip, deflate, raw deflate, brotli, zstd, or
 /// several of them one after another, in whole or in parts, and says which `accept-encoding` the
 /// client sent.
-const CODINGS: &str = r#"import std/clock with Duration
-import std/async with Async
-import std/http with HttpError, Http, HttpProblem, Response
+const CODINGS_SERVER: &str = r#"import std/async with Async
+import std/clock with Duration
 import std/net with Connection, Net, NetError
 
 fn body_for(path: String) -> Array[u8] {
@@ -828,6 +812,10 @@ fn answer_one(connection: local Connection) -> Unit does Net, Async, Fail[NetErr
     if path == "/ready" { return }
   }
 }
+"#;
+
+/// What the client asks it.
+const CODINGS: &str = r#"import std/http with HttpError, Http, HttpProblem, Response
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -850,46 +838,36 @@ fn shown(result: Result[Response, HttpError]) -> String {
   }
 }
 
-fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
-  let ended = try async.scope(fn(scope) {
-    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
-    let address = net.address(listener)
-    Net.stop(listener)
-    async.start(scope, fn() { let _ = try net.serve(address, answer) })
-    let base = "http://${address}"
-    while (try http.get("${base}/ready")).is_err() {
-      Async.sleep(Duration.millis(10))
-    }
-    print_line("gzip: ${shown(try http.get("${base}/gzip"))}")
-    print_line("deflate: ${shown(try http.get("${base}/deflate"))}")
-    print_line("raw deflate: ${shown(try http.get("${base}/raw"))}")
-    print_line("br: ${shown(try http.get("${base}/br"))}")
-    print_line("zstd: ${shown(try http.get("${base}/zstd"))}")
-    print_line("stacked: ${shown(try http.get("${base}/stacked"))}")
-    print_line("br then gzip: ${shown(try http.get("${base}/br-gzip"))}")
-    let custom = http.request(Get, "${base}/accept-encoding").with_header("accept-encoding", "gzip, deflate, br, zstd")
-    print_line("custom accept-encoding: ${shown(try http.send(custom))}")
-    for path in ["/parts-br", "/parts-zstd", "/parts-stacked"] {
-      http.opened(http.request(Get, "${base}${path}"), fn(stream) {
-        let mut text = ""
-        let mut part = Http.read(stream, 2)
-        while part.len() > 0 {
-          text = "${text}${String.from_bytes(part).unwrap_or("?")}"
-          part = Http.read(stream, 2)
-        }
-        print_line("${path}: ${http.status(stream)} ${text}")
-      })
-    }
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+fn main() -> Unit does Http, Console, Fail[HttpError] {
+  let address = "ADDRESS"
+  let base = "http://${address}"
+  print_line("gzip: ${shown(try http.get("${base}/gzip"))}")
+  print_line("deflate: ${shown(try http.get("${base}/deflate"))}")
+  print_line("raw deflate: ${shown(try http.get("${base}/raw"))}")
+  print_line("br: ${shown(try http.get("${base}/br"))}")
+  print_line("zstd: ${shown(try http.get("${base}/zstd"))}")
+  print_line("stacked: ${shown(try http.get("${base}/stacked"))}")
+  print_line("br then gzip: ${shown(try http.get("${base}/br-gzip"))}")
+  let custom = http.request(Get, "${base}/accept-encoding").with_header("accept-encoding", "gzip, deflate, br, zstd")
+  print_line("custom accept-encoding: ${shown(try http.send(custom))}")
+  for path in ["/parts-br", "/parts-zstd", "/parts-stacked"] {
+    http.opened(http.request(Get, "${base}${path}"), fn(stream) {
+      let mut text = ""
+      let mut part = Http.read(stream, 2)
+      while part.len() > 0 {
+        text = "${text}${String.from_bytes(part).unwrap_or("?")}"
+        part = Http.read(stream, 2)
+      }
+      print_line("${path}: ${http.status(stream)} ${text}")
+    })
+  }
 }
 "#;
 
 // [PRG-16]
 #[test]
 fn the_client_decodes_brotli_and_zstd_as_fetch_does_on_both_targets() {
-    let printed = same::same_on_both("native_codings", CODINGS);
+    let printed = same::same_client("native_codings", CODINGS_SERVER, CODINGS);
     assert_eq!(
         printed,
         "gzip: 200 hello\n\
@@ -902,14 +880,11 @@ fn the_client_decodes_brotli_and_zstd_as_fetch_does_on_both_targets() {
          custom accept-encoding: 200 gzip, deflate, br, zstd\n\
          /parts-br: 200 hello\n\
          /parts-zstd: 200 hello\n\
-         /parts-stacked: 200 hello\n\
-         Err(\"the end\")\n"
+         /parts-stacked: 200 hello\n"
     );
 }
 /// A server that answers with broken or cut-off bodies for each encoding.
-const BROKEN_ANSWERS: &str = r#"import std/clock with Duration
-import std/async with Async
-import std/http with HttpError, Http, HttpProblem, Response
+const BROKEN_ANSWERS_SERVER: &str = r#"import std/async with Async
 import std/net with Connection, Net, NetError
 
 fn body_for(path: String) -> Array[u8] {
@@ -969,6 +944,10 @@ fn answer_one(connection: local Connection) -> Unit does Net, Fail[NetError] {
     if path == "/ready" { return }
   }
 }
+"#;
+
+/// What the client asks it.
+const BROKEN_ANSWERS: &str = r#"import std/http with HttpError, Http, HttpProblem, Response
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -991,42 +970,26 @@ fn shown(result: Result[Response, HttpError]) -> String {
   }
 }
 
-fn main() -> Unit does Http, Net, Async, Console, Fail[HttpError] {
-  let ended = try async.scope(fn(scope) {
-    let listener = (try Net.listen("127.0.0.1:0")).unwrap_or_else(fn(_) panic("no listener"))
-    let address = net.address(listener)
-    Net.stop(listener)
-    async.start(scope, fn() { let _ = try net.serve(address, answer) })
-    let base = "http://${address}"
-    while (try http.get("${base}/ready")).is_err() {
-      Async.sleep(Duration.millis(10))
-    }
-    print_line("bad gzip: ${shown(try http.get("${base}/bad-gzip"))}")
-    print_line("cut gzip: ${shown(try http.get("${base}/cut-gzip"))}")
-    print_line("bad deflate: ${shown(try http.get("${base}/bad-deflate"))}")
-    print_line("cut deflate: ${shown(try http.get("${base}/cut-deflate"))}")
-    print_line("bad br: ${shown(try http.get("${base}/bad-br"))}")
-    print_line("cut br: ${shown(try http.get("${base}/cut-br"))}")
-    print_line("bad zstd: ${shown(try http.get("${base}/bad-zstd"))}")
-    print_line("cut zstd: ${shown(try http.get("${base}/cut-zstd"))}")
-    Fail.raise(HttpError { url: "the end", problem: BadUrl })
-  })
-  print_line(ended.map_err(fn(error) error.url).debug())
+fn main() -> Unit does Http, Console, Fail[HttpError] {
+  let address = "ADDRESS"
+  let base = "http://${address}"
+  print_line("bad gzip: ${shown(try http.get("${base}/bad-gzip"))}")
+  print_line("cut gzip: ${shown(try http.get("${base}/cut-gzip"))}")
+  print_line("bad deflate: ${shown(try http.get("${base}/bad-deflate"))}")
+  print_line("cut deflate: ${shown(try http.get("${base}/cut-deflate"))}")
+  print_line("bad br: ${shown(try http.get("${base}/bad-br"))}")
+  print_line("cut br: ${shown(try http.get("${base}/cut-br"))}")
+  print_line("bad zstd: ${shown(try http.get("${base}/bad-zstd"))}")
+  print_line("cut zstd: ${shown(try http.get("${base}/cut-zstd"))}")
 }
 "#;
 
 // [PRG-16]
 #[test]
 fn the_client_fails_on_broken_and_cut_off_answers_as_it_does_for_gzip() {
-    let place = same::package("native_broken_answers_native", BROKEN_ANSWERS);
-    let output = same::run(&place, &["--target", "native"]);
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    let printed = same::native_client("native_broken", BROKEN_ANSWERS_SERVER, BROKEN_ANSWERS);
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
+        printed,
         "bad gzip: NoAnswer\n\
          cut gzip: NoAnswer\n\
          bad deflate: NoAnswer\n\
@@ -1034,7 +997,6 @@ fn the_client_fails_on_broken_and_cut_off_answers_as_it_does_for_gzip() {
          bad br: NoAnswer\n\
          cut br: NoAnswer\n\
          bad zstd: NoAnswer\n\
-         cut zstd: NoAnswer\n\
-         Err(\"the end\")\n"
+         cut zstd: NoAnswer\n"
     );
 }

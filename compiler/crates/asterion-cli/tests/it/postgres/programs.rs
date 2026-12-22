@@ -154,12 +154,19 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
 // [PRG-28]
 #[test]
 fn a_program_that_connects_cannot_become_javascript() {
-    let expected = "error: this program connects to Postgres, which only the native target can: \
-                    use `--target native`\n";
+    let expected = "error[PKG-03]: `std/postgres` works only in native programs";
     for command in ["build", "run"] {
-        let output = asterion(&[command, &program("scripted/main.ast")], "");
+        let output = asterion(
+            &[
+                command,
+                "--target",
+                "browser",
+                &program("scripted/main.ast"),
+            ],
+            "",
+        );
         assert!(!output.status.success());
-        assert_eq!(text(&output.stderr), expected);
+        assert!(text(&output.stderr).contains(expected), "{output:?}");
     }
 }
 

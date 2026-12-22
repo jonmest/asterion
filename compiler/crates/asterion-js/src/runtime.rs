@@ -393,10 +393,7 @@ mod tests {
             parts.used("$.convert_i32_to_f64(x)"),
             ["core", "numbers", "end"]
         );
-        assert_eq!(
-            parts.used("$.system.Files"),
-            ["core", "text", "files", "end"]
-        );
+        assert_eq!(parts.used("$.system.Http"), ["core", "http", "end"]);
         assert_eq!(
             parts.used("$.foreign.i32"),
             ["core", "numbers", "foreign", "end"]

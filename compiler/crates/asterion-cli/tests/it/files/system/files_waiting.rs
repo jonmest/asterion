@@ -7,7 +7,8 @@ use std::process::{Command, Output, Stdio};
 use std::thread::sleep;
 use std::time::Duration as Time;
 
-use super::browser;
+use super::general::run_with_input;
+use super::{TARGETS, browser};
 use crate::files::folder;
 
 fn write_program(name: &str, source: &str) -> PathBuf {
@@ -19,33 +20,6 @@ fn write_program(name: &str, source: &str) -> PathBuf {
 fn run_in(folder: &Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_asterion"))
         .arg("run")
-        .current_dir(folder)
-        .output()
-        .unwrap()
-}
-
-fn run_with_input(folder: &Path, input: &[u8]) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
-    command.arg("run").current_dir(folder);
-    command.stdin(Stdio::piped()).stdout(Stdio::piped());
-    let mut running = command.stderr(Stdio::piped()).spawn().unwrap();
-    running.stdin.take().unwrap().write_all(input).unwrap();
-    running.wait_with_output().unwrap()
-}
-
-fn build_and_run_node(folder: &Path) -> Output {
-    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .arg("build")
-        .current_dir(folder)
-        .output()
-        .unwrap();
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-    Command::new("node")
-        .arg("dist/main.js")
         .current_dir(folder)
         .output()
         .unwrap()
@@ -130,58 +104,60 @@ fn main() -> Unit does Async, Clock, Console {
 #[test]
 fn a_task_keeps_printing_while_another_waits_for_a_line() {
     let folder = write_program("system_console_waiting_line", WAITING_INPUT);
-    let mut child = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .arg("run")
-        .current_dir(&folder)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut out = BufReader::new(child.stdout.take().unwrap());
-    let mut ready = String::new();
-    out.read_line(&mut ready).unwrap();
-    assert_eq!(ready, "ready\n");
-    // Five ticks come while the other task waits for its line. Then the line comes.
-    let mut ticks = String::new();
-    loop {
-        let mut line = String::new();
-        assert!(out.read_line(&mut line).unwrap() > 0, "{ticks}");
-        ticks.push_str(&line);
-        if line == "tick 5\n" {
-            break;
+    for target in TARGETS {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_asterion"))
+            .args(["run", "--target", target])
+            .current_dir(&folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut out = BufReader::new(child.stdout.take().unwrap());
+        let mut ready = String::new();
+        out.read_line(&mut ready).unwrap();
+        assert_eq!(ready, "ready\n");
+        // Five ticks come while the other task waits for its line. Then the line comes.
+        let mut ticks = String::new();
+        loop {
+            let mut line = String::new();
+            assert!(out.read_line(&mut line).unwrap() > 0, "{ticks}");
+            ticks.push_str(&line);
+            if line == "tick 5\n" {
+                break;
+            }
         }
-    }
-    let mut input = child.stdin.take().unwrap();
-    input.write_all(b"hello\n").unwrap();
-    drop(input);
-    let mut rest = String::new();
-    out.read_to_string(&mut rest).unwrap();
-    let mut errors = String::new();
-    child
-        .stderr
-        .take()
-        .unwrap()
-        .read_to_string(&mut errors)
-        .unwrap();
-    let status = child.wait().unwrap();
-    assert_eq!(errors, "");
-    assert_eq!(status.code(), Some(0));
-    let stdout = format!("{ready}{ticks}{rest}");
-    let lines: Vec<&str> = stdout.lines().collect();
-    let line_at = lines.iter().position(|line| *line == "line hello").unwrap();
-    let before = lines[..line_at]
-        .iter()
-        .filter(|line| line.starts_with("tick "))
-        .count();
-    assert!(before >= 5, "{stdout}");
-    assert_eq!(
-        lines
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(b"hello\n").unwrap();
+        drop(input);
+        let mut rest = String::new();
+        out.read_to_string(&mut rest).unwrap();
+        let mut errors = String::new();
+        child
+            .stderr
+            .take()
+            .unwrap()
+            .read_to_string(&mut errors)
+            .unwrap();
+        let status = child.wait().unwrap();
+        assert_eq!(errors, "");
+        assert_eq!(status.code(), Some(0));
+        let stdout = format!("{ready}{ticks}{rest}");
+        let lines: Vec<&str> = stdout.lines().collect();
+        let line_at = lines.iter().position(|line| *line == "line hello").unwrap();
+        let before = lines[..line_at]
             .iter()
             .filter(|line| line.starts_with("tick "))
-            .count(),
-        12
-    );
+            .count();
+        assert!(before >= 5, "{stdout}");
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|line| line.starts_with("tick "))
+                .count(),
+            12
+        );
+    }
 }
 
 const END_WITH_INPUT: &str = r#"import std/async with Async
@@ -198,43 +174,45 @@ fn main() -> Unit does Async, Clock, Console {
 #[test]
 fn the_program_ends_when_main_ends_while_input_is_still_awaited() {
     let folder = write_program("system_console_waiting_end", END_WITH_INPUT);
-    let mut child = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .arg("run")
-        .current_dir(&folder)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut output = None;
-    for _ in 0..750 {
-        if let Some(status) = child.try_wait().unwrap() {
-            output = Some(status);
-            break;
+    for target in TARGETS {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_asterion"))
+            .args(["run", "--target", target])
+            .current_dir(&folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut output = None;
+        for _ in 0..750 {
+            if let Some(status) = child.try_wait().unwrap() {
+                output = Some(status);
+                break;
+            }
+            sleep(Time::from_millis(20));
         }
-        sleep(Time::from_millis(20));
+        let status = output.unwrap_or_else(|| {
+            drop(child.kill());
+            panic!("the program waited for input after main ended")
+        });
+        let mut stdout = String::new();
+        child
+            .stdout
+            .take()
+            .unwrap()
+            .read_to_string(&mut stdout)
+            .unwrap();
+        let mut stderr = String::new();
+        child
+            .stderr
+            .take()
+            .unwrap()
+            .read_to_string(&mut stderr)
+            .unwrap();
+        assert_eq!(stderr, "");
+        assert_eq!(status.code(), Some(0));
+        assert_eq!(stdout, "true\n");
     }
-    let status = output.unwrap_or_else(|| {
-        drop(child.kill());
-        panic!("the program waited for input after main ended")
-    });
-    let mut stdout = String::new();
-    child
-        .stdout
-        .take()
-        .unwrap()
-        .read_to_string(&mut stdout)
-        .unwrap();
-    let mut stderr = String::new();
-    child
-        .stderr
-        .take()
-        .unwrap()
-        .read_to_string(&mut stderr)
-        .unwrap();
-    assert_eq!(stderr, "");
-    assert_eq!(status.code(), Some(0));
-    assert_eq!(stdout, "true\n");
 }
 
 const TWO_WRITES: &str = r#"import std/async with Async
@@ -267,10 +245,6 @@ fn two_tasks_write_two_files_and_both_are_whole() {
     assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
     assert_eq!(ran.status.code(), Some(0));
     assert_eq!(String::from_utf8(ran.stdout).unwrap(), expected);
-    let built = build_and_run_node(&folder);
-    assert_eq!(String::from_utf8(built.stderr).unwrap(), "");
-    assert_eq!(built.status.code(), Some(0));
-    assert_eq!(String::from_utf8(built.stdout).unwrap(), expected);
 }
 
 const FILE_SYSTEM: &str = include_str!("../file_system.ast");
@@ -375,28 +349,20 @@ fn the_existing_console_program_behaves_the_same_with_both_handlers() {
 const BROWSER: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
-import std/files with FileError, Files
 
-fn main() -> Unit does Async, Console, Files {
+fn main() -> Unit does Async, Console {
   let line = Console.read_line()
   let rest = Console.read_all()
-  let problem = match try Files.open("x", Read) {
-    Ok(_) => "opened"
-    Err(error) => match error.problem {
-      Other(message) => message
-      _ => "other"
-    }
-  }
-  Console.print_line("${line == None} ${rest == ""} ${problem}")
+  Console.print_line("${line == None} ${rest == ""}")
 }
 "#;
 
-// [PRG-11], [PRG-13], [EFF-20]
+// [PRG-11], [EFF-20]
 #[test]
-fn console_input_and_files_stay_as_they_are_in_a_browser() {
+fn there_is_no_console_input_in_a_browser() {
     let folder = write_program("system_waiting_browser", BROWSER);
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .arg("build")
+        .args(["build", "--target", "browser"])
         .current_dir(&folder)
         .output()
         .unwrap();
@@ -413,10 +379,7 @@ fn console_input_and_files_stay_as_they_are_in_a_browser() {
     fs::write(&file, wrapper).unwrap();
     let ran = Command::new("node").arg(&file).output().unwrap();
     assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
-    assert_eq!(
-        String::from_utf8(ran.stdout).unwrap(),
-        "true true there are no files here::"
-    );
+    assert_eq!(String::from_utf8(ran.stdout).unwrap(), "true true::");
 }
 
 const CANCEL_FILE: &str = r#"import std/async with Async
@@ -437,42 +400,52 @@ fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
 
 // [PRG-13], [EFF-36], [PRG-05]
 #[test]
-fn cancelling_a_file_operation_lets_it_finish_and_then_stops_the_task() {
+fn a_task_that_waits_for_a_file_is_cancelled_at_once() {
     let folder = write_program("system_files_waiting_cancel", CANCEL_FILE);
-    let fifo = folder.join("pipe");
-    let made = Command::new("mkfifo").arg(&fifo).status().unwrap();
+    let made = Command::new("mkfifo")
+        .arg(folder.join("pipe"))
+        .status()
+        .unwrap();
     assert!(made.success());
-    let mut child = Command::new(env!("CARGO_BIN_EXE_asterion"))
-        .arg("run")
-        .current_dir(&folder)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut out = BufReader::new(child.stdout.take().unwrap());
-    let mut first = String::new();
-    out.read_line(&mut first).unwrap();
-    assert_eq!(first, "start\n");
-    // The timeout of 30 ms is over long before this. Only a stopped task can end the program.
-    sleep(Time::from_millis(1000));
-    assert!(
-        child.try_wait().unwrap().is_none(),
-        "the task stopped before its file operation finished"
-    );
-    let mut writer = fs::OpenOptions::new().write(true).open(&fifo).unwrap();
-    drop(writer.write_all(b"x"));
-    drop(writer);
-    let mut rest = String::new();
-    out.read_to_string(&mut rest).unwrap();
-    let mut errors = String::new();
-    child
-        .stderr
-        .take()
-        .unwrap()
-        .read_to_string(&mut errors)
-        .unwrap();
-    let status = child.wait().unwrap();
-    assert_eq!(errors, "");
-    assert_eq!(status.code(), Some(0));
-    assert_eq!(rest, "true\n");
+    // Nobody ever writes into the pipe, so only a cancelled task can end the program.
+    let ran = run_in(&folder);
+    assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
+    assert_eq!(String::from_utf8(ran.stdout).unwrap(), "start\ntrue\n");
+    assert_eq!(ran.status.code(), Some(0));
+}
+
+const CANCELLED_INPUT: &str = r#"import std/async with Async
+import std/clock with Duration
+
+fn main() -> Unit does Async, Console {
+  print_line("${async.timeout(Duration.millis(30), fn() Console.read_line()) == None}")
+  print_line(Console.read_line().unwrap_or("nothing"))
+  print_line(Console.read_all())
+}
+"#;
+
+// [PRG-11], [EFF-36]
+#[test]
+fn a_line_that_comes_after_a_cancelled_wait_is_for_the_next_one() {
+    let folder = write_program("system_console_waiting_cancel", CANCELLED_INPUT);
+    for target in TARGETS {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_asterion"))
+            .args(["run", "--target", target])
+            .current_dir(&folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut out = BufReader::new(child.stdout.take().unwrap());
+        let mut first = String::new();
+        out.read_line(&mut first).unwrap();
+        assert_eq!(first, "true\n", "{target}");
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(b"one\ntwo\nthree").unwrap();
+        drop(input);
+        let mut rest = String::new();
+        out.read_to_string(&mut rest).unwrap();
+        assert_eq!(rest, "one\ntwo\nthree\n", "{target}");
+        assert!(child.wait().unwrap().success());
+    }
 }

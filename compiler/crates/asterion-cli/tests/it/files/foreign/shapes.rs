@@ -5,7 +5,7 @@ use std::process::Command;
 
 use crate::files::folder;
 use crate::files::foreign::page;
-use crate::files::run::run;
+use crate::files::run::run_page;
 use crate::program;
 
 const SHAPES: &str = r#"import std/console with Console
@@ -158,10 +158,10 @@ fn tuples_variants_and_functions_cross_to_javascript_and_back() {
     let folder = folder::empty("foreign_shapes");
     fs::write(folder.join("src/main.ast"), SHAPES).unwrap();
     fs::write(folder.join("src/page.js"), SHAPES_PAGE).unwrap();
-    let outcome = run(&folder);
+    let outcome = run_page(&folder);
     assert_eq!(outcome.errors, "");
     assert_eq!(outcome.output, SHAPES_OUTPUT);
-    let built = program::asterion(&["build", folder.to_str().unwrap()]);
+    let built = program::asterion(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert!(built.status.success());
     let node = Command::new("node")
         .arg(folder.join("dist/main.js"))
@@ -169,7 +169,7 @@ fn tuples_variants_and_functions_cross_to_javascript_and_back() {
         .unwrap();
     assert_eq!(String::from_utf8(node.stderr).unwrap(), "");
     assert_eq!(String::from_utf8(node.stdout).unwrap(), SHAPES_OUTPUT);
-    let tested = program::asterion(&["test", folder.to_str().unwrap()]);
+    let tested = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
     let expected = "ok main: values cross in tests too\n1 of 1 tests passed\n";
     assert_eq!(String::from_utf8(tested.stdout).unwrap(), expected);
 }
@@ -303,12 +303,12 @@ fn functions_from_and_to_javascript_check_their_values() {
     let folder = folder::empty("foreign_functions");
     fs::write(folder.join("src/main.ast"), FUNCTIONS).unwrap();
     fs::write(folder.join("src/page.js"), FUNCTIONS_PAGE).unwrap();
-    let outcome = run(&folder);
+    let outcome = run_page(&folder);
     assert_eq!(outcome.output, "2\ntrue\n");
     let message = "panic: the foreign function `call` called a function with a value that is not \
                    a tuple, an array of 2 values\n  src/main.ast:15 in main\n";
     assert_eq!(outcome.errors, message);
-    let tested = program::asterion(&["test", folder.to_str().unwrap()]);
+    let tested = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
     let expected = "failed main: a function from JavaScript returns the wrong value: the foreign \
                     function `adder` gave a function that returned a value that is not \
                     `i32`\n  src/main.ast:19 in test \"a function from JavaScript \

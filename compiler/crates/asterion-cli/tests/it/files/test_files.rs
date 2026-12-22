@@ -62,10 +62,13 @@ fn audit_lists_an_untrusted_foreign_dependency_and_then_fails() {
         &[
             (
                 "shop/asterion.toml",
-                &packages::helpers::manifest("shop", &["ui"]),
+                &packages::helpers::page_manifest("shop", &["ui"]),
             ),
             ("shop/src/main.ast", main),
-            ("ui/asterion.toml", &packages::helpers::manifest("ui", &[])),
+            (
+                "ui/asterion.toml",
+                &packages::helpers::page_manifest("ui", &[]),
+            ),
             ("ui/src/lib.ast", ui),
             ("ui/src/page.js", "export const draw = () => {};\n"),
         ],
@@ -85,7 +88,7 @@ fn audit_lists_an_untrusted_foreign_dependency_and_then_fails() {
     assert!(stderr.contains(wanted), "{stderr}");
 }
 
-const DEV_TOML: &str = "[package]\nname = \"shop\"\n\n\
+const DEV_TOML: &str = "[package]\nname = \"shop\"\ntargets = [\"browser\"]\n\n\
                         [dev_dependencies]\nfake = { path = \"../fake\" }\n";
 
 const DEV_MAIN: &str = "import std/console with Console\n\n\
@@ -106,7 +109,7 @@ fn with_foreign_dev_dependency(name: &str) -> PathBuf {
             ("shop/src/shop_test.ast", DEV_TEST),
             (
                 "fake/asterion.toml",
-                &packages::helpers::manifest("fake", &[]),
+                &packages::helpers::page_manifest("fake", &[]),
             ),
             ("fake/src/lib.ast", DEV_FAKE),
             ("fake/src/page.js", "export const now = () => 1;\n"),
@@ -222,7 +225,7 @@ fn suggestions_leave_out_test_files_and_dependencies_for_tests() {
             ("shop/src/order_test.ast", "test \"x\" { assert(true) }\n"),
             (
                 "fake/asterion.toml",
-                &packages::helpers::manifest("fake", &[]),
+                &packages::helpers::page_manifest("fake", &[]),
             ),
             ("fake/src/lib.ast", "pub fn one() -> i32 { 1 }\n"),
         ],

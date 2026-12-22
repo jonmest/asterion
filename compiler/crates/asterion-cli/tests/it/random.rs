@@ -52,7 +52,7 @@ fn printed(output: &Output) -> String {
 /// Runs the package on both targets and compares.
 fn compare(package: &Path) -> Outcome {
     let path = package.to_str().unwrap();
-    let expected = program::asterion(&["run", path]);
+    let expected = program::asterion(&["run", "--target", "browser", path]);
     let native = program::asterion(&["run", "--target", "native", path]);
     let errors = String::from_utf8_lossy(&native.stderr).into_owned();
     if errors.contains(REFUSED) {

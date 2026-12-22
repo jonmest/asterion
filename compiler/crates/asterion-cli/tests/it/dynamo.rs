@@ -16,24 +16,22 @@ fn a_program_works_with_a_real_server_if_there_is_one() {
         return;
     };
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/dynamo/real/main.ast");
-    for target in ["javascript", "native"] {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
-        command.args(["run", "--target", target]).arg(&folder);
-        for (name, other) in [
-            ("AWS_REGION", "eu-north-1"),
-            ("AWS_ACCESS_KEY_ID", "test"),
-            ("AWS_SECRET_ACCESS_KEY", "test"),
-        ] {
-            command.env(name, env::var_os(name).unwrap_or(other.into()));
-        }
-        let output = command
-            .env("AWS_ENDPOINT_URL_DYNAMODB", &address)
-            .env_remove("ASTERION_RUNTIME")
-            .output()
-            .unwrap();
-        let problem = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{target}: {problem}");
-        let printed = String::from_utf8_lossy(&output.stdout);
-        assert_eq!(printed, include_str!("dynamo/real/printed.txt"), "{target}");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+    command.arg("run").arg(&folder);
+    for (name, other) in [
+        ("AWS_REGION", "eu-north-1"),
+        ("AWS_ACCESS_KEY_ID", "test"),
+        ("AWS_SECRET_ACCESS_KEY", "test"),
+    ] {
+        command.env(name, env::var_os(name).unwrap_or(other.into()));
     }
+    let output = command
+        .env("AWS_ENDPOINT_URL_DYNAMODB", &address)
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap();
+    let problem = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{problem}");
+    let printed = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(printed, include_str!("dynamo/real/printed.txt"));
 }

@@ -32,7 +32,7 @@ fn a_test_waits_for_its_timers() {
     fs::write(folder.join("src/main.ast"), TIMED).unwrap();
     let page = "export const later = (time, run) => {\n  setTimeout(run, time);\n};\n";
     fs::write(folder.join("src/page.js"), page).unwrap();
-    let output = program::asterion(&["test", folder.to_str().unwrap()]);
+    let output = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
     let expected = "failed main: a timer of the test fails: an assertion does not hold\n  \
                     src/main.ast:6: assert(false)\n  src/main.ast:6 in a function in test \"a timer of the \
                     test fails\"\nok main: the next test has its own timers\n\
@@ -64,7 +64,7 @@ fn a_test_waits_for_promises_that_are_ready() {
     let page = "export const soon = async (run) => {\n  await null;\n  await null;\n  await \
                 null;\n  run();\n};\n";
     fs::write(folder.join("src/page.js"), page).unwrap();
-    let output = program::asterion(&["test", folder.to_str().unwrap()]);
+    let output = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
     let expected = "failed main: a function that waits for a promise fails: an assertion does \
                     not hold\n  src/main.ast:6: assert(false)\n  src/main.ast:6 in a function in \
                     test \"a function that waits for a promise fails\"\nok main: the next test passes\n1 \
@@ -92,7 +92,7 @@ fn a_test_with_timers_that_never_end_fails() {
     fs::write(folder.join("src/main.ast"), REPEATED).unwrap();
     let page = "export const repeat = (run) => {\n  setInterval(run, 10);\n};\n";
     fs::write(folder.join("src/page.js"), page).unwrap();
-    let output = program::asterion(&["test", folder.to_str().unwrap()]);
+    let output = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
     let expected = "failed main: a timer that repeats: its timers did not end after 5 seconds\nok \
                     main: the next test runs\n1 of 2 tests passed\n";
     assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);

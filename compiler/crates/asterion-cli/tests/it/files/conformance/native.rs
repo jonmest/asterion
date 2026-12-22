@@ -1,5 +1,6 @@
-//! Runs the conformance programs that the native target can compile on both targets, and checks that
-//! they print the same and end the same (decision 0029). The runtime library counts the objects, so
+//! Runs the conformance programs on both targets, and checks that they print the same and end the
+//! same (decision 0029). Those that use what a browser does not have run natively only, and
+//! `rules.rs` checks what they print. The runtime library counts the objects, so
 //! a program that leaves one alive fails. Needs the runtime library next to `asterion`: `just runtime`.
 //!
 //! One test runs the listed files of one folder, and the three large folders are cut in four parts,
@@ -38,18 +39,20 @@ fn tests_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests")
 }
 
-/// The lines of `tests/native.txt`: the files below `tests/conformance`.
-fn listed_names() -> Vec<String> {
-    let list = fs::read_to_string(tests_folder().join("native.txt")).unwrap();
+/// The lines of a list in `tests/`: files below `tests/conformance`.
+fn listed_names(list: &str) -> Vec<String> {
+    let list = fs::read_to_string(tests_folder().join(list)).unwrap();
     let lines = list.lines().map(str::trim);
     let files = lines.filter(|line| !line.is_empty() && !line.starts_with('#'));
     files.map(str::to_owned).collect()
 }
 
-/// The listed files of `folder`, sorted, of which every `of`th one from `index` on.
+/// The files of `folder` that both targets run, sorted, of which every `of`th one from `index` on.
 fn part(folder: &str, index: usize, of: usize) -> Vec<PathBuf> {
-    let mut names: Vec<String> = listed_names()
+    let native_only = listed_names("native_only.txt");
+    let mut names: Vec<String> = listed_names("native.txt")
         .into_iter()
+        .filter(|name| !native_only.contains(name))
         .filter(|name| {
             name.split_once('/')
                 .is_some_and(|(first, _)| first == folder)
@@ -100,7 +103,7 @@ fn not_run(output: &Output) -> Option<String> {
 fn difference(path: &Path) -> Option<String> {
     let subject = subject(path);
     let subject = subject.to_str().unwrap();
-    let expected = program::asterion(&["test", subject]);
+    let expected = program::asterion(&["test", "--target", "browser", subject]);
     if let Some(text) = not_run(&expected) {
         return Some(format!(
             "{subject}\nthe JavaScript run did not run the tests:\n{text}"
@@ -149,8 +152,11 @@ fn same_as_javascript(files: &[PathBuf]) {
 
 #[test]
 fn every_native_file_is_run() {
-    let names = listed_names();
+    let names = listed_names("native.txt");
     assert!(!names.is_empty());
+    for name in listed_names("native_only.txt") {
+        assert!(names.contains(&name), "{name} is not in native.txt");
+    }
     for name in &names {
         let folder = name.split_once('/').map(|(first, _)| first);
         assert!(
@@ -159,6 +165,26 @@ fn every_native_file_is_run() {
         );
         let path = tests_folder().join("conformance").join(name);
         assert!(path.is_file(), "{name} is listed but does not exist");
+    }
+}
+
+// [PKG-03]
+#[test]
+fn programs_that_only_the_native_target_runs_are_refused_for_the_browser() {
+    let names = listed_names("native_only.txt");
+    assert!(!names.is_empty());
+    for name in names {
+        let file = tests_folder().join("conformance").join(&name);
+        let subject = subject(&file);
+        let arguments = ["test", "--target", "browser", subject.to_str().unwrap()];
+        let refused = program::asterion(&arguments);
+        let errors = String::from_utf8(refused.stderr).unwrap();
+        assert!(!refused.status.success(), "{name} runs for the browser");
+        let mut lines = errors.lines().filter(|line| line.starts_with("error"));
+        assert!(
+            lines.any(|line| line.starts_with("error[PKG-03]: ")),
+            "{name}\n{errors}"
+        );
     }
 }
 
@@ -220,11 +246,6 @@ fn native_expressions_7_of_8_do_what_javascript_does() {
 #[test]
 fn native_expressions_8_of_8_do_what_javascript_does() {
     same_as_javascript(&part("expressions", 7, 8));
-}
-
-#[test]
-fn native_ffi_do_what_javascript_does() {
-    same_as_javascript(&part("ffi", 0, 1));
 }
 
 #[test]

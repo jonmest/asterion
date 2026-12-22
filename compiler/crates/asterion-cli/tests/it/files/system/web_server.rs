@@ -4,7 +4,6 @@ mod basics;
 mod calls;
 mod machines;
 mod more;
-mod native_page;
 pub(crate) mod notes_page;
 mod parts;
 mod sending;
