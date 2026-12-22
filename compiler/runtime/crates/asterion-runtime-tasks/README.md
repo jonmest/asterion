@@ -50,7 +50,8 @@ turns, and the one way in which work outside of the program waits for a task (de
   input or output only take the lock of the channel or the work, and that of the task.
 - **Waiting for a task.** `async.wait` notes the waiter under the lock of the task that it waits
   for, and with the table locked; a task with waiters ends with the table locked. So a task either
-  ends before the waiter looks, or finds the waiter.
+  ends before the waiter looks, or finds the waiter. A task that `async.cancel` stopped notes that
+  (`Cell::stop`), and a wait for it is a panic, because nothing stops the waiter.
 - **Every task waits.** The tasks of a scheduler of `main` count in `Counts::busy` from when they
   are woken until they wait, and a wait for input or output counts until the task goes on. When it
   reaches 0 and no timer is set, nothing can wake a task: the timers change only under the table,

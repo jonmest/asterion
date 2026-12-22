@@ -4149,6 +4149,74 @@ fn scope[T, E](#0 body: fn(Scope[E]) -> T does (E, Async)) does (E, Async) async
 fn spawn[T, E](#0 scope: Scope[E], #1 task: fn() -> T does (E, Async)) does Async async_spawn(#0, #1)
 fn start[E](#0 scope: Scope[E], #1 task: fn() -> Unit does (E, Async)) does Async async_start(#0, #1)
 fn wait[T](#0 task: Task[T]) does Async async_wait(#0)
+fn cancel[T](#0 task: Task[T]) does Async async_cancel(#0)
+fn map[A, B, E](#0 items: Array[A], #1 change: fn(A) -> B does (E, Async), #2 at_once: usize) does (E, Async) {
+  match usize.equal(#2, 0usize) {
+    true => panic("`async.map` needs at least one task at once")
+    false => ()
+  }
+  match is_empty[A](#0) {
+    true => return Array[B].of()
+    false => ()
+  }
+  let #16 results: Array[(usize, B)] = scope[Array[(usize, B)], E](fn(#3 s: Scope[E]) does (E, Async) {
+    let #4 line: Channel[(usize, A)] = channel[(usize, A), E](#3, len[A](#0))
+    {
+      let #5 items: Array[(usize, A)] = enumerate[A](#0)
+      let mut #6 state: usize = impl Iter for Array[T].start[(usize, A)](#5)
+      loop0 match impl Iter for Array[T].next[(usize, A)](#5, #6) {
+        Some{_0: (#8 item: (usize, A), #7 next: usize)} => {
+          #6 = #7
+          {
+            try_send[(usize, A)](#4, #8)
+            ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+    close[(usize, A)](#4)
+    let #14 tasks: Array[Task[Array[(usize, B)]]] = map[A, Task[Array[(usize, B)]], Async](take[A](#0, #2), fn(#9 value: A) does Async spawn[Array[(usize, B)], E](#3, fn() does (E, Async) {
+      let mut #10 done: Array[(usize, B)] = Array[(usize, B)].of()
+      {
+        let #11 channel: Channel[(usize, A)] = #4
+        loop1 match receive[(usize, A)](#11) {
+          Some{_0: (#12 position: usize, #13 item: A)} => {
+            #10 = array_push_owned(#10, (#12, #1(#13)))
+            ()
+          }
+          _ => break loop1
+        }
+      }
+      array_share(#10)
+    }))
+    flat_map[Task[Array[(usize, B)]], (usize, B), Async](#14, fn(#15 task: Task[Array[(usize, B)]]) does Async wait[Array[(usize, B)]](#15))
+  })
+  map[(usize, B), B, ()](sort_by_key[(usize, B), usize] by {impl Ord for usize}(#16, fn(#17 result: (usize, B)) #17.0), fn(#18 result: (usize, B)) #18.1)
+}
+fn first[T, E](#0 bodies: Array[fn() -> T does (E, Async)]) does (E, Async) {
+  match is_empty[fn() -> T does (E, Async)](#0) {
+    true => panic("`async.first` needs at least one body")
+    false => ()
+  }
+  scope[T, E](fn(#1 s: Scope[E]) does (E, Async) {
+    let #2 results: Channel[T] = channel[T, E](#1, len[fn() -> T does (E, Async)](#0))
+    let #4 tasks: Array[Task[Bool]] = map[fn() -> T does (E, Async), Task[Bool], Async](#0, fn(#3 body: fn() -> T does (E, Async)) does Async spawn[Bool, E](#1, fn() does (E, Async) try_send[T](#2, #3())))
+    let #5 result: T = expect[T](receive[T](#2), "the first result")
+    {
+      let #6 items: Array[Task[Bool]] = #4
+      let mut #7 state: usize = impl Iter for Array[T].start[Task[Bool]](#6)
+      loop0 match impl Iter for Array[T].next[Task[Bool]](#6, #7) {
+        Some{_0: (#9 task: Task[Bool], #8 next: usize)} => {
+          #7 = #8
+          cancel[Bool](#9)
+        }
+        _ => break loop0
+      }
+    }
+    #5
+  })
+}
 fn check() does Async async_check()
 fn timeout[T, E](#0 limit: Duration, #1 body: fn() -> T does (Async, E)) does (Async, E) async_timeout(#0, #1)
 fn simulate[T, E](#0 body: fn() -> T does (Async, E)) does E async_simulate(#0)

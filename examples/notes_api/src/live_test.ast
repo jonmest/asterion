@@ -40,7 +40,7 @@ fn view(id: i32, title: String, text: String) -> NoteView {
 fn all(changes: Channel[Versioned[Change]]) -> Array[Versioned[Change]] does Async {
   changes.close()
   let mut got: Array[Versioned[Change]] = []
-  while let Some(change) = changes.receive() { got = got.push(change) }
+  for change in changes { got = got.push(change) }
   got
 }
 

@@ -421,8 +421,26 @@ fn spawn[T, E](
 /// Starts `task` in `scope` without returning a value to wait on.
 fn start[E](scope: local Scope[E], task: kept fn() -> Unit does (Async, E)) -> Unit does Async
 
-/// Waits until `task` ends and gives its result.
+/// Waits until `task` ends and gives its result. Panics if `cancel` stopped the task.
 fn wait[T](task: Task[T]) -> T does Async
+
+/// Stops `task` where it waits, or at its next operation of `Async`, and runs its `defer`
+/// expressions. It does not wait for them, and does nothing to a task that ended. The other tasks of
+/// the scope go on.
+fn cancel[T](task: Task[T]) -> Unit does Async
+
+/// Gives `change` of each item, in the order of the items, with at most `at_once` of them running at
+/// the same time. If one fails, the others are cancelled and the failure goes on. Panics if
+/// `at_once` is zero.
+fn map[A, B, E](
+  items: Array[A],
+  change: kept fn(A) -> B does (Async, E),
+  at_once: usize,
+) -> Array[B] does (Async, E)
+
+/// Runs all of `bodies` at the same time, gives the result of the one that ends first, and cancels
+/// the others. If one fails before that, the failure goes on. Panics if there is no body.
+fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
 
 /// Stops the task if it has been cancelled, and lets other tasks take a turn.
 fn check() -> Unit does Async

@@ -46,7 +46,7 @@ test "a flow that the runner stops ends at its wait, and its defers run" {
       // The runner's part: give each step the model, apply it, and stop the flow after the first.
       let mut count = 0
       let mut seen: Array[String] = []
-      while let Some(input) = inbox.receive() {
+      for input in inbox {
         match input {
           Stepped(step) => {
             let _ = step.before.try_send(count)

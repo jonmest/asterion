@@ -87,6 +87,11 @@ impl Lowering<'_, '_> {
             let items = self.expr(items)?;
             return Ok(self.expressions[items].clone());
         };
+        // `receive` of a channel is a function of no trait.
+        let signatures = self.code.context.signatures;
+        if signatures(next.item).is_some_and(|signature| signature.enclosing.is_none()) {
+            return self.for_channel(next, parts);
+        }
         let start = self.start_of(next, node)?;
         let Round {
             items: items_ty,
@@ -100,10 +105,10 @@ impl Lowering<'_, '_> {
             is_mutable: true,
             holds: Holds::Value,
         });
-        let first = self.ask(&start, &[kept], node)?;
+        let first = self.ask(&start, &[kept], Effects::none(), node)?;
         let steps = [self.keep(kept, value), self.keep(state, first)];
         let new = self.variable("next".to_owned(), state_ty);
-        let next = self.ask(next, &[kept, state], node)?;
+        let next = self.ask(next, &[kept, state], Effects::none(), node)?;
         let repeated = self.loop_(|this, end| {
             let item = this.pattern(pattern)?;
             let round = this.expr(body)?;
@@ -130,6 +135,29 @@ impl Lowering<'_, '_> {
         Ok(self.after(steps.into(), repeated))
     }
 
+    /// `for value in channel { ... }` is `while let Some(value) = channel.receive() { ... }` with a
+    /// channel that is found once.
+    // [EXP-19]
+    fn for_channel(&mut self, receive: &Use, parts: For) -> Result<Expr, ErrorReported> {
+        let node = self.node(parts.id);
+        let ty = self.ty_of(parts.items)?;
+        let value = self.expr(parts.items)?;
+        let channel = self.variable("channel".to_owned(), ty);
+        let steps = [self.keep(channel, value)];
+        let effects = self.effects(parts.id)?;
+        let next = self.ask(receive, &[channel], effects, node)?;
+        let repeated = self.loop_(|this, end| {
+            let item = this.pattern(parts.pattern)?;
+            let fits = Arm {
+                pattern: this.some(item),
+                condition: None,
+                value: this.expr(parts.body)?,
+            };
+            Ok(this.or_else(next, fits, end))
+        })?;
+        Ok(self.after(steps.into(), repeated))
+    }
+
     /// `Some((item, next))`
     fn found_pattern(
         &mut self,
@@ -138,9 +166,13 @@ impl Lowering<'_, '_> {
     ) -> asterion_core::PatternId {
         let next = self.patterns.alloc(Pattern::Variable(next, None));
         let pair = self.patterns.alloc(Pattern::Tuple([item, next].into()));
+        self.some(pair)
+    }
+
+    fn some(&mut self, pattern: asterion_core::PatternId) -> asterion_core::PatternId {
         let field = FieldPattern {
             name: data::field_name(0),
-            pattern: pair,
+            pattern,
         };
         self.patterns.alloc(Pattern::Fields {
             variant: Some("Some".to_owned()),
@@ -148,11 +180,12 @@ impl Lowering<'_, '_> {
         })
     }
 
-    /// Calls a function of `Iter`.
+    /// Calls a function that gives the next element.
     fn ask(
         &mut self,
         function: &Use,
         arguments: &[VariableId],
+        effects: Effects,
         node: NodeId,
     ) -> Result<asterion_core::ExprId, ErrorReported> {
         let used = self.used(function, node)?;
@@ -162,7 +195,7 @@ impl Lowering<'_, '_> {
         Ok(self.expressions.alloc(Expr::Call {
             used,
             arguments,
-            effects: Effects::none(),
+            effects,
         }))
     }
 

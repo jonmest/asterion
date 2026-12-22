@@ -85,6 +85,38 @@ fn main() -> Unit does Async, Clock, Console {
     run_and_build("system_tasks_parallel_sleep", source, 0, printed, "");
 }
 
+// [EFF-21], [EFF-36], [EXP-19]
+#[test]
+fn many_tasks_with_a_limit_the_first_result_and_a_cancelled_task() {
+    let source = r#"import std/async with Async, Channel
+import std/clock with Duration
+
+fn after(millis: i64) -> i64 does Async {
+  Async.sleep(Duration.millis(millis))
+  millis
+}
+
+fn main() -> Unit does Async, Console {
+  print_line(async.map([60, 1, 30], after, at_once: 2).debug())
+  print_line(async.first([fn() after(60000), fn() after(1)]))
+  async.scope(fn(s) {
+    let ready: Channel[String] = s.channel(1)
+    let long = s.spawn {
+      defer print_line("cancelled")
+      let _ = ready.try_send("ready")
+      ready.close()
+      after(60000)
+    }
+    for line in ready { print_line(line) }
+    long.cancel()
+  })
+  print_line("done")
+}
+"#;
+    let stdout = "[60, 1, 30]\n1\nready\ncancelled\ndone\n";
+    run_and_build("tasks_at_once", source, 0, stdout, "");
+}
+
 // [EFF-46], [EFF-36], [PRG-05]
 #[test]
 fn timeout_really_cancels_and_runs_defer() {

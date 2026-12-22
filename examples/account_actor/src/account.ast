@@ -17,7 +17,7 @@ pub type Refused = | TooLittleMoney
 /// messages never undo each other's change.
 pub fn serve(inbox: Channel[Message]) -> Unit does Async {
   let mut balance: i64 = 0
-  while let Some(message) = inbox.receive() {
+  for message in inbox {
     match message {
       Deposit(amount) => balance += amount
       Withdraw(amount, reply) if amount > balance => answer(reply, Err(TooLittleMoney))

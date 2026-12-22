@@ -72,6 +72,8 @@ macro_rules! with_runtime_functions {
             fn ast_async_start(scope, task) -> Pair = AsyncStart;
             /// `async.wait(task)`.
             fn ast_async_wait(task) -> Pair = AsyncWait;
+            /// `async.cancel(task)` (EFF-36).
+            fn ast_async_cancel(task) -> Nothing = AsyncCancel;
             /// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
             fn ast_async_check(handlers, key) -> Pair = AsyncCheck;
             /// `async.timeout(limit, body)`, which gives back an `Option` (EFF-46).

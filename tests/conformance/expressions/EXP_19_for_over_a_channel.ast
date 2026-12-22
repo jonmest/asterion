@@ -1,0 +1,60 @@
+//! `for` receives the values of a channel until it is closed.
+
+import std/async with Async, Channel
+
+/// The numbers from 1 to `count` through a channel that has room for two.
+fn numbers(count: i32, body: fn(Channel[(i32, String)]) -> i32 does Async) -> i32 {
+  async.simulate {
+    async.scope(fn(s) {
+      let line: Channel[(i32, String)] = s.channel(2)
+      s.start {
+        defer line.close()
+        let _ = try for n in 1..=count { line.send((n, "${n}")) }
+      }
+      body(line)
+    })
+  }
+}
+
+test "a loop gets every value, and ends when the channel is closed" {
+  let sum = numbers(10, fn(line) {
+    let mut sum = 0
+    for (n, text) in line {
+      assert(text == "${n}")
+      sum += n
+    }
+    sum
+  })
+  let none = numbers(0, fn(line) {
+    for _ in line { panic("a value") }
+    3
+  })
+  assert(sum == 55 && none == 3)
+}
+
+test "`continue` receives the next value, and `break` leaves the others in the channel" {
+  let got = numbers(4, fn(line) {
+    let mut odd = 0
+    for (n, _) in line {
+      if n % 2 == 0 { continue }
+      odd += n
+      if n == 3 { break }
+    }
+    odd * 10 + line.receive().map(fn(rest) rest.0).unwrap_or(0)
+  })
+  assert(got == 44)
+}
+
+test "the channel of a loop is found once" {
+  let mut looks = 0
+  let sum = numbers(3, fn(line) {
+    let found = fn() {
+      looks += 1
+      line
+    }
+    let mut sum = 0
+    for (n, _) in found() { sum += n }
+    sum
+  })
+  assert(sum == 6 && looks == 1)
+}

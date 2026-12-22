@@ -1,0 +1,94 @@
+//! `async.map` runs a function for many items with a limit, and `async.first` takes the first result.
+
+import std/async with Async
+import std/clock with Duration
+import std/testing with assert_panics
+
+effect Work {
+  fn begin(item: i64) -> Unit
+  fn end(item: i64) -> Unit
+}
+
+/// Waits as long as `item` says, and gives it back.
+fn work(item: i64) -> i64 does Work, Async {
+  Work.begin(item)
+  defer Work.end(item)
+  Async.sleep(Duration.millis(item))
+  item
+}
+
+/// The result of `body`, how many of its works ran at the same time at most, and how many began.
+fn watched[T](body: fn() -> T does (Work, Async)) -> (T, i32, i32) {
+  let mut running = 0
+  let mut most = 0
+  let mut began = 0
+  let result = async.simulate {
+    handle body() {
+      Work.begin(_) => {
+        began += 1
+        running += 1
+        most = most.max(running)
+        resume(())
+      }
+      Work.end(_) => {
+        running -= 1
+        resume(())
+      }
+    }
+  }
+  assert(running == 0)
+  (result, most, began)
+}
+
+test "the results have the order of the items, and only so many run at once" {
+  let items: Array[i64] = [50, 10, 40, 20, 30]
+  assert(watched(fn() async.map(items, work, at_once: 2)) == (items, 2, 5))
+  assert(watched(fn() async.map(items, work, at_once: 100)) == (items, 5, 5))
+  assert(watched(fn() async.map([], work, at_once: 3)) == ([], 0, 0))
+}
+
+test "the first failure cancels the rest and goes on" {
+  let (result, _, began) = watched {
+    try async.map(
+      [10, 20, 30, 40],
+      fn(item) {
+        let done = work(item)
+        if done == 20 { Fail.raise("no ${done}") }
+        done
+      },
+      at_once: 2,
+    )
+  }
+  assert(result == Err("no 20") && began == 3)
+}
+
+test "the first result counts, and the others are cancelled" {
+  let (result, most, began) = watched(
+    fn() async.first([
+      fn() work(30),
+      fn() work(10) + 1,
+      fn() work(20),
+    ]),
+  )
+  assert(result == 11 && most == 3 && began == 3)
+}
+
+test "a failure that comes first goes on" {
+  let (result, _, _) = watched {
+    try async.first([
+      fn() work(20),
+      fn() {
+        let _ = work(10)
+        Fail.raise("early")
+      },
+    ])
+  }
+  assert(result == Err("early"))
+}
+
+test "nothing to run at once is a panic" {
+  let none = assert_panics { let _ = watched(fn() async.map([1], work, at_once: 0)) }
+  assert(none.contains("at least one task"))
+  let empty: Array[fn() -> i32 does Async] = []
+  assert(assert_panics { async.simulate { async.first(empty) } }.contains("at least one body"))
+}

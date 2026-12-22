@@ -154,6 +154,11 @@ impl Checker<'_, '_> {
 
     /// Adds the effects of a call to those of the code around it (EFF-03, EFF-06).
     pub(crate) fn perform(&mut self, id: ExprId, row: TyId, name: Option<Symbol>) {
+        self.perform_at(self.node(id), id, row, name);
+    }
+
+    /// `perform` for a call that messages show at `node`, and not at all of the expression.
+    pub(crate) fn perform_at(&mut self, node: NodeId, id: ExprId, row: TyId, name: Option<Symbol>) {
         let effects = self.unifier.effects(row);
         if !effects.known.is_empty() || effects.rest.is_some() {
             self.found.effects.push(TypeAt { id, ty: row });
@@ -162,7 +167,7 @@ impl Checker<'_, '_> {
                 caught: Vec::new(),
                 name,
                 operation: self.called_effect(id),
-                node: self.node(id),
+                node,
             });
         }
     }

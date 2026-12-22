@@ -43,6 +43,8 @@ pub(super) struct Cell {
     /// Whether it was ever asked to cancel, which `hot` says more about: most operations of
     /// `Async` look here first, and take the lock only when it was.
     asked: AtomicBool,
+    /// Whether the program stopped it with `cancel`, so that a wait for it has no answer (EFF-36).
+    stopped: AtomicBool,
     /// The nearest task above it that kept something for the tasks below it when it was made.
     pub(super) kept_by: Option<Arc<Cell>>,
     hot: Mutex<Hot>,
@@ -171,6 +173,7 @@ impl Cell {
             results: new.results,
             caught: new.caught,
             asked: AtomicBool::new(false),
+            stopped: AtomicBool::new(false),
             kept_by: kept::kept_by_new(),
             hot: Mutex::new(Hot {
                 state: State::Ready,
@@ -220,6 +223,19 @@ impl Cell {
     pub(super) fn ask_to_cancel(&self, hot: &mut Hot) {
         hot.cancel = Cancel::Asked;
         self.asked.store(true, Ordering::Release);
+    }
+
+    /// Notes that the program stops the task.
+    pub(super) fn stop(&self) {
+        self.stopped.store(true, Ordering::Release);
+    }
+
+    /// Whether a task that waits for this one, which ended with `outcome`, panics: the program
+    /// stopped this one, and nothing stops the other.
+    pub(super) fn has_no_answer(&self, outcome: Option<Outcome>, waiter: Cancel) -> bool {
+        matches!(outcome, Some(Outcome::Cancelled))
+            && waiter == Cancel::No
+            && self.stopped.load(Ordering::Acquire)
     }
 
     /// Stops the task at its next operation of `Async` if it was cancelled: gives back its signal.

@@ -52,6 +52,9 @@ impl Lowering<'_, '_> {
                 let result = argument_of(&task.ty)?;
                 self.waits(RuntimeFunction::AsyncWait, vec![task.local], result)
             }
+            (AsyncOperation::Cancel, [task]) => {
+                self.runtime_nothing(RuntimeFunction::AsyncCancel, vec![task.local])
+            }
             _ => self.channel_operation(operation, &values),
         }
     }

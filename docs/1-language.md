@@ -534,6 +534,15 @@ fn fetch_two() -> String does Pages, Async {
 
 A scope ends only when all of its tasks have ended. If a task fails and nothing inside it handles the failure, the other tasks of the scope are cancelled: their `defer` expressions run, and then the failure leaves `async.scope`.
 
+Most programs need no scope of their own. `async.map` does something for each item, a few at the same time, and gives the results in the order of the items. `async.first` gives the result of whatever ends first, and cancels the rest:
+
+```ml
+let pages = async.map(addresses, fn(address) http.get(address), at_once: 8)
+let answer = async.first([fn() ask("one.example"), fn() ask("two.example")])
+```
+
+`task.cancel()` stops one task and leaves the others of its scope alone.
+
 `async.timeout(limit, body)` gives `Some(result)`, or cancels `body` and gives `None` when the time is up:
 
 ```ml
@@ -624,7 +633,7 @@ test "two pages" {
 
 Code that waits and also looks at the clock runs with `async.simulate_at(start, body)`. `Clock.now()` is `start` at first, and goes on with everything that sleeps.
 
-Tasks send each other values through a `Channel`. `s.channel(capacity)` makes one for the scope `s`, and `capacity` says how many values can wait in it. `send` waits while the channel is full, and `receive` waits while it is empty. `close` says that no more values come: `receive` then gives the values that are left, and then `None`, and `send` fails with `Closed`. The end of the scope closes the channel too. Here, one task makes numbers and another adds them:
+Tasks send each other values through a `Channel`. `s.channel(capacity)` makes one for the scope `s`, and `capacity` says how many values can wait in it. `send` waits while the channel is full, and `receive` waits while it is empty. `close` says that no more values come: `receive` then gives the values that are left, and then `None`, and `send` fails with `Closed`. `for` receives until then. The end of the scope closes the channel too. Here, one task makes numbers and another adds them:
 
 ```ml
 import std/async with Async, Channel
@@ -637,7 +646,7 @@ fn total(count: i32) -> i32 does Async {
       let _ = try for n in 1..=count { numbers.send(n) }
     }
     let mut sum = 0
-    while let Some(n) = numbers.receive() { sum += n }
+    for n in numbers { sum += n }
     sum
   })
 }
