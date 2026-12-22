@@ -4,6 +4,7 @@ use std::mem;
 
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
+use super::imports;
 use crate::comments::{self, Content, Entry};
 use crate::doc::Doc;
 use crate::lists;
@@ -12,7 +13,8 @@ use crate::lists;
 pub(crate) fn file(root: &SyntaxNode) -> Doc {
     let mut parts = Vec::new();
     let mut after_import = false;
-    for entry in comments::entries(root.children_with_tokens()) {
+    let entries = comments::entries(root.children_with_tokens());
+    for entry in imports::arranged(entries) {
         let is_import = match &entry.content {
             Content::Element(node) => node.kind() == SyntaxKind::Import,
             Content::Comment(_) => false,

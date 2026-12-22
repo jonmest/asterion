@@ -9,7 +9,7 @@ the same result when run twice. Code with syntax errors is refused with `FormatE
 
 The formatter parses the whole file with `asterion-syntax`, turns the syntax tree into a layout
 description, prints that description at a width of 100 columns, and then parses its own output to
-check that nothing was lost.
+check that nothing was lost. The tree of that output also says where blank lines are missing.
 
 - **Layout description (`doc.rs`).** A `Doc` describes text with places where it may break:
   line and soft line breaks, indentation, groups that stay on one line if they fit and are not
@@ -27,8 +27,12 @@ check that nothing was lost.
   they were written. In a place where moving a comment could change what it refers to, the node
   is left as written.
 - **Safety check (`format.rs`).** The result is parsed again and compared with the original
-  syntax tree after ignoring layout separators and the needless `= { ... }` form. If they differ,
-  formatting returns `FormatError::WouldChangeCode` instead of losing code.
+  syntax tree after ignoring layout separators, the order of imports, and the needless `= { ... }`
+  form. If they differ, formatting returns `FormatError::WouldChangeCode` instead of losing code.
+- **Blank lines (`spacing.rs`).** This last step works on the formatted text, because how many
+  lines something takes is only known then. It adds blank lines between the steps of long blocks,
+  between long arms, and between declarations, and never takes one away. It does not count blank
+  lines, so its own ones change nothing for the next time.
 
 ## Heads-up when changing it
 
@@ -47,7 +51,7 @@ check that nothing was lost.
 
 `tests/it/style.rs` checks specific style rules with snapshots and examples, including long
 signatures, effect rows, imports, updates, and variants. `tests/it/lines.rs` checks what goes on
-several lines.
+several lines, and `tests/it/spacing.rs` blank lines and the order of imports.
 `tests/it/properties.rs` generates code with awkward gaps and comments and checks both stability and
 idempotence. Another test checks that long and deeply nested code does not crash.
 
