@@ -23,6 +23,8 @@ it. It uses `asterion-abi`, `asterion-runtime-objects`,
   `watcher.rs` is what `librdkafka` calls.
 - **`blocking.rs`.** Calls that block, on threads that may.
 - **`messages.rs`.** `Message`, `Place`, and `Received` of `std/kafka` as Rust values and as objects.
+- **`native.rs`.** Headers, lists of partitions, and names, read from the memory of `librdkafka`
+  itself. `rdkafka` panics for a name that is not UTF-8, and anyone may send one.
 - **`problems.rs`.** The variants of `KafkaError` for the errors of `librdkafka`.
 
 ## What callers rely on

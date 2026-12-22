@@ -13,6 +13,7 @@ use crate::messages::Received;
 
 /// The messages of a partition that wait.
 pub(super) struct Queue {
+    partition: Partition,
     messages: PartitionQueue<Watcher>,
     /// Whether there can be some. A thread of `librdkafka` sets it when the first one comes.
     can_have_some: Arc<AtomicBool>,
@@ -35,6 +36,7 @@ impl Queue {
             }
         });
         Some(Queue {
+            partition: partition.clone(),
             messages,
             can_have_some,
         })
@@ -48,7 +50,7 @@ impl Queue {
             self.can_have_some.store(true, Ordering::Release);
             // `Watcher::error` heard of an error already.
             if let Ok(message) = message {
-                return Some(Received::of(&message));
+                return Some(Received::of(&self.partition, &message));
             }
         }
         None

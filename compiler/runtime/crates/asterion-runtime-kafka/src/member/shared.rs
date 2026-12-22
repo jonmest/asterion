@@ -185,8 +185,8 @@ fn check(consumer: &Consumer, topic: &str, limit: Duration) -> Result<(), Proble
     }
     let found = consumer.fetch_metadata(Some(topic), limit);
     let found = found.map_err(|error| Problem::about(topic, &error))?;
-    let found = found.topics().iter().find(|one| one.name() == topic);
-    let Some(found) = found else {
+    // The answer is about the one topic that was asked for.
+    let Some(found) = found.topics().first() else {
         return Err(Problem::NoTopic(topic.to_owned()));
     };
     match found.error().map(RDKafkaErrorCode::from) {

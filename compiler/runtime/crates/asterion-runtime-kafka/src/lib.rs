@@ -10,6 +10,7 @@ mod blocking;
 mod client;
 mod member;
 mod messages;
+mod native;
 mod open;
 mod operations;
 mod problems;

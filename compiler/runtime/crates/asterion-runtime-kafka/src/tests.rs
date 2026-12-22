@@ -1,14 +1,17 @@
 //! Sending and reading against the server that `librdkafka` plays for tests, in the protocol of
 //! Kafka.
 
+use std::ffi::CStr;
 use std::future::Future;
 use std::time::Duration;
 
 use asterion_runtime_io::{race, reactor};
 use rdkafka::ClientConfig;
+use rdkafka::bindings::rd_kafka_header_add;
 use rdkafka::consumer::{BaseConsumer, Consumer as _};
+use rdkafka::message::{BorrowedHeaders, OwnedHeaders};
 use rdkafka::mocking::MockCluster;
-use rdkafka::producer::DefaultProducerContext;
+use rdkafka::producer::{BaseProducer, BaseRecord, DefaultProducerContext, Producer as _};
 use rdkafka::topic_partition_list::{Offset, TopicPartitionList};
 use rdkafka::types::{RDKafkaApiKey, RDKafkaRespErr};
 use tokio::time;
@@ -16,7 +19,7 @@ use tokio::time;
 use crate::blocking;
 use crate::client::Client;
 use crate::member::Member;
-use crate::messages::{Place, Record};
+use crate::messages::{Header, Place, Record};
 use crate::problems::Problem;
 use crate::settings::{Group, Login, Settings};
 
@@ -211,6 +214,56 @@ fn many_messages_come_in_their_order() {
         assert_eq!(came, sent);
         member.leave().await;
         assert_eq!(done(&server, 0).await?, Some(5000));
+        Ok(())
+    });
+}
+
+/// Sends a message with a header whose name has these bytes, as a client in C can.
+fn send_with_header(server: &Server, name: &CStr) -> Result<(), Problem> {
+    let mut config = ClientConfig::new();
+    config.set("bootstrap.servers", server.bootstrap_servers());
+    let sender: BaseProducer = config.create().map_err(|error| Problem::of(&error))?;
+    let headers = OwnedHeaders::new();
+    let native: *const BorrowedHeaders = headers.as_borrowed();
+    // SAFETY: `BorrowedHeaders` is the name that `rdkafka` gives the headers of `librdkafka`, which
+    // nobody else uses now. The name ends with a zero, and the value has two bytes.
+    let error = unsafe {
+        rd_kafka_header_add(
+            native.cast_mut().cast(),
+            name.as_ptr(),
+            -1,
+            c"no".as_ptr().cast(),
+            2,
+        )
+    };
+    assert_eq!(error, RDKafkaRespErr::RD_KAFKA_RESP_ERR_NO_ERROR);
+    let record: BaseRecord<'_, str, str> = BaseRecord::to("orders").payload("b").headers(headers);
+    let sent = sender.send(record);
+    sent.map_err(|(error, _)| Problem::of(&error))?;
+    let kept = sender.flush(Duration::from_secs(5));
+    kept.map_err(|error| Problem::of(&error))
+}
+
+// [PRG-31]
+#[test]
+fn a_header_whose_name_is_not_utf_8_ends_nothing() {
+    run(async {
+        let server = server(1)?;
+        let client = client(&server).await?;
+        client.send(messages(&["a"])).await?;
+        send_with_header(&server, c"\xE9t\xE9")?;
+        let member = Member::join(&client, group("orders")).await?;
+        let (_, place) = next(&member).await?;
+        member.done(&place);
+        let Some(message) = member.next().await?.into_message() else {
+            panic!("no message came");
+        };
+        let expected = [Header {
+            name: "\u{FFFD}t\u{FFFD}".to_owned(),
+            value: b"no".to_vec(),
+        }];
+        assert_eq!(message.headers, expected);
+        member.leave().await;
         Ok(())
     });
 }

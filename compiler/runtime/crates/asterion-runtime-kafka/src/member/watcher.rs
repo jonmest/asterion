@@ -7,8 +7,8 @@ use rdkafka::consumer::{BaseConsumer, Consumer as _, ConsumerContext, Rebalance}
 use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
 use rdkafka::{ClientContext, TopicPartitionList};
 
-use super::lines::Partition;
 use super::shared::Shared;
+use crate::native;
 use crate::problems::Problem;
 
 pub(super) type Consumer = BaseConsumer<Watcher>;
@@ -29,16 +29,6 @@ pub(super) fn is_lasting(code: RDKafkaErrorCode) -> bool {
             | Code::InvalidSessionTimeout
             | Code::Fatal
     )
-}
-
-fn named(partitions: &TopicPartitionList) -> Vec<Partition> {
-    let named = partitions.elements().into_iter();
-    named
-        .map(|partition| Partition {
-            topic: partition.topic().to_owned(),
-            number: partition.partition(),
-        })
-        .collect()
 }
 
 /// What `librdkafka` calls when something happens to a member.
@@ -66,11 +56,11 @@ impl ClientContext for Watcher {
 impl ConsumerContext for Watcher {
     fn pre_rebalance(&self, consumer: &Consumer, change: &Rebalance<'_>) {
         match change {
-            Rebalance::Assign(partitions) => self.shared.open(named(partitions)),
+            Rebalance::Assign(partitions) => self.shared.open(native::partitions(partitions)),
             Rebalance::Revoke(partitions) if consumer.assignment_lost() => {
-                self.shared.lose(&named(partitions));
+                self.shared.lose(&native::partitions(partitions));
             }
-            Rebalance::Revoke(partitions) => self.shared.hand_over(&named(partitions)),
+            Rebalance::Revoke(partitions) => self.shared.hand_over(&native::partitions(partitions)),
             Rebalance::Error(_) => {}
         }
     }
