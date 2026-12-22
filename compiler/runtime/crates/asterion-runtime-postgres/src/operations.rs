@@ -2,9 +2,7 @@
 //! waits as every operation of the system does.
 
 use std::collections::BTreeMap;
-use std::future::{Future, poll_fn};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::task::Poll;
 
 use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::reactor::{self, Waited};
@@ -64,24 +62,6 @@ impl<T> Open<T> {
     }
 }
 
-/// Waits for `work` on the threads of the reactor. The timers and connections in it can only be
-/// made there, so the first poll, which is on the thread of the task, does nothing.
-fn wait<T: Send + 'static>(work: impl Future<Output = T> + Send + 'static) -> Waited<T> {
-    let mut is_there = false;
-    let there = poll_fn(move |context| {
-        if is_there {
-            return Poll::Ready(());
-        }
-        is_there = true;
-        context.waker().wake_by_ref();
-        Poll::Pending
-    });
-    reactor::wait(async move {
-        there.await;
-        work.await
-    })
-}
-
 /// The answer of an operation that can fail.
 fn answer<T>(waited: Waited<Result<T, Problem>>, make: impl FnOnce(T) -> u64) -> Pair {
     results::answer(waited, |result| match result {
@@ -112,7 +92,7 @@ fn within(option: u64) -> Option<Arc<Session>> {
 #[must_use]
 pub fn open(options: u64) -> Pair {
     let settings = Settings::from_object(options);
-    let waited = wait(async move { Pool::open(settings?).await });
+    let waited = reactor::wait_there(async move { Pool::open(settings?).await });
     answer(waited, |pool| results::ok_object(POOLS.keep(pool)))
 }
 
@@ -130,7 +110,7 @@ pub fn run(pool: u64, within: u64, query: u64) -> Pair {
     let pool = self::pool(pool);
     let session = self::within(within);
     let (text, values) = statement(query);
-    let waited = wait(async move {
+    let waited = reactor::wait_there(async move {
         match session {
             Some(session) => session.run(&text, &values).await,
             None => pool.take().await?.link.run(&text, &values).await,
@@ -164,7 +144,7 @@ pub fn begin(pool: u64, within: u64, isolation: u64) -> Pair {
         1 => Isolation::RepeatableRead,
         _ => Isolation::Serializable,
     };
-    let waited = wait(async move {
+    let waited = reactor::wait_there(async move {
         match outer {
             Some(outer) => outer.begin_inside(isolation).await,
             None => Session::begin(&pool, isolation).await,
@@ -179,7 +159,7 @@ pub fn begin(pool: u64, within: u64, isolation: u64) -> Pair {
 #[must_use]
 pub fn commit(transaction: u64) -> Pair {
     let session = open_session(transaction);
-    let waited = wait(async move { session.commit().await });
+    let waited = reactor::wait_there(async move { session.commit().await });
     answer(waited, |()| results::ok_number(0))
 }
 
