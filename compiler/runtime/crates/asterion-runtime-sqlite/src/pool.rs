@@ -43,17 +43,6 @@ enum Others {
     Stand,
 }
 
-impl Others {
-    /// Those of the task that asks.
-    fn now() -> Others {
-        if tasks::in_task() {
-            Others::Run
-        } else {
-            Others::Stand
-        }
-    }
-}
-
 /// A connection in use. It goes back to the pool when it is dropped, which is when both the task
 /// and the thread that works for it are done with it.
 struct Hold {
@@ -148,6 +137,16 @@ impl Pool {
         }
     }
 
+    /// Those of the code that asks. A connection to a file can also be in use by the thread of a
+    /// statement that was cancelled, which soon gives it back.
+    fn others(&self) -> Others {
+        if self.settings.path.is_some() || tasks::in_task() {
+            Others::Run
+        } else {
+            Others::Stand
+        }
+    }
+
     fn busy(&self, access: Access, others: Others) -> Problem {
         let wait = self.settings.wait;
         if others == Others::Stand {
@@ -183,7 +182,7 @@ impl Database for Pool {
     }
 
     fn run(self: Arc<Self>, statement: Statement) -> Waiting<Answer> {
-        let others = Others::now();
+        let others = self.others();
         Box::pin(async move {
             let statement = Arc::new(statement);
             if self.settings.path.is_some() && tables::may_read(&statement.text('?')) {
@@ -204,7 +203,7 @@ impl Database for Pool {
     }
 
     fn begin(self: Arc<Self>, isolation: Isolation) -> Waiting<Arc<dyn Transaction>> {
-        let others = Others::now();
+        let others = self.others();
         Box::pin(async move {
             let access = if isolation == Isolation::ReadOnly && self.settings.path.is_some() {
                 Access::Reads
