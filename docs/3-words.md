@@ -108,6 +108,8 @@ Every technical word we use, sorted by where you meet it.
 | **IANA**, **TZif** | The organization that keeps the list of all time zones, their names, such as `Europe/Stockholm`, and every change of their clocks. *TZif* is the form of a file with the changes of one zone |
 | **Log**, **entry**, **field** | What a program writes about its work. An *entry* has a level, which says how much it matters, a message, and *fields*, which are names with values. `std/log` writes them |
 | **Option**, **positional argument**, **command** (of a program) | What a person writes after the name of a program. An *option* has a name, as in `--port 80`, a *positional argument* has only its place, as the files of `cat a.txt b.txt`, and a *command* says what to do, as `add` in `notes add`. `std/args` reads them |
+| **Process**, **signal**, **session** | A *process* is a program that runs. A *signal* is a short message of the system to one: `SIGTERM` asks it to end, and `SIGKILL` ends it at once. A *session* is a process with those that it started and that did not leave it, so that a signal can reach all of them |
+| **Shell** | A program such as `sh` that reads commands as text, in which characters such as `*`, `;`, and `$` mean something. `std/process` runs programs without one |
 | **Link**, **permissions** (of a file) | A *link* is an entry in a folder that points to a file or folder somewhere else. The *permissions* say who may read, write, and run a file: `0o600` is only its user |
 | **Packed file** | A file whose content is put into the program when it is built (`std/packed`) |
 | **Standard error** | The second output of a program, for what is about its work and not its result. A terminal shows both |

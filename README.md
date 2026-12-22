@@ -71,7 +71,7 @@ This builds a page and the service behind it, and prints an address to open. The
 - There is no place where packages are published, and there are few packages.
 - The library for pages, `ui`, is an example in this repository and not a package with versions.
 - There are no executables for macOS or Windows. Asterion has only been tried on Linux.
-- The library has no WebSockets, and no way to start other programs.
+- The library has no WebSockets.
 
 [The plan](design/plan.md) says what comes next.
 

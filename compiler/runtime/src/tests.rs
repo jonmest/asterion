@@ -83,8 +83,8 @@ impl Colors {
 fn run_one(function: u64) -> Option<String> {
     console::flush();
     let mut files = [0; 2];
-    // SAFETY: `files` has room for the two descriptors that `pipe` writes.
-    if unsafe { libc::pipe(files.as_mut_ptr()) } != 0 {
+    // SAFETY: `files` has room for the two descriptors that `pipe2` writes.
+    if unsafe { libc::pipe2(files.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
         return Some("cannot start the test".to_owned());
     }
     let [reading, writing] = files;

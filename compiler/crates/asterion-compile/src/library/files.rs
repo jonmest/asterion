@@ -142,6 +142,10 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/postgres.ast"),
     ),
     (
+        "std/process",
+        include_str!("../../../../../stdlib/src/process.ast"),
+    ),
+    (
         "std/remote",
         include_str!("../../../../../stdlib/src/remote.ast"),
     ),

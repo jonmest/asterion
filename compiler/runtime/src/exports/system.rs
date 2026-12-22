@@ -1,5 +1,5 @@
 //! What compiled code calls for the effects of the system: standard output, error, and input, arguments
-//! and environment variables, the clock, time zones, random bytes, files, and the network.
+//! and environment variables, the clock, time zones, random bytes, files, other programs, and the network.
 
 use asterion_runtime_io as io;
 use asterion_runtime_io::machine::{clock, env, input, random, zones};
@@ -113,6 +113,38 @@ pub(crate) extern "C" fn ast_files_set_permissions(path: u64, permissions: u64) 
 
 pub(crate) extern "C" fn ast_files_create_temporary_folder() -> Pair {
     io::create_temporary_folder()
+}
+
+pub(crate) extern "C" fn ast_processes_run(command: u64) -> Pair {
+    io::process_run(command)
+}
+
+pub(crate) extern "C" fn ast_processes_start(command: u64) -> Pair {
+    io::process_start(command)
+}
+
+pub(crate) extern "C" fn ast_processes_read(process: u64, from: u64, count: u64) -> Pair {
+    io::process_read(process, from, count)
+}
+
+pub(crate) extern "C" fn ast_processes_read_line(process: u64, from: u64) -> Pair {
+    io::process_read_line(process, from)
+}
+
+pub(crate) extern "C" fn ast_processes_write(process: u64, bytes: u64) -> Pair {
+    io::process_write(process, bytes)
+}
+
+pub(crate) extern "C" fn ast_processes_end_input(process: u64) {
+    io::process_end_input(process);
+}
+
+pub(crate) extern "C" fn ast_processes_wait(process: u64) -> Pair {
+    io::process_wait(process)
+}
+
+pub(crate) extern "C" fn ast_processes_stop(process: u64) -> Pair {
+    io::process_stop(process)
 }
 
 pub(crate) extern "C" fn ast_net_listen(address: u64) -> Pair {

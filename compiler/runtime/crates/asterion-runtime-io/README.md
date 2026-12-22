@@ -1,7 +1,7 @@
 # `asterion-runtime-io`
 
 The effects of the system for the runtime library of the native target (decisions 0029 and 0030):
-files, the network, the reactor that they wait on, and the effects that need no reactor. It uses
+files, the network, other programs, the reactor that they wait on, and the effects that need no reactor. It uses
 `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-panics`,
 `asterion-runtime-tasks`, `argon2`, `libc`, `ring`, `tokio`, and `zeroize`.
 
@@ -21,6 +21,9 @@ files, the network, the reactor that they wait on, and the effects that need no 
   `Held` in each of these values, which tells the runtime library when its last reference goes.
 - **`files.rs` and `files/`.** The file system (PRG-13): open files, paths, and what went wrong.
 - **`net.rs` and `net/`.** Network connections and listeners (PRG-17), and what went wrong.
+- **`processes.rs` and `processes/`.** Other programs (PRG-60, decision 0047): starting one
+  (`start.rs`), its life on a thread of its own and its end (`child.rs`), and its input and outputs
+  (`pipes.rs`). `end_processes` stops all of them before the program ends.
 - **`machine.rs` and `machine/`.** The effects that need no reactor: the clock (`clock.rs`),
   arguments and environment variables (`env.rs`), standard input (`input.rs`), and secure random
   bytes (`random.rs`).
@@ -39,7 +42,8 @@ files, the network, the reactor that they wait on, and the effects that need no 
 
 ## `unsafe`
 
-Two blocks: reading standard input (`machine/input.rs`) and `getrandom` (`machine/random.rs`).
+Reading standard input (`machine/input.rs`), `getrandom` (`machine/random.rs`), and the calls of the
+system that start, signal, and wait for other programs (`processes/start.rs`, `processes/child.rs`).
 
 ## Tests
 

@@ -3,6 +3,7 @@
 use std::env;
 use std::ffi::{OsStr, c_void};
 use std::process;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use asterion_abi::PANICKED as PANICKED_SIGNAL;
@@ -140,9 +141,21 @@ pub fn failed(ended: Pair) -> Option<String> {
     Some(message)
 }
 
+/// What to do before the process ends, if a part of the runtime library asked for it.
+static AT_END: OnceLock<fn()> = OnceLock::new();
+
+/// Has `last` called before the process ends, however it does, except by a signal. There is only
+/// one such function.
+pub fn at_end(last: fn()) {
+    AT_END.get_or_init(|| last);
+}
+
 /// Ends the process after writing everything that waits.
 pub fn end(code: i32) -> ! {
     console::flush();
+    if let Some(last) = AT_END.get() {
+        last();
+    }
     process::exit(code)
 }
 

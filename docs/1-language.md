@@ -421,6 +421,33 @@ let logo: Array[u8] = packed.bytes("logo.png")
 
 `examples/log_report` uses all of this, and `examples/word_count` is a small one with options.
 
+### Other Programs
+`std/process` runs other programs. A command is a program and a list of arguments, and `process.output` gives what it writes:
+
+```ml
+import std/process with ProcessError, Processes
+
+fn branch(folder: String) -> String does Processes, Fail[ProcessError] {
+  let git = process.command("git", ["branch", "--show-current"])
+  process.output({ git with folder: Some(folder) }).trim()
+}
+```
+
+No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a `ProcessError`, whose text has what the program wrote to its error output. `Processes.run` gives every exit code as a result instead. The other fields of a command are its environment variables, its input, limits for the time and the size of its output, and `Shown` for an output that goes to the terminal.
+
+`process.started` runs a program while the code goes on, to talk with it:
+
+```ml
+process.started(process.command("bc", []), fn(calculator) {
+  calculator.write_text("6 * 7\n")
+  print_line(Processes.read_line(calculator, Output).unwrap_or("nothing"))   // 42
+})   // the program is gone, also after a failure
+```
+
+A program that was started never stays behind. When the block ends, its task is cancelled, or the whole program ends, it is asked to stop, with everything that it started itself, and is ended after 5 seconds if it does not. A block given to `started` cannot pass the program to other tasks. For that, use `Processes.start` and `defer Processes.stop(program)`.
+
+In a test, `process.answered` answers in the place of the programs. `examples/repositories` asks `git`, and has such a test.
+
 ## 6. Waiting and Tasks
 Waiting is an effect too, called `Async`. A function that waits says so in its type, like every other effect:
 

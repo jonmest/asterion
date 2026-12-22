@@ -11,6 +11,7 @@ use std::mem;
 use std::ptr;
 use std::thread;
 
+use asterion_runtime_io as io;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
 use asterion_runtime_tasks as tasks;
@@ -76,6 +77,7 @@ fn wait_for_signals() {
         }
         let first = tasks::ask(signal);
         if !first || !tasks::stop_main() {
+            io::end_processes_now();
             end_by(signal);
         }
     }
@@ -87,6 +89,7 @@ fn wait_for_signals() {
 pub(crate) fn after_main(ended: Pair) -> bool {
     let signal = tasks::asked();
     if signal != 0 {
+        io::end_processes();
         end_by(signal);
     }
     tasks::is_stopped(ended)

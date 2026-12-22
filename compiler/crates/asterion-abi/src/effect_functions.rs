@@ -41,6 +41,22 @@ macro_rules! with_effect_functions {
             fn ast_files_set_permissions(path, permissions) -> Pair = FilesSetPermissions;
             /// `FileSystem.create_temporary_folder()`.
             fn ast_files_create_temporary_folder() -> Pair = FilesCreateTemporaryFolder;
+            /// `Processes.run(command)` (PRG-60).
+            fn ast_processes_run(command) -> Pair = ProcessesRun;
+            /// `Processes.start(command)`.
+            fn ast_processes_start(command) -> Pair = ProcessesStart;
+            /// `Processes.read(process, from, count)`.
+            fn ast_processes_read(process, from, count) -> Pair = ProcessesRead;
+            /// `Processes.read_line(process, from)`.
+            fn ast_processes_read_line(process, from) -> Pair = ProcessesReadLine;
+            /// `Processes.write(process, bytes)`.
+            fn ast_processes_write(process, bytes) -> Pair = ProcessesWrite;
+            /// `Processes.end_input(process)`.
+            fn ast_processes_end_input(process) -> Nothing = ProcessesEndInput;
+            /// `Processes.wait(process)`.
+            fn ast_processes_wait(process) -> Pair = ProcessesWait;
+            /// `Processes.stop(process)`.
+            fn ast_processes_stop(process) -> Pair = ProcessesStop;
             /// `Net.listen(address)`.
             fn ast_net_listen(address) -> Pair = NetListen;
             /// `Net.accept(listener)`.
