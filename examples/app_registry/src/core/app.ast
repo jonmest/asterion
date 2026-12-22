@@ -1,0 +1,48 @@
+/// An app, as the topic about apps describes it.
+///
+/// It can be renamed as often as one likes, and only be retired once: what comes after that, or
+/// arrives late, does not bring it back.
+
+import std/clock with Time
+
+/// What happens to an app.
+pub type AppEvent =
+  /// It was created, or got another name.
+  | Named { name: String, at: Time }
+
+  /// It was deleted, for everybody.
+  | Retired
+  deriving (Eq, Debug)
+
+/// A name, and since when. Of two, the greater one was given later.
+type Name = { given: Time, name: String } deriving (Eq, Ord, Debug)
+
+pub opaque type App = { name: Option[Name], is_retired: Bool } deriving (Eq, Debug)
+
+/// An app that nobody has told us about yet. Its events may still be on their way.
+pub fn unknown() -> App { App { name: None, is_retired: false } }
+
+pub fn apply(app: App, event: AppEvent) -> App {
+  match event {
+    Named { name, at } => { app with name: later(app.name, Some(Name { given: at, name })) }
+    Retired => { app with is_retired: true }
+  }
+}
+
+/// Whether the app is there to be used.
+pub fn exists(app: local App) -> Bool {
+  app.name.is_some() && !app.is_retired
+}
+
+pub fn name(app: local App) -> Option[String] {
+  app.name.map(fn(known) known.name)
+}
+
+/// Waits for `max` on everything that can be ordered, also on an `Option`: `STOPPED-BY.md`, 1 and 8.
+fn later(one: Option[Name], other: Option[Name]) -> Option[Name] {
+  match (one, other) {
+    (Some(one), Some(other)) if other > one => Some(other)
+    (Some(one), _) => Some(one)
+    (None, other) => other
+  }
+}

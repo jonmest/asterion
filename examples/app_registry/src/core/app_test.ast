@@ -1,0 +1,39 @@
+import std/clock with Time
+import std/property with Arbitrary, Choices, forall, variant
+
+import core/app with App, AppEvent
+
+/// Few names and few moments, so that events meet.
+impl Arbitrary for AppEvent {
+  fn arbitrary() -> AppEvent does Choices {
+    match variant(4) {
+      0 => Retired
+      _ => Named {
+        name: "name-${variant(3)}",
+        at: Time.from_unix_millis(variant(4).to_i64()),
+      }
+    }
+  }
+}
+
+fn after(events: Array[AppEvent]) -> App {
+  events.fold(app.unknown(), app.apply)
+}
+
+test "the order of events does not matter, and neither do repeats" {
+  forall(fn(events: Array[AppEvent]) {
+    assert(after(events.reverse()) == after(events))
+    assert(after(events.concat(events)) == after(events))
+  })
+}
+
+test "a retired app does not come back" {
+  forall(fn(events: Array[AppEvent]) {
+    assert(!after(events.push(Retired)).exists())
+  })
+}
+
+test "an app is there once it has a name" {
+  assert(!app.unknown().exists())
+  assert(after([Named { name: "Mail", at: Time.from_unix_millis(0) }]).exists())
+}
