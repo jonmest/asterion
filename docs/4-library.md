@@ -5087,9 +5087,9 @@ fn to_array[T](set: local Set[T]) -> Array[T]
 ```
 
 ## `std/settings`
-Filling a record from defaults, a TOML, YAML, or JSON file, environment variables with a prefix, and the command line, in the order that the program writes.
+Filling a record from defaults, a TOML, YAML, or JSON file, environment variables with a prefix, and the command line, in the order that the program writes. The fields of the type are found through `Decode`, so a field without a default is read from the environment and the command line too, and is reported by its name when it is nowhere.
 
-- `Sources`, an opaque type. The sources so far, and the object that they make together.
+- `Sources[T]`, an opaque type. The sources so far, and the object that they make together. `T` is the type that `read` will fill, whose field names are found through `Decode` before the environment and command line are read.
 
 ```ml
 /// One thing that is wrong with a setting, and where the value came from.
@@ -5099,46 +5099,47 @@ pub type Problem = { source: String, place: String, problem: String }
 ```
 
 ```ml
-/// Starts the settings with a `Json` object of default values. The names of its fields say which
-/// settings there are.
-fn defaults(json: Json) -> Sources
+/// Starts the settings with a `Json` object of default values, and finds the fields of `T` through
+/// `Decode` so that fields without a default are read from the environment and the command line
+/// too.
+fn defaults[T: Decode](json: Json) -> Sources[T]
 
 /// The same as `defaults`, from a value that `Encode` writes.
-fn defaults_of[T: Encode](value: T) -> Sources
+fn defaults_of[T: Encode + Decode](value: T) -> Sources[T]
 
 /// Adds a TOML text as one source, with `name` in its problems.
-fn with_toml(sources: Sources, name: String, text: local String) -> Sources
+fn with_toml[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
 
 /// Adds a YAML text as one source, with `name` in its problems.
-fn with_yaml(sources: Sources, name: String, text: local String) -> Sources
+fn with_yaml[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
 
 /// Adds a JSON text as one source, with `name` in its problems.
-fn with_json(sources: Sources, name: String, text: local String) -> Sources
+fn with_json[T](sources: Sources[T], name: String, text: local String) -> Sources[T]
 
 /// Adds a file as one source. The name of the file says whether it is TOML, YAML, or JSON. A file
 /// that cannot be read is one of the problems.
-fn with_file(sources: Sources, path: String) -> Sources does Files
+fn with_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
 
 /// The same as `with_file`, but a file that is not there does nothing.
-fn with_optional_file(sources: Sources, path: String) -> Sources does Files
+fn with_optional_file[T](sources: Sources[T], path: String) -> Sources[T] does Files
 
 /// Adds environment variables that start with `prefix` as one source. The name of each setting is
 /// the upper-case names of its path joined with `_`, so `database_url` is `PREFIX_DATABASE_URL`.
 /// A value of a setting whose default is text stays text; another value is read as YAML.
-fn with_env(sources: Sources, prefix: String) -> Sources does Env
+fn with_env[T](sources: Sources[T], prefix: String) -> Sources[T] does Env
 
 /// Adds the arguments of the command line as one source, such as `--port 8080` or
 /// `--port=8080`. `_` and `-` in a name are the same, and `--` may be left out only for values
 /// after a name. A Boolean setting may stand alone to mean `true`.
-fn with_args(sources: Sources) -> Sources does Env
+fn with_args[T](sources: Sources[T]) -> Sources[T] does Env
 
 /// The same as `with_args`, with the arguments given.
-fn with_arguments(sources: Sources, arguments: Array[String]) -> Sources
+fn with_arguments[T](sources: Sources[T], arguments: Array[String]) -> Sources[T]
 
 /// Reads the record of type `T` from the sources, and gives all the problems in one list. A
 /// value that fails is replaced by its default so that the next problem can be found. No value,
 /// and no `Secret`, is in a problem.
-fn read[T: Decode](sources: Sources) -> Result[T, Array[Problem]]
+fn read[T: Decode](sources: Sources[T]) -> Result[T, Array[Problem]]
 ```
 
 ## `std/string`

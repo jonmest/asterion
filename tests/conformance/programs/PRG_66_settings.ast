@@ -20,7 +20,7 @@ type Config = {
 
 type Short = { name: String, count: i32 } deriving (Decode, Encode, Eq, Debug)
 
-fn base() -> settings.Sources {
+fn base() -> settings.Sources[Config] {
   settings.defaults(
     Json.Object([
       ("host", Json.Text("localhost")),
@@ -267,4 +267,81 @@ test "an environment value that does not fit the default is a problem named by t
     }
   }
   check(rendered.contains("environment variable X_PORT"), rendered)
+}
+
+type Required = { host: String, port: i32, token: Secret[String] } deriving (Decode, Debug)
+
+test "a field without a default is read from the environment and the command line" {
+  let rendered = handle {
+    let found = settings
+      .defaults(Json.Object([("host", Json.Text("localhost"))]))
+      .with_env("REQ_")
+      .with_arguments(["--host", "from-cli"])
+    let result: Result[Required, Array[settings.Problem]] = settings.read(found)
+    match result {
+      Ok(config) => "${config.host} ${config.port} ${config.token.reveal()}"
+      Err(problems) => problems.map(fn(p) p.display()).join("\n")
+    }
+  } {
+    Env.args() => resume([])
+    Env.var(name) => if name == "REQ_PORT" {
+      resume(Ok("9090"))
+    } else if name == "REQ_TOKEN" {
+      resume(Ok("secret"))
+    } else {
+      resume(Err(EnvError.Missing(name)))
+    }
+  }
+  check(rendered == "from-cli 9090 secret", rendered)
+  let from_args: Result[Required, Array[settings.Problem]] = settings.read(
+    settings
+      .defaults(Json.Object([]))
+      .with_arguments(["--host=h", "--port=7", "--token", "s"]),
+  )
+  match from_args {
+    Ok(config) => {
+      check(config.host == "h" && config.port == 7, "${config.host} ${config.port}")
+      check(config.token.reveal() == "s", config.token.reveal())
+    }
+    Err(problems) => panic(problems.map(fn(p) p.display()).join("\n"))
+  }
+}
+
+test "a field that is nowhere is reported by its name" {
+  let result: Result[Required, Array[settings.Problem]] =
+    settings.read(settings.defaults(Json.Object([])).with_arguments([]))
+  match result {
+    Ok(_) => panic("expected missing fields")
+    Err(problems) => {
+      let text = problems.map(fn(p) p.display()).join("\n")
+      check(problems.len() == 3, "${problems.len()} ${text}")
+      check(text.contains("`host`"), text)
+      check(text.contains("`port`"), text)
+      check(text.contains("`token`"), text)
+    }
+  }
+}
+
+test "a field without a default reports a bad environment value by the variable" {
+  let text = handle {
+    let found = settings.defaults(Json.Object([])).with_env("BAD_")
+    let result: Result[Required, Array[settings.Problem]] = settings.read(found)
+    match result {
+      Ok(_) => panic("expected problems")
+      Err(problems) => problems.map(fn(p) p.display()).join("\n")
+    }
+  } {
+    Env.args() => resume([])
+    Env.var(name) => if name == "BAD_HOST" {
+      resume(Ok("host"))
+    } else if name == "BAD_PORT" {
+      resume(Ok("many"))
+    } else if name == "BAD_TOKEN" {
+      resume(Ok("token"))
+    } else {
+      resume(Err(EnvError.Missing(name)))
+    }
+  }
+  check(text.contains("environment variable BAD_PORT"), text)
+  assert(!text.contains("token"))
 }

@@ -1,5 +1,7 @@
 //! Filling a record from defaults, a TOML, YAML, or JSON file, environment variables with a
-//! prefix, and the command line, in the order that the program writes.
+//! prefix, and the command line, in the order that the program writes. The fields of the type are
+//! found through `Decode`, so a field without a default is read from the environment and the
+//! command line too, and is reported by its name when it is nowhere.
 
 import std/env with Env
 import std/files with FileError, Files
@@ -24,17 +26,22 @@ impl Display for Problem {
 type Leaf = { path: Array[String], value: Json }
   deriving (Eq)
 
-/// The sources so far, and the object that they make together.
-pub opaque type Sources = {
+/// The sources so far, and the object that they make together. `T` is the type that `read` will
+/// fill, whose field names are found through `Decode` before the environment and command line are
+/// read.
+pub opaque type Sources[T] = {
   defaults: Json,
   current: Json,
   origins: Map[String, String],
   errors: Array[Problem],
+  shape: Json,
+  witness: Option[T],
 }
 
-/// Starts the settings with a `Json` object of default values. The names of its fields say which
-/// settings there are.
-pub fn defaults(json: Json) -> Sources {
+/// Starts the settings with a `Json` object of default values, and finds the fields of `T` through
+/// `Decode` so that fields without a default are read from the environment and the command line
+/// too.
+pub fn defaults[T: Decode](json: Json) -> Sources[T] {
   let value = match json {
     Object(_) => json
     other => {
@@ -53,14 +60,23 @@ pub fn defaults(json: Json) -> Sources {
     ]
   }
   let origins: Map[String, String] = origins_of(value, "defaults", [], Map.new())
-  Sources { defaults: value, current: value, origins, errors }
+  let marker: Option[T] = None
+  let shape = discover(marker)
+  Sources {
+    defaults: value,
+    current: value,
+    origins,
+    errors,
+    shape,
+    witness: None,
+  }
 }
 
 /// The same as `defaults`, from a value that `Encode` writes.
-pub fn defaults_of[T: Encode](value: T) -> Sources { defaults(value.encode()) }
+pub fn defaults_of[T: Encode + Decode](value: T) -> Sources[T] { defaults(value.encode()) }
 
 /// Adds a TOML text as one source, with `name` in its problems.
-pub fn with_toml(sources: Sources, name: String, text: local String) -> Sources {
+pub fn with_toml[T](sources: Sources[T], name: String, text: local String) -> Sources[T] {
   let label = if name.is_empty() { "TOML" } else { name }
   match try toml.parse(text) {
     Ok(value) => add_layer(sources, label, value)
@@ -69,7 +85,7 @@ pub fn with_toml(sources: Sources, name: String, text: local String) -> Sources 
 }
 
 /// Adds a YAML text as one source, with `name` in its problems.
-pub fn with_yaml(sources: Sources, name: String, text: local String) -> Sources {
+pub fn with_yaml[T](sources: Sources[T], name: String, text: local String) -> Sources[T] {
   let label = if name.is_empty() { "YAML" } else { name }
   match try yaml.parse(text) {
     Ok(value) => add_layer(sources, label, value)
@@ -78,7 +94,7 @@ pub fn with_yaml(sources: Sources, name: String, text: local String) -> Sources 
 }
 
 /// Adds a JSON text as one source, with `name` in its problems.
-pub fn with_json(sources: Sources, name: String, text: local String) -> Sources {
+pub fn with_json[T](sources: Sources[T], name: String, text: local String) -> Sources[T] {
   let label = if name.is_empty() { "JSON" } else { name }
   match try json.parse(text) {
     Ok(value) => add_layer(sources, label, value)
@@ -88,7 +104,7 @@ pub fn with_json(sources: Sources, name: String, text: local String) -> Sources 
 
 /// Adds a file as one source. The name of the file says whether it is TOML, YAML, or JSON. A file
 /// that cannot be read is one of the problems.
-pub fn with_file(sources: Sources, path: String) -> Sources does Files {
+pub fn with_file[T](sources: Sources[T], path: String) -> Sources[T] does Files {
   match try Files.read_text(path) {
     Ok(text) => by_name(sources, path, text)
     Err(error) => add_problem(sources, Problem {
@@ -100,7 +116,7 @@ pub fn with_file(sources: Sources, path: String) -> Sources does Files {
 }
 
 /// The same as `with_file`, but a file that is not there does nothing.
-pub fn with_optional_file(sources: Sources, path: String) -> Sources does Files {
+pub fn with_optional_file[T](sources: Sources[T], path: String) -> Sources[T] does Files {
   match try Files.read_text(path) {
     Ok(text) => by_name(sources, path, text)
     Err(FileError { problem: NotFound, .. }) => sources
@@ -112,7 +128,7 @@ pub fn with_optional_file(sources: Sources, path: String) -> Sources does Files 
   }
 }
 
-fn by_name(sources: Sources, path: String, text: String) -> Sources {
+fn by_name[T](sources: Sources[T], path: String, text: String) -> Sources[T] {
   let lower = path.to_lower()
   if lower.ends_with(".toml") {
     with_toml(sources, path, text)
@@ -132,8 +148,8 @@ fn by_name(sources: Sources, path: String, text: String) -> Sources {
 /// Adds environment variables that start with `prefix` as one source. The name of each setting is
 /// the upper-case names of its path joined with `_`, so `database_url` is `PREFIX_DATABASE_URL`.
 /// A value of a setting whose default is text stays text; another value is read as YAML.
-pub fn with_env(sources: Sources, prefix: String) -> Sources does Env {
-  let fields = leaves(sources.defaults, [])
+pub fn with_env[T](sources: Sources[T], prefix: String) -> Sources[T] does Env {
+  let fields = fields_for(sources)
   let mut layer: Json = Object([])
   let mut found: Map[String, String] = Map.new()
   let mut errors = sources.errors
@@ -164,14 +180,14 @@ pub fn with_env(sources: Sources, prefix: String) -> Sources does Env {
 /// Adds the arguments of the command line as one source, such as `--port 8080` or
 /// `--port=8080`. `_` and `-` in a name are the same, and `--` may be left out only for values
 /// after a name. A Boolean setting may stand alone to mean `true`.
-pub fn with_args(sources: Sources) -> Sources does Env {
+pub fn with_args[T](sources: Sources[T]) -> Sources[T] does Env {
   let arguments = Env.args()
   with_arguments(sources, arguments)
 }
 
 /// The same as `with_args`, with the arguments given.
-pub fn with_arguments(sources: Sources, arguments: Array[String]) -> Sources {
-  let fields = leaves(sources.defaults, [])
+pub fn with_arguments[T](sources: Sources[T], arguments: Array[String]) -> Sources[T] {
+  let fields = fields_for(sources)
   let mut layer: Json = Object([])
   let mut found: Map[String, String] = Map.new()
   let mut errors = sources.errors
@@ -324,11 +340,11 @@ fn problem_of(label: String, error: DecodeError) -> Problem {
   Problem { source: label, place: error.place, problem: error.problem }
 }
 
-fn add_problem(sources: Sources, problem: Problem) -> Sources {
+fn add_problem[T](sources: Sources[T], problem: Problem) -> Sources[T] {
   { sources with errors: sources.errors.push(problem) }
 }
 
-fn add_layer(sources: Sources, label: String, value: Json) -> Sources {
+fn add_layer[T](sources: Sources[T], label: String, value: Json) -> Sources[T] {
   match value {
     Object(_) => {
       let current = merge(sources.current, value)
@@ -343,16 +359,119 @@ fn add_layer(sources: Sources, label: String, value: Json) -> Sources {
   }
 }
 
-fn overlaid(
-  sources: Sources,
+fn overlaid[T](
+  sources: Sources[T],
   layer: Json,
   found: Map[String, String],
   errors: Array[Problem],
-) -> Sources {
+) -> Sources[T] {
   let current = merge(sources.current, layer)
   let mut origins = sources.origins
   for (key, source) in found { origins = origins.insert(key, source) }
   { sources with current: current, origins: origins, errors: errors }
+}
+
+fn fields_for[T](sources: Sources[T]) -> Array[Leaf] {
+  let shape_leaves = leaves(sources.shape, [])
+  let mut result: Array[Leaf] = []
+  let mut from_shape = false
+  for leaf in shape_leaves {
+    if leaf.path.len() > 0 {
+      from_shape = true
+      let value = match value_at(sources.defaults, leaf.path, 0) {
+        Some(default) => default
+        None => leaf.value
+      }
+      result = result.push(Leaf { path: leaf.path, value })
+    }
+  }
+  if from_shape { result } else { leaves(sources.defaults, []) }
+}
+
+fn candidate(index: usize) -> Json {
+  match index {
+    0 => Null
+    1 => Boolean(false)
+    2 => Number(0.0)
+    3 => Text("")
+    4 => List([])
+    _ => Object([])
+  }
+}
+
+fn missing_field(problem: local String) -> Option[String] {
+  let prefix = "the field `"
+  if !problem.starts_with(prefix) { return None }
+  let rest = String.from_chars(problem.chars().skip(prefix.chars().len()))
+  let characters = rest.chars()
+  let mut end = 0
+  while end < characters.len() && characters[end] != '`' { end = end + 1 }
+  if end == 0 || end >= characters.len() { return None }
+  Some(String.from_chars(characters.slice(0, end)))
+}
+
+fn advance_candidate(skeleton: Json, path: Array[String]) -> Option[Json] {
+  match value_at(skeleton, path, 0) {
+    Some(current) => {
+      let mut next: Option[usize] = None
+      let mut index = 0
+      while index < 6 && next == None {
+        if candidate(index) == current {
+          if index + 1 < 6 { next = Some(index + 1) }
+        }
+        index = index + 1
+      }
+      match next {
+        Some(index) => replace_at(skeleton, path, 0, candidate(index))
+        None => None
+      }
+    }
+    None => None
+  }
+}
+
+fn discover[T: Decode](_marker: local Option[T]) -> Json {
+  let mut skeleton: Json = Object([])
+  let mut at = Json.Object([])
+  let mut done = false
+  let mut rounds = 0
+  while !done && rounds < 512 {
+    rounds = rounds + 1
+    match try T.decode(skeleton) {
+      Ok(_) => {
+        at = skeleton
+        done = true
+      }
+      Err(error) => {
+        match missing_field(error.problem) {
+          Some(name) => {
+            if error.at.is_empty() {
+              skeleton = put_path(skeleton, [name], 0, candidate(0))
+            } else {
+              match value_at(skeleton, error.at, 0) {
+                Some(Object(fields)) => {
+                  let child = put_path(Object(fields), [name], 0, candidate(0))
+                  match replace_at(skeleton, error.at, 0, child) {
+                    Some(updated) => skeleton = updated
+                    None => done = true
+                  }
+                }
+                _ => match advance_candidate(skeleton, error.at) {
+                  Some(updated) => skeleton = updated
+                  None => done = true
+                }
+              }
+            }
+          }
+          None => match advance_candidate(skeleton, error.at) {
+            Some(updated) => skeleton = updated
+            None => done = true
+          }
+        }
+      }
+    }
+  }
+  at
 }
 
 fn leaves(json: Json, prefix: Array[String]) -> Array[Leaf] {
@@ -516,7 +635,7 @@ fn origin_for(origins: Map[String, String], path: Array[String]) -> String {
 /// Reads the record of type `T` from the sources, and gives all the problems in one list. A
 /// value that fails is replaced by its default so that the next problem can be found. No value,
 /// and no `Secret`, is in a problem.
-pub fn read[T: Decode](sources: Sources) -> Result[T, Array[Problem]] {
+pub fn read[T: Decode](sources: Sources[T]) -> Result[T, Array[Problem]] {
   let mut problems = sources.errors
   let mut masked = sources.current
   let mut masked_paths: List[Array[String]] = []
@@ -532,12 +651,24 @@ pub fn read[T: Decode](sources: Sources) -> Result[T, Array[Problem]] {
       }
       Err(error) => {
         if error.at.is_empty() {
+          let path = match missing_field(error.problem) {
+            Some(name) => [name]
+            None => []
+          }
           problems = problems.push(Problem {
-            source: origin_for(sources.origins, error.at),
+            source: origin_for(sources.origins, path),
             place: error.place,
             problem: error.problem,
           })
-          done = true
+          if path.len() > 0 && !masked_paths.contains(path) {
+            masked_paths = [path, ..masked_paths]
+            match value_at(sources.shape, path, 0) {
+              Some(dummy) => masked = put_path(masked, path, 0, dummy)
+              None => done = true
+            }
+          } else {
+            done = true
+          }
         } else if masked_paths.contains(error.at) {
           done = true
         } else {
