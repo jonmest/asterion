@@ -9,8 +9,8 @@ use asterion_span::{FileId, ItemId, Span, Symbol, TextRange, TextSize, Unordered
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
-use crate::files::File;
 use crate::project::completion::{Asked, Owner};
+use crate::project::editor::tokens;
 use crate::project::index::Spot;
 use crate::project::places;
 
@@ -71,7 +71,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
         let Some(file) = self.asked.file(self.asked.from) else {
             return Vec::new();
         };
-        let names = identifiers(file.syntax.syntax());
+        let names = tokens::identifiers(file.syntax.syntax());
         names.flat_map(|token| self.named(&token)).collect()
     }
 
@@ -81,8 +81,8 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
             return Vec::new();
         };
         let tokens = file.syntax.syntax().token_at_offset(offset);
-        let left = tokens.clone().left_biased().filter(is_identifier);
-        let token = left.or_else(|| tokens.right_biased().filter(is_identifier));
+        let left = tokens.clone().left_biased().filter(tokens::is_identifier);
+        let token = left.or_else(|| tokens.right_biased().filter(tokens::is_identifier));
         token.map_or_else(Vec::new, |token| self.named(&token))
     }
 
@@ -141,7 +141,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
             return Vec::new();
         };
         vec![Named {
-            is_implementation: implements(token, &parent),
+            is_implementation: tokens::implements(token, &parent),
             ..named(place, Form::Alone)
         }]
     }
@@ -222,14 +222,14 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
     /// The last part of the path of an import, or the name after `as`.
     fn import(&self, token: &SyntaxToken, parent: &SyntaxNode) -> Option<Span> {
         let import = ast::Import::cast(parent.clone())?;
-        if path_of(&import).last() == Some(token) {
-            return self.imported(&import).map(module_place);
+        if tokens::path_of(&import).last() == Some(token) {
+            return self.imported(&import).map(tokens::module_place);
         }
-        (alias_of(&import).as_ref() == Some(token)).then(|| self.here(token))
+        (tokens::alias_of(&import).as_ref() == Some(token)).then(|| self.here(token))
     }
 
     pub(crate) fn imported(&self, import: &ast::Import) -> Option<FileId> {
-        let path: Vec<_> = path_of(import)
+        let path: Vec<_> = tokens::path_of(import)
             .iter()
             .map(|part| part.text().to_owned())
             .collect();
@@ -243,11 +243,11 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
         if referred.is_some() {
             return referred;
         }
-        if let Some(parameter) = type_parameter(token) {
+        if let Some(parameter) = tokens::type_parameter(token) {
             return Some(self.here(&parameter));
         }
         // In `Circle { radius: 1.0 }`, the checker knows what the whole creates.
-        if let Some(record) = record_of(parent)
+        if let Some(record) = tokens::record_of(parent)
             && let Some(created) = self.referred(places::trimmed(&record))
             && self.reads(created, token)
         {
@@ -263,7 +263,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
             Reached::Item(item) => self.item_place(item),
             Reached::Module(file) => {
                 let alias = self.alias(token);
-                Some(alias.unwrap_or_else(|| module_place(file)))
+                Some(alias.unwrap_or_else(|| tokens::module_place(file)))
             }
         }
     }
@@ -271,7 +271,10 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
     /// Where an import of the file gives a module the name of `token`.
     fn alias(&self, token: &SyntaxToken) -> Option<Span> {
         let file = self.asked.file(self.asked.from)?;
-        let mut aliases = file.syntax.imports().filter_map(|import| alias_of(&import));
+        let mut aliases = file
+            .syntax
+            .imports()
+            .filter_map(|import| tokens::alias_of(&import));
         let alias = aliases.find(|alias| alias.text() == token.text())?;
         Some(self.here(&alias))
     }
@@ -308,7 +311,9 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
     /// A part of the path of a type, trait, effect, or variant, such as `shapes.Shape.Circle`.
     fn type_name(&self, token: &SyntaxToken, name: &SyntaxNode) -> Option<Span> {
         let words: Vec<_> = asterion_syntax::child_tokens(name)
-            .filter(|token| is_identifier(token) || matches!(token.kind(), SyntaxKind::SelfTypeKw))
+            .filter(|token| {
+                tokens::is_identifier(token) || matches!(token.kind(), SyntaxKind::SelfTypeKw)
+            })
             .collect();
         let position = words.iter().position(|word| word == token)?;
         let is_last = position + 1 == words.len();
@@ -326,7 +331,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
             return Some(expected);
         }
         let Some(before) = position.checked_sub(1).and_then(|before| words.get(before)) else {
-            if let Some(parameter) = type_parameter(token) {
+            if let Some(parameter) = tokens::type_parameter(token) {
                 return Some(self.here(&parameter));
             }
             return self.scope_place(token);
@@ -345,7 +350,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
     fn member(&self, token: &SyntaxToken, parent: &SyntaxNode) -> Option<Span> {
         let field = ast::FieldExpr::cast(parent.clone())?;
         if let Some(ast::Expr::NameExpr(name)) = field.value()
-            && let Some(before) = identifiers(name.syntax()).next()
+            && let Some(before) = tokens::identifiers(name.syntax()).next()
             && self.variable(before.text_range()).is_none()
             && let Some(Reached::Module(file)) = self.in_scope(&before)
         {
@@ -365,10 +370,10 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
     fn operation(&self, token: &SyntaxToken, parent: &SyntaxNode) -> Option<Span> {
         let clause = ast::Clause::cast(parent.clone())?;
         let effect = clause.effect()?.name()?;
-        let effect = identifiers(effect.syntax()).last()?;
+        let effect = tokens::identifiers(effect.syntax()).last()?;
         let effect = self.type_name(&effect, &effect.parent()?)?;
         let declared = self.declaration_at(effect)?;
-        member_of(effect.file, &declared, SyntaxKind::Fn, token.text())
+        tokens::member_of(effect.file, &declared, SyntaxKind::Fn, token.text())
     }
 
     /// The function in `Decode(parse)`, or the operation in `Remote(list)`.
@@ -378,7 +383,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
             .find(|node| node.kind() == SyntaxKind::Effect);
         if let Some(effect) = effect {
             let from = self.asked.from;
-            return member_of(from, &effect, SyntaxKind::Fn, token.text());
+            return tokens::member_of(from, &effect, SyntaxKind::Fn, token.text());
         }
         self.scope_place(token)
     }
@@ -404,7 +409,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
             self.referred(range)?
         };
         let declared = self.declaration_at(owner)?;
-        member_of(owner.file, &declared, SyntaxKind::Field, token.text())
+        tokens::member_of(owner.file, &declared, SyntaxKind::Field, token.text())
     }
 
     /// The variable or declaration that `x` stands for in `Point { x }`.
@@ -428,12 +433,12 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
                 .find(|node| ast::Expr::cast(node.clone()).is_some())?,
         };
         let name = asterion_syntax::child_tokens(&function)
-            .filter(is_identifier)
+            .filter(tokens::is_identifier)
             .last()?;
         let declared = self.place_of(&name, &name.parent()?)?;
         let declared = self.of_trait(declared);
         let function = self.declaration_at(declared)?;
-        member_of(declared.file, &function, SyntaxKind::Param, token.text())
+        tokens::member_of(declared.file, &function, SyntaxKind::Param, token.text())
     }
 
     /// The function of the trait, for the place of a function of an implementation of it.
@@ -443,13 +448,13 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
                 .ancestors()
                 .find(|node| node.kind() == SyntaxKind::Impl)?;
             let name = ast::Impl::cast(around)?.trait_name()?;
-            let name = identifiers(name.syntax()).last()?;
+            let name = tokens::identifiers(name.syntax()).last()?;
             let token = self.token_at(place)?;
             let asked = self.asked.about(place.file)?;
             let finder = Finder::without_types(&asked);
             let declared = finder.type_name(&name, &name.parent()?)?;
             let node = self.declaration_at(declared)?;
-            member_of(declared.file, &node, SyntaxKind::Fn, token.text())
+            tokens::member_of(declared.file, &node, SyntaxKind::Fn, token.text())
         });
         found.unwrap_or(place)
     }
@@ -477,7 +482,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
     }
 
     fn token_at(&self, place: Span) -> Option<SyntaxToken> {
-        token_at(self.asked.file(place.file)?, place.range)
+        tokens::token_at(self.asked.file(place.file)?, place.range)
     }
 
     /// Whether the declaration at `place` has the name of `token`. The other name of a type has
@@ -497,105 +502,4 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
         let mut kinds = parents.map(|node| node.kind());
         kinds.any(|kind| kind == SyntaxKind::DerivingClause)
     }
-}
-
-/// The part of a declaration of this kind that is called `name`.
-fn member_of(file: FileId, declared: &SyntaxNode, kind: SyntaxKind, name: &str) -> Option<Span> {
-    let parts = declared.descendants().filter(|node| node.kind() == kind);
-    let mut names = parts.filter_map(|part| places::name_token(&part));
-    let found = names.find(|token| token.text() == name)?;
-    Some(Span {
-        file,
-        range: found.text_range(),
-    })
-}
-
-/// The start of the file of a module, which stands for the module.
-fn module_place(file: FileId) -> Span {
-    Span {
-        file,
-        range: TextRange::empty(TextSize::default()),
-    }
-}
-
-/// The name at exactly `range`.
-pub(crate) fn token_at(file: &File, range: TextRange) -> Option<SyntaxToken> {
-    let root = file.syntax.syntax();
-    let token = root.token_at_offset(range.start()).right_biased()?;
-    (token.text_range() == range && is_identifier(&token)).then_some(token)
-}
-
-/// The parts of the path of an import, such as `domain` and `order`.
-pub(crate) fn path_of(import: &ast::Import) -> Vec<SyntaxToken> {
-    let names = import.path().enumerate();
-    let is_after_slash = |token: &SyntaxToken| {
-        code_before(token).is_some_and(|before| before.kind() == SyntaxKind::Slash)
-    };
-    let path = names.take_while(|(position, token)| *position == 0 || is_after_slash(token));
-    path.map(|(_, token)| token).collect()
-}
-
-/// The name after `as` in an import.
-pub(crate) fn alias_of(import: &ast::Import) -> Option<SyntaxToken> {
-    // The word `as` is a name everywhere else, and stands after the path.
-    import.path().nth(path_of(import).len() + 1)
-}
-
-/// The token before `token` that is no comment or space.
-fn code_before(token: &SyntaxToken) -> Option<SyntaxToken> {
-    let mut before = token.prev_token();
-    while let Some(found) = before {
-        if !found.kind().is_trivia() {
-            return Some(found);
-        }
-        before = found.prev_token();
-    }
-    None
-}
-
-/// The record that a name creates, as `Circle` or `Shape.Circle` before `{`.
-fn record_of(name: &SyntaxNode) -> Option<SyntaxNode> {
-    let parent = name.parent()?;
-    (parent.kind() == SyntaxKind::RecordExpr).then_some(parent)
-}
-
-/// Whether a name says what a declaration does: a clause for an operation, or the trait or a
-/// function of an implementation.
-fn implements(token: &SyntaxToken, parent: &SyntaxNode) -> bool {
-    if let Some(clause) = ast::Clause::cast(parent.clone()) {
-        return clause.operation().as_ref() == Some(token);
-    }
-    if parent.kind() == SyntaxKind::Fn {
-        let around = parent.ancestors().nth(2);
-        return around.is_some_and(|around| around.kind() == SyntaxKind::Impl);
-    }
-    let implementation = parent.parent().and_then(ast::Impl::cast);
-    let name = implementation.and_then(|implementation| implementation.trait_name());
-    name.is_some_and(|name| name.syntax() == parent)
-}
-
-/// Where the type parameter that a name stands for is declared.
-fn type_parameter(token: &SyntaxToken) -> Option<SyntaxToken> {
-    if token.kind() != SyntaxKind::UpperIdent {
-        return None;
-    }
-    let mut lists = token
-        .parent_ancestors()
-        .flat_map(|node| node.children().filter_map(ast::GenericParams::cast));
-    lists.find_map(|list| {
-        let mut names = list.params().filter_map(|parameter| parameter.name());
-        names.find(|name| name.text() == token.text())
-    })
-}
-
-pub(crate) fn is_identifier(token: &SyntaxToken) -> bool {
-    matches!(
-        token.kind(),
-        SyntaxKind::LowerIdent | SyntaxKind::UpperIdent
-    )
-}
-
-/// The names in a part of a file, in the order of the text.
-pub(crate) fn identifiers(node: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> + use<> {
-    asterion_syntax::descendant_tokens(node).filter(is_identifier)
 }

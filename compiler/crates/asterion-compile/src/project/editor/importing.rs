@@ -93,6 +93,7 @@ impl Compilation {
                 && !is_upper
                 && !is_known(&asked, last(&module.path))
                 && let Some(fit) = fit(last(&module.path), word)
+                && has_something(&asked, module)
             {
                 found.push((importable(fit, None), module));
             }
@@ -228,6 +229,13 @@ fn is_offered(asked: &Asked<'_>, module: &Module, item: &Item, name: &str) -> bo
     // imported by its own.
     let is_here = module.use_of == Used::ByNames && is_known(asked, name);
     !is_here && !members::is_called_on_value(asked, item)
+}
+
+/// Whether a module has more than functions that are called on a value, as `std/result` does not:
+/// those need no import.
+fn has_something(asked: &Asked<'_>, module: &Module) -> bool {
+    let mut items = asked.tree(module.file).items.iter();
+    items.any(|item| is_offered(asked, module, item, &asked.text_of(item.id.name)))
 }
 
 /// Whether the name stands for something in the file already.

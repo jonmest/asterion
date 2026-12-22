@@ -5,8 +5,8 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
 use crate::compilation::Compilation;
-use crate::project::editor::names;
 use crate::project::editor::rename::{Declared, NameKind};
+use crate::project::editor::tokens;
 use crate::project::places;
 
 /// Whether another part of the same thing, or another name of the module or the code around the
@@ -23,7 +23,7 @@ pub(super) fn is_taken(compilation: &Compilation, declared: &Declared, name: &st
     let Some((file, scope)) = files.find(|(found, _)| found.id == file) else {
         return false;
     };
-    let Some(token) = names::token_at(file, declared.place.range) else {
+    let Some(token) = tokens::token_at(file, declared.place.range) else {
         return false;
     };
     match declared.kind {

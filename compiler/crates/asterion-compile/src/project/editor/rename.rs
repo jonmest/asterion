@@ -9,7 +9,8 @@ use crate::compilation::Compilation;
 use crate::library::Library;
 use crate::project::completion::Asked;
 use crate::project::editor::checks;
-use crate::project::editor::names::{self, Finder, Form, Named};
+use crate::project::editor::names::{Finder, Form, Named};
+use crate::project::editor::tokens;
 use crate::project::places::{self, Referred};
 
 /// What a name stands for.
@@ -149,7 +150,7 @@ impl Compilation {
             ..Referred::default()
         };
         let declared = asked.file(named.place.file)?;
-        if let Some(token) = names::token_at(declared, named.place.range)
+        if let Some(token) = tokens::token_at(declared, named.place.range)
             && let Some(node) = token.parent()
         {
             referred.header = places::header(&node);
@@ -182,12 +183,12 @@ impl Compilation {
         let imports = asked.file(file).into_iter();
         let imports = imports.flat_map(|file| file.syntax.imports());
         let found = imports.filter_map(|import| {
-            let path = names::path_of(&import);
+            let path = tokens::path_of(&import);
             let (first, last) = (path.first()?, path.last()?);
             Some(Imported {
                 range: first.text_range().cover(last.text_range()),
                 module: finder.imported(&import)?,
-                has_alias: names::alias_of(&import).is_some(),
+                has_alias: tokens::alias_of(&import).is_some(),
             })
         });
         found.collect()
@@ -284,7 +285,7 @@ fn described(asked: &Asked<'_>, place: Span) -> Option<(String, NameKind, Audien
         let name = path.rsplit('/').next()?.to_owned();
         return Some((name, NameKind::Module, Audience::Everywhere));
     }
-    let token = names::token_at(asked.file(place.file)?, place.range)?;
+    let token = tokens::token_at(asked.file(place.file)?, place.range)?;
     let kind = kind_of(&token)?;
     let audience = match kind {
         NameKind::Variable | NameKind::TypeParameter | NameKind::ImportAlias => Audience::File,

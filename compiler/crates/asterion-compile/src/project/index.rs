@@ -13,7 +13,7 @@ use asterion_syntax::ast::{AstNode, Item};
 use crate::files::File;
 use crate::project::checking::{FindChecked, Known};
 use crate::project::completion::{Kept, Owner};
-use crate::project::editor::{self, Inlay, names};
+use crate::project::editor::{self, Inlay, tokens};
 use crate::project::outline::{self, Outline};
 use crate::project::places::{self, Referred};
 use crate::project::{Project, Resolved};
@@ -136,7 +136,7 @@ pub(crate) fn build<'program>(
 fn imports(project: &Project<'_>, modules: &asterion_resolve::Modules, file: &File) -> Vec<Spot> {
     let mut entries = Vec::new();
     for import in file.syntax.imports() {
-        let path = names::path_of(&import);
+        let path = tokens::path_of(&import);
         let (Some(first), Some(last)) = (path.first(), path.last()) else {
             continue;
         };

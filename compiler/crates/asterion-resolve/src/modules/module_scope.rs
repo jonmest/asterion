@@ -1,6 +1,6 @@
 //! The names that a module declares and imports (section 3 of the modules chapter).
 
-use asterion_diag::{Diagnostics, Edge, Edit, Fix, Location, Report};
+use asterion_diag::{Diagnostics, Location, Report};
 use asterion_span::{FileId, ItemId, NodeId, Span, Symbol, TextRange, UnorderedMap};
 use asterion_spec::SpecRule;
 
@@ -10,7 +10,7 @@ use crate::modules::layers::LayerDenial;
 use crate::modules::names::{Definition, Program};
 use crate::modules::packages::OnlyForTests;
 use crate::modules::suggest::Listing;
-use crate::modules::{other_names, suggest, targets};
+use crate::modules::{names, other_names, suggest, targets};
 
 /// The names that a module declares and imports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -338,12 +338,12 @@ impl Builder<'_> {
             return Err(Box::new(self.not_declared(module, name, place)));
         };
         if item.visibility == Visibility::Private {
-            return Err(Box::new(private(item, &text, place)));
+            return Err(Box::new(names::private(item, &text, place)));
         }
         let modules = self.program.modules;
         let is_same_package = modules.package_of(file) == modules.package_of(self.file);
         if item.visibility == Visibility::Package && !is_same_package {
-            return Err(Box::new(other_package(item, &text, place)));
+            return Err(Box::new(names::other_package(item, &text, place)));
         }
         if let Some(denial) = modules.effect_without_target(self.file, file, &text) {
             return Err(Box::new(denial.report(place)));
@@ -382,38 +382,6 @@ impl Builder<'_> {
 struct Module<'tree> {
     path: &'tree str,
     file: FileId,
-}
-
-/// The report about using a declaration that belongs to another module alone.
-pub(crate) fn private(item: &Item, name: &str, place: Location) -> Report {
-    let declared = Location::node(item.id, item.name);
-    Report::new(
-        SpecRule::MOD_10,
-        place,
-        format!("`{name}` is private to its module"),
-    )
-    .label(declared, "declared here without `pub`")
-    .note("to use it in other modules of this package, write `pub(pkg)` before it")
-    .fix(Fix::new(
-        format!("write `pub(pkg)` before `{name}` where it is declared"),
-        Edit::Insert {
-            location: Location::node(item.id, NodeId::ROOT),
-            side: Edge::Before,
-            text: "pub(pkg) ".to_owned(),
-        },
-    ))
-}
-
-/// The report about using a declaration that belongs to another package alone (PKG-06).
-pub(crate) fn other_package(item: &Item, name: &str, place: Location) -> Report {
-    let declared = Location::node(item.id, item.name);
-    Report::new(
-        SpecRule::PKG_06,
-        place,
-        format!("`{name}` can only be used inside of its package"),
-    )
-    .label(declared, "declared here with `pub(pkg)`")
-    .note("to use it in other packages, write `pub` before it")
 }
 
 /// What the name of a declaration stands for.

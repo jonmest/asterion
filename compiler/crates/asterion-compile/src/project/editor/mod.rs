@@ -9,6 +9,7 @@ pub(crate) mod inlay;
 pub(crate) mod names;
 mod outside;
 pub(crate) mod rename;
+pub(crate) mod tokens;
 
 /// A type or effect that was not written, shown after code for `textDocument/inlayHint`.
 #[derive(Debug, Clone, PartialEq, Eq)]

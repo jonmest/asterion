@@ -15,8 +15,8 @@ use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::tree::{Expr, ExprId, FunctionOwner};
 use crate::derive::remote::short;
 use crate::modules::item_tree::ItemKind;
-use crate::modules::module_scope;
 use crate::modules::names::{Constructor, Definition};
+use crate::modules::{module_scope, names};
 use crate::types::Owner;
 
 /// A name in a path, and the node that ends with it.
@@ -372,7 +372,7 @@ impl BodyLowering<'_> {
         }
         if !item.visible_to(self.base.item.file, program.modules) {
             let place = self.base.place(self.base.node(function.clone()));
-            let report = module_scope::private(item, &name, place);
+            let report = names::private(item, &name, place);
             return Some(Expr::Error(self.base.diagnostics.error(report)));
         }
         Some(Expr::Function(item.id))

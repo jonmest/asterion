@@ -17,7 +17,7 @@ use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Definition, Names, Primitive};
 use crate::modules::other_names::Parts;
 use crate::modules::suggest::Listing;
-use crate::modules::{module_scope, other_names, suggest};
+use crate::modules::{names, other_names, suggest};
 use crate::signature::Binding;
 use crate::source_map::{Declaration, Numbers, Parent};
 use crate::types::{ParamId, TypeId, TypeRef};
@@ -329,9 +329,9 @@ impl<'program> Lowering<'program> {
         };
         if !item.visible_to(self.item.file, modules) {
             let report = if item.visibility == Visibility::Private {
-                module_scope::private(item, token.text(), place)
+                names::private(item, token.text(), place)
             } else {
-                module_scope::other_package(item, token.text(), place)
+                names::other_package(item, token.text(), place)
             };
             return Err(self.diagnostics.error(report));
         }
