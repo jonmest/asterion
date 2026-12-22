@@ -190,6 +190,9 @@ impl Settings {
             // left out. A group that wants only the newest ones notes places before (`starts.rs`).
             .set("auto.offset.reset", "earliest")
             .set("enable.auto.commit", "false")
+            // When a connection breaks, `librdkafka` needs about half a second to find the server of
+            // the group again. A request that it repeats sooner breaks the new connection too.
+            .set("retry.backoff.ms", "1000")
             .set("isolation.level", "read_committed")
             // The checksum of every batch, which `librdkafka` leaves out otherwise.
             .set("check.crcs", "true")

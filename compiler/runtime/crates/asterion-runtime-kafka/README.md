@@ -54,6 +54,8 @@ it. It uses `asterion-abi`, `asterion-runtime-objects`,
 - **A member leaves by `unsubscribe` first, and is dropped then.** `librdkafka` 2.16.0 does not tell the
   servers that a member without partitions ends (its pull request 5613, decision 0036).
 - **`auto.offset.reset` stays `earliest`.** `latest` loses messages after a crash.
+- **`retry.backoff.ms` stays a second.** With the usual tenth, a note that is repeated after a broken
+  connection breaks the new one as well, again and again, for up to 18 seconds in our tests.
 - **A partition gets its queue before it is assigned.** Later, its first messages could already be
   in the queue that all partitions share.
 
