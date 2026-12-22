@@ -4261,28 +4261,42 @@ const $ = (() => {
     session.on("close", () => clearTimeout(timer));
   };
   // Lets at most `most` connections of a server be open at once. More wait, without being read,
-  // until one closes: Node cannot leave them in the system.
+  // until one closes: Node cannot leave them in the system. One that closes while it waits is
+  // forgotten.
   const limitConnections = (server, most) => {
     const nodeServer = server.server;
     const takers = nodeServer.listeners("connection");
     nodeServer.removeAllListeners("connection");
-    const waiting = [];
+    const waiting = new Set();
+    const takeWaiting = () => {
+      for (const socket of waiting) {
+        if (server.sockets.size >= most) return;
+        waiting.delete(socket);
+        if (!socket.destroyed) take(socket);
+      }
+    };
     const take = (socket) => {
       server.sockets.add(socket);
       server.lookAgain();
       for (const taker of takers) taker.call(nodeServer, socket);
       socket.on("close", () => {
         server.sockets.delete(socket);
-        while (waiting.length > 0 && server.sockets.size < most) take(waiting.shift());
+        takeWaiting();
       });
     };
     nodeServer.on("connection", (socket) => {
       if (server.closed) socket.destroy();
       else if (server.sockets.size < most) take(socket);
-      else waiting.push(socket);
+      else {
+        waiting.add(socket);
+        // Node ends the program for an error that nobody listens to.
+        socket.on("error", () => {});
+        socket.on("close", () => waiting.delete(socket));
+      }
     });
     server.dropWaiting = () => {
-      for (const socket of waiting.splice(0)) socket.destroy();
+      for (const socket of waiting) socket.destroy();
+      waiting.clear();
     };
   };
   function* listenServer(address, settings) {
