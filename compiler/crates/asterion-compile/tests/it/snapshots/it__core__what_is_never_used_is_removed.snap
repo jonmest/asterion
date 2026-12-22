@@ -4,9 +4,7 @@ expression: "format!(\"for tests:\\n{}\\n\\nfor main:\\n{}\", names(compile().fo
 ---
 for tests:
 Show.show
-Show.name
 impl Show for Option[T].show
-name
 shown
 through
 only_in_test

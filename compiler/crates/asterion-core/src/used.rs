@@ -1,6 +1,7 @@
 //! Removes what a program never uses, so that a target does not have to look at it.
 
 use std::collections::VecDeque;
+use std::mem;
 
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
@@ -29,6 +30,8 @@ pub enum ReachedFrom {
 #[derive(Debug, Clone)]
 pub struct Reach {
     found: UnorderedSet<ItemId>,
+    /// The functions of traits that something calls.
+    called: UnorderedSet<ItemId>,
     from: UnorderedMap<ItemId, ReachedFrom>,
 }
 
@@ -133,7 +136,9 @@ impl Program {
     }
 
     /// Keeps the functions and implementations in `reach`. Everything that is left is in the same
-    /// order as before. Traits only describe, so all of them stay.
+    /// order as before. Traits only describe, so all of them stay. A function of a trait that nothing
+    /// calls is left out of the trait and of each implementation, so that both keep the same
+    /// functions in the same order.
     fn only(mut self, reach: &Reach) -> Self {
         let used = &reach.found;
         self.functions
@@ -142,6 +147,14 @@ impl Program {
         self.foreign.retain(|foreign| used.contains(&foreign.id));
         self.implementations
             .retain(|implementation| used.contains(&implementation.id));
+        for described in &mut self.traits {
+            let functions = &mut described.functions;
+            functions.retain(|function| reach.called.contains(&function.id));
+        }
+        for implementation in &mut self.implementations {
+            let members = &mut implementation.functions;
+            members.retain(|member| reach.called.contains(&member.wanted));
+        }
         self
     }
 }
@@ -151,6 +164,11 @@ pub(crate) struct Search<'program> {
     functions: UnorderedMap<ItemId, &'program Function>,
     implementations: UnorderedMap<ItemId, &'program Implementation>,
     found: UnorderedSet<ItemId>,
+    /// The functions of traits that something calls.
+    called: UnorderedSet<ItemId>,
+    /// The functions of implementations that were found, by the function of the trait, as long as
+    /// nothing calls that. Each has its implementation.
+    waiting: UnorderedMap<ItemId, Vec<(ItemId, &'program Used)>>,
     /// What was found, but not looked into yet, in the order in which it was found.
     left: VecDeque<ItemId>,
     /// What is being looked into.
@@ -175,6 +193,8 @@ impl<'program> Search<'program> {
             functions,
             implementations,
             found: UnorderedSet::default(),
+            called: UnorderedSet::default(),
+            waiting: UnorderedMap::default(),
             left: VecDeque::new(),
             from: None,
             ways: UnorderedMap::default(),
@@ -203,6 +223,7 @@ impl<'program> Search<'program> {
         }
         Reach {
             found: self.found,
+            called: self.called,
             from: self.ways,
         }
     }
@@ -234,11 +255,16 @@ impl<'program> Search<'program> {
         }
     }
 
-    /// All functions of an implementation stay together, because a call through a type parameter
-    /// does not say which implementation it reaches.
-    fn implementation(&mut self, implementation: &Implementation) {
+    /// A call through a type parameter does not say which implementation it reaches, so it reaches
+    /// all of them. A function that nothing calls waits for a call.
+    fn implementation(&mut self, implementation: &'program Implementation) {
         for member in &implementation.functions {
-            self.used(&member.used);
+            if self.called.contains(&member.wanted) {
+                self.used(&member.used);
+            } else {
+                let waiting = self.waiting.or_default(member.wanted);
+                waiting.push((implementation.id, &member.used));
+            }
         }
         for required in &implementation.required {
             self.evidence(&required.evidence);
@@ -250,10 +276,25 @@ impl<'program> Search<'program> {
         // for it is created.
         if used.member.is_none() {
             self.push(used.function);
+        } else {
+            self.call(used.function);
         }
         for evidence in &used.evidence {
             self.evidence(evidence);
         }
+    }
+
+    /// Notes a call of a function of a trait, and looks into it in each implementation so far.
+    fn call(&mut self, wanted: ItemId) {
+        if !self.called.insert(wanted) {
+            return;
+        }
+        let from = self.from;
+        for (implementation, used) in mem::take(self.waiting.or_default(wanted)) {
+            self.from = Some(ReachedFrom::Item(implementation));
+            self.used(used);
+        }
+        self.from = from;
     }
 
     fn evidence(&mut self, evidence: &Evidence) {
