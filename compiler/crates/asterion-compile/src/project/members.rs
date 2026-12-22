@@ -2,12 +2,13 @@
 //! effect, the functions of a type, and the fields and functions of a value.
 
 use asterion_resolve::{
-    Definition, FunctionSignature, Implementation, ItemKind, Signature, SignatureKind,
+    Definition, FunctionSignature, Implementation, Item, ItemKind, Signature, SignatureKind,
     TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::{FileId, ItemId, TextRange, TextSize};
 
-use crate::project::completion::{self, Asked, Candidate, CandidateKind, Found, Owner};
+use crate::project::completion::{self, Asked, Owner};
+use crate::project::editor::candidate::{Candidate, CandidateKind, Found};
 
 /// Whether the functions of a type are those that it can be the first argument of, as for
 /// `value.name()`, or those that take or give it, as for `Type.name()`.
@@ -32,6 +33,27 @@ pub(crate) fn of_name(asked: &Asked<'_>, end: TextSize) -> Option<Vec<Candidate>
     }
     let symbol = asked.kept.symbols.find(word)?;
     let definition = asked.with_names(|names| names.find(symbol)).flatten()?;
+    of_definition(asked, definition)
+}
+
+/// What can follow the name of a declaration that the file could import, and a dot.
+pub(crate) fn of_item(asked: &Asked<'_>, item: &Item) -> Vec<Candidate> {
+    let definition = match item.kind {
+        ItemKind::Type(..) => Definition::Type(item.id),
+        ItemKind::Trait => Definition::Trait(item.id),
+        ItemKind::Effect(_) | ItemKind::EffectAlias => Definition::Effect(item.id),
+        ItemKind::Function
+        | ItemKind::ExternFunction(_)
+        | ItemKind::Const
+        | ItemKind::TraitFunction
+        | ItemKind::ImplFunction
+        | ItemKind::Impl
+        | ItemKind::Test => return Vec::new(),
+    };
+    of_definition(asked, definition).unwrap_or_default()
+}
+
+fn of_definition(asked: &Asked<'_>, definition: Definition) -> Option<Vec<Candidate>> {
     let found = match definition {
         Definition::Module(file) => module(asked, file),
         Definition::Type(item) => functions(asked, Owner::Named(item), Form::Type),
@@ -89,7 +111,7 @@ pub(crate) fn declared(definition: Definition) -> Option<(ItemId, CandidateKind)
 }
 
 /// The names of a module that the file that asks can use.
-fn module(asked: &Asked<'_>, file: FileId) -> Vec<Candidate> {
+pub(crate) fn module(asked: &Asked<'_>, file: FileId) -> Vec<Candidate> {
     let items = asked.tree(file).items.iter();
     let usable = items.filter(|item| {
         completion::has_own_name(item) && item.visible_to(asked.from, &asked.kept.modules)
@@ -289,6 +311,65 @@ fn is_for(signature: &Signature, ty: TypeId, owner: Owner) -> bool {
 /// The traits that the type implements and that the file that asks can name, without
 /// implementations for every type.
 fn implemented(asked: &Asked<'_>, owner: Owner) -> Vec<ItemId> {
+    let mut traits = all_implemented(asked, owner);
+    traits.retain(|of| is_nameable(asked, *of));
+    traits
+}
+
+/// The traits that the type implements and that the file could name after an import.
+pub(crate) fn traits_to_import(asked: &Asked<'_>, owner: Owner) -> Vec<ItemId> {
+    let mut traits = all_implemented(asked, owner);
+    traits.retain(|of| {
+        let item = asked.item(*of);
+        let is_visible = item.is_some_and(|item| item.visible_to(asked.from, &asked.kept.modules));
+        is_visible && !is_nameable(asked, *of)
+    });
+    traits
+}
+
+fn is_nameable(asked: &Asked<'_>, of: ItemId) -> bool {
+    let named = asked.with_names(|names| names.can_name_trait(of, asked.from));
+    named.unwrap_or(false)
+}
+
+/// The functions of a trait that are called on a value.
+pub(crate) fn functions_on_value(asked: &Asked<'_>, of: ItemId) -> Vec<Candidate> {
+    trait_functions(asked, of, Form::Value)
+}
+
+/// Whether a function of a module is found after a dot, because its first argument has a type of
+/// that module, or a type whose functions the module has.
+pub(crate) fn is_called_on_value(asked: &Asked<'_>, item: &Item) -> bool {
+    let signature = asked.signature(item.id);
+    let Some(SignatureKind::Function(function)) = signature.map(|it| &it.kind) else {
+        return false;
+    };
+    let types = signature.map(|it| &it.types);
+    let mut ty = function.parameters.first().map(|first| first.ty);
+    while let (Some(types), Some(at)) = (types, ty) {
+        let owner = match &types[at].content {
+            TypeRef::Named(item, _) => Owner::Named(*item),
+            TypeRef::Primitive(primitive) => Owner::Primitive(*primitive),
+            TypeRef::Array(_) => Owner::Array,
+            TypeRef::WithModes(_, inner) | TypeRef::Own(inner) => {
+                ty = Some(*inner);
+                continue;
+            }
+            TypeRef::Error(_)
+            | TypeRef::Param(_)
+            | TypeRef::Associated(..)
+            | TypeRef::Chosen(..)
+            | TypeRef::Tuple(_)
+            | TypeRef::Function(_)
+            | TypeRef::Row(_) => return false,
+        };
+        let homes = [own_module(asked, owner), home(asked, owner)];
+        return homes.contains(&Some(item.id.file));
+    }
+    false
+}
+
+fn all_implemented(asked: &Asked<'_>, owner: Owner) -> Vec<ItemId> {
     let mut traits = Vec::new();
     for (_, signature) in asked.signatures() {
         let SignatureKind::Impl(Implementation {
@@ -302,11 +383,6 @@ fn implemented(asked: &Asked<'_>, owner: Owner) -> Vec<ItemId> {
             traits.push(*of);
         }
     }
-    let nameable = |of: &ItemId| {
-        let named = asked.with_names(|names| names.can_name_trait(*of, asked.from));
-        named.unwrap_or(false)
-    };
-    traits.retain(nameable);
     traits
 }
 

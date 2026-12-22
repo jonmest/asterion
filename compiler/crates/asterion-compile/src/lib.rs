@@ -31,7 +31,7 @@ pub use files::{Dependency, Excerpt, Origin, Package, Source, Used};
 pub use library::{Library, library};
 pub use project::{
     Audience, Candidate, CandidateKind, Declared, Imported, Index, Inlay, InlayKind, NameKind,
-    Outline, OutlineKind, Referred, RenameProblem, Spot, Use,
+    NewImport, Outline, OutlineKind, Referred, RenameProblem, Spot, Use,
 };
 pub use surface::{
     ApiChange, ApiChanges, Apis, Change, Number, ReadError, ReadProblem, Surface, VersionChange,

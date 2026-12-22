@@ -19,46 +19,10 @@ use crate::files::File;
 use crate::library::Library;
 use crate::project::checking::CheckedCode;
 use crate::project::declarations::Resolution;
+use crate::project::editor::candidate::{Candidate, CandidateKind, Found};
+use crate::project::editor::importing;
 use crate::project::index::Spot;
 use crate::project::{Prepared, members, places};
-
-/// Something that can be written at a place.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Candidate {
-    /// The name, as it is written.
-    pub label: String,
-    /// What it is.
-    pub kind: CandidateKind,
-    /// The declaration as it is written, or the type of a variable.
-    pub detail: String,
-    /// Its doc comment, without the `///`.
-    pub doc: String,
-}
-
-/// What a [`Candidate`] is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CandidateKind {
-    /// A variable or parameter.
-    Variable,
-    /// A function.
-    Function,
-    /// A field of a record.
-    Field,
-    /// A variant of a sum type.
-    Variant,
-    /// An operation of an effect.
-    Operation,
-    /// A type.
-    Type,
-    /// A trait.
-    Trait,
-    /// An effect.
-    Effect,
-    /// A top-level `let`.
-    Value,
-    /// An imported module.
-    Module,
-}
 
 /// What completion needs to know of the type of some code: the declaration or built-in type
 /// whose module has its functions (EXP-39).
@@ -117,7 +81,11 @@ impl Compilation {
             return Some(found);
         }
         let owner = asked.owner_ending_at(end)?;
-        Some(members::of_value(&asked, owner))
+        let mut found = members::of_value(&asked, owner);
+        let mut others = importing::functions_to_import(&asked, owner);
+        others.retain(|other| !found.iter().any(|known| known.label == other.label));
+        found.extend(others);
+        Some(found)
     }
 
     /// The variants of the sum type of the code that ends at `end` in `file`, as for the patterns
@@ -149,12 +117,7 @@ impl Compilation {
             .into_iter()
             .map(|path| {
                 let label = path.strip_prefix(prefix).unwrap_or(&path).to_owned();
-                Candidate {
-                    label,
-                    kind: CandidateKind::Module,
-                    detail: format!("import {path}"),
-                    doc: String::new(),
-                }
+                Candidate::module(label, &path)
             })
             .collect()
     }
@@ -173,9 +136,7 @@ impl Compilation {
         }
         let items = asked.tree(target).items.iter();
         let usable = items.filter(|item| {
-            completion_has_name(item)
-                && item.visible_to(file, &asked.kept.modules)
-                && item.id.file != file
+            has_own_name(item) && item.visible_to(file, &asked.kept.modules) && item.id.file != file
         });
         usable
             .filter_map(|item| {
@@ -237,20 +198,6 @@ impl Compilation {
             asked.scope_names(prelude, Visibility::Package, &mut found);
         }
         found.all
-    }
-}
-
-/// Candidates without two of the same name: the first one counts.
-#[derive(Default)]
-pub(crate) struct Found {
-    pub(crate) all: Vec<Candidate>,
-}
-
-impl Found {
-    pub(crate) fn add(&mut self, candidate: Candidate) {
-        if !self.all.iter().any(|found| found.label == candidate.label) {
-            self.all.push(candidate);
-        }
     }
 }
 
@@ -374,6 +321,8 @@ impl<'analysis> Asked<'analysis> {
             kind,
             detail: referred.header,
             doc: referred.doc,
+            written: None,
+            import: None,
         })
     }
 
@@ -407,6 +356,8 @@ impl<'analysis> Asked<'analysis> {
             kind: CandidateKind::Variable,
             detail: spot.ty.clone().unwrap_or_default(),
             doc: String::new(),
+            written: None,
+            import: None,
         });
         candidates.collect()
     }
@@ -455,12 +406,7 @@ impl<'analysis> Asked<'analysis> {
             if let Definition::Module(file) = definition {
                 if least == Visibility::Private {
                     let path = self.kept.modules.path_of(file).unwrap_or_default();
-                    found.add(Candidate {
-                        label,
-                        kind: CandidateKind::Module,
-                        detail: format!("import {path}"),
-                        doc: String::new(),
-                    });
+                    found.add(Candidate::module(label, &path));
                 }
                 continue;
             }
@@ -501,11 +447,7 @@ pub(crate) fn has_own_name(item: &Item) -> bool {
     }
 }
 
-fn completion_has_name(item: &Item) -> bool {
-    has_own_name(item)
-}
-
-fn item_kind(kind: &ItemKind) -> Option<CandidateKind> {
+pub(crate) fn item_kind(kind: &ItemKind) -> Option<CandidateKind> {
     match kind {
         ItemKind::Function | ItemKind::ExternFunction(_) => Some(CandidateKind::Function),
         ItemKind::Const => Some(CandidateKind::Value),

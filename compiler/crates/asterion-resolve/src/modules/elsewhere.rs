@@ -149,7 +149,8 @@ fn modules_with(program: Program<'_>, from: FileId, names: &[Symbol]) -> Vec<Str
 }
 
 /// The modules that the file `from` can import, with their paths.
-fn usable_modules(program: Program<'_>, from: FileId) -> Vec<(String, FileId)> {
+#[must_use]
+pub fn usable_modules(program: Program<'_>, from: FileId) -> Vec<(String, FileId)> {
     let modules = program.modules;
     let paths = modules.importable_from(from);
     let files = paths.filter_map(|path| Some((path.clone(), modules.find_from(from, &path)?)));

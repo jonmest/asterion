@@ -10,6 +10,7 @@ use asterion_span::{TextRange, TextSize};
 use crate::hints::reported::Change;
 
 /// An import of the file, and the names that it will have.
+#[derive(Clone)]
 struct Written {
     range: TextRange,
     path: String,
@@ -19,6 +20,7 @@ struct Written {
     state: State,
 }
 
+#[derive(Clone)]
 struct Name {
     text: String,
     /// Where it is, unless it is new.
@@ -33,7 +35,8 @@ enum State {
 }
 
 /// The imports of a file, and the changes that were asked for.
-pub(super) struct Imports<'source> {
+#[derive(Clone)]
+pub(crate) struct Imports<'source> {
     source: &'source str,
     written: Vec<Written>,
     /// New imports, each as its whole line.
@@ -43,7 +46,7 @@ pub(super) struct Imports<'source> {
 }
 
 impl<'source> Imports<'source> {
-    pub(super) fn new(source: &'source str) -> Self {
+    pub(crate) fn new(source: &'source str) -> Self {
         let mut imports = Self {
             source,
             written: Vec::new(),
@@ -60,7 +63,7 @@ impl<'source> Imports<'source> {
     }
 
     /// Takes the name at `range` out of its import, or the whole import that is there.
-    pub(super) fn drop(&mut self, range: TextRange) {
+    pub(crate) fn drop(&mut self, range: TextRange) {
         for import in &mut self.written {
             if import.range == range {
                 import.state = State::Dropped;
@@ -76,7 +79,7 @@ impl<'source> Imports<'source> {
     }
 
     /// Imports the module `path`, and `name` of it if there is one.
-    pub(super) fn add(&mut self, path: &str, name: Option<&str>) {
+    pub(crate) fn add(&mut self, path: &str, name: Option<&str>) {
         let mut written = self.written.iter_mut();
         let Some(import) = written.find(|import| import.path == path) else {
             let names = name.map_or_else(String::new, |name| format!(" with {name}"));
@@ -86,16 +89,21 @@ impl<'source> Imports<'source> {
         if let Some(name) = name
             && !import.names.iter().any(|other| other.text == name)
         {
-            import.names.push(Name {
+            let is_sorted = import.names.is_sorted_by_key(|other| other.text.as_str());
+            let mut others = import.names.iter();
+            let later = others.position(|other| is_sorted && *other.text > *name);
+            let new = Name {
                 text: name.to_owned(),
                 range: None,
-            });
+            };
+            let at = later.unwrap_or(import.names.len());
+            import.names.insert(at, new);
         }
         import.state = State::Changed;
     }
 
     /// What changes in the text.
-    pub(super) fn changes(self) -> Vec<Change> {
+    pub(crate) fn changes(self) -> Vec<Change> {
         let mut changes = Vec::new();
         let mut new = self.new.join("\n");
         for import in &self.written {
@@ -122,13 +130,18 @@ impl<'source> Imports<'source> {
         changes
     }
 
-    /// Puts a new import before the first one with a later path, or after all of them.
+    /// Puts a new import among those of the standard library, or among the others, before the first
+    /// one with a later path, or after them.
     fn inserted(&self, new: &str) -> Change {
-        let later = self.written.iter().find(|import| *import.start > *new);
+        let is_library = |line: &str| line.starts_with("import std/");
+        let group = self.written.iter();
+        let mut group = group.filter(|import| is_library(&import.start) == is_library(new));
+        let later = group.clone().find(|import| *import.start > *new);
+        let after = group.next_back().or(self.written.last());
         let (at, text) = if let Some(later) = later {
             (later.range.start(), format!("{new}\n"))
-        } else if let Some(last) = self.written.last() {
-            (last.range.end(), format!("\n{new}"))
+        } else if let Some(after) = after {
+            (after.range.end(), format!("\n{new}"))
         } else {
             (self.declarations, format!("{new}\n\n"))
         };
@@ -153,7 +166,10 @@ impl Written {
         if names.is_empty() {
             return self.start.clone();
         }
-        format!("{} with {}", self.start, names.join(", "))
+        let line = format!("{} with {}", self.start, names.join(", "));
+        // Many names are written below each other.
+        let written = asterion_fmt::format(&line);
+        written.map_or(line, |written| written.trim_end().to_owned())
     }
 }
 

@@ -2,7 +2,9 @@
 
 use asterion_span::TextSize;
 
+pub(crate) mod candidate;
 mod checks;
+pub(crate) mod importing;
 pub(crate) mod inlay;
 pub(crate) mod names;
 mod outside;

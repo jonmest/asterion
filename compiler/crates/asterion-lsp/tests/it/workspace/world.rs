@@ -202,6 +202,32 @@ impl World {
         changed
     }
 
+    /// All files after an item of completion was chosen: it replaces the letters before the marked
+    /// place and after it, and its other edits are made as well.
+    pub(super) fn chosen(&self, item: &Value) -> Self {
+        let marked = self.marked();
+        let text = item["insertText"].as_str().or(item["label"].as_str());
+        let source = self.text(&marked.path);
+        let line = source.lines().nth(marked.line).unwrap();
+        let (before, after) = line.split_at(marked.column);
+        let is_other = |letter: char| !letter.is_alphanumeric() && letter != '_';
+        let start = before.rfind(is_other).map_or(0, |at| at + 1);
+        let end = before.len() + after.find(is_other).unwrap_or(after.len());
+        let range = json!({
+            "start": { "line": marked.line, "character": start },
+            "end": { "line": marked.line, "character": end },
+        });
+        let mut edits = vec![json!({ "range": range, "newText": text })];
+        edits.extend(
+            item["additionalTextEdits"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .cloned(),
+        );
+        self.with(&json!({ "changes": { uri(&marked.path): edits } }))
+    }
+
     /// The text of a module after a change.
     pub(super) fn module(&self, member: &str, module: &str) -> &str {
         self.text(&path(member, module))

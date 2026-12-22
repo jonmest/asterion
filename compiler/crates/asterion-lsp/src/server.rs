@@ -286,7 +286,11 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             let analyzed = self.workspace.find(&at.uri, &compilation);
             found = question.candidates(analyzed.as_slice(), self.library, &text);
         }
-        Ok(question.answer(&found.unwrap_or_default()))
+        let analyses = self.workspace.analyses(&at.uri);
+        let found = found.or_else(|| question.importable_members(&analyses, self.library, &text));
+        let importable = question.importable(&analyses, self.library);
+        let candidates = found.unwrap_or_default();
+        Ok(question.answer(&candidates, &importable, &text, self.client.encoding))
     }
 
     /// The answer to `textDocument/signatureHelp`, from the analyses that there are as for
