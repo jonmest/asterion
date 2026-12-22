@@ -90,11 +90,12 @@ fn config_file[T, E](content: String, body: fn() -> T does (Files, E)) -> T does
     Files.read_line(_) => resume(Ok(None))
     Files.write(_, _) => resume(Err(FileError { path: "config.json", problem: NotAllowed }))
     Files.seek(_, _) => resume(Ok(()))
+    Files.keep(_) => resume(Ok(()))
     Files.close(_) => resume(())
     Files.info(path) => resume(Err(missing(path)))
     Files.list(_) => resume(Ok([]))
     Files.create_folder(_) => resume(Ok(()))
-    Files.rename(from, _) => resume(Err(missing(from)))
+    Files.move(from, _) => resume(Err(missing(from)))
     Files.remove(path) => resume(Err(missing(path)))
   }
 }

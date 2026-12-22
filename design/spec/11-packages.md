@@ -44,6 +44,7 @@
     | `std/dynamo` | `native` |
     | `std/env` | `native` |
     | `std/files` | `native` |
+    | `std/files/disk` | `native` |
     | `HttpParts`, `HttpServer`, `HttpSetup`, and `HttpsClient` of `std/http` | `native` |
     | `std/inspect` | `native` |
     | `std/http/around` | `native` |

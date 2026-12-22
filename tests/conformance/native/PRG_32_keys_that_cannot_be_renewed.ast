@@ -7,6 +7,7 @@ import std/dynamo with DynamoError, key
 import std/env with Env, EnvError
 import std/http with Http
 import std/random with Random
+import std/zone
 
 fn answer(minute: i64) -> String {
   "{\"AccessKeyId\":\"a\",\"SecretAccessKey\":\"s\",\"Token\":\"t\",\"Expiration\":\"${Time.from_unix_millis(minute * 60000)}\"}"
@@ -82,6 +83,7 @@ test "tasks that wait for keys share the failure" {
 fn at_address(address: String) -> Result[Source, AwsError] {
   handle try aws.source_from_env() {
     Env.args() => resume([])
+    Env.zone() => resume(Ok(zone.utc()))
     Env.var(name) => resume(if name == "AWS_CONTAINER_CREDENTIALS_FULL_URI" {
       Ok(address)
     } else {

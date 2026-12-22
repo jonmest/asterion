@@ -198,6 +198,6 @@ test "a" { print_line("a"); echo(Hidden { a: 1 }) }
 => main:3 warning[PRG-77] `echo`: `echo` is for finding a mistake, and has to go before the program is built
 => main:4 warning[PRG-77] `echo`: `echo` is for finding a mistake, and has to go before the program is built
 => main:7 warning[PRG-77] `todo`: this still has to be written, and the program stops here
-=> main:9 error[MOD-23] `print_line("a")`: `print_line` can use the effect `Console`, but this test does not handle it (handle the effect with `handle`) (to look at a value while you find a mistake, `echo(value)` needs no effect)
+=> main:9 error[MOD-23] `print_line("a")`: `print_line` can use the effect `Console`, but this test does not handle it (`console.collected { ... }` around it gives what was written) (to look at a value while you find a mistake, `echo(value)` needs no effect)
 => main:9 error[TYP-20] `echo`: `Hidden` does not implement `Debug` (`echo` needs this for its type parameter `T`)
 => main:9 warning[PRG-77] `echo`: `echo` is for finding a mistake, and has to go before the program is built

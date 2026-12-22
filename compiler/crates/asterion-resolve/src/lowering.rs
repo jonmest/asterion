@@ -283,7 +283,8 @@ impl<'program> Lowering<'program> {
                 name: self.symbol(token),
                 imported: None,
             };
-            let report = match elsewhere.advice() {
+            let advice = elsewhere.operation_of(file).or_else(|| elsewhere.advice());
+            let report = match advice {
                 Some(advice) => advice.on(report),
                 None => suggest::did_you_mean(report, token.text(), names),
             };

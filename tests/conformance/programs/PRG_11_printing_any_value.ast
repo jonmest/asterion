@@ -25,6 +25,7 @@ fn written[T, E](code: fn() -> T does (Console, E)) -> String does E {
       text = "${text}${line}\n"
       resume(())
     }
+    Console.is_terminal() => resume(false)
     Console.read_line() => resume(None)
     Console.read_all() => resume("")
     return _ => text

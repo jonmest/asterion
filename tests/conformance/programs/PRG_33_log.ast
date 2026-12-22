@@ -24,6 +24,7 @@ fn lines[E](
       written = written.push(line)
       resume(())
     }
+    StandardError.print(_) => resume(())
     StandardError.is_terminal() => resume(is_terminal)
     Clock.now() => {
       let time = Time.from_unix_millis(1766000000000 + seconds * 1000)

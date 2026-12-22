@@ -1048,6 +1048,8 @@ pub effect Console {
   fn print(text: String) -> Unit
   /// Writes text to the standard output, and a line end after it.
   fn print_line(text: String) -> Unit
+  /// Whether the standard output is a terminal, so that a person sees colors and not their codes.
+  fn is_terminal() -> Bool
   /// The next line of the standard input, without its line end. `None` at the end of the input.
   fn read_line() -> Option[String]
   /// The rest of the standard input.
@@ -1057,11 +1059,19 @@ pub effect Console {
 /// The standard error, where a program writes what is about its work and not its result, such as a
 /// log.
 pub effect StandardError {
+  /// Writes text without a line end, at once, as for a number that goes up in one place:
+  /// `StandardError.print("\r${percent}%")`.
+  fn print(text: String) -> Unit
   /// Writes text and a line end after it, in one piece, so that lines of several tasks do not mix.
   fn print_line(text: String) -> Unit
   /// Whether the standard error is a terminal, so that a person reads the lines as they come.
   fn is_terminal() -> Bool
 }
+
+/// What a function wrote, for `collected`.
+pub type Written = { output: String, errors: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -1073,6 +1083,13 @@ fn print[T: Display](value: local T) -> Unit does Console
 /// this function, so `print_line(12)` needs no import. For a value with only `Debug`, such as an
 /// array, write `print_line(items.debug())`.
 fn print_line[T: Display](value: local T) -> Unit does Console
+
+/// Runs `body` for a test, and gives its result and what it wrote: the text of `Console` and that of
+/// `StandardError`. It reads `input` as its standard input, and neither output is a terminal.
+fn collected[T, E](
+  input: String = "",
+  body: fn() -> T does (Console, StandardError, E),
+) -> (T, Written) does E
 ```
 
 ## `std/crypto`
@@ -2670,6 +2687,10 @@ pub effect Env {
   fn args() -> Array[String]
   /// The value of an environment variable.
   fn var(name: String) -> String does Fail[EnvError]
+  /// The time zone of the machine, to show times as the clock of its user does: the one that the
+  /// variable `TZ` names, or else the one that the system is set to, or UTC if there is none. Fails if
+  /// that is no name of a zone, such as `CET-1CEST`.
+  fn zone() -> Zone does Fail[ZoneError]
 }
 ```
 
@@ -2876,6 +2897,9 @@ pub type Mode =
   | Append
   /// Creates the file, and fails with `Exists` if it is there.
   | CreateNew
+  /// Writes a new file, which takes the place of the one at the path with `Files.keep`. Until then
+  /// the path is as before. `save` does both.
+  | Replace
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -2899,8 +2923,10 @@ pub type FileError = { path: String, problem: FileProblem }
 pub type FileProblem =
   /// There is no file or folder at the path.
   | NotFound
-  /// The program may not use the path in this way.
+  /// The system does not give the program permission for this.
   | NotAllowed
+  /// The file was not opened for this: it is read after `Write`, or written after `Read`.
+  | WrongMode
   /// The path is a folder, where a file was needed.
   | IsFolder
   /// Something is already at the path.
@@ -2927,16 +2953,22 @@ pub effect Files {
   fn write(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
   /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
   fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
+  /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
+  /// whole old file or the whole new one. It gets the permissions of the old one. A link stays, and
+  /// the file that it leads to is replaced.
+  fn keep(file: local File) -> Unit does Fail[FileError]
   /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
   fn close(file: File) -> Unit
   /// Describes a file or folder.
   fn info(path: String) -> Info does Fail[FileError]
-  /// The names in a folder, without the path, in the order of `Ord` for `String`.
+  /// The names in a folder, without the path, in the order of `Ord` for `String`. Fails if a name is
+  /// not UTF-8.
   fn list(path: String) -> Array[String] does Fail[FileError]
   /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
   fn create_folder(path: String) -> Unit does Fail[FileError]
-  /// Gives a file or folder a new path, and replaces a file that has this path.
-  fn rename(from: String, to: String) -> Unit does Fail[FileError]
+  /// Gives a file or folder a new path, also on another disk, and replaces a file that has this path.
+  /// It keeps its permissions and its date.
+  fn move(from: String, to: String) -> Unit does Fail[FileError]
   /// Deletes a file, or a folder that is empty.
   fn remove(path: String) -> Unit does Fail[FileError]
 }
@@ -2958,8 +2990,7 @@ pub type Kind =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// What programs that look after files and folders need besides `Files`. It is an effect of its own,
-/// so that a handler of `Files` in a test needs no clauses for it.
+/// What programs that look after files and folders need besides `Files`.
 pub effect FileSystem {
   /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
   /// the folder before its name.
@@ -2973,6 +3004,9 @@ pub effect FileSystem {
   /// Makes an empty folder that only the user can open, in the folder of the system for temporary
   /// files, and gives its path. Nothing removes it: `with_temporary_folder` does.
   fn create_temporary_folder() -> String does Fail[FileError]
+  /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
+  /// stays. Does nothing if there is nothing at the path.
+  fn remove_all(path: String) -> Unit does Fail[FileError]
 }
 ```
 
@@ -2996,36 +3030,48 @@ fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError]
 /// The whole content of a file. Fails with `NotText` if it is not UTF-8.
 fn read_text(path: String) -> String does Files, Fail[FileError]
 
+/// Whether there is something at a path. Fails if that cannot be known, as in a folder that the
+/// program may not open.
+fn exists(path: String) -> Bool does Files, Fail[FileError]
+
 /// Writes text to a file as UTF-8.
 fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError]
 
-/// Replaces the whole file at `path` with text in UTF-8, or creates it. A crash or a failure leaves
-/// the whole old file or the whole new one: see `save_bytes`.
+/// Replaces the whole file at `path` with text in UTF-8, or creates it. See `save`.
 fn save_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
 
-/// Replaces the whole file at `path` with bytes, or creates it. The bytes are written to a new file
-/// whose path ends in `.tmp`, which is then renamed to `path`, so that a crash or a failure leaves
-/// the whole old file or the whole new one. If writing or renaming fails, the new file is removed;
-/// a failed renaming names `path`.
-/// Two tasks should not save to the same path at the same time, because both write the same new
-/// file.
+/// Replaces the whole file at `path` with bytes, or creates it. See `save`.
 fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
+
+/// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
+/// gets. A crash, or a failure of `body`, leaves the whole old file, and nobody ever sees a part of
+/// the new one. The new file has the permissions of the old one.
+fn save[T, E](
+  path: String,
+  body: fn(local File) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
 
 /// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed.
 fn append_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
 
-/// Copies the content of the file at `from` to `to`, and replaces a file there. As with
-/// `save_bytes`, a crash or a failure leaves the whole old file or the whole new one, and copying a
-/// file to itself changes nothing. The copy is a new file, which only its user can read.
+/// Copies the content of the file at `from` to `to`, and replaces a file there, whose permissions
+/// stay. As with `save`, a crash or a failure leaves the whole old file or the whole new one, and
+/// copying a file to itself changes nothing.
 fn copy(from: String, to: String) -> Unit does Files, Fail[FileError]
 
 /// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
-/// Links are in it and are not followed, so a circle of links is no problem.
+/// Links are in it and are not followed, so a circle of links is no problem. Fails if one of the
+/// folders cannot be read: `each` goes on then.
 fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError]
 
-/// Removes a file, or a folder with everything in it. A link is removed, and what it points to
-/// stays. Does nothing if there is nothing at `path`.
-fn remove_all(path: String) -> Unit does Files, FileSystem, Fail[FileError]
+/// Calls `visit` with everything below a folder, in the order of `walk`, each one as soon as it is
+/// found. If a folder cannot be read, `visit` gets the error after the entry of the folder, and the
+/// rest follows. What has a name in `leave_out`, such as `.git`, is left out with all that is in it.
+fn each[E](
+  folder: String,
+  leave_out: Option[Array[String]] = None,
+  visit: fn(Result[Entry, FileError]) -> Unit does (FileSystem, E),
+) -> Unit does FileSystem, E
 
 /// Runs `body` with the path of a new empty folder that only the user can open, and removes the
 /// folder with everything in it however `body` ends.
@@ -3038,6 +3084,24 @@ fn with_temporary_folder[T, E](
 fn with_temporary_file[T, E](
   body: fn(String) -> T does (Files, FileSystem, E),
 ) -> T does Files, FileSystem, Fail[FileError], E
+
+/// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
+/// text of each one, and their folders are there too. They behave as files on a disk do, except that
+/// there are no links and that permissions forbid nothing. Each change of a file is one second later
+/// than the one before.
+fn in_memory[T, E](
+  contents: Array[(String, String)],
+  body: fn() -> T does (Files, FileSystem, E),
+) -> T does E
+
+/// Runs `body` with files of which one cannot be used, so that a test sees what happens then: what
+/// `body` does with `path`, or with something below it, fails with `problem`. Everything else reaches
+/// the files outside, such as those of `in_memory`.
+fn failing[T, E](
+  path: String,
+  problem: FileProblem,
+  body: fn() -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, E
 
 /// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
 /// `index.html`. Names with another extension get `application/octet-stream`.
@@ -3055,6 +3119,82 @@ fn file_path(path: String) -> Option[String]
 /// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
 /// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
 fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError]
+```
+
+## `std/files/disk`
+What `files.in_memory` keeps instead of a disk: folders and files by their paths. Its functions
+fail where a disk does.
+
+Works only in native programs.
+
+- `Disk`, an opaque type. Folders and files. A file that is open has the number of its content, so it can still be read after somebody removed it or put another one at its path.
+
+```ml
+/// Why something could not be done, and with which path.
+pub type Refused = { path: String, reason: Reason }
+
+/// What stands in the way.
+pub type Reason =
+  | Missing
+  /// It is a folder, where a file was needed.
+  | IsFolder
+  | IsThere
+  /// Another reason, in the words of a system.
+  | Because(String)
+
+/// What is known about a file or folder.
+pub type About = { size: usize, changed: i64, is_folder: Bool }
+// Traits: Eq, Debug, Encode, Decode
+```
+
+```ml
+/// A disk with these files, each a path and a text, and with their folders.
+fn with_files(files: Array[(String, String)]) -> Disk
+
+/// The number of the content of a file.
+fn content(disk: local Disk, path: String) -> usize does Fail[Refused]
+
+/// A new content that is at no path yet, and its number.
+fn with_content(disk: Disk) -> (Disk, usize)
+
+/// Fails unless a file can be written at a path, where another file may be.
+fn takes_file(disk: local Disk, path: String) -> Unit does Fail[Refused]
+
+/// Puts a content at a path. It gets the permissions of the file that it replaces.
+fn put(disk: Disk, path: String, content: usize) -> Disk
+
+/// The bytes of a content.
+fn bytes(disk: local Disk, content: usize) -> Array[u8]
+
+/// Writes bytes into a content, from a place on. If it ends before that, zeros fill it up.
+fn write(disk: Disk, content: usize, from: usize, bytes: Array[u8]) -> Disk
+
+/// Takes all bytes out of a content.
+fn empty(disk: Disk, content: usize) -> Disk
+
+/// Describes a file or folder.
+fn about(disk: local Disk, path: String) -> About does Fail[Refused]
+
+/// The names of what is directly in a folder, in their order.
+fn names(disk: local Disk, folder: String) -> Array[String] does Fail[Refused]
+
+/// Creates a folder and those above it that are missing.
+fn create_folder(disk: Disk, path: String) -> Disk does Fail[Refused]
+
+/// Gives a file or folder a new path.
+fn move(disk: Disk, from: String, to: String) -> Disk does Fail[Refused]
+
+/// Removes a file, or a folder that is empty.
+fn remove(disk: Disk, path: String) -> Disk does Fail[Refused]
+
+/// Removes what is at a path and below it, if there is something.
+fn remove_all(disk: Disk, path: String) -> Disk
+
+/// The permissions of a file or folder.
+fn permissions(disk: local Disk, path: String) -> u32 does Fail[Refused]
+
+/// Changes the permissions of a file or folder.
+fn set_permissions(disk: Disk, path: String, permissions: u32) -> Disk does Fail[Refused]
 ```
 
 ## `std/foreign`
@@ -8840,6 +8980,10 @@ fn text(length: usize, characters: local String) -> String does Random
 
 /// `text`, or `None` if `characters` is empty.
 fn checked_text(length: usize, characters: local String) -> Option[String] does Random
+
+/// Runs `body` with bytes that follow from `seed`, for a test: they are the same every time. Whoever
+/// knows the seed knows them all, so they are no secrets.
+fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E
 ```
 
 ## `std/redis`

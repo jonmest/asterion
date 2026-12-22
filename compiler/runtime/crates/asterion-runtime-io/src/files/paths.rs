@@ -1,15 +1,13 @@
-//! What is done with paths: describing, listing, creating, renaming, and removing files and
-//! folders.
+//! What is done with paths: describing, listing, creating, and removing files and folders.
 
-use std::fs::{self, File};
-use std::io;
+use std::ffi::OsString;
+use std::fs;
 use std::time::UNIX_EPOCH;
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::{text, values};
 
-use super::problems::{self, Call, FileProblem};
-use crate::reactor::{self, Work};
+use super::problems::{self, Call, Failed, FileProblem};
 use crate::results;
 
 /// Runs work with a path on a thread for work that blocks, and makes its answer. A failure names
@@ -19,11 +17,17 @@ pub(super) fn with_path<T: Send + 'static>(
     work: impl FnOnce(&str) -> Result<T, FileProblem> + Send + 'static,
     make: impl FnOnce(T) -> u64,
 ) -> Pair {
-    let given = path.to_owned();
-    let waited = reactor::wait_blocking(Work::File, move || work(&given));
-    results::answer(waited, |result| match result {
-        Ok(value) => make(value),
-        Err(problem) => results::err(results::error(path, problem.object())),
+    let path = path.to_owned();
+    let named = move || work(&path).map_err(|problem| Failed { path, problem });
+    problems::wait(named, make)
+}
+
+/// The name of something in a folder as text. No path leads to a name that is not UTF-8, so it is
+/// a failure and not a text that looks like it.
+pub(super) fn name_of(name: OsString) -> Result<String, FileProblem> {
+    name.into_string().map_err(|name| {
+        let name = name.to_string_lossy();
+        FileProblem::Other(format!("a name in it is not UTF-8: `{name}`"))
     })
 }
 
@@ -101,7 +105,7 @@ pub fn list(path: u64) -> Pair {
         let mut names = Vec::new();
         for entry in entries {
             let entry = entry.map_err(|error| problems::of(&error, call("scandir", path)))?;
-            names.push(entry.file_name().to_string_lossy().into_owned());
+            names.push(name_of(entry.file_name())?);
         }
         names.sort();
         Ok(names)
@@ -119,43 +123,6 @@ pub fn create_folder(path: u64) -> Pair {
         fs::create_dir_all(path).map_err(|error| problems::of(&error, call("mkdir", path)))
     };
     with_path(&text::string(path), work, |()| results::ok_number(0))
-}
-
-/// `Files.rename(from, to)`. A failure names `from`. The content of a file is on the disk before the
-/// file gets its new name, so that a crash of the machine leaves no empty file there.
-#[must_use]
-pub fn rename(from: u64, to: u64) -> Pair {
-    let to = text::string(to);
-    let work = move |from: &str| {
-        let renamed = save_content(from).and_then(|()| fs::rename(from, &to));
-        let call = Call {
-            name: "rename",
-            path: Some(from),
-            to: Some(&to),
-        };
-        renamed.map_err(|error| problems::of(&error, call))
-    };
-    with_path(&text::string(from), work, |()| results::ok_number(0))
-}
-
-/// Waits until the content of the file at `path` is on the disk. A folder, a file that cannot be
-/// read, and a file system that cannot do this are left as they are.
-fn save_content(path: &str) -> io::Result<()> {
-    let is_file = fs::symlink_metadata(path).is_ok_and(|found| found.is_file());
-    let Some(file) = is_file.then(|| File::open(path).ok()).flatten() else {
-        return Ok(());
-    };
-    match file.sync_data() {
-        Err(error)
-            if !matches!(
-                error.kind(),
-                io::ErrorKind::InvalidInput | io::ErrorKind::Unsupported
-            ) =>
-        {
-            Err(error)
-        }
-        Ok(()) | Err(_) => Ok(()),
-    }
 }
 
 /// `Files.remove(path)`: a file, or a folder that is empty.

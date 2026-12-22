@@ -26,9 +26,11 @@ fn save() -> Unit does Console, Files, Fail[FileError] {
   Console.print_line(files.read_bytes("data/b").debug())
   Console.print_line(shown(try files.save_text("none/a.txt", "x")))
   Console.print_line(shown(try files.save_text("data/folder", "x")))
-  Files.create_folder("data/a.txt.tmp")
-  Console.print_line(shown(try files.save_text("data/a.txt", "lost")))
-  Files.remove("data/a.txt.tmp")
+  let lost = try files.save("data/a.txt", fn(file) {
+    file.write_text("lost")
+    let _ = Files.info("missing")
+  })
+  Console.print_line(shown(lost))
   Console.print_line(files.read_text("data/a.txt"))
   Console.print_line("${Files.list("data").debug()} ${Files.list("data/folder").debug()}")
 }
@@ -38,9 +40,9 @@ fn save() -> Unit does Console, Files, Fail[FileError] {
 const SAVED: &str = "\
 new
 [0, 255]
-`none/a.txt.tmp` does not exist
+`none/a.txt` does not exist
 `data/folder` is a folder
-`data/a.txt.tmp` is a folder
+`missing` does not exist
 new
 [\"a.txt\", \"b\", \"folder\"] []
 ";
@@ -62,8 +64,6 @@ fn run_saving(name: &str, imports: &str, main: &str) -> PathBuf {
 
 fn assert_no_new_files(folder: &Path) {
     assert!(!folder.join("none").exists());
-    assert!(!folder.join("data/folder.tmp").exists());
-    assert!(!folder.join("data/b.tmp").exists());
     assert!(folder.join("data/folder").is_dir());
     assert_eq!(
         fs::read_to_string(folder.join("data/a.txt")).unwrap(),

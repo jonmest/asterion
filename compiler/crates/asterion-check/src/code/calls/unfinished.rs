@@ -2,10 +2,25 @@
 
 use asterion_diag::Report;
 use asterion_resolve::PackageId;
+use asterion_span::ItemId;
 use asterion_spec::SpecRule;
 
 use crate::checked::Unfinished;
 use crate::checker::Checker;
+use crate::context::Context;
+
+impl Context<'_> {
+    /// Whether this is `echo` of the prelude (PRG-77).
+    #[must_use]
+    pub fn is_echo(&self, function: ItemId) -> bool {
+        self.prelude_function("echo") == Some(function)
+    }
+
+    /// Whether this is `todo` of the prelude (PRG-77).
+    pub(crate) fn is_todo(&self, function: ItemId) -> bool {
+        self.prelude_function("todo") == Some(function)
+    }
+}
 
 impl Checker<'_, '_> {
     /// Warns about each use of `echo` and `todo`, and keeps where it is: a build refuses them.

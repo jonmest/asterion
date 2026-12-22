@@ -10,9 +10,12 @@ Every program with options took `Env.args()` apart by hand, without `--help` and
 - **Letters, defaults, variables, and positional arguments are values in code**, `args.program("greet").short("loud", 'l')`. A syntax for them after a field would be a new part of the language for one module. They name fields as text, which the compiler cannot check. So a wrong name panics in every call of `parse`, and any test finds it.
 - **`parse` is a pure function**, and `run` is the only one with effects.
 - **The trait has one function, `reader`**, which gives a `Reader` with the description and the function that reads. A type that is written by hand needs one line: `args.value(parse)`.
-- **`FileSystem` is an effect of its own** (`[PRG-53]`), for the reason that `StandardError` is one (decision 0039): more operations in `Files` would break every handler of it.
-- **`rename` writes to the disk first** on the native target. Without it, `save_text` could leave an empty file when the machine loses its power. It waits for the disk: a few milliseconds, or seconds on a disk that is busy with something else.
+- **`FileSystem` is an effect of its own** (`[PRG-53]`), for the reason that `StandardError` is one (decision 0039): more operations in `Files` would break every handler of it. *This counts less now: `files.in_memory` handles both for tests, so few programs write a handler of their own.*
+- **`keep` and `move` write to the disk first** on the native target. Without it, `save_text` could leave an empty file when the machine loses its power. It waits for the disk: a few milliseconds, or seconds on a disk that is busy with something else.
 - **Packed files are named in the code** and not in `asterion.toml` (`[PRG-54]`), so that a name is written once. They are in `src`, as files of foreign code are, which `asterion dev` watches already.
+
+- **Replacing a file is the mode `Replace` and the operation `keep`** (`[PRG-13]`). Before, the library wrote a second file and renamed it, with operations that know nothing of permissions and links: a saved script could not be run any more, a link became a file, and two tasks that saved to one path wrote the same new file. A single operation with all bytes would be simpler, but a download or a copy is too large for it, and three places wrote the rename by hand for this reason.
+- **`move` took the place of `rename`.** Two operations that differ only on another disk would be a trap: the shorter one works until somebody has a second disk. It copies then, which is slow, but the new path appears in one step there too.
 
 ## Costs
 - No package is new. The start program has four small functions more.

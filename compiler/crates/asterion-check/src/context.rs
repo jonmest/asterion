@@ -164,6 +164,40 @@ struct SystemEffect {
     name: &'static str,
 }
 
+/// What handles an effect of the system in a test: the module of the library that declares both, the
+/// effect, and what to write (MOD-23).
+const FOR_TESTS: &[(&str, &str, &str)] = &[
+    ("std/files", "Files", FILES_IN_MEMORY),
+    ("std/files", "FileSystem", FILES_IN_MEMORY),
+    ("std/console", "Console", COLLECTED),
+    ("std/console", "StandardError", COLLECTED),
+    (
+        "std/random",
+        "Random",
+        "write `with random.seeded(7)` before it, which gives the same values every time",
+    ),
+    (
+        "std/async",
+        "Async",
+        "write `with async.simulate` before it, in which waiting takes no time",
+    ),
+    (
+        "std/process",
+        "Processes",
+        "`process.answered` handles it with a function that plays the other program",
+    ),
+    (
+        "std/http",
+        "Http",
+        "`http.answered` handles it with a function that plays the server",
+    ),
+];
+
+const FILES_IN_MEMORY: &str =
+    "write `with files.in_memory([])` before it, which has files without a disk";
+
+const COLLECTED: &str = "`console.collected { ... }` around it gives what was written";
+
 /// The type `List`, which the prelude declares.
 #[derive(Clone, Copy)]
 pub(crate) struct List {
@@ -298,17 +332,6 @@ impl<'program> Context<'program> {
         SYSTEM_EFFECTS.iter().any(|effect| self.is(item, effect))
     }
 
-    /// Whether this is `echo` of the prelude (PRG-77).
-    #[must_use]
-    pub fn is_echo(&self, function: ItemId) -> bool {
-        self.prelude_function("echo") == Some(function)
-    }
-
-    /// Whether this is `todo` of the prelude (PRG-77).
-    pub(crate) fn is_todo(&self, function: ItemId) -> bool {
-        self.prelude_function("todo") == Some(function)
-    }
-
     /// Whether this is `IO`, which marks calls to foreign code (PRG-08).
     pub(crate) fn is_io(&self, item: ItemId) -> bool {
         self.is(item, &IO)
@@ -330,6 +353,14 @@ impl<'program> Context<'program> {
     #[must_use]
     pub fn http_effect(&self) -> Option<ItemId> {
         self.effect_item(&HTTP)
+    }
+
+    /// What to write in a test for an effect that the library can handle there.
+    pub(crate) fn for_tests(&self, item: ItemId) -> Option<&'static str> {
+        let known = FOR_TESTS
+            .iter()
+            .find(|(module, name, _)| self.is(item, &SystemEffect { module, name }));
+        known.map(|(_, _, advice)| *advice)
     }
 
     /// The declaration of a standard effect, if its module is loaded.

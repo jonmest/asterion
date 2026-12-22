@@ -3334,20 +3334,39 @@ const $ = (() => {
     const line = end < 0 ? takeText(inputBytes.bytes.length) : takeText(end + 1).slice(0, -1);
     return { tag: "Some", _0: line.endsWith("\r") && end >= 0 ? line.slice(0, -1) : line };
   };
+  const isOutputTerminal = () => globalThis.process?.stdout?.isTTY === true;
   const readAll = () => {
     while (!inputBytes.isDone) readMore();
     return takeText(inputBytes.bytes.length);
   };
   Object.assign(system, {
-    Console: { print, print_line: printLine, read_line: readLine, read_all: readAll },
+    Console: {
+      print,
+      print_line: printLine,
+      is_terminal: isOutputTerminal,
+      read_line: readLine,
+      read_all: readAll,
+    },
   });
 
   // part: errors needs: core
   // The standard error, which is the console in a browser. `console.error` writes a line in one
-  // piece.
+  // piece. A console writes only whole lines, so text without a line end waits there.
+  const errorOutput = { waiting: "" };
+  const printErrorLine = (text) => {
+    console.error("%s", errorOutput.waiting + text);
+    errorOutput.waiting = "";
+  };
+  closers.push(() => {
+    if (errorOutput.waiting !== "") printErrorLine("");
+  });
   Object.assign(system, {
     StandardError: {
-      print_line: (text) => console.error("%s", text),
+      print: (text) => {
+        if (globalThis.process?.stderr === undefined) errorOutput.waiting += text;
+        else process.stderr.write(text);
+      },
+      print_line: printErrorLine,
       is_terminal: () => globalThis.process?.stderr?.isTTY === true,
     },
   });
@@ -3451,6 +3470,7 @@ const $ = (() => {
   const systemConsoleWaiting = {
     print,
     print_line: printLine,
+    is_terminal: isOutputTerminal,
     read_line: readLineWaiting,
     read_all: readAllWaiting,
   };

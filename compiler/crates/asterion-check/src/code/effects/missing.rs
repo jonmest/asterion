@@ -274,12 +274,21 @@ impl Checker<'_, '_> {
             Limit::Test => (
                 SpecRule::MOD_23,
                 "this test does not handle it".to_owned(),
-                handle.to_owned(),
+                self.advice_for_test(effect).unwrap_or(handle).to_owned(),
             ),
         };
         let report = Report::new(rule, self.place(source.node), format!("{can}, but {but}"));
         let report = self.passed_on(report.note(advice), &source, need.performed.node);
         self.report(self.with_echo(report, &source));
+    }
+
+    /// What the library has for a test that uses an effect of the system.
+    fn advice_for_test(&self, effect: TyId) -> Option<&'static str> {
+        if let Ty::Effect(item, _) = self.unifier.get(effect) {
+            self.context.for_tests(*item)
+        } else {
+            None
+        }
     }
 
     /// What a closure may not do can often be done once, before it.

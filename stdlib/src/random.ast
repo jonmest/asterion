@@ -81,3 +81,30 @@ fn below(limit: i64) -> i64 does Random {
 fn number() -> i64 does Random {
   Random.bytes(7).fold(0, fn(sum: i64, byte: u8) sum * 256 + byte.to_i64())
 }
+
+/// Runs `body` with bytes that follow from `seed`, for a test: they are the same every time. Whoever
+/// knows the seed knows them all, so they are no secrets.
+pub fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E {
+  let mut state = seed
+  handle body() {
+    Random.bytes(count) => {
+      let mut bytes: Array[u8] = []
+      while bytes.len() < count {
+        state = state.wrapping_add(11400714819323198485)
+        bytes = bytes.concat(mixed(state))
+      }
+      resume(bytes.take(count))
+    }
+  }
+}
+
+/// Eight bytes that look random for each number: the last step of `SplitMix64`.
+fn mixed(state: u64) -> Array[u8] {
+  let mut number = state
+  number = number.bit_xor(number.shift_right(30)).wrapping_mul(13787848793156543929)
+  number = number.bit_xor(number.shift_right(27)).wrapping_mul(10723151780598845931)
+  number = number.bit_xor(number.shift_right(31))
+  [0, 8, 16, 24, 32, 40, 48, 56].map(fn(place: usize) {
+    number.shift_right(place).bit_and(255).try_to_u8().unwrap_or(0)
+  })
+}

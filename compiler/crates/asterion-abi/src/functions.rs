@@ -130,6 +130,10 @@ macro_rules! with_runtime_functions {
             fn ast_print(text) -> Pair = Print;
             /// Writes text and a line break to the standard error, in one piece (PRG-33).
             fn ast_print_error_line(text) -> Pair = PrintErrorLine;
+            /// Writes text to the standard error at once (PRG-33).
+            fn ast_print_error(text) -> Pair = PrintError;
+            /// One if the standard output is a terminal (PRG-11).
+            fn ast_is_output_terminal() -> Word = IsOutputTerminal;
             /// One if the standard error is a terminal (PRG-33).
             fn ast_is_error_terminal() -> Word = IsErrorTerminal;
             /// `Inspect.tasks()`: what every task does now, as text (PRG-55).
@@ -279,6 +283,8 @@ macro_rules! with_runtime_functions {
             fn ast_env_args() -> Word = EnvArgs;
             /// A variable of the environment as `Ok`, or `Err` with `Missing` (PRG-12).
             fn ast_env_var(name) -> Word = EnvVar;
+            /// `Env.zone()` as a `Result` (PRG-12).
+            fn ast_env_zone() -> Word = EnvZone;
             /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
             fn ast_clock_now() -> Word = ClockNow;
             /// One if the database of time zones has the name, otherwise zero (PRG-58).

@@ -158,6 +158,10 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/files.ast"),
     ),
     (
+        "std/files/disk",
+        include_str!("../../../../../stdlib/src/files/disk.ast"),
+    ),
+    (
         "std/foreign",
         include_str!("../../../../../stdlib/src/foreign.ast"),
     ),
