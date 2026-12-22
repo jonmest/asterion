@@ -594,15 +594,57 @@ fn print_line[T: Display](value: local T) -> Unit does Console
 ```
 
 ## `std/crypto/digest`
-Digests of bytes with SHA-256, and signatures of bytes with a shared secret.
+Digests of bytes with an algorithm that the program chooses, and the same with a secret key (HMAC), at once or in parts.
+
+- `Unfinished`, an opaque type. A digest whose bytes come in parts, such as those of a large file.
 
 ```ml
-/// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
-/// `std/crypto/password` is for.
+/// An algorithm for digests.
+pub type Hash =
+  /// 32 bytes. The usual one.
+  | Sha256
+  /// 48 bytes.
+  | Sha384
+  /// 64 bytes.
+  | Sha512
+  /// 20 bytes, for old formats that ask for it. People have made two files with the same SHA-1, so
+  /// it does not show that a file is the right one.
+  | Sha1
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Its name, such as `sha256`.
+fn name(hash: Hash) -> String
+
+/// How many bytes its digests have.
+fn length(hash: Hash) -> usize
+
+/// The digest of `bytes`. It is fast, so it is not for passwords, which `std/crypto/password` is for.
+fn of(hash: Hash, bytes: local Array[u8]) -> Array[u8]
+
+/// The HMAC of `bytes` with the secret `key`, which can have any length. Only who knows the key can
+/// make it. Compare it with `is_same`.
+fn hmac(hash: Hash, key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
+
+/// A digest without bytes, for `add` and then `finish`.
+fn start(hash: Hash) -> Unfinished
+
+/// The same for the HMAC with the secret `key`.
+fn start_hmac(hash: Hash, key: local Array[u8]) -> Unfinished
+
+/// The digest with more bytes. `digest` stays as it is, so one start can have several ends.
+fn add(digest: local Unfinished, bytes: local Array[u8]) -> Unfinished
+
+/// The digest of all the bytes, the same as if they had come at once.
+fn finish(digest: local Unfinished) -> Array[u8]
+
+/// The 32 bytes that SHA-256 makes of `bytes`.
 fn sha256(bytes: local Array[u8]) -> Array[u8]
 
-/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`. Only who knows the key
-/// can make them, as for the signature of a webhook. Compare them with `is_same`.
+/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
+/// webhook. Compare them with `is_same`.
 fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
 
 /// Whether two digests are the same. It looks at every byte, so that the time it takes says nothing

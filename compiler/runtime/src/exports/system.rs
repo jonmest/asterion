@@ -1,13 +1,11 @@
 //! What compiled code calls for the effects of the system: standard output and input, arguments and
-//! environment variables, the clock, random bytes, digests, keys of passwords, files, and the network.
+//! environment variables, the clock, random bytes, files, and the network.
 
 use asterion_runtime_io as io;
-use asterion_runtime_io::machine::{clock, digests, env, input, passwords, random};
-use asterion_runtime_io::reactor;
-use asterion_runtime_io::results;
+use asterion_runtime_io::machine::{clock, env, input, random};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
-use asterion_runtime_values::{bytes, text};
+use asterion_runtime_values::text;
 
 pub(crate) extern "C" fn ast_print_line(text: u64) {
     console::print(text::bytes(text), console::Ending::Line);
@@ -39,25 +37,6 @@ pub(crate) extern "C" fn ast_clock_now() -> u64 {
 
 pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
     random::bytes(count)
-}
-
-pub(crate) extern "C" fn ast_password_key(password: u64, salt: u64) -> Pair {
-    let password = text::bytes(password).to_vec();
-    let salt = bytes::to_vec(salt);
-    let waited = reactor::wait_blocking(move || passwords::derive(&password, &salt));
-    results::answer(waited, |key| bytes::array(&key))
-}
-
-pub(crate) extern "C" fn ast_digest_sha256(bytes: u64) -> u64 {
-    digests::sha256(bytes)
-}
-
-pub(crate) extern "C" fn ast_digest_hmac_sha256(key: u64, bytes: u64) -> u64 {
-    digests::hmac_sha256(key, bytes)
-}
-
-pub(crate) extern "C" fn ast_password_same(made: u64, key: u64) -> u64 {
-    u64::from(passwords::same(made, key))
 }
 
 pub(crate) extern "C" fn ast_files_open(path: u64, mode: u64) -> Pair {
