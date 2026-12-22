@@ -27,6 +27,7 @@
   | Effect | Purpose |
   |---|---|
   | `Console` | Standard input and output |
+  | `StandardError` | The output for errors and logs (`[PRG-33]`) |
   | `Clock` | Current time |
   | `Random` | Secure random numbers |
   | `Env` | Arguments and environment variables |
@@ -910,3 +911,78 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Failures** are the variants of `DynamoError`: `ConditionFailed` with the position of the write in its transaction, `Throttled`, `Conflict` with another transaction, `NoTable`, `NotAllowed`, `NotSetUp` without keys or a region, `NoAnswer`, `BadAttribute`, and `Rejected` with the name that DynamoDB has for every other one.
   - **Keys:** `std/aws` has the keys of AWS, and `sign`, which signs a request with Signature Version 4 for every service except S3. `Source` says where keys come from: `Given(keys)`, or temporary ones from the address in a `Container` or a virtual `Machine`, which are kept, and renewed five minutes before they end. `with_keys(source, body)` handles the effect `AwsKeys`, which gives them. `options_from_env` takes the region from `AWS_REGION` or `AWS_DEFAULT_REGION`, the address from `AWS_ENDPOINT_URL_DYNAMODB` or `AWS_ENDPOINT_URL` if one is set, and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN`, or else from the container if `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `AWS_CONTAINER_CREDENTIALS_FULL_URI` is set, or else from the virtual machine. The secret key is in no text that these modules make.
   - **Digests:** `std/crypto/digest` has `sha256(bytes)` and `hmac_sha256(key, bytes)`, which give 32 bytes, `is_same(digest, other)`, which looks at every byte so that its time says nothing about them, and `hex(bytes)`. In a browser, the first two are a panic.
+- **[PRG-33]** **Logs:** `std/log` has the application effect `Log`, whose one operation `write` takes an `Entry` with a `level`, a `message`, and `fields`, so the type of a function shows that it logs. `to_standard_error` handles it with the system effect `StandardError` of `std/console`:
+  ```ml
+  fn place(item: String, count: i32) -> Unit does Log {
+    log.info("order placed", [log.field("item", item), log.field("count", count)])
+  }
+
+  fn main() -> Unit does StandardError, Clock {
+    with log.to_standard_error(Info, ByTerminal)
+    place("tea", 2)
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `detail`, `info`, `warning`, `error` | `fn(String, Array[Field]) -> Unit does Log`, an entry with the level `Debug`, `Info`, `Warning`, or `Error` |
+  | `field[T: Encode]` | `fn(String, T) -> Field` |
+  | `name`, `value` | `fn(Field) -> String`, `fn(Field) -> Json` |
+  | `with_fields[T, E]` | `fn(Array[Field], fn() -> T does (Log, E)) -> T does (Log, E)` |
+  | `to_standard_error[T, E]` | `fn(Level, Shape, fn() -> T does (Log, E)) -> T does (StandardError, Clock, E)` |
+  | `collected[T, E]` | For tests: `fn(fn() -> T does (Log, E)) -> (T, Array[Entry]) does E` |
+  | `secret[T]`, `reveal[T]` | `fn(T) -> Secret[T]`, `fn(Secret[T]) -> T` |
+  | `request[X: Display, E]` | `fn(Request, fn() -> Response does (Fail[X], Log, E)) -> Response does (Log, Clock, E)` |
+
+  - **Fields** become JSON (`[TYP-26]`) only when the handler looks at them, so an entry that is left out costs no more than its message and its array of fields. `with_fields` puts its fields in front of those of each entry of its body, also in tasks that the body starts.
+  - **Lines:** `to_standard_error` leaves out the entries below its level, and writes each other one as one line, with one operation of `StandardError`, so that lines of several tasks do not mix. `JsonLines` is an object with `time`, `level` (`debug`, `info`, `warning`, or `error`), `message`, and `fields`, an object. `Readable` is the time, the level, the message, and the fields as `name=value`; a value that is not a text of plain characters, and a message with a character that could end the line or change the terminal, is written as JSON. `ByTerminal` is `Readable` if the standard error is a terminal, and `JsonLines` otherwise. Of fields with the same name, the last one counts.
+  - **`StandardError`** has `print_line(text) -> Unit`, which writes a line in one piece, and `is_terminal() -> Bool`. In a browser, it is the console, and not a terminal.
+  - **Secrets:** `Secret[T]` has no `Encode` and no `Display`, so a program that puts one into a field, a text, or a record with `deriving (Encode)` does not compile. Its `Debug` is `(secret)`, and it has `Decode` if `T` has.
+  - **Requests:** `request` goes around the code of one request, inside the function of `http.serve`. It writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, with the level `Error` from status 500 on and `Info` below. If the request has an ID (`[PRG-21]`), this entry and all of the body have it as `request_id`. A failure of the body gives the answer that `serve` gives, a 500 without a body, and its text is in the field `failure` and nowhere else. A request whose task is cancelled gives the entry `request stopped`, without a status.
+- **[PRG-34]** **Measurements:** `std/metrics` has the application effect `Metrics`, which `in_memory` handles by keeping the numbers in memory. A route of the program gives them to Prometheus with `page()`:
+  ```ml
+  let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])
+
+  fn answer(request: Request) -> Response does Metrics {
+    if request.path() == "/metrics" { return metrics.page() }
+    metrics.count(orders, ["tea"])
+    http.response(201, "placed")
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `counter`, `gauge` | `fn(String, String, Array[String]) -> Counter`, or `Gauge`, with a name, a description, and the names of the labels |
+  | `histogram` | `fn(String, String, Array[String], Array[f64]) -> Histogram`, with the upper ends of the ranges as well |
+  | `count`, `add` | `fn(Counter, Array[String]) -> Unit`, which adds 1, and with an `f64` that is not negative as a third parameter |
+  | `set`, `move_by` | `fn(Gauge, Array[String], f64) -> Unit` |
+  | `observe` | `fn(Histogram, Array[String], f64) -> Unit` |
+  | `page` | `fn() -> Response` |
+  | `in_memory[T, E]` | `fn(fn() -> T does (Metrics, E)) -> T does E` |
+  | `request[X, E]` | `fn(Request, fn() -> Response does (Fail[X], Metrics, E)) -> Response does (Metrics, Clock, Fail[X], E)` |
+
+  Those from `count` to `page` have the effect `Metrics`. The array after a metric has the values of its labels, in the order of their names.
+  - `page` writes all metrics in the text format 0.0.4 of Prometheus, sorted by name and by the values of the labels. A metric is there from its first change on.
+  - A name that Prometheus does not take, ends of ranges that do not grow, another number of values than labels, a counter that goes down, and two different metrics with one name are mistakes in the code, and panic.
+  - `request` goes around the code of one request, as that of `[PRG-33]`. It keeps the histogram `http_request_duration_seconds` with the labels `method` and `status`, and the gauge `http_requests_running`. A failure counts as status 500 and goes on. A request whose task is cancelled is not in the histogram.
+- **[PRG-35]** **Traces:** `std/trace` has the application effect `Trace`. A **span** is a named piece of work with its start and its end, and a trace is all spans of one request, also those of other services:
+  ```ml
+  fn left(item: String) -> Response does Trace, Http, Fail[HttpError] {
+    with trace.span("ask the stock", [log.field("item", item)])
+    with trace.passed_on
+    http.get("http://127.0.0.1:8090/left?item=${http.encode_segment(item)}")
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `span[T, E]` | `fn(String, Array[Field], fn() -> T does (Trace, E)) -> T does (Trace, E)` |
+  | `request[E]` | `fn(Request, fn() -> Response does (Trace, E)) -> Response does (Trace, E)` |
+  | `passed_on[T, E]` | `fn(fn() -> T does (Http, E)) -> T does (Http, Trace, E)` |
+  | `sent_to[T, E]` | `fn(String, String, fn() -> T does (Trace, Async, E)) -> T does (Http, Async, Clock, Random, Log, E)`, with the URL of a collector and the name of the service |
+  | `ignored[T, E]` | `fn(fn() -> T does (Trace, E)) -> T does E` |
+  | `collected[T, E]` | For tests: `fn(fn() -> T does (Trace, E)) -> (T, Array[Span]) does E` |
+
+  - A span is a part of the span around it, also in a task. It has failed if a failure or a cancelled task leaves it. `Trace.current()` gives the place in the trace, as for a field of a log.
+  - **Between services:** `request` goes around the code of one request, as that of `[PRG-33]`. Its span is a part of the one that the header `traceparent` of the request names, in the form of W3C Trace Context; without one, or if its form is wrong, it starts a trace. `passed_on` gives each request that its body sends with `Http` that header, with the span around `passed_on`. A trace whose caller does not keep it is not kept here either, and `ignored` still passes the header of a caller on.
+  - **Sending:** `sent_to` sends the spans that ended once a second, and at the end of its body, also when that is stopped, to the URL as OTLP over HTTP with JSON. At most 10000 spans wait, and a request to the collector may take 5 seconds. What cannot be sent is lost, which never stops the program: the log has a warning when that starts, and an entry when it is over.
