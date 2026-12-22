@@ -29,7 +29,7 @@ test "l" { let x: i32 = try check(1) }
 => main:12 error[EXP-14] `check(m)`: `check` can fail with `Problem`, but the condition of an arm should not (catch the failure with `try`)
 => main:13 error[EFF-06] `Fail.raise(Problem.Empty)`: this can fail with `Problem`, but the type of `k` does not say so (write `does Fail[Problem]` after the type of the result)
 => main:14 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:14 error[TYP-15] `try check(1)`: this should be `i32`, but is `Result[i32, Problem]` [line 14: because of this type]
+=> main:14 error[TYP-15] `try check(1)`: this should be `i32`, but is `Result[i32, Problem]` (this may be an error: `?` after it gives the value or fails, and `match` looks at both cases) [line 14: because of this type]
 
 fn run(f: fn() -> i32) -> i32 { f() }
 fn fails() -> i32 does Fail[String] { Fail.raise("no") }

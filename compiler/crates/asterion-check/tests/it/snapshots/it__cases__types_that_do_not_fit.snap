@@ -165,5 +165,5 @@ fn d(x: List[i32]) -> List[String] { x.map(fn(n) n + 1) }
 
 fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { map(x, fn(n) n + 1) }
-=> main:1 error[MOD-24] `list`: there is no name called `list` here
+=> main:1 error[MOD-24] `list`: `list` is not imported here (write `import std/list` at the top of the file)
 => main:2 error[MOD-24] `map`: there is no name called `map` here

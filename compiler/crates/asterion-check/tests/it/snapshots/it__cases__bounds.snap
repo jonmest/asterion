@@ -65,7 +65,7 @@ fn h(x: Point) -> Point { x + x }
 => main:9 error[TYP-23] `x >= x`: `T` does not implement `Ord` (write `T: Ord` where `T` is declared)
 => main:10 error[TYP-23] `x == x`: `Plain` does not implement `Eq` (so `Pair[Plain]` does not implement `Eq` either) [line 5: add `deriving (Eq)` to this type]
 => main:12 error[TYP-23] `1`: this should be `Point`, but is `i32` [line 12: this is `Point`]
-=> main:13 error[TYP-23] `x + x`: `Point` does not implement `Add`
+=> main:13 error[TYP-23] `x + x`: it is not possible to calculate with values of type `Point` (the type would have to implement `Add`)
 
 trait Eq { fn eq(self, other: Self) -> Bool }
 type Point = { x: i32 }

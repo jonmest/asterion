@@ -14,7 +14,7 @@ fn b() -> i32 {
 }
 
 => main:4 error[EXP-51] `with repeat(1)`: `times` of `repeat` is `i32`, not a function, so `with` cannot pass the rest of the block to it (`with` passes the rest of the block as the last argument, a function with the parameters named before `=`, as in `with scope = async.scope`)
-=> main:8 error[EXP-08] `1`: `one` needs 1 argument, but gets 2 (`with` passes the rest of the block as its last argument)
+=> main:8 error[EXP-08] `with one(1)`: `one` needs 1 argument, but gets 2 (`with` passes the rest of the block as its last argument)
 
 fn run(body: fn() -> i32) -> i32 { body() }
 fn given(body: fn(i32) -> i32) -> i32 { body(1) }

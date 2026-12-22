@@ -99,7 +99,7 @@ fn a() -> Unit { each(keeps) }
 fn simple() -> i32 { "a" }
 fn short(x: Option[i32]) -> i32 { x }
 => main:1 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 1: the type of the result]
-=> main:2 error[TYP-15] `x`: this should be `i32`, but is `Option[i32]` [line 2: the type of the result]
+=> main:2 error[TYP-15] `x`: this should be `i32`, but is `Option[i32]` (the value may be missing: `.unwrap_or(...)` says what to use then, and `match` looks at both cases) [line 2: the type of the result]
 
 trait Load { fn load(self, from: Result[Array[Option[String]], Array[String]]) -> Unit }
 type Store = { name: String }

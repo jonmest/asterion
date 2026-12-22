@@ -57,7 +57,7 @@ fn k(x: i32) -> i32 { match x { 1 => 2, n if n => 3, _ => "a" } }
 => main:4 error[EXP-13] `(a, b)`: this fits only `(_, _)`, but the value is `Option[i32]`
 => main:4 warning[ARC-21] `b`: `b` is never used; write `_` if that is on purpose
 => main:5 error[EXP-13] `Point { x }`: `y` is missing in this pattern (write `..` at the end if other fields do not matter)
-=> main:6 error[TYP-06] `z`: `Point` has no field called `z`
+=> main:6 error[TYP-06] `z`: `Point` has no field called `z` (`Point` has `x` and `y`)
 => main:7 error[TYP-11] `Point(x, y)`: the fields of `Point` have names (write `Point { .. }`)
 => main:7 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
 => main:8 error[EXP-13] `n`: `n` is `String` here, but `i32` before

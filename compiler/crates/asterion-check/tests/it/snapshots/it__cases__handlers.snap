@@ -24,7 +24,7 @@ fn n() -> i32 does Store[i32] { 1 }
 => main:6 error[EFF-39] `handle work() { Store.load(_) => resume(1) }`: there is no clause for `Store.save`
 => main:7 error[EFF-39] `load`: `Store.load` has two clauses
 => main:8 error[EFF-39] `loads`: the effect `Store` has no operation called `loads` (did you mean `load`?)
-=> main:9 error[EFF-11] `load`: `load` has 1 parameter, but this clause has 0
+=> main:9 error[EFF-11] `load`: `load` has 1 parameter, but this clause has 0 (write `Store.load(id) => ...`)
 => main:10 error[EFF-30] `load`: the code does not have the effect `Store`, so this never runs
 => main:11 error[EFF-30] `get`: the code does not have the effect `State[i32]`, so this never runs
 => main:12 error[EFF-11] `handle work() { return x => x }`: this `handle` has no clause for an operation

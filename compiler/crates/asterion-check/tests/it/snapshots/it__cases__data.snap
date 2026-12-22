@@ -12,13 +12,13 @@ fn f(p: Point) -> Point { { p with z: 1, x: true } }
 fn g(p: Point) -> i32 { p.z }
 fn h(x: i32) -> i32 { { x with y: 1 } }
 => main:2 error[TYP-06] `Point { x: 1 }`: `y: i32` is missing in this `Point`
-=> main:3 error[TYP-06] `z`: `Point` has no field called `z`
+=> main:3 error[TYP-06] `z`: `Point` has no field called `z` (`Point` has `x` and `y`)
 => main:4 error[TYP-15] `"a"`: the field `x` should be `i32`, but is `String`
 => main:5 error[TYP-11] `Point`: the fields of `Point` have names (write `Point { x: ..., y: ... }`)
 => main:6 error[TYP-11] `Point`: the fields of `Point` have names (write `Point { x: ..., y: ... }`)
-=> main:7 error[TYP-06] `z`: `Point` has no field called `z`
+=> main:7 error[TYP-06] `z`: `Point` has no field called `z` (`Point` has `x` and `y`)
 => main:7 error[TYP-15] `true`: the field `x` should be `i32`, but is `Bool`
-=> main:8 error[TYP-06] `p.z`: `Point` has no field called `z`
+=> main:8 error[TYP-06] `p.z`: `Point` has no field called `z` (`Point` has `x` and `y`)
 => main:9 error[TYP-06] `x`: this is `i32`, which is not a record
 
 type Shape = | Circle(i32) | Square { side: i32 } | Dot
