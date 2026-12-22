@@ -1,0 +1,116 @@
+// Routes are values: an array says which function answers which requests, and `http.answer` asks it
+// without a server. What no route answers gets 404 or 405, and `Head` and `Options` need no route.
+
+import std/http with Method, Refusal, Request, Response, Route
+import std/http/route
+import std/testing with assert_panics
+
+effect Orders { fn find(id: i64) -> Option[String] }
+
+fn find(request: Request) -> Response does Orders, Fail[Refusal] {
+  let id: i64 = request.part("id")
+  http.response(200, Orders.find(id).or_fail(http.refusal(404, "there is no order ${id}")))
+}
+
+fn said(text: String) -> fn(Request) -> Response { fn(_) http.response(200, text) }
+
+fn orders() -> Array[Route[Orders]] {
+  [
+    route.get("/orders/:id", find),
+    route.get("/orders/new", said("a new one")),
+    route.delete("/orders/:id", fn(_) http.empty(204)),
+    route.get("/files/*path", fn(request) {
+      let path: String = request.part("path")
+      http.response(200, "[${path}]")
+    }),
+    route.get("/:shop/orders/:id", fn(request) {
+      let shop: String = request.part("shop")
+      let id: i32 = request.part("id")
+      http.response(200, "${shop} ${id}")
+    }),
+    route.get("/", said("home")),
+  ]
+}
+
+fn in_memory[T, E](body: fn() -> T does (Orders, E)) -> T does E {
+  handle body() { Orders.find(id) => resume(if id == 7 { Some("tea") } else { None }) }
+}
+
+/// The status and the text of the answer to `method` at `url`.
+fn asked(method: Method, url: String) -> (u16, String) does Fail[String] {
+  let answer = in_memory { http.answer(orders(), http.request(method, url)) }
+  (answer.status, String.from_bytes(answer.body).unwrap_or("?"))
+}
+
+test "a path has parts of any type, and the route that says most answers" {
+  assert(asked(Get, "/orders/7") == (200, "tea"))
+  assert(asked(Get, "/orders/7?a=b#c") == (200, "tea"))
+  assert(asked(Get, "https://example.com/orders/7") == (200, "tea"))
+  assert(asked(Get, "/orders/new") == (200, "a new one"))
+  assert(asked(Get, "/a%2Fb/orders/3") == (200, "a/b 3"))
+  assert(asked(Get, "/") == (200, "home") && asked(Get, "https://example.com") == (200, "home"))
+  assert(asked(Get, "/files/a/b%20c") == (200, "[a/b c]") && asked(Get, "/files/") == (200, "[]"))
+}
+
+test "a part of another type, an empty one, and a path that nobody has are 404" {
+  assert(asked(Get, "/orders/seven").0 == 404 && asked(Get, "/shop/orders/99999999999").0 == 404)
+  assert(asked(Get, "/orders/").0 == 404 && asked(Get, "/orders/7/").0 == 404)
+  let (status, text) = asked(Get, "/orders/8")
+  assert(status == 404)
+  assert(text == "{\"title\":\"Not Found\",\"status\":404,\"detail\":\"there is no order 8\"}")
+}
+
+test "another method is 405 and names those that are there, and options asks for them" {
+  let answer = fn(method) in_memory { http.answer(orders(), http.request(method, "/orders/7")) }
+  let methods = Some("GET, HEAD, DELETE, OPTIONS")
+  assert(answer(Post).status == 405 && answer(Post).header("allow") == methods)
+  assert(answer(Options).status == 204 && answer(Options).header("allow") == methods)
+  assert(asked(Options, "/nothing").0 == 404)
+}
+
+test "head is answered by get, without the body but with its length" {
+  let answer = in_memory { http.answer(orders(), http.request(Head, "/orders/7")) }
+  assert(answer.status == 200 && answer.body == [])
+  assert(answer.header("content-length") == Some("3"))
+}
+
+test "a group has a path in front, and all answers what is left" {
+  let all = route.group("/api/v1", orders()).push(route.all(said("not ours")))
+  let ask = fn(method, url) in_memory { http.answer(all, http.request(method, url)).text() }
+  assert(ask(Get, "/api/v1/orders/7") == "tea" && ask(Get, "/api/v1") == "home")
+  assert(ask(Get, "/orders/7") == "not ours" && ask(Patch, "/api/v1/orders/7") == "not ours")
+}
+
+test "the list of routes says what a server answers" {
+  assert(
+    route.list(orders().push(route.all(said(""))))
+      == [
+        "GET /orders/:id",
+        "GET /orders/new",
+        "DELETE /orders/:id",
+        "GET /files/*path",
+        "GET /:shop/orders/:id",
+        "GET /",
+        "any /*path",
+      ],
+  )
+}
+
+test "two routes for the same requests, and paths that are none, are mistakes of the program" {
+  let twice = [route.get("/a/:x", said("")), route.get("/a/:y", said(""))]
+  assert(assert_panics { route.list(twice) }.contains("two routes answer `GET /a/:`"))
+  assert(assert_panics { route.get("a", said("")) }.contains("has to start with `/`"))
+  assert(assert_panics { route.get("/*a/b", said("")) }.contains("has to be the last step"))
+  assert(assert_panics { route.get("/:a/:a", said("")) }.contains("needs a name of its own"))
+}
+
+test "a body that is too large does not reach the function" {
+  let small = [route.post("/", said("taken")).at_most(3)]
+  let send = fn(text: String) http.answer(small, http.request(Post, "/").with_text(text)).status
+  assert(send("abc") == 200 && send("abcd") == 413)
+}
+
+test "a failure of a function goes on as its text" {
+  let broken: Array[Route[()]] = [route.get("/", fn(_) { Fail.raise(7) })]
+  assert((try http.answer(broken, http.request(Get, "/"))) == Err("7"))
+}

@@ -41,7 +41,7 @@ fn moved(status: u16, request: local Request) -> Response {
   }
 }
 
-fn route(request: Request) -> Response {
+fn answer(request: Request) -> Response {
   let path = http.path(request)
   if path.ends_with("/r300") { return moved(300, request) }
   if path.ends_with("/r301") { return moved(301, request) }
@@ -69,6 +69,8 @@ fn kind(problem: HttpProblem) -> String {
     NotText => "NotText"
     InUse => "InUse"
     NotAllowed => "NotAllowed"
+    Unexpected(_) => "Unexpected"
+    Unreadable(_) => "Unreadable"
   }
 }
 
@@ -100,7 +102,7 @@ fn main() -> Unit does Http, HttpParts, HttpServer, Net, Async, Console, Fail[Ht
     let server = HttpServer.listen("127.0.0.1:0")
     let address = http.address(server)
     HttpServer.stop(server)
-    async.start(scope, fn() http.serve(address, route))
+    async.start(scope, fn() http.serve(address, [route.all(answer)]))
     let raw_base = "http://${raw_address}"
     while (try http.get("${raw_base}/ready")).is_err() || (try http.get("http://${address}/ready")).is_err() {
       Async.sleep(Duration.millis(10))
@@ -141,7 +143,8 @@ fn the_client_on_native_keeps_connections_and_follows_answers_as_fetch_does() {
                    import std/clock with Duration\n\
                    import std/http with HttpError, Http, HttpParts, HttpProblem, HttpServer, \
                    Method, Request, Response\n\
-                   import std/net with Connection, Net, NetError\n";
+                   import std/http/route
+import std/net with Connection, Net, NetError\n";
     let source = format!("{imports}{RAW}{ROUTE}{MAIN}");
     let printed = same::same_on_both("native_client", &source);
     let end = |method: &str, bytes: u8, kind: &str| {
@@ -262,6 +265,8 @@ fn kind(problem: HttpProblem) -> String {
     NotText => "NotText"
     InUse => "InUse"
     NotAllowed => "NotAllowed"
+    Unexpected(_) => "Unexpected"
+    Unreadable(_) => "Unreadable"
   }
 }
 
@@ -373,6 +378,8 @@ fn kind(problem: HttpProblem) -> String {
     NotText => "NotText"
     InUse => "InUse"
     NotAllowed => "NotAllowed"
+    Unexpected(_) => "Unexpected"
+    Unreadable(_) => "Unreadable"
   }
 }
 
@@ -572,6 +579,8 @@ fn kind(problem: HttpProblem) -> String {
     NotText => "NotText"
     InUse => "InUse"
     NotAllowed => "NotAllowed"
+    Unexpected(_) => "Unexpected"
+    Unreadable(_) => "Unreadable"
   }
 }
 
@@ -673,6 +682,8 @@ fn kind(problem: HttpProblem) -> String {
     NotText => "NotText"
     InUse => "InUse"
     NotAllowed => "NotAllowed"
+    Unexpected(_) => "Unexpected"
+    Unreadable(_) => "Unreadable"
   }
 }
 
@@ -840,6 +851,8 @@ fn kind(problem: HttpProblem) -> String {
     NotText => "NotText"
     InUse => "InUse"
     NotAllowed => "NotAllowed"
+    Unexpected(_) => "Unexpected"
+    Unreadable(_) => "Unreadable"
   }
 }
 
@@ -981,6 +994,8 @@ fn kind(problem: HttpProblem) -> String {
     NotText => "NotText"
     InUse => "InUse"
     NotAllowed => "NotAllowed"
+    Unexpected(_) => "Unexpected"
+    Unreadable(_) => "Unreadable"
   }
 }
 

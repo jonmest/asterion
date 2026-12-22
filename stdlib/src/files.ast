@@ -361,20 +361,57 @@ fn matches_tag(value: Option[String], tag: String) -> Bool {
   }
 }
 
-/// Copies the rest of `file` to `out` in parts of 64 KiB, so a large file is never in memory.
-fn copy_file(file: local File, out: local Writer) -> Unit does Files, HttpParts, Fail[HttpError] {
-  let mut done = false
-  while !done {
-    match try Files.read(file, 65536) {
-      Ok(part) => if part.is_empty() { done = true } else { http.write(out, part) }
-      Err(error) => Fail.raise(HttpError { url: error.path, problem: NoAnswer(error.display()) })
+/// Copies `count` bytes of `file` to `out` in parts of 64 KiB, so a large file is never in memory. A
+/// file that got shorter meanwhile breaks the answer off, because its length was told.
+fn copy_file(
+  file: local File,
+  count: u64,
+  out: local Writer,
+) -> Unit does Files, HttpParts, Fail[HttpError] {
+  let failed = fn(path: String, reason: String) HttpError { url: path, problem: NoAnswer(reason) }
+  let mut left = count
+  while left > 0 {
+    let part = (try Files.read(file, left.min(65536).try_to_usize().unwrap_or(65536)))
+      .map_err(fn(error) failed(error.path, error.display()))?
+    if part.is_empty() { Fail.raise(failed("", "the file got shorter while it was sent")) }
+    http.write(out, part)
+    left = left - part.len().to_u64()
+  }
+}
+
+/// What a request with the header `range` wants of a file.
+type Range =
+  | All
+  /// From the first of these bytes to the second one.
+  | From(u64, u64)
+  /// Bytes that the file does not have.
+  | Outside
+
+/// The part of a file of `size` bytes that `request` asks for. More than one part, and a range that
+/// cannot be read, are the whole file, and so is a range of another version than `tag`.
+fn range_of(request: Request, tag: String, size: u64) -> Range {
+  let is_this =
+    http.header(request, "if-range").map(fn(wanted) wanted.trim() == tag).unwrap_or(true)
+  let wanted = http.header(request, "range").and_then(fn(text) text.trim().strip_prefix("bytes="))
+  let Some(wanted) = wanted.filter(fn(_) is_this) else { return All }
+  let Some((first, last)) = wanted.split_once("-") else { return All }
+  match (try u64.parse(first.trim()), last.trim(), try u64.parse(last.trim())) {
+    // `-500` is the last 500 bytes.
+    (Err(_), _, Ok(count)) if first.trim().is_empty() => {
+      if count == 0 || size == 0 { Outside } else { From(size - count.min(size), size - 1) }
     }
+    (Ok(first), "", _) => if first < size { From(first, size - 1) } else { Outside }
+    (Ok(first), _, Ok(last)) if first <= last => {
+      if first < size { From(first, last.min(size - 1)) } else { Outside }
+    }
+    _ => All
   }
 }
 
 /// Answers `request` with the file of the page in `folder` that it asks for. It answers `Get` and `Head`:
 /// `/` is `index.html`, the type of the file comes from its extension, the answer has an `etag`
-/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304.
+/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304. A
+/// request with the header `range`, as for a video or a download that goes on, gets that part.
 /// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
 /// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
 pub fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError] {
@@ -394,18 +431,33 @@ pub fn page(folder: String, request: Request) -> Response does Files, HttpParts,
     Header { name: "content-type", value: media_type(parts[parts.len() - 1]) },
     Header { name: "etag", value: tag },
     Header { name: "cache-control", value: "no-cache" },
+    Header { name: "accept-ranges", value: "bytes" },
   ]
   if matches_tag(http.header(request, "if-none-match"), tag) {
     return Response { status: 304, headers, body: [] }
   }
-  let headers = headers.push(Header { name: "content-length", value: "${info.size}" })
-  if request.method == Head { return Response { status: 200, headers, body: [] } }
+  let (status, first, count): (u16, u64, u64) = match range_of(request, tag, info.size) {
+    All => (200, 0, info.size)
+    From(first, last) => (206, first, last - first + 1)
+    Outside => return http
+      .response(416, "the file does not have these bytes")
+      .with_header("content-range", "bytes */${info.size}")
+  }
+  let headers = headers.push(Header { name: "content-length", value: "${count}" })
+  let headers = if status == 206 {
+    let range = "bytes ${first}-${first + count - 1}/${info.size}"
+    headers.push(Header { name: "content-range", value: range })
+  } else {
+    headers
+  }
+  if request.method == Head { return Response { status, headers, body: [] } }
   let opened = match try Files.open(file_path, Read) {
     Ok(opened) => opened
     Err(_) => return http.response(404, "not found")
   }
-  http.response_stream(200, headers, fn(out) {
-    defer Files.close(opened)
-    copy_file(opened, out)
-  })
+  defer Files.close(opened)
+  if first > 0 && (try Files.seek(opened, first)).is_err() {
+    return http.response(404, "not found")
+  }
+  http.response_stream(status, headers, fn(out) copy_file(opened, count, out))
 }

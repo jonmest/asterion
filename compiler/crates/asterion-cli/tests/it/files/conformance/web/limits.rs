@@ -11,6 +11,7 @@ use super::serving::{TARGETS, by_node, serving};
 /// A server that has two connections open at once.
 const TWO: &str = r#"import std/async with Async
 import std/http with HttpError, HttpServer, HttpSetup, Request
+import std/http/route
 
 fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let settings = { http.settings() with connections: 2 }
@@ -18,7 +19,7 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve_with(address, settings, fn(request: Request) http.response(200, request.url))
+  http.serve_with(address, settings, [route.all(fn(request: Request) http.response(200, request.url))])
 }
 "#;
 
@@ -90,8 +91,9 @@ fn a_connection_over_the_limit_waits_until_another_one_closes_on_both_targets() 
 const SLOW: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/http with HttpError, HttpServer, HttpSetup, Request, Response, Tls, TlsKeys
+import std/http/route
 
-fn route(request: Request) -> Response does Async {
+fn answer(request: Request) -> Response does Async {
   if http.path(request) == "/slow" { Async.sleep(Duration.millis(5500)) }
   http.response(200, request.url)
 }
@@ -103,7 +105,7 @@ fn main() -> Unit does Async, Console, HttpServer, HttpSetup, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   print_line(address)
-  http.serve_with(address, settings, route)
+  http.serve_with(address, settings, [route.all(answer)])
 }
 "#;
 

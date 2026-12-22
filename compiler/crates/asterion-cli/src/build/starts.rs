@@ -1,7 +1,7 @@
 //! Which start program a native program gets (decision 0029). The one with TLS and HTTP/2 is
 //! almost twice the size, so a program gets it only if code that it can reach performs `Http.open`,
 //! `HttpsClient.open`, or `HttpParts.send`, which can send requests to `https` URLs, or an
-//! operation of `HttpsServer` or `HttpSetup`, whose settings may have keys. The clients of Postgres
+//! operation of `HttpSetup`, whose settings may have keys. The clients of Postgres
 //! and of Kafka come with TLS in start programs of their own, and in one that has both, for a
 //! program that can perform an operation of `Postgres` or `Kafka` (decisions 0034 and 0036).
 //! The handlers of `main` hold every operation of an effect, so the compiled image says less than
@@ -14,11 +14,9 @@ use asterion_compile::{Library, Program};
 use asterion_core::{Body, BuiltIn, Expr, Ty};
 
 /// The operations that need TLS, with their effects.
-const WITH_TLS: [(&str, &str); 6] = [
+const WITH_TLS: [(&str, &str); 4] = [
     ("Http", "open"),
     ("HttpParts", "send"),
-    ("HttpsServer", "listen"),
-    ("HttpsServer", "listen_in_parts"),
     ("HttpSetup", "listen"),
     ("HttpsClient", "open"),
 ];

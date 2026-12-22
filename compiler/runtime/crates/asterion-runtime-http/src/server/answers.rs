@@ -3,30 +3,49 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use asterion_runtime_io::results;
+use asterion_runtime_io::{reactor, results};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::bytes;
+use hyper::upgrade::OnUpgrade;
 use hyper::{Response, StatusCode};
 use tokio::sync::oneshot;
 
 use super::arrived::Peer;
 use super::gone::Gone;
+use crate::io::upgraded;
 use crate::outgoing::Outgoing;
 use crate::problems::HttpProblem;
 use crate::shapes::{self, Header};
-use crate::writers;
+use crate::{streams, writers};
 
 /// A request that waits for its answer.
-struct Waiting {
+pub(crate) struct Waiting {
     /// Takes the answer, unless the connection of the request was cut off.
     answer: Option<oneshot::Sender<Response<Outgoing>>>,
     gone: Arc<Gone>,
     peer: Arc<Peer>,
+    /// The connection itself, if the request asks to go on in another protocol.
+    upgrade: Option<OnUpgrade>,
 }
 
 impl Waiting {
+    /// A request whose answer `answer` takes.
+    pub(crate) fn new(
+        answer: oneshot::Sender<Response<Outgoing>>,
+        gone: Arc<Gone>,
+        peer: Arc<Peer>,
+        upgrade: Option<OnUpgrade>,
+    ) -> Waiting {
+        Waiting {
+            answer: Some(answer),
+            gone,
+            peer,
+            upgrade,
+        }
+    }
+
     /// Sends the answer. A client that went away gets nothing.
     fn send(self, response: Response<Outgoing>) {
         if let Some(answer) = self.answer {
@@ -34,6 +53,9 @@ impl Waiting {
         }
     }
 }
+
+/// The status that says that the connection goes on in another protocol.
+const GOES_ON: u64 = 101;
 
 /// How many parts the table of waiting requests has, each with a lock of its own, so that the
 /// threads that answer requests at once seldom wait for each other.
@@ -53,23 +75,8 @@ fn part(number: u64) -> MutexGuard<'static, BTreeMap<u64, Waiting>> {
 }
 
 /// Keeps a request that waits for its answer.
-pub(crate) fn waits(
-    number: u64,
-    answer: oneshot::Sender<Response<Outgoing>>,
-    gone: Arc<Gone>,
-    peer: Arc<Peer>,
-) {
-    let waiting = Waiting {
-        answer: Some(answer),
-        gone,
-        peer,
-    };
+pub(crate) fn waits(number: u64, waiting: Waiting) {
     part(number).insert(number, waiting);
-}
-
-/// Whether the request `number` waits for its answer.
-pub(crate) fn is_waiting(number: u64) -> bool {
-    part(number).contains_key(&number)
 }
 
 /// What watches whether the client of the waiting request `number` went away, if it waits.
@@ -153,16 +160,42 @@ pub fn answer(asked: u64, response: u64) -> Pair {
 }
 
 /// `HttpParts.answer(asked, status, headers)`: sends the status and headers, and gives back the
-/// writer of the body.
+/// writer of the body. After the status 101, the writer and the body of the request are those of
+/// the connection itself.
 #[must_use]
 pub fn answer_parts(asked: u64, status: u64, headers: u64) -> Pair {
-    let waiting = take(asked);
+    let mut waiting = take(asked);
+    if status == GOES_ON {
+        let number = objects::field(asked, 0);
+        return match waiting.upgrade.take() {
+            Some(upgrade) => go_on(number, waiting, upgrade, headers),
+            None => unsendable(&waiting.peer.from),
+        };
+    }
     let headers = shapes::header_list(headers);
     let (body, writer) = writers::for_server(&waiting.peer.from, Arc::clone(&waiting.gone));
     let Some(made) = response(status, &headers, body) else {
         writers::forget(writer);
         return unsendable(&waiting.peer.from);
     };
+    waiting.send(made);
+    Pair {
+        value: results::ok_object(shapes::writer(writer)),
+        status: 0,
+    }
+}
+
+/// Sends the answer 101 to the request `number`, and gives the connection to the program.
+fn go_on(number: u64, waiting: Waiting, upgrade: OnUpgrade, headers: u64) -> Pair {
+    let from = Arc::clone(&waiting.peer.from);
+    let headers = shapes::header_list(headers);
+    let Some(made) = response(GOES_ON, &headers, Outgoing::Whole(None)) else {
+        return unsendable(&from);
+    };
+    let (parts, writer) = writers::for_connection(&from);
+    let (work, came) = upgraded::carry(upgrade, parts);
+    streams::keep_connection(number, &from, came);
+    waiting.peer.running.set(reactor::tokio().spawn(work));
     waiting.send(made);
     Pair {
         value: results::ok_object(shapes::writer(writer)),

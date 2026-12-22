@@ -5,6 +5,7 @@
 import std/async with Async, Publisher
 import std/clock with Duration
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
+import std/http/route
 import std/remote with Api, Stream
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
@@ -23,7 +24,7 @@ fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T 
   }
 }
 
-fn route(news: Publisher[Change], request: Request) -> Response does Http, HttpParts, Async {
+fn answer(news: Publisher[Change], request: Request) -> Response does Http, HttpParts, Async {
   let serve = fn(call) serving(news) { Notes.serve(call) }
   match remote.answer_in_parts(api(), request, serve) {
     Some(response) => response
@@ -56,12 +57,13 @@ fn fake[T, E](
       let request = remote.request(api(), "", NotesCall.Changes)
       resume(Ok(http.asked(1, request, "10.0.0.1:1")))
     }
+    HttpServer.read(_, _) => resume(Ok([]))
     HttpServer.answer(_, response) => {
       log = log.push("answer ${response.status}")
       resume(Ok(()))
     }
     HttpServer.stop(_) => resume(())
-    HttpParts.listen(_) => panic("the service does not read bodies in parts")
+    HttpParts.read(_, _) => panic("the service does not read bodies in parts")
     HttpParts.answer(_, status, _) => {
       log = log.push("open ${status}")
       resume(Ok(http.writer(1)))
@@ -112,7 +114,9 @@ fn written(
       let mut seen: Array[(Array[String], usize)] = []
       let _ = try fake(gone) {
         async.scope(fn(inner) {
-          inner.start { let _ = try http.serve("127.0.0.1:8083", fn(request) route(news, request)) }
+          inner.start {
+            let _ = try http.serve("127.0.0.1:8083", [route.all(fn(request) answer(news, request))])
+          }
           inner.start { meanwhile(news) }
           let mut now: i64 = 0
           for second in seconds {

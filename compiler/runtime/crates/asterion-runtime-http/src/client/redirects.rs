@@ -55,6 +55,8 @@ pub(super) struct Asked {
     pub(super) method: Method,
     pub(super) headers: Vec<Header>,
     pub(super) body: Sent,
+    /// Whether an answer that points elsewhere is followed.
+    pub(super) follow: bool,
 }
 
 /// The body of a request.

@@ -4,6 +4,7 @@
 import std/async with Async
 import std/clock with Duration
 import std/http with Header, Http, HttpError, HttpParts, HttpServer, Request, Response
+import std/http/route
 
 /// A request that comes to the fake server, with the parts of its body.
 type Incoming = { request: Request, parts: Array[String] }
@@ -32,11 +33,10 @@ fn fake_parts[T, E](
   let mut number = 0
   let mut reads: Array[i32] = []
   let result = handle body() {
-    HttpParts.listen(address) => {
+    HttpServer.listen(address) => {
       log = log.push("listen ${address}")
       resume(Ok(http.server(1, "127.0.0.1:8081")))
     }
-    HttpServer.listen(_) => panic("a server in parts was expected")
     HttpServer.next(_) => {
       if given < incoming.len() {
         let entry = incoming[given]
@@ -91,15 +91,16 @@ fn fake_parts[T, E](
     }
     Http.open(_) => panic("this test opens no stream")
     Http.read(stream, _) => {
+      let is_first = !reads.contains(stream.number())
+      reads = reads.push(stream.number())
+      resume(Ok((if is_first { "saved" } else { "" }).to_bytes()))
+    }
+    HttpServer.read(_, _) => resume(Ok([]))
+    HttpParts.read(stream, _) => {
       let number = stream.number()
       let index = reads.filter(fn(read) read == number).len()
       reads = reads.push(number)
-      let text = if number == 200 {
-        if index == 0 { "saved" } else { "" }
-      } else {
-        part_of(incoming, number, index)
-      }
-      resume(Ok(text.to_bytes()))
+      resume(Ok(part_of(incoming, number, index).to_bytes()))
     }
     Http.close(stream) => {
       log = log.push("close ${stream.number()}")
@@ -115,20 +116,21 @@ fn at(log: Array[String], entry: String) -> usize {
 }
 
 /// Reads the body of `request` in parts and counts its bytes.
-fn count_body(request: Request) -> Response does Http, Fail[HttpError] {
-  let body = http.body_stream(request)
-  let mut total: usize = 0
-  let mut parts = 0
-  let mut part = Http.read(body, 4)
-  while part.len() > 0 {
-    total = total + part.len()
-    parts = parts + 1
-    part = Http.read(body, 4)
-  }
-  http.response(200, "${total} bytes in ${parts} parts")
+fn count_body(request: Request) -> Response does HttpParts, Fail[HttpError] {
+  http.reading(request, fn(next) {
+    let mut total: usize = 0
+    let mut parts = 0
+    let mut part = next()
+    while !part.is_empty() {
+      total = total + part.len()
+      parts = parts + 1
+      part = next()
+    }
+    http.response(200, "${total} bytes in ${parts} parts")
+  })
 }
 
-fn answer(request: Request) -> Response does Http, HttpParts, Async, Fail[HttpError] {
+fn answer(request: Request) -> Response does HttpParts, Async, Fail[HttpError] {
   match request.path() {
     "/upload" => count_body(request)
     "/events" => {
@@ -156,7 +158,10 @@ fn answer(request: Request) -> Response does Http, HttpParts, Async, Fail[HttpEr
 fn serve_for_a_while(incoming: Array[Incoming]) -> Array[String] {
   let outcome = async.simulate(fn() {
     fake_parts(incoming, fn() {
-      async.timeout(Duration.millis(500), fn() try http.serve_in_parts("127.0.0.1:0", answer))
+      async.timeout(
+        Duration.millis(500),
+        fn() try http.serve("127.0.0.1:0", [route.all(answer).in_parts()]),
+      )
     })
   })
   let (_, log) = outcome
@@ -236,19 +241,15 @@ test "writer and writer_number make and read a writer" {
   assert(http.writer(7).writer_number() == 7)
 }
 
-// panics: `body_stream` needs the task of a request function of a server
-// |   programs/PRG_19_bodies_in_parts.ast:242 in test "body_stream outside of a request function panics"
-test "body_stream outside of a request function panics" {
-  let _ = http.body_stream(http.request(Post, "/upload"))
-}
-
-// panics: `response_stream` needs the task of a request function of a server whose request is not answered yet
-// |   programs/PRG_19_bodies_in_parts.ast:252 in a function in test "response_stream outside of a request function panics"
-// |   programs/PRG_19_bodies_in_parts.ast:34 in PRG_19_bodies_in_parts.fake_parts
-// |   programs/PRG_19_bodies_in_parts.ast:251 in a function in test "response_stream outside of a request function panics"
-// |   programs/PRG_19_bodies_in_parts.ast:251 in test "response_stream outside of a request function panics"
-test "response_stream outside of a request function panics" {
-  let _ = async.simulate(fn() {
-    fake_parts([], fn() try http.response_stream(200, [], fn(out) out.write_text("never")))
-  })
+test "without a server, a body that is there comes in one part, and an answer in parts is whole" {
+  let request = http.request(Post, "/upload").with_text("abcdef")
+  let (counted, sent) = http.without_server {
+    let sent = try http.response_stream(201, [], fn(out) {
+      out.write_text("a")
+      out.write_text("b")
+    })
+    (try count_body(request), sent)
+  }
+  assert(counted.map(fn(response) response.body) == Ok("6 bytes in 1 parts".to_bytes()))
+  assert(sent == Ok({ http.empty(201) with body: "ab".to_bytes() }))
 }

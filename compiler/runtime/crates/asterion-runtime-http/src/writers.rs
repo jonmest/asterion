@@ -36,10 +36,13 @@ pub(super) struct Client {
     pub(super) reply: Option<oneshot::Receiver<Answered>>,
     /// Stops the request.
     pub(super) abort: AbortHandle,
+    /// Whether the request asks to go on in another protocol, so that the writer goes on after the
+    /// answer.
+    pub(super) goes_on: bool,
 }
 
 /// A body that is written.
-struct Writer {
+pub(super) struct Writer {
     url: String,
     /// Takes the parts, until the body ends.
     parts: Option<mpsc::Sender<Bytes>>,
@@ -83,13 +86,33 @@ pub(super) fn for_server(from: &str, gone: Arc<Gone>) -> (Outgoing, u64) {
     (body, keep(writer))
 }
 
+/// The parts for a connection that goes on in another protocol, and the number of their writer.
+pub(super) fn for_connection(url: &str) -> (mpsc::Receiver<Bytes>, u64) {
+    let (parts, writer) = for_client_connection(url);
+    (parts, keep(writer))
+}
+
+/// The same for a connection of the client, whose writer `keep_client` keeps.
+pub(super) fn for_client_connection(url: &str) -> (mpsc::Receiver<Bytes>, Writer) {
+    let (sender, parts) = mpsc::channel(1);
+    let writer = Writer {
+        url: url.to_owned(),
+        parts: Some(sender),
+        broken: Arc::new(AtomicBool::new(false)),
+        client: None,
+    };
+    (parts, writer)
+}
+
+/// Keeps the writer of a request of the client.
+pub(super) fn keep_client(mut writer: Writer, client: Client) -> u64 {
+    writer.client = Some(client);
+    keep(writer)
+}
+
 /// A body in parts that the client sends, and the writer, which `keep_client` keeps.
-pub(super) fn for_client(url: &str) -> (Outgoing, impl FnOnce(Client) -> u64) {
-    let (body, mut writer) = writer(url, None);
-    (body, move |client| {
-        writer.client = Some(client);
-        keep(writer)
-    })
+pub(super) fn for_client(url: &str) -> (Outgoing, Writer) {
+    writer(url, None)
 }
 
 /// Forgets a writer whose answer could not be sent.
@@ -117,12 +140,15 @@ fn done(value: u64) -> Pair {
 }
 
 /// The failure of a writer whose other side does not take parts anymore: the client of a server
-/// went away, or the request of the client failed. One whose answer came takes no more parts, and
-/// that is no failure.
-fn refused(url: &str, failed: Option<&Failed>) -> u64 {
-    let Some(failed) = failed else {
+/// went away, the request of the client failed, or its connection that went on closed. A request
+/// whose answer came takes no more parts, and that is no failure.
+fn refused(url: &str, failed: Option<&(Failed, bool)>) -> u64 {
+    let Some((failed, goes_on)) = failed else {
         return HttpProblem::client_gone().failure(url);
     };
+    if *goes_on {
+        return HttpProblem::Closed("the connection was closed".to_owned()).failure(url);
+    }
     let problem = failed
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -140,7 +166,7 @@ pub fn write(writer: u64, bytes: u64) -> Pair {
         let failed = found
             .client
             .as_ref()
-            .map(|client| Arc::clone(&client.failure));
+            .map(|client| (Arc::clone(&client.failure), client.goes_on));
         (parts.clone(), found.url.clone(), failed)
     });
     let bytes = bytes::to_vec(bytes);
@@ -174,14 +200,17 @@ pub fn end(writer: u64) -> Pair {
     done(value)
 }
 
-/// `HttpParts.reply(writer)`: ends the body of a request, and waits for the answer.
+/// `HttpParts.reply(writer)`: ends the body of a request, unless its connection goes on in another
+/// protocol, and waits for the answer.
 #[must_use]
 pub fn reply(writer: u64) -> Pair {
     let (answer, url) = with_writer(writer, |found| {
-        found.parts = None;
         let Some(client) = &mut found.client else {
             failure::panic("an answer of a server has no reply")
         };
+        if !client.goes_on {
+            found.parts = None;
+        }
         let Some(answer) = client.reply.take() else {
             failure::panic("the reply was taken already")
         };

@@ -4,6 +4,7 @@
 import std/async with Async
 import std/clock with Duration
 import std/http with Http, HttpError, HttpServer, Request, Response
+import std/http/route
 
 effect Visits {
   fn next() -> i32
@@ -55,6 +56,7 @@ fn replaying[T, E](
         }
       }
     }
+    HttpServer.read(_, _) => resume(Ok([]))
     HttpServer.answer(_, response) => {
       let text = (try response.text()).unwrap_or("not text")
       answers = answers.push(text)
@@ -83,7 +85,10 @@ test "a handler around serve keeps its state between requests" {
   let outcome: Result[(Option[Unit], Array[String]), HttpError] = async.simulate(fn() {
     try replaying(urls, fn() {
       counting_visits(
-        fn() async.timeout(Duration.millis(50), fn() http.serve("127.0.0.1:0", answer)),
+        fn() async.timeout(
+          Duration.millis(50),
+          fn() http.serve("127.0.0.1:0", [route.all(answer)]),
+        ),
       )
     })
   })

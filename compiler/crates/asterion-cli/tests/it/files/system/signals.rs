@@ -15,6 +15,7 @@ use crate::files::folder;
 const SERVER: &str = r#"import std/async with Async
 import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn handler(request: Request) -> Response {
   let _ = request
@@ -27,7 +28,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   HttpServer.stop(probe)
   defer Console.print_line("closed")
   Console.print_line(address)
-  http.serve(address, handler)
+  http.serve(address, [route.all(handler)])
 }
 "#;
 

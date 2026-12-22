@@ -3746,7 +3746,7 @@ const $ = (() => {
     const options = {
       method,
       headers,
-      redirect: "follow",
+      redirect: request.follow ? "follow" : "manual",
       signal: controller.signal,
       ...more,
     };
@@ -3790,9 +3790,6 @@ const $ = (() => {
   };
   const readStream = waiting(function* (stream, count) {
     const state = openStreams.get(stream.number);
-    if (state === undefined && openAsked.has(stream.number)) {
-      panic("the body of this request was read whole: `serve_in_parts` gives it in parts");
-    }
     if (state === undefined || state.closed) panic("the stream was closed");
     if (count === 0) return ok([]);
     if (state.buffered.length > 0) return takeBuffered(state, count);
@@ -4037,12 +4034,11 @@ const $ = (() => {
   // The web server, which only Node has. A server keeps requests that are complete while nobody
   // waits for them, in the order in which they were. Each request body is read whole, at most 16 MB; a larger one is answered
   // with 413 without reaching the program.
-  const MAX_REQUEST_BODY = 16 * 1024 * 1024;
   const openServers = new Map();
-  // Whether a request of a server in parts has a body that has not all come, which an answer then
-  // leaves unread: the connection closes after the answer instead of reading the rest.
+  // Whether a request has a body that has not all come, which an answer then leaves unread: the
+  // connection closes after the answer instead of reading the rest.
   const bodyIsLeft = (entry) =>
-    entry.parts && !entry.bodyEnded && !entry.req.complete && entry.req.httpVersionMajor !== 2;
+    !entry.bodyEnded && !entry.req.complete && entry.req.httpVersionMajor !== 2;
   let lastServer = 0;
   const httpModule = () => globalThis.process?.getBuiltinModule?.("node:http");
   const httpListenProblem = (error) => {
@@ -4113,17 +4109,6 @@ const $ = (() => {
     const isName = typeof name === "string" && name !== "" && !name.includes("\0");
     return isName ? { tag: "Some", _0: name } : NONE;
   };
-  const flattenChunks = (chunks, total) => {
-    const all = new Array(total);
-    let at = 0;
-    for (const chunk of chunks) {
-      for (let position = 0; position < chunk.length; position += 1) {
-        all[at] = chunk[position];
-        at += 1;
-      }
-    }
-    return all;
-  };
   const wakeServer = (server) => {
     const waiters = server.waiters;
     server.waiters = [];
@@ -4133,13 +4118,6 @@ const $ = (() => {
         waiter.resolve();
       }
     }
-  };
-  const dropEntry = (entry) => {
-    if (entry.complete) return;
-    entry.dropped = true;
-    entry.skipped = true;
-    entry.complete = true;
-    entry.chunks = [];
   };
   const stopServerState = (server) => {
     if (server.closed) return;
@@ -4179,7 +4157,7 @@ const $ = (() => {
     if (req.httpVersionMajor === 2) req.stream.close(CANCEL);
     else req.destroy();
   };
-  // Cuts off a request whose body the server reads, or lets go, when nothing of it comes.
+  // Cuts off a request whose body the server lets go, when nothing of it comes.
   const watchBody = (req) => {
     const { headers } = req;
     const isPlain = req.httpVersionMajor !== 2;
@@ -4194,8 +4172,8 @@ const $ = (() => {
     req.on("error", () => {});
     res.on("error", () => {});
     const method = httpMethod(req.method);
-    if (method === null || !server.parts) watchBody(req);
     if (method === null) {
+      watchBody(req);
       if (!res.writableEnded && !res.destroyed) {
         try {
           res.writeHead(501, { "content-length": "0" });
@@ -4219,88 +4197,35 @@ const $ = (() => {
         url: req.url ?? "/",
         headers: requestHeaders(req),
         body: [],
+        parts: [],
+        follow: true,
       },
-      chunks: [],
-      total: 0,
-      complete: false,
-      skipped: false,
       dropped: false,
       answered: false,
       res,
       req,
-      parts: server.parts,
       bodyEnded: false,
       task: null,
-    };
-    const settle = () => {
-      if (entry.complete) return;
-      entry.complete = true;
-      if (!entry.dropped) entry.request.body = flattenChunks(entry.chunks, entry.total);
-      entry.chunks = [];
-      server.queue.push(entry);
-      wakeServer(server);
-    };
-    const skip = (status) => {
-      if (entry.skipped) return;
-      entry.skipped = true;
-      entry.complete = true;
-      entry.chunks = [];
-      if (!entry.dropped && !res.writableEnded && !res.destroyed) {
-        try {
-          res.writeHead(status, { "content-length": "0" });
-          res.end();
-        } catch {
-          res.destroy();
-        }
-      }
-      try {
-        req.resume();
-      } catch {
-        // The request is already gone.
-      }
     };
     res.on("close", () => {
       if (!res.writableFinished) cancelAskedTask(entry);
     });
-    if (entry.parts) {
-      entry.complete = true;
-      req.pause();
-      server.queue.push(entry);
-      req.on("end", () => {
-        entry.bodyEnded = true;
-      });
-      res.on("close", () => {
-        if (!entry.answered && !res.writableFinished) entry.dropped = true;
-      });
-      wakeServer(server);
-      return;
-    }
-    const declared = Number(req.headers["content-length"]);
-    req.on("data", (chunk) => {
-      if (entry.skipped || entry.dropped) return;
-      const part = chunk instanceof Uint8Array ? chunk : Uint8Array.from(chunk);
-      entry.total += part.length;
-      if (entry.total > MAX_REQUEST_BODY) {
-        skip(413);
-        return;
-      }
-      entry.chunks.push(part);
+    req.pause();
+    server.queue.push(entry);
+    req.on("end", () => {
+      entry.bodyEnded = true;
     });
-    req.on("end", settle);
-    req.on("aborted", () => dropEntry(entry));
-    req.on("error", () => dropEntry(entry));
     res.on("close", () => {
-      if (!entry.answered && !res.writableFinished) dropEntry(entry);
+      if (!entry.answered && !res.writableFinished) entry.dropped = true;
     });
-    if (Number.isFinite(declared) && declared > MAX_REQUEST_BODY) skip(413);
+    wakeServer(server);
   };
   const listenHttp = waiting(function* (address) {
-    return yield* listenServer(address, serverSettings(false, NONE));
+    return yield* listenServer(address, serverSettings(NONE));
   });
   // The settings of a server that the program gave none.
   const NONE = { tag: "None" };
-  const serverSettings = (in_parts, tls) => ({ connections: 10000, in_parts, tls });
-  const tlsOf = (keys) => ({ tag: "Some", _0: { keys, clients: { tag: "NotAsked" } } });
+  const serverSettings = (tls) => ({ connections: 10000, tls });
   // Looks at the files of a server again, at most once a second, when a connection arrives. If
   // they changed, new connections get the new keys. If those cannot be used, the server goes on
   // with the keys that it has, and says so once for each change.
@@ -4427,7 +4352,6 @@ const $ = (() => {
         waiters: [],
         sockets: new Set(),
         closed: false,
-        parts: settings.in_parts,
         dropWaiting: () => {},
         lookAgain: () => {},
         asksClients: tls !== null && tls.clients.tag !== "NotAsked",
@@ -4486,11 +4410,11 @@ const $ = (() => {
     while (true) {
       while (server.queue.length > 0) {
         const entry = server.queue.shift();
-        if (entry.skipped || entry.dropped) continue;
+        if (entry.dropped) continue;
         lastStream = newStreamNumber();
         const number = lastStream;
         openAsked.set(number, { number, server, entry });
-        if (entry.parts) openStreams.set(number, bodyStream(number, entry));
+        openStreams.set(number, bodyStream(number, entry));
         return ok({ number, request: entry.request, from: entry.from, client: entry.client });
       }
       if (server.closed) {
@@ -4516,7 +4440,7 @@ const $ = (() => {
     openAsked.delete(askedArg.number);
     const entry = state.entry;
     entry.answered = true;
-    if (entry.dropped || entry.skipped || state.server.closed) return ok(undefined);
+    if (entry.dropped || state.server.closed) return ok(undefined);
     const res = entry.res;
     if (res.writableEnded || res.destroyed) return ok(undefined);
     let hasLength = false;
@@ -4561,18 +4485,10 @@ const $ = (() => {
   const systemHttpServer = {
     listen: listenHttp,
     next: nextHttp,
+    read: system.Http.read,
     answer: answerHttp,
     stop: stopHttp,
   };
-  const systemHttpsServer = {
-    listen: waiting(function* (address, keys) {
-      return yield* listenServer(address, serverSettings(false, tlsOf(keys)));
-    }),
-    listen_in_parts: waiting(function* (address, keys) {
-      return yield* listenServer(address, serverSettings(true, tlsOf(keys)));
-    }),
-  };
-
   const systemHttpSetup = {
     listen: waiting(function* (address, settings) {
       return yield* listenServer(address, settings);
@@ -4746,7 +4662,6 @@ const $ = (() => {
   }
   Object.assign(system, {
     HttpServer: systemHttpServer,
-    HttpsServer: systemHttpsServer,
     HttpSetup: systemHttpSetup,
   });
   closers.push(closeOpenHttp);
@@ -4768,9 +4683,6 @@ const $ = (() => {
   const closedProblem = (message) => ({ tag: "Closed", _0: message });
   const clientGone = (writer) => httpError(writer.url, closedProblem("the client went away"));
   const isNode = () => typeof globalThis.process?.versions?.node === "string";
-  const listenParts = waiting(function* (address) {
-    return yield* listenServer(address, serverSettings(true, NONE));
-  });
   const answerParts = (askedArg, status, headers) => {
     const state = openAsked.get(askedArg.number);
     if (state === undefined) panic("the request was already answered");
@@ -4781,7 +4693,7 @@ const $ = (() => {
     const res = entry.res;
     const writer = { number: lastWriter, isServer: true, res, entry, url: askedArg.from };
     writer.ended = false;
-    writer.gone = entry.dropped || entry.skipped || state.server.closed;
+    writer.gone = entry.dropped || state.server.closed;
     writer.gone ||= res.writableEnded || res.destroyed;
     openWriters.set(writer.number, writer);
     if (writer.gone) return ok({ number: writer.number });
@@ -4947,7 +4859,7 @@ const $ = (() => {
       headers: request.headers.map((header) => [header.name, header.value]),
       body,
       duplex: "half",
-      redirect: "follow",
+      redirect: request.follow ? "follow" : "manual",
       signal: writer.controller.signal,
     };
     writer.response = globalThis.fetch(target, options).then(
@@ -4979,8 +4891,8 @@ const $ = (() => {
     return answerStream(outcome.response, writer.controller, writer.url);
   });
   const systemHttpParts = {
-    listen: listenParts,
     answer: answerParts,
+    read: system.Http.read,
     send: sendParts,
     write: writeParts,
     end: endParts,

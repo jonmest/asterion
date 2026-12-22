@@ -2,7 +2,7 @@
 //! which Prometheus reads them.
 
 import std/clock with Clock
-import std/http with Header, Request, Response
+import std/http with Header, Refusal, Request, Response
 
 /// A number that only grows, such as the orders since the program started. `counter` makes one.
 pub opaque type Counter = { of: Metric }
@@ -137,7 +137,7 @@ pub fn in_memory[T, E](body: fn() -> T does (Metrics, E)) -> T does E {
 /// stopped, as when the caller went away, is not in the histogram.
 pub fn request[X, E](
   request: Request,
-  body: fn() -> Response does (Fail[X], Metrics, E),
+  body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
 ) -> Response does Metrics, Clock, Fail[X], E {
   let start = Clock.now()
   let finished = fn(status: u16) {
@@ -146,7 +146,8 @@ pub fn request[X, E](
   }
   move_by(requests_running(), [], 1.0)
   defer move_by(requests_running(), [], -1.0)
-  match try body() {
+  let answered: Result[Response, X] = try http.or_refused(body)
+  match answered {
     Ok(response) => {
       finished(response.status)
       response

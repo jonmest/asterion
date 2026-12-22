@@ -20,6 +20,7 @@ import std/clock with Duration
 import std/console with Console
 import std/files with Files
 import std/http with Header, Http, HttpError, HttpParts, HttpServer, Request, Response, Writer
+import std/http/route
 
 /// Waits until the file `name` is there, for at most 15 seconds.
 fn wait_for_file(name: String) -> Unit does Async, Files {
@@ -30,14 +31,15 @@ fn wait_for_file(name: String) -> Unit does Async, Files {
   }
 }
 
-fn count(request: Request) -> Response does Http, Fail[HttpError] {
-  let body = http.body_stream(request)
+fn count(request: Request) -> Response does HttpParts, Fail[HttpError] {
   let mut total: usize = 0
-  let mut part = Http.read(body, 65536)
-  while part.len() > 0 {
-    total = total + part.len()
-    part = Http.read(body, 65536)
-  }
+  http.reading(request, fn(next) {
+    let mut part = next()
+    while !part.is_empty() {
+      total = total + part.len()
+      part = next()
+    }
+  })
   http.response(200, "${total} bytes")
 }
 
@@ -49,7 +51,7 @@ fn megabytes(out: local Writer, count: i32, says: Bool) -> Unit does Console, Ht
   }
 }
 
-fn answer(request: Request) -> Response does Async, Console, Files, Http, HttpParts, Fail[HttpError] {
+fn answer(request: Request) -> Response does Async, Console, Files, HttpParts, Fail[HttpError] {
   let binary = [Header { name: "content-type", value: "application/octet-stream" }]
   match request.path() {
     "/big" => http.response_stream(200, binary, fn(out) megabytes(out, 200, false))
@@ -91,7 +93,7 @@ fn main() -> Unit does Async, Console, Files, Http, HttpParts, HttpServer, Fail[
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve_in_parts(address, answer)
+  http.serve(address, [route.all(answer).in_parts()])
 }
 "#;
 

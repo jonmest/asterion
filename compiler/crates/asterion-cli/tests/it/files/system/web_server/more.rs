@@ -16,6 +16,7 @@ fn a_failing_function_gives_500_writes_an_error_and_the_server_answers_again() {
     let source = r#"import std/async with Async
 import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn handler(request: Request) -> Response does Fail[String] {
   if request.path() == "/fail" { Fail.raise("boom") }
@@ -27,7 +28,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError], Fail[String]
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, handler)
+  http.serve(address, [route.all(handler)])
 }
 "#;
     let server = Server::start("system_web_failure", source);
@@ -49,6 +50,7 @@ fn main_does_not_name_the_failure_of_the_request_function() {
     let source = r#"import std/async with Async
 import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 type Missing = { id: i32 }
 
@@ -66,7 +68,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, handler)
+  http.serve(address, [route.all(handler)])
 }
 "#;
     let server = Server::start("system_web_failure_inside", source);
@@ -79,11 +81,12 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 
 // [PRG-18], [PRG-05]
 #[test]
-fn a_body_over_sixteen_megabytes_gives_413_without_reaching_the_program() {
-    const LIMIT: usize = 16 * 1024 * 1024;
+fn a_body_over_two_megabytes_gives_413_without_reaching_the_program() {
+    const LIMIT: usize = 2 * 1024 * 1024;
     let source = r#"import std/async with Async
 import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn handler(request: Request) -> Response {
   let _ = request
@@ -95,7 +98,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, handler)
+  http.serve(address, [route.all(handler)])
 }
 "#;
     let server = Server::start("system_web_too_large", source);
@@ -104,7 +107,11 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
     client.request("POST", "/big", &[], &body);
     let reply = client.reply();
     assert_eq!(reply.status, 413);
-    assert!(reply.body.is_empty());
+    let told = String::from_utf8(reply.body).unwrap();
+    assert!(
+        told.contains("the body has more than 2097152 bytes"),
+        "{told}"
+    );
     let mut next = Client::connect(server.address);
     let fine = next.get("/ok");
     assert_eq!(fine.status, 200);
@@ -148,6 +155,7 @@ fn a_timeout_around_serve_ends_the_program_and_frees_the_port() {
 import std/clock with Duration
 import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn handler(request: Request) -> Response {
   let _ = request
@@ -159,7 +167,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  let result = async.timeout(Duration.millis(100), fn() http.serve(address, handler))
+  let result = async.timeout(Duration.millis(100), fn() http.serve(address, [route.all(handler)]))
   Console.print_line("${result == None}")
 }
 "#;
@@ -183,6 +191,7 @@ fn a_server_and_a_client_of_it_itself_run_in_two_tasks() {
 import std/clock with Duration
 import std/console with Console
 import std/http with Http, HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn handler(request: Request) -> Response {
   http.response(200, "self ${http.path(request)} ${http.query(request, "x") == Some("1")}")
@@ -207,7 +216,7 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
   Console.print_line(address)
   let answer = async.scope(fn(scope) {
     scope.start(fn() {
-      let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, handler))
+      let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, [route.all(handler)]))
     })
     get_when_ready("http://${address}/self?x=1", 1000)
   })
@@ -231,6 +240,7 @@ fn the_built_program_under_node_does_the_same_as_run() {
 import std/clock with Duration
 import std/console with Console
 import std/http with Http, HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn handler(request: Request) -> Response {
   http.response(200, "same ${http.path(request)} ${http.query(request, "x") == Some("a b")}")
@@ -255,7 +265,7 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
   Console.print_line(address)
   let answer = async.scope(fn(scope) {
     scope.start(fn() {
-      let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, handler))
+      let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, [route.all(handler)]))
     })
     get_when_ready("http://${address}/same?x=a%20b", 1000)
   })
@@ -299,6 +309,8 @@ fn main() -> Unit does Console, HttpServer {
     Ok(_) => "ok"
     Err(error) => match error.problem {
       HttpProblem.NotAllowed => "NotAllowed"
+Unexpected(_) => "Unexpected"
+Unreadable(_) => "Unreadable"
       _ => "other"
     }
   }
@@ -330,6 +342,7 @@ import std/clock with Duration
 import std/console with Console
 import std/foreign with IO
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 extern "js" from "./native.js" {
   fn later(ms: i32, f: kept fn() -> Unit) -> Unit does IO
@@ -347,7 +360,7 @@ fn main() -> Unit does Async, Console, HttpServer, IO, Fail[HttpError] {
   Console.print("ready")
   later(100, fn() panic("cb_boom"))
   Async.sleep(Duration.seconds(5))
-  http.serve(address, handler)
+  http.serve(address, [route.all(handler)])
 }
 "#;
     let place = write_program("system_web_late_panic", source);
@@ -370,7 +383,7 @@ fn main() -> Unit does Async, Console, HttpServer, IO, Fail[HttpError] {
             assert_eq!(String::from_utf8(output.stdout).unwrap(), "ready");
             assert_eq!(
                 String::from_utf8(output.stderr).unwrap(),
-                "panic: cb_boom\n  src/main.ast:21 in a function in main\n"
+                "panic: cb_boom\n  src/main.ast:22 in a function in main\n"
             );
             return;
         }
@@ -386,6 +399,7 @@ fn an_unknown_method_gives_501_without_reaching_the_program() {
     let source = r#"import std/async with Async
 import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn handler(request: Request) -> Response {
   if request.path() == "/unknown" { panic("the unknown method reached the program") }
@@ -397,7 +411,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  http.serve(address, handler)
+  http.serve(address, [route.all(handler)])
 }
 "#;
     let server = Server::start("system_web_unknown_method", source);
@@ -444,6 +458,7 @@ fn a_failing_request_under_another_fail_handler_says_the_path() {
 import std/clock with Duration
 import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn handler(request: Request) -> Response does Fail[String], Fail[i32] {
   if request.path() == "/fail" { Fail.raise(7) }
@@ -456,7 +471,7 @@ fn serve_texts[E](
   address: String,
   answer: kept fn(Request) -> Response does (Async, Fail[String], E),
 ) -> Unit does Async, HttpServer, Fail[HttpError], E {
-  http.serve(address, answer)
+  http.serve(address, [route.all(answer)])
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {

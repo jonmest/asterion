@@ -27,7 +27,7 @@ const fn operation(
 }
 
 /// The operations of the system effects that the native target has.
-const SYSTEM_OPERATIONS: [SystemOperation; 59] = [
+const SYSTEM_OPERATIONS: [SystemOperation; 58] = [
     operation("Console", "print", RuntimeFunction::Print),
     operation("Console", "print_line", RuntimeFunction::PrintLine),
     operation("Console", "read_line", RuntimeFunction::ReadLine),
@@ -66,9 +66,10 @@ const SYSTEM_OPERATIONS: [SystemOperation; 59] = [
     operation("Net", "stop", RuntimeFunction::NetStop),
     operation("HttpServer", "listen", RuntimeFunction::HttpListen),
     operation("HttpServer", "next", RuntimeFunction::HttpNext),
+    operation("HttpServer", "read", RuntimeFunction::HttpRead),
     operation("HttpServer", "answer", RuntimeFunction::HttpAnswer),
     operation("HttpServer", "stop", RuntimeFunction::HttpStop),
-    operation("HttpParts", "listen", RuntimeFunction::HttpPartsListen),
+    operation("HttpParts", "read", RuntimeFunction::HttpRead),
     operation("HttpParts", "answer", RuntimeFunction::HttpPartsAnswer),
     operation("HttpParts", "send", RuntimeFunction::HttpPartsSend),
     operation("HttpParts", "write", RuntimeFunction::HttpPartsWrite),
@@ -78,12 +79,6 @@ const SYSTEM_OPERATIONS: [SystemOperation; 59] = [
     operation("Http", "open", RuntimeFunction::HttpOpen),
     operation("Http", "read", RuntimeFunction::HttpRead),
     operation("Http", "close", RuntimeFunction::HttpClose),
-    operation("HttpsServer", "listen", RuntimeFunction::HttpsListen),
-    operation(
-        "HttpsServer",
-        "listen_in_parts",
-        RuntimeFunction::HttpsListenInParts,
-    ),
     operation("HttpsClient", "open", RuntimeFunction::HttpsOpen),
     operation("HttpSetup", "listen", RuntimeFunction::HttpSetupListen),
     operation("Postgres", "open", RuntimeFunction::PostgresOpen),
@@ -102,7 +97,7 @@ const SYSTEM_OPERATIONS: [SystemOperation; 59] = [
 ];
 
 /// The effects of the system that the native target has.
-pub(crate) const SYSTEM_EFFECTS: [&str; 15] = [
+pub(crate) const SYSTEM_EFFECTS: [&str; 14] = [
     "Console",
     "StandardError",
     "Env",
@@ -111,7 +106,6 @@ pub(crate) const SYSTEM_EFFECTS: [&str; 15] = [
     "Files",
     "Net",
     "HttpServer",
-    "HttpsServer",
     "HttpsClient",
     "HttpSetup",
     "HttpParts",

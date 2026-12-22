@@ -9,17 +9,19 @@ use crate::files::conformance::same;
 const WEB: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/http with Header, Http, HttpError, HttpParts, HttpServer, Request, Response
+import std/http/route
 
-fn route(request: Request) -> Response does Async, Http, HttpParts, Fail[HttpError] {
+fn answer(request: Request) -> Response does Async, Http, HttpParts, Fail[HttpError] {
   let path = http.path(request)
   if path == "/upload" {
-    let stream = http.body_stream(request)
     let mut total = 0
-    let mut part = Http.read(stream, 3)
-    while part.len() > 0 {
-      total = total + part.len()
-      part = Http.read(stream, 3)
-    }
+    http.reading(request, fn(next) {
+      let mut part = next()
+      while !part.is_empty() {
+        total = total + part.len()
+        part = next()
+      }
+    })
     http.response(200, "read ${total} bytes in parts")
   } else if path == "/parts" {
     http.response_stream(201, [Header { name: "content-type", value: "text/plain" }], fn(out) {
@@ -46,10 +48,10 @@ fn shown(result: Result[Response, HttpError]) -> String {
 
 fn main() -> Unit does Http, HttpParts, HttpServer, Async, Console, Fail[HttpError] {
   let ended = try async.scope(fn(scope) {
-    let server = HttpParts.listen("127.0.0.1:0")
+    let server = HttpServer.listen("127.0.0.1:0")
     let base = "http://${http.address(server)}"
     HttpServer.stop(server)
-    async.start(scope, fn() http.serve_in_parts(base.strip_prefix("http://").unwrap_or(""), route))
+    async.start(scope, fn() http.serve(base.strip_prefix("http://").unwrap_or(""), [route.all(answer).in_parts()]))
     let mut first = try http.get("${base}/missing")
     while first.is_err() {
       Async.sleep(Duration.millis(10))
@@ -96,6 +98,7 @@ fn web_servers_and_the_client_on_native_are_those_of_javascript() {
 const LEFT: &str = r#"import std/async with Async
 import std/clock with Duration
 import std/http with Http, HttpError, HttpServer, Request, Response
+import std/http/route
 
 fn slow(request: Request) -> Response does Async, Console {
   if http.path(request) == "/ready" {
@@ -112,7 +115,7 @@ fn main() -> Unit does Http, HttpServer, Async, Console, Fail[HttpError] {
     let server = HttpServer.listen("127.0.0.1:0")
     let address = http.address(server)
     HttpServer.stop(server)
-    async.start(scope, fn() http.serve(address, slow))
+    async.start(scope, fn() http.serve(address, [route.all(slow)]))
     while (try http.get("http://${address}/ready")).is_err() {
       Async.sleep(Duration.millis(10))
     }

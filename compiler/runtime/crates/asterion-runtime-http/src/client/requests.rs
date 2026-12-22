@@ -10,9 +10,10 @@ use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
 use http_body_util::{BodyExt, Limited};
 use hyper::body::{Bytes, Incoming};
-use hyper::header::SET_COOKIE;
-use hyper::{Method, Response};
-use tokio::sync::oneshot;
+use hyper::header::{SET_COOKIE, UPGRADE};
+use hyper::upgrade;
+use hyper::{Method, Response, StatusCode};
+use tokio::sync::{mpsc, oneshot};
 
 use super::connections::{self, Unanswered};
 use super::decoding::{self, AnswerBody};
@@ -20,6 +21,7 @@ use super::pool::{self, Origin};
 use super::redirects::{self, Asked, Sent};
 use super::target::{Scheme, Target, target};
 use super::tls;
+use crate::io::upgraded::{self, Carried};
 use crate::problems::HttpProblem;
 use crate::shapes::{self, Header, TlsKeys};
 use crate::streams;
@@ -29,11 +31,14 @@ use crate::writers::{self, Client};
 /// kept. A longer body closes the connection.
 const DRAINED: usize = 64 * 1024;
 
-/// Sends a request, follows the answers that point elsewhere, and waits for the head of the
-/// last answer.
+/// Sends a request, follows the answers that point elsewhere if it should, and waits for the head
+/// of the last answer.
 async fn exchange(mut asked: Asked) -> Result<Response<Incoming>, HttpProblem> {
     for _ in 0..=redirects::MOST {
         let response = send_once(&mut asked).await?;
+        if !asked.follow {
+            return Ok(response);
+        }
         match redirects::next(asked, &response)? {
             Some(next) => {
                 drain(response);
@@ -75,6 +80,24 @@ async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem>
     let answered = connection.send(request).await;
     let response = answered.map_err(|unanswered| unanswered.problem)?;
     pool::keep(origin, connection);
+    Ok(response)
+}
+
+/// Sends a request that asks to go on in another protocol, on a connection of its own. After the
+/// answer 101, `parts` go to the connection, and what comes from it is in the answer.
+async fn go_on(
+    mut asked: Asked,
+    parts: mpsc::Receiver<Bytes>,
+) -> Result<Response<Incoming>, HttpProblem> {
+    let request = asked.request()?;
+    let mut connection = connections::open(&asked.target).await?;
+    let answered = connection.send(request).await;
+    let mut response = answered.map_err(|unanswered| unanswered.problem)?;
+    if response.status() == StatusCode::SWITCHING_PROTOCOLS {
+        let (work, came) = upgraded::carry(upgrade::on(&mut response), parts);
+        response.extensions_mut().insert(Carried::new(came));
+        drop(reactor::tokio().spawn(work));
+    }
     Ok(response)
 }
 
@@ -137,6 +160,7 @@ fn open_with(request: u64, keys: Option<&TlsKeys>) -> Pair {
         method: method(request.method),
         headers: request.headers,
         body: Sent::Whole(body),
+        follow: request.follow,
     };
     let waited = reactor::wait(exchange(asked));
     results::answer(waited, |answered| match answered {
@@ -150,18 +174,27 @@ fn open_with(request: u64, keys: Option<&TlsKeys>) -> Pair {
 pub fn send(request: u64) -> Pair {
     let request = shapes::request_of(request);
     let url = request.url.clone();
+    let mut named = request.headers.iter();
+    let goes_on = named.any(|header| header.name.eq_ignore_ascii_case(UPGRADE.as_str()));
     let checked = prepared(&url, None).and_then(|target| match request.method {
-        "GET" | "HEAD" => Err(HttpProblem::NoAnswer(format!(
+        "GET" | "HEAD" if !goes_on => Err(HttpProblem::NoAnswer(format!(
             "no answer came, because a {} request has no body",
             request.method
         ))),
         _ => Ok(target),
     });
-    let target = match checked {
+    let mut target = match checked {
         Ok(target) => target,
         Err(problem) => return results::answer(Waited::Done(()), |()| problem.failure(&url)),
     };
-    let (body, keep) = writers::for_client(&url);
+    target.goes_on = goes_on;
+    let (body, parts, writer) = if goes_on {
+        let (parts, writer) = writers::for_client_connection(&url);
+        (Sent::Whole(None), Some(parts), writer)
+    } else {
+        let (body, writer) = writers::for_client(&url);
+        (Sent::Parts(Some(body)), None, writer)
+    };
     let failure = Arc::new(Mutex::new(None));
     let failed = Arc::clone(&failure);
     let (answer, reply) = oneshot::channel();
@@ -170,20 +203,26 @@ pub fn send(request: u64) -> Pair {
         target,
         method: method(request.method),
         headers: request.headers,
-        body: Sent::Parts(Some(body)),
+        body,
+        follow: request.follow,
     };
     let sending = reactor::tokio().spawn(async move {
-        let answered = exchange(asked).await;
+        let answered = match parts {
+            Some(parts) => go_on(asked, parts).await,
+            None => exchange(asked).await,
+        };
         if let Err(problem) = &answered {
             *failed.lock().unwrap_or_else(PoisonError::into_inner) = Some(problem.clone());
         }
         drop(answer.send(answered));
     });
-    let number = keep(Client {
+    let client = Client {
         failure,
         reply: Some(reply),
         abort: sending.abort_handle(),
-    });
+        goes_on,
+    };
+    let number = writers::keep_client(writer, client);
     results::answer(Waited::Done(()), |()| {
         results::ok_object(shapes::writer(number))
     })
@@ -219,6 +258,11 @@ pub(crate) fn stream_of(response: Response<Incoming>, url: &str) -> u64 {
     let number = handles::number(Handle::Stream);
     let status = response.status().as_u16();
     let headers = fetched_headers(&response);
+    let carried = response.extensions().get::<Carried>();
+    if let Some(came) = carried.and_then(Carried::take) {
+        streams::keep_client_connection(number, url, came);
+        return results::ok_object(shapes::stream(number, status, &headers));
+    }
     let body = AnswerBody::new(response.into_body(), encodings);
     streams::keep_answer(number, url, body);
     results::ok_object(shapes::stream(number, status, &headers))

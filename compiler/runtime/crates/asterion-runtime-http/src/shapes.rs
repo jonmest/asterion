@@ -3,14 +3,14 @@
 
 use std::sync::OnceLock;
 
-use asterion_abi::{SHAPE, Shape};
+use asterion_abi::{Kind, SHAPE, Shape};
 use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{arrays, text, values};
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 
-use crate::server::arrived::{Bodies, Peer};
+use crate::server::arrived::Peer;
 
 /// The names of the variants of `Method`, in the order of its declaration.
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
@@ -28,13 +28,14 @@ pub(super) struct Request {
     pub(super) url: String,
     pub(super) headers: Vec<Header>,
     pub(super) body: Vec<u8>,
+    /// Whether the client follows an answer that points elsewhere.
+    pub(super) follow: bool,
 }
 
 /// The settings of a server.
 pub(super) struct Settings {
     /// How many connections it has open at once.
     pub(super) connections: usize,
-    pub(super) bodies: Bodies,
     pub(super) tls: Option<Tls>,
 }
 
@@ -81,15 +82,9 @@ impl Clients {
 
 /// A `Settings` as Rust values.
 pub(super) fn settings(settings: u64) -> Settings {
-    let bodies = if objects::field(settings, 1) == 0 {
-        Bodies::Whole
-    } else {
-        Bodies::InParts
-    };
-    let tls = objects::field(settings, 2);
+    let tls = objects::field(settings, 1);
     Settings {
         connections: usize::try_from(objects::field(settings, 0)).unwrap_or(usize::MAX),
-        bodies,
         tls: (tag(tls) == 0).then(|| {
             let tls = objects::field(tls, 0);
             Tls {
@@ -107,14 +102,6 @@ fn clients(clients: u64) -> Clients {
         1 => Clients::Optional(roots()),
         2 => Clients::Required(roots()),
         _ => Clients::NotAsked,
-    }
-}
-
-/// How a server with the keys of a `TlsKeys` speaks TLS that does not ask for certificates.
-pub(super) fn tls_without_clients(keys: u64) -> Tls {
-    Tls {
-        keys: tls_keys(keys),
-        clients: Clients::NotAsked,
     }
 }
 
@@ -216,6 +203,8 @@ struct Shared {
     methods: [u64; METHODS.len()],
     /// The empty body.
     empty: u64,
+    /// No parts of the path, which the program finds itself.
+    parts: u64,
     /// `None`, for a client without a name.
     none: u64,
     /// The text of each of `COMMON_NAMES`.
@@ -237,6 +226,7 @@ fn shared() -> &'static Shared {
         Shared {
             methods,
             empty: made(bytes::array(&[])),
+            parts: made(objects::new_array(0, Kind::Objects)),
             none: made(text::none()),
             names: COMMON_NAMES.map(|name| made(text::new(name))),
         }
@@ -273,20 +263,23 @@ pub(super) fn headers_of_map(map: &HeaderMap, first: Option<(&str, &str)>) -> u6
     values::object_array(&made)
 }
 
-/// A `Request` of a server, which takes `headers`. Its method and an empty body are shared by all
-/// requests.
-pub(super) fn arrived_request(method: u16, url: &str, headers: u64, body: &[u8]) -> u64 {
+/// A `Request` of a server, which takes `headers`. Its method and its empty body, which the program
+/// reads, are shared by all requests.
+pub(super) fn arrived_request(method: u16, url: &str, headers: u64) -> u64 {
     let shared = shared();
     let method = match shared.methods.get(usize::from(method)) {
         Some(method) => *method,
         None => values::fields(method, &[], 0),
     };
-    let body = if body.is_empty() {
-        shared.empty
-    } else {
-        bytes::array(body)
-    };
-    values::fields(0, &[method, text::new(url), headers, body], 0b1111)
+    let made = [
+        method,
+        text::new(url),
+        headers,
+        shared.empty,
+        shared.parts,
+        1,
+    ];
+    values::fields(0, &made, 0b1_1111)
 }
 
 /// A `Request` of Rust values, as a client sends it.
@@ -298,8 +291,10 @@ pub(super) fn request(method: u16, url: &str, headers: &[Header], body: &[u8]) -
         text::new(url),
         self::headers(headers),
         bytes::array(body),
+        objects::new_array(0, Kind::Objects),
+        0,
     ];
-    values::fields(0, &made, 0b1111)
+    values::fields(0, &made, 0b1_1111)
 }
 
 /// A `Request` as Rust values.
@@ -311,6 +306,7 @@ pub(super) fn request_of(request: u64) -> Request {
         url: text::string(objects::field(request, 1)),
         headers: header_list(objects::field(request, 2)),
         body: bytes::to_vec(objects::field(request, 3)),
+        follow: objects::field(request, 5) != 0,
     }
 }
 
@@ -380,6 +376,7 @@ mod tests {
         let read = request_of(made);
         assert_eq!(read.method, "PATCH");
         assert_eq!((read.url.as_str(), read.body), ("/x", vec![7]));
+        assert!(!read.follow);
         assert_eq!(header_list(objects::field(made, 2)), headers.to_vec());
         assert_eq!(method_tag("TRACE"), None);
         objects::release(made);
@@ -396,15 +393,15 @@ mod tests {
             let shared = objects::field(objects::field(objects::field(made, 2), 1), 0);
             (request_of(made), headers, shared)
         };
-        let first = arrived_request(0, "/a", headers_of_map(&map, Some(("host", "h"))), &[]);
-        let second = arrived_request(0, "/b", headers_of_map(&map, None), &[1]);
+        let first = arrived_request(0, "/a", headers_of_map(&map, Some(("host", "h"))));
+        let second = arrived_request(0, "/b", headers_of_map(&map, None));
         let (request, headers, accept) = read(first);
         assert_eq!((request.method, request.url.as_str()), ("GET", "/a"));
         assert!(request.body.is_empty());
         let names: Vec<&str> = headers.iter().map(|header| header.name.as_str()).collect();
         assert_eq!(names, ["host", "accept", "x-mine"]);
         let (request, headers, _) = read(second);
-        assert_eq!((request.body, headers.len()), (vec![1], 2));
+        assert_eq!((request.follow, headers.len()), (true, 2));
         let accept_of_second = objects::field(objects::field(objects::field(second, 2), 0), 0);
         assert_eq!(accept, accept_of_second);
         assert_eq!(objects::field(first, 0), objects::field(second, 0));

@@ -21,12 +21,11 @@ pub struct Context<'program> {
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
-const SYSTEM_EFFECTS: [SystemEffect; 17] = [
+const SYSTEM_EFFECTS: [SystemEffect; 16] = [
     FILES,
     NET,
     HTTP,
     HTTP_SERVER,
-    HTTPS_SERVER,
     HTTP_SETUP,
     HTTPS_CLIENT,
     HTTP_PARTS,
@@ -90,12 +89,6 @@ const HTTP: SystemEffect = SystemEffect {
 const HTTP_SERVER: SystemEffect = SystemEffect {
     module: "std/http",
     name: "HttpServer",
-};
-
-/// Web servers that speak TLS (PRG-18).
-const HTTPS_SERVER: SystemEffect = SystemEffect {
-    module: "std/http",
-    name: "HttpsServer",
 };
 
 /// Requests that present a certificate (PRG-16).
@@ -312,12 +305,6 @@ impl<'program> Context<'program> {
     #[must_use]
     pub fn http_server_effect(&self) -> Option<ItemId> {
         self.effect_item(&HTTP_SERVER)
-    }
-
-    /// The standard effect `HttpsServer` from `std/http`, if loaded (PRG-18).
-    #[must_use]
-    pub fn https_server_effect(&self) -> Option<ItemId> {
-        self.effect_item(&HTTPS_SERVER)
     }
 
     /// The standard effect `HttpSetup` from `std/http`, if loaded (PRG-18).
