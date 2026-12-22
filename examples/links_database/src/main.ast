@@ -1,13 +1,10 @@
 /// A web service that keeps short links in DynamoDB. `README.md` says how to run it.
 
-import std/async with Async
 import std/clock with Clock, Time
 import std/dynamo with Answer, Dynamo, DynamoError, key
-import std/env with Env
-import std/http with Http, HttpError, HttpServer, Refusal, Request, Response, Route
+import std/http with Refusal, Request, Response, Route
 import std/http/route
 import std/http/url
-import std/random with Random
 
 import links with Link, NewLink
 
@@ -38,8 +35,7 @@ fn keep(request: Request) -> Response does Dynamo, Clock, Fail[Refusal], Fail[Dy
   http.response(201, url.path([link.code]))
 }
 
-fn main() -> Unit
-  does Env, Console, Http, HttpServer, Async, Clock, Random, Fail[DynamoError], Fail[HttpError] {
+fn main() {
   with dynamo.connect(dynamo.options_from_env())
   if dynamo.create_table(links.table()) { Console.print_line("made the table `links`") }
   Console.print_line("the service is at http://127.0.0.1:8085")

@@ -7,7 +7,9 @@ trait Unit { fn unit() -> Self }
 impl Unit for Square { fn unit() -> Self { Self { side: 1 } } }
 
 fn new[T]() -> Queue[T] { Queue { items: [] } }
-fn count() -> i32 { 3 }
+fn some_numbers() -> Queue[i32] { Queue { items: [1, 2] } }
+fn wide() -> Square { Square { side: 3 } }
+fn unit() -> i32 { 3 }
 fn is_empty[T](queue: Queue[T]) -> Bool { match queue.items { [] => true, _ => false } }
 
 test "functions with type parameters of their own" {
@@ -17,12 +19,17 @@ test "functions with type parameters of their own" {
 }
 
 test "functions that have nothing to do with the type parameter" {
-  let count = Queue.count
-  assert(Queue.count() == 3 && count() == 3)
+  let some = Queue.some_numbers
+  assert(!Queue.some_numbers().is_empty() && !some().is_empty())
 }
 
 test "an alias that does not use its type parameter" {
-  assert(Phantom.count() == 3)
+  assert(Phantom.wide().side == 3)
   assert(Phantom.unit().side == 1)
   assert(Phantom { side: 2 }.side == 2)
+}
+
+test "a function of the module that is not about the type is not meant" {
+  assert(Square.unit().side == 1)
+  assert(unit() == 3)
 }

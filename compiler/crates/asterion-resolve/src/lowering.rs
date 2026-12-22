@@ -282,20 +282,14 @@ impl<'program> Lowering<'program> {
     ) -> Report {
         let (program, from, written) = (self.names.program, self.item.file, token.text());
         let missing = Missing::used(program, from, self.symbol(token));
-        let tree = (program.trees)(file);
-        let others = tree.known_as(written, from, program.modules);
-        let others: Vec<_> = others.map(|other| other.real(program.symbols)).collect();
-        if let Some(called) = other_names::called(written, &others) {
+        if let Some(called) = other_names::called_in(file, written, &program, from) {
             return report.note(called);
         }
         if let Some(advice) = missing.operation_of(file) {
             return advice.on(report);
         }
-        let items = tree.items.iter();
-        let visible =
-            items.filter(|item| item.has_own_name() && item.visible_to(from, program.modules));
-        let names = visible.map(|item| &item.id.name).chain(more);
-        let names: Vec<_> = names.map(|name| self.text(*name)).collect();
+        let mut names = other_names::names_of(file, &program, from);
+        names.extend(more.iter().map(|name| self.text(*name)));
         let close = suggest::nearest(report.clone(), written, &names, Listing::Close);
         if close != report {
             return close;

@@ -263,7 +263,7 @@ impl Unifier {
     pub(crate) fn parameter_in(&self, ty: TyId) -> Option<UsedParameter> {
         for variable in self.variables_in(ty) {
             if let Ty::Variable(id) = self.get(variable)
-                && let Origin::Generic { name, of } | Origin::OnlyInEffects { name, of } =
+                && let Origin::Generic { name, of } | Origin::OfEffect { name, of } =
                     self.variables[*id].origin
             {
                 return Some(UsedParameter { name, of });

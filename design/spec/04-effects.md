@@ -13,7 +13,7 @@
     ```
   - A clause for such an operation works for every type. In the clause, each of these type parameters is a type that is not known, and only its bounds say what can be done with its values. Such a value can be passed to `resume` and to other functions, but it SHALL NOT leave the clause in another way, such as in a variable from outside or as the result of the `handle`, because the type is another one in each call.
 - **[EFF-03]** Effect operations are invoked using qualified syntax (`Http.get(url)`); invoking an operation requires the corresponding effect to be present in the enclosing function's effect row. If the row contains several versions of the effect, such as `State[i32]` and `State[String]`, the argument and expected result types decide which one is meant; if they do not, it is a compile-time error.
-- **[EFF-44]** **Operations that can fail:** An operation MAY declare `Fail` in its signature. No other effect is allowed there. The caller then needs `Fail[X]` in its own row and can handle the failure of that one call. In the handler's clause, `resume` takes a `Result`: `resume(Ok(value))` returns normally, and `resume(Err(error))` raises the error where the operation was called.
+- **[EFF-44]** **Operations that can fail:** An operation MAY declare one `Fail` in its signature. No other effect is allowed there, and no second kind of `Fail`, because `resume(Err(error))` would not say which one is meant: one sum type says what can go wrong. The caller then needs `Fail[X]` in its own row and can handle the failure of that one call. In the handler's clause, `resume` takes a `Result`: `resume(Ok(value))` returns normally, and `resume(Err(error))` raises the error where the operation was called.
   ```ml
   effect Db { fn query(query: Query) -> Array[Row] does Fail[DbError] }
   ```
@@ -21,7 +21,7 @@
 
 ## 2. Effect Rows & Purity
 - **[EFF-04]** Every function type carries an effect row, written after `does`: `fn send(mail: Mail) -> Unit does Net, Log`. In a function type, several effects go in parentheses (`[GRM-22]`).
-- **[EFF-05]** Omitting `does` denotes a **pure** function, whose effect row is empty. Where an empty row has to be written, it is `does ()`.
+- **[EFF-05]** Omitting `does` denotes a **pure** function, whose effect row is empty. Only `main` MAY leave out effects that it has (`[PRG-78]`), and those of a closure are inferred (`[EXP-27]`). Where an empty row has to be written, it is `does ()`.
 - **[EFF-06]** A pure function SHALL NOT invoke any effect operation, perform ambient I/O, or call an effectful function unless all of its effects are locally handled inside the function body.
   - A pure function always gives the same result for the same arguments, except that it MAY panic or run forever.
   - The compiler MAY reorder, share, or skip pure calls only if the program's effects and panics stay the same and happen in the same order.
@@ -57,6 +57,14 @@
 - **[EFF-12]** Inside a handler clause, `resume(val)` resumes the suspended computation from the operation site with `val` and evaluates to the final result of the handled block. The handler stays in place for the rest of the computation, so later operations reach it too. Operations performed by a clause itself go to the handlers further out.
 - **[EFF-39]** A `handle` expression SHALL have exactly one clause for every operation of each effect it handles. A missing or repeated clause is a compile-time error.
 - **[EFF-13]** A handler clause that finishes without calling `resume` **stops** the handled computation: the rest of that computation never runs, its pending `defer` expressions run per `[EXP-33]`, and the `handle` expression then returns the clause's value (e.g., converting `Fail.raise(e)` into `Err(e)`). Any operation MAY be stopped by its handler. An operation that returns `Never` can only be stopped; calling `resume` in its clause is a compile-time error.
+  - A clause that can call `resume`, does so on none of its paths, and ends with the value `()` gets a warning, because it looks the same as one that forgot it. To go on, it calls `resume`, and to stop on purpose, it gives a value that says so, as `false` here:
+    ```ml
+    let is_saved = handle work() {
+      Store.load(id) => resume(find(id))
+      Store.save(_) => false            // the rest of `work` does not run
+      return _ => true
+    }
+    ```
 - **[EFF-14]** **`resume` at most once:** On every path through a clause, `resume` SHALL be called at most once, because continuing the same code twice would also run its cleanup twice. It SHALL be called directly in the clause: it is not a value, and it SHALL NOT be used in a closure, a loop, or a `defer` expression.
   ```ml
   handle work() {

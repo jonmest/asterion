@@ -1,6 +1,6 @@
 /// Functions for `i16`.
 
-import std/number with ParseError
+import std/number with ParseError, parse_signed_hex, signed_hex
 
 extern "intrinsic" {
   fn is_whole_number(text: local String) -> Bool does ()
@@ -36,6 +36,25 @@ pub fn parse(text: local String) -> i16 does Fail[ParseError] {
     Fail.raise(ParseError.OutOfRange)
   }
   read_i16(text)
+}
+
+/// The smallest value of the type, -32768.
+/// also: MIN, MIN_VALUE, min_value
+pub fn smallest() -> i16 { -32768 }
+
+/// The largest value of the type, 32767.
+/// also: MAX, MAX_VALUE, max_value
+pub fn largest() -> i16 { 32767 }
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
+/// also: hex
+pub fn to_hex(value: i16) -> String { signed_hex(value.to_i64()) }
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
+/// in the text, not even `0x`.
+/// also: from_hex, from_str_radix
+pub fn parse_hex(text: local String) -> i16 does Fail[ParseError] {
+  parse_signed_hex(text).try_to_i16().or_fail(ParseError.OutOfRange)
 }
 
 pub fn to_i32(value: i16) -> i32 { convert_i16_to_i32(value) }

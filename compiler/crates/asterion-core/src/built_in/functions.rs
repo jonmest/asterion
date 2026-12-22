@@ -16,6 +16,8 @@ pub enum BuiltIn {
     Quote,
     /// The same for a character, which is in single quotes.
     QuoteCharacter,
+    /// Writes a line to the standard error, for `echo` (PRG-77).
+    WriteNote,
     /// A value of `Json` of `std/json` as text without spaces, written into one buffer (TYP-26).
     JsonText,
     /// Whether the database of time zones has a name (PRG-58).
@@ -41,6 +43,8 @@ pub enum BuiltIn {
     CharCode,
     /// The character with a Unicode scalar value, if the number is one (TYP-57).
     CharFromCode,
+    /// Whether a character is a letter in Unicode, as a `Bool` (TYP-62).
+    CharIsLetter,
     /// How many bytes a text needs in UTF-8, as a `usize` (TYP-49).
     ByteLength,
     /// The Unicode scalar values of a text, each as a `Char` (TYP-49).
@@ -192,12 +196,14 @@ impl BuiltIn {
         let mut all = [
             Self::Quote,
             Self::QuoteCharacter,
+            Self::WriteNote,
             Self::JsonText,
             Self::ZoneIsKnown,
             Self::ZoneOffset,
             Self::TestSeed,
             Self::CharCode,
             Self::CharFromCode,
+            Self::CharIsLetter,
             Self::ByteLength,
             Self::Chars,
             Self::FromChars,
@@ -247,6 +253,7 @@ impl BuiltIn {
         match self {
             Self::Quote => "quote".to_owned(),
             Self::QuoteCharacter => "quote_character".to_owned(),
+            Self::WriteNote => "write_note".to_owned(),
             Self::JsonText => "json_text".to_owned(),
             Self::ZoneIsKnown => "zone_is_known".to_owned(),
             Self::ZoneOffset => "zone_offset".to_owned(),
@@ -259,6 +266,7 @@ impl BuiltIn {
             Self::Grpc(operation) => operation.name().to_owned(),
             Self::CharCode => "char_code".to_owned(),
             Self::CharFromCode => "char_from_code".to_owned(),
+            Self::CharIsLetter => "char_is_letter".to_owned(),
             Self::ByteLength => "byte_length".to_owned(),
             Self::Chars => "text_chars".to_owned(),
             Self::FromChars => "text_from_chars".to_owned(),

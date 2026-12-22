@@ -11,6 +11,7 @@ use clap::ArgMatches;
 use crate::packages;
 use crate::packages::lock::Mode;
 use crate::program::{self, Compiled, Files, Place, Session};
+use crate::text;
 
 /// What the program reaches of the foreign code of its dependencies (PKG-11).
 pub(crate) enum Reached {
@@ -125,6 +126,9 @@ pub(crate) fn run(
     let Some(program) = &compiled.compilation.program else {
         return Ok(ExitCode::FAILURE);
     };
+    if program.main.is_some() {
+        writeln!(out, "{}", text::uses(&compiled.compilation))?;
+    }
     if compiled.compilation.audit.is_empty() {
         writeln!(out, "the program has no dependencies")?;
     }

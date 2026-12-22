@@ -1,9 +1,6 @@
 /// The page: the names in the guest book, and a field for one more.
 
 import guests_api with Guests
-import std/async with Async
-import std/foreign with IO
-import std/http with Http
 import ui/components with View, ask, button, field, state
 import ui/data with load
 import ui/intent
@@ -39,4 +36,4 @@ fn guest_book() -> Unit does View {
 
 pub fn app() -> Routes { routes.routes([route("/", guest_book)]) }
 
-fn main() -> Unit does IO, Http, Async { screen.run(app()) }
+fn main() { screen.run(app()) }

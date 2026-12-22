@@ -126,9 +126,13 @@ impl Checker<'_, '_> {
                 }
             }));
         }
-        let is_on_value = function.is_some_and(|function| self.takes_first(function, ty));
+        let first = function.and_then(|function| self.first_type(function));
+        let is_on_value = first.is_some_and(|first| self.is_head(first, ty));
         let (before, given) = match parameters.split_first() {
             Some((_, others)) if is_on_value => ("value".to_owned(), others),
+            _ if matches!(self.unifier.get(ty), Ty::Array(_)) => {
+                ("Array".to_owned(), &parameters[..])
+            }
             _ => (self.name_of_type(ty), &parameters[..]),
         };
         format!("{before}.{name}({})", given.join(", "))
@@ -281,17 +285,17 @@ impl Checker<'_, '_> {
     /// Whether the first parameter of a function takes values of the type `ty`, without a look at
     /// what is in its brackets.
     fn takes_first(&self, function: ItemId, ty: TyId) -> bool {
-        let Some(signature) = (self.context.signatures)(function) else {
-            return false;
-        };
+        let first = self.first_type(function);
+        first.is_some_and(|first| matches!(first, TypeRef::Param(_)) || self.is_head(first, ty))
+    }
+
+    /// The type of the first parameter of a function.
+    fn first_type(&self, function: ItemId) -> Option<&TypeRef> {
+        let signature = (self.context.signatures)(function)?;
         let SignatureKind::Function(declared) = &signature.kind else {
-            return false;
+            return None;
         };
-        let Some(first) = declared.parameters.first() else {
-            return false;
-        };
-        let content = without_modes(signature, first.ty);
-        matches!(content, TypeRef::Param(_)) || self.is_head(content, ty)
+        Some(without_modes(signature, declared.parameters.first()?.ty))
     }
 
     /// Whether a type is somewhere in the signature of a function.

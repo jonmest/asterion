@@ -4,6 +4,7 @@ mod advice;
 mod annotations;
 mod needed;
 mod rounds;
+mod undecided;
 
 pub(crate) use needed::{Because, FixedNumber, Want};
 pub(crate) use rounds::Rounds;

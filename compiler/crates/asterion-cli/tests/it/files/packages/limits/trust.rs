@@ -203,7 +203,12 @@ fn foreign_code_that_only_a_test_reaches_needs_trust_only_for_tests() {
     );
     // The entry that `asterion test` needs is no mistake for `asterion build`.
     let built = program::asterion(&["build", shop.to_str().unwrap()]);
-    assert_eq!(String::from_utf8(built.stderr).unwrap().lines().count(), 1);
+    let errors = String::from_utf8(built.stderr).unwrap();
+    let errors = errors.replace(&format!("{}/", folder.display()), "");
+    assert_eq!(
+        errors,
+        "wrote shop/dist/main.js\nthe program uses Console\n"
+    );
     assert!(built.status.success());
 }
 
@@ -281,7 +286,8 @@ fn audit_says_whether_main_reaches_foreign_code() {
     assert_eq!(code, Some(0));
     assert_eq!(
         output,
-        "ui  uses IO, and has `extern` declarations, and is not trusted\n    \
+        "the program uses Console\n\
+         ui  uses IO, and has `extern` declarations, and is not trusted\n    \
          `main` reaches none of them\n"
     );
     let (code, output, errors) = audit(
@@ -292,7 +298,8 @@ fn audit_says_whether_main_reaches_foreign_code() {
     assert_eq!(code, Some(1));
     assert_eq!(
         output,
-        "ui  uses IO, and has `extern` declarations, and is not trusted\n    \
+        "the program uses IO\n\
+         ui  uses IO, and has `extern` declarations, and is not trusted\n    \
          `main` reaches `ui.draw` through `ui.show`\n"
     );
 }
@@ -379,7 +386,8 @@ fn audit_with_tests_lists_what_only_tests_reach() {
     );
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "ui  uses IO, and has `extern` declarations, and is not trusted\n    \
+        "the program uses Console\n\
+         ui  uses IO, and has `extern` declarations, and is not trusted\n    \
          `main` reaches none of them\n    \
          only tests reach:\n      \
          the test \"measures\" in `main_test` reaches `ui.measure` through `impl Display for \
@@ -398,7 +406,8 @@ fn audit_with_tests_lists_what_only_tests_reach() {
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "ui  uses IO, and has `extern` declarations\n    \
+        "the program uses IO\n\
+         ui  uses IO, and has `extern` declarations\n    \
          `main` reaches `ui.draw` through `ui.show`\n    \
          only tests reach:\n      \
          the test \"measures\" in `main_test` reaches `ui.measure` through `impl Display for \

@@ -12,6 +12,9 @@ use crate::code::expressions;
 use crate::code::lowering::Lowering;
 use crate::code::types;
 
+/// The most characters of a place and its code that `echo` shows.
+const ECHO: usize = 90;
+
 /// What an operator does in Core.
 enum Operation {
     Arithmetic(Arithmetic),
@@ -343,6 +346,23 @@ impl Lowering<'_, '_> {
             return None;
         }
         file.line(anchor)
+    }
+
+    /// The place of a value that `echo` shows, and its code, as in `src/shop.ast:12: total(cart)`
+    /// (PRG-77).
+    pub(crate) fn place_of_echo(&self, value: ExprId) -> Option<String> {
+        let item = self.code.item;
+        let node = self.node(value);
+        let place = self
+            .code
+            .project
+            .file(item.file)
+            .place(Anchor { item, node })?;
+        if place.chars().count() <= ECHO {
+            return Some(place);
+        }
+        let start: String = place.chars().take(ECHO).collect();
+        Some(format!("{start}..."))
     }
 
     /// `arguments`, and after them the place of an expression as text, if it has one. A built-in

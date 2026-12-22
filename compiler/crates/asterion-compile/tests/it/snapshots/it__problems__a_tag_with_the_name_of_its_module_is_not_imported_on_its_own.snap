@@ -1,0 +1,6 @@
+---
+source: crates/asterion-compile/tests/it/problems.rs
+expression: "problems_with_advice(\"import std/regex with regex\\n\\\n         fn good() -> Bool { regex\\\"a\\\".is_match(\\\"b\\\") }\\n\")"
+---
+main.ast:1 error[MOD-08] this module already has something called `regex`
+  leave `regex` out after `with`: the import of the module is enough for the tag `regex"..."`, and `regex.regex` is the function

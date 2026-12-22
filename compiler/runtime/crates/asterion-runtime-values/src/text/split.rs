@@ -134,6 +134,21 @@ pub fn lines(text: u64) -> u64 {
     array
 }
 
+/// The pieces of the text between spaces, tabs, and line ends, without empty ones.
+#[must_use]
+pub fn words(text: u64) -> u64 {
+    let found = || {
+        let pieces = base::bytes(text).split(|byte| b" \t\n\r".contains(byte));
+        pieces.filter(|piece| !piece.is_empty())
+    };
+    let count = u64::try_from(found().count()).unwrap_or(0);
+    let array = make::object_array_length(count);
+    for (position, piece) in (0..).zip(found()) {
+        put_piece(array, position, base::from_bytes(piece));
+    }
+    array
+}
+
 /// How many lines the text has.
 fn line_count(bytes: &[u8]) -> u64 {
     let mut count = 0u64;
@@ -188,7 +203,7 @@ mod tests {
     use asterion_abi::LENGTH;
     use asterion_runtime_objects::objects;
 
-    use super::{join_parts, lines, split, split_first};
+    use super::{join_parts, lines, split, split_first, words};
     use crate::text::{base, make};
 
     /// The texts of an array of objects, as Rust strings.
@@ -219,6 +234,23 @@ mod tests {
         assert_eq!(strings(pieces), ["😀", "a"]);
         for object in [text, empty, pieces] {
             objects::release(object);
+        }
+    }
+
+    // [TYP-62]
+    #[test]
+    fn words_are_what_is_between_spaces() {
+        for (text, expected) in [
+            ("  a  bé\t\r\nc ", &["a", "bé", "c"][..]),
+            ("one", &["one"]),
+            ("", &[]),
+            (" \n", &[]),
+        ] {
+            let text = base::new(text);
+            let pieces = words(text);
+            assert_eq!(strings(pieces), expected);
+            objects::release(text);
+            objects::release(pieces);
         }
     }
 

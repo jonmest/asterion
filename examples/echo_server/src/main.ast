@@ -14,7 +14,7 @@ pub fn echo(connection: net.Connection) -> Unit does Net, Fail[NetError] {
   }
 }
 
-fn main() -> Unit does Net, Async, Fail[NetError] {
+fn main() {
   net.serve("127.0.0.1:8080", echo)
 }
 

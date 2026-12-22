@@ -64,13 +64,13 @@ const DECLARATIONS: [SyntaxKind; 9] = [
 ];
 
 impl Excerpt {
-    /// The program that consists of the lines in `source`, whose effects are found out instead of
-    /// written. `None` if there is no statement, so that the text is a file as any other.
+    /// The program that consists of the lines in `source`, whose `main` leaves out its
+    /// effects (PRG-78). `None` if there is no statement, so that the text is a file as any other.
     #[must_use]
     pub fn program(source: Source) -> Option<Self> {
         let code = source.text.clone();
         let start = first_statement(&code)?;
-        Some(Self::with(source, code, "fn main() -> Unit { ", start))
+        Some(Self::with(source, code, "fn main() { ", start))
     }
 
     /// The example in the lines `lines` of a file, in a documentation comment. It is a test called
@@ -167,7 +167,7 @@ mod tests {
     fn statements_become_main_and_keep_their_lines() {
         let text = "import std/list\n\n// First.\nlet a = 1\nprint_line(\"${a}\")\n";
         let excerpt = Excerpt::program(source(text)).unwrap();
-        let expected = "import std/list\n\n// First.\nfn main() -> Unit { let a = 1\n\
+        let expected = "import std/list\n\n// First.\nfn main() { let a = 1\n\
                         print_line(\"${a}\")\n\n}\n";
         assert_eq!(excerpt.code, expected);
         let range = |start: usize, end: usize| {

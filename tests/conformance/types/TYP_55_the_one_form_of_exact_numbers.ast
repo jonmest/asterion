@@ -1,4 +1,4 @@
-import std/decimal with Decimal, DecimalError
+import std/decimal with Decimal
 import std/number with ParseError
 
 fn exact(text: String) -> Decimal {
@@ -24,11 +24,11 @@ test "the text is the shortest one" {
 }
 
 test "text with a number of decimal places" {
-  assert((try exact("1.5").with_places(2)) == Ok("1.50"))
-  assert((try exact("12").with_places(2)) == Ok("12.00"))
-  assert((try exact("-0.5").with_places(3)) == Ok("-0.500"))
-  assert((try Decimal.zero().with_places(0)) == Ok("0"))
-  assert((try exact("1.505").with_places(2)) == Err(DecimalError.TooManyPlaces))
+  assert(exact("1.5").with_places(2) == "1.50")
+  assert(exact("12").with_places(2) == "12.00")
+  assert(exact("-0.5").with_places(3) == "-0.500")
+  assert(Decimal.zero().with_places(0) == "0")
+  assert(exact("1.505").with_places(2) == "1.51")
 }
 
 fn is_number(text: String) -> Bool { (try Decimal.parse(text)) != Err(ParseError.NotANumber) }

@@ -152,6 +152,16 @@ impl Builder<'_> {
                     "give the module another name here: `import ... as my_{text}`"
                 ));
             }
+            if let (Some(Definition::Module(file)), Definition::Function(function)) =
+                (known, definition)
+                && function.file == file
+            {
+                // [EXP-29]
+                report = report.note(format!(
+                    "leave `{text}` out after `with`: the import of the module is enough for the \
+                     tag `{text}\"...\"`, and `{text}.{text}` is the function"
+                ));
+            }
             self.diagnostics.error(report);
             return;
         }
@@ -202,16 +212,41 @@ impl Builder<'_> {
             self.error_import(import, binding, report, tree);
             return;
         };
-        let definition = Definition::Module(file);
-        self.add(binding, definition, at(import.node), SpecRule::MOD_08);
+        self.add_imported(import, binding, file, tree);
+    }
+
+    /// Adds the names of an import of the module in `file`.
+    fn add_imported(&mut self, import: &Import, binding: Symbol, file: FileId, tree: &ItemTree) {
+        let at = |node| Location::node(tree.imports_id, node);
+        let same = tree
+            .imports
+            .iter()
+            .filter(|other| other.is_same_module(import));
+        let same: Vec<&Import> = same.collect();
+        let is_first = same.first().is_none_or(|first| first.node == import.node);
+        if is_first {
+            let module = Definition::Module(file);
+            self.add(binding, module, at(import.node), SpecRule::MOD_08);
+        } else if let [first, second, ..] = same[..]
+            && second.node == import.node
+        {
+            let report = elsewhere::imported_twice(&self.program, &same, at(import.node));
+            self.diagnostics
+                .error(report.label(at(first.node), "the first one"));
+        }
         for imported in &import.names {
+            let earlier = same.iter().take_while(|other| other.node != import.node);
+            let mut earlier = earlier.flat_map(|other| &other.names);
+            if earlier.any(|other| other.name == imported.name) {
+                continue;
+            }
             let place = at(imported.node);
             let module = Module {
                 path: &import.path,
                 file,
             };
             let definition = match self.importable(module, imported.name, place) {
-                Ok(item) => self::definition(&item),
+                Ok(item) => definition(&item),
                 Err(report) => Definition::Error(self.diagnostics.error(*report)),
             };
             self.add(imported.name, definition, place, SpecRule::MOD_08);
@@ -330,21 +365,14 @@ impl Builder<'_> {
         }
         let message = format!("`{}` does not declare `{text}`", module.path);
         let report = Report::new(SpecRule::MOD_08, place, message);
-        let tree = (self.program.trees)(module.file);
-        let others = tree.known_as(&text, self.file, self.program.modules);
-        let others = others.map(|other| other.real(self.program.symbols));
-        if let Some(called) = other_names::called(&text, &others.collect::<Vec<_>>()) {
+        let (program, file) = (&self.program, module.file);
+        if let Some(called) = other_names::called_in(file, &text, program, self.file) {
             return report.note(called);
         }
         if let Some(advice) = missing.advice() {
             return advice.on(report);
         }
-        let visible = tree.items.iter();
-        let visible = visible
-            .filter(|item| item.has_own_name() && item.visible_to(self.file, self.program.modules));
-        let names: Vec<_> = visible
-            .map(|item| self.program.text(item.id.name))
-            .collect();
+        let names = other_names::names_of(file, program, self.file);
         suggest::nearest(report, &text, &names, Listing::Few)
     }
 }

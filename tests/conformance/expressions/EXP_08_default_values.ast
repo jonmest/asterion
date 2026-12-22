@@ -49,6 +49,15 @@ test "a call that leaves out a parameter gets its default value" {
   assert(scaled(1.5, unit: "km", by: 1.0) == "1.5km*")
 }
 
+fn joined(text: String, more: Array[String] = [], last: List[i32] = []) -> String {
+  "${text}${more.join("")}${last.len()}"
+}
+
+test "an array or a list without elements is a default value" {
+  assert(joined("a") == "a0")
+  assert(joined("a", more: ["b", "c"], last: [1]) == "abc1")
+}
+
 test "a variant without fields belongs to the type of the parameter" {
   assert(first([3, 4]) == Some(3))
   let empty: Array[i32] = []
@@ -65,7 +74,7 @@ test "a method call fills in defaults too" {
 test "caller is the place of each call" {
   let one = place()
   let two = place()
-  assert(one.contains("EXP_08_default_values.ast:66:"))
+  assert(one.contains("EXP_08_default_values.ast:75:"))
   assert(one != two)
   assert(place(at: "here") == "here")
 }

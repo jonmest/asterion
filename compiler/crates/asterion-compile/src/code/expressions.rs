@@ -371,7 +371,13 @@ impl Lowering<'_, '_> {
                 let choice = self.or_else(compared, fits, otherwise);
                 self.expressions.alloc(choice)
             }
-            None => self.optional(value)?,
+            None => match value {
+                Some(value) if self.code.checked.dropped.contains(&value) => {
+                    steps.push(self.statement(&Statement::Expression(value))?);
+                    self.optional(None)?
+                }
+                _ => self.optional(value)?,
+            },
         };
         if steps.is_empty() {
             return Ok(self.expressions[value].clone());

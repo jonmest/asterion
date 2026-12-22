@@ -9,7 +9,6 @@ use asterion_codegen_native::Machine;
 use asterion_compile::PackageTarget;
 use toml::Table;
 
-use crate::build;
 use crate::build::app::{self, App};
 use crate::build::dist;
 use crate::build::image::commit::{self, Commit};
@@ -20,6 +19,7 @@ use crate::build::image::settings::{self, Settings, Variable};
 use crate::build::image::tar::{self, Item, Kind};
 use crate::build::native::{self, Prepared};
 use crate::build::record::{self, Build, File};
+use crate::build::{self, Aim};
 use crate::disk::{self, Use};
 use crate::packages::manifest;
 use crate::packages::search::targets::{self, Purpose};
@@ -106,7 +106,7 @@ pub(crate) fn build_app(
             value: None,
         });
     }
-    if build::run(&app.page, library, err)? != ExitCode::SUCCESS {
+    if build::run(&app.page, library, Aim::Finished, err)? != ExitCode::SUCCESS {
         return Ok(ExitCode::FAILURE);
     }
     let app::Page {

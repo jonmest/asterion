@@ -46,8 +46,6 @@ pub struct Modules {
     tests: UnorderedMap<FileId, ()>,
     /// The files with an example in a comment (CMD-05), which nothing can import.
     examples: UnorderedMap<FileId, ()>,
-    /// The file whose `main` does not say its effects (CMD-04).
-    without_effects: Option<FileId>,
     dependencies: BTreeMap<(PackageId, String), PackageId>,
     /// The line of `[dependencies]` that would add a package that is not one yet.
     offers: BTreeMap<(PackageId, String), String>,
@@ -132,17 +130,6 @@ impl Modules {
         self.tests.insert(file, ());
         self.examples.insert(file, ());
         self.owners.insert(file, package);
-    }
-
-    /// Lets the effects of `main` in this file be found out, because they are not written.
-    pub fn leave_out_effects(&mut self, file: FileId) {
-        self.without_effects = Some(file);
-    }
-
-    /// Whether the effects of `main` in this file are not written.
-    #[must_use]
-    pub fn leaves_out_effects(&self, file: FileId) -> bool {
-        self.without_effects == Some(file)
     }
 
     /// Gives a package its name.

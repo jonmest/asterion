@@ -57,7 +57,7 @@ pub fn greeting() -> String does Http, Async {
   }
 }
 
-fn main() -> Unit does IO, Http, Async {
+fn main() {
   show(greeting())
   while true {
     next_click()
@@ -107,10 +107,8 @@ const INDEX: &str = r#"<!doctype html>
 const SERVICE: &str = r#"/// The service: answers `Greeting` and sends the files of the page.
 
 import PACKAGE_NAME_api with Greeting
-import std/async with Async
-import std/env with Env, EnvError
-import std/files with Files
-import std/http with HttpError, HttpParts, HttpServer
+import std/env with Env
+import std/http
 import std/http/route
 import std/remote
 
@@ -121,7 +119,7 @@ fn in_memory[T, E](body: fn() -> T does (Greeting, E)) -> T does E {
   }
 }
 
-fn main() -> Unit does Env, Files, HttpServer, HttpParts, Async, Fail[EnvError], Fail[HttpError] {
+fn main() {
   let folder = Env.var("PACKAGE_UPPER_FILES")
   with in_memory
   http.serve(Env.var("PACKAGE_UPPER_ADDRESS"), [

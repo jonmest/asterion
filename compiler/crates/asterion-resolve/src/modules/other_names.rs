@@ -5,6 +5,7 @@ use asterion_span::{FileId, Symbol, SymbolTable};
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxNode, SyntaxToken};
 
+use crate::modules::elsewhere::{Advice, Missing};
 use crate::modules::item_tree::{Item, ItemTree};
 use crate::modules::names::Program;
 use crate::modules::packages::Modules;
@@ -88,6 +89,27 @@ impl ItemTree {
     }
 }
 
+/// Says what a declaration of the module `file` is called that code in the file `from` may mean by
+/// `written`.
+pub(crate) fn called_in(
+    file: FileId,
+    written: &str,
+    program: &Program<'_>,
+    from: FileId,
+) -> Option<String> {
+    let others = (program.trees)(file).known_as(written, from, program.modules);
+    let others = others.map(|other| other.real(program.symbols));
+    called(written, &others.collect::<Vec<_>>())
+}
+
+/// The names that code in the file `from` can use of the module `file`.
+pub(crate) fn names_of(file: FileId, program: &Program<'_>, from: FileId) -> Vec<String> {
+    let items = (program.trees)(file).items.iter();
+    let visible =
+        items.filter(|item| item.has_own_name() && item.visible_to(from, program.modules));
+    visible.map(|item| program.text(item.id.name)).collect()
+}
+
 /// A name such as `forEach` in the form that names have here: `for_each`.
 #[must_use]
 pub fn snake_case(name: &str) -> String {
@@ -113,6 +135,39 @@ impl OtherName {
             Some(owner) if !is_known(&owner) => format!("{owner}.{name}"),
             Some(_) | None => name,
         }
+    }
+}
+
+impl Missing<'_> {
+    /// Says what every module knows and has this as its other name (MOD-32), also a variant or an
+    /// operation if `parts` says so.
+    pub(crate) fn other_name_of_known(&self, parts: bool) -> Option<Advice> {
+        let name = self.program.text(self.name);
+        let known = self.known_by_other_name(&name, parts);
+        called(&name, &known).map(Advice::Note)
+    }
+
+    /// What every module knows and people may call `written`.
+    fn known_by_other_name(&self, written: &str, parts: bool) -> Vec<String> {
+        let modules = self.program.modules;
+        let Some(prelude) = modules.prelude() else {
+            return Vec::new();
+        };
+        let tree = (self.program.trees)(prelude);
+        let symbols = self.program.symbols;
+        let known = tree.known_as(written, self.from, modules);
+        let known = known.filter(|other| parts || other.owner.is_none());
+        let mut known: Vec<_> = known.map(|other| other.real(symbols)).collect();
+        for import in &tree.imports {
+            let Some(file) = modules.find(&import.path) else {
+                continue;
+            };
+            let passed_on = |name| import.names.iter().any(|imported| imported.name == name);
+            let others = (self.program.trees)(file).known_as(written, self.from, modules);
+            let others = others.filter(|other| other.owner.is_none() && passed_on(other.name));
+            known.extend(others.map(|other| self.program.text(other.name)));
+        }
+        known
     }
 }
 

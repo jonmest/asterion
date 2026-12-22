@@ -95,13 +95,9 @@ fn a() -> String { guard(fn() 1) }
 fn attempt[T, X](f: fn() -> T does Fail[X]) -> Result[T, X] { try f() }
 fn a() -> Unit { let _ = attempt(fn() 1) }
 ";
-    let problems = Project::new(also_in_result).problems();
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(
-        problems
-            .iter()
-            .all(|problem| problem.contains("`X` of `attempt`")),
-        "{problems:?}"
+    assert_eq!(
+        Project::new(also_in_result).problems(),
+        Vec::<String>::new()
     );
 }
 
@@ -433,6 +429,12 @@ fn deriving() {
     assert_snapshot!(report(include_str!("../cases/deriving.txt")));
 }
 
+// [EXP-40]
+#[test]
+fn a_function_after_a_type_or_an_effect_is_about_it() {
+    assert_snapshot!(report(include_str!("../cases/functions_after_a_name.txt")));
+}
+
 // [EXP-39], [EXP-40], [TYP-13], [TYP-19], [TYP-20], [TYP-37]
 #[test]
 fn trait_calls() {
@@ -451,7 +453,7 @@ fn library_effects() {
     assert_snapshot!(report(include_str!("../cases/library_effects.txt")));
 }
 
-// [PRG-02], [PRG-03]
+// [PRG-02], [PRG-03], [PRG-78]
 #[test]
 fn starting() {
     assert_snapshot!(report(include_str!("../cases/starting.txt")));
@@ -759,6 +761,29 @@ fn a_missing_method_suggests_related_names() {
         "{}",
         problems[0]
     );
+}
+
+// [EXP-39] [EXP-40]
+#[test]
+fn a_missing_function_that_other_languages_have_says_what_to_write() {
+    let cases = [
+        ("Array.filled(5, 0)", "`Array.repeat(item, count)`"),
+        ("[1, 2].unique()", "`value.distinct()`"),
+        ("[1, 2].chunked(2)", "`value.chunks(size)`"),
+        ("(0..5).rev()", "`value.reverse()`"),
+        ("(0..5).len()", "write `(0..10).to_array()` first"),
+        ("2.5.to_fixed(2)", "`value.with_places(2)`"),
+        ("i32.MAX", "`i32.largest()`"),
+        ("i32.MIN", "`i32.smallest()`"),
+        ("f64.PI", "`f64.pi()`"),
+        ("\"a  b\".split_whitespace()", "`value.words()`"),
+    ];
+    for (call, note) in cases {
+        let program = format!("fn f() -> Unit {{ let _ = {call} }}");
+        let problems = Project::new(&program).problems();
+        assert_eq!(problems.len(), 1, "{problems:#?}");
+        assert!(problems[0].contains(note), "{call}: {}", problems[0]);
+    }
 }
 
 // [TYP-23]

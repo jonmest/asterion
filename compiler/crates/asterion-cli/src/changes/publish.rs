@@ -10,11 +10,14 @@ use asterion_compile::{Change, Number, Surface};
 use crate::packages::lock::Mode;
 use crate::packages::version::{Numbers, Version};
 use crate::program::{self, Session};
+use crate::text;
 
 /// A state of a package: what other packages see of it, and the version that it says.
 pub(crate) struct State {
     surface: Surface,
     version: Option<Version>,
+    /// Where its code uses `echo` or `todo`, as a sentence (PRG-77).
+    pub(crate) unfinished: Option<String>,
 }
 
 /// What changed between two states of a package.
@@ -49,8 +52,13 @@ pub(crate) fn state(path: &Path, mode: Mode, err: &mut impl Write) -> io::Result
         return Ok(None);
     };
     let version = compiled.version.clone();
+    let unfinished = text::unfinished(&compiled.compilation);
     let surface = compiled.compilation.surface;
-    Ok(surface.map(|surface| State { surface, version }))
+    Ok(surface.map(|surface| State {
+        surface,
+        version,
+        unfinished,
+    }))
 }
 
 /// The state of the package from Git in `folder`, which is inside `checkout`, using the lock file
@@ -66,8 +74,13 @@ pub(crate) fn state_fetched(
         return Ok(None);
     };
     let version = compiled.version.clone();
+    let unfinished = text::unfinished(&compiled.compilation);
     let surface = compiled.compilation.surface;
-    Ok(surface.map(|surface| State { surface, version }))
+    Ok(surface.map(|surface| State {
+        surface,
+        version,
+        unfinished,
+    }))
 }
 
 /// What changed from the state `before` to the state `now`.
@@ -195,6 +208,7 @@ mod tests {
         let state = |version: Option<&str>| State {
             surface: Surface::default(),
             version: version.map(self::version),
+            unfinished: None,
         };
         let with = state(Some("1.0.0"));
         let without = state(None);

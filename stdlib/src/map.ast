@@ -779,6 +779,17 @@ pub fn get_or_else[K: Ord, V, E](
 /// A map where the value for `key` is replaced by calling `change` on the old value, if there
 /// was one, or `None`. If an equal key by `Ord` is already in the map, that earlier key stays.
 /// also: upsert, modify, alter, entry
+///
+/// The map still has the old value while `change` runs, so `change` copies an array that it makes
+/// longer. `items.group_by(key)` puts all elements into groups without that, and a list grows
+/// with `[item, ..old]`, which copies nothing.
+///
+/// ```ml
+/// import std/map
+///
+/// let counts = map.from_array([("a", 2)])
+/// assert(counts.update("a", fn(old) old.unwrap_or(0) + 1).get("a") == Some(3))
+/// ```
 pub fn update[K: Ord, V, E](
   map: local Map[K, V],
   key: K,

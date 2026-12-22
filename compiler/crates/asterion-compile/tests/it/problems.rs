@@ -992,6 +992,28 @@ fn a_date_in_the_program_is_checked_and_reading_one_names_the_tag() {
     ));
 }
 
+// [MOD-08], [EXP-29]
+#[test]
+fn a_tag_with_the_name_of_its_module_is_not_imported_on_its_own() {
+    assert_snapshot!(problems_with_advice(
+        "import std/regex with regex\n\
+         fn good() -> Bool { regex\"a\".is_match(\"b\") }\n"
+    ));
+}
+
+// [TYP-55], [EXP-29]
+#[test]
+fn an_exact_number_in_the_program_is_checked_and_reading_one_names_the_tag() {
+    assert_snapshot!(problems_with_advice(
+        "import std/decimal with Decimal\n\
+         fn good() -> Decimal { decimal\"-2.35\" }\n\
+         fn wrong() -> Decimal { decimal\"2,35\" }\n\
+         fn made(amount: i32) -> Decimal { decimal\"${amount}.50\" }\n\
+         fn read() -> Decimal { Decimal.parse(\"2.35\") }\n\
+         fn from_outside(text: String) -> Decimal { Decimal.parse(text) }\n"
+    ));
+}
+
 // [MOD-23]
 #[test]
 fn an_effect_in_a_test_names_what_the_library_has_for_it() {

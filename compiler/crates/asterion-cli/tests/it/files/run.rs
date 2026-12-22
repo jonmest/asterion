@@ -70,6 +70,131 @@ test \"is left out\" { assert(false) }
     assert_eq!(outcome.code, Some(0));
 }
 
+// [PRG-76]
+#[test]
+fn the_smallest_program_leaves_out_what_main_does() {
+    let outcome = run_main("run_smallest", "fn main() { print_line(\"hi\") }\n");
+    assert_eq!(outcome.errors, "");
+    assert_eq!((outcome.output.as_str(), outcome.code), ("hi\n", Some(0)));
+}
+
+// [PRG-78], [PRG-05]
+#[test]
+fn main_without_effects_has_those_of_its_code() {
+    let program = "import std/random
+
+type Problem = | Closed
+impl Display for Problem { fn display(self) -> String { \"closed\" } }
+
+effect Store { fn load() -> i32 }
+
+fn passing[T, E](body: fn() -> T does E) -> T does E = body()
+
+fn main() -> ExitCode {
+  defer print_line(\"done\")
+  with passing
+  let number = handle Store.load() + random.between(1, 6) { Store.load() => resume(1) }
+  if number > CONDITION { Fail.raise(Closed) }
+  exit_code(3)
+}
+";
+    let ends = [("0", "error: closed\n", 1), ("9", "", 3)];
+    for (least, errors, code) in ends {
+        let outcome = run_main("run_inferred", &program.replace("CONDITION", least));
+        assert_eq!(outcome.errors, errors);
+        assert_eq!(
+            (outcome.output.as_str(), outcome.code),
+            ("done\n", Some(code))
+        );
+    }
+}
+
+// [PRG-76]
+#[test]
+fn a_build_and_an_audit_say_what_main_does() {
+    let folder = folder::empty("run_says_effects");
+    let main =
+        "import std/clock\n\nfn main() { print_line(clock.Clock.now().unix_millis() > 0) }\n";
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    let path = folder.to_str().unwrap();
+    let line = "the program uses Clock, Console\n";
+    let audit = outcome(&["audit", path]);
+    assert_eq!(
+        audit.output,
+        format!("{line}the program has no dependencies\n")
+    );
+    let build = outcome(&["build", path]);
+    assert!(build.errors.ends_with(line), "{}", build.errors);
+}
+
+// [PRG-77]
+#[test]
+fn echo_shows_a_value_in_a_pure_function_and_gives_it_back() {
+    let program = "type Cart = { items: Array[i32], name: String } deriving (Debug)
+
+fn total(cart: Cart) -> i32 {
+  let sum = echo(cart.items.fold(0, fn(a, b) a + b)) * 2
+  echo(cart)
+  cart.name |> echo()
+  sum
+}
+
+fn main() { print_line(total(Cart { items: [1, 2], name: \"a \\\"b\\\"\" })) }
+";
+    let outcome = run_main("run_echo", program);
+    assert_eq!((outcome.output.as_str(), outcome.code), ("6\n", Some(0)));
+    let lines: Vec<_> = outcome.errors.lines().collect();
+    let shown = [
+        "src/main.ast:4: cart.items.fold(0, fn(a, b) a + b) = 3",
+        "src/main.ast:5: cart = Cart { items: [1, 2], name: \"a \\\"b\\\"\" }",
+        "src/main.ast:6: cart.name = \"a \\\"b\\\"\"",
+    ];
+    assert_eq!(lines[lines.len() - 3..], shown, "{lines:?}");
+    let warnings = lines
+        .iter()
+        .filter(|line| line.starts_with("warning[PRG-77]"));
+    assert_eq!(warnings.count(), 3);
+}
+
+// [PRG-77]
+#[test]
+fn todo_stands_for_code_of_every_type() {
+    let program = "fn name(id: i32) -> String { if id == 1 { \"Ada\" } else { todo() } }
+
+fn main() {
+  print_line(name(1))
+  print_line(name(2))
+}
+";
+    let outcome = run_main("run_todo", program);
+    assert_eq!(
+        (outcome.output.as_str(), outcome.code),
+        ("Ada\n", Some(101))
+    );
+    let message = "panic: this still has to be written\n  src/main.ast:1 in name\n";
+    assert!(outcome.errors.contains(message), "{}", outcome.errors);
+}
+
+// [PRG-77]
+#[test]
+fn a_build_refuses_what_is_still_being_worked_on() {
+    let folder = folder::empty("run_unfinished");
+    let path = folder.to_str().unwrap();
+    let write = |text: &str| fs::write(folder.join("src/main.ast"), text).unwrap();
+    write("fn main() { print_line(echo(1)) }\n");
+    let why = "error: the program is not finished: it uses `echo` at src/main.ast:1. Take that \
+               out first, or try the program with `asterion run`\n";
+    for target in ["native", "browser"] {
+        let built = outcome(&["build", "--target", target, path]);
+        assert!(built.errors.ends_with(why), "{}", built.errors);
+        assert_eq!(built.code, Some(1));
+        assert!(!folder.join("dist").exists());
+    }
+    // A test is no part of what is built.
+    write("fn main() { print_line(1) }\n\ntest \"a\" { echo(1) }\n");
+    assert_eq!(outcome(&["build", path]).code, Some(0));
+}
+
 // [PRG-07]
 #[test]
 fn own_handlers_come_first() {

@@ -3,10 +3,11 @@
 
 use asterion_diag::{Edit, Hint, Location, Report};
 use asterion_span::{FileId, NodeId, Symbol};
+use asterion_spec::SpecRule;
 
 use crate::modules::item_tree::{Import, ImportedName, Item, ItemKind, Visibility};
 use crate::modules::names::{Primitive, Program};
-use crate::modules::{other_names, suggest};
+use crate::modules::suggest;
 
 /// The most modules that a message names.
 const MOST: usize = 3;
@@ -18,6 +19,8 @@ const TYPES: &[(&str, &str)] = &[
     ("std/list", "List"),
     ("std/map", "Map"),
     ("std/option", "Option"),
+    ("std/ordering", "Ordering"),
+    ("std/range", "Range"),
     ("std/result", "Result"),
     ("std/set", "Set"),
 ];
@@ -198,14 +201,6 @@ impl<'program> Missing<'program> {
         Some(Advice::Changes(hints.collect()))
     }
 
-    /// Says what every module knows and has this as its other name (MOD-32), also a variant or an
-    /// operation if `parts` says so.
-    pub(crate) fn other_name_of_known(&self, parts: bool) -> Option<Advice> {
-        let name = self.program.text(self.name);
-        let known = self.known_by_other_name(&name, parts);
-        other_names::called(&name, &known).map(Advice::Note)
-    }
-
     /// Says which type, effect, or trait of a module that can be imported has this as its other
     /// name (MOD-32).
     pub(crate) fn other_name(&self) -> Option<Advice> {
@@ -235,29 +230,6 @@ impl<'program> Missing<'program> {
         });
         let hints: Vec<_> = hints.take(MOST).collect();
         (!hints.is_empty()).then_some(Advice::Changes(hints))
-    }
-
-    /// What every module knows and people may call `written`.
-    fn known_by_other_name(&self, written: &str, parts: bool) -> Vec<String> {
-        let modules = self.program.modules;
-        let Some(prelude) = modules.prelude() else {
-            return Vec::new();
-        };
-        let tree = (self.program.trees)(prelude);
-        let symbols = self.program.symbols;
-        let known = tree.known_as(written, self.from, modules);
-        let known = known.filter(|other| parts || other.owner.is_none());
-        let mut known: Vec<_> = known.map(|other| other.real(symbols)).collect();
-        for import in &tree.imports {
-            let Some(file) = modules.find(&import.path) else {
-                continue;
-            };
-            let passed_on = |name| import.names.iter().any(|imported| imported.name == name);
-            let others = (self.program.trees)(file).known_as(written, self.from, modules);
-            let others = others.filter(|other| other.owner.is_none() && passed_on(other.name));
-            known.extend(others.map(|other| self.program.text(other.name)));
-        }
-        known
     }
 
     /// Says which import brings the module with this name, which stands before a dot.
@@ -470,4 +442,34 @@ impl<'program> Missing<'program> {
         }
         import.written(path, symbols)
     }
+}
+
+/// The report about two imports of one module, with the one line that says the same.
+pub(crate) fn imported_twice(program: &Program<'_>, same: &[&Import], place: Location) -> Report {
+    let path = same.first().map_or("", |import| &import.path);
+    let binding = same.first().and_then(|import| import.binding);
+    let binding = binding.map_or(String::new(), |name| program.text(name));
+    let alias = if path.rsplit('/').next() == Some(&binding) {
+        String::new()
+    } else {
+        format!(" as {binding}")
+    };
+    let mut names: Vec<String> = Vec::new();
+    let all = same.iter().flat_map(|import| &import.names);
+    for imported in all {
+        let name = program.text(imported.name);
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let with = if names.is_empty() {
+        String::new()
+    } else {
+        format!(" with {}", names.join(", "))
+    };
+    let message = format!("`{path}` is imported twice");
+    let note = format!(
+        "write one line, which gives the name `{binding}` as well: `import {path}{alias}{with}`"
+    );
+    Report::new(SpecRule::MOD_08, place, message).note(note)
 }

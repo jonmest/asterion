@@ -14,7 +14,7 @@ test "a number is rounded to the nearest one, and away from zero in the middle" 
   assert(rounded("0.5", 0) == "1" && rounded("0.49", 0) == "0" && rounded("-0.4", 0) == "0")
   assert(rounded("99.995", 2) == "100" && rounded("1099.5", 0) == "1100")
   assert(rounded("1.5", 9) == "1.5" && rounded("0", 0) == "0")
-  assert((try exact("1.005").rounded(2).with_places(2)) == Ok("1.01"))
+  assert(exact("1.005").rounded(2).with_places(2) == "1.01")
 }
 
 test "a division says how many places it keeps" {
@@ -27,4 +27,32 @@ test "a division says how many places it keeps" {
 
 test "nothing is divided by zero" {
   assert(divided("1", "0", 2) == None && divided("0", "0.00", 2) == None)
+}
+
+test "exact numbers come from floating-point numbers and go back" {
+  assert(Decimal.from_f64(0.1) == Some(exact("0.1")))
+  assert(Decimal.from_f64(-12.5) == Some(exact("-12.5")))
+  assert(Decimal.from_f64(1.5e-7) == Some(exact("0.00000015")))
+  assert(Decimal.from_f64(-1.0e22) == Some(exact("-10000000000000000000000")))
+  assert(
+    Decimal.from_f64(0.0) == Some(Decimal.zero()) && Decimal.from_f64(-0.0) == Some(Decimal.zero()),
+  )
+  assert(Decimal.from_f64(0.0 / 0.0) == None && Decimal.from_f64(1.0 / 0.0) == None)
+  for number in [0.1, -2.5, 1.0e300, 5.0e-324, f64.largest()] {
+    assert(Decimal.from_f64(number).map(fn(exact) exact.round_to_f64()) == Some(number))
+  }
+  assert(exact("0.1000000000000000055").round_to_f64() == 0.1)
+  let large = Decimal.from_f64(f64.largest()).expect("a finite number") * exact("10")
+  assert(large.round_to_f64() == 1.0 / 0.0 && (-large).round_to_f64() == -1.0 / 0.0)
+}
+
+test "a number without its sign" {
+  assert(exact("-2.50").abs() == exact("2.5") && exact("2.5").abs() == exact("2.5"))
+  assert(Decimal.zero().abs() == Decimal.zero())
+}
+
+test "an exact number that is written in the program" {
+  assert(decimal"2.35" == exact("2.35") && decimal"-0.50" == exact("-0.5"))
+  let prices = Map.from_array([("tea", decimal"2.35"), ("bread", decimal"3")])
+  assert(prices.get("bread") == Some(Decimal.from(3)))
 }

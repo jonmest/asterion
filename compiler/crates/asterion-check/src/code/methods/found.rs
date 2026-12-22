@@ -8,6 +8,7 @@ use asterion_spec::SpecRule;
 use crate::checked::Evidence;
 use crate::checker::Checker;
 use crate::code::calls::Call;
+use crate::code::calls::Used;
 use crate::traits::calls::Form;
 use crate::traits::search::Search;
 use crate::types::mismatch::{Because, Want};
@@ -48,7 +49,12 @@ impl<'program> Checker<'program, '_> {
             name,
             arguments,
         } = call;
-        let ty = self.expr(receiver, None);
+        let ty = if self.may_need_result(receiver, name) {
+            let used = Used::Method { call: id, name };
+            self.as_result(receiver, used, |checker| checker.expr(receiver, None))
+        } else {
+            self.expr(receiver, None)
+        };
         let callable = match self.method(ty, call) {
             Ok(item) => self.function(id, item, self.node(id)),
             Err(error) => Err(error),
@@ -309,15 +315,17 @@ impl<'program> Checker<'program, '_> {
         let Some(of) = self.context.prelude_trait(trait_name) else {
             return false;
         };
+        let before = self.unifier.variable_count();
         let mut search = Search::new(self.context, self.signature, &mut self.unifier);
-        search
-            .find(ty, of)
-            .is_ok_and(|found| found != Evidence::Error)
+        let found = search.find(ty, of);
+        // Nobody asks for the types that the search tried out.
+        self.unifier.discard_from(before);
+        found.is_ok_and(|found| found != Evidence::Error)
     }
 
     /// The module with the functions of a type. Types that are built into the language have one in
     /// the standard library (MOD-19).
-    pub(super) fn home(&self, ty: TyId) -> Option<FileId> {
+    pub(crate) fn home(&self, ty: TyId) -> Option<FileId> {
         match *self.unifier.get(ty) {
             Ty::Named(owner, _) => Some(owner.file),
             Ty::Primitive(primitive) => self.context.program().modules.find(&primitive.module()),
@@ -344,7 +352,7 @@ impl<'program> Checker<'program, '_> {
         modules.of_library_type(owner.file, &self.text(owner.name))
     }
 
-    pub(super) fn function_of_module(
+    pub(crate) fn function_of_module(
         &self,
         module: FileId,
         name: Symbol,
@@ -387,6 +395,6 @@ fn conversion(from: Primitive, name: &str, names: &[String]) -> Option<String> {
     Some(format!("the conversion is `{name}()`: {why}"))
 }
 
-pub(super) fn is_function(kind: &ItemKind) -> bool {
+pub(crate) fn is_function(kind: &ItemKind) -> bool {
     matches!(kind, ItemKind::Function | ItemKind::ExternFunction(_))
 }

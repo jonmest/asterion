@@ -1,6 +1,3 @@
-import std/async with Async
-import std/foreign with IO
-import std/http with Http
 import ui/components with View, button, state
 import ui/page
 import ui/routes with Routes, route
@@ -25,7 +22,7 @@ fn counter() -> Unit does View {
 
 fn app() -> Routes { routes.routes([route("/", counter)]) }
 
-fn main() -> Unit does IO, Http, Async { screen.run(app()) }
+fn main() { screen.run(app()) }
 
 test "clicks change the number" {
   visit.without_calls {

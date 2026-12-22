@@ -40,6 +40,14 @@ pub fn unused_imports(
         if program.modules.find_from(from, &import.path).is_none() {
             continue;
         }
+        // Two imports of one module were reported, and become one.
+        let mut same = tree
+            .imports
+            .iter()
+            .filter(|other| other.is_same_module(import));
+        if same.nth(1).is_some() {
+            continue;
+        }
         for (name, node) in unused(import, &used) {
             let has_failed = matches!(scope.find(name), Some(Definition::Error(_)));
             if has_failed || is_trait_in_use(import, name, (tree, program), &used) {

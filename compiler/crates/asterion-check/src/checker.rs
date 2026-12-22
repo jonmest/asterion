@@ -127,8 +127,12 @@ impl<'program> Checker<'program, '_> {
                     }
                     self.visible.push(*local);
                 }
-                row = self.own_row(&function.effects);
-                limit = Limit::Signature;
+                limit = if function.finds_effects {
+                    Limit::Main
+                } else {
+                    Limit::Signature
+                };
+                row = self.own_effects(function);
                 Want {
                     ty: self.own_type(function.result),
                     because: Because::Result(signature.types[function.result].node),
@@ -261,7 +265,8 @@ impl<'program> Checker<'program, '_> {
         let variables = signature.generics.iter().enumerate();
         let variables = variables.map(|(position, generic)| {
             let name = generic.name;
-            let origin = parameters::origin(signature, ParamId::new(position), name, of);
+            let origin =
+                parameters::origin(signature, ParamId::new(position), name, of, &self.context);
             let kind = if parameters::is_row_in(signature, ParamId::new(position), &self.context) {
                 VariableKind::Row
             } else {
@@ -351,6 +356,7 @@ impl<'program> Checker<'program, '_> {
         self.settle_associated_types();
         self.settle_effects(When::Last);
         self.check_effects_of_test();
+        self.check_effects_of_main();
         self.check_deferred();
         self.check_bounds();
         self.unifier.use_defaults();
@@ -359,13 +365,16 @@ impl<'program> Checker<'program, '_> {
 
     /// Reports what is left to report, and returns what was found out.
     pub(crate) fn finish(&mut self) -> Checked {
+        self.report_missing_from_signature();
         self.report_unknown();
         self.check_demands();
         self.check_numbers();
         self.check_zero_divisions();
         self.report_holes();
+        self.warn_about_stopping();
         self.check_evidence();
         self.note_placed_calls();
+        self.warn_about_unfinished();
         self.check_test_only_functions();
         self.check_tasks();
         self.check_modes();

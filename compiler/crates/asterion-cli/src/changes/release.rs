@@ -38,6 +38,8 @@ enum ReleaseError {
     Moved,
     /// The package or an earlier version of it has errors, which were shown.
     Broken(Version),
+    /// The code uses `echo` or `todo`: where it does (PRG-77).
+    Unfinished(String),
     /// The version is lower than the changes need, or exists already.
     TooLow {
         version: Version,
@@ -88,6 +90,7 @@ impl Display for ReleaseError {
                 f,
                 "the version {version} has errors, so it cannot be compared with others"
             ),
+            Self::Unfinished(places) => write!(f, "{places}"),
             Self::TooLow {
                 version,
                 before,
@@ -260,6 +263,9 @@ fn compare(
         Ok(now) => now,
         Err(error) => return Ok(Err(error)),
     };
+    if let Some(unfinished) = now.unfinished {
+        return Ok(Err(ReleaseError::Unfinished(unfinished)));
+    }
     // A version with a tag counts as its numbers (PKG-14).
     let is_related = |other: &&Release| {
         other.version.is_finished() && other.version.is_compatible(&version.finished())

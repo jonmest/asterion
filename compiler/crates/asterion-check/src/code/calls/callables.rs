@@ -187,6 +187,9 @@ impl Checker<'_, '_> {
                     let ty = self.created(item, None, node).ty;
                     self.function_of_type(id, ty, name, node)
                 }
+                FunctionOwner::Effect { effect, function } => {
+                    self.function_of_effect(id, effect, function, node)
+                }
                 FunctionOwner::Own => match self.created_by_self(None, node) {
                     Ok(created) => self.function_of_type(id, created.ty, name, node),
                     Err(error) => Err(self.poison(error)),
@@ -212,6 +215,9 @@ impl Checker<'_, '_> {
             let error = self.broken(node, "this is not a function");
             return Err(self.poison(error));
         };
+        if function.finds_effects {
+            return Err(self.called_main(node));
+        }
         // What follows from a mistake in the function is not one of its callers.
         self.note_failed(signature.error());
         let arguments = self.fresh(signature, item.name, node);

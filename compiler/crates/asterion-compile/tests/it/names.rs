@@ -58,6 +58,16 @@ fn a_function_with_another_name_in_other_languages_is_named() {
              `position` here, as in `value.position(fn(...) ...)`",
         ),
         (
+            "fn f() -> i32 { i32.MAX }",
+            "there is no function `MAX` for the type `i32`: `MAX` is called `largest` here, as in \
+             `i32.largest()`",
+        ),
+        (
+            "fn f() -> Array[i32] { Array.filled(0, 3) }",
+            "there is no function `filled` for the type `Array[_]`: `filled` is called `repeat` here, \
+             as in `Array.repeat(item, count)`",
+        ),
+        (
             "fn f() -> usize { \"abc\".length() }",
             "there is no function `length` for the type `String`: `length` is called `byte_len` or \
              `char_count` here",
@@ -139,16 +149,10 @@ fn a_name_that_is_not_declared_is_named() {
 // [MOD-32]
 #[test]
 fn a_name_that_only_looks_alike_is_not_suggested() {
-    compare(&[
-        (
-            "fn f() -> Array[i32] { [1].filled(3) }",
-            "there is no function `filled` for the type `Array[i32]`: ",
-        ),
-        (
-            "fn f() -> i32 { i32.MAX }",
-            "there is no function `MAX` for the type `i32`: ",
-        ),
-    ]);
+    compare(&[(
+        "fn f() -> Bool { true.nit() }",
+        "there is no function `nit` for the type `Bool`: ",
+    )]);
 }
 
 // [MOD-32]

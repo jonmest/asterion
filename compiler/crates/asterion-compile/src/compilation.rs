@@ -16,6 +16,15 @@ use crate::project::{Index, Link, Prepared, Project};
 use crate::surface::{Apis, Surface};
 use crate::trust::Audited;
 
+/// A use of `echo` or `todo` of the prelude, which a program that is built does not have (PRG-77).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unfinished {
+    /// Its name.
+    pub name: String,
+    /// The path of the file in its package, and the line.
+    pub place: String,
+}
+
 /// What came out of [`compile`].
 #[derive(Debug, Default)]
 pub struct Compilation {
@@ -32,6 +41,9 @@ pub struct Compilation {
     /// The system effects in the row of `main`, sorted: everything that the program can do to the
     /// outside world (PRG-03). Empty if there is no `main`, or if the program has errors.
     pub effects: Vec<String>,
+    /// Where the program uses `echo` and `todo` outside of its tests (PRG-77). Empty if it has
+    /// errors.
+    pub unfinished: Vec<Unfinished>,
     /// Errors and warnings, sorted by their place.
     pub diagnostics: Vec<Diagnostic>,
     /// The files that the diagnostics refer to.
@@ -234,6 +246,7 @@ fn run_with(
             compilation.audit = compiled.audit;
             compilation.public_functions = compiled.public_functions;
             compilation.effects = compiled.effects;
+            compilation.unfinished = compiled.unfinished;
         }
         let modules = project.modules();
         for file in project.files() {

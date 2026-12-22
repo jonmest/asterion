@@ -52,6 +52,6 @@ pub use signature::{
 };
 pub use source_map::{Declaration, Member, SourceMap, declarations};
 pub use types::{
-    EffectNames, EffectRef, FunctionType, Mode, ParamId, Row, Target, TypeId, TypeRef, copy_effect,
-    copy_row, copy_type, stands_for_itself,
+    EffectNames, EffectRef, FunctionType, MAIN, Mode, PUBLIC_MAIN, ParamId, Row, Target, TypeId,
+    TypeRef, copy_effect, copy_row, copy_type, stands_for_itself,
 };

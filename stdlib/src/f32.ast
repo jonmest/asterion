@@ -1,6 +1,6 @@
 /// Functions for `f32`.
 
-import std/number with ParseError
+import std/number with ParseError, rounded_text, without_exponent
 
 extern "intrinsic" {
   fn is_decimal_number(text: local String) -> Bool does ()
@@ -46,6 +46,26 @@ pub fn parse(text: local String) -> f32 does Fail[ParseError] {
   }
   number
 }
+
+/// The number as text with exactly `places` digits after the `.`. It rounds the digits that
+/// `"${value}"` shows, and in the middle between two, it takes the one that is further from 0:
+/// `1.005` with two places is `1.01`. `NaN` and the infinite numbers have no digits and stay as they
+/// are.
+pub fn with_places(value: f32, places: usize) -> String {
+  let text = "${value}"
+  if value.is_finite() { rounded_text(without_exponent(text), places) } else { text }
+}
+
+/// The circumference of a circle divided by its diameter, 3.1415927.
+pub fn pi() -> f32 { 3.1415927 }
+
+/// The smallest finite value of the type, -3.4028235e38.
+/// also: MIN, MIN_VALUE, min_value
+pub fn smallest() -> f32 { -3.4028235e38 }
+
+/// The largest finite value of the type, 3.4028235e38.
+/// also: MAX, MAX_VALUE, max_value
+pub fn largest() -> f32 { 3.4028235e38 }
 
 /// The square root. A negative number gives `NaN`.
 pub fn sqrt(value: f32) -> f32 { sqrt_f32(value) }

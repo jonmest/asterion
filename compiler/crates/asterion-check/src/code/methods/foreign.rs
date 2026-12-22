@@ -1,10 +1,39 @@
 //! Functions of other languages that no single function does here, and what to write instead. The
 //! others are in the comments of the library, as `/// also: drop` (MOD-32).
 
+use asterion_resolve::Primitive;
+
 /// Functions of arrays and lists.
 const ITEMS: &[(&[&str], &str)] = &[(
     &["for_each", "foreach", "each"],
     "to do something with each element, write `for item in items { ... }`",
+)];
+
+/// Ways to make an array.
+const NEW_ARRAYS: &[(&[&str], &str)] = &[(
+    &["new", "make", "init", "generate", "with_len"],
+    "an empty array is `[]`, `Array.repeat(item, count)` repeats one element, and \
+     `(0..count).map(fn(position) ...)` makes each one",
+)];
+
+/// Functions of ranges.
+const RANGE: &[(&[&str], &str)] = &[(
+    &[
+        "count",
+        "enumerate",
+        "filter_map",
+        "find",
+        "flat_map",
+        "fold",
+        "is_empty",
+        "len",
+        "position",
+        "reduce",
+        "sum",
+        "to_list",
+        "zip",
+    ],
+    "an array has more functions: write `(0..10).to_array()` first",
 )];
 
 /// Functions of text.
@@ -32,16 +61,29 @@ const TEXT: &[(&[&str], &str)] = &[
     ),
 ];
 
+/// Functions of numbers.
+const NUMBERS: &[(&[&str], &str)] = &[(
+    &["to_fixed", "round_to", "format", "to_precision"],
+    "a text with two decimal places is `value.with_places(2)`, for an `f64` or a `Decimal`",
+)];
+
 /// What to write instead of a function `name` of the type `owner`, if another language has it.
 pub(super) fn advice(owner: &str, name: &str) -> Option<&'static str> {
-    let known = if owner == "String" {
-        TEXT
-    } else if owner == "List" || owner.starts_with("Array") {
-        ITEMS
+    let known: &[&[_]] = if owner == "String" {
+        &[TEXT]
+    } else if owner == "List" {
+        &[ITEMS]
+    } else if owner.starts_with("Array") {
+        &[ITEMS, NEW_ARRAYS]
+    } else if owner == "Range" {
+        &[RANGE]
+    } else if Primitive::named(owner).is_some_and(Primitive::is_number) {
+        &[NUMBERS]
     } else {
         return None;
     };
     let name = &*asterion_resolve::snake_case(name);
-    let found = known.iter().find(|(names, _)| names.contains(&name));
+    let mut known = known.iter().copied().flatten();
+    let found = known.find(|(names, _)| names.contains(&name));
     found.map(|(_, advice)| *advice)
 }

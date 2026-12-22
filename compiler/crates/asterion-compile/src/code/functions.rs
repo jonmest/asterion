@@ -118,6 +118,7 @@ impl Lowering<'_, '_> {
         arguments: &[Argument],
     ) -> Result<Expr, ErrorReported> {
         let mut used = self.used_function(name)?;
+        let first = arguments.first().map(|argument| argument.value);
         let Ordered {
             steps,
             mut arguments,
@@ -126,8 +127,13 @@ impl Lowering<'_, '_> {
         // told where the call is (MODE-26).
         if let Some(Placed::Library(twin)) = self.code.checked.placed.get(&call) {
             let twin = twin.clone();
+            let is_echo = self.code.context.is_echo(used.function);
             used = self.used(&twin, self.node(name))?;
-            let place = self.place_of(call).unwrap_or_default();
+            let place = match first {
+                Some(value) if is_echo => self.place_of_echo(value),
+                _ => self.place_of(call),
+            };
+            let place = place.unwrap_or_default();
             let place = self.value(Literal::String(place));
             arguments = [&[place], &arguments[..]].concat().into();
         }
@@ -226,9 +232,18 @@ impl Lowering<'_, '_> {
                 let literal = self.literal(literal, Some(default.ty), node)?;
                 Expr::Literal(expressions::negative(literal))
             }
+            DefaultValue::Empty => {
+                let elements = Box::default();
+                let ty = self.default_type(default, node)?;
+                if let asterion_core::Ty::Array(_) = ty {
+                    Expr::Array { ty, elements }
+                } else {
+                    let rest = None;
+                    Expr::List { ty, elements, rest }
+                }
+            }
             DefaultValue::Variant(name) => {
-                let ty = self.code.translation().ty(default.ty);
-                let ty = ty.ok_or_else(|| self.broken(node, "a type is not in Core"))?;
+                let ty = self.default_type(default, node)?;
                 Expr::Create {
                     ty,
                     variant: Some(self.code.project.text(name)),
@@ -247,6 +262,15 @@ impl Lowering<'_, '_> {
             }
         };
         Ok(self.expressions.alloc(value))
+    }
+
+    fn default_type(
+        &mut self,
+        default: Defaulted,
+        node: NodeId,
+    ) -> Result<asterion_core::Ty, ErrorReported> {
+        let ty = self.code.translation().ty(default.ty);
+        ty.ok_or_else(|| self.broken(node, "a type is not in Core"))
     }
 
     /// The function that an expression refers to.

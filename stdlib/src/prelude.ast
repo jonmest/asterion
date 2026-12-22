@@ -123,6 +123,7 @@ pub trait NoFail {}
 
 extern "intrinsic" {
   fn stop(message: local String) -> Never does ()
+  fn write_note(text: local String) -> Unit does ()
   fn quote(text: local String) -> String does ()
   fn quote_character(character: Char) -> String does ()
   fn byte_length(text: local String) -> usize does ()
@@ -144,6 +145,28 @@ pub fn panic(message: local String) -> Never { stop(message) }
 pub(pkg) fn panic_at(place: local String, message: local String) -> Never {
   if byte_length(place) == 0 { stop(message) } else { stop("${message}\n  ${place}") }
 }
+
+/// Writes a value to the standard error and gives it back, to find a mistake: the place and the code
+/// of the call, and the `Debug` text of the value. It works in every function and test, and is no
+/// effect. Every use gets a warning, and `asterion build` and `asterion publish` refuse it.
+/// also: dbg, inspect
+pub fn echo[T: Debug](value: T) -> T {
+  write_note(value.debug())
+  value
+}
+
+/// The same with the place and the code of the value before it.
+fn echo_at[T: Debug](place: local String, value: T) -> T {
+  write_note("${place} = ${value.debug()}")
+  value
+}
+
+/// Stands for code that still has to be written, whatever its type is, and stops the program when
+/// it runs. Every use gets a warning, and `asterion build` and `asterion publish` refuse it.
+/// also: unimplemented, not_implemented
+pub fn todo() -> Never { stop("this still has to be written") }
+
+fn todo_at(place: local String) -> Never { panic_at(place, "this still has to be written") }
 
 // The compiler calls `assertion_failed` or `comparison_failed` when the condition of `assert` is
 // false (MOD-23).
@@ -685,52 +708,175 @@ impl[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F: Debug] Debug for (A, B
 }
 
 /// Whole numbers, which ranges can count.
-trait Step: Ord {
+pub trait Step: Ord {
   /// The number after this one.
-  fn after(self) -> Self
+  fn number_after(self) -> Self
+  /// The number before this one.
+  fn number_before(self) -> Self
+  /// How many numbers of the type are smaller.
+  fn place_of_number(self) -> u64
+  /// The number that this many numbers of the type are smaller than.
+  fn number_at(place: u64) -> Self
 }
 
-impl Step for i8 { fn after(self) -> Self { self + 1 } }
-impl Step for i16 { fn after(self) -> Self { self + 1 } }
-impl Step for i32 { fn after(self) -> Self { self + 1 } }
-impl Step for i64 { fn after(self) -> Self { self + 1 } }
-impl Step for u8 { fn after(self) -> Self { self + 1 } }
-impl Step for u16 { fn after(self) -> Self { self + 1 } }
-impl Step for u32 { fn after(self) -> Self { self + 1 } }
-impl Step for u64 { fn after(self) -> Self { self + 1 } }
-impl Step for usize { fn after(self) -> Self { self + 1 } }
+impl Step for i8 {
+  fn number_after(self) -> Self { self + 1 }
+  fn number_before(self) -> Self { self - 1 }
+  fn place_of_number(self) -> u64 { whole(self.to_i64() + 128) }
+  fn number_at(place: u64) -> Self { (narrow(place) - 128).try_to_i8().unwrap_or(0) }
+}
 
-/// Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it.
+impl Step for i16 {
+  fn number_after(self) -> Self { self + 1 }
+  fn number_before(self) -> Self { self - 1 }
+  fn place_of_number(self) -> u64 { whole(self.to_i64() + 32768) }
+  fn number_at(place: u64) -> Self { (narrow(place) - 32768).try_to_i16().unwrap_or(0) }
+}
+
+impl Step for i32 {
+  fn number_after(self) -> Self { self + 1 }
+  fn number_before(self) -> Self { self - 1 }
+  fn place_of_number(self) -> u64 { whole(self.to_i64() + 2147483648) }
+  fn number_at(place: u64) -> Self { (narrow(place) - 2147483648).try_to_i32().unwrap_or(0) }
+}
+
+impl Step for i64 {
+  fn number_after(self) -> Self { self + 1 }
+  fn number_before(self) -> Self { self - 1 }
+  // The first half of the numbers is below 0.
+  fn place_of_number(self) -> u64 {
+    if self < 0 { whole(self + 9223372036854775807 + 1) } else { whole(self) + 9223372036854775808 }
+  }
+  fn number_at(place: u64) -> Self {
+    if place < 9223372036854775808 {
+      narrow(place) - 9223372036854775807 - 1
+    } else {
+      narrow(place - 9223372036854775808)
+    }
+  }
+}
+
+impl Step for u8 {
+  fn number_after(self) -> Self { self + 1 }
+  fn number_before(self) -> Self { self - 1 }
+  fn place_of_number(self) -> u64 { self.to_u64() }
+  fn number_at(place: u64) -> Self { place.try_to_u8().unwrap_or(0) }
+}
+
+impl Step for u16 {
+  fn number_after(self) -> Self { self + 1 }
+  fn number_before(self) -> Self { self - 1 }
+  fn place_of_number(self) -> u64 { self.to_u64() }
+  fn number_at(place: u64) -> Self { place.try_to_u16().unwrap_or(0) }
+}
+
+impl Step for u32 {
+  fn number_after(self) -> Self { self + 1 }
+  fn number_before(self) -> Self { self - 1 }
+  fn place_of_number(self) -> u64 { self.to_u64() }
+  fn number_at(place: u64) -> Self { place.try_to_u32().unwrap_or(0) }
+}
+
+impl Step for u64 {
+  fn number_after(self) -> Self { self + 1 }
+  fn number_before(self) -> Self { self - 1 }
+  fn place_of_number(self) -> u64 { self }
+  fn number_at(place: u64) -> Self { place }
+}
+
+impl Step for usize {
+  fn number_after(self) -> Self { self + 1 }
+  fn number_before(self) -> Self { self - 1 }
+  fn place_of_number(self) -> u64 { self.to_u64() }
+  fn number_at(place: u64) -> Self { place.try_to_usize().unwrap_or(0) }
+}
+
+/// A number that is not negative.
+fn whole(number: i64) -> u64 { number.try_to_u64().unwrap_or(0) }
+
+/// A number that fits `i64`.
+fn narrow(number: u64) -> i64 { number.try_to_i64().unwrap_or(0) }
+
+/// Whole numbers at equal distances. `a..b` is from `a` up to, but not including, `b`, and `a..=b`
+/// is with `b`. If `last` is smaller than `first`, the numbers go down.
 /// also: Interval
-pub opaque type Range[T] = { from: T, to: T, has_end: Bool }
+pub opaque type Range[T] = { first: T, last: T, step: u64, is_empty: Bool }
 
 /// `from..to`
-fn range[T: Step](from: T, to: T) -> Range[T] { Range { from, to, has_end: false } }
+fn range[T: Step](from: T, to: T) -> Range[T] {
+  if from < to {
+    Range { first: from, last: to.number_before(), step: 1, is_empty: false }
+  } else {
+    Range { first: from, last: from, step: 1, is_empty: true }
+  }
+}
 
 /// `from..=to`
-fn range_with_end[T: Step](from: T, to: T) -> Range[T] { Range { from, to, has_end: true } }
+fn range_with_end[T: Step](from: T, to: T) -> Range[T] {
+  if from <= to {
+    Range { first: from, last: to, step: 1, is_empty: false }
+  } else {
+    Range { first: from, last: from, step: 1, is_empty: true }
+  }
+}
+
+/// `Range.reverse` of `std/range`.
+pub(pkg) fn range_backwards[T](range: Range[T]) -> Range[T] {
+  { range with first: range.last, last: range.first }
+}
+
+/// `Range.step_by` of `std/range`, for a `count` that is not 0.
+pub(pkg) fn range_with_step[T: Step](range: Range[T], count: usize) -> Range[T] {
+  let (first, last) = (range.first.place_of_number(), range.last.place_of_number())
+  let distance = if first < last { last - first } else { first - last }
+  let count = count.to_u64()
+  let rounds = distance / range.step / count
+  if rounds == 0 { return { range with last: range.first } }
+  // It is not larger than the distance.
+  let step = range.step * count
+  let way = rounds * step
+  { range with last: T.number_at(if first < last { first + way } else { first - way }), step }
+}
+
+/// `Range.contains` of `std/range`.
+pub(pkg) fn is_in_range[T: Step](range: Range[T], number: T) -> Bool {
+  let (low, high) = if range.first < range.last {
+    (range.first, range.last)
+  } else {
+    (range.last, range.first)
+  }
+  if range.is_empty || number < low || number > high { return false }
+  (number.place_of_number() - low.place_of_number()) % range.step == 0
+}
 
 /// The state is the next number, if there is one. A range can end at the largest number of its type,
 /// so nothing calculates the number after the last one.
 impl[T: Step] Iter for Range[T] {
   type Item = T
   type State = Option[T]
-  fn start(self) -> Option[T] {
-    if self.from < self.to || self.has_end && self.from == self.to { Some(self.from) } else { None }
-  }
+  fn start(self) -> Option[T] { if self.is_empty { None } else { Some(self.first) } }
   fn next(self, state: Option[T]) -> Option[(T, Option[T])] {
     match state {
-      None => None
-      // A state that is not from this range, or the end without the upper end.
-      Some(number) => match Ord.compare(number, self.to) {
-        Greater => None
-        Equal => if self.has_end { Some((number, None)) } else { None }
-        Less => {
-          let after = number.after()
-          Some((number, Some(after)))
-        }
+      Some(number) if !self.is_empty => match Ord.compare(number, self.last) {
+        Equal => Some((number, None))
+        Less if self.first < self.last => Some((number, Some(self.following(number))))
+        Greater if self.first > self.last => Some((number, Some(self.following(number))))
+        // A state that is not from this range.
+        _ => None
       }
+      _ => None
     }
+  }
+}
+
+/// The number after `number` in a range, which has one.
+fn following[T: Step](range: Range[T], number: T) -> T {
+  let goes_up = range.first < range.last
+  if range.step == 1 {
+    if goes_up { number.number_after() } else { number.number_before() }
+  } else {
+    let place = number.place_of_number()
+    T.number_at(if goes_up { place + range.step } else { place - range.step })
   }
 }
 

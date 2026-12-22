@@ -1,6 +1,6 @@
 /// Functions for `i64`.
 
-import std/number with ParseError
+import std/number with ParseError, parse_signed_hex, signed_hex
 
 extern "intrinsic" {
   fn is_whole_number(text: local String) -> Bool does ()
@@ -36,6 +36,25 @@ pub fn parse(text: local String) -> i64 does Fail[ParseError] {
     Fail.raise(ParseError.OutOfRange)
   }
   read_i64(text)
+}
+
+/// The smallest value of the type, -9223372036854775808.
+/// also: MIN, MIN_VALUE, min_value
+pub fn smallest() -> i64 { -9223372036854775808 }
+
+/// The largest value of the type, 9223372036854775807.
+/// also: MAX, MAX_VALUE, max_value
+pub fn largest() -> i64 { 9223372036854775807 }
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
+/// also: hex
+pub fn to_hex(value: i64) -> String { signed_hex(value) }
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
+/// in the text, not even `0x`.
+/// also: from_hex, from_str_radix
+pub fn parse_hex(text: local String) -> i64 does Fail[ParseError] {
+  parse_signed_hex(text)
 }
 
 pub fn round_to_f64(value: i64) -> f64 { convert_i64_to_f64(value) }

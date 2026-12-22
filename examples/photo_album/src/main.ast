@@ -8,8 +8,7 @@
 import std/async with Async
 import std/clock with Clock, Duration
 import std/env with Env
-import std/files with Files
-import std/http with Http, HttpError, HttpServer, Refusal, Response, Route
+import std/http with HttpServer, Refusal, Response, Route
 import std/http/route
 import std/json
 import std/objects with ObjectError, Objects, about
@@ -103,7 +102,7 @@ fn page() -> String {
 /// The effects of the service.
 effect Service = HttpServer, Async, Clock, Random
 
-fn main() -> Unit does Console, Env, Files, Http, Service, Fail[ObjectError], Fail[HttpError] {
+fn main() {
   Console.print_line("the album is at http://localhost:8092")
   if (try Env.var("OBJECTS_ADDRESS")).is_ok() {
     with server.keep(server.options_from_env())

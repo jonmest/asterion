@@ -13,14 +13,18 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{text, values};
 
+use super::permissions::{self, Access, NEW_FILE, PRIVATE};
 use super::problems::{self, Call, Failed, FileProblem};
-use super::replacing::{self, NEW_FILE, Replacing};
+use super::replacing::{self, Replacing};
 use crate::handles::{self, Handle};
 use crate::reactor::{self, Work};
 use crate::results;
 
 /// The most that one read of the system takes.
 const PART: usize = 1 << 20;
+
+/// The position of the variant `Private` of `Mode`.
+const PRIVATE_MODE: u16 = 5;
 
 /// What `read_line` reads of the system at a time.
 const LINE_PART: usize = 65536;
@@ -49,7 +53,7 @@ static OPEN: Mutex<BTreeMap<u64, Shared>> = Mutex::new(BTreeMap::new());
 /// An open file that work on several threads can use.
 type Shared = Arc<Mutex<OpenFile>>;
 
-/// What a file is opened for: the variants of `Mode`.
+/// What a file is opened for: the variants of `Mode` without `Private`, which is an `Access`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Read,
@@ -63,9 +67,9 @@ enum Mode {
 #[must_use]
 pub fn open(path: u64, mode: u64) -> Pair {
     let path = text::string(path);
-    let mode = mode_of(mode);
+    let (mode, access) = mode_of(mode);
     let given = path.clone();
-    let opened = reactor::wait_blocking(Work::File, move || open_file(given, mode));
+    let opened = reactor::wait_blocking(Work::File, move || open_file(given, mode, access));
     results::answer(opened, |result| match result {
         Ok(file) => {
             let number = handles::number(Handle::File);
@@ -78,27 +82,39 @@ pub fn open(path: u64, mode: u64) -> Pair {
     })
 }
 
-fn mode_of(mode: u64) -> Mode {
-    match Shape::from_word(memory::read(mode, SHAPE)).map(|shape| shape.tag) {
+/// The mode in a value of `Mode`, and whether `Private` is around it.
+fn mode_of(mut value: u64) -> (Mode, Access) {
+    let mut access = Access::Usual;
+    let tag = loop {
+        match Shape::from_word(memory::read(value, SHAPE)).map(|shape| shape.tag) {
+            Some(PRIVATE_MODE) => {
+                access = Access::Private;
+                value = objects::field(value, 0);
+            }
+            tag => break tag,
+        }
+    };
+    let mode = match tag {
         Some(1) => Mode::Write,
         Some(2) => Mode::Append,
         Some(3) => Mode::CreateNew,
         Some(4) => Mode::Replace,
         Some(_) | None => Mode::Read,
-    }
+    };
+    (mode, access)
 }
 
 /// Opens a file as Node does with the flags `r`, `w`, `a`, and `wx`. A folder is `IsFolder`.
-fn open_file(path: String, mode: Mode) -> Result<OpenFile, FileProblem> {
+fn open_file(path: String, mode: Mode, access: Access) -> Result<OpenFile, FileProblem> {
     let call = Call {
         name: "open",
         path: Some(&path),
         to: None,
     };
     let opened = match mode {
-        Mode::Replace => replacing::open(&path),
+        Mode::Replace => replacing::open(&path, access),
         Mode::Read | Mode::Write | Mode::Append | Mode::CreateNew => {
-            options(mode).open(&path).map(|file| (file, None))
+            open_at(&path, mode, access).map(|file| (file, None))
         }
     };
     let (file, replacing) = opened.map_err(|error| problems::of(&error, call))?;
@@ -119,17 +135,26 @@ fn open_file(path: String, mode: Mode) -> Result<OpenFile, FileProblem> {
     })
 }
 
-/// How the system opens a file at its own path.
-fn options(mode: Mode) -> OpenOptions {
+/// Opens the file at its own path. One that is there already becomes private, if it has to, before
+/// anything in it changes.
+fn open_at(path: &str, mode: Mode, access: Access) -> io::Result<File> {
+    let is_private = access == Access::Private;
     let mut options = OpenOptions::new();
-    options.mode(NEW_FILE);
+    options.mode(if is_private { PRIVATE } else { NEW_FILE });
     match mode {
-        Mode::Read => options.read(true),
-        Mode::Write | Mode::Replace => options.write(true).create(true).truncate(true),
+        Mode::Read => return options.read(true).open(path),
+        Mode::Write | Mode::Replace => options.write(true).create(true).truncate(!is_private),
         Mode::Append => options.append(true).create(true),
         Mode::CreateNew => options.write(true).create_new(true),
     };
-    options
+    let file = options.open(path)?;
+    if is_private && file.metadata()?.is_file() {
+        permissions::set(&file, PRIVATE)?;
+        if mode == Mode::Write {
+            file.set_len(0)?;
+        }
+    }
+    Ok(file)
 }
 
 /// The open file of a `File`. Panics for a file that was closed.
@@ -340,14 +365,14 @@ fn remove(number: u64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Mode, open_file};
+    use super::{Access, Mode, open_file};
     use crate::files::problems::FileProblem;
 
     #[test]
     fn a_folder_cannot_be_opened_as_a_file() {
-        let opened = open_file("/".to_owned(), Mode::Read);
+        let opened = open_file("/".to_owned(), Mode::Read, Access::Usual);
         assert!(matches!(opened, Err(FileProblem::IsFolder)));
-        let missing = open_file("/no/such/file".to_owned(), Mode::Read);
+        let missing = open_file("/no/such/file".to_owned(), Mode::Read, Access::Usual);
         assert!(matches!(missing, Err(FileProblem::NotFound)));
     }
 }
