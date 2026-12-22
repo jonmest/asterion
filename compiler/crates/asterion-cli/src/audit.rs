@@ -65,7 +65,7 @@ impl Reaching {
         };
         let used = follow.used(&reach, start, None);
         let tests_used = match files {
-            Files::WithTests => {
+            Files::WithTests | Files::Everything => {
                 let tests = program.reach(Entry::Tests);
                 follow.used(&tests, Start::Tests, Some(&reach))
             }
@@ -222,18 +222,25 @@ pub(crate) fn reached(compilation: &Compilation, places: &[Place], files: Files)
         return Reached::Everything;
     };
     let (start, reach) = match files {
-        Files::Program if program.main.is_some() => (Start::Main, program.reach(Entry::Main)),
+        Files::Program | Files::Everything if program.main.is_some() => {
+            (Start::Main, program.reach(Entry::Main))
+        }
         Files::WithTests if !program.tests.is_empty() => {
             (Start::Tests, program.reach(Entry::Tests))
         }
-        Files::Program | Files::WithTests => return Reached::Everything,
+        Files::Program | Files::WithTests | Files::Everything => return Reached::Everything,
     };
     let follow = Follow {
         compilation,
         program,
         places,
     };
-    Reached::Some(follow.used(&reach, start, None))
+    let mut used = follow.used(&reach, start, None);
+    if files == Files::Everything {
+        let tests = follow.used(&program.reach(Entry::Tests), Start::Tests, Some(&reach));
+        used.extend(tests);
+    }
+    Reached::Some(used)
 }
 
 /// How `asterion audit` follows the code of a program to the foreign code of its dependencies.
@@ -387,7 +394,7 @@ fn everything_missing(
     let missing = foreign.filter(|package| !trusted.contains(&package.name));
     let missing = missing.filter(|package| match files {
         Files::Program => !only_for_tests.contains(&package.name),
-        Files::WithTests => true,
+        Files::WithTests | Files::Everything => true,
     });
     let missing = missing.map(|package| {
         let name = &package.name;

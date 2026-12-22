@@ -8,6 +8,8 @@ use std::process::ExitCode;
 #[path = "templates/app.rs"]
 mod app;
 
+use clap::ArgMatches;
+
 use crate::disk;
 use crate::packages::manifest::{self, FILE, ManifestError};
 use crate::packages::workspace_edit;
@@ -23,6 +25,23 @@ pub(crate) enum Kind {
     Page,
     /// A workspace with an API, a page, and its service (PKG-30).
     App,
+}
+
+impl Kind {
+    /// The kind that the arguments of `asterion new` or `asterion init` ask for (PKG-20).
+    pub(crate) fn of(arguments: &ArgMatches) -> Self {
+        // `asterion init` has no `--app`.
+        let is_given = |flag| matches!(arguments.try_get_one(flag), Ok(Some(true)));
+        if is_given("library") {
+            Self::Library
+        } else if is_given("page") {
+            Self::Page
+        } else if is_given("app") {
+            Self::App
+        } else {
+            Self::Program
+        }
+    }
 }
 
 /// Where the text of a template has the name of the package.

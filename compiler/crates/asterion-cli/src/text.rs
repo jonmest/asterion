@@ -11,7 +11,7 @@ use asterion_render::{Color, Sources, visible};
 use asterion_span::{FileId, SourceFiles, Span, TextRange, TextSize};
 use asterion_spec::SpecRule;
 
-use crate::disk;
+use crate::{command_line, disk};
 
 /// Reads the file at `path`. If that does not work, says why and returns nothing.
 pub(crate) fn read(path: &Path, err: &mut impl Write) -> io::Result<Option<String>> {
@@ -136,8 +136,8 @@ pub(crate) fn color_variable() -> Option<&'static str> {
 /// and without `NO_COLOR`. Every command accepts `--color`, and only messages and the results of
 /// tests read it, so it is read here from the command line again instead of being passed through
 /// every command.
-fn color(output: &impl IsTerminal) -> Color {
-    let matches = crate::command().try_get_matches_from(disk::arguments());
+pub(crate) fn color(output: &impl IsTerminal) -> Color {
+    let matches = command_line::command().try_get_matches_from(disk::arguments());
     let chosen = matches.ok().and_then(|matches| chosen(&matches));
     match chosen.as_deref() {
         Some("always") => Color::Ansi,
