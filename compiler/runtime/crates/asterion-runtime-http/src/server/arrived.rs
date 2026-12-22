@@ -155,9 +155,9 @@ fn url_and_headers<B>(request: &Request<B>) -> (String, u64) {
     (path.to_owned(), shapes::headers_of_map(map, host))
 }
 
-/// Whether an answer with `status` can have a body.
-fn has_body(is_head: bool, status: StatusCode) -> bool {
-    !is_head && status != StatusCode::NO_CONTENT && status != StatusCode::NOT_MODIFIED
+/// Whether an answer with `status` to a request with the method `asked` can have a body.
+fn has_body(asked: &Method, status: StatusCode) -> bool {
+    *asked != Method::HEAD && status != StatusCode::NO_CONTENT && status != StatusCode::NOT_MODIFIED
 }
 
 /// Gives a request to the program, and gives back its answer. A method that `Method` does not have
@@ -170,7 +170,7 @@ pub(crate) async fn arrived(
     let Some(method) = shapes::method_tag(request.method().as_str()) else {
         return Ok(empty(StatusCode::NOT_IMPLEMENTED));
     };
-    let is_head = request.method() == Method::HEAD;
+    let asked = request.method().clone();
     let declared = request
         .headers()
         .get(CONTENT_LENGTH)
@@ -215,7 +215,7 @@ pub(crate) async fn arrived(
     // A whole answer is sent now; a body in parts has a watch of its own.
     match &response {
         // hyper drops a body that such an answer cannot have, and the client is still there.
-        Ok(response) if response.body().is_in_parts() && has_body(is_head, response.status()) => {
+        Ok(response) if response.body().is_in_parts() && has_body(&asked, response.status()) => {
             watch.pass_on();
         }
         Ok(_) | Err(_) => watch.sent(),

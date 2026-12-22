@@ -9,7 +9,7 @@ use asterion_resolve::{
     Literal, Mode, Modules, Operation, PackageId, PackageTarget, ParamId, Payload, Row, Signature,
     SignatureKind, Trait, TypeDefinition, TypeId, TypeRef, Visibility,
 };
-use asterion_span::ItemId;
+use asterion_span::{FileId, ItemId};
 
 use crate::project::Project;
 use crate::shapes;
@@ -60,12 +60,6 @@ impl View<'_> {
         if let ItemKind::ExternFunction(_) = item.kind {
             surface.has_foreign_code = true;
         }
-        if item.visibility == Visibility::Public {
-            let module = self.modules.path_of(id.file).unwrap_or_default();
-            let targets = self.modules.targets_of(id.file).unwrap_or_default();
-            let all = surface.targets.entry(module.clone()).or_default();
-            all.extend(targets);
-        }
         let writer = Writer {
             view: *self,
             signature,
@@ -79,6 +73,7 @@ impl View<'_> {
         if item.visibility != Visibility::Public {
             return;
         }
+        self.add_targets(id.file, surface);
         let name = self.name(id);
         let is_opaque = matches!(item.kind, ItemKind::Type(_, Abstraction::Opaque));
         let generics = writer.generics(&signature.generics);
@@ -118,6 +113,14 @@ impl View<'_> {
             SignatureKind::Impl(_) | SignatureKind::Test | SignatureKind::Unsupported => return,
         };
         surface.declarations.insert(name, text);
+    }
+
+    /// Adds the targets of the module in `file` (PKG-03).
+    fn add_targets(&self, file: FileId, surface: &mut Surface) {
+        let module = self.modules.path_of(file).unwrap_or_default();
+        let targets = self.modules.targets_of(file).unwrap_or_default();
+        let all = surface.targets.entry(module.clone()).or_default();
+        all.extend(targets);
     }
 
     /// The name of a declaration with its module, such as `domain/order.Order`. A declaration of

@@ -84,15 +84,7 @@ impl Surface {
                 ))
             }));
         }
-        for (module, had) in &old.targets {
-            let Some(has) = self.targets.get(module) else {
-                continue;
-            };
-            for target in had.difference(has) {
-                let target = target.name();
-                changes.push(first(format!("`{module}` no longer works for `{target}`")));
-            }
-        }
+        changes.extend(self.lost_targets(old).map(first));
         let used = self.system_effects.difference(&old.system_effects);
         changes.extend(used.map(|effect| Change {
             number: Number::Second,
@@ -109,6 +101,20 @@ impl Surface {
 }
 
 impl Surface {
+    /// The targets that a module had and does not have any more (PKG-14).
+    fn lost_targets<'surface>(
+        &'surface self,
+        old: &'surface Self,
+    ) -> impl Iterator<Item = String> + 'surface {
+        let both = old.targets.iter().filter_map(|(module, had)| {
+            let has = self.targets.get(module)?;
+            Some((module, had.difference(has)))
+        });
+        both.flat_map(|(module, lost)| {
+            lost.map(move |target| format!("`{module}` no longer works for `{}`", target.name()))
+        })
+    }
+
     /// Whether the function `name` only has new parameters with a default value, which a call
     /// can leave out, and none of them last, where a block after a call goes (EXP-08, EXP-50). A
     /// function with a default value already cannot be used as a value, so its type does not

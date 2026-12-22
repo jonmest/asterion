@@ -175,6 +175,11 @@ fn the_client_on_native_keeps_connections_and_follows_answers_as_fetch_does() {
         in_parts.starts_with("in parts, 307: NoAnswer\n") && in_parts.contains(last),
         "{in_parts}"
     );
+    follows(&printed);
+}
+
+/// What the client prints for the answers that point elsewhere, as `fetch` of Node gives it.
+fn follows(printed: &str) {
     let end = |method: &str, bytes: u8, kind: &str| {
         format!(
             "{method} /end q=- {bytes} bytes, type {kind}, authorization secret, cookie c=1, host"
@@ -524,7 +529,7 @@ fn the_client_sends_the_default_headers_of_fetch_of_node_on_both_targets() {
         .collect::<Vec<_>>()
         .join("\n");
     expected.push_str(&posted_sorted);
-    expected.push_str("\n");
+    expected.push('\n');
     assert_eq!(printed, expected);
 }
 /// A server that answers with the request line and the headers that it received, in order.

@@ -144,22 +144,8 @@ impl Display for ManifestError {
             Self::Syntax(problem) => write!(f, "{}", problem.trim_end()),
             Self::NotYet(key) => write!(f, "`{key}` is not supported yet"),
             Self::UnknownKey(key) => write!(f, "`{key}` is not a key of `{FILE}`"),
-            Self::Target(name) => {
-                if name == "node" {
-                    f.write_str("Node is not a target: a service is a native program. ")?;
-                } else if !name.is_empty() {
-                    write!(f, "`{name}` is not a target. ")?;
-                }
-                write!(
-                    f,
-                    "`targets` is `[\"native\"]`, `[\"browser\"]`, or `[\"native\", \"browser\"]`"
-                )
-            }
-            Self::BrowserModules => write!(
-                f,
-                "`browser_modules` is for a package that is for both targets: write `targets = \
-                 [\"native\", \"browser\"]` too, or leave it out"
-            ),
+            Self::Target(name) => not_a_target(f, name),
+            Self::BrowserModules => browser_modules(f),
             Self::Workspace => write!(
                 f,
                 "this file describes a workspace, not a package: name one of its packages"
@@ -215,6 +201,28 @@ impl Display for ManifestError {
             Self::OverlappingModules { .. } => overlap(f, self),
         }
     }
+}
+
+/// Writes the error about `targets` with a value that it cannot have, which is empty if it is no text.
+fn not_a_target(f: &mut Formatter<'_>, name: &str) -> fmt::Result {
+    if name == "node" {
+        f.write_str("Node is not a target: a service is a native program. ")?;
+    } else if !name.is_empty() {
+        write!(f, "`{name}` is not a target. ")?;
+    }
+    write!(
+        f,
+        "`targets` is `[\"native\"]`, `[\"browser\"]`, or `[\"native\", \"browser\"]`"
+    )
+}
+
+/// Writes the error about `browser_modules` in a package that is not for both targets.
+fn browser_modules(f: &mut Formatter<'_>) -> fmt::Result {
+    write!(
+        f,
+        "`browser_modules` is for a package that is for both targets: write `targets = \
+         [\"native\", \"browser\"]` too, or leave it out"
+    )
 }
 
 /// Writes the error about a layer in `uses` that does not exist.

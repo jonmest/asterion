@@ -201,9 +201,7 @@ pub(crate) fn compile_files(
     };
     let mut packages = Vec::new();
     let mut places = Vec::new();
-    let trusted = found
-        .first()
-        .map_or_else(Vec::new, |first| first.trusted.clone());
+    let trusted = found.first().map(|first| first.trusted.clone());
     let only_for_tests = only_for_tests(&found);
     for (offers, package) in offers::all(&found).into_iter().zip(found) {
         let files = files_of(request.files, &packages);
@@ -217,22 +215,19 @@ pub(crate) fn compile_files(
         });
         // Only the program itself is for what a command was told to use.
         let asked = request.target.filter(|_| packages.is_empty());
-        let targets = package.targets.or_asked(asked);
         packages.push(Package {
             name: package.name,
             line: package.version.as_ref().map(Version::line),
             dependencies: package.dependencies,
             layers: package.layers,
-            targets,
+            targets: package.targets.or_asked(asked),
             offers,
             sources,
         });
     }
     let is_empty = |package: &Package| package.sources.is_empty();
     if packages.first().is_none_or(is_empty) {
-        let root = root(target.folder());
-        writeln!(err, "{}: there are no `.ast` files here", root.display())?;
-        return Ok(None);
+        return no_files(target.folder(), err);
     }
     let read = record::sources(&packages);
     let targets = packages.first().map(|package| package.targets.clone());
@@ -248,20 +243,25 @@ pub(crate) fn compile_files(
         compilation,
         places,
         targets: targets.unwrap_or_default(),
-        trusted,
+        trusted: trusted.unwrap_or_default(),
         only_for_tests,
         read,
     };
-    let problems = if request.mode == Mode::Leave || request.trust == Trust::Skipped {
-        Vec::new()
-    } else {
-        audit::problems(&compiled, request.files)
-    };
-    if compiled.compilation.program.is_some() && !problems.is_empty() {
-        reject_problems(target.folder(), problems, err)?;
-        return Ok(None);
+    let is_checked = request.mode != Mode::Leave && request.trust == Trust::Checked;
+    if is_checked && compiled.compilation.program.is_some() {
+        let problems = audit::problems(&compiled, request.files);
+        if !problems.is_empty() {
+            reject_problems(target.folder(), problems, err)?;
+            return Ok(None);
+        }
     }
     Ok(Some(compiled))
+}
+
+/// Reports that the package in `folder` has no code.
+fn no_files(folder: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
+    let folder = root(folder).display().to_string();
+    writeln!(err, "{folder}: there are no `.ast` files here").map(|()| None)
 }
 
 /// Writes the problems about `[trust]` as errors of the manifest at `path`.

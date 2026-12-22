@@ -35,11 +35,11 @@ static READING: Mutex<()> = Mutex::new(());
 #[must_use]
 pub fn read_line() -> Pair {
     results::answer(taken(take_line), |line| match line {
-        Some(line) => {
+        Line::Text(line) => {
             let string = decode(&line);
             values::fields(0, &[string], 1)
         }
-        None => values::fields(1, &[], 0),
+        Line::End => values::fields(1, &[], 0),
     })
 }
 
@@ -78,22 +78,34 @@ fn taken<T>(take: impl Fn(&mut Input) -> Option<T>) -> Waited<T> {
     }
 }
 
-/// The next line of the input without its line end, or `Some(None)` at the end. `None` if more has
-/// to be read first.
-fn take_line(input: &mut Input) -> Option<Option<Vec<u8>>> {
+/// What a read of a line gives.
+#[derive(Debug, PartialEq, Eq)]
+enum Line {
+    /// The line without its line end.
+    Text(Vec<u8>),
+    /// The input has ended.
+    End,
+}
+
+/// The next line of the input, or `None` if more has to be read first.
+fn take_line(input: &mut Input) -> Option<Line> {
     if let Some(position) = input.bytes.iter().position(|byte| *byte == b'\n') {
         let mut line: Vec<u8> = input.bytes.drain(..=position).collect();
         line.pop();
         if line.last() == Some(&b'\r') {
             line.pop();
         }
-        return Some(Some(line));
+        return Some(Line::Text(line));
     }
     if !input.done {
         return None;
     }
     let rest: Vec<u8> = input.bytes.drain(..).collect();
-    Some((!rest.is_empty()).then_some(rest))
+    Some(if rest.is_empty() {
+        Line::End
+    } else {
+        Line::Text(rest)
+    })
 }
 
 /// All of the input, once it ended.
@@ -142,7 +154,7 @@ mod tests {
     use asterion_runtime_objects::objects;
     use asterion_runtime_values::text;
 
-    use super::{Input, decode, take_line};
+    use super::{Input, Line, decode, take_line};
 
     #[test]
     fn a_line_ends_with_a_line_feed_and_a_carriage_return_is_dropped() {
@@ -151,12 +163,12 @@ mod tests {
             done: false,
             parts: 1,
         };
-        assert_eq!(take_line(&mut input), Some(Some(b"a".to_vec())));
-        assert_eq!(take_line(&mut input), Some(Some(b"b".to_vec())));
+        assert_eq!(take_line(&mut input), Some(Line::Text(b"a".to_vec())));
+        assert_eq!(take_line(&mut input), Some(Line::Text(b"b".to_vec())));
         assert_eq!(take_line(&mut input), None);
         input.done = true;
-        assert_eq!(take_line(&mut input), Some(Some(b"last".to_vec())));
-        assert_eq!(take_line(&mut input), Some(None));
+        assert_eq!(take_line(&mut input), Some(Line::Text(b"last".to_vec())));
+        assert_eq!(take_line(&mut input), Some(Line::End));
     }
 
     #[test]
