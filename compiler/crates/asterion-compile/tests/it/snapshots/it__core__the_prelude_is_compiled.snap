@@ -4958,174 +4958,11 @@ fn sha256(#0 bytes: Array[u8]) sha256(#0)
 fn hmac_sha256(#0 key: Array[u8], #1 bytes: Array[u8]) hmac_sha256(#0, #1)
 fn is_same(#0 bytes: Array[u8], #1 others: Array[u8]) is_same(#0, #1)
 fn hex(#0 bytes: Array[u8]) hex(#0)
-fn from_hex(#0 text: String) {
-  let #1 digits: Array[u8] = to_bytes(#0)
-  match usize.not_equal(usize.remainder(len[u8](#1), 2usize), 0usize) {
-    true => return Option[Array[u8]].None { }
-    false => ()
-  }
-  let mut #2 bytes: Array[u8] = Array[u8].of()
-  let mut #3 first: u8 = 0u8
-  {
-    let #4 items: Array[(usize, u8)] = enumerate[u8](#1)
-    let mut #5 state: usize = impl Iter for Array[T].start[(usize, u8)](#4)
-    loop0 match impl Iter for Array[T].next[(usize, u8)](#4, #5) {
-      Some{_0: ((#7 position: usize, #8 digit: u8), #6 next: usize)} => {
-        #5 = #6
-        {
-          let #9 value: u8 = match match u8.greater_or_equal(#8, 48u8) {
-            true => u8.less_or_equal(#8, 57u8)
-            false => false
-          } {
-            true => u8.subtract(#8, 48u8)
-            false => match match u8.greater_or_equal(#8, 97u8) {
-              true => u8.less_or_equal(#8, 102u8)
-              false => false
-            } {
-              true => u8.subtract(#8, 87u8)
-              false => match match u8.greater_or_equal(#8, 65u8) {
-                true => u8.less_or_equal(#8, 70u8)
-                false => false
-              } {
-                true => u8.subtract(#8, 55u8)
-                false => return Option[Array[u8]].None { }
-              }
-            }
-          }
-          match usize.equal(usize.remainder(#7, 2usize), 0usize) {
-            true => {
-              #3 = #9
-              ()
-            }
-            false => {
-              #2 = array_push_owned(#2, u8.add(u8.multiply(#3, 16u8), #9))
-              ()
-            }
-          }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  Option[Array[u8]].Some { _0: array_share(#2) }
-}
-fn base64(#0 bytes: Array[u8]) {
-  let #1 text: String = letters(#0, "+/")
-  match usize.remainder(len[u8](#0), 3usize) {
-    1usize => join(#1, "==")
-    2usize => join(#1, "=")
-    _ => #1
-  }
-}
-fn base64_url(#0 bytes: Array[u8]) letters(#0, "-_")
-fn from_base64(#0 text: String) {
-  let #1 filled: Bool = usize.equal(usize.remainder(byte_len(#0), 4usize), 0usize)
-  let #3 short: String = match (#1, strip_suffix(#0, "==")) {
-    (true, Some{_0: #2 short: String}) => #2
-    (true, None{}) => unwrap_or[String](strip_suffix(#0, "="), join(#0))
-    (false, _) => join(#0)
-  }
-  from_letters(#3, 43u8, 47u8)
-}
-fn from_base64_url(#0 text: String) from_letters(#0, 45u8, 95u8)
-fn letters(#0 bytes: Array[u8], #1 last: String) {
-  let #2 most: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-  let #3 characters: Array[u8] = to_bytes(join(#2, #1))
-  let mut #4 text: Array[u8] = Array[u8].of()
-  let mut #5 at: usize = 0usize
-  loop0 match usize.less(#5, len[u8](#0)) {
-    true => {
-      let #6 first: usize = to_usize(array_element(#0, #5))
-      let #7 second: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 1usize)), 0u8))
-      let #8 third: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 2usize)), 0u8))
-      #4 = array_push_owned(#4, array_element(#3, usize.divide(#6, 4usize)))
-      #4 = array_push_owned(#4, array_element(#3, usize.add(usize.multiply(usize.remainder(#6, 4usize), 16usize), usize.divide(#7, 16usize))))
-      match usize.less(usize.add(#5, 1usize), len[u8](#0)) {
-        true => {
-          #4 = array_push_owned(#4, array_element(#3, usize.add(usize.multiply(usize.remainder(#7, 16usize), 4usize), usize.divide(#8, 64usize))))
-          ()
-        }
-        false => ()
-      }
-      match usize.less(usize.add(#5, 2usize), len[u8](#0)) {
-        true => {
-          #4 = array_push_owned(#4, array_element(#3, usize.remainder(#8, 64usize)))
-          ()
-        }
-        false => ()
-      }
-      #5 = usize.add(#5, 3usize)
-      ()
-    }
-    false => break loop0
-  }
-  unwrap_or[String](from_bytes(array_share(#4)), "")
-}
-fn from_letters(#0 text: String, #1 plus: u8, #2 slash: u8) {
-  let mut #3 bytes: Array[u8] = Array[u8].of()
-  let mut #4 held: u32 = 0u32
-  let mut #5 bits: u32 = 0u32
-  {
-    let #6 items: Array[u8] = to_bytes(#0)
-    let mut #7 state: usize = impl Iter for Array[T].start[u8](#6)
-    loop0 match impl Iter for Array[T].next[u8](#6, #7) {
-      Some{_0: (#9 character: u8, #8 next: usize)} => {
-        #7 = #8
-        {
-          let #10 value: u8 = match match u8.greater_or_equal(#9, 65u8) {
-            true => u8.less_or_equal(#9, 90u8)
-            false => false
-          } {
-            true => u8.subtract(#9, 65u8)
-            false => match match u8.greater_or_equal(#9, 97u8) {
-              true => u8.less_or_equal(#9, 122u8)
-              false => false
-            } {
-              true => u8.subtract(#9, 71u8)
-              false => match match u8.greater_or_equal(#9, 48u8) {
-                true => u8.less_or_equal(#9, 57u8)
-                false => false
-              } {
-                true => u8.add(#9, 4u8)
-                false => match u8.equal(#9, #1) {
-                  true => 62u8
-                  false => match u8.equal(#9, #2) {
-                    true => 63u8
-                    false => return Option[Array[u8]].None { }
-                  }
-                }
-              }
-            }
-          }
-          #4 = u32.add(u32.multiply(#4, 64u32), to_u32(#10))
-          #5 = u32.add(#5, 6u32)
-          match u32.greater_or_equal(#5, 8u32) {
-            true => {
-              #5 = u32.subtract(#5, 8u32)
-              let #11 above: u32 = power(#5)
-              #3 = array_push_owned(#3, unwrap_or[u8](try_to_u8(u32.divide(#4, #11)), 0u8))
-              #4 = u32.remainder(#4, #11)
-              ()
-            }
-            false => ()
-          }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  match match u32.equal(#5, 6u32) {
-    true => true
-    false => u32.not_equal(#4, 0u32)
-  } {
-    true => Option[Array[u8]].None { }
-    false => Option[Array[u8]].Some { _0: array_share(#3) }
-  }
-}
-fn power(#0 bits: u32) {
-  let #1 two: u32 = 2u32
-  pow(#1, #0)
-}
+fn from_hex(#0 written: String) from_hex(#0)
+fn base64(#0 bytes: Array[u8]) base64(#0)
+fn base64_url(#0 bytes: Array[u8]) base64_url(#0)
+fn from_base64(#0 written: String) from_base64(#0)
+fn from_base64_url(#0 written: String) from_base64_url(#0)
 fn impl Eq for Algorithm.eq(#0 self: Algorithm, #1 other: Algorithm) match #0 {
   Aes128Gcm{} => match #1 {
     Aes128Gcm{} => true
@@ -5226,47 +5063,8 @@ fn add(#0 digest: Unfinished, #1 bytes: Array[u8]) Unfinished { held: crypto_dig
 fn finish(#0 digest: Unfinished) crypto_digest_end(#0.held)
 fn sha256(#0 bytes: Array[u8]) of(Hash.Sha256 { }, #0)
 fn hmac_sha256(#0 key: Array[u8], #1 bytes: Array[u8]) hmac(Hash.Sha256 { }, #0, #1)
-fn is_same(#0 digest: Array[u8], #1 other: Array[u8]) {
-  let mut #2 different: u8 = 0u8
-  {
-    let #3 items: Array[(u8, u8)] = zip[u8, u8](#0, #1)
-    let mut #4 state: usize = impl Iter for Array[T].start[(u8, u8)](#3)
-    loop0 match impl Iter for Array[T].next[(u8, u8)](#3, #4) {
-      Some{_0: ((#6 left: u8, #7 right: u8), #5 next: usize)} => {
-        #4 = #5
-        {
-          #2 = bit_or(#2, bit_xor(#6, #7))
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  match u8.equal(#2, 0u8) {
-    true => usize.equal(len[u8](#0), len[u8](#1))
-    false => false
-  }
-}
-fn hex(#0 bytes: Array[u8]) {
-  let #1 digits: Array[Char] = chars("0123456789abcdef")
-  let mut #2 text: Array[Char] = Array[Char].of()
-  {
-    let #3 items: Array[u8] = #0
-    let mut #4 state: usize = impl Iter for Array[T].start[u8](#3)
-    loop0 match impl Iter for Array[T].next[u8](#3, #4) {
-      Some{_0: (#6 byte: u8, #5 next: usize)} => {
-        #4 = #5
-        {
-          #2 = array_push_owned(#2, array_element(#1, to_usize(u8.divide(#6, 16u8))))
-          #2 = array_push_owned(#2, array_element(#1, to_usize(u8.remainder(#6, 16u8))))
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  from_chars(array_share(#2))
-}
+fn is_same(#0 digest: Array[u8], #1 other: Array[u8]) is_same(#0, #1)
+fn hex(#0 bytes: Array[u8]) hex(#0)
 fn impl Eq for Kind.eq(#0 self: Kind, #1 other: Kind) match #0 {
   Ed25519{} => match #1 {
     Ed25519{} => true
@@ -5689,6 +5487,215 @@ fn sign(#0 key: PrivateKey, #1 scheme: Scheme, #2 bytes: Array[u8]) does Random 
 fn verify(#0 key: PublicKey, #1 scheme: Scheme, #2 bytes: Array[u8], #3 signature: Array[u8]) match name(public_kind(#0), #1) {
   Some{_0: #4 algorithm: String} => crypto_verify(#4, public_to_bytes(#0), #2, #3)
   None{} => false
+}
+fn is_same(#0 bytes: Array[u8], #1 others: Array[u8]) {
+  let mut #2 different: u8 = 0u8
+  {
+    let #3 items: Array[(u8, u8)] = zip[u8, u8](#0, #1)
+    let mut #4 state: usize = impl Iter for Array[T].start[(u8, u8)](#3)
+    loop0 match impl Iter for Array[T].next[(u8, u8)](#3, #4) {
+      Some{_0: ((#6 left: u8, #7 right: u8), #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = bit_or(#2, bit_xor(#6, #7))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match u8.equal(#2, 0u8) {
+    true => usize.equal(len[u8](#0), len[u8](#1))
+    false => false
+  }
+}
+fn hex(#0 bytes: Array[u8]) {
+  let #1 digits: Array[Char] = chars("0123456789abcdef")
+  let mut #2 text: Array[Char] = Array[Char].of()
+  {
+    let #3 items: Array[u8] = #0
+    let mut #4 state: usize = impl Iter for Array[T].start[u8](#3)
+    loop0 match impl Iter for Array[T].next[u8](#3, #4) {
+      Some{_0: (#6 byte: u8, #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = array_push_owned(#2, array_element(#1, to_usize(u8.divide(#6, 16u8))))
+          #2 = array_push_owned(#2, array_element(#1, to_usize(u8.remainder(#6, 16u8))))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  from_chars(array_share(#2))
+}
+fn from_hex(#0 text: String) {
+  let #1 digits: Array[u8] = to_bytes(#0)
+  match usize.not_equal(usize.remainder(len[u8](#1), 2usize), 0usize) {
+    true => return Option[Array[u8]].None { }
+    false => ()
+  }
+  let mut #2 bytes: Array[u8] = Array[u8].of()
+  let mut #3 first: u8 = 0u8
+  {
+    let #4 items: Array[(usize, u8)] = enumerate[u8](#1)
+    let mut #5 state: usize = impl Iter for Array[T].start[(usize, u8)](#4)
+    loop0 match impl Iter for Array[T].next[(usize, u8)](#4, #5) {
+      Some{_0: ((#7 position: usize, #8 digit: u8), #6 next: usize)} => {
+        #5 = #6
+        {
+          let #9 value: u8 = match match u8.greater_or_equal(#8, 48u8) {
+            true => u8.less_or_equal(#8, 57u8)
+            false => false
+          } {
+            true => u8.subtract(#8, 48u8)
+            false => match match u8.greater_or_equal(#8, 97u8) {
+              true => u8.less_or_equal(#8, 102u8)
+              false => false
+            } {
+              true => u8.subtract(#8, 87u8)
+              false => match match u8.greater_or_equal(#8, 65u8) {
+                true => u8.less_or_equal(#8, 70u8)
+                false => false
+              } {
+                true => u8.subtract(#8, 55u8)
+                false => return Option[Array[u8]].None { }
+              }
+            }
+          }
+          match usize.equal(usize.remainder(#7, 2usize), 0usize) {
+            true => {
+              #3 = #9
+              ()
+            }
+            false => {
+              #2 = array_push_owned(#2, u8.add(u8.multiply(#3, 16u8), #9))
+              ()
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Option[Array[u8]].Some { _0: array_share(#2) }
+}
+fn base64(#0 bytes: Array[u8]) {
+  let #1 text: String = letters(#0, "+/")
+  match usize.remainder(len[u8](#0), 3usize) {
+    1usize => join(#1, "==")
+    2usize => join(#1, "=")
+    _ => #1
+  }
+}
+fn base64_url(#0 bytes: Array[u8]) letters(#0, "-_")
+fn from_base64(#0 text: String) {
+  let #1 filled: Bool = usize.equal(usize.remainder(byte_len(#0), 4usize), 0usize)
+  let #3 short: String = match (#1, strip_suffix(#0, "==")) {
+    (true, Some{_0: #2 short: String}) => #2
+    (true, None{}) => unwrap_or[String](strip_suffix(#0, "="), join(#0))
+    (false, _) => join(#0)
+  }
+  from_letters(#3, 43u8, 47u8)
+}
+fn from_base64_url(#0 text: String) from_letters(#0, 45u8, 95u8)
+fn letters(#0 bytes: Array[u8], #1 last: String) {
+  let #2 most: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+  let #3 characters: Array[u8] = to_bytes(join(#2, #1))
+  let mut #4 text: Array[u8] = Array[u8].of()
+  let mut #5 at: usize = 0usize
+  loop0 match usize.less(#5, len[u8](#0)) {
+    true => {
+      let #6 first: usize = to_usize(array_element(#0, #5))
+      let #7 second: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 1usize)), 0u8))
+      let #8 third: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 2usize)), 0u8))
+      #4 = array_push_owned(#4, array_element(#3, usize.divide(#6, 4usize)))
+      #4 = array_push_owned(#4, array_element(#3, usize.add(usize.multiply(usize.remainder(#6, 4usize), 16usize), usize.divide(#7, 16usize))))
+      match usize.less(usize.add(#5, 1usize), len[u8](#0)) {
+        true => {
+          #4 = array_push_owned(#4, array_element(#3, usize.add(usize.multiply(usize.remainder(#7, 16usize), 4usize), usize.divide(#8, 64usize))))
+          ()
+        }
+        false => ()
+      }
+      match usize.less(usize.add(#5, 2usize), len[u8](#0)) {
+        true => {
+          #4 = array_push_owned(#4, array_element(#3, usize.remainder(#8, 64usize)))
+          ()
+        }
+        false => ()
+      }
+      #5 = usize.add(#5, 3usize)
+      ()
+    }
+    false => break loop0
+  }
+  unwrap_or[String](from_bytes(array_share(#4)), "")
+}
+fn from_letters(#0 text: String, #1 plus: u8, #2 slash: u8) {
+  let mut #3 bytes: Array[u8] = Array[u8].of()
+  let mut #4 held: u32 = 0u32
+  let mut #5 bits: u32 = 0u32
+  {
+    let #6 items: Array[u8] = to_bytes(#0)
+    let mut #7 state: usize = impl Iter for Array[T].start[u8](#6)
+    loop0 match impl Iter for Array[T].next[u8](#6, #7) {
+      Some{_0: (#9 character: u8, #8 next: usize)} => {
+        #7 = #8
+        {
+          let #10 value: u8 = match match u8.greater_or_equal(#9, 65u8) {
+            true => u8.less_or_equal(#9, 90u8)
+            false => false
+          } {
+            true => u8.subtract(#9, 65u8)
+            false => match match u8.greater_or_equal(#9, 97u8) {
+              true => u8.less_or_equal(#9, 122u8)
+              false => false
+            } {
+              true => u8.subtract(#9, 71u8)
+              false => match match u8.greater_or_equal(#9, 48u8) {
+                true => u8.less_or_equal(#9, 57u8)
+                false => false
+              } {
+                true => u8.add(#9, 4u8)
+                false => match u8.equal(#9, #1) {
+                  true => 62u8
+                  false => match u8.equal(#9, #2) {
+                    true => 63u8
+                    false => return Option[Array[u8]].None { }
+                  }
+                }
+              }
+            }
+          }
+          #4 = u32.add(u32.multiply(#4, 64u32), to_u32(#10))
+          #5 = u32.add(#5, 6u32)
+          match u32.greater_or_equal(#5, 8u32) {
+            true => {
+              #5 = u32.subtract(#5, 8u32)
+              let #11 above: u32 = power(#5)
+              #3 = array_push_owned(#3, unwrap_or[u8](try_to_u8(u32.divide(#4, #11)), 0u8))
+              #4 = u32.remainder(#4, #11)
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match match u32.equal(#5, 6u32) {
+    true => true
+    false => u32.not_equal(#4, 0u32)
+  } {
+    true => Option[Array[u8]].None { }
+    false => Option[Array[u8]].Some { _0: array_share(#3) }
+  }
+}
+fn power(#0 bits: u32) {
+  let #1 two: u32 = 2u32
+  pow(#1, #0)
 }
 fn impl Eq for Algorithm.eq(#0 self: Algorithm, #1 other: Algorithm) match #0 {
   Shared{_0: #2 left_0: Hash} => match #1 {
