@@ -68,11 +68,9 @@ pub(crate) fn item(p: &mut Parser<'_>) {
         }
     }
     p.begin_declarations();
-    if has_visibility {
-        if WITHOUT_VISIBILITY.contains(p.declaration_word()) {
-            let message = format!("{} cannot have `pub`", p.declaration_word().description());
-            p.error(SpecRule::MOD_11, message);
-        }
+    if has_visibility && WITHOUT_VISIBILITY.contains(p.declaration_word()) {
+        let message = format!("{} cannot have `pub`", p.declaration_word().description());
+        p.error(SpecRule::MOD_11, message);
     }
     let word = p.declaration_word();
     let found = DECLARATIONS.iter().find(|(start, _)| *start == word);

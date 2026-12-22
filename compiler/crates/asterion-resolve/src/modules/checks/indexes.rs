@@ -57,7 +57,7 @@ pub(crate) fn wrong_form(
 pub(crate) fn problem(
     program: &Program<'_>,
     index: FileId,
-    imported: &ImportedName,
+    imported: ImportedName,
     given: &Given<'_>,
 ) -> Option<Report> {
     let modules = program.modules;

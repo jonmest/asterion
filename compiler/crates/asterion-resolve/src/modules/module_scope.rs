@@ -260,7 +260,7 @@ impl<'program> Builder<'program> {
             };
             let definition = match self.importable(module, imported.name, place) {
                 Ok(given) => {
-                    let problem = indexes::problem(&self.program, self.file, imported, &given);
+                    let problem = indexes::problem(&self.program, self.file, *imported, &given);
                     if let Some(report) = problem.filter(|_| import.passes_on()) {
                         self.diagnostics.error(report);
                     }

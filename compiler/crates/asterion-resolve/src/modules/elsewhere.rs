@@ -93,21 +93,27 @@ impl Advice {
     }
 }
 
+/// A module that has a declaration, and what is known of it.
+pub(super) struct Place<T> {
+    pub(super) item: Option<ItemId>,
+    pub(super) file: FileId,
+    pub(super) found: T,
+}
+
 /// Leaves out the modules whose declaration another one of them passes on (MOD-34).
-pub(super) fn outermost<T>(
-    program: Program<'_>,
-    found: Vec<(Option<ItemId>, FileId, T)>,
-) -> Vec<T> {
-    let all: Vec<_> = found.iter().map(|(item, file, _)| (*item, *file)).collect();
-    let is_outermost = |item: Option<ItemId>, file: FileId| {
-        let Some(id) = item else { return true };
+pub(super) fn outermost<T>(program: Program<'_>, places: Vec<Place<T>>) -> Vec<T> {
+    let all: Vec<_> = places
+        .iter()
+        .map(|place| (place.item, place.file))
+        .collect();
+    let is_outermost = |place: &Place<T>| {
+        let Some(id) = place.item else { return true };
         let homes = program.modules.homes(id);
-        let last = homes.filter(|home| all.contains(&(item, *home))).last();
-        last.is_none_or(|last| last == file)
+        let last = homes.filter(|home| all.contains(&(Some(id), *home))).last();
+        last.is_none_or(|last| last == place.file)
     };
-    let found = found.into_iter();
-    let found = found.filter(|(item, file, _)| is_outermost(*item, *file));
-    found.map(|(_, _, found)| found).collect()
+    let places = places.into_iter().filter(is_outermost);
+    places.map(|place| place.found).collect()
 }
 
 /// The modules that the file `from` can import and that have something for it, with their paths. An
@@ -268,7 +274,11 @@ impl<'program> Missing<'program> {
         let modules = usable_modules(self.program, self.from).into_iter();
         let found = modules.filter_map(|(path, file)| {
             let Meant { item, role } = self.meant_in(file)?;
-            Some((Some(item), file, Found { role, path }))
+            Some(Place {
+                item: Some(item),
+                file,
+                found: Found { role, path },
+            })
         });
         outermost(self.program, found.collect())
     }
