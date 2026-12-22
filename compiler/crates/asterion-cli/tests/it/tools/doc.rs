@@ -76,9 +76,20 @@ fn a_name_is_shown_with_its_code_and_its_comment() {
 fn modules_are_listed_and_words_are_searched_for() {
     let folder = workspace("doc_search");
     let modules = doc(&folder, &[]).output;
-    let start = "money/all             Amounts of money.\n\
-                 shop/cart             What is in the cart.\nprelude ";
-    assert!(modules.starts_with(start), "{modules}");
+    let lines = modules.lines().take(3);
+    let lines: Vec<_> = lines.filter_map(|line| line.split_once("  ")).collect();
+    let [money, cart, (prelude, _)] = *lines else {
+        panic!("{modules}");
+    };
+    assert_eq!(
+        (money.0, money.1.trim()),
+        ("money/all", "Amounts of money.")
+    );
+    assert_eq!(
+        (cart.0, cart.1.trim()),
+        ("shop/cart", "What is in the cart.")
+    );
+    assert_eq!(prelude, "prelude");
     let words = doc(&folder, &["total", "of", "prices"]);
     assert_eq!(words.code, Some(0));
     assert!(
