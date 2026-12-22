@@ -440,6 +440,57 @@ fn sign(
 ) -> Request
 ```
 
+## `std/cache`
+Values in memory by key: each has an end, a limit on how many are kept, the least used go first, and many callers that ask for one key at the same time share one computation.
+
+```ml
+/// The answer of a cache to an ask.
+pub type Lookup[V] =
+  | Hit(V)
+  | Miss
+  | Waiting
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a cache keeps, wherever its handler keeps it.
+pub effect Cache[V] {
+  /// Looks for `key` at `now`. A `Hit` counts as a use; a `Miss` says that the caller computes it.
+  fn begin(key: String, now: Time) -> Lookup[V]
+  /// Keeps `value` under `key` until `ttl` after `now`.
+  fn finish(key: String, value: V, now: Time) -> Unit
+  /// Says that the computation of `key` did not finish, so another caller may try.
+  fn fail(key: String) -> Unit
+  /// Removes `key` from the cache.
+  fn forget(key: String) -> Unit
+  /// Removes all values from the cache.
+  fn forget_all() -> Unit
+}
+```
+
+```ml
+/// Runs `body` with a cache of at most `most` values, each kept for `ttl`. Panics if `most` is
+/// zero.
+fn in_memory[V, T, E](
+  most: usize,
+  ttl: Duration,
+  body: fn() -> T does (Cache[V], Clock, E),
+) -> T does (Clock, E)
+
+/// Removes `key` from the cache.
+fn forget[V](key: String) -> Unit does Cache[V]
+
+/// Removes all values from the cache.
+fn forget_all[V]() -> Unit does Cache[V]
+
+/// Gives the value under `key`. If it is not there, or its time has ended, `compute` makes it:
+/// one computation for all callers that ask for the same key at the same time. If `compute` fails
+/// or is stopped, nothing is kept and a waiting caller tries again.
+fn get_or_compute[V, E](
+  key: String,
+  compute: fn() -> V does (Async, E),
+) -> V does (Async, Clock, Cache[V], E)
+```
+
 ## `std/char`
 Functions for `Char`.
 
@@ -4285,6 +4336,178 @@ fn service[T, E](
 ) -> T does E
 ```
 
+## `std/resilience`
+Wrappers that go around a block: retries, a breaker, a limit on how many run at once, and a rate limit. They use `Async`, and `Clock` when they need the time.
+
+```ml
+/// How `retry` tries again.
+pub type Retry = {
+  /// How many tries there are together, the first one included.
+  most: usize,
+  /// The wait after the first failed try.
+  first: Duration,
+  /// The longest wait between two tries, before chance is taken off it.
+  largest: Duration,
+  /// What the wait is multiplied by after each failed try.
+  grow: f64,
+  /// How much of each wait is left to chance, from 0 to 1.
+  chance: f64,
+  /// The longest time from the first try to the start of the last one.
+  limit: Duration,
+  /// The number that makes the waits differ between two programs.
+  seed: i64,
+}
+
+/// What `retry` does after a failure that the program names.
+pub type Decision =
+  /// Try again after the wait that the policy gives.
+  | Again
+  /// Try again after at least this long, as `retry-after` of a response says.
+  | After(Duration)
+  /// Do not try again.
+  | Stop
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What `retry` tells the program, if it asks.
+pub type RetryEvent =
+  | WillRetry { next: usize, wait: Duration }
+  | GaveUp { tries: usize }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How `breaker` stops asking a service that keeps failing.
+pub type Breaker = {
+  /// How many failures in a row open the breaker.
+  failures: usize,
+  /// How long it stays open before a call is let through again.
+  open_for: Duration,
+}
+
+/// What `breaker` tells the program, if it asks.
+pub type BreakerEvent =
+  | Waited { wait: Duration }
+  | Opened { wait: Duration }
+  | Closed
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How the shared state of `breaker`, `at_most`, and `rate` decides.
+pub effect Shared {
+  /// Whether a call under the breaker `key` may go now, or must wait until a time.
+  fn breaker_ask(key: String, now: Time, failures: usize, open_for: Duration) -> BreakerDecision
+  /// What happened in a call of the breaker `key`.
+  fn breaker_end(key: String, now: Time, outcome: Outcome) -> BreakerEnd
+  /// Takes a place under the limit `key`, if fewer than `limit` are taken.
+  fn slot_ask(key: String, limit: usize) -> Bool
+  /// Gives back a place under the limit `key`.
+  fn slot_end(key: String) -> Unit
+  /// Takes a place in the rate `key`, or says when the next place is free.
+  fn rate_ask(key: String, limit: usize, span: Duration, now: Time) -> RateDecision
+}
+
+/// The answer of the shared state to a breaker.
+pub type BreakerDecision = Allow | Until(Time) deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The answer of the shared state to a rate limit.
+pub type RateDecision = Take | Next(Time) deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a call under a breaker did.
+pub type Outcome = Failed | Succeeded | Ignored
+
+/// What a finished call did to a breaker.
+pub type BreakerEnd = Nothing | Opened(Duration) | Closed
+
+/// Whether a full limit waits or refuses.
+pub type Full =
+  | Wait
+  | Refuse
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a call did not run under `at_most` or `rate`. `wait` says how long until a place may be
+/// free, if that is known.
+pub type Busy = { wait: Option[Duration] } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What `at_most` and `rate` tell the program, if it asks.
+pub type LimitEvent =
+  | Waited { wait: Option[Duration] }
+  | Refused { wait: Option[Duration] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How `rate` limits calls in a time.
+pub type Rate = { limit: usize, span: Duration }
+```
+
+```ml
+/// A retry setup with five tries, waits from 100 ms that double up to 5 s, a fifth left to
+/// chance, and a limit of 30 s.
+fn retry_policy() -> Retry
+
+/// Runs `body`, and tries it again when it fails with a failure that `decide` names. `decide`
+/// gives `Again` or `After` to try again, and `Stop` to give up. A wait grows from `first` by
+/// `grow`, stops at `largest`, and has `chance` of it taken at random from the try number and
+/// `seed`; `After(d)` waits at least `d`. It gives up and raises the last failure when `most`
+/// tries are used or `limit` time has passed. `report`, if given, sees each wait and the end.
+fn retry[T, X, E](
+  settings: Retry,
+  decide: fn(X) -> Decision,
+  report: Option[fn(RetryEvent) -> Unit does E] = None,
+  body: fn() -> T does (Async, Clock, Fail[X], E),
+) -> T does (Async, Clock, Fail[X], E)
+
+/// The `retry-after` header of a response, as a wait. It reads whole seconds or an HTTP date. It
+/// gives `None` if the header is not there or cannot be read.
+fn retry_after(response: Response, now: Time) -> Option[Duration]
+
+/// A breaker setup with 5 failures in a row and 30 seconds open.
+fn breaker_policy() -> Breaker
+
+/// Runs `body` with one shared state for all breakers, limits, and rates inside it.
+fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does E
+
+/// Runs `body` under the breaker `key`. When the service has failed `failures` times in a row, the
+/// breaker opens for `open_for`: calls then wait for that time instead of asking. `counts` names
+/// the failures that count for this service; other failures leave the breaker as it was. A call
+/// that succeeds closes the breaker. `report`, if given, sees waits and the opening.
+fn breaker[T, X, E](
+  key: String,
+  settings: Breaker,
+  counts: fn(X) -> Bool,
+  report: Option[fn(BreakerEvent) -> Unit does E] = None,
+  body: fn() -> T does (Async, Clock, Shared, Fail[X], E),
+) -> T does (Async, Clock, Shared, Fail[X], E)
+
+/// Runs `body` when fewer than `limit` calls under `key` are running. Other calls wait for a
+/// place when `when_full` is `Wait`, or the call gives `Err` with `Refused` when it is `Refuse`.
+/// It gives `Ok` with the result of `body`. Under `Shared`.
+fn at_most[T, E](
+  key: String,
+  limit: usize,
+  when_full: Full,
+  report: Option[fn(LimitEvent) -> Unit does E] = None,
+  body: fn() -> T does (Async, Shared, E),
+) -> Result[T, Busy] does (Async, Shared, E)
+
+/// A rate of `limit` calls in each `span`.
+fn rate_policy(limit: usize, span: Duration) -> Rate
+
+/// Runs `body` when fewer than `policy.limit` calls under `key` were taken in the last
+/// `policy.span`. Other calls wait for the next place when `when_full` is `Wait`, or give `Err`
+/// with `Refused` when it is `Refuse`. Under `Clock` and `Shared`.
+fn rate[T, E](
+  key: String,
+  policy: Rate,
+  when_full: Full,
+  report: Option[fn(LimitEvent) -> Unit does E] = None,
+  body: fn() -> T does (Async, Clock, Shared, E),
+) -> Result[T, Busy] does (Async, Clock, Shared, E)
+```
+
 ## `std/result`
 Functions of `Result`. `value.is_ok()` finds them without an import.
 
@@ -4409,6 +4632,61 @@ fn fold[T, R, E](set: local Set[T], start: R, combine: fn(R, T) -> R does E) -> 
 
 /// The elements of the set, in order.
 fn to_array[T](set: local Set[T]) -> Array[T]
+```
+
+## `std/settings`
+Filling a record from defaults, a TOML, YAML, or JSON file, environment variables with a prefix, and the command line, in the order that the program writes.
+
+- `Sources`, an opaque type. The sources so far, and the object that they make together.
+
+```ml
+/// One thing that is wrong with a setting, and where the value came from.
+pub type Problem = { source: String, place: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// Starts the settings with a `Json` object of default values. The names of its fields say which
+/// settings there are.
+fn defaults(json: Json) -> Sources
+
+/// The same as `defaults`, from a value that `Encode` writes.
+fn defaults_of[T: Encode](value: T) -> Sources
+
+/// Adds a TOML text as one source, with `name` in its problems.
+fn with_toml(sources: Sources, name: String, text: local String) -> Sources
+
+/// Adds a YAML text as one source, with `name` in its problems.
+fn with_yaml(sources: Sources, name: String, text: local String) -> Sources
+
+/// Adds a JSON text as one source, with `name` in its problems.
+fn with_json(sources: Sources, name: String, text: local String) -> Sources
+
+/// Adds a file as one source. The name of the file says whether it is TOML, YAML, or JSON. A file
+/// that cannot be read is one of the problems.
+fn with_file(sources: Sources, path: String) -> Sources does Files
+
+/// The same as `with_file`, but a file that is not there does nothing.
+fn with_optional_file(sources: Sources, path: String) -> Sources does Files
+
+/// Adds environment variables that start with `prefix` as one source. The name of each setting is
+/// the upper-case names of its path joined with `_`, so `database_url` is `PREFIX_DATABASE_URL`.
+/// A value of a setting whose default is text stays text; another value is read as YAML.
+fn with_env(sources: Sources, prefix: String) -> Sources does Env
+
+/// Adds the arguments of the command line as one source, such as `--port 8080` or
+/// `--port=8080`. `_` and `-` in a name are the same, and `--` may be left out only for values
+/// after a name. A Boolean setting may stand alone to mean `true`.
+fn with_args(sources: Sources) -> Sources does Env
+
+/// The same as `with_args`, with the arguments given.
+fn with_arguments(sources: Sources, arguments: Array[String]) -> Sources
+
+/// Reads the record of type `T` from the sources, and gives all the problems in one list. A
+/// value that fails is replaced by its default so that the next problem can be found. No value,
+/// and no `Secret`, is in a problem.
+fn read[T: Decode](sources: Sources) -> Result[T, Array[Problem]]
 ```
 
 ## `std/string`
@@ -4538,6 +4816,25 @@ What only tests can do.
 ///
 /// The `defer` expressions that are pending in `body` do not run, as in a program that panics.
 fn assert_panics[T, E](body: fn() -> T does E) -> String does E
+```
+
+## `std/toml`
+TOML 1.0: reading text into `Json` or values through `Decode`, and writing `Json` as TOML.
+
+```ml
+/// Reads TOML text into a `Json` value. A table becomes an object, an array of tables a list, and
+/// an integer that does not fit an `f64` exactly a text of its digits. A failure names the line
+/// and column.
+fn parse(text: local String) -> Json does Fail[DecodeError]
+
+/// Reads a value of a type from TOML text through `Decode`.
+fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
+
+/// Writes a JSON value as TOML text. The value at the top has to be an object.
+fn to_text(json: local Json) -> String
+
+/// Writes a value of a type as TOML text through `Encode`.
+fn encode_text[T: Encode](value: T) -> String
 ```
 
 ## `std/trace`
@@ -5115,4 +5412,21 @@ fn parse(text: String) -> Uuid does Fail[UuidError]
 
 /// A new UUID of random bits (version 4).
 fn new_random() -> Uuid does Random
+```
+
+## `std/yaml`
+YAML 1.2 as people use it: maps, lists, scalars, block texts, and anchors with a limit. What YAML 1.2 does not have here, such as tags and several documents, is a clear failure.
+
+```ml
+/// Reads YAML text into a `Json` value. `no`, `yes`, `on`, and `off` are text.
+fn parse(text: local String) -> Json does Fail[DecodeError]
+
+/// Reads a value of a type from YAML text through `Decode`.
+fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
+
+/// Writes a JSON value as YAML text. Text is in double quotes, so `no` stays text.
+fn to_text(json: local Json) -> String
+
+/// Writes a value of a type as YAML text through `Encode`.
+fn encode_text[T: Encode](value: T) -> String
 ```
