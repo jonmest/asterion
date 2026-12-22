@@ -7,7 +7,12 @@
 import std/json as values with Decode, DecodeError, Encode, Json
 
 /// The ways to read one field that were not tried yet, and why the first one did not fit.
-type Field = { name: String, words: Array[String], left: List[Json], problem: Option[DecodeError] }
+type Field = {
+  name: String,
+  words: Array[String],
+  left: List[Json],
+  problem: Option[DecodeError],
+}
 
 /// Reads a record from names and texts. A name that comes several times is a list, and a list that
 /// does not come is empty. A `Bool` is `true` for `true`, `on`, `yes`, and `1`, and `false` for
@@ -28,6 +33,7 @@ pub fn read_one[T: Decode](text: String) -> T does Fail[DecodeError] {
       }
     }
   }
+
   match problem {
     Some(error) => Fail.raise(worded(error, [text]))
     None => values.expected("a value", Null)
@@ -61,6 +67,7 @@ fn text_of(json: Json) -> String {
 fn grouped(pairs: Array[(String, String)]) -> Array[Field] {
   let mut words: Map[String, List[String]] = Map.new()
   let mut names: List[String] = []
+
   for (name, word) in pairs {
     match words.get(name) {
       Some(before) => words = words.insert(name, [word, ..before])
@@ -70,6 +77,7 @@ fn grouped(pairs: Array[(String, String)]) -> Array[Field] {
       }
     }
   }
+
   names
     .reverse()
     .to_array()
@@ -85,19 +93,39 @@ fn ways(words: Array[String]) -> List[Json] {
   let numbers = words.filter_map(number)
   let marks = words.filter_map(mark)
   let mut several = [Json.List(texts)]
-  if numbers.len() == words.len() { several = several.push(Json.List(numbers)) }
-  if marks.len() == words.len() { several = several.push(Json.List(marks)) }
+
+  if numbers.len() == words.len() {
+    several = several.push(Json.List(numbers))
+  }
+
+  if marks.len() == words.len() {
+    several = several.push(Json.List(marks))
+  }
+
   let first = words.first().unwrap_or("")
   let mut one = [Json.Text(first)]
   one = one.concat([number(first), mark(first)].filter_map(fn(json) json))
   if first.is_empty() { one = one.push(Null) }
-  let all = if words.len() == 1 { one.concat(several) } else { several.concat(one) }
+
+  let all = if words.len() == 1 {
+    one.concat(several)
+  } else {
+    several.concat(one)
+  }
+
   all.to_list()
 }
 
 fn number(word: String) -> Option[Json] {
   let starts = word.strip_prefix("-").unwrap_or(word)
-  if !starts.chars().first().map(fn(first) first.is_digit()).unwrap_or(false) { return None }
+  if !starts
+    .chars()
+    .first()
+    .map(fn(first) first.is_digit())
+    .unwrap_or(false) {
+    return None
+  }
+
   match try f64.parse(word) {
     Ok(number) if number - number == 0.0 => Some(Json.Number(number))
     _ => None
@@ -117,23 +145,25 @@ fn mark(word: String) -> Option[Json] {
 fn read_fields[T: Decode](given: Array[Field]) -> T does Fail[DecodeError] {
   let mut fields = given
   while true {
-    let json = Json.Object(
-      fields.filter_map(fn(field) match field.left {
-        [way, ..] => Some((field.name, way))
-        [] => None
-      }),
-    )
+    let json = Json.Object(fields.filter_map(fn(field) match field.left {
+      [way, ..] => Some((field.name, way))
+      [] => None
+    }))
+
     let error = match try T.decode(json) {
       Ok(value) => return value
       Err(error) => error
     }
+
     let wrong = values.mistakes(error)
     let next = after(fields, wrong)
+
     match next {
       Some(next) => fields = next
       None => return Fail.raise(told(fields, wrong))
     }
   }
+
   values.expected("a value", Null)
 }
 
@@ -145,11 +175,15 @@ fn after(fields: Array[Field], wrong: Array[DecodeError]) -> Option[Array[Field]
     match (mistake, field.left) {
       (Some(error), [_, second, ..rest]) if !error.by_check => {
         has_changed = true
-        { field with left: [second, ..rest], problem: field.problem.or(Some(error)) }
+        { field with
+          left: [second, ..rest],
+          problem: field.problem.or(Some(error)),
+        }
       }
       _ => field
     }
   })
+
   for error in wrong {
     let Some(name) = error.at.first() else { continue }
     if error.at.len() == 1 && !fields.any(fn(field) field.name == name) {
@@ -162,6 +196,7 @@ fn after(fields: Array[Field], wrong: Array[DecodeError]) -> Option[Array[Field]
       })
     }
   }
+
   if has_changed { Some(changed) } else { None }
 }
 

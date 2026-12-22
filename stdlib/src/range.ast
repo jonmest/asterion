@@ -12,7 +12,9 @@ extern "intrinsic" {
 /// ```ml
 /// assert((0..3).reverse().to_array() == [2, 1, 0])
 /// ```
-pub fn reverse[T](range: Range[T]) -> Range[T] { range_backwards(range) }
+pub fn reverse[T](range: Range[T]) -> Range[T] {
+  range_backwards(range)
+}
 
 /// The first number, and every `count`th one after it. Panics if `count` is 0.
 /// also: step, by, every
@@ -21,7 +23,9 @@ pub fn reverse[T](range: Range[T]) -> Range[T] { range_backwards(range) }
 /// assert((0..10).step_by(4).to_array() == [0, 4, 8])
 /// assert((0..10).reverse().step_by(4).to_array() == [9, 5, 1])
 /// ```
-pub fn step_by[T: Step](range: Range[T], count: usize) -> Range[T] { step_by_at("", range, count) }
+pub fn step_by[T: Step](range: Range[T], count: usize) -> Range[T] {
+  step_by_at("", range, count)
+}
 
 /// `step_by`, for a caller that says where the call is (MODE-26).
 fn step_by_at[T: Step](place: local String, range: Range[T], count: usize) -> Range[T] {
@@ -35,7 +39,9 @@ fn step_by_at[T: Step](place: local String, range: Range[T], count: usize) -> Ra
 /// assert((1..=6).contains(6))
 /// assert(!(0..10).step_by(2).contains(3))
 /// ```
-pub fn contains[T: Step](range: Range[T], number: T) -> Bool { is_in_range(range, number) }
+pub fn contains[T: Step](range: Range[T], number: T) -> Bool {
+  is_in_range(range, number)
+}
 
 /// An array of what `change` gives for each number.
 ///
@@ -88,4 +94,6 @@ pub fn all[T: Step, E](range: Range[T], condition: fn(T) -> Bool does E) -> Bool
 /// ```ml
 /// assert((0..3).to_array() == [0, 1, 2])
 /// ```
-pub fn to_array[T: Step](range: Range[T]) -> Array[T] { range.map(fn(number) number) }
+pub fn to_array[T: Step](range: Range[T]) -> Array[T] {
+  range.map(fn(number) number)
+}

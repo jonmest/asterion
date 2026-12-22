@@ -53,6 +53,7 @@ test "f32 has max, min, clamp, abs, and pow both ways" {
   assert(nan.max(a).is_nan() && a.max(nan).is_nan() && a.min(nan) == a)
   assert(nan.min(a) == a && nan.clamp(low, high) == high)
   assert(infinite.max(a) == infinite && negative_infinite.min(a) == negative_infinite)
+
   let message = assert_panics { a.clamp(high, low) }
   assert(message.starts_with("clamp low 10.0 is larger than high 0.0\n"))
   assert(message.contains("TYP_63_float_functions.ast:"))

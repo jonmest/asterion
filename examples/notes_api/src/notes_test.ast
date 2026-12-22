@@ -2,26 +2,26 @@
 /// the service in one process: through calls that are encoded and decoded, and through the
 /// page itself with `Http` answered by `routes.route`. No network is used.
 
-import notes_shared with Change, NoteInput, NotesCall, NoteView, Notes, Stats, api
-import notes_components/app
-import notes_components/draft with Draft
 import std/async with Async, Publisher
 import std/clock with Clock, Duration, from_unix_millis
 import std/files with FileError, Files
 import std/http with Http, HttpError, HttpParts, Request, Response
 import std/json with DecodeError
-import std/remote with Answer, CallProblem, Versioned
-import forms
-import routes with Changes, Requests
-import storage with Store
 import std/page/answers
 import std/page/render
 import std/page/session
 import std/page/visit
-import components_page
+import std/remote with Answer, CallProblem, Versioned
 
-type FakeRoute = { url: String, status: u16, body: String, delay_ms: i64 }
-  deriving (Eq, Debug)
+import components_page
+import forms
+import notes_components/app
+import notes_components/draft with Draft
+import notes_shared with Change, NoteInput, NoteView, Notes, NotesCall, Stats, api
+import routes with Changes, Requests
+import storage with Store
+
+type FakeRoute = { url: String, status: u16, body: String, delay_ms: i64 } deriving (Eq, Debug)
 
 type FakeStream = { id: i32, body: String, sent: Bool, closed: Bool }
 
@@ -40,6 +40,7 @@ fn clock_at[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
 fn fake_http[T, E](table: Array[FakeRoute], body: fn() -> T does (Http, E)) -> T does (Async, E) {
   let mut next_stream = 0
   let mut streams: Array[FakeStream] = []
+
   handle body() {
     Http.open(request) => {
       match table.find(fn(entry) entry.url == request.url) {
@@ -55,10 +56,12 @@ fn fake_http[T, E](table: Array[FakeRoute], body: fn() -> T does (Http, E)) -> T
         }
       }
     }
+
     Http.read(stream, _) => {
       let id = stream.number()
       match streams.position(fn(entry) entry.id == id) {
         None => panic("unknown stream")
+
         Some(pos) => {
           let entry = streams[pos]
           if entry.closed { panic("the stream was closed") }
@@ -71,6 +74,7 @@ fn fake_http[T, E](table: Array[FakeRoute], body: fn() -> T does (Http, E)) -> T
         }
       }
     }
+
     Http.close(stream) => {
       let id = stream.number()
       match streams.position(fn(entry) entry.id == id) {
@@ -133,11 +137,13 @@ test "notes are added, listed, found, changed, counted, and removed through the 
     try Notes.through(send) {
       let first = try Notes.add(input("First", "one two"))
       assert(first == Ok(note(1, "First", "one two", 1000.0)))
+
       let _ = try Notes.add(input("Second", "three"))
       assert(Notes.list("").value.map(fn(note) note.title) == ["Second", "First"])
       assert(Notes.list("two").value.map(fn(note) note.title) == ["First"])
       assert(Notes.list("SECOND").value.map(fn(note) note.title) == ["Second"])
       assert(Notes.list("absent").value == [])
+
       let changed = try Notes.change(1, input("First edited", "changed"))
       assert(changed == Ok(note(1, "First edited", "changed", 1000.0)))
       assert((try Notes.remove(2)).map(fn(note) note.id) == Ok(2))
@@ -146,6 +152,7 @@ test "notes are added, listed, found, changed, counted, and removed through the 
       Notes.stats().value
     }
   }
+
   assert(result == Ok(Stats { notes: 1, requests: 11 }))
 }
 
@@ -162,13 +169,14 @@ test "the same code runs with the real handler directly, without calls" {
 test "the page's components run against the real service in one process" {
   let page = service_alone {
     http.answered(routes.route) {
-      let added = visit
-        .open(app.app(), "/")
+      let added = visit.open(app.app(), "/")
         .type_into("Title", "Cake")
         .type_into("Text", "lemon")
         .click("Add")
+
       // The note is gone before the page knows, as when another page deleted it.
       let _ = try Notes.at("") { try Notes.remove(1) }
+
       // A title that does not fit stays on the page; the delete reaches the service.
       added
         .type_into("Title", " ")
@@ -177,6 +185,7 @@ test "the page's components run against the real service in one process" {
         .click_in("1", "Yes, delete")
     }
   }
+
   assert(page.shows("Cake") && page.shows("lemon"))
   assert(page.text().contains("a note needs a title"))
   assert(page.shows("there is no note 1"))
@@ -196,18 +205,22 @@ test "the first page is the page's own view after its first calls, which it need
     let _ = Store.create(title, "<!-- a comment")
     components_page.for_request(http.request(Get, "/"))
   }
+
   let stats = "<p class=\"stats\">1 note, 2 requests since the service started</p>"
   assert(written.starts_with("<main id=\"app\"><div class=\"screen\"><h1>Notes</h1>${stats}"))
   assert(written.contains("<h2>&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;</h2>"))
   assert(written.contains("<p>&lt;!-- a comment</p>"))
+
   // The one `</script>` and the one `<script` are the element with the answers.
   assert(written.split("</script>").len() == 2 && written.split("<script").len() == 2)
   assert(!written.contains("<!--"))
+
   // The page plays its start with the answers that are in it, and shows what the server showed.
   let mut found = answers.read(between(written, "id=\"page-answers\">", "</script>"))
   assert(
     found.map(fn(answered) answered.url) == ["/api/notes/list?query=%22%22", "/api/notes/stats"],
   )
+
   let mut missing: Array[Request] = []
   let taken = render.settled(app.app(), session.start("/"), fn(request) {
     let (response, rest) = answers.take(found, request)
@@ -216,6 +229,7 @@ test "the first page is the page's own view after its first calls, which it need
     response
   })
   assert(missing.is_empty() && found.is_empty())
+
   let shown = render.written(app.app(), taken)
   assert(between(written, "<main id=\"app\">", "</main>") == shown)
 }
@@ -246,12 +260,15 @@ test "the service refuses a title or a text that does not fit, with the place of
     let add = fn(body: String) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
       routes.route(http.request(Post, "/api/notes/add").with_text(body))
     }
+
     let blank = add("{\"input\":{\"title\":\" \",\"text\":\"x\"}}")
     assert(blank.status == 400)
+
     assert(
       text_of(blank)
         == "{\"problem\":\"input.title: a note needs a title\",\"invalid\":{\"at\":[\"input\",\"title\"],\"reason\":\"a note needs a title\"}}",
     )
+
     let long = add("{\"input\":{\"title\":\"Tea\",\"text\":\"${"a".repeat(2001)}\"}}")
     let read = remote.read(api(), Ok(long)).err()
     let reason = "a text has at most 2,000 characters"
@@ -284,7 +301,9 @@ fn check_error(response: Response, status: u16) -> Unit {
   }
 }
 
-fn titles() -> Array[String] does Notes { Notes.list("").value.map(fn(note) note.title) }
+fn titles() -> Array[String] does Notes {
+  Notes.list("").value.map(fn(note) note.title)
+}
 
 test "a search with spaces, signs, and letters outside ASCII finds its note" {
   let outcome = service_alone {
@@ -304,15 +323,38 @@ test "import uses the Http effect and a bad source gives 502" {
     NoteView { id: 40, title: "Remote one", text: "from far", created_ms: 5.0 },
     NoteView { id: 41, title: "Remote two", text: "far away", created_ms: 6.0 },
   ])
+
   let table = [
-    FakeRoute { url: "http://other.test/notes", status: 200, body: remote, delay_ms: 0 },
-    FakeRoute { url: "http://down.test/notes", status: 500, body: "{}", delay_ms: 0 },
-    FakeRoute { url: "http://broken.test/notes", status: 200, body: "{", delay_ms: 0 },
-    FakeRoute { url: "http://slow.test/notes", status: 200, body: "[]", delay_ms: 5000 },
+    FakeRoute {
+      url: "http://other.test/notes",
+      status: 200,
+      body: remote,
+      delay_ms: 0,
+    },
+    FakeRoute {
+      url: "http://down.test/notes",
+      status: 500,
+      body: "{}",
+      delay_ms: 0,
+    },
+    FakeRoute {
+      url: "http://broken.test/notes",
+      status: 200,
+      body: "{",
+      delay_ms: 0,
+    },
+    FakeRoute {
+      url: "http://slow.test/notes",
+      status: 200,
+      body: "[]",
+      delay_ms: 5000,
+    },
   ]
+
   service_among(table) {
     let imported = routes.route(http.request(Get, "/import?url=http%3A%2F%2Fother.test%2Fnotes"))
     assert(imported.status == 200)
+
     let result = decode_import(imported)
     assert(result.imported == 2)
     assert(result.notes.map(fn(view) view.title) == ["Remote one", "Remote two"])
@@ -321,16 +363,27 @@ test "import uses the Http effect and a bad source gives 502" {
 
     check_error(routes.route(http.request(Get, "/import")), 400)
     check_error(routes.route(http.request(Post, "/import")), 405)
+
     check_error(
       routes.route(http.request(Get, "/import?url=http%3A%2F%2Funknown.test%2Fnotes")),
       502,
     )
-    check_error(routes.route(http.request(Get, "/import?url=http%3A%2F%2Fdown.test%2Fnotes")), 502)
+
+    check_error(
+      routes.route(http.request(Get, "/import?url=http%3A%2F%2Fdown.test%2Fnotes")),
+      502,
+    )
+
     check_error(
       routes.route(http.request(Get, "/import?url=http%3A%2F%2Fbroken.test%2Fnotes")),
       502,
     )
-    check_error(routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes")), 502)
+
+    check_error(
+      routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes")),
+      502,
+    )
+
     check_error(routes.route(http.request(Get, "/elsewhere")), 404)
     assert(routes.serving { titles() }.len() == 2)
   }
@@ -339,16 +392,19 @@ test "import uses the Http effect and a bad source gives 502" {
 test "two calls and two imports at the same time do not lose a note" {
   let body = json.encode_text([input("Concurrent remote", "imported")])
   let table = [FakeRoute { url: "http://slow.test/notes", status: 200, body, delay_ms: 20 }]
+
   let notes = service_among(table) {
     let add = fn(title: String) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
       routes.route(remote.request(api(), "", NotesCall.Add { input: input(title, "") }))
     }
+
     let (first, second) = async.scope(fn(scope) {
       let a = scope.spawn { add("One") }
       let b = scope.spawn { add("Two") }
       (a.wait(), b.wait())
     })
     assert(first.status == 200 && second.status == 200)
+
     let (third, fourth) = async.scope(fn(scope) {
       let a = scope.spawn {
         routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
@@ -358,9 +414,11 @@ test "two calls and two imports at the same time do not lose a note" {
       }
       (a.wait(), b.wait())
     })
+
     assert(third.status == 200 && fourth.status == 200)
     Store.all()
   }
+
   assert(notes.map(fn(note) note.id).sort() == [1, 2, 3, 4])
   assert(notes.filter(fn(note) note.title == "Concurrent remote").len() == 2)
 }
@@ -373,25 +431,32 @@ fn waiting_files[T, E](body: fn() -> T does (Files, E)) -> T does (Async, E) {
       next_file += 1
       resume(Ok(files.file(next_file)))
     }
+
     Files.read(_file, _count) => resume(Ok([]))
     Files.read_line(_file) => resume(Ok(None))
+
     Files.write(_file, _bytes) => {
       Async.sleep(Duration.millis(50))
       resume(Ok(()))
     }
+
     Files.seek(_file, _position) => resume(Ok(()))
     Files.keep(_) => resume(Ok(()))
+
     Files.close(file) => {
       let _ = file.number()
       resume(())
     }
+
     Files.info(path) => resume(Err(FileError { path, problem: NotFound }))
     Files.list(_path) => resume(Ok([]))
     Files.create_folder(_path) => resume(Ok(()))
+
     Files.move(_from, _to) => {
       Async.sleep(Duration.millis(1))
       resume(Ok(()))
     }
+
     Files.remove(_path) => resume(Ok(()))
   }
 }
@@ -400,6 +465,7 @@ test "cancelling a save frees the lock for the next one" {
   with clock_at(1000)
   with async.simulate
   with waiting_files
+
   handle storage.file_notes("notes", fn() {
     let first = async.timeout(Duration.millis(5)) { Store.create("First", "one") }
     assert(first == None)

@@ -27,7 +27,10 @@ import std/page/intent
 
 /// One page: the function that gives the view of an address, or `None` if the address is not this
 /// page's.
-pub type Route = { pattern: String, view: fn(String) -> Option[fn() -> Unit does View] }
+pub type Route = {
+  pattern: String,
+  view: fn(String) -> Option[fn() -> Unit does View],
+}
 
 /// All pages of an app, with the pattern of the address of each one.
 pub type Routes = { all: Array[Route] }
@@ -55,6 +58,7 @@ pub fn route_with[P](
     let wanted = pattern.split("/")
     let given = asked.split("/")
     if wanted.len() != given.len() { return None }
+
     let mut found: Option[P] = None
     for (part, text) in wanted.zip(given) {
       if part.starts_with(":") {
@@ -64,8 +68,10 @@ pub fn route_with[P](
         return None
       }
     }
+
     found.map(fn(value) fn() view(value))
   }
+
   Route { pattern, view: matches }
 }
 

@@ -65,12 +65,14 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
         None => found
       })
     }
+
     Notes.add_many(added) => if added.is_empty() {
       resume(Err(NoTitle))
     } else {
       titles = titles.concat(added)
       resume(Ok(titles.len()))
     }
+
     Notes.remove(id) => resume(Err(NoNote { id }))
     Notes.stats() => resume(Stats { notes: titles.len() })
   }
@@ -86,7 +88,9 @@ fn work() -> Unit does Notes {
   let _ = Notes.stats()
 }
 
-fn text(bytes: Array[u8]) -> String { String.from_bytes(bytes).unwrap_or("not UTF-8") }
+fn text(bytes: Array[u8]) -> String {
+  String.from_bytes(bytes).unwrap_or("not UTF-8")
+}
 
 fn headers(all: Array[Header]) -> String {
   all.map(fn(header) "${header.name}: ${header.value}").join(", ")
@@ -117,6 +121,7 @@ fn by_hand() -> Array[String] {
       work,
     )
   }
+
   exchanges
 }
 
@@ -134,6 +139,7 @@ fn derived() -> Array[String] {
       work,
     )
   }
+
   exchanges
 }
 
@@ -142,25 +148,23 @@ test "every call gives the same request and the same answer through both" {
   let made = derived()
   assert(written.len() == 6)
   assert(made == written)
+
   let json = "(content-type: application/json, api-version: 3)"
   assert(
     made.first()
-      == Some(
-        "Post /api/notes/add_many ${json} {\"titles\":[\"tea\",\"toast\",\"cake\"]}\n200 ${json} 3",
-      ),
+      == Some("Post /api/notes/add_many ${json} {\"titles\":[\"tea\",\"toast\",\"cake\"]}\n200 ${json} 3"),
   )
+
   assert(
     made.get(1)
-      == Some(
-        "Post /api/notes/add_many ${json} {\"titles\":[]}\n422 ${json} {\"type\":\"NoTitle\"}",
-      ),
+      == Some("Post /api/notes/add_many ${json} {\"titles\":[]}\n422 ${json} {\"type\":\"NoTitle\"}"),
   )
+
   assert(
     made.get(3)
-      == Some(
-        "Post /api/notes/list ${json} {\"query\":\"\",\"limit\":null}\n200 ${json} [\"tea\",\"toast\",\"cake\"]",
-      ),
+      == Some("Post /api/notes/list ${json} {\"query\":\"\",\"limit\":null}\n200 ${json} [\"tea\",\"toast\",\"cake\"]"),
   )
+
   assert(made.get(5) == Some("Post /api/notes/stats ${json} {}\n200 ${json} {\"notes\":3}"))
 }
 

@@ -49,6 +49,7 @@ pub fn between[T: Decode](
 fn pairs[T: Decode](parts: Array[Array[u8]]) -> Array[(T, f64)] does Fail[RedisError] {
   let mut found: Array[(T, f64)] = []
   let mut index: usize = 0
+
   while index + 1 < parts.len() {
     let score = match try f64.from_reply(Data(parts[index + 1])) {
       Ok(score) => score
@@ -57,6 +58,7 @@ fn pairs[T: Decode](parts: Array[Array[u8]]) -> Array[(T, f64)] does Fail[RedisE
     found = found.push((read(parts[index]), score))
     index += 2
   }
+
   found
 }
 
@@ -71,4 +73,6 @@ pub fn remove_between(scores: String, low: f64, high: f64) -> usize does Redis, 
 }
 
 /// How many values there are.
-pub fn len(scores: String) -> usize does Redis, Fail[RedisError] { ask(cmd"zcard ${scores}") }
+pub fn len(scores: String) -> usize does Redis, Fail[RedisError] {
+  ask(cmd"zcard ${scores}")
+}

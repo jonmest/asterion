@@ -42,11 +42,13 @@ test "two names for one array, and either changes" {
   let mut first: Array[i32] = []
   first = first.push(1)
   first = first.push(2)
+
   let mut second = first
   first = first.push(3)
   first[0] = 10
   second = second.push(4)
   second[1] = 20
+
   let third = second
   second[0] = 30
   second = second.set(2, 40)
@@ -56,15 +58,18 @@ test "two names for one array, and either changes" {
 test "passed to a function before and after the change" {
   let mut items = numbers(3)
   items = items.push(3)
+
   let before = boxed(items)
   let alias = same(items)
   items = items.push(4)
   items[0] = 5
+
   let other = changed(items)
   items = items.push(6)
   items[1] = 7
   assert(before.items == [0, 1, 2, 3] && alias == [0, 1, 2, 3])
   assert(other == [99, 1, 2, 3, 4, 100] && items == [5, 7, 2, 3, 4, 6])
+
   let fresh = numbers(2)
   assert(fresh == [0, 1] && numbers(2) == [0, 1])
 }
@@ -72,15 +77,18 @@ test "passed to a function before and after the change" {
 test "a closure that uses the variable" {
   let mut items = [1]
   items = items.push(2)
+
   let read = fn() items
   let grow = fn(item: i32) { items = items.push(item) }
   let seen = read()
   grow(3)
   items[0] = 9
+
   let later = read()
   grow(4)
   items[1] = 8
   assert(seen == [1, 2] && later == [9, 2, 3] && items == [9, 8, 3, 4])
+
   let now = items
   let saved = fn() now
   items = items.push(5)
@@ -90,6 +98,7 @@ test "a closure that uses the variable" {
 test "in a record, in another array, and in a tuple" {
   let mut items = [1]
   items = items.push(2)
+
   let boxed = Box { items: items }
   let rows = [items, items]
   let pair = (items, 0)
@@ -97,6 +106,7 @@ test "in a record, in another array, and in a tuple" {
   items = items.push(3)
   assert(boxed.items == [1, 2] && rows == [[1, 2], [1, 2]] && pair.0 == [1, 2])
   assert(items == [7, 2, 3])
+
   let mut grid = rows
   grid[0][1] = 8
   grid = grid.push(items)
@@ -143,12 +153,14 @@ test "a handler keeps the array and resumes later" {
       after
     }
   }
+
   assert(result == [5, 6, 3, 4] && seen == [[5, 2, 3], [1, 2]])
 }
 
 test "a handler that changes the variable while a change waits" {
   let mut items = [1, 2]
   items = items.push(3)
+
   handle {
     items[0] = Ask.number()
   } {
@@ -157,6 +169,7 @@ test "a handler that changes the variable while a change waits" {
       resume(7)
     }
   }
+
   assert(items == [7, 2, 3])
 }
 
@@ -177,23 +190,28 @@ test "a task keeps the array while the variable changes" {
     async.scope(fn(s) {
       let mut items = [1]
       items = items.push(2)
+
       let now = items
       let task = s.spawn(fn() {
         Async.sleep(Duration.millis(10))
         now
       })
+
       items[0] = 9
       items = items.push(3)
+
       let grown = s.spawn(fn() {
         let mut own = now
         own = own.push(4)
         own[0] = 0
         own
       })
+
       assert(grown.wait() == [0, 2, 4])
       (task.wait(), items)
     })
   })
+
   assert(from_task == [1, 2] && after == [9, 2, 3])
 }
 
@@ -222,6 +240,7 @@ test "a loop that stops half way" {
 test "a failure half way" {
   let mut items: Array[i32] = []
   let mut saved: Array[i32] = []
+
   let result = try {
     for i in 0..10 {
       items = items.push(i)
@@ -231,6 +250,7 @@ test "a failure half way" {
       }
     }
   }
+
   items = items.push(10)
   items[1] = 11
   assert(result == Err([0, 1, 2, 3, 0]) && saved == [0, 1, 2, 3] && items == [0, 11, 2, 3, 10])

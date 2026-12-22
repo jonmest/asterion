@@ -16,9 +16,13 @@ fn use_numbers() -> (i32, Option[String], Option[i32]) does Numbers {
   (sum, Numbers.first(["a", "b"]), Numbers.first(few))
 }
 
-fn total_of[I: Iter[Item = i32]](items: I) -> i32 does Numbers { Numbers.total(items) }
+fn total_of[I: Iter[Item = i32]](items: I) -> i32 does Numbers {
+  Numbers.total(items)
+}
 
-fn first_of[I: Iter](items: I) -> Option[I.Item] does Numbers { Numbers.first(items) }
+fn first_of[I: Iter](items: I) -> Option[I.Item] does Numbers {
+  Numbers.first(items)
+}
 
 fn counted[R, E](code: fn() -> R does (Numbers, E)) -> (R, Array[String]) does E {
   let mut log: Array[String] = []
@@ -30,12 +34,14 @@ fn counted[R, E](code: fn() -> R does (Numbers, E)) -> (R, Array[String]) does E
       log = log.push("total ${sum}")
       rest
     }
+
     Numbers.first(items) => {
       let mut found = None
       for item in items { if found.is_none() { found = Some(item) } }
       resume(found)
     }
   }
+
   (result, log)
 }
 
@@ -79,6 +85,7 @@ fn slow_numbers() -> (i32, Option[String], Option[i32]) does Async {
       for item in items { sum = sum + item }
       resume(sum * 10)
     }
+
     Numbers.first(items) => {
       Async.sleep(Duration.millis(1))
       let mut found = None

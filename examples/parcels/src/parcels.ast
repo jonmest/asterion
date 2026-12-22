@@ -91,6 +91,7 @@ pub fn parcels_service[E](
 impl proto.Message for Parcel {
   fn full_name() -> String { "parcels.v1.Parcel" }
   fn file() -> proto.File { parcels_file }
+
   fn empty() -> Parcel {
     Parcel {
       to: "",
@@ -98,6 +99,7 @@ impl proto.Message for Parcel {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -107,6 +109,7 @@ impl proto.Message for Parcel {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> Parcel does Fail[proto.ProtoError] {
     Parcel {
       to: read.read_one(1, proto.string),
@@ -119,6 +122,7 @@ impl proto.Message for Parcel {
 impl proto.Message for Receipt {
   fn full_name() -> String { "parcels.v1.Receipt" }
   fn file() -> proto.File { parcels_file }
+
   fn empty() -> Receipt {
     Receipt {
       id: 0,
@@ -126,6 +130,7 @@ impl proto.Message for Receipt {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -135,6 +140,7 @@ impl proto.Message for Receipt {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> Receipt does Fail[proto.ProtoError] {
     Receipt {
       id: read.read_one(1, proto.int64),
@@ -147,20 +153,18 @@ impl proto.Message for Receipt {
 impl proto.Message for TrackRequest {
   fn full_name() -> String { "parcels.v1.TrackRequest" }
   fn file() -> proto.File { parcels_file }
+
   fn empty() -> TrackRequest {
     TrackRequest {
       id: 0,
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.one(1, proto.int64, self.id),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.one(1, proto.int64, self.id)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> TrackRequest does Fail[proto.ProtoError] {
     TrackRequest {
       id: read.read_one(1, proto.int64),
@@ -172,6 +176,7 @@ impl proto.Message for TrackRequest {
 impl proto.Message for Step {
   fn full_name() -> String { "parcels.v1.Step" }
   fn file() -> proto.File { parcels_file }
+
   fn empty() -> Step {
     Step {
       kind: StepKind.from_number(0),
@@ -179,6 +184,7 @@ impl proto.Message for Step {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -188,6 +194,7 @@ impl proto.Message for Step {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> Step does Fail[proto.ProtoError] {
     Step {
       kind: read.read_one(1, proto.enumeration()),
@@ -207,6 +214,7 @@ impl proto.Enumeration for StepKind {
       Other(number) => number
     }
   }
+
   fn from_number(number: i32) -> StepKind {
     match number {
       0 => StepKind.Unspecified

@@ -9,8 +9,13 @@ pub type Row = { item: String, count: i32 } deriving (Eq, Debug)
 pub fn shelf[T, E](rows: Array[Row], body: fn() -> T does (Stock, E)) -> T does E {
   let mut rows = rows
   handle body() {
-    Stock.left(item) =>
-      resume(rows.find(fn(row) row.item == item).map(fn(row) row.count).unwrap_or(0))
+    Stock.left(item) => resume(
+      rows
+        .find(fn(row) row.item == item)
+        .map(fn(row) row.count)
+        .unwrap_or(0),
+    )
+
     Stock.reserve(item, count) => match rows.position(fn(row) row.item == item) {
       None => resume(Err(NoItem { item }))
       Some(at) if rows[at].count < count => resume(Err(TooFew { item, left: rows[at].count }))
@@ -35,5 +40,11 @@ test "the shelf gives what it has, and refuses more than that" {
     let unknown = try Stock.reserve("cake", 1)
     (taken, too_many, unknown, Stock.left("tea"))
   }
-  assert(result == (Ok(2), Err(TooFew { item: "tea", left: 2 }), Err(NoItem { item: "cake" }), 2))
+
+  assert(result == (
+    Ok(2),
+    Err(TooFew { item: "tea", left: 2 }),
+    Err(NoItem { item: "cake" }),
+    2,
+  ))
 }

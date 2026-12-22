@@ -12,6 +12,7 @@ extern "intrinsic" {
     public: local Array[u8],
     bytes: local Array[u8],
   ) -> Option[Array[u8]] does ()
+
   fn crypto_verify(
     algorithm: local String,
     public: local Array[u8],
@@ -43,8 +44,13 @@ pub type Form =
 /// The name that the runtime library knows a scheme by, if it is one for this kind of key.
 fn name(kind: Kind, scheme: Scheme) -> Option[String] {
   let padded = fn(padding: String, hash: Hash) {
-    if kind == Rsa && hash != Sha1 { Some("rsa-${padding}-${digest.name(hash)}") } else { None }
+    if kind == Rsa && hash != Sha1 {
+      Some("rsa-${padding}-${digest.name(hash)}")
+    } else {
+      None
+    }
   }
+
   match (scheme, kind) {
     (EdDsa, Ed25519) => Some("ed25519")
     (EcDsa(Fixed), P256) => Some("p256")

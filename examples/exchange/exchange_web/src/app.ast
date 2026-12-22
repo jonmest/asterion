@@ -7,43 +7,26 @@
 /// `apply_orders`, `apply_tape`, and `apply_account`, so a page that stays open needs a new load
 /// only when its stream reopens.
 
-import exchange_api with
-  AccountView,
-  BookView,
-  Change,
-  Exchange,
-  OrderProblem,
-  OrderStatus,
-  OrderView,
-  Symbol,
-  TradeView,
-  known_symbols,
-  known_traders,
-  trader_text
-import forms with Edit, Form, checked, describe, edited, errors_of, initial, on_the_way
-import std/remote with Problem, Versioned
 import std/page/components with
-  Action,
-  Cell,
-  Run,
-  View,
-  ask,
-  button,
-  choice,
-  field,
-  keyed,
-  state,
-  submit
+  Action, Cell, Run, View, ask, button, choice, field, keyed, state, submit
 import std/page/data with Data, Listen, Updates, listen, live
 import std/page/intent
 import std/page/named with Named, state_with
 import std/page/routes with Routes, route
+import std/remote with Problem, Versioned
+
+import exchange_api with
+  AccountView, BookView, Change, Exchange, OrderProblem, OrderStatus, OrderView, Symbol, TradeView,
+  known_symbols, known_traders, trader_text
+import forms with Edit, Form, checked, describe, edited, errors_of, initial, on_the_way
 
 /// The pages of the app: the trading floor at `/`.
 pub fn app() -> Routes { routes.routes([route("/", market_page)]) }
 
 /// The changes of the exchange, as the service tells every page that listens.
-pub fn changes() -> Listen[Versioned[Change]] { listen(Exchange.listen) { Exchange.changes() } }
+pub fn changes() -> Listen[Versioned[Change]] {
+  listen(Exchange.listen) { Exchange.changes() }
+}
 
 fn initial_symbol() -> Symbol {
   match known_symbols().first() {
@@ -131,12 +114,14 @@ fn market_page() -> Unit does View {
   let orders = live(Exchange.exchange, stream, apply_orders) { Exchange.orders() }
   let tape = live(Exchange.exchange, stream, apply_tape) { Exchange.tape() }
   let account = live(Exchange.exchange, stream, apply_account) { Exchange.account(page_trader()) }
+
   let refresh = fn() {
     book.reload()
     orders.reload()
     tape.reload()
     account.reload()
   }
+
   intent.screen("Exchange") {
     updates_line(data.updates(stream))
     if let Some(message) = notice.now() { intent.problem(message) }
@@ -164,16 +149,16 @@ fn account_line(account: Data[AccountView]) -> Unit does View {
   intent.section("Account: ada") {
     match account.now() {
       Loading => intent.state("Loading the account...")
+
       Failed(problem) => {
         intent.problem(on_the_way(problem))
         button("Try again", kind: Plain) { account.reload() }
       }
+
       Loaded(account) => {
         intent.line("Cash ${account.cash} (held ${account.held_cash})")
         for position in account.positions {
-          intent.line(
-            "${position.symbol}: ${position.shares} shares, ${position.held} held for sells",
-          )
+          intent.line("${position.symbol}: ${position.shares} shares, ${position.held} held for sells")
         }
       }
     }
@@ -199,19 +184,25 @@ fn order_form(
       }
     }
   }
+
   intent.section("New order") {
     components.form(send) {
       choice("Symbol", shown.draft.symbol, known_symbols(), fn(next) form.send(UseSymbol(next)))
       choice("Side", shown.draft.side, [Buy, Sell], fn(next) form.send(UseSide(next)))
       choice("Kind", shown.draft.kind, [Resting, AllOrNothing], fn(next) form.send(UseKind(next)))
       field("Client id", shown.draft.client_id, fn(text) form.send(ClientId(text)))
-      if let Some(reason) = shown.errors.client_id { intent.problem(reason) }
+
+      if let Some(reason) = shown.errors.client_id {
+        intent.problem(reason)
+      }
+
       field("Price", shown.draft.price, fn(text) form.send(Price(text)))
       if let Some(reason) = shown.errors.price { intent.problem(reason) }
       field("Quantity", shown.draft.quantity, fn(text) form.send(Quantity(text)))
       if let Some(reason) = shown.errors.quantity { intent.problem(reason) }
       submit("Submit order")
     }
+
     if let Some(message) = shown.errors.other { intent.problem(message) }
   }
 }
@@ -250,10 +241,12 @@ fn book_section(book: Data[BookView]) -> Unit does View {
   intent.section("Book") {
     match book.now() {
       Loading => intent.state("Loading the book...")
+
       Failed(problem) => {
         intent.problem(on_the_way(problem))
         button("Try again", kind: Plain) { book.reload() }
       }
+
       Loaded(book) => {
         if book.bids.is_empty() && book.asks.is_empty() {
           intent.state("The book is empty.")
@@ -261,9 +254,11 @@ fn book_section(book: Data[BookView]) -> Unit does View {
           if let Some(ask) = book.asks.first() {
             intent.line("Best ask ${ask.quantity} at ${ask.price}")
           }
+
           if let Some(bid) = book.bids.first() {
             intent.line("Best bid ${bid.quantity} at ${bid.price}")
           }
+
           intent.list {
             for level in book.bids {
               keyed("bid-${level.price}") {
@@ -275,6 +270,7 @@ fn book_section(book: Data[BookView]) -> Unit does View {
                 }
               }
             }
+
             for level in book.asks {
               keyed("ask-${level.price}") {
                 intent.row(
@@ -297,19 +293,19 @@ fn tape_section(tape: Data[Array[TradeView]]) -> Unit does View {
   intent.section("Tape") {
     match tape.now() {
       Loading => intent.state("Loading the tape...")
+
       Failed(problem) => {
         intent.problem(on_the_way(problem))
         button("Try again", kind: Plain) { tape.reload() }
       }
+
       Loaded(trades) => {
         if trades.is_empty() {
           intent.state("No trades yet.")
         } else {
           for trade in trades {
             let settled = if trade.settled { "" } else { " (settling)" }
-            intent.line(
-              "#${trade.id} ${trade.quantity} ${trade.symbol} at ${trade.price}: ${trade.buyer} bought from ${trade.seller}${settled}",
-            )
+            intent.line("#${trade.id} ${trade.quantity} ${trade.symbol} at ${trade.price}: ${trade.buyer} bought from ${trade.seller}${settled}")
           }
         }
       }
@@ -326,10 +322,12 @@ fn orders_section(
   intent.section("Orders") {
     match orders.now() {
       Loading => intent.state("Loading orders...")
+
       Failed(problem) => {
         intent.problem(on_the_way(problem))
         button("Try again", kind: Plain) { orders.reload() }
       }
+
       Loaded(all) => {
         if all.is_empty() {
           intent.state("No orders yet.")
@@ -350,9 +348,7 @@ fn order_row(order: OrderView, notice: Cell[Option[String]], refresh: Run) -> Un
     "${order.id}",
     "#${order.id} ${order.side.display()} ${order.quantity} ${order.symbol} at ${order.price}: ${order.status.display()}",
   ) {
-    intent.line(
-      "${order.trader}, ${order.kind.display()}, filled ${order.filled} of ${order.quantity}, client ${order.client_id}",
-    )
+    intent.line("${order.trader}, ${order.kind.display()}, filled ${order.filled} of ${order.quantity}, client ${order.client_id}")
     if order.status == OrderStatus.Open {
       intent.actions {
         button("Cancel", kind: Danger) {

@@ -26,6 +26,7 @@ fn take_twice(stock: i32) -> ((Bool, Bool), i32) does Async {
       resume(false)
     }
   }
+
   (taken, left)
 }
 

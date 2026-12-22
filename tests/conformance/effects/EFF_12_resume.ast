@@ -34,11 +34,15 @@ test "resume in the middle of other code" {
         let rest = resume(x * 10)
         rest + 1
       } else {
-        match resume(x) { 0 => 1, rest => rest * 2 }
+        match resume(x) {
+          0 => 1
+          rest => rest * 2
+        }
       }
       doubled - 1
     }
   }
+
   // 1 + 20 + 3 = 24, then 24 * 2 - 1, then 47 + 1 - 1, then 47 * 2 - 1.
   assert(result == 93)
 }

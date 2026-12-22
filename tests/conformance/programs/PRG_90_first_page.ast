@@ -2,14 +2,14 @@
 /// starts from the same session with the answers that the server wrote into it.
 
 import std/http with HttpError, Request, Response
-import std/remote
+import std/page
 import std/page/answers
 import std/page/components with Call, View, keyed
 import std/page/data with load_call
-import std/page
-import std/page/routes with Routes, route
 import std/page/render
+import std/page/routes with Routes, route
 import std/page/session
+import std/remote
 
 fn read(result: Result[Response, HttpError]) -> Result[String, remote.Problem[Never]] {
   match result {
@@ -29,7 +29,9 @@ fn counts(n: i32) -> Unit does View {
   }
 }
 
-fn app() -> Routes { routes.routes([route("/", fn() page.ul { counts(1) })]) }
+fn app() -> Routes {
+  routes.routes([route("/", fn() page.ul { counts(1) })])
+}
 
 /// A service that counts up to `last` and then says `stop`, and refuses every other request.
 fn counting(last: i32) -> fn(Request) -> Option[Response] {
@@ -63,10 +65,12 @@ test "a load without an answer, and every one after the most, is left for the pa
 test "the first page has the view at the end, and the answers that the page needs" {
   let first = render.first_page(app(), "/", counting(1))
   assert(first.content == "<ul><li>&lt;1&gt;</li><li>stop</li></ul>")
+
   let start = "<script type=\"application/json\" id=\"page-answers\">"
   let json = first.answers.strip_prefix(start).and_then(fn(rest) rest.strip_suffix("</script>"))
   let recorded = answers.read(json.expect("the element"))
   assert(recorded.map(fn(answered) answered.url) == ["/api/count?n=1", "/api/count?n=2"])
+
   // The page asks for the same requests, and finds each answer in what the server wrote.
   let mut found = recorded
   let taken = render.settled(app(), session.start("/"), fn(request) {
@@ -74,13 +78,16 @@ test "the first page has the view at the end, and the answers that the page need
     found = rest
     response
   })
+
   assert(render.written(app(), taken) == first.content && found == [])
 }
 
 /// A page whose load is not a `GET`, so that the service may change something for it.
 fn saving() -> Unit does View {
   let saved = load_call(Call { request: http.request(Post, "/api/save"), read })
-  page.p { page.text(if let Loaded(_) = saved.now() { "saved" } else { "not saved" }) }
+  page.p {
+    page.text(if let Loaded(_) = saved.now() { "saved" } else { "not saved" })
+  }
 }
 
 // [PRG-21]
@@ -92,10 +99,12 @@ test "a first page sends no call that changes something" {
 
 // [PRG-22]
 test "a call of the first page carries the cookie and the authorization of the page's request" {
-  let page_request = http.request(Get, "/")
+  let page_request =
+    http.request(Get, "/")
     |> http.with_header("Cookie", "who=ada")
     |> http.with_header("accept", "text/html")
     |> http.with_header("authorization", "Bearer 7")
+
   let call = http.request(Get, "/api/count?n=1").with_header("api-version", "1")
   let sent = render.sent_by(page_request, call)
   assert(http.header(sent, "cookie") == Some("who=ada"))

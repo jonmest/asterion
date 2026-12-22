@@ -1,16 +1,20 @@
-import shop with Product
-import shop_api with Item, NewOrder, OrderApi, OrderError, OrderId, quantity
-import std/remote with Problem
+import std/page
 import std/page/components with View, ask, button, keyed
 import std/page/named with state_with
-import std/page
 import std/page/routes with Routes, route
 import std/page/screen
 import std/page/visit with Visit
+import std/remote with Problem
+
+import shop with Product
+import shop_api with Item, NewOrder, OrderApi, OrderError, OrderId, quantity
 
 /// What is in the cart, and how far its order is.
-type Cart = { lines: Array[Line], order: Order, problems: Array[LineProblem] }
-  deriving (Eq, Debug, Codec)
+type Cart = {
+  lines: Array[Line],
+  order: Order,
+  problems: Array[LineProblem],
+} deriving (Eq, Debug, Codec)
 
 /// A product in the cart, and how many of it.
 type Line = { product: Product, count: i32 } deriving (Eq, Debug, Codec)
@@ -29,12 +33,16 @@ type Order =
 type Change =
   | Add(Product)
   | Remove(Product)
+
   /// The order is on its way to the shop.
   | Sent
+
   /// The shop has the order.
   | Taken(OrderId)
+
   /// These lines cannot be ordered.
   | Refused(Array[LineProblem])
+
   /// The order did not work, for this reason.
   | Stopped(String)
   deriving (Eq, Debug, Codec)
@@ -58,7 +66,11 @@ fn with_lines(cart: Cart, lines: Array[Line]) -> Cart {
 fn add(lines: Array[Line], product: Product) -> Array[Line] {
   if lines.any(fn(line) line.product == product) {
     lines.map(fn(line) {
-      if line.product == product { { line with count: line.count + 1 } } else { line }
+      if line.product == product {
+        { line with count: line.count + 1 }
+      } else {
+        line
+      }
     })
   } else {
     lines.concat([Line { product, count: 1 }])
@@ -68,7 +80,11 @@ fn add(lines: Array[Line], product: Product) -> Array[Line] {
 /// One less of the product. The last one removes the line.
 fn remove(lines: Array[Line], product: Product) -> Array[Line] {
   let fewer = lines.map(fn(line) {
-    if line.product == product { { line with count: line.count - 1 } } else { line }
+    if line.product == product {
+      { line with count: line.count - 1 }
+    } else {
+      line
+    }
   })
   fewer.filter(fn(line) line.count > 0)
 }
@@ -78,6 +94,7 @@ fn remove(lines: Array[Line], product: Product) -> Array[Line] {
 fn order(lines: Array[Line]) -> Result[NewOrder, Array[LineProblem]] {
   let mut items: Array[Item] = []
   let mut problems: Array[LineProblem] = []
+
   for line in lines {
     match try quantity(line.count) {
       Ok(quantity) => {
@@ -87,7 +104,12 @@ fn order(lines: Array[Line]) -> Result[NewOrder, Array[LineProblem]] {
       Err(reason) => problems = problems.push(LineProblem { product: line.product.name, reason })
     }
   }
-  if problems.is_empty() { Ok(NewOrder { items, note: None }) } else { Err(problems) }
+
+  if problems.is_empty() {
+    Ok(NewOrder { items, note: None })
+  } else {
+    Err(problems)
+  }
 }
 
 /// The problems that are still there after a change of the lines: once a line showed one, it is
@@ -123,9 +145,11 @@ fn cart_page() -> Unit does View {
   let cart = state_with(empty, changed)
   let { lines, order: status, problems } = cart.now()
   let is_sending = status == Sending
+
   page.div {
     page.class("cart")
     page.h1 { page.text("Shop") }
+
     page.ul {
       page.class("products")
       for product in shop.products {
@@ -138,6 +162,7 @@ fn cart_page() -> Unit does View {
         }
       }
     }
+
     page.h2 { page.text("Cart (${lines.len()})") }
     page.ul {
       page.class("items")
@@ -145,9 +170,11 @@ fn cart_page() -> Unit does View {
         page.li {
           page.key(line.product.name)
           page.text("${line.count} × ${line.product.name} ")
+
           keyed("${line.product.name} in the cart") {
             button("-", kind: Plain, disabled: is_sending) { cart.send(Remove(line.product)) }
           }
+
           if let Some(reason) = problem_of(problems, line.product) {
             page.span {
               page.class("error")
@@ -157,10 +184,12 @@ fn cart_page() -> Unit does View {
         }
       }
     }
+
     page.p {
       page.class("total")
       page.text("Total: ${shop.shown(total(lines))}")
     }
+
     button("Pay", kind: Plain, disabled: lines.is_empty()) {
       let lines = cart.now().lines
       // Nothing is sent while a line cannot be ordered: each one says why instead.
@@ -172,6 +201,7 @@ fn cart_page() -> Unit does View {
         }
       }
     }
+
     page.p {
       page.class("state")
       page.text(describe(status))
@@ -225,20 +255,22 @@ test "adding a product twice gives one line" {
 }
 
 /// The cart that `page` keeps.
-fn cart_of(page: Visit) -> Cart { page.state_in("/").unwrap_or(empty) }
+fn cart_of(page: Visit) -> Cart {
+  page.state_in("/").unwrap_or(empty)
+}
 
 test "Pay sends the order as JSON, and the answer empties the cart" {
   shop.open {
     let filled = visit.open(app(), "/").click_in("Tea", "Add")
     let sending = filled.halfway("Pay", [])
     assert(cart_of(sending.visit).order == Sending)
+
     let sent = sending.waiting.and_then(fn(request) String.from_bytes(request.body))
     assert(
       sent
-        == Some(
-          "{\"order\":{\"items\":[{\"product\":\"Tea\",\"quantity\":1,\"price\":\"4.5\"}],\"note\":null}}",
-        ),
+        == Some("{\"order\":{\"items\":[{\"product\":\"Tea\",\"quantity\":1,\"price\":\"4.5\"}],\"note\":null}}"),
     )
+
     let done = filled.click("Pay")
     assert(done.shows("Thank you! Your order number is ORDER-00000000000000001001."))
     assert(cart_of(done).lines == [])
@@ -251,11 +283,17 @@ test "counts that the shop does not take are not sent, and each line says why" {
     Line { product: cup, count: 2 },
     Line { product: shop.products[1], count: 120 },
   ]
+
   let reason = "the quantity must be 1 to 99"
-  let problems = [LineProblem { product: "Tea", reason }, LineProblem { product: "Coffee", reason }]
+  let problems = [
+    LineProblem { product: "Tea", reason },
+    LineProblem { product: "Coffee", reason },
+  ]
   assert(order(lines) == Err(problems))
+
   let checked = changed({ empty with lines }, Refused(problems))
   assert(checked == Cart { lines, order: Editing, problems })
+
   // One less tea fixes its line, and the other one still says why.
   let fewer = changed(checked, Remove(tea))
   assert(fewer.problems == [LineProblem { product: "Coffee", reason }])
@@ -267,9 +305,9 @@ test "a line that the shop would not take says why beside it, and Pay sends noth
     for _ in 0..100 { page = page.click_in("Tea", "Add") }
     let refused = page.click("Pay")
     assert(
-      refused.written().contains(
-        "100 × Tea <button type=\"button\">-</button><span class=\"error\">the quantity must be 1 to 99</span>",
-      ),
+      refused
+        .written()
+        .contains("100 × Tea <button type=\"button\">-</button><span class=\"error\">the quantity must be 1 to 99</span>"),
     )
     assert(!refused.click("-").written().contains("class=\"error\""))
   }

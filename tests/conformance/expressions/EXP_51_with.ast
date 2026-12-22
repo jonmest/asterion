@@ -18,13 +18,21 @@ fn order[E](code: fn() -> Unit does (Log, E)) -> i32 does E {
 
 fn run[T, E](body: fn() -> T does E) -> T does E { body() }
 
-fn twice(count: i32, body: fn() -> i32) -> i32 { count * (body() + body()) }
+fn twice(count: i32, body: fn() -> i32) -> i32 {
+  count * (body() + body())
+}
 
-fn given[T, E](value: i32, body: fn(i32) -> T does E) -> T does E { body(value) }
+fn given[T, E](value: i32, body: fn(i32) -> T does E) -> T does E {
+  body(value)
+}
 
-fn pair[T, E](body: fn(i32, String) -> T does E) -> T does E { body(2, "b") }
+fn pair[T, E](body: fn(i32, String) -> T does E) -> T does E {
+  body(2, "b")
+}
 
-fn tuple[T, E](body: fn((i32, i32)) -> T does E) -> T does E { body((3, 4)) }
+fn tuple[T, E](body: fn((i32, i32)) -> T does E) -> T does E {
+  body((3, 4))
+}
 
 // Writes `before`, runs `body`, and writes `after`.
 fn around[T](before: i32, after: i32, body: fn() -> T does Log) -> T does Log {
@@ -95,6 +103,7 @@ test "the same as the nested form" {
     Log.write(value)
     Log.write(3)
   })
+
   let nested = order(fn() {
     around(1, 4) {
       given(2, fn(value) {
@@ -103,6 +112,7 @@ test "the same as the nested form" {
       })
     }
   })
+
   assert(flat == nested && flat == 1234)
 }
 
@@ -148,22 +158,26 @@ test "`with` works in branches, loops, and closures, and with a method" {
     with run
     seen = seen + item
   }
+
   let doubled = if seen == 3 {
     with twice(1)
     seen
   } else {
     0
   }
+
   let add = fn(x: i32) {
     with run
     x + 1
   }
   assert(seen == 3 && doubled == 6 && add(1) == 2)
+
   let pages = async.simulate {
     let lock = async.lock()
     with lock.alone
     "alone"
   }
+
   assert(pages == "alone")
 }
 

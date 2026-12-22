@@ -13,7 +13,8 @@
 /// `asterion test examples/exchange/exchange_web` checks the forms and the pure update code
 /// without a browser.
 
-import app
 import std/page/screen
+
+import app
 
 fn main() { screen.run(app.app()) }

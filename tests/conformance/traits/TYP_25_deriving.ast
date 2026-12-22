@@ -10,7 +10,9 @@ test "records are equal if all fields are" {
 
 type Version = { major: i32, minor: i32, patch: i32 } deriving (Eq, Ord)
 
-fn version(major: i32, minor: i32, patch: i32) -> Version { Version { major, minor, patch } }
+fn version(major: i32, minor: i32, patch: i32) -> Version {
+  Version { major, minor, patch }
+}
 
 test "earlier fields decide first" {
   assert(version(1, 9, 9) < version(2, 0, 0))
@@ -85,14 +87,20 @@ type Special = { eq: i32, compare: i32, self_: i32 } deriving (Eq, Ord)
 fn compare(_special: Special, _other: Special) -> i32 { 0 }
 
 test "names in the module do not change derived code" {
-  let (first, second) =
-    (Special { eq: 1, compare: 1, self_: 1 }, Special { eq: 1, compare: 1, self_: 2 })
+  let (first, second) = (
+    Special { eq: 1, compare: 1, self_: 1 },
+    Special { eq: 1, compare: 1, self_: 2 },
+  )
   assert(first < second && compare(first, second) == 0)
 }
 
 type Near = { value: i32 } deriving (Ord)
 
-impl Eq for Near { fn eq(self, other: Self) -> Bool { self.value / 10 == other.value / 10 } }
+impl Eq for Near {
+  fn eq(self, other: Self) -> Bool {
+    self.value / 10 == other.value / 10
+  }
+}
 
 test "one trait can be derived and the other written by hand" {
   assert(Near { value: 11 } == Near { value: 12 } && Near { value: 11 } < Near { value: 12 })

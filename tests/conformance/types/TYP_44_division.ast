@@ -34,5 +34,7 @@ test "large numbers" { let _ = divide_large(1, 0) }
 
 // panics: the result does not fit `i32`
 // |   types/TYP_44_division.ast:1 in TYP_44_division.divide
-// |   types/TYP_44_division.ast:38 in test "the one quotient that is too large"
-test "the one quotient that is too large" { let _ = divide(-2147483648, -1) }
+// |   types/TYP_44_division.ast:39 in test "the one quotient that is too large"
+test "the one quotient that is too large" {
+  let _ = divide(-2147483648, -1)
+}

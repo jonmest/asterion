@@ -5,32 +5,40 @@
 
 import std/async with Async
 import std/clock with Clock
-import std/files with Files, FileError
+import std/files with FileError, Files
 import std/json with DecodeError
 
 /// One stored note, with the time it was made in milliseconds since the start of 1970 in UTC.
-pub type Note = { id: i32, title: String, text: String, created_ms: i64 }
-  deriving (Eq, Debug, Codec)
+pub type Note = {
+  id: i32,
+  title: String,
+  text: String,
+  created_ms: i64,
+} deriving (Eq, Debug, Codec)
 
 /// A note to add, before it has an id or a time.
 pub type Draft = { title: String, text: String } deriving (Eq, Debug, Codec)
 
 /// The one file that keeps the notes and the next id.
-pub type StoredFile = { next_id: i32, notes: Array[Note] }
-  deriving (Eq, Debug, Codec)
+pub type StoredFile = { next_id: i32, notes: Array[Note] } deriving (Eq, Debug, Codec)
 
 /// The notes of the service.
 pub effect Store {
   /// Every note, in the order it was made.
   fn all() -> Array[Note]
+
   /// The note with `id`, if there is one.
   fn find(id: i32) -> Option[Note]
+
   /// Makes a note with the next id and the time from `Clock`.
   fn create(title: String, text: String) -> Note
+
   /// Makes several notes with one change of the store.
   fn create_many(items: Array[Draft]) -> Array[Note]
+
   /// Changes the title and text of `id`, keeping its time.
   fn update(id: i32, title: String, text: String) -> Option[Note]
+
   /// Removes `id`, and gives it back if it was there.
   fn remove(id: i32) -> Option[Note]
 }
@@ -54,15 +62,18 @@ pub fn memory_notes[T, E](
 ) -> T does (Clock, E) {
   let mut notes = initial
   let mut next_id = next_id_of(initial)
+
   handle body() {
     Store.all() => resume(notes)
     Store.find(id) => resume(notes.find(fn(note) note.id == id))
+
     Store.create(title, text) => {
       let note = make_note(next_id, title, text, Clock.now().unix_millis())
       next_id += 1
       notes = notes.push(note)
       resume(note)
     }
+
     Store.create_many(items) => {
       let mut created: Array[Note] = []
       for item in items {
@@ -73,6 +84,7 @@ pub fn memory_notes[T, E](
       }
       resume(created)
     }
+
     Store.update(id, title, text) => {
       match notes.find(fn(note) note.id == id) {
         None => resume(None)
@@ -83,6 +95,7 @@ pub fn memory_notes[T, E](
         }
       }
     }
+
     Store.remove(id) => {
       match notes.find(fn(note) note.id == id) {
         None => resume(None)
@@ -101,6 +114,7 @@ fn load_file(path: String) -> StoredFile does Files, Fail[FileError] {
       NotFound => StoredFile { next_id: 1, notes: [] }
       _ => Fail.raise(error)
     }
+
     Ok(_) => {
       let text = Files.read_text(path)
       let decoded: Result[StoredFile, DecodeError] = try json.decode_text(text)
@@ -130,14 +144,17 @@ pub fn file_notes[T, E](
   body: fn() -> T does (Store, E),
 ) -> T does (Files, Clock, Async, Fail[FileError], E) {
   Files.create_folder(folder)
+
   let path = "${folder}/notes.json"
   let stored = load_file(path)
   let mut notes = stored.notes
   let mut next_id = stored.next_id
   let saving = async.lock()
+
   handle body() {
     Store.all() => resume(notes)
     Store.find(id) => resume(notes.find(fn(note) note.id == id))
+
     Store.create(title, text) => {
       let outcome: Result[Note, FileError] = try async.alone(saving) {
         let note = make_note(next_id, title, text, Clock.now().unix_millis())
@@ -147,11 +164,13 @@ pub fn file_notes[T, E](
         notes = changed
         note
       }
+
       match outcome {
         Ok(note) => resume(note)
         Err(error) => Fail.raise(error)
       }
     }
+
     Store.create_many(items) => {
       if items.is_empty() {
         resume([])
@@ -160,23 +179,27 @@ pub fn file_notes[T, E](
           let mut created: Array[Note] = []
           let mut changed = notes
           let mut id = next_id
+
           for item in items {
             let note = make_note(id, item.title, item.text, Clock.now().unix_millis())
             id += 1
             changed = changed.push(note)
             created = created.push(note)
           }
+
           let _ = save_file(folder, StoredFile { next_id: id, notes: changed })
           next_id = id
           notes = changed
           created
         }
+
         match outcome {
           Ok(created) => resume(created)
           Err(error) => Fail.raise(error)
         }
       }
     }
+
     Store.update(id, title, text) => {
       let outcome: Result[Option[Note], FileError] = try async.alone(saving) {
         match notes.find(fn(note) note.id == id) {
@@ -192,11 +215,13 @@ pub fn file_notes[T, E](
           }
         }
       }
+
       match outcome {
         Ok(found) => resume(found)
         Err(error) => Fail.raise(error)
       }
     }
+
     Store.remove(id) => {
       let outcome: Result[Option[Note], FileError] = try async.alone(saving) {
         match notes.find(fn(note) note.id == id) {
@@ -209,6 +234,7 @@ pub fn file_notes[T, E](
           }
         }
       }
+
       match outcome {
         Ok(removed) => resume(removed)
         Err(error) => Fail.raise(error)

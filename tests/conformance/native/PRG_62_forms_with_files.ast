@@ -10,7 +10,8 @@ fn parts(
   request: Request,
   limits: Limits,
 ) -> Array[(String, Option[String], Option[String], usize)]
-  does HttpParts, Fail[HttpError], Fail[Refusal] {
+  does HttpParts, Fail[HttpError], Fail[Refusal]
+{
   let mut seen: Array[(String, Option[String], Option[String], usize)] = []
   http.each_part(request, limits, fn(part, next) {
     let mut size = 0
@@ -21,6 +22,7 @@ fn parts(
     }
     seen = seen.push((part.name, part.file, part.kind, size))
   })
+
   seen
 }
 
@@ -41,24 +43,25 @@ fn read(
 }
 
 fn upload() -> Request {
-  http
-    .request(Post, "/photos")
+  http.request(Post, "/photos")
     .with_form_parts([
       form.text("title", "tea & cake"),
-      form.file("photo", "../a \"b\".png", "image/png", "0123456789".repeat(20000).to_bytes()),
+      form.file(
+        "photo",
+        "../a \"b\".png",
+        "image/png",
+        "0123456789".repeat(20000).to_bytes(),
+      ),
       form.text("empty", ""),
     ])
 }
 
 test "every part comes with its name, its kind, and its content" {
-  assert(
-    read(upload(), form.limits())
-      == Ok([
-        ("title", None, None, 10),
-        ("photo", Some("a %22b%22.png"), Some("image/png"), 200000),
-        ("empty", None, None, 0),
-      ]),
-  )
+  assert(read(upload(), form.limits()) == Ok([
+    ("title", None, None, 10),
+    ("photo", Some("a %22b%22.png"), Some("image/png"), 200000),
+    ("empty", None, None, 0),
+  ]))
 }
 
 test "what the program does not read is left out" {
@@ -75,24 +78,28 @@ test "what the program does not read is left out" {
 test "a form with more than the limits is refused with 413" {
   let limits = form.limits()
   let reason = fn(limits: Limits) read(upload(), limits).map(fn(_) ())
+
   assert(
     reason({ limits with parts: 2 })
       == Err((413, "the form is too large: it has more than 2 parts")),
   )
+
   assert(
     reason({ limits with text: 9 })
       == Err((413, "the form is too large: `title` has more than 9 bytes")),
   )
+
   assert(
     reason({ limits with file: 199999 }).is_err() && reason({ limits with file: 200000 }).is_ok(),
   )
+
   assert(reason({ limits with whole: 200000 }).is_err())
 }
 
 /// A request with this body and a boundary `x`.
 fn raw(body: String) -> Request {
   http.request(Post, "/").with_text(body.replace("\n", "\r\n"))
-    |> http.with_header("content-type", "multipart/form-data; boundary=\"x\"")
+  |> http.with_header("content-type", "multipart/form-data; boundary=\"x\"")
 }
 
 test "a name of a file never has a folder, and says nothing to a terminal" {

@@ -18,8 +18,8 @@ import std/session with Session
 import std/settings
 import std/trace with Trace
 
-import orders with NewOrder, Order, OrderError
 import config
+import orders with NewOrder, Order, OrderError
 import tables
 
 let orders_placed: Counter = metrics.counter("orders_placed_total", "Orders that were placed.", [])
@@ -29,7 +29,8 @@ effect App = Database, Redis, Random, Log, Metrics, Trace, Clock
 /// The orders, with an entry in the log, a measurement, and a span for every request, and what
 /// Prometheus reads.
 fn service(settings: session.Settings) -> Array[Route[App]] {
-  let orders = orders_routes(settings)
+  let orders =
+    orders_routes(settings)
     |> route.around_all(fn(request, next) {
       with log.request(request)
       with metrics.request(request)
@@ -45,12 +46,12 @@ fn orders_routes(settings: session.Settings) -> Array[Route[App]] {
     route.post("/orders", place),
     route.get("/orders/:id", find),
   ]
-    |> route.around(fn(request, next) {
-      with asking_redis
-      with sessions.keep
-      with session.stored(settings, request)
-      next()
-    })
+  |> route.around(fn(request, next) {
+    with asking_redis
+    with sessions.keep
+    with session.stored(settings, request)
+    next()
+  })
 }
 
 /// Runs `body`, and refuses the request if Redis gives no answer.
@@ -80,9 +81,10 @@ type Placed = { id: i64 } deriving (Codec)
 fn place(request: Request) -> Response does App, Session[Unit], Fail[Refusal], Fail[DatabaseError] {
   let customer = Session.current().or_fail(http.refusal(401, "sign in first")).person
   let order: NewOrder = request.read_json()
-  let placed: Result[i64, OrderError] = trace.span("place the order", [
-    log.field("lines", order.lines.len()),
-  ]) { try orders.place(customer, order) }
+  let placed: Result[i64, OrderError] = trace.span(
+    "place the order",
+    [log.field("lines", order.lines.len())],
+  ) { try orders.place(customer, order) }
   let id = placed.map_err(refused)?
   Log.info("order placed", [log.field("order", id), log.field("customer", customer)])
   Metrics.count(orders_placed, [])
@@ -120,18 +122,20 @@ fn traced[T, E](
 
 fn main() {
   let config = config.load()
-  let key = crypto
-    .key_from_text(config.session_key.reveal())
+  let key = crypto.key_from_text(config.session_key.reveal())
     .or_fail("`session_key` is not a key of 32 bytes in base64")
   let settings = { session.settings(key) with is_secure: config.is_secure }
+
   with log.to_standard_error(Info, ByTerminal)
   with metrics.in_memory
   with traced(config.traces_url)
   with postgres.connect(config.database_url.reveal())
   with redis.connect(config.redis_url.reveal())
+
   for name in Database.migrate(tables.migrations()) {
     Console.print_line("applied `${name}`")
   }
+
   Console.print_line("the service is at http://${config.address}")
   http.serve(config.address, service(settings))
 }
@@ -161,21 +165,29 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[Entry]) {
     with database.answered(small_database)
     with metrics.in_memory
     with trace.ignored
+
     let mut cookie = ""
     requests.map(fn(request) {
       let request = request
         .with_header("content-type", "application/json")
         .with_header("cookie", cookie)
+
       let response = match try http.answer(orders_routes(session.settings(key)), request) {
         Ok(response) => response
         Err(error) => panic(error)
       }
-      if let Some(set) = response.header("set-cookie") { cookie = set.split(";")[0] }
+
+      if let Some(set) = response.header("set-cookie") {
+        cookie = set.split(";")[0]
+      }
+
       response
     })
   }
+
   with log.collected
   with async.simulate_at(Time.from_unix_millis(1798104600250))
+
   let mut last: u8 = 0
   handle run() {
     Random.bytes(count) => {
@@ -185,7 +197,9 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[Entry]) {
   }
 }
 
-fn text(response: Response) -> String { String.from_bytes(response.body).unwrap_or("") }
+fn text(response: Response) -> String {
+  String.from_bytes(response.body).unwrap_or("")
+}
 
 /// The answer to an order of Ada, and what the service wrote into its log.
 fn ordered(order: String) -> (Response, Array[Entry]) {

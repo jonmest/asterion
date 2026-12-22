@@ -7,7 +7,9 @@ type Shape =
 
 type Walk = { left: i64, label: String, seen: i64 }
 
-fn next(walk: Walk) -> Walk { Walk { left: walk.left - 1, label: walk.label, seen: walk.seen + 1 } }
+fn next(walk: Walk) -> Walk {
+  Walk { left: walk.left - 1, label: walk.label, seen: walk.seen + 1 }
+}
 
 fn finish(walk: Walk) -> Walk {
   if walk.left == 0 { return walk }
@@ -77,7 +79,9 @@ test "a method, with a new record in each round" {
   assert(walk.label == "farfar")
 }
 
-test "arms of a match" { assert(shapes(1_000_000, Nothing, Nothing, 0) == 1_000_000) }
+test "arms of a match" {
+  assert(shapes(1_000_000, Nothing, Nothing, 0) == 1_000_000)
+}
 
 test "text that changes places" {
   let (left, right) = ("left".repeat(2), "right".repeat(2))
@@ -93,6 +97,7 @@ test "types that change places" {
 test "a generic function with effects" {
   let text = "text".repeat(2)
   assert(steps(fn() walk(text, 1_000_000, fn(_) 1)) == (text, 1_000_000))
+
   let outer = steps(
     fn() steps(
       fn() walk(3, 1_000, fn(item) {
@@ -101,6 +106,7 @@ test "a generic function with effects" {
       }),
     ),
   )
+
   assert(outer == ((3, 4_000), 0))
   assert(steps(fn() turn(text, 7, 1_000_000, fn() 1)) == ([text], 1_000_000))
 }

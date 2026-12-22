@@ -1,7 +1,9 @@
 type Version = { major: i32, minor: i32 }
 
 impl Eq for Version {
-  fn eq(self, other: Self) -> Bool { self.major == other.major && self.minor == other.minor }
+  fn eq(self, other: Self) -> Bool {
+    self.major == other.major && self.minor == other.minor
+  }
 }
 
 impl Ord for Version {
@@ -14,7 +16,9 @@ impl Ord for Version {
   }
 }
 
-fn version(major: i32, minor: i32) -> Version { Version { major, minor } }
+fn version(major: i32, minor: i32) -> Version {
+  Version { major, minor }
+}
 
 test "`==` compares what `eq` compares" {
   assert(version(1, 2) == version(1, 2))

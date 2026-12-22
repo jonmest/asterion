@@ -6,19 +6,16 @@ import std/json with Json
 import std/sqlite
 import std/uuid with Uuid
 
-type Note = { id: i64, title: String, body: Option[String] }
-  deriving (Eq, Debug, FromRow)
+type Note = { id: i64, title: String, body: Option[String] } deriving (Eq, Debug, FromRow)
 
 fn tables() -> Array[Migration] {
-  [
-    Migration {
-      name: "make notes",
-      statements: [
-        sql"create table notes (id integer primary key, title text not null unique, body text)",
-        sql"create table tags (note integer not null references notes (id) on delete cascade, tag text not null check (tag <> ''))",
-      ],
-    },
-  ]
+  [Migration {
+    name: "make notes",
+    statements: [
+      sql"create table notes (id integer primary key, title text not null unique, body text)",
+      sql"create table tags (note integer not null references notes (id) on delete cascade, tag text not null check (tag <> ''))",
+    ],
+  }]
 }
 
 fn add(title: String) -> i64 does Database, Fail[DatabaseError] {
@@ -77,6 +74,7 @@ test "a value of each type comes back as it was" {
     Ok(id) => id
     Err(error) => panic("${error}")
   }
+
   let it = Everything {
     small: -7,
     whole: 8,
@@ -93,6 +91,7 @@ test "a value of each type comes back as it was" {
     tags: [Some("a,b"), None, Some("c\"d\\\n")],
     numbers: [[1, -2], []],
   }
+
   let read: Everything = with_notes {
     database.execute(sql"""
       create table things (
@@ -100,17 +99,20 @@ test "a value of each type comes back as it was" {
         missing text, price text, at text, id text, data text, raw blob, tags text, numbers text
       )
       """)
+
     let row = [
       sql"${it.small}, ${it.whole}, ${it.big}, ${it.half}, ${it.double}, ${it.flag}",
       sql"${it.missing}, ${it.price}, ${it.at}, ${it.id}, ${it.data}, ${it.raw}, ${it.tags}",
       sql"${it.numbers}",
     ]
     database.execute(sql"insert into things values (${row})")
+
     let at: String = database.value(sql"select at from things")
     assert(at == "2026-12-24 09:30:00.250")
     database.one(sql"select * from things where small in (select value from json_each(${[-7, 1]}))")
   }
   assert(read == it)
+
   let now: Time = with_notes { database.value(sql"select current_timestamp") }
   assert(now.year() >= 2026)
 }
@@ -122,15 +124,20 @@ test "days and times of day are text, and are read from what SQLite calculates" 
     let both = DateTime { date: day, time: hour }
     let written: String = database.value(sql"select ${day} || '|' || ${hour} || '|' || ${both}")
     assert(written == "2024-02-29|09:30:00.000|2024-02-29 09:30:00.000")
+
     let next: Date = database.value(sql"select date(${day}, '+1 day')")
     assert(next == date.of(2024, 3, 1))
+
     let later: TimeOfDay = database.value(sql"select time(${hour}, '+1 hour')")
     assert(later == TimeOfDay.of(10, 30, 0))
+
     let after: DateTime = database.value(sql"select datetime(${day}, '+90 minutes')")
     assert("${after}" == "2024-02-29T01:30:00")
+
     let wrong: Result[Date, DatabaseError] = try database.value(sql"select 'soon'")
     assert(wrong.is_err())
   }
+
   assert(read == Ok(()))
 }
 
@@ -142,16 +149,20 @@ test "a column that does not fit is a failure with its name and the types" {
       Ok(note) => note.debug()
     }
   }
+
   assert(
     problem(sql"select 'x' as id, 'a' as title")
       == "the column `id`: `i64` cannot be read from `TEXT`",
   )
+
   assert(
     problem(sql"select 1 as id, null as title")
       == "the column `title`: it is null, and `String` cannot be; an `Option` can",
   )
+
   let flag: Result[Bool, DatabaseError] = with_notes { try database.value(sql"select 2") }
   assert(flag.is_err())
+
   let average: f64 = with_notes { database.value(sql"select coalesce(avg(id), 0) from notes") }
   assert(average == 0.0)
 }
@@ -168,27 +179,28 @@ fn failure(query: Query) -> DatabaseError {
 }
 
 test "a broken rule has the name that Postgres gives it" {
-  assert(
-    failure(sql"insert into notes (title) values ('tea')")
-      == Violated {
-        constraint: Unique,
-        name: "notes_title_key",
-        table: "notes",
-        message: "UNIQUE constraint failed: notes.title",
-      },
-  )
+  assert(failure(sql"insert into notes (title) values ('tea')") == Violated {
+    constraint: Unique,
+    name: "notes_title_key",
+    table: "notes",
+    message: "UNIQUE constraint failed: notes.title",
+  })
+
   let rule = fn(query: Query) {
     match failure(query) {
       Violated { constraint, name, table, .. } => (constraint, name, table)
       other => panic("${other}")
     }
   }
+
   assert(
     rule(sql"insert into notes (id, title) values (1, 'a')") == (Unique, "notes_pkey", "notes"),
   )
+
   assert(rule(sql"insert into notes (id) values (2)") == (NotNull, "title", "notes"))
   assert(rule(sql"insert into tags values (1, '')") == (Check, "tag <> ''", ""))
   assert(rule(sql"insert into tags values (7, 'a')") == (ForeignKey, "", ""))
+
   let named = with_notes {
     database.execute(sql"create unique index one_body on notes (body, title)")
     database.execute(sql"insert into notes (title, body) values ('a', 'b')")
@@ -196,6 +208,7 @@ test "a broken rule has the name that Postgres gives it" {
     database.execute(sql"create unique index one_body on notes (body)")
     try database.execute(sql"insert into notes (title, body) values ('c', 'b')")
   }
+
   match named {
     Err(Violated { name, .. }) => assert(name == "one_body")
     other => panic(other.debug())
@@ -207,11 +220,12 @@ test "values go only where their types fit" {
   assert(
     says(sql"insert into notes (id, title) values (${"x"}, 'a')").contains("datatype mismatch"),
   )
+
   assert(
-    says(sql"insert into tags values (${"x"}, 'a')").contains(
-      "cannot store TEXT value in INTEGER column",
-    ),
+    says(sql"insert into tags values (${"x"}, 'a')")
+      .contains("cannot store TEXT value in INTEGER column"),
   )
+
   let nothing = 0.0 / 0.0
   assert(says(sql"select ${nothing}") == "the value $1 is not a number")
   assert(says(sql"select '${1}'").contains("cannot stand inside of quotes"))
@@ -231,6 +245,7 @@ test "a transaction keeps all of its changes or none" {
       Fail.raise(DatabaseError.NoRow)
     }
     assert(lost == Err(NoRow))
+
     let count = database.transaction {
       let _ = add("outer")
       let inner = try database.transaction {
@@ -241,6 +256,7 @@ test "a transaction keeps all of its changes or none" {
       add("after")
     }
     assert(count == 2)
+
     // As in Postgres, a transaction whose statement failed keeps nothing, also if the failure was
     // handled.
     let failed = try database.transaction {
@@ -248,8 +264,10 @@ test "a transaction keeps all of its changes or none" {
       let _ = try add("outer")
       let _ = add("more")
     }
+
     assert(failed.map_err(fn(error) "${error}".contains("UNIQUE constraint failed")) == Err(true))
     assert(titles() == ["outer", "after"])
+
     let level = try database.transaction { database.transaction_at(Serializable) { 1 } }
     assert(level.is_err())
   }
@@ -270,6 +288,7 @@ test "migrations are applied once, and can make a table anew" {
   with_notes {
     let _ = add("tea")
     database.execute(sql"insert into tags values (1, 'green')")
+
     let anew = Migration {
       name: "titles in small letters",
       statements: [
@@ -279,16 +298,20 @@ test "migrations are applied once, and can make a table anew" {
         sql"alter table new_notes rename to notes",
       ],
     }
+
     assert(database.migrate(tables().push(anew)) == ["titles in small letters"])
     assert(database.migrate(tables().push(anew)) == [])
+
     // The tags were not deleted together with the old table.
     let tags: Array[String] = database.column_of(sql"select tag from tags join notes on id = note")
     assert(tags == ["green"])
+
     let gone = Migration { name: "no notes", statements: [sql"delete from notes"] }
     match try database.migrate(tables().push(anew).push(gone)) {
       Err(Violated { constraint, table, .. }) => assert(constraint == ForeignKey && table == "tags")
       other => panic(other.debug())
     }
+
     assert(titles() == ["tea"])
     assert((try database.execute(sql"insert into tags values (9, 'a')")).is_err())
   }

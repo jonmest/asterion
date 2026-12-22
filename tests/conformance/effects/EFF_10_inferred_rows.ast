@@ -14,6 +14,7 @@ test "effect rows of local closures are inferred" {
     Log.write(x)
     x + 1
   }
+
   let result = handle closure(3) {
     Log.write(n) => {
       assert(n == 3)
@@ -21,11 +22,13 @@ test "effect rows of local closures are inferred" {
     }
   }
   assert(result == 4)
+
   let via_helper = logging(fn() {
     Log.write(5)
     7
   })
   assert(via_helper == 7)
+
   let pure = fn() 9
   assert(pure() == 9 && logging(fn() 11) == 11)
 }

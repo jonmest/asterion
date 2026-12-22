@@ -2,13 +2,14 @@
 /// runs its code until it waits for an answer that the test did not give, so a test sees the page
 /// between a press and the answer, and the call that it waits for.
 
+import std/http with HttpError, Response
+import std/page/visit with Visit
+import std/remote with CallProblem, Problem
+
 import app
 import draft
 import notes_shared with NoteInput, NoteProblem, NoteView
 import pretend_test with call_of, down, invalid, json_answer, pretend_api, refused, saved, took
-import std/http with HttpError, Response
-import std/remote with CallProblem, Problem
-import std/page/visit with Visit
 
 fn note(id: i32, title: String, text: String) -> NoteView {
   NoteView { id, title, text, created_ms: 1000.0 }
@@ -57,23 +58,28 @@ test "adding sends the draft, Add waits while it is on its way, and the note emp
 test "a draft with two wrong fields shows each reason beside its field, and sends nothing" {
   let wrong = typed(" ", "a".repeat(2001)).halfway("Add", [])
   assert(wrong.waiting == None)
+
   let both = draft.DraftErrors {
     title: Some("a note needs a title"),
     text: Some("a text has at most 2,000 characters"),
     other: None,
   }
   assert(form_of(wrong.visit).errors == both)
+
   assert(
-    wrong.visit.written().contains(
-      "<span>Title</span><input name=\"title\" value=\" \"></input></label><p class=\"error\">a note needs a title</p>",
-    ),
+    wrong.visit
+      .written()
+      .contains("<span>Title</span><input name=\"title\" value=\" \"></input></label><p class=\"error\">a note needs a title</p>"),
   )
+
   // Fixing one field takes its reason away as it is typed; the other one stays.
   let titled = pretend_api(saved()) { wrong.visit.type_into("Title", "Tea") }
   assert(form_of(titled).errors == { both with title: None })
+
   let fixed = pretend_api(saved()) { titled.type_into("Text", "green") }
   assert(form_of(fixed).errors == draft.no_errors())
   assert(call_of(fixed.halfway("Add", []).waiting) == Add { input: input("Tea", "green") })
+
   // A field that showed no reason is not checked while it is typed.
   assert(form_of(typed(" ", "")).errors == draft.no_errors())
 }
@@ -84,14 +90,15 @@ test "a refused new note shows the service's reason next to the form and keeps t
   assert(form_of(stricter).errors.title == Some("a title has at most 2 characters"))
   assert(form_of(stricter).draft == draft.Draft { title: "Tea", text: "green" })
   assert(stricter.written().contains("<button class=\"main\" type=\"submit\">Add</button>"))
+
   let again = stricter.halfway("Add", [])
   assert(form_of(again.visit).errors == draft.no_errors())
   assert(added([down("/api/notes/add")]).shows("cannot be reached"))
   assert(added([json_answer(500, "")]).shows("The notes service failed: the service answered 500."))
+
   assert(
-    added([invalid("input", "not a note")]).shows(
-      "The notes service refused the note: not a note.",
-    ),
+    added([invalid("input", "not a note")])
+      .shows("The notes service refused the note: not a note."),
   )
 }
 
@@ -105,12 +112,16 @@ test "editing changes the note in place, and Cancel leaves it" {
     visit.open(app.app(), "/").click_in("1", "Edit").type_in("1", "Title", "Groceries")
   }
   assert(editing.shows("Cancel") && editing.written().contains("value=\"Groceries\""))
+
   let saving = editing.halfway("Save", [])
   assert(call_of(saving.waiting) == Change { id: 1, input: input("Groceries", "tea, milk") })
+
   let done = editing.halfway("Save", [took(note(1, "Groceries", "tea, milk"))])
   assert(done.waiting == None && !done.visit.shows("Cancel"))
+
   let cancelled = pretend_api(saved()) { editing.click_in("1", "Cancel") }
   assert(!cancelled.shows("Cancel") && cancelled.shows("tea, milk"))
+
   // The form was closed, so editing again starts from the note.
   let again = pretend_api(saved()) { cancelled.click_in("1", "Edit") }
   assert(again.written().contains("value=\"Shopping\""))
@@ -130,15 +141,19 @@ test "a change with a wrong field stays in the form with the reason, and a refus
 test "deleting asks first, then sends the call and reloads" {
   let asking = pretend_api(saved()) { visit.open(app.app(), "/").click_in("1", "Delete") }
   assert(asking.shows("Delete this note?"))
+
   // Only the one note asks.
   assert(
     !asking.written().contains("<li class=\"row\"><h2>Holiday</h2><p>book the train</p><p>Delete"),
   )
+
   let left = pretend_api(saved()) { asking.click_in("1", "Keep it") }
   assert(!left.shows("Delete this note?"))
+
   let deleting = asking.halfway("Yes, delete", [])
   assert(call_of(deleting.waiting) == Remove { id: 1 })
   assert(!deleting.visit.shows("Delete this note?"))
+
   let deleted = asking.halfway("Yes, delete", [took(note(1, "Shopping", "tea, milk"))])
   assert(deleted.waiting == None && deleted.visit.changes().contains("reload /#1"))
 }

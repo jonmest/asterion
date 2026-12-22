@@ -19,7 +19,9 @@ effect Later { fn pass(time: Duration) -> Unit }
 
 effect World = OAuth, Clock, Random, Later, Async, Fail[OAuthError]
 
-fn app() -> App { oauth.app(providers.openid("https://id.test"), "shop", "s") }
+fn app() -> App {
+  oauth.app(providers.openid("https://id.test"), "shop", "s")
+}
 
 fn there() -> Pretend {
   pretend.provider(app(), "https://shop.test/back", [pretend.person("7", "Ada", "ada@shop.test")])
@@ -28,6 +30,7 @@ fn there() -> Pretend {
 fn world[T](body: fn() -> T does World) -> T {
   let mut now = Time.from_unix_millis(1800000000000)
   let mut next: u8 = 0
+
   let run: Result[T, OAuthError] = async.simulate {
     handle try {
       with pretend.connect(there())
@@ -35,10 +38,12 @@ fn world[T](body: fn() -> T does World) -> T {
     } {
       Clock.now() => resume(now)
       Clock.elapsed_nanos() => resume(0)
+
       Later.pass(time) => {
         now = now.plus(time)
         resume(())
       }
+
       Random.bytes(count) => {
         let mut bytes: Array[u8] = []
         while bytes.len() < count {
@@ -49,6 +54,7 @@ fn world[T](body: fn() -> T does World) -> T {
       }
     }
   }
+
   run.expect("the test itself did not work")
 }
 
@@ -66,7 +72,8 @@ fn orders() -> Array[Route[Bearer]] {
 }
 
 fn ask(guard: Guard, request: Request) -> Response does OAuth, Clock {
-  let routes = orders()
+  let routes =
+    orders()
     |> route.around(fn(request, next) {
       with api.checked(guard, request)
       next()
@@ -75,7 +82,10 @@ fn ask(guard: Guard, request: Request) -> Response does OAuth, Clock {
 }
 
 fn asked_with(guard: Guard, token: String) -> Response does OAuth, Clock {
-  ask(guard, http.request(Get, "/orders") |> http.with_header("authorization", "Bearer ${token}"))
+  ask(
+    guard,
+    http.request(Get, "/orders") |> http.with_header("authorization", "Bearer ${token}"),
+  )
 }
 
 fn name() -> String { "https://orders.test" }
@@ -94,15 +104,20 @@ test "a request with a good token gets to the route, and others are told what is
     let good = pretend.token_for(there(), "7", name(), ["orders:read"])
     let answer = asked_with(guard, good)
     assert(answer.status == 200 && String.from_bytes(answer.body) == Some("7 orders:read"))
+
     let nothing = http.request(Get, "/orders")
     assert(why(ask(guard, nothing)) == "401 Bearer")
+
     // Not in the address, where many would see it.
     assert(why(ask(guard, http.request(Get, "/orders?access_token=${good}"))) == "401 Bearer")
+
     let signed = nothing |> http.with_header("authorization", "Bearer ${good}")
     let twice = signed |> http.add_header("authorization", "Bearer ${good}")
     assert(ask(guard, twice).status == 400)
+
     let post = ask(guard, { signed with method: Post })
     assert(why(post) == "403 Bearer error=\"insufficient_scope\", scope=\"orders:write\"")
+
     let writer = pretend.token_for(there(), "7", name(), ["orders:read", "orders:write"])
     let post = { signed with method: Post } |> http.with_header("authorization", "bearer ${writer}")
     assert(ask(guard, post).status == 201)
@@ -114,20 +129,23 @@ test "a token that does not hold is refused, and the answer says why" {
     let guard = api.guard(app().provider, name())
     let other = pretend.token_for(there(), "7", "https://other.test", ["orders:read"])
     assert(why(asked_with(guard, other)) == invalid("the token is for someone else"))
+
     let good = pretend.token_for(there(), "7", name(), ["orders:read"])
     assert(why(asked_with(guard, "${good}A")) == invalid("the token is not genuine"))
     assert(why(asked_with(guard, "a".repeat(16385))) == invalid("the token is too long"))
+
     // A token that belongs to a key of the sender, which is not looked at here.
-    let bound = {
-      token.claims("7", Clock.now().plus(Duration.minutes(1))) with
-        issuer: Some("https://id.test"),
-        audience: [name()],
-        more: [("cnf", Json.Object([]))],
+    let bound = { token.claims("7", Clock.now().plus(Duration.minutes(1))) with
+      issuer: Some("https://id.test"),
+      audience: [name()],
+      more: [("cnf", Json.Object([]))],
     }
+
     let bound = asked_with(guard, token.sign(bound, pretend.signing_key()))
     assert(why(bound) == invalid("the token is for another use"))
     Later.pass(Duration.minutes(12))
     assert(why(asked_with(guard, good)) == invalid("the token ended at 2027-01-15T08:10:00.000Z"))
+
     // Nobody knows whether it holds, which is not the mistake of who asks.
     let away = api.guard(providers.openid("https://id.test/away"), name())
     let away = handle asked_with(away, good) {
@@ -136,6 +154,7 @@ test "a token that does not hold is refused, and the answer says why" {
       OAuth.read(address, token) => resume(try OAuth.read(address, token))
       OAuth.send(app, address, form, keep) => resume(try OAuth.send(app, address, form, keep))
     }
+
     assert(why(away) == "503 nothing")
   }
 }
@@ -149,6 +168,7 @@ test "a guard can ask the provider about each token, so that one that was ended 
     assert(asked_with(api.asking(app(), name()), tokens.access).status == 401)
     assert(why(asked_with(guard, "made up")) == invalid("the token is not genuine"))
     access.revoke(app(), tokens)
+
     // The answer counts for half a minute.
     assert(asked_with(guard, tokens.access).status == 200)
     Later.pass(Duration.seconds(30))
@@ -175,13 +195,10 @@ test "signing out goes to the provider and comes back" {
     let link = answer.header("location").expect("a link")
     let place = (try url.parse(link)).expect("a URL")
     assert(answer.status == 303 && place.path == ["pretend", "sign_out"])
-    assert(
-      place.query
-        == [
-          ("client_id", "shop"),
-          ("post_logout_redirect_uri", "https://shop.test/"),
-          ("id_token_hint", "the.id.token"),
-        ],
-    )
+    assert(place.query == [
+      ("client_id", "shop"),
+      ("post_logout_redirect_uri", "https://shop.test/"),
+      ("id_token_hint", "the.id.token"),
+    ])
   }
 }

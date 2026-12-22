@@ -30,7 +30,9 @@ test "every operation has an answer" {
   assert(total == 80)
 }
 
-fn add(first: i32, second: i32) -> i32 does Store { first - Store.load(second).total }
+fn add(first: i32, second: i32) -> i32 does Store {
+  first - Store.load(second).total
+}
 
 test "arguments keep the order of the code" {
   let result = handle add(second: Store.load(1).total, first: Store.load(2).total) {
@@ -59,7 +61,9 @@ test "one handle for several effects" {
   assert(result == 1)
 }
 
-fn load_with(load: fn(i32) -> Order does Store) -> i32 does Store { load(3).total }
+fn load_with(load: fn(i32) -> Order does Store) -> i32 does Store {
+  load(3).total
+}
 
 test "an operation as a function" {
   let result = handle load_with(Store.load) {

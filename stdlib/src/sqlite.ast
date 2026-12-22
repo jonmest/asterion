@@ -6,16 +6,19 @@ import std/database with Database, DatabaseError, Isolation, Query, Rows, Transa
 
 extern "intrinsic" {
   fn sqlite_memory() -> Pool does ()
+
   fn sqlite_memory_run(
     pool: local Pool,
     within: Option[Transaction],
     query: Query,
   ) -> Result[Rows, DatabaseError] does ()
+
   fn sqlite_memory_begin(
     pool: local Pool,
     within: Option[Transaction],
     isolation: Isolation,
   ) -> Result[Transaction, DatabaseError] does ()
+
   fn sqlite_memory_commit(transaction: Transaction) -> Result[Unit, DatabaseError] does ()
   fn sqlite_memory_finish(transaction: Transaction) -> Unit does ()
 }
@@ -39,7 +42,12 @@ pub type Options = {
 /// The options for a file: 4 connections that read, 10 seconds to wait, and 30 seconds for a
 /// statement.
 pub fn options(path: String) -> Options {
-  Options { path, readers: 4, wait: Duration.seconds(10), limit: Duration.seconds(30) }
+  Options {
+    path,
+    readers: 4,
+    wait: Duration.seconds(10),
+    limit: Duration.seconds(30),
+  }
 }
 
 /// A database that is open. `Sqlite.close` ends its use.
@@ -49,22 +57,27 @@ pub opaque type Pool = { number: i64, held: Held }
 pub effect Sqlite {
   /// Opens the file, so that one that is no database is a failure at once.
   fn open(options: Options) -> Pool does Fail[DatabaseError]
+
   /// Like `Database.run`.
   fn run(
     pool: local Pool,
     within: Option[Transaction],
     query: Query,
   ) -> Rows does Fail[DatabaseError]
+
   /// Like `Database.begin`.
   fn begin(
     pool: local Pool,
     within: Option[Transaction],
     isolation: Isolation,
   ) -> Transaction does Fail[DatabaseError]
+
   /// Like `Database.commit`.
   fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+
   /// Like `Database.finish`.
   fn finish(transaction: Transaction) -> Unit
+
   /// Closes the file.
   fn close(pool: Pool) -> Unit
 }

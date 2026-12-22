@@ -11,6 +11,7 @@ extern "intrinsic" {
     bound: local Array[u8],
     bytes: local Array[u8],
   ) -> Option[Array[u8]] does ()
+
   fn crypto_open(
     algorithm: local String,
     key: local Array[u8],
@@ -18,6 +19,7 @@ extern "intrinsic" {
     bound: local Array[u8],
     bytes: local Array[u8],
   ) -> Option[Array[u8]] does ()
+
   fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()
 }
 
@@ -71,7 +73,9 @@ pub fn key(algorithm: Algorithm, bytes: local Array[u8]) -> Option[Key] {
 }
 
 /// The bytes of the key.
-pub fn key_to_bytes(key: local Key) -> Array[u8] { crypto_hide(key.bytes) }
+pub fn key_to_bytes(key: local Key) -> Array[u8] {
+  crypto_hide(key.bytes)
+}
 
 /// `bytes` hidden, with the 16 bytes at the end that protect them and `bound`, which is not hidden
 /// and can be empty. `None` if `nonce`

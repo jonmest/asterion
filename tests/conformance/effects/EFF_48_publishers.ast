@@ -24,6 +24,7 @@ test "every subscriber gets every value published after it subscribed, in order"
       (all(one), all(two))
     })
   }
+
   assert(got == (["a", "b"], ["b"]))
 }
 
@@ -39,6 +40,7 @@ test "a subscriber whose channel is full is dropped, and the others go on" {
       (count, all(slow), all(quick))
     })
   }
+
   assert(got == (1, [1], [1, 2, 3]))
 }
 
@@ -47,19 +49,23 @@ test "a subscriber that waits gets each value at once" {
     async.scope(fn(s) {
       let news: Publisher[i32] = s.publisher()
       let mine = news.subscribe(1)
+
       let reader = s.spawn {
         let mut total = 0
         while let Some(n) = mine.receive() { total = total + n }
         total
       }
+
       for n in 1..=5 {
         news.publish(n)
         Async.sleep(Duration.millis(1))
       }
+
       mine.close()
       reader.wait()
     })
   }
+
   assert(got == 15)
 }
 
@@ -76,6 +82,7 @@ test "closing the channel ends the subscription" {
       (both, left, one.receive(), two.receive())
     })
   }
+
   assert(counts == (2, 1, None, Some(1)))
 }
 
@@ -89,11 +96,13 @@ test "when the scope of the publisher ends, its subscribers' channels are closed
         news.publish(1)
         found.send(mine)
       })
+
       match found.receive() {
         Some(mine) => (mine.try_send(2), mine.receive())
         None => (true, Some(0))
       }
     })
   }
+
   assert(got == (false, None))
 }

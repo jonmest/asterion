@@ -4,38 +4,21 @@
 /// clock and in-memory clearing house. The scenario checks the exchange's invariants at the end
 /// and reports every way it broke them.
 
-import checks
-import clearing_api with Clearing, ClearingProblem
-import exchange_api with
-  AccountView,
-  CancelProblem,
-  ClientId,
-  Exchange,
-  OrderInput,
-  OrderKind,
-  OrderProblem,
-  OrderView,
-  Price,
-  Quantity,
-  Side,
-  Symbol,
-  TradeView,
-  Trader,
-  client_id,
-  parse_price,
-  quantity,
-  symbol,
-  trader,
-  trader_text
-import ledger
-import sim
 import std/async with Async
 import std/clock with Duration
 import std/console with Console
 
+import checks
+import clearing_api with Clearing, ClearingProblem
+import exchange_api with
+  AccountView, CancelProblem, ClientId, Exchange, OrderInput, OrderKind, OrderProblem, OrderView,
+  Price, Quantity, Side, Symbol, TradeView, Trader, client_id, parse_price, quantity, symbol,
+  trader, trader_text
+import ledger
+import sim
+
 /// What one scenario printed, and the invariants that broke at its end.
-pub type Report = { lines: Array[String], problems: Array[String] }
-  deriving (Eq, Debug)
+pub type Report = { lines: Array[String], problems: Array[String] } deriving (Eq, Debug)
 
 fn show_report(label: String, result: Report) -> Unit does Console {
   Console.print_line("== ${label}")
@@ -43,7 +26,9 @@ fn show_report(label: String, result: Report) -> Unit does Console {
   if result.problems.is_empty() {
     Console.print_line("  invariants: all hold")
   } else {
-    for problem in result.problems { Console.print_line("  INVARIANT BROKEN: ${problem}") }
+    for problem in result.problems {
+      Console.print_line("  INVARIANT BROKEN: ${problem}")
+    }
   }
 }
 
@@ -65,40 +50,54 @@ pub fn show() -> Unit does Console {
 /// a fill-or-kill order that cannot fill is refused without changing anything.
 pub fn calm() -> Report does Exchange, Clearing, Async {
   let mut lines: Array[String] = []
-  let maker = accepted(
-    sim.submit(ticket("maker-1", "maker", "TEA", Side.Sell, OrderKind.Resting, "10.00", 5)),
-  )
+  let maker = accepted(sim.submit(ticket(
+    "maker-1",
+    "maker",
+    "TEA",
+    Side.Sell,
+    OrderKind.Resting,
+    "10.00",
+    5,
+  )))
   lines = lines.push("maker rests sell 5 TEA at 10.00 as order ${maker.id}")
+
   let ben =
     accepted(sim.submit(ticket("ben-1", "ben", "TEA", Side.Buy, OrderKind.Resting, "10.50", 2)))
-  lines = lines.push(
-    "ben buys 2 at 10.50: order ${ben.id} is ${ben.status.display()}, filled ${ben.filled}",
-  )
+  lines = lines.push("ben buys 2 at 10.50: order ${ben.id} is ${ben.status.display()}, filled ${ben.filled}")
+
   let book = Exchange.book(symbol_ok("TEA")).value
   match book.asks.first() {
     Some(level) => lines =
       lines.push("best ask is ${level.price}, ${level.quantity} shares left at the maker's price")
     None => lines = lines.push("the ask side is empty, which is wrong")
   }
+
   let ada =
     accepted(sim.submit(ticket("ada-1", "ada", "TEA", Side.Buy, OrderKind.Resting, "10.00", 3)))
-  lines = lines.push(
-    "ada buys 3 at 10.00: order ${ada.id} is ${ada.status.display()}, filled ${ada.filled}",
-  )
+  lines = lines.push("ada buys 3 at 10.00: order ${ada.id} is ${ada.status.display()}, filled ${ada.filled}")
+
   let before = checks.gather()
-  let refused = rejected(
-    sim.submit(ticket("ada-fok", "ada", "TEA", Side.Buy, OrderKind.AllOrNothing, "10.00", 1)),
-  )
+  let refused = rejected(sim.submit(ticket(
+    "ada-fok",
+    "ada",
+    "TEA",
+    Side.Buy,
+    OrderKind.AllOrNothing,
+    "10.00",
+    1,
+  )))
   lines = lines.push("fill-or-kill for 1 when the book is empty is refused: ${refused.display()}")
+
   let after = checks.gather()
   lines = lines.push("the refusal changed orders: ${before.orders.len() != after.orders.len()}")
+
   let again =
     accepted(sim.submit(ticket("ben-1", "ben", "TEA", Side.Buy, OrderKind.Resting, "10.50", 2)))
   lines = lines.push("resending client id ben-1 returns order ${again.id} again and places nothing")
+
   let accounts = ledger_ok()
-  lines = lines.push(
-    "ada cash ${account_of(accounts, "ada").cash}, maker cash ${account_of(accounts, "maker").cash}",
-  )
+  lines = lines.push("ada cash ${account_of(accounts, "ada").cash}, maker cash ${account_of(accounts, "maker").cash}")
+
   let tape = Exchange.tape().value
   lines = lines.push("tape has ${tape.len()} trades, first at ${trade_line(first_trade(tape))}")
   Report { lines, problems: checks.problems(checks.gather()) }
@@ -108,29 +107,54 @@ pub fn calm() -> Report does Exchange, Clearing, Async {
 /// is refused before it reaches the book.
 pub fn holds() -> Report does Exchange, Clearing, Async {
   let mut lines: Array[String] = []
-  let resting = accepted(
-    sim.submit(ticket("maker-2", "maker", "TEA", Side.Sell, OrderKind.Resting, "12.00", 4)),
-  )
+  let resting = accepted(sim.submit(ticket(
+    "maker-2",
+    "maker",
+    "TEA",
+    Side.Sell,
+    OrderKind.Resting,
+    "12.00",
+    4,
+  )))
+
   let accounts = ledger_ok()
   let maker = account_of(accounts, "maker")
   let held_before = held_of(maker, "TEA")
   lines = lines.push("after resting sell 4, maker holds ${held_before} TEA shares")
+
   let cancelled = match sim.cancel(resting.id) {
     Ok(order) => order
     Err(problem) => panic("the resting order should cancel: ${problem}")
   }
   lines = lines.push("cancel ${cancelled.id}: status ${cancelled.status.display()}")
+
   let maker_after = account_of(ledger_ok(), "maker")
   lines = lines.push("after cancel, maker holds ${held_of(maker_after, "TEA")} TEA shares")
+
   let second = sim.cancel(resting.id)
   lines = lines.push("cancel again: ${display_cancel(second)}")
-  let too_many = rejected(
-    sim.submit(ticket("ada-too-many", "ada", "TEA", Side.Sell, OrderKind.Resting, "10.00", 1001)),
-  )
+
+  let too_many = rejected(sim.submit(ticket(
+    "ada-too-many",
+    "ada",
+    "TEA",
+    Side.Sell,
+    OrderKind.Resting,
+    "10.00",
+    1001,
+  )))
   lines = lines.push("sell 1001 TEA is refused: ${too_many.display()}")
-  let too_rich = rejected(
-    sim.submit(ticket("ada-too-rich", "ada", "TEA", Side.Buy, OrderKind.Resting, "500.00", 1000)),
-  )
+
+  let too_rich = rejected(sim.submit(ticket(
+    "ada-too-rich",
+    "ada",
+    "TEA",
+    Side.Buy,
+    OrderKind.Resting,
+    "500.00",
+    1000,
+  )))
+
   lines = lines.push("buy 1000 TEA at 500 is refused: ${too_rich.display()}")
   Report { lines, problems: checks.problems(checks.gather()) }
 }
@@ -139,29 +163,34 @@ pub fn holds() -> Report does Exchange, Clearing, Async {
 /// the accounts still hold their assets, and the next request settles the trade exactly once.
 pub fn outage() -> Report does Exchange, Clearing, Async {
   let mut lines: Array[String] = []
-  let maker = accepted(
-    sim.submit(ticket("maker-3", "maker", "TEA", Side.Sell, OrderKind.Resting, "10.00", 2)),
-  )
+  let maker = accepted(sim.submit(ticket(
+    "maker-3",
+    "maker",
+    "TEA",
+    Side.Sell,
+    OrderKind.Resting,
+    "10.00",
+    2,
+  )))
+
   let buyer =
     accepted(sim.submit(ticket("ada-3", "ada", "TEA", Side.Buy, OrderKind.Resting, "10.00", 2)))
   let first_unsettled = first_trade(Exchange.tape().value)
-  lines = lines.push(
-    "orders ${maker.id} and ${buyer.id} filled, trade ${first_unsettled.id} settled=${first_unsettled.settled}",
-  )
+  lines = lines.push("orders ${maker.id} and ${buyer.id} filled, trade ${first_unsettled.id} settled=${first_unsettled.settled}")
+
   let during = checks.problems(checks.gather())
   lines = lines.push("while unsettled, checks report ${during.len()} problems")
   Async.sleep(Duration.millis(300))
+
   let first_settled = first_trade(Exchange.tape().value)
   lines = lines.push("after 300ms, trade ${first_settled.id} settled=${first_settled.settled}")
+
   let accounts = ledger_ok()
-  lines = lines.push(
-    "ada cash ${account_of(accounts, "ada").cash}, maker cash ${account_of(accounts, "maker").cash}",
-  )
+  lines = lines.push("ada cash ${account_of(accounts, "ada").cash}, maker cash ${account_of(accounts, "maker").cash}")
+
   let _ = Exchange.stats().value
   let still = first_trade(Exchange.tape().value)
-  lines = lines.push(
-    "after another request, trade ${still.id} settled=${still.settled} with ${Exchange.tape().value.len()} trade",
-  )
+  lines = lines.push("after another request, trade ${still.id} settled=${still.settled} with ${Exchange.tape().value.len()} trade")
   Report { lines, problems: checks.problems(checks.gather()) }
 }
 
@@ -172,16 +201,20 @@ pub fn offline_orders() -> Report does Exchange {
   let refused =
     rejected(sim.submit(ticket("offline-1", "ada", "TEA", Side.Buy, OrderKind.Resting, "10.00", 1)))
   lines = lines.push("submit while clearing is down: ${refused.display()}")
+
   let book = Exchange.book(symbol_ok("TEA")).value
   lines = lines.push("book after refusal: ${book.bids.len()} bids, ${book.asks.len()} asks")
+
   let stats = Exchange.stats().value
   lines = lines.push("orders kept: ${stats.orders}, trades: ${stats.trades}")
+
   let snapshot = checks.Snapshot {
     books: [book],
     orders: Exchange.orders().value,
     tape: Exchange.tape().value,
     accounts: ledger.views(ledger.initial()),
   }
+
   Report { lines, problems: checks.problems(snapshot) }
 }
 
@@ -200,22 +233,27 @@ pub fn ticket(
     Ok(value) => value
     Err(reason) => panic("the ticket client id `${client}` is not valid: ${reason}")
   }
+
   let trader_value: Trader = match try trader(who) {
     Ok(value) => value
     Err(reason) => panic("the ticket trader `${who}` is not valid: ${reason}")
   }
+
   let symbol_value: Symbol = match try symbol(what) {
     Ok(value) => value
     Err(reason) => panic("the ticket symbol `${what}` is not valid: ${reason}")
   }
+
   let price_value: Price = match parse_price(price_text) {
     Ok(value) => value
     Err(reason) => panic("the ticket price `${price_text}` is not valid: ${reason}")
   }
+
   let quantity_value: Quantity = match try quantity(count) {
     Ok(value) => value
     Err(reason) => panic("the ticket quantity ${count} is not valid: ${reason}")
   }
+
   OrderInput {
     client_id: client_value,
     trader: trader_value,

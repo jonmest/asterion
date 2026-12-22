@@ -5,18 +5,7 @@ import std/clock with Duration, Time
 import std/crypto/digest with hex, sha256
 import std/http with Header
 import std/objects with
-  About,
-  Condition,
-  Info,
-  Item,
-  Link,
-  Object,
-  ObjectError,
-  Objects,
-  Page,
-  Part,
-  Purpose,
-  Search,
+  About, Condition, Info, Item, Link, Object, ObjectError, Objects, Page, Part, Purpose, Search,
   Upload
 
 type Stored = { info: Info, bytes: Array[u8] }
@@ -31,10 +20,12 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
   let mut stored: Map[String, Stored] = Map.new()
   let mut begun: Map[String, Begun] = Map.new()
   let mut count: i64 = 0
+
   let store = fn(key: String, bytes: Array[u8], about: About, has_digest: Bool) {
     let digest = hex(sha256(bytes))
     let changed = Time.from_unix_millis(1767225600000 + count * 1000)
     count += 1
+
     let info = Info {
       key,
       size: bytes.len().to_u64(),
@@ -43,13 +34,16 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
       about,
       sha256: if has_digest { Some(digest) } else { None },
     }
+
     stored = stored.insert(key, Stored { info, bytes })
   }
+
   handle body() {
     Objects.put(key, bytes, about, only) => resume(match refused(stored, key, only) {
       Some(error) => Err(error)
       None => Ok(store(key, bytes, about, true))
     })
+
     Objects.read(key, from, count, version) => resume(match stored.get(key) {
       None => Err(NotFound(key))
       Some(found) if version.is_some() && version != Some(found.info.version) => Err(Changed(key))
@@ -58,11 +52,14 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
         Ok(Object { info: found.info, bytes: found.bytes.skip(start).take(count) })
       }
     })
+
     Objects.info(key) => resume(stored.get(key).map(fn(found) found.info).ok_or(NotFound(key)))
+
     Objects.delete(key) => {
       stored = stored.remove(key)
       resume(Ok(()))
     }
+
     Objects.list(search) => {
       let items = stored.values().map(fn(found) {
         let Info { key, size, changed, version, .. } = found.info
@@ -70,6 +67,7 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
       })
       resume(Ok(page_of(items, search)))
     }
+
     Objects.copy(from, to, about) => resume(match stored.get(from) {
       None => Err(NotFound(from))
       Some(found) => {
@@ -77,13 +75,16 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
         Ok(store(to, found.bytes, about.unwrap_or(found.info.about), has_digest))
       }
     })
+
     Objects.link(purpose, lasting) => resume(Ok(link(purpose, lasting)))
+
     Objects.begin(key, about) => {
       let upload = Upload { key, id: "${count}" }
       count += 1
       begun = begun.insert(upload.id, Begun { upload, about, parts: Map.new() })
       resume(Ok(upload))
     }
+
     Objects.add(upload, number, bytes) => resume(match begun.get(upload.id) {
       None => Err(unknown(upload))
       Some(found) => {
@@ -94,10 +95,12 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
         Ok(part)
       }
     })
+
     Objects.parts(upload) => resume(match begun.get(upload.id) {
       None => Err(unknown(upload))
       Some(found) => Ok(found.parts.values().map(fn(part) part.0))
     })
+
     Objects.finish(upload, parts, only) => {
       let found = begun.get(upload.id)
       let bytes = match found {
@@ -107,6 +110,7 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
         })
         None => []
       }
+
       resume(match (found, refused(stored, upload.key, only)) {
         (None, _) => Err(unknown(upload))
         (_, Some(error)) => Err(error)
@@ -117,6 +121,7 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
         _ => Err(Invalid("a part of the object `${upload.key}` was not written"))
       })
     }
+
     Objects.cancel(upload) => {
       begun = begun.remove(upload.id)
       resume(Ok(()))
@@ -145,6 +150,7 @@ fn link(purpose: Purpose, lasting: Duration) -> Link {
     let query = http.encode_query(query.push(("lasting", "${lasting.to_millis() / 1000}")))
     "https://objects.example/${path}?${query}"
   }
+
   match purpose {
     Download { key, .. } => Link { method: Get, url: url(key, []), headers: [] }
     UploadWhole { key, about, .. } => {
@@ -164,17 +170,21 @@ pub fn page_of(items: Array[Item], search: Search) -> Page {
   let mut found: List[Item] = []
   let mut folders: List[String] = []
   let mut count: usize = 0
+
   // Where the page before ended: a key, or the beginning of keys that were put together.
   let mut last = search.start.unwrap_or("")
   let mut is_whole = true
+
   for item in items {
     let key = item.key
     let is_new = key > last && !(last.ends_with("/") && search.by_folder && key.starts_with(last))
+
     if key.starts_with(search.prefix) && is_new {
       if count >= search.limit {
         is_whole = false
         break
       }
+
       let rest = key.strip_prefix(search.prefix).unwrap_or(key)
       last = match rest.split_once("/") {
         Some((folder, _)) if search.by_folder => {
@@ -187,9 +197,11 @@ pub fn page_of(items: Array[Item], search: Search) -> Page {
           key
         }
       }
+
       count += 1
     }
   }
+
   Page {
     items: found.reverse().to_array(),
     folders: folders.reverse().to_array(),

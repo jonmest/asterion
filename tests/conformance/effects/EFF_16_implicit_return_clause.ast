@@ -10,6 +10,7 @@ test "an omitted return clause passes the normal value through" {
     Ask.ask() => resume(())
   }
   assert(value == 5)
+
   let boxed = handle {
     Ask.ask()
     Box { value: 9 }
@@ -17,6 +18,7 @@ test "an omitted return clause passes the normal value through" {
     Ask.ask() => resume(())
   }
   assert(boxed == Box { value: 9 })
+
   let modified = handle {
     Ask.ask()
     5
@@ -25,11 +27,13 @@ test "an omitted return clause passes the normal value through" {
     return value => value * 2
   }
   assert(modified == 10)
+
   let stopped = handle {
     Ask.ask()
     5
   } {
     Ask.ask() => 100
   }
+
   assert(stopped == 100)
 }

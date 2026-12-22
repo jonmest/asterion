@@ -15,17 +15,15 @@ import std/http/route
 
 /// The greeting.
 pub fn hello[E]() -> Array[Route[E]] {
-  [
-    route.get("/hello", fn(request) {
-      http.response(200, "hello ${request.query("name").unwrap_or("world")}")
-    }),
-  ]
+  [route.get("/hello", fn(request) {
+    http.response(200, "hello ${request.query("name").unwrap_or("world")}")
+  })]
 }
 
 /// The greeting and the files, with headers that make a browser careful.
 pub fn routes() -> Array[Route[(Files, HttpParts)]] {
   hello().push(route.files("/files", "examples/https_server/public"))
-    |> route.around_all(fn(_, next) around.safe_headers(next))
+  |> route.around_all(fn(_, next) around.safe_headers(next))
 }
 
 /// The certificate and key paths: the first two arguments, or `cert.pem` and `key.pem`.

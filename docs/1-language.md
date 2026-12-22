@@ -164,7 +164,11 @@ fn entry(line: String) -> Option[(String, i32)] {
 }
 
 fn shown(line: String) -> String {
-  if let Some((name, amount)) = entry(line) { "${name}: ${amount}" } else { "nothing" }
+  if let Some((name, amount)) = entry(line) {
+    "${name}: ${amount}"
+  } else {
+    "nothing"
+  }
 }
 
 shown("tea,4")   // "tea: 4"
@@ -324,7 +328,7 @@ The name before the quotes is a **tag**: a function that gets the text and its v
 A function that can fail says so, with `Fail` and the type of what goes wrong:
 
 ```ml
-type Problem = | Empty | TooExpensive { limit: i32 } deriving (Eq, Debug)
+type Problem = Empty | TooExpensive { limit: i32 } deriving (Eq, Debug)
 
 impl Display for Problem {
   fn display(self) -> String {
@@ -604,12 +608,17 @@ type Options = {
 } deriving (Arguments)
 
 fn program() -> Program {
-  args.program("shrink").short("verbose", 'v').default("size", "800").positional("pictures")
+  args.program("shrink")
+    .short("verbose", 'v')
+    .default("size", "800")
+    .positional("pictures")
 }
 
 fn main() -> ExitCode {
   with options: Options = args.run(program())
-  for picture in options.pictures { print_line("${picture} to ${options.size}") }
+  for picture in options.pictures {
+    print_line("${picture} to ${options.size}")
+  }
   exit_code(if options.pictures.is_empty() { 1 } else { 0 })
 }
 ```
@@ -632,12 +641,17 @@ fn main() {
   let report = Files.read_text("sales.csv").lines().take(10).join("\n")
   Files.save_text("report.txt", report)
   Files.save_text("token.txt", "a secret", private: true)
+
   Files.save("large.csv", fn(file) {
     for number in 0..1000 { Files.write_text(file, "${number}\n") }
   })
+
   Files.move("report.txt", "/mnt/backup/report.txt")
+
   with entry = FileSystem.each(".", leave_out: Some([".git"]))
-  if let Ok(entry) = entry { if path.extension(entry.path) == Some("md") { print_line(entry.path) } }
+  if let Ok(entry) = entry {
+    if path.extension(entry.path) == Some("md") { print_line(entry.path) }
+  }
 }
 ```
 
@@ -703,8 +717,12 @@ import std/files with Files
 import std/secret with Secret
 import std/settings with SettingsError
 
-type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
-  deriving (Decode)
+type Config = {
+  host: String,
+  port: u16,
+  token: Secret[String],
+  log_file: Option[String],
+} deriving (Decode)
 
 fn config() -> Config does Env, Files, Fail[SettingsError] {
   settings.new()
@@ -858,6 +876,7 @@ fn count_visits() -> i32 does Async {
       resume(())
     }
   }
+
   count
 }
 
@@ -898,8 +917,8 @@ A page is a function that says what is on the screen, one element after another,
 
 <!-- file: examples/names_page/src/main.ast -->
 ```ml
-import std/page/components with View, button, state
 import std/page
+import std/page/components with View, button, state
 import std/page/routes with Routes, route
 import std/page/screen
 import std/page/visit
@@ -908,6 +927,7 @@ import std/page/visit
 fn names_page() -> Unit does View {
   let names = state(["Ada"])
   let shown = names.now()
+
   page.div {
     page.h1 { page.text("${shown.len()} names") }
     page.ul {
@@ -955,18 +975,21 @@ fn tasks_part() -> Unit does View {
   let tasks: Cell[Array[String]] = state([])
   let title = state("")
   let stage = state(Planned)
+
   let add = fn() {
     let task = "${title.now()}, ${stage.now()}"
     tasks.change(fn(old) old.push(task))
     title.set("")
     focus("Title")
   }
+
   form(add) {
     field("Title", title.now(), fn(text) title.set(text))
     choice("Stage", stage.now(), [Planned, Active, Done], fn(next) stage.set(next))
     submit("Add")
     on_key("Escape") { title.set("") }
   }
+
   for task in tasks.now() { intent.line(task) }
 }
 ```
@@ -1142,6 +1165,7 @@ handle body() {
     if note.is_some() { publish(Gone { id, stats: current_stats() }) }
     resume(note)
   }
+
   Changes.subscribe() => resume(changes.subscribe(waiting_changes()))
   Changes.version() => resume(version)
 }
@@ -1286,17 +1310,15 @@ test "an order takes the items from the stock, and the stock refuses more than i
     let none = try Orders.place("tea", 0)
     (first, second, none, Orders.placed(), Stock.left("tea"))
   }
+
   let order = Order { number: 1, item: "tea", count: 2 }
-  assert(
-    result
-      == (
-        Ok(order),
-        Err(OrderProblem.NotInStock { item: "tea", left: 1 }),
-        Err(OrderProblem.NoCount),
-        [order],
-        1,
-      ),
-  )
+  assert(result == (
+    Ok(order),
+    Err(OrderProblem.NotInStock { item: "tea", left: 1 }),
+    Err(OrderProblem.NoCount),
+    [order],
+    1,
+  ))
 }
 ```
 
@@ -1337,7 +1359,7 @@ trait Priced {
 }
 
 type Tea = { grams: i32 } deriving (Eq, Debug)
-type Cup = | Small | Large deriving (Eq, Debug)
+type Cup = Small | Large deriving (Eq, Debug)
 
 impl Priced for Tea {
   fn price(self) -> i32 { self.grams * 4 }
@@ -1378,7 +1400,9 @@ An `impl` can be for a generic type, with bounds of its own. This stack is one o
 type Stack[T] = { items: Array[T] }
 
 impl[T: Priced] Priced for Stack[T] {
-  fn price(self) -> i32 { self.items.fold(0, fn(sum, item) sum + item.price()) }
+  fn price(self) -> i32 {
+    self.items.fold(0, fn(sum, item) sum + item.price())
+  }
 }
 
 Stack { items: [Small, Large] }.price()   // 800
@@ -1390,7 +1414,9 @@ The operators are traits of the library. `==` is `Eq` and `<` is `Ord`, which ar
 type Point = { x: i32, y: i32 } deriving (Eq, Debug)
 
 impl Add for Point {
-  fn add(self, other: Point) -> Point { Point { x: self.x + other.x, y: self.y + other.y } }
+  fn add(self, other: Point) -> Point {
+    Point { x: self.x + other.x, y: self.y + other.y }
+  }
 }
 
 Point { x: 1, y: 2 } + Point { x: 3, y: 4 }   // Point { x: 4, y: 6 }
@@ -1411,9 +1437,13 @@ impl Container for Numbers {
   fn first_item(self) -> Option[i32] { self.all.first() }
 }
 
-fn first_or[C: Container](items: C, other: C.Item) -> C.Item { items.first_item().unwrap_or(other) }
+fn first_or[C: Container](items: C, other: C.Item) -> C.Item {
+  items.first_item().unwrap_or(other)
+}
 
-fn plus_one[C: Container[Item = i32]](items: C) -> i32 { first_or(items, 0) + 1 }
+fn plus_one[C: Container[Item = i32]](items: C) -> i32 {
+  first_or(items, 0) + 1
+}
 
 plus_one(Numbers { all: [4] })   // 5
 ```
@@ -1424,7 +1454,9 @@ plus_one(Numbers { all: [4] })   // 5
 ```ml
 type Shape = { name: String, area: fn() -> f64 }
 
-fn square(side: f64) -> Shape { Shape { name: "square", area: fn() side * side } }
+fn square(side: f64) -> Shape {
+  Shape { name: "square", area: fn() side * side }
+}
 
 let shapes = [square(2.0), Shape { name: "point", area: fn() 0.0 }]
 shapes.map(fn(shape) (shape.area)())   // [4.0, 0.0]

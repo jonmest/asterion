@@ -21,10 +21,12 @@ fn written[T, E](code: fn() -> T does (Console, E)) -> String does E {
       text = "${text}${part}"
       resume(())
     }
+
     Console.print_line(line) => {
       text = "${text}${line}\n"
       resume(())
     }
+
     Console.is_terminal() => resume(false)
     Console.read_line() => resume(None)
     Console.read_all() => resume("")
@@ -90,5 +92,6 @@ test "the common types are written as a person expects" {
     "15",
     "",
   ]
+
   assert(lines == expected)
 }

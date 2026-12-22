@@ -6,34 +6,13 @@
 /// it has a plan, and applies the plan only when the hold succeeds. So a refused or unfunded
 /// order changes nothing.
 
+import std/map with Map
+
 import book
 import exchange_api with
-  BookView,
-  CancelProblem,
-  ClientId,
-  OrderInput,
-  OrderKind,
-  OrderProblem,
-  OrderStatus,
-  OrderView,
-  Price,
-  Quantity,
-  Side,
-  Symbol,
-  TradeView,
-  Trader,
-  client_id,
-  client_id_text,
-  known_symbols,
-  known_traders,
-  parse_price,
-  quantity,
-  quantity_count,
-  symbol,
-  symbol_text,
-  trader,
-  trader_text
-import std/map with Map
+  BookView, CancelProblem, ClientId, OrderInput, OrderKind, OrderProblem, OrderStatus, OrderView,
+  Price, Quantity, Side, Symbol, TradeView, Trader, client_id, client_id_text, known_symbols,
+  known_traders, parse_price, quantity, quantity_count, symbol, symbol_text, trader, trader_text
 
 /// What submitting one order does to the engine state.
 pub type OrderPlan = {
@@ -69,23 +48,29 @@ pub fn plan_order(
   if !known_symbols().contains(input.symbol) {
     return Err(UnknownSymbol { symbol: symbol_text(input.symbol) })
   }
+
   if !known_traders().contains(input.trader) {
     return Err(UnknownTrader { trader: trader_text(input.trader) })
   }
+
   let current_book = book_of(books, input.symbol)
   let quantity = quantity_count(input.quantity)
+
   match book.execute(current_book, input.side, input.price, quantity, input.kind) {
     Err(problem) => Err(problem)
+
     Ok(matched) => {
       let mut trades: Array[TradeView] = []
       let mut trade_id = next_trade_id
       let mut changed_orders = orders
       let mut makers: Array[OrderView] = []
+
       for fill in matched.fills {
         let (buyer_order, buyer, seller_order, seller) = match input.side {
           Buy => (next_order_id, input.trader, fill.maker_id, fill.maker_trader)
           Sell => (fill.maker_id, fill.maker_trader, next_order_id, input.trader)
         }
+
         let trade = TradeView {
           id: trade_id,
           symbol: input.symbol,
@@ -98,22 +83,34 @@ pub fn plan_order(
           at_ms,
           settled: false,
         }
+
         trades = trades.push(trade)
         trade_id += 1
+
         match changed_orders.get(fill.maker_id) {
           Some(maker) => {
             let filled = maker.filled + fill.quantity
-            let status =
-              if filled >= maker.quantity { OrderStatus.Filled } else { OrderStatus.Open }
+            let status = if filled >= maker.quantity {
+              OrderStatus.Filled
+            } else {
+              OrderStatus.Open
+            }
             let updated = { maker with filled, status }
             changed_orders = changed_orders.insert(maker.id, updated)
             makers = makers.push(updated)
           }
+
           None => ()
         }
       }
+
       let filled = quantity - matched.remaining
-      let status = if matched.remaining == 0 { OrderStatus.Filled } else { OrderStatus.Open }
+      let status = if matched.remaining == 0 {
+        OrderStatus.Filled
+      } else {
+        OrderStatus.Open
+      }
+
       let order = OrderView {
         id: next_order_id,
         client_id: client_id_of(input),
@@ -126,6 +123,7 @@ pub fn plan_order(
         filled,
         status,
       }
+
       let resting_book = if matched.remaining > 0 && input.kind == OrderKind.Resting {
         book.rest_on_book(
           matched.book,
@@ -140,8 +138,10 @@ pub fn plan_order(
       } else {
         matched.book
       }
+
       let next_books = books.insert(input.symbol, resting_book)
       let next_orders = changed_orders.insert(next_order_id, order)
+
       Ok(OrderPlan {
         books: next_books,
         orders: next_orders,
@@ -169,6 +169,7 @@ pub fn plan_cancel(
   match orders.get(id) {
     None => Err(NoOrder { id })
     Some(order) if order.status != OrderStatus.Open => Err(NotOpen { id, status: order.status })
+
     Some(order) => {
       let current_book = book_of(books, order.symbol)
       let (without, _) = book.remove_resting(current_book, id)
@@ -190,6 +191,7 @@ test "an order that rests changes the book and keeps its remaining shares held" 
   with_parts(fn() {
     let books: Map[Symbol, book.Book] = Map.new()
     let orders: Map[i32, OrderView] = Map.new()
+
     let input = OrderInput {
       client_id: client_id_ok("first"),
       trader: trader_ok("ada"),
@@ -199,11 +201,14 @@ test "an order that rests changes the book and keeps its remaining shares held" 
       price: price_ok("10.50"),
       quantity: quantity_ok(4),
     }
+
     let plan = must_plan(plan_order(input, books, orders, 1, 1, 0.0))
     assert(plan.order.status == OrderStatus.Open && plan.order.filled == 0)
     assert(plan.trades.is_empty())
+
     let view = view_of(plan.books, symbol_ok("TEA"))
     assert(view.bids.len() == 1)
+
     match view.bids.first() {
       Some(level) => assert(level.quantity == 4 && level.orders == 1)
       None => panic("the resting buy should be a bid level")

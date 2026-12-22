@@ -9,12 +9,14 @@ fn reading[E](content: Array[u8], code: fn() -> Unit does (Files, E)) -> Unit do
   let mut at = 0
   handle code() {
     Files.open(_, _) => resume(Ok(files.file(1)))
+
     Files.read(_, _) => {
       let end = if at + 1 > content.len() { content.len() } else { at + 1 }
       let part = content.slice(at, end)
       at = end
       resume(Ok(part))
     }
+
     Files.read_line(_) => resume(Ok(None))
     Files.write(_, _) => resume(Ok(()))
     Files.seek(_, _) => resume(Ok(()))

@@ -7,15 +7,7 @@ import std/clock with Duration
 import std/crypto
 import std/crypto/digest
 import std/http with
-  Header,
-  HttpError,
-  HttpParts,
-  HttpProblem,
-  Refusal,
-  Request,
-  Response,
-  Stream,
-  Writer
+  Header, HttpError, HttpParts, HttpProblem, Refusal, Request, Response, Stream, Writer
 import std/random with Random
 
 extern "intrinsic" {
@@ -39,8 +31,7 @@ pub type Settings = {
   /// How long the other side may be silent before it is asked whether it is still there. If it does
   /// not answer in the same time again, the socket breaks.
   quiet: Duration,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// Only pages of the server itself, messages of at most 1 MiB, and 30 seconds of silence.
 pub fn settings() -> Settings {
@@ -85,7 +76,10 @@ fn accepted(key: String) -> String {
 }
 
 fn says(request: Request, name: String, word: String) -> Bool {
-  http.header(request, name).unwrap_or("").split(",").any(fn(one) one.trim().to_lower() == word)
+  http.header(request, name)
+    .unwrap_or("")
+    .split(",")
+    .any(fn(one) one.trim().to_lower() == word)
 }
 
 /// Answers a request that asks for a web socket, and runs `body` with it. It closes the socket when
@@ -114,26 +108,31 @@ pub fn accept[E](
   let key = http.header(request, "sec-websocket-key").unwrap_or("")
   let is_key = crypto.from_base64(key).map(fn(bytes) bytes.len() == 16).unwrap_or(false)
   let asks = says(request, "upgrade", "websocket") && says(request, "connection", "upgrade")
+
   if !asks || !is_key || !says(request, "sec-websocket-version", "13") {
     let refusal = http.refusal(426, "this address is for web sockets")
     Fail.raise(
       refusal
-        |> http.with_header("upgrade", "websocket")
-        |> http.with_header("sec-websocket-version", "13"),
+      |> http.with_header("upgrade", "websocket")
+      |> http.with_header("sec-websocket-version", "13"),
     )
   }
+
   if http.is_from_another_site(request, settings.origins) {
     return http.refuse(403, "a page of another site cannot connect here")
   }
+
   let headers = [
     Header { name: "upgrade", value: "websocket" },
     Header { name: "connection", value: "upgrade" },
     Header { name: "sec-websocket-accept", value: accepted(key) },
   ]
+
   let gone_on: Result[Response, HttpError] = try http.go_on(headers, fn(input, output) {
     let socket = Socket { input, output, settings, secret: None }
     let _ = try used(socket, fn() body(socket))
   })
+
   // If the other side went away before it got the answer, there is nobody to tell.
   gone_on.unwrap_or(http.empty(101))
 }
@@ -152,6 +151,7 @@ pub fn connect[T, E](
     Some(("ws", rest)) => "http://${rest}"
     _ => return Fail.raise(Broke(HttpError { url: address, problem: BadUrl }))
   }
+
   let key = crypto.base64(Random.bytes(16))
   let asked = [
     Header { name: "upgrade", value: "websocket" },
@@ -159,17 +159,21 @@ pub fn connect[T, E](
     Header { name: "sec-websocket-key", value: key },
     Header { name: "sec-websocket-version", value: "13" },
   ]
+
   let request: Request = { http.request(Get, url) with headers: asked.concat(headers) }
   let output = (try HttpParts.send(request)).map_err(fn(error) Broke(error))?
   defer HttpParts.stop(output)
+
   let input = match async.timeout(settings.quiet, fn() try HttpParts.reply(output)) {
     Some(input) => input.map_err(fn(error) Broke(error))?
     None => return Fail.raise(Broke(HttpError { url: address, problem: TimedOut("no answer") }))
   }
+
   let answer = Response { status: input.status(), headers: input.headers(), body: [] }
   if answer.status != 101 || answer.header("sec-websocket-accept") != Some(accepted(key)) {
     Fail.raise(Broke(HttpError { url: address, problem: Unexpected(answer) }))
   }
+
   let socket = Socket { input, output, settings, secret: Some(Random.bytes(16)) }
   used(socket, fn() body(socket))
 }
@@ -186,6 +190,7 @@ fn used[T, E](
     Err(Wrong(_)) => 1002
     Err(TooLarge { .. }) => 1009
   }
+
   // The connection may be gone already, or closed by the other side.
   let _ = try write(socket, 8, [low_byte((code / 256).to_usize()), low_byte(code.to_usize())])
   let _ = try HttpParts.end(socket.output)
@@ -217,10 +222,14 @@ fn frame(kind: u8, content: Array[u8], secret: Option[Array[u8]]) -> Array[u8] {
   let is_masked: u8 = if secret == None { 0 } else { 128 }
   let length = content.len()
   let mut head = [128 + kind]
+
   if length < 126 {
     head = head.push(is_masked + low_byte(length))
   } else if length < 65536 {
-    head = head.push(is_masked + 126).push(low_byte(length / 256)).push(low_byte(length))
+    head = head
+      .push(is_masked + 126)
+      .push(low_byte(length / 256))
+      .push(low_byte(length))
   } else {
     head = head.push(is_masked + 127)
     let mut left = 8
@@ -233,6 +242,7 @@ fn frame(kind: u8, content: Array[u8], secret: Option[Array[u8]]) -> Array[u8] {
     }
     head = head.concat(rest.to_array())
   }
+
   match secret {
     None => head.concat(content)
     Some(secret) => {
@@ -243,7 +253,9 @@ fn frame(kind: u8, content: Array[u8], secret: Option[Array[u8]]) -> Array[u8] {
   }
 }
 
-fn low_byte(number: usize) -> u8 { (number % 256).try_to_u8().unwrap_or(0) }
+fn low_byte(number: usize) -> u8 {
+  (number % 256).try_to_u8().unwrap_or(0)
+}
 
 /// `content` with each byte changed by the byte of `mask` for it, or changed back.
 fn masked(content: local Array[u8], mask: local Array[u8]) -> Array[u8] {
@@ -257,30 +269,51 @@ fn masked(content: local Array[u8], mask: local Array[u8]) -> Array[u8] {
 }
 
 /// What the head of a frame says.
-type Head = { is_last: Bool, kind: u8, length: usize, mask: Option[Array[u8]], size: usize }
+type Head = {
+  is_last: Bool,
+  kind: u8,
+  length: usize,
+  mask: Option[Array[u8]],
+  size: usize,
+}
 
 /// The head at the start of `bytes`, or `None` if more has to come.
 fn head_of(bytes: local Array[u8], socket: Socket) -> Option[Head] does Fail[SocketError] {
   if bytes.len() < 2 { return None }
+
   let (first, second) = (bytes[0], bytes[1])
-  if first / 16 % 8 != 0 { Fail.raise(Wrong("a frame uses what nobody agreed on")) }
+  if first / 16 % 8 != 0 {
+    Fail.raise(Wrong("a frame uses what nobody agreed on"))
+  }
+
   let is_masked = second >= 128
-  if is_masked != (socket.secret == None) { Fail.raise(Wrong("a frame has the wrong mask")) }
+  if is_masked != (socket.secret == None) {
+    Fail.raise(Wrong("a frame has the wrong mask"))
+  }
+
   let short = second % 128
   let more: usize = if short == 127 { 8 } else if short == 126 { 2 } else { 0 }
   let size = 2 + more + (if is_masked { 4 } else { 0 })
   if bytes.len() < size { return None }
+
   let mut length = short.to_usize()
   if more > 0 {
     length = 0
     for byte in bytes.slice(2, 2 + more) {
-      if length > 4294967295 { Fail.raise(TooLarge { most: socket.settings.most }) }
+      if length > 4294967295 {
+        Fail.raise(TooLarge { most: socket.settings.most })
+      }
       length = length * 256 + byte.to_usize()
     }
   }
+
   let kind = first % 16
   let is_last = first >= 128
-  if kind >= 8 && (length > 125 || !is_last) { Fail.raise(Wrong("a sign is too long")) }
+
+  if kind >= 8 && (length > 125 || !is_last) {
+    Fail.raise(Wrong("a sign is too long"))
+  }
+
   let mask = if is_masked { Some(bytes.slice(size - 4, size)) } else { None }
   Some(Head { is_last, kind, length, mask, size })
 }
@@ -294,11 +327,13 @@ pub fn next(socket: Socket) -> Option[Message] does HttpParts, Async, Fail[Socke
   let mut kind: u8 = 0
   let mut parts: List[Array[u8]] = []
   let mut size = 0
+
   while true {
     let head = match head_of(bytes, socket) {
       Some(head) if head.kind < 8 && size + head.length > most =>
         return Fail.raise(TooLarge { most })
       Some(head) if bytes.len() >= head.size + head.length => head
+
       _ => match more(socket) {
         Some(part) => {
           bytes = bytes.concat(part)
@@ -308,21 +343,28 @@ pub fn next(socket: Socket) -> Option[Message] does HttpParts, Async, Fail[Socke
         None => return None
       }
     }
+
     let content = bytes.slice(head.size, head.size + head.length)
     let content = match head.mask {
       Some(mask) => masked(content, mask)
       None => content
     }
     bytes = bytes.skip(head.size + head.length)
+
     match head.kind {
       8 => return None
       9 => write(socket, 10, content)
       10 => ()
+
       0 | 1 | 2 => {
-        if (head.kind == 0) != (kind != 0) { Fail.raise(Wrong("the parts of messages are mixed")) }
+        if (head.kind == 0) != (kind != 0) {
+          Fail.raise(Wrong("the parts of messages are mixed"))
+        }
+
         if head.kind != 0 { kind = head.kind }
         size += content.len()
         parts = [content, ..parts]
+
         if head.is_last {
           http_keep(socket.input, bytes)
           let whole = parts.reverse().to_array().flatten()
@@ -336,9 +378,11 @@ pub fn next(socket: Socket) -> Option[Message] does HttpParts, Async, Fail[Socke
           })
         }
       }
+
       _ => Fail.raise(Wrong("there is no frame of the kind ${head.kind}"))
     }
   }
+
   None
 }
 
@@ -347,21 +391,25 @@ pub fn next(socket: Socket) -> Option[Message] does HttpParts, Async, Fail[Socke
 fn more(socket: Socket) -> Option[Array[u8]] does HttpParts, Async, Fail[SocketError] {
   let read = fn() try HttpParts.read(socket.input, 65536)
   let mut has_asked = false
+
   while true {
     match async.timeout(socket.settings.quiet, read) {
       Some(Ok([])) => return None
       Some(Ok(part)) => return Some(part)
       Some(Err(error)) => return Fail.raise(Broke(error))
+
       None if has_asked => {
         let problem = HttpProblem.TimedOut("nothing came for twice ${socket.settings.quiet}")
         return Fail.raise(Broke(HttpError { url: "", problem }))
       }
+
       None => {
         write(socket, 9, [])
         has_asked = true
       }
     }
   }
+
   None
 }
 
@@ -377,6 +425,7 @@ pub fn tried[E](
     Text(text) => frame(1, text.to_bytes(), mask)
     Bytes(bytes) => frame(2, bytes, mask)
   }).flatten()
+
   let mut sent: Array[Message] = []
   let socket = Socket {
     input: http.stream(0, 101, []),
@@ -384,6 +433,7 @@ pub fn tried[E](
     settings: settings(),
     secret: None,
   }
+
   let reading = { socket with secret: mask }
   handle body(socket) {
     HttpParts.read(_, _) => {
@@ -391,6 +441,7 @@ pub fn tried[E](
       left = []
       resume(Ok(bytes))
     }
+
     HttpParts.write(_, bytes) => {
       if let Ok(Some(head)) = try head_of(bytes, reading) {
         let content = bytes.skip(head.size)
@@ -402,11 +453,13 @@ pub fn tried[E](
       }
       resume(Ok(()))
     }
+
     HttpParts.answer(_, _, _) => resume(Err(HttpError { url: "", problem: NotAllowed }))
     HttpParts.send(request) => resume(Err(HttpError { url: request.url, problem: NotAllowed }))
     HttpParts.end(_) => resume(Ok(()))
     HttpParts.reply(_) => resume(Err(HttpError { url: "", problem: NotAllowed }))
     HttpParts.stop(_) => resume(())
   }
+
   sent
 }

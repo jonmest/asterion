@@ -5,7 +5,9 @@ type Handler[T] = kept fn(T) -> String
 
 type Later = { run: fn() -> String }
 
-fn later(on_done: Handler[String]) -> Later { Later { run: fn() on_done("done") } }
+fn later(on_done: Handler[String]) -> Later {
+  Later { run: fn() on_done("done") }
+}
 
 fn now(change: Handler[i32]) -> String { change(2) }
 

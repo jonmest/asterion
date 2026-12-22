@@ -1,41 +1,36 @@
 /// The page: a form to sign in, and the projects, which stay current while others change them.
 
-import board_api with AccountProblem, Board, Change, Project, Stage
-import std/remote with CallProblem, Problem, Versioned
 import std/page/components with
-  Cell,
-  Run,
-  View,
-  ask,
-  button,
-  field,
-  form,
-  keyed,
-  link,
-  secret_field,
-  state,
-  submit
+  Cell, Run, View, ask, button, field, form, keyed, link, secret_field, state, submit
 import std/page/data with Listen, Updates, listen, live, load
 import std/page/intent
 import std/page/named with state_with
 import std/page/routes with Routes, route
+import std/remote with CallProblem, Problem, Versioned
+
+import board_api with AccountProblem, Board, Change, Project, Stage
 import entry
 
 pub fn app() -> Routes { routes.routes([route("/", board_page)]) }
 
 /// The changes of the projects, as the service tells every page that listens.
-pub fn changes() -> Listen[Versioned[Change]] { listen(Board.listen) { Board.changes() } }
+pub fn changes() -> Listen[Versioned[Change]] {
+  listen(Board.listen) { Board.changes() }
+}
 
 fn board_page() -> Unit does View {
   let me = load(Board.exchange) { Board.me() }
   intent.screen("Projects") {
     match me.now() {
       Loading => intent.state("One moment...")
+
       Failed(problem) => {
         intent.problem(on_the_way(problem))
         button("Try again", kind: Plain) { me.reload() }
       }
+
       Loaded(None) => sign_in_form(on_signed_in: fn() me.reload())
+
       Loaded(Some(name)) => {
         intent.line("Signed in as ${name}")
         button("Sign out", kind: Plain) {
@@ -55,11 +50,13 @@ fn sign_in_form(on_signed_in: Run) -> Unit does View {
   let typed = state_with(entry.empty(), entry.edited)
   let provider = load(Board.exchange) { Board.provider() }
   let shown = typed.now()
+
   intent.section("Sign in") {
     let enter = fn(
-      call: kept fn(entry.Account) -> Result[Unit, Problem[AccountProblem]] does (
-        components.Action,
-      ),
+      call: kept fn(entry.Account) -> Result[
+        Unit,
+        Problem[AccountProblem],
+      ] does (components.Action),
     ) {
       match entry.checked(typed.now()) {
         Err(errors) => typed.send(Refused(errors))
@@ -69,9 +66,11 @@ fn sign_in_form(on_signed_in: Run) -> Unit does View {
         }
       }
     }
+
     let sign_in = fn() {
       enter(fn(account) ask(Board.exchange) { Board.sign_in(account.name, account.password) })
     }
+
     form(sign_in) {
       field("Name", shown.name, fn(text) typed.send(Name(text)))
       if let Some(reason) = shown.errors.name { intent.problem(reason) }
@@ -84,14 +83,18 @@ fn sign_in_form(on_signed_in: Run) -> Unit does View {
         }
       }
     }
+
     if let Some(reason) = shown.errors.other { intent.problem(reason) }
-    if let Loaded(Some(name)) = provider.now() { link("Sign in with ${name}", "/sign-in") }
+    if let Loaded(Some(name)) = provider.now() {
+      link("Sign in with ${name}", "/sign-in")
+    }
   }
 }
 
 fn add_form() -> Unit does View {
   let title = state("")
   let problem: Cell[Option[String]] = state(None)
+
   let add = fn() {
     match try board_api.title(title.now()) {
       Err(reason) => problem.set(Some(reason))
@@ -102,6 +105,7 @@ fn add_form() -> Unit does View {
       }
     }
   }
+
   intent.section("New project") {
     form(add) {
       field("Title", title.now(), fn(text) title.set(text))
@@ -117,17 +121,22 @@ fn projects_part(on_signed_out: Run) -> Unit does View {
   let after = fn(projects, change) Some(after_change(projects, change))
   let projects = live(Board.exchange, changes(), after) { Board.projects() }
   updates_line(data.updates(changes()))
+
   match projects.now() {
     Loading => intent.state("Loading the projects...")
+
     Failed(Denied(_)) => {
       intent.problem("You are signed out.")
       button("Sign in again") { on_signed_out() }
     }
+
     Failed(problem) => {
       intent.problem(on_the_way(problem))
       button("Try again", kind: Plain) { projects.reload() }
     }
+
     Loaded(projects) if projects.is_empty() => intent.state("No projects yet.")
+
     Loaded(projects) => intent.list {
       for project in projects {
         keyed("${project.id}") { project_row(project) }
@@ -151,6 +160,7 @@ fn project_row(project: Project) -> Unit does View {
         problem.set(deleted.err().map(described))
       }
     }
+
     if let Some(reason) = problem.now() { intent.problem(reason) }
   }
 }
@@ -199,4 +209,6 @@ fn described[X: Display](problem: Problem[X]) -> String {
   }
 }
 
-fn on_the_way(problem: CallProblem) -> String { entry.on_the_way(problem) }
+fn on_the_way(problem: CallProblem) -> String {
+  entry.on_the_way(problem)
+}

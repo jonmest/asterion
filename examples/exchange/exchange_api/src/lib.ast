@@ -68,14 +68,17 @@ impl Display for OrderStatus {
 }
 
 /// A symbol on the exchange: one to eight capital letters or digits, such as `TEA`.
-pub opaque type Symbol = String
-  deriving (Eq, Ord, Debug, Display, Encode, Decode(symbol))
+pub opaque type Symbol = String deriving (Eq, Ord, Debug, Display, Encode, Decode(symbol))
 
 pub fn symbol(text: String) -> Symbol does Fail[String] {
   let valid = text.byte_len() >= 1
     && text.byte_len() <= 8
     && text.chars().all(fn(character) character_is_upper_or_digit(character))
-  if valid { Symbol(text) } else { Fail.raise("a symbol is 1 to 8 capital letters or digits") }
+  if valid {
+    Symbol(text)
+  } else {
+    Fail.raise("a symbol is 1 to 8 capital letters or digits")
+  }
 }
 
 fn character_is_upper_or_digit(character: Char) -> Bool {
@@ -83,7 +86,9 @@ fn character_is_upper_or_digit(character: Char) -> Bool {
 }
 
 /// The symbols that the exchange trades.
-pub fn known_symbols() -> Array[Symbol] { [Symbol("TEA"), Symbol("BEAN"), Symbol("CAKE")] }
+pub fn known_symbols() -> Array[Symbol] {
+  [Symbol("TEA"), Symbol("BEAN"), Symbol("CAKE")]
+}
 
 /// Whether `text` names one of `known_symbols()`.
 pub fn is_known(text: String) -> Bool {
@@ -100,8 +105,7 @@ pub fn symbol_text(symbol: local Symbol) -> String {
 }
 
 /// A price: more than zero, with at most two decimal places. Prices are exact decimals.
-pub opaque type Price = Decimal
-  deriving (Eq, Ord, Debug, Display, Encode, Decode(price))
+pub opaque type Price = Decimal deriving (Eq, Ord, Debug, Display, Encode, Decode(price))
 
 pub fn price(amount: Decimal) -> Price does Fail[String] {
   if amount <= Decimal.zero() {
@@ -128,8 +132,7 @@ pub fn parse_price(text: String) -> Result[Price, String] {
 }
 
 /// A quantity of shares: at least one, at most one million.
-pub opaque type Quantity = i32
-  deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
+pub opaque type Quantity = i32 deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
 
 pub fn quantity(count: i32) -> Quantity does Fail[String] {
   if count < 1 {
@@ -156,14 +159,17 @@ pub fn parse_quantity(text: String) -> Result[Quantity, String] {
 }
 
 /// A trader's name: two to 32 small letters, digits, or `_`.
-pub opaque type Trader = String
-  deriving (Eq, Ord, Debug, Display, Encode, Decode(trader))
+pub opaque type Trader = String deriving (Eq, Ord, Debug, Display, Encode, Decode(trader))
 
 pub fn trader(text: String) -> Trader does Fail[String] {
   let valid = text.byte_len() >= 2
     && text.byte_len() <= 32
     && text.chars().all(fn(character) character_is_lower_or_digit(character))
-  if valid { Trader(text) } else { Fail.raise("a trader is 2 to 32 small letters, digits, or `_`") }
+  if valid {
+    Trader(text)
+  } else {
+    Fail.raise("a trader is 2 to 32 small letters, digits, or `_`")
+  }
 }
 
 fn character_is_lower_or_digit(character: Char) -> Bool {
@@ -173,7 +179,9 @@ fn character_is_lower_or_digit(character: Char) -> Bool {
 }
 
 /// The traders that the demo exchange starts with an account for.
-pub fn known_traders() -> Array[Trader] { [Trader("ada"), Trader("ben"), Trader("maker")] }
+pub fn known_traders() -> Array[Trader] {
+  [Trader("ada"), Trader("ben"), Trader("maker")]
+}
 
 /// Whether `text` names an account of the demo exchange.
 pub fn is_known_trader(text: String) -> Bool {
@@ -188,8 +196,7 @@ pub fn trader_text(trader: local Trader) -> String {
 
 /// The id that the caller gives an order. Sending the same id again gives the same result, so a
 /// retry after a lost answer does not place a second order.
-pub opaque type ClientId = String
-  deriving (Eq, Ord, Debug, Display, Encode, Decode(client_id))
+pub opaque type ClientId = String deriving (Eq, Ord, Debug, Display, Encode, Decode(client_id))
 
 pub fn client_id(text: String) -> ClientId does Fail[String] {
   let valid = text.byte_len() >= 1
@@ -200,6 +207,7 @@ pub fn client_id(text: String) -> ClientId does Fail[String] {
         character == '-' ||
         character == '.'
     })
+
   if valid {
     ClientId(text)
   } else {
@@ -254,8 +262,7 @@ pub type OrderView = {
 } deriving (Eq, Debug, Codec)
 
 /// One price of the book and what waits there.
-pub type BookLevel = { price: Price, quantity: i32, orders: i32 }
-  deriving (Eq, Debug, Codec)
+pub type BookLevel = { price: Price, quantity: i32, orders: i32 } deriving (Eq, Debug, Codec)
 
 /// The book of one symbol: bids best (highest) first, asks best (lowest) first.
 pub type BookView = {
@@ -265,8 +272,7 @@ pub type BookView = {
 } deriving (Eq, Debug, Codec)
 
 /// One position of an account, with the part that is held for open sell orders.
-pub type PositionView = { symbol: String, shares: i32, held: i32 }
-  deriving (Eq, Debug, Codec)
+pub type PositionView = { symbol: String, shares: i32, held: i32 } deriving (Eq, Debug, Codec)
 
 /// An account at the clearing house.
 pub type AccountView = {
@@ -278,7 +284,12 @@ pub type AccountView = {
 
 /// An account with no cash and no shares, for a trader that has none.
 pub fn empty_account(trader: Trader) -> AccountView {
-  AccountView { trader, cash: Decimal.zero(), held_cash: Decimal.zero(), positions: [] }
+  AccountView {
+    trader,
+    cash: Decimal.zero(),
+    held_cash: Decimal.zero(),
+    positions: [],
+  }
 }
 
 /// Numbers about the service.
@@ -293,14 +304,19 @@ pub type Stats = {
 pub type OrderProblem =
   /// The symbol is not one of `known_symbols()`.
   | UnknownSymbol { symbol: String }
+
   /// There is no account for the trader.
   | UnknownTrader { trader: String }
+
   /// The account does not have enough cash free to hold for a buy order.
   | InsufficientCash { needed: Decimal, available: Decimal }
+
   /// The account does not have enough shares free to hold for a sell order.
   | InsufficientShares { symbol: String, needed: i32, available: i32 }
+
   /// A fill-or-kill order cannot be filled completely at this price.
   | CannotFill { wanted: i32, available: i32 }
+
   /// The clearing house could not be reached or could not hold the order's money or shares.
   | ClearingUnavailable(String)
   deriving (Eq, Debug, Codec)
@@ -347,12 +363,16 @@ impl Display for CancelProblem {
 pub type Change =
   /// The book changed without a trade, as when an order rests or is cancelled.
   | BookUpdated { book: BookView }
+
   /// An order changed, with the book after the change.
   | OrderUpdated { order: OrderView, book: BookView }
+
   /// Two orders met, with the book after the fill.
   | Traded { trade: TradeView, book: BookView }
+
   /// A trade that was unsettled is now settled.
   | TradeSettled { trade: TradeView }
+
   /// An account changed, as when settlement moved cash or shares, or a hold was placed or freed.
   | AccountUpdated { account: AccountView }
   deriving (Eq, Debug, Codec)
@@ -362,6 +382,7 @@ pub effect Exchange {
   /// Submits an order. The same `client_id` again gives the result of the first submission and
   /// places nothing new.
   fn submit(input: OrderInput) -> OrderView does Fail[OrderProblem]
+
   /// Cancels an open order, and frees what it still holds.
   fn cancel(id: i32) -> OrderView does Fail[CancelProblem]
   fn book(symbol: Symbol) -> Versioned[BookView]
@@ -369,6 +390,7 @@ pub effect Exchange {
   fn tape() -> Versioned[Array[TradeView]]
   fn account(trader: Trader) -> Versioned[AccountView]
   fn stats() -> Versioned[Stats]
+
   /// Every change from now on, in order, while the stream is open.
   fn changes() -> Stream[Versioned[Change]]
 } deriving (Remote(book, orders, tape, account, stats))
@@ -411,10 +433,12 @@ test "an order input and a view have the JSON that a caller reads" {
     price: try_ok_price("12.50"),
     quantity: try_ok_quantity(3),
   }
+
   assert(
     json.encode_text(input)
       == "{\"client_id\":\"c1\",\"trader\":\"ada\",\"symbol\":\"TEA\",\"side\":\"Buy\",\"kind\":\"Resting\",\"price\":\"12.5\",\"quantity\":3}",
   )
+
   let problem = CannotFill { wanted: 5, available: 2 }
   assert(json.encode_text(problem) == "{\"type\":\"CannotFill\",\"wanted\":5,\"available\":2}")
   assert("${problem}" == "cannot fill all 5 shares now; only 2 are available at this price")

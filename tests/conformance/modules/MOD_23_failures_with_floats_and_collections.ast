@@ -1,6 +1,8 @@
 type Held = { items: Array[i32], size: f64, rest: List[i32] } deriving (Debug)
 
-fn floats() -> () does Fail[Array[f64]] { Fail.raise([1.5, 2.0, 0.1]) }
+fn floats() -> () does Fail[Array[f64]] {
+  Fail.raise([1.5, 2.0, 0.1])
+}
 
 fn held() -> () does Fail[Held] {
   Fail.raise(Held { items: [1, 2], size: 2.0, rest: [3, 4] })
@@ -10,7 +12,9 @@ fn empty_list() -> () does Fail[List[i32]] { Fail.raise([]) }
 
 fn one_list() -> () does Fail[List[i32]] { Fail.raise([5]) }
 
-fn nested() -> () does Fail[Array[Array[i32]]] { Fail.raise([[], [1], [2, 3]]) }
+fn nested() -> () does Fail[Array[Array[i32]]] {
+  Fail.raise([[], [1], [2, 3]])
+}
 
 fn mixed() -> () does Fail[(f32, Array[f64])] {
   Fail.raise((0.1f32, [-0.0, 1e21, 0.0 / 0.0]))
@@ -18,30 +22,30 @@ fn mixed() -> () does Fail[(f32, Array[f64])] {
 
 // panics: it failed with [1.5, 2.0, 0.1]
 // |   modules/MOD_23_failures_with_floats_and_collections.ast:3 in MOD_23_failures_with_floats_and_collections.floats
-// |   modules/MOD_23_failures_with_floats_and_collections.ast:22 in test "an array of floats"
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:26 in test "an array of floats"
 test "an array of floats" { floats() }
 
 // panics: it failed with Held { items: [1, 2], size: 2.0, rest: [3, 4] }
-// |   modules/MOD_23_failures_with_floats_and_collections.ast:5 in MOD_23_failures_with_floats_and_collections.held
-// |   modules/MOD_23_failures_with_floats_and_collections.ast:27 in test "fields of arrays, floats, and lists"
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:7 in MOD_23_failures_with_floats_and_collections.held
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:31 in test "fields of arrays, floats, and lists"
 test "fields of arrays, floats, and lists" { held() }
 
 // panics: it failed with []
-// |   modules/MOD_23_failures_with_floats_and_collections.ast:9 in MOD_23_failures_with_floats_and_collections.empty_list
-// |   modules/MOD_23_failures_with_floats_and_collections.ast:32 in test "an empty list"
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:11 in MOD_23_failures_with_floats_and_collections.empty_list
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:36 in test "an empty list"
 test "an empty list" { empty_list() }
 
 // panics: it failed with [5]
-// |   modules/MOD_23_failures_with_floats_and_collections.ast:11 in MOD_23_failures_with_floats_and_collections.one_list
-// |   modules/MOD_23_failures_with_floats_and_collections.ast:37 in test "a list of one"
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:13 in MOD_23_failures_with_floats_and_collections.one_list
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:41 in test "a list of one"
 test "a list of one" { one_list() }
 
 // panics: it failed with [[], [1], [2, 3]]
-// |   modules/MOD_23_failures_with_floats_and_collections.ast:13 in MOD_23_failures_with_floats_and_collections.nested
-// |   modules/MOD_23_failures_with_floats_and_collections.ast:42 in test "arrays in an array"
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:15 in MOD_23_failures_with_floats_and_collections.nested
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:46 in test "arrays in an array"
 test "arrays in an array" { nested() }
 
 // panics: it failed with (0.1, [-0.0, 1e21, NaN])
-// |   modules/MOD_23_failures_with_floats_and_collections.ast:15 in MOD_23_failures_with_floats_and_collections.mixed
-// |   modules/MOD_23_failures_with_floats_and_collections.ast:47 in test "floats of both sizes"
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:19 in MOD_23_failures_with_floats_and_collections.mixed
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:51 in test "floats of both sizes"
 test "floats of both sizes" { mixed() }

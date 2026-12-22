@@ -30,7 +30,9 @@ fn books() -> Array[Route[Async]] {
   ]
 }
 
-fn shop() -> Client { client.at("https://shop.example/api/").with_bearer("abc") }
+fn shop() -> Client {
+  client.at("https://shop.example/api/").with_bearer("abc")
+}
 
 /// Runs `body` against the books.
 fn asking[T](body: fn() -> T does (Http, Async)) -> T {
@@ -59,10 +61,16 @@ test "a failure has the status and the body, and says so" {
     }
     _ => panic(missing.debug())
   }
-  let text = missing.map_err(fn(error) error.display()).map(fn(_) "").unwrap_or_else(fn(text) text)
+
+  let text = missing
+    .map_err(fn(error) error.display())
+    .map(fn(_) "")
+    .unwrap_or_else(fn(text) text)
+
   assert(
     text.starts_with("`https://shop.example/api/books/9` answered with status 404: {\"title\""),
   )
+
   let wrong: Result[Book, HttpError] = asking { try shop().get("/text") }
   assert(wrong.map_err(fn(error) error.display()).is_err())
 }

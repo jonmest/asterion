@@ -9,7 +9,9 @@ import std/http with Header
 import std/proto
 import std/proto/known
 
-fn header(name: String, value: String) -> Header { Header { name, value } }
+fn header(name: String, value: String) -> Header {
+  Header { name, value }
+}
 
 effect Counter { fn count() -> i32 }
 
@@ -28,6 +30,7 @@ fn taken_of_many() -> (Array[Option[i32]], i32) does Async, Fail[Status] {
       resume(made)
     }
   }
+
   (taken, made)
 }
 
@@ -42,6 +45,7 @@ test "a stream gives its messages in order, and then its end" {
       rest
     },
   )
+
   assert(outcome == Ok([2, 3]))
 }
 
@@ -62,6 +66,7 @@ test "a stream ends with the failure of its sender" {
     let first: Result[Option[i32], Status] = try numbers.next()
     (first.unwrap_or(None), try numbers.next())
   })
+
   assert(first == Some(1))
   assert(second == Err(grpc.status(DataLoss, "the rest is gone")))
 }
@@ -114,24 +119,27 @@ fn no_server(
       }
     },
   )
+
   (last, result)
 }
 
 test "a call begins with what its target says" {
-  let target = {
-    grpc.target("https://example.com:443") with
-      headers: [header("authorization", "Bearer 1")],
-      limit: Some(Duration.seconds(2)),
-      compresses: true,
+  let target = { grpc.target("https://example.com:443") with
+    headers: [header("authorization", "Bearer 1")],
+    limit: Some(Duration.seconds(2)),
+    compresses: true,
   }
+
   let (call, result) = no_server(target, fn(target) {
     with grpc.with_headers([header("x-trace", "7")])
     let _: RetryInfo = grpc.ask(target, "/shop.Orders/Place", RetryInfo.empty())
   })
   assert(result == Err(grpc.status(Unavailable, "no network")))
+
   let Some(call) = call else { panic("nothing was called") }
   assert(call.method == "/shop.Orders/Place" && call.limit == Some(2000))
   assert(call.most == 4194304)
+
   assert(
     call.headers.map(fn(header) header.name).sort()
       == ["authorization", "grpc-encoding", "x-trace"],

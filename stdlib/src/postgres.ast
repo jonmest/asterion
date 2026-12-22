@@ -23,7 +23,12 @@ pub type Options = {
 /// The options for an address: at most 10 connections, 10 seconds to wait for one, and 30 seconds
 /// for a statement.
 pub fn options(url: String) -> Options {
-  Options { url, connections: 10, wait: Duration.seconds(10), limit: Duration.seconds(30) }
+  Options {
+    url,
+    connections: 10,
+    wait: Duration.seconds(10),
+    limit: Duration.seconds(30),
+  }
 }
 
 /// Connections to a server. `Postgres.close` ends their use.
@@ -33,22 +38,27 @@ pub opaque type Pool = { number: i64, held: Held }
 pub effect Postgres {
   /// Opens a first connection, so that a wrong address or password is a failure at once.
   fn open(options: Options) -> Pool does Fail[DatabaseError]
+
   /// Like `Database.run`.
   fn run(
     pool: local Pool,
     within: Option[Transaction],
     query: Query,
   ) -> Rows does Fail[DatabaseError]
+
   /// Like `Database.begin`.
   fn begin(
     pool: local Pool,
     within: Option[Transaction],
     isolation: Isolation,
   ) -> Transaction does Fail[DatabaseError]
+
   /// Like `Database.commit`.
   fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+
   /// Like `Database.finish`.
   fn finish(transaction: Transaction) -> Unit
+
   /// Closes the connections.
   fn close(pool: Pool) -> Unit
 }

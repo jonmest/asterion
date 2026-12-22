@@ -26,8 +26,7 @@ type Options = {
 
 /// What the types do not say about the options.
 fn program() -> Program {
-  args
-    .program("log_report")
+  args.program("log_report")
     .version("1.0")
     .short("top", 'n')
     .short("save", 's')
@@ -69,12 +68,15 @@ pub fn parse_line(line: String) -> Option[Entry] {
       (method, path, status_text, time_text)
     _ => return None
   }
+
   let Ok(status) = try u16.parse(status_text) else { return None }
   let Some(number) = time_text.strip_suffix("ms") else { return None }
+
   let duration = match try i64.parse(number) {
     Ok(value) if value >= 0 => value
     Ok(_) | Err(_) => return None
   }
+
   Some(Entry { method, path, status, duration_ms: duration })
 }
 
@@ -123,14 +125,20 @@ pub fn format_report(report: Report) -> String {
   if report.top_paths.is_empty() {
     lines = lines.push("  (none)")
   } else {
-    for (path, count) in report.top_paths { lines = lines.push("  ${count} ${path}") }
+    for (path, count) in report.top_paths {
+      lines = lines.push("  ${count} ${path}")
+    }
   }
+
   lines = lines.push("statuses:")
   if report.statuses.is_empty() {
     lines = lines.push("  (none)")
   } else {
-    for (status, count) in report.statuses { lines = lines.push("  ${status} ${count}") }
+    for (status, count) in report.statuses {
+      lines = lines.push("  ${status} ${count}")
+    }
   }
+
   lines = lines.push("p50: ${format_time(report.p50)}")
   lines = lines.push("p99: ${format_time(report.p99)}")
   lines.join("\n")
@@ -139,8 +147,7 @@ pub fn format_report(report: Report) -> String {
 /// The log files that a path stands for: itself, or those in the folder.
 fn log_files(place: String) -> Array[String] does Files, FileSystem, Fail[FileError] {
   if !Files.info(place).is_folder { return [place] }
-  files
-    .walk(place)
+  files.walk(place)
     .filter(fn(entry) entry.kind == PlainFile && path.extension(entry.path) == Some("log"))
     .map(fn(entry) entry.path)
 }
@@ -153,15 +160,20 @@ fn run(
     StandardError.print_line("error: name a log file or a folder, or use `--sample`")
     return exit_code(2)
   }
+
   let mut entries = if options.sample { parse_entries(sample) } else { [] }
   for place in options.logs {
-    for file in log_files(place) { entries = entries.concat(parse_entries(Files.read_text(file))) }
+    for file in log_files(place) {
+      entries = entries.concat(parse_entries(Files.read_text(file)))
+    }
   }
+
   let report = format_report(report_from(entries, options.top))
   match options.save {
     Some(file) => Files.save_text(file, "${report}\n")
     None => print_line(report)
   }
+
   exit_code(0)
 }
 
@@ -207,6 +219,7 @@ test "the report counts paths and statuses and takes nearest-rank percentiles" {
     "bad line",
     "GET /a 200 50ms",
   ]
+
   let report = report_from(parse_entries(lines.join("\n")), 10)
   assert(report.requests == 5)
   assert(report.top_paths == [("/a", 3), ("/b", 1), ("/c", 1)])
@@ -218,12 +231,16 @@ test "the report counts paths and statuses and takes nearest-rank percentiles" {
 test "the report keeps only ten paths and handles an empty log" {
   let mut lines: Array[String] = []
   for number in 0..12 {
-    for _ in 0..number + 1 { lines = lines.push("GET /p${number} 200 1ms") }
+    for _ in 0..number + 1 {
+      lines = lines.push("GET /p${number} 200 1ms")
+    }
   }
+
   let report = report_from(parse_entries(lines.join("\n")), 10)
   assert(report.top_paths.len() == 10)
   assert(report.top_paths.first() == Some(("/p11", 12)))
   assert(report.top_paths.last() == Some(("/p2", 3)))
+
   let empty = report_from([], 10)
   assert(empty.requests == 0)
   assert(empty.p50 == None && empty.p99 == None)

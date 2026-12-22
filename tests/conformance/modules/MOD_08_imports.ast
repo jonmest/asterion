@@ -1,4 +1,6 @@
 import modules/numbers
 import modules/numbers as other
 
-test "functions of other modules" { assert(numbers.double(1) + other.double(2) == 6) }
+test "functions of other modules" {
+  assert(numbers.double(1) + other.double(2) == 6)
+}

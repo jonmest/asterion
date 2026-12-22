@@ -11,40 +11,52 @@ import std/zone with Zone
 /// Postgres, and then the one in SQLite, which has only five.
 pub type Value =
   | Null
+
   /// `bool`, or `integer` with 0 and 1.
   | Flag(Bool)
+
   /// `int2`, `int4`, `int8`, or `oid`, or `integer`.
   | Whole(i64)
+
   /// `float4` or `float8`, or `real`.
   | Float(f64)
+
   /// The digits of a `numeric`, or `text`.
   | Exact(String)
   | Text(String)
+
   /// `timestamptz`, or `text` in UTC such as `2026-12-24 09:30:00.250`.
   | Moment(Time)
+
   /// `uuid`, or `text`.
   | Id(Uuid)
+
   /// The text of a `json` or `jsonb`, or `text`.
   | Document(String)
+
   /// `bytea`, or `blob`.
   | Bytes(Array[u8])
+
   /// An array, or `text` with an array of JSON.
   | Items(Array[Value])
+
   /// A value of a type that this module does not read. A cast in the query makes it one that it
   /// does, as in `day::text`.
   | Unread
+
   /// `date`, or `text` such as `2026-12-24`.
   | Day(Date)
+
   /// `time`, or `text` such as `09:30:00.250`.
   | Hours(TimeOfDay)
+
   /// `timestamp`, which has no time zone, or `text` such as `2026-12-24 09:30:00.250`.
   | Shown { date: Date, time: TimeOfDay }
   deriving (Eq, Debug)
 
 /// A value in a row, and the name of its type in the database: such as `int4` or `text[]` in
 /// Postgres, and in SQLite `INTEGER`, `REAL`, `TEXT`, or `BLOB`, or `ANY` for a column with several.
-pub type Cell = { value: Value, kind: String }
-  deriving (Eq, Debug)
+pub type Cell = { value: Value, kind: String } deriving (Eq, Debug)
 
 /// Types whose values can be read from a column. A failure says why, such as
 /// `` `i32` cannot be read from `text` ``. `deriving (FromColumn)` writes it for a sum type whose
@@ -102,12 +114,14 @@ fn element(json: Json) -> Value {
   match json {
     Null => Null
     Boolean(value) => Flag(value)
+
     Number(number) => match number.try_to_i64() {
       // A larger number may have lost digits.
       Some(whole) if whole.round_to_f64() == number && number.abs() < 9007199254740992.0 =>
         Whole(whole)
       _ => Float(number)
     }
+
     Text(text) => Text(text)
     List(items) => Items(items.map(element))
     Object(_) => Document(json.to_text())
@@ -183,7 +197,9 @@ impl FromColumn for i32 {
 }
 
 impl FromColumn for i64 {
-  fn from_column(cell: Cell) -> Self does Fail[String] { whole(cell, [], "i64") }
+  fn from_column(cell: Cell) -> Self does Fail[String] {
+    whole(cell, [], "i64")
+  }
 }
 
 /// An array of `u8` is read from a `bytea`.
@@ -296,6 +312,7 @@ fn time_of(text: String) -> Time does Fail[String] {
   } else {
     "${whole}Z"
   }
+
   match try Time.parse(zoned) {
     Ok(time) => time
     Err(_) => Fail.raise("`${text}` is not a time")
@@ -413,5 +430,7 @@ impl[T: FromColumn] FromColumn for Option[T] {
 }
 
 impl[T: FromColumn] FromColumn for Array[T] {
-  fn from_column(cell: Cell) -> Self does Fail[String] { T.array_from_column(cell) }
+  fn from_column(cell: Cell) -> Self does Fail[String] {
+    T.array_from_column(cell)
+  }
 }

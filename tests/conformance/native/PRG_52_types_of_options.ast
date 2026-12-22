@@ -17,9 +17,7 @@ type Options = {
 fn read(arguments: Array[String]) -> String {
   let options: Result[Options, Stop] = args.parse(args.program("tidy"), arguments)
   match options {
-    Ok(
-      options,
-    ) => "${options.day} ${options.start} ${options.shown} ${options.wait} ${options.mark} ${options.ids.len()}"
+    Ok(options) => "${options.day} ${options.start} ${options.shown} ${options.wait} ${options.mark} ${options.ids.len()}"
     Err(Help(text)) | Err(Version(text)) | Err(Wrong(text)) => text.lines()[0]
   }
 }

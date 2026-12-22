@@ -5,7 +5,9 @@ impl Eq for Name {
 }
 
 impl Ord for Name {
-  fn compare(local self, other: local Self) -> Ordering { Ord.compare(self.text, other.text) }
+  fn compare(local self, other: local Self) -> Ordering {
+    Ord.compare(self.text, other.text)
+  }
 }
 
 impl Display for Name {
@@ -41,7 +43,9 @@ fn read_all(a: local Boxed[Name], b: local Boxed[Name]) -> Bool {
 
 fn trees(a: local Tree, b: local Tree) -> Bool { Eq.eq(a, b) }
 
-fn counted(a: local Count, b: local Count) -> Bool { a.eq(b) && a <= b }
+fn counted(a: local Count, b: local Count) -> Bool {
+  a.eq(b) && a <= b
+}
 
 // [MODE-17]
 test "an implementation that writes no mode reads its arguments as the trait does" {

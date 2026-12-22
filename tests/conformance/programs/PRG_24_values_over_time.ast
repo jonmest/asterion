@@ -60,9 +60,11 @@ test "in one process, the caller reads the values of the service's channel as th
           (got, before, news.subscribers())
         }
       }
+
       read
     })
   }
+
   assert(got == Ok((["tea", "cake"], 1, 0)))
 }
 
@@ -73,6 +75,7 @@ test "the stream ends when the channel of the service is closed and empty" {
       numbers.send(1)
       numbers.send(2)
       numbers.close()
+
       let answer = remote.reply_stream(remote.stream(numbers))
       no_network {
         try {
@@ -82,6 +85,7 @@ test "the stream ends when the channel of the service is closed and empty" {
       }
     })
   }
+
   assert(got == Ok([Some(1), Some(2), None]))
 }
 
@@ -90,11 +94,14 @@ test "over HTTP, the answer opens a stream of events, one line of JSON for each 
     async.scope(fn(s) {
       let news: Publisher[Change] = s.publisher()
       let serve = fn(call) serving(news) { Notes.serve(call) }
+
       remote.api_service(api(), serve) {
         let request = remote.request(api(), "", NotesCall.Changes)
         let head = Http.open(request)
-        let kind =
-          http.header(Response { status: 0, headers: head.headers(), body: [] }, "content-type")
+        let kind = http.header(
+          Response { status: 0, headers: head.headers(), body: [] },
+          "content-type",
+        )
         news.publish(Change { title: "tea" })
         let first = String.from_bytes(Http.read(head, 4096)).unwrap_or("")
         Http.close(head)
@@ -102,6 +109,7 @@ test "over HTTP, the answer opens a stream of events, one line of JSON for each 
       }
     })
   }
+
   assert(got == (200, Some("text/event-stream"), "data: {\"title\":\"tea\"}\n\n", 0))
 }
 
@@ -110,6 +118,7 @@ test "over HTTP, the derived calls read the values, and closing ends the subscri
     async.scope(fn(s) {
       let news: Publisher[Change] = s.publisher()
       let serve = fn(call) serving(news) { Notes.serve(call) }
+
       remote.api_service(api(), serve) {
         try Notes.through(fn(call) remote.send(api(), "", call)) {
           let changes = Notes.changes()
@@ -122,6 +131,7 @@ test "over HTTP, the derived calls read the values, and closing ends the subscri
       }
     })
   }
+
   assert(got == Ok((["tea"], 1, 0)))
 }
 
@@ -136,6 +146,7 @@ test "a call that the service does not take is answered whole, before any value"
       }
     })
   }
+
   match got {
     Err(OtherVersion { caller: "0", service: "1" }) => ()
     other => panic("expected another version, got ${other.debug()}")
@@ -150,13 +161,18 @@ fn breaking[T, E](text: String, body: fn() -> T does (Http, E)) -> T does E {
       let headers = [http.Header { name: "content-type", value: "text/event-stream" }]
       resume(Ok(http.stream(1, 200, headers)))
     }
+
     Http.read(_, count) => if left.is_empty() {
-      resume(Err(HttpError { url: "/api/notes/changes", problem: Closed("the service went away") }))
+      resume(Err(HttpError {
+        url: "/api/notes/changes",
+        problem: Closed("the service went away"),
+      }))
     } else {
       let part = left.take(count)
       left = left.skip(count)
       resume(Ok(part))
     }
+
     Http.close(_) => resume(())
   }
 }
@@ -167,15 +183,18 @@ test "a stream that breaks raises Unreachable, and an event that is no value rai
       try Notes.through(fn(call) remote.send(api(), "", call)) { titles(Notes.changes(), 2) }
     }
   }
+
   match broken {
     Err(Unreachable(reason)) => assert(reason.contains("the service went away"))
     other => panic("expected a broken stream, got ${other.debug()}")
   }
+
   let unreadable = async.simulate {
     breaking("data: {\"name\":1}\n\n") {
       try Notes.through(fn(call) remote.send(api(), "", call)) { titles(Notes.changes(), 1) }
     }
   }
+
   match unreadable {
     Err(Unreadable(_)) => ()
     other => panic("expected an unreadable value, got ${other.debug()}")
@@ -185,6 +204,7 @@ test "a stream that breaks raises Unreachable, and an event that is no value rai
 test "one value where a stream is expected, and a stream where one value is, cannot be read" {
   let stream: Result[Stream[i32], CallProblem] = try remote.values(Answer.Value(Number(1.0)))
   assert(stream.is_err())
+
   let one = async.simulate {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
@@ -193,6 +213,7 @@ test "one value where a stream is expected, and a stream where one value is, can
       value
     })
   }
+
   assert(one == Err(Unreadable("the service gave a stream where the operation gives one value")))
 }
 

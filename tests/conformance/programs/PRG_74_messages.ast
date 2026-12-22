@@ -1,8 +1,8 @@
+import std/clock with Time
 import std/crypto/encoding
 import std/proto with ProtoError
 import std/proto/json
 import std/proto/known with Any, Duration, Int32Value, StringValue, Struct, Timestamp
-import std/clock with Time
 
 test "a message goes into bytes and comes back" {
   let moment = { Timestamp.empty() with seconds: 150, nanos: -1 }
@@ -24,6 +24,7 @@ test "bytes that are no message are a failure" {
     let read: Result[Struct, ProtoError] = try proto.decode(encoding.from_hex(hex).unwrap_or([]))
     read.err().map(fn(error) error.display()).unwrap_or("none")
   }
+
   assert(problem("0a") == "they end in the middle of a number")
   assert(problem("0a05ff") == "they end in the middle of a field")
   assert(problem("0affffffffffffffffff7f") == "they end in the middle of a field")
@@ -42,13 +43,16 @@ test "messages can be only so deep inside of each other" {
     read.map(fn(value) (try proto.decode(proto.encode(value))) == Ok(value))
   }
   assert(deep(40) == Ok(true))
+
   assert(
     deep(60).err().map(fn(error) error.problem)
       == Some("it has messages inside of each other more than 100 deep"),
   )
 }
 
-fn json_value(text: String) -> known.Value does Fail[ProtoError] { json.from_text(text) }
+fn json_value(text: String) -> known.Value does Fail[ProtoError] {
+  json.from_text(text)
+}
 
 test "a message that is there twice is one" {
   let one =
@@ -70,15 +74,20 @@ test "times and lengths of time" {
 test "any message" {
   let any = known.any({ StringValue.empty() with value: "tea" })
   assert(any.type_url == "type.googleapis.com/google.protobuf.StringValue")
+
   let read: Result[Option[StringValue], ProtoError] = try any.unpacked()
   assert(read.map(fn(read) read.map(fn(read) read.value)) == Ok(Some("tea")))
+
   let other: Result[Option[Timestamp], ProtoError] = try any.unpacked()
   assert(other == Ok(None))
+
   assert(
     json.to_text(any)
       == "{\"@type\":\"type.googleapis.com/google.protobuf.StringValue\",\"value\":\"tea\"}",
   )
+
   assert((try json.from_text(json.to_text(any))) == Ok(any))
+
   let unknown = { Any.empty() with type_url: "a/b.C", value: [1, 2] }
   assert(json.to_text(unknown) == "{\"@type\":\"a/b.C\",\"value\":\"AQI=\"}")
 }
@@ -87,25 +96,32 @@ test "the JSON of known messages" {
   let same = fn(text: String, read: fn(String) -> String does Fail[ProtoError]) {
     (try read(text)) == Ok(text)
   }
+
   let moment = fn(text: String) {
     let read: Timestamp = json.from_text(text)
     json.to_text(read)
   }
+
   assert(same("\"1972-01-01T10:00:20.021Z\"", moment))
   assert(same("\"0001-01-01T00:00:00Z\"", moment))
+
   assert(
     (try moment("\"1970-01-01T01:00:00.000000001+01:00\""))
       == Ok("\"1970-01-01T00:00:00.000000001Z\""),
   )
+
   let length = fn(text: String) {
     let read: Duration = json.from_text(text)
     json.to_text(read)
   }
+
   assert(same("\"-1.000340012s\"", length) && same("\"0s\"", length))
   assert((try length("\"1.\"")).is_err() && (try length("5")).is_err())
+
   let object = fn(text: String) {
     let read: Struct = json.from_text(text)
     json.to_text(read)
   }
+
   assert(same("{\"a\":[1,2.5,null,\"x\",{\"b\":true}],\"c\":{}}", object))
 }

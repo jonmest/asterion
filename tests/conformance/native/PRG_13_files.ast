@@ -4,7 +4,9 @@ import std/files with FileError, Files
 
 type Memory = { content: Array[u8], opened: i32, closed: i32 }
 
-fn missing[T](path: String) -> Result[T, FileError] { Err(FileError { path, problem: NotFound }) }
+fn missing[T](path: String) -> Result[T, FileError] {
+  Err(FileError { path, problem: NotFound })
+}
 
 // Runs code with the file `notes.txt`, and returns what is in it afterwards.
 fn memory_file[E](content: Array[u8], code: fn() -> Unit does (Files, E)) -> Memory does E {
@@ -12,6 +14,7 @@ fn memory_file[E](content: Array[u8], code: fn() -> Unit does (Files, E)) -> Mem
   let mut is_read = false
   let mut opened = 0
   let mut closed = 0
+
   handle code() {
     Files.open(path, mode) => {
       if path != "notes.txt" {
@@ -23,23 +26,29 @@ fn memory_file[E](content: Array[u8], code: fn() -> Unit does (Files, E)) -> Mem
         resume(Ok(files.file(opened)))
       }
     }
+
     Files.read(_, _) => {
       let bytes = if is_read { [] } else { stored }
       is_read = true
       resume(Ok(bytes))
     }
+
     Files.read_line(_) => resume(Ok(None))
+
     Files.write(_, bytes) => {
       stored = stored.concat(bytes)
       resume(Ok(()))
     }
+
     Files.seek(_, _) => resume(Ok(()))
     Files.keep(_) => resume(Ok(()))
+
     Files.close(file) => {
       assert(file.number() == opened)
       closed = closed + 1
       resume(())
     }
+
     Files.info(path) => resume(missing(path))
     Files.list(path) => resume(missing(path))
     Files.create_folder(_) => resume(Ok(()))

@@ -2,7 +2,9 @@ type Point = { x: i32, y: i32 } deriving (Eq)
 
 fn sum(point: local Point) -> i32 { point.x + point.y }
 
-fn moved(point: local Point, by: i32) -> Point { { point with x: point.x + by } }
+fn moved(point: local Point, by: i32) -> Point {
+  { point with x: point.x + by }
+}
 
 fn first(pair: local (i32, String)) -> i32 {
   let (number, _) = pair

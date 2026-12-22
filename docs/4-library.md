@@ -641,8 +641,7 @@ pub effect Async {
 }
 
 /// What `send` raises when the channel is closed.
-pub type Closed = | Closed
-  deriving (Eq, Debug)
+pub type Closed = | Closed deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 ```
 
@@ -984,8 +983,7 @@ pub type Weekday =
 // Traits: Eq, Ord, Display, Debug
 
 /// Why text could not be read as a `Time`.
-pub type TimeError = { text: String, problem: TimeProblem }
-  deriving (Eq, Debug)
+pub type TimeError = { text: String, problem: TimeProblem } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
 /// The kind of problem with text that cannot be read as a `Time`.
@@ -998,13 +996,17 @@ pub type TimeProblem =
 // Traits: Eq, Debug
 
 /// A length of time in units, each as large as it can be: 90 minutes are 1 hour and 30 minutes.
-pub type DurationParts = { days: i64, hours: i64, minutes: i64, seconds: i64, millis: i64 }
-  deriving (Eq, Debug)
+pub type DurationParts = {
+  days: i64,
+  hours: i64,
+  minutes: i64,
+  seconds: i64,
+  millis: i64,
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Text that is not a length of time.
-pub type DurationError = { text: String }
-  deriving (Eq, Debug)
+pub type DurationError = { text: String } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 ```
 
@@ -1130,12 +1132,16 @@ Works only in native programs.
 pub type Format =
   /// The one that every tool and every browser reads, with a check of the bytes (RFC 1952).
   | Gzip
+
   /// The same inside another envelope, which HTTP calls `deflate` (RFC 1950).
   | Zlib
+
   /// The inside of both, without an envelope (RFC 1951).
   | Deflate
+
   /// Fast, for files and between services (RFC 8878). Packing has one level, whatever `level` says.
   | Zstd
+
   /// The smallest for text, for browsers (RFC 7932).
   | Brotli
   deriving (Eq, Debug)
@@ -1219,24 +1225,29 @@ pub type Entry = {
   packed: u64,
   /// When it was changed last, if the zip file says so. Old programs write their local time.
   changed: Option[Time],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Why a zip file could not be read or written.
 pub type ZipError =
   /// The bytes are not a whole zip file, with the reason.
   | NotZip(String)
+
   /// The name leads out of the folder, or is one that no file can have.
   | BadName(String)
+
   /// The name is there twice.
   | Twice(String)
+
   /// There is no file with this name.
   | NotThere(String)
+
   /// The file with this name is kept in a way that this module does not read.
   | Unknown { name: String, reason: String }
+
   /// The bytes of the file with this name are broken.
   | Damaged { name: String, reason: String }
+
   /// The files have more bytes than the limit.
   | TooLarge { most: usize }
   deriving (Eq, Debug)
@@ -1298,12 +1309,10 @@ fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[ZipError]
 fn pack_parts[T, E](
   out: fn(Array[u8]) -> Unit does (Fail[ZipError], E),
   changed: Option[Time] = None,
-  body: fn(
-    fn(
-      String,
-      fn(fn(Array[u8]) -> Unit does (Fail[ZipError], E)) -> Unit does (Fail[ZipError], E),
-    ) -> Unit does (Fail[ZipError], E)
-  ) -> T does (Fail[ZipError], E),
+  body: fn(fn(
+    String,
+    fn(fn(Array[u8]) -> Unit does (Fail[ZipError], E)) -> Unit does (Fail[ZipError], E),
+  ) -> Unit does (Fail[ZipError], E)) -> T does (Fail[ZipError], E),
 ) -> T does Fail[ZipError], E
 ```
 
@@ -1315,14 +1324,18 @@ The text that a program writes and reads.
 pub effect Console {
   /// Writes text to the standard output.
   fn print(text: String) -> Unit
+
   /// Writes text to the standard output, and a line end after it.
   /// also: println, writeln, log
   fn print_line(text: String) -> Unit
+
   /// Whether the standard output is a terminal, so that a person sees colors and not their codes.
   fn is_terminal() -> Bool
+
   /// The next line of the standard input, without its line end. `None` at the end of the input.
   /// also: readline, input, prompt
   fn read_line() -> Option[String]
+
   /// The rest of the standard input.
   /// also: read_to_end, read_to_string
   fn read_all() -> String
@@ -1341,8 +1354,7 @@ pub effect StandardError {
 }
 
 /// What a function wrote, for `collected`.
-pub type Written = { output: String, errors: String }
-  deriving (Eq, Debug)
+pub type Written = { output: String, errors: String } deriving (Eq, Debug)
 // Traits: Eq, Debug
 ```
 
@@ -1709,12 +1721,16 @@ Works only in native programs.
 pub type Kind =
   /// Signatures. The usual one, small and fast.
   | Ed25519
+
   /// Agreeing on a secret. The usual one for that.
   | X25519
+
   /// Signatures (ECDSA) and agreeing on a secret (ECDH) on the curve P-256 of NIST.
   | P256
+
   /// The same on the larger curve P-384.
   | P384
+
   /// Signatures with RSA. Keys of 2048 to 4096 bits can sign, and those of up to 8192 bits can
   /// check.
   | Rsa
@@ -1920,18 +1936,25 @@ Works only in native programs.
 pub type Claims = {
   /// Who it is about (`sub`).
   subject: Option[String],
+
   /// Who made it (`iss`).
   issuer: Option[String],
+
   /// Who it is for (`aud`).
   audience: Array[String],
+
   /// When it ends (`exp`), in whole seconds.
   expires: Option[Time],
+
   /// When it begins (`nbf`).
   not_before: Option[Time],
+
   /// When it was made (`iat`).
   issued: Option[Time],
+
   /// Its own name (`jti`).
   id: Option[String],
+
   /// Everything else, in its order. A number is an `f64`, so a token with one from 2^53 on, which
   /// could stand for another one, is `Unreadable`: long numbers are text. `sign` leaves out what has
   /// a field of its own above, and a name that was there before.
@@ -1944,18 +1967,25 @@ pub type Claims = {
 pub type TokenError =
   /// None of the keys made it, it was changed, or it is not a token.
   | NotGenuine
+
   /// It ended at this time.
   | Expired(Time)
+
   /// It begins at this time.
   | NotYetValid(Time)
+
   /// It has no end, which the rules ask for.
   | NoEnd
+
   /// It is for someone else.
   | WrongAudience
+
   /// The key belongs to another issuer than the token names.
   | WrongIssuer
+
   /// It is for another use than the rules say, such as `refresh+jwt`.
   | WrongKind
+
   /// It is genuine, but a claim does not have the form that RFC 7519 says.
   | Unreadable
   deriving (Eq, Debug)
@@ -1965,13 +1995,17 @@ pub type TokenError =
 pub type Rules = {
   /// Who it must be for. `None` takes any audience, also tokens for other services.
   audience: Option[String],
+
   /// What it must be for (`typ`), in small or capital letters. `JWT` is also right for a token that
   /// does not say it.
   kind: String,
+
   /// Whether its end and its beginning are compared with the clock.
   times: Bool,
+
   /// Whether it must have an end.
   needs_end: Bool,
+
   /// How much the clock of the issuer may differ. If fresh tokens are refused, this is what to
   /// change, as to `Duration.seconds(60)`, and not `times`.
   leeway: Duration,
@@ -2064,8 +2098,7 @@ pub type Options = {
 
 /// Why CSV could not be read or did not fit a record. For a value or a missing column, `column` is
 /// its name; for a mistake in the text, it is the position in the line counted from one.
-pub type CsvError = { line: usize, column: String, problem: String }
-  deriving (Eq, Debug)
+pub type CsvError = { line: usize, column: String, problem: String } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
 /// Types that a field of CSV can be read as. `deriving (FromField)` writes it for a sum type whose
@@ -2180,8 +2213,7 @@ pub trait ToPart {
 }
 
 /// The name of a column of an answer, and the name of its type in the database, as in `Cell`.
-pub type Column = { name: String, kind: String }
-  deriving (Eq, Debug)
+pub type Column = { name: String, kind: String } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// The rule that a change broke.
@@ -2199,28 +2231,43 @@ pub type Constraint =
 pub type DatabaseError =
   /// No connection could be opened, or no file, with the reason.
   | NotConnected(String)
+
   /// The connection was lost. Whether the last statement had an effect is not known.
   | ConnectionLost(String)
+
   /// A time limit ran out: that of `Options`, one of the server, or that for other programs that
   /// use the same file.
   | TimedOut(String)
+
   /// A change broke a rule of a table. `name` is the name of the constraint, or of the column for
   /// `NotNull`. SQLite names no table for `Check` and `ForeignKey`, and no `ForeignKey`.
-  | Violated { constraint: Constraint, name: String, table: String, message: String }
+  | Violated {
+    constraint: Constraint,
+    name: String,
+    table: String,
+    message: String,
+  }
+
   /// Another transaction came in between, or two waited for each other. The same transaction can
   /// succeed when it runs again.
   | Conflict(String)
+
   /// The database refused the statement for another reason, with the code of Postgres (SQLSTATE)
   /// or the name that SQLite gives its code, such as `SQLITE_FULL`.
   | Rejected { code: String, message: String }
+
   /// A value does not fit the place in the statement where it stands.
   | BadValue(String)
+
   /// A column cannot be read as the type of its field, or is not there.
   | BadColumn { column: String, problem: String }
+
   /// `one` or `value` found no row.
   | NoRow
+
   /// `one`, `maybe`, `value`, or `maybe_value` found this many rows.
   | ManyRows(usize)
+
   /// The migrations that were applied are not the first ones of the list.
   | BadMigration { name: String, problem: String }
   deriving (Eq, Debug)
@@ -2232,14 +2279,18 @@ pub type Isolation =
   /// What the database is set to. In Postgres that is `read committed` unless somebody changed it:
   /// each statement sees what others have kept by then.
   | AsSet
+
   /// The data as it was when the transaction began.
   | RepeatableRead
+
   /// As if the transactions ran one after the other. A transaction for which that is not possible
   /// fails with `Conflict`.
   | Serializable
+
   /// The data as it was when the transaction began, for several queries that belong together. It
   /// can change nothing, and in SQLite it does not wait for those that do.
   | ReadOnly
+
   /// For changes of the tables, as `migrate` makes them: one after the other among all programs.
   /// SQLite looks at the references between tables at its end instead of meanwhile, so that a table
   /// can be made anew under its old name.
@@ -2252,13 +2303,16 @@ pub type Isolation =
 pub effect Database {
   /// Runs a statement inside a transaction, or on its own.
   fn run(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
+
   /// Begins a transaction, or a part of `within` that can be taken back alone.
   fn begin(
     within: Option[Transaction],
     isolation: Isolation,
   ) -> Transaction does Fail[DatabaseError]
+
   /// Keeps the changes of a transaction.
   fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+
   /// Ends the use of a transaction, and takes its changes back if it was not committed. It does
   /// not wait.
   fn finish(transaction: Transaction) -> Unit
@@ -2389,32 +2443,45 @@ Works only in native programs.
 /// Postgres, and then the one in SQLite, which has only five.
 pub type Value =
   | Null
+
   /// `bool`, or `integer` with 0 and 1.
   | Flag(Bool)
+
   /// `int2`, `int4`, `int8`, or `oid`, or `integer`.
   | Whole(i64)
+
   /// `float4` or `float8`, or `real`.
   | Float(f64)
+
   /// The digits of a `numeric`, or `text`.
   | Exact(String)
   | Text(String)
+
   /// `timestamptz`, or `text` in UTC such as `2026-12-24 09:30:00.250`.
   | Moment(Time)
+
   /// `uuid`, or `text`.
   | Id(Uuid)
+
   /// The text of a `json` or `jsonb`, or `text`.
   | Document(String)
+
   /// `bytea`, or `blob`.
   | Bytes(Array[u8])
+
   /// An array, or `text` with an array of JSON.
   | Items(Array[Value])
+
   /// A value of a type that this module does not read. A cast in the query makes it one that it
   /// does, as in `day::text`.
   | Unread
+
   /// `date`, or `text` such as `2026-12-24`.
   | Day(Date)
+
   /// `time`, or `text` such as `09:30:00.250`.
   | Hours(TimeOfDay)
+
   /// `timestamp`, which has no time zone, or `text` such as `2026-12-24 09:30:00.250`.
   | Shown { date: Date, time: TimeOfDay }
   deriving (Eq, Debug)
@@ -2422,8 +2489,7 @@ pub type Value =
 
 /// A value in a row, and the name of its type in the database: such as `int4` or `text[]` in
 /// Postgres, and in SQLite `INTEGER`, `REAL`, `TEXT`, or `BLOB`, or `ANY` for a column with several.
-pub type Cell = { value: Value, kind: String }
-  deriving (Eq, Debug)
+pub type Cell = { value: Value, kind: String } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Types whose values can be read from a column. A failure says why, such as
@@ -2464,14 +2530,12 @@ it starts at another moment in each time zone. `std/zone` goes from one to the o
 ```ml
 /// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
 /// depends on the time zone.
-pub type DateTime = { date: Date, time: TimeOfDay }
-  deriving (Eq, Ord)
+pub type DateTime = { date: Date, time: TimeOfDay } deriving (Eq, Ord)
 // Traits: Eq, Ord, Display, Debug, Arguments, FromField, ToPart, FromColumn, Encode, Decode
 
 /// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
 /// days of January can be in the last week of the year before.
-pub type Week = { year: i32, number: i32 }
-  deriving (Eq, Ord, Debug)
+pub type Week = { year: i32, number: i32 } deriving (Eq, Ord, Debug)
 // Traits: Eq, Ord, Display, Debug
 
 /// Why text or numbers are not a date or a time.
@@ -2684,11 +2748,13 @@ Works only in native programs.
 pub type Attribute =
   | Null
   | Boolean(Bool)
+
   /// The digits of a number. DynamoDB keeps 38 of them.
   | Number(String)
   | Text(String)
   | Binary(Array[u8])
   | List(Array[Attribute])
+
   /// A map from names to values.
   | Object(Array[(String, Attribute)])
   | TextSet(Array[String])
@@ -2709,7 +2775,9 @@ pub trait ToAttribute {
   }
 
   /// What `self` stands for in a `${}` of `expr`: a value.
-  fn to_expression(self) -> Expression { Expression { fragments: [Value(self.to_attribute())] } }
+  fn to_expression(self) -> Expression {
+    Expression { fragments: [Value(self.to_attribute())] }
+  }
 }
 
 /// Types whose values can be read from attributes. `deriving (FromAttribute)` writes it for a
@@ -2742,8 +2810,7 @@ pub type Write = {
   action: Action,
   /// What has to be true of the item that is there, or the change does not happen.
   only_if: Option[Expression],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// What a `Write` does.
@@ -2762,22 +2829,28 @@ pub type Action =
 /// `each`, and `all` read it.
 pub type Search = {
   table: String,
+
   /// The name of the index to search in, in place of the table.
   index: Option[String],
+
   /// The condition on the key. Without one, the whole table is read.
   key: Option[Expression],
+
   /// What else has to be true. DynamoDB reads the other items too, and only does not send them.
   filter: Option[Expression],
+
   /// Whether the largest sort key comes first.
   backwards: Bool,
+
   /// How many items a page looks at. Without a number, it is as many as fit 1 MB.
   limit: Option[i32],
+
   /// Whether every write that has ended before is seen. It costs twice as much.
   consistent: Bool,
+
   /// The key after which the search goes on.
   start: Option[Attribute],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// The type of an attribute that is a part of a key.
@@ -2790,36 +2863,43 @@ pub type KeyType =
 
 /// The attributes of the key of a table or an index. `partition` is what `=` asks for in a query,
 /// and `sort` is what the items are in the order of.
-pub type KeyShape = { partition: (String, KeyType), sort: Option[(String, KeyType)] }
-  deriving (Eq, Debug)
+pub type KeyShape = {
+  partition: (String, KeyType),
+  sort: Option[(String, KeyType)],
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// A table for `create_table`, with its indexes by name.
-pub type Table = { name: String, key: KeyShape, indexes: Array[(String, KeyShape)] }
-  deriving (Eq, Debug)
+pub type Table = {
+  name: String,
+  key: KeyShape,
+  indexes: Array[(String, KeyShape)],
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// What a program asks DynamoDB for. An own handler of `Dynamo` matches on it.
 pub type Request =
   /// The answer has one item or `None` for each key, in their order.
   | Get { table: String, keys: Array[Attribute], consistent: Bool }
+
   /// Like `Get`, for keys with their tables, and as they all are at one moment.
   | TransactGet(Array[(String, Attribute)])
   | Find(Search)
+
   /// With `wants_item`, the answer has the item as it is after an update, or as it was before a put
   /// or a delete.
   | Change { write: Write, wants_item: Bool }
   | PutAll { table: String, items: Array[Attribute] }
   | DeleteAll { table: String, keys: Array[Attribute] }
   | TransactWrite(Array[Write])
+
   /// The answer has an item if the table is new.
   | Create(Table)
   deriving (Eq, Debug)
 // Traits: Eq, Debug, HasHeaders
 
 /// What DynamoDB answers: items, and for a search the key after which the next page begins.
-pub type Answer = { items: Array[Option[Attribute]], next: Option[Attribute] }
-  deriving (Eq, Debug)
+pub type Answer = { items: Array[Option[Attribute]], next: Option[Attribute] } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Why DynamoDB did not do what was asked.
@@ -2827,20 +2907,28 @@ pub type DynamoError =
   /// A condition was not true, so nothing was changed. `write` is the position of its write in the
   /// transaction, and 0 outside of one.
   | ConditionFailed { write: usize }
+
   /// The table or the account got more requests than it takes, until the time limit ran out.
   | Throttled(String)
+
   /// Another transaction used an item at the same time, until the time limit ran out.
   | Conflict(String)
+
   /// There is no such table or index.
   | NoTable(String)
+
   /// The keys are wrong, or may not do this.
   | NotAllowed(String)
+
   /// There are no keys or no region.
   | NotSetUp(AwsError)
+
   /// No answer came. Whether a change happened is not known.
   | NoAnswer(String)
+
   /// DynamoDB refused the request for another reason, with its name for it.
   | Rejected { code: String, message: String }
+
   /// An attribute cannot be read as the type of its field, or is not there. `place` is where it is
   /// in the item, such as `lines[2].price`.
   | BadAttribute { place: String, problem: String }
@@ -2854,8 +2942,7 @@ pub effect Dynamo {
 }
 
 /// One page of a search, and the search for the next one, if there can be more.
-pub type Page[T] = { items: Array[T], next: Option[Search] }
-  deriving (Eq, Debug)
+pub type Page[T] = { items: Array[T], next: Option[Search] } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// How to reach DynamoDB.
@@ -3053,8 +3140,7 @@ Works only in native programs.
 
 ```ml
 /// Why a variable of the environment could not be read.
-pub type EnvError = | Missing(String)
-  deriving (Eq, Debug)
+pub type EnvError = | Missing(String) deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
 /// Arguments and environment variables.
@@ -3328,15 +3414,20 @@ Works only in native programs.
 pub type Mode =
   /// Reads a file that exists.
   | Read
+
   /// Creates the file, or empties it.
   | Write
+
   /// Creates the file if needed, and writes everything at its end.
   | Append
+
   /// Creates the file, and fails with `Exists` if it is there.
   | CreateNew
+
   /// Writes a new file, which takes the place of the one at the path with `Files.keep`. Until then
   /// the path is as before. `save` does both.
   | Replace
+
   /// As the mode in it, and only the user can read and write the file from the moment it exists:
   /// `Private(Append)`. A file that is there already becomes private first. With `Read` it changes
   /// nothing.
@@ -3351,29 +3442,33 @@ pub type Info = {
   is_folder: Bool,
   is_file: Bool,
   is_link: Bool,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Why something could not be done with a file or folder.
-pub type FileError = { path: String, problem: FileProblem }
-  deriving (Eq, Debug)
+pub type FileError = { path: String, problem: FileProblem } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
 /// The kind of problem that a file or folder operation can have.
 pub type FileProblem =
   /// There is no file or folder at the path.
   | NotFound
+
   /// The system does not give the program permission for this.
   | NotAllowed
+
   /// The file was not opened for this: it is read after `Write`, or written after `Read`.
   | WrongMode
+
   /// The path is a folder, where a file was needed.
   | IsFolder
+
   /// Something is already at the path.
   | Exists
+
   /// The content is not UTF-8.
   | NotText
+
   /// Another problem, with the message of the system.
   | Other(String)
   deriving (Eq, Debug)
@@ -3385,44 +3480,54 @@ pub effect Files {
   /// Opens a file. A new one has the permissions of the files of other programs, so usually
   /// everybody can read it, unless the mode is `Private`.
   fn open(path: String, mode: Mode) -> File does Fail[FileError]
+
   /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
   /// array is empty.
   fn read(file: local File, count: usize) -> Array[u8] does Fail[FileError]
+
   /// The next line without its line end, and `None` at the end. Fails with `NotText` if the line
   /// is not UTF-8.
   fn read_line(file: local File) -> Option[String] does Fail[FileError]
+
   /// Writes all bytes.
   fn write(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
+
   /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
   fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
+
   /// Puts a file that was opened with `Replace` at its path, in one step, so that a crash leaves the
   /// whole old file or the whole new one. It gets the permissions of the old one, unless its mode is
   /// `Private`. A link stays, and the file that it leads to is replaced.
   fn keep(file: local File) -> Unit does Fail[FileError]
+
   /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
   fn close(file: File) -> Unit
+
   /// Describes a file or folder.
   /// also: stat, metadata
   fn info(path: String) -> Info does Fail[FileError]
+
   /// The names in a folder, without the path, in the order of `Ord` for `String`. Fails if a name is
   /// not UTF-8.
   /// also: read_dir, readdir, list_files
   fn list(path: String) -> Array[String] does Fail[FileError]
+
   /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
   /// also: mkdir, create_dir, make_dir
   fn create_folder(path: String) -> Unit does Fail[FileError]
+
   /// Gives a file or folder a new path, also on another disk, and replaces a file that has this path.
   /// It keeps its permissions and its date.
   /// also: rename, mv
   fn move(from: String, to: String) -> Unit does Fail[FileError]
+
   /// Deletes a file, or a folder that is empty.
   /// also: delete, unlink
   fn remove(path: String) -> Unit does Fail[FileError]
 }
 
 /// What is directly in a folder.
-pub type Entry = { path: String, kind: Kind }
-  deriving (Eq, Debug)
+pub type Entry = { path: String, kind: Kind } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// What an `Entry` is.
@@ -3442,15 +3547,19 @@ pub effect FileSystem {
   /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
   /// the folder before its name.
   fn entries(path: String) -> Array[Entry] does Fail[FileError]
+
   /// Who may do what with a file or folder, as Unix has it: `0o600` if only its user reads and
   /// writes it.
   fn permissions(path: String) -> u32 does Fail[FileError]
+
   /// Changes who may do what with a file or folder: `0o644` lets everybody read a file, and `0o755`
   /// lets everybody run a program or open a folder. Fails for more than `0o777`.
   fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
+
   /// Makes an empty folder that only the user can open, in the folder of the system for temporary
   /// files, and gives its path. Nothing removes it: `with_temporary_folder` does.
   fn create_temporary_folder() -> String does Fail[FileError]
+
   /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
   /// stays. Does nothing if there is nothing at the path.
   /// also: remove_dir_all, delete_all, rmtree
@@ -3707,38 +3816,54 @@ The parts are variants of `DatePart`, so the compiler finds one that does not ex
 pub type DatePart =
   /// Four digits, such as `2026`, or a sign and at least six.
   | Year
+
   /// `07`
   | Month
+
   /// `7`
   | MonthNumber
+
   /// `July`
   | MonthName
+
   /// `Jul`
   | MonthShort
+
   /// `05`
   | Day
+
   /// `5`
   | DayNumber
+
   /// `Sunday`
   | WeekdayName
+
   /// `Sun`
   | WeekdayShort
+
   /// The week of ISO 8601, `27`.
   | Week
+
   /// The year that the week belongs to, `2026`.
   | WeekYear
+
   /// From `00` to `23`.
   | Hour
+
   /// From `0` to `23`.
   | HourNumber
+
   /// From `1` to `12`, which needs `AmPm` as well.
   | Hour12
+
   /// `AM` or `PM`
   | AmPm
   | Minute
   | Second
+
   /// Three digits.
   | Millis
+
   /// How far the clocks are ahead of UTC, such as `+01:00`, or `Z` if they are not.
   | Offset
   deriving (Eq, Debug)
@@ -3843,14 +3968,19 @@ pub type Outgoing = {
 pub type Target = {
   /// `https://` for TLS, or `http://` without it, with a host and a port.
   url: String,
+
   /// What every call tells the server besides its request, such as who calls.
   headers: Array[Header],
+
   /// How long a call may take whose answer is one message. For others, use `async.timeout`.
   limit: Option[Duration],
+
   /// The certificate that the client presents to a server that asks for one.
   keys: Option[TlsKeys],
+
   /// The most bytes of a message that is taken.
   most: usize,
+
   /// Whether large messages are made smaller with gzip.
   compresses: Bool,
 } deriving (Eq, Debug)
@@ -3873,14 +4003,19 @@ pub type Settings = {
 pub effect Caller {
   /// The service and the method, such as `/shop.v1.Orders/Place`.
   fn method() -> String
+
   /// What the caller said besides the request.
   fn headers() -> Array[Header]
+
   /// The address of the caller.
   fn address() -> String
+
   /// The name in the certificate that the caller presented, if the server asks for one.
   fn name() -> Option[String]
+
   /// Says something before the answer. It goes out at once, and only the first time counts.
   fn send_headers(headers: Array[Header]) -> Unit
+
   /// Says something after the answer.
   fn add_trailers(trailers: Array[Header]) -> Unit
 }
@@ -4490,32 +4625,45 @@ How a call of gRPC fails. Programs use `std/grpc`, which has these types too.
 pub type Code =
   /// Who asked does not want the answer any more.
   | Cancelled
+
   /// Nothing more is known, as when a server does not say.
   | Unknown
+
   /// The request is wrong, whatever the server has.
   | InvalidArgument
+
   /// The time for the call was up before the answer.
   | DeadlineExceeded
   | NotFound
   | AlreadyExists
+
   /// The caller may not do this. Without a caller that is known, it is `Unauthenticated`.
   | PermissionDenied
+
   /// A limit was reached, or the server has no more room.
   | ResourceExhausted
+
   /// What the server has is not in the state for this, as a folder that is not empty.
   | FailedPrecondition
+
   /// Another call came in between. Trying all of it again can work.
   | Aborted
+
   /// The request goes past the end of something.
   | OutOfRange
+
   /// The server does not have this method.
   | Unimplemented
+
   /// Something broke that should not.
   | Internal
+
   /// The server cannot be reached, or does not take calls now. Trying again can work.
   | Unavailable
+
   /// Something was lost for good.
   | DataLoss
+
   /// It is not known who calls.
   | Unauthenticated
   deriving (Eq, Debug)
@@ -4641,8 +4789,7 @@ pub type Method =
 // Traits: Eq, Display, Debug
 
 /// One name and value sent with a request or an answer.
-pub type Header = { name: String, value: String }
-  deriving (Eq, Debug)
+pub type Header = { name: String, value: String } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// A request to send to a web server, or one that came to a server. `request(method, url)` makes one.
@@ -4657,42 +4804,49 @@ pub type Request = {
   follows_redirects: Bool,
   /// The parts of the path that the route of a server names, with their texts: `part` reads one.
   parts: Array[(String, String)],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug, HasHeaders
 
 /// An answer from a web server, with its whole body.
-pub type Response = { status: u16, headers: Array[Header], body: Array[u8] }
-  deriving (Eq, Debug)
+pub type Response = { status: u16, headers: Array[Header], body: Array[u8] } deriving (Eq, Debug)
 // Traits: Eq, Debug, HasHeaders
 
 /// Why an HTTP request or reading its answer failed.
-pub type HttpError = { url: String, problem: HttpProblem }
-  deriving (Eq, Debug)
+pub type HttpError = { url: String, problem: HttpProblem } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
 /// What went wrong with an HTTP request or answer.
 pub type HttpProblem =
   /// The URL could not be read, or does not start with `http` or `https`.
   | BadUrl
+
   /// The server refused the connection, with the message of the system.
   | Refused(String)
+
   /// The name of the server was not found, with the message of the system.
   | NameNotFound(String)
+
   /// The platform stopped waiting for an answer, with the message of the system.
   | TimedOut(String)
+
   /// The connection was closed before the answer was whole, with the message of the system.
   | Closed(String)
+
   /// No answer came back for another reason, with the message of the system.
   | NoAnswer(String)
+
   /// The body of the answer is not UTF-8.
   | NotText
+
   /// The port is used by another server.
   | InUse
+
   /// The program may not do this here, such as listen at this address.
   | NotAllowed
+
   /// The status of the answer is not one from 200 to 299. It has the whole answer.
   | Unexpected(Response)
+
   /// The body of the answer is not JSON of the type that was asked for.
   | Unreadable(DecodeError)
   deriving (Eq, Debug)
@@ -4716,13 +4870,17 @@ pub effect Http {
 pub effect HttpServer {
   /// Starts to take requests at `address`. Port 0 lets the system choose.
   fn listen(address: String) -> Server does Fail[HttpError]
+
   /// Waits for the next request of `server`, which comes as soon as its head has. Its `body` is
   /// empty: `read` reads it.
   fn next(server: local Server) -> Asked does Fail[HttpError]
+
   /// The next bytes of the body of `asked`, at most `count`, and none at its end.
   fn read(asked: local Asked, count: usize) -> Array[u8] does Fail[HttpError]
+
   /// Sends the answer for `asked`. Each request is answered once, and answering twice is a panic.
   fn answer(asked: Asked, response: Response) -> Unit does Fail[HttpError]
+
   /// Ends the use of a server. Requests that are not answered yet get no answer. Using it
   /// afterwards, or stopping it twice, is a panic.
   fn stop(server: Server) -> Unit
@@ -4733,19 +4891,25 @@ pub effect HttpServer {
 pub effect HttpParts {
   /// The next bytes of the body of a request of a server, at most `count`, and none at its end.
   fn read(stream: local Stream, count: usize) -> Array[u8] does Fail[HttpError]
+
   /// Sends the status and headers of the answer for `asked`. Its body follows with `write`. After
   /// the status 101, `read` and `write` use the connection itself.
   fn answer(asked: Asked, status: u16, headers: Array[Header]) -> Writer does Fail[HttpError]
+
   /// Sends the head of `request` without its body. The body follows with `write`, and `reply`
   /// gives the answer.
   fn send(request: Request) -> Writer does Fail[HttpError]
+
   /// Takes all of `bytes`, and returns when the platform can take more.
   fn write(writer: local Writer, bytes: Array[u8]) -> Unit does Fail[HttpError]
+
   /// Ends the body, so the other side sees it whole.
   fn end(writer: local Writer) -> Unit does Fail[HttpError]
+
   /// Ends the body of a request if it is not ended, and waits for the status and headers of the
   /// answer.
   fn reply(writer: local Writer) -> Stream does Fail[HttpError]
+
   /// Ends the use of a writer. A body that was not ended is broken off. Using it afterwards, or
   /// stopping it twice, is a panic.
   fn stop(writer: Writer) -> Unit
@@ -4754,8 +4918,7 @@ pub effect HttpParts {
 /// The keys of a server that speaks TLS, or of a client that presents a certificate: the paths of
 /// two PEM files, with the certificate and those that lead from it to a root, and with its private
 /// key.
-pub type TlsKeys = { certificate: String, key: String }
-  deriving (Eq, Debug)
+pub type TlsKeys = { certificate: String, key: String } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// How a server listens. `settings()` gives the usual ones, to change with `with`.
@@ -4764,13 +4927,11 @@ pub type Settings = {
   connections: usize,
   /// What a server needs to speak TLS, for `https` URLs.
   tls: Option[Tls],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// How a server speaks TLS.
-pub type Tls = { keys: TlsKeys, clients: Clients }
-  deriving (Eq, Debug)
+pub type Tls = { keys: TlsKeys, clients: Clients } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Whether a server asks its clients for certificates. The path is that of a PEM file with the
@@ -4812,19 +4973,23 @@ pub trait HasHeaders {
 pub type Cookie = {
   name: String,
   value: String,
+
   /// The start of the paths that the browser sends it with.
   path: String,
+
   /// The host whose subdomains get it too. `None` is only the host of the answer.
   domain: Option[String],
+
   /// How long the browser keeps it. `None` is until the browser is closed.
   lives: Option[Duration],
   same_site: SameSite,
+
   /// Whether it is sent only over `https`, and to this machine.
   is_secure: Bool,
+
   /// Whether scripts of the page cannot read it.
   is_http_only: Bool,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Whether a browser sends a cookie with requests that come from pages of other sites.
@@ -4847,8 +5012,7 @@ pub type Refusal = {
   /// What is wrong with each value of the request.
   mistakes: Array[DecodeError],
   headers: Array[Header],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, HasHeaders
 
 /// One kind of request that a server answers, and the function that answers it. `std/http/route` makes
@@ -5284,18 +5448,22 @@ pub type Cors = {
   /// The addresses of the sites, such as `https://shop.example.com`. `*` is every one, which works
   /// only without `with_cookies`.
   origins: Array[String],
+
   /// The methods that they may send.
   methods: Array[String],
+
   /// The headers that they may send, besides those that every page may.
   headers: Array[String],
+
   /// The headers of the answers that they may read, besides those that every page may.
   shown: Array[String],
+
   /// Whether a browser sends the cookies of the person with it.
   with_cookies: Bool,
+
   /// How long a browser remembers all this.
   lives: Duration,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 ```
 
@@ -5381,8 +5549,7 @@ pub type Client = {
   most: usize,
   /// Whether it goes on to the address that an answer points to, at most 20 times.
   follows_redirects: Bool,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 ```
 
@@ -5460,8 +5627,7 @@ pub type Event = {
   /// Its number, which a browser sends as `last-event-id` when it connects again.
   id: Option[String],
   data: String,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Why the next event cannot be read.
@@ -5561,8 +5727,7 @@ pub type Part = {
   file: Option[String],
   /// What the sender says it is, such as `image/png`. Nobody checked it.
   kind: Option[String],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// How much of a form is taken. `limits()` gives the usual ones, to change with `with`.
@@ -5575,8 +5740,7 @@ pub type Limits = {
   file: usize,
   /// How many bytes all of the form can have.
   whole: usize,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Why a form cannot be read.
@@ -5755,8 +5919,7 @@ pub type Settings = {
   /// How long the other side may be silent before it is asked whether it is still there. If it does
   /// not answer in the same time again, the socket breaks.
   quiet: Duration,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Why a socket ended before both sides wanted it to.
@@ -5836,31 +5999,39 @@ URLs as values: read, put together, and written with everything escaped that has
 pub type Url = {
   /// `http` or `https`, or another one in small letters.
   scheme: String,
+
   /// The name or the address of the server, in small letters.
   host: String,
+
   /// The port, if the URL names one.
   port: Option[u16],
+
   /// The texts between the `/` of the path, without `%` codes. `/a/b%20c/` is `["a", "b c", ""]`, and
   /// `/` is `[""]`.
   path: Array[String],
+
   /// The names and values of the query, without `%` codes.
   query: Array[(String, String)],
+
   /// What comes after `#`, which is never sent.
   fragment: Option[String],
-}
-  deriving (Eq)
+} deriving (Eq)
 // Traits: Eq, Display, Debug, Encode, Decode
 
 /// Why a text is not a URL.
 pub type UrlError =
   /// It does not start with a scheme and `://`, as in `https://`.
   | NoScheme
+
   /// It names no server.
   | NoHost
+
   /// Its port is not a number from 0 to 65535.
   | BadPort
+
   /// It has a user or a password before the server, which does not belong into a URL.
   | HasPassword
+
   /// It has a space, or a character that changes a line.
   | BadCharacter
   deriving (Eq, Debug)
@@ -6439,12 +6610,15 @@ pub effect Inspect {
   /// Every task with what it waits for, for how long, and its calls, as text for a person. Tasks
   /// that do the same at the same place are written once.
   fn tasks() -> String
+
   /// Waits for `time`, and gives a profile of what the program used the processor for meanwhile. It
   /// is a file in the format of pprof.
   fn processor(time: Duration) -> Array[u8] does Fail[InspectError]
+
   /// A profile of the objects that live, by their types and by the code that made them, as a file
   /// in the format of pprof. It is made from samples, so the numbers are estimates.
   fn memory() -> Array[u8]
+
   /// How much of the machine the program uses now.
   fn numbers() -> Numbers
 }
@@ -6462,19 +6636,22 @@ pub type InspectError =
 pub type Numbers = {
   /// The memory that the program has from the system, in bytes.
   memory: i64,
+
   /// The tasks that have not ended.
   tasks: i64,
+
   /// The threads that run tasks, and those of them that run one now.
   threads: i64,
   busy: i64,
+
   /// Everything that counts for the limit of open files of the system, and the part of it that are
   /// connections of the network, also those that wait for others.
   files: i64,
   connections: i64,
+
   /// The databases that the program is connected to, except those in memory.
   databases: Array[DatabaseNumbers],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// How much of the connections to a database a program uses.
@@ -6489,8 +6666,7 @@ pub type DatabaseNumbers = {
   waiting: i64,
   /// How many connections can be open.
   most: i64,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 ```
 
@@ -6510,14 +6686,19 @@ become JSON and back.
 /// Also known as `JsonValue`.
 pub type Json =
   | Null
+
   /// also: boolean, Bool
   | Boolean(Bool)
+
   /// also: number
   | Number(f64)
+
   /// also: string, String
   | Text(String)
+
   /// also: array
   | List(Array[Json])
+
   /// also: object, dict
   | Object(Array[(String, Json)])
   deriving (Eq)
@@ -6528,14 +6709,17 @@ pub type Json =
 pub type DecodeError = {
   /// Where in the input the problem is, for people, such as `items[3].price` or `character 17`.
   place: String,
+
   /// The same place for programs: the names of the fields and the positions of the elements, from
   /// the outside in, a position as its digits, such as `["items", "3", "price"]`. Empty for a
   /// place that is not inside a value, such as `character 17`.
   at: Array[String],
   problem: String,
+
   /// Whether the JSON has the form of the type, and the function that checks the values of an
   /// opaque type refused it (MOD-21), so that the value is wrong rather than its form.
   by_check: Bool,
+
   /// The other mistakes in the same value, in their order. Text that is not JSON has only one.
   others: Array[DecodeError],
 } deriving (Eq, Debug)
@@ -6575,20 +6759,27 @@ pub trait Decode {
 pub type Shape =
   /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
   | AnyText
+
   /// Text with a form of its own, such as a `Date` or the digits of an `i64`.
   | FormedText
   | Flag
   | Numeric
+
   /// A list, with the shape of its elements.
   | Elements(fn() -> Shape)
+
   /// An object with any names, and the shape of its values.
   | Entries(fn() -> Shape)
+
   /// `null`, or a value with this shape.
   | Nullable(fn() -> Shape)
+
   /// A record, with the names of its fields.
   | Fields(fn() -> Array[(String, Shape)])
+
   /// A sum type, with the names of its variants and the fields of each.
   | Variants(fn() -> Array[(String, Array[(String, Shape)])])
+
   /// Nothing more is known than that it is JSON.
   | AnyValue
 // Traits: Eq, Debug
@@ -6687,8 +6878,7 @@ Works only in native programs.
 
 ```ml
 /// A name and a value that go with a message, next to its key and its value.
-pub type Header = { name: String, value: Array[u8] }
-  deriving (Eq, Debug)
+pub type Header = { name: String, value: Array[u8] } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// A message to send. Messages of a topic with the same key go to the same partition, so they
@@ -6699,14 +6889,12 @@ pub type Message = {
   key: Option[Array[u8]],
   value: Option[Array[u8]],
   headers: Array[Header],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Where Kafka keeps a message: its topic, one of the partitions of the topic, and the number of
 /// the message in the partition.
-pub type Place = { topic: String, partition: i32, offset: i64 }
-  deriving (Eq, Debug)
+pub type Place = { topic: String, partition: i32, offset: i64 } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
 /// A message that came.
@@ -6717,21 +6905,24 @@ pub type Received = {
   key: Option[Array[u8]],
   value: Option[Array[u8]],
   headers: Array[Header],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Why Kafka did not do what was asked.
 pub type KafkaError =
   /// No server could be reached, or it refused the login, with the reason.
   | NotConnected(String)
+
   /// A time limit ran out. The text says whether a message may have been kept.
   | TimedOut(String)
+
   /// There is no topic with this name.
   | NoTopic(String)
+
   /// The server refused for another reason, with the name that Kafka gives it, such as
   /// `TOPIC_AUTHORIZATION_FAILED`. The name is empty if the client refused already.
   | Rejected { code: String, message: String }
+
   /// The value of a message is not what the program reads it as.
   | Unreadable { place: Place, problem: String }
   deriving (Eq, Debug)
@@ -6754,8 +6945,7 @@ pub type Group = {
   start: Start,
   /// How many messages this member handles at the same time, each of another partition.
   at_once: usize,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Topics of messages. Its operations wait, so other tasks can run meanwhile. Programs use the
@@ -6764,13 +6954,17 @@ pub effect Messages {
   /// Sends messages in their order, and waits until every one is kept. If it fails, some of them
   /// may be kept.
   fn send(messages: Array[Message]) -> Array[Place] does Fail[KafkaError]
+
   /// Becomes a member of a group.
   fn join(group: Group) -> Member does Fail[KafkaError]
+
   /// Waits for a message of a partition of which no message is being handled. `None` says that no
   /// more will come, which Kafka never says, but a handler for tests does.
   fn next(member: Member) -> Option[Received] does Fail[KafkaError]
+
   /// Says that a message is done. It does not wait.
   fn done(member: Member, place: Place) -> Unit
+
   /// Ends the membership, and waits until Kafka knows which messages are done.
   fn leave(member: Member) -> Unit
 }
@@ -6802,16 +6996,22 @@ pub type Options = {
 pub effect Kafka {
   /// Connects to a server, so that wrong ones or a wrong password are a failure at once.
   fn open(options: Options) -> Client does Fail[KafkaError]
+
   /// Like `Messages.send`.
   fn send(client: local Client, messages: Array[Message]) -> Array[Place] does Fail[KafkaError]
+
   /// Like `Messages.join`.
   fn join(client: local Client, group: Group) -> Member does Fail[KafkaError]
+
   /// Like `Messages.next`.
   fn next(member: Member) -> Option[Received] does Fail[KafkaError]
+
   /// Like `Messages.done`.
   fn done(member: Member, place: Place) -> Unit
+
   /// Like `Messages.leave`.
   fn leave(member: Member) -> Unit
+
   /// Closes the connections.
   fn close(client: Client) -> Unit
 }
@@ -7138,8 +7338,7 @@ pub type Level =
 // Traits: Eq, Ord, Display, Debug
 
 /// One entry of a log.
-pub type Entry = { level: Level, message: String, fields: Array[Field] }
-  deriving (Eq, Debug)
+pub type Entry = { level: Level, message: String, fields: Array[Field] } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Writing entries into a log, wherever its handler puts them.
@@ -7472,22 +7671,26 @@ Works only in native programs.
 
 ```ml
 /// Why a network operation failed.
-pub type NetError = { address: String, problem: NetProblem }
-  deriving (Eq, Debug)
+pub type NetError = { address: String, problem: NetProblem } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
 /// What went wrong with a network operation.
 pub type NetProblem =
   /// The address cannot be read, or its name was not found.
   | BadAddress
+
   /// The port is used by another listener.
   | InUse
+
   /// Nobody listens at the address.
   | Refused
+
   /// The program may not use this address or the network.
   | NotAllowed
+
   /// The connection was lost.
   | Closed
+
   /// Another problem, with the message of the system.
   | Other(String)
   deriving (Eq, Debug)
@@ -7497,21 +7700,28 @@ pub type NetProblem =
 pub effect Net {
   /// Starts to take connections at `address`. Port 0 lets the system choose.
   fn listen(address: String) -> Listener does Fail[NetError]
+
   /// Waits for the next connection of `listener`.
   fn accept(listener: local Listener) -> Connection does Fail[NetError]
+
   /// Opens a connection to another program at `address`.
   fn connect(address: String) -> Connection does Fail[NetError]
+
   /// Opens an encrypted connection (TLS) to a server at `address`. Its certificate has to be for the
   /// host in the address and lead to a root certificate of the system, or of the file that
   /// `SSL_CERT_FILE` names.
   fn connect_tls(address: String) -> Connection does Fail[NetError]
+
   /// The next bytes, at most `count`, and at least one unless the other side has ended its
   /// sending. At the end, the array is empty.
   fn read(connection: local Connection, count: usize) -> Array[u8] does Fail[NetError]
+
   /// Writes all bytes, and returns when the system has taken them.
   fn write(connection: local Connection, bytes: Array[u8]) -> Unit does Fail[NetError]
+
   /// Ends the use of a connection. Using it afterwards, or closing it twice, is a panic.
   fn close(connection: Connection) -> Unit
+
   /// Ends the use of a listener. Using it afterwards, or stopping it twice, is a panic.
   fn stop(listener: Listener) -> Unit
 }
@@ -7605,22 +7815,28 @@ Works only in native programs.
 pub type Provider = {
   /// Its name for people, such as `Google`.
   name: String,
+
   /// Its address, which its tokens name (`iss`), such as `https://accounts.google.com`.
   issuer: String,
+
   /// Where it is asked for what. `Told` is what it says itself at its issuer.
   addresses: Source,
+
   /// How it says who somebody is.
   person: PersonSource,
+
   /// What a program asks for to sign people in.
   scopes: Array[String],
+
   /// What it wants for tokens that can be renewed while the person is away.
   renewing: Renewing,
+
   /// Where it wants the secret of an app.
   secret_in: SecretPlace,
+
   /// Whether the browser comes back with a form, as from Apple, and not with a link.
   posts_back: Bool,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Where the addresses of a provider come from.
@@ -7669,31 +7885,38 @@ pub type SecretPlace =
 /// Where a provider is asked for what.
 pub type Addresses = {
   issuer: String,
+
   /// Where people sign in.
   start: Option[String],
+
   /// Where tokens come from.
   tokens: Option[String],
+
   /// Where its public keys are.
   keys: Option[String],
+
   /// Where it says who has a token.
   user: Option[String],
+
   /// Where people sign out.
   sign_out: Option[String],
+
   /// Where a token is ended before its time.
   revoke: Option[String],
+
   /// Where it says whether a token holds.
   introspect: Option[String],
+
   /// Where a program without a browser starts.
   device: Option[String],
+
   /// Whether a browser that comes back always says which provider it comes from (RFC 9207).
   names_issuer: Bool,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// This program as a provider knows it.
-pub type App = { provider: Provider, id: String, proof: Proof }
-  deriving (Debug)
+pub type App = { provider: Provider, id: String, proof: Proof } deriving (Debug)
 // Traits: Debug
 
 /// How an app shows that it is the one.
@@ -7712,24 +7935,34 @@ pub type Proof =
 pub type OAuthError =
   /// The person said no, or went back.
   | Cancelled
+
   /// The browser came back without having started here, or too late, or twice.
   | NotStarted
+
   /// Another provider answered than the one that was asked: this one was expected, and that one came.
   | WrongIssuer(String, String)
+
   /// The provider refused, with a code such as `invalid_grant` and its words.
   | Refused(String, String)
+
   /// The ID token does not hold.
   | BadToken(TokenError)
+
   /// The ID token belongs to another attempt, or the answers of the provider are about two people.
   | WrongPerson
+
   /// The provider was not reached, or answered with something that is no answer.
   | NoAnswer(HttpError)
+
   /// The provider answered, but this is missing or wrong.
   | Unreadable(String)
+
   /// The provider has no address for this.
   | NotOffered(String)
+
   /// This address does not start with `https://`, so others could read what goes there.
   | NotSecure(String)
+
   /// The person did not say yes in time.
   | TooLate
   deriving (Eq, Debug)
@@ -7739,9 +7972,11 @@ pub type OAuthError =
 pub effect OAuth {
   /// Where `provider` is asked for what.
   fn addresses(provider: Provider) -> Addresses does Fail[OAuthError]
+
   /// The keys that check the tokens of `provider`. If none of those that are kept has the name `id`,
   /// it is asked again, at most once a minute.
   fn keys(provider: Provider, id: Option[String]) -> Array[CheckingKey] does Fail[OAuthError]
+
   /// Sends a form to `address` with the proof that `app` is the one, and gives the JSON of the
   /// answer, or the same answer again as `keep` says. All that ask the same at one time share one
   /// request.
@@ -7751,6 +7986,7 @@ pub effect OAuth {
     form: Array[(String, String)],
     keep: Keep,
   ) -> Answer does Fail[OAuthError]
+
   /// The JSON at `address` for the one who has `token`.
   fn read(address: String, token: String) -> Json does Fail[OAuthError]
 }
@@ -7768,8 +8004,7 @@ pub type Keep =
 // Traits: Eq, Debug
 
 /// What a provider answered, and when.
-pub type Answer = { json: Json, at: Time }
-  deriving (Eq)
+pub type Answer = { json: Json, at: Time } deriving (Eq)
 // Traits: Eq, Debug
 ```
 
@@ -7831,8 +8066,7 @@ pub type Tokens = {
   id: Option[String],
   /// What the tokens are good for.
   scopes: Array[String],
-}
-  deriving (Eq, Codec)
+} deriving (Eq, Codec)
 // Traits: Eq, Debug, Encode, Decode
 
 /// A service that this program asks in its own name. `service` makes one, to change with `with`.
@@ -7844,8 +8078,7 @@ pub type Service = {
   /// More names and values that the provider wants, such as `("audience", api)` for Auth0 or
   /// `("resource", api)` (RFC 8707).
   more: Array[(String, String)],
-}
-  deriving (Debug)
+} deriving (Debug)
 // Traits: Debug
 
 /// What a person needs to say yes on another machine.
@@ -7858,8 +8091,7 @@ pub type DeviceCode = {
   link: Option[String],
   /// Until when.
   ends: Time,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 ```
 
@@ -7945,8 +8177,7 @@ pub type Guard = {
   way: Way,
   /// How much the clock of the provider may differ.
   leeway: Duration,
-}
-  deriving (Debug)
+} deriving (Debug)
 // Traits: Debug
 
 /// How a guard finds out whether a token holds.
@@ -7968,8 +8199,7 @@ pub type Access = {
   scopes: Array[String],
   /// Everything else that the token says, by the names of the claims.
   more: Array[(String, Json)],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// The token of the request that is answered. `checked` is its handler, and a test can have its own.
@@ -8040,8 +8270,7 @@ pub type Pretend = {
   people: Array[Person],
   /// How long its tokens are good.
   lives: Duration,
-}
-  deriving (Debug)
+} deriving (Debug)
 // Traits: Debug
 ```
 
@@ -8139,8 +8368,7 @@ Works only in native programs.
 
 ```ml
 /// A value, when it was made, and until when it is good.
-pub type Held[V] = { value: V, made: Time, until: Time }
-  deriving (Eq, Debug)
+pub type Held[V] = { value: V, made: Time, until: Time } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// What is kept under a name.
@@ -8219,38 +8447,45 @@ Works only in native programs.
 /// How people sign in at one provider. `at` makes it, to change with `with`.
 pub type SignIn = {
   app: App,
+
   /// The address that the provider sends the browser back to, exactly as the provider knows it.
   back: String,
+
   /// Seals the cookie. One key is good for all providers.
   key: Key,
+
   /// What the program asks for.
   scopes: Array[String],
+
   /// More names and values for the start, such as `("prompt", "select_account")`.
   more: Array[(String, String)],
+
   /// How long a person has time.
   lives: Duration,
-}
-  deriving (Debug)
+} deriving (Debug)
 // Traits: Debug
 
 /// Somebody with an account at a provider.
 pub type Person = {
   /// The provider, by its issuer.
   issuer: String,
+
   /// Who it is there. It stays the same, while a name and an address can change or go to somebody
   /// else.
   subject: String,
   name: Option[String],
   email: Option[String],
+
   /// Whether the provider says that it checked that the address belongs to the person. An address
   /// that nobody checked says nothing, and must not lead to an account that is there already.
   has_checked_email: Bool,
+
   /// The address of a picture.
   picture: Option[String],
+
   /// Everything that the provider says, by the names of its claims.
   more: Array[(String, Json)],
-}
-  deriving (Eq, Debug, Codec)
+} deriving (Eq, Debug, Codec)
 // Traits: Eq, Debug, Encode, Decode
 
 /// Somebody who came back from the provider.
@@ -8260,8 +8495,7 @@ pub type SignedIn = {
   tokens: Tokens,
   /// The path of this service that the person wanted to go to.
   to: String,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 ```
 
@@ -8343,17 +8577,20 @@ Works only in native programs.
 pub type About = {
   /// The kind of its content, such as `image/png`.
   kind: String,
+
   /// Names and values that the program keeps with it. A name has small letters, digits, and `-`. All
   /// of them together have at most 2000 bytes.
   metadata: Array[(String, String)],
+
   /// How long a browser keeps it, such as `max-age=3600`.
   cache: Option[String],
+
   /// What a browser does with it, such as `attachment; filename="tea.pdf"`.
   disposition: Option[String],
+
   /// How its bytes are packed, such as `gzip`. A browser unpacks them, and this module does not.
   encoding: Option[String],
-}
-  deriving (Eq, Debug, Encode, Decode)
+} deriving (Eq, Debug, Encode, Decode)
 // Traits: Eq, Debug, Encode, Decode
 
 /// What is known about an object.
@@ -8366,18 +8603,15 @@ pub type Info = {
   about: About,
   /// The SHA-256 of its bytes in hexadecimal digits. An object that was written in parts has none.
   sha256: Option[String],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// An object with its bytes, or with some of them.
-pub type Object = { info: Info, bytes: Array[u8] }
-  deriving (Eq, Debug)
+pub type Object = { info: Info, bytes: Array[u8] } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// An object in a list.
-pub type Item = { key: String, size: u64, changed: Time, version: String }
-  deriving (Eq, Debug)
+pub type Item = { key: String, size: u64, changed: Time, version: String } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Which objects a list has, in the order of their keys. `search` makes one, to change with `with`.
@@ -8390,8 +8624,7 @@ pub type Search = {
   limit: usize,
   /// Where the page starts, which only `next` of the page before knows.
   start: Option[String],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// A part of a list.
@@ -8401,8 +8634,7 @@ pub type Page = {
   folders: Array[String],
   /// The search for the next page, if there is one.
   next: Option[Search],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// When an object is written.
@@ -8416,13 +8648,11 @@ pub type Condition =
 // Traits: Eq, Debug, Encode, Decode
 
 /// An object that is being written in parts. It can be kept as JSON, so that another program goes on.
-pub type Upload = { key: String, id: String }
-  deriving (Eq, Debug, Encode, Decode)
+pub type Upload = { key: String, id: String } deriving (Eq, Debug, Encode, Decode)
 // Traits: Eq, Debug, Encode, Decode
 
 /// A part that was written, counted from 1.
-pub type Part = { number: usize, version: String, size: u64 }
-  deriving (Eq, Debug)
+pub type Part = { number: usize, version: String, size: u64 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// What a link is for.
@@ -8442,27 +8672,33 @@ pub type Link = {
   url: String,
   /// The headers that the request has to have.
   headers: Array[Header],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Why something could not be done with an object.
 pub type ObjectError =
   /// There is no object with this key.
   | NotFound(String)
+
   /// The condition does not hold for the object with this key: it is there, or another version is.
   | Changed(String)
+
   /// The storage does not let this program do it, with the reason.
   | NotAllowed(String)
+
   /// The object has more bytes than the limit.
   | TooLarge { key: String, most: usize }
+
   /// The bytes of the object with this key are not those that were written.
   | Damaged(String)
+
   /// What was asked for is not possible, with the reason.
   | Invalid(String)
+
   /// The storage did not answer in time, or not in a way that can be read. Whether it did what was
   /// asked is not known.
   | NoAnswer(String)
+
   /// The storage refused it for another reason, with its name for it.
   | Rejected { code: String, message: String }
   deriving (Eq, Debug)
@@ -8477,6 +8713,7 @@ pub effect Objects {
     about: About,
     only: Condition,
   ) -> Unit does Fail[ObjectError]
+
   /// At most `count` bytes from the position `from` on, and none if the object ends before. With a
   /// version, it fails with `Changed` if the object has another one.
   fn read(
@@ -8485,19 +8722,25 @@ pub effect Objects {
     count: usize,
     version: Option[String],
   ) -> Object does Fail[ObjectError]
+
   fn info(key: String) -> Info does Fail[ObjectError]
   fn delete(key: String) -> Unit does Fail[ObjectError]
   fn list(search: Search) -> Page does Fail[ObjectError]
   fn copy(from: String, to: String, about: Option[About]) -> Unit does Fail[ObjectError]
   fn link(purpose: Purpose, lasting: Duration) -> Link does Fail[ObjectError]
+
   /// Begins an object in parts. It is there when it is finished.
   fn begin(key: String, about: About) -> Upload does Fail[ObjectError]
+
   /// Writes one part, or writes it again.
   fn add(upload: Upload, number: usize, bytes: Array[u8]) -> Part does Fail[ObjectError]
+
   /// The parts that were written, in their order.
   fn parts(upload: Upload) -> Array[Part] does Fail[ObjectError]
+
   /// Makes the object of these parts.
   fn finish(upload: Upload, parts: Array[Part], only: Condition) -> Unit does Fail[ObjectError]
+
   /// Removes the parts. Does nothing if there are none any more.
   fn cancel(upload: Upload) -> Unit does Fail[ObjectError]
 }
@@ -8694,21 +8937,26 @@ pub type Options = {
   /// The address of the server, such as `https://storage.example.com`, without the bucket.
   address: String,
   bucket: String,
+
   /// Where the keys come from. `given_keys` of `std/objects/server` makes one of two texts.
   keys: Source,
+
   /// The region that the signatures name. Servers with one region take `us-east-1`.
   region: String,
+
   /// Whether the bucket is a part of the name of the server, as in `https://photos.example.com`, and
   /// not of the path, as in `https://example.com/photos`.
   bucket_in_name: Bool,
+
   /// The address for links, if others reach the server by another name than this program does.
   link_address: Option[String],
+
   /// How often a request is sent before it fails.
   tries: i32,
+
   /// How long one try can take.
   request_limit: Duration,
-}
-  deriving (Eq)
+} deriving (Eq)
 // Traits: Eq, Debug
 
 /// The effects of the client.
@@ -8977,22 +9225,27 @@ pub type Options = {
 pub effect Postgres {
   /// Opens a first connection, so that a wrong address or password is a failure at once.
   fn open(options: Options) -> Pool does Fail[DatabaseError]
+
   /// Like `Database.run`.
   fn run(
     pool: local Pool,
     within: Option[Transaction],
     query: Query,
   ) -> Rows does Fail[DatabaseError]
+
   /// Like `Database.begin`.
   fn begin(
     pool: local Pool,
     within: Option[Transaction],
     isolation: Isolation,
   ) -> Transaction does Fail[DatabaseError]
+
   /// Like `Database.commit`.
   fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+
   /// Like `Database.finish`.
   fn finish(transaction: Transaction) -> Unit
+
   /// Closes the connections.
   fn close(pool: Pool) -> Unit
 }
@@ -9030,23 +9283,29 @@ Works only in native programs.
 pub type Command = {
   /// A name, which is looked for in the folders of `PATH`, or a path with a `/`.
   program: String,
+
   /// Each argument reaches the program as it is. No shell reads them.
   arguments: Array[String],
+
   /// The folder that the program starts in, or `None` for that of this program.
   folder: Option[String],
   variables: Variables,
+
   /// What the program reads from its standard input.
   input: Array[u8],
+
   /// Where its standard output goes.
   output: Destination,
+
   /// Where its standard error output goes.
   errors: Destination,
+
   /// How many bytes of each of the two outputs `run` keeps. With more, it fails.
   most: usize,
+
   /// How long `run` lets the program run, or `None` for no limit.
   within: Option[Duration],
-}
-  deriving (Eq)
+} deriving (Eq)
 // Traits: Eq, Debug, ToParts
 
 /// The environment variables of a program: names and values.
@@ -9079,38 +9338,43 @@ pub type Exit =
 // Traits: Eq, Display, Debug
 
 /// A program that has ended, and what it wrote.
-pub type Finished = { exit: Exit, output: Array[u8], errors: Array[u8] }
-  deriving (Eq, Debug)
+pub type Finished = { exit: Exit, output: Array[u8], errors: Array[u8] } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Which output of a program to read.
-pub type Source = Output | Errors
-  deriving (Eq, Debug)
+pub type Source = Output | Errors deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Why a program could not be run or used.
-pub type ProcessError = { program: String, problem: ProcessProblem }
-  deriving (Eq, Debug)
+pub type ProcessError = { program: String, problem: ProcessProblem } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
 /// What went wrong with a program.
 pub type ProcessProblem =
   /// There is no such program.
   | NotFound
+
   /// This program may not run it.
   | NotAllowed
+
   /// The folder to start in is not there.
   | NoFolder(String)
+
   /// It did not end with the exit code 0. `errors` is what it wrote to its error output.
   | Failed { exit: Exit, errors: String }
+
   /// It wrote more bytes than `most` of its command.
   | TooMuchOutput(usize)
+
   /// It ran longer than `within` of its command.
   | TookTooLong(Duration)
+
   /// It reads no more input.
   | InputEnded
+
   /// Its output is not UTF-8.
   | NotText
+
   /// Another problem, with the message of the system.
   | Other(String)
   deriving (Eq, Debug)
@@ -9121,20 +9385,27 @@ pub effect Processes {
   /// Runs a program, waits until it has ended, and gives what it wrote. Every exit code is a
   /// result: `succeed` fails for another one than 0.
   fn run(command: Command) -> Finished does Fail[ProcessError]
+
   /// Starts a program and goes on. `started` also stops it.
   fn start(command: Command) -> Process does Fail[ProcessError]
+
   /// The next bytes that the program wrote, at most `count`, and at least one unless the output has
   /// ended. At the end, the array is empty.
   fn read(process: local Process, from: Source, count: usize) -> Array[u8] does Fail[ProcessError]
+
   /// The next line that the program wrote, without its line end, and `None` at the end. Fails with
   /// `NotText` if the line is not UTF-8.
   fn read_line(process: local Process, from: Source) -> Option[String] does Fail[ProcessError]
+
   /// Gives the program more input, after that of its command.
   fn write(process: local Process, bytes: Array[u8]) -> Unit does Fail[ProcessError]
+
   /// Ends the input of the program. Does nothing if it has ended.
   fn end_input(process: local Process) -> Unit
+
   /// Waits until the program has ended.
   fn wait(process: local Process) -> Exit
+
   /// Stops the program with everything that it started, and waits until it is gone. Using the
   /// process afterwards, or stopping it twice, is a panic.
   fn stop(process: Process) -> Unit
@@ -9852,12 +10123,16 @@ Works only in native programs.
 pub type RedisError =
   /// No connection could be opened, with the reason.
   | NotConnected(String)
+
   /// The connection was lost. Whether the last commands had an effect is not known.
   | ConnectionLost(String)
+
   /// A time limit of `Options` ran out. Whether the last commands had an effect is not known.
   | TimedOut(String)
+
   /// The server refused a command, with its word for the reason, such as `WRONGTYPE`.
   | Rejected { code: String, message: String }
+
   /// A value or a reply cannot be read as the type that was asked for.
   | Unreadable(String)
   deriving (Eq, Debug)
@@ -9923,12 +10198,16 @@ pub type Options = {
   /// The address, such as `rediss://user:password@host:6379/0`. With `rediss`, the connection is
   /// encrypted and the certificate of the server checked; with `redis`, it is neither.
   url: String,
+
   /// The largest number of connections that are open at the same time. One that listens is one more.
   connections: usize,
+
   /// How long to wait for a connection.
   wait: Duration,
+
   /// How long commands that are sent together can take.
   limit: Duration,
+
   /// The most bytes that the replies to them can have.
   most: usize,
 }
@@ -10367,8 +10646,7 @@ Works only in native programs.
 
 ```ml
 /// A value in a stream, with the name that the server gave it, such as `1798104600250-0`.
-pub type Entry = { id: String, content: Array[u8] }
-  deriving (Eq, Debug)
+pub type Entry = { id: String, content: Array[u8] } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Where a group that is new begins.
@@ -10483,8 +10761,7 @@ pub type Reply =
 // Traits: Eq, Debug, FromReply
 
 /// Why bytes are no reply, as text such as `a wrong length`.
-pub type Broken = | Broken(String)
-  deriving (Eq, Debug)
+pub type Broken = | Broken(String) deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// The bytes that come from a server.
@@ -10512,25 +10789,21 @@ part that means the same there works; another pattern says that only the native 
 
 ```ml
 /// Why a pattern is not a regular expression.
-pub type RegexError = { pattern: String, problem: String }
-  deriving (Eq, Debug)
+pub type RegexError = { pattern: String, problem: String } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
 /// A part of text that a pattern matched, with its position counted in characters as `String.take`
 /// and `String.skip` count them.
-pub type Match = { start: usize, end: usize, text: String }
-  deriving (Eq, Debug)
+pub type Match = { start: usize, end: usize, text: String } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// One capture group of a match, with its name if it has one, and no match if the group did not
 /// take part.
-pub type Group = { name: Option[String], capture: Option[Match] }
-  deriving (Eq, Debug)
+pub type Group = { name: Option[String], capture: Option[Match] } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// The whole match and its capture groups.
-pub type Captures = { whole: Match, groups: Array[Group] }
-  deriving (Eq, Debug)
+pub type Captures = { whole: Match, groups: Array[Group] } deriving (Eq, Debug)
 // Traits: Eq, Debug
 ```
 
@@ -10621,12 +10894,16 @@ pub type Event =
   /// The service answered: with status 200 and `text/event-stream` the stream is open, and
   /// otherwise this is the whole answer that refused the call.
   | Answered(Response)
+
   /// The data of the next event, which is one value in JSON.
   | Data(String)
+
   /// The service ended the stream.
   | End
+
   /// The request failed, or the connection broke.
   | Broken(HttpError)
+
   /// An event could not be read, and nothing more comes: it was longer than a stream may send,
   /// 1 MiB, or the body ended in the middle of it. The text says which.
   | Garbled(String)
@@ -10651,16 +10928,21 @@ pub type Heard[T] =
 pub type CallProblem =
   /// No answer came, as when the service is not running. The text says why.
   | Unreachable(String)
+
   /// The caller and the service were built with different versions of the API.
   | OtherVersion { caller: String, service: String }
+
   /// The service does not let this caller make the call. The text is the reason that it gave.
   | Denied(String)
+
   /// The function that checks an opaque type (MOD-21) refused a value of the arguments. `at` is
   /// its place, starting with the name of the parameter, such as `["input", "title"]`, and
   /// `reason` the text of the error of the function.
   | Invalid { at: Array[String], reason: String }
+
   /// The service did not accept the call for another reason, or failed while it answered it.
   | Refused { status: u16, message: String }
+
   /// The answer is not the result that the operation gives.
   | Unreadable(String)
   deriving (Eq, Debug)
@@ -10954,15 +11236,20 @@ rate limit. They use `Async`, `Clock` when they need the time, and `Random` when
 pub type Retry = {
   /// How many tries there are together, the first one included.
   most: usize,
+
   /// The wait after the first failed try.
   first: Duration,
+
   /// The longest wait between two tries, before chance is taken off it.
   largest: Duration,
+
   /// What the wait is multiplied by after each failed try.
   grow: f64,
+
   /// How much of each wait is left to chance, from 0 to 1, so that many programs that wait for the
   /// same service do not come back at the same moment.
   chance: f64,
+
   /// The longest time from the first try to the start of the last one.
   limit: Duration,
 }
@@ -11006,17 +11293,23 @@ pub effect Shared {
   /// Whether a call under the breaker `key` may go now, must wait until a time, or waits for the
   /// trial call to answer.
   fn breaker_ask(key: String, now: Time, failures: usize, open_for: Duration) -> BreakerDecision
+
   /// A channel that wakes when the trial call of the breaker `key` has answered, or `None` if it
   /// has already answered.
   fn breaker_wait(key: String) -> Option[Channel[Unit]]
+
   /// What happened in a call of the breaker `key`.
   fn breaker_end(key: String, now: Time, outcome: Outcome) -> BreakerEnd
+
   /// Takes a place under the limit `key` if there is one.
   fn slot_try(key: String, limit: usize) -> Option[i64]
+
   /// Takes a place under the limit `key`, or queues for the next free one.
   fn slot_enter(key: String, limit: usize) -> SlotTicket
+
   /// Gives back a place, or leaves the queue before a place was given.
   fn slot_leave(key: String, ticket: i64) -> Unit
+
   /// Takes a place in the rate `key`, or says when the next place is free.
   fn rate_ask(key: String, limit: usize, span: Duration, now: Time) -> RateDecision
 }
@@ -11275,23 +11568,28 @@ Works only in native programs.
 pub type Settings = {
   /// The secret of the service, as `crypto.key_from_text` reads it.
   key: Key,
+
   /// Keys that were used before, whose sessions still count.
   older_keys: Array[Key],
+
   /// The name of the cookie. Over `https` it has `__Host-` in front, with which a browser takes it
   /// only from this host.
   name: String,
+
   /// A session ends when it was not used for this long.
   idle: Duration,
+
   /// A session ends this long after it started, however often it is used.
   longest: Duration,
+
   /// Whether the browser sends the cookie only over `https`. A service that is asked with `http` on
   /// this machine, as during development, needs `false` for some browsers.
   is_secure: Bool,
+
   /// With `Strict`, somebody who follows a link from another site, or comes back from signing in
   /// there, is not signed in on the first page.
   same_site: SameSite,
-}
-  deriving (Debug)
+} deriving (Debug)
 // Traits: Eq, Debug
 
 /// Somebody who is signed in.
@@ -11305,8 +11603,7 @@ pub type SignedIn[T] = {
   /// The name of the session: the `id` that a store has for it, which is no secret. A program can end
   /// what belongs to a session with it, such as a stream.
   id: String,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// The session of the browser that sent the request. `T` is what the program keeps with it, such as
@@ -11315,16 +11612,21 @@ pub type SignedIn[T] = {
 pub effect Session[T] {
   /// Who is signed in.
   fn current() -> Option[SignedIn[T]]
+
   /// Signs `person` in, who is always the same text for the same account. The session has a new name,
   /// so that nobody who knew the old one gets in with it.
   fn start(person: String, value: T) -> Unit
+
   /// Keeps another value with the session, if there is one.
   fn change(value: T) -> Unit
+
   /// Signs the person out in this browser.
   fn stop() -> Unit
+
   /// A text for a hidden field `form_token` of a form, which only a page of this service can have. It
   /// is another one each time.
   fn form_token() -> String
+
   /// Whether `text` is a text of `form_token` for this browser.
   fn is_form_token(text: String) -> Bool
 }
@@ -11338,8 +11640,7 @@ pub type Kept = {
   used: Time,
   /// From when on it does not count and can be deleted.
   ends: Time,
-}
-  deriving (Eq, Debug, Codec)
+} deriving (Eq, Debug, Codec)
 // Traits: Eq, Debug, Encode, Decode
 
 /// Where a program keeps its sessions, such as a table of a database. `id` is a digest, so that who
@@ -11524,14 +11825,12 @@ Works only in native programs.
 /// One thing that is wrong with a setting, and where the value came from: `defaults`, the path of a
 /// file, `environment variable SHOP_PORT`, or `command line --port`. For a setting that is missing
 /// it is `settings`.
-pub type Problem = { source: String, place: String, problem: String }
-  deriving (Eq, Debug)
+pub type Problem = { source: String, place: String, problem: String } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
 /// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
 /// a setting.
-pub type SettingsError = { problems: Array[Problem] }
-  deriving (Eq, Debug)
+pub type SettingsError = { problems: Array[Problem] } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 ```
 
@@ -11595,22 +11894,27 @@ pub type Options = {
 pub effect Sqlite {
   /// Opens the file, so that one that is no database is a failure at once.
   fn open(options: Options) -> Pool does Fail[DatabaseError]
+
   /// Like `Database.run`.
   fn run(
     pool: local Pool,
     within: Option[Transaction],
     query: Query,
   ) -> Rows does Fail[DatabaseError]
+
   /// Like `Database.begin`.
   fn begin(
     pool: local Pool,
     within: Option[Transaction],
     isolation: Isolation,
   ) -> Transaction does Fail[DatabaseError]
+
   /// Like `Database.commit`.
   fn commit(transaction: Transaction) -> Unit does Fail[DatabaseError]
+
   /// Like `Database.finish`.
   fn finish(transaction: Transaction) -> Unit
+
   /// Closes the file.
   fn close(pool: Pool) -> Unit
 }
@@ -11921,8 +12225,7 @@ Traces: which parts the work for a request has, how long each took, and which pr
 ```ml
 /// A place in a trace, as the header `traceparent` names it: the ID of the trace with 32 hex
 /// digits, the ID of a span with 16, and whether the trace is kept.
-pub type Place = { trace: String, span: String, is_kept: Bool }
-  deriving (Eq, Debug)
+pub type Place = { trace: String, span: String, is_kept: Bool } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
 /// What a span stands for.
@@ -11945,8 +12248,7 @@ pub type Span = {
   start: Time,
   /// Whether it was left by a failure or stopped, or its answer has a status from 500 on.
   has_failed: Bool,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// Following the work of a program, wherever its handler sends the spans.
@@ -12593,8 +12895,7 @@ UUIDs: 128 bits that name something, such as the row of a table.
 
 ```ml
 /// Text that is not a UUID.
-pub type UuidError = { text: String }
-  deriving (Eq, Debug)
+pub type UuidError = { text: String } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 ```
 
@@ -12652,8 +12953,7 @@ zone show at a moment, and at which moment they show something.
 
 ```ml
 /// A name that the database of time zones does not have.
-pub type ZoneError = { name: String }
-  deriving (Eq, Debug)
+pub type ZoneError = { name: String } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 ```
 

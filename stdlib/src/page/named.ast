@@ -39,7 +39,9 @@ pub fn state_with[T: Encode + Decode, C](
 }
 
 /// The value of the state now.
-pub fn now[T: Decode, C](named: Named[T, C]) -> T does State { named.cell.now() }
+pub fn now[T: Decode, C](named: Named[T, C]) -> T does State {
+  named.cell.now()
+}
 
 /// Changes the state with `change`, applied to its value at this moment, in one step. The change is
 /// recorded with its name.

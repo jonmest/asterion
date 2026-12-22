@@ -10,9 +10,13 @@ fn named[E](code: fn() -> i32 does (Ask, E)) -> i32 does E {
   handle code() { Ask.ask() => resume(2) }
 }
 
-fn both[E](hidden: fn() -> i32 does E) -> i32 does E { named(fn() hidden() * 10 + Ask.ask()) }
+fn both[E](hidden: fn() -> i32 does E) -> i32 does E {
+  named(fn() hidden() * 10 + Ask.ask())
+}
 
-fn five(code: fn() -> i32 does Ask) -> i32 { handle code() { Ask.ask() => resume(5) } }
+fn five(code: fn() -> i32 does Ask) -> i32 {
+  handle code() { Ask.ask() => resume(5) }
+}
 
 test "the hidden effect goes to the handler further out" {
   assert(five(fn() one(Ask.ask)) == 51)

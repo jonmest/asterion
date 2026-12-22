@@ -40,7 +40,9 @@ pub fn in_any[T: Decode](sets: Array[String]) -> Array[T] does Redis, Fail[Redis
 }
 
 /// How many values there are.
-pub fn len(set: String) -> usize does Redis, Fail[RedisError] { ask(cmd"scard ${set}") }
+pub fn len(set: String) -> usize does Redis, Fail[RedisError] {
+  ask(cmd"scard ${set}")
+}
 
 fn read_all[T: Decode](found: Array[Array[u8]]) -> Array[T] does Fail[RedisError] {
   found.map(fn(bytes) read(bytes))

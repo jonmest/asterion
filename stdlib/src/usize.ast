@@ -58,15 +58,38 @@ pub fn parse_hex(text: local String) -> usize does Fail[ParseError] {
 }
 
 pub fn to_i64(value: usize) -> i64 { convert_usize_to_i64(value) }
+
 pub fn to_u64(value: usize) -> u64 { convert_usize_to_u64(value) }
+
 pub fn to_f64(value: usize) -> f64 { convert_usize_to_f64(value) }
-pub fn round_to_f32(value: usize) -> f32 { convert_usize_to_f32(value) }
-pub fn try_to_i8(value: usize) -> Option[i8] { try_convert_usize_to_i8(value) }
-pub fn try_to_i16(value: usize) -> Option[i16] { try_convert_usize_to_i16(value) }
-pub fn try_to_i32(value: usize) -> Option[i32] { try_convert_usize_to_i32(value) }
-pub fn try_to_u8(value: usize) -> Option[u8] { try_convert_usize_to_u8(value) }
-pub fn try_to_u16(value: usize) -> Option[u16] { try_convert_usize_to_u16(value) }
-pub fn try_to_u32(value: usize) -> Option[u32] { try_convert_usize_to_u32(value) }
+
+pub fn round_to_f32(value: usize) -> f32 {
+  convert_usize_to_f32(value)
+}
+
+pub fn try_to_i8(value: usize) -> Option[i8] {
+  try_convert_usize_to_i8(value)
+}
+
+pub fn try_to_i16(value: usize) -> Option[i16] {
+  try_convert_usize_to_i16(value)
+}
+
+pub fn try_to_i32(value: usize) -> Option[i32] {
+  try_convert_usize_to_i32(value)
+}
+
+pub fn try_to_u8(value: usize) -> Option[u8] {
+  try_convert_usize_to_u8(value)
+}
+
+pub fn try_to_u16(value: usize) -> Option[u16] {
+  try_convert_usize_to_u16(value)
+}
+
+pub fn try_to_u32(value: usize) -> Option[u32] {
+  try_convert_usize_to_u32(value)
+}
 
 pub fn checked_add(value: usize, other: usize) -> Option[usize] {
   if value > 9007199254740991 - other {
@@ -77,7 +100,9 @@ pub fn checked_add(value: usize, other: usize) -> Option[usize] {
 }
 
 impl CheckedAdd for usize {
-  fn try_add(self, other: Self) -> Option[usize] { checked_add(self, other) }
+  fn try_add(self, other: Self) -> Option[usize] {
+    checked_add(self, other)
+  }
 }
 
 pub fn checked_sub(value: usize, other: usize) -> Option[usize] {
@@ -132,22 +157,37 @@ pub fn saturating_mul(value: usize, other: usize) -> usize {
 pub fn wrapping_add(value: usize, other: usize) -> usize {
   wrapping_add_usize(value, other)
 }
+
 pub fn wrapping_sub(value: usize, other: usize) -> usize {
   wrapping_sub_usize(value, other)
 }
+
 pub fn wrapping_mul(value: usize, other: usize) -> usize {
   wrapping_mul_usize(value, other)
 }
 
-pub fn bit_and(value: usize, other: usize) -> usize { bit_and_usize(value, other) }
-pub fn bit_or(value: usize, other: usize) -> usize { bit_or_usize(value, other) }
-pub fn bit_xor(value: usize, other: usize) -> usize { bit_xor_usize(value, other) }
-pub fn bit_not(value: usize) -> usize { bit_xor(value, 9007199254740991) }
+pub fn bit_and(value: usize, other: usize) -> usize {
+  bit_and_usize(value, other)
+}
+
+pub fn bit_or(value: usize, other: usize) -> usize {
+  bit_or_usize(value, other)
+}
+
+pub fn bit_xor(value: usize, other: usize) -> usize {
+  bit_xor_usize(value, other)
+}
+
+pub fn bit_not(value: usize) -> usize {
+  bit_xor(value, 9007199254740991)
+}
+
 /// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
 /// `count` is 53 or more, the width of `usize`; `checked_shift_left` gives `None` instead.
 pub fn shift_left(value: usize, count: usize) -> usize {
   shift_left_usize(value, count)
 }
+
 /// `value` moved `count` bits to the right. Panics if `count` is 53 or more, the width of `usize`;
 /// `checked_shift_right` gives `None` instead.
 pub fn shift_right(value: usize, count: usize) -> usize {
@@ -176,11 +216,15 @@ pub fn min(value: usize, other: usize) -> usize {
 
 /// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
 /// `None` instead.
-pub fn clamp(value: usize, low: usize, high: usize) -> usize { clamp_at("", value, low, high) }
+pub fn clamp(value: usize, low: usize, high: usize) -> usize {
+  clamp_at("", value, low, high)
+}
 
 /// `clamp`, for a caller that says where the call is (MODE-26).
 fn clamp_at(place: local String, value: usize, low: usize, high: usize) -> usize {
-  if low > high { panic_at(place, "clamp low ${low} is larger than high ${high}") }
+  if low > high {
+    panic_at(place, "clamp low ${low} is larger than high ${high}")
+  }
   if value < low { low } else if value > high { high } else { value }
 }
 
@@ -208,6 +252,7 @@ pub fn checked_pow(value: usize, exponent: u32) -> Option[usize] {
   let mut result: usize = 1
   let mut base = value
   let mut remaining = exponent
+
   while remaining > 0 {
     if remaining % 2 == 1 {
       match checked_mul(result, base) {
@@ -215,6 +260,7 @@ pub fn checked_pow(value: usize, exponent: u32) -> Option[usize] {
         None => return None
       }
     }
+
     remaining /= 2
     if remaining > 0 {
       match checked_mul(base, base) {
@@ -223,5 +269,6 @@ pub fn checked_pow(value: usize, exponent: u32) -> Option[usize] {
       }
     }
   }
+
   Some(result)
 }

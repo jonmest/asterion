@@ -6,6 +6,7 @@ fn arrays(items: local Array[i32], other: local Array[i32]) -> Bool {
   for position in 0..items.len() {
     total = total + items[position]
   }
+
   items.len() == 3
     && !items.is_empty()
     && items.get(1) == Some(20)

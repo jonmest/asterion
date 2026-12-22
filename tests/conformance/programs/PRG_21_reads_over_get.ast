@@ -22,22 +22,27 @@ fn route(request: Request) -> (Response, Array[String]) {
       reached = reached.push("find")
       resume(filter.words.concat(["${limit}"]))
     }
+
     Notes.count() => {
       reached = reached.push("count")
       resume(2)
     }
+
     Notes.add(_) => {
       reached = reached.push("add")
       resume(3)
     }
   }
+
   match response {
     Some(response) => (response, reached)
     None => (http.response(404, "not found"), reached)
   }
 }
 
-fn text(response: Response) -> String { String.from_bytes(response.body).unwrap_or("") }
+fn text(response: Response) -> String {
+  String.from_bytes(response.body).unwrap_or("")
+}
 
 fn find(words: Array[String]) -> NotesCall {
   NotesCall.Find { filter: Filter { words, newest: None }, limit: 5 }
@@ -46,13 +51,16 @@ fn find(words: Array[String]) -> NotesCall {
 test "a read is a GET with each argument as JSON in the query, and a write a POST" {
   let request = remote.request(api(), "http://127.0.0.1:9", find(["tea & cake"]))
   assert(request.method == Get)
+
   assert(
     request.url
       == "http://127.0.0.1:9/api/notes/find?filter=%7B%22words%22%3A%5B%22tea%20%26%20cake%22%5D%2C%22newest%22%3Anull%7D&limit=5",
   )
+
   assert(request.body.is_empty() && http.header(request, "content-type") == None)
   assert(http.header(request, "api-version") == Some("1"))
   assert(remote.request(api(), "", NotesCall.Count).url == "/api/notes/count")
+
   let add = remote.request(api(), "", NotesCall.Add { title: "tea" })
   assert(add.method == Post && add.url == "/api/notes/add")
   assert(remote.call_of(api(), request) == Some(find(["tea & cake"])))
@@ -75,10 +83,12 @@ test "a GET of an operation that does not only read is 405, and reaches no handl
   assert(text(response) == "{\"problem\":\"a call is sent with POST\"}")
   assert(http.header(response, "allow") == Some("POST"))
   assert(reached.is_empty())
+
   let (response, _) = route(http.request(Put, "/api/notes/count"))
   assert(response.status == 405)
   assert(text(response) == "{\"problem\":\"a call is sent with GET or POST\"}")
   assert(http.header(response, "allow") == Some("GET, POST"))
+
   let (response, _) = route(http.request(Get, "/api/notes/nope"))
   assert(response.status == 404)
 }
@@ -99,12 +109,17 @@ test "a read whose URL would be longer than 8,000 bytes is sent with POST" {
 }
 
 test "a value in the query is JSON, with + for a space, and one that is not is 400" {
-  let request =
-    http.request(Get, "/api/notes/find?limit=1&filter=%7B%22words%22:[%22green+tea%22]%7D")
+  let request = http.request(
+    Get,
+    "/api/notes/find?limit=1&filter=%7B%22words%22:[%22green+tea%22]%7D",
+  )
+
   let (response, _) = route(request)
   assert(text(response) == "[\"green tea\",\"1\"]")
+
   let (response, reached) = route(http.request(Get, "/api/notes/find?limit=one"))
   assert(response.status == 400 && reached.is_empty())
+
   assert(
     text(response)
       == "{\"problem\":\"the argument `limit` in the query is not JSON; a text is in quotes, as in `limit=%22tea%22`\"}",

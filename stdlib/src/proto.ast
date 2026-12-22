@@ -15,7 +15,9 @@ pub type File = schema.File
 
 /// Reads what `asterion proto` writes about a `.proto` file: a `FileDescriptorProto` in base64. It
 /// panics for another text.
-pub fn file(text: String, imports: Array[File]) -> File { schema.file(text, imports) }
+pub fn file(text: String, imports: Array[File]) -> File {
+  schema.file(text, imports)
+}
 
 /// A message of a `.proto` file. `asterion proto` writes the implementation.
 pub trait Message {
@@ -37,7 +39,9 @@ pub trait Enumeration {
 }
 
 /// The bytes of a message.
-pub fn encode[T: Message](message: T) -> Array[u8] { wire.join(message.to_fields()) }
+pub fn encode[T: Message](message: T) -> Array[u8] {
+  wire.join(message.to_fields())
+}
 
 /// The message in bytes. Fields that the program does not know stay in the message, in the field
 /// `unknown`, and `encode` writes them again.
@@ -88,7 +92,10 @@ fn varints[T: Eq](zero: T, to: kept fn(T) -> u64, from: kept fn(u64) -> T) -> Ki
     usual: zero,
     is_usual: fn(value: T) value == zero,
     write: fn(value: T) Varint(to(value)),
-    read: fn(found: Wire, _: u32) match found { Varint(number) => from(number), _ => other(found) },
+    read: fn(found: Wire, _: u32) match found {
+      Varint(number) => from(number)
+      _ => other(found)
+    },
   }
 }
 
@@ -131,7 +138,9 @@ fn signed(value: u64) -> i64 {
   }
 }
 
-fn low(value: u64) -> u32 { (value % 4294967296).try_to_u32().unwrap_or(0) }
+fn low(value: u64) -> u32 {
+  (value % 4294967296).try_to_u32().unwrap_or(0)
+}
 
 fn signed_low(value: u64) -> i32 { signed_32(low(value)) }
 
@@ -156,27 +165,36 @@ pub let int32: Kind[i32] = varints(0, fn(value: i32) unsigned(value.to_i64()), s
 pub let int64: Kind[i64] = varints(0, unsigned, signed)
 pub let uint32: Kind[u32] = varints(0, fn(value: u32) value.to_u64(), low)
 pub let uint64: Kind[u64] = varints(0, fn(value: u64) value, fn(value: u64) value)
+
 pub let sint32: Kind[i32] = varints(
   0,
   fn(value: i32) zigzag(value.to_i64()),
   fn(value: u64) from_zigzag(low(value).to_u64()).try_to_i32().unwrap_or(0),
 )
+
 pub let sint64: Kind[i64] = varints(0, zigzag, from_zigzag)
+
 pub let bool: Kind[Bool] =
   varints(false, fn(value: Bool) if value { 1 } else { 0 }, fn(value: u64) value != 0)
+
 pub let fixed64: Kind[u64] = fixed64s(0, fn(value: u64) value, fn(value: u64) value)
 pub let sfixed64: Kind[i64] = fixed64s(0, unsigned, signed)
 pub let double: Kind[f64] = fixed64s(0.0, fn(value: f64) value.to_bits(), f64.from_bits)
 pub let fixed32: Kind[u32] = fixed32s(0, fn(value: u32) value, fn(value: u32) value)
 pub let sfixed32: Kind[i32] = fixed32s(0, fn(value: i32) low(unsigned(value.to_i64())), signed_32)
 pub let float: Kind[f32] = fixed32s(0.0, fn(value: f32) value.to_bits(), f32.from_bits)
+
 pub let bytes: Kind[Array[u8]] = Kind {
   code: 2,
   usual: [],
   is_usual: fn(value: Array[u8]) value.is_empty(),
   write: fn(value: Array[u8]) Bytes(value),
-  read: fn(found: Wire, _: u32) match found { Bytes(bytes) => bytes, _ => other(found) },
+  read: fn(found: Wire, _: u32) match found {
+    Bytes(bytes) => bytes
+    _ => other(found)
+  },
 }
+
 pub let string: Kind[String] = Kind {
   code: 2,
   usual: "",
@@ -287,7 +305,9 @@ pub fn map[K, V](number: u32, key: Kind[K], value: Kind[V], entries: Map[K, V]) 
 pub opaque type Fields = { all: Array[Field], depth: u32 }
 
 /// Fields, to read them as `from_fields` does.
-pub fn fields_of(all: Array[Field]) -> Fields { Fields { all, depth: 0 } }
+pub fn fields_of(all: Array[Field]) -> Fields {
+  Fields { all, depth: 0 }
+}
 
 /// The field `number`, if it is there. If it is there several times, the last one counts, and
 /// messages become one, as the rules of Protocol Buffers say.
@@ -306,6 +326,7 @@ pub fn read_optional[T](
       }
     }
   }
+
   let read = kind.read
   match last {
     Some(value) => Some(read(value, fields.depth))
@@ -340,6 +361,7 @@ pub fn read_repeated[T](
 ) -> Array[T] does Fail[ProtoError] {
   let read = kind.read
   let mut values: Array[T] = []
+
   for field in fields.all {
     if field.number != number { continue }
     match field.value {
@@ -351,6 +373,7 @@ pub fn read_repeated[T](
       value => values = values.push(read(value, fields.depth))
     }
   }
+
   values
 }
 

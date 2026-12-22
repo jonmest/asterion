@@ -42,6 +42,7 @@ test "timeout returns Some when body ends in time and None when time is up" {
       7
     })
   })
+
   assert(exact_tie == None)
 }
 
@@ -58,11 +59,13 @@ test "timeout cancels tasks inside a scope and waits for their defers" {
           Async.sleep(Duration.millis(50))
           Log.write("task-after")
         })
+
         Async.sleep(Duration.millis(50))
         1
       })
     })
   })
+
   assert(result == None)
   assert(events == ["body-defer", "task-defer"])
 }
@@ -96,6 +99,7 @@ test "nested timeouts with shorter and longer limits" {
       })
     })
   })
+
   assert(both_ok == Some(Some(9)))
 }
 

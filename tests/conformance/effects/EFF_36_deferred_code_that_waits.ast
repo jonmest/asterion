@@ -28,8 +28,10 @@ test "a task cancelled while its deferred code waits finishes that code first" {
     })
     Log.write("after")
   })
+
   assert(lines == ["body done", "deferred done", "after"])
 }
+
 test "a cancelled task runs its deferred code, which can wait" {
   let lines = logged(fn() {
     let _ = async.timeout(Duration.millis(5), fn() {
@@ -42,8 +44,10 @@ test "a cancelled task runs its deferred code, which can wait" {
     })
     Log.write("after")
   })
+
   assert(lines == ["deferred after waiting", "after"])
 }
+
 test "timeout gives the result in time" {
   let lines = logged(fn() {
     let fast = async.timeout(Duration.millis(50), fn() {
@@ -56,8 +60,10 @@ test "timeout gives the result in time" {
     })
     Log.write("${fast.debug()} ${slow.debug()}")
   })
+
   assert(lines == ["Some(\"FAST\") None"])
 }
+
 test "a receive that is cancelled gives its value back" {
   let lines = logged(fn() {
     async.scope(fn(s) {
@@ -69,5 +75,6 @@ test "a receive that is cancelled gives its value back" {
       Log.write("then ${later.debug()}")
     })
   })
+
   assert(lines == ["first None", "then Some(\"ONE\")"])
 }

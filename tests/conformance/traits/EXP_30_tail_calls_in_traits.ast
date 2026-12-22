@@ -1,7 +1,9 @@
 trait Count {
   fn down(self) -> Self
   fn is_done(self) -> Bool
-  fn run(self) -> Self { if self.is_done() { self } else { self.down().run() } }
+  fn run(self) -> Self {
+    if self.is_done() { self } else { self.down().run() }
+  }
 }
 
 impl Count for i32 {
@@ -15,7 +17,9 @@ impl Count for i64 {
   fn run(self) -> i64 { if self == 0 { 5 } else { (self - 1).run() } }
 }
 
-fn repeat[T: Count](value: T) -> T { if value.is_done() { value } else { repeat(value.down()) } }
+fn repeat[T: Count](value: T) -> T {
+  if value.is_done() { value } else { repeat(value.down()) }
+}
 
 test "functions with evidence call themselves in constant space" {
   let number: i32 = 1_000_000
@@ -35,11 +39,16 @@ test "functions with a body in a trait call themselves in constant space" {
 trait Named {
   fn name(self) -> String
   fn last_name[U: Named](self, other: U, count: i32) -> String {
-    if count == 0 { self.name() } else { other.last_name(self, count - 1) }
+    if count == 0 {
+      self.name()
+    } else {
+      other.last_name(self, count - 1)
+    }
   }
 }
 
 impl Named for i32 { fn name(self) -> String { "number" } }
+
 impl Named for Bool {
   fn name(self) -> String { "truth" }
   fn last_name[U: Named](self, other: U, count: i32) -> String { "own" }

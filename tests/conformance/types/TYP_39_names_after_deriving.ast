@@ -10,13 +10,21 @@ type Status =
 pub opaque type Email = String deriving (Eq, Codec(parse))
 
 fn parse(text: String) -> Email does Fail[String] {
-  if text.contains("@") { Email(text) } else { Fail.raise("an address needs an `@`") }
+  if text.contains("@") {
+    Email(text)
+  } else {
+    Fail.raise("an address needs an `@`")
+  }
 }
 
 pub opaque type Range = { low: i32, high: i32 } deriving (Eq, Codec(ordered))
 
 fn ordered(range: Range) -> Range does Fail[String] {
-  if range.low <= range.high { range } else { Fail.raise("`low` is above `high`") }
+  if range.low <= range.high {
+    range
+  } else {
+    Fail.raise("`low` is above `high`")
+  }
 }
 
 test "`Encode`, `Decode`, and `Codec` need no import after `deriving`" {

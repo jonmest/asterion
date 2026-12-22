@@ -11,7 +11,9 @@ pub fn is_some[T](option: local Option[T]) -> Bool {
 
 /// Whether the value is `None`.
 /// also: is_empty, is_null
-pub fn is_none[T](option: local Option[T]) -> Bool { !option.is_some() }
+pub fn is_none[T](option: local Option[T]) -> Bool {
+  !option.is_some()
+}
 
 /// Changes the value, if there is one.
 ///

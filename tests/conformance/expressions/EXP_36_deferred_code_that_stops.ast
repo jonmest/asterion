@@ -17,19 +17,24 @@ test "a handler around the block" {
 // |   expressions/EXP_36_deferred_code_that_stops.ast:20 in test "a handler further out"
 test "a handler further out" {
   let _: Result[i32, Bool] = try {
-    handle work() { Log.write(_) => { Fail.raise(true); resume(()) } }
+    handle work() {
+      Log.write(_) => {
+        Fail.raise(true)
+        resume(())
+      }
+    }
   }
 }
 
 // panics: first
-// |   expressions/EXP_36_deferred_code_that_stops.ast:28 in test "a panic does not run deferred code"
+// |   expressions/EXP_36_deferred_code_that_stops.ast:33 in test "a panic does not run deferred code"
 test "a panic does not run deferred code" {
   defer panic("second")
   panic("first")
 }
 
 // panics: second
-// |   expressions/EXP_36_deferred_code_that_stops.ast:35 in test "the code that was deferred last panics first"
+// |   expressions/EXP_36_deferred_code_that_stops.ast:40 in test "the code that was deferred last panics first"
 test "the code that was deferred last panics first" {
   defer panic("first")
   defer panic("second")

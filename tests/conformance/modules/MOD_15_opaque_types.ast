@@ -1,6 +1,8 @@
 pub opaque type Age = i32
 
-pub fn parse(years: i32) -> Option[Age] { if years < 0 { None } else { Some(Age(years)) } }
+pub fn parse(years: i32) -> Option[Age] {
+  if years < 0 { None } else { Some(Age(years)) }
+}
 
 pub fn years(age: Age) -> i32 {
   let Age(years) = age

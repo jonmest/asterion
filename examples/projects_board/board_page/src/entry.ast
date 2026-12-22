@@ -1,11 +1,15 @@
 /// The form to sign in: what is typed, why it is wrong, and what can happen to it.
 
-import board_api with AccountProblem
 import std/remote with CallProblem, Problem
 
+import board_api with AccountProblem
+
 /// What is wrong with the form: the reason beside each field, and one for the form as a whole.
-pub type Errors = { name: Option[String], password: Option[String], other: Option[String] }
-  deriving (Eq, Debug, Codec)
+pub type Errors = {
+  name: Option[String],
+  password: Option[String],
+  other: Option[String],
+} deriving (Eq, Debug, Codec)
 
 pub type Entry = { name: String, password: String, errors: Errors } deriving (Eq, Debug, Codec)
 
@@ -20,9 +24,13 @@ pub type Edit =
   | Refused(Errors)
   deriving (Eq, Debug, Codec)
 
-fn no_errors() -> Errors { Errors { name: None, password: None, other: None } }
+fn no_errors() -> Errors {
+  Errors { name: None, password: None, other: None }
+}
 
-pub fn empty() -> Entry { Entry { name: "", password: "", errors: no_errors() } }
+pub fn empty() -> Entry {
+  Entry { name: "", password: "", errors: no_errors() }
+}
 
 /// The form after `edit`. A reason goes away when its field changes.
 pub fn edited(entry: Entry, edit: Edit) -> Entry {
@@ -35,7 +43,10 @@ pub fn edited(entry: Entry, edit: Edit) -> Entry {
 
 /// The account that the form holds, or the reason beside each field that is wrong.
 pub fn checked(entry: Entry) -> Result[Account, Errors] {
-  match (try board_api.name(entry.name), try board_api.password(entry.password)) {
+  match (
+    try board_api.name(entry.name),
+    try board_api.password(entry.password),
+  ) {
     (Ok(name), Ok(password)) => Ok(Account { name, password })
     (name, password) => Err(Errors { name: name.err(), password: password.err(), other: None })
   }

@@ -2,15 +2,15 @@
 /// which a server writes with `first_page`. `std/page/screen` runs the same app in the browser.
 
 import std/http with Request, Response
+import std/page with Page
 import std/page/answers with Answered
-import std/page/parts with Changes, Event, Overlap, Run, State
 import std/page/flow with Flow, Story
 import std/page/html with Html
-import std/page/routes with Routes
 import std/page/intent with Intent
 import std/page/markup
-import std/page with Page
+import std/page/parts with Changes, Event, Overlap, Run, State
 import std/page/plain
+import std/page/routes with Routes
 import std/page/session with Drawing, Pending, Session
 import std/page/terminal
 import std/page/tree
@@ -23,7 +23,9 @@ pub fn shown(app: Routes, current: Session) -> (Session, Shown) {
   let view = routes.view_of(app, current.address)
   let mut drawing = Drawing { wanted: [], places: [], named: Map.new() }
   let nodes = tree.nodes {
-    plain.design { drawing = session.drawn(current, routes.path_of(current.address), view) }
+    plain.design {
+      drawing = session.drawn(current, routes.path_of(current.address), view)
+    }
   }
   (session.redrawn(current, drawing), Shown { nodes, drawing })
 }
@@ -68,6 +70,7 @@ pub fn as_flow(key: String, overlap: Overlap, run: kept Run) -> Story[Session] {
     let is_first = Flow.decide(fn(current) began(current, key, overlap))
     if !is_first { return }
     defer Flow.decide(fn(current) (finished(current, key, overlap), ()))
+
     handle run() {
       Changes.change(place, next, named) => {
         let set = fn(current: Session) -> Session {
@@ -76,6 +79,7 @@ pub fn as_flow(key: String, overlap: Overlap, run: kept Run) -> Story[Session] {
         }
         resume(flow.change(set))
       }
+
       Changes.reload(place) =>
         resume(flow.change(fn(current) session.applied(current, Reload(place))))
       Changes.send(request) => resume(Flow.send(request))
@@ -84,10 +88,13 @@ pub fn as_flow(key: String, overlap: Overlap, run: kept Run) -> Story[Session] {
       Changes.focus(label) =>
         resume(flow.change(fn(current) session.applied(current, Focused(label))))
       Changes.start(run) => resume(Flow.start(as_flow(key, Beside, run)))
+
       State.read(place) => {
         resume(Flow.decide(fn(current) (current, session.value_at(current, place))))
       }
+
       State.slot(place) => resume(Flow.decide(fn(current) (current, current.slots.get(place))))
+
       State.updates(stream) => {
         let updates = Flow.decide(fn(current) (current, current.streams.get(stream)))
         resume(updates.unwrap_or(Listening))
@@ -136,11 +143,14 @@ pub fn settled[E](
   let mut current = start
   let mut tried: Array[String] = []
   let mut answered: usize = 0
+
   while answered < most_first_calls() {
     let (drawn, shown) = shown(app, current)
     current = drawn
+
     let left = session.pending(current, shown.drawing).filter(fn(load) !tried.contains(load.asked))
     let Some(next) = left.first() else { return current }
+
     match answer(next.load.request) {
       Some(response) => {
         answered += 1
@@ -151,6 +161,7 @@ pub fn settled[E](
       None => tried = tried.push(next.asked)
     }
   }
+
   current
 }
 
@@ -179,6 +190,7 @@ pub fn first_page[E](
       None => None
     }
   }
+
   let current = settled(app, session.start(address), reading)
   FirstPage { content: written(app, current), answers: answers.script(used) }
 }
@@ -192,6 +204,8 @@ pub fn sent_by(page: Request, call: Request) -> Request {
     name == "cookie" || name == "authorization"
   })
   let mut sent = call
-  for header in carried { sent = http.with_header(sent, header.name, header.value) }
+  for header in carried {
+    sent = http.with_header(sent, header.name, header.value)
+  }
   sent
 }

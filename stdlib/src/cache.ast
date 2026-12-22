@@ -35,18 +35,24 @@ pub fn in_memory[V, T, E](
   body: fn() -> T does (Cache[V], Clock, E),
 ) -> T does (Clock, E) {
   if most == 0 { panic("a cache needs room for at least one value") }
+
   let mut entries: Map[String, Entry[V]] = Map.new()
   let mut loading: Set[String] = Set.new()
   let mut next_order: u64 = 0
+
   handle body() {
     Cache.begin(key, now) => {
       match entries.get(key) {
         Some(entry) if now < entry.expires => {
           next_order += 1
-          entries =
-            entries.insert(key, { entry with uses: entry.uses + 1, last: now, order: next_order })
+          entries = entries.insert(key, { entry with
+            uses: entry.uses + 1,
+            last: now,
+            order: next_order,
+          })
           resume(Hit(entry.value))
         }
+
         Some(_) => {
           entries = entries.remove(key)
           if loading.contains(key) {
@@ -56,6 +62,7 @@ pub fn in_memory[V, T, E](
             resume(Miss)
           }
         }
+
         None => {
           if loading.contains(key) {
             resume(Waiting)
@@ -66,9 +73,11 @@ pub fn in_memory[V, T, E](
         }
       }
     }
+
     Cache.finish(key, value, now) => {
       loading = loading.remove(key)
       next_order += 1
+
       let entry: Entry[V] = Entry {
         value,
         expires: plus_or_far(now, ttl),
@@ -76,18 +85,22 @@ pub fn in_memory[V, T, E](
         last: now,
         order: next_order,
       }
+
       let next = entries.insert(key, entry)
       entries = evict(next, most)
       resume(())
     }
+
     Cache.fail(key) => {
       loading = loading.remove(key)
       resume(())
     }
+
     Cache.forget(key) => {
       entries = entries.remove(key)
       resume(())
     }
+
     Cache.forget_all() => {
       entries = Map.new()
       resume(())
@@ -107,6 +120,7 @@ fn evict[V](entries: Map[String, Entry[V]], most: usize) -> Map[String, Entry[V]
   while found.len() > most {
     let mut victim: Option[String] = None
     let mut victim_entry: Option[Entry[V]] = None
+
     for (key, entry) in found {
       let take = match (victim_entry, entry) {
         (None, _) => true
@@ -117,16 +131,20 @@ fn evict[V](entries: Map[String, Entry[V]], most: usize) -> Map[String, Entry[V]
         victim_entry = Some(entry)
       }
     }
+
     found = match victim {
       Some(key) => found.remove(key)
       None => found
     }
   }
+
   found
 }
 
 /// Removes `key` from the cache.
-pub fn forget[V](key: String) -> Unit does Cache[V] { Cache.forget(key) }
+pub fn forget[V](key: String) -> Unit does Cache[V] {
+  Cache.forget(key)
+}
 
 /// Removes all values from the cache.
 pub fn forget_all[V]() -> Unit does Cache[V] { Cache.forget_all() }
@@ -151,5 +169,6 @@ pub fn get_or_compute[V, E](
       }
     }
   }
+
   panic("unreachable")
 }

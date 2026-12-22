@@ -14,21 +14,26 @@ pub type Options = {
   /// The address of the server, such as `https://storage.example.com`, without the bucket.
   address: String,
   bucket: String,
+
   /// Where the keys come from. `given_keys` of `std/objects/server` makes one of two texts.
   keys: Source,
+
   /// The region that the signatures name. Servers with one region take `us-east-1`.
   region: String,
+
   /// Whether the bucket is a part of the name of the server, as in `https://photos.example.com`, and
   /// not of the path, as in `https://example.com/photos`.
   bucket_in_name: Bool,
+
   /// The address for links, if others reach the server by another name than this program does.
   link_address: Option[String],
+
   /// How often a request is sent before it fails.
   tries: i32,
+
   /// How long one try can take.
   request_limit: Duration,
-}
-  deriving (Eq)
+} deriving (Eq)
 
 /// The effects of the client.
 pub effect Client = AwsKeys, Http, Async, Clock, Random
@@ -43,12 +48,18 @@ pub fn url(
   let address = address.strip_suffix("/").unwrap_or(address)
   let path = key.split("/").map(fn(segment) http.encode_segment(segment)).join("/")
   let (scheme, name) = address.split_once("://").unwrap_or(("https", address))
+
   let place = if options.bucket_in_name {
     "${scheme}://${options.bucket}.${name}/${path}"
   } else {
     "${scheme}://${name}/${options.bucket}/${path}"
   }
-  if query.is_empty() { place } else { "${place}?${http.encode_query(query)}" }
+
+  if query.is_empty() {
+    place
+  } else {
+    "${place}?${http.encode_query(query)}"
+  }
 }
 
 /// Signs and sends a request, and gives its answer if that has a status below 300 or one of
@@ -63,6 +74,7 @@ pub fn call(
   // The body as it is kept, also if somebody packed it before it was written.
   let request = request.with_header("accept-encoding", "identity")
   let mut problem = ObjectError.NoAnswer("no request was sent")
+
   for round in 0..options.tries {
     if round > 0 { pause(round) }
     match try sent(options, request, most) {
@@ -71,22 +83,29 @@ pub fn call(
         if response.is_ok() && error.is_none() || expected.contains(response.status) {
           return response
         }
+
         let (code, message) = error.unwrap_or(("", ""))
         problem = failure(response.status, code, message)
+
         let is_busy = response.status >= 500 && response.status != 501 ||
           response.status == 429 ||
           response.status == 408 ||
           code == "InternalError" ||
           code == "SlowDown"
         if !is_busy && code != "ExpiredToken" { Fail.raise(problem) }
-        if code == "ExpiredToken" && !AwsKeys.refused(keys) { Fail.raise(problem) }
+
+        if code == "ExpiredToken" && !AwsKeys.refused(keys) {
+          Fail.raise(problem)
+        }
       }
+
       Err(Lost { error, can_pass }) => {
         problem = error
         if !can_pass { Fail.raise(problem) }
       }
     }
   }
+
   Fail.raise(problem)
 }
 
@@ -103,13 +122,19 @@ fn sent(
     Ok(keys) => keys
     Err(error) => Fail.raise(Lost { error: NotAllowed("${error}"), can_pass: false })
   }
+
   let signed = aws.sign(request, keys, options.region, "s3", Clock.now())
   match async.timeout(options.request_limit, fn() try http.send_at_most(signed, most)) {
     Some(Ok(response)) => (response, keys)
+
     Some(Err(error)) => {
-      let can_pass = match error.problem { BadUrl | NotAllowed => false, _ => true }
+      let can_pass = match error.problem {
+        BadUrl | NotAllowed => false
+        _ => true
+      }
       Fail.raise(Lost { error: NoAnswer("${error}"), can_pass })
     }
+
     None => {
       let error = ObjectError.NoAnswer("none came within ${options.request_limit}")
       Fail.raise(Lost { error, can_pass: true })
@@ -120,17 +145,27 @@ fn sent(
 /// Waits before a request is sent again: a random time below a limit that grows from 200
 /// milliseconds to 5 seconds, so that programs that failed together do not come back together.
 fn pause(round: i32) -> Unit does Async, Random {
-  let longest = if round > 5 { 5000 } else { 100 * 2.pow(round.try_to_u32().unwrap_or(0)) }
+  let longest = if round > 5 {
+    5000
+  } else {
+    100 * 2.pow(round.try_to_u32().unwrap_or(0))
+  }
   Async.sleep(Duration.millis(random.between(0, longest).to_i64()))
 }
 
 /// The name and the text of the failure in an answer. Some come with the status 200.
 fn problem_of(response: Response) -> Option[(String, String)] {
   let kind = response.header("content-type").unwrap_or("")
-  if response.is_ok() && (!kind.contains("xml") || response.body.len() > 65536) { return None }
+  if response.is_ok() && (!kind.contains("xml") || response.body.len() > 65536) {
+    return None
+  }
+
   let text = String.from_bytes(response.body).unwrap_or("")
   elements(text, "Error").first().map(fn(error) {
-    (element(error, "Code").unwrap_or(""), element(error, "Message").unwrap_or(""))
+    (
+      element(error, "Code").unwrap_or(""),
+      element(error, "Message").unwrap_or(""),
+    )
   })
 }
 
@@ -142,12 +177,20 @@ pub fn refusal(response: Response) -> ObjectError {
 
 /// What a failure means, for everything that does not depend on the request.
 fn failure(status: u16, code: String, message: String) -> ObjectError {
-  let said = if message.is_empty() { "status ${status} ${code}".trim() } else { message }
+  let said = if message.is_empty() {
+    "status ${status} ${code}".trim()
+  } else {
+    message
+  }
+
   match code {
     "NoSuchBucket" => NotAllowed("the bucket does not exist")
     _ if status == 401 || status == 403 => NotAllowed(said)
     _ if status == 408 || status == 429 || status >= 500 => NoAnswer(said)
-    _ => Rejected { code: if code.is_empty() { "${status}" } else { code }, message: said }
+    _ => Rejected {
+      code: if code.is_empty() { "${status}" } else { code },
+      message: said,
+    }
   }
 }
 
@@ -166,6 +209,7 @@ pub fn headers_of(about: About) -> Array[(String, String)] {
 fn plain(value: String) -> String {
   let characters = value.chars()
   let last = characters.len()
+
   let written = characters.enumerate().map(fn(entry) {
     let (place, character) = entry
     let code = character.code()
@@ -178,6 +222,7 @@ fn plain(value: String) -> String {
       "${character}"
     }
   })
+
   written.join("")
 }
 
@@ -190,6 +235,7 @@ pub fn info_of(key: String, response: Response, size: u64) -> Info {
     let name = header.name.to_lower()
     name.strip_prefix("x-amz-meta-").map(fn(name) (name, http.decode_segment(header.value)))
   })
+
   Info {
     key,
     size,
@@ -208,7 +254,21 @@ pub fn info_of(key: String, response: Response, size: u64) -> Info {
 
 /// A time in the form of HTTP, such as `Wed, 21 Oct 2026 07:28:00 GMT`.
 fn http_time(text: String) -> Time {
-  let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+  let months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ]
+
   let words = text.split(" ")
   let word = fn(place: usize) words.get(place).unwrap_or("")
   let month = months.position(fn(name) name == word(2)).unwrap_or(0) + 1
@@ -217,7 +277,9 @@ fn http_time(text: String) -> Time {
 }
 
 /// A time that the server gave, or the start of 1970 if it cannot be read.
-pub fn time_of(text: String) -> Time { (try Time.parse(text)).unwrap_or(Time.from_unix_millis(0)) }
+pub fn time_of(text: String) -> Time {
+  (try Time.parse(text)).unwrap_or(Time.from_unix_millis(0))
+}
 
 /// The insides of all elements with this name in XML, which no element with the same name is in.
 pub fn elements(xml: String, name: String) -> Array[String] {
@@ -247,5 +309,9 @@ pub fn element(xml: String, name: String) -> Option[String] {
 
 /// A text as it is written inside of XML.
 pub fn escaped(text: String) -> String {
-  text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+  text
+    .replace("&", "&amp;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
+    .replace("\"", "&quot;")
 }

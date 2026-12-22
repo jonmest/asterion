@@ -22,17 +22,24 @@ test "clauses that wait get the value of the clause that stops" {
 
 test "only its own handle ends" {
   let result = handle {
-    let inner = handle Log.write(5) { Log.write(value) => value, return _ => 0 }
+    let inner = handle Log.write(5) {
+      Log.write(value) => value
+      return _ => 0
+    }
     Log.write(inner)
     1
   } {
     Log.write(value) => value * 2
   }
+
   assert(result == 10)
 }
 
 test "the return clause does not run" {
-  let result = handle work() { Log.write(_) => None, return value => Some(value) }
+  let result = handle work() {
+    Log.write(_) => None
+    return value => Some(value)
+  }
   match result {
     None => ()
     Some(_) => panic("the code was not stopped")

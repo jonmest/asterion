@@ -7,7 +7,9 @@ fn formats() -> Array[Format] { [Gzip, Zlib, Deflate, Zstd, Brotli] }
 /// Text that repeats itself, with `count` lines.
 fn lines(count: i32) -> Array[u8] {
   let mut parts: List[String] = []
-  for number in 0..count { parts = ["line ${number} of a long letter\n", ..parts] }
+  for number in 0..count {
+    parts = ["line ${number} of a long letter\n", ..parts]
+  }
   parts.reverse().to_array().join("").to_bytes()
 }
 
@@ -59,10 +61,13 @@ test "bytes of other programs" {
     0,
   ]
   assert(try compress.unpack(Gzip, gzip) == Ok("hello".to_bytes()))
+
   let zlib = [120, 156, 203, 72, 205, 201, 201, 7, 0, 6, 44, 2, 21]
   assert(try compress.unpack(Zlib, zlib) == Ok("hello".to_bytes()))
+
   let zstd = [40, 181, 47, 253, 32, 5, 41, 0, 0, 104, 101, 108, 108, 111]
   assert(try compress.unpack(Zstd, zstd) == Ok("hello".to_bytes()))
+
   // Two after each other are one.
   assert(try compress.unpack(Gzip, gzip.concat(gzip)) == Ok("hellohello".to_bytes()))
 }
@@ -71,19 +76,30 @@ test "broken bytes" {
   for format in formats() {
     let small = compress.pack(format, lines(100))
     let cut = try compress.unpack(format, small.take(small.len() - 6))
-    assert(match cut { Err(Broken { format: found, .. }) => found == format, _ => false })
+
+    assert(match cut {
+      Err(Broken { format: found, .. }) => found == format
+      _ => false
+    })
+
     let more = try compress.unpack(format, small.concat("more".to_bytes()))
-    assert(match more { Err(Broken { .. }) => true, _ => false })
+    assert(match more {
+      Err(Broken { .. }) => true
+      _ => false
+    })
   }
+
   let shown = match try compress.unpack(Gzip, "hello".to_bytes()) {
     Ok(_) => ""
     Err(error) => "${error}"
   }
   assert(shown.starts_with("the bytes are not gzip: "))
+
   let short = match try compress.unpack(Zlib, [120, 156, 203]) {
     Ok(_) => ""
     Err(error) => "${error}"
   }
+
   assert(short == "the bytes are not zlib: they end too early")
 }
 
@@ -107,10 +123,12 @@ fn through(
 ) -> (Array[u8], usize) does Fail[CompressError] {
   let mut parts: List[Array[u8]] = []
   let mut largest: usize = 0
+
   let keep = fn(part: Array[u8]) {
     parts = [part, ..parts]
     largest = if part.len() > largest { part.len() } else { largest }
   }
+
   {
     with unpack = compress.unpack_parts(format, keep)
     with write = compress.pack_parts(format, unpack)
@@ -121,6 +139,7 @@ fn through(
       start = end
     }
   }
+
   (parts.reverse().to_array().flatten(), largest)
 }
 

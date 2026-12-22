@@ -13,6 +13,7 @@ test "every type knows its ends" {
   assert(i32.largest().checked_add(1) == None && i32.smallest().checked_sub(1) == None)
   assert(f64.largest().is_finite() && !(f64.largest() * 1.0000000000000002).is_finite())
   assert(f64.smallest() == -f64.largest())
+
   let more: f32 = 1.0000002
   assert(f32.largest().is_finite() && !(f32.largest() * more).is_finite())
   assert(f32.smallest() == -f32.largest())
@@ -26,6 +27,7 @@ test "the number pi" {
 test "text with a number of decimal places" {
   assert(2.5.with_places(2) == "2.50" && 2.0.with_places(0) == "2")
   assert((2.0 / 3.0).with_places(2) == "0.67" && (1.0 / 3.0).with_places(1) == "0.3")
+
   // The digits that are shown are rounded, and the middle goes away from zero.
   assert(1.005.with_places(2) == "1.01" && 0.125.with_places(2) == "0.13")
   assert((-0.125).with_places(2) == "-0.13" && (-0.001).with_places(2) == "0.00")
@@ -35,6 +37,7 @@ test "text with a number of decimal places" {
   assert(1.5e-7.with_places(8) == "0.00000015" && 1.5e-7.with_places(7) == "0.0000002")
   assert((1.0 / 0.0).with_places(2) == "Infinity" && (-1.0 / 0.0).with_places(2) == "-Infinity")
   assert((0.0 / 0.0).with_places(2) == "NaN")
+
   let tenth: f32 = 0.1
   assert(tenth.with_places(3) == "0.100")
   assert("${(0.256 * 100.0).with_places(1)} %" == "25.6 %")
@@ -56,21 +59,26 @@ test "reading hexadecimal digits" {
   assert(
     (try i8.parse_hex("-80")) == Ok(-128) && (try i8.parse_hex("80")) == Err(ParseError.OutOfRange),
   )
+
   assert((try i16.parse_hex("7fff")) == Ok(32767))
   assert((try i64.parse_hex("-8000000000000000")) == Ok(i64.smallest()))
   assert((try i64.parse_hex("8000000000000000")) == Err(ParseError.OutOfRange))
   assert((try i64.parse_hex("-8000000000000001")) == Err(ParseError.OutOfRange))
+
   assert(
     (try u8.parse_hex("0ff")) == Ok(255) && (try u8.parse_hex("100")) == Err(ParseError.OutOfRange),
   )
+
   assert((try u16.parse_hex("10000")) == Err(ParseError.OutOfRange))
   assert(
     (try u32.parse_hex("-0")) == Ok(0) && (try u32.parse_hex("-1")) == Err(ParseError.OutOfRange),
   )
+
   assert((try u64.parse_hex("ffffffffffffffff")) == Ok(u64.largest()))
   assert((try u64.parse_hex("10000000000000000")) == Err(ParseError.OutOfRange))
   assert((try usize.parse_hex("1fffffffffffff")) == Ok(usize.largest()))
   assert((try usize.parse_hex("20000000000000")) == Err(ParseError.OutOfRange))
+
   for text in ["", "-", "0xff", "g", " f", "f f", "--1", "+1"] {
     assert((try i32.parse_hex(text)) == Err(ParseError.NotANumber))
   }

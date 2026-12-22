@@ -34,18 +34,22 @@ test "control characters cannot be in text" {
     problem("\"\u{0}\"")
       == "character 2: a string cannot contain this character. Write it as `\\u00XX`",
   )
+
   assert(
     problem("\"\u{1}\"")
       == "character 2: a string cannot contain this character. Write it as `\\u00XX`",
   )
+
   assert(
     problem("\"a\nb\"")
       == "character 3: a string cannot contain this character. Write it as `\\u00XX`",
   )
+
   assert(
     problem("\"a\tb\"")
       == "character 3: a string cannot contain this character. Write it as `\\u00XX`",
   )
+
   assert(
     problem("\"a\rb\"")
       == "character 3: a string cannot contain this character. Write it as `\\u00XX`",

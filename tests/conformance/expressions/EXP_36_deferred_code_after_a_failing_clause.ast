@@ -1,7 +1,10 @@
 // A clause fails without resume while deferred code waits; a clause that the deferred code calls
 // on the way resumes, and the failure goes on.
 
-effect Count { fn next() -> Unit; fn more() -> Unit }
+effect Count {
+  fn next() -> Unit
+  fn more() -> Unit
+}
 
 fn failing() -> String does Count {
   defer Count.next()
@@ -24,5 +27,6 @@ test "a clause fails without resume, and deferred code calls a clause that resum
       }
     }
   }
+
   assert(result == Err("failed"))
 }

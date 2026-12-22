@@ -6,8 +6,7 @@ import std/clock with Duration, Time
 import std/json as json_mod with Decode, DecodeError, Encode
 
 /// A name and a value that go with a message, next to its key and its value.
-pub type Header = { name: String, value: Array[u8] }
-  deriving (Eq, Debug)
+pub type Header = { name: String, value: Array[u8] } deriving (Eq, Debug)
 
 /// A message to send. Messages of a topic with the same key go to the same partition, so they
 /// stay in order. A topic that keeps only the last message of each key forgets a key whose
@@ -17,17 +16,17 @@ pub type Message = {
   key: Option[Array[u8]],
   value: Option[Array[u8]],
   headers: Array[Header],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// Where Kafka keeps a message: its topic, one of the partitions of the topic, and the number of
 /// the message in the partition.
-pub type Place = { topic: String, partition: i32, offset: i64 }
-  deriving (Eq, Debug)
+pub type Place = { topic: String, partition: i32, offset: i64 } deriving (Eq, Debug)
 
 /// Such as `orders/0/17`.
 impl Display for Place {
-  fn display(self) -> String { "${self.topic}/${self.partition}/${self.offset}" }
+  fn display(self) -> String {
+    "${self.topic}/${self.partition}/${self.offset}"
+  }
 }
 
 /// A message that came.
@@ -38,20 +37,23 @@ pub type Received = {
   key: Option[Array[u8]],
   value: Option[Array[u8]],
   headers: Array[Header],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// Why Kafka did not do what was asked.
 pub type KafkaError =
   /// No server could be reached, or it refused the login, with the reason.
   | NotConnected(String)
+
   /// A time limit ran out. The text says whether a message may have been kept.
   | TimedOut(String)
+
   /// There is no topic with this name.
   | NoTopic(String)
+
   /// The server refused for another reason, with the name that Kafka gives it, such as
   /// `TOPIC_AUTHORIZATION_FAILED`. The name is empty if the client refused already.
   | Rejected { code: String, message: String }
+
   /// The value of a message is not what the program reads it as.
   | Unreadable { place: Place, problem: String }
   deriving (Eq, Debug)
@@ -75,7 +77,9 @@ pub fn bytes(topic: String, value: Array[u8]) -> Message {
 }
 
 /// Makes a message with a text.
-pub fn text(topic: String, value: local String) -> Message { bytes(topic, value.to_bytes()) }
+pub fn text(topic: String, value: local String) -> Message {
+  bytes(topic, value.to_bytes())
+}
 
 /// Makes a message with a value as JSON.
 pub fn json[T: Encode](topic: String, value: T) -> Message {
@@ -95,7 +99,12 @@ pub fn with_header(message: Message, name: String, value: local String) -> Messa
 /// A message for another topic with the key, the value, and the headers of one that came, such as
 /// for the messages that a program could not handle.
 pub fn forward(received: Received, topic: String) -> Message {
-  Message { topic, key: received.key, value: received.value, headers: received.headers }
+  Message {
+    topic,
+    key: received.key,
+    value: received.value,
+    headers: received.headers,
+  }
 }
 
 /// Reads the value of a message from JSON. Fails with `Unreadable` if it is something else.
@@ -149,8 +158,7 @@ pub type Group = {
   start: Start,
   /// How many messages this member handles at the same time, each of another partition.
   at_once: usize,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// A group that starts with the oldest messages, and at most 10 messages at the same time.
 pub fn group(name: String, topics: Array[String]) -> Group {
@@ -172,13 +180,17 @@ pub effect Messages {
   /// Sends messages in their order, and waits until every one is kept. If it fails, some of them
   /// may be kept.
   fn send(messages: Array[Message]) -> Array[Place] does Fail[KafkaError]
+
   /// Becomes a member of a group.
   fn join(group: Group) -> Member does Fail[KafkaError]
+
   /// Waits for a message of a partition of which no message is being handled. `None` says that no
   /// more will come, which Kafka never says, but a handler for tests does.
   fn next(member: Member) -> Option[Received] does Fail[KafkaError]
+
   /// Says that a message is done. It does not wait.
   fn done(member: Member, place: Place) -> Unit
+
   /// Ends the membership, and waits until Kafka knows which messages are done.
   fn leave(member: Member) -> Unit
 }
@@ -204,6 +216,7 @@ pub fn consume[E](
 ) -> Unit does Messages, Async, Fail[KafkaError], E {
   let member = Messages.join(group)
   defer Messages.leave(member)
+
   async.scope(fn(scope) {
     for _ in 0..group.at_once.max(1) {
       async.start(scope, fn() {
@@ -251,16 +264,22 @@ pub opaque type Client = { number: i64 }
 pub effect Kafka {
   /// Connects to a server, so that wrong ones or a wrong password are a failure at once.
   fn open(options: Options) -> Client does Fail[KafkaError]
+
   /// Like `Messages.send`.
   fn send(client: local Client, messages: Array[Message]) -> Array[Place] does Fail[KafkaError]
+
   /// Like `Messages.join`.
   fn join(client: local Client, group: Group) -> Member does Fail[KafkaError]
+
   /// Like `Messages.next`.
   fn next(member: Member) -> Option[Received] does Fail[KafkaError]
+
   /// Like `Messages.done`.
   fn done(member: Member, place: Place) -> Unit
+
   /// Like `Messages.leave`.
   fn leave(member: Member) -> Unit
+
   /// Closes the connections.
   fn close(client: Client) -> Unit
 }
@@ -301,6 +320,7 @@ pub fn in_memory[T, E](
 ) -> (T, Array[Message]) does E {
   let mut log: Array[Stored] = add_all([], given)
   let mut members: Array[Group] = []
+
   // The members that handle a message, with their groups and the topics of the messages.
   let mut busy: Array[(i64, String, String)] = []
   handle body() {
@@ -309,6 +329,7 @@ pub fn in_memory[T, E](
       log = add_all(log, messages)
       resume(Ok(log.skip(before).map(fn(one) one.place)))
     }
+
     Messages.join(group) => {
       let is_known = members.any(fn(member) member.name == group.name)
       if group.start == Newest && !is_known {
@@ -317,6 +338,7 @@ pub fn in_memory[T, E](
       members = members.push(group)
       resume(Ok(Member { number: members.len().to_i64() - 1 }))
     }
+
     Messages.next(member) => {
       let group = group_of(members, member)
       let found = log.find(fn(one) {
@@ -324,28 +346,34 @@ pub fn in_memory[T, E](
           && !one.done.contains(group.name)
           && !busy.any(fn(other) other.1 == group.name && other.2 == one.place.topic)
       })
-      resume(
-        Ok(match found {
-          None => None
-          Some(one) => {
-            busy = busy.push((member.number, group.name, one.place.topic))
-            Some(arrived(one))
-          }
-        }),
-      )
+
+      resume(Ok(match found {
+        None => None
+        Some(one) => {
+          busy = busy.push((member.number, group.name, one.place.topic))
+          Some(arrived(one))
+        }
+      }))
     }
+
     Messages.done(member, place) => {
       let name = group_of(members, member).name
       busy = busy.filter(fn(one) one != (member.number, name, place.topic))
       log = log.map(fn(one) {
-        if one.place == place { { one with done: one.done.push(name) } } else { one }
+        if one.place == place {
+          { one with done: one.done.push(name) }
+        } else {
+          one
+        }
       })
       resume(())
     }
+
     Messages.leave(member) => {
       busy = busy.filter(fn(one) one.0 != member.number)
       resume(())
     }
+
     return value => (value, log.map(fn(one) one.message))
   }
 }

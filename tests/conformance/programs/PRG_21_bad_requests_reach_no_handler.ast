@@ -8,8 +8,7 @@ type Item = { name: String, count: u8 } deriving (Eq, Debug, Codec)
 
 type Status = Open | Closed deriving (Eq, Debug, Codec)
 
-opaque type Quantity = i32
-  deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
+opaque type Quantity = i32 deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
 
 fn quantity(count: i32) -> Quantity does Fail[String] {
   if count >= 1 && count <= 99 {
@@ -79,18 +78,22 @@ test "a parameter of the wrong type, or a bad Char, is refused" {
     text(refused("small", "{\"n\":\"x\"}"))
       == "{\"problem\":\"n: expected a whole number, found a string\"}",
   )
+
   assert(
     text(refused("title", "{\"text\":1}"))
       == "{\"problem\":\"text: expected a string, found a number\"}",
   )
+
   assert(
     text(refused("title", "{\"text\":null}"))
       == "{\"problem\":\"text: expected a string, found null\"}",
   )
+
   assert(
     text(refused("letter", "{\"ch\":\"ab\"}"))
       == "{\"problem\":\"ch: expected a string with one character, found a string\"}",
   )
+
   assert(
     text(refused("title", "{\"text\":\"\\ud800\"}"))
       == "{\"problem\":\"character 11: half of a character, without its other half\"}",
@@ -115,14 +118,17 @@ test "a record or variant parameter that does not fit is refused" {
     text(refused("item", "{\"item\":{\"name\":\"a\"}}"))
       == "{\"problem\":\"item: the field `count` is missing\"}",
   )
+
   assert(
     text(refused("item", "{\"item\":{\"name\":\"a\",\"count\":\"x\"}}"))
       == "{\"problem\":\"item.count: expected a whole number, found a string\"}",
   )
+
   assert(
     text(refused("status", "{\"status\":\"Gone\"}"))
       == "{\"problem\":\"status: there is no variant `Gone`\"}",
   )
+
   assert(
     text(refused("status", "{\"status\":{}}"))
       == "{\"problem\":\"status: expected a string, found an object\"}",

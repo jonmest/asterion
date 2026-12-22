@@ -15,13 +15,21 @@ fn work() -> i32 does Trace {
 }
 
 fn shape(span: Span) -> (String, String, Option[String]) {
-  (span.name, span.place.span.skip(14), span.parent.map(fn(parent) parent.skip(14)))
+  (
+    span.name,
+    span.place.span.skip(14),
+    span.parent.map(fn(parent) parent.skip(14)),
+  )
 }
 
 test "a span belongs to the one around it, and all to one trace" {
   let (result, spans) = trace.collected(work)
   assert(result == 3)
-  let expected = [("count", "02", Some("01")), ("send", "03", Some("01")), ("work", "01", None)]
+  let expected = [
+    ("count", "02", Some("01")),
+    ("send", "03", Some("01")),
+    ("work", "01", None),
+  ]
   assert(spans.map(shape) == expected)
   assert(spans.all(fn(span) span.place.trace == spans[0].place.trace && !span.has_failed))
   assert(spans[2].fields == [log.field("item", "tea")])
@@ -38,6 +46,7 @@ test "a span that a failure leaves has failed, and tasks belong to the span arou
       }
     }
   }
+
   assert(result == Err("no disk"))
   assert(spans.map(shape) == [("task", "02", Some("01")), ("all", "01", None)])
   assert(spans.map(fn(span) span.has_failed) == [false, true])
@@ -117,6 +126,7 @@ test "a program that keeps no spans still passes the trace of its caller on" {
 fn simulated[T](body: fn() -> T does (Async, Clock, Random)) -> T {
   let mut looks: i64 = 0
   with async.simulate
+
   handle body() {
     Clock.now() => {
       looks = looks + 1
@@ -142,20 +152,29 @@ fn sent(
     log.collected { against(answer) { trace.sent_to(url(), "orders", body) } }
   }
   assert(asked.all(fn(request) request.method == Post && request.url == url()))
-  (asked.map(fn(request) String.from_bytes(request.body).unwrap_or("")), entries)
+  (
+    asked.map(fn(request) String.from_bytes(request.body).unwrap_or("")),
+    entries,
+  )
 }
 
 test "spans are sent as OTLP in JSON" {
   let (texts, entries) = sent(fn(_) Ok(200)) {
-    let fields = [log.field("item", "tea"), log.field("count", 2), log.field("share", 0.5)]
+    let fields = [
+      log.field("item", "tea"),
+      log.field("count", 2),
+      log.field("share", 0.5),
+    ]
     let _ = try trace.span("place", fields.push(log.field("tags", ["a", "b"]))) { Fail.raise(1) }
   }
+
   let attributes = [
     "{\"key\":\"item\",\"value\":{\"stringValue\":\"tea\"}}",
     "{\"key\":\"count\",\"value\":{\"intValue\":\"2\"}}",
     "{\"key\":\"share\",\"value\":{\"doubleValue\":0.5}}",
     "{\"key\":\"tags\",\"value\":{\"stringValue\":\"[\\\"a\\\",\\\"b\\\"]\"}}",
   ].join(",")
+
   let resource =
     "{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"orders\"}}]}"
   let span = [
@@ -164,13 +183,9 @@ test "spans are sent as OTLP in JSON" {
     "\"endTimeUnixNano\":\"1766000000002000000\",\"attributes\":[${attributes}]",
     "\"status\":{\"code\":2}}",
   ].join(",")
+
   let scope = "{\"scope\":{\"name\":\"asterion\"},\"spans\":[${span}]}"
-  assert(
-    texts
-      == [
-        "{\"resourceSpans\":[{\"resource\":${resource},\"scopeSpans\":[${scope}]}]}",
-      ],
-  )
+  assert(texts == ["{\"resourceSpans\":[{\"resource\":${resource},\"scopeSpans\":[${scope}]}]}"])
   assert(entries == [])
 }
 
@@ -182,39 +197,42 @@ test "spans go together once a second, and none is sent for a trace that the cal
     let ignored = asking("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00")
     let _ = trace.request(ignored) { http.response(200, "") }
   }
+
   let names = texts.map(
     fn(text) ["one", "two", "three", "GET"].filter(fn(name) {
       text.contains("\"name\":\"${name}")
     }),
   )
+
   assert(names == [["one", "two"], ["three"]])
 }
 
 test "a collector that does not answer is in the log once, and again when it works" {
   let mut count = 0
-  let (_, entries) = sent(fn(_) {
-    count = count + 1
-    if count == 1 {
-      Err(HttpError { url: url(), problem: Refused("no") })
-    } else if count == 2 {
-      Async.sleep(Duration.seconds(60))
-      Ok(200)
-    } else {
-      Ok(if count == 3 { 500 } else { 200 })
-    }
-  }) {
+  let (_, entries) = sent(
+    fn(_) {
+      count = count + 1
+      if count == 1 {
+        Err(HttpError { url: url(), problem: Refused("no") })
+      } else if count == 2 {
+        Async.sleep(Duration.seconds(60))
+        Ok(200)
+      } else {
+        Ok(if count == 3 { 500 } else { 200 })
+      }
+    },
+  ) {
     for _ in 0..30 {
       trace.span("one", []) { () }
       Async.sleep(Duration.seconds(1))
     }
   }
-  assert(
-    entries.map(fn(entry) entry.message)
-      == [
-        "traces cannot be sent and are lost",
-        "traces are sent again",
-      ],
-  )
+
+  assert(entries.map(fn(entry) entry.message) == [
+    "traces cannot be sent and are lost",
+    "traces are sent again",
+  ])
+
   assert(entries[0].level == Warning)
 }
 

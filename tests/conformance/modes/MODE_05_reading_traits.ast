@@ -19,9 +19,20 @@ fn same(a: local Name, b: local Name) -> Bool {
 fn ordered(a: local Name, b: local Name) -> Ordering {
   let by_function = Ord.compare(a, b)
   let by_method = a.compare(b)
-  let by_operator =
-    if a < b { Ordering.Less } else if a > b { Ordering.Greater } else { Ordering.Equal }
-  if by_function == by_method && by_method == by_operator { by_function } else { Ordering.Equal }
+
+  let by_operator = if a < b {
+    Ordering.Less
+  } else if a > b {
+    Ordering.Greater
+  } else {
+    Ordering.Equal
+  }
+
+  if by_function == by_method && by_method == by_operator {
+    by_function
+  } else {
+    Ordering.Equal
+  }
 }
 
 fn texts(name: local Name) -> String {
@@ -39,17 +50,25 @@ fn smallest[T: Ord](items: local Array[T]) -> Option[usize] {
   best
 }
 
-fn age(ages: local Map[String, i32], key: local String) -> Option[i32] { ages.get(key) }
+fn age(ages: local Map[String, i32], key: local String) -> Option[i32] {
+  ages.get(key)
+}
 
 fn ages_of(ages: local Map[String, i32], key: local String) -> i32 {
   ages.get_or(key, 0) + ages.get_or_else(key, fn() 0) + if ages.contains(key) { 1 } else { 0 }
 }
 
-fn without(ages: Map[String, i32], key: local String) -> Map[String, i32] { ages.remove(key) }
+fn without(ages: Map[String, i32], key: local String) -> Map[String, i32] {
+  ages.remove(key)
+}
 
-fn in_set(names: local Set[String], name: local String) -> Bool { names.contains(name) }
+fn in_set(names: local Set[String], name: local String) -> Bool {
+  names.contains(name)
+}
 
-fn set_without(names: Set[String], name: local String) -> Set[String] { names.remove(name) }
+fn set_without(names: Set[String], name: local String) -> Set[String] {
+  names.remove(name)
+}
 
 // [MODE-05]
 test "the functions of Eq, Ord, Display, and Debug read a local value, as the operators do" {

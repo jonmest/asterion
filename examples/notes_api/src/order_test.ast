@@ -3,19 +3,20 @@
 /// it to the page of `examples/notes_components` later, against the real code of the service, in
 /// one process.
 
-import notes_components/app
-import notes_components/draft with Draft
-import notes_shared with Change, NoteInput, Notes, api
 import std/async with Async, Channel, Publisher
 import std/clock with from_unix_millis
 import std/http with Http
 import std/json with Json
-import std/remote with Heard, Versioned
-import routes with Changes, Requests
-import storage with Store
 import std/page/data
 import std/page/render
 import std/page/session with Pending, Session
+import std/remote with Heard, Versioned
+
+import notes_components/app
+import notes_components/draft with Draft
+import notes_shared with Change, NoteInput, Notes, api
+import routes with Changes, Requests
+import storage with Store
 
 /// Runs `body` with the service's notes in memory, its changes published to the channel that it
 /// gets, and `Http` answered by the service.
@@ -72,8 +73,7 @@ fn add(title: String, published: Channel[Versioned[Change]]) -> session.Change d
 }
 
 fn titles(page: Drawn) -> Array[String] {
-  render
-    .written(app.app(), page.current)
+  render.written(app.app(), page.current)
     .split("<li ")
     .filter_map(fn(row: String) -> Option[String] {
       match row.split_once("<h2>") {
@@ -115,6 +115,7 @@ test "during a search, the answer of an older load does not hide a newer one" {
     let query = listed.current.places.first().unwrap_or("")
     let searching = after(listed, Set { place: query, value: Json.Text("tea"), named: None })
     let found = after(searching, list_now(searching))
+
     // Each change during the search loads the list again, and the two answers come in the
     // opposite order.
     let first_change = after(found, add("Green tea", published))
@@ -124,5 +125,6 @@ test "during a search, the answer of an older load does not hide a newer one" {
     let with_older = after(with_newer, older)
     (titles(with_newer), titles(with_older))
   })
+
   assert(shown == (["Tea cake", "Green tea"], ["Tea cake", "Green tea"]))
 }

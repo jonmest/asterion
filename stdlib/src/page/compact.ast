@@ -2,8 +2,8 @@
 /// a change of its own: the labels are inside the fields, a section is a `fieldset`, a list is
 /// made of `div` elements, and every class starts with `c-`.
 
-import std/page/intent with Kind, Part, Piece, Intent
 import std/page with Page
+import std/page/intent with Intent, Kind, Part, Piece
 
 fn open[Event](name: String, class: String) -> Unit does Page[Event] {
   Page.open(name)
@@ -16,17 +16,21 @@ fn begin[Event](part: Part) -> Unit does Page[Event] {
       open("div", "c-screen")
       page.element("header") { page.text(title) }
     }
+
     Section(title) => {
       open("fieldset", "c-section")
       page.element("legend") { page.text(title) }
     }
+
     List => open("div", "c-list")
+
     Row { key, title } => {
       Page.open("div")
       page.key(key)
       page.class("c-row")
       page.element("strong") { page.text(title) }
     }
+
     Actions => open("span", "c-actions")
   }
 }
@@ -46,6 +50,7 @@ fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
         OneLine | Secret => "input"
         Long => "textarea"
       }
+
       page.element(tag) {
         page.class("c-field")
         page.attribute("name", intent.name_of(label))
@@ -56,6 +61,7 @@ fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
         page.on_input(on_change)
       }
     }
+
     Check { label, is_on, on_change } => page.label {
       page.class("c-check")
       page.input {
@@ -66,6 +72,7 @@ fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
       }
       page.text(label)
     }
+
     Choice { label, value, all, on_change } => page.element("select") {
       page.class("c-field")
       page.attribute("name", intent.name_of(label))
@@ -74,19 +81,23 @@ fn show[Event](piece: Piece[Event]) -> Unit does Page[Event] {
       page.on_input(on_change)
       intent.options(value, all)
     }
+
     Action { label, kind, press, ready } => page.button {
       page.class(button_class(kind))
       intent.pressed(press, ready)
       page.text(label)
     }
+
     Line(content) => page.span {
       page.class("c-line")
       page.text(content)
     }
+
     State(content) => page.element("em") {
       page.class("c-state")
       page.text(content)
     }
+
     Problem(message) => page.element("strong") {
       page.class("c-problem")
       page.text(message)

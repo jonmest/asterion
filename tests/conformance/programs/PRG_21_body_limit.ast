@@ -42,11 +42,14 @@ test "a body of 1 MiB is taken and a larger one is refused before it is decoded"
   let at_limit = "{}${" ".repeat(1048576 - 2)}"
   let response = post(default_route, at_limit)
   assert(response.status == 200 && text(response) == "0")
+
   let invalid = "{${" ".repeat(1048576)}"
   let refused = post(default_route, invalid)
   assert(refused.status == 413)
+
   let why = "the body is larger than 1048576 bytes"
   assert(text(refused) == "{\"problem\":\"${why}\"}")
+
   assert(
     remote.read(api(), Ok(refused)).err()
       == Some(CallProblem.Refused { status: 413, message: why }),
@@ -57,11 +60,14 @@ test "answer_within changes the limit for one API" {
   let at_limit = "{}${" ".repeat(30)}"
   let response = post(small_route, at_limit)
   assert(response.status == 200 && text(response) == "0")
+
   let over = "{}${" ".repeat(31)}"
   let refused = post(small_route, over)
   assert(refused.status == 413)
+
   let why = "the body is larger than 32 bytes"
   assert(text(refused) == "{\"problem\":\"${why}\"}")
+
   assert(
     remote.read(api(), Ok(refused)).err()
       == Some(CallProblem.Refused { status: 413, message: why }),

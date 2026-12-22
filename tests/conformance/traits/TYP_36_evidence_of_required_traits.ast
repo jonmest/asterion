@@ -28,8 +28,14 @@ impl[T: Cost] Cost for Pair[T] {}
 impl[T: Heavy] Heavy for Pair[T] {}
 
 fn size_of[T: Size](value: T) -> i32 { value.size() }
-fn through[T: Heavy](value: T) -> i32 { size_of(value) + value.cost() }
-fn paired[T: Heavy](value: T) -> i32 { through(Pair { left: value, right: value }) }
+
+fn through[T: Heavy](value: T) -> i32 {
+  size_of(value) + value.cost()
+}
+
+fn paired[T: Heavy](value: T) -> i32 {
+  through(Pair { left: value, right: value })
+}
 
 test "a bound reaches the traits that its trait requires" {
   assert(through(Crate { side: 2 }) == 24)
@@ -40,18 +46,28 @@ test "evidence made from a type parameter carries the required traits" {
   assert(paired(Pair { left: Crate { side: 1 }, right: Crate { side: 2 } }) == 24)
 }
 
-fn apply[A, B](value: A, function: fn(A) -> B) -> B { function(value) }
+fn apply[A, B](value: A, function: fn(A) -> B) -> B {
+  function(value)
+}
 
 fn weight_of[T: Heavy]() -> fn(T) -> i32 { T.weight }
 
 test "functions of traits of made evidence are values" {
-  assert(apply(Pair { left: Crate { side: 3 }, right: Crate { side: 4 } }, weight_of()) == 31)
+  assert(
+    apply(
+      Pair { left: Crate { side: 3 }, right: Crate { side: 4 } },
+      weight_of(),
+    )
+      == 31,
+  )
 }
 
 trait Label { fn label[S: Size](self, other: S) -> String }
 
 impl Label for Bool {
-  fn label[S: Size](self, other: S) -> String { if self { "${other.size()}" } else { "none" } }
+  fn label[S: Size](self, other: S) -> String {
+    if self { "${other.size()}" } else { "none" }
+  }
 }
 
 impl[T: Label] Label for Pair[T] {

@@ -5,36 +5,45 @@ test "changing the variables of the ends in the body does not change the range" 
   let mut first = 0
   let mut last = 3
   let mut seen = ""
+
   for i in first..last {
     first = first + 5
     last = last + 5
     seen = "${seen}${i}"
   }
+
   assert(seen == "012")
   assert(first == 15 && last == 18)
+
   let mut more = 2
   let mut rounds = 0
+
   for _ in 0..=more {
     more = more - 1
     rounds = rounds + 1
   }
+
   assert(rounds == 3 && more == -1)
 }
 
 test "continue in the last round of a range that ends at the largest number" {
   let mut rounds = 0
   let mut sum = 0u8
+
   for i in 250u8..=255u8 {
     rounds = rounds + 1
     if i == 255 { continue }
     sum = sum + 1
   }
+
   assert(rounds == 6 && sum == 5)
+
   let mut last = 0u64
   for i in 18446744073709551613..=18446744073709551615 {
     last = i
     if i == 18446744073709551614 { continue }
   }
+
   assert(last == 18446744073709551615)
 }
 
@@ -44,13 +53,17 @@ test "break in the first round, and on the way to the smallest number" {
     rounds = rounds + 1
     break
   }
+
   assert(rounds == 1)
+
   let low: i8 = -128
   let mut seen = 0
+
   for i in low..-125 {
     seen = seen + 1
     if i == -127 { break }
   }
+
   assert(seen == 2)
 }
 

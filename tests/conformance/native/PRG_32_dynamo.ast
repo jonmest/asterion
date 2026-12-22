@@ -3,26 +3,16 @@
 import std/clock with Time
 import std/decimal with Decimal
 import std/dynamo with
-  Answer,
-  Attribute,
-  DynamoError,
-  FromAttribute,
-  Request,
-  ToAttribute,
-  Write,
-  expr,
-  key
+  Answer, Attribute, DynamoError, FromAttribute, Request, ToAttribute, Write, expr, key
 
-opaque type Code = String
-  deriving (Eq, Debug, ToAttribute, FromAttribute(code))
+opaque type Code = String deriving (Eq, Debug, ToAttribute, FromAttribute(code))
 
 fn code(text: String) -> Code does Fail[String] {
   if text.is_empty() { Fail.raise("a code has letters") }
   Code(text)
 }
 
-type Line = { item: String, count: i32 }
-  deriving (Eq, Debug, ToAttribute, FromAttribute)
+type Line = { item: String, count: i32 } deriving (Eq, Debug, ToAttribute, FromAttribute)
 
 type State =
   | Open
@@ -45,8 +35,7 @@ type Order = {
   counts: Map[String, i32],
   placed: Time,
   state: State,
-}
-  deriving (Eq, Debug, ToAttribute, FromAttribute)
+} deriving (Eq, Debug, ToAttribute, FromAttribute)
 
 fn order() -> Order {
   Order {
@@ -89,8 +78,10 @@ test "a record becomes an item without losing a digit, and the same record again
   assert(item.field("sizes") == Some(NumberSet(["2", "10"])))
   assert(item.field("picture") == Some(Binary([0, 255])))
   assert(item.field("placed") == Some(Text("2015-08-30T12:36:00.000Z")))
+
   let state = [("type", Text("Paid")), ("values", Attribute.List([Number("0.3")]))]
   assert(item.field("state") == Some(Object(state)))
+
   let again: Result[Order, String] = read(item)
   assert(again == Ok(order()))
 }
@@ -109,14 +100,19 @@ test "a failure names the attribute and both types" {
   let lines: Result[Map[String, Array[Line]], String] =
     read(Object([("today", List([line(Number("1")), line(Text("two"))]))]))
   assert(lines == Err("today[1].count: expected a number, found a string"))
+
   let line: Result[Line, String] = read(Object([("item", Text("tea"))]))
   assert(line == Err("the attribute `count` is missing"))
+
   let small: Result[u8, String] = read(Number("256"))
   assert(small == Err("the number 256 does not fit `u8`"))
+
   let half: Result[i32, String] = read(Number("1.5"))
   assert(half == Err("the number 1.5 does not fit `i32`"))
+
   let state: Result[State, String] = read(Object([("type", Text("Lost"))]))
   assert(state == Err("type: there is no variant `Lost`"))
+
   let code: Result[Code, String] = read(Text(""))
   assert(code == Err("a code has letters"))
 }
@@ -188,13 +184,10 @@ test "a search is read page by page, or whole" {
   dynamo.answered(small_table) {
     let search = dynamo.query("lines", expr"order = ${1}")
     let first: Result[dynamo.Page[Line], DynamoError] = try dynamo.page(search)
-    assert(
-      first
-        == Ok(dynamo.Page {
-          items: [Line { item: "tea", count: 1 }],
-          next: Some({ search with start: Some(key("item", "tea")) }),
-        }),
-    )
+    assert(first == Ok(dynamo.Page {
+      items: [Line { item: "tea", count: 1 }],
+      next: Some({ search with start: Some(key("item", "tea")) }),
+    }))
     let all: Result[Array[Line], DynamoError] = try dynamo.all(search)
     assert(all.map(fn(lines) lines.map(fn(line) line.item)) == Ok(["tea", "cake"]))
   }

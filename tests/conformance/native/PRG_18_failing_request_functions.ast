@@ -13,8 +13,10 @@ fn statuses_of[E](
   let mut index = 0
   let mut number = 0
   let mut statuses: Array[u16] = []
+
   handle body() {
     HttpServer.listen(address) => resume(Ok(http.server(1, address)))
+
     HttpServer.next(server) => {
       if index < requests.len() {
         let request = requests[index]
@@ -26,13 +28,17 @@ fn statuses_of[E](
         resume(Err(HttpError { url: http.address(server), problem: NoAnswer("no more requests") }))
       }
     }
+
     HttpServer.read(_, _) => resume(Ok([]))
+
     HttpServer.answer(_, response) => {
       statuses = statuses.push(response.status)
       resume(Ok(()))
     }
+
     HttpServer.stop(_) => resume(())
   }
+
   statuses
 }
 
@@ -68,7 +74,9 @@ fn serve_plain() -> Unit does HttpServer, Async, Fail[HttpError] {
   })
 }
 
-fn requests() -> Array[Request] { [http.request(Get, "/fail"), http.request(Get, "/ok")] }
+fn requests() -> Array[Request] {
+  [http.request(Get, "/fail"), http.request(Get, "/ok")]
+}
 
 test "a failing request function does not make serve fail" {
   let statuses = async.simulate(fn() try statuses_of(requests(), serve_failing))

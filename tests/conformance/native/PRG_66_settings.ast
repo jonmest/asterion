@@ -5,8 +5,8 @@ import std/decimal with Decimal
 import std/env with Env, EnvError
 import std/files with FileError
 import std/json with Decode, DecodeError, Json
-import std/secret with Secret
 import std/map with Map
+import std/secret with Secret
 import std/settings with SettingsError, Sources
 import std/yaml
 import std/zone
@@ -25,8 +25,7 @@ type Config = {
 } deriving (Decode, Debug)
 
 fn base() -> Sources[Config] {
-  settings
-    .new()
+  settings.new()
     .default("host", "localhost")
     .default("port", 8080)
     .default("ratio", 1.0)
@@ -113,27 +112,29 @@ fn kinds() -> Kinds {
 }
 
 test "each kind of field is read from the environment" {
-  let found: Result[Kinds, SettingsError] = with_variables([
-    ("ALL_TEXT", "80"),
-    ("ALL_OPTIONAL", "true"),
-    ("ALL_EXACT", "9007199254740993"),
-    ("ALL_PRICE", "12.50"),
-    ("ALL_DAY", "2026-12-22"),
-    ("ALL_IS_ON", "1"),
-    ("ALL_LEVEL", "very-loud"),
-    ("ALL_POOL_SIZE", "3"),
-    ("ALL_POOL_WAIT", ""),
-    ("ALL_SECOND_SIZE", "4"),
-    ("ALL_SECOND_WAIT", "5"),
-    ("ALL_TAGS", "[a, b]"),
-    ("ALL_LIMITS", "ada: 1"),
-  ]) { try settings.new().with_env("ALL").read() }
+  let found: Result[Kinds, SettingsError] = with_variables(
+    [
+      ("ALL_TEXT", "80"),
+      ("ALL_OPTIONAL", "true"),
+      ("ALL_EXACT", "9007199254740993"),
+      ("ALL_PRICE", "12.50"),
+      ("ALL_DAY", "2026-12-22"),
+      ("ALL_IS_ON", "1"),
+      ("ALL_LEVEL", "very-loud"),
+      ("ALL_POOL_SIZE", "3"),
+      ("ALL_POOL_WAIT", ""),
+      ("ALL_SECOND_SIZE", "4"),
+      ("ALL_SECOND_WAIT", "5"),
+      ("ALL_TAGS", "[a, b]"),
+      ("ALL_LIMITS", "ada: 1"),
+    ],
+  ) { try settings.new().with_env("ALL").read() }
+
   assert(found == Ok(kinds()))
 }
 
 test "each kind of field is read from the command line" {
-  let found: Result[Kinds, SettingsError] = try settings
-    .new()
+  let found: Result[Kinds, SettingsError] = try settings.new()
     .with_args([
       "--text=80",
       "--optional",
@@ -150,12 +151,12 @@ test "each kind of field is read from the command line" {
       "--limits={ada: 1}",
     ])
     .read()
+
   assert(found == Ok(kinds()))
 }
 
 test "each kind of field is read from a file" {
-  let found: Result[Kinds, SettingsError] = try settings
-    .new()
+  let found: Result[Kinds, SettingsError] = try settings.new()
     .with_text("all.toml", """
     text = "80"
     optional = "true"
@@ -170,6 +171,7 @@ test "each kind of field is read from a file" {
     second = { size = 4, wait = 5 }
     """)
     .read()
+
   assert(found == Ok(kinds()))
 }
 
@@ -191,8 +193,12 @@ test "a setting that is missing is told with what to set" {
   assert(both == "settings: `size` is missing: set `BOOKING_SIZE` or give `--size`")
 }
 
-type Service = { pool: Pool, rules: Array[Rule], keys: Map[String, Pool], next: Option[Service] }
-  deriving (Debug, Decode)
+type Service = {
+  pool: Pool,
+  rules: Array[Rule],
+  keys: Map[String, Pool],
+  next: Option[Service],
+} deriving (Debug, Decode)
 
 type Rule = { name: String, folder: Option[String] } deriving (Debug, Decode)
 
@@ -220,16 +226,14 @@ test "a name that no field has is told, wherever it is" {
     rules = []
     keys = {}
     """)
-  assert(
-    said(sources).lines()
-      == [
-        "shop.toml: port: there is no setting `port`: did you mean `pool`?",
-        "shop.toml: pool.wiat: there is no setting `wiat`: did you mean `wait`?",
-        "shop.toml: rules[0].foldr: there is no setting `foldr`: did you mean `folder`?",
-        "shop.toml: keys.any.sizes: there is no setting `sizes`: did you mean `size`?",
-        "shop.toml: next.rule: there is no setting `rule`: did you mean `rules`?",
-      ],
-  )
+
+  assert(said(sources).lines() == [
+    "shop.toml: port: there is no setting `port`: did you mean `pool`?",
+    "shop.toml: pool.wiat: there is no setting `wiat`: did you mean `wait`?",
+    "shop.toml: rules[0].foldr: there is no setting `foldr`: did you mean `folder`?",
+    "shop.toml: keys.any.sizes: there is no setting `sizes`: did you mean `size`?",
+    "shop.toml: next.rule: there is no setting `rule`: did you mean `rules`?",
+  ])
 }
 
 type Place = Memory | Disk { path: String } deriving (Debug, Decode)
@@ -249,11 +253,13 @@ test "names in a variant" {
 }
 
 test "all problems at once, each with where it came from, and no secret in any" {
-  let text = with_variables([
-    ("APP_IS_OPEN", "maybe"),
-    ("APP_PASSWORD", "hunter2"),
-    ("APP_PORT", "many"),
-  ]) {
+  let text = with_variables(
+    [
+      ("APP_IS_OPEN", "maybe"),
+      ("APP_PASSWORD", "hunter2"),
+      ("APP_PORT", "many"),
+    ],
+  ) {
     said(
       base()
         .with_text("config.toml", "ratio = \"half\"\nhost = 5\n")
@@ -264,22 +270,20 @@ test "all problems at once, each with where it came from, and no secret in any" 
         .with_args(["--prot", "7", "stray", "--ratio=x", "--host"]),
     )
   }
-  assert(
-    text.lines()
-      == [
-        "bad.yaml: ${bad_yaml("ratio: [1,\n")}",
-        "notes.txt: the name does not end with `.toml`, `.yaml`, `.yml`, or `.json`",
-        "list.json: the settings have to have names, as in `port = 80`",
-        "environment variable APP_PORT: expected a number",
-        "environment variable APP_IS_OPEN: expected `true` or `false`",
-        "command line: there is no setting `--prot`: did you mean `--port`?",
-        "command line: argument 2 is no setting, which begins with `--`",
-        "command line: argument 3 is no setting, which begins with `--`",
-        "command line `--ratio`: expected a number",
-        "command line `--host`: the value is missing",
-        "config.toml: host: expected a string, found a number",
-      ],
-  )
+
+  assert(text.lines() == [
+    "bad.yaml: ${bad_yaml("ratio: [1,\n")}",
+    "notes.txt: the name does not end with `.toml`, `.yaml`, `.yml`, or `.json`",
+    "list.json: the settings have to have names, as in `port = 80`",
+    "environment variable APP_PORT: expected a number",
+    "environment variable APP_IS_OPEN: expected `true` or `false`",
+    "command line: there is no setting `--prot`: did you mean `--port`?",
+    "command line: argument 2 is no setting, which begins with `--`",
+    "command line: argument 3 is no setting, which begins with `--`",
+    "command line `--ratio`: expected a number",
+    "command line `--host`: the value is missing",
+    "config.toml: host: expected a string, found a number",
+  ])
 }
 
 fn bad_yaml(text: String) -> String {

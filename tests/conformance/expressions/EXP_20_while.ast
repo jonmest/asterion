@@ -26,8 +26,21 @@ test "a loop with a pattern" {
 test "conditions can be any code" {
   let mut left = 3
   let mut rounds = 0
-  while { left = left - 1; left > 0 } { rounds = rounds + 1 }
-  while match rounds { 2 => true, _ => false } { rounds = 5 }
+
+  while {
+    left = left - 1
+    left > 0
+  } {
+    rounds = rounds + 1
+  }
+
+  while match rounds {
+    2 => true
+    _ => false
+  } {
+    rounds = 5
+  }
+
   assert(rounds == 5)
 }
 

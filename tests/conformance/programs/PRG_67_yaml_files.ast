@@ -54,32 +54,44 @@ test "a GitHub workflow" {
     Err(error) => panic("${error}")
   }
   check(json.field("name") == Some(Json.Text("CI")), json.debug())
+
   let on = match json.field("on") {
     Some(value) => value
     None => panic("no on")
   }
   assert(on.field("push").is_some())
+
   let jobs = match json.field("jobs") {
     Some(value) => value
     None => panic("no jobs")
   }
+
   let build = match jobs.field("build") {
     Some(value) => value
     None => panic("no build")
   }
+
   let steps = match build.field("steps") {
     Some(Json.List(items)) => items
     other => panic("${other.debug()}")
   }
+
   check(steps.len() == 3, "${steps.len()}")
   assert(steps[0].field("uses") == Some(Json.Text("actions/checkout@v4")))
+
   let run = match steps[1].field("run") {
     Some(Json.Text(text)) => text
     other => panic("${other.debug()}")
   }
+
   check(run == "cargo test\ncargo clippy\n", run)
   assert(steps[2].field("run") == Some(Json.Text("echo one two")))
-  let matrix = build.field("strategy").and_then(fn(v) v.field("matrix")).unwrap_or(Json.Null)
+
+  let matrix = build
+    .field("strategy")
+    .and_then(fn(v) v.field("matrix"))
+    .unwrap_or(Json.Null)
+
   assert(
     matrix.field("os") == Some(Json.List([Json.Text("ubuntu-latest"), Json.Text("macos-latest")])),
   )
@@ -122,31 +134,38 @@ test "a Compose file with a merge key from YAML 1.1" {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
+
   let services = match json.field("services") {
     Some(value) => value
     None => panic("no services")
   }
+
   let web = match services.field("web") {
     Some(value) => value
     None => panic("no web")
   }
+
   assert(web.field("restart") == Some(Json.Text("unless-stopped")))
   assert(web.field("image") == Some(Json.Text("nginx:1.25")))
   assert(web.field("<<") == None)
+
   let env = match web.field("environment") {
     Some(value) => value
     None => panic("no environment")
   }
   assert(env.field("LOG_LEVEL") == Some(Json.Text("info")))
+
   let db = match services.field("db") {
     Some(value) => value
     None => panic("no db")
   }
   assert(db.field("restart") == Some(Json.Text("unless-stopped")))
+
   let pg = match db.field("environment") {
     Some(value) => value
     None => panic("no db environment")
   }
+
   assert(pg.field("POSTGRES_PASSWORD") == Some(Json.Text("secret")))
 }
 
@@ -189,38 +208,48 @@ spec:
 test "a Kubernetes manifest with two documents" {
   let docs = documents(manifest)
   check(docs.len() == 2, "${docs.len()}")
+
   let config = docs[0]
   assert(config.field("kind") == Some(Json.Text("ConfigMap")))
+
   let data = match config.field("data") {
     Some(value) => value
     None => panic("no data")
   }
+
   assert(data.field("greeting") == Some(Json.Text("hello")))
   assert(data.field("empty") == Some(Json.Null))
   assert(data.field("long") == Some(Json.Text("this is a long folded plain value")))
+
   let deployment = docs[1]
   assert(deployment.field("kind") == Some(Json.Text("Deployment")))
+
   let note = deployment
     .field("metadata")
     .and_then(fn(v) v.field("annotations"))
     .and_then(fn(v) v.field("example.com/note"))
   assert(note == Some(Json.Text("it's fine")))
+
   let containers = deployment
     .field("spec")
     .and_then(fn(v) v.field("template"))
     .and_then(fn(v) v.field("spec"))
     .and_then(fn(v) v.field("containers"))
     .unwrap_or(Json.Null)
+
   let list = match containers {
     Json.List(items) => items
     other => panic("${other.debug()}")
   }
+
   check(list.len() == 1, "${list.len()}")
   assert(list[0].field("image") == Some(Json.Text("shop:1.0")))
+
   assert(
     list[0].field("args")
       == Some(Json.List([Json.Text("serve"), Json.Text("--port"), Json.Text("8080")])),
   )
+
   assert(
     list[0]
       .field("env")

@@ -63,7 +63,12 @@ fn route(request: Request) -> Response does Notes {
 
 fn add(token: String) -> Result[Result[i32, NoteProblem], CallProblem] does Notes {
   let request = remote.request(api(), "", Add { title: "tea" })
-  let signed = if token.is_empty() { request } else { request.with_header("authorization", token) }
+  let signed = if token.is_empty() {
+    request
+  } else {
+    request.with_header("authorization", token)
+  }
+
   let response = route(signed)
   match remote.read(api(), Ok(response)) {
     Ok(answer) => try remote.outcome(answer)

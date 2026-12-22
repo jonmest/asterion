@@ -34,12 +34,13 @@ pub type Tokens = {
   id: Option[String],
   /// What the tokens are good for.
   scopes: Array[String],
-}
-  deriving (Eq, Codec)
+} deriving (Eq, Codec)
 
 /// Never the tokens themselves.
 impl Debug for Tokens {
-  fn debug(self) -> String { "Tokens(hidden, scopes: ${self.scopes.debug()})" }
+  fn debug(self) -> String {
+    "Tokens(hidden, scopes: ${self.scopes.debug()})"
+  }
 }
 
 /// The tokens in an answer to a request for tokens. `scopes` are those that were asked for, which the
@@ -49,19 +50,25 @@ pub fn tokens_of(answer: Answer, scopes: Array[String]) -> Tokens does Fail[OAut
     Some(Text(text)) if !text.is_empty() => Some(text)
     _ => None
   }
+
   let access = text("access_token").or_fail(Unreadable("it has no `access_token`"))
   if text("token_type").unwrap_or("bearer").to_lower() != "bearer" {
     Fail.raise(Unreadable("its token is not of the type `Bearer`"))
   }
+
   let ends = match json.field(answer.json, "expires_in") {
-    Some(Number(seconds)) if seconds >= 0.0 && seconds < 3155760000.0 =>
-      seconds.floor().try_to_i64().map(fn(whole) answer.at.plus(Duration.seconds(whole)))
+    Some(Number(seconds)) if seconds >= 0.0 && seconds < 3155760000.0 => seconds
+      .floor()
+      .try_to_i64()
+      .map(fn(whole) answer.at.plus(Duration.seconds(whole)))
     _ => None
   }
+
   // GitHub puts commas between them.
   let given = text("scope").map(fn(text) {
     text.replace(",", " ").split(" ").filter(fn(one) !one.is_empty())
   })
+
   Tokens {
     access,
     ends,
@@ -80,8 +87,7 @@ pub type Service = {
   /// More names and values that the provider wants, such as `("audience", api)` for Auth0 or
   /// `("resource", api)` (RFC 8707).
   more: Array[(String, String)],
-}
-  deriving (Debug)
+} deriving (Debug)
 
 /// The service at `address`, for which `app` gets tokens with `scopes`.
 pub fn service(app: App, address: String, scopes: Array[String]) -> Service {
@@ -95,10 +101,21 @@ pub fn token(service: Service) -> Tokens does OAuth, Fail[OAuthError] {
 }
 
 fn asked(service: Service, keep: oauth.Keep) -> Answer does OAuth, Fail[OAuthError] {
-  let scope = if service.scopes.is_empty() { [] } else { [("scope", service.scopes.join(" "))] }
+  let scope = if service.scopes.is_empty() {
+    []
+  } else {
+    [("scope", service.scopes.join(" "))]
+  }
+
   let form = [("grant_type", "client_credentials")].concat(scope).concat(service.more)
   let address = OAuth.addresses(service.app.provider).tokens
-  OAuth.send(service.app, address.or_fail(OAuthError.NotOffered("tokens")), form, keep)
+
+  OAuth.send(
+    service.app,
+    address.or_fail(OAuthError.NotOffered("tokens")),
+    form,
+    keep,
+  )
 }
 
 /// Runs `body`, in which each request to the service has a token of `token`, unless it has the header
@@ -110,8 +127,13 @@ pub fn to[T, E](service: Service, body: fn() -> T does (Http, E)) -> T does Http
     Http.open(request) => {
       let is_ours =
         is_below(service.address, request.url) && http.header(request, "authorization") == None
-      resume(if is_ours { try opened(service, request) } else { try Http.open(request) })
+      resume(if is_ours {
+        try opened(service, request)
+      } else {
+        try Http.open(request)
+      })
     }
+
     Http.read(stream, count) => resume(try Http.read(stream, count))
     Http.close(stream) => resume(Http.close(stream))
   }
@@ -129,15 +151,21 @@ fn is_below(address: String, url: String) -> Bool {
 
 fn opened(service: Service, request: Request) -> Stream does Http, OAuth, Clock, Fail[HttpError] {
   let failed = fn(error: OAuthError) {
-    HttpError { url: request.url, problem: NoAnswer("there is no token for it: ${error}") }
+    HttpError {
+      url: request.url,
+      problem: NoAnswer("there is no token for it: ${error}"),
+    }
   }
+
   let send = fn(answer: Answer) {
     let tokens = (try tokens_of(answer, service.scopes)).map_err(failed)?
     // An answer that points elsewhere would take the token along.
-    let signed = request.without_redirects()
+    let signed =
+      request.without_redirects()
       |> http.with_header("authorization", "Bearer ${tokens.access}")
     Http.open(signed)
   }
+
   let first = (try asked(service, UntilEnd)).map_err(failed)?
   let stream = send(first)
   let is_old = Clock.now().since(first.at) > Duration.seconds(10)
@@ -152,12 +180,23 @@ fn opened(service: Service, request: Request) -> Stream does Http, OAuth, Clock,
 /// person has to sign in again.
 pub fn renewed(app: App, tokens: Tokens) -> Tokens does OAuth, Clock, Fail[OAuthError] {
   let soon = Clock.now().plus(Duration.seconds(30))
-  if tokens.ends.map(fn(end) end > soon).unwrap_or(true) { return tokens }
+  if tokens.ends.map(fn(end) end > soon).unwrap_or(true) {
+    return tokens
+  }
+
   let refresh = tokens.refresh.or_fail(OAuthError.NotOffered("renewing these tokens"))
   let form = [("grant_type", "refresh_token"), ("refresh_token", refresh)]
   let address = OAuth.addresses(app.provider).tokens.or_fail(OAuthError.NotOffered("tokens"))
-  let new = tokens_of(OAuth.send(app, address, form, For(Duration.minutes(1))), tokens.scopes)
-  { new with refresh: new.refresh.or(tokens.refresh), id: new.id.or(tokens.id) }
+
+  let new = tokens_of(
+    OAuth.send(app, address, form, For(Duration.minutes(1))),
+    tokens.scopes,
+  )
+
+  { new with
+    refresh: new.refresh.or(tokens.refresh),
+    id: new.id.or(tokens.id),
+  }
 }
 
 /// Ends tokens before their time at the provider (RFC 7009), as when somebody takes a connection
@@ -183,8 +222,7 @@ pub type DeviceCode = {
   link: Option[String],
   /// Until when.
   ends: Time,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// Tokens of a person for a program without a browser, as one for the command line (RFC 8628). `show`
 /// tells them where to go and which code to type, and then the provider is asked until they agreed.
@@ -199,16 +237,23 @@ pub fn on_device[E](
   let address = addresses.tokens.or_fail(OAuthError.NotOffered("tokens"))
   let asked = [("client_id", app.id), ("scope", scopes.join(" "))]
   let answer = OAuth.send(app, start, asked, Not)
+
   let text = fn(name: String) match json.field(answer.json, name) {
     Some(Text(text)) => Some(text)
     _ => None
   }
+
   let needed = fn(name: String) text(name).or_fail(OAuthError.Unreadable("it has no `${name}`"))
   let seconds = fn(name: String, usual: i64, most: i64) match json.field(answer.json, name) {
-    Some(Number(given)) =>
-      given.max(1.0).min(most.round_to_f64()).floor().try_to_i64().unwrap_or(usual)
+    Some(Number(given)) => given
+      .max(1.0)
+      .min(most.round_to_f64())
+      .floor()
+      .try_to_i64()
+      .unwrap_or(usual)
     _ => usual
   }
+
   let ends = answer.at.plus(Duration.seconds(seconds("expires_in", 600, 3600)))
   show(DeviceCode {
     code: oauth.shown(needed("user_code")),
@@ -216,11 +261,13 @@ pub fn on_device[E](
     link: text("verification_uri_complete").map(oauth.shown),
     ends,
   })
+
   let form = [
     ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
     ("device_code", needed("device_code")),
     ("client_id", app.id),
   ]
+
   let mut wait = seconds("interval", 5, 60)
   while Clock.now() < ends {
     Async.sleep(Duration.seconds(wait))
@@ -234,5 +281,6 @@ pub fn on_device[E](
       Err(error) => Fail.raise(error)
     }
   }
+
   Fail.raise(TooLate)
 }

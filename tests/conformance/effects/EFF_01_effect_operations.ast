@@ -17,6 +17,7 @@ test "each handler decides what the operations mean" {
       resume(())
     }
   }
+
   let hundred = handle work(1) {
     Store.load(id) => resume(id * 100)
     Store.save(value) => {
@@ -24,5 +25,6 @@ test "each handler decides what the operations mean" {
       resume(())
     }
   }
+
   assert(ten == 12 && hundred == 102)
 }

@@ -8,30 +8,38 @@ import std/json with Decode, DecodeError, Encode, Json, Shape
 pub type Url = {
   /// `http` or `https`, or another one in small letters.
   scheme: String,
+
   /// The name or the address of the server, in small letters.
   host: String,
+
   /// The port, if the URL names one.
   port: Option[u16],
+
   /// The texts between the `/` of the path, without `%` codes. `/a/b%20c/` is `["a", "b c", ""]`, and
   /// `/` is `[""]`.
   path: Array[String],
+
   /// The names and values of the query, without `%` codes.
   query: Array[(String, String)],
+
   /// What comes after `#`, which is never sent.
   fragment: Option[String],
-}
-  deriving (Eq)
+} deriving (Eq)
 
 /// Why a text is not a URL.
 pub type UrlError =
   /// It does not start with a scheme and `://`, as in `https://`.
   | NoScheme
+
   /// It names no server.
   | NoHost
+
   /// Its port is not a number from 0 to 65535.
   | BadPort
+
   /// It has a user or a password before the server, which does not belong into a URL.
   | HasPassword
+
   /// It has a space, or a character that changes a line.
   | BadCharacter
   deriving (Eq, Debug)
@@ -51,7 +59,11 @@ impl Display for UrlError {
 impl Display for Url {
   fn display(self) -> String {
     let port = self.port.map(fn(port) ":${port}").unwrap_or("")
-    let query = if self.query.is_empty() { "" } else { "?${http.encode_query(self.query)}" }
+    let query = if self.query.is_empty() {
+      ""
+    } else {
+      "?${http.encode_query(self.query)}"
+    }
     let fragment = self.fragment.map(fn(text) "#${http.encode_segment(text)}").unwrap_or("")
     "${self.scheme}://${self.host}${port}${path(self.path)}${query}${fragment}"
   }
@@ -88,36 +100,53 @@ pub fn path(steps: Array[String]) -> String {
 
 /// Reads a URL. Steps of dots in its path are followed, as a browser does.
 pub fn parse(text: String) -> Url does Fail[UrlError] {
-  if text.chars().any(fn(one) one.code() <= 32 || one.code() == 127) { Fail.raise(BadCharacter) }
+  if text.chars().any(fn(one) one.code() <= 32 || one.code() == 127) {
+    Fail.raise(BadCharacter)
+  }
+
   let Some((scheme, rest)) = text.split_once("://") else { return Fail.raise(NoScheme) }
   if scheme.is_empty() || !scheme.chars().all(fn(one) one.is_ascii_letter() || one.is_digit()) {
     Fail.raise(NoScheme)
   }
+
   let (before, fragment) = match rest.split_once("#") {
     Some((before, after)) => (before, Some(http.decode_segment(after)))
     None => (rest, None)
   }
+
   let (before, query) = match before.split_once("?") {
     Some((before, after)) => (before, http.decode_query(after))
     None => (before, [])
   }
+
   let (server, path) = match before.split_once("/") {
     Some((server, path)) => (server, path)
     None => (before, "")
   }
+
   let (host, port) = place(server)
-  Url { scheme: scheme.to_lower(), host, port, path: steps(path), query, fragment }
+  Url {
+    scheme: scheme.to_lower(),
+    host,
+    port,
+    path: steps(path),
+    query,
+    fragment,
+  }
 }
 
 /// The host and the port of a server such as `example.com:8080` or `[::1]:80`.
 fn place(server: String) -> (String, Option[u16]) does Fail[UrlError] {
   if server.contains("@") { Fail.raise(HasPassword) }
+
   let (host, port) = match server.split_once("]") {
     Some((address, after)) => ("${address}]", after.strip_prefix(":").unwrap_or(after))
     None => server.split_once(":").unwrap_or((server, ""))
   }
+
   if host.is_empty() { Fail.raise(NoHost) }
   if port.is_empty() { return (host.to_lower(), None) }
+
   match try u16.parse(port) {
     Ok(port) => (host.to_lower(), Some(port))
     Err(_) => Fail.raise(BadPort)
@@ -128,6 +157,7 @@ fn place(server: String) -> (String, Option[u16]) does Fail[UrlError] {
 fn steps(path: String) -> Array[String] {
   let given = path.split("/").map(http.decode_segment)
   let mut taken: Array[String] = []
+
   for (at, step) in given.enumerate() {
     let is_last = at + 1 == given.len()
     if step == ".." { taken = taken.take(taken.len().max(1) - 1) }
@@ -137,6 +167,7 @@ fn steps(path: String) -> Array[String] {
       taken = taken.push("")
     }
   }
+
   if taken.is_empty() { [""] } else { taken }
 }
 
@@ -145,26 +176,38 @@ fn steps(path: String) -> Array[String] {
 pub fn join(url: Url, to: String) -> Url does Fail[UrlError] {
   let start = to.split("/")[0].split("?")[0].split("#")[0]
   if start.contains(":") { return parse(to) }
+
   let port = url.port.map(fn(port) ":${port}").unwrap_or("")
   let server = "${url.scheme}://${url.host}${port}"
   if to.starts_with("//") { return parse("${url.scheme}:${to}") }
   if to.starts_with("/") { return parse("${server}${to}") }
+
   if to.is_empty() || to.starts_with("#") {
     let fragment = to.strip_prefix("#").map(http.decode_segment)
     return { url with fragment: fragment }
   }
-  let folder =
-    if to.starts_with("?") { url.path } else { url.path.take(url.path.len().max(1) - 1).push("") }
+
+  let folder = if to.starts_with("?") {
+    url.path
+  } else {
+    url.path.take(url.path.len().max(1) - 1).push("")
+  }
+
   parse("${server}${path(folder)}${to}")
 }
 
 /// The URL with more steps at the end of its path, each escaped.
 pub fn below(url: Url, steps: Array[String]) -> Url {
-  let before =
-    if url.path.last() == Some("") { url.path.take(url.path.len() - 1) } else { url.path }
+  let before = if url.path.last() == Some("") {
+    url.path.take(url.path.len() - 1)
+  } else {
+    url.path
+  }
   { url with path: before.concat(steps) }
 }
 
 /// The URL with the fields of the record `value` as its query, in place of the one it has. `None` is
 /// left out, and an array is its name several times.
-pub fn with_query[T: Encode](url: Url, value: T) -> Url { { url with query: fields.write(value) } }
+pub fn with_query[T: Encode](url: Url, value: T) -> Url {
+  { url with query: fields.write(value) }
+}

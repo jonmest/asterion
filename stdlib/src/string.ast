@@ -16,11 +16,13 @@ extern "intrinsic" {
   fn text_trim_start(text: local String) -> String does ()
   fn text_trim_end(text: local String) -> String does ()
   fn text_replace(text: local String, part: local String, new: local String) -> String does ()
+
   fn text_replace_checked(
     text: local String,
     part: local String,
     new: local String,
   ) -> Option[String] does ()
+
   fn text_join(separator: local String, parts: local Array[String]) -> String does ()
   fn text_repeat(text: local String, count: usize) -> String does ()
   fn text_repeat_checked(text: local String, count: usize) -> Option[String] does ()
@@ -56,7 +58,9 @@ pub fn byte_len(text: local String) -> usize { byte_length(text) }
 pub fn chars(text: local String) -> Array[Char] { text_chars(text) }
 
 /// A text made of the characters, in order.
-pub fn from_chars(characters: local Array[Char]) -> String { text_from_chars(characters) }
+pub fn from_chars(characters: local Array[Char]) -> String {
+  text_from_chars(characters)
+}
 
 /// The bytes of the text in UTF-8.
 /// also: bytes, as_bytes
@@ -64,14 +68,18 @@ pub fn to_bytes(text: local String) -> Array[u8] { text_bytes(text) }
 
 /// The text that the bytes are in UTF-8. `None` if they are not UTF-8.
 /// also: from_utf8
-pub fn from_bytes(bytes: local Array[u8]) -> Option[String] { text_from_bytes(bytes) }
+pub fn from_bytes(bytes: local Array[u8]) -> Option[String] {
+  text_from_bytes(bytes)
+}
 
 /// Whether the text has no characters.
 pub fn is_empty(text: local String) -> Bool { text.byte_len() == 0 }
 
 /// Whether `part` appears in the text.
 /// also: includes, has
-pub fn contains(text: local String, part: local String) -> Bool { text_contains(text, part) }
+pub fn contains(text: local String, part: local String) -> Bool {
+  text_contains(text, part)
+}
 
 /// Whether the text begins with `start`.
 /// also: has_prefix
@@ -81,7 +89,9 @@ pub fn starts_with(text: local String, start: local String) -> Bool {
 
 /// Whether the text ends with `end`.
 /// also: has_suffix
-pub fn ends_with(text: local String, end: local String) -> Bool { text_ends_with(text, end) }
+pub fn ends_with(text: local String, end: local String) -> Bool {
+  text_ends_with(text, end)
+}
 
 /// The pieces of the text between the separators, from the left. Panics if the separator is empty;
 /// `checked_split` gives `None` instead.
@@ -128,7 +138,11 @@ fn split_once_at(
 
 /// `split`, or `None` if the separator is empty.
 pub fn checked_split(text: local String, separator: local String) -> Option[Array[String]] {
-  if separator.is_empty() { None } else { Some(text_split(text, separator)) }
+  if separator.is_empty() {
+    None
+  } else {
+    Some(text_split(text, separator))
+  }
 }
 
 /// `split_once`, which is also `None` if the separator is empty.
@@ -158,11 +172,15 @@ pub fn words(text: local String) -> Array[String] { text_words(text) }
 /// ```ml
 /// assert("  tea \n".trim() == "tea")
 /// ```
-pub fn trim(text: local String) -> String { text.trim_start().trim_end() }
+pub fn trim(text: local String) -> String {
+  text.trim_start().trim_end()
+}
 
 /// The text without spaces, tabs, and line ends at the start.
 /// also: trim_left, lstrip
-pub fn trim_start(text: local String) -> String { text_trim_start(text) }
+pub fn trim_start(text: local String) -> String {
+  text_trim_start(text)
+}
 
 /// The text without spaces, tabs, and line ends at the end.
 /// also: trim_right, rstrip
@@ -198,7 +216,11 @@ pub fn checked_replace(
   part: local String,
   new: local String,
 ) -> Option[String] {
-  if part.is_empty() { None } else { text_replace_checked(text, part, new) }
+  if part.is_empty() {
+    None
+  } else {
+    text_replace_checked(text, part, new)
+  }
 }
 
 /// The parts with `separator` between them.
@@ -212,7 +234,9 @@ pub fn join(separator: local String, parts: local Array[String]) -> String {
 
 /// The text repeated `count` times. Panics if the result is too long (`[TYP-62]`); `checked_repeat`
 /// gives `None` instead.
-pub fn repeat(text: local String, count: usize) -> String { text_repeat(text, count) }
+pub fn repeat(text: local String, count: usize) -> String {
+  text_repeat(text, count)
+}
 
 /// The text with its characters in the opposite order.
 pub fn reverse(text: local String) -> String { text_reverse(text) }
@@ -233,18 +257,28 @@ pub fn to_lower(text: local String) -> String { text_to_lower(text) }
 /// assert("1.2".strip_prefix("v") == None)
 /// ```
 pub fn strip_prefix(text: local String, start: local String) -> Option[String] {
-  if text.starts_with(start) { Some(text_without_start(text, start)) } else { None }
+  if text.starts_with(start) {
+    Some(text_without_start(text, start))
+  } else {
+    None
+  }
 }
 
 /// The text without `end` at the end, or `None` if it does not end with `end`.
 /// also: remove_suffix, trim_suffix
 pub fn strip_suffix(text: local String, end: local String) -> Option[String] {
-  if text.ends_with(end) { Some(text_without_end(text, end)) } else { None }
+  if text.ends_with(end) {
+    Some(text_without_end(text, end))
+  } else {
+    None
+  }
 }
 
 /// The number of characters in the text.
 /// also: len, length, size, count
-pub fn char_count(text: local String) -> usize { text_char_count(text) }
+pub fn char_count(text: local String) -> usize {
+  text_char_count(text)
+}
 
 /// The first `count` characters, or the whole text if it has fewer.
 /// also: left, truncate
@@ -252,11 +286,15 @@ pub fn char_count(text: local String) -> usize { text_char_count(text) }
 /// ```ml
 /// assert("Asterion".take(3) == "Ast")
 /// ```
-pub fn take(text: local String, count: usize) -> String { text_take(text, count) }
+pub fn take(text: local String, count: usize) -> String {
+  text_take(text, count)
+}
 
 /// The text without its first `count` characters, or empty text if it has fewer.
 /// also: drop
-pub fn skip(text: local String, count: usize) -> String { text_skip(text, count) }
+pub fn skip(text: local String, count: usize) -> String {
+  text_skip(text, count)
+}
 
 /// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
 /// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_start` gives `None`

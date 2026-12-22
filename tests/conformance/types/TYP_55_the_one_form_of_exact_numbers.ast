@@ -31,7 +31,9 @@ test "text with a number of decimal places" {
   assert(exact("1.505").with_places(2) == "1.51")
 }
 
-fn is_number(text: String) -> Bool { (try Decimal.parse(text)) != Err(ParseError.NotANumber) }
+fn is_number(text: String) -> Bool {
+  (try Decimal.parse(text)) != Err(ParseError.NotANumber)
+}
 
 test "everything else is not a number" {
   assert(is_number("12") && is_number("-12.5") && is_number("0.0"))

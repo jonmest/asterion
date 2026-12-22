@@ -15,8 +15,7 @@ pub type Part = {
   file: Option[String],
   /// What the sender says it is, such as `image/png`. Nobody checked it.
   kind: Option[String],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// How much of a form is taken. `limits()` gives the usual ones, to change with `with`.
 pub type Limits = {
@@ -28,8 +27,7 @@ pub type Limits = {
   file: usize,
   /// How many bytes all of the form can have.
   whole: usize,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// 100 parts, 64 KiB for a text, 16 MiB for a file, and 64 MiB for all of them.
 pub fn limits() -> Limits {
@@ -67,39 +65,56 @@ fn value_in(header: String, name: String) -> Option[String] {
   let mut value = ""
   let mut is_value = false
   let mut is_quoted = false
+
   while true {
     match characters {
       [] => break
+
       ['\\', next, ..rest] if is_quoted && (next == '"' || next == '\\') => {
         value = "${value}${next}"
         characters = rest
         continue
       }
+
       ['"', ..rest] if is_value => {
         is_quoted = !is_quoted
         characters = rest
         continue
       }
+
       [';', ..rest] if !is_quoted => {
-        if is_value && key.trim().to_lower() == name { return Some(value.trim()) }
+        if is_value && key.trim().to_lower() == name {
+          return Some(value.trim())
+        }
         key = ""
         value = ""
         is_value = false
         characters = rest
         continue
       }
+
       ['=', ..rest] if !is_value => {
         is_value = true
         characters = rest
         continue
       }
+
       [next, ..rest] => {
-        if is_value { value = "${value}${next}" } else { key = "${key}${next}" }
+        if is_value {
+          value = "${value}${next}"
+        } else {
+          key = "${key}${next}"
+        }
         characters = rest
       }
     }
   }
-  if is_value && key.trim().to_lower() == name { Some(value.trim()) } else { None }
+
+  if is_value && key.trim().to_lower() == name {
+    Some(value.trim())
+  } else {
+    None
+  }
 }
 
 /// The boundary of a form with this `content-type`.
@@ -116,6 +131,7 @@ fn boundary_of(kind: String) -> String does Fail[FormError] {
 fn safe_name(given: String) -> String {
   let last = given.replace("\\", "/").split("/").last().unwrap_or("")
   let mut taken: Array[Char] = []
+
   for one in last.chars() {
     let code = one.code()
     let is_strange = code < 32 ||
@@ -124,8 +140,11 @@ fn safe_name(given: String) -> String {
       code >= 8234 && code <= 8238 ||
       code >= 8294 && code <= 8297 ||
       ":*?\"<>|".contains("${one}")
-    if !is_strange && !(taken.is_empty() && (one == '.' || one == ' ')) { taken = taken.push(one) }
+    if !is_strange && !(taken.is_empty() && (one == '.' || one == ' ')) {
+      taken = taken.push(one)
+    }
   }
+
   let name = String.from_chars(taken).take(100).trim()
   if name.is_empty() { "file" } else { name }
 }
@@ -135,8 +154,10 @@ fn part_of(head: Array[u8]) -> Part does Fail[FormError] {
   let Some(text) = String.from_bytes(head) else {
     return Fail.raise(Broken("the headers of a part are not text in UTF-8"))
   }
+
   let mut shape: Option[String] = None
   let mut kind: Option[String] = None
+
   for line in text.split("\r\n") {
     let Some((name, value)) = line.split_once(":") else { continue }
     match name.trim().to_lower() {
@@ -145,6 +166,7 @@ fn part_of(head: Array[u8]) -> Part does Fail[FormError] {
       _ => ()
     }
   }
+
   let Some(shape) = shape else { return Fail.raise(Broken("a part has no `content-disposition`")) }
   let Some(name) = value_in(shape, "name") else { return Fail.raise(Broken("a part has no name")) }
   Part { name, file: value_in(shape, "filename").map(safe_name), kind }
@@ -154,14 +176,18 @@ fn part_of(head: Array[u8]) -> Part does Fail[FormError] {
 fn found_at(bytes: local Array[u8], wanted: local Array[u8], from: usize) -> Option[usize] {
   let first = wanted[0]
   let mut at = from
+
   while at + wanted.len() <= bytes.len() {
     if bytes[at] == first {
       let mut same = 1
-      while same < wanted.len() && bytes[at + same] == wanted[same] { same += 1 }
+      while same < wanted.len() && bytes[at + same] == wanted[same] {
+        same += 1
+      }
       if same == wanted.len() { return Some(at) }
     }
     at += 1
   }
+
   None
 }
 
@@ -176,44 +202,64 @@ pub fn read[E](
 ) -> Unit does Fail[FormError], E {
   let boundary = boundary_of(kind)
   let line = "\r\n--${boundary}".to_bytes()
+
   // The first boundary may be the first thing in the body, without a line end before it.
   let mut bytes = [13, 10]
   let mut left = limits.whole
+
   let more = fn() {
     let came = next()
     if came.is_empty() { Fail.raise(Broken("it ends too soon")) }
-    if came.len() > left { Fail.raise(TooLarge("it has more than ${limits.whole} bytes")) }
+    if came.len() > left {
+      Fail.raise(TooLarge("it has more than ${limits.whole} bytes"))
+    }
     left -= came.len()
     bytes = bytes.concat(came)
   }
+
   let mut count = 0
+
   // What comes before the first boundary says nothing.
   let mut start = found_at(bytes, line, 0)
   while start == None {
-    if bytes.len() > most_of_head() { Fail.raise(Broken("it does not start with its boundary")) }
+    if bytes.len() > most_of_head() {
+      Fail.raise(Broken("it does not start with its boundary"))
+    }
     more()
     start = found_at(bytes, line, 0)
   }
+
   bytes = bytes.skip(start.unwrap_or(0) + line.len())
   while true {
     while bytes.len() < 2 { more() }
+
     // Two `-` after a boundary are the end.
     if bytes[0] == 45 && bytes[1] == 45 { return () }
-    if count >= limits.parts { Fail.raise(TooLarge("it has more than ${limits.parts} parts")) }
+    if count >= limits.parts {
+      Fail.raise(TooLarge("it has more than ${limits.parts} parts"))
+    }
+
     count += 1
+
     let blank = "\r\n\r\n".to_bytes()
     let mut end = found_at(bytes, blank, 0)
+
     while end == None {
-      if bytes.len() > most_of_head() { Fail.raise(TooLarge("the headers of a part are too long")) }
+      if bytes.len() > most_of_head() {
+        Fail.raise(TooLarge("the headers of a part are too long"))
+      }
       more()
       end = found_at(bytes, blank, 0)
     }
+
     let end = end.unwrap_or(0)
     let part = part_of(bytes.take(end))
     bytes = bytes.skip(end + blank.len())
+
     let most = if part.file == None { limits.text } else { limits.file }
     let mut left_of_part = most
     let mut is_over = false
+
     let content = fn() {
       let mut given: Array[u8] = []
       while given.is_empty() && !is_over {
@@ -223,20 +269,25 @@ pub fn read[E](
             bytes = bytes.skip(at + line.len())
             is_over = true
           }
+
           // The end of what is here can be the start of a boundary.
           None if bytes.len() > line.len() => {
             given = bytes.take(bytes.len() - line.len())
             bytes = bytes.skip(bytes.len() - line.len())
           }
+
           None => more()
         }
       }
+
       if given.len() > left_of_part {
         Fail.raise(TooLarge("`${part.name}` has more than ${most} bytes"))
       }
+
       left_of_part -= given.len()
       given
     }
+
     each(part, content)
     while !is_over { let _ = content() }
   }
@@ -246,11 +297,13 @@ pub fn read[E](
 pub fn texts(kind: String, body: Array[u8]) -> Array[(String, String)] does Fail[FormError] {
   let mut found: Array[(String, String)] = []
   let mut left = body
+
   let next = fn() {
     let given = left
     left = []
     given
   }
+
   let limits = { limits() with file: body.len(), whole: body.len() }
   let keep = fn(part: Part, content: fn() -> Array[u8] does Fail[FormError]) {
     if part.file == None {
@@ -266,6 +319,7 @@ pub fn texts(kind: String, body: Array[u8]) -> Array[(String, String)] does Fail
       }
     }
   }
+
   read(kind, limits, keep, next)
   found
 }
@@ -296,7 +350,11 @@ pub fn content_type(boundary: Boundary) -> String {
 
 /// A name in the header of a part, where a quote or a line end would end it.
 fn quoted(text: String) -> String {
-  text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A").replace("\"", "%22")
+  text
+    .replace("%", "%25")
+    .replace("\r", "%0D")
+    .replace("\n", "%0A")
+    .replace("\"", "%22")
 }
 
 /// What comes before the content of `part`, in a body that is written in parts:
@@ -309,7 +367,9 @@ pub fn start(boundary: Boundary, part: Part) -> String {
   "\r\n--${text}\r\n${shape}${kind}\r\n"
 }
 
-fn one_line(text: String) -> String { text.replace("\r", " ").replace("\n", " ") }
+fn one_line(text: String) -> String {
+  text.replace("\r", " ").replace("\n", " ")
+}
 
 /// What comes after the last part.
 pub fn finish(boundary: Boundary) -> String {
@@ -322,11 +382,17 @@ pub fn finish(boundary: Boundary) -> String {
 pub fn whole(parts: Array[(Part, Array[u8])]) -> (String, Array[u8]) {
   let mut number = 1
   let mut wanted = "asterion-1"
+
   while parts.any(fn(part) found_at(part.1, wanted.to_bytes(), 0) != None) {
     number += 1
     wanted = "asterion-${number}"
   }
+
   let boundary = Boundary(wanted)
   let written = parts.flat_map(fn(part) [boundary.start(part.0).to_bytes(), part.1])
-  (boundary.content_type(), written.push(boundary.finish().to_bytes()).flatten())
+
+  (
+    boundary.content_type(),
+    written.push(boundary.finish().to_bytes()).flatten(),
+  )
 }

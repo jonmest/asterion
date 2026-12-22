@@ -4,7 +4,11 @@ type Order = { id: i32, price: Price, count: i32 } deriving (Eq)
 effect Next { fn next() -> i32 }
 
 fn make() -> Order does Next {
-  Order { id: Next.next(), price: Price { amount: 5, currency: "SEK" }, count: 2 }
+  Order {
+    id: Next.next(),
+    price: Price { amount: 5, currency: "SEK" },
+    count: 2,
+  }
 }
 
 test "an update copies the other fields and leaves the old record alone" {
@@ -33,5 +37,6 @@ test "the base is evaluated once and before the fields" {
       resume(calls)
     }
   }
+
   assert(calls == 2 && result.id == 1 && result.count == 2 && result.price.amount == 5)
 }

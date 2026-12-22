@@ -7,13 +7,14 @@
 
 import std/async with Async
 import std/http with Http, HttpParts, Request, Response
+import std/page/render
+import std/page/routes as pages
+
 import notes_components/app
 import notes_shared with Notes
 import page
 import routes with Changes, Requests
 import storage with Store
-import std/page/routes as pages
-import std/page/render
 
 /// The answer for a request of the page, or `None` if the request is for the API. An address of
 /// the routes of the app is answered as `/` is, with the first page of that address.
@@ -57,12 +58,17 @@ fn from_table(table: Array[(String, String)]) -> fn(String) -> Option[String] {
 fn written() -> String { "<main id=\"app\"><p>the page</p></main>" }
 
 test "each address of the app is the page with its first page, and other paths are not" {
-  let read = from_table([("web/index.html", "<main id=\"app\"></main>"), ("web/dist/main.js", "")])
+  let read = from_table([
+    ("web/index.html", "<main id=\"app\"></main>"),
+    ("web/dist/main.js", ""),
+  ])
+
   let folder = Some("web")
   for path in ["/", "/notes/3"] {
     let found = answer(folder, http.request(Get, path), read, written).expect("the page")
     assert(found.status == 200 && found.header("cache-control") == Some("no-store"))
   }
+
   assert(answer(folder, http.request(Get, "/dist/main.js"), read, written).is_some())
   assert(answer(folder, http.request(Get, "/notes/three"), read, written) == None)
   assert(answer(folder, http.request(Get, "/api/notes/stats"), read, written) == None)

@@ -1,31 +1,42 @@
 test "inclusive ranges end at the largest value of their type" {
   let mut count = 0
   let mut last8: i8 = 0
+
   for i in 125i8..=127i8 {
     last8 = i
     count = count + 1
   }
+
   assert(count == 3 && last8 == 127i8)
+
   let mut last_u8: u8 = 0
   count = 0
+
   for i in 253u8..=255u8 {
     last_u8 = i
     count = count + 1
   }
+
   assert(count == 3 && last_u8 == 255u8)
+
   let mut last64: i64 = 0
   count = 0
+
   for i in 9223372036854775805i64..=9223372036854775807i64 {
     last64 = i
     count = count + 1
   }
+
   assert(count == 3 && last64 == 9223372036854775807i64)
+
   let mut last_size: usize = 0
   count = 0
+
   for i in 9007199254740989usize..=9007199254740991usize {
     last_size = i
     count = count + 1
   }
+
   assert(count == 3 && last_size == 9007199254740991usize)
 }
 
@@ -34,15 +45,19 @@ test "empty, backwards, and one-value inclusive ranges" {
   for _ in 3..=2 {
     rounds = rounds + 1
   }
+
   for _ in -1i8..=-2i8 {
     rounds = rounds + 1
   }
+
   for _ in 5u8..=4u8 {
     rounds = rounds + 1
   }
+
   for _ in 0usize..=0usize {
     rounds = rounds + 1
   }
+
   assert(rounds == 1)
 }
 
@@ -57,9 +72,12 @@ test "inclusive ranges with break and continue end as written" {
     }
     sum = sum + i
   }
+
   assert(sum == 4)
+
   let mut last = 0
   let mut count = 0
+
   for i in 0..=3 {
     last = i
     count = count + 1
@@ -67,12 +85,16 @@ test "inclusive ranges with break and continue end as written" {
       continue
     }
   }
+
   assert(count == 4 && last == 3)
+
   let mut getters: List[fn() -> i64] = []
   for i in 0..=2 {
     getters = [fn() i, ..getters]
   }
+
   assert(getters.map(fn(get) get()) == [2, 1, 0])
+
   let mut text = ""
   for i in 0..=2 {
     defer { text = "${text}${i};" }
@@ -81,5 +103,6 @@ test "inclusive ranges with break and continue end as written" {
     }
     text = "${text}(${i})"
   }
+
   assert(text == "(0)0;1;(2)2;")
 }

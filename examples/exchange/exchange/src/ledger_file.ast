@@ -1,9 +1,10 @@
 /// Reading and writing the clearing service's ledger file, with the atomic whole-file save of
 /// `std/files`.
 
-import ledger
-import std/files with Files, FileProblem
+import std/files with FileProblem, Files
 import std/json with DecodeError
+
+import ledger
 
 fn file_of(folder: String) -> String { "${folder}/ledger.json" }
 
@@ -16,6 +17,7 @@ pub fn load(folder: String) -> Result[ledger.Ledger, String] does Files {
       FileProblem.NotFound => Ok(ledger.initial())
       _ => Err("cannot read `${path}`: ${error.display()}")
     }
+
     Ok(text) => {
       let decoded: Result[ledger.LedgerFile, DecodeError] = try json.decode_text(text)
       match decoded {

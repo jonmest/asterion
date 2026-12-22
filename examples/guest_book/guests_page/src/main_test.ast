@@ -1,10 +1,11 @@
 /// The page as a person uses it, with a service that is only a handler in this process.
 
+import std/http with Request, Response
+import std/page/visit
+import std/remote
+
 import guests_api with Guests
 import main
-import std/http with Request, Response
-import std/remote
-import std/page/visit
 
 fn answer(request: Request) -> Response does Guests {
   remote.answer(guests_api.api(), request, Guests.serve).unwrap_or(http.response(404, ""))

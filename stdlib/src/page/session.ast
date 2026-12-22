@@ -9,64 +9,88 @@
 import std/http
 import std/json with Json
 import std/map with Map
-import std/remote with CallProblem, Heard, Versioned
-import std/page/parts with Got, Parts, Slot, State, Stream, Updates, Wanted
 import std/page/components
 import std/page/data
+import std/page/parts with Got, Parts, Slot, State, Stream, Updates, Wanted
 import std/page/routes
+import std/remote with CallProblem, Heard, Versioned
 
 /// What the components of a page keep.
 pub type Session = {
   /// The address of the page that is shown with its query, such as `/notes/3?show=text`.
   address: String,
+
   /// The texts that the browser keeps, by name.
   stored: Map[String, String],
+
   /// The states that were changed, by place. A state that is not here has its first value.
   cells: Map[String, Json],
+
   /// What was loaded, by place.
   slots: Map[String, Slot],
+
   /// The streams that do not listen as usual, by key.
   streams: Map[String, Updates],
+
   /// The places of the states and loads that the last draw made.
   places: Array[String],
+
   /// The first value of each state with a name of its own that the last draw read, by place.
   named: Map[String, Json],
+
   /// The keys of the events whose code runs.
   running: Array[String],
+
   /// How the loads of the last draw apply the changes of their streams.
   follows: Array[Watch],
+
   /// The request and round that the last draw wants for each load, by place. An answer for another
   /// one, as for a search that was typed before the last one, is dropped.
   wanted: Map[String, String],
+
   /// The changes, oldest first.
   log: Array[Change],
 }
 
 /// A load that follows a stream: its place, the key of the stream, and how a change is applied.
-pub type Watch = { place: String, stream: String, apply: fn(Json, Json) -> Option[Json] }
+pub type Watch = {
+  place: String,
+  stream: String,
+  apply: fn(Json, Json) -> Option[Json],
+}
 
 /// One change of a session.
 pub type Change =
   /// The state at `place` is now `value`. `named` is the change that was sent, for `state_with`.
   | Set { place: String, value: Json, named: Option[Json] }
+
   /// The browser keeps another text as `name`, or none, because another tab changed it.
   | Kept { name: String, text: Option[String] }
+
   /// The load at `place`, for the request and round `asked`, came.
   | Loaded { place: String, asked: String, got: Result[Got, CallProblem] }
+
   /// The load at the place is to be done again.
   | Reload(String)
+
   /// The page heard something on the stream with this key.
   | Streamed { stream: String, heard: Heard[Versioned[Json]] }
+
   /// The page listens to the stream with this key again.
   | ListenAgain(String)
+
   /// The page shows another address.
   | Went(String)
+
   /// The focus is to go to the field or button with this label.
   | Focused(String)
+
   /// The code of the event with this key started.
   | Began(String)
+
   /// The code of the event with this key ended.
   | Finished(String)
+
   /// The last draw did not make the states and loads at these places, which are gone.
   | Forgot(Array[String])
   deriving (Eq, Debug)
@@ -89,7 +113,13 @@ pub fn start(address: String) -> Session {
 }
 
 fn empty_slot() -> Slot {
-  Slot { asked: "", round: 0, value: None, problem: None, versions: remote.live() }
+  Slot {
+    asked: "",
+    round: 0,
+    value: None,
+    problem: None,
+    versions: remote.live(),
+  }
 }
 
 fn slot_of(session: Session, place: String) -> Slot {
@@ -117,15 +147,18 @@ fn apply(session: Session, change: Change) -> Session {
     Set { place, value, named: _ } => with_value(session, place, value)
     Kept { name, text: Some(text) } => { session with stored: session.stored.insert(name, text) }
     Kept { name, text: None } => { session with stored: session.stored.remove(name) }
+
     Loaded { place, asked, got } => {
       let slot = loaded(session, place, { slot_of(session, place) with asked }, got)
       { session with slots: session.slots.insert(place, slot) }
     }
+
     Reload(place) => {
       let slot = slot_of(session, place)
       let again = { slot with round: slot.round + 1, problem: None }
       { session with slots: session.slots.insert(place, again) }
     }
+
     Streamed { stream, heard } => heard_on(session, stream, heard)
     ListenAgain(stream) => { session with streams: session.streams.remove(stream) }
     Went(address) => { session with address: gone_to(session.address, address) }
@@ -139,7 +172,11 @@ fn apply(session: Session, change: Change) -> Session {
 /// The address that a link to `address` leads to from the page at `from`: `?show=all` is the same page
 /// with another query.
 fn gone_to(from: String, address: String) -> String {
-  if address.starts_with("?") { "${routes.path_of(from)}${address}" } else { address }
+  if address.starts_with("?") {
+    "${routes.path_of(from)}${address}"
+  } else {
+    address
+  }
 }
 
 /// The value of the state at `place` in `session`, or `None` while it has its first value.
@@ -160,6 +197,7 @@ fn with_value(session: Session, place: String, value: Json) -> Session {
   let kept = Some(value).filter(fn(value) session.named.get(place) != Some(value))
   match (place_of(place), kept) {
     (InPage, _) => { session with cells: session.cells.insert(place, value) }
+
     (InAddress(name), kept) => {
       let others = query_of(session.address).filter(fn(pair) pair.0 != name)
       let all = match kept {
@@ -169,9 +207,11 @@ fn with_value(session: Session, place: String, value: Json) -> Session {
       let query = if all.is_empty() { "" } else { "?${http.encode_query(all)}" }
       { session with address: "${routes.path_of(session.address)}${query}" }
     }
+
     (InStorage(name), Some(value)) => {
       { session with stored: session.stored.insert(name, json.to_text(value)) }
     }
+
     (InStorage(name), None) => { session with stored: session.stored.remove(name) }
   }
 }
@@ -183,7 +223,10 @@ type Place =
   | InStorage(String)
 
 fn place_of(place: String) -> Place {
-  match (place.strip_prefix(parts.in_address("")), place.strip_prefix(parts.in_storage(""))) {
+  match (
+    place.strip_prefix(parts.in_address("")),
+    place.strip_prefix(parts.in_storage("")),
+  ) {
     (Some(name), _) => InAddress(name)
     (None, Some(name)) => InStorage(name)
     (None, None) => InPage
@@ -243,6 +286,7 @@ fn loaded(session: Session, place: String, slot: Slot, got: Result[Got, CallProb
     Ok(got) => got
     Err(problem) => return { slot with problem: Some(problem) }
   }
+
   let fresh = { slot with value: Some(got.value), problem: None }
   match (got.version, watch_of(session, place)) {
     (Some(version), Some(watch)) => match remote.loaded(slot.versions, version) {
@@ -281,11 +325,13 @@ fn heard_on(session: Session, stream: String, heard: Heard[Versioned[Json]]) -> 
     Listening => session.streams.remove(stream)
     other => session.streams.insert(stream, other)
   }
+
   let mut slots = session.slots
   for watch in session.follows.filter(fn(watch) watch.stream == stream) {
     let slot = slot_of(session, watch.place)
     let next = match heard {
       Opened => { slot with versions: remote.live(), round: slot.round + 1 }
+
       Next(change) => {
         let (versions, now) = remote.changed(slot.versions, change)
         match slot.value {
@@ -296,19 +342,21 @@ fn heard_on(session: Session, stream: String, heard: Heard[Versioned[Json]]) -> 
           }
         }
       }
+
       Ended | Lost(_) => { slot with versions: remote.live() }
     }
+
     slots = slots.insert(watch.place, next)
   }
+
   { session with streams, slots }
 }
 
 fn forgot(session: Session, places: Array[String]) -> Session {
   let is_kept = fn(place: String) -> Bool { !places.contains(place) }
-  {
-    session with
-      cells: session.cells.filter(fn(place, _) is_kept(place)),
-      slots: session.slots.filter(fn(place, _) is_kept(place)),
+  { session with
+    cells: session.cells.filter(fn(place, _) is_kept(place)),
+    slots: session.slots.filter(fn(place, _) is_kept(place)),
   }
 }
 
@@ -334,6 +382,7 @@ pub fn drawn[E](
   let mut wanted: Array[Wanted] = []
   let mut named: Map[String, Json] = map.new()
   let top = fn() -> String { path.last().unwrap_or(root) }
+
   handle body() {
     Parts.enter(key) => {
       let entered = components.inside(top(), key)
@@ -344,20 +393,21 @@ pub fn drawn[E](
       path = path.push(entered)
       resume(())
     }
+
     Parts.leave() => {
       path = path.take(path.len() - 1)
       resume(())
     }
+
     Parts.place(at) => {
       let place = "${top()}@${at}"
       if places.contains(place) {
-        panic(
-          "the code at `${at}` made two states in `${top()}`; a function with state that is drawn more than once in one place, as in a `for`, is drawn inside `keyed(key) { ... }` with a key of its own",
-        )
+        panic("the code at `${at}` made two states in `${top()}`; a function with state that is drawn more than once in one place, as in a `for`, is drawn inside `keyed(key) { ... }` with a key of its own")
       }
       places = places.push(place)
       resume(place)
     }
+
     Parts.name(place, first) => {
       if named.get(place).unwrap_or(first) != first {
         panic("the state `${place}` has two first values on this page; give it one, or two names")
@@ -365,16 +415,20 @@ pub fn drawn[E](
       named = named.insert(place, first)
       resume(())
     }
+
     Parts.here() => resume(top())
+
     Parts.want(load) => {
       wanted = wanted.push(load)
       resume(())
     }
+
     Parts.running(key) => resume(session.running.contains(key))
     State.read(place) => resume(value_at(session, place))
     State.slot(place) => resume(session.slots.get(place))
     State.updates(stream) => resume(session.streams.get(stream).unwrap_or(Listening))
   }
+
   Drawing { wanted, places, named }
 }
 
@@ -385,8 +439,17 @@ pub fn redrawn(session: Session, drawing: Drawing) -> Session {
   let follows = drawing.wanted.filter_map(fn(load) watch(load))
   let remaining = if gone.is_empty() { session } else { applied(session, Forgot(gone)) }
   let mut wanted: Map[String, String] = map.new()
-  for load in drawing.wanted { wanted = wanted.insert(load.place, asked_of(remaining, load)) }
-  { remaining with places: drawing.places, named: drawing.named, follows, wanted }
+
+  for load in drawing.wanted {
+    wanted = wanted.insert(load.place, asked_of(remaining, load))
+  }
+
+  { remaining with
+    places: drawing.places,
+    named: drawing.named,
+    follows,
+    wanted,
+  }
 }
 
 /// The request and round of `load` for its slot in `session`.
@@ -410,7 +473,9 @@ pub fn pending(session: Session, drawing: Drawing) -> Array[Pending] {
   let mut all: Array[Pending] = []
   for load in drawing.wanted {
     let asked = asked_of(session, load)
-    if slot_of(session, load.place).asked != asked { all = all.push(Pending { load, asked }) }
+    if slot_of(session, load.place).asked != asked {
+      all = all.push(Pending { load, asked })
+    }
   }
   all
 }
@@ -430,6 +495,7 @@ pub fn streams(session: Session, drawing: Drawing) -> Array[Open] {
       }
     }
   }
+
   all
 }
 

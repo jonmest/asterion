@@ -25,10 +25,12 @@ test "padding text" {
   assert("7".checked_pad_start(3, '0') == Some("007") && "7".checked_pad_end(3, '0') == Some("700"))
   assert("777".checked_pad_start(2, '0') == Some("777") && "".checked_pad_end(0, '0') == Some(""))
   assert("é".checked_pad_start(2, '😀') == Some("😀é"))
+
   assert(
     "".checked_pad_start(1125899906842624, 'a') == None
       && "".checked_pad_end(9007199254740991, 'a') == None,
   )
+
   assert(
     "".checked_pad_start(1125899906842624, '😀') == None
       && "".checked_pad_end(1125899906842624, '😀') == None,

@@ -5,34 +5,18 @@
 /// moves, and the clearing house can be told to fail the first few settlements. Scenarios and
 /// their invariant checks live here and in `checks.ast`.
 
-import clearing_api with Clearing, ClearingProblem
-import clearing_room
-import engine
-import journal with EngineFile
-import exchange_api with
-  AccountView,
-  CancelProblem,
-  Change,
-  ClientId,
-  Exchange,
-  OrderInput,
-  OrderKind,
-  OrderProblem,
-  OrderStatus,
-  OrderView,
-  Price,
-  Quantity,
-  Side,
-  Symbol,
-  Trader,
-  client_id,
-  parse_price,
-  quantity,
-  symbol,
-  trader
 import std/async with Async, Publisher
 import std/clock with Clock, from_unix_millis
 import std/remote with Versioned
+
+import clearing_api with Clearing, ClearingProblem
+import clearing_room
+import engine
+import exchange_api with
+  AccountView, CancelProblem, Change, ClientId, Exchange, OrderInput, OrderKind, OrderProblem,
+  OrderStatus, OrderView, Price, Quantity, Side, Symbol, Trader, client_id, parse_price, quantity,
+  symbol, trader
+import journal with EngineFile
 
 /// Runs `body` as one exchange: the engine's actor task and the in-memory clearing house, with a
 /// fixed clock and no real waiting. The first `fail_settles` settlement calls fail, as if the
@@ -106,6 +90,7 @@ test "the simulation runs a resting order and a fill with the same code as the s
     let accounts: Result[Array[AccountView], ClearingProblem] = try Clearing.ledger()
     (first, second, book, accounts)
   })
+
   match result {
     (Ok(first), Ok(second), book, accounts) => {
       assert(first.status == OrderStatus.Open)

@@ -1,8 +1,9 @@
 /// Connects the shared API to the application.
 
+import std/http with Denied, Request, Response, Route
+
 import app/orders with Store
 import shop_api with OrderApi
-import std/http with Denied, Request, Response, Route
 
 type Caller = Anyone | Customer(String)
 
@@ -18,7 +19,10 @@ fn access(request: local Request, call: OrderApi.Call) -> Result[Caller, Denied]
 }
 
 fn signed_in(request: local Request) -> Result[Caller, Denied] {
-  request.cookie("customer").map(fn(name) Customer(name)).ok_or(Denied.NotSignedIn)
+  request
+    .cookie("customer")
+    .map(fn(name) Customer(name))
+    .ok_or(Denied.NotSignedIn)
 }
 
 fn answer(call: OrderApi.Call, _caller: Caller) -> Response does Store {

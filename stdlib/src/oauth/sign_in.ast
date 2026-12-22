@@ -43,24 +43,35 @@ import std/random with Random
 /// How people sign in at one provider. `at` makes it, to change with `with`.
 pub type SignIn = {
   app: App,
+
   /// The address that the provider sends the browser back to, exactly as the provider knows it.
   back: String,
+
   /// Seals the cookie. One key is good for all providers.
   key: Key,
+
   /// What the program asks for.
   scopes: Array[String],
+
   /// More names and values for the start, such as `("prompt", "select_account")`.
   more: Array[(String, String)],
+
   /// How long a person has time.
   lives: Duration,
-}
-  deriving (Debug)
+} deriving (Debug)
 
 /// Signing in with `app`, whose browser comes back to the address `back`, such as
 /// `https://shop.example.com/sign-in/google/back`, within 10 minutes. The provider has to have the
 /// same address in its list. `key` is the secret of the service, as `crypto.key_from_text` reads it.
 pub fn at(app: App, back: String, key: Key) -> SignIn {
-  SignIn { app, back, key, scopes: app.provider.scopes, more: [], lives: Duration.seconds(600) }
+  SignIn {
+    app,
+    back,
+    key,
+    scopes: app.provider.scopes,
+    more: [],
+    lives: Duration.seconds(600),
+  }
 }
 
 /// The same with tokens that can be renewed while the person is away, as `access.renewed` does.
@@ -76,23 +87,28 @@ pub fn with_renewing(plan: SignIn) -> SignIn {
 pub type Person = {
   /// The provider, by its issuer.
   issuer: String,
+
   /// Who it is there. It stays the same, while a name and an address can change or go to somebody
   /// else.
   subject: String,
   name: Option[String],
   email: Option[String],
+
   /// Whether the provider says that it checked that the address belongs to the person. An address
   /// that nobody checked says nothing, and must not lead to an account that is there already.
   has_checked_email: Bool,
+
   /// The address of a picture.
   picture: Option[String],
+
   /// Everything that the provider says, by the names of its claims.
   more: Array[(String, Json)],
-}
-  deriving (Eq, Debug, Codec)
+} deriving (Eq, Debug, Codec)
 
 /// The text by which a program knows this person: the subject and the issuer.
-pub fn key(person: Person) -> String { "${person.subject}@${person.issuer}" }
+pub fn key(person: Person) -> String {
+  "${person.subject}@${person.issuer}"
+}
 
 /// What the provider says under this name, such as `hd` of Google.
 pub fn claim(person: Person, name: String) -> Option[Json] {
@@ -106,8 +122,7 @@ pub type SignedIn = {
   tokens: Tokens,
   /// The path of this service that the person wanted to go to.
   to: String,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// The two routes of a sign-in. `Get` at `path` starts it: a link to `/sign-in/google?to=/orders`
 /// leads to the provider, and after it to `body`, with the person or why there is none, and with
@@ -121,7 +136,13 @@ pub fn routes[X: Display, E](
     Ok(back) => url.path(back.path)
     Err(error) => panic("the address `${plan.back}` to come back to is wrong: ${error}")
   }
-  let method = if plan.app.provider.posts_back { http.Method.Post } else { http.Method.Get }
+
+  let method = if plan.app.provider.posts_back {
+    http.Method.Post
+  } else {
+    http.Method.Get
+  }
+
   [
     route.get(path, fn(request) {
       let to = request.query("to").unwrap_or("/")
@@ -150,8 +171,7 @@ pub fn refusal(error: OAuthError) -> Refusal {
 }
 
 /// One way to the provider that has begun. What else it needs comes from `state` and the key.
-type Attempt = { state: String, to: String, begun: Time }
-  deriving (Eq, Codec)
+type Attempt = { state: String, to: String, begun: Time } deriving (Eq, Codec)
 
 /// How many ways can be open in one browser, as in several of its tabs. More end the oldest.
 fn most_attempts() -> usize { 4 }
@@ -169,12 +189,19 @@ pub fn start(
   let address = addresses.start.or_fail(OAuthError.NotOffered("signing in"))
   oauth.check_address(address)
   oauth.check_address(plan.back)
+
   let attempt = Attempt {
     state: base64_url(Random.bytes(24)),
     to: if is_path(to) { to } else { "/" },
     begun: Clock.now(),
   }
-  let posts = if provider.posts_back { [("response_mode", "form_post")] } else { [] }
+
+  let posts = if provider.posts_back {
+    [("response_mode", "form_post")]
+  } else {
+    []
+  }
+
   let asked = [
     ("response_type", "code"),
     ("client_id", plan.app.id),
@@ -182,16 +209,26 @@ pub fn start(
     ("scope", plan.scopes.join(" ")),
     ("state", attempt.state),
     ("nonce", secret_of(plan, "nonce", attempt)),
-    ("code_challenge", base64_url(crypto.sha256(secret_of(plan, "verifier", attempt).to_bytes()))),
+    (
+      "code_challenge",
+      base64_url(crypto.sha256(secret_of(plan, "verifier", attempt).to_bytes())),
+    ),
     ("code_challenge_method", "S256"),
   ]
+
   let query = http.encode_query(asked.concat(posts).concat(plan.more))
-  let link = if address.contains("?") { "${address}&${query}" } else { "${address}?${query}" }
+  let link = if address.contains("?") {
+    "${address}&${query}"
+  } else {
+    "${address}?${query}"
+  }
+
   let before = attempts(plan, request, attempt.begun)
   let open = before.skip(before.len().max(most_attempts() - 1) - (most_attempts() - 1))
+
   http.redirect(303, link)
-    |> http.with_header("cache-control", "no-store")
-    |> http.with_cookie(cookie(plan, open.push(attempt)))
+  |> http.with_header("cache-control", "no-store")
+  |> http.with_cookie(cookie(plan, open.push(attempt)))
 }
 
 /// Whether `text` is a path of this service, and not the address of another one.
@@ -223,11 +260,10 @@ fn cookie(plan: SignIn, open: Array[Attempt]) -> Cookie does Random {
   let value = base64_url(key.seal(json.encode_text(open).to_bytes(), bound: name))
   // A form that comes from the provider brings only a cookie that every site may send.
   let posts = plan.app.provider.posts_back
-  {
-    http.new_cookie(name, if open.is_empty() { "" } else { value }) with
-      lives: Some(if open.is_empty() { Duration.seconds(0) } else { plan.lives }),
-      same_site: if posts { http.SameSite.Anywhere } else { http.SameSite.Lax },
-      is_secure: !is_plain(plan),
+  { http.new_cookie(name, if open.is_empty() { "" } else { value }) with
+    lives: Some(if open.is_empty() { Duration.seconds(0) } else { plan.lives }),
+    same_site: if posts { http.SameSite.Anywhere } else { http.SameSite.Lax },
+    is_secure: !is_plain(plan),
   }
 }
 
@@ -253,8 +289,7 @@ type Back = {
   error_description: Option[String],
   /// The name of the person, which Apple gives here and only once.
   user: Option[String],
-}
-  deriving (Decode)
+} deriving (Decode)
 
 /// Finishes what `start` began, when the browser comes back: checks that it is the same browser and
 /// the right provider, gets the tokens, checks the ID token, and gives `body` the person. Nothing of
@@ -264,18 +299,25 @@ pub fn finish[E](
   request: Request,
   body: fn(Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], E),
 ) -> Response does OAuth, Clock, Random, E {
-  let read: Result[Back, Refusal] =
-    if plan.app.provider.posts_back { try request.read_form() } else { try request.read_query() }
+  let read: Result[Back, Refusal] = if plan.app.provider.posts_back {
+    try request.read_form()
+  } else {
+    try request.read_query()
+  }
+
   let open = attempts(plan, request, Clock.now())
   let state = read.ok().and_then(fn(back) back.state)
   let attempt = open.find(fn(attempt) Some(attempt.state) == state)
+
   let found = match (read, attempt) {
     (Ok(back), Some(attempt)) => try complete(plan, back, attempt)
     _ => Err(NotStarted)
   }
+
   let left = cookie(plan, open.filter(fn(attempt) Some(attempt.state) != state))
   with http.adding_headers(http.empty(200).with_cookie(left).headers)
   with http.or_refused
+
   body(found)
 }
 
@@ -286,6 +328,7 @@ fn complete(
 ) -> SignedIn does OAuth, Clock, Fail[OAuthError] {
   let app = plan.app
   let addresses = OAuth.addresses(app.provider)
+
   // Without this, one provider could make us send it the code of another one.
   match back.iss {
     Some(issuer) if issuer != addresses.issuer && !addresses.issuer.contains("{") => {
@@ -294,6 +337,7 @@ fn complete(
     None if addresses.names_issuer => Fail.raise(WrongIssuer(addresses.issuer, "nobody"))
     _ => ()
   }
+
   match back.error {
     Some("access_denied") | Some("user_cancelled_authorize") => Fail.raise(Cancelled)
     Some(code) => {
@@ -302,14 +346,17 @@ fn complete(
     }
     None => ()
   }
+
   let form = [
     ("grant_type", "authorization_code"),
     ("code", back.code.or_fail(OAuthError.Unreadable("it sent no code"))),
     ("redirect_uri", plan.back),
     ("code_verifier", secret_of(plan, "verifier", attempt)),
   ]
+
   let address = addresses.tokens.or_fail(OAuthError.NotOffered("tokens"))
   let tokens = tokens_of(OAuth.send(app, address, form, Not), plan.scopes)
+
   let person = match (app.provider.person, tokens.id) {
     (FromGitHub, _) => person_of(app, tokens)
     (_, None) => return Fail.raise(Unreadable("it sent no ID token"))
@@ -322,6 +369,7 @@ fn complete(
       }
     }
   }
+
   SignedIn { person, tokens, to: attempt.to }
 }
 
@@ -337,12 +385,17 @@ pub fn check(
   let rules = { token.rules(app.id) with leeway: Duration.seconds(60) }
   let claims = api.check(app.provider, id, rules)
   let text = fn(name: String) text_of(claims.more, name)
+
   // A token for several is only for the one that it names.
   let party = text("azp")
   if party.is_none() && claims.audience.len() > 1 || party.unwrap_or(app.id) != app.id {
     Fail.raise(BadToken(WrongAudience))
   }
-  if nonce.is_some() && text("nonce") != nonce { Fail.raise(WrongPerson) }
+
+  if nonce.is_some() && text("nonce") != nonce {
+    Fail.raise(WrongPerson)
+  }
+
   let subject = claims.subject.or_fail(OAuthError.Unreadable("the ID token names nobody"))
   person_from(claims.issuer.unwrap_or(""), subject, claims.more)
 }
@@ -360,6 +413,7 @@ fn person_from(issuer: String, subject: String, more: Array[(String, Json)]) -> 
     entry == ("email_verified", Json.Boolean(true)) ||
       entry == ("email_verified", Json.Text("true"))
   })
+
   Person {
     issuer,
     subject,
@@ -387,42 +441,53 @@ fn with_name(person: Person, user: Option[String]) -> Person {
       _ => []
     }
   }
+
   let name = part("firstName").concat(part("lastName")).join(" ")
-  if person.name.is_some() || name.is_empty() { person } else { { person with name: Some(name) } }
+  if person.name.is_some() || name.is_empty() {
+    person
+  } else {
+    { person with name: Some(name) }
+  }
 }
 
 /// Who has these tokens, as the provider says when it is asked.
 pub fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError] {
   let addresses = OAuth.addresses(app.provider)
   let address = addresses.user.or_fail(OAuthError.NotOffered("asking who somebody is"))
+
   let Object(said) = OAuth.read(address, tokens.access) else {
     return Fail.raise(Unreadable("it did not say who has the token"))
   }
+
   if app.provider.person != FromGitHub {
     let subject = text_of(said, "sub").or_fail(OAuthError.Unreadable("it names nobody"))
     return person_from(addresses.issuer, subject, said)
   }
+
   let Some((_, Number(id))) = said.find(fn(entry) entry.0 == "id") else {
     return Fail.raise(Unreadable("it names nobody"))
   }
+
   let person = person_from(addresses.issuer, Json.Number(id).to_text(), said)
   let named = person.name.or(text_of(said, "login"))
+
   // The address of the profile is any that the person wrote there. This list says which are theirs.
   let main = match try OAuth.read("${address}/emails", tokens.access) {
     Ok(List(all)) => all.find(fn(one) json.field(one, "primary") == Some(Json.Boolean(true)))
     _ => None
   }
+
   let email = main.and_then(fn(main) match json.field(main, "email") {
     Some(Text(email)) => Some(email)
     _ => None
   })
-  {
-    person with
-      name: named,
-      email: email,
-      has_checked_email: main.and_then(fn(main) json.field(main, "verified"))
-        == Some(Json.Boolean(true)),
-      picture: text_of(said, "avatar_url"),
+
+  { person with
+    name: named,
+    email: email,
+    has_checked_email: main.and_then(fn(main) json.field(main, "verified"))
+      == Some(Json.Boolean(true)),
+    picture: text_of(said, "avatar_url"),
   }
 }
 

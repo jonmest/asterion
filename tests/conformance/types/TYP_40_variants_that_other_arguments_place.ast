@@ -8,11 +8,15 @@ fn play_back[Model, M](update: fn(Model, M) -> Model, model: Model, messages: Ar
   messages.fold(model, update)
 }
 
-fn on_input[M](handler: fn(String) -> M, value: fn(M) -> i32) -> i32 { value(handler("ab")) }
+fn on_input[M](handler: fn(String) -> M, value: fn(M) -> i32) -> i32 {
+  value(handler("ab"))
+}
 
 fn one[M](message: M, value: fn(M) -> i32) -> i32 { value(message) }
 
-fn pair[M](messages: (M, M), value: fn(M) -> i32) -> i32 { value(messages.0) + value(messages.1) }
+fn pair[M](messages: (M, M), value: fn(M) -> i32) -> i32 {
+  value(messages.0) + value(messages.1)
+}
 
 test "a later argument says which type a variant in an array belongs to" {
   assert(play(0, [Go, Go], messages.step) == 2)
