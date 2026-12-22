@@ -4961,6 +4961,504 @@ fn moment(#0 parts: Written) does Fail[TimeProblem] {
 }
 fn print[T: Display](#0 value: T) does Console perform Console.print(display[T] by {#0}(#0))
 fn print_line[T: Display](#0 value: T) does Console perform Console.print_line(display[T] by {#0}(#0))
+fn impl Eq for Options.eq(#0 self: Options, #1 other: Options) match Char.equal(#0.separator, #1.separator) {
+  true => match Bool.equal(#0.header, #1.header) {
+    true => Bool.equal(#0.guard_formulas, #1.guard_formulas)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Options.debug(#0 self: Options) join("Options { separator: ", impl Debug for Char.debug(#0.separator), ", header: ", impl Debug for Bool.debug(#0.header), ", guard_formulas: ", impl Debug for Bool.debug(#0.guard_formulas), " }")
+fn options() Options { separator: ',', header: true, guard_formulas: false }
+fn impl Eq for CsvError.eq(#0 self: CsvError, #1 other: CsvError) match usize.equal(#0.line, #1.line) {
+  true => match String.equal(#0.column, #1.column) {
+    true => String.equal(#0.problem, #1.problem)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for CsvError.debug(#0 self: CsvError) join("CsvError { line: ", impl Debug for usize.debug(#0.line), ", column: ", impl Debug for String.debug(#0.column), ", problem: ", impl Debug for String.debug(#0.problem), " }")
+fn impl Display for CsvError.display(#0 self: CsvError) join("line ", usize.text(#0.line), ", column `", #0.column, "`: ", #0.problem)
+fn line(#0 row: Row) #0.line
+fn values(#0 row: Row) #0.values
+fn field(#0 row: Row, #1 name: String) {
+  let #3 position: Option[usize] = position[String, ()](#0.names, fn(#2 other: String) String.equal(#2, #1))
+  match #3 {
+    Some{_0: #4 index: usize} => get[String](#0.values, #4)
+    None{} => Option[String].None { }
+  }
+}
+fn impl FromField for String.from_field(#0 text: String) #0
+fn impl FromField for Bool.from_field(#0 text: String) does Fail[String] match String.equal(#0, "true") {
+  true => true
+  false => match String.equal(#0, "false") {
+    true => false
+    false => perform Fail[String].raise(join("`", #0, "` is not `true` or `false`"))
+  }
+}
+fn impl FromField for i8.from_field(#0 text: String) does Fail[String] match try #1 handler: Fail[ParseError] parse(#0) with #1 {
+  Ok{_0: #2 value: i8} => #2
+  Err{_0: #3 error: ParseError} => perform Fail[String].raise(join(impl Display for ParseError.display(#3)))
+}
+fn impl FromField for i16.from_field(#0 text: String) does Fail[String] match try #1 handler: Fail[ParseError] parse(#0) with #1 {
+  Ok{_0: #2 value: i16} => #2
+  Err{_0: #3 error: ParseError} => perform Fail[String].raise(join(impl Display for ParseError.display(#3)))
+}
+fn impl FromField for i32.from_field(#0 text: String) does Fail[String] match try #1 handler: Fail[ParseError] parse(#0) with #1 {
+  Ok{_0: #2 value: i32} => #2
+  Err{_0: #3 error: ParseError} => perform Fail[String].raise(join(impl Display for ParseError.display(#3)))
+}
+fn impl FromField for i64.from_field(#0 text: String) does Fail[String] match try #1 handler: Fail[ParseError] parse(#0) with #1 {
+  Ok{_0: #2 value: i64} => #2
+  Err{_0: #3 error: ParseError} => perform Fail[String].raise(join(impl Display for ParseError.display(#3)))
+}
+fn impl FromField for u8.from_field(#0 text: String) does Fail[String] match try #1 handler: Fail[ParseError] parse(#0) with #1 {
+  Ok{_0: #2 value: u8} => #2
+  Err{_0: #3 error: ParseError} => perform Fail[String].raise(join(impl Display for ParseError.display(#3)))
+}
+fn impl FromField for u16.from_field(#0 text: String) does Fail[String] match try #1 handler: Fail[ParseError] parse(#0) with #1 {
+  Ok{_0: #2 value: u16} => #2
+  Err{_0: #3 error: ParseError} => perform Fail[String].raise(join(impl Display for ParseError.display(#3)))
+}
+fn impl FromField for u32.from_field(#0 text: String) does Fail[String] match try #1 handler: Fail[ParseError] parse(#0) with #1 {
+  Ok{_0: #2 value: u32} => #2
+  Err{_0: #3 error: ParseError} => perform Fail[String].raise(join(impl Display for ParseError.display(#3)))
+}
+fn impl FromField for u64.from_field(#0 text: String) does Fail[String] match try #1 handler: Fail[ParseError] parse(#0) with #1 {
+  Ok{_0: #2 value: u64} => #2
+  Err{_0: #3 error: ParseError} => perform Fail[String].raise(join(impl Display for ParseError.display(#3)))
+}
+fn impl FromField for usize.from_field(#0 text: String) does Fail[String] match try #1 handler: Fail[ParseError] parse(#0) with #1 {
+  Ok{_0: #2 value: usize} => #2
+  Err{_0: #3 error: ParseError} => perform Fail[String].raise(join(impl Display for ParseError.display(#3)))
+}
+fn impl FromField for f32.from_field(#0 text: String) does Fail[String] match try #1 handler: Fail[ParseError] parse(#0) with #1 {
+  Ok{_0: #2 value: f32} => #2
+  Err{_0: #3 error: ParseError} => perform Fail[String].raise(join(impl Display for ParseError.display(#3)))
+}
+fn impl FromField for f64.from_field(#0 text: String) does Fail[String] match try #1 handler: Fail[ParseError] parse(#0) with #1 {
+  Ok{_0: #2 value: f64} => #2
+  Err{_0: #3 error: ParseError} => perform Fail[String].raise(join(impl Display for ParseError.display(#3)))
+}
+fn impl FromField for Option[T].from_field[T: FromField](#0 text: String) does Fail[String] match is_empty(#0) {
+  true => Option[T].None { }
+  false => Option[T].Some { _0: from_field[T] by {#0}(#0) }
+}
+fn column[T: FromField](#0 row: Row, #1 name: String) does Fail[CsvError] {
+  let #3 found: Array[(usize, String)] = filter[(usize, String), ()](enumerate[String](#0.names), fn(#2 numbered: (usize, String)) String.equal(#2.1, #1))
+  let #4 shown: String = join(#1)
+  match first[(usize, String)](#3) {
+    None{} => perform Fail[CsvError].raise(CsvError { line: #0.line, column: #4, problem: "the row has no such column" })
+    Some{_0: _} if usize.greater(len[(usize, String)](#3), 1usize) => perform Fail[CsvError].raise(CsvError { line: #0.line, column: #4, problem: "the row has this column more than once" })
+    Some{_0: (#5 position: usize, _)} => match get[String](#0.values, #5) {
+      None{} => perform Fail[CsvError].raise(CsvError { line: #0.line, column: #4, problem: "the row has fewer fields than the header" })
+      Some{_0: #6 text: String} => match try #7 handler: Fail[String] from_field[T] by {#0}(#6) with #7 {
+        Ok{_0: #8 value: T} => #8
+        Err{_0: #9 problem: String} => perform Fail[CsvError].raise(CsvError { line: #0.line, column: #4, problem: #9 })
+      }
+    }
+  }
+}
+fn parser(#0 options: Options) Parser { options: #0, line: 1usize, column: 1usize, row_line: 1usize, fields: Array[String].of(), field: Array[Char].of(), in_quotes: false, quote_pending: false, after_quote: false, row_started: false, header_read: false, names: Array[String].of(), skip_lf: false, in_quote_cr: false, at_start: true }
+fn ended_row(#0 line: usize, #1 names: Array[String], #2 header_read: Bool, #3 header: Bool, #4 values: Array[String]) match match #3 {
+  true => not(#2)
+  false => false
+} {
+  true => (true, #4, Option[Row].None { })
+  false => (#2, #1, Option[Row].Some { _0: Row { line: #0, names: #1, values: #4 } })
+}
+fn feed(#0 parser: Parser, #1 text: String) does Fail[CsvError] {
+  let mut #2 options: Options = #0.options
+  let #3 separator: Char = #2.separator
+  let mut #4 line: usize = #0.line
+  let mut #5 column: usize = #0.column
+  let mut #6 row_line: usize = #0.row_line
+  let mut #7 fields: Array[String] = #0.fields
+  let mut #8 field: Array[Char] = #0.field
+  let mut #9 in_quotes: Bool = #0.in_quotes
+  let mut #10 quote_pending: Bool = #0.quote_pending
+  let mut #11 after_quote: Bool = #0.after_quote
+  let mut #12 row_started: Bool = #0.row_started
+  let mut #13 header_read: Bool = #0.header_read
+  let mut #14 names: Array[String] = #0.names
+  let mut #15 skip_lf: Bool = #0.skip_lf
+  let mut #16 in_quote_cr: Bool = #0.in_quote_cr
+  let mut #17 at_start: Bool = #0.at_start
+  let mut #18 rows: Array[Row] = Array[Row].of()
+  {
+    let #19 items: Array[Char] = chars(#1)
+    let mut #20 state: usize = impl Iter for Array[T].start[Char](#19)
+    loop0 match impl Iter for Array[T].next[Char](#19, #20) {
+      Some{_0: (#22 character: Char, #21 next: usize)} => {
+        #20 = #21
+        {
+          match #17 {
+            true => {
+              #17 = false
+              match Char.equal(#22, '\u{feff}') {
+                true => continue loop0
+                false => ()
+              }
+            }
+            false => ()
+          }
+          match #15 {
+            true => {
+              #15 = false
+              match Char.equal(#22, '\n') {
+                true => {
+                  #5 = 1usize
+                  continue loop0
+                }
+                false => ()
+              }
+            }
+            false => ()
+          }
+          match #9 {
+            true => match #10 {
+              true => {
+                #10 = false
+                match Char.equal(#22, '"') {
+                  true => {
+                    #8 = array_push_owned(#8, '"')
+                    #5 = usize.add(#5, 1usize)
+                    continue loop0
+                  }
+                  false => ()
+                }
+                #9 = false
+                #11 = true
+                ()
+              }
+              false => {
+                match Char.equal(#22, '"') {
+                  true => {
+                    #10 = true
+                    #5 = usize.add(#5, 1usize)
+                    ()
+                  }
+                  false => match Char.equal(#22, '\r') {
+                    true => {
+                      #8 = array_push_owned(#8, '\r')
+                      #4 = usize.add(#4, 1usize)
+                      #5 = 1usize
+                      #16 = true
+                      ()
+                    }
+                    false => match Char.equal(#22, '\n') {
+                      true => {
+                        #8 = array_push_owned(#8, '\n')
+                        match #16 {
+                          true => {
+                            #16 = false
+                            ()
+                          }
+                          false => {
+                            #4 = usize.add(#4, 1usize)
+                            ()
+                          }
+                        }
+                        #5 = 1usize
+                        ()
+                      }
+                      false => {
+                        #8 = array_push_owned(#8, #22)
+                        #16 = false
+                        #5 = usize.add(#5, 1usize)
+                        ()
+                      }
+                    }
+                  }
+                }
+                continue loop0
+              }
+            }
+            false => ()
+          }
+          match #11 {
+            true => {
+              match Char.equal(#22, #3) {
+                true => {
+                  #7 = array_push_owned(#7, from_chars(array_share(#8)))
+                  #8 = Array[Char].of()
+                  #11 = false
+                  #12 = true
+                  #5 = usize.add(#5, 1usize)
+                  ()
+                }
+                false => match match Char.equal(#22, '\n') {
+                  true => true
+                  false => Char.equal(#22, '\r')
+                } {
+                  true => {
+                    #7 = array_push_owned(#7, from_chars(array_share(#8)))
+                    #8 = Array[Char].of()
+                    #11 = false
+                    #12 = false
+                    let #23 values: Array[String] = array_share(#7)
+                    #7 = Array[String].of()
+                    let (#24 read: Bool, #25 found: Array[String], #26 row: Option[Row]) = ended_row(#6, #14, #13, #2.header, #23)
+                    #13 = #24
+                    #14 = #25
+                    match #26 {
+                      Some{_0: #27 row: Row} => #18 = array_push_owned(#18, #27)
+                      None{} => ()
+                    }
+                    #4 = usize.add(#4, 1usize)
+                    #5 = 1usize
+                    #6 = #4
+                    match Char.equal(#22, '\r') {
+                      true => {
+                        #15 = true
+                        ()
+                      }
+                      false => ()
+                    }
+                  }
+                  false => perform Fail[CsvError].raise(CsvError { line: #4, column: join(usize.text(#5)), problem: "there is a character after the closing quote of a field" })
+                }
+              }
+              continue loop0
+            }
+            false => ()
+          }
+          match Char.equal(#22, #3) {
+            true => {
+              #7 = array_push_owned(#7, from_chars(array_share(#8)))
+              #8 = Array[Char].of()
+              #12 = true
+              #5 = usize.add(#5, 1usize)
+              ()
+            }
+            false => match Char.equal(#22, '"') {
+              true => match is_empty[Char](#8) {
+                true => {
+                  #9 = true
+                  #12 = true
+                  #5 = usize.add(#5, 1usize)
+                  ()
+                }
+                false => perform Fail[CsvError].raise(CsvError { line: #4, column: join(usize.text(#5)), problem: "a quote is not at the start of a field" })
+              }
+              false => match match Char.equal(#22, '\n') {
+                true => true
+                false => Char.equal(#22, '\r')
+              } {
+                true => {
+                  match match match #12 {
+                    true => true
+                    false => not(is_empty[Char](#8))
+                  } {
+                    true => true
+                    false => not(is_empty[String](#7))
+                  } {
+                    true => {
+                      #7 = array_push_owned(#7, from_chars(array_share(#8)))
+                      #8 = Array[Char].of()
+                      #12 = false
+                      let #28 values: Array[String] = array_share(#7)
+                      #7 = Array[String].of()
+                      let (#29 read: Bool, #30 found: Array[String], #31 row: Option[Row]) = ended_row(#6, #14, #13, #2.header, #28)
+                      #13 = #29
+                      #14 = #30
+                      match #31 {
+                        Some{_0: #32 row: Row} => #18 = array_push_owned(#18, #32)
+                        None{} => ()
+                      }
+                    }
+                    false => ()
+                  }
+                  #4 = usize.add(#4, 1usize)
+                  #5 = 1usize
+                  #6 = #4
+                  match Char.equal(#22, '\r') {
+                    true => {
+                      #15 = true
+                      ()
+                    }
+                    false => ()
+                  }
+                }
+                false => {
+                  #8 = array_push_owned(#8, #22)
+                  #12 = true
+                  #5 = usize.add(#5, 1usize)
+                  ()
+                }
+              }
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  let #33 next: Parser = Parser { options: #2, line: #4, column: #5, row_line: #6, fields: array_share(#7), field: array_share(#8), in_quotes: #9, quote_pending: #10, after_quote: #11, row_started: #12, header_read: #13, names: #14, skip_lf: #15, in_quote_cr: #16, at_start: #17 }
+  (#33, array_share(#18))
+}
+fn finish(#0 parser: Parser) does Fail[CsvError] {
+  match match #0.in_quotes {
+    true => not(#0.quote_pending)
+    false => false
+  } {
+    true => perform Fail[CsvError].raise(CsvError { line: #0.line, column: join(usize.text(#0.column)), problem: "a quoted field was not closed" })
+    false => ()
+  }
+  let mut #1 rows: Array[Row] = Array[Row].of()
+  match match match #0.row_started {
+    true => true
+    false => not(is_empty[Char](#0.field))
+  } {
+    true => true
+    false => not(is_empty[String](#0.fields))
+  } {
+    true => {
+      let #2 values: Array[String] = push[String](#0.fields, from_chars(#0.field))
+      let #3 names: Array[String] = #0.names
+      match match #0.options.header {
+        true => not(#0.header_read)
+        false => false
+      } {
+        true => ()
+        false => {
+          #1 = array_push_owned(#1, Row { line: #0.row_line, names: #3, values: #2 })
+          ()
+        }
+      }
+    }
+    false => ()
+  }
+  array_share(#1)
+}
+fn parse(#0 text: String, #1 options: Options) does Fail[CsvError] {
+  let (#2 next: Parser, #3 rows: Array[Row]) = feed(parser(#1), #0)
+  concat[Row](#3, finish(#2))
+}
+fn chunk_size() 65536usize
+fn read_chunks(#0 file: File, #1 options: Options) does (Files, Fail[FileError], Fail[CsvError]) {
+  let mut #2 current: Parser = parser(#1)
+  let mut #3 rows: Array[Row] = Array[Row].of()
+  let mut #4 rest: Array[u8] = Array[u8].of()
+  let mut #7 bytes: Array[u8] = match perform Files.read(#0, chunk_size()) {
+    Ok{_0: #5 value: Array[u8]} => #5
+    Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6)
+  }
+  loop0 match not(is_empty[u8](#7)) {
+    true => {
+      let #8 combined: Array[u8] = concat[u8](#4, #7)
+      let (#9 text: String, #10 leftover: Array[u8]) = split_utf8(#8, #2.line, #2.column)
+      let (#11 next: Parser, #12 found: Array[Row]) = feed(#2, #9)
+      #2 = #11
+      #3 = array_concat_owned(#3, #12)
+      #4 = #10
+      #7 = match perform Files.read(#0, chunk_size()) {
+        Ok{_0: #13 value: Array[u8]} => #13
+        Err{_0: #14 error: FileError} => perform Fail[FileError].raise(#14)
+      }
+      ()
+    }
+    false => break loop0
+  }
+  match not(is_empty[u8](#4)) {
+    true => perform Fail[CsvError].raise(CsvError { line: #2.line, column: join(usize.text(#2.column)), problem: "the text is not UTF-8" })
+    false => ()
+  }
+  concat[Row](array_share(#3), finish(#2))
+}
+fn split_utf8(#0 bytes: Array[u8], #1 line: usize, #2 column: usize) does Fail[CsvError] match from_bytes(#0) {
+  Some{_0: #3 text: String} => (#3, Array[u8].of())
+  None{} => {
+    let #4 len: usize = len[u8](#0)
+    let mut #5 drop: usize = 1usize
+    loop0 match match usize.less_or_equal(#5, 3usize) {
+      true => usize.less_or_equal(#5, #4)
+      false => false
+    } {
+      true => match from_bytes(slice[u8](#0, 0usize, usize.subtract(#4, #5))) {
+        Some{_0: #6 text: String} => return (#6, slice[u8](#0, usize.subtract(#4, #5), #4))
+        None{} => #5 = usize.add(#5, 1usize)
+      }
+      false => break loop0
+    }
+    perform Fail[CsvError].raise(CsvError { line: #1, column: join(usize.text(#2)), problem: "the text is not UTF-8" })
+  }
+}
+fn read(#0 path: String, #1 options: Options) does (Files, Fail[FileError], Fail[CsvError]) opened[Array[Row], (Fail[FileError], Fail[CsvError])](#0, Mode.Read { }, fn(#2 file: File) does (Files, Fail[FileError], Fail[CsvError]) read_chunks(#2, #1))
+fn records[T: FromCsv](#0 rows: Array[Row]) does Fail[CsvError] map[Row, T, Fail[CsvError]](#0, fn(#1 row: Row) does Fail[CsvError] from_csv[T] by {#0}(#1))
+fn parse_records[T: FromCsv](#0 text: String, #1 options: Options) does Fail[CsvError] {
+  let #2 rows: Array[Row] = parse(#0, #1)
+  map[Row, T, Fail[CsvError]](#2, fn(#3 row: Row) does Fail[CsvError] from_csv[T] by {#0}(#3))
+}
+fn read_records[T: FromCsv](#0 path: String, #1 options: Options) does (Files, Fail[FileError], Fail[CsvError]) {
+  let #2 rows: Array[Row] = read(#0, #1)
+  map[Row, T, Fail[CsvError]](#2, fn(#3 row: Row) does Fail[CsvError] from_csv[T] by {#0}(#3))
+}
+fn needs_quotes(#0 text: String, #1 separator: Char) match match match contains(#0, join(Char.text(#1))) {
+  true => true
+  false => contains(#0, "\"")
+} {
+  true => true
+  false => contains(#0, "\n")
+} {
+  true => true
+  false => contains(#0, "\r")
+}
+fn is_formula(#0 text: String) match first[Char](chars(#0)) {
+  Some{_0: #1 character: Char} => match match match match match Char.equal(#1, '=') {
+    true => true
+    false => Char.equal(#1, '+')
+  } {
+    true => true
+    false => Char.equal(#1, '-')
+  } {
+    true => true
+    false => Char.equal(#1, '@')
+  } {
+    true => true
+    false => Char.equal(#1, '\t')
+  } {
+    true => true
+    false => Char.equal(#1, '\r')
+  }
+  None{} => false
+}
+fn written_field(#0 text: String, #1 options: Options) {
+  let #2 guarded: String = match match #1.guard_formulas {
+    true => is_formula(#0)
+    false => false
+  } {
+    true => join("'", #0)
+    false => #0
+  }
+  let #3 quoted: String = replace(#2, "\"", "\"\"")
+  match needs_quotes(#2, #1.separator) {
+    true => join("\"", #3, "\"")
+    false => #2
+  }
+}
+fn write_row(#0 values: Array[String], #1 options: Options) join(map[String, String, ()](#0, fn(#2 value: String) written_field(#2, #1)), join(Char.text(#1.separator)))
+fn write(#0 rows: Array[Array[String]], #1 options: Options) {
+  let mut #2 lines: Array[String] = Array[String].of()
+  {
+    let #3 items: Array[Array[String]] = #0
+    let mut #4 state: usize = impl Iter for Array[T].start[Array[String]](#3)
+    loop0 match impl Iter for Array[T].next[Array[String]](#3, #4) {
+      Some{_0: (#6 values: Array[String], #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = array_push_owned(#2, write_row(#6, #1))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match is_empty[String](#2) {
+    true => ""
+    false => join(join(array_share(#2), "\r\n"), "\r\n")
+  }
+}
 fn impl Debug for Key.debug(#0 self: Key) "Key(hidden)"
 fn new_key() does Random Key(crypto_hide(perform Random.bytes(32usize)))
 fn key_to_text(#0 key: Key) {
@@ -5033,11 +5531,174 @@ fn sha256(#0 bytes: Array[u8]) sha256(#0)
 fn hmac_sha256(#0 key: Array[u8], #1 bytes: Array[u8]) hmac_sha256(#0, #1)
 fn is_same(#0 bytes: Array[u8], #1 others: Array[u8]) is_same(#0, #1)
 fn hex(#0 bytes: Array[u8]) hex(#0)
-fn from_hex(#0 written: String) from_hex(#0)
-fn base64(#0 bytes: Array[u8]) base64(#0)
-fn base64_url(#0 bytes: Array[u8]) base64_url(#0)
-fn from_base64(#0 written: String) from_base64(#0)
-fn from_base64_url(#0 written: String) from_base64_url(#0)
+fn from_hex(#0 text: String) {
+  let #1 digits: Array[u8] = to_bytes(#0)
+  match usize.not_equal(usize.remainder(len[u8](#1), 2usize), 0usize) {
+    true => return Option[Array[u8]].None { }
+    false => ()
+  }
+  let mut #2 bytes: Array[u8] = Array[u8].of()
+  let mut #3 first: u8 = 0u8
+  {
+    let #4 items: Array[(usize, u8)] = enumerate[u8](#1)
+    let mut #5 state: usize = impl Iter for Array[T].start[(usize, u8)](#4)
+    loop0 match impl Iter for Array[T].next[(usize, u8)](#4, #5) {
+      Some{_0: ((#7 position: usize, #8 digit: u8), #6 next: usize)} => {
+        #5 = #6
+        {
+          let #9 value: u8 = match match u8.greater_or_equal(#8, 48u8) {
+            true => u8.less_or_equal(#8, 57u8)
+            false => false
+          } {
+            true => u8.subtract(#8, 48u8)
+            false => match match u8.greater_or_equal(#8, 97u8) {
+              true => u8.less_or_equal(#8, 102u8)
+              false => false
+            } {
+              true => u8.subtract(#8, 87u8)
+              false => match match u8.greater_or_equal(#8, 65u8) {
+                true => u8.less_or_equal(#8, 70u8)
+                false => false
+              } {
+                true => u8.subtract(#8, 55u8)
+                false => return Option[Array[u8]].None { }
+              }
+            }
+          }
+          match usize.equal(usize.remainder(#7, 2usize), 0usize) {
+            true => {
+              #3 = #9
+              ()
+            }
+            false => {
+              #2 = array_push_owned(#2, u8.add(u8.multiply(#3, 16u8), #9))
+              ()
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Option[Array[u8]].Some { _0: array_share(#2) }
+}
+fn base64(#0 bytes: Array[u8]) {
+  let #1 text: String = letters(#0, "+/")
+  match usize.remainder(len[u8](#0), 3usize) {
+    1usize => join(#1, "==")
+    2usize => join(#1, "=")
+    _ => #1
+  }
+}
+fn base64_url(#0 bytes: Array[u8]) letters(#0, "-_")
+fn from_base64(#0 text: String) {
+  let #1 filled: Bool = usize.equal(usize.remainder(byte_len(#0), 4usize), 0usize)
+  let #3 short: String = match (#1, strip_suffix(#0, "==")) {
+    (true, Some{_0: #2 short: String}) => #2
+    (true, None{}) => unwrap_or[String](strip_suffix(#0, "="), join(#0))
+    (false, _) => join(#0)
+  }
+  from_letters(#3, 43u8, 47u8)
+}
+fn from_base64_url(#0 text: String) from_letters(#0, 45u8, 95u8)
+fn letters(#0 bytes: Array[u8], #1 last: String) {
+  let #2 most: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+  let #3 characters: Array[u8] = to_bytes(join(#2, #1))
+  let mut #4 text: Array[u8] = Array[u8].of()
+  let mut #5 at: usize = 0usize
+  loop0 match usize.less(#5, len[u8](#0)) {
+    true => {
+      let #6 first: usize = to_usize(array_element(#0, #5))
+      let #7 second: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 1usize)), 0u8))
+      let #8 third: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 2usize)), 0u8))
+      #4 = array_push_owned(#4, array_element(#3, usize.divide(#6, 4usize)))
+      #4 = array_push_owned(#4, array_element(#3, usize.add(usize.multiply(usize.remainder(#6, 4usize), 16usize), usize.divide(#7, 16usize))))
+      match usize.less(usize.add(#5, 1usize), len[u8](#0)) {
+        true => {
+          #4 = array_push_owned(#4, array_element(#3, usize.add(usize.multiply(usize.remainder(#7, 16usize), 4usize), usize.divide(#8, 64usize))))
+          ()
+        }
+        false => ()
+      }
+      match usize.less(usize.add(#5, 2usize), len[u8](#0)) {
+        true => {
+          #4 = array_push_owned(#4, array_element(#3, usize.remainder(#8, 64usize)))
+          ()
+        }
+        false => ()
+      }
+      #5 = usize.add(#5, 3usize)
+      ()
+    }
+    false => break loop0
+  }
+  unwrap_or[String](from_bytes(array_share(#4)), "")
+}
+fn from_letters(#0 text: String, #1 plus: u8, #2 slash: u8) {
+  let mut #3 bytes: Array[u8] = Array[u8].of()
+  let mut #4 held: u32 = 0u32
+  let mut #5 bits: u32 = 0u32
+  {
+    let #6 items: Array[u8] = to_bytes(#0)
+    let mut #7 state: usize = impl Iter for Array[T].start[u8](#6)
+    loop0 match impl Iter for Array[T].next[u8](#6, #7) {
+      Some{_0: (#9 character: u8, #8 next: usize)} => {
+        #7 = #8
+        {
+          let #10 value: u8 = match match u8.greater_or_equal(#9, 65u8) {
+            true => u8.less_or_equal(#9, 90u8)
+            false => false
+          } {
+            true => u8.subtract(#9, 65u8)
+            false => match match u8.greater_or_equal(#9, 97u8) {
+              true => u8.less_or_equal(#9, 122u8)
+              false => false
+            } {
+              true => u8.subtract(#9, 71u8)
+              false => match match u8.greater_or_equal(#9, 48u8) {
+                true => u8.less_or_equal(#9, 57u8)
+                false => false
+              } {
+                true => u8.add(#9, 4u8)
+                false => match u8.equal(#9, #1) {
+                  true => 62u8
+                  false => match u8.equal(#9, #2) {
+                    true => 63u8
+                    false => return Option[Array[u8]].None { }
+                  }
+                }
+              }
+            }
+          }
+          #4 = u32.add(u32.multiply(#4, 64u32), to_u32(#10))
+          #5 = u32.add(#5, 6u32)
+          match u32.greater_or_equal(#5, 8u32) {
+            true => {
+              #5 = u32.subtract(#5, 8u32)
+              let #11 above: u32 = power(#5)
+              #3 = array_push_owned(#3, unwrap_or[u8](try_to_u8(u32.divide(#4, #11)), 0u8))
+              #4 = u32.remainder(#4, #11)
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match match u32.equal(#5, 6u32) {
+    true => true
+    false => u32.not_equal(#4, 0u32)
+  } {
+    true => Option[Array[u8]].None { }
+    false => Option[Array[u8]].Some { _0: array_share(#3) }
+  }
+}
+fn power(#0 bits: u32) {
+  let #1 two: u32 = 2u32
+  pow(#1, #0)
+}
 fn impl Eq for Algorithm.eq(#0 self: Algorithm, #1 other: Algorithm) match #0 {
   Aes128Gcm{} => match #1 {
     Aes128Gcm{} => true
@@ -5138,8 +5799,47 @@ fn add(#0 digest: Unfinished, #1 bytes: Array[u8]) Unfinished { held: crypto_dig
 fn finish(#0 digest: Unfinished) crypto_digest_end(#0.held)
 fn sha256(#0 bytes: Array[u8]) of(Hash.Sha256 { }, #0)
 fn hmac_sha256(#0 key: Array[u8], #1 bytes: Array[u8]) hmac(Hash.Sha256 { }, #0, #1)
-fn is_same(#0 digest: Array[u8], #1 other: Array[u8]) is_same(#0, #1)
-fn hex(#0 bytes: Array[u8]) hex(#0)
+fn is_same(#0 digest: Array[u8], #1 other: Array[u8]) {
+  let mut #2 different: u8 = 0u8
+  {
+    let #3 items: Array[(u8, u8)] = zip[u8, u8](#0, #1)
+    let mut #4 state: usize = impl Iter for Array[T].start[(u8, u8)](#3)
+    loop0 match impl Iter for Array[T].next[(u8, u8)](#3, #4) {
+      Some{_0: ((#6 left: u8, #7 right: u8), #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = bit_or(#2, bit_xor(#6, #7))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match u8.equal(#2, 0u8) {
+    true => usize.equal(len[u8](#0), len[u8](#1))
+    false => false
+  }
+}
+fn hex(#0 bytes: Array[u8]) {
+  let #1 digits: Array[Char] = chars("0123456789abcdef")
+  let mut #2 text: Array[Char] = Array[Char].of()
+  {
+    let #3 items: Array[u8] = #0
+    let mut #4 state: usize = impl Iter for Array[T].start[u8](#3)
+    loop0 match impl Iter for Array[T].next[u8](#3, #4) {
+      Some{_0: (#6 byte: u8, #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = array_push_owned(#2, array_element(#1, to_usize(u8.divide(#6, 16u8))))
+          #2 = array_push_owned(#2, array_element(#1, to_usize(u8.remainder(#6, 16u8))))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  from_chars(array_share(#2))
+}
 fn impl Eq for Kind.eq(#0 self: Kind, #1 other: Kind) match #0 {
   Ed25519{} => match #1 {
     Ed25519{} => true
@@ -5562,215 +6262,6 @@ fn sign(#0 key: PrivateKey, #1 scheme: Scheme, #2 bytes: Array[u8]) does Random 
 fn verify(#0 key: PublicKey, #1 scheme: Scheme, #2 bytes: Array[u8], #3 signature: Array[u8]) match name(public_kind(#0), #1) {
   Some{_0: #4 algorithm: String} => crypto_verify(#4, public_to_bytes(#0), #2, #3)
   None{} => false
-}
-fn is_same(#0 bytes: Array[u8], #1 others: Array[u8]) {
-  let mut #2 different: u8 = 0u8
-  {
-    let #3 items: Array[(u8, u8)] = zip[u8, u8](#0, #1)
-    let mut #4 state: usize = impl Iter for Array[T].start[(u8, u8)](#3)
-    loop0 match impl Iter for Array[T].next[(u8, u8)](#3, #4) {
-      Some{_0: ((#6 left: u8, #7 right: u8), #5 next: usize)} => {
-        #4 = #5
-        {
-          #2 = bit_or(#2, bit_xor(#6, #7))
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  match u8.equal(#2, 0u8) {
-    true => usize.equal(len[u8](#0), len[u8](#1))
-    false => false
-  }
-}
-fn hex(#0 bytes: Array[u8]) {
-  let #1 digits: Array[Char] = chars("0123456789abcdef")
-  let mut #2 text: Array[Char] = Array[Char].of()
-  {
-    let #3 items: Array[u8] = #0
-    let mut #4 state: usize = impl Iter for Array[T].start[u8](#3)
-    loop0 match impl Iter for Array[T].next[u8](#3, #4) {
-      Some{_0: (#6 byte: u8, #5 next: usize)} => {
-        #4 = #5
-        {
-          #2 = array_push_owned(#2, array_element(#1, to_usize(u8.divide(#6, 16u8))))
-          #2 = array_push_owned(#2, array_element(#1, to_usize(u8.remainder(#6, 16u8))))
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  from_chars(array_share(#2))
-}
-fn from_hex(#0 text: String) {
-  let #1 digits: Array[u8] = to_bytes(#0)
-  match usize.not_equal(usize.remainder(len[u8](#1), 2usize), 0usize) {
-    true => return Option[Array[u8]].None { }
-    false => ()
-  }
-  let mut #2 bytes: Array[u8] = Array[u8].of()
-  let mut #3 first: u8 = 0u8
-  {
-    let #4 items: Array[(usize, u8)] = enumerate[u8](#1)
-    let mut #5 state: usize = impl Iter for Array[T].start[(usize, u8)](#4)
-    loop0 match impl Iter for Array[T].next[(usize, u8)](#4, #5) {
-      Some{_0: ((#7 position: usize, #8 digit: u8), #6 next: usize)} => {
-        #5 = #6
-        {
-          let #9 value: u8 = match match u8.greater_or_equal(#8, 48u8) {
-            true => u8.less_or_equal(#8, 57u8)
-            false => false
-          } {
-            true => u8.subtract(#8, 48u8)
-            false => match match u8.greater_or_equal(#8, 97u8) {
-              true => u8.less_or_equal(#8, 102u8)
-              false => false
-            } {
-              true => u8.subtract(#8, 87u8)
-              false => match match u8.greater_or_equal(#8, 65u8) {
-                true => u8.less_or_equal(#8, 70u8)
-                false => false
-              } {
-                true => u8.subtract(#8, 55u8)
-                false => return Option[Array[u8]].None { }
-              }
-            }
-          }
-          match usize.equal(usize.remainder(#7, 2usize), 0usize) {
-            true => {
-              #3 = #9
-              ()
-            }
-            false => {
-              #2 = array_push_owned(#2, u8.add(u8.multiply(#3, 16u8), #9))
-              ()
-            }
-          }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  Option[Array[u8]].Some { _0: array_share(#2) }
-}
-fn base64(#0 bytes: Array[u8]) {
-  let #1 text: String = letters(#0, "+/")
-  match usize.remainder(len[u8](#0), 3usize) {
-    1usize => join(#1, "==")
-    2usize => join(#1, "=")
-    _ => #1
-  }
-}
-fn base64_url(#0 bytes: Array[u8]) letters(#0, "-_")
-fn from_base64(#0 text: String) {
-  let #1 filled: Bool = usize.equal(usize.remainder(byte_len(#0), 4usize), 0usize)
-  let #3 short: String = match (#1, strip_suffix(#0, "==")) {
-    (true, Some{_0: #2 short: String}) => #2
-    (true, None{}) => unwrap_or[String](strip_suffix(#0, "="), join(#0))
-    (false, _) => join(#0)
-  }
-  from_letters(#3, 43u8, 47u8)
-}
-fn from_base64_url(#0 text: String) from_letters(#0, 45u8, 95u8)
-fn letters(#0 bytes: Array[u8], #1 last: String) {
-  let #2 most: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-  let #3 characters: Array[u8] = to_bytes(join(#2, #1))
-  let mut #4 text: Array[u8] = Array[u8].of()
-  let mut #5 at: usize = 0usize
-  loop0 match usize.less(#5, len[u8](#0)) {
-    true => {
-      let #6 first: usize = to_usize(array_element(#0, #5))
-      let #7 second: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 1usize)), 0u8))
-      let #8 third: usize = to_usize(unwrap_or[u8](get[u8](#0, usize.add(#5, 2usize)), 0u8))
-      #4 = array_push_owned(#4, array_element(#3, usize.divide(#6, 4usize)))
-      #4 = array_push_owned(#4, array_element(#3, usize.add(usize.multiply(usize.remainder(#6, 4usize), 16usize), usize.divide(#7, 16usize))))
-      match usize.less(usize.add(#5, 1usize), len[u8](#0)) {
-        true => {
-          #4 = array_push_owned(#4, array_element(#3, usize.add(usize.multiply(usize.remainder(#7, 16usize), 4usize), usize.divide(#8, 64usize))))
-          ()
-        }
-        false => ()
-      }
-      match usize.less(usize.add(#5, 2usize), len[u8](#0)) {
-        true => {
-          #4 = array_push_owned(#4, array_element(#3, usize.remainder(#8, 64usize)))
-          ()
-        }
-        false => ()
-      }
-      #5 = usize.add(#5, 3usize)
-      ()
-    }
-    false => break loop0
-  }
-  unwrap_or[String](from_bytes(array_share(#4)), "")
-}
-fn from_letters(#0 text: String, #1 plus: u8, #2 slash: u8) {
-  let mut #3 bytes: Array[u8] = Array[u8].of()
-  let mut #4 held: u32 = 0u32
-  let mut #5 bits: u32 = 0u32
-  {
-    let #6 items: Array[u8] = to_bytes(#0)
-    let mut #7 state: usize = impl Iter for Array[T].start[u8](#6)
-    loop0 match impl Iter for Array[T].next[u8](#6, #7) {
-      Some{_0: (#9 character: u8, #8 next: usize)} => {
-        #7 = #8
-        {
-          let #10 value: u8 = match match u8.greater_or_equal(#9, 65u8) {
-            true => u8.less_or_equal(#9, 90u8)
-            false => false
-          } {
-            true => u8.subtract(#9, 65u8)
-            false => match match u8.greater_or_equal(#9, 97u8) {
-              true => u8.less_or_equal(#9, 122u8)
-              false => false
-            } {
-              true => u8.subtract(#9, 71u8)
-              false => match match u8.greater_or_equal(#9, 48u8) {
-                true => u8.less_or_equal(#9, 57u8)
-                false => false
-              } {
-                true => u8.add(#9, 4u8)
-                false => match u8.equal(#9, #1) {
-                  true => 62u8
-                  false => match u8.equal(#9, #2) {
-                    true => 63u8
-                    false => return Option[Array[u8]].None { }
-                  }
-                }
-              }
-            }
-          }
-          #4 = u32.add(u32.multiply(#4, 64u32), to_u32(#10))
-          #5 = u32.add(#5, 6u32)
-          match u32.greater_or_equal(#5, 8u32) {
-            true => {
-              #5 = u32.subtract(#5, 8u32)
-              let #11 above: u32 = power(#5)
-              #3 = array_push_owned(#3, unwrap_or[u8](try_to_u8(u32.divide(#4, #11)), 0u8))
-              #4 = u32.remainder(#4, #11)
-              ()
-            }
-            false => ()
-          }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  match match u32.equal(#5, 6u32) {
-    true => true
-    false => u32.not_equal(#4, 0u32)
-  } {
-    true => Option[Array[u8]].None { }
-    false => Option[Array[u8]].Some { _0: array_share(#3) }
-  }
-}
-fn power(#0 bits: u32) {
-  let #1 two: u32 = 2u32
-  pow(#1, #0)
 }
 fn impl Eq for Algorithm.eq(#0 self: Algorithm, #1 other: Algorithm) match #0 {
   Shared{_0: #2 left_0: Hash} => match #1 {
@@ -11394,6 +11885,192 @@ fn below(#0 limit: i64) does Random {
   i64.remainder(#3, #0)
 }
 fn number() does Random fold[u8, i64, ()](perform Random.bytes(7usize), 0i64, fn(#0 sum: i64, #1 byte: u8) i64.add(i64.multiply(#0, 256i64), to_i64(#1)))
+fn impl Eq for RegexError.eq(#0 self: RegexError, #1 other: RegexError) match String.equal(#0.pattern, #1.pattern) {
+  true => String.equal(#0.problem, #1.problem)
+  false => false
+}
+fn impl Debug for RegexError.debug(#0 self: RegexError) join("RegexError { pattern: ", impl Debug for String.debug(#0.pattern), ", problem: ", impl Debug for String.debug(#0.problem), " }")
+fn impl Display for RegexError.display(#0 self: RegexError) join("`", #0.pattern, "` is not a regular expression: ", #0.problem)
+fn impl Eq for Match.eq(#0 self: Match, #1 other: Match) match usize.equal(#0.start, #1.start) {
+  true => match usize.equal(#0.end, #1.end) {
+    true => String.equal(#0.text, #1.text)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Match.debug(#0 self: Match) join("Match { start: ", impl Debug for usize.debug(#0.start), ", end: ", impl Debug for usize.debug(#0.end), ", text: ", impl Debug for String.debug(#0.text), " }")
+fn impl Eq for Group.eq(#0 self: Group, #1 other: Group) match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.name, #1.name) {
+  true => impl Eq for Option[T].eq[Match] by {impl Eq for Match}(#0.capture, #1.capture)
+  false => false
+}
+fn impl Debug for Group.debug(#0 self: Group) join("Group { name: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.name), ", capture: ", impl Debug for Option[T].debug[Match] by {impl Debug for Match}(#0.capture), " }")
+fn impl Eq for Captures.eq(#0 self: Captures, #1 other: Captures) match impl Eq for Match.eq(#0.whole, #1.whole) {
+  true => impl Eq for Array[T].eq[Group] by {impl Eq for Group}(#0.groups, #1.groups)
+  false => false
+}
+fn impl Debug for Captures.debug(#0 self: Captures) join("Captures { whole: ", impl Debug for Match.debug(#0.whole), ", groups: ", impl Debug for Array[T].debug[Group] by {impl Debug for Group}(#0.groups), " }")
+fn compile(#0 text: String) does Fail[RegexError] {
+  let #1 problem: String = regex_valid(#0)
+  match is_empty(#1) {
+    true => Pattern(#0)
+    false => perform Fail[RegexError].raise(RegexError { pattern: #0, problem: #1 })
+  }
+}
+fn regex(#0 fragments: Array[String], #1 values: Array[String]) {
+  let mut #2 text: String = ""
+  let mut #3 index: usize = 0usize
+  loop0 match usize.less(#3, len[String](#0)) {
+    true => {
+      #2 = join(#2, array_element(#0, #3))
+      match get[String](#1, #3) {
+        Some{_0: #4 value: String} => #2 = join(#2, #4)
+        None{} => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  match try #5 handler: Fail[RegexError] compile(#2) with #5 {
+    Ok{_0: #6 pattern: Pattern} => #6
+    Err{_0: #7 error: RegexError} => panic(join(impl Display for RegexError.display(#7)))
+  }
+}
+fn text(#0 pattern: Pattern) {
+  let wrapped(#1 text: String) = #0
+  #1
+}
+fn slice(#0 text: String, #1 start: usize, #2 end: usize) skip(take(#0, #2), #1)
+fn position(#0 value: i64) unwrap_or[usize](try_to_usize(#0), 0usize)
+fn matches_of(#0 pattern: Pattern, #1 text: String) {
+  let wrapped(#2 expression: String) = #0
+  let #3 offsets: Array[i64] = regex_find_all(#2, #1)
+  let mut #4 matches: Array[Match] = Array[Match].of()
+  let mut #5 index: usize = 0usize
+  loop0 match usize.less(usize.add(#5, 1usize), len[i64](#3)) {
+    true => {
+      let #6 start: i64 = array_element(#3, #5)
+      let #7 end: i64 = array_element(#3, usize.add(#5, 1usize))
+      match match i64.greater_or_equal(#6, 0i64) {
+        true => i64.greater_or_equal(#7, 0i64)
+        false => false
+      } {
+        true => {
+          let #8 from: usize = position(#6)
+          let #9 to: usize = position(#7)
+          #4 = array_push_owned(#4, Match { start: #8, end: #9, text: slice(#1, #8, #9) })
+          ()
+        }
+        false => ()
+      }
+      #5 = usize.add(#5, 2usize)
+      ()
+    }
+    false => break loop0
+  }
+  array_share(#4)
+}
+fn find(#0 pattern: Pattern, #1 text: String) first[Match](matches_of(#0, #1))
+fn find_all(#0 pattern: Pattern, #1 text: String) matches_of(#0, #1)
+fn is_match(#0 pattern: Pattern, #1 text: String) not(is_empty[Match](matches_of(#0, #1)))
+fn captures(#0 pattern: Pattern, #1 text: String) {
+  let wrapped(#2 expression: String) = #0
+  let #3 offsets: Array[i64] = regex_capture(#2, #1)
+  match usize.less(len[i64](#3), 2usize) {
+    true => return Option[Captures].None { }
+    false => ()
+  }
+  let #4 whole_start: i64 = array_element(#3, 0usize)
+  let #5 whole_end: i64 = array_element(#3, 1usize)
+  match match i64.less(#4, 0i64) {
+    true => true
+    false => i64.less(#5, 0i64)
+  } {
+    true => return Option[Captures].None { }
+    false => ()
+  }
+  let #6 whole: Match = Match { start: position(#4), end: position(#5), text: slice(#1, position(#4), position(#5)) }
+  let #7 names: Array[String] = regex_group_names(#2)
+  let #8 count: usize = usize.divide(len[i64](#3), 2usize)
+  let mut #9 groups: Array[Group] = Array[Group].of()
+  let mut #10 group: usize = 1usize
+  loop0 match usize.less(#10, #8) {
+    true => {
+      let #11 start: i64 = array_element(#3, usize.multiply(#10, 2usize))
+      let #12 end: i64 = array_element(#3, usize.add(usize.multiply(#10, 2usize), 1usize))
+      let #14 name: Option[String] = and_then[String, String, ()](get[String](#7, usize.subtract(#10, 1usize)), fn(#13 found: String) match is_empty(#13) {
+        true => Option[String].None { }
+        false => Option[String].Some { _0: #13 }
+      })
+      let #15 capture: Option[Match] = match match i64.less(#11, 0i64) {
+        true => true
+        false => i64.less(#12, 0i64)
+      } {
+        true => Option[Match].None { }
+        false => Option[Match].Some { _0: Match { start: position(#11), end: position(#12), text: slice(#1, position(#11), position(#12)) } }
+      }
+      #9 = array_push_owned(#9, Group { name: #14, capture: #15 })
+      #10 = usize.add(#10, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  Option[Captures].Some { _0: Captures { whole: #6, groups: array_share(#9) } }
+}
+fn named(#0 captures: Captures, #1 name: String) {
+  let #4 found: Option[Group] = find[Group, ()](#0.groups, fn(#2 group: Group) match #2.name {
+    Some{_0: #3 other: String} => String.equal(#3, #1)
+    None{} => false
+  })
+  match #4 {
+    Some{_0: #5 group: Group} => #5.capture
+    None{} => Option[Match].None { }
+  }
+}
+fn replace(#0 pattern: Pattern, #1 text: String, #2 change: fn(Match) -> String) {
+  let #3 found: Array[Match] = matches_of(#0, #1)
+  let mut #4 pieces: Array[String] = Array[String].of()
+  let mut #5 position: usize = 0usize
+  {
+    let #6 items: Array[Match] = #3
+    let mut #7 state: usize = impl Iter for Array[T].start[Match](#6)
+    loop0 match impl Iter for Array[T].next[Match](#6, #7) {
+      Some{_0: (#9 matched: Match, #8 next: usize)} => {
+        #7 = #8
+        {
+          #4 = push[String](push[String](array_share(#4), slice(#1, #5, #9.start)), #2(#9))
+          #5 = #9.end
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #4 = array_push_owned(#4, skip(#1, #5))
+  join(array_share(#4), "")
+}
+fn split(#0 pattern: Pattern, #1 text: String) {
+  let #2 found: Array[Match] = matches_of(#0, #1)
+  let mut #3 pieces: Array[String] = Array[String].of()
+  let mut #4 position: usize = 0usize
+  {
+    let #5 items: Array[Match] = #2
+    let mut #6 state: usize = impl Iter for Array[T].start[Match](#5)
+    loop0 match impl Iter for Array[T].next[Match](#5, #6) {
+      Some{_0: (#8 matched: Match, #7 next: usize)} => {
+        #6 = #7
+        {
+          #3 = array_push_owned(#3, slice(#1, #4, #8.start))
+          #4 = #8.end
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #3 = array_push_owned(#3, skip(#1, #4))
+  array_share(#3)
+}
 fn byte_len(#0 text: String) byte_length(#0)
 fn chars(#0 text: String) text_chars(#0)
 fn from_chars(#0 characters: Array[Char]) text_from_chars(#0)
@@ -16140,6 +16817,63 @@ impl Display for Time {
 impl Debug for Time {
   debug = impl Debug for Time.debug
 }
+impl Eq for Options {
+  eq = impl Eq for Options.eq
+}
+impl Debug for Options {
+  debug = impl Debug for Options.debug
+}
+impl Eq for CsvError {
+  eq = impl Eq for CsvError.eq
+}
+impl Debug for CsvError {
+  debug = impl Debug for CsvError.debug
+}
+impl Display for CsvError {
+  display = impl Display for CsvError.display
+}
+impl FromField for String {
+  from_field = impl FromField for String.from_field
+}
+impl FromField for Bool {
+  from_field = impl FromField for Bool.from_field
+}
+impl FromField for i8 {
+  from_field = impl FromField for i8.from_field
+}
+impl FromField for i16 {
+  from_field = impl FromField for i16.from_field
+}
+impl FromField for i32 {
+  from_field = impl FromField for i32.from_field
+}
+impl FromField for i64 {
+  from_field = impl FromField for i64.from_field
+}
+impl FromField for u8 {
+  from_field = impl FromField for u8.from_field
+}
+impl FromField for u16 {
+  from_field = impl FromField for u16.from_field
+}
+impl FromField for u32 {
+  from_field = impl FromField for u32.from_field
+}
+impl FromField for u64 {
+  from_field = impl FromField for u64.from_field
+}
+impl FromField for usize {
+  from_field = impl FromField for usize.from_field
+}
+impl FromField for f32 {
+  from_field = impl FromField for f32.from_field
+}
+impl FromField for f64 {
+  from_field = impl FromField for f64.from_field
+}
+impl FromField for Option[T][T: FromField] {
+  from_field = impl FromField for Option[T].from_field[T] by {#0}
+}
 impl Debug for Key {
   debug = impl Debug for Key.debug
 }
@@ -16997,6 +17731,36 @@ impl Eq for Method {
 }
 impl Debug for Method {
   debug = impl Debug for Method.debug
+}
+impl Eq for Pattern {
+  eq = impl Eq for String.eq
+}
+impl Eq for RegexError {
+  eq = impl Eq for RegexError.eq
+}
+impl Debug for RegexError {
+  debug = impl Debug for RegexError.debug
+}
+impl Display for RegexError {
+  display = impl Display for RegexError.display
+}
+impl Eq for Match {
+  eq = impl Eq for Match.eq
+}
+impl Debug for Match {
+  debug = impl Debug for Match.debug
+}
+impl Eq for Group {
+  eq = impl Eq for Group.eq
+}
+impl Debug for Group {
+  debug = impl Debug for Group.debug
+}
+impl Eq for Captures {
+  eq = impl Eq for Captures.eq
+}
+impl Debug for Captures {
+  debug = impl Debug for Captures.debug
 }
 impl Eq for Place {
   eq = impl Eq for Place.eq

@@ -37,6 +37,7 @@
     | `std/crypto/password` | `native` |
     | `std/crypto/signature` | `native` |
     | `std/crypto/token` | `native` |
+    | `std/csv_files` | `native` |
     | `std/dynamo` | `native` |
     | `std/env` | `native` |
     | `std/files` | `native` |

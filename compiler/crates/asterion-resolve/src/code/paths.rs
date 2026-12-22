@@ -13,7 +13,7 @@ use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::tree::{Expr, ExprId, FunctionOwner};
-use crate::derive::remote_short;
+use crate::derive::remote::short;
 use crate::modules::item_tree::ItemKind;
 use crate::modules::module_scope;
 use crate::modules::names::{Constructor, Definition};
@@ -345,7 +345,7 @@ impl BodyLowering<'_> {
         let owner = program.text(effect.name);
         let through = program.symbols.intern(&format!("{owner}.through"));
         let derived = (program.trees)(effect.file).named(through)?;
-        if derived.written_for != Some(effect) || !remote_short::is_short_form(function.text()) {
+        if derived.written_for != Some(effect) || !short::is_short_form(function.text()) {
             return None;
         }
         let node = self.base.node(function.clone());

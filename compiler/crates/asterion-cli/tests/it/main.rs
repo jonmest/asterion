@@ -20,4 +20,6 @@ mod program;
 #[cfg(test)]
 mod random;
 #[cfg(test)]
+mod regex;
+#[cfg(test)]
 mod services;

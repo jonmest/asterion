@@ -343,3 +343,4 @@ types/TYP_63_float_functions.ast
 types/TYP_63_integer_functions.ast
 types/TYP_64_zero_divisors.ast
 types/messages.ast
+programs/PRG_50_csv.ast

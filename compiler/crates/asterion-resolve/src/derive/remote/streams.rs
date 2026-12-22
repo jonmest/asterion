@@ -4,7 +4,7 @@
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 
-use crate::derive::remote_rules::Parameter;
+use crate::derive::remote::rules::Parameter;
 use crate::lowering::Lowering;
 
 /// The name of the type of a stream.

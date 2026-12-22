@@ -9,8 +9,9 @@ compiler is not allowed to do: it uses `unsafe` code, reads and writes files and
 and ends the process. `just runtime` builds it three times and copies each next to the compiler in
 `target/debug` and `target/release`, and `just install` next to the installed `asterion`:
 
-- `asterion-start`, with the features `tls` and `compression` (the default): TLS and HTTP/2, and
-  brotli and zstd for answers of the client.
+- `asterion-start`, with the default features `tls` and `compression` and with `regex`:
+  TLS and HTTP/2, brotli and zstd for answers of the client, and `std/regex` (decision 0043).
+  `just runtime` passes `--features regex`.
 - `asterion-start-plain`, built with `--no-default-features`: without them, a little over half
   the size. `asterion build --target native` takes it for a program that cannot send requests:
   one whose code never performs `Http.open` or `HttpParts.send` (`build/starts.rs` of

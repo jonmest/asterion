@@ -57,6 +57,11 @@ const LIBRARY: &[(&str, &str)] = &[
         "std/console",
         include_str!("../../../../stdlib/src/console.ast"),
     ),
+    ("std/csv", include_str!("../../../../stdlib/src/csv.ast")),
+    (
+        "std/csv_files",
+        include_str!("../../../../stdlib/src/csv_files.ast"),
+    ),
     (
         "std/crypto",
         include_str!("../../../../stdlib/src/crypto.ast"),
@@ -124,6 +129,10 @@ const LIBRARY: &[(&str, &str)] = &[
     (
         "std/random",
         include_str!("../../../../stdlib/src/random.ast"),
+    ),
+    (
+        "std/regex",
+        include_str!("../../../../stdlib/src/regex.ast"),
     ),
     (
         "std/string",
