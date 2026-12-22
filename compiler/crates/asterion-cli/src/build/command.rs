@@ -15,12 +15,26 @@ use crate::disk::{self, Use};
 use crate::program::{self, Compiled, Place};
 use crate::text;
 
+/// What a build is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Aim {
+    /// To be used by others, so nothing of the work on it is left in it (PRG-77).
+    Finished,
+    /// To look at it during the work, as `asterion dev` does.
+    Working,
+}
+
 /// Writes the program at `path` as a JavaScript module that a page can load: `dist/main.js`,
 /// with the files of foreign code in `dist/foreign`, and a `dist/index.html` if the package has no
 /// page of its own (PKG-21). The
 /// foreign code of a dependency `ui` is in `dist/foreign-ui`. `dist/build.json` says what went into
 /// the build (PKG-19). If `path` is a single file, `dist` is next to it.
-pub(crate) fn run(path: &Path, library: &Library, err: &mut impl Write) -> io::Result<ExitCode> {
+pub(crate) fn run(
+    path: &Path,
+    library: &Library,
+    aim: Aim,
+    err: &mut impl Write,
+) -> io::Result<ExitCode> {
     let Some(mut compiled) = program::compile(path, Some(PackageTarget::Browser), library, err)?
     else {
         return Ok(ExitCode::FAILURE);
@@ -28,6 +42,9 @@ pub(crate) fn run(path: &Path, library: &Library, err: &mut impl Write) -> io::R
     let Some(program) = compiled.compilation.program.take() else {
         return Ok(ExitCode::FAILURE);
     };
+    if text::refuses_unfinished(&compiled.compilation, aim, err)? {
+        return Ok(ExitCode::FAILURE);
+    }
     changes::api::warn(path, &compiled.compilation.apis, err)?;
     changes::proto::warn(path, err)?;
     let program = program.for_main();
@@ -96,6 +113,7 @@ fn write(
     let to = folder.join("dist");
     dist::write(&to, &build, Use::Reading)?;
     writeln!(err, "wrote {}", to.join("main.js").display())?;
+    writeln!(err, "{}", text::uses(&compiled.compilation))?;
     Ok(ExitCode::SUCCESS)
 }
 

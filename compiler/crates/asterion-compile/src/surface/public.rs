@@ -295,6 +295,7 @@ impl Writer<'_, '_> {
             DefaultValue::Literal(literal) => self.literal(literal),
             DefaultValue::Negative(literal) => format!("-{}", self.literal(literal)),
             DefaultValue::Variant(name) => self.view.project.text(name),
+            DefaultValue::Empty => "[]".to_owned(),
             DefaultValue::Caller => "caller".to_owned(),
         };
         format!(" = {text}")

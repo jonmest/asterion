@@ -1,7 +1,7 @@
 //! What was probably meant by code whose type is not the one that is needed.
 
 use asterion_diag::Report;
-use asterion_resolve::{Expr, Literal, Primitive};
+use asterion_resolve::{Constructor, Expr, Literal, Primitive};
 use asterion_span::NodeId;
 
 use crate::checker::Checker;
@@ -9,7 +9,24 @@ use crate::types::ty::{Ty, TyId};
 
 impl Checker<'_, '_> {
     /// Says that numbers are not converted on their own, and which function converts.
-    pub(super) fn number_advice(&self, report: Report, found: TyId, want: TyId) -> Report {
+    pub(super) fn number_advice(
+        &self,
+        report: Report,
+        found: TyId,
+        want: TyId,
+        node: NodeId,
+    ) -> Report {
+        if let Some(number) = self.number_before_dots(node)
+            && let Ty::Primitive(to) = self.unifier.get(want)
+            && to.integer_range().is_some()
+        {
+            let found = self.writer().text(found);
+            let to = to.name();
+            return report.note(format!(
+                "`{number}` is an `{found}` here, and everything after its dot as well: for `{to}`, \
+                 write `{number}{to}`"
+            ));
+        }
         let report = report.note("numbers are never converted on their own");
         match self.conversion_advice(found, want) {
             Some(advice) => report.note(advice),
@@ -17,8 +34,31 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// The number without a suffix that a call such as `1.shift_left(3)` starts with.
+    fn number_before_dots(&self, node: NodeId) -> Option<u64> {
+        let mut expressions = self.body.expressions.iter();
+        let (_, call) = expressions.find(|(_, expr)| {
+            expr.node == node && matches!(expr.content, Expr::MethodCall { .. })
+        })?;
+        let mut content = &call.content;
+        while let Expr::MethodCall { receiver, .. } = content {
+            content = &self.body.expressions[*receiver].content;
+        }
+        let Expr::Literal(Literal::Integer {
+            value,
+            suffix: None,
+        }) = content
+        else {
+            return None;
+        };
+        Some(*value)
+    }
+
     /// What was probably meant by the code at `node`.
     pub(super) fn advice(&mut self, want: TyId, found: TyId, node: NodeId) -> Option<String> {
+        if let Some(advice) = self.advice_for_made_result(want, node) {
+            return Some(advice.to_owned());
+        }
         // Code that has no value, such as that of a `defer`, has no use for the value inside.
         if self.wraps(found, want)
             && !self.unifier.is(want, Primitive::Unit)
@@ -68,6 +108,32 @@ impl Checker<'_, '_> {
         None
     }
 
+    /// What to write in place of `Ok(...)` and `Err(...)` where no `Result` is needed: a function
+    /// that can fail gives the value itself (EFF-40).
+    fn advice_for_made_result(&self, want: TyId, node: NodeId) -> Option<&'static str> {
+        let is_result = |ty| matches!(self.unifier.get(ty), Ty::Named(item, _) if Some(*item) == self.context.result());
+        let mut expressions = self.body.expressions.iter();
+        let (_, made) = expressions
+            .find(|(_, expr)| expr.node == node && matches!(expr.content, Expr::Call { .. }))?;
+        let Expr::Call { function, .. } = made.content else {
+            return None;
+        };
+        let Expr::Constructor(
+            Constructor::Unqualified { name, .. } | Constructor::Variant { name, .. },
+        ) = self.body.expressions[function].content
+        else {
+            return None;
+        };
+        if is_result(want) {
+            return None;
+        }
+        match self.text(name).as_str() {
+            "Ok" => Some("a function that can fail gives the value itself, without `Ok(...)`"),
+            "Err" => Some("a function fails with `Fail.raise(...)`, and not with a value"),
+            _ => None,
+        }
+    }
+
     /// How to get the value out of an `Option` or a `Result`, which is what the type `ty` is.
     pub(crate) fn advice_for_wrapped(&self, ty: TyId) -> Option<String> {
         let Ty::Named(item, _) = self.unifier.get(ty) else {
@@ -95,7 +161,7 @@ impl Checker<'_, '_> {
     }
 
     /// Whether the code at `node` is a call of a function that can fail.
-    fn can_fail(&self, node: NodeId) -> bool {
+    pub(crate) fn can_fail(&self, node: NodeId) -> bool {
         let effects = &self.found.effects;
         effects.iter().any(|at| {
             let known = self.unifier.effects(at.ty).known;

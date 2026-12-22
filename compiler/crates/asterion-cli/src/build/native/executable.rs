@@ -11,6 +11,7 @@ use asterion_compile::{Library, PackageTarget, Program};
 use asterion_mir_lower::Paths;
 use asterion_span::{FileId, UnorderedSet};
 
+use crate::build::Aim;
 use crate::build::dist;
 use crate::build::record::{Build, File};
 use crate::changes::{api, proto};
@@ -71,6 +72,7 @@ pub(crate) fn built(
     let [File { name, .. }] = made;
     let to = to.join(name);
     writeln!(err, "wrote {}", to.display())?;
+    writeln!(err, "{}", text::uses(&prepared.compiled.compilation))?;
     Ok(Some(to))
 }
 
@@ -227,6 +229,11 @@ fn prepare(
     let Some(mut compiled) = compiled else {
         return Ok(None);
     };
+    if wanted == Wanted::Build
+        && text::refuses_unfinished(&compiled.compilation, Aim::Finished, err)?
+    {
+        return Ok(None);
+    }
     // The accepted APIs are compared by a build and by the tests (PRG-27).
     if wanted != Wanted::Run && compiled.compilation.program.is_some() {
         api::warn(path, &compiled.compilation.apis, err)?;

@@ -59,6 +59,23 @@ fn terminal_shows_the_problem_the_place_and_a_fix() {
     insta::assert_snapshot!(terminal(&diagnostic, &sources, Color::Plain));
 }
 
+// [ARC-22]
+#[test]
+fn a_label_at_the_place_of_the_problem_stands_beside_its_mark() {
+    let mut files = SourceFiles::default();
+    let place = find(&mut files, "read()", 0);
+    let mut diagnostics = Diagnostics::default();
+    let report = Report::new(SpecRule::EFF_06, place, "`main` can fail");
+    diagnostics.error(report.label(place, "here"));
+    let sources = Sources {
+        files: &files,
+        find_node: &|_| None,
+    };
+    let shown = terminal(diagnostics.iter().next().unwrap(), &sources, Color::Plain);
+    assert!(shown.contains("^^^^^^ here\n"), "{shown}");
+    assert!(!shown.contains("----"), "{shown}");
+}
+
 #[test]
 fn colors_change_nothing_but_colors() {
     let mut files = SourceFiles::default();

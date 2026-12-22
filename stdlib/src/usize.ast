@@ -1,6 +1,6 @@
 /// Functions for `usize`.
 
-import std/number with ParseError
+import std/number with ParseError, hex
 
 extern "intrinsic" {
   fn is_whole_number(text: local String) -> Bool does ()
@@ -35,6 +35,21 @@ pub fn parse(text: local String) -> usize does Fail[ParseError] {
     Fail.raise(ParseError.OutOfRange)
   }
   read_usize(text)
+}
+
+/// The smallest value of the type, 0.
+pub fn smallest() -> usize { 0 }
+
+/// The largest value of the type, 9007199254740991.
+pub fn largest() -> usize { 9007199254740991 }
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`.
+pub fn to_hex(value: usize) -> String { hex(value.to_u64()) }
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
+/// text, not even `0x`.
+pub fn parse_hex(text: local String) -> usize does Fail[ParseError] {
+  number.parse_hex(text).try_to_usize().or_fail(ParseError.OutOfRange)
 }
 
 pub fn to_i64(value: usize) -> i64 { convert_usize_to_i64(value) }

@@ -107,6 +107,11 @@ fn name_or_template(p: &mut Parser<'_>) -> Value {
     expressions::other(template.complete(p, SyntaxKind::TemplateExpr))
 }
 
+/// The error for `"${share:.2}"`, which other languages have.
+const NO_FORMAT: &str = "a value in a text has no format after a `:`; two decimal places are \
+                         `${value.with_places(2)}`, and a width of 8 is \
+                         `${value.display().pad_start(8, ' ')}`";
+
 /// Reads a string. If its end is missing, the lexer has already said so.
 pub(super) fn string(p: &mut Parser<'_>) -> Completed {
     let string = p.start();
@@ -118,7 +123,9 @@ pub(super) fn string(p: &mut Parser<'_>) -> Completed {
             p.bump();
             p.within(Context::BLOCK, expressions::any_expr);
             if !p.eat(SyntaxKind::InterpolationEnd) {
-                if !p.at_end() {
+                if p.at(SyntaxKind::Colon) {
+                    p.error(SpecRule::GRM_21, NO_FORMAT);
+                } else if !p.at_end() {
                     p.expected("`}`");
                 }
                 p.skip_until(TokenSet::new(&[]));

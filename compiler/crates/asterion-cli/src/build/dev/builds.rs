@@ -15,7 +15,7 @@ use crate::build::dev::events::Outcome;
 use crate::build::dev::program;
 use crate::build::dev::proxy::Api;
 use crate::build::record::File;
-use crate::build::{self, native};
+use crate::build::{self, Aim, native};
 use crate::packages::search::targets;
 use crate::text;
 use crate::tools::watch::{self, Current, Directly, Moment, Watched};
@@ -239,7 +239,7 @@ fn built(path: &Path, library: &Library, err: &mut impl Write) -> io::Result<Out
             )?;
             return Ok(false);
         }
-        Ok(build::run(path, library, err)? == ExitCode::SUCCESS)
+        Ok(build::run(path, library, Aim::Working, err)? == ExitCode::SUCCESS)
     })
 }
 

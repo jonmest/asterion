@@ -10,7 +10,7 @@ use asterion_compile::Library;
 use crate::build::app::{self, App};
 use crate::build::record::File;
 use crate::build::target::{self, Target};
-use crate::build::{self, native, record};
+use crate::build::{self, Aim, native, record};
 use crate::disk::{self, Use};
 use crate::packages::manifest;
 use crate::packages::search::targets::Purpose;
@@ -65,7 +65,7 @@ fn build(
         writeln!(err, "{error}")?;
         return Ok(ExitCode::FAILURE);
     }
-    if build::run(&app.page, library, err)? != ExitCode::SUCCESS {
+    if build::run(&app.page, library, Aim::Finished, err)? != ExitCode::SUCCESS {
         return Ok(ExitCode::FAILURE);
     }
     let Some(machine) = service_target(app, target, err)? else {

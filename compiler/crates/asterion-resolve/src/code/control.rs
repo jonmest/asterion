@@ -2,6 +2,7 @@
 
 use std::mem;
 
+use asterion_diag::Report;
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 use asterion_syntax::SyntaxKind;
@@ -9,6 +10,7 @@ use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::expressions;
+use crate::code::pattern_tree::Pattern;
 use crate::code::tree::{Arm, BinaryOperator, Clause, Expr, ExprId, ReturnClause, Statement};
 
 /// What an assignment calculates before it (EXP-54). One with `=` does not calculate.
@@ -44,8 +46,7 @@ impl BodyLowering<'_> {
             ast::Expr::WhileExpr(while_expr) => self.while_expr(while_expr, node),
             ast::Expr::ReturnExpr(return_expr) => {
                 let value = return_expr.value().map(|value| self.expr(&value));
-                self.check_return(node);
-                Expr::Return(value)
+                self.return_(value, node)
             }
             ast::Expr::BreakExpr(_) => self.jump(Expr::Break, "break", node),
             ast::Expr::ContinueExpr(_) => self.jump(Expr::Continue, "continue", node),
@@ -325,10 +326,11 @@ impl BodyLowering<'_> {
     }
 
     // [EXP-22], [EXP-36], [EXP-50], [EXP-51]
-    fn check_return(&mut self, node: NodeId) {
+    fn return_(&mut self, value: Option<ExprId>, node: NodeId) -> Expr {
         let around = self.surroundings.iter().rev();
         let mut around = around.filter(|surrounding| **surrounding != Surrounding::Loop);
-        let (rule, problem) = match around.next() {
+        let around = around.next();
+        let (rule, problem) = match around {
             Some(Surrounding::Clause | Surrounding::ReturnClause) => {
                 (SpecRule::EXP_22, "cannot leave a handler clause")
             }
@@ -345,9 +347,28 @@ impl BodyLowering<'_> {
                 SpecRule::EXP_22,
                 "can be used only in a function or a closure",
             ),
-            Some(Surrounding::Closure | Surrounding::Loop) | None => return,
+            Some(Surrounding::Closure | Surrounding::Loop) | None => return Expr::Return(value),
         };
-        self.base.error(rule, node, format!("`return` {problem}"));
+        let mut report = Report::new(rule, self.base.place(node), format!("`return` {problem}"));
+        if around == Some(&Surrounding::Clause) {
+            report = report.note(
+                "a clause ends with its last expression: write \
+                 `if ... { resume(a) } else { ...; resume(b) }`, without `return`",
+            );
+        }
+        let error = Expr::Error(self.base.diagnostics.error(report));
+        let Some(value) = value else { return error };
+        // The value may have mistakes of its own, but nothing says which type it needs here.
+        let ignored = Statement::Let {
+            pattern: self.add_pattern(Pattern::Wildcard, node),
+            annotation: None,
+            value,
+            otherwise: None,
+        };
+        Expr::Block {
+            statements: [ignored].into(),
+            value: Some(self.add(error, node)),
+        }
     }
 }
 

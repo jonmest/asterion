@@ -16,6 +16,7 @@ Every program with options took `Env.args()` apart by hand, without `--help` and
 
 - **Replacing a file is the mode `Replace` and the operation `keep`** (`[PRG-13]`). Before, the library wrote a second file and renamed it, with operations that know nothing of permissions and links: a saved script could not be run any more, a link became a file, and two tasks that saved to one path wrote the same new file. A single operation with all bytes would be simpler, but a download or a copy is too large for it, and three places wrote the rename by hand for this reason.
 - **`move` took the place of `rename`.** Two operations that differ only on another disk would be a trap: the shorter one works until somebody has a second disk. It copies then, which is slow, but the new path appears in one step there too.
+- **A new file has the usual permissions, and `private: true` makes it private** (`[PRG-13]`). Before, only its user could read any new file, so a page that a program wrote could not be served by another one, and nothing said why. For `Files.open`, private is a mode around another mode, `Private(Append)`. One more parameter of the operation would be one more in every handler and in every call, because an operation has no default values (`[EXP-08]`), and one more operation would be one more clause in every handler. A copy of a file that not everybody can read is private, which needs `FileSystem` for `copy`.
 
 ## Costs
 - No package is new. The start program has four small functions more.

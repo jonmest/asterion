@@ -1,6 +1,6 @@
 /// Functions for `u64`.
 
-import std/number with ParseError
+import std/number with ParseError, hex
 
 extern "intrinsic" {
   fn is_whole_number(text: local String) -> Bool does ()
@@ -35,6 +35,21 @@ pub fn parse(text: local String) -> u64 does Fail[ParseError] {
     Fail.raise(ParseError.OutOfRange)
   }
   read_u64(text)
+}
+
+/// The smallest value of the type, 0.
+pub fn smallest() -> u64 { 0 }
+
+/// The largest value of the type, 18446744073709551615.
+pub fn largest() -> u64 { 18446744073709551615 }
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`.
+pub fn to_hex(value: u64) -> String { hex(value) }
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
+/// text, not even `0x`.
+pub fn parse_hex(text: local String) -> u64 does Fail[ParseError] {
+  number.parse_hex(text)
 }
 
 pub fn round_to_f64(value: u64) -> f64 { convert_u64_to_f64(value) }

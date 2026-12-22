@@ -4,6 +4,7 @@
   "description": "Syntax highlighting, the language server, and a debugger for the Asterion programming language",
   "version": "0.1.0",
   "publisher": "asterion",
+  "license": "MIT OR Apache-2.0",
   "engines": {
     "vscode": "^1.82.0"
   },

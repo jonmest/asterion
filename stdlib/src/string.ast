@@ -12,6 +12,7 @@ extern "intrinsic" {
   fn text_split(text: local String, separator: local String) -> Array[String] does ()
   fn text_split_first(text: local String, separator: local String) -> Array[String] does ()
   fn text_lines(text: local String) -> Array[String] does ()
+  fn text_words(text: local String) -> Array[String] does ()
   fn text_trim_start(text: local String) -> String does ()
   fn text_trim_end(text: local String) -> String does ()
   fn text_replace(text: local String, part: local String, new: local String) -> String does ()
@@ -133,6 +134,13 @@ pub fn checked_split_once(text: local String, separator: local String) -> Option
 /// assert("one\ntwo\n".lines() == ["one", "two"])
 /// ```
 pub fn lines(text: local String) -> Array[String] { text_lines(text) }
+
+/// The words of the text: what is between spaces, tabs, and line ends, however many there are.
+///
+/// ```ml
+/// assert("  to be\n or  not ".words() == ["to", "be", "or", "not"])
+/// ```
+pub fn words(text: local String) -> Array[String] { text_words(text) }
 
 /// The text without spaces, tabs, and line ends at both ends.
 ///

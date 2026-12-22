@@ -92,6 +92,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Files` | Open, read, write, and close a file | `open`, `read`, `read_line`, `write`, `seek`, `close` | `PRG-13` | done | |
 | | Read and write a whole text | `read_text`, `write_text` of `std/files` | `PRG-13` | done | |
 | | Read a whole file, and replace one so that a crash leaves the old or the new file | `keep(file)`, and `read_bytes`, `save`, `save_text`, `save_bytes` of `std/files` | `PRG-13` | done | |
+| | Who may read a new file: everybody, as with other programs, or only its user | the mode `Private(mode)`, and `private: true` of `save`, `save_text`, `save_bytes`, `append_text` | `PRG-13` | done | |
 | | Size and date of a file | `info(path)` | `PRG-13` | done | |
 | | List, create, move, and delete files and folders | `list`, `create_folder`, `move`, `remove`, and `exists` of `std/files` | `PRG-13` | done | |
 | | Files without a disk, in a test | `in_memory`, `failing` of `std/files` | `PRG-13` | done | `FileSystem` too |

@@ -7,11 +7,13 @@ use std::time::Duration;
 
 use clap::ArgMatches;
 
+use asterion_compile::Compilation;
 use asterion_diag::{Diagnostic, Diagnostics, Location, Report};
 use asterion_render::{Color, Sources, visible};
 use asterion_span::{FileId, SourceFiles, Span, TextRange, TextSize};
 use asterion_spec::SpecRule;
 
+use crate::build::Aim;
 use crate::{command_line, disk, program};
 
 /// Reads the file at `path`. If that does not work, says why and returns nothing.
@@ -188,6 +190,57 @@ fn not_utf8(file: FileId, offset: usize) -> Report {
     let range = TextRange::empty(start);
     let location = Location::Text(Span { file, range });
     Report::new(SpecRule::LEX_01, location, "this file is not UTF-8 text")
+}
+
+/// What a program can do to the outside world: the effects of the system that its `main` has, which
+/// its signature may not say (PRG-78).
+pub(crate) fn uses(compilation: &Compilation) -> String {
+    let effects = &compilation.effects;
+    if effects.is_empty() {
+        "the program uses no system effects".to_owned()
+    } else {
+        format!("the program uses {}", effects.join(", "))
+    }
+}
+
+/// The most places of unfinished code that a message names.
+const UNFINISHED: usize = 5;
+
+/// Which parts of the work on a program are still in it: the uses of `echo` and `todo` (PRG-77).
+pub(crate) fn unfinished(compilation: &Compilation) -> Option<String> {
+    let found = &compilation.unfinished;
+    let shown = found.iter().take(UNFINISHED);
+    let mut shown: Vec<String> = shown
+        .map(|used| format!("`{}` at {}", used.name, used.place))
+        .collect();
+    let left = found.len().saturating_sub(UNFINISHED);
+    if left > 0 {
+        shown.push(format!("{left} more"));
+    }
+    let last = shown.pop()?;
+    let places = if shown.is_empty() {
+        last
+    } else {
+        format!("{} and {last}", shown.join(", "))
+    };
+    Some(format!(
+        "the program is not finished: it uses {places}. Take that out first, or try the program with \
+         `asterion run`"
+    ))
+}
+
+/// Refuses a build for others of a program that is not finished, and says why (PRG-77).
+pub(crate) fn refuses_unfinished(
+    compilation: &Compilation,
+    aim: Aim,
+    err: &mut impl Write,
+) -> io::Result<bool> {
+    let unfinished = unfinished(compilation).filter(|_| aim == Aim::Finished);
+    let Some(unfinished) = unfinished else {
+        return Ok(false);
+    };
+    writeln!(err, "error: {unfinished}")?;
+    Ok(true)
 }
 
 /// Reports that a program cannot start, because it is a library (PRG-01).

@@ -481,3 +481,37 @@ fn f(local: local Items) -> Unit {
           (assignment_statement
             (identifier)
             (integer_literal)))))))
+
+==================
+A main without a result and effects
+==================
+
+fn main() { print_line("hi") }
+
+fn main() does Console = run()
+
+---
+
+(source_file
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters))
+    (block
+      (call_expression
+        (identifier)
+        (arguments
+          (argument
+            (string_literal
+              (string_content)))))))
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters)
+      (effect_row
+        (effect_ref
+          (type_name
+            (type_identifier)))))
+    (call_expression
+      (identifier)
+      (arguments))))

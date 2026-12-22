@@ -1,5 +1,5 @@
-//! The tags whose text the compiler checks where it is written: `regex"..."` (PRG-51) and
-//! `date"..."` (PRG-58).
+//! The tags whose text the compiler checks where it is written: `regex"..."` (PRG-51),
+//! `date"..."` (PRG-58), and `decimal"..."` (TYP-55).
 
 use asterion_diag::Report;
 use asterion_resolve::{Argument, Expr, ExprId, Literal};
@@ -14,6 +14,42 @@ pub(super) struct TagProblem {
     pub(super) rule: SpecRule,
     pub(super) message: String,
 }
+
+/// A tag for a value that is written in the program, which the function `parse` of the same module
+/// reads from outside.
+struct Written {
+    module: &'static str,
+    tag: &'static str,
+    rule: SpecRule,
+    /// What it is called in messages.
+    kind: &'static str,
+    is_right: fn(&str) -> bool,
+    /// What the text is, with an example.
+    what: &'static str,
+    /// What to write if there are values in the text.
+    instead: &'static str,
+}
+
+const WRITTEN: [Written; 2] = [
+    Written {
+        module: "std/date",
+        tag: "date",
+        rule: SpecRule::PRG_58,
+        kind: "date",
+        is_right: is_date,
+        what: "a date such as `2026-12-22`",
+        instead: "Date.of(year, month, day)",
+    },
+    Written {
+        module: "std/decimal",
+        tag: "decimal",
+        rule: SpecRule::TYP_55,
+        kind: "number",
+        is_right: is_exact_number,
+        what: "a number such as `2.35` or `-12`",
+        instead: "Decimal.parse(text)",
+    },
+];
 
 impl Checker<'_, '_> {
     /// The mistake in the text of a tag that the compiler checks, if there is one.
@@ -31,33 +67,34 @@ impl Checker<'_, '_> {
             let rule = SpecRule::PRG_51;
             return Some(TagProblem { rule, message });
         }
-        if self.is_library_function(item, "std/date", "date") {
-            let message = match self.whole_text(arguments) {
-                Some(text) if is_date(&text) => return None,
-                Some(text) => format!("`{text}` is not a date such as `2026-12-22`"),
-                None => "`date` takes no values, because the compiler checks the date: write \
-                         `Date.of(year, month, day)`"
-                    .to_owned(),
-            };
-            let rule = SpecRule::PRG_58;
-            return Some(TagProblem { rule, message });
-        }
-        None
+        let mut tags = WRITTEN.iter();
+        let written = tags.find(|tag| self.is_library_function(item, tag.module, tag.tag))?;
+        let message = match self.whole_text(arguments) {
+            Some(text) if (written.is_right)(&text) => return None,
+            Some(text) => format!("`{text}` is not {}", written.what),
+            None => format!(
+                "`{}` takes no values, because the compiler checks the {}: write `{}`",
+                written.tag, written.kind, written.instead
+            ),
+        };
+        let rule = written.rule;
+        Some(TagProblem { rule, message })
     }
 
-    /// Says in the report of a failure what to write if the call at `node` reads a date that is
+    /// Says in the report of a failure what to write if the call at `node` reads a value that is
     /// written there: a tag does that without a failure.
     pub(crate) fn with_tag_advice(&self, report: Report, node: NodeId) -> Report {
-        match self.written_date(node) {
-            Some(date) => report.note(format!(
-                "a date that is written in the program cannot fail as `date\"{date}\"`"
+        match self.read_at(node) {
+            Some((tag, text)) => report.note(format!(
+                "a {} that is written in the program cannot fail as `{}\"{text}\"`",
+                tag.kind, tag.tag
             )),
             None => report,
         }
     }
 
-    /// The date that the call at `node` reads, if it is written there.
-    fn written_date(&self, node: NodeId) -> Option<String> {
+    /// The text that the call at `node` reads, and the tag for it, if the text is written there.
+    fn read_at(&self, node: NodeId) -> Option<(&'static Written, String)> {
         let mut expressions = self.body.expressions.iter();
         let (function, arguments) = expressions.find_map(|(_, found)| {
             if let Expr::Call {
@@ -76,8 +113,9 @@ impl Checker<'_, '_> {
             return None;
         };
         let text = self.written_text(argument.value)?;
-        let is_read = self.is_library_function(item, "std/date", "parse") && is_date(&text);
-        is_read.then_some(text)
+        let mut tags = WRITTEN.iter();
+        let tag = tags.find(|tag| self.is_library_function(item, tag.module, "parse"))?;
+        (tag.is_right)(&text).then_some((tag, text))
     }
 
     fn is_library_function(&self, item: ItemId, module: &str, name: &str) -> bool {
@@ -137,9 +175,31 @@ fn is_date(text: &str) -> bool {
     (1..=days).contains(&day)
 }
 
+/// Whether a text is what `Decimal.parse` reads, such as `-2.35`.
+fn is_exact_number(text: &str) -> bool {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    let (whole, places) = digits.split_once('.').unwrap_or((digits, "0"));
+    [whole, places]
+        .iter()
+        .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::is_date;
+    use super::{is_date, is_exact_number};
+
+    // [TYP-55]
+    #[test]
+    fn exact_numbers_are_digits_with_a_point_between_them() {
+        for text in ["2.35", "-12", "0", "007.50", "-0.0"] {
+            assert!(is_exact_number(text), "{text}");
+        }
+        for text in [
+            "", "-", ".5", "5.", "1.2.3", "1,5", " 1", "1e5", "+1", "--1", "1_000",
+        ] {
+            assert!(!is_exact_number(text), "{text}");
+        }
+    }
 
     // [PRG-58]
     #[test]

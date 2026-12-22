@@ -215,7 +215,7 @@ impl Checker<'_, '_> {
             | Origin::Element
             | Origin::Effects
             | Origin::Hole
-            | Origin::OnlyInEffects { .. } => "the type of this is not known here".to_owned(),
+            | Origin::OfEffect { .. } => "the type of this is not known here".to_owned(),
         };
         let report = Report::new(SpecRule::TYP_41, place, what);
         if unknown.origin == Origin::Parameter {
@@ -314,9 +314,12 @@ impl Checker<'_, '_> {
             Some(shown) => shown.add_to(report),
             None => report,
         };
+        if let Some(advice) = self.advice_for_answer(found, want.ty) {
+            return report.note(advice);
+        }
         if are_numbers {
             let report = self.where_fixed(report, found, node);
-            return self.number_advice(report, found, want.ty);
+            return self.number_advice(report, found, want.ty, node);
         }
         match self.advice(want.ty, found, node) {
             Some(advice) => report.note(advice),
@@ -363,6 +366,10 @@ impl Checker<'_, '_> {
 
     fn explain(&self, report: Report, want: Want) -> Report {
         match want.because {
+            // Only `main` can leave out the type of its result (PRG-78).
+            Because::Result(NodeId::ROOT) => report.note(
+                "`main` gives `Unit`, unless it says another result, as in `fn main() -> ExitCode`",
+            ),
             Because::Result(node) => report.label(self.place(node), "the type of the result"),
             Because::Annotation(node) => report.label(self.place(node), "because of this type"),
             Because::Branch(id) => {

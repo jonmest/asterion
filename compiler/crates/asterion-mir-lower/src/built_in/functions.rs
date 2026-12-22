@@ -8,6 +8,18 @@ use crate::problem::{Feature, Lowered, Problem};
 use crate::types;
 use asterion_mir::{Block, Class, LocalId, Statement, Value};
 
+/// Whether a function asks for something outside of the program, or writes there.
+fn is_of_system(function: BuiltIn) -> bool {
+    matches!(
+        function,
+        BuiltIn::ZoneIsKnown
+            | BuiltIn::ZoneOffset
+            | BuiltIn::TestSeed
+            | BuiltIn::Reached
+            | BuiltIn::WriteNote
+    )
+}
+
 impl Lowering<'_, '_> {
     /// A function that every target has itself.
     pub(crate) fn built_in(&mut self, function: BuiltIn, arguments: &[ExprId]) -> Lowered<Valued> {
@@ -37,10 +49,7 @@ impl Lowering<'_, '_> {
             (BuiltIn::Sqlite(operation), _) => self.sqlite(operation, &values),
             (BuiltIn::Compress(operation), _) => self.compress(operation, &values),
             (BuiltIn::Grpc(operation), _) => self.grpc(operation, &values),
-            (
-                BuiltIn::ZoneIsKnown | BuiltIn::ZoneOffset | BuiltIn::TestSeed | BuiltIn::Reached,
-                _,
-            ) => self.of_system(function, &values),
+            (function, _) if is_of_system(function) => self.of_system(function, &values),
             (BuiltIn::QuoteCharacter, [character]) => {
                 let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);
                 self.assign("quoted", Ty::String, quoted)
@@ -48,6 +57,7 @@ impl Lowering<'_, '_> {
             (
                 BuiltIn::CharCode
                 | BuiltIn::CharFromCode
+                | BuiltIn::CharIsLetter
                 | BuiltIn::Chars
                 | BuiltIn::FromChars
                 | BuiltIn::Bytes
@@ -121,12 +131,17 @@ impl Lowering<'_, '_> {
     }
 
     /// `zone_is_known(name)`, or `zone_offset(name, seconds)`, from the database of time zones, or
-    /// `test_seed()`, which `asterion test` was given, or `reached(point)` for the coverage.
+    /// `test_seed()`, which `asterion test` was given, or `reached(point)` for the coverage, or
+    /// `write_note(text)` on the standard error.
     fn of_system(&mut self, function: BuiltIn, values: &[Valued]) -> Lowered<Valued> {
         let locals = values.iter().map(|value| value.local).collect();
         if function == BuiltIn::ZoneIsKnown {
             let is_known = Value::Runtime(RuntimeFunction::ZoneIsKnown, locals);
             return self.assign("is_known", Ty::Bool, is_known);
+        }
+        if function == BuiltIn::WriteNote {
+            let written = Value::Runtime(RuntimeFunction::PrintErrorLine, locals);
+            return self.assign("written", Ty::Unit, written);
         }
         if function == BuiltIn::TestSeed {
             let seed = Value::Runtime(RuntimeFunction::TestSeed, locals);
@@ -153,6 +168,10 @@ impl Lowering<'_, '_> {
                 let ty = self.option_type(Ty::Char)?;
                 let value = Value::Runtime(RuntimeFunction::CharFromCode, vec![code.local]);
                 self.assign("character", ty, value)
+            }
+            (BuiltIn::CharIsLetter, [character]) => {
+                let value = Value::Runtime(RuntimeFunction::CharIsLetter, vec![character.local]);
+                self.assign("letter", Ty::Bool, value)
             }
             (BuiltIn::Chars, [text]) => {
                 let ty = Ty::Array(Box::new(Ty::Char));
@@ -217,6 +236,7 @@ impl Lowering<'_, '_> {
             TextOperation::Split => (RuntimeFunction::TextSplit, elements()),
             TextOperation::SplitFirst => (RuntimeFunction::TextSplitFirst, elements()),
             TextOperation::Lines => (RuntimeFunction::TextLines, elements()),
+            TextOperation::Words => (RuntimeFunction::TextWords, elements()),
             TextOperation::TrimStart => (RuntimeFunction::TextTrimStart, Ty::String),
             TextOperation::TrimEnd => (RuntimeFunction::TextTrimEnd, Ty::String),
             TextOperation::Replace => (RuntimeFunction::TextReplace, Ty::String),

@@ -119,3 +119,23 @@ pub type Name = | Short
 import user
 fn f() -> i32 { user }
 => main:2 error[MOD-24] `user`: `user` is a module, not a value
+
+//! file: order
+pub type Order = { id: i32 }
+pub type Line = { id: i32 }
+//! file: main
+import order
+import order with Order
+import order with Order, Line
+fn f(_one: Order, _two: Line) -> Unit {}
+=> main:2 error[MOD-08] `import order with Order`: `order` is imported twice (write one line, which gives the name `order` as well: `import order with Order, Line`) [main:1: the first one]
+
+//! file: order
+pub type Order = { id: i32 }
+//! file: main
+import order as o with Order
+import order as o
+import order
+fn f(_one: Order) -> Unit {}
+=> main:2 error[MOD-08] `import order as o`: `order` is imported twice (write one line, which gives the name `o` as well: `import order as o with Order`) [main:1: the first one]
+=> main:3 warning[ARC-21] `import order`: `order` is imported but not used

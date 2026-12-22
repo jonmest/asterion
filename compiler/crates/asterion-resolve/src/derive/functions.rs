@@ -79,6 +79,7 @@ impl Lowering<'_> {
                 .collect(),
             result,
             effects,
+            finds_effects: false,
         }
     }
 
@@ -88,6 +89,7 @@ impl Lowering<'_> {
             parameters: Vec::new(),
             result: self.library_type(JSON, "Shape", place),
             effects: Row::default(),
+            finds_effects: false,
         }
     }
 

@@ -88,3 +88,42 @@ fn a(n: i32) -> i32 {
 }
 fn b() -> Unit { assert a(1) == 2 }
 fn c(items: Array[i32]) -> Array[i32] { items.map(n => n * 2) }
+----
+fn read(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn a(text: String) -> i32 = try i32.parse(text).unwrap_or(0)
+fn b(text: String) -> i32 = i32.parse(text).unwrap_or(0)
+fn c() -> i32 { match i32.parse("x") { Ok(n) => n, Err(_) => 0 } }
+fn d() -> Unit { if let Ok(n) = read("x") { let _ = n } }
+fn e() -> i32 { let Ok(n) = read("x") else { return 0 }; n }
+fn f() -> Unit { let r: Result[i32, String] = read("x"); let _ = r }
+fn g(r: Result[i32, String]) -> i32 { g(read(" x ".trim())) }
+fn h() -> Option[i32] { " 1 ".trim().display().parsed().ok() }
+fn parsed(text: String) -> i32 does Fail[String] { 1 }
+fn i() -> Unit { while let Ok(n) = read("x") { let _ = n } }
+fn main() { match i32.parse("x") { Ok(n) => print_line(n), Err(_) => print_line("bad") } }
+----
+fn read(text: String) -> i32 does Fail[String] {
+  if text == "" { return Err("empty") }
+  if text == "a" { return Ok(2) }
+  i32.parse(text)?
+}
+fn both() -> Unit { let _ = try read("${i32.parse("1")}") }
+----
+fn mask(i: usize) -> u64 = 1.shift_left(i)
+fn wide(n: i32) -> u64 = n.shift_left(2)
+----
+type Draft = { note: String }
+type Paid = { receipt: String }
+type Order[S] = { id: i32, items: Array[String], state: S }
+fn pay(order: Order[Draft], receipt: String) -> Order[Paid] { { order with state: Paid { receipt } } }
+fn number(order: Order[Draft]) -> Order[Draft] { { order with id: "a" } }
+----
+fn pure(items: Array[i32]) -> i32 {
+  print_line(items.len())
+  echo(items.len())
+  let act = echo
+  act(items.len()).try_to_i32().unwrap_or(0)
+}
+fn later() -> String { todo() }
+type Hidden = { a: i32 }
+test "a" { print_line("a"); echo(Hidden { a: 1 }) }

@@ -2,7 +2,7 @@
 
 use asterion_diag::Report;
 use asterion_resolve::{ExprId, Primitive, SignatureKind};
-use asterion_span::{ItemId, NodeId};
+use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
@@ -12,7 +12,7 @@ use crate::found::TypeAt;
 use crate::types::mismatch::Want;
 use crate::types::rows::Waiting;
 use crate::types::ty::{Row, Ty, TyId};
-use crate::types::unify::{Comparison, VariableKind};
+use crate::types::unify::{Comparison, Origin, VariableKind};
 
 impl Checker<'_, '_> {
     /// `{Fail[X]}`
@@ -56,6 +56,13 @@ impl Checker<'_, '_> {
             let error = self.broken(node, "a `try` is lost");
             return self.poison(error);
         };
+        // The `try` belongs to a call inside, and is taken as if it was there.
+        if self.found.moved_tries.contains(&value) {
+            for performed in performed {
+                self.pass_on(performed);
+            }
+            return ok;
+        }
         let error = self.caught(&performed, handled, ok, node);
         let effect = Ty::Effect(fail, Box::new([error]));
         let effect = self.unifier.types.add(effect);
@@ -94,8 +101,12 @@ impl Checker<'_, '_> {
             (Version::Unknown(error), _) => error,
             (Version::Several(one, other), _) => {
                 let (one, other) = (error(self, one), error(self, other));
-                let ok = self.writer().text(ok);
-                self.several_errors(one, other, &ok, node)
+                let mut report = self.several_errors(one, other, ok, node);
+                if let Some(first) = self.one_after_the_other(performed) {
+                    report = report.note(first);
+                }
+                let error = self.report(report);
+                self.poison(error)
             }
             (Version::Missing, Some(wanted)) => {
                 let wanted = self.writer().text(error(self, wanted));
@@ -116,14 +127,30 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn several_errors(&mut self, one: TyId, other: TyId, ok: &str, node: NodeId) -> TyId {
+    /// How to look at one failure after the other, if different calls have them.
+    fn one_after_the_other(&self, performed: &[Performed]) -> Option<String> {
+        let mut calls = performed.iter().filter_map(|performed| {
+            let effects = self.unifier.effects(performed.row).known;
+            let mut effects = effects.iter();
+            let can_fail = effects.any(|effect| self.error_of(*effect).is_some());
+            performed.call.filter(|_| can_fail)
+        });
+        let first = calls.next()?;
+        calls.next()?;
+        Some(format!(
+            "or look at one after the other: first `let value = try {}`, and then use `value`",
+            self.call_text(first)
+        ))
+    }
+
+    /// `ok` is the type of the value that `try` stands before.
+    fn several_errors(&mut self, one: TyId, other: TyId, ok: TyId, node: NodeId) -> Report {
+        let ok = self.writer().text(ok);
         let (one, other) = self.writer().both(one, other);
         let message = format!("this can fail with `{one}` and with `{other}`");
         let advice =
             format!("write down which one to catch, as in `let x: Result[{ok}, {one}] = ...`");
-        let place = self.place(node);
-        let error = self.report(Report::new(SpecRule::EFF_19, place, message).note(advice));
-        self.poison(error)
+        Report::new(SpecRule::EFF_19, self.place(node), message).note(advice)
     }
 
     // [EFF-18]
@@ -161,6 +188,15 @@ impl Checker<'_, '_> {
             | Ty::Variable(_) => {
                 let text = self.writer().text(ty);
                 let message = format!("`?` needs a `Result`, but this is `{text}`");
+                if self.can_fail(self.node(value)) {
+                    let called = self.called_text(value);
+                    let report = Report::new(SpecRule::EFF_18, self.place(node), message);
+                    let advice = format!(
+                        "`{called}` gives the value itself and fails on its own, so leave out `?`"
+                    );
+                    let error = self.report(report.note(advice));
+                    return self.poison(error);
+                }
                 let is_option = matches!(
                     self.unifier.get(ty),
                     Ty::Named(item, _) if Some(*item) == self.context.option()
@@ -209,7 +245,32 @@ impl Checker<'_, '_> {
                 name: None,
                 operation: None,
                 node: self.node(self.body.value),
+                call: None,
             });
         }
+    }
+}
+impl Checker<'_, '_> {
+    /// Whether an effect is a failure that nothing makes, as that of a function which passes on
+    /// the failures of another one, and gets one without any (TYP-41).
+    pub(crate) fn never_happens(&self, effect: TyId) -> bool {
+        let Some(error) = self.error_of(effect) else {
+            return false;
+        };
+        let origin = self.unifier.origin(error);
+        origin.is_some_and(Origin::is_never_by_default) || self.unifier.is(error, Primitive::Never)
+    }
+
+    /// Reports the call of a function that passes on failures with a function that has none.
+    pub(crate) fn report_nothing_to_pass_on(&mut self, name: Option<Symbol>, node: NodeId) {
+        let name = name.map_or_else(
+            || "this".to_owned(),
+            |name| format!("`{}`", self.text(name)),
+        );
+        let message =
+            format!("{name} passes on a failure, but the code that it gets here cannot fail");
+        let advice = format!("do the same without {name}, or give it code that can fail");
+        let report = Report::new(SpecRule::EFF_06, self.place(node), message);
+        self.report(report.note(advice));
     }
 }

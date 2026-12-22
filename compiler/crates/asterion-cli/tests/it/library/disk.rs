@@ -23,9 +23,9 @@ fn run(name: &str, main: &str, prepare: impl FnOnce(&Path)) -> (Outcome, PathBuf
 // [PRG-13]
 #[test]
 fn saving_keeps_permissions_and_links() {
-    let main = "import std/files with FileError, Files
+    let main = "import std/files with FileError, FileSystem, Files
 
-fn main() -> Unit does Console, Files, Fail[FileError] {
+fn main() -> Unit does Console, Files, FileSystem, Fail[FileError] {
   Files.save_text(\"run.sh\", \"echo b\")
   Files.save_text(\"link\", \"through a link\")
   Files.save_text(\"into/link\", \"new\")
@@ -223,4 +223,58 @@ fn files_in_memory_do_what_files_on_a_disk_do() {
     let (ran, _) = run("same_files", include_str!("disk/same.ast"), |_| {});
     assert_eq!(ran.errors, "");
     assert_eq!(ran.output, "91 91\n");
+}
+
+/// Runs a program in an empty folder with this umask.
+fn run_with_umask(executable: &Path, place: &Path, umask: &str) -> Outcome {
+    folder::create(place);
+    let script = format!("umask {umask}; exec \"$0\"");
+    let mut command = Command::new("sh");
+    let command = command.args(["-c", &script]).arg(executable);
+    commands::outcome(&command.current_dir(place).output().unwrap())
+}
+
+/// What `disk/permissions.ast` writes where new files and folders have these permissions.
+fn made(file: &str, folder: &str) -> String {
+    include_str!("disk/permissions.txt")
+        .replace("FILE", file)
+        .replace("FOLDER", folder)
+}
+
+// [PRG-13], [PRG-53]
+#[test]
+fn new_files_have_the_usual_permissions_and_private_ones_are_for_their_user() {
+    let main = include_str!("disk/permissions.ast");
+    let folder = commands::package("new_files", main);
+    let executable = commands::built(&folder, "new_files");
+    let in_memory = made("644", "755");
+    for (umask, file, folder_mode) in [
+        ("022", "644", "755"),
+        ("027", "640", "750"),
+        ("077", "600", "700"),
+        ("000", "666", "777"),
+    ] {
+        let ran = run_with_umask(&executable, &folder.join(umask), umask);
+        assert_eq!(ran.errors, "", "{umask}");
+        let on_disk = made(file, folder_mode);
+        let expected = format!("{on_disk}in memory\n{in_memory}");
+        assert_eq!(ran.output, expected, "{umask}");
+    }
+}
+
+// [PRG-13]
+#[test]
+fn nobody_else_reads_a_file_before_it_is_at_its_path() {
+    let main = include_str!("disk/unfinished.ast");
+    let folder = commands::package("unfinished", main);
+    let executable = commands::built(&folder, "unfinished");
+    let ran = run_with_umask(&executable, &folder.join("place"), "022");
+    assert_eq!(ran.errors, "");
+    let expected = "new: [true] 644
+new, private: [true] 600
+in place of a private one: [true] 600
+in place of an open one: [true] 644
+private, in place of an open one: [true] 600
+";
+    assert_eq!(ran.output, expected);
 }

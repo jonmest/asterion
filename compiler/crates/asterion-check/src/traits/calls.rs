@@ -296,7 +296,10 @@ impl Checker<'_, '_> {
         if let Some(error) = self.unifier.error_in(ty) {
             return Err(self.poison(error));
         }
-        if let Some(found) = self.module_function(ty, name) {
+        let in_module = self.module_function(ty, name);
+        if let Some(found) = in_module
+            && self.takes_or_gives(found, ty)
+        {
             // The type only says where the function is. In `Queue.new()`, nobody has to know the
             // `T` of `Queue[T]`, because `new` has type parameters of its own.
             let open = self.unifier.variables_in(ty);
@@ -305,6 +308,10 @@ impl Checker<'_, '_> {
         }
         if let Some(found) = self.function_on(id, ty, name, node) {
             return found;
+        }
+        if let Some(other) = in_module {
+            let error = self.function_of_other_type(other, ty, node);
+            return Err(self.poison(error));
         }
         let report = self.no_such_function(ty, name, Form::Type, node);
         let error = self.report(report);

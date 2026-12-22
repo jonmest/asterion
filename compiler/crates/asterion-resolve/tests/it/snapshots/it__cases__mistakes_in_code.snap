@@ -43,7 +43,7 @@ let s: Unit = handle f() { Fail.raise(_) => (), return v => return v }
 => main:3 error[EXP-36] `continue`: `continue` cannot leave a `defer`
 => main:4 error[EXP-36] `return`: `return` cannot leave a `defer`
 => main:6 error[EXP-22] `break`: `break` cannot leave a handler clause
-=> main:8 error[EXP-22] `return`: `return` cannot leave a handler clause
+=> main:8 error[EXP-22] `return`: `return` cannot leave a handler clause (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
 => main:9 error[EFF-12] `resume`: `resume` has a meaning only in the clauses of `handle`
 => main:10 error[EXP-22] `return 5`: `return` can be used only in a function or a closure
 => main:12 error[EXP-21] `break`: `break` can be used only in a loop

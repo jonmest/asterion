@@ -28,6 +28,8 @@ pub enum DefaultValue {
     Negative(Literal),
     /// A variant without fields of the type of the parameter, by its name, as `Main`.
     Variant(Symbol),
+    /// `[]`: an array or a list without elements.
+    Empty,
     /// `caller`: the place of the call, as text.
     Caller,
 }
@@ -55,8 +57,8 @@ impl Lowering<'_> {
             return None;
         }
         let Some(found) = self.default_of(value) else {
-            let message = "a default value is a literal, such as `0` or `\"\"`, a variant without \
-                           fields, such as `None`, or `caller`";
+            let message = "a default value is a literal such as `0` or `\"\"`, a variant without fields \
+                           such as `None`, `[]`, or `caller`";
             self.error(SpecRule::EXP_08, node, message);
             return None;
         };
@@ -85,6 +87,10 @@ impl Lowering<'_> {
             let is_number = matches!(token.kind(), SyntaxKind::Integer | SyntaxKind::Float);
             let literal = literals::token_literal(&token, symbols)?;
             return (is_minus && is_number).then_some(DefaultValue::Negative(literal));
+        }
+        if let ast::Expr::ArrayExpr(array) = value {
+            let is_empty = array.elements().next().is_none() && array.rest().is_none();
+            return is_empty.then_some(DefaultValue::Empty);
         }
         let ast::Expr::NameExpr(name) = value else {
             return None;

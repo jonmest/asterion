@@ -130,8 +130,8 @@ module.exports = grammar({
         field('name', $.identifier),
         optional(field('type_parameters', $.type_parameters)),
         field('parameters', $.parameters),
-        '->',
-        field('return_type', $._type),
+        // Only `main` can leave it out (PRG-78).
+        optional(seq('->', field('return_type', $._type))),
         optional(seq('does', field('effects', $.effect_row))),
       ),
 
