@@ -115,6 +115,7 @@ impl Found {
             files: Files::Everything,
             trust: Trust::Checked,
             target: None,
+            code: program::Code::Plain,
             library,
         };
         let compiled = program::compile_silently(&Target::Program(path), &request, err)?;

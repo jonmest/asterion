@@ -6,17 +6,17 @@ use std::io;
 use std::iter;
 use std::path::{Component, Path, PathBuf};
 
-use asterion_compile::{Compilation, Library, Package, PackedError, Source};
+use asterion_compile::{Compilation, Package, PackedError, Source};
 
 use crate::build::record;
 use crate::disk;
 use crate::packages::lock;
-use crate::program::Place;
+use crate::program::{Code, Place, Request};
 
 /// Compiles a program with its packed files. Also gives the hash of everything that was read: that
 /// of the source files if nothing is packed.
 pub(crate) fn compile(
-    library: &Library,
+    request: &Request<'_>,
     packages: Vec<Package>,
     places: &[Place],
 ) -> (Compilation, String) {
@@ -32,7 +32,11 @@ pub(crate) fn compile(
         hashes.borrow_mut().insert(name, lock::hash(&content));
         Ok(content)
     };
-    let compilation = asterion_compile::compile_with(library, packages, &packed);
+    let compile = match request.code {
+        Code::Plain => asterion_compile::compile_with,
+        Code::Covered => asterion_compile::compile_with_coverage,
+    };
+    let compilation = compile(request.library, packages, &packed);
     let hashes = hashes.into_inner();
     if hashes.is_empty() {
         return (compilation, sources);

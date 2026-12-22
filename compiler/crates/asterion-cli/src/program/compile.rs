@@ -73,6 +73,7 @@ pub(crate) fn compile(
         files: Files::Program,
         trust: Trust::Checked,
         target,
+        code: Code::Plain,
         library,
     };
     compile_files(&Target::Program(path), &request, err)
@@ -82,6 +83,7 @@ pub(crate) fn compile(
 pub(crate) fn compile_tests(
     path: &Path,
     target: PackageTarget,
+    code: Code,
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
@@ -90,6 +92,7 @@ pub(crate) fn compile_tests(
         files: Files::WithTests,
         trust: Trust::Checked,
         target: Some(target),
+        code,
         library,
     };
     compile_files(&Target::Program(path), &request, err)
@@ -121,6 +124,15 @@ impl Target<'_> {
     }
 }
 
+/// What the compiled code does besides its work.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Code {
+    /// Nothing.
+    Plain,
+    /// It notes where it was (CMD-03).
+    Covered,
+}
+
 /// How a package is compiled.
 #[derive(Clone, Copy)]
 pub(crate) struct Request<'library> {
@@ -129,6 +141,7 @@ pub(crate) struct Request<'library> {
     pub(crate) trust: Trust,
     /// The target that a command was told to use, or uses (PKG-03).
     pub(crate) target: Option<PackageTarget>,
+    pub(crate) code: Code,
     /// The standard library, which the compilations of one process share.
     pub(crate) library: &'library Library,
 }
@@ -155,6 +168,7 @@ pub(crate) fn compile_as(
         files: Files::Program,
         trust: Trust::Checked,
         target: None,
+        code: Code::Plain,
         library,
     };
     compile_files(&Target::Program(path), &request, err)
@@ -179,6 +193,7 @@ pub(crate) fn compile_fetched(
         files: Files::Program,
         trust: Trust::Checked,
         target: None,
+        code: Code::Plain,
         library: &Library::for_few(),
     };
     compile_files(&target, &request, err)
@@ -288,7 +303,7 @@ pub(crate) fn compile_silently(
     let targets = packages.first().map(|package| package.targets.clone());
     let own = packages.iter().take(1).flat_map(|package| &package.sources);
     let files = own.map(|source| source.path.clone()).collect();
-    let (compilation, read) = packed::compile(request.library, packages, &places);
+    let (compilation, read) = packed::compile(request, packages, &places);
     Ok(Some(Compiled {
         reached: audit::reached(&compilation, &places, request.files),
         version: places.first().and_then(|place| place.version.clone()),

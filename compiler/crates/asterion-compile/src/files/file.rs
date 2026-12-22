@@ -122,6 +122,11 @@ impl File {
 }
 
 impl File {
+    /// Whether only tests use it (MOD-03).
+    pub(crate) fn is_test(&self) -> bool {
+        self.origin != Origin::Source || self.module.ends_with("_test")
+    }
+
     /// Where a node is, as the program shows it: the path of the file in its package and the line
     /// (MODE-26).
     pub(crate) fn line(&self, anchor: Anchor) -> Option<String> {

@@ -11,6 +11,8 @@ files, look at the environment or clock, and print (STD-12, STD-13).
 
 - **`check`** shows the errors and warnings of a package with its tests, and builds nothing. It
   compiles with `Files::Everything`, and shows each problem of a workspace once.
+- **`test --coverage`** compiles code that notes where it was (`program::Code::Covered`), and shows
+  what the tests reached (`tools/coverage.rs`).
 - **`--watch`** of `check`, `run`, and `test` starts `asterion` again without it after each change
   (`tools/watch/`). `dev` uses the same code to find changes and to end what it started.
 - **`doc`** shows documentation, which `asterion-doc` makes from the source text, in the terminal or as
@@ -68,7 +70,7 @@ and the native runner start external programs.
 |---|---|
 | `src/main.rs` | Starting the command that the arguments name |
 | `src/command_line.rs` | What `asterion` accepts, and what `--version` says; `build.rs` asks Git for the commit |
-| `src/tools/` | `check`, `doc`, `explain`, and `fmt` |
+| `src/tools/` | `check`, `doc`, `explain`, and `fmt`, and the table of `test --coverage` |
 | `src/tools/watch/` | `--watch`: which files changed, ending a program with `asterion`, and which tests can have another result |
 | `src/program.rs`, `src/program/` | Turning a folder into packages, sources, and a `Compilation` |
 | `src/run.rs`, `src/test.rs` | Running the JavaScript of pages and of their tests with Node |

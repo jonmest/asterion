@@ -1,6 +1,7 @@
 //! The commands for everyday work.
 
 mod check;
+mod coverage;
 mod doc;
 mod explain;
 mod lines;

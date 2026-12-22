@@ -1,7 +1,7 @@
 //! Where the calls of a body are in the code of the program, for the calls that a panic lists
 //! (MODE-42). They are beside the body and not in it, so the code itself has no places (ARC-03).
 
-use asterion_span::{UnorderedMap, UnorderedSet};
+use asterion_span::{FileId, UnorderedMap, UnorderedSet};
 
 use crate::in_place;
 use crate::tree::{Body, Expr, ExprId, Handler};
@@ -39,6 +39,15 @@ pub struct Place {
     /// The path of the file in its package.
     pub file: String,
     /// The line, counted from 1.
+    pub line: u32,
+}
+
+/// A place in the code that notes when the program comes to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Point {
+    /// Its file.
+    pub file: FileId,
+    /// Its line, counted from 1.
     pub line: u32,
 }
 

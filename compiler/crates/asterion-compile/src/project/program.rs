@@ -36,6 +36,8 @@ pub(crate) struct Project<'program> {
     pub(crate) packages: Vec<Link>,
     /// Reads the files that `std/packed` puts into the program (PRG-54).
     pub(crate) packed: &'program ReadPacked<'program>,
+    /// Whether its code notes where the program was (CMD-03).
+    pub(crate) has_coverage: bool,
 }
 
 /// What a package is called, and what it may import.

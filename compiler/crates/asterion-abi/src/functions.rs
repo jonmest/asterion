@@ -118,6 +118,9 @@ macro_rules! with_runtime_functions {
             fn ast_turn_take(turn) -> Nothing = TurnTake;
             /// A clause gives the turn of its `handle` back, if it has it.
             fn ast_turn_give(turn) -> Nothing = TurnGive;
+            /// Notes that the program came to the point with this number (CMD-03). Only a program
+            /// that is compiled for its coverage calls it.
+            fn ast_reached(point) -> Nothing = Reached;
             /// Writes text and a line break to standard output.
             fn ast_print_line(text) -> Nothing = PrintLine;
             /// Writes text to standard output.

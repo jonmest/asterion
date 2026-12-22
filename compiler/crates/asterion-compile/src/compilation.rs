@@ -125,6 +125,17 @@ pub fn compile_with(
     run(library, packages, packed, Wanted::Program)
 }
 
+/// Compiles a program as [`compile_with`] does, whose code notes where it was (CMD-03):
+/// [`Program::points`] says where that is.
+#[must_use]
+pub fn compile_with_coverage(
+    library: &Library,
+    packages: Vec<Package>,
+    packed: &ReadPacked<'_>,
+) -> Compilation {
+    run(library, packages, packed, Wanted::Coverage)
+}
+
 /// A program that comes without files cannot have packed ones.
 pub(crate) fn no_files(_package: usize, _path: &str) -> Result<Vec<u8>, PackedError> {
     Err(PackedError::NoFiles)
@@ -152,6 +163,8 @@ pub fn analyze_with(
 enum Wanted {
     /// The program and its problems.
     Program,
+    /// The same, with code that notes where the program was.
+    Coverage,
     /// Also its [`Index`].
     Index,
 }
@@ -162,7 +175,7 @@ fn run(
     packed: &ReadPacked<'_>,
     wanted: Wanted,
 ) -> Compilation {
-    if wanted == Wanted::Program
+    if wanted != Wanted::Index
         && let Some(part) = library.part_for(&packages)
     {
         let compilation = run_with(part, library.files(), packages.clone(), packed, wanted);
@@ -201,7 +214,11 @@ fn run_with(
         );
         (
             prepared,
-            project.map(|project| Project { packed, ..project }),
+            project.map(|project| Project {
+                packed,
+                has_coverage: wanted == Wanted::Coverage,
+                ..project
+            }),
         )
     });
     let mut found = vec![syntax];
@@ -279,5 +296,6 @@ fn parse<'program>(
         others,
         packages: links,
         packed: &no_files,
+        has_coverage: false,
     })
 }

@@ -16,10 +16,11 @@ use crate::build::dist;
 use crate::build::record::{Build, File};
 use crate::changes::api;
 use crate::disk::{self, Use};
-use crate::program::{self, Compiled};
+use crate::program::{self, Code, Compiled};
 use crate::run::Replace;
 use crate::test::{self, Chosen};
 use crate::text;
+use crate::tools::coverage::Coverage;
 
 use super::launch::{self, How, Objects};
 use super::starts::{self, Start};
@@ -123,12 +124,23 @@ pub(crate) fn test(
     let Some(Executable { bytes, .. }) = prepared.executable(machine, err)? else {
         return Ok(ExitCode::FAILURE);
     };
+    let points = &prepared.program.points;
+    let coverage = chosen
+        .has_coverage
+        .then(|| Coverage::new(points, &prepared.compiled.compilation));
+    let coverage = coverage.flatten();
+    let mut variables = chosen.variables();
+    variables.extend(coverage.as_ref().map(Coverage::variable));
     let how = How {
         objects: Objects::Checked,
-        variables: &chosen.variables(),
+        variables: &variables,
         replace: chosen.replace,
     };
-    launch::start(&bytes, machine, &[], how, err)
+    let code = launch::start(&bytes, machine, &[], how, err)?;
+    if let Some(coverage) = coverage {
+        coverage.show(folder_of(path), &mut text::output(), err)?;
+    }
+    Ok(code)
 }
 
 /// What an executable is wanted for.
@@ -169,7 +181,14 @@ fn prepare(
     let compiled = match wanted {
         Wanted::Build => program::compile(path, Some(PackageTarget::Native), library, err)?,
         Wanted::Run => program::compile_to_run(path, PackageTarget::Native, library, err)?,
-        Wanted::Test(_) => program::compile_tests(path, PackageTarget::Native, library, err)?,
+        Wanted::Test(chosen) => {
+            let code = if chosen.has_coverage {
+                Code::Covered
+            } else {
+                Code::Plain
+            };
+            program::compile_tests(path, PackageTarget::Native, code, library, err)?
+        }
     };
     let Some(mut compiled) = compiled else {
         return Ok(None);

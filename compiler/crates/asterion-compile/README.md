@@ -19,6 +19,9 @@ program. The command line supplies the files; targets receive the Core `Program`
 - `Excerpt` is code that is no whole file, in `Package::excerpts`: lines that are run as `main`, whose
   effects the checker finds out (CMD-04), or an example in a comment, which becomes a test. Messages
   show the text as it was written, not what the compiler added.
+- `compile_with_coverage(library, packages, packed)` does the same, with code that notes where the
+  program was (CMD-03). `code/scans/coverage.rs` says which places these are, and `Program::points` where
+  each of them is.
 - `analyze(library, packages)` does the same and also fills an `Index` with the type and
   declaration at each place and the hints that the editor shows without writing them, for the
   language server.
@@ -55,7 +58,7 @@ All return a `Compilation`:
    foreign calls run over all declarations together.
 5. **Lower to Core.** Each declaration is lowered to Core (`code/`), along with traits,
    implementations, tests, top-level values, and the start of `main`. Code that is valid but
-   cannot become Core yet is reported by `code/unsupported.rs` instead of being dropped.
+   cannot become Core yet is reported by `code/scans/unsupported.rs` instead of being dropped.
 6. **Produce extras.** The crate also builds the public surface and API description, the
    dependency audit, unused and array-copy warnings, and optional index/outline/completion data
    and inlay hints.

@@ -33,6 +33,7 @@ pub(crate) fn compile_to_run(
         files: Files::Program,
         trust: Trust::Checked,
         target: Some(target),
+        code: program::Code::Plain,
         library,
     };
     program::compile_files(&Target::Input(&text), &request, err)

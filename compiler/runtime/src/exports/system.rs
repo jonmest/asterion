@@ -9,6 +9,12 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
 use asterion_runtime_values::text;
 
+use crate::coverage;
+
+pub(crate) extern "C" fn ast_reached(point: u64) {
+    coverage::reached(point);
+}
+
 pub(crate) extern "C" fn ast_print_line(text: u64) {
     console::print(text::bytes(text), console::Ending::Line);
 }

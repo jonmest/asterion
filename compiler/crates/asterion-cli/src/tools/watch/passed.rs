@@ -10,7 +10,6 @@ use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
-use std::process;
 
 use asterion_compile::Program;
 
@@ -31,12 +30,10 @@ impl Passed {
 
     /// `None` on a system without such files, where every test runs each time.
     pub(super) fn new() -> Option<Self> {
-        let (open, own_path) = disk::executable_in_memory("asterion-passed-tests", &[])?;
-        // Other processes find it at the number of this one.
-        let folder = PathBuf::from(format!("/proc/{}/fd", process::id()));
+        let (open, path) = disk::shared_in_memory("asterion-passed-tests", &[])?;
         Some(Self {
             _open: open,
-            path: folder.join(own_path.file_name()?),
+            path,
             known: Vec::new(),
         })
     }
