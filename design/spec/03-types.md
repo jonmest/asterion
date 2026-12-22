@@ -28,6 +28,18 @@
 - **[TYP-14]** Parametric polymorphism uses square brackets (`fn swap[A, B](pair: (A, B)) -> (B, A)`).
 - **[TYP-15]** Type inference is bidirectional Hindley-Milner: local `let` bindings, closures, and expressions are inferred without annotations.
 - **[TYP-41]** A local `let` binding SHALL NOT be generic: a closure such as `fn(x) x` gets one concrete type from its uses. If a type cannot be determined, the compiler asks for an annotation, at the parameter if it is the type of a parameter of a closure. In a call, closures are checked after all other arguments, so `items.map(fn(item) item.price)` knows the type of `item`.
+  - **Later code counts:** Code can use a field, a function, an element, or a call of a value whose type only the code after it says, in the same function:
+    ```ml
+    let mut oldest = None
+    for user in users {
+      match oldest {
+        Some(other) => if user.age > other.age { oldest = Some(user) }
+        None => oldest = Some(user)
+      }
+    }
+    ```
+  - A position, as in `items[0]`, says that `items` is an array if nothing else says what it is, because nothing else has positions (`[EXP-42]`).
+  - Only what the code says decides a type. That a type has a field or function with a name that is used never does. If nothing says what the type is, the message SHALL show the type to write and where: after the name of the `let` whose value has it, `let user: Result[User, DecodeError] = ...`, or after the parameter of the closure. There, a record that is the only one with the used fields is named, and `_` stands for what is not known.
   - When `let` binds a closure and the types of some of its parameters are not written, its body is checked once the code after it has given them types: right after the call or statement that does. It is checked earlier if other code needs a type that only the body can say, and at the latest at the end of the block. So `let at_least = fn(x) x.max(5)` followed by `at_least(2)` finds that `x` is an `i32`. A closure in another place, such as in a list or in a branch of an `if`, is checked where it is written.
 - **[TYP-16]** Top-level `fn` declarations SHALL specify explicit parameter types, return types, and effect clauses (omitting the effect clause denotes purity). Top-level `let` declarations SHALL specify an explicit type, unless the value is one literal, whose type is known from how it is written: an integer without a suffix is an `i32` (`[LEX-13]`), a number with a point and no suffix is an `f64` (`[LEX-14]`), a number with a suffix has the type of the suffix, a text literal that is not a tagged template (`[LEX-19]`) is a `String` also when it has `${}` parts, `true` and `false` are `Bool`, a character literal is a `Char`, and a number with a minus sign in front of it has the type of the number. Nothing else is a literal here: not a list, an array, a tuple, a record, a call, the name of another value, or an operation such as `60 * 60`. The type of such a `let` SHALL be known without checking its value, because other modules and packages read it. A number without a suffix that does not fit `i32` is an error that asks for the type, and does not get a wider one. This holds for `pub` ones as well; a change of the literal that changes the type is a change of a public declaration (`[PKG-14]`).
 - **[TYP-17]** Implicit type conversions or numeric widening (e.g., `i32` to `i64`, `i64` to `f64`) are NOT permitted; conversions SHALL be explicit. When a number without a suffix has the wrong type for this reason, and other code decided its type, such as a parameter that it was passed to before, the message points at that code.

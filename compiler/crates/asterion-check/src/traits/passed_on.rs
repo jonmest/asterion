@@ -44,7 +44,7 @@ pub(crate) fn check(
         diagnostics.error(Report::new(SpecRule::MOD_17, place, message));
         return;
     }
-    let mut unifier = Unifier::new();
+    let mut unifier = Unifier::default();
     let inside = contents::inside(found, context, &mut unifier);
     let Some(Inside {
         ty: whole,
@@ -86,7 +86,7 @@ fn is_circle(start: Implemented<'_>, context: &Context<'_>) -> bool {
     let mut seen = vec![start.item];
     let mut next = Some(start);
     while let Some(found) = next {
-        let inside = contents::inside(found, context, &mut Unifier::new());
+        let inside = contents::inside(found, context, &mut Unifier::default());
         let Some(Ok(Evidence::Implementation { item, .. })) = inside.map(|inside| inside.evidence)
         else {
             return false;

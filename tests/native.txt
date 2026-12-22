@@ -316,6 +316,7 @@ types/TYP_40_variants_that_effects_place.ast
 types/TYP_40_variants_that_other_arguments_place.ast
 types/TYP_40_variants_that_written_closures_place.ast
 types/TYP_41_closure_types_from_later_uses.ast
+types/TYP_41_types_from_later_code.ast
 types/TYP_42_large_json.ast
 types/TYP_42_limits_of_json.ast
 types/TYP_43_arithmetic_at_the_edges.ast

@@ -107,6 +107,13 @@ pub(super) fn type_name(p: &mut Parser<'_>) {
             p.bump();
             p.bump();
         }
+    } else if p.at(SyntaxKind::Underscore) {
+        let message = "a type is written out, and `_` cannot stand for one";
+        p.error(SpecRule::GRM_21, message);
+        p.skip_token();
+        if !has_module {
+            return;
+        }
     } else {
         p.expected("a type");
         if !has_module {

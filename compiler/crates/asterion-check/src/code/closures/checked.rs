@@ -85,7 +85,7 @@ impl Checker<'_, '_> {
     /// The report that the type of a parameter of a closure has to be known at `node`, where
     /// `need` says why, if the unknown type `ty` is that of such a parameter (TYP-41).
     pub(crate) fn unknown_parameter(
-        &self,
+        &mut self,
         rule: SpecRule,
         node: NodeId,
         ty: TyId,
@@ -96,9 +96,7 @@ impl Checker<'_, '_> {
         let message = format!("the type of `{name}` has to be known{need}");
         let report = Report::new(rule, self.place(parameter), message);
         let report = report.label(self.place(node), "it is needed here");
-        Some(report.note(format!(
-            "write it after the parameter, as in `fn({name}: i32)`"
-        )))
+        Some(report.hint(self.annotated_parameter(&name, parameter, node)))
     }
 
     /// Lets the types that are written for all parameters of a closure that is an argument decide

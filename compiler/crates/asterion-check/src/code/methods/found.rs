@@ -97,7 +97,7 @@ impl<'program> Checker<'program, '_> {
         node: NodeId,
     ) -> Result<ItemId, TyId> {
         let text = self.text(name);
-        self.check_closures_for(ty);
+        self.find_out(ty, self.node(receiver));
         if let Ty::Error(_) = self.unifier.get(ty) {
             return Err(ty);
         }

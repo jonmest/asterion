@@ -97,7 +97,7 @@ pub fn declared_types(
     context: &Context<'_>,
 ) -> Option<DeclaredTypes> {
     let all = generics::all_generics(signature);
-    let mut unifier = Unifier::new();
+    let mut unifier = Unifier::default();
     let arguments = declaration::own_parameters(item, signature, context, &mut unifier.types);
     let source = generics::source(signature, &all, &arguments);
     let symbols = context.program().symbols;

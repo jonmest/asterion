@@ -1,6 +1,5 @@
 //! Calls of functions, closures, and constructors (section 3 of the expressions chapter).
 
-use asterion_diag::Report;
 use asterion_resolve::{Argument, DefaultValue, Expr, ExprId, FunctionOwner, SignatureKind};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -125,7 +124,7 @@ impl Checker<'_, '_> {
             return self.creating(function, constructor, want, node);
         }
         let ty = self.expr(function, None);
-        self.check_closures_for(ty);
+        self.find_out(ty, node);
         let name = if let Expr::Local(local) = *content {
             Some(self.body.locals[local].name)
         } else if let Expr::Const(ItemId { name, .. }) | Expr::Field { name, .. } = *content {
@@ -192,26 +191,6 @@ impl Checker<'_, '_> {
         } else {
             None
         }
-    }
-
-    /// Reports that the type `ty` of the code at `node` is not known, where `need` says why it has
-    /// to be, as in ` before it is called`.
-    pub(crate) fn needs_type(
-        &mut self,
-        rule: SpecRule,
-        node: NodeId,
-        ty: TyId,
-        need: &str,
-    ) -> TyId {
-        let report = self
-            .unknown_parameter(rule, node, ty, need)
-            .unwrap_or_else(|| {
-                let message = format!("the type of this has to be known{need}");
-                let report = Report::new(rule, self.place(node), message);
-                report.note("write down its type where it is declared")
-            });
-        let error = self.report(report);
-        self.poison(error)
     }
 
     /// Looks up a function and gives it new type arguments.

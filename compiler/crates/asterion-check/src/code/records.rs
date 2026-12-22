@@ -270,7 +270,7 @@ impl Checker<'_, '_> {
     /// What is inside of a value of the type `ty`. Returns the type of an error if it is not a
     /// record.
     pub(crate) fn record_of(&mut self, ty: TyId, node: NodeId) -> Result<Record, TyId> {
-        self.check_closures_for(ty);
+        self.find_out(ty, node);
         let (item, arguments) = match self.unifier.get(ty).clone() {
             Ty::Named(item, arguments) => (item, arguments),
             Ty::Error(_) => return Err(ty),
@@ -342,7 +342,7 @@ impl Checker<'_, '_> {
     // [EXP-25]
     pub(crate) fn element(&mut self, value: ExprId, position: u32, node: NodeId) -> TyId {
         let ty = self.expr(value, None);
-        self.check_closures_for(ty);
+        self.find_out(ty, self.node(value));
         let parts = match self.unifier.get(ty) {
             Ty::Error(_) => return ty,
             Ty::Tuple(parts) => parts,

@@ -13,9 +13,8 @@ use asterion_spec::SpecRule;
 use crate::checked::{Checked, ClauseTypes};
 use crate::code::closures::Later;
 use crate::code::effects::bounds::Bounded;
-use crate::code::effects::generics;
 use crate::code::effects::operations::Within;
-use crate::code::effects::resume::{Impossible, Resume};
+use crate::code::effects::resume::Resume;
 use crate::code::effects::scopes::{Allowed, Limit, Need, Performed, Scope};
 use crate::code::literals::{Number, ZeroDivision};
 use crate::code::operators::Demand;
@@ -25,7 +24,7 @@ use crate::matches::coverage::Choice;
 use crate::traits::associated::{Waiting, WithoutTrait};
 use crate::traits::functions;
 use crate::types::display::Writer;
-use crate::types::mismatch::{Because, Want};
+use crate::types::mismatch::{Because, Rounds, Want};
 use crate::types::modes;
 use crate::types::modes::Parameter;
 use crate::types::parameters;
@@ -78,6 +77,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) within: Vec<Within>,
     /// Closures bound by `let` whose bodies wait for the types of their parameters (TYP-41).
     pub(crate) later: Vec<Option<Later>>,
+    /// Types that code needs before the code after it says what they are.
+    pub(crate) rounds: Rounds,
 }
 
 /// `?name`
@@ -91,57 +92,8 @@ pub(crate) struct Hole {
     pub(crate) allowed: Allowed,
 }
 
-/// Checks the code of a function, a constant, or a test.
-#[must_use]
-pub fn check_body(
-    item: ItemId,
-    signature: &Signature,
-    body: &Body,
-    context: &Context<'_>,
-) -> (Checked, Diagnostics) {
-    let clause_types = generics::clause_types(signature, body, context);
-    let extended = generics::with_clause_types(signature, &clause_types);
-    let signature = &*extended;
-    let mut checker = Checker {
-        context: *context,
-        item,
-        signature,
-        body,
-        unifier: Unifier::new(),
-        diagnostics: Diagnostics::default(),
-        error: None,
-        found: Found::default(),
-        results: Vec::new(),
-        scopes: Vec::new(),
-        needs: Vec::new(),
-        bounded: Vec::new(),
-        deferred: Vec::new(),
-        resume: Resume::Impossible(Impossible::Outside),
-        visible: Vec::new(),
-        holes: Vec::new(),
-        demands: Vec::new(),
-        waiting: Vec::new(),
-        without_trait: Vec::new(),
-        numbers: Vec::new(),
-        zero_divisions: Vec::new(),
-        choices: Vec::new(),
-        clause_types,
-        lets: Vec::new(),
-        within: Vec::new(),
-        later: Vec::new(),
-    };
-    let enclosing = signature.enclosing;
-    let is_broken = enclosing
-        .is_some_and(|enclosing| functions::is_in_broken_implementation(enclosing, context));
-    if !is_broken {
-        checker.declaration();
-    }
-    let result = checker.finish();
-    (result, checker.diagnostics)
-}
-
 impl<'program> Checker<'program, '_> {
-    fn declaration(&mut self) {
+    pub(crate) fn declaration(&mut self) {
         let signature = self.signature;
         let mut row = self.unifier.types.pure();
         let mut limit = Limit::Constant;
@@ -396,7 +348,8 @@ impl<'program> Checker<'program, '_> {
         error
     }
 
-    fn finish(&mut self) -> Checked {
+    /// Decides the types that the code leaves open.
+    pub(crate) fn decide(&mut self) {
         self.settle_associated_types();
         self.settle_effects(When::Early);
         // A number decides its type before the other checks, because an associated type of that
@@ -409,6 +362,10 @@ impl<'program> Checker<'program, '_> {
         self.check_bounds();
         self.unifier.use_defaults();
         self.settle_associated_types();
+    }
+
+    /// Reports what is left to report, and returns what was found out.
+    pub(crate) fn finish(&mut self) -> Checked {
         self.report_unknown();
         self.check_demands();
         self.check_numbers();

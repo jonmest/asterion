@@ -753,3 +753,23 @@ fn a_statement_after_a_block_can_go_on_its_own_line() {
     let arms = "fn f(n: i32) -> i32 {\n  match n { 1 => { 2 } _ => 3 }\n}\n";
     assert!(fixed(arms, "_ => 3").1.contains("{ 2 }\n  _ => 3 }"));
 }
+
+// [PKG-24], [TYP-41]
+#[test]
+fn a_type_that_has_to_be_written_can_be_added() {
+    let code = "import std/json with Decode, DecodeError\n\n\
+                type User = { name: String } deriving (Decode)\n\n\
+                fn f(text: String) -> String {\n  \
+                  let found = try json.decode_text(text)\n  \
+                  match found { Ok(it) => it.name, Err(_) => \"\" }\n}\n";
+    let (titles, changed) = fixed(code, "it.name");
+    let line = "let found: Result[User, DecodeError] = ";
+    assert_eq!(
+        titles,
+        [format!("write its type after the name: `{line}...`")]
+    );
+    assert_eq!(changed, code.replace("let found = ", line));
+    let code = "type User = { name: String }\nfn f() -> Unit { let _ = fn(it) it.name }\n";
+    let (_, changed) = fixed(code, "it) it.name");
+    assert_eq!(changed, code.replace("fn(it)", "fn(it: User)"));
+}
