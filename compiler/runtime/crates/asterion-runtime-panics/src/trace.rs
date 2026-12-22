@@ -186,12 +186,26 @@ fn write_first(file: i32, before: &str, message: &[u8], from: From) {
 /// after the end of the line before it.
 #[must_use]
 pub fn listed(calls: &[u64]) -> String {
+    let first = TABLE.get().and_then(|table| table.unlisted(calls));
+    lines_of(first, calls)
+}
+
+/// The same lines for a failure that the code raises that calls this: the calls from `start` on.
+#[must_use]
+pub fn listed_from(start: Frame) -> String {
+    let calls = iter::successors(Some(start), |frame| frame.outer());
+    let calls: Vec<u64> = frames::walking(|| calls.map(|frame| frame.after).collect());
+    lines_of(None, &calls)
+}
+
+/// The lines for the place `first`, if there is one, and for the calls after it.
+fn lines_of(first: Option<u32>, calls: &[u64]) -> String {
     let mut text = String::new();
     let Some(table) = TABLE.get() else {
         return text;
     };
     let mut listing = Listing::new();
-    if let Some(position) = table.unlisted(calls) {
+    if let Some(position) = first {
         listing.add(position);
     }
     table.each(calls.iter().copied(), |position| {

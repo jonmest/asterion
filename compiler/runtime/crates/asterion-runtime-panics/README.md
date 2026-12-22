@@ -25,6 +25,8 @@ Panics and failures of programs of the native target (decisions 0029 and 0030). 
 - **`console.rs`.** Standard output, which a panic must write out before the process ends. Text that
   cannot be written gives `Lost`: the caller stops the program (PRG-11), and `failure::end` does not
   end it with 0.
+- **`trace.rs`.** Writes a panic with its calls, and gives the same lines for the calls of a task and
+  of a failure that ends a test. `listing.rs` shortens long lists.
 
 ## What callers rely on
 

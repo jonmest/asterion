@@ -4,11 +4,12 @@ use std::fmt::{self, Display, Formatter};
 
 use asterion_span::ItemId;
 
+use crate::built_in::{Arithmetic, Comparison};
 use crate::foreign::Foreign;
 use crate::pattern::{Length, Pattern};
 use crate::tree::{
-    Arithmetic, Arm, Body, Clause, Comparison, Effects, Expr, ExprId, Field, Handler, Literal,
-    PatternId, Program, Return, Step, VariableId,
+    Arm, Body, Clause, Effects, Expr, ExprId, Field, Handler, Literal, PatternId, Program, Return,
+    Step, VariableId,
 };
 use crate::ty::{After, TypeArguments};
 

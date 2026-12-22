@@ -54,6 +54,18 @@ pub struct Checked {
     /// The calls of `assert` and `panic` from the prelude whose message says where they are, by
     /// the call (MOD-23, MODE-26).
     pub placed: UnorderedMap<ExprId, Placed>,
+    /// For a test: the failures that can end it, whose types implement `Debug` or `Display`
+    /// (MOD-23).
+    pub failures: Vec<Failure>,
+}
+
+/// A failure that can leave `main` or a test.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure {
+    /// The effect, such as `Fail[String]`.
+    pub effect: TyId,
+    /// The function that writes the failure as text.
+    pub text: Use,
 }
 
 /// What a call of `assert` or `panic` from the prelude calls in its place, so that the message of

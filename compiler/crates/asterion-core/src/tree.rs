@@ -4,7 +4,7 @@
 
 use asterion_span::{Arena, ArenaIndex, ItemId};
 
-use crate::built_in::BuiltIn;
+use crate::built_in::{Arithmetic, BuiltIn, Comparison};
 use crate::calls::Places;
 use crate::foreign::Foreign;
 use crate::in_place::Holds;
@@ -55,12 +55,12 @@ pub struct Start {
     pub failures: Vec<Failure>,
 }
 
-/// A failure that can end the program.
+/// A failure that can end the program or a test.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
     /// The effect, such as `Fail[String]`.
     pub effect: Ty,
-    /// The function that writes the failure as text (PRG-05).
+    /// The function that writes the failure as text (PRG-05, MOD-23).
     pub text: Used,
 }
 
@@ -92,6 +92,8 @@ pub struct Test {
     pub name: String,
     /// Its code, which has no parameters.
     pub body: Body,
+    /// The failures that can end it and that can be written as text.
+    pub failures: Vec<Failure>,
 }
 
 /// The code of a function or test.
@@ -465,36 +467,4 @@ pub struct Arm {
     pub condition: Option<ExprId>,
     /// The result.
     pub value: ExprId,
-}
-
-/// A calculation with two numbers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Arithmetic {
-    /// `+`
-    Add,
-    /// `-`
-    Subtract,
-    /// `*`
-    Multiply,
-    /// `/`
-    Divide,
-    /// `%`
-    Remainder,
-}
-
-/// A comparison of two values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Comparison {
-    /// `==`
-    Equal,
-    /// `!=`
-    NotEqual,
-    /// `<`
-    Less,
-    /// `<=`
-    LessOrEqual,
-    /// `>`
-    Greater,
-    /// `>=`
-    GreaterOrEqual,
 }

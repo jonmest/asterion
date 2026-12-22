@@ -57,15 +57,16 @@ pub(crate) use http::{
 };
 pub(crate) use numbers::{
     ast_fits, ast_float_bits, ast_float_cos, ast_float_exp, ast_float_ln, ast_float_pow,
-    ast_float_remainder, ast_float_round, ast_float_shown, ast_float_sin, ast_float_tan,
-    ast_float_text, ast_integer_text, ast_read_float, ast_read_integer, ast_shift_too_wide,
-    ast_try_convert,
+    ast_float_remainder, ast_float_round, ast_float_sin, ast_float_tan, ast_float_text,
+    ast_integer_text, ast_read_float, ast_read_integer, ast_shift_too_wide, ast_try_convert,
 };
 pub(crate) use objects::{
     ast_alloc, ast_callee_handlers, ast_drop, ast_handler, ast_make_static, ast_release,
     ast_retain, ast_retain_shared, ast_row_handlers, ast_share,
 };
-pub(crate) use panics::{ast_division_by_zero, ast_no_element, ast_overflow, ast_panic};
+pub(crate) use panics::{
+    ast_division_by_zero, ast_failed_in_test, ast_no_element, ast_overflow, ast_panic,
+};
 pub(crate) use regex::{
     ast_regex_capture, ast_regex_find_all, ast_regex_group_names, ast_regex_valid,
 };

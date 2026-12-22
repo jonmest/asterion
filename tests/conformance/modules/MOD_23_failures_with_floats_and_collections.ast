@@ -1,4 +1,4 @@
-type Held = { items: Array[i32], size: f64, rest: List[i32] }
+type Held = { items: Array[i32], size: f64, rest: List[i32] } deriving (Debug)
 
 fn floats() -> () does Fail[Array[f64]] { Fail.raise([1.5, 2.0, 0.1]) }
 
@@ -16,20 +16,32 @@ fn mixed() -> () does Fail[(f32, Array[f64])] {
   Fail.raise((0.1f32, [-0.0, 1e21, 0.0 / 0.0]))
 }
 
-// panics: it failed with (1.5, 2, 0.1)
+// panics: it failed with [1.5, 2.0, 0.1]
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:3 in MOD_23_failures_with_floats_and_collections.floats
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:22 in test "an array of floats"
 test "an array of floats" { floats() }
 
-// panics: it failed with { items: (1, 2), size: 2, rest: [3, ...] }
+// panics: it failed with Held { items: [1, 2], size: 2.0, rest: [3, 4] }
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:5 in MOD_23_failures_with_floats_and_collections.held
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:27 in test "fields of arrays, floats, and lists"
 test "fields of arrays, floats, and lists" { held() }
 
-// panics: it failed with Empty
+// panics: it failed with []
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:9 in MOD_23_failures_with_floats_and_collections.empty_list
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:32 in test "an empty list"
 test "an empty list" { empty_list() }
 
 // panics: it failed with [5]
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:11 in MOD_23_failures_with_floats_and_collections.one_list
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:37 in test "a list of one"
 test "a list of one" { one_list() }
 
-// panics: it failed with ((), (1), (2, 3))
+// panics: it failed with [[], [1], [2, 3]]
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:13 in MOD_23_failures_with_floats_and_collections.nested
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:42 in test "arrays in an array"
 test "arrays in an array" { nested() }
 
-// panics: it failed with (0.10000000149011612, (0, 1e+21, NaN))
-test "floats as JavaScript writes them" { mixed() }
+// panics: it failed with (0.1, [-0.0, 1e21, NaN])
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:15 in MOD_23_failures_with_floats_and_collections.mixed
+// |   modules/MOD_23_failures_with_floats_and_collections.ast:47 in test "floats of both sizes"
+test "floats of both sizes" { mixed() }
