@@ -9,9 +9,9 @@
   ```
 - **[PRG-76]** **What `main` can leave out:** `main` MAY leave out its result, which is then `Unit`, and its effects, which are then those that its code has. This is for `main` alone, because nothing calls it: every other function, and a `main` that is `pub`, says what it gives and does (`[TYP-16]`, `[EFF-05]`).
   ```ml
-  fn main() { ... }                          // the result is `Unit`, and the code says the effects
-  fn main() -> ExitCode { ... }              // the same with an exit code
-  fn main() -> Unit does Console { ... }     // only `Console`: anything else is an error
+  fn main() { print_line("Hello!") }                         // the code says `Console`
+  fn main() -> ExitCode { exit_code(3) }                     // the same with an exit code
+  fn main() -> Unit does Console { print_line("Hello!") }    // any other effect is an error
   ```
   - Effects that are written are checked, as those of every function, so `main` can also state all that a program may ever do.
   - An effect of the system needs no import for this. An effect that only a handler of the program can handle, and a failure whose type does not implement `Display`, are errors as in `[PRG-03]`, at the place where the code has them.
@@ -20,6 +20,15 @@
 - **[PRG-02]** `main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.args()`.
 - **[PRG-42]** `ExitCode` is an opaque type of the prelude around a whole number from 0 to 255. `exit_code(number)` makes one from such a number, and panics for another; `exit_number(exit_code)` gives its number. Values of `ExitCode` are equal when their numbers are equal.
 - **[PRG-03]** The effect row of `main` MAY contain only system effects (`[PRG-06]`) and `Fail[X]`, where `X` implements `Display`. Every other effect SHALL be handled inside the program. The row of `main`, written or found out (`[PRG-76]`), therefore lists everything the program can do to the outside world.
+- **[PRG-77]** **Code that is being worked on:** Two functions of the prelude are for the time before a program is finished:
+  ```ml
+  fn echo[T: Debug](value: T) -> T
+  fn todo() -> Never
+  ```
+  - `echo(value)` writes one line to the standard error and gives the value back: the path of the file in its package, the line, the code of the value, and its `Debug` text, as in `src/cart.ast:12: price * count = 36`. In a browser it is a line of the console. It can stand around any part of an expression, and as a statement of its own, also at the end of a block without a value, where its value may be left alone (`[EXP-45]`).
+  - `echo` works in every function and in every test, also in a pure one, and is no effect: a look at a value would otherwise change the type of every function up to `main`. How often and in which order pure code writes is not specified (`[EFF-06]`).
+  - `todo()` stands for code that is still to be written, whatever its type is. It is a panic with the place of the call (`[MODE-26]`).
+  - Every use gets a warning. `asterion build` and `asterion publish` refuse a program or package that uses one of them outside of its tests, so nothing that others get writes what its types do not say. `asterion run`, `asterion test`, and `asterion dev` allow both.
 - **[PRG-10]** Library code SHALL NOT assume which handlers `main` installs. Its signatures name the effects it needs, and nothing else is available to it.
 
 ## 2. Startup & Exit

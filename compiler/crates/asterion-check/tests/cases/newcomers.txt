@@ -117,3 +117,13 @@ type Paid = { receipt: String }
 type Order[S] = { id: i32, items: Array[String], state: S }
 fn pay(order: Order[Draft], receipt: String) -> Order[Paid] { { order with state: Paid { receipt } } }
 fn number(order: Order[Draft]) -> Order[Draft] { { order with id: "a" } }
+----
+fn pure(items: Array[i32]) -> i32 {
+  print_line(items.len())
+  echo(items.len())
+  let act = echo
+  act(items.len()).try_to_i32().unwrap_or(0)
+}
+fn later() -> String { todo() }
+type Hidden = { a: i32 }
+test "a" { print_line("a"); echo(Hidden { a: 1 }) }

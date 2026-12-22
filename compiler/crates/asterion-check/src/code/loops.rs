@@ -50,6 +50,10 @@ impl Checker<'_, '_> {
     // [EXP-45]
     /// Reports the value of a statement that nobody uses.
     pub(crate) fn check_not_ignored(&mut self, value: ExprId, ty: TyId) {
+        // `echo` shows its value, and gives it back only for code that goes on with it (PRG-77).
+        if self.is_echo(value) {
+            return;
+        }
         let is_fine = match self.unifier.get(ty) {
             Ty::Primitive(Primitive::Unit | Primitive::Never) | Ty::Error(_) => true,
             Ty::Variable(_) => {
@@ -78,6 +82,14 @@ impl Checker<'_, '_> {
         let report = Report::new(SpecRule::EXP_45, place, message);
         let advice = self.ignored_advice(value, ty);
         self.report(report.note(advice));
+    }
+
+    /// Whether an expression is a call of `echo`.
+    pub(crate) fn is_echo(&self, id: ExprId) -> bool {
+        let expressions = &self.body.expressions;
+        matches!(expressions[id].content, Expr::Call { function, .. }
+            if matches!(expressions[function].content, Expr::Function(item)
+                if self.context.is_echo(item)))
     }
 
     /// Checks a pattern of something other than a `let` that has to fit every value.

@@ -104,7 +104,8 @@ impl Checker<'_, '_> {
         let place = self.place(first.source.node);
         let mut report = Report::new(SpecRule::EFF_06, place, message);
         let is_one = effects.len() == 1;
-        for missing in shown.iter().filter(|_| !same_place) {
+        let several: &[&Missing] = if same_place { &[] } else { &shown };
+        for missing in several {
             if !is_one || missing.source.node != first.source.node {
                 let can = self.can(missing.effect, missing.source.name);
                 report = report.label(self.place(missing.source.node), can);
@@ -115,14 +116,27 @@ impl Checker<'_, '_> {
             report = self.with_whole_row(report, first.declared, &effects);
         }
         report = report.note(self.advice_for_signature(&effects, &shown));
-        self.report(self.with_advice_for_main(report));
+        let is_main = self.text(self.item.name) == asterion_resolve::MAIN;
+        self.report(if is_main {
+            self.with_advice_for_main(report)
+        } else {
+            self.with_echo(report, &first.source)
+        });
     }
 
-    /// Says that `main` can leave out its effects (PRG-76), if this is `main`.
-    fn with_advice_for_main(&self, report: Report) -> Report {
-        if self.text(self.item.name) != asterion_resolve::MAIN {
+    /// Names `echo` if what is performed is `print` or `print_line`, which many write only to look
+    /// at a value (PRG-77).
+    fn with_echo(&self, report: Report, performed: &Performed) -> Report {
+        let name = performed.name.map(|name| self.text(name));
+        let is_printing = matches!(name.as_deref(), Some("print" | "print_line"));
+        if !is_printing || performed.operation.is_some() {
             return report;
         }
+        report.note("to look at a value while you find a mistake, `echo(value)` needs no effect")
+    }
+
+    /// Says that `main` can leave out its effects (PRG-76).
+    fn with_advice_for_main(&self, report: Report) -> Report {
         let item = self.context.program().item(self.item);
         let is_private = item.is_some_and(|item| item.visibility == Visibility::Private);
         report.note(if is_private {
@@ -265,7 +279,7 @@ impl Checker<'_, '_> {
         };
         let report = Report::new(rule, self.place(source.node), format!("{can}, but {but}"));
         let report = self.passed_on(report.note(advice), &source, need.performed.node);
-        self.report(report);
+        self.report(self.with_echo(report, &source));
     }
 
     /// What a closure may not do can often be done once, before it.

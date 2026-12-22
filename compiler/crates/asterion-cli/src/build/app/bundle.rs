@@ -9,7 +9,7 @@ use asterion_compile::Library;
 use crate::build::app::{self, App};
 use crate::build::record::File;
 use crate::build::target::{self, Target};
-use crate::build::{self, native, record};
+use crate::build::{self, Aim, native, record};
 use crate::disk::{self, Use};
 use crate::packages::manifest;
 use crate::packages::search::targets::Purpose;
@@ -21,10 +21,11 @@ pub(crate) fn service(
     app: &App,
     asked: Option<Target>,
     library: &Library,
+    aim: Aim,
     err: &mut impl Write,
 ) -> io::Result<Option<PathBuf>> {
     match target::chosen(&app.service, asked, Purpose::Program, err)? {
-        Some(Target::Native(machine)) => native::built(&app.service, machine, library, err),
+        Some(Target::Native(machine)) => native::built(&app.service, machine, library, aim, err),
         Some(Target::Browser) => {
             writeln!(
                 err,
@@ -65,10 +66,10 @@ fn build(
         writeln!(err, "{error}")?;
         return Ok(ExitCode::FAILURE);
     }
-    if build::run(&app.page, library, err)? != ExitCode::SUCCESS {
+    if build::run(&app.page, library, Aim::Finished, err)? != ExitCode::SUCCESS {
         return Ok(ExitCode::FAILURE);
     }
-    let Some(made) = service(app, target, library, err)? else {
+    let Some(made) = service(app, target, library, Aim::Finished, err)? else {
         return Ok(ExitCode::FAILURE);
     };
     let to = app.root.join("dist");

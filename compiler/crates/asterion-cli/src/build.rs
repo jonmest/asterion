@@ -12,4 +12,4 @@ mod page;
 pub(crate) mod record;
 pub(crate) mod target;
 
-pub(crate) use command::run;
+pub(crate) use command::{Aim, run};

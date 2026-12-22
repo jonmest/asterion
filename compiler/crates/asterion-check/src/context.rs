@@ -298,6 +298,17 @@ impl<'program> Context<'program> {
         SYSTEM_EFFECTS.iter().any(|effect| self.is(item, effect))
     }
 
+    /// Whether this is `echo` of the prelude (PRG-77).
+    #[must_use]
+    pub fn is_echo(&self, function: ItemId) -> bool {
+        self.prelude_function("echo") == Some(function)
+    }
+
+    /// Whether this is `todo` of the prelude (PRG-77).
+    pub(crate) fn is_todo(&self, function: ItemId) -> bool {
+        self.prelude_function("todo") == Some(function)
+    }
+
     /// Whether this is `IO`, which marks calls to foreign code (PRG-08).
     pub(crate) fn is_io(&self, item: ItemId) -> bool {
         self.is(item, &IO)

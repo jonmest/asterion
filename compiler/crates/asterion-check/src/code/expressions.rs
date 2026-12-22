@@ -292,7 +292,14 @@ impl Checker<'_, '_> {
 
     fn block_value(&mut self, value: Option<ExprId>, node: NodeId, want: Option<Want>) -> TyId {
         if let Some(value) = value {
-            return self.expr(value, want);
+            // At the end of code without a value, `echo` is a statement (PRG-77).
+            let is_shown = self.is_echo(value)
+                && want.is_some_and(|want| self.unifier.is(want.ty, Primitive::Unit));
+            if !is_shown {
+                return self.expr(value, want);
+            }
+            self.expr(value, None);
+            self.found.dropped.push(value);
         }
         let unit = self.unifier.types.primitive(Primitive::Unit);
         match want {

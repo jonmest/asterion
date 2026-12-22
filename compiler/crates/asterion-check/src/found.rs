@@ -8,7 +8,8 @@ use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
 use crate::checked::{
-    Checked, ClauseFixing, ConstantUse, Creator, Defaulted, Evidence, Performed, Placed, Use,
+    Checked, ClauseFixing, ConstantUse, Creator, Defaulted, Evidence, Performed, Placed,
+    Unfinished, Use,
 };
 use crate::checker::Checker;
 use crate::code::effects;
@@ -104,6 +105,10 @@ pub(crate) struct Found {
     /// The effects of the declaration.
     pub(crate) row: Option<TyId>,
     pub(crate) passed: Passed,
+    /// The calls of `echo` at the end of a block without a value (PRG-77).
+    pub(crate) dropped: Vec<ExprId>,
+    /// Where the code uses `echo` and `todo` (PRG-77).
+    pub(crate) unfinished: Vec<Unfinished>,
     /// Where the types of numbers without a suffix were decided.
     pub(crate) numbers: Vec<FixedNumber>,
 }
@@ -201,6 +206,8 @@ impl Checker<'_, '_> {
             }
         }
         self.collect_defaults(&mut found, &mut checked, &mut done);
+        checked.dropped = found.dropped;
+        checked.unfinished = found.unfinished;
         checked.created = found.created;
         checked.expected = found.expected;
         checked.arguments = found.arguments;

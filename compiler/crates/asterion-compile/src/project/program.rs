@@ -9,10 +9,12 @@ use asterion_core::Program;
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
     EffectNames, Item, ItemTree, Layer, ModuleScope, Modules, Offer, PackageId, PackageTargets,
+    SignatureKind,
 };
-use asterion_span::{FileId, ItemId, Symbol, SymbolTable};
+use asterion_span::{Anchor, FileId, ItemId, Symbol, SymbolTable};
 
 use crate::code::text::packed::ReadPacked;
+use crate::compilation::Unfinished;
 use crate::files::{Dependency, File, Origin, Used};
 use crate::project::checking::{self, FindChecked, Known};
 use crate::project::completion::Kept;
@@ -60,6 +62,7 @@ pub(crate) struct Compiled {
     pub(crate) public_functions: Vec<ItemId>,
     /// The system effects in the row of `main` (PRG-03).
     pub(crate) effects: Vec<String>,
+    pub(crate) unfinished: Vec<Unfinished>,
 }
 
 impl Project<'_> {
@@ -215,7 +218,32 @@ impl Project<'_> {
             audit: packages,
             public_functions,
             effects: effects.unwrap_or_default(),
+            unfinished: self.unfinished(whole),
         })
+    }
+
+    /// Where the program uses `echo` and `todo`, without its tests (PRG-77).
+    fn unfinished(&self, whole: &Whole<'_>) -> Vec<Unfinished> {
+        let modules = whole.known.program.modules;
+        let is_test = |declaration: &&Resolved<'_>| {
+            declaration.signature.kind == SignatureKind::Test
+                || modules.is_test_file(declaration.item.file)
+        };
+        let declarations = whole.own.iter().filter(|declaration| !is_test(declaration));
+        let mut found = Vec::new();
+        for Resolved { item, .. } in declarations {
+            let checked = (whole.checked)(*item).into_iter();
+            let uses = checked.flat_map(|checked| &checked.unfinished);
+            for used in uses {
+                let node = used.node;
+                let place = self.file(item.file).line(Anchor { item: *item, node });
+                found.push(Unfinished {
+                    name: self.text(used.name),
+                    place: place.unwrap_or_default(),
+                });
+            }
+        }
+        found
     }
 
     /// What other packages can see of the program (PKG-14).

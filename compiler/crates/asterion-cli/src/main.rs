@@ -25,6 +25,7 @@ use asterion_compile::Library;
 use asterion_lsp::Ending;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
+use crate::build::Aim;
 use crate::build::app;
 use crate::build::target::{self, Target};
 use crate::changes::{commands, proto};
@@ -128,7 +129,7 @@ fn build_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
         path,
         Heading::Errors,
         |path, std, _, err| match target::chosen(path, asked, Purpose::Program, err)? {
-            Some(Target::Browser) => build::run(path, std, err),
+            Some(Target::Browser) => build::run(path, std, Aim::Finished, err),
             Some(Target::Native(machine)) => build::native::build(path, machine, std, err),
             None => Ok(ExitCode::FAILURE),
         },

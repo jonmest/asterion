@@ -3,7 +3,7 @@
 ## 1. Expression-Oriented Semantics & Blocks
 - **[EXP-01]** Asterion is expression-oriented: blocks, `if`/`else`, `match`, and `handle` evaluate to a value.
 - **[EXP-02]** A block `{ stmt1; stmt2; expr }` evaluates each statement in order and yields the value of its final expression; if the block ends with a statement or is empty (`{}`), it yields `()` (`Unit`). A separator after the final expression changes nothing.
-- **[EXP-45]** **No ignored results:** An expression used as a statement, other than the final one, SHALL have type `Unit` or `Never`. To discard a value on purpose, write `let _ = expr`. A forgotten `Result` is therefore a compile-time error.
+- **[EXP-45]** **No ignored results:** An expression used as a statement, other than the final one, SHALL have type `Unit` or `Never`. To discard a value on purpose, write `let _ = expr`. Only the value of `echo(value)` may be left alone (`[PRG-77]`). A forgotten `Result` is therefore a compile-time error.
 - **[EXP-03]** Evaluation order is strictly left-to-right for function arguments, tuple elements, record fields, binary operands, and pipeline stages.
 
 ## 2. Bindings & Local Mutability

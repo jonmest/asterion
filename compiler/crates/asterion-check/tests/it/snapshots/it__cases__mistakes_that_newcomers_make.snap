@@ -184,3 +184,20 @@ fn pay(order: Order[Draft], receipt: String) -> Order[Paid] { { order with state
 fn number(order: Order[Draft]) -> Order[Draft] { { order with id: "a" } }
 => main:4 error[EXP-23] `Paid { receipt }`: `with` gives a record of the same type, `Order[Draft]`, in which `state` cannot be `Paid` (create the record with all its fields, which can have another type: `Order { id: order.id, items: order.items, state: ... }`)
 => main:5 error[TYP-15] `"a"`: the field `id` should be `i32`, but is `String`
+
+fn pure(items: Array[i32]) -> i32 {
+  print_line(items.len())
+  echo(items.len())
+  let act = echo
+  act(items.len()).try_to_i32().unwrap_or(0)
+}
+fn later() -> String { todo() }
+type Hidden = { a: i32 }
+test "a" { print_line("a"); echo(Hidden { a: 1 }) }
+=> main:2 error[EFF-06] `print_line(items.len())`: `print_line` can use the effect `Console`, but the type of `pure` does not say so (write `does Console` after the type of the result) (to look at a value while you find a mistake, `echo(value)` needs no effect)
+=> main:3 warning[PRG-77] `echo`: `echo` is for finding a mistake, and has to go before the program is built
+=> main:4 warning[PRG-77] `echo`: `echo` is for finding a mistake, and has to go before the program is built
+=> main:7 warning[PRG-77] `todo`: this still has to be written, and the program stops here
+=> main:9 error[MOD-23] `print_line("a")`: `print_line` can use the effect `Console`, but this test does not handle it (handle the effect with `handle`) (to look at a value while you find a mistake, `echo(value)` needs no effect)
+=> main:9 error[TYP-20] `echo`: `Hidden` does not implement `Debug` (`echo` needs this for its type parameter `T`)
+=> main:9 warning[PRG-77] `echo`: `echo` is for finding a mistake, and has to go before the program is built
