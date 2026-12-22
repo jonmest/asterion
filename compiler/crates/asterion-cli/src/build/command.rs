@@ -6,14 +6,12 @@ use std::process::ExitCode;
 
 use asterion_compile::Library;
 
+use crate::build::dist::{self, Kind};
 use crate::build::page;
-use crate::build::record::{self, Build, Earlier, File};
+use crate::build::record::{Build, File};
 use crate::build::starts;
 use crate::changes;
 use crate::disk;
-use crate::packages::lock::{self, Entry};
-use crate::packages::search::{self, PackageError};
-use crate::packages::workspace;
 use crate::program::{self, Compiled, Place, Wanted};
 
 /// Writes the program at `path` as a JavaScript module that a page or Node can load: `dist/main.js`,
@@ -83,25 +81,19 @@ fn write(
         .first()
         .and_then(|place| place.name.as_deref());
     let made = made(folder, name, code);
-    let locked = match locked(path) {
-        Ok(locked) => locked,
-        Err(error) => {
-            writeln!(err, "{error}")?;
-            return Ok(ExitCode::FAILURE);
-        }
+    let Some(locked) = dist::locked(path, err)? else {
+        return Ok(ExitCode::FAILURE);
     };
     let build = Build {
         compiled,
+        target: "js",
+        added: &[asterion_js::runtime().as_bytes()],
         locked: &locked,
         foreign,
         made: &made,
     };
     let to = folder.join("dist");
-    remove_old(&to, foreign.iter().chain(&made))?;
-    for file in foreign.iter().chain(&made) {
-        disk::write(&to.join(&file.name), &file.content)?;
-    }
-    disk::write(&to.join(record::FILE), build.written().as_bytes())?;
+    dist::write(&to, &build, Kind::Texts)?;
     writeln!(err, "wrote {}", to.join("main.js").display())?;
     Ok(ExitCode::SUCCESS)
 }
@@ -129,63 +121,6 @@ fn made(folder: &Path, name: Option<&str>, code: String) -> Vec<File> {
         });
     }
     made
-}
-
-/// Removes the files that an earlier build wrote into `to` and that this one does not write, so
-/// that the folder is what a first build would give (ARC-25). Other files there are left alone.
-fn remove_old<'build>(to: &Path, files: impl Iterator<Item = &'build File>) -> io::Result<()> {
-    let Ok(before) = disk::read(&to.join(record::FILE)) else {
-        return Ok(());
-    };
-    let kept: Vec<_> = files.map(|file| file.name.as_str()).collect();
-    for Earlier { name, sha256 } in record::files_of(&String::from_utf8_lossy(&before)) {
-        // The earlier file can come from anyone. A link in its path would lead out of the folder.
-        if kept.contains(&name.as_str()) || goes_through_link(to, &name) {
-            continue;
-        }
-        // Only a file that is still what the earlier build wrote is removed.
-        let is_written = disk::read(&to.join(&name)).is_ok_and(|now| lock::hash(&now) == sha256);
-        if !is_written {
-            continue;
-        }
-        match disk::remove(&to.join(&name)) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            Ok(()) | Err(_) => {}
-        }
-        // The folders that are empty now were made for it.
-        let folders = Path::new(&name).ancestors().skip(1);
-        let folders = folders.take_while(|folder| !folder.as_os_str().is_empty());
-        for folder in folders {
-            if disk::remove_empty_folder(&to.join(folder)).is_err() {
-                break;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Whether a part of the path `name` inside `folder` is a link, or cannot be read.
-fn goes_through_link(folder: &Path, name: &str) -> bool {
-    let mut path = folder.to_owned();
-    Path::new(name).iter().any(|part| {
-        path.push(part);
-        !matches!(disk::is_link(&path), Ok(false))
-    })
-}
-
-/// What `asterion.lock` says about the packages from Git that the program at `path` uses. An
-/// entry for a package that now comes from a folder, or from another commit, says nothing about
-/// this build.
-fn locked(path: &Path) -> Result<Vec<Entry>, PackageError> {
-    let fetched = search::find(path)?.fetched;
-    let folder = workspace::lock_folder(path).map_err(PackageError::Workspace)?;
-    let mut entries = lock::entries(&folder).map_err(PackageError::Lock)?;
-    let is_used = |entry: &Entry| {
-        let mut fetched = fetched.iter();
-        fetched.any(|package| package.name == entry.name && package.commit == entry.commit)
-    };
-    entries.retain(is_used);
-    Ok(entries)
 }
 
 /// The folder in `dist` for the foreign code of the package at `index`.

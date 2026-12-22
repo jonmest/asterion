@@ -12,9 +12,6 @@ use crate::program::{Compiled, Place};
 /// The name of the file in `dist`.
 pub(crate) const FILE: &str = "build.json";
 
-/// What the compiler writes.
-const TARGET: &str = "js";
-
 /// The version of the compiler.
 const COMPILER: &str = env!("CARGO_PKG_VERSION");
 
@@ -29,6 +26,11 @@ pub(crate) struct File {
 /// A build.
 pub(crate) struct Build<'build> {
     pub(crate) compiled: &'build Compiled,
+    /// What the compiler writes: `js`, or the name of a machine.
+    pub(crate) target: &'build str,
+    /// The code besides the standard library that the compiler adds to the program: its JavaScript,
+    /// or the start program for the machine.
+    pub(crate) added: &'build [&'build [u8]],
     /// What `asterion.lock` says about the packages from Git.
     pub(crate) locked: &'build [Entry],
     /// The files of foreign code, which the build copies. Sorted.
@@ -56,15 +58,17 @@ pub(crate) fn sources(packages: &[Package]) -> String {
     lock::hex(&all.finalize())
 }
 
-/// The hash of what the compiler itself adds to every program: its standard library and its
-/// JavaScript. Two compilers with the same version can differ in them.
-fn library() -> String {
+/// The hash of what the compiler itself adds to every program: its standard library and the code in
+/// `added`. Two compilers with the same version can differ in them.
+fn library(added: &[&[u8]]) -> String {
     let mut all = Sha256::new();
     for (module, text) in asterion_compile::library() {
         part(&mut all, module);
         part(&mut all, text);
     }
-    part(&mut all, asterion_js::runtime());
+    for code in added {
+        part(&mut all, code);
+    }
     lock::hex(&all.finalize())
 }
 
@@ -84,8 +88,8 @@ impl Build<'_> {
     fn input(&self) -> String {
         let mut all = Sha256::new();
         part(&mut all, COMPILER);
-        part(&mut all, TARGET);
-        part(&mut all, library());
+        part(&mut all, self.target);
+        part(&mut all, library(self.added));
         part(&mut all, &self.compiled.read);
         for file in self.foreign {
             part(&mut all, &file.name);
@@ -116,8 +120,8 @@ impl Build<'_> {
             let _infallible = writeln!(record, "  {}: {value},", text(key));
         };
         line("compiler", text(COMPILER));
-        line("target", text(TARGET));
-        line("library", text(&library()));
+        line("target", text(self.target));
+        line("library", text(&library(self.added)));
         line("name", optional(name));
         line("version", optional(version.as_deref()));
         line("effects", list(&compilation.effects));

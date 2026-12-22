@@ -13,9 +13,11 @@ use asterion_mir_verify::Stage;
 use asterion_span::{FileId, UnorderedSet};
 
 use crate::disk;
-use crate::program;
+use crate::program::{self, Compiled};
 use crate::text;
 
+use super::dist::{self, Kind};
+use super::record::{Build, File};
 use super::starts::{self, Start};
 
 /// What the build of an executable is for.
@@ -53,19 +55,42 @@ pub(crate) fn built(
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<Option<PathBuf>> {
-    let Some(Executable { bytes, name }) = executable(path, machine, library, Purpose::Main, err)?
-    else {
+    let Some(prepared) = prepare(path, library, Purpose::Main, err)? else {
         return Ok(None);
     };
-    let folder = if disk::is_folder(path) {
-        path.to_owned()
-    } else {
-        path.parent().map_or_else(PathBuf::new, Path::to_owned)
+    let Some(Executable { bytes, start }) = prepared.executable(machine, err)? else {
+        return Ok(None);
     };
-    let to = folder.join("dist").join(name);
-    disk::write_executable(&to, &bytes)?;
+    let Some(locked) = dist::locked(path, err)? else {
+        return Ok(None);
+    };
+    let made = [File {
+        name: prepared.name,
+        content: bytes,
+    }];
+    let build = Build {
+        compiled: &prepared.compiled,
+        target: machine.name(),
+        added: &[&start],
+        locked: &locked,
+        foreign: &[],
+        made: &made,
+    };
+    let to = folder_of(path).join("dist");
+    dist::write(&to, &build, Kind::Executables)?;
+    let [File { name, .. }] = made;
+    let to = to.join(name);
     writeln!(err, "wrote {}", to.display())?;
     Ok(Some(to))
+}
+
+/// The folder that `dist` is in, for the program at `path`, which can be a single file.
+fn folder_of(path: &Path) -> &Path {
+    if disk::is_folder(path) {
+        path
+    } else {
+        path.parent().unwrap_or(Path::new(""))
+    }
 }
 
 /// Runs the program at `path` with `arguments`, and ends with its exit code (PRG-05).
@@ -76,8 +101,10 @@ pub(crate) fn run(
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
     let library = Library::new();
-    let Some(Executable { bytes, .. }) = executable(path, machine, &library, Purpose::Main, err)?
-    else {
+    let Some(prepared) = prepare(path, &library, Purpose::Main, err)? else {
+        return Ok(ExitCode::FAILURE);
+    };
+    let Some(Executable { bytes, .. }) = prepared.executable(machine, err)? else {
         return Ok(ExitCode::FAILURE);
     };
     start(&bytes, machine, arguments, Objects::Unchecked, err)
@@ -92,8 +119,10 @@ pub(crate) fn test(
     library: &Library,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let Some(Executable { bytes, .. }) = executable(path, machine, library, Purpose::Tests, err)?
-    else {
+    let Some(prepared) = prepare(path, library, Purpose::Tests, err)? else {
+        return Ok(ExitCode::FAILURE);
+    };
+    let Some(Executable { bytes, .. }) = prepared.executable(machine, err)? else {
         return Ok(ExitCode::FAILURE);
     };
     start(&bytes, machine, &[], Objects::Checked, err)
@@ -152,20 +181,33 @@ fn start(
         .map_or(ExitCode::FAILURE, ExitCode::from))
 }
 
-/// An executable, and the name of its file.
-struct Executable {
-    bytes: Vec<u8>,
+/// A program that is ready to become an executable for any machine.
+struct Prepared {
+    compiled: Compiled,
+    program: Program,
+    /// The files that belong to the standard library.
+    standard: UnorderedSet<FileId>,
+    /// The name of the file of its executable.
     name: String,
+    /// The start program that it needs.
+    start: Start,
 }
 
-/// The executable of a program, or `None` after the problems were shown.
-fn executable(
+/// An executable.
+struct Executable {
+    bytes: Vec<u8>,
+    /// The start program that it begins with.
+    start: Vec<u8>,
+}
+
+/// Compiles the program at `path` up to where the machine matters, or `None` after the problems
+/// were shown.
+fn prepare(
     path: &Path,
-    machine: Machine,
     library: &Library,
     purpose: Purpose,
     err: &mut impl Write,
-) -> io::Result<Option<Executable>> {
+) -> io::Result<Option<Prepared>> {
     let compiled = match purpose {
         Purpose::Main => program::compile(path, library, err)?,
         Purpose::Tests => program::compile_tests(path, library, err)?,
@@ -185,18 +227,27 @@ fn executable(
         Purpose::Main => program.for_main(),
         Purpose::Tests => program.for_tests(),
     };
-    let standard = standard_files(&program, library);
-    let Some(image) = image(&program, machine, &standard, err)? else {
-        return Ok(None);
-    };
-    let Some(start) = runtime(starts::needed(&program, library), machine, err)? else {
-        return Ok(None);
-    };
-    let bytes = asterion_codegen_native::executable(&start, &image, machine);
-    Ok(Some(Executable {
-        bytes,
+    Ok(Some(Prepared {
+        standard: standard_files(&program, library),
         name: name.unwrap_or_else(|| "main".to_owned()),
+        start: starts::needed(&program, library),
+        compiled,
+        program,
     }))
+}
+
+impl Prepared {
+    /// The executable for a machine, or `None` after the problems were shown.
+    fn executable(&self, machine: Machine, err: &mut impl Write) -> io::Result<Option<Executable>> {
+        let Some(image) = image(&self.program, machine, &self.standard, err)? else {
+            return Ok(None);
+        };
+        let Some(start) = runtime(self.start, machine, err)? else {
+            return Ok(None);
+        };
+        let bytes = asterion_codegen_native::executable(&start, &image, machine);
+        Ok(Some(Executable { bytes, start }))
+    }
 }
 
 /// The files of the program that belong to the standard library.
