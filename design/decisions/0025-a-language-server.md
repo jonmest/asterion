@@ -32,6 +32,10 @@ The compiler already has what such a server needs: the messages with their place
 - **The library on the disk.** `asterion-cli` writes the sources that it brings into `<cache>/<version>-<hash>/stdlib` when the server starts, read-only, and the server leads there. The hash of all sources is in the name, so a program built from other sources never shows a file that is not the one it compiled. A file of that folder that is open in the editor is not analyzed, since it is no program of its own.
 - **Changes in a row are analyzed once, but no analysis is stopped.** A change is analyzed only when no other message is waiting, so a burst of changes is analyzed once. An analysis that has started cannot be stopped when the next change comes: that needs a second thread or a look into the pipe without waiting, which only some systems have. On `examples/notes_web` an analysis takes about 70 to 150 ms with an error and 150 to 350 ms without one, on a busy machine.
 
+## Later: old copies of the standard library
+- Each build of the compiler with another library writes a copy of about a megabyte. A time alone does not say that a copy is used, since a server can run for weeks. A lock alone does not either, since an editor starts and ends its server. So there are both. A day is enough, because a copy that is missing is written again in a moment.
+- **Not chosen: one folder for all versions.** A server would then lead to a file that is not the one that it compiled.
+
 ## Costs
 - A large program is compiled whole after each change. With the standard library prepared, `examples/notes_web` with its dependencies takes about 50 ms with an error and about 110 ms without one in a release build on a busy machine; a program ten times as large would make typing feel slow.
 - The index holds a text for the type of every expression, which costs about a fifth of an analysis.
