@@ -11,6 +11,7 @@ use std::ptr;
 use std::slice;
 
 use asterion_abi::{HEADER_SIZE, Header, StartMark, TRAILER_SIZE, Trailer};
+use asterion_runtime_fibers::threads;
 use asterion_runtime_objects::memory;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::trace;
@@ -138,6 +139,12 @@ impl Image {
             memory::bytes(self.base, offset(self.header.calls), size),
             self.base,
         );
+    }
+
+    /// Tells the threads where the code of the program is.
+    pub(crate) fn install_code(&self) {
+        let start = self.address(self.header.code);
+        threads::set_code(start, start + self.header.code_size);
     }
 
     /// The word at `place` in the image, after the fixups.

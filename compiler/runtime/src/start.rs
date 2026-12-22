@@ -2,7 +2,7 @@
 
 use std::thread;
 
-use asterion_runtime_fibers::stack;
+use asterion_runtime_fibers::{stack, threads};
 use asterion_runtime_objects::upward::{self, Upward};
 use asterion_runtime_panics::failure;
 
@@ -31,6 +31,7 @@ pub(crate) fn run() -> ! {
         }
     };
     image.install_calls();
+    image.install_code();
     if image.header.main != 0 {
         stopping::install();
     }
@@ -45,6 +46,7 @@ pub(crate) fn run() -> ! {
 
 fn run_image(image: &Image) -> i32 {
     stack::guard_this_thread();
+    threads::enter();
     let header = image.header;
     Image::call(image.address(header.start));
     if header.main == 0 {
