@@ -40,14 +40,8 @@ pub fn parse_line(line: String) -> Option[Entry] {
       (method, path, status_text, time_text)
     _ => return None
   }
-  let status = match try u16.parse(status_text) {
-    Ok(value) => value
-    Err(_) => return None
-  }
-  let number = match time_text.strip_suffix("ms") {
-    Some(number) => number
-    None => return None
-  }
+  let Ok(status) = try u16.parse(status_text) else { return None }
+  let Some(number) = time_text.strip_suffix("ms") else { return None }
   let duration = match try i64.parse(number) {
     Ok(value) if value >= 0 => value
     Ok(_) | Err(_) => return None
@@ -129,10 +123,7 @@ pub fn format_report(report: Report) -> String {
 }
 
 fn main() -> Unit does Console, Env, Files, Fail[String] {
-  let path = match Env.args().first() {
-    Some(path) => path
-    None => Fail.raise("give the log file as the first argument")
-  }
+  let Some(path) = Env.args().first() else { Fail.raise("give the log file as the first argument") }
   let text = match try files.read_text(path) {
     Ok(text) => text
     Err(error) => Fail.raise(error.display())

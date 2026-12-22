@@ -63,10 +63,7 @@ pub fn markup[Event, E](body: fn() -> Unit does (Page[Event], E)) -> String does
       resume(())
     }
     Page.close() => {
-      let top = match top_of(stack) {
-        Some(top) => top
-        None => panic("`Page.close` without an element that is open")
-      }
+      let Some(top) = top_of(stack) else { panic("`Page.close` without an element that is open") }
       stack = without_top(stack)
       let started = if top.is_started { "" } else { ">" }
       let end =
