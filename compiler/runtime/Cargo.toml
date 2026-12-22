@@ -21,6 +21,7 @@ asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-compress = { path = "crates/asterion-runtime-compress", features = ["full"], optional = true }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
 asterion-runtime-http = { path = "crates/asterion-runtime-http", default-features = false }
+asterion-runtime-inspect = { path = "crates/asterion-runtime-inspect" }
 asterion-runtime-io = { path = "crates/asterion-runtime-io" }
 asterion-runtime-kafka = { path = "crates/asterion-runtime-kafka", optional = true }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
@@ -65,6 +66,7 @@ asterion-abi = { path = "../crates/asterion-abi" }
 asterion-runtime-compress = { path = "crates/asterion-runtime-compress", default-features = false }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
 asterion-runtime-http = { path = "crates/asterion-runtime-http" }
+asterion-runtime-inspect = { path = "crates/asterion-runtime-inspect" }
 asterion-runtime-io = { path = "crates/asterion-runtime-io" }
 asterion-runtime-kafka = { path = "crates/asterion-runtime-kafka" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }

@@ -42,6 +42,10 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
         "is_terminal",
         RuntimeFunction::IsErrorTerminal,
     ),
+    operation("Inspect", "tasks", RuntimeFunction::InspectTasks),
+    operation("Inspect", "processor", RuntimeFunction::InspectProcessor),
+    operation("Inspect", "memory", RuntimeFunction::InspectMemory),
+    operation("Inspect", "numbers", RuntimeFunction::InspectNumbers),
     operation("Env", "args", RuntimeFunction::EnvArgs),
     operation("Env", "var", RuntimeFunction::EnvVar),
     operation("Clock", "now", RuntimeFunction::ClockNow),
@@ -121,6 +125,7 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
 pub(crate) const SYSTEM_EFFECTS: &[&str] = &[
     "Console",
     "StandardError",
+    "Inspect",
     "Env",
     "Clock",
     "Random",

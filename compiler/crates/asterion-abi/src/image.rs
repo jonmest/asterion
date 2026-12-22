@@ -10,14 +10,15 @@
 //! runtime library fills in two things: the table of its own functions, which the code calls through,
 //! and the words in the data that hold addresses in the image, which the image lists as fixups.
 
-/// The first bytes of an image.
+/// The first bytes of an image. The number at its end changes when the form of objects or of a part
+/// of the image does, so that a runtime library of another version is refused.
 pub const IMAGE_MAGIC: u64 = u64::from_le_bytes(*b"ASTIMG01");
 
 /// The first bytes of a trailer.
 pub const TRAILER_MAGIC: u64 = u64::from_le_bytes(*b"ASTEND01");
 
 /// The size of the header, in bytes. The rest of its page is zero.
-pub const HEADER_SIZE: usize = 17 * 8;
+pub const HEADER_SIZE: usize = 19 * 8;
 
 /// The size of the trailer, in bytes.
 pub const TRAILER_SIZE: usize = 4 * 8;
@@ -61,6 +62,11 @@ pub struct Header {
     pub calls: u64,
     /// The length of the table of the calls, in bytes.
     pub calls_size: u64,
+    /// Where the table of the lines is, in a program that can make a profile: a table like that of
+    /// the calls, with the address where the code of each place starts.
+    pub lines: u64,
+    /// The length of the table of the lines, in bytes, or zero if the program has none.
+    pub lines_size: u64,
 }
 
 impl Header {
@@ -85,6 +91,8 @@ impl Header {
             self.statics_size,
             self.calls,
             self.calls_size,
+            self.lines,
+            self.lines_size,
         ];
         words.iter().flat_map(|word| word.to_le_bytes()).collect()
     }
@@ -114,6 +122,8 @@ impl Header {
             statics_size: next()?,
             calls: next()?,
             calls_size: next()?,
+            lines: next()?,
+            lines_size: next()?,
         })
     }
 }
@@ -125,15 +135,15 @@ pub struct Trailer {
     pub image: u64,
     /// The length of the image, in bytes.
     pub size: u64,
-    /// The number of functions of the runtime library that the image expects.
-    pub functions: u64,
+    /// What the image expects of the runtime library: its [`FINGERPRINT`](crate::FINGERPRINT).
+    pub fingerprint: u64,
 }
 
 impl Trailer {
     /// The trailer as bytes, starting with [`TRAILER_MAGIC`].
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
-        let words = [TRAILER_MAGIC, self.image, self.size, self.functions];
+        let words = [TRAILER_MAGIC, self.image, self.size, self.fingerprint];
         words.iter().flat_map(|word| word.to_le_bytes()).collect()
     }
 
@@ -148,7 +158,7 @@ impl Trailer {
         Some(Trailer {
             image: next()?,
             size: next()?,
-            functions: next()?,
+            fingerprint: next()?,
         })
     }
 }
@@ -176,7 +186,7 @@ mod tests {
         let trailer = Trailer {
             image: 8192,
             size: 12288,
-            functions: 9,
+            fingerprint: 9,
         };
         let bytes = trailer.bytes();
         assert_eq!(bytes.len(), TRAILER_SIZE);

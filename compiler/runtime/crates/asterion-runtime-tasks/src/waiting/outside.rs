@@ -28,6 +28,52 @@ pub(crate) type Deliver = Box<dyn FnOnce(Outcome) + Send>;
 /// Stops the work, because the task that waits for it was cancelled.
 pub(crate) type Abort = Box<dyn FnOnce() + Send>;
 
+/// What kind of work outside of the program a task waits for, for a person who asks what it does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    /// A file or folder.
+    File,
+    /// The standard input.
+    Input,
+    /// A connection of `std/net`.
+    Connection,
+    /// The next request of a web server.
+    Request,
+    /// The answer to a request that the program sent.
+    Answer,
+    /// Bytes of a body that is read in parts.
+    BodyRead,
+    /// Room for bytes of a body that is written in parts.
+    BodyWritten,
+    /// The database.
+    Database,
+    /// Kafka.
+    Kafka,
+    /// The key of a password.
+    Password,
+    /// The end of a profile.
+    Profile,
+}
+
+impl Work {
+    /// What a task waits for, after "it waits".
+    pub(super) fn text(self) -> &'static str {
+        match self {
+            Work::File => "for a file",
+            Work::Input => "for the standard input",
+            Work::Connection => "for a network connection",
+            Work::Request => "for a request",
+            Work::Answer => "for the answer to a request",
+            Work::BodyRead => "for a part of a body",
+            Work::BodyWritten => "to send a part of a body",
+            Work::Database => "for the database",
+            Work::Kafka => "for Kafka",
+            Work::Password => "for the key of a password",
+            Work::Profile => "for a profile",
+        }
+    }
+}
+
 /// How waiting for work outside of the program ended.
 pub enum Parked {
     /// No task of `main` runs: the caller waits for the work itself.
@@ -61,11 +107,11 @@ impl Slot {
     }
 }
 
-/// Puts the task of `main` that runs aside until the work that `start` begins gives its result.
+/// Puts the task of `main` that runs aside until the `work` that `start` begins gives its result.
 /// `start` gets what gives the result, and gives back what stops the work. It runs without the
 /// lock of the table, so the result may come before the task is put aside: then it goes on at once,
 /// without a turn through its scheduler.
-pub fn park(start: impl FnOnce(Deliver) -> Abort) -> Parked {
+pub fn park(work: Work, start: impl FnOnce(Deliver) -> Abort) -> Parked {
     let Some(running) = current(Target::Real) else {
         return Parked::Outside;
     };
@@ -76,7 +122,7 @@ pub fn park(start: impl FnOnce(Deliver) -> Abort) -> Parked {
     })));
     let busy = &running.cell.counts.busy;
     busy.fetch_add(1, Ordering::AcqRel);
-    if let Err(stop) = waits(&running.cell, &slot) {
+    if let Err(stop) = waits(&running.cell, work, &slot) {
         busy.fetch_sub(1, Ordering::AcqRel);
         return Parked::Stopped(stop);
     }
@@ -106,13 +152,13 @@ pub fn park(start: impl FnOnce(Deliver) -> Abort) -> Parked {
 /// Notes that the task waits for the work, unless it was cancelled: then it gets its stop signal
 /// instead. Both under the lock of the task, so that a cancel either finds the work or makes the
 /// task stop here.
-fn waits(cell: &Cell, slot: &Arc<Slot>) -> Result<(), Pair> {
+fn waits(cell: &Cell, work: Work, slot: &Arc<Slot>) -> Result<(), Pair> {
     let mut hot = cell.hot();
     if hot.cancel == Cancel::Asked && hot.defers == 0 {
         hot.cancel = Cancel::Unwinding;
         return Err(cancelled(hot.fiber));
     }
-    hot.state = State::Waiting(Reason::Outside);
+    hot.state = State::Waiting(Reason::Outside(work));
     hot.outside = Some(Arc::clone(slot));
     Ok(())
 }
@@ -216,7 +262,7 @@ mod tests {
     use super::super::super::scheduler::run;
     use super::super::super::scopes::Cancel;
     use super::super::super::{Clock, Target, current};
-    use super::{Outcome, Parked, park};
+    use super::{Outcome, Parked, Work, park};
 
     /// Runs `body` as the first task of a scheduler of `main`, and gives back what it kept.
     fn in_main(body: impl FnOnce() -> Vec<String> + Send + 'static) -> Vec<String> {
@@ -260,11 +306,11 @@ mod tests {
     #[test]
     fn a_result_that_comes_while_the_work_starts_or_later_is_given_back() {
         let kept = in_main(|| {
-            let at_once = park(|deliver| {
+            let at_once = park(Work::File, |deliver| {
                 deliver(outcome(7));
                 noop()
             });
-            let later = park(|deliver| {
+            let later = park(Work::File, |deliver| {
                 thread::spawn(move || deliver(outcome(8)));
                 noop()
             });
@@ -280,7 +326,7 @@ mod tests {
             if let Some(running) = current(Target::Real) {
                 running.cell.hot().cancel = Cancel::Asked;
             }
-            let parked = park(|deliver| {
+            let parked = park(Work::File, |deliver| {
                 deliver(outcome(7));
                 noop()
             });

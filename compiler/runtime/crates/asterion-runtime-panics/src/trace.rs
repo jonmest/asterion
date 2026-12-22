@@ -7,6 +7,7 @@
 //! program panics, and nothing takes memory, because a signal handler panics too.
 
 use std::fmt::{self, Write};
+use std::iter;
 use std::ptr;
 use std::slice;
 use std::sync::OnceLock;
@@ -65,8 +66,8 @@ pub fn install(table: &'static [u8], image: u64) {
 
 impl Table {
     /// The position of the place of a call, if it is one of the program.
-    fn find(&self, frame: Frame) -> Option<u32> {
-        let after = frame.after.checked_sub(self.image)?;
+    fn find(&self, after: u64) -> Option<u32> {
+        let after = after.checked_sub(self.image)?;
         self.calls.find(u32::try_from(after).ok()?)
     }
 
@@ -77,19 +78,21 @@ impl Table {
 
     /// Calls `see` with the position of the place of each call from `start` on, until it gives back
     /// `false`.
-    fn walk(&self, start: Frame, mut see: impl FnMut(u32) -> bool) {
+    fn walk(&self, start: Frame, see: impl FnMut(u32) -> bool) {
+        let calls = iter::successors(Some(start), |frame| frame.outer());
+        self.each(calls.map(|frame| frame.after), see);
+    }
+
+    /// Calls `see` with the position of the place of each of the calls that come back to these
+    /// addresses, until it gives back `false`.
+    fn each(&self, calls: impl Iterator<Item = u64>, mut see: impl FnMut(u32) -> bool) {
         // A recursion comes back to the same address again and again: the last address, its place,
         // and the place around that.
         let mut last = (0, None, None);
-        let mut next = Some(start);
-        while let Some(frame) = next {
-            if frame.after != last.0 {
-                let place = self.find(frame);
-                last = (
-                    frame.after,
-                    place,
-                    place.and_then(|place| self.around(place)),
-                );
+        for after in calls {
+            if after != last.0 {
+                let place = self.find(after);
+                last = (after, place, place.and_then(|place| self.around(place)));
             }
             let (_, mut place, mut around) = last;
             while let Some(position) = place {
@@ -99,7 +102,6 @@ impl Table {
                 place = around;
                 around = place.and_then(|place| self.around(place));
             }
-            next = frame.outer();
         }
     }
 }
@@ -163,6 +165,26 @@ fn write_first(file: i32, before: &str, message: &[u8], from: From) {
         }
         output.flush();
     }
+}
+
+/// The lines of a panic with the calls that come back to these addresses, the innermost first, each
+/// after the end of the line before it.
+#[must_use]
+pub fn listed(calls: &[u64]) -> String {
+    let mut text = String::new();
+    let Some(table) = TABLE.get() else {
+        return text;
+    };
+    let mut listing = Listing::new();
+    table.each(calls.iter().copied(), |position| {
+        listing.add(position);
+        true
+    });
+    let counts = Counts::Exact;
+    for line in listing.finish() {
+        write_line(&mut text, table, &Counted { line, counts }).ok();
+    }
+    text
 }
 
 /// The place of the innermost call that has one.
@@ -258,7 +280,7 @@ impl fmt::Display for Count {
 }
 
 /// Writes a line of the list, after the end of the line before it.
-fn write_line(output: &mut Output, table: &Table, counted: &Counted) -> fmt::Result {
+fn write_line(output: &mut impl Write, table: &Table, counted: &Counted) -> fmt::Result {
     let Counted { line, counts } = *counted;
     match line {
         Line::Call(position) => {

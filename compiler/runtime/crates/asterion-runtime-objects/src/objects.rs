@@ -17,7 +17,7 @@ use std::sync::{Mutex, PoisonError};
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
 
-use crate::{memory, reuse, upward};
+use crate::{memory, reuse, samples, upward};
 
 /// How many objects are alive: made, and not freed or made static. Only counted while objects are
 /// checked: every thread that makes or frees an object would change these words.
@@ -36,20 +36,24 @@ pub fn alive() -> (i64, i64) {
 enum Checking {
     /// Unset or `0`: nothing.
     No,
+    /// Nothing, but some objects are samples, for a list of those that live (`samples`).
+    Sampled,
     /// The objects that are alive are counted.
     Counted,
     /// `2`: they are counted and marked.
     Marked,
 }
 
-/// What `ASTERION_CHECK_OBJECTS` asks for, read once. Every object that is made or freed asks, so
-/// the answer is one atomic byte: 0 before the variable was read, else the answer plus one.
+/// What is done with every object. Every object that is made or freed asks, so the answer is one
+/// atomic byte: 0 before `ASTERION_CHECK_OBJECTS` was read.
+static CHECKING: AtomicU8 = AtomicU8::new(0);
+
 fn checking() -> Checking {
-    static CHECKING: AtomicU8 = AtomicU8::new(0);
     match CHECKING.load(Ordering::Relaxed) {
         1 => Checking::No,
         2 => Checking::Counted,
         3 => Checking::Marked,
+        4 => Checking::Sampled,
         _ => {
             let read = match env::var_os("ASTERION_CHECK_OBJECTS") {
                 None => Checking::No,
@@ -57,20 +61,33 @@ fn checking() -> Checking {
                 Some(value) if value == "2" => Checking::Marked,
                 Some(_) => Checking::Counted,
             };
-            let code = match read {
-                Checking::No => 1,
-                Checking::Counted => 2,
-                Checking::Marked => 3,
-            };
-            CHECKING.store(code, Ordering::Relaxed);
+            set_checking(read);
             read
         }
     }
 }
 
+fn set_checking(checking: Checking) {
+    let code = match checking {
+        Checking::No => 1,
+        Checking::Counted => 2,
+        Checking::Marked => 3,
+        Checking::Sampled => 4,
+    };
+    CHECKING.store(code, Ordering::Relaxed);
+}
+
+/// Takes samples of the objects from now on (`samples`), unless they are checked: a checked object
+/// is where its marks are.
+pub fn sample() {
+    if checking() == Checking::No {
+        set_checking(Checking::Sampled);
+    }
+}
+
 /// Counts objects that became alive or stopped being alive, while objects are checked.
 fn count_alive(change: i64) {
-    if checking() == Checking::No {
+    if matches!(checking(), Checking::No | Checking::Sampled) {
         return;
     }
     ALIVE.fetch_add(change, Ordering::Relaxed);
@@ -114,12 +131,16 @@ pub fn try_allocate(bytes: u64) -> Option<u64> {
     };
     let needed = bytes.max(8).checked_add(marks)?;
     let size = usize::try_from(needed).ok()?;
+    if checking == Checking::Sampled && samples::is_next(size) {
+        let object = samples::take(size);
+        return (object != 0).then_some(object);
+    }
     let pointer = reuse::allocate(size);
     if pointer.is_null() {
         return None;
     }
     let start = memory::address(pointer);
-    if checking == Checking::No {
+    if matches!(checking, Checking::No | Checking::Sampled) {
         return Some(start);
     }
     count_alive(1);
@@ -209,9 +230,10 @@ fn wipe_secret(array: u64, shape: u64) {
 
 /// Lets go of a reference whose count is not above one.
 pub fn release(object: u64) {
-    if checking() == Checking::No {
-        release_unchecked(object);
-        return;
+    match checking() {
+        Checking::No => return release_unchecked(object, reuse::free),
+        Checking::Sampled => return release_unchecked(object, reuse::free_sampled),
+        Checking::Counted | Checking::Marked => {}
     }
     let mut left = Left::new();
     let mut next = Some(object);
@@ -235,7 +257,7 @@ pub fn release(object: u64) {
 /// what is checked or counted for the check is left out, the shape of an object is read once, only
 /// the fields that hold objects are visited, and the list of objects that are left is made only
 /// for an object that holds others. Most objects that are freed hold none.
-fn release_unchecked(object: u64) {
+fn release_unchecked(object: u64, free: impl Fn(*mut u8)) {
     if !is_last(object) {
         return;
     }
@@ -265,7 +287,7 @@ fn release_unchecked(object: u64) {
             Some(Kind::Numbers) => wipe_secret(next, shape),
             Some(Kind::Text) | None => {}
         }
-        reuse::free(memory::pointer(next));
+        free(memory::pointer(next));
         next = loop {
             let Some(object) = left.as_mut().and_then(Left::pop) else {
                 return;

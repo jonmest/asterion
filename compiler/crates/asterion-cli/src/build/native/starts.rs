@@ -65,29 +65,33 @@ impl Start {
 
 /// Why the start program for `machine` is not there, and what builds it.
 pub(crate) fn missing(start: Start, machine: Machine, reason: &str) -> String {
-    let is_here = Machine::here() == Some(machine);
-    let name = machine.name();
+    let recipe = recipe(start, machine);
     if start == Start::Kafka {
-        let recipe = if is_here {
-            "just runtime-kafka".to_owned()
-        } else {
-            format!("just runtime-kafka {name}")
-        };
         return format!(
             "this program connects to Kafka, and the runtime library with the client of Kafka is \
              not installed: {reason}\n  `{recipe}` in the repository of Asterion builds it"
         );
     }
-    if is_here {
+    if Machine::here() == Some(machine) {
         format!(
-            "cannot read the runtime library of the native target at {reason}\n  \
-             `just runtime` builds it"
+            "cannot read the runtime library of the native target at {reason}\n  `{recipe}` builds it"
         )
     } else {
         format!(
-            "the runtime library for {name} is not installed: cannot read {reason}\n  \
-             `just runtime-for {name}` builds it"
+            "the runtime library for {} is not installed: cannot read {reason}\n  `{recipe}` builds it",
+            machine.name()
         )
+    }
+}
+
+/// The command that builds the start program for `machine`.
+pub(crate) fn recipe(start: Start, machine: Machine) -> String {
+    let name = machine.name();
+    match (start, Machine::here() == Some(machine)) {
+        (Start::Kafka, true) => "just runtime-kafka".to_owned(),
+        (Start::Kafka, false) => format!("just runtime-kafka {name}"),
+        (Start::Plain | Start::Full, true) => "just runtime".to_owned(),
+        (Start::Plain | Start::Full, false) => format!("just runtime-for {name}"),
     }
 }
 
@@ -160,7 +164,7 @@ fn needed_by(body: &Body, library: &Library) -> Start {
 mod tests {
     use asterion_codegen_native::Machine;
 
-    use super::Start;
+    use super::{Start, recipe};
 
     // [PRG-28], [PRG-31]
     #[test]
@@ -171,5 +175,27 @@ mod tests {
         assert_eq!(Start::Plain.file(machine), "asterion-start-plain");
         assert_eq!(Start::Full.file(machine), "asterion-start");
         assert_eq!(Start::Kafka.file(machine), "asterion-start-kafka");
+    }
+
+    // [ARC-18]
+    #[test]
+    fn a_start_program_is_built_with_the_command_for_its_parts_and_its_machine() {
+        let Some(here) = Machine::here() else {
+            return;
+        };
+        assert_eq!(recipe(Start::Full, here), "just runtime");
+        assert_eq!(recipe(Start::Kafka, here), "just runtime-kafka");
+        let others = Machine::ALL.into_iter().filter(|other| *other != here);
+        for other in others {
+            let name = other.name();
+            assert_eq!(
+                recipe(Start::Plain, other),
+                format!("just runtime-for {name}")
+            );
+            assert_eq!(
+                recipe(Start::Kafka, other),
+                format!("just runtime-kafka {name}")
+            );
+        }
     }
 }

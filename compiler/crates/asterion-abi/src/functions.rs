@@ -5,8 +5,7 @@
 //! caller owns it.
 //!
 //! To add a function, add one line to the list in [`with_runtime_functions`], and write the function
-//! with the same name and the same number of parameters in `exports.rs` of the runtime library. The
-//! runtime library does not compile until both agree.
+//! with the same name and parameters in `exports.rs` of the runtime library, which checks both.
 
 /// Calls the macro `$then` with the list of all functions of the runtime library, in the order of
 /// their table. Each line is `fn name(parameters) -> result = Variant;`, where the result is
@@ -64,11 +63,9 @@ macro_rules! with_runtime_functions {
             /// `async.scope(body)` with the handlers of the call and the key of `Async`. `objects`
             /// is 1 if the result is an object (EFF-21).
             fn ast_async_scope(body, handlers, key, objects) -> Pair = AsyncScope;
-            /// `async.spawn(scope, task)`, which gives back a task. `objects` is 1 if its result is
-            /// an object.
+            /// `async.spawn(scope, task)`: a new task. `objects` is 1 if its result is an object.
             fn ast_async_spawn(scope, task, objects) -> Pair = AsyncSpawn;
-            /// `async.start(scope, task)`: starts a task that nothing waits for, which needs no
-            /// object.
+            /// `async.start(scope, task)`: starts a task that nothing waits for.
             fn ast_async_start(scope, task) -> Pair = AsyncStart;
             /// `async.wait(task)`.
             fn ast_async_wait(task) -> Pair = AsyncWait;
@@ -126,6 +123,14 @@ macro_rules! with_runtime_functions {
             fn ast_print_error_line(text) -> Nothing = PrintErrorLine;
             /// One if the standard error is a terminal (PRG-33).
             fn ast_is_error_terminal() -> Word = IsErrorTerminal;
+            /// `Inspect.tasks()`: what every task does now, as text (PRG-55).
+            fn ast_inspect_tasks() -> Word = InspectTasks;
+            /// `Inspect.processor(time)`: the profile, or why there is none, as a `Result` (PRG-56).
+            fn ast_inspect_processor(millis) -> Pair = InspectProcessor;
+            /// `Inspect.memory()`: the profile of the objects that live, as bytes (PRG-57).
+            fn ast_inspect_memory() -> Word = InspectMemory;
+            /// `Inspect.numbers()`: a new `Numbers` (PRG-57).
+            fn ast_inspect_numbers() -> Word = InspectNumbers;
             /// A panic with a message (EXP-34).
             fn ast_panic(message) -> Panic = Panic;
             /// A panic because a result does not fit its type (TYP-43). `number` is the code of the
@@ -133,7 +138,7 @@ macro_rules! with_runtime_functions {
             fn ast_overflow(number, place) -> Panic = Overflow;
             /// A panic because of a division by zero (TYP-44). `place` is text or zero.
             fn ast_division_by_zero(place) -> Panic = DivisionByZero;
-            /// A panic: an array has no element at a position (EXP-42). `place` is text or zero.
+            /// A panic because an array has no element there (EXP-42). `place` is text or zero.
             fn ast_no_element(position, length, place) -> Panic = NoElement;
             /// Two texts after each other, as new text.
             fn ast_text_join(left, right) -> Word = TextJoin;
@@ -151,11 +156,9 @@ macro_rules! with_runtime_functions {
             fn ast_char_text(code) -> Word = CharText;
             /// One if two texts are the same, otherwise zero (TYP-49).
             fn ast_text_equal(left, right) -> Word = TextEqual;
-            /// Minus one, zero, or one, as the left text comes before, is the same as, or comes after
-            /// the right one (TYP-49).
+            /// Minus one, zero, or one: the left text is less, the same, or greater (TYP-49).
             fn ast_text_compare(left, right) -> Word = TextCompare;
-            /// A new array with `length` elements that the caller fills in. `objects` is one if the
-            /// elements are objects.
+            /// A new array that the caller fills in. `objects` is one if the elements are objects.
             fn ast_array_new(length, objects) -> Word = ArrayNew;
             /// The remainder of two floating-point numbers of the type `number`, given by their
             /// bits, with the sign of the left one (TYP-47).
@@ -312,11 +315,9 @@ macro_rules! with_runtime_functions {
             fn ast_regex_valid(pattern) -> Word = RegexValid;
             /// The character offsets of the matches of a pattern in a text, as pairs (PRG-51).
             fn ast_regex_find_all(pattern, text) -> Word = RegexFindAll;
-            /// The character offsets of the capture groups of the first match, as pairs, or -1
-            /// (PRG-51).
+            /// Pairs of the offsets of the groups of the first match in characters, or -1 (PRG-51).
             fn ast_regex_capture(pattern, text) -> Word = RegexCapture;
-            /// The names of the capture groups of a pattern, in order, or empty text for one
-            /// without a name (PRG-51).
+            /// The names of the groups of a pattern in order, or empty text for none (PRG-51).
             fn ast_regex_group_names(pattern) -> Word = RegexGroupNames;
 
             // Making bytes smaller and back (PRG-73).

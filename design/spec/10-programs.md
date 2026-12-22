@@ -29,6 +29,7 @@
   |---|---|
   | `Console` | Standard input and output |
   | `StandardError` | The output for errors and logs (`[PRG-33]`) |
+  | `Inspect` | Looking into the running program (`[PRG-55]`) |
   | `Clock` | Current time |
   | `Random` | Secure random numbers |
   | `Env` | Arguments and environment variables |
@@ -1211,6 +1212,43 @@ Each effect is in the module of the standard library with its name, such as `std
   - A span is a part of the span around it, also in a task. It has failed if a failure or a cancelled task leaves it. `Trace.current()` gives the place in the trace, as for a field of a log.
   - **Between services:** `request` goes around the code of one request, as that of `[PRG-33]`. Its span is a part of the one that the header `traceparent` of the request names, in the form of W3C Trace Context; without one, or if its form is wrong, it starts a trace. `passed_on` gives each request that its body sends with `Http` that header, with the span around `passed_on`. A trace whose caller does not keep it is not kept here either, and `ignored` still passes the header of a caller on.
   - **Sending:** `sent_to` sends the spans that ended once a second, and at the end of its body, also when that is stopped, to the URL as OTLP over HTTP with JSON. At most 10000 spans wait, and a request to the collector may take 5 seconds. What cannot be sent is lost, which never stops the program: the log has a warning when that starts, and an entry when it is over. Spans that end while 10000 wait are lost too, and the log has a warning with their number each time that some were.
+- **[PRG-55]** **What every task does:** `std/inspect` has the system effect `Inspect`, with which a native program looks into itself while it runs. `Inspect.tasks()` gives a text for a person:
+  ```text
+  1204 tasks
+
+  `main` waits for a request, for 180 ms
+    src/main.ast:31 in main
+
+  tasks 7, 12, 13, and 1199 more wait for the database, for 2 ms to 9.8 s
+    src/orders.ast:14 in orders.latest
+    src/main.ast:22 in answer
+    src/main.ast:31 in main
+  ```
+  - Each task that has not ended is there with what it waits for and for how long, or that it runs, and with its calls, as a panic lists them (`[MODE-42]`). The numbers are those of `[EFF-43]`. Tasks that do the same at the same place are written once. A task that waits for the tasks of its scope is not named: its calls are at the end of theirs.
+  - When the system sends a program with `main` the signal `SIGQUIT`, as Ctrl-\\ and `kill -QUIT` do, the program writes this text to the standard error and goes on, whatever effects `main` has. Tests do not.
+  - **Who may see it:** What `Inspect` gives shows the insides of a program: its functions, its files, and how much it has to do. It has no values of the program. The library opens no route for it. A program that answers a request with it SHALL let only the people who run it ask for it. `Inspect` in the row of a function says that it can see this.
+  - Only the native target has the module (`[PKG-03]`). Any program can handle the effect itself, as in a test (`[PRG-07]`).
+- **[PRG-56]** **Where the processor time goes:** `Inspect.processor(time)` waits for `time` and gives a profile of what the program did meanwhile, as a file in the format of pprof, which `go tool pprof` and speedscope read:
+  ```ml
+  fn answer(request: Request) -> Response does Inspect {
+    match (request.path(), is_operator(request)) {
+      ("/inspect/tasks", true) => http.response(200, Inspect.tasks())
+      ("/inspect/processor", true) => match try Inspect.processor(Duration.seconds(10)) {
+        Ok(profile) => file(profile)
+        Err(error) => http.response(503, "${error}")
+      }
+      ("/inspect/memory", true) => file(Inspect.memory())
+      _ => http.response(404, "")
+    }
+  }
+  ```
+  - The profile has a sample for each 10 milliseconds that a thread used the processor: the calls of the program and of the standard library, the innermost first. Time in the runtime library is there as `the runtime library`, under the function that called it. At most 128 calls are kept, the innermost ones.
+  - One profile is made at a time. Another one fails with `Busy`, and with `NoTimer` if the system gives no timer. Cancelling the task ends the profile.
+  - While no profile is made, this costs nothing.
+- **[PRG-57]** **What fills the memory:** `Inspect.memory()` gives the objects that live, as a profile in the same format: how many there are and their bytes, by their types, as in `new Order`, and by the calls that made them.
+  - It is made from samples, about one for each 512 KiB that the program takes for objects, so the numbers are estimates. An object that an earlier one was changed into in place keeps the place and the type of that one. The memory of the runtime library itself, such as that of connections, is not in it.
+  - Only a program that can call `processor` or `memory` contains the names that these need, and only its objects are sampled.
+  - `Inspect.numbers()` gives a record `Numbers`: the memory of the whole program, its tasks, its threads and those that run a task, its open files and connections, and for each database of `std/postgres` its open, used, and possible connections and the tasks that wait for one. `inspect.measure()` puts these numbers into `Metrics` (`[PRG-34]`), as gauges whose names start with `asterion_`, right before `metrics.page()`.
 
 ## 8. Cryptography
 - **[PRG-36]** **`std/crypto`** hides bytes, signs them, and makes keys, with nothing to choose. The modules below it leave every choice to the program, for formats that others have set:

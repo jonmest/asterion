@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use asterion_runtime_objects::upward;
 
-use crate::frames;
+use crate::{frames, readable};
 
 /// The message of the panic, the same as in the JavaScript target.
 const MESSAGE: &[u8] = b"the program ran out of stack";
@@ -146,6 +146,9 @@ extern "C" fn on_fault(
     info: *mut libc::siginfo_t,
     context: *mut libc::c_void,
 ) {
+    if readable::recover(context) {
+        return;
+    }
     if frames::is_walking() {
         // The panic goes on without the rest of its calls.
         upward::panic_from_signal(MESSAGE, context);

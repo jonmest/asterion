@@ -9974,6 +9974,88 @@ fn serve_from[X: Display, E](#0 listen: fn() -> Server does (E, HttpServer, Fail
     false => break loop0
   }
 })
+fn impl Eq for InspectError.eq(#0 self: InspectError, #1 other: InspectError) match #0 {
+  Busy{} => match #1 {
+    Busy{} => true
+    _ => false
+  }
+  NoTimer{} => match #1 {
+    NoTimer{} => true
+    _ => false
+  }
+}
+fn impl Debug for InspectError.debug(#0 self: InspectError) match #0 {
+  Busy{} => join("Busy")
+  NoTimer{} => join("NoTimer")
+}
+fn impl Display for InspectError.display(#0 self: InspectError) match #0 {
+  Busy{} => "another profile of the processor is being made"
+  NoTimer{} => "the system gives no timer for a profile of the processor"
+}
+fn impl Eq for Numbers.eq(#0 self: Numbers, #1 other: Numbers) match match i64.equal(#0.memory, #1.memory) {
+  true => match i64.equal(#0.tasks, #1.tasks) {
+    true => i64.equal(#0.threads, #1.threads)
+    false => false
+  }
+  false => false
+} {
+  true => match match i64.equal(#0.busy, #1.busy) {
+    true => i64.equal(#0.files, #1.files)
+    false => false
+  } {
+    true => match i64.equal(#0.connections, #1.connections) {
+      true => impl Eq for Array[T].eq[DatabaseNumbers] by {impl Eq for DatabaseNumbers}(#0.databases, #1.databases)
+      false => false
+    }
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Numbers.debug(#0 self: Numbers) join("Numbers { memory: ", impl Debug for i64.debug(#0.memory), ", tasks: ", impl Debug for i64.debug(#0.tasks), ", threads: ", impl Debug for i64.debug(#0.threads), ", busy: ", impl Debug for i64.debug(#0.busy), ", files: ", impl Debug for i64.debug(#0.files), ", connections: ", impl Debug for i64.debug(#0.connections), ", databases: ", impl Debug for Array[T].debug[DatabaseNumbers] by {impl Debug for DatabaseNumbers}(#0.databases), " }")
+fn impl Eq for DatabaseNumbers.eq(#0 self: DatabaseNumbers, #1 other: DatabaseNumbers) match match String.equal(#0.address, #1.address) {
+  true => i64.equal(#0.connections, #1.connections)
+  false => false
+} {
+  true => match i64.equal(#0.busy, #1.busy) {
+    true => match i64.equal(#0.waiting, #1.waiting) {
+      true => i64.equal(#0.most, #1.most)
+      false => false
+    }
+    false => false
+  }
+  false => false
+}
+fn impl Debug for DatabaseNumbers.debug(#0 self: DatabaseNumbers) join("DatabaseNumbers { address: ", impl Debug for String.debug(#0.address), ", connections: ", impl Debug for i64.debug(#0.connections), ", busy: ", impl Debug for i64.debug(#0.busy), ", waiting: ", impl Debug for i64.debug(#0.waiting), ", most: ", impl Debug for i64.debug(#0.most), " }")
+fn measure() does (Inspect, Metrics) {
+  let #0 now: Numbers = perform Inspect.numbers()
+  set("memory_bytes", "The memory that the program has from the system.", #0.memory)
+  set("tasks", "The tasks that have not ended.", #0.tasks)
+  set("threads", "The threads that run tasks.", #0.threads)
+  set("threads_busy", "The threads that run a task now.", #0.busy)
+  set("files", "The open files, with the connections.", #0.files)
+  set("connections", "The open connections of the network.", #0.connections)
+  {
+    let #1 items: Array[DatabaseNumbers] = #0.databases
+    let mut #2 state: usize = impl Iter for Array[T].start[DatabaseNumbers](#1)
+    loop0 match impl Iter for Array[T].next[DatabaseNumbers](#1, #2) {
+      Some{_0: (#4 database: DatabaseNumbers, #3 next: usize)} => {
+        #2 = #3
+        {
+          let #9 set: fn(String, String, i64) -> Unit does Metrics = fn(#5 name: String, #6 help: String, #7 number: i64) does Metrics {
+            let #8 gauge: Gauge = gauge(join("asterion_database_", #5), #6, Array[String].of("database"))
+            set(#8, Array[String].of(#4.address), round_to_f64(#7))
+          }
+          #9("connections", "The open connections to a database.", #4.connections)
+          #9("busy", "The connections to a database that are used now.", #4.busy)
+          #9("waiting", "The tasks that wait for a connection to a database.", #4.waiting)
+          #9("most", "How many connections to a database can be open.", #4.most)
+        }
+      }
+      _ => break loop0
+    }
+  }
+}
+fn set(#0 name: String, #1 help: String, #2 number: i64) does Metrics set(gauge(join("asterion_", #0), #1, Array[String].of()), Array[String].of(), round_to_f64(#2))
 fn impl Eq for Level.eq(#0 self: Level, #1 other: Level) match #0 {
   Debug{} => match #1 {
     Debug{} => true
@@ -27529,6 +27611,27 @@ impl HasHeaders for Request {
 impl HasHeaders for Response {
   header_list = impl HasHeaders for Response.header_list
   with_header_list = impl HasHeaders for Response.with_header_list
+}
+impl Eq for InspectError {
+  eq = impl Eq for InspectError.eq
+}
+impl Debug for InspectError {
+  debug = impl Debug for InspectError.debug
+}
+impl Display for InspectError {
+  display = impl Display for InspectError.display
+}
+impl Eq for Numbers {
+  eq = impl Eq for Numbers.eq
+}
+impl Debug for Numbers {
+  debug = impl Debug for Numbers.debug
+}
+impl Eq for DatabaseNumbers {
+  eq = impl Eq for DatabaseNumbers.eq
+}
+impl Debug for DatabaseNumbers {
+  debug = impl Debug for DatabaseNumbers.debug
 }
 impl Eq for Level {
   eq = impl Eq for Level.eq

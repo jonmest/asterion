@@ -44,6 +44,7 @@
     | `std/env` | `native` |
     | `std/files` | `native` |
     | `HttpParts`, `HttpServer`, `HttpSetup`, `HttpsClient`, and `HttpsServer` of `std/http` | `native` |
+    | `std/inspect` | `native` |
     | `std/kafka` | `native` |
     | `std/net` | `native` |
     | `std/objects` | `native` |

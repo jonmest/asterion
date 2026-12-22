@@ -18,7 +18,7 @@ use super::problems::{self, NetProblem};
 use crate::addresses;
 use crate::handles::{self, Handle};
 use crate::race::{self, Stopper};
-use crate::reactor;
+use crate::reactor::{self, Work};
 use crate::results;
 
 /// The most that one read of the system takes.
@@ -80,7 +80,7 @@ pub fn connect(address: u64) -> Pair {
         });
     };
     let target = address.clone();
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::Connection, async move {
         let connected = TcpStream::connect((parsed.host.as_str(), parsed.port)).await;
         connected.map_err(|error| problems::of(&error, "connect", &target))
     });
@@ -101,7 +101,7 @@ pub fn read(connection: u64, count: u64) -> Pair {
         });
     }
     let count = usize::try_from(count).unwrap_or(PART).min(PART);
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::Connection, async move {
         let stopped = found.closed.stopped();
         let reading = async {
             if found.lost.load(Ordering::Relaxed) {
@@ -140,7 +140,7 @@ pub fn write(connection: u64, bytes: u64) -> Pair {
     let found = connection_of(connection);
     let peer = found.peer.clone();
     let bytes = bytes::to_vec(bytes);
-    let waited = reactor::wait(async move {
+    let waited = reactor::wait(Work::Connection, async move {
         if found.ended.load(Ordering::Relaxed) || found.lost.load(Ordering::Relaxed) {
             return Err(NetProblem::Closed);
         }

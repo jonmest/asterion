@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use asterion_abi::SYSTEM_ASYNC;
-use asterion_runtime_fibers::fibers;
+use asterion_runtime_fibers::{fibers, threads};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
@@ -51,6 +51,7 @@ thread_local! {
 /// Notes that a task runs on this thread.
 #[inline(never)]
 pub(super) fn enter(running: Running) {
+    threads::runs(running.task);
     RUNNING.with_borrow_mut(|tasks| tasks.push(running));
 }
 
@@ -59,12 +60,18 @@ pub(super) fn enter(running: Running) {
 /// scope ran on the fiber of the task that opened it.
 #[inline(never)]
 pub(super) fn leave() -> Option<Running> {
-    RUNNING.with_borrow_mut(Vec::pop)
+    let (left, outer) = RUNNING.with_borrow_mut(|tasks| {
+        let left = tasks.pop();
+        (left, tasks.last().map_or(0, |outer| outer.task))
+    });
+    threads::runs(outer);
+    left
 }
 
 /// Puts `running` in the place of the innermost task on this thread, whose fiber now runs its code.
 #[inline(never)]
 pub(super) fn hand_fiber_to(running: Running) {
+    threads::runs(running.task);
     RUNNING.with_borrow_mut(|tasks| {
         if let Some(last) = tasks.last_mut() {
             *last = running;
@@ -150,7 +157,7 @@ pub(super) fn cancelled(fiber: u64) -> Pair {
 /// Puts the task aside until its scheduler goes on with it, and gives back the answer.
 pub(super) fn suspend(running: &Running) -> Pair {
     scopes::set_waiting_timers(&running.cell);
-    let Some(answer) = fibers::wait(running.scheduler) else {
+    let Some(answer) = fibers::wait(running.scheduler, 0) else {
         failure::panic("a task waited outside of its fiber")
     };
     match running.cell.answered(answer) {

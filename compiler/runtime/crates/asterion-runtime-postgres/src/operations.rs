@@ -5,14 +5,14 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use asterion_runtime_io::handles::{self, Handle};
-use asterion_runtime_io::reactor::{self, Waited};
+use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::{text, values};
 
-use crate::pool::Pool;
+use crate::pool::{Pool, Usage};
 use crate::problems::Problem;
 use crate::sessions::{Isolation, Session};
 use crate::settings::Settings;
@@ -92,8 +92,15 @@ fn within(option: u64) -> Option<Arc<Session>> {
 #[must_use]
 pub fn open(options: u64) -> Pair {
     let settings = Settings::from_object(options);
-    let waited = reactor::wait_there(async move { Pool::open(settings?).await });
+    let waited = reactor::wait_there(Work::Database, async move { Pool::open(settings?).await });
     answer(waited, |pool| results::ok_object(POOLS.keep(pool)))
+}
+
+/// How much of the connections to each database is used now, in the order in which they were opened.
+#[must_use]
+pub fn usage() -> Vec<Usage> {
+    let pools: Vec<_> = POOLS.all().values().map(Arc::clone).collect();
+    pools.iter().map(|pool| pool.usage()).collect()
 }
 
 /// `Postgres.close(pool)`.
@@ -110,7 +117,7 @@ pub fn run(pool: u64, within: u64, query: u64) -> Pair {
     let pool = self::pool(pool);
     let session = self::within(within);
     let (text, values) = statement(query);
-    let waited = reactor::wait_there(async move {
+    let waited = reactor::wait_there(Work::Database, async move {
         match session {
             Some(session) => session.run(&text, &values).await,
             None => pool.take().await?.link.run(&text, &values).await,
@@ -144,7 +151,7 @@ pub fn begin(pool: u64, within: u64, isolation: u64) -> Pair {
         1 => Isolation::RepeatableRead,
         _ => Isolation::Serializable,
     };
-    let waited = reactor::wait_there(async move {
+    let waited = reactor::wait_there(Work::Database, async move {
         match outer {
             Some(outer) => outer.begin_inside(isolation).await,
             None => Session::begin(&pool, isolation).await,
@@ -159,7 +166,7 @@ pub fn begin(pool: u64, within: u64, isolation: u64) -> Pair {
 #[must_use]
 pub fn commit(transaction: u64) -> Pair {
     let session = open_session(transaction);
-    let waited = reactor::wait_there(async move { session.commit().await });
+    let waited = reactor::wait_there(Work::Database, async move { session.commit().await });
     answer(waited, |()| results::ok_number(0))
 }
 

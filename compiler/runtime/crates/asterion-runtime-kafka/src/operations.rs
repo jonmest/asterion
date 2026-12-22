@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use asterion_runtime_io::reactor::{self, Waited};
+use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
@@ -44,7 +44,7 @@ fn answer<T>(waited: Waited<Result<T, Problem>>, make: impl FnOnce(T) -> u64) ->
 #[must_use]
 pub fn open(options: u64) -> Pair {
     let settings = Settings::from_object(options);
-    let waited = reactor::wait_there(async move { Client::open(settings?).await });
+    let waited = reactor::wait_there(Work::Kafka, async move { Client::open(settings?).await });
     answer(waited, |client| {
         results::ok_object(CLIENTS.keep(Arc::new(client)))
     })
@@ -56,7 +56,7 @@ pub fn send(client: u64, messages: u64) -> Pair {
     let client = self::client(client);
     let messages = messages::elements(messages);
     let records = messages.into_iter().map(messages::record).collect();
-    let waited = reactor::wait_there(async move { client.send(records).await });
+    let waited = reactor::wait_there(Work::Kafka, async move { client.send(records).await });
     answer(waited, |places| {
         let places: Vec<u64> = places.iter().map(Place::object).collect();
         results::ok_object(values::object_array(&places))
@@ -68,7 +68,10 @@ pub fn send(client: u64, messages: u64) -> Pair {
 pub fn join(client: u64, group: u64) -> Pair {
     let client = self::client(client);
     let group = Group::from_object(group);
-    let waited = reactor::wait_there(async move { Member::join(&client, group).await });
+    let waited = reactor::wait_there(
+        Work::Kafka,
+        async move { Member::join(&client, group).await },
+    );
     answer(waited, |member| {
         results::ok_object(MEMBERS.keep(Arc::new(member)))
     })
@@ -78,7 +81,7 @@ pub fn join(client: u64, group: u64) -> Pair {
 #[must_use]
 pub fn next(member: u64) -> Pair {
     let member = self::member(member);
-    let waited = reactor::wait(async move { member.next().await });
+    let waited = reactor::wait(Work::Kafka, async move { member.next().await });
     answer(waited, |given| results::ok_object(given.object()))
 }
 
@@ -92,7 +95,7 @@ pub fn done(member: u64, place: u64) {
 pub fn leave(member: u64) -> Pair {
     let member = MEMBERS.remove(member);
     let member = member.unwrap_or_else(|| failure::panic(LEFT));
-    let waited = reactor::wait_there(async move { member.leave().await });
+    let waited = reactor::wait_there(Work::Kafka, async move { member.leave().await });
     results::answer(waited, |()| 0)
 }
 

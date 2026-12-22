@@ -107,6 +107,10 @@ const LIBRARY: &[(&str, &str)] = &[
         "std/http",
         include_str!("../../../../../stdlib/src/http.ast"),
     ),
+    (
+        "std/inspect",
+        include_str!("../../../../../stdlib/src/inspect.ast"),
+    ),
     ("std/log", include_str!("../../../../../stdlib/src/log.ast")),
     (
         "std/metrics",

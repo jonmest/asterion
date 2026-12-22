@@ -22,4 +22,4 @@ pub use layout::{
 pub use machine::Machine;
 pub use places::PlaceStep;
 pub use signals::{FAILED, FIBER_MARK, PANICKED, TOKEN_MARK};
-pub use table::{Returns, RuntimeFunction};
+pub use table::{FINGERPRINT, Returns, RuntimeFunction, StartMark};

@@ -184,9 +184,29 @@ impl<'context, 'core> Lowering<'context, 'core> {
 
     /// A new local with a value.
     pub(crate) fn assign(&mut self, name: &str, ty: Ty, value: Value) -> Lowered<Valued> {
-        let local = self.local_of(name, &ty)?;
+        let at = self.at;
+        if self.context.is_profiled {
+            self.at = self.place_of_new(&ty, &value);
+        }
+        let local = self.local_of(name, &ty);
+        self.at = at;
+        let local = local?;
         self.emit(Statement::Let(local, value));
         Ok(Valued { local, ty })
+    }
+
+    /// The place of the code that computes a value, which names its type if the value is a new
+    /// object, for the profile of the memory (PRG-57).
+    fn place_of_new(&mut self, ty: &Ty, value: &Value) -> Option<SiteId> {
+        let is_typed = matches!(value, Value::New { .. } | Value::Array(_))
+            || matches!((value, ty), (Value::Runtime(..), Ty::Array(_)));
+        if is_typed {
+            return self.context.sites.making(&ty.to_string(), self.at);
+        }
+        if matches!(value, Value::Closure(..)) {
+            return self.context.sites.making("function", self.at);
+        }
+        self.at
     }
 
     /// A new local with a number.

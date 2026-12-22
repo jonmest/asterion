@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::fs::File;
+use std::hint;
 use std::io;
 use std::mem;
 use std::os::fd::AsRawFd;
@@ -9,12 +10,17 @@ use std::os::unix::fs::FileExt;
 use std::ptr;
 use std::slice;
 
-use asterion_abi::{HEADER_SIZE, Header, RuntimeFunction, TRAILER_SIZE, Trailer};
+use asterion_abi::{HEADER_SIZE, Header, StartMark, TRAILER_SIZE, Trailer};
+use asterion_runtime_fibers::threads;
+use asterion_runtime_inspect as inspect;
 use asterion_runtime_objects::memory;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::trace;
 
 use crate::table::{TABLE, Table};
+
+/// What tells the compiler which version of the runtime library this is.
+static MARK: StartMark = StartMark::HERE;
 
 /// A compiled program in memory.
 pub(crate) struct Image {
@@ -58,8 +64,8 @@ pub(crate) fn load() -> Result<Image, Problem> {
         .ok_or(Problem::NoImage)?;
     file.read_exact_at(&mut bytes, at).map_err(Problem::Read)?;
     let trailer = Trailer::read(&bytes).ok_or(Problem::NoImage)?;
-    let functions = u64::try_from(RuntimeFunction::ALL.len()).unwrap_or_default();
-    if trailer.functions != functions || u64::try_from(size_of::<Table>()) != Ok(functions * 8) {
+    // The compiler looks for the mark in the file, so it has to stay there.
+    if trailer.fingerprint != hint::black_box(&MARK).fingerprint() {
         return Err(Problem::OtherRuntime);
     }
     let base = map(&file, &trailer)?;
@@ -101,7 +107,7 @@ impl Image {
         let size = size_of::<Table>();
         // SAFETY: `Table` is `repr(C)` and holds only function pointers, so its bytes can be
         // read; the image has room for `size` bytes at the place of the table, as checked by the
-        // number of functions in `load`.
+        // fingerprint in `load`.
         let bytes = unsafe { slice::from_raw_parts(table, size) };
         memory::copy(self.base, offset(self.header.table), bytes);
         for fixup in 0..self.header.fixup_count {
@@ -132,6 +138,18 @@ impl Image {
         let size = usize::try_from(self.header.calls_size).unwrap_or_default();
         trace::install(
             memory::bytes(self.base, offset(self.header.calls), size),
+            self.base,
+        );
+    }
+
+    /// Hands the places of the code to the part that makes profiles, as `install_calls` does, and
+    /// notes where the code is.
+    pub(crate) fn install_lines(&self) {
+        let start = self.address(self.header.code);
+        threads::set_code(start, start + self.header.code_size);
+        let size = usize::try_from(self.header.lines_size).unwrap_or_default();
+        inspect::install(
+            memory::bytes(self.base, offset(self.header.lines), size),
             self.base,
         );
     }

@@ -9,7 +9,7 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::{text, values};
 
 use super::problems::{self, Call, FileProblem};
-use crate::reactor;
+use crate::reactor::{self, Work};
 use crate::results;
 
 /// Runs work with a path on a thread for work that blocks, and makes its answer. A failure names
@@ -20,7 +20,7 @@ pub(super) fn with_path<T: Send + 'static>(
     make: impl FnOnce(T) -> u64,
 ) -> Pair {
     let given = path.to_owned();
-    let waited = reactor::wait_blocking(move || work(&given));
+    let waited = reactor::wait_blocking(Work::File, move || work(&given));
     results::answer(waited, |result| match result {
         Ok(value) => make(value),
         Err(problem) => results::err(results::error(path, problem.object())),

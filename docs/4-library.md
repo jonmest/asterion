@@ -3574,6 +3574,77 @@ fn pow(value: i8, exponent: u32) -> i8
 fn checked_pow(value: i8, exponent: u32) -> Option[i8]
 ```
 
+## `std/inspect`
+Looking into a program while it runs: what every task does, where the time of the processor goes, and which objects fill the memory.  What these functions give shows the insides of a program: its functions, its files, and how much it has to do. A route that answers with it has to be closed to everybody but the people who run the program.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Looking into the program itself. Only a native program can.
+pub effect Inspect {
+  /// Every task with what it waits for, for how long, and its calls, as text for a person. Tasks
+  /// that do the same at the same place are written once.
+  fn tasks() -> String
+  /// Waits for `time`, and gives a profile of what the program used the processor for meanwhile. It
+  /// is a file in the format of pprof.
+  fn processor(time: Duration) -> Array[u8] does Fail[InspectError]
+  /// A profile of the objects that live, by their types and by the code that made them, as a file
+  /// in the format of pprof. It is made from samples, so the numbers are estimates.
+  fn memory() -> Array[u8]
+  /// How much of the machine the program uses now.
+  fn numbers() -> Numbers
+}
+
+/// Why there is no profile of the processor.
+pub type InspectError =
+  /// Another one is being made. There can only be one at a time.
+  | Busy
+  /// The system does not give the timers for it.
+  | NoTimer
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// How much of the machine a program uses.
+pub type Numbers = {
+  /// The memory that the program has from the system, in bytes.
+  memory: i64,
+  /// The tasks that have not ended.
+  tasks: i64,
+  /// The threads that run tasks, and those of them that run one now.
+  threads: i64,
+  busy: i64,
+  /// Everything that counts for the limit of open files of the system, and the part of it that are
+  /// connections of the network, also those that wait for others.
+  files: i64,
+  connections: i64,
+  /// The databases that `std/postgres` is connected to.
+  databases: Array[DatabaseNumbers],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How much of the connections to a database a program uses.
+pub type DatabaseNumbers = {
+  /// The host, the port, and the name of the database, such as `localhost:5432/shop`.
+  address: String,
+  /// The connections that are open, and those of them that are used now.
+  connections: i64,
+  busy: i64,
+  /// The tasks that wait for a connection.
+  waiting: i64,
+  /// How many connections can be open.
+  most: i64,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Sets gauges whose names start with `asterion_` to the numbers of now. Called right before
+/// `metrics.page()`, it puts them on the page.
+fn measure() -> Unit does Inspect, Metrics
+```
+
 ## `std/json`
 JSON values, how they are read from text and written as text, and how values of other types become JSON and back.
 

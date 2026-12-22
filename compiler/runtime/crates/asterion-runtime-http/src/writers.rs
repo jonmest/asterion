@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_runtime_io::handles::{self, Handle};
-use asterion_runtime_io::reactor;
+use asterion_runtime_io::reactor::{self, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -171,7 +171,9 @@ pub fn write(writer: u64, bytes: u64) -> Pair {
         };
         return done(value);
     }
-    let waited = reactor::wait(async move { parts.send(Bytes::from(bytes)).await.is_ok() });
+    let waited = reactor::wait(Work::BodyWritten, async move {
+        parts.send(Bytes::from(bytes)).await.is_ok()
+    });
     results::answer(waited, |sent| {
         if sent {
             results::ok_number(0)
@@ -208,7 +210,7 @@ pub fn reply(writer: u64) -> Pair {
         };
         Ok((answer, found.url.clone()))
     });
-    let waited = reactor::wait(answer);
+    let waited = reactor::wait(Work::Answer, answer);
     results::answer(waited, |answered| match answered {
         Ok(Ok(response)) => client::stream_of(response, &url),
         Ok(Err(problem)) => problem.failure(&url),

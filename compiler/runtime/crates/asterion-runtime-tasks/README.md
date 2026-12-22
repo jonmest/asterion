@@ -30,7 +30,8 @@ turns, and the one way in which work outside of the program waits for a task (de
 - **`shared/`.** What tasks share: channels, publishers, locks, and the turns of a `handle` whose
   clauses tasks run at the same time.
 - **`waiting/`.** Waking tasks (`waking.rs`), the lines of what tasks wait for and the message when
-  every task of a simulation waits (`lines.rs`), and work outside of the program (`outside.rs`).
+  every task of a simulation waits (`lines.rs`), work outside of the program (`outside.rs`), and what
+  every task does now, for a person who asks (`seen.rs`).
 - **`stopping.rs`.** Whether the system asked the program to stop, and the stop signal that then
   passes through the rest of `main`. The thread that waits for the signals of the system is part of
   the start program; it only calls `ask` and `stop_main`.
@@ -58,7 +59,7 @@ turns, and the one way in which work outside of the program waits for a task (de
   task marks what it reaches as shared, so that its counts change atomically from then on (the
   scheme of Lean 4, decision 0027).
 - **The park interface.** Work outside of the program, such as input and output on the threads of
-  Tokio, waits for a task with `park`: it starts the work with a `Deliver`, which may be called on
+  Tokio, waits for a task with `park`: it says which kind of `Work` it is and starts it with a `Deliver`, which may be called on
   any thread and makes the task ready at once, and gives back an `Abort`, which stops the work if
   the task is cancelled first. `in_task` says whether a task runs at all; outside of tasks the
   thread waits for the work itself. `tokio` gives the runtime of Tokio that the threads of `main`

@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use asterion_runtime_fibers::fibers::{self, Step};
-use asterion_runtime_fibers::stack;
+use asterion_runtime_fibers::{stack, threads};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use tokio::runtime::{Builder, Runtime};
@@ -29,7 +29,11 @@ pub fn tokio() -> &'static Runtime {
         Builder::new_multi_thread()
             .enable_time()
             .enable_io()
-            .on_thread_start(stack::guard_fibers_of_this_thread)
+            .on_thread_start(|| {
+                stack::guard_fibers_of_this_thread();
+                threads::enter();
+            })
+            .on_thread_stop(threads::leave)
             .build()
             .unwrap_or_else(|_| failure::panic("the threads for tasks could not start"))
     })
@@ -162,7 +166,7 @@ pub(super) fn step(cell: &Arc<Cell>) -> Arc<Cell> {
                 return running.cell;
             }
             Step::Waits(target) => {
-                answer = fibers::wait(target).unwrap_or_else(|| {
+                answer = fibers::wait(target, fiber).unwrap_or_else(|| {
                     failure::panic(
                         "code inside `async.simulate` waited on a task or handler from outside",
                     )

@@ -124,17 +124,31 @@ impl<'table> Calls<'table> {
     /// The position of the place of the call that the address `after` comes after.
     #[must_use]
     pub fn find(&self, after: u32) -> Option<u32> {
+        let position = self.first_from(after)?;
+        let is_found = position < self.count && word(self.bytes, COUNTS + position)? == after;
+        is_found.then(|| word(self.bytes, COUNTS + self.count + position))?
+    }
+
+    /// In a table of the places where code starts, not of calls ([`Header::lines`](crate::Header)):
+    /// the position of the place that the code at `address` belongs to.
+    #[must_use]
+    pub fn before(&self, address: u32) -> Option<u32> {
+        let position = self.first_from(address.checked_add(1)?)?.checked_sub(1)?;
+        word(self.bytes, COUNTS + self.count + position)
+    }
+
+    /// The position of the first address that is not below `address`.
+    fn first_from(&self, address: u32) -> Option<usize> {
         let (mut low, mut high) = (0, self.count);
         while low < high {
             let middle = low.midpoint(high);
-            if word(self.bytes, COUNTS + middle)? < after {
+            if word(self.bytes, COUNTS + middle)? < address {
                 low = middle + 1;
             } else {
                 high = middle;
             }
         }
-        let is_found = low < self.count && word(self.bytes, COUNTS + low)? == after;
-        is_found.then(|| word(self.bytes, COUNTS + self.count + low))?
+        Some(low)
     }
 
     /// The place at a position.
@@ -198,6 +212,10 @@ mod tests {
         }
         for other in [0, 41, 89, 91, u32::MAX] {
             assert_eq!(table.find(other), None);
+        }
+        assert_eq!(table.before(39), None);
+        for (address, place) in [(40, 1), (51, 1), (52, 0), (89, 0), (90, 1), (1000, 1)] {
+            assert_eq!(table.before(address), Some(place), "{address}");
         }
         assert_eq!(table.place(0), Some(places[0]));
         assert_eq!(table.place(1), Some(places[1]));

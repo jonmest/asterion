@@ -15,6 +15,7 @@ use asterion_runtime_panics::caught;
 
 use super::super::cells::{self, Cell, NewTask};
 use super::super::kept;
+use super::super::outside::Work;
 use super::super::scheduler::{Place, TimerKey};
 use super::super::waking::{wake_waiter, wake_waiter_alone};
 use super::super::{Clock, Id, Native, World, hand_over, native, registry, with};
@@ -88,7 +89,7 @@ pub(crate) enum Reason {
     /// The turn of a handler (EFF-33), which a cancelled task still waits for.
     Turn,
     /// Work outside of the program, such as input or output.
-    Outside,
+    Outside(Work),
 }
 
 /// Whether a task is cancelled.

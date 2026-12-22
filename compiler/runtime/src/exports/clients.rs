@@ -9,5 +9,5 @@ pub(crate) use kafka::{
 };
 pub(crate) use postgres::{
     ast_postgres_begin, ast_postgres_close, ast_postgres_commit, ast_postgres_finish,
-    ast_postgres_open, ast_postgres_run,
+    ast_postgres_open, ast_postgres_run, pools,
 };

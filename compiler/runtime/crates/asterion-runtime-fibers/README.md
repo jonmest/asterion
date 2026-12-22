@@ -17,6 +17,13 @@ uses `asterion-abi`, `asterion-runtime-objects`, `corosensei`, and `libc`.
   area of the stack of the program, or of the fiber that runs on the thread (`enter_fiber`,
   `leave_fiber`), from other faults and turns it into a panic (EXP-48). Each thread that runs code
   of the program needs `guard_this_thread` or `guard_fibers_of_this_thread`.
+- **`readable.rs`.** Reads a word that may not be there: the handler of `SIGSEGV` goes on after such
+  a fault.
+- **`asleep.rs`.** Where a fiber that waits stopped, and since when, for the list of what every task
+  does (PRG-55).
+- **`threads.rs`.** The threads that run the program, and what they do now, asked with `SIGPROF`:
+  for the calls of a task that runs, and, by a timer of each thread, for the samples of a profile
+  (PRG-56). `ring.rs` is the room for the samples of a thread.
 - **`calls.rs`.** `calls::call` is the only way into compiled code from the runtime library: the code
   of a closure, with its handlers and up to eight arguments.
 

@@ -44,6 +44,10 @@ const SYSTEM_EFFECTS: &[SystemEffect] = &[
     CONSOLE,
     STANDARD_ERROR,
     SystemEffect {
+        module: "std/inspect",
+        name: "Inspect",
+    },
+    SystemEffect {
         module: "std/env",
         name: "Env",
     },

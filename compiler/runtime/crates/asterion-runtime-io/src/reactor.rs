@@ -14,6 +14,7 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::Parked;
+pub use asterion_runtime_tasks::Work;
 use tokio::runtime::{Handle, Runtime};
 use tokio::task;
 
@@ -42,14 +43,14 @@ fn block_on<T>(future: impl Future<Output = T>) -> T {
     }
 }
 
-/// Waits until `future` is done, and gives back what it gave.
-pub fn wait<T, F>(future: F) -> Waited<T>
+/// Waits until `future`, which does `work`, is done, and gives back what it gave.
+pub fn wait<T, F>(work: Work, future: F) -> Waited<T>
 where
     T: Send + 'static,
     F: Future<Output = T> + Send + 'static,
 {
     let mut future = Some(future);
-    let parked = tasks::park(|deliver| {
+    let parked = tasks::park(work, |deliver| {
         let Some(future) = future.take() else {
             failure::panic("a future was started twice")
         };
@@ -83,9 +84,10 @@ where
     }
 }
 
-/// Waits for `work` on the threads of the reactor only. The timers and connections of a client can
-/// only be made there, so the first poll, which is on the thread of the task, does nothing.
-pub fn wait_there<T, F>(work: F) -> Waited<T>
+/// Waits as `wait` does, for a future that runs on the threads of the reactor only. The timers and
+/// connections of a client can only be made there, so the first poll, which is on the thread of the
+/// task, does nothing.
+pub fn wait_there<T, F>(work: Work, future: F) -> Waited<T>
 where
     T: Send + 'static,
     F: Future<Output = T> + Send + 'static,
@@ -99,22 +101,23 @@ where
         context.waker().wake_by_ref();
         Poll::Pending
     });
-    wait(async move {
+    wait(work, async move {
         there.await;
-        work.await
+        future.await
     })
 }
 
-/// Runs `work`, which blocks its thread, on a thread of Tokio for such work, and waits for it.
-pub fn wait_blocking<T, W>(work: W) -> Waited<T>
+/// Runs `code`, which does `work` and blocks its thread, on a thread of Tokio for such work, and
+/// waits for it.
+pub fn wait_blocking<T, W>(work: Work, code: W) -> Waited<T>
 where
     T: Send + 'static,
     W: FnOnce() -> T + Send + 'static,
 {
     if !tasks::in_task() {
-        return Waited::Done(work());
+        return Waited::Done(code());
     }
-    match wait(tokio().spawn_blocking(work)) {
+    match wait(work, tokio().spawn_blocking(code)) {
         Waited::Done(Ok(value)) => Waited::Done(value),
         Waited::Done(Err(_)) => failure::panic("work for the file system stopped"),
         Waited::Stopped(stop) => Waited::Stopped(stop),
@@ -123,12 +126,15 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{Waited, wait, wait_blocking, wait_there};
+    use super::{Waited, Work, wait, wait_blocking, wait_there};
 
     #[test]
     fn outside_of_tasks_the_thread_waits() {
-        assert!(matches!(wait(async { 7 }), Waited::Done(7)));
-        assert!(matches!(wait_there(async { 9 }), Waited::Done(9)));
-        assert!(matches!(wait_blocking(|| 8), Waited::Done(8)));
+        assert!(matches!(wait(Work::File, async { 7 }), Waited::Done(7)));
+        assert!(matches!(
+            wait_there(Work::File, async { 9 }),
+            Waited::Done(9)
+        ));
+        assert!(matches!(wait_blocking(Work::File, || 8), Waited::Done(8)));
     }
 }

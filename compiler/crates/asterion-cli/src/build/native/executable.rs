@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use asterion_codegen_native::Machine;
+use asterion_codegen_native::{Machine, StartMark};
 use asterion_compile::{Library, PackageTarget, Program};
 use asterion_mir_counts::Slip;
 use asterion_mir_verify::Stage;
@@ -408,21 +408,24 @@ fn runtime_path(start: Start, machine: Machine) -> io::Result<PathBuf> {
 /// The start program of the runtime library for a machine. `None` after the problem was shown.
 fn runtime(start: Start, machine: Machine, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
     let path = runtime_path(start, machine)?;
+    let shown = path.display();
     match disk::read(&path) {
-        Ok(bytes) if Machine::of_executable(&bytes) == Some(machine) => Ok(Some(bytes)),
-        Ok(_) => {
-            writeln!(
-                err,
-                "error: the runtime library at {} is not for {}",
-                path.display(),
-                machine.name()
-            )?;
-            Ok(None)
-        }
+        Ok(bytes) if Machine::of_executable(&bytes) != Some(machine) => writeln!(
+            err,
+            "error: the runtime library at {shown} is not for {}",
+            machine.name()
+        )?,
+        Ok(bytes) if !StartMark::is_in(&bytes) => writeln!(
+            err,
+            "error: the runtime library at {shown} was built for another version of `asterion`\n  \
+             `{}` builds the one that fits",
+            starts::recipe(start, machine)
+        )?,
+        Ok(bytes) => return Ok(Some(bytes)),
         Err(error) => {
-            let reason = format!("{}: {error}", path.display());
+            let reason = format!("{shown}: {error}");
             writeln!(err, "error: {}", starts::missing(start, machine, &reason))?;
-            Ok(None)
         }
     }
+    Ok(None)
 }

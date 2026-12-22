@@ -14,10 +14,14 @@
 
 use std::arch::asm;
 use std::hint;
+use std::iter;
+use std::ops::Range;
 use std::ptr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use asterion_runtime_objects::memory;
+
+use crate::readable;
 
 /// The frame pointer of the function that this is written in.
 #[cfg(target_arch = "x86_64")]
@@ -89,12 +93,42 @@ impl Frame {
         is_frame.then(|| Frame::at(self.base))
     }
 
+    /// `outer` for a walk that may start anywhere: it touches only memory that is there.
+    fn outer_if_there(self) -> Option<Frame> {
+        let after = readable::word(self.base.wrapping_add(8));
+        (after != 0).then(|| Frame::of(readable::word(self.base), after))
+    }
+
+    /// The call with these two words.
+    pub(crate) fn of(base: u64, after: u64) -> Frame {
+        Frame { base, after }
+    }
+
+    /// The two words of the call.
+    pub(crate) fn words(self) -> (u64, u64) {
+        (self.base, self.after)
+    }
+
+    /// Whether the code that made the call has its frame on this stack.
+    pub(crate) fn is_on(self, stack: &Range<usize>) -> bool {
+        usize::try_from(self.base).is_ok_and(|base| stack.contains(&base))
+    }
+
     fn at(base: u64) -> Frame {
         Frame {
             base: memory::read(base, 0),
             after: memory::read(base, 8),
         }
     }
+}
+
+/// The most calls that `walk` goes through.
+const MOST_STEPS: usize = 4096;
+
+/// The calls from `start` on, the innermost first. Unlike the walk of a panic, this one may start
+/// from what a signal interrupted, and end too early or go wrong without harm.
+pub(crate) fn walk(start: Frame) -> impl Iterator<Item = Frame> {
+    iter::successors(Some(start), |frame| frame.outer_if_there()).take(MOST_STEPS)
 }
 
 /// Runs `code`, whose calls lead on to `outer` and not to the caller of this function.
@@ -156,7 +190,8 @@ fn interrupted_frame(context: &libc::ucontext_t) -> Option<Frame> {
 mod tests {
     use std::iter;
 
-    use super::{Frame, linked};
+    use super::{Frame, linked, walk};
+    use crate::stack;
 
     #[inline(never)]
     fn frames_from_here() -> Vec<Frame> {
@@ -176,5 +211,17 @@ mod tests {
         assert_eq!(caller, 7);
         assert!(found.contains(&outer), "{found:?}");
         assert_eq!(found.last(), Some(&outer));
+    }
+
+    // [PRG-55]
+    #[test]
+    fn a_walk_from_any_number_ends() {
+        stack::guard_this_thread();
+        for base in [1, 8, 1 << 45, u64::MAX, u64::MAX - 7] {
+            let start = Frame { base, after: 9 };
+            assert_eq!(walk(start).collect::<Vec<_>>(), [start]);
+        }
+        let around = Frame::here();
+        assert_eq!(walk(around).nth(1), around.outer());
     }
 }
