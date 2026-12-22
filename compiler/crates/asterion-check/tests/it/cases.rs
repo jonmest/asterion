@@ -771,6 +771,10 @@ fn a_missing_function_that_other_languages_have_says_what_to_write() {
         ("[1, 2].chunked(2)", "`items.chunks(size)`"),
         ("(0..5).rev()", "`(0..10).reverse()`"),
         ("(0..5).len()", "write `(0..10).to_array()` first"),
+        ("2.5.to_fixed(2)", "`value.with_places(2)`"),
+        ("i32.MAX", "`i32.largest()`"),
+        ("i32.MIN", "`i32.smallest()`"),
+        ("f64.PI", "`f64.pi()`"),
     ];
     for (call, note) in cases {
         let program = format!("fn f() -> Unit {{ let _ = {call} }}");

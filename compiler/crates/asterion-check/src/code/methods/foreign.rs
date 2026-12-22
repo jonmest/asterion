@@ -1,5 +1,7 @@
 //! Names that functions have in other languages, and what to write instead.
 
+use asterion_resolve::Primitive;
+
 /// Functions of arrays and lists.
 const ITEMS: &[(&[&str], &str)] = &[
     (
@@ -130,6 +132,48 @@ const TEXT: &[(&[&str], &str)] = &[
     (&["strip"], "write `text.trim()`"),
 ];
 
+/// Functions of numbers.
+const NUMBERS: &[(&[&str], &str)] = &[
+    (
+        &["to_fixed", "toFixed", "round_to", "format", "to_precision"],
+        "a text with two decimal places is `value.with_places(2)`",
+    ),
+    (
+        &["MAX", "MAX_VALUE", "max_value", "maximum"],
+        "the largest value is `i32.largest()`",
+    ),
+    (
+        &["MIN", "MIN_VALUE", "min_value", "minimum"],
+        "the smallest value is `i32.smallest()`",
+    ),
+    (&["PI"], "write `f64.pi()`"),
+    (
+        &["hex", "to_radix", "to_string_radix"],
+        "the number in hexadecimal digits is `value.to_hex()`",
+    ),
+    (
+        &["from_hex", "from_str_radix"],
+        "hexadecimal digits are read with `i32.parse_hex(text)`",
+    ),
+];
+
+/// Functions of exact numbers.
+const DECIMALS: &[(&[&str], &str)] = &[
+    (
+        &["to_f64", "to_float", "to_double"],
+        "not every `Decimal` is exactly an `f64`, so write `value.round_to_f64()`, which gives the \
+         nearest one",
+    ),
+    (
+        &["div", "divide", "divided_by"],
+        "a division says how many decimal places it keeps: `value.divided(divisor, 2)`",
+    ),
+    (
+        &["to_fixed", "toFixed", "round_to", "format"],
+        "a text with two decimal places is `value.with_places(2)`",
+    ),
+];
+
 /// What to write instead of a function `name` of the type `owner`, if another language has it.
 pub(super) fn advice(owner: &str, name: &str) -> Option<&'static str> {
     let known: &[&[_]] = if owner == "String" {
@@ -140,6 +184,10 @@ pub(super) fn advice(owner: &str, name: &str) -> Option<&'static str> {
         &[ITEMS, NEW_ARRAYS]
     } else if owner == "Range" {
         &[RANGE]
+    } else if owner == "Decimal" {
+        &[DECIMALS]
+    } else if Primitive::named(owner).is_some_and(Primitive::is_number) {
+        &[NUMBERS]
     } else {
         return None;
     };

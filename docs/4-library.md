@@ -2315,20 +2315,18 @@ Exact numbers with decimal places.
 - `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
-/// Why a `Decimal` cannot be written as text.
-pub type DecimalError =
-  /// The number has more decimal places than were asked for.
-  | TooManyPlaces
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-```ml
 /// 0
 fn zero() -> Decimal
 
 /// A whole number.
 fn from(number: i64) -> Decimal
+
+/// The number that `"${number}"` shows: `0.1` is exactly 0.1. `None` for `NaN` and the infinite
+/// numbers.
+fn from_f64(number: f64) -> Option[Decimal]
+
+/// The nearest `f64`. A number beyond the largest `f64` becomes infinity.
+fn round_to_f64(value: local Decimal) -> f64
 
 /// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
 /// spaces, and there are digits on both sides of a `.`.
@@ -2337,8 +2335,12 @@ fn parse(text: local String) -> Decimal does Fail[ParseError]
 /// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
 fn decimal_places(value: local Decimal) -> usize
 
-/// The number with exactly `places` digits after the `.`, such as `1.50`.
-fn with_places(value: local Decimal, places: usize) -> String does Fail[DecimalError]
+/// The number as text with exactly `places` digits after the `.`, such as `1.50`. It is rounded as
+/// `rounded` does if it has more.
+fn with_places(value: local Decimal, places: usize) -> String
+
+/// `value` without its sign.
+fn abs(value: local Decimal) -> Decimal
 
 /// The nearest number with at most `places` digits after the `.`. In the middle between two, it is
 /// the one that is further from 0: `2.345` with two places is `2.35`.
@@ -2752,6 +2754,21 @@ Functions for `f32`.
 /// spaces. The result is the nearest number of the type.
 fn parse(text: local String) -> f32 does Fail[ParseError]
 
+/// The number as text with exactly `places` digits after the `.`. It rounds the digits that
+/// `"${value}"` shows, and in the middle between two, it takes the one that is further from 0:
+/// `1.005` with two places is `1.01`. `NaN` and the infinite numbers have no digits and stay as they
+/// are.
+fn with_places(value: f32, places: usize) -> String
+
+/// The circumference of a circle divided by its diameter, 3.1415927.
+fn pi() -> f32
+
+/// The smallest finite value of the type, -3.4028235e38.
+fn smallest() -> f32
+
+/// The largest finite value of the type, 3.4028235e38.
+fn largest() -> f32
+
 /// The square root. A negative number gives `NaN`.
 fn sqrt(value: f32) -> f32
 
@@ -2843,6 +2860,26 @@ Functions for `f64`.
 /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
 /// spaces. The result is the nearest number of the type.
 fn parse(text: local String) -> f64 does Fail[ParseError]
+
+/// The number as text with exactly `places` digits after the `.`. It rounds the digits that
+/// `"${value}"` shows, and in the middle between two, it takes the one that is further from 0:
+/// `1.005` with two places is `1.01`. `NaN` and the infinite numbers have no digits and stay as they
+/// are.
+///
+/// ```ml
+/// assert(2.5.with_places(2) == "2.50")
+/// assert((2.0 / 3.0).with_places(1) == "0.7")
+/// ```
+fn with_places(value: f64, places: usize) -> String
+
+/// The circumference of a circle divided by its diameter, 3.141592653589793.
+fn pi() -> f64
+
+/// The smallest finite value of the type, -1.7976931348623157e308.
+fn smallest() -> f64
+
+/// The largest finite value of the type, 1.7976931348623157e308.
+fn largest() -> f64
 
 /// The square root. A negative number gives `NaN`.
 fn sqrt(value: f64) -> f64
@@ -5332,6 +5369,19 @@ Functions for `i16`.
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> i16 does Fail[ParseError]
 
+/// The smallest value of the type, -32768.
+fn smallest() -> i16
+
+/// The largest value of the type, 32767.
+fn largest() -> i16
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
+fn to_hex(value: i16) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
+/// in the text, not even `0x`.
+fn parse_hex(text: local String) -> i16 does Fail[ParseError]
+
 fn to_i32(value: i16) -> i32
 
 fn to_i64(value: i16) -> i64
@@ -5441,6 +5491,23 @@ Functions for `i32`.
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> i32 does Fail[ParseError]
+
+/// The smallest value of the type, -2147483648.
+fn smallest() -> i32
+
+/// The largest value of the type, 2147483647.
+fn largest() -> i32
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
+///
+/// ```ml
+/// assert(255.to_hex() == "ff")
+/// ```
+fn to_hex(value: i32) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
+/// in the text, not even `0x`.
+fn parse_hex(text: local String) -> i32 does Fail[ParseError]
 
 fn to_i64(value: i32) -> i64
 
@@ -5552,6 +5619,19 @@ Functions for `i64`.
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> i64 does Fail[ParseError]
 
+/// The smallest value of the type, -9223372036854775808.
+fn smallest() -> i64
+
+/// The largest value of the type, 9223372036854775807.
+fn largest() -> i64
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
+fn to_hex(value: i64) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
+/// in the text, not even `0x`.
+fn parse_hex(text: local String) -> i64 does Fail[ParseError]
+
 fn round_to_f64(value: i64) -> f64
 
 fn round_to_f32(value: i64) -> f32
@@ -5661,6 +5741,19 @@ Functions for `i8`.
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> i8 does Fail[ParseError]
+
+/// The smallest value of the type, -128.
+fn smallest() -> i8
+
+/// The largest value of the type, 127.
+fn largest() -> i8
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
+fn to_hex(value: i8) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
+/// in the text, not even `0x`.
+fn parse_hex(text: local String) -> i8 does Fail[ParseError]
 
 fn to_i16(value: i8) -> i16
 
@@ -6533,6 +6626,17 @@ fn get_or_else[K: Ord, V, E](
 
 /// A map where the value for `key` is replaced by calling `change` on the old value, if there
 /// was one, or `None`. If an equal key by `Ord` is already in the map, that earlier key stays.
+///
+/// The map still has the old value while `change` runs, so `change` copies an array that it makes
+/// longer. `items.group_by(key)` puts all elements into groups without that, and a list grows
+/// with `[item, ..old]`, which copies nothing.
+///
+/// ```ml
+/// import std/map
+///
+/// let counts = map.from_array([("a", 2)])
+/// assert(counts.update("a", fn(old) old.unwrap_or(0) + 1).get("a") == Some(3))
+/// ```
 fn update[K: Ord, V, E](
   map: local Map[K, V],
   key: K,
@@ -11031,6 +11135,19 @@ Functions for `u16`.
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> u16 does Fail[ParseError]
 
+/// The smallest value of the type, 0.
+fn smallest() -> u16
+
+/// The largest value of the type, 65535.
+fn largest() -> u16
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`.
+fn to_hex(value: u16) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
+/// text, not even `0x`.
+fn parse_hex(text: local String) -> u16 does Fail[ParseError]
+
 fn to_i32(value: u16) -> i32
 
 fn to_i64(value: u16) -> i64
@@ -11124,6 +11241,19 @@ Functions for `u32`.
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> u32 does Fail[ParseError]
+
+/// The smallest value of the type, 0.
+fn smallest() -> u32
+
+/// The largest value of the type, 4294967295.
+fn largest() -> u32
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`.
+fn to_hex(value: u32) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
+/// text, not even `0x`.
+fn parse_hex(text: local String) -> u32 does Fail[ParseError]
 
 fn to_i64(value: u32) -> i64
 
@@ -11219,6 +11349,19 @@ Functions for `u64`.
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> u64 does Fail[ParseError]
 
+/// The smallest value of the type, 0.
+fn smallest() -> u64
+
+/// The largest value of the type, 18446744073709551615.
+fn largest() -> u64
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`.
+fn to_hex(value: u64) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
+/// text, not even `0x`.
+fn parse_hex(text: local String) -> u64 does Fail[ParseError]
+
 fn round_to_f64(value: u64) -> f64
 
 fn round_to_f32(value: u64) -> f32
@@ -11313,6 +11456,19 @@ Functions for `u8`.
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> u8 does Fail[ParseError]
 
+/// The smallest value of the type, 0.
+fn smallest() -> u8
+
+/// The largest value of the type, 255.
+fn largest() -> u8
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`.
+fn to_hex(value: u8) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
+/// text, not even `0x`.
+fn parse_hex(text: local String) -> u8 does Fail[ParseError]
+
 fn to_i16(value: u8) -> i16
 
 fn to_i32(value: u8) -> i32
@@ -11406,6 +11562,19 @@ Functions for `usize`.
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> usize does Fail[ParseError]
+
+/// The smallest value of the type, 0.
+fn smallest() -> usize
+
+/// The largest value of the type, 9007199254740991.
+fn largest() -> usize
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`.
+fn to_hex(value: usize) -> String
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
+/// text, not even `0x`.
+fn parse_hex(text: local String) -> usize does Fail[ParseError]
 
 fn to_i64(value: usize) -> i64
 

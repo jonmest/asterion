@@ -1,6 +1,6 @@
 /// Functions for `u32`.
 
-import std/number with ParseError
+import std/number with ParseError, hex
 
 extern "intrinsic" {
   fn is_whole_number(text: local String) -> Bool does ()
@@ -35,6 +35,21 @@ pub fn parse(text: local String) -> u32 does Fail[ParseError] {
     Fail.raise(ParseError.OutOfRange)
   }
   read_u32(text)
+}
+
+/// The smallest value of the type, 0.
+pub fn smallest() -> u32 { 0 }
+
+/// The largest value of the type, 4294967295.
+pub fn largest() -> u32 { 4294967295 }
+
+/// The number in hexadecimal digits, with small letters: 255 is `ff`.
+pub fn to_hex(value: u32) -> String { hex(value.to_u64()) }
+
+/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
+/// text, not even `0x`.
+pub fn parse_hex(text: local String) -> u32 does Fail[ParseError] {
+  number.parse_hex(text).try_to_u32().or_fail(ParseError.OutOfRange)
 }
 
 pub fn to_i64(value: u32) -> i64 { convert_u32_to_i64(value) }

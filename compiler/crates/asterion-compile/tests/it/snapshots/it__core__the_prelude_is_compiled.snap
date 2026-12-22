@@ -3450,20 +3450,16 @@ fn impl Iter for Set[T].next[T](#0 self: Set[T], #1 state: (Array[T], usize)) {
     false => Option[(T, (Array[T], usize))].None { }
   }
 }
-fn impl Eq for DecimalError.eq(#0 self: DecimalError, #1 other: DecimalError) match #0 {
-  TooManyPlaces{} => match #1 {
-    TooManyPlaces{} => true
-  }
-}
-fn impl Debug for DecimalError.debug(#0 self: DecimalError) match #0 {
-  TooManyPlaces{} => join("TooManyPlaces")
-}
-fn impl Display for DecimalError.display(#0 self: DecimalError) "this number has more decimal places"
 fn zero() Decimal { negative: false, digits: List[i32].of(), places: 0usize }
 fn from(#0 number: i64) match try #1 handler: Fail[ParseError] parse(join(i64.text(#0))) with #1 {
   Ok{_0: #2 decimal: Decimal} => #2
   Err{_0: _} => zero()
 }
+fn from_f64(#0 number: f64) match is_finite(#0) {
+  true => ok[Decimal, ParseError](try #1 handler: Fail[ParseError] parse(without_exponent(join(f64.text(#0)))) with #1)
+  false => Option[Decimal].None { }
+}
+fn round_to_f64(#0 value: Decimal) read_f64(text(#0, #0.places))
 fn parse(#0 text: String) does Fail[ParseError] {
   let #1 characters: Array[Char] = chars(#0)
   let #2 negative: Bool = match usize.greater(len[Char](#1), 0usize) {
@@ -3528,13 +3524,8 @@ fn parse(#0 text: String) does Fail[ParseError] {
   normal(#2, #4, #6)
 }
 fn decimal_places(#0 value: Decimal) #0.places
-fn with_places(#0 value: Decimal, #1 places: usize) does Fail[DecimalError] {
-  match usize.greater(#0.places, #1) {
-    true => perform Fail[DecimalError].raise(DecimalError.TooManyPlaces { })
-    false => ()
-  }
-  text(#0, #1)
-}
+fn with_places(#0 value: Decimal, #1 places: usize) text(rounded(#0, #1), #1)
+fn abs(#0 value: Decimal) Decimal { negative: false, digits: #0.digits, places: #0.places }
 fn rounded(#0 value: Decimal, #1 places: usize) match usize.less_or_equal(#0.places, #1) {
   true => Decimal { negative: #0.negative, digits: #0.digits, places: #0.places }
   false => unwrap_or[Decimal](divided(#0, from(1i64), #1), zero())
@@ -25090,6 +25081,169 @@ fn impl Display for ParseError.display(#0 self: ParseError) match #0 {
   NotANumber{} => "this is not a number"
   OutOfRange{} => "this number is too small or too large"
 }
+fn hex(#0 value: u64) {
+  let #1 digits: Array[Char] = chars("0123456789abcdef")
+  let mut #2 text: Array[Char] = Array[Char].of()
+  let mut #3 left: u64 = #0
+  loop0 match match u64.greater(#3, 0u64) {
+    true => true
+    false => is_empty[Char](#2)
+  } {
+    true => {
+      #2 = array_push_owned(#2, array_element(#1, unwrap_or[usize](try_to_usize(u64.remainder(#3, 16u64)), 0usize)))
+      #3 = u64.divide(#3, 16u64)
+      ()
+    }
+    false => break loop0
+  }
+  from_chars(reverse[Char](array_share(#2)))
+}
+fn signed_hex(#0 value: i64) {
+  match i64.greater_or_equal(#0, 0i64) {
+    true => return hex(unwrap_or[u64](try_to_u64(#0), 0u64))
+    false => ()
+  }
+  join("-", hex(u64.add(unwrap_or[u64](try_to_u64(i64.negate(i64.add(#0, 1i64))), 0u64), 1u64)))
+}
+fn parse_hex(#0 text: String) does Fail[ParseError] {
+  let (#1 is_negative: Bool, #2 size: u64) = hex_parts(#0)
+  match match #1 {
+    true => u64.greater(#2, 0u64)
+    false => false
+  } {
+    true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+    false => ()
+  }
+  #2
+}
+fn parse_signed_hex(#0 text: String) does Fail[ParseError] {
+  let (#1 is_negative: Bool, #2 size: u64) = hex_parts(#0)
+  match match #1 {
+    true => u64.greater(#2, 0u64)
+    false => false
+  } {
+    true => i64.subtract(i64.negate(or_fail[i64, ParseError](try_to_i64(u64.subtract(#2, 1u64)), ParseError.OutOfRange { })), 1i64)
+    false => or_fail[i64, ParseError](try_to_i64(#2), ParseError.OutOfRange { })
+  }
+}
+fn hex_parts(#0 text: String) does Fail[ParseError] {
+  let #1 characters: Array[Char] = chars(#0)
+  let #2 is_negative: Bool = impl Eq for Option[T].eq[Char] by {impl Eq for Char}(first[Char](#1), Option[Char].Some { _0: '-' })
+  let #3 digits: Array[Char] = match #2 {
+    true => skip[Char](#1, 1usize)
+    false => #1
+  }
+  match is_empty[Char](#3) {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  let #5 values: Array[u32] = map[Char, u32, Fail[ParseError]](#3, fn(#4 digit: Char) does Fail[ParseError] or_fail[u32, ParseError](hex_value(#4), ParseError.NotANumber { }))
+  let mut #6 size: u64 = 0u64
+  {
+    let #7 items: Array[u32] = #5
+    let mut #8 state: usize = impl Iter for Array[T].start[u32](#7)
+    loop0 match impl Iter for Array[T].next[u32](#7, #8) {
+      Some{_0: (#10 value: u32, #9 next: usize)} => {
+        #8 = #9
+        {
+          match u64.greater(#6, 1152921504606846975u64) {
+            true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+            false => ()
+          }
+          #6 = u64.add(u64.multiply(#6, 16u64), to_u64(#10))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  (#2, #6)
+}
+fn hex_value(#0 digit: Char) match is_digit(#0) {
+  true => to_digit(#0)
+  false => match match Char.greater_or_equal(#0, 'a') {
+    true => Char.less_or_equal(#0, 'f')
+    false => false
+  } {
+    true => Option[u32].Some { _0: u32.subtract(code(#0), 87u32) }
+    false => match match Char.greater_or_equal(#0, 'A') {
+      true => Char.less_or_equal(#0, 'F')
+      false => false
+    } {
+      true => Option[u32].Some { _0: u32.subtract(code(#0), 55u32) }
+      false => Option[u32].None { }
+    }
+  }
+}
+fn without_exponent(#0 text: String) match split_once(#0, "e") {
+  Some{_0: (#1 digits: String, #2 exponent: String)} => {
+    let (#3 sign: String, #4 digits: String) = without_sign(#1)
+    let (#5 whole: String, #6 fraction: String) = unwrap_or[(String, String)](split_once(#4, "."), (#4, ""))
+    let #7 fraction: String = match String.equal(#6, "0") {
+      true => ""
+      false => #6
+    }
+    let #8 digits: String = join(#5, #7)
+    match strip_prefix(#2, "-") {
+      Some{_0: #9 places: String} => join(#3, "0.", repeat("0", usize.subtract(count_of(#9), 1usize)), #8)
+      None{} => join(#3, pad_end(#8, usize.add(count_of(#2), 1usize), '0'))
+    }
+  }
+  _ => return #0
+}
+fn count_of(#0 digits: String) unwrap_or[usize, ParseError](try #1 handler: Fail[ParseError] parse(#0) with #1, 1usize)
+fn rounded_text(#0 text: String, #1 places: usize) {
+  let (#2 sign: String, #3 digits: String) = without_sign(#0)
+  let (#4 whole: String, #5 fraction: String) = unwrap_or[(String, String)](split_once(#3, "."), (#3, ""))
+  let #6 kept: String = join(#4, pad_end(take(#5, #1), #1, '0'))
+  let #7 goes_up: Bool = String.greater_or_equal(take(skip(#5, #1), 1usize), "5")
+  let #8 kept: String = match #7 {
+    true => after(#6)
+    false => #6
+  }
+  let #10 sign: String = match all[Char, ()](chars(#8), fn(#9 digit: Char) Char.equal(#9, '0')) {
+    true => ""
+    false => #2
+  }
+  match usize.equal(#1, 0usize) {
+    true => return join(#10, #8)
+    false => ()
+  }
+  let #11 point: usize = usize.subtract(byte_len(#8), #1)
+  join(#10, take(#8, #11), ".", skip(#8, #11))
+}
+fn without_sign(#0 text: String) match strip_prefix(#0, "-") {
+  Some{_0: #1 digits: String} => ("-", #1)
+  None{} => ("", #0)
+}
+fn after(#0 digits: String) {
+  let #1 start: Array[Char] = chars(#0)
+  let mut #2 changed: Array[Char] = #1
+  let mut #3 position: usize = len[Char](#1)
+  loop0 match usize.greater(#3, 0usize) {
+    true => {
+      #3 = usize.subtract(#3, 1usize)
+      match Char.not_equal(array_element(#1, #3), '9') {
+        true => {
+          {
+            let #5 old: Array[Char] = #2
+            let #4 position: usize = #3
+            #2 = array_with_owned(#5, #4, unwrap_or[Char](from_code(u32.add(code(array_element(#1, #3)), 1u32)), '9'))
+          }
+          return from_chars(array_share(#2))
+        }
+        false => ()
+      }
+      {
+        let #6 position: usize = #3
+        #2 = array_with_owned(#2, #6, '0')
+      }
+      ()
+    }
+    false => break loop0
+  }
+  join("1", from_chars(array_share(#2)))
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -25101,6 +25255,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_i8(#0)
 }
+fn smallest() -128i8
+fn largest() 127i8
+fn to_hex(#0 value: i8) signed_hex(to_i64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[i8, ParseError](try_to_i8(parse_signed_hex(#0)), ParseError.OutOfRange { })
 fn to_i16(#0 value: i8) convert_i8_to_i16(#0)
 fn to_i32(#0 value: i8) convert_i8_to_i32(#0)
 fn to_i64(#0 value: i8) convert_i8_to_i64(#0)
@@ -25340,6 +25498,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_i16(#0)
 }
+fn smallest() -32768i16
+fn largest() 32767i16
+fn to_hex(#0 value: i16) signed_hex(to_i64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[i16, ParseError](try_to_i16(parse_signed_hex(#0)), ParseError.OutOfRange { })
 fn to_i32(#0 value: i16) convert_i16_to_i32(#0)
 fn to_i64(#0 value: i16) convert_i16_to_i64(#0)
 fn to_f64(#0 value: i16) convert_i16_to_f64(#0)
@@ -26618,6 +26780,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_i32(#0)
 }
+fn smallest() -2147483648i32
+fn largest() 2147483647i32
+fn to_hex(#0 value: i32) signed_hex(to_i64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[i32, ParseError](try_to_i32(parse_signed_hex(#0)), ParseError.OutOfRange { })
 fn to_i64(#0 value: i32) convert_i32_to_i64(#0)
 fn to_f64(#0 value: i32) convert_i32_to_f64(#0)
 fn round_to_f32(#0 value: i32) convert_i32_to_f32(#0)
@@ -26857,6 +27023,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_i64(#0)
 }
+fn smallest() -9223372036854775808i64
+fn largest() 9223372036854775807i64
+fn to_hex(#0 value: i64) signed_hex(#0)
+fn parse_hex(#0 text: String) does Fail[ParseError] parse_signed_hex(#0)
 fn round_to_f64(#0 value: i64) convert_i64_to_f64(#0)
 fn round_to_f32(#0 value: i64) convert_i64_to_f32(#0)
 fn try_to_i8(#0 value: i64) try_convert_i64_to_i8(#0)
@@ -27096,6 +27266,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_u8(#0)
 }
+fn smallest() 0u8
+fn largest() 255u8
+fn to_hex(#0 value: u8) hex(to_u64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[u8, ParseError](try_to_u8(parse_hex(#0)), ParseError.OutOfRange { })
 fn to_i16(#0 value: u8) convert_u8_to_i16(#0)
 fn to_i32(#0 value: u8) convert_u8_to_i32(#0)
 fn to_i64(#0 value: u8) convert_u8_to_i64(#0)
@@ -27248,6 +27422,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_u16(#0)
 }
+fn smallest() 0u16
+fn largest() 65535u16
+fn to_hex(#0 value: u16) hex(to_u64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[u16, ParseError](try_to_u16(parse_hex(#0)), ParseError.OutOfRange { })
 fn to_i32(#0 value: u16) convert_u16_to_i32(#0)
 fn to_i64(#0 value: u16) convert_u16_to_i64(#0)
 fn to_u32(#0 value: u16) convert_u16_to_u32(#0)
@@ -27400,6 +27578,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_u32(#0)
 }
+fn smallest() 0u32
+fn largest() 4294967295u32
+fn to_hex(#0 value: u32) hex(to_u64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[u32, ParseError](try_to_u32(parse_hex(#0)), ParseError.OutOfRange { })
 fn to_i64(#0 value: u32) convert_u32_to_i64(#0)
 fn to_u64(#0 value: u32) convert_u32_to_u64(#0)
 fn to_usize(#0 value: u32) convert_u32_to_usize(#0)
@@ -27552,6 +27734,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_u64(#0)
 }
+fn smallest() 0u64
+fn largest() 18446744073709551615u64
+fn to_hex(#0 value: u64) hex(#0)
+fn parse_hex(#0 text: String) does Fail[ParseError] parse_hex(#0)
 fn round_to_f64(#0 value: u64) convert_u64_to_f64(#0)
 fn round_to_f32(#0 value: u64) convert_u64_to_f32(#0)
 fn try_to_i8(#0 value: u64) try_convert_u64_to_i8(#0)
@@ -27704,6 +27890,10 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   read_usize(#0)
 }
+fn smallest() 0usize
+fn largest() 9007199254740991usize
+fn to_hex(#0 value: usize) hex(to_u64(#0))
+fn parse_hex(#0 text: String) does Fail[ParseError] or_fail[usize, ParseError](try_to_usize(parse_hex(#0)), ParseError.OutOfRange { })
 fn to_i64(#0 value: usize) convert_usize_to_i64(#0)
 fn to_u64(#0 value: usize) convert_usize_to_u64(#0)
 fn to_f64(#0 value: usize) convert_usize_to_f64(#0)
@@ -27857,6 +28047,16 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   #1
 }
+fn with_places(#0 value: f32, #1 places: usize) {
+  let #2 text: String = join(f32.text(#0))
+  match is_finite(#0) {
+    true => rounded_text(without_exponent(#2), #1)
+    false => #2
+  }
+}
+fn pi() 3.1415927410125732f32
+fn smallest() -3.4028234663852886e38f32
+fn largest() 3.4028234663852886e38f32
 fn sqrt(#0 value: f32) sqrt_f32(#0)
 fn pow(#0 value: f32, #1 power: f32) pow_f32(#0, #1)
 fn abs(#0 value: f32) abs_f32(#0)
@@ -27915,6 +28115,16 @@ fn parse(#0 text: String) does Fail[ParseError] {
   }
   #1
 }
+fn with_places(#0 value: f64, #1 places: usize) {
+  let #2 text: String = join(f64.text(#0))
+  match is_finite(#0) {
+    true => rounded_text(without_exponent(#2), #1)
+    false => #2
+  }
+}
+fn pi() 3.141592653589793f64
+fn smallest() -1.7976931348623157e308f64
+fn largest() 1.7976931348623157e308f64
 fn sqrt(#0 value: f64) sqrt_f64(#0)
 fn pow(#0 value: f64, #1 power: f64) pow_f64(#0, #1)
 fn abs(#0 value: f64) abs_f64(#0)
@@ -37906,15 +38116,6 @@ impl Iter for Set[T][T] {
   type State = (Array[T], usize)
   start = impl Iter for Set[T].start[T]
   next = impl Iter for Set[T].next[T]
-}
-impl Eq for DecimalError {
-  eq = impl Eq for DecimalError.eq
-}
-impl Debug for DecimalError {
-  debug = impl Debug for DecimalError.debug
-}
-impl Display for DecimalError {
-  display = impl Display for DecimalError.display
 }
 impl Add for Decimal {
   add = impl Add for Decimal.add

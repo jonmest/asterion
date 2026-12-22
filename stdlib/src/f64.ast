@@ -1,6 +1,6 @@
 /// Functions for `f64`.
 
-import std/number with ParseError
+import std/number with ParseError, rounded_text, without_exponent
 
 extern "intrinsic" {
   fn is_decimal_number(text: local String) -> Bool does ()
@@ -45,6 +45,29 @@ pub fn parse(text: local String) -> f64 does Fail[ParseError] {
   }
   number
 }
+
+/// The number as text with exactly `places` digits after the `.`. It rounds the digits that
+/// `"${value}"` shows, and in the middle between two, it takes the one that is further from 0:
+/// `1.005` with two places is `1.01`. `NaN` and the infinite numbers have no digits and stay as they
+/// are.
+///
+/// ```ml
+/// assert(2.5.with_places(2) == "2.50")
+/// assert((2.0 / 3.0).with_places(1) == "0.7")
+/// ```
+pub fn with_places(value: f64, places: usize) -> String {
+  let text = "${value}"
+  if value.is_finite() { rounded_text(without_exponent(text), places) } else { text }
+}
+
+/// The circumference of a circle divided by its diameter, 3.141592653589793.
+pub fn pi() -> f64 { 3.141592653589793 }
+
+/// The smallest finite value of the type, -1.7976931348623157e308.
+pub fn smallest() -> f64 { -1.7976931348623157e308 }
+
+/// The largest finite value of the type, 1.7976931348623157e308.
+pub fn largest() -> f64 { 1.7976931348623157e308 }
 
 /// The square root. A negative number gives `NaN`.
 pub fn sqrt(value: f64) -> f64 { sqrt_f64(value) }

@@ -1,22 +1,16 @@
 /// Exact numbers with decimal places.
 
-import std/number with ParseError
+import std/number with ParseError, without_exponent
+
+extern "intrinsic" {
+  fn read_f64(text: local String) -> f64 does ()
+}
 
 /// A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value.
 ///
 /// The digits start with the last one. There are no zeros at either end of them, and zero is not
 /// negative, so each number has one form.
 pub opaque type Decimal = { negative: Bool, digits: List[i32], places: usize }
-
-/// Why a `Decimal` cannot be written as text.
-pub type DecimalError =
-  /// The number has more decimal places than were asked for.
-  | TooManyPlaces
-  deriving (Eq, Debug)
-
-impl Display for DecimalError {
-  fn display(self) -> String { "this number has more decimal places" }
-}
 
 /// 0
 pub fn zero() -> Decimal { Decimal { negative: false, digits: [], places: 0 } }
@@ -28,6 +22,15 @@ pub fn from(number: i64) -> Decimal {
     Err(_) => zero()
   }
 }
+
+/// The number that `"${number}"` shows: `0.1` is exactly 0.1. `None` for `NaN` and the infinite
+/// numbers.
+pub fn from_f64(number: f64) -> Option[Decimal] {
+  if number.is_finite() { (try parse(without_exponent("${number}"))).ok() } else { None }
+}
+
+/// The nearest `f64`. A number beyond the largest `f64` becomes infinity.
+pub fn round_to_f64(value: local Decimal) -> f64 { read_f64(text(value, value.places)) }
 
 /// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
 /// spaces, and there are digits on both sides of a `.`.
@@ -70,12 +73,15 @@ pub fn parse(text: local String) -> Decimal does Fail[ParseError] {
 /// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
 pub fn decimal_places(value: local Decimal) -> usize { value.places }
 
-/// The number with exactly `places` digits after the `.`, such as `1.50`.
-pub fn with_places(value: local Decimal, places: usize) -> String does Fail[DecimalError] {
-  if value.places > places {
-    Fail.raise(DecimalError.TooManyPlaces)
-  }
-  text(value, places)
+/// The number as text with exactly `places` digits after the `.`, such as `1.50`. It is rounded as
+/// `rounded` does if it has more.
+pub fn with_places(value: local Decimal, places: usize) -> String {
+  text(rounded(value, places), places)
+}
+
+/// `value` without its sign.
+pub fn abs(value: local Decimal) -> Decimal {
+  Decimal { negative: false, digits: value.digits, places: value.places }
 }
 
 /// The nearest number with at most `places` digits after the `.`. In the middle between two, it is
