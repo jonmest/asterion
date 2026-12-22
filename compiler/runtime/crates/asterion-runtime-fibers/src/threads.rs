@@ -16,6 +16,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::frames::{self, Frame};
+use crate::interrupted::{self, Interrupted};
 use crate::ring::Ring;
 
 /// How long a thread uses the processor between two samples of a profile.
@@ -24,26 +25,15 @@ pub const BETWEEN_SAMPLES: Duration = Duration::from_millis(10);
 /// The most calls of the program that a sample has. Of longer lists, the outer calls are missing.
 const MOST_CALLS: usize = 128;
 
-/// How long `now` waits for the threads, which answer at once unless the system does not let them.
-const PATIENCE: Duration = Duration::from_millis(100);
-
-/// The code of the program: its first address, and the one after it.
-static CODE: (AtomicU64, AtomicU64) = (AtomicU64::new(0), AtomicU64::new(0));
-
-/// Notes where the code of the program is.
-pub fn set_code(start: u64, end: u64) {
-    CODE.0.store(start, Ordering::Relaxed);
-    CODE.1.store(end, Ordering::Relaxed);
-}
-
-/// Whether an address is in the code of the program, or right after it.
-fn is_code(address: u64) -> bool {
-    address > CODE.0.load(Ordering::Relaxed) && address <= CODE.1.load(Ordering::Relaxed)
-}
+/// How long `now` waits for the threads, which answer at once unless the system does not let them,
+/// as on a machine that has more to do than it can.
+const PATIENCE: Duration = Duration::from_secs(1);
 
 /// The addresses that calls come back to, as far as they are in the code of the program.
 pub(crate) fn calls_of_program(calls: impl Iterator<Item = Frame>) -> impl Iterator<Item = u64> {
-    calls.map(|call| call.after).filter(|after| is_code(*after))
+    calls
+        .map(|call| call.after)
+        .filter(|after| interrupted::is_code(*after))
 }
 
 /// Puts the addresses that the calls from here on come back to into the array, as far as they are in
@@ -368,15 +358,15 @@ extern "C" fn on_signal(_: libc::c_int, info: *mut libc::siginfo_t, context: *mu
     let Some(own) = (unsafe { OWN.get().as_ref() }) else {
         return;
     };
-    let Some(interrupted) = Frame::interrupted(context) else {
+    let Some(found) = Interrupted::from_signal(context) else {
         return;
     };
     // SAFETY: with `SA_SIGINFO` the system passes a valid `siginfo_t`.
     let by_timer = unsafe { info.as_ref() }.is_some_and(|info| info.si_code == libc::SI_TIMER);
-    let mut calls = [0; MOST_CALLS + 1];
-    let mut count = usize::from(!is_code(interrupted.after));
-    let found = calls_of_program(frames::walk(interrupted));
-    for (place, call) in calls.iter_mut().skip(count).zip(found) {
+    let around = found.call.into_iter().flat_map(frames::walk);
+    let mut calls = [found.here.unwrap_or(0); MOST_CALLS + 1];
+    let mut count = 1;
+    for (place, call) in calls.iter_mut().skip(1).zip(calls_of_program(around)) {
         *place = call;
         count += 1;
     }

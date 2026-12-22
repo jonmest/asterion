@@ -54,6 +54,12 @@ pub fn leave_fiber(outer: usize) {
     FIBER_LOW.set(outer);
 }
 
+/// The lowest address of the usable stack of the fiber that runs on this thread now, or 0 outside of
+/// fibers.
+pub(crate) fn lowest() -> usize {
+    FIBER_LOW.get()
+}
+
 /// Makes a full stack of the calling thread a panic, and of the fibers that run on it. Does
 /// nothing if the system refuses.
 pub fn guard_this_thread() {

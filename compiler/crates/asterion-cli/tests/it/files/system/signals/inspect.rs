@@ -191,6 +191,62 @@ task 1 runs
     assert!(text.lines().any(is_in_loop), "{text}");
 }
 
+/// A program with a task that spends its time in the runtime library, mostly in code of the libraries
+/// of Rust and C, in clauses of `sort_by`, and in code that calls nothing. It asks itself many times
+/// what the task does.
+const EVERYWHERE: &str = r#"import std/async with Async
+import std/clock with Clock, Duration
+import std/crypto
+import std/inspect with Inspect
+import std/random with Random
+
+type Point = { x: f64, y: f64 }
+
+fn step(round: i32) -> usize does Clock, Random {
+  let key = crypto.new_key()
+  let sealed = crypto.seal(key, "round ${round}".to_bytes(), bound: "a test")
+  let points = [3.5, 1.5, 2.5].map(fn(x) Point { x, y: x * x })
+  let sorted = points.sort_by(fn(a, b) a.x.compare(b.x))
+  "${Clock.now()} ${sorted.len()} ${sorted[0].y}".byte_len() + sealed.len()
+}
+
+fn main() -> Unit does Async, Clock, Console, Inspect, Random {
+  async.scope(fn(scope) {
+    scope.start(fn() {
+      Async.sleep(Duration.millis(20))
+      let start = Clock.now()
+      while Clock.now().since(start) < Duration.millis(800) {
+        let _ = step(17)
+      }
+    })
+    Async.sleep(Duration.millis(50))
+    for _ in 0..200 {
+      Async.sleep(Duration.millis(2))
+      print_line(Inspect.tasks())
+    }
+  })
+}
+"#;
+
+// [PRG-55]
+#[test]
+fn a_task_in_the_runtime_library_is_in_the_line_that_called_it() {
+    let text = printed("inspect_everywhere", EVERYWHERE);
+    let mut lines = text.lines();
+    let mut found = Vec::new();
+    while lines.by_ref().any(|line| line == "task 1 runs") {
+        found.push(lines.next().unwrap_or_default());
+    }
+    assert!(found.len() >= 100, "{text}");
+    let is_place = |line: &&str| line.starts_with("  src/main.ast:");
+    assert!(found.iter().all(is_place), "{found:#?}");
+    // Around `step` there is only the loop that calls it.
+    let is_in_step =
+        |line: &&&str| line.ends_with(" in step") || line.ends_with(" in a function in step");
+    let in_step = found.iter().filter(is_in_step).count();
+    assert!(in_step * 10 >= found.len() * 9, "{found:#?}");
+}
+
 /// A program that keeps objects, and writes both profiles to files that it names.
 const PROFILED: &str = r#"import std/async with Async
 import std/clock with Clock, Duration

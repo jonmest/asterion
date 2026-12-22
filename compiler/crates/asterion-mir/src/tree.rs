@@ -26,12 +26,11 @@ pub struct GlobalId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LabelId(pub u32);
 
-/// A place in the code of the program that a panic can list.
+/// A place in the code of the program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SiteId(pub u32);
 
-/// A place in the code of the program that a panic can list: that of a call, or of something else
-/// that can panic (MODE-42).
+/// A place in the code of the program.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Site {
     /// The function that it is in, as the program names it.
@@ -41,6 +40,9 @@ pub struct Site {
     pub file: String,
     /// The line.
     pub line: u32,
+    /// Whether a panic can list it: whether it is that of a call, or of something else that can
+    /// panic (MODE-42).
+    pub is_listed: bool,
     /// The call that the function was copied into by the inliner.
     pub inside: Option<SiteId>,
 }
@@ -60,14 +62,13 @@ pub struct Program {
     pub main: Option<FunctionId>,
     /// The tests, for a program that is tested.
     pub tests: Vec<Test>,
-    /// The places of calls. A [`SiteId`] is a position in this list.
+    /// The places of the code. A [`SiteId`] is a position in this list.
     pub sites: Vec<Site>,
 }
 
 impl Program {
-    /// Whether the program can make a profile of itself, for which it gets the place of all its
-    /// code (PRG-56, PRG-57): then the code that makes objects has places of its own, which are in no
-    /// file.
+    /// Whether the program can make a profile of itself, for which it gets more names (PRG-56,
+    /// PRG-57): then the code that makes objects has places of its own, which are in no file.
     #[must_use]
     pub fn is_profiled(&self) -> bool {
         self.sites.iter().any(|site| site.file.is_empty())
@@ -145,8 +146,7 @@ pub struct Local {
     pub name: String,
     /// Whether it holds objects.
     pub class: Class,
-    /// Where the code that computes its value is. The standard library has no places, and code that
-    /// cannot panic needs none.
+    /// Where the code that computes its value is. The standard library has no places.
     pub site: Option<SiteId>,
 }
 
