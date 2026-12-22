@@ -31,7 +31,7 @@ pub(crate) fn changes_before_read(
     flow.bad
 }
 
-/// Whether a function of the runtime library changes the array in its first argument in place.
+/// Whether a function of the runtime library changes its first argument in place, or what is inside.
 fn changes_argument(function: RuntimeFunction) -> bool {
     matches!(
         function,
@@ -39,6 +39,7 @@ fn changes_argument(function: RuntimeFunction) -> bool {
             | RuntimeFunction::ArrayConcatOwned
             | RuntimeFunction::ArrayWithOwned
             | RuntimeFunction::ArrayTakeOwned
+            | RuntimeFunction::EmptyPlace
     )
 }
 

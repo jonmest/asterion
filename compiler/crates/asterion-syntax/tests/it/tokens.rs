@@ -62,6 +62,34 @@ fn characters_and_escapes() {
     assert_eq!(broken_rules(r#""\u{D800}""#), ["LEX-16"], "half of a pair");
 }
 
+// [EXP-29], [LEX-16]
+#[test]
+fn templates_keep_other_backslashes() {
+    let template = [
+        SyntaxKind::LowerIdent,
+        SyntaxKind::Quote,
+        SyntaxKind::StringText,
+        SyntaxKind::Quote,
+    ];
+    for code in [
+        r#"regex"\w+@\w+\.com""#,
+        r#"regex"\u00e9 \' \é \n \" \\""#,
+        r#"regex"\\\d \${x}""#,
+    ] {
+        assert_eq!(kinds(code), template, "{code}");
+    }
+    let mixed = r#"regex"\d${"\n"}\w${x}\s""#;
+    assert!(broken_rules(mixed).is_empty(), "after a value");
+    assert_eq!(broken_rules(r#"regex"\d${"\w"}""#), ["LEX-16"], "a value");
+    assert_eq!(
+        broken_rules(r#"regex "\w""#),
+        ["GRM-01", "LEX-16"],
+        "no tag"
+    );
+    assert_eq!(broken_rules(r#"regex"\u{D800}""#), ["LEX-16"]);
+    assert_eq!(broken_rules("regex\"\\\""), ["LEX-16"], "no end");
+}
+
 // [LEX-17]
 #[test]
 fn multiline_strings() {

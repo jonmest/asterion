@@ -15,7 +15,7 @@
 use std::arch::asm;
 use std::hint;
 use std::ptr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use asterion_runtime_objects::memory;
 
@@ -41,8 +41,19 @@ macro_rules! frame_pointer {
     }};
 }
 
-/// Whether a panic goes through the calls now.
-static WALKING: AtomicBool = AtomicBool::new(false);
+/// The thread whose panic goes through its calls now, as the address of its `HERE`, or 0. Only one
+/// panic does so at a time, and other threads run meanwhile.
+static WALKING: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    /// Its address tells the threads apart. It has no destructor, so a signal handler may use it.
+    static HERE: u8 = const { 0 };
+}
+
+/// A number for this thread, which is not 0.
+fn this_thread() -> usize {
+    HERE.with(|here| ptr::from_ref(here).addr())
+}
 
 /// A call that has not ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,15 +113,20 @@ pub fn linked<T>(outer: Frame, code: impl FnOnce() -> T) -> T {
 
 /// Runs `walk`, which goes through calls: a fault in it is not one of the program.
 pub fn walking<T>(walk: impl FnOnce() -> T) -> T {
-    WALKING.store(true, Ordering::Relaxed);
+    WALKING.store(this_thread(), Ordering::Relaxed);
     let result = walk();
-    WALKING.store(false, Ordering::Relaxed);
+    WALKING.store(0, Ordering::Relaxed);
     result
 }
 
-/// Whether a panic goes through the calls now.
+/// Notes that a panic does not go through its calls any more, after a fault in one.
+pub fn stop_walking() {
+    WALKING.store(0, Ordering::Relaxed);
+}
+
+/// Whether a panic of this thread goes through its calls now.
 pub fn is_walking() -> bool {
-    WALKING.load(Ordering::Relaxed)
+    WALKING.load(Ordering::Relaxed) == this_thread()
 }
 
 /// The frame of the code that a signal interrupted.

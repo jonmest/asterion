@@ -83,6 +83,7 @@ expressions/EXP_07_changes_in_place_by_handlers.ast
 expressions/EXP_07_changes_in_place_in_arrays_of_records.ast
 expressions/EXP_07_changes_in_place_in_records.ast
 expressions/EXP_07_changes_of_shared_variables.ast
+expressions/EXP_07_copies_beside_changes_in_place.ast
 expressions/EXP_08_default_values.ast
 expressions/EXP_12_match.ast
 expressions/EXP_12_match_on_a_field.ast
@@ -111,6 +112,7 @@ expressions/EXP_26_closures_with_fn.ast
 expressions/EXP_26_functions_with_one_expression.ast
 expressions/EXP_27_closure_inference.ast
 expressions/EXP_28_text_with_values.ast
+expressions/EXP_29_backslashes_in_templates.ast
 expressions/EXP_29_template_forms.ast
 expressions/EXP_29_templates.ast
 expressions/EXP_30_closures_in_loops.ast

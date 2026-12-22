@@ -13,8 +13,19 @@ use crate::{SyntaxError, SyntaxKind};
 pub(super) enum Mode {
     /// The text of a string that ends with this quote.
     String(SyntaxKind),
+    /// The text of a tagged template between `"`, which may have a `\` of its own (EXP-29).
+    Template,
     /// The code in `${ }`, with the number of `{` that are still open.
     Interpolation { open_braces: usize },
+}
+
+/// What a `\` means in a string if it begins no escape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum OtherEscapes {
+    /// It is a mistake (LEX-16).
+    Wrong,
+    /// It stays as it is, as in `regex"\w+"` (EXP-29).
+    Kept,
 }
 
 /// Splits `text` into tokens.
@@ -30,7 +41,9 @@ pub(crate) fn lex(text: &str) -> (Vec<Token>, Vec<SyntaxError>) {
     }
     let end = lexer.cursor.position();
     match lexer.modes.last() {
-        Some(Mode::String(_)) => lexer.error_at(SpecRule::LEX_16, end, "this string never ends"),
+        Some(Mode::String(_) | Mode::Template) => {
+            lexer.error_at(SpecRule::LEX_16, end, "this string never ends");
+        }
         Some(Mode::Interpolation { .. }) => {
             lexer.error_at(SpecRule::LEX_18, end, "`${` is never closed with `}`");
         }
@@ -53,8 +66,9 @@ impl Lexer<'_> {
         let kind = match self.modes.last() {
             Some(Mode::String(quote)) => {
                 let quote = *quote;
-                self.string_part(quote)
+                self.string_part(quote, OtherEscapes::Wrong)
             }
+            Some(Mode::Template) => self.string_part(SyntaxKind::Quote, OtherEscapes::Kept),
             Some(Mode::Interpolation { .. }) | None => self.code(),
         };
         // `None` means that a string ended early, at the end of its line.

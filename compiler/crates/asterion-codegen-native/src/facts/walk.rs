@@ -348,7 +348,7 @@ impl Analysis {
     }
 
     fn runtime_value(&mut self, local: LocalId, value: &Value) {
-        if let Some(array) = ownership::changes_array_argument(value)
+        if let Some(array) = ownership::changes_argument(value)
             && let Some(key) = self.facts.key_of(array)
         {
             self.facts.changed_array(key);
@@ -377,7 +377,7 @@ fn changed_arrays_in(block: &Block) -> BTreeSet<LocalId> {
     let mut changed = BTreeSet::new();
     for statement in &block.0 {
         if let Statement::Let(_, value) = statement
-            && let Some(array) = ownership::changes_array_argument(value)
+            && let Some(array) = ownership::changes_argument(value)
         {
             changed.insert(array);
         }

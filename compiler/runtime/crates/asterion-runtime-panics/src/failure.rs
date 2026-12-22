@@ -1,4 +1,8 @@
 //! How a program ends when something goes wrong: panics, and the check that no object was left.
+//!
+//! A panic writes its message at once. If a task runs on this thread, the panic then leaves the
+//! task and the thread goes on, so that the other tasks run their deferred code before the program
+//! ends (EFF-35); `limit` says for how long. Otherwise the program ends right away.
 
 use std::env;
 use std::ffi::{OsStr, c_void};
@@ -6,13 +10,14 @@ use std::process;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use asterion_abi::PANICKED as PANICKED_SIGNAL;
+use asterion_runtime_fibers::fibers;
 use asterion_runtime_fibers::frames::{self, Frame};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::text;
 
 use crate::trace::{self, From};
-use crate::{caught, console};
+use crate::{caught, console, limit};
 
 /// The exit code of a program that panicked (PRG-05).
 pub const PANICKED: i32 = 101;
@@ -50,6 +55,16 @@ pub fn panic(message: &str) -> ! {
     caught::leave(message);
     console::flush();
     write_panic(message.as_bytes(), From::Call(Frame::here()));
+    go_on()
+}
+
+/// Goes on with a panic whose message is written: out of the task that runs on this thread, whose
+/// scheduler then ends its scopes, or, if none runs, to the end of the program.
+pub fn go_on() -> ! {
+    if fibers::runs_task() {
+        limit::start();
+        fibers::leave_task();
+    }
     end(PANICKED)
 }
 
@@ -59,18 +74,17 @@ pub fn panic_of_all(message: &str) -> ! {
     caught::leave(message);
     console::flush();
     write_panic(message.as_bytes(), From::Nowhere);
-    end(PANICKED)
+    go_on()
 }
 
-/// Writes a panic with the calls of `from`: for a test to the program that runs the tests, and
-/// otherwise to standard error.
+/// Writes a panic with the calls of `from`, if it is the first one: for a test to the program that
+/// runs the tests, and otherwise to standard error.
 fn write_panic(message: &[u8], from: From) {
     let pipe = TEST_PIPE.load(Ordering::Relaxed);
     if pipe >= 0 {
-        trace::write(pipe, "", message, from);
+        trace::write(pipe, ["", ""], message, from);
     } else {
-        trace::write(2, "panic: ", message, from);
-        write_all(2, b"\n");
+        trace::write(2, ["panic: ", "\n"], message, from);
     }
 }
 
@@ -85,6 +99,12 @@ pub fn panic_from_signal(message: &'static [u8], context: *const c_void) -> ! {
     }
     let from = Frame::interrupted(context).map_or(From::Nowhere, From::FullStack);
     write_panic(message, from);
+    if fibers::runs_task() {
+        // These use only what a signal handler may use, and the thread goes on elsewhere.
+        caught::allow_faults();
+        limit::start();
+        fibers::leave_task();
+    }
     // SAFETY: `_exit` ends the process at once and is safe in a signal handler.
     unsafe { libc::_exit(PANICKED) }
 }

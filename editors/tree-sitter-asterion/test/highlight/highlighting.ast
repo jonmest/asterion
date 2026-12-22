@@ -41,6 +41,10 @@ pub fn demo[T: Ord](x: T) -> String does Fail[T] {
   //         ^ string
   //                   ^ string.escape
   //                          ^ punctuation.special
+  let r = regex"\w+\n"
+  //      ^ function.call
+  //            ^ string
+  //               ^ string.escape
   let h = ?todo
   //      ^ variable.special
   let Some(m) = find(n) else { return 1 }

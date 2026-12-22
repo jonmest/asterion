@@ -91,6 +91,7 @@ Every technical word we use, sorted by where you meet it.
 | **CSV** | A text format for tables in which a line is a row and commas separate its fields. A field can be in quotes, and then it can hold commas, quotes, and line ends |
 | **Byte order mark** | The character U+FEFF at the start of a text, which says that it is UTF-8 and is not part of the first value |
 | **Regular expression** | A pattern for parts of text, such as `[0-9]+` for a row of digits. `std/regex` matches it in time that grows at most with the pattern and the text |
+| **Tag**, **tagged template** | A tag is a name directly before the quotes of a text, such as `regex` in `regex"\d+"`. Together they are a tagged template: the tag is a function that gets the text and the values in it apart from each other |
 | **Capture group**, **capture** | A part of a regular expression in parentheses whose match is remembered. A named group has a name before its `?`, such as `(?P<year>[0-9]{4})` |
 | **PEM**, **private key** | PEM is the form of text in which certificates and keys are kept in files, between lines such as `-----BEGIN CERTIFICATE-----`. The private key of a certificate is the secret part of its key: whoever has it can show the certificate as their own, so a server keeps it in a file that only it reads |
 | **HTTP/2**, **ALPN** | A newer form of HTTP that sends many requests over one connection at once, with the same methods, headers, and bodies. Over TLS, client and server pick HTTP/2 or HTTP/1.1 during the handshake, which is called ALPN |

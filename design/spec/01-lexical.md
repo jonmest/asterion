@@ -31,7 +31,7 @@
   - A literal that does not fit its type is a compile-time error.
 - **[LEX-14]** Floating-point literals require digits on both sides of `.` (`3.14`, not `.5` or `3.`), support scientific notation (`1e-9`, `2.5E4`), and optional `f32`/`f64` suffixes (default `f64`). Directly after a `.`, digits are a tuple index instead, so `pair.0.1` means `(pair.0).1`.
 - **[LEX-15]** Character literals are delimited by single quotes (`'a'`, `'\n'`, `'\u{1F600}'`) and represent a single Unicode scalar value (`Char`). They support the escapes of `[LEX-16]`, with `\'` instead of `\"`.
-- **[LEX-16]** String literals are delimited by double quotes (`"..."`), are UTF-8 encoded, and support standard escapes (`\n`, `\r`, `\t`, `\\`, `\"`, `\$`, `\u{...}`).
+- **[LEX-16]** String literals are delimited by double quotes (`"..."`), are UTF-8 encoded, and support standard escapes (`\n`, `\r`, `\t`, `\\`, `\"`, `\$`, `\u{...}`). A `\` that begins none of them is an error, except in the text of a tagged template (`[EXP-29]`).
 - **[LEX-17]** Multiline raw strings are delimited by `"""`: the text starts on the line after the opening quotes, and the closing quotes are on a line of their own; leading indentation matching the closing `"""` is stripped at compile time. Escapes are not processed, but interpolation is; `$${` produces a literal `${`.
 
 ## 6. Interpolation & Tagged Templates

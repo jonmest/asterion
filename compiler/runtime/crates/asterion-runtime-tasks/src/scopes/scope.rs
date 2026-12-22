@@ -22,6 +22,8 @@ use super::super::scheduler::{self, Place, Timer, TimerKey};
 use super::super::waking::wake_cell;
 use super::super::{Id, Native, Running, World, answer, cancelled, channels, native, option};
 use super::super::{hand_fiber_to, hand_over, publishers, registry, suspend, with};
+use super::ending::{Ending, reply};
+use super::panicked;
 use super::task::{self, Cancel, Closure, Code, Reason, State, caught_now};
 
 /// How many parts the tasks of a scope are in.
@@ -441,6 +443,10 @@ pub(crate) fn finish_scope(world: &mut World, ended: &Scope) {
     };
     // A panic goes on also to a task that is cancelled, as it does on JavaScript (MOD-30).
     let panicked = failure.is_some_and(|failed| failed.status == PANICKED);
+    if panicked && ended.caught == Caught::No {
+        panicked::end(world, &parent);
+        return;
+    }
     let (cancel, signal) = {
         let mut hot = parent.hot();
         hot.child = None;
@@ -457,40 +463,4 @@ pub(crate) fn finish_scope(world: &mut World, ended: &Scope) {
     };
     let (reply, results) = reply(world, ended, ending);
     wake_cell(world, &parent, reply, results, place);
-}
-
-/// How a scope ended, for the task that opened it.
-#[derive(Clone, Copy)]
-struct Ending {
-    failure: Option<Pair>,
-    result: Option<u64>,
-    /// Whether the task that opened it was cancelled.
-    cancel: bool,
-    signal: u64,
-    timeout: Timeout,
-}
-
-/// What the task that opened a scope gets when it ended, and whether that is an object.
-fn reply(world: &mut World, ended: &Scope, ending: Ending) -> (Pair, Results) {
-    let reply = match (ending.failure, ending.cancel, ending.timeout) {
-        (Some(failed), false, _) => (failed, Results::Numbers),
-        (Some(failed), true, _) => {
-            world.drop_failure(failed);
-            (cancelled(ending.signal), Results::Numbers)
-        }
-        (None, true, _) => (cancelled(ending.signal), Results::Numbers),
-        (None, false, Timeout::Up) => (answer(option(None, ended.results)), Results::Objects),
-        (None, false, Timeout::Running(_) | Timeout::Waiting(_)) => {
-            let value = option(ending.result, ended.results);
-            return (answer(value), Results::Objects);
-        }
-        (None, false, Timeout::None) => {
-            let value = ending.result.unwrap_or(0);
-            return (answer(value), ended.results);
-        }
-    };
-    if let Some(value) = ending.result {
-        world.release(value, ended.results);
-    }
-    reply
 }

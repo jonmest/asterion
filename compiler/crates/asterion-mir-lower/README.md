@@ -16,7 +16,7 @@ makes static objects and values outside functions (`statics.rs`), and builds the
 | Path | What is in it |
 |---|---|
 | `context.rs`, `types.rs`, `statics.rs` | The state of the whole program, the types of Core as MIR needs them, and static objects |
-| `code/` | Expressions, calls, closures, and arrays inside a function; `code/function.rs` has `Lowering`, the state of one function, and `code/rounds.rs` lowers its parameters and makes a loop of a function that ends by calling itself (EXP-30) |
+| `code/` | Expressions, calls, closures, and arrays inside a function, and the places of arrays that change in place (`code/places.rs`); `code/function.rs` has `Lowering`, the state of one function, and `code/rounds.rs` lowers its parameters and makes a loop of a function that ends by calling itself (EXP-30) |
 | `control/` | `match`, and the loops that `for` makes (counting, walking arrays and lists, asking an iterator) |
 | `effects/` | Handlers, `handle` (`effects/handle/`), `try`, the stop signal that leaves code, and the text of types and rows as keys of handlers (`effects/keys/`) |
 | `evidence/` | The objects that say how a type implements a trait, which generic code gets as arguments |

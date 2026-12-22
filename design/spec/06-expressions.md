@@ -127,6 +127,8 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 ## 8. String Interpolation & Tagged Templates
 - **[EXP-28]** Plain interpolated strings (`"Hello, ${name}!"`) require each interpolated expression to implement `Display`, and evaluate to `String`. `value.display()` gives the same text as `"${value}"`. There is no third way, such as `to_string()`, and the message for a call of `to_string` that does not exist names these two.
 - **[EXP-29]** A tagged template calls the function named by its tag with two arguments: an `Array[String]` of the static fragments and an `Array[V]` of the interpolated values, where the function's second parameter determines `V`. If the module that defines `V` has a function `embed`, each value is passed through `V.embed` first, so values of different types can be mixed. There is always one more fragment than there are values. The two SHALL NOT be joined before the call.
+  - Between `"`, a `\` that begins none of the escapes of `[LEX-16]` stays as it is, together with the character after it, because it can mean something to the tag: `regex"\w+@\w+\.com"` has the fragment `\w+@\w+\.com`. `\u` begins an escape only before a `{`.
+  - The escapes mean what they mean in every string. So `\\` is one `\`, and `regex"\\$"` is the pattern `\$`, which matches a dollar sign, while `regex"\$"` is the pattern `$`, which matches the end of the text.
   ```ml
   sql"select * from users where id = ${id}"
   // calls sql(["select * from users where id = ", ""], [SqlValue.embed(id)])

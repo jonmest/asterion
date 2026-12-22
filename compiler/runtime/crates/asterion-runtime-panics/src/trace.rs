@@ -10,7 +10,7 @@ use std::fmt::{self, Write};
 use std::ptr;
 use std::slice;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicU8, AtomicUsize, Ordering};
 
 use asterion_abi::{CallPlace, Calls};
 use asterion_runtime_fibers::frames::{self, Frame};
@@ -26,8 +26,11 @@ struct Table {
 
 static TABLE: OnceLock<Table> = OnceLock::new();
 
-/// Whether a panic is being written. The program ends after it, so there is only one.
-static WRITING: AtomicBool = AtomicBool::new(false);
+/// How far the panic that ends the program is written. Only the first one is (EFF-35).
+static WRITTEN: AtomicU8 = AtomicU8::new(NOT_YET);
+const NOT_YET: u8 = 0;
+const STARTED: u8 = 1;
+const DONE: u8 = 2;
 
 /// The message of the panic, as long as it is not written.
 static UNWRITTEN: (AtomicPtr<u8>, AtomicUsize) =
@@ -102,19 +105,35 @@ impl Table {
 }
 
 /// Writes a panic with this message to `file`, after the text `before`: the message, and the calls
-/// of `from`. If another thread writes a panic already, waits for the end of the process.
-pub(crate) fn write(file: i32, before: &str, message: &[u8], from: From) {
+/// of `from`, and then the text `after`. If the program panicked before, only waits until that
+/// panic is written.
+pub(crate) fn write(file: i32, around: [&str; 2], message: &[u8], from: From) {
+    let [before, after] = around;
     if frames::is_walking() {
         // Going through the calls failed, and the signal of that came here.
         write_the_rest(file);
+        failure::write_all(file, after.as_bytes());
+        frames::stop_walking();
+        WRITTEN.store(DONE, Ordering::Release);
         return;
     }
-    if WRITING.swap(true, Ordering::AcqRel) {
-        loop {
-            // SAFETY: `pause` only waits for a signal.
-            unsafe { libc::pause() };
+    if WRITTEN
+        .compare_exchange(NOT_YET, STARTED, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        while WRITTEN.load(Ordering::Acquire) != DONE {
+            // SAFETY: `poll` of no files only waits, for a millisecond.
+            unsafe { libc::poll(ptr::null_mut(), 0, 1) };
         }
+        return;
     }
+    write_first(file, before, message, from);
+    failure::write_all(file, after.as_bytes());
+    WRITTEN.store(DONE, Ordering::Release);
+}
+
+/// `write` for the first panic of the program.
+fn write_first(file: i32, before: &str, message: &[u8], from: From) {
     failure::write_all(file, before.as_bytes());
     UNWRITTEN.1.store(message.len(), Ordering::Relaxed);
     UNWRITTEN

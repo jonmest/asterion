@@ -1,0 +1,22 @@
+//! A backslash in the text of a tagged template stays if it begins no escape of the language, and
+//! the escapes mean what they mean in every string (LEX-16).
+
+fn tag(fragments: Array[String], values: Array[i32]) -> String {
+  "${fragments.join("|")}${values.len()}"
+}
+
+test "a backslash that begins no escape stays, with the character after it" {
+  assert(tag"\w+@\w+\.com" == "\\w+@\\w+\\.com0")
+  assert(tag"\u00e9 \' \é \ " == "\\u00e9 \\' \\é \\ 0")
+  assert(tag"\d${1}\s${2}\\" == "\\d|\\s|\\2")
+}
+
+test "an escape means what it means in every string" {
+  assert(tag"\n\r\t\\\"\$\u{e9}" == "\n\r\t\\\"\$\u{e9}0")
+  assert(tag"\\w \\\w \\\\w" == "\\w \\\\w \\\\w0")
+  assert(tag"\${1} \\${1}" == "\${1} \\|1")
+}
+
+test "a value in a template is ordinary code" {
+  assert(tag"\w${"\\w".byte_len().try_to_i32().unwrap_or(0)}\w" == "\\w|\\w1")
+}

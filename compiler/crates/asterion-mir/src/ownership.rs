@@ -104,16 +104,17 @@ pub fn is_borrowed(value: &Value) -> bool {
     }
 }
 
-/// The array whose elements or length a runtime function changes in place, if this value calls
-/// one.
+/// The array whose elements or length a runtime function changes in place, or the object that it
+/// takes an array out of, if this value calls one. What was borrowed from it may be gone then.
 #[must_use]
-pub fn changes_array_argument(value: &Value) -> Option<LocalId> {
+pub fn changes_argument(value: &Value) -> Option<LocalId> {
     match value {
         Value::Runtime(
             RuntimeFunction::ArrayPushOwned
             | RuntimeFunction::ArrayConcatOwned
             | RuntimeFunction::ArrayWithOwned
-            | RuntimeFunction::ArrayTakeOwned,
+            | RuntimeFunction::ArrayTakeOwned
+            | RuntimeFunction::EmptyPlace,
             arguments,
         ) => arguments.first().copied(),
         Value::Copy(_)

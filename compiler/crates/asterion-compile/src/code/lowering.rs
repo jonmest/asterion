@@ -1,7 +1,7 @@
 //! The state while the code of one declaration becomes Core.
 
 use asterion_check::{Checked, Context, Need, Ty, TyId};
-use asterion_core::{Expr, LoopId, Pattern, Step, Variable, VariableId};
+use asterion_core::{Expr, Holds, LoopId, Pattern, Step, Variable, VariableId};
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
 use asterion_resolve::{
     Body, ExprId, Generic, LocalId, Mutability, PackageId, SignatureKind, TypeDefinition,
@@ -199,6 +199,7 @@ impl Lowering<'_, '_> {
             name,
             ty,
             is_mutable: declared.mutability == Mutability::Mutable,
+            holds: Holds::Value,
         });
         self.known.insert(local, variable);
         Ok(variable)
@@ -210,6 +211,7 @@ impl Lowering<'_, '_> {
             name,
             ty,
             is_mutable: false,
+            holds: Holds::Value,
         })
     }
 

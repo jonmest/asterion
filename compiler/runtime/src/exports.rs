@@ -17,7 +17,7 @@ mod text;
 pub(crate) use arrays::{
     ast_array_concat, ast_array_concat_owned, ast_array_from_list, ast_array_new, ast_array_push,
     ast_array_push_owned, ast_array_reverse, ast_array_slice, ast_array_sort_by, ast_array_take,
-    ast_array_take_owned, ast_array_with, ast_array_with_owned,
+    ast_array_take_owned, ast_array_with, ast_array_with_owned, ast_empty_place,
 };
 pub(crate) use asterion_runtime_tasks::{
     ast_async_alone, ast_async_channel, ast_async_check, ast_async_close, ast_async_lock,

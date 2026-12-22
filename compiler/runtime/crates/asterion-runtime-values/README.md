@@ -14,6 +14,8 @@ arrays, lists, records, arrays of bytes, and objects of handlers. It uses `aster
   that the export can give the panic of the program or `None` of a checked function.
 - **`numbers.rs` and `numbers/`.** Numbers as text, reading them, converting them, and the
   operations on floating-point numbers that are not one machine instruction.
+- **`places.rs`.** Takes an array out of the record, array, or cell that holds it, right before it
+  changes in place (decision 0022).
 - **`arrays.rs` and `lists.rs`.** New arrays from others, and changes in place where nothing else
   refers to an array; lists as the variants of `List` in the prelude.
 - **`values.rs` and `bytes.rs`.** Records and variants with fields, arrays of objects, and arrays of

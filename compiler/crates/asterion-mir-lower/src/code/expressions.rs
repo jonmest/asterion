@@ -181,7 +181,10 @@ impl Lowering<'_, '_> {
 
     /// The value of a variable. A variable that can change is copied, so that the value stays
     /// the same when the variable changes later.
-    fn read(&mut self, variable: VariableId) -> Lowered<Valued> {
+    pub(crate) fn read(&mut self, variable: VariableId) -> Lowered<Valued> {
+        if let Some(place) = self.read_place(variable)? {
+            return Ok(place);
+        }
         let local = self.variable(variable)?;
         let declared = &self.body.variables[variable];
         let ty = declared.ty.clone();
@@ -208,6 +211,9 @@ impl Lowering<'_, '_> {
         for step in steps {
             if let Expr::Defer(code) = &body.expressions[step.value] {
                 self.defer(*code);
+                continue;
+            }
+            if self.place_step(*step)? {
                 continue;
             }
             let value = self.expression(step.value)?;

@@ -7,11 +7,6 @@ use crate::files::folder;
 
 /// Runs a program on both targets, which do the same.
 fn run_and_build(name: &str, source: &str, code: i32, stdout: &str, stderr: &str) {
-    run_with(name, source, code, [stdout, stdout], stderr);
-}
-
-/// Runs a program on both targets. `native` and `browser` are what it writes there.
-fn run_with(name: &str, source: &str, code: i32, [native, browser]: [&str; 2], stderr: &str) {
     let dir = folder::empty(name);
     fs::write(dir.join("src/main.ast"), source).unwrap();
     let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
@@ -21,7 +16,7 @@ fn run_with(name: &str, source: &str, code: i32, [native, browser]: [&str; 2], s
     assert_eq!(ran.status.code(), Some(code), "{name} run");
     assert_eq!(
         String::from_utf8(ran.stdout).unwrap(),
-        native,
+        stdout,
         "{name} run stdout"
     );
     assert_eq!(
@@ -46,7 +41,7 @@ fn run_with(name: &str, source: &str, code: i32, [native, browser]: [&str; 2], s
     assert_eq!(node.status.code(), Some(code), "{name} node");
     assert_eq!(
         String::from_utf8(node.stdout).unwrap(),
-        browser,
+        stdout,
         "{name} node stdout"
     );
     assert_eq!(
@@ -143,12 +138,11 @@ fn main() -> Unit does Async, Console {
   })
 }
 "#;
-    // A panic in a native program ends it at once: `defer` need not run then (MODE-26).
-    run_with(
+    run_and_build(
         "system_tasks_panic",
         source,
         101,
-        ["", "cleaned\n"],
+        "cleaned\n",
         "panic: broken task\n  src/main.ast:13 in a function in main\n  src/main.ast:5 in main\n",
     );
 
@@ -170,13 +164,102 @@ fn main() -> Unit does Async, Console {
   })
 }
 "#;
-    run_with(
+    run_and_build(
         "system_tasks_body_panic",
         body_panic,
         101,
-        ["", "waiting-defer\n"],
+        "waiting-defer\n",
         "panic: body boom\n  src/main.ast:15 in a function in main\n  src/main.ast:5 in main\n",
     );
+}
+
+// [EFF-35], [MODE-26]
+#[test]
+fn only_the_first_panic_is_written_and_a_defer_that_waits_forever_does_not_hide_it() {
+    let source = r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+
+fn main() -> Unit does Async, Console {
+  async.scope(fn(s) {
+    let channel = s.channel(1)
+    s.start(fn() {
+      defer Console.print_line("last")
+      defer panic("in a defer")
+      Async.sleep(Duration.seconds(60))
+    })
+    s.start(fn() {
+      defer { let _: Option[i64] = channel.receive() }
+      Async.sleep(Duration.seconds(60))
+    })
+    defer Console.print_line("never")
+    Async.sleep(Duration.millis(10))
+    panic("first")
+  })
+}
+"#;
+    // The second panic is in a `defer`, so the one before it does not run.
+    run_and_build(
+        "system_tasks_first_panic",
+        source,
+        101,
+        "",
+        "panic: first\n  src/main.ast:19 in a function in main\n  src/main.ast:5 in main\n",
+    );
+}
+
+/// A program with a panic, a task that needs a second to clean up, and one whose `defer` takes
+/// longer than any test may. `LAST` is one more task.
+const TOO_LONG: &str = r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+
+fn main() -> Unit does Async, Console {
+  async.scope(fn(s) {
+    s.start(fn() {
+      defer {
+        Async.sleep(Duration.seconds(1))
+        Console.print_line("cleaned")
+      }
+      Async.sleep(Duration.seconds(60))
+    })
+    s.start(fn() {
+      defer Async.sleep(Duration.seconds(60))
+      Async.sleep(Duration.seconds(60))
+    })
+    LAST
+    Async.sleep(Duration.millis(10))
+    panic("broken")
+  })
+}
+"#;
+
+// [EFF-35]
+#[test]
+fn a_panic_ends_the_program_after_5_seconds_when_a_defer_waits_longer() {
+    run_and_build(
+        "system_tasks_panic_limit",
+        &TOO_LONG.replace("LAST", ""),
+        101,
+        "cleaned\n",
+        "panic: broken\n  src/main.ast:20 in a function in main\n  src/main.ast:5 in main\n",
+    );
+}
+
+// [EFF-35]
+#[test]
+fn a_task_that_never_stops_does_not_keep_a_native_program_that_panicked() {
+    let dir = folder::empty("system_tasks_never_stops");
+    let task = "s.start(fn() { while true {} })";
+    fs::write(dir.join("src/main.ast"), TOO_LONG.replace("LAST", task)).unwrap();
+    let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", dir.to_str().unwrap()])
+        // With one thread, the task would keep `main` from panicking.
+        .env("TOKIO_WORKER_THREADS", "2")
+        .output()
+        .unwrap();
+    assert_eq!(ran.status.code(), Some(101));
+    assert_eq!(String::from_utf8(ran.stdout).unwrap(), "cleaned\n");
 }
 
 // [EFF-35], [PRG-05]

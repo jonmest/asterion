@@ -26,6 +26,8 @@ pub(crate) enum Acquired {
     Later,
     /// It was cancelled.
     Stopped(Pair),
+    /// It panics with this message, once the table is no longer locked.
+    Panics(&'static str),
 }
 
 /// Takes the lock for the task, or notes that it waits for it.
@@ -39,7 +41,7 @@ pub(crate) fn acquire(
         failure::panic("a lock that no longer exists")
     };
     if found.holder == Some(holder) {
-        return Acquired::Stopped(failure::raised("this task already holds the lock"));
+        return Acquired::Panics("this task already holds the lock");
     }
     if let Some(running) = running
         && let Some(stop) = running.cell.stop_if_cancelled()
@@ -54,7 +56,7 @@ pub(crate) fn acquire(
         return Acquired::Now;
     }
     let Some(running) = running else {
-        return Acquired::Stopped(failure::raised(channels::STUCK));
+        return Acquired::Panics(channels::STUCK);
     };
     found.waiters.push_back(running.task);
     scopes::waits_cell(&running.cell, Reason::Lock(lock));
@@ -100,6 +102,19 @@ pub(crate) fn release(world: &mut World, lock: Id, holder: Id) {
         }
         scopes::wake(world, waiter, answer(0), Results::Numbers, Place::Back);
         return;
+    }
+}
+
+/// Frees the locks of a task that panicked, whose code never gives them back.
+pub(crate) fn release_all(world: &mut World, holder: Id) {
+    let held: Vec<Id> = world
+        .locks
+        .iter()
+        .filter(|(_, lock)| lock.holder == Some(holder))
+        .map(|(id, _)| *id)
+        .collect();
+    for lock in held {
+        release(world, lock, holder);
     }
 }
 

@@ -35,6 +35,8 @@ pub(super) struct Planned {
     pub(super) changes: Vec<Change>,
     pub(super) sharings: Vec<Sharing>,
     pub(super) reorders: Vec<Reorder>,
+    /// Variables that keep the old record or a record inside it in a step that changes an array.
+    pub(super) places: Vec<VariableId>,
 }
 
 /// A variable, or a field of a record in a variable, that is read.
@@ -97,6 +99,10 @@ pub(super) fn plan(code: &Code<'_>, region: &Region<'_>) -> Planned {
     }
     for rebuilt in rebuilds {
         planned.reorders.extend(rebuilt.reorder);
+        if !rebuilt.changes.is_empty() {
+            let copies = rebuilt.copies.iter().map(|(copy, _)| *copy);
+            planned.places.extend(copies);
+        }
         planned
             .changes
             .extend(rebuilt.changes.into_iter().map(|(_, change)| change));
@@ -287,7 +293,9 @@ impl Walk<'_, '_> {
         for (variable, base) in variables {
             for read in code.reads.get(&variable).into_iter().flatten() {
                 let is_inside = self.is_inside(*read, value);
-                if variable != self.region.variable && !is_inside {
+                // A copy that a closure reads later has to have the old arrays.
+                if variable != self.region.variable && !(is_inside && code.runs_here(*read, value))
+                {
                     return None;
                 }
                 if !is_inside || self.rebuilt.accounted.contains(read) {

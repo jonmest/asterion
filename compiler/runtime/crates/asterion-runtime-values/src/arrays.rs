@@ -42,7 +42,7 @@ pub fn push(array: u64, item: u64, objects: u64) -> u64 {
 /// `push`, but in place if nothing else refers to the array.
 #[must_use]
 pub fn push_owned(array: u64, item: u64, objects: u64) -> u64 {
-    if !is_only(array) {
+    if !objects::is_only(array) {
         return push(array, item, objects);
     }
     let current = shape(array);
@@ -70,6 +70,7 @@ pub fn push_owned(array: u64, item: u64, objects: u64) -> u64 {
         objects::retain(item);
     }
     set(array, length, item);
+    share_added(array, length, 1);
     memory::write(array, LENGTH, length.saturating_add(1));
     array
 }
@@ -94,7 +95,7 @@ pub fn concat(array: u64, others: u64, objects: u64) -> u64 {
 /// `concat`, but in place if nothing else refers to the first array.
 #[must_use]
 pub fn concat_owned(array: u64, others: u64, objects: u64) -> u64 {
-    if !is_only(array) {
+    if !objects::is_only(array) {
         return concat(array, others, objects);
     }
     let kind = kind_for(array, objects.max(u64::from(holds_objects(others))));
@@ -111,6 +112,7 @@ pub fn concat_owned(array: u64, others: u64, objects: u64) -> u64 {
     }
     copy_elements(changed, left, others, 0, added);
     memory::write(changed, LENGTH, total);
+    share_added(changed, left, added);
     changed
 }
 
@@ -164,7 +166,7 @@ fn retain_for_with(array: u64, length: u64, place: Option<u64>) {
 /// `with`, but in place if nothing else refers to the array.
 #[must_use]
 pub fn with_owned(array: u64, position: u64, item: u64) -> u64 {
-    if !is_only(array) || position >= length(array) {
+    if !objects::is_only(array) || position >= length(array) {
         return with(array, position, item);
     }
     let old = element(array, position);
@@ -173,6 +175,7 @@ pub fn with_owned(array: u64, position: u64, item: u64) -> u64 {
         objects::release(old);
     }
     set(array, position, item);
+    share_added(array, position, 1);
     objects::retain(array);
     array
 }
@@ -219,7 +222,7 @@ pub fn take(array: u64, count: u64) -> u64 {
 /// `take`, but in place if nothing else refers to the array.
 #[must_use]
 pub fn take_owned(array: u64, count: u64) -> u64 {
-    if !is_only(array) {
+    if !objects::is_only(array) {
         return take(array, count);
     }
     let length = length(array);
@@ -347,9 +350,14 @@ fn closure_code(code: u64) -> Compare {
     unsafe { mem::transmute::<*const u8, Compare>(pointer) }
 }
 
-/// Whether nothing but the caller refers to an array, so that it may change.
-fn is_only(array: u64) -> bool {
-    objects::count(array) == 1
+/// Marks new elements of an array that tasks share as shared too: an array that one task alone
+/// refers to at this moment keeps that mark when it changes in place.
+fn share_added(array: u64, from: u64, count: u64) {
+    if objects::count(array) < 0 && holds_objects(array) {
+        for position in from..from.saturating_add(count) {
+            objects::share(element(array, position));
+        }
+    }
 }
 
 /// The array to change in place, with room for `length` elements and of the kind `kind`, as a new
@@ -432,7 +440,7 @@ fn set(array: u64, position: u64, value: u64) {
     memory::write(array, offset(position), value);
 }
 
-fn offset(position: u64) -> i32 {
+pub(crate) fn offset(position: u64) -> i32 {
     objects::field_offset(u32::try_from(position).unwrap_or(u32::MAX))
 }
 

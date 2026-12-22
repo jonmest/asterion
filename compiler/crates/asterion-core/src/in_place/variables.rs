@@ -3,6 +3,7 @@
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::built_in::BuiltIn;
+use crate::in_place::Holds;
 use crate::in_place::elements::{self, Release};
 use crate::in_place::exits::Reorder;
 use crate::in_place::library::Library;
@@ -80,6 +81,8 @@ pub(super) struct Plan {
     releases: Vec<Release>,
     /// New records whose fields are made in another order.
     reorders: Vec<Reorder>,
+    /// Variables that stand for a place in a step that changes an array.
+    places: Vec<VariableId>,
 }
 
 fn change_in_place(body: &mut Body, library: &Library, function: Option<ItemId>) -> Vec<Refusal> {
@@ -108,6 +111,9 @@ fn apply(body: &mut Body, plan: Plan) {
             let moved = reorder.order.iter().filter_map(|at| old.get(*at).cloned());
             *fields = moved.collect();
         }
+    }
+    for place in plan.places {
+        body.variables[place].holds = Holds::Place;
     }
     for change in plan.changes {
         let (Expr::Call { arguments, .. } | Expr::BuiltIn { arguments, .. }) =
@@ -145,6 +151,7 @@ fn release(body: &mut Body, release: Release) {
         name: "element".to_owned(),
         ty: release.ty,
         is_mutable: false,
+        holds: Holds::Value,
     });
     let mut steps = vec![Step {
         pattern: body.patterns.alloc(Pattern::Variable(element, None)),
@@ -261,6 +268,7 @@ impl<'body> Code<'body> {
                 plan.changes.extend(planned.changes);
                 plan.sharings.extend(planned.sharings);
                 plan.reorders.extend(planned.reorders);
+                plan.places.extend(planned.places);
                 continue;
             }
             let changes = self.changes.get(&variable).into_iter().flatten();
@@ -279,6 +287,9 @@ impl<'body> Code<'body> {
             plan.shared.extend(planned.shared);
             plan.releases.extend(planned.releases);
             plan.reorders.extend(planned.reorders);
+            plan.places.extend(planned.places);
+            let copies = changes.iter().filter_map(|change| self.copies_in(change));
+            plan.places.extend(copies);
             plan.changes.extend(changes);
             plan.changes.extend(planned.changes);
         }
@@ -338,15 +349,38 @@ impl<'body> Code<'body> {
                 && self.body.expressions[step.value] == Expr::Variable(region.variable)
         })?;
         let mut copies = self.reads.get(&read).into_iter().flatten();
-        let is_alone = copies
-            .all(|copied| *copied == receiver || self.keeps_nothing(region, *copied))
-            && !region.may_change(block, Some(assign));
+        let is_alone = copies.all(|copied| {
+            self.runs_before(*copied, block, assign)
+                && (*copied == receiver || self.keeps_nothing(region, *copied))
+        }) && !region.may_change(block, Some(assign));
         is_alone.then_some(Change {
             receiver: copy.value,
             call,
             owned,
             outer: None,
         })
+    }
+
+    /// Whether an expression runs where it is written in a block, before the end of the step
+    /// `last`, and not later, as the code of a closure does. After that step, a copy of the
+    /// variable has to have the old array.
+    fn runs_before(&self, expr: ExprId, block: ExprId, last: ExprId) -> bool {
+        let Expr::Block { steps, value } = &self.body.expressions[block] else {
+            return false;
+        };
+        let step_of = |code: ExprId| {
+            let mut parts = steps.iter().map(|step| step.value).chain([*value]);
+            parts.position(|part| self.is_inside(code, part))
+        };
+        let (Some(at), Some(last)) = (step_of(expr), step_of(last)) else {
+            return false;
+        };
+        at <= last && self.runs_here(expr, block)
+    }
+
+    /// Whether an expression runs where it is written in the code around it.
+    pub(super) fn runs_here(&self, expr: ExprId, around: ExprId) -> bool {
+        users::reached(&self.tree, self.body, expr, around) == Some(Changers::Block)
     }
 
     /// The block that declares a variable in one of its steps.

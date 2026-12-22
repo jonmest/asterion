@@ -263,10 +263,10 @@ fn asked(arrived: Arrived) -> u64 {
 fn server_of(server: u64) -> Arc<Server> {
     let number = objects::field(server, 0);
     let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    match open.get(&number) {
-        Some(found) => Arc::clone(found),
-        None => failure::panic("the server was stopped"),
-    }
+    let found = open.get(&number).map(Arc::clone);
+    // Other tasks stop their servers after a panic (EFF-35).
+    drop(open);
+    found.unwrap_or_else(|| failure::panic("the server was stopped"))
 }
 
 /// Stops the server `number` if it listens, when the last reference to its `Server` went.
