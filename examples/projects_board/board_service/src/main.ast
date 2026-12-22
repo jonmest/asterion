@@ -75,7 +75,12 @@ fn main() -> Unit
   let start = store.read(data)
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
-  with store.holding(start, fn(stored) files.save_text(data, json.encode_text(stored)), changes)
+  // It has the hashes of the passwords, so nobody else may read it.
+  with store.holding(
+    start,
+    fn(stored) files.save_text(data, json.encode_text(stored), private: true),
+    changes,
+  )
   with store.sessions
   with oauth.connect
   with elsewhere.named(plan)
