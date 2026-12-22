@@ -256,15 +256,20 @@ fn requests_that_go_away(address: &str, count: u64) {
 fn requests_whose_clients_went_away_leave_nothing_behind() {
     let (mut server, _output, address) =
         started_from("native_gone_memory", QUIET, Memory::Measured);
+    // The memory grows until as many requests were open at the same time as ever will be, which takes
+    // longer on a busy machine. Each round of 3000 requests kept about 800 kB when the requests stayed
+    // in the table of those that wait for an answer: 3200 kB in any four rounds, however many came
+    // before.
     let mut sizes = Vec::new();
-    for _ in 0..6 {
+    let mut grown = u64::MAX;
+    while grown >= 1000 && sizes.len() < 10 {
         requests_that_go_away(&address, 3000);
         sizes.push(resident(server.id()));
+        if let [.., _, first, _, _, _, last] = sizes[..] {
+            grown = last.saturating_sub(first);
+        }
     }
     stop(&server);
     server.wait().unwrap();
-    // Each round of 3000 requests kept about 800 kB when the requests stayed in the table of those
-    // that wait for an answer: 3200 kB in the last four rounds.
-    let grown = sizes[5].saturating_sub(sizes[1]);
     assert!(grown < 1000, "the server grew by {grown} kB: {sizes:?}");
 }

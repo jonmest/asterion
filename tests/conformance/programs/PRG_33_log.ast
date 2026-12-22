@@ -6,7 +6,8 @@ import std/clock with Clock, Duration, Time
 import std/console with StandardError
 import std/http with Response
 import std/json with Json
-import std/log with Entry, Log, Secret, Shape
+import std/log with Entry, Log, Shape
+import std/secret with Secret
 
 type Order = { item: String, count: i32 }
   deriving (Encode)
@@ -150,7 +151,7 @@ test "a secret is read from JSON, shows nothing, and gives its value where it is
     Ok(found) => found
     Err(problem) => panic("${problem}")
   }
-  assert(found.debug() == "SignIn { name: \"ada\", password: (secret) }")
+  assert(found.debug() == "SignIn { name: \"ada\", password: *** }")
   assert(found.password.reveal() == "hunter2")
 }
 
