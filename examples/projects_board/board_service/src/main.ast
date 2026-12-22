@@ -19,7 +19,7 @@ import std/console with Console
 import std/crypto
 import std/env with Env
 import std/files with Files
-import std/http with Http, HttpError, HttpParts, Request, Response, Route, TlsKeys
+import std/http with Http, HttpParts, Request, Response, Route, TlsKeys
 import std/http/route
 import std/json
 import std/log with Log
@@ -30,7 +30,7 @@ import std/session with Session
 import elsewhere with Provider
 import routes
 import site
-import store with Store
+import store with Store, Stored
 
 /// The keys for TLS, if both files are named.
 fn keys() -> Option[TlsKeys] does Env {
@@ -41,11 +41,18 @@ fn keys() -> Option[TlsKeys] does Env {
 }
 
 /// The API, and the files of the page for every other path.
-fn answer(folder: String, request: Request) -> Response does App, Fail[HttpError] {
+fn answer(folder: String, request: Request) -> Response does App, Fail[String] {
   match routes.answer(request) {
     Some(response) => response
-    None => site.answer(folder, request)
+    None => (try site.answer(folder, request)).map_err(fn(error) "${error}").or_fail()
   }
+}
+
+/// Writes everything to the file at `path`. It has the hashes of the passwords, so nobody else may
+/// read it.
+fn save(path: String, stored: Stored) -> Unit does Files, Fail[String] {
+  let saved = try Files.save_text(path, json.encode_text(stored), private: true)
+  saved.map_err(fn(error) "${error}").or_fail()
 }
 
 /// What a route of the board can do.
@@ -64,13 +71,7 @@ fn main() {
   let start = store.read(data)
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
-  // It has the hashes of the passwords, so nobody else may read it.
-  with store.holding(
-    start,
-    fn(stored) files.save_text(data, json.encode_text(stored), private: true),
-    changes,
-  )
-  with store.sessions
+  with store.holding(start, fn(stored) save(data, stored), changes)
   with oauth.connect
   with elsewhere.named(plan)
   let (scheme, settings) = match keys() {
@@ -88,6 +89,7 @@ fn main() {
     board
       |> route.around_all(fn(request, next) {
         with log.request(request)
+        with store.sessions
         with session.stored(sessions, request)
         next()
       }),

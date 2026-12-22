@@ -2,7 +2,8 @@
 ///
 /// Every change is a pure function from the stored value to the next one, so the rules of the board
 /// are tested without files. `main` writes the whole value to a new file and puts it in place of
-/// the old one, and tells every page that listens what changed.
+/// the old one, and tells every page that listens what changed. If that fails, nothing changed, and
+/// only the call that wanted the change fails.
 
 import board_api with Change, Project, Stage
 import std/async with Async, Channel, Publisher
@@ -40,8 +41,8 @@ pub effect Store {
   /// What is stored now, and its version: the number of changes of projects so far.
   fn now() -> Versioned[Stored]
   /// Stores the first part of what `next` gives for what is stored, in one step, and gives the
-  /// second part.
-  fn change[T](next: kept fn(Stored) -> (Stored, T)) -> T
+  /// second part. Fails with the reason if it could not be saved, and then nothing changed.
+  fn change[T](next: kept fn(Stored) -> (Stored, T)) -> T does Fail[String]
   /// A channel that gets every change of the projects from now on, until the session `id` ends.
   fn subscribe(id: String) -> Channel[Versioned[Change]]
 }
@@ -77,8 +78,11 @@ pub fn for_person(stored: Stored, person: String, wanted: String) -> (Stored, St
 }
 
 /// Runs `body` with the sessions of `std/session` among what is stored. Those that are over go when a
-/// new one comes.
-pub fn sessions[T, E](body: fn() -> T does (SessionStore, E)) -> T does Store, Clock, E {
+/// new one comes. If a session cannot be saved, `body` ends with the failure, so this stands around
+/// the code of one request and not around the server.
+pub fn sessions[T, E](
+  body: fn() -> T does (SessionStore, E),
+) -> T does Store, Clock, Fail[String], E {
   let change = fn(next: kept fn(Array[Entry]) -> Array[Entry]) {
     Store.change(fn(stored) ({ stored with sessions: next(stored.sessions) }, ()))
   }
@@ -169,8 +173,13 @@ pub fn deleted(stored: Stored, id: i32) -> (Stored, Bool) {
 
 /// What a page has to hear so that it has the projects of `after` instead of those of `before`.
 pub fn changes_between(before: Array[Project], after: Array[Project]) -> Array[Change] {
-  let gone = before.filter(fn(project) !after.any(fn(other) other.id == project.id))
-  let put = after.filter(fn(project) !before.contains(project))
+  if before == after { return [] }
+  let by_id = fn(projects: Array[Project]) {
+    Map.from_array(projects.map(fn(project) (project.id, project)))
+  }
+  let (old, new) = (by_id(before), by_id(after))
+  let gone = before.filter(fn(project) new.get(project.id) == None)
+  let put = after.filter(fn(project) old.get(project.id) != Some(project))
   gone.map(fn(project) Change.Gone(project.id)).concat(put.map(fn(project) Change.Put(project)))
 }
 
@@ -180,9 +189,12 @@ fn waiting_changes() -> usize { 64 }
 
 /// Runs `body` with `start` as what is stored, and `save` called with each new value before it
 /// counts. Changes are made one at a time.
+///
+/// `try` in the clause of `change` gives a failed save to the code that asked for the change. Without
+/// it, the failure would go to where this handler stands, around the server, and end the service.
 pub fn holding[T, E](
   start: Stored,
-  save: fn(Stored) -> Unit does E,
+  save: fn(Stored) -> Unit does (Fail[String], E),
   changes: Publisher[Versioned[Change]],
   body: fn() -> T does (Store, E),
 ) -> T does Async, E {
@@ -193,7 +205,7 @@ pub fn holding[T, E](
   handle body() {
     Store.now() => resume(Versioned { version, value: stored })
     Store.change(next) => resume(
-      async.alone(changing) {
+      try async.alone(changing) {
         let (changed, learned) = next(stored)
         if changed != stored { save(changed) }
         let all = changes_between(stored.projects, changed.projects)

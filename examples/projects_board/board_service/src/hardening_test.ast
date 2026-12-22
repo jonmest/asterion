@@ -21,7 +21,9 @@ fn whole[T, E](body: fn() -> T does (Http, HttpParts, E)) -> T does E {
   }
 }
 
-fn board[T](body: kept fn() -> T does (Store, Clock, Random, Http, HttpParts, Async)) -> T {
+fn board[T](
+  body: kept fn() -> T does (Store, Clock, Random, Http, HttpParts, Async, Fail[String]),
+) -> T does Fail[String] {
   async.simulate {
     async.scope(fn(scope) {
       let mut count = 0
@@ -49,7 +51,7 @@ type Called[T, X] = { result: Result[T, Problem[X]], cookie: String }
 fn called[T, X](
   cookie: String,
   exchange: (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]]),
-) -> Called[T, X] does Store, Clock, Random, Http, HttpParts, Async {
+) -> Called[T, X] does Store, Clock, Random, Http, HttpParts, Async, Fail[String] {
   let (request, read) = exchange
   let request = request.with_header("cookie", cookie)
   let response = {
@@ -76,7 +78,8 @@ fn account(
   prefix: String,
   text: String,
   secret: String,
-) -> Called[Unit, board_api.AccountProblem] does Store, Clock, Random, Http, HttpParts, Async {
+) -> Called[Unit, board_api.AccountProblem]
+  does Store, Clock, Random, Http, HttpParts, Async, Fail[String] {
   let sign_up = fn() Board.sign_up(name(text), password(secret))
   called(prefix, Board.exchange(sign_up, fn(result) result))
 }
@@ -98,7 +101,8 @@ fn hashed(token: String) -> String { crypto.hex(crypto.sha256(token.to_bytes()))
 
 fn enter_ada(
   secret: String,
-) -> Called[Unit, board_api.AccountProblem] does Store, Clock, Random, Http, HttpParts, Async {
+) -> Called[Unit, board_api.AccountProblem]
+  does Store, Clock, Random, Http, HttpParts, Async, Fail[String] {
   let sign_in = fn() Board.sign_in(name("Ada"), password(secret))
   called("", Board.exchange(sign_in, fn(result) result))
 }
