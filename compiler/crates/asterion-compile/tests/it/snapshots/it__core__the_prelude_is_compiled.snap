@@ -3564,11 +3564,8 @@ fn impl Debug for EnvError.debug(#0 self: EnvError) match #0 {
 fn impl Display for EnvError.display(#0 self: EnvError) match #0 {
   Missing{_0: #1 name: String} => join("the environment variable `", #1, "` is not set")
 }
-fn file(#0 number: i32) File(#0)
-fn number(#0 file: File) {
-  let wrapped(#1 number: i32) = #0
-  #1
-}
+fn file(#0 number: i32) File { number: #0, held: Held { number: #0 } }
+fn number(#0 file: File) #0.number
 fn impl Eq for Mode.eq(#0 self: Mode, #1 other: Mode) match #0 {
   Read{} => match #1 {
     Read{} => true
@@ -3844,14 +3841,16 @@ fn write_and_close(#0 file: File, #1 bytes: Array[u8]) does (Files, Fail[FileErr
     Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
   }
 }
-fn writer(#0 number: i32) Writer { number: #0 }
+fn writer(#0 number: i32) Writer { number: #0, held: Held { number: #0 } }
 fn writer_number(#0 writer: Writer) #0.number
-fn stream(#0 number: i32, #1 status: u16, #2 headers: Array[Header]) Stream { number: #0, status: #1, headers: #2 }
+fn stream(#0 number: i32, #1 status: u16, #2 headers: Array[Header]) Stream { number: #0, status: #1, headers: #2, held: Held { number: #0 } }
 fn number(#0 stream: Stream) #0.number
 fn status(#0 stream: Stream) #0.status
 fn headers(#0 stream: Stream) #0.headers
-fn server(#0 number: i32, #1 address: String) Server { number: #0, address: #1 }
-fn asked(#0 number: i32, #1 request: Request, #2 from: String) Asked { number: #0, request: #1, from: #2 }
+fn server(#0 number: i32, #1 address: String) Server { number: #0, address: #1, held: Held { number: #0 } }
+fn asked(#0 number: i32, #1 request: Request, #2 from: String) Asked { number: #0, request: #1, from: #2, client: Option[String].None { }, held: Held { number: #0 } }
+fn with_client(#0 asked: Asked, #1 name: String) Asked { client: Option[String].Some { _0: #1 }, number: #0.number, request: #0.request, from: #0.from, held: #0.held }
+fn client(#0 asked: Asked) #0.client
 fn request_of(#0 asked: Asked) #0.request
 fn from(#0 asked: Asked) #0.from
 fn address(#0 server: Server) #0.address
@@ -4016,6 +4015,39 @@ fn impl Eq for TlsKeys.eq(#0 self: TlsKeys, #1 other: TlsKeys) match String.equa
   false => false
 }
 fn impl Debug for TlsKeys.debug(#0 self: TlsKeys) join("TlsKeys { certificate: ", impl Debug for String.debug(#0.certificate), ", key: ", impl Debug for String.debug(#0.key), " }")
+fn impl Eq for Settings.eq(#0 self: Settings, #1 other: Settings) match usize.equal(#0.connections, #1.connections) {
+  true => match Bool.equal(#0.in_parts, #1.in_parts) {
+    true => impl Eq for Option[T].eq[Tls] by {impl Eq for Tls}(#0.tls, #1.tls)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Settings.debug(#0 self: Settings) join("Settings { connections: ", impl Debug for usize.debug(#0.connections), ", in_parts: ", impl Debug for Bool.debug(#0.in_parts), ", tls: ", impl Debug for Option[T].debug[Tls] by {impl Debug for Tls}(#0.tls), " }")
+fn impl Eq for Tls.eq(#0 self: Tls, #1 other: Tls) match impl Eq for TlsKeys.eq(#0.keys, #1.keys) {
+  true => impl Eq for Clients.eq(#0.clients, #1.clients)
+  false => false
+}
+fn impl Debug for Tls.debug(#0 self: Tls) join("Tls { keys: ", impl Debug for TlsKeys.debug(#0.keys), ", clients: ", impl Debug for Clients.debug(#0.clients), " }")
+fn impl Eq for Clients.eq(#0 self: Clients, #1 other: Clients) match #0 {
+  NotAsked{} => match #1 {
+    NotAsked{} => true
+    _ => false
+  }
+  Optional{_0: #2 left_0: String} => match #1 {
+    Optional{_0: #3 right_0: String} => String.equal(#2, #3)
+    _ => false
+  }
+  Required{_0: #4 left_0: String} => match #1 {
+    Required{_0: #5 right_0: String} => String.equal(#4, #5)
+    _ => false
+  }
+}
+fn impl Debug for Clients.debug(#0 self: Clients) match #0 {
+  NotAsked{} => join("NotAsked")
+  Optional{_0: #1 part_0: String} => join("Optional(", impl Debug for String.debug(#1), ")")
+  Required{_0: #2 part_0: String} => join("Required(", impl Debug for String.debug(#2), ")")
+}
+fn settings() Settings { connections: 10000usize, in_parts: false, tls: Option[Tls].None { } }
 fn request(#0 method: Method, #1 url: String) Request { method: #0, url: #1, headers: Array[Header].of(), body: Array[u8].of() }
 fn impl HasHeaders for Request.header_list(#0 self: Request) #0.headers
 fn impl HasHeaders for Request.with_header_list(#0 self: Request, #1 headers: Array[Header]) Request { headers: #1, method: #0.method, url: #0.url, body: #0.body }
@@ -4094,6 +4126,18 @@ fn read_whole(#0 stream: Stream) does (Http, Fail[HttpError]) {
   Response { status: status(#0), headers: headers(#0), body: #8 }
 }
 fn send(#0 request: Request) does (Http, Fail[HttpError]) opened[Response, Fail[HttpError]](#0, read_whole)
+fn with_certificate[T, E](#0 keys: TlsKeys, #1 body: fn() -> T does (E, Http)) does (E, Http, HttpsClient) handle #1() with #6 {
+  #6 handler: Http
+    open(#2 request: Request) => resume(try #3 handler: Fail[HttpError] match perform HttpsClient.open(#2, #0) {
+      Ok{_0: #4 value: Stream} => #4
+      Err{_0: #5 error: HttpError} => perform Fail[HttpError].raise(#5) with #3
+    })
+    read(#7 stream: Stream, #8 count: usize) => resume(try #9 handler: Fail[HttpError] match perform Http.read(#7, #8) {
+      Ok{_0: #10 value: Array[u8]} => #10
+      Err{_0: #11 error: HttpError} => perform Fail[HttpError].raise(#11) with #9
+    })
+    close(#12 stream: Stream) => resume(perform Http.close(#12))
+}
 fn send_stream[E](#0 request: Request, #1 body: fn(Writer) -> Unit does (HttpParts, Fail[HttpError], E)) does (HttpParts, Fail[HttpError], E, Http) {
   let #4 out: Writer = match perform HttpParts.send(#0) {
     Ok{_0: #2 value: Writer} => #2
@@ -4125,9 +4169,22 @@ fn body_stream(#0 request: Request) match http_asked() {
       true => panic("`body_stream` was given another request than the one of this task")
       false => ()
     }
-    Stream { number: #1.number, status: 0u16, headers: #1.request.headers }
+    Stream { number: #1.number, status: 0u16, headers: #1.request.headers, held: #1.held }
   }
   None{} => panic("`body_stream` needs the task of a request function of a server")
+}
+fn client_name(#0 request: Request) match http_asked() {
+  Some{_0: #1 asked: Asked} => {
+    match match not(impl Eq for Method.eq(#1.request.method, #0.method)) {
+      true => true
+      false => String.not_equal(#1.request.url, #0.url)
+    } {
+      true => panic("`client_name` was given another request than the one of this task")
+      false => ()
+    }
+    #1.client
+  }
+  None{} => panic("`client_name` needs the task of a request function of a server")
 }
 fn response_stream[E](#0 status: u16, #1 headers: Array[Header], #2 body: fn(Writer) -> Unit does (HttpParts, Fail[HttpError], E)) does (HttpParts, Fail[HttpError], E) {
   let #4 asked: Asked = match http_answering() {
@@ -4359,6 +4416,10 @@ fn serve_tls_in_parts[X: Display, E](#0 address: String, #1 keys: TlsKeys, #2 ha
   Ok{_0: #3 value: Server} => #3
   Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4)
 }, fn(#5 value: Request) does (E, HttpsServer, Async, Fail[X]) #2(#5))
+fn serve_with[X: Display, E](#0 address: String, #1 settings: Settings, #2 handler: fn(Request) -> Response does (E, Async, Fail[X])) does (HttpServer, Fail[HttpError], E, HttpSetup, Async) serve_from[X, (E, HttpSetup)] by {#0}(fn() does (HttpServer, Fail[HttpError], E, HttpSetup) match perform HttpSetup.listen(#0, #1) {
+  Ok{_0: #3 value: Server} => #3
+  Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4)
+}, fn(#5 value: Request) does (E, HttpSetup, Async, Fail[X]) #2(#5))
 fn serve_from[X: Display, E](#0 listen: fn() -> Server does (E, HttpServer, Fail[HttpError]), #1 handler: fn(Request) -> Response does (E, Async, Fail[X])) does (E, HttpServer, Fail[HttpError], Async) scope[Unit, (E, HttpServer, Fail[HttpError])](fn(#2 scope: Scope[(E, HttpServer, Fail[HttpError])]) does (E, HttpServer, Fail[HttpError], Async) {
   let #3 server: Server = #0()
   defer perform HttpServer.stop(#3)
@@ -4385,8 +4446,8 @@ fn serve_from[X: Display, E](#0 listen: fn() -> Server does (E, HttpServer, Fail
     false => break loop0
   }
 })
-fn listener(#0 number: i32, #1 address: String) Listener { number: #0, address: #1 }
-fn connection(#0 number: i32, #1 peer: String) Connection { number: #0, peer: #1 }
+fn listener(#0 number: i32, #1 address: String) Listener { number: #0, address: #1, held: Held { number: #0 } }
+fn connection(#0 number: i32, #1 peer: String) Connection { number: #0, peer: #1, held: Held { number: #0 } }
 fn number(#0 connection: Connection) #0.number
 fn address(#0 listener: Listener) #0.address
 fn peer(#0 connection: Connection) #0.peer
@@ -4511,6 +4572,628 @@ fn line_text(#0 connection: Connection, #1 bytes: Array[u8]) does Fail[NetError]
 fn write_text(#0 connection: Connection, #1 text: String) does (Net, Fail[NetError]) match perform Net.write(#0, to_bytes(#1)) {
   Ok{_0: #2 value: Unit} => #2
   Err{_0: #3 error: NetError} => perform Fail[NetError].raise(#3)
+}
+fn impl Eq for Value.eq(#0 self: Value, #1 other: Value) match #0 {
+  Null{} => match #1 {
+    Null{} => true
+    _ => false
+  }
+  Flag{_0: #2 left_0: Bool} => match #1 {
+    Flag{_0: #3 right_0: Bool} => Bool.equal(#2, #3)
+    _ => false
+  }
+  Whole{_0: #4 left_0: i64} => match #1 {
+    Whole{_0: #5 right_0: i64} => i64.equal(#4, #5)
+    _ => false
+  }
+  Float{_0: #6 left_0: f64} => match #1 {
+    Float{_0: #7 right_0: f64} => f64.equal(#6, #7)
+    _ => false
+  }
+  Exact{_0: #8 left_0: String} => match #1 {
+    Exact{_0: #9 right_0: String} => String.equal(#8, #9)
+    _ => false
+  }
+  Text{_0: #10 left_0: String} => match #1 {
+    Text{_0: #11 right_0: String} => String.equal(#10, #11)
+    _ => false
+  }
+  Moment{_0: #12 left_0: Time} => match #1 {
+    Moment{_0: #13 right_0: Time} => eq[Time] by {impl Eq for Time}(#12, #13)
+    _ => false
+  }
+  Id{_0: #14 left_0: Uuid} => match #1 {
+    Id{_0: #15 right_0: Uuid} => eq[Uuid] by {impl Eq for Uuid}(#14, #15)
+    _ => false
+  }
+  Document{_0: #16 left_0: String} => match #1 {
+    Document{_0: #17 right_0: String} => String.equal(#16, #17)
+    _ => false
+  }
+  Bytes{_0: #18 left_0: Array[u8]} => match #1 {
+    Bytes{_0: #19 right_0: Array[u8]} => impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#18, #19)
+    _ => false
+  }
+  Items{_0: #20 left_0: Array[Value]} => match #1 {
+    Items{_0: #21 right_0: Array[Value]} => impl Eq for Array[T].eq[Value] by {impl Eq for Value}(#20, #21)
+    _ => false
+  }
+  Unread{} => match #1 {
+    Unread{} => true
+    _ => false
+  }
+}
+fn impl Debug for Value.debug(#0 self: Value) match #0 {
+  Null{} => join("Null")
+  Flag{_0: #1 part_0: Bool} => join("Flag(", impl Debug for Bool.debug(#1), ")")
+  Whole{_0: #2 part_0: i64} => join("Whole(", impl Debug for i64.debug(#2), ")")
+  Float{_0: #3 part_0: f64} => join("Float(", impl Debug for f64.debug(#3), ")")
+  Exact{_0: #4 part_0: String} => join("Exact(", impl Debug for String.debug(#4), ")")
+  Text{_0: #5 part_0: String} => join("Text(", impl Debug for String.debug(#5), ")")
+  Moment{_0: #6 part_0: Time} => join("Moment(", impl Debug for Time.debug(#6), ")")
+  Id{_0: #7 part_0: Uuid} => join("Id(", impl Debug for Uuid.debug(#7), ")")
+  Document{_0: #8 part_0: String} => join("Document(", impl Debug for String.debug(#8), ")")
+  Bytes{_0: #9 part_0: Array[u8]} => join("Bytes(", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#9), ")")
+  Items{_0: #10 part_0: Array[Value]} => join("Items(", impl Debug for Array[T].debug[Value] by {impl Debug for Value}(#10), ")")
+  Unread{} => join("Unread")
+}
+fn impl Eq for Query.eq(#0 self: Query, #1 other: Query) match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.text, #1.text) {
+  true => impl Eq for Array[T].eq[Value] by {impl Eq for Value}(#0.values, #1.values)
+  false => false
+}
+fn impl Debug for Query.debug(#0 self: Query) join("Query { text: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.text), ", values: ", impl Debug for Array[T].debug[Value] by {impl Debug for Value}(#0.values), " }")
+fn ToPart.array_to_part[Self: ToPart](#0 items: Array[Self]) Part.Single { _0: Value.Items { _0: map[Self, Value, ()](#0, fn(#1 item: Self) single(to_part[Self] by {#0}(#1))) } }
+fn single(#0 part: Part) match #0 {
+  Single{_0: #1 value: Value} => #1
+  Piece{_0: _} => panic("a piece of a query cannot be an element of an array of Postgres")
+}
+fn sql(#0 text: Array[String], #1 parts: Array[Part]) {
+  let mut #2 pieces: Array[String] = Array[String].of()
+  let mut #3 values: Array[Value] = Array[Value].of()
+  let mut #4 last: String = unwrap_or[String](first[String](#0), "")
+  {
+    let #5 items: Array[(usize, Part)] = enumerate[Part](#1)
+    let mut #6 state: usize = impl Iter for Array[T].start[(usize, Part)](#5)
+    loop0 match impl Iter for Array[T].next[(usize, Part)](#5, #6) {
+      Some{_0: ((#8 index: usize, #9 part: Part), #7 next: usize)} => {
+        #6 = #7
+        {
+          let #10 after: String = unwrap_or[String](get[String](#0, usize.add(#8, 1usize)), "")
+          match #9 {
+            Single{_0: #11 value: Value} => {
+              #2 = array_push_owned(#2, #4)
+              #3 = array_push_owned(#3, #11)
+              #4 = #10
+              ()
+            }
+            Piece{_0: #12 piece: Query} => {
+              let #13 count: usize = len[String](#12.text)
+              match usize.equal(#13, 1usize) {
+                true => {
+                  #4 = join(#4, array_element(#12.text, 0usize), #10)
+                  ()
+                }
+                false => {
+                  #2 = concat[String](push[String](array_share(#2), join(#4, array_element(#12.text, 0usize))), slice[String](#12.text, 1usize, usize.subtract(#13, 1usize)))
+                  #3 = array_concat_owned(#3, #12.values)
+                  #4 = join(array_element(#12.text, usize.subtract(#13, 1usize)), #10)
+                  ()
+                }
+              }
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Query { text: push[String](array_share(#2), #4), values: array_share(#3) }
+}
+fn embed[T: ToPart](#0 value: T) to_part[T] by {#0}(#0)
+fn text(#0 query: Query) {
+  let mut #1 text: String = array_element(#0.text, 0usize)
+  {
+    let #2 items: Array[(usize, String)] = enumerate[String](skip[String](#0.text, 1usize))
+    let mut #3 state: usize = impl Iter for Array[T].start[(usize, String)](#2)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#2, #3) {
+      Some{_0: ((#5 index: usize, #6 piece: String), #4 next: usize)} => {
+        #3 = #4
+        {
+          #1 = join(#1, "$", usize.text(usize.add(#5, 1usize)), #6)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
+}
+fn values(#0 query: Query) #0.values
+fn join(#0 pieces: Array[Query], #1 between: Query) {
+  let mut #2 joined: Query = sql(Array[String].of(""), Array[Part].of())
+  {
+    let #3 items: Array[(usize, Query)] = enumerate[Query](#0)
+    let mut #4 state: usize = impl Iter for Array[T].start[(usize, Query)](#3)
+    loop0 match impl Iter for Array[T].next[(usize, Query)](#3, #4) {
+      Some{_0: ((#6 index: usize, #7 piece: Query), #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = match usize.equal(#6, 0usize) {
+            true => #7
+            false => sql(Array[String].of("", "", "", ""), Array[Part].of(embed[Query] by {impl ToPart for Query}(#2), embed[Query] by {impl ToPart for Query}(#1), embed[Query] by {impl ToPart for Query}(#7)))
+          }
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #2
+}
+fn name(#0 name: String) Query { text: Array[String].of(join("\"", replace(#0, "\"", "\"\""), "\"")), values: Array[Value].of() }
+fn impl ToPart for Query.to_part(#0 self: Query) Part.Piece { _0: #0 }
+fn impl ToPart for Query.array_to_part(#0 items: Array[Query]) Part.Piece { _0: join(#0, sql(Array[String].of(", "), Array[Part].of())) }
+fn impl ToPart for Value.to_part(#0 self: Value) Part.Single { _0: #0 }
+fn impl ToPart for Bool.to_part(#0 self: Bool) Part.Single { _0: Value.Flag { _0: #0 } }
+fn impl ToPart for i8.to_part(#0 self: i8) Part.Single { _0: Value.Whole { _0: to_i64(#0) } }
+fn impl ToPart for i16.to_part(#0 self: i16) Part.Single { _0: Value.Whole { _0: to_i64(#0) } }
+fn impl ToPart for i32.to_part(#0 self: i32) Part.Single { _0: Value.Whole { _0: to_i64(#0) } }
+fn impl ToPart for i64.to_part(#0 self: i64) Part.Single { _0: Value.Whole { _0: #0 } }
+fn impl ToPart for u8.to_part(#0 self: u8) Part.Single { _0: Value.Whole { _0: to_i64(#0) } }
+fn impl ToPart for u8.array_to_part(#0 items: Array[u8]) Part.Single { _0: Value.Bytes { _0: #0 } }
+fn impl ToPart for u16.to_part(#0 self: u16) Part.Single { _0: Value.Whole { _0: to_i64(#0) } }
+fn impl ToPart for u32.to_part(#0 self: u32) Part.Single { _0: Value.Whole { _0: to_i64(#0) } }
+fn impl ToPart for u64.to_part(#0 self: u64) match try_to_i64(#0) {
+  Some{_0: #1 number: i64} => Part.Single { _0: Value.Whole { _0: #1 } }
+  None{} => Part.Single { _0: Value.Exact { _0: join(u64.text(#0)) } }
+}
+fn impl ToPart for usize.to_part(#0 self: usize) impl ToPart for u64.to_part(to_u64(#0))
+fn impl ToPart for f32.to_part(#0 self: f32) Part.Single { _0: Value.Float { _0: to_f64(#0) } }
+fn impl ToPart for f64.to_part(#0 self: f64) Part.Single { _0: Value.Float { _0: #0 } }
+fn impl ToPart for Decimal.to_part(#0 self: Decimal) Part.Single { _0: Value.Exact { _0: join(impl Display for Decimal.display(#0)) } }
+fn impl ToPart for String.to_part(#0 self: String) Part.Single { _0: Value.Text { _0: #0 } }
+fn impl ToPart for Time.to_part(#0 self: Time) Part.Single { _0: Value.Moment { _0: #0 } }
+fn impl ToPart for Uuid.to_part(#0 self: Uuid) Part.Single { _0: Value.Id { _0: #0 } }
+fn impl ToPart for Json.to_part(#0 self: Json) Part.Single { _0: Value.Document { _0: to_text(#0) } }
+fn impl ToPart for Option[T].to_part[T: ToPart](#0 self: Option[T]) match #0 {
+  Some{_0: #1 value: T} => to_part[T] by {#0}(#1)
+  None{} => Part.Single { _0: Value.Null { } }
+}
+fn impl ToPart for Array[T].to_part[T: ToPart](#0 self: Array[T]) array_to_part[T] by {#0}(#0)
+fn impl Eq for Cell.eq(#0 self: Cell, #1 other: Cell) match impl Eq for Value.eq(#0.value, #1.value) {
+  true => String.equal(#0.kind, #1.kind)
+  false => false
+}
+fn impl Debug for Cell.debug(#0 self: Cell) join("Cell { value: ", impl Debug for Value.debug(#0.value), ", kind: ", impl Debug for String.debug(#0.kind), " }")
+fn FromColumn.array_from_column[Self: FromColumn](#0 cell: Cell) does Fail[String] {
+  let #1 kind: String = unwrap_or[String](strip_suffix(#0.kind, "[]"), #0.kind)
+  match #0.value {
+    Items{_0: #2 items: Array[Value]} => map[Value, Self, Fail[String]](#2, fn(#3 value: Value) does Fail[String] from_column[Self] by {#0}(Cell { value: #3, kind: #1 }))
+    _ => unfit[Array[Self]](#0, "an array")
+  }
+}
+fn unfit[T](#0 cell: Cell, #1 wanted: String) does Fail[String] {
+  let #2 shown: String = match contains(#1, " ") {
+    true => #1
+    false => join("`", #1, "`")
+  }
+  perform Fail[String].raise(match #0.value {
+    Null{} => join("it is null, and ", #2, " cannot be; an `Option` can")
+    Unread{} => join(#2, " cannot be read from `", #0.kind, "`, but a cast in the query can make it another type, as in `::text`")
+    _ => join(#2, " cannot be read from `", #0.kind, "`")
+  })
+}
+fn whole(#0 cell: Cell, #1 kinds: Array[String], #2 wanted: String) does Fail[String] match #0.value {
+  Whole{_0: #3 number: i64} if match is_empty[String](#1) {
+    true => true
+    false => contains[String] by {impl Eq for String}(#1, #0.kind)
+  } => #3
+  _ => unfit[i64](#0, #2)
+}
+fn fitting[T](#0 cell: Cell, #1 wanted: String, #2 convert: fn(i64) -> Option[T]) does Fail[String] {
+  let #3 number: i64 = whole(#0, Array[String].of(), #1)
+  or_fail[T, String](#2(#3), join(i64.text(#3), " does not fit `", #1, "`"))
+}
+fn impl FromColumn for Bool.from_column(#0 cell: Cell) does Fail[String] match #0.value {
+  Flag{_0: #1 value: Bool} => #1
+  _ => unfit[Bool](#0, "Bool")
+}
+fn impl FromColumn for i8.from_column(#0 cell: Cell) does Fail[String] fitting[i8](#0, "i8", fn(#1 number: i64) try_to_i8(#1))
+fn impl FromColumn for i16.from_column(#0 cell: Cell) does Fail[String] {
+  let #1 number: i64 = whole(#0, Array[String].of("int2"), "i16")
+  or_fail[i16, String](try_to_i16(#1), join(i64.text(#1), " does not fit `i16`"))
+}
+fn impl FromColumn for i32.from_column(#0 cell: Cell) does Fail[String] {
+  let #1 number: i64 = whole(#0, Array[String].of("int2", "int4"), "i32")
+  or_fail[i32, String](try_to_i32(#1), join(i64.text(#1), " does not fit `i32`"))
+}
+fn impl FromColumn for i64.from_column(#0 cell: Cell) does Fail[String] whole(#0, Array[String].of(), "i64")
+fn impl FromColumn for u8.from_column(#0 cell: Cell) does Fail[String] fitting[u8](#0, "u8", fn(#1 number: i64) try_to_u8(#1))
+fn impl FromColumn for u8.array_from_column(#0 cell: Cell) does Fail[String] match #0.value {
+  Bytes{_0: #1 bytes: Array[u8]} => #1
+  _ => unfit[Array[u8]](#0, "Array[u8]")
+}
+fn impl FromColumn for u16.from_column(#0 cell: Cell) does Fail[String] fitting[u16](#0, "u16", fn(#1 number: i64) try_to_u16(#1))
+fn impl FromColumn for u32.from_column(#0 cell: Cell) does Fail[String] fitting[u32](#0, "u32", fn(#1 number: i64) try_to_u32(#1))
+fn impl FromColumn for u64.from_column(#0 cell: Cell) does Fail[String] fitting[u64](#0, "u64", fn(#1 number: i64) try_to_u64(#1))
+fn impl FromColumn for usize.from_column(#0 cell: Cell) does Fail[String] fitting[usize](#0, "usize", fn(#1 number: i64) try_to_usize(#1))
+fn impl FromColumn for f32.from_column(#0 cell: Cell) does Fail[String] match #0.value {
+  Float{_0: #1 number: f64} if String.equal(#0.kind, "float4") => round_to_f32(#1)
+  _ => unfit[f32](#0, "f32")
+}
+fn impl FromColumn for f64.from_column(#0 cell: Cell) does Fail[String] match #0.value {
+  Float{_0: #1 number: f64} => #1
+  _ => unfit[f64](#0, "f64")
+}
+fn impl FromColumn for Decimal.from_column(#0 cell: Cell) does Fail[String] match #0.value {
+  Whole{_0: #1 number: i64} => from(#1)
+  Exact{_0: #2 digits: String} => match try #3 handler: Fail[ParseError] parse(#2) with #3 {
+    Ok{_0: #4 number: Decimal} => #4
+    Err{_0: _} => perform Fail[String].raise(join("`", #2, "` is not a `Decimal`"))
+  }
+  _ => unfit[Decimal](#0, "Decimal")
+}
+fn impl FromColumn for String.from_column(#0 cell: Cell) does Fail[String] match #0.value {
+  Text{_0: #1 text: String} => #1
+  _ => unfit[String](#0, "String")
+}
+fn impl FromColumn for Time.from_column(#0 cell: Cell) does Fail[String] match #0.value {
+  Moment{_0: #1 time: Time} => #1
+  _ => unfit[Time](#0, "Time")
+}
+fn impl FromColumn for Uuid.from_column(#0 cell: Cell) does Fail[String] match #0.value {
+  Id{_0: #1 id: Uuid} => #1
+  _ => unfit[Uuid](#0, "Uuid")
+}
+fn impl FromColumn for Json.from_column(#0 cell: Cell) does Fail[String] match #0.value {
+  Document{_0: #1 text: String} => match try #2 handler: Fail[DecodeError] parse(#1) with #2 {
+    Ok{_0: #3 json: Json} => #3
+    Err{_0: #4 error: DecodeError} => perform Fail[String].raise(join(impl Display for DecodeError.display(#4)))
+  }
+  _ => unfit[Json](#0, "Json")
+}
+fn impl FromColumn for Option[T].from_column[T: FromColumn](#0 cell: Cell) does Fail[String] match #0.value {
+  Null{} => Option[T].None { }
+  _ => Option[T].Some { _0: from_column[T] by {#0}(#0) }
+}
+fn impl FromColumn for Array[T].from_column[T: FromColumn](#0 cell: Cell) does Fail[String] array_from_column[T] by {#0}(#0)
+fn impl Eq for Column.eq(#0 self: Column, #1 other: Column) match String.equal(#0.name, #1.name) {
+  true => String.equal(#0.kind, #1.kind)
+  false => false
+}
+fn impl Debug for Column.debug(#0 self: Column) join("Column { name: ", impl Debug for String.debug(#0.name), ", kind: ", impl Debug for String.debug(#0.kind), " }")
+fn impl Eq for Rows.eq(#0 self: Rows, #1 other: Rows) match impl Eq for Array[T].eq[Column] by {impl Eq for Column}(#0.columns, #1.columns) {
+  true => match impl Eq for Array[T].eq[Array[Value]] by {impl Eq for Array[T][Value] by {impl Eq for Value}}(#0.rows, #1.rows) {
+    true => usize.equal(#0.count, #1.count)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Rows.debug(#0 self: Rows) join("Rows { columns: ", impl Debug for Array[T].debug[Column] by {impl Debug for Column}(#0.columns), ", rows: ", impl Debug for Array[T].debug[Array[Value]] by {impl Debug for Array[T][Value] by {impl Debug for Value}}(#0.rows), ", count: ", impl Debug for usize.debug(#0.count), " }")
+fn impl Eq for Row.eq(#0 self: Row, #1 other: Row) match impl Eq for Array[T].eq[Column] by {impl Eq for Column}(#0.columns, #1.columns) {
+  true => impl Eq for Array[T].eq[Value] by {impl Eq for Value}(#0.values, #1.values)
+  false => false
+}
+fn impl Debug for Row.debug(#0 self: Row) join("Row { columns: ", impl Debug for Array[T].debug[Column] by {impl Debug for Column}(#0.columns), ", values: ", impl Debug for Array[T].debug[Value] by {impl Debug for Value}(#0.values), " }")
+fn rows(#0 columns: Array[Column], #1 rows: Array[Array[Value]]) Rows { columns: #0, rows: #1, count: len[Array[Value]](#1) }
+fn changed(#0 count: usize) Rows { columns: Array[Column].of(), rows: Array[Array[Value]].of(), count: #0 }
+fn impl Eq for Constraint.eq(#0 self: Constraint, #1 other: Constraint) match #0 {
+  Unique{} => match #1 {
+    Unique{} => true
+    _ => false
+  }
+  ForeignKey{} => match #1 {
+    ForeignKey{} => true
+    _ => false
+  }
+  Check{} => match #1 {
+    Check{} => true
+    _ => false
+  }
+  NotNull{} => match #1 {
+    NotNull{} => true
+    _ => false
+  }
+  Exclusion{} => match #1 {
+    Exclusion{} => true
+    _ => false
+  }
+}
+fn impl Debug for Constraint.debug(#0 self: Constraint) match #0 {
+  Unique{} => join("Unique")
+  ForeignKey{} => join("ForeignKey")
+  Check{} => join("Check")
+  NotNull{} => join("NotNull")
+  Exclusion{} => join("Exclusion")
+}
+fn impl Eq for DatabaseError.eq(#0 self: DatabaseError, #1 other: DatabaseError) match #0 {
+  NotConnected{_0: #2 left_0: String} => match #1 {
+    NotConnected{_0: #3 right_0: String} => String.equal(#2, #3)
+    _ => false
+  }
+  ConnectionLost{_0: #4 left_0: String} => match #1 {
+    ConnectionLost{_0: #5 right_0: String} => String.equal(#4, #5)
+    _ => false
+  }
+  TimedOut{_0: #6 left_0: String} => match #1 {
+    TimedOut{_0: #7 right_0: String} => String.equal(#6, #7)
+    _ => false
+  }
+  Violated{constraint: #8 left_constraint: Constraint, name: #9 left_name: String, table: #10 left_table: String, message: #11 left_message: String} => match #1 {
+    Violated{constraint: #12 right_constraint: Constraint, name: #13 right_name: String, table: #14 right_table: String, message: #15 right_message: String} => match match impl Eq for Constraint.eq(#8, #12) {
+      true => String.equal(#9, #13)
+      false => false
+    } {
+      true => match String.equal(#10, #14) {
+        true => String.equal(#11, #15)
+        false => false
+      }
+      false => false
+    }
+    _ => false
+  }
+  Conflict{_0: #16 left_0: String} => match #1 {
+    Conflict{_0: #17 right_0: String} => String.equal(#16, #17)
+    _ => false
+  }
+  Rejected{code: #18 left_code: String, message: #19 left_message: String} => match #1 {
+    Rejected{code: #20 right_code: String, message: #21 right_message: String} => match String.equal(#18, #20) {
+      true => String.equal(#19, #21)
+      false => false
+    }
+    _ => false
+  }
+  BadValue{_0: #22 left_0: String} => match #1 {
+    BadValue{_0: #23 right_0: String} => String.equal(#22, #23)
+    _ => false
+  }
+  BadColumn{column: #24 left_column: String, problem: #25 left_problem: String} => match #1 {
+    BadColumn{column: #26 right_column: String, problem: #27 right_problem: String} => match String.equal(#24, #26) {
+      true => String.equal(#25, #27)
+      false => false
+    }
+    _ => false
+  }
+  NoRow{} => match #1 {
+    NoRow{} => true
+    _ => false
+  }
+  ManyRows{_0: #28 left_0: usize} => match #1 {
+    ManyRows{_0: #29 right_0: usize} => usize.equal(#28, #29)
+    _ => false
+  }
+  BadMigration{name: #30 left_name: String, problem: #31 left_problem: String} => match #1 {
+    BadMigration{name: #32 right_name: String, problem: #33 right_problem: String} => match String.equal(#30, #32) {
+      true => String.equal(#31, #33)
+      false => false
+    }
+    _ => false
+  }
+}
+fn impl Debug for DatabaseError.debug(#0 self: DatabaseError) match #0 {
+  NotConnected{_0: #1 part_0: String} => join("NotConnected(", impl Debug for String.debug(#1), ")")
+  ConnectionLost{_0: #2 part_0: String} => join("ConnectionLost(", impl Debug for String.debug(#2), ")")
+  TimedOut{_0: #3 part_0: String} => join("TimedOut(", impl Debug for String.debug(#3), ")")
+  Violated{constraint: #4 part_constraint: Constraint, name: #5 part_name: String, table: #6 part_table: String, message: #7 part_message: String} => join("Violated { constraint: ", impl Debug for Constraint.debug(#4), ", name: ", impl Debug for String.debug(#5), ", table: ", impl Debug for String.debug(#6), ", message: ", impl Debug for String.debug(#7), " }")
+  Conflict{_0: #8 part_0: String} => join("Conflict(", impl Debug for String.debug(#8), ")")
+  Rejected{code: #9 part_code: String, message: #10 part_message: String} => join("Rejected { code: ", impl Debug for String.debug(#9), ", message: ", impl Debug for String.debug(#10), " }")
+  BadValue{_0: #11 part_0: String} => join("BadValue(", impl Debug for String.debug(#11), ")")
+  BadColumn{column: #12 part_column: String, problem: #13 part_problem: String} => join("BadColumn { column: ", impl Debug for String.debug(#12), ", problem: ", impl Debug for String.debug(#13), " }")
+  NoRow{} => join("NoRow")
+  ManyRows{_0: #14 part_0: usize} => join("ManyRows(", impl Debug for usize.debug(#14), ")")
+  BadMigration{name: #15 part_name: String, problem: #16 part_problem: String} => join("BadMigration { name: ", impl Debug for String.debug(#15), ", problem: ", impl Debug for String.debug(#16), " }")
+}
+fn impl Display for DatabaseError.display(#0 self: DatabaseError) match #0 {
+  NotConnected{_0: #1 message: String} => join("no connection to the database: ", #1)
+  ConnectionLost{_0: #2 message: String} => join("the connection to the database was lost: ", #2)
+  TimedOut{_0: #3 message: String} => join("the time to wait for the database ran out: ", #3)
+  Violated{message: #4 message: String} => #4
+  Conflict{_0: #5 message: String} => #5
+  Rejected{code: #6 code: String, message: #7 message: String} => join(#7, " (", #6, ")")
+  BadValue{_0: #8 message: String} => #8
+  BadColumn{column: #9 column: String, problem: #10 problem: String} => join("the column `", #9, "`: ", #10)
+  NoRow{} => "there is no row"
+  ManyRows{_0: #11 count: usize} => join("there are ", usize.text(#11), " rows, and only one was expected")
+  BadMigration{name: #12 name: String, problem: #13 problem: String} => join("the migration `", #12, "` ", #13)
+}
+fn impl Eq for Isolation.eq(#0 self: Isolation, #1 other: Isolation) match #0 {
+  AsSet{} => match #1 {
+    AsSet{} => true
+    _ => false
+  }
+  RepeatableRead{} => match #1 {
+    RepeatableRead{} => true
+    _ => false
+  }
+  Serializable{} => match #1 {
+    Serializable{} => true
+    _ => false
+  }
+}
+fn impl Debug for Isolation.debug(#0 self: Isolation) match #0 {
+  AsSet{} => join("AsSet")
+  RepeatableRead{} => join("RepeatableRead")
+  Serializable{} => join("Serializable")
+}
+fn transaction_of(#0 number: i64) Transaction { number: #0 }
+fn number(#0 transaction: Transaction) #0.number
+fn options(#0 url: String) Options { url: #0, connections: 10usize, wait: seconds(10i64), limit: seconds(30i64) }
+fn connect[T, E](#0 url: String, #1 body: fn() -> T does (Database, E)) does (E, Postgres, Fail[DatabaseError]) connect_with[T, E](options(#0), #1)
+fn connect_with[T, E](#0 options: Options, #1 body: fn() -> T does (E, Database)) does (Postgres, Fail[DatabaseError], E) {
+  let #4 pool: Pool = match perform Postgres.open(#0) {
+    Ok{_0: #2 value: Pool} => #2
+    Err{_0: #3 error: DatabaseError} => perform Fail[DatabaseError].raise(#3)
+  }
+  defer perform Postgres.close(#4)
+  handle #1() with #10 {
+    #10 handler: Database
+      run(#5 within: Option[Transaction], #6 query: Query) => resume(try #7 handler: Fail[DatabaseError] match perform Postgres.run(#4, #5, #6) {
+        Ok{_0: #8 value: Rows} => #8
+        Err{_0: #9 error: DatabaseError} => perform Fail[DatabaseError].raise(#9) with #7
+      })
+      begin(#11 within: Option[Transaction], #12 isolation: Isolation) => resume(try #13 handler: Fail[DatabaseError] match perform Postgres.begin(#4, #11, #12) {
+        Ok{_0: #14 value: Transaction} => #14
+        Err{_0: #15 error: DatabaseError} => perform Fail[DatabaseError].raise(#15) with #13
+      })
+      commit(#16 transaction: Transaction) => resume(try #17 handler: Fail[DatabaseError] match perform Postgres.commit(#16) {
+        Ok{_0: #18 value: Unit} => #18
+        Err{_0: #19 error: DatabaseError} => perform Fail[DatabaseError].raise(#19) with #17
+      })
+      finish(#20 transaction: Transaction) => resume(perform Postgres.finish(#20))
+  }
+}
+fn answered[T, E](#0 answer: fn(Query) -> Rows does (E, Fail[DatabaseError]), #1 body: fn() -> T does (E, Database)) does E handle #1() with #5 {
+  #5 handler: Database
+    run(#2 value: Option[Transaction], #3 query: Query) => resume(try #4 handler: Fail[DatabaseError] #0(#3) with #4)
+    begin(#6 value: Option[Transaction], #7 value: Isolation) => resume(Result[Transaction, DatabaseError].Ok { _0: Transaction { number: 0i64 } })
+    commit(#8 value: Transaction) => resume(Result[Unit, DatabaseError].Ok { _0: () })
+    finish(#9 value: Transaction) => resume(())
+}
+fn transaction[T, E](#0 body: fn() -> T does (Database, E)) does (Database, E, Fail[DatabaseError]) transaction_at[T, E](Isolation.AsSet { }, #0)
+fn transaction_at[T, E](#0 isolation: Isolation, #1 body: fn() -> T does (Database, E)) does (Database, Fail[DatabaseError], E) {
+  let #4 own: Transaction = match perform Database.begin(Option[Transaction].None { }, #0) {
+    Ok{_0: #2 value: Transaction} => #2
+    Err{_0: #3 error: DatabaseError} => perform Fail[DatabaseError].raise(#3)
+  }
+  defer perform Database.finish(#4)
+  let #21 value: T = handle #1() with #10 {
+    #10 handler: Database
+      run(#5 within: Option[Transaction], #6 query: Query) => resume(try #7 handler: Fail[DatabaseError] match perform Database.run(or[Transaction](#5, Option[Transaction].Some { _0: #4 }), #6) {
+        Ok{_0: #8 value: Rows} => #8
+        Err{_0: #9 error: DatabaseError} => perform Fail[DatabaseError].raise(#9) with #7
+      })
+      begin(#11 within: Option[Transaction], #12 inner: Isolation) => resume(try #13 handler: Fail[DatabaseError] match perform Database.begin(or[Transaction](#11, Option[Transaction].Some { _0: #4 }), #12) {
+        Ok{_0: #14 value: Transaction} => #14
+        Err{_0: #15 error: DatabaseError} => perform Fail[DatabaseError].raise(#15) with #13
+      })
+      commit(#16 inner: Transaction) => resume(try #17 handler: Fail[DatabaseError] match perform Database.commit(#16) {
+        Ok{_0: #18 value: Unit} => #18
+        Err{_0: #19 error: DatabaseError} => perform Fail[DatabaseError].raise(#19) with #17
+      })
+      finish(#20 inner: Transaction) => resume(perform Database.finish(#20))
+  }
+  match perform Database.commit(#4) {
+    Ok{_0: #22 value: Unit} => #22
+    Err{_0: #23 error: DatabaseError} => perform Fail[DatabaseError].raise(#23)
+  }
+  #21
+}
+fn column[T: FromColumn](#0 row: Row, #1 name: String) does Fail[DatabaseError] {
+  let #3 found: Array[(usize, Column)] = filter[(usize, Column), ()](enumerate[Column](#0.columns), fn(#2 numbered: (usize, Column)) String.equal(#2.1.name, #1))
+  match first[(usize, Column)](#3) {
+    None{} => perform Fail[DatabaseError].raise(DatabaseError.BadColumn { column: join(#1), problem: "the answer has no such column" })
+    Some{_0: _} if usize.greater(len[(usize, Column)](#3), 1usize) => perform Fail[DatabaseError].raise(DatabaseError.BadColumn { column: join(#1), problem: "the answer has more than one" })
+    Some{_0: (#4 position: usize, #5 column: Column)} => read[T] by {#0}(#5, array_element(#0.values, #4))
+  }
+}
+fn read[T: FromColumn](#0 column: Column, #1 value: Value) does Fail[DatabaseError] match try #2 handler: Fail[String] from_column[T] by {#0}(Cell { value: #1, kind: #0.kind }) with #2 {
+  Ok{_0: #3 read: T} => #3
+  Err{_0: #4 problem: String} => perform Fail[DatabaseError].raise(DatabaseError.BadColumn { column: #0.name, problem: #4 })
+}
+fn each(#0 rows: Rows) {
+  let #1 columns: Array[Column] = #0.columns
+  map[Array[Value], Row, ()](#0.rows, fn(#2 values: Array[Value]) Row { columns: #1, values: #2 })
+}
+fn query[T: FromRow](#0 query: Query) does (Database, Fail[DatabaseError]) map[Row, T, Fail[DatabaseError]](each(match perform Database.run(Option[Transaction].None { }, #0) {
+  Ok{_0: #1 value: Rows} => #1
+  Err{_0: #2 error: DatabaseError} => perform Fail[DatabaseError].raise(#2)
+}), fn(#3 row: Row) does Fail[DatabaseError] from_row[T] by {#0}(#3))
+fn one[T: FromRow](#0 query: Query) does (Database, Fail[DatabaseError]) or_fail[T, DatabaseError](maybe[T] by {#0}(#0), DatabaseError.NoRow { })
+fn maybe[T: FromRow](#0 query: Query) does (Database, Fail[DatabaseError]) {
+  let #3 rows: Array[Row] = each(match perform Database.run(Option[Transaction].None { }, #0) {
+    Ok{_0: #1 value: Rows} => #1
+    Err{_0: #2 error: DatabaseError} => perform Fail[DatabaseError].raise(#2)
+  })
+  match usize.greater(len[Row](#3), 1usize) {
+    true => perform Fail[DatabaseError].raise(DatabaseError.ManyRows { _0: len[Row](#3) })
+    false => ()
+  }
+  match first[Row](#3) {
+    Some{_0: #4 row: Row} => Option[T].Some { _0: from_row[T] by {#0}(#4) }
+    None{} => Option[T].None { }
+  }
+}
+fn column_of[T: FromColumn](#0 query: Query) does (Database, Fail[DatabaseError]) {
+  let #3 rows: Rows = match perform Database.run(Option[Transaction].None { }, #0) {
+    Ok{_0: #1 value: Rows} => #1
+    Err{_0: #2 error: DatabaseError} => perform Fail[DatabaseError].raise(#2)
+  }
+  let #6 column: Column = match #3.columns {
+    [#4 only: Column] => #4
+    [] => perform Fail[DatabaseError].raise(DatabaseError.BadColumn { column: "1", problem: "the answer has no such column" })
+    [_, #5 second: Column, ..] => perform Fail[DatabaseError].raise(DatabaseError.BadColumn { column: #5.name, problem: "only one column was expected" })
+  }
+  map[Array[Value], T, Fail[DatabaseError]](#3.rows, fn(#7 values: Array[Value]) does Fail[DatabaseError] read[T] by {#0}(#6, array_element(#7, 0usize)))
+}
+fn value[T: FromColumn](#0 query: Query) does (Database, Fail[DatabaseError]) {
+  let #1 values: Array[T] = column_of[T] by {#0}(#0)
+  match usize.greater(len[T](#1), 1usize) {
+    true => perform Fail[DatabaseError].raise(DatabaseError.ManyRows { _0: len[T](#1) })
+    false => ()
+  }
+  or_fail[T, DatabaseError](first[T](#1), DatabaseError.NoRow { })
+}
+fn execute(#0 query: Query) does (Database, Fail[DatabaseError]) match perform Database.run(Option[Transaction].None { }, #0) {
+  Ok{_0: #1 value: Rows} => #1
+  Err{_0: #2 error: DatabaseError} => perform Fail[DatabaseError].raise(#2)
+}.count
+fn migrate(#0 migrations: Array[Migration]) does (Database, Fail[DatabaseError]) transaction[Array[String], Fail[DatabaseError]](fn() does (Database, Fail[DatabaseError]) {
+  execute(sql(Array[String].of("select pg_advisory_xact_lock(7021784265914482)"), Array[Part].of()))
+  execute(sql(Array[String].of("create table if not exists asterion_migrations (\n  position int8 primary key,\n  name text not null unique,\n  statements text[] not null,\n  applied_at timestamptz not null default now()\n)"), Array[Part].of()))
+  let #3 known: Array[Row] = each(match perform Database.run(Option[Transaction].None { }, sql(Array[String].of("select name, statements from asterion_migrations order by position"), Array[Part].of())) {
+    Ok{_0: #1 value: Rows} => #1
+    Err{_0: #2 error: DatabaseError} => perform Fail[DatabaseError].raise(#2)
+  })
+  {
+    let #4 items: Array[(usize, Row)] = enumerate[Row](#3)
+    let mut #5 state: usize = impl Iter for Array[T].start[(usize, Row)](#4)
+    loop0 match impl Iter for Array[T].next[(usize, Row)](#4, #5) {
+      Some{_0: ((#7 position: usize, #8 row: Row), #6 next: usize)} => {
+        #5 = #6
+        check_applied(get[Migration](#0, #7), column[String] by {impl FromColumn for String}(#8, "name"), column[Array[String]] by {impl FromColumn for Array[T][String] by {impl FromColumn for String}}(#8, "statements"))
+      }
+      _ => break loop0
+    }
+  }
+  let #9 new: Array[Migration] = skip[Migration](#0, len[Row](#3))
+  {
+    let #10 items: Array[(usize, Migration)] = enumerate[Migration](#9)
+    let mut #11 state: usize = impl Iter for Array[T].start[(usize, Migration)](#10)
+    loop1 match impl Iter for Array[T].next[(usize, Migration)](#10, #11) {
+      Some{_0: ((#13 position: usize, #14 migration: Migration), #12 next: usize)} => {
+        #11 = #12
+        {
+          {
+            let #15 items: Array[Query] = #14.statements
+            let mut #16 state: usize = impl Iter for Array[T].start[Query](#15)
+            loop2 match impl Iter for Array[T].next[Query](#15, #16) {
+              Some{_0: (#18 statement: Query, #17 next: usize)} => {
+                #16 = #17
+                {
+                  execute(#18)
+                  ()
+                }
+              }
+              _ => break loop2
+            }
+          }
+          let #20 statements: Array[String] = map[Query, String, ()](#14.statements, fn(#19 statement: Query) text(#19))
+          let #21 place: usize = usize.add(len[Row](#3), #13)
+          execute(sql(Array[String].of("insert into asterion_migrations (position, name, statements) values (", ", ", ", ", ")"), Array[Part].of(embed[usize] by {impl ToPart for usize}(#21), embed[String] by {impl ToPart for String}(#14.name), embed[Array[String]] by {impl ToPart for Array[T][String] by {impl ToPart for String}}(#20))))
+          ()
+        }
+      }
+      _ => break loop1
+    }
+  }
+  map[Migration, String, ()](#9, fn(#22 migration: Migration) #22.name)
+})
+fn check_applied(#0 migration: Option[Migration], #1 name: String, #2 statements: Array[String]) does Fail[DatabaseError] match #0 {
+  Some{_0: #3 found: Migration} if String.equal(#3.name, #1) => match not(impl Eq for Array[T].eq[String] by {impl Eq for String}(map[Query, String, ()](#3.statements, fn(#4 statement: Query) text(#4)), #2)) {
+    true => perform Fail[DatabaseError].raise(DatabaseError.BadMigration { name: #1, problem: "was changed after it was applied" })
+    false => ()
+  }
+  _ => perform Fail[DatabaseError].raise(DatabaseError.BadMigration { name: #1, problem: "was applied, but is not at the same place in the list" })
 }
 fn impl Eq for Api.eq(#0 self: Api, #1 other: Api) match String.equal(#0.path, #1.path) {
   true => String.equal(#0.version, #1.version)
@@ -5491,6 +6174,95 @@ fn service[T, E](#0 route: fn(Request) -> Response does E, #1 body: fn() -> T do
       close(#13 value: Stream) => resume(())
   }
 }
+fn start() "pbkdf2-sha512:210000:"
+fn hash(#0 password: String) does Random {
+  let #1 salt: Array[u8] = perform Random.bytes(16usize)
+  join(start(), written(#1), ":", written(password_key(#0, #1)))
+}
+fn matches(#0 password: String, #1 hash: String) match and_then[String, (String, String), ()](strip_prefix(#1, start()), fn(#2 rest: String) split_once(#2, ":")) {
+  None{} => false
+  Some{_0: (#3 salt: String, #4 key: String)} => match (read(#3), read(#4)) {
+    (Some{_0: #5 salt: Array[u8]}, Some{_0: #6 key: Array[u8]}) if match usize.equal(len[u8](#5), 16usize) {
+      true => usize.equal(len[u8](#6), 64usize)
+      false => false
+    } => {
+      let #7 made: Array[u8] = password_key(#0, #5)
+      let mut #8 are_same: Bool = true
+      {
+        let #9 items: Array[(u8, u8)] = zip[u8, u8](#7, #6)
+        let mut #10 state: usize = impl Iter for Array[T].start[(u8, u8)](#9)
+        loop0 match impl Iter for Array[T].next[(u8, u8)](#9, #10) {
+          Some{_0: ((#12 left: u8, #13 right: u8), #11 next: usize)} => {
+            #10 = #11
+            {
+              #8 = match u8.equal(#12, #13) {
+                true => #8
+                false => false
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #8
+    }
+    _ => false
+  }
+}
+fn digits() chars("0123456789abcdef")
+fn written(#0 bytes: Array[u8]) {
+  let #1 all: Array[Char] = digits()
+  let mut #2 text: Array[Char] = Array[Char].of()
+  {
+    let #3 items: Array[u8] = #0
+    let mut #4 state: usize = impl Iter for Array[T].start[u8](#3)
+    loop0 match impl Iter for Array[T].next[u8](#3, #4) {
+      Some{_0: (#6 byte: u8, #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = push[Char](push[Char](#2, array_element(#1, to_usize(u8.divide(#6, 16u8)))), array_element(#1, to_usize(u8.remainder(#6, 16u8))))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  from_chars(#2)
+}
+fn read(#0 text: String) {
+  let mut #1 bytes: Array[u8] = Array[u8].of()
+  let mut #2 high: Option[u8] = Option[u8].None { }
+  {
+    let #3 items: Array[Char] = chars(#0)
+    let mut #4 state: usize = impl Iter for Array[T].start[Char](#3)
+    loop0 match impl Iter for Array[T].next[Char](#3, #4) {
+      Some{_0: (#6 character: Char, #5 next: usize)} => {
+        #4 = #5
+        {
+          let #8 digit: u8 = match value_of(#6) {
+            Some{_0: #7 digit: u8} => #7
+            None{} => return Option[Array[u8]].None { }
+          }
+          match #2 {
+            None{} => #2 = Option[u8].Some { _0: #8 }
+            Some{_0: #9 first: u8} => {
+              #1 = array_push_owned(#1, u8.add(u8.multiply(#9, 16u8), #8))
+              #2 = Option[u8].None { }
+              ()
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match is_some[u8](#2) {
+    true => Option[Array[u8]].None { }
+    false => Option[Array[u8]].Some { _0: array_share(#1) }
+  }
+}
+fn value_of(#0 character: Char) and_then[usize, u8, ()](position[Char, ()](digits(), fn(#1 digit: Char) Char.equal(#1, #0)), fn(#2 place: usize) try_to_u8(#2))
 fn between(#0 low: i32, #1 high: i32) does Random between_at("", #0, #1)
 fn between_at(#0 place: String, #1 low: i32, #2 high: i32) does Random {
   match i32.greater(#1, #2) {
@@ -5635,6 +6407,56 @@ fn pad_end(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_end(#0, #1,
 fn checked_repeat(#0 text: String, #1 count: usize) text_repeat_checked(#0, #1)
 fn checked_pad_start(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_start_checked(#0, #1, #2)
 fn checked_pad_end(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_end_checked(#0, #1, #2)
+fn impl Decode for Uuid.decode(#0 json: Json) does Fail[DecodeError] checked[String, Uuid, UuidError] by {impl Display for UuidError}(impl Decode for String.decode(#0), parse)
+fn impl Display for Uuid.display(#0 self: Uuid) {
+  let wrapped(#1 text: String) = #0
+  #1
+}
+fn impl Debug for Uuid.debug(#0 self: Uuid) join(impl Display for Uuid.display(#0))
+fn impl Eq for UuidError.eq(#0 self: UuidError, #1 other: UuidError) String.equal(#0.text, #1.text)
+fn impl Debug for UuidError.debug(#0 self: UuidError) join("UuidError { text: ", impl Debug for String.debug(#0.text), " }")
+fn impl Display for UuidError.display(#0 self: UuidError) join("`", #0.text, "` is not a UUID such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`")
+fn parse(#0 text: String) does Fail[UuidError] {
+  let #1 small: String = to_lower(#0)
+  let #3 lengths: Array[usize] = map[String, usize, ()](split(#1, "-"), fn(#2 group: String) byte_len(#2))
+  let #5 is_hex: Bool = all[Char, ()](chars(#1), fn(#4 character: Char) match match is_digit(#4) {
+    true => true
+    false => match Char.greater_or_equal(#4, 'a') {
+      true => Char.less_or_equal(#4, 'f')
+      false => false
+    }
+  } {
+    true => true
+    false => Char.equal(#4, '-')
+  })
+  match match not(#5) {
+    true => true
+    false => not(impl Eq for Array[T].eq[usize] by {impl Eq for usize}(#3, Array[usize].of(8usize, 4usize, 4usize, 4usize, 12usize)))
+  } {
+    true => perform Fail[UuidError].raise(UuidError { text: #0 })
+    false => ()
+  }
+  Uuid(#1)
+}
+fn new_random() does Random {
+  let #5 bytes: Array[String] = map[(usize, u8), String, ()](enumerate[u8](perform Random.bytes(16usize)), fn(#0 numbered: (usize, u8)) {
+    let (#1 index: usize, #2 byte: u8) = #0
+    let #3 marked: u8 = match usize.equal(#1, 6usize) {
+      true => u8.add(u8.remainder(#2, 16u8), 64u8)
+      false => match usize.equal(#1, 8usize) {
+        true => u8.add(u8.remainder(#2, 64u8), 128u8)
+        false => #2
+      }
+    }
+    let #4 group: String = match contains[usize] by {impl Eq for usize}(Array[usize].of(4usize, 6usize, 8usize, 10usize), #1) {
+      true => "-"
+      false => ""
+    }
+    join(#4, digit(u8.divide(#3, 16u8)), digit(u8.remainder(#3, 16u8)))
+  })
+  Uuid(join(#5, ""))
+}
+fn digit(#0 value: u8) take(skip("0123456789abcdef", to_usize(#0)), 1usize)
 fn assert_panics[T, E](#0 body: fn() -> T does E) does E match catch_panic(#0) {
   Some{_0: #1 message: String} => #1
   None{} => panic("the function did not panic")
@@ -9644,6 +10466,24 @@ impl Eq for TlsKeys {
 impl Debug for TlsKeys {
   debug = impl Debug for TlsKeys.debug
 }
+impl Eq for Settings {
+  eq = impl Eq for Settings.eq
+}
+impl Debug for Settings {
+  debug = impl Debug for Settings.debug
+}
+impl Eq for Tls {
+  eq = impl Eq for Tls.eq
+}
+impl Debug for Tls {
+  debug = impl Debug for Tls.debug
+}
+impl Eq for Clients {
+  eq = impl Eq for Clients.eq
+}
+impl Debug for Clients {
+  debug = impl Debug for Clients.debug
+}
 impl HasHeaders for Request {
   header_list = impl HasHeaders for Request.header_list
   with_header_list = impl HasHeaders for Request.with_header_list
@@ -9666,6 +10506,223 @@ impl Debug for NetProblem {
 }
 impl Display for NetError {
   display = impl Display for NetError.display
+}
+impl Eq for Value {
+  eq = impl Eq for Value.eq
+}
+impl Debug for Value {
+  debug = impl Debug for Value.debug
+}
+impl Eq for Query {
+  eq = impl Eq for Query.eq
+}
+impl Debug for Query {
+  debug = impl Debug for Query.debug
+}
+impl ToPart for Query {
+  to_part = impl ToPart for Query.to_part
+  array_to_part = impl ToPart for Query.array_to_part
+}
+impl ToPart for Value {
+  to_part = impl ToPart for Value.to_part
+  array_to_part = ToPart.array_to_part[Value] by {own}
+}
+impl ToPart for Bool {
+  to_part = impl ToPart for Bool.to_part
+  array_to_part = ToPart.array_to_part[Bool] by {own}
+}
+impl ToPart for i8 {
+  to_part = impl ToPart for i8.to_part
+  array_to_part = ToPart.array_to_part[i8] by {own}
+}
+impl ToPart for i16 {
+  to_part = impl ToPart for i16.to_part
+  array_to_part = ToPart.array_to_part[i16] by {own}
+}
+impl ToPart for i32 {
+  to_part = impl ToPart for i32.to_part
+  array_to_part = ToPart.array_to_part[i32] by {own}
+}
+impl ToPart for i64 {
+  to_part = impl ToPart for i64.to_part
+  array_to_part = ToPart.array_to_part[i64] by {own}
+}
+impl ToPart for u8 {
+  to_part = impl ToPart for u8.to_part
+  array_to_part = impl ToPart for u8.array_to_part
+}
+impl ToPart for u16 {
+  to_part = impl ToPart for u16.to_part
+  array_to_part = ToPart.array_to_part[u16] by {own}
+}
+impl ToPart for u32 {
+  to_part = impl ToPart for u32.to_part
+  array_to_part = ToPart.array_to_part[u32] by {own}
+}
+impl ToPart for u64 {
+  to_part = impl ToPart for u64.to_part
+  array_to_part = ToPart.array_to_part[u64] by {own}
+}
+impl ToPart for usize {
+  to_part = impl ToPart for usize.to_part
+  array_to_part = ToPart.array_to_part[usize] by {own}
+}
+impl ToPart for f32 {
+  to_part = impl ToPart for f32.to_part
+  array_to_part = ToPart.array_to_part[f32] by {own}
+}
+impl ToPart for f64 {
+  to_part = impl ToPart for f64.to_part
+  array_to_part = ToPart.array_to_part[f64] by {own}
+}
+impl ToPart for Decimal {
+  to_part = impl ToPart for Decimal.to_part
+  array_to_part = ToPart.array_to_part[Decimal] by {own}
+}
+impl ToPart for String {
+  to_part = impl ToPart for String.to_part
+  array_to_part = ToPart.array_to_part[String] by {own}
+}
+impl ToPart for Time {
+  to_part = impl ToPart for Time.to_part
+  array_to_part = ToPart.array_to_part[Time] by {own}
+}
+impl ToPart for Uuid {
+  to_part = impl ToPart for Uuid.to_part
+  array_to_part = ToPart.array_to_part[Uuid] by {own}
+}
+impl ToPart for Json {
+  to_part = impl ToPart for Json.to_part
+  array_to_part = ToPart.array_to_part[Json] by {own}
+}
+impl ToPart for Option[T][T: ToPart] {
+  to_part = impl ToPart for Option[T].to_part[T] by {#0}
+  array_to_part = ToPart.array_to_part[Option[T]] by {own}
+}
+impl ToPart for Array[T][T: ToPart] {
+  to_part = impl ToPart for Array[T].to_part[T] by {#0}
+  array_to_part = ToPart.array_to_part[Array[T]] by {own}
+}
+impl Eq for Cell {
+  eq = impl Eq for Cell.eq
+}
+impl Debug for Cell {
+  debug = impl Debug for Cell.debug
+}
+impl FromColumn for Bool {
+  from_column = impl FromColumn for Bool.from_column
+  array_from_column = FromColumn.array_from_column[Bool] by {own}
+}
+impl FromColumn for i8 {
+  from_column = impl FromColumn for i8.from_column
+  array_from_column = FromColumn.array_from_column[i8] by {own}
+}
+impl FromColumn for i16 {
+  from_column = impl FromColumn for i16.from_column
+  array_from_column = FromColumn.array_from_column[i16] by {own}
+}
+impl FromColumn for i32 {
+  from_column = impl FromColumn for i32.from_column
+  array_from_column = FromColumn.array_from_column[i32] by {own}
+}
+impl FromColumn for i64 {
+  from_column = impl FromColumn for i64.from_column
+  array_from_column = FromColumn.array_from_column[i64] by {own}
+}
+impl FromColumn for u8 {
+  from_column = impl FromColumn for u8.from_column
+  array_from_column = impl FromColumn for u8.array_from_column
+}
+impl FromColumn for u16 {
+  from_column = impl FromColumn for u16.from_column
+  array_from_column = FromColumn.array_from_column[u16] by {own}
+}
+impl FromColumn for u32 {
+  from_column = impl FromColumn for u32.from_column
+  array_from_column = FromColumn.array_from_column[u32] by {own}
+}
+impl FromColumn for u64 {
+  from_column = impl FromColumn for u64.from_column
+  array_from_column = FromColumn.array_from_column[u64] by {own}
+}
+impl FromColumn for usize {
+  from_column = impl FromColumn for usize.from_column
+  array_from_column = FromColumn.array_from_column[usize] by {own}
+}
+impl FromColumn for f32 {
+  from_column = impl FromColumn for f32.from_column
+  array_from_column = FromColumn.array_from_column[f32] by {own}
+}
+impl FromColumn for f64 {
+  from_column = impl FromColumn for f64.from_column
+  array_from_column = FromColumn.array_from_column[f64] by {own}
+}
+impl FromColumn for Decimal {
+  from_column = impl FromColumn for Decimal.from_column
+  array_from_column = FromColumn.array_from_column[Decimal] by {own}
+}
+impl FromColumn for String {
+  from_column = impl FromColumn for String.from_column
+  array_from_column = FromColumn.array_from_column[String] by {own}
+}
+impl FromColumn for Time {
+  from_column = impl FromColumn for Time.from_column
+  array_from_column = FromColumn.array_from_column[Time] by {own}
+}
+impl FromColumn for Uuid {
+  from_column = impl FromColumn for Uuid.from_column
+  array_from_column = FromColumn.array_from_column[Uuid] by {own}
+}
+impl FromColumn for Json {
+  from_column = impl FromColumn for Json.from_column
+  array_from_column = FromColumn.array_from_column[Json] by {own}
+}
+impl FromColumn for Option[T][T: FromColumn] {
+  from_column = impl FromColumn for Option[T].from_column[T] by {#0}
+  array_from_column = FromColumn.array_from_column[Option[T]] by {own}
+}
+impl FromColumn for Array[T][T: FromColumn] {
+  from_column = impl FromColumn for Array[T].from_column[T] by {#0}
+  array_from_column = FromColumn.array_from_column[Array[T]] by {own}
+}
+impl Eq for Column {
+  eq = impl Eq for Column.eq
+}
+impl Debug for Column {
+  debug = impl Debug for Column.debug
+}
+impl Eq for Rows {
+  eq = impl Eq for Rows.eq
+}
+impl Debug for Rows {
+  debug = impl Debug for Rows.debug
+}
+impl Eq for Row {
+  eq = impl Eq for Row.eq
+}
+impl Debug for Row {
+  debug = impl Debug for Row.debug
+}
+impl Eq for Constraint {
+  eq = impl Eq for Constraint.eq
+}
+impl Debug for Constraint {
+  debug = impl Debug for Constraint.debug
+}
+impl Eq for DatabaseError {
+  eq = impl Eq for DatabaseError.eq
+}
+impl Debug for DatabaseError {
+  debug = impl Debug for DatabaseError.debug
+}
+impl Display for DatabaseError {
+  display = impl Display for DatabaseError.display
+}
+impl Eq for Isolation {
+  eq = impl Eq for Isolation.eq
+}
+impl Debug for Isolation {
+  debug = impl Debug for Isolation.debug
 }
 impl Eq for Api {
   eq = impl Eq for Api.eq
@@ -9736,6 +10793,38 @@ impl Eq for Load[C][C: Eq] {
 }
 impl Debug for Load[C][C: Debug] {
   debug = impl Debug for Load[C].debug[C] by {#0}
+}
+impl Eq for Uuid {
+  eq = impl Eq for String.eq
+}
+impl Ord for Uuid {
+  compare = impl Ord for String.compare
+  Eq = impl Eq for Uuid
+}
+impl Encode for Uuid {
+  encode = impl Encode for String.encode
+  is_text = impl Encode for String.is_text
+  can_be_null = Encode.can_be_null[String] by {impl Encode for String}
+}
+impl Decode for Uuid {
+  decode = impl Decode for Uuid.decode
+  is_text = Decode.is_text[Uuid] by {own}
+  can_be_null = Decode.can_be_null[Uuid] by {own}
+}
+impl Display for Uuid {
+  display = impl Display for Uuid.display
+}
+impl Debug for Uuid {
+  debug = impl Debug for Uuid.debug
+}
+impl Eq for UuidError {
+  eq = impl Eq for UuidError.eq
+}
+impl Debug for UuidError {
+  debug = impl Debug for UuidError.debug
+}
+impl Display for UuidError {
+  display = impl Display for UuidError.display
 }
 impl Eq for Place {
   eq = impl Eq for Place.eq
