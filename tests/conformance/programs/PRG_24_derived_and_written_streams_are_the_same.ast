@@ -87,6 +87,7 @@ test "through both, the caller reads the same values over HTTP" {
       })
     }
   }
+
   assert(read(true) == Ok([Some("tea"), Some("toast")]))
   assert(read(true) == read(false))
 }

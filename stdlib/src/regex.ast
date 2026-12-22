@@ -11,12 +11,10 @@ extern "intrinsic" {
 /// A pattern that a program can match against text. `regex"..."` makes one from text, and
 /// `compile` from a value.
 /// also: Regex, RegExp
-pub opaque type Pattern = String
-  deriving (Eq)
+pub opaque type Pattern = String deriving (Eq)
 
 /// Why a pattern is not a regular expression.
-pub type RegexError = { pattern: String, problem: String }
-  deriving (Eq, Debug)
+pub type RegexError = { pattern: String, problem: String } deriving (Eq, Debug)
 
 impl Display for RegexError {
   fn display(self) -> String {
@@ -26,23 +24,24 @@ impl Display for RegexError {
 
 /// A part of text that a pattern matched, with its position counted in characters as `String.take`
 /// and `String.skip` count them.
-pub type Match = { start: usize, end: usize, text: String }
-  deriving (Eq, Debug)
+pub type Match = { start: usize, end: usize, text: String } deriving (Eq, Debug)
 
 /// One capture group of a match, with its name if it has one, and no match if the group did not
 /// take part.
-pub type Group = { name: Option[String], capture: Option[Match] }
-  deriving (Eq, Debug)
+pub type Group = { name: Option[String], capture: Option[Match] } deriving (Eq, Debug)
 
 /// The whole match and its capture groups.
-pub type Captures = { whole: Match, groups: Array[Group] }
-  deriving (Eq, Debug)
+pub type Captures = { whole: Match, groups: Array[Group] } deriving (Eq, Debug)
 
 /// The pattern in `text`, or a failure that says what is wrong with it.
 /// also: new
 pub fn compile(text: String) -> Pattern does Fail[RegexError] {
   let problem = regex_valid(text)
-  if problem.is_empty() { Pattern(text) } else { Fail.raise(RegexError { pattern: text, problem }) }
+  if problem.is_empty() {
+    Pattern(text)
+  } else {
+    Fail.raise(RegexError { pattern: text, problem })
+  }
 }
 
 /// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
@@ -57,6 +56,7 @@ pub fn compile(text: String) -> Pattern does Fail[RegexError] {
 pub fn regex(fragments: Array[String], values: Array[String]) -> Pattern {
   let mut text = ""
   let mut index = 0
+
   while index < fragments.len() {
     text = "${text}${fragments[index]}"
     match values.get(index) {
@@ -65,6 +65,7 @@ pub fn regex(fragments: Array[String], values: Array[String]) -> Pattern {
     }
     index += 1
   }
+
   match try compile(text) {
     Ok(pattern) => pattern
     Err(error) => panic("${error}")
@@ -91,6 +92,7 @@ fn matches_of(pattern: local Pattern, text: local String) -> Array[Match] {
   let offsets = regex_find_all(expression, text)
   let mut matches: Array[Match] = []
   let mut index = 0
+
   while index + 1 < offsets.len() {
     let start = offsets[index]
     let end = offsets[index + 1]
@@ -101,6 +103,7 @@ fn matches_of(pattern: local Pattern, text: local String) -> Array[Match] {
     }
     index += 2
   }
+
   matches
 }
 
@@ -127,24 +130,30 @@ pub fn captures(pattern: local Pattern, text: String) -> Option[Captures] {
   let Pattern(expression) = pattern
   let offsets = regex_capture(expression, text)
   if offsets.len() < 2 { return None }
+
   let whole_start = offsets[0]
   let whole_end = offsets[1]
   if whole_start < 0 || whole_end < 0 { return None }
+
   let whole = Match {
     start: position(whole_start),
     end: position(whole_end),
     text: slice(text, position(whole_start), position(whole_end)),
   }
+
   let names = regex_group_names(expression)
   let count = offsets.len() / 2
   let mut groups: Array[Group] = []
   let mut group = 1
+
   while group < count {
     let start = offsets[group * 2]
     let end = offsets[group * 2 + 1]
+
     let name = names.get(group - 1).and_then(fn(found) {
       if found.is_empty() { None } else { Some(found) }
     })
+
     let capture = if start < 0 || end < 0 {
       None
     } else {
@@ -154,9 +163,11 @@ pub fn captures(pattern: local Pattern, text: String) -> Option[Captures] {
         text: slice(text, position(start), position(end)),
       })
     }
+
     groups = groups.push(Group { name, capture })
     group += 1
   }
+
   Some(Captures { whole, groups })
 }
 

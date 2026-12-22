@@ -53,7 +53,11 @@ fn option_id(value: local Option[Tx]) -> i32 {
 }
 
 fn read_whole(tx: local Option[Tx]) -> i32 {
-  if let whole @ Some(inner) = tx { option_id(whole) + inner.id } else { 0 }
+  if let whole @ Some(inner) = tx {
+    option_id(whole) + inner.id
+  } else {
+    0
+  }
 }
 
 test "if let and while let give ordinary values for the parts of a local value" {
@@ -83,7 +87,9 @@ test "a constructor used as a function value can take an ordinary value" {
 }
 
 // [MODE-06]
-fn increment(tx: local Holder) -> Holder { { tx with count: tx.count + 1 } }
+fn increment(tx: local Holder) -> Holder {
+  { tx with count: tx.count + 1 }
+}
 
 test "a record update whose base is local makes an ordinary record" {
   let old = Holder { tx: Tx { id: 8, name: "eight" }, count: 2 }

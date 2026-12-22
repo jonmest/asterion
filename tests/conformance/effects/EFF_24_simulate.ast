@@ -14,11 +14,13 @@ fn scenario() -> Array[String] {
         Async.sleep(Duration.millis(10))
         Log.write("wake-1")
       })
+
       s.start(fn() {
         Log.write("start-2")
         Async.sleep(Duration.millis(10))
         Log.write("wake-2")
       })
+
       s.start(fn() {
         Log.write("start-3")
         Async.sleep(Duration.millis(5))
@@ -33,13 +35,24 @@ fn scenario() -> Array[String] {
       resume(())
     }
   }
+
   events
 }
 
 test "simulate runs tasks in start order and equal timers in set order, twice the same" {
   let first = scenario()
   let second = scenario()
-  assert(first == ["start-1", "start-2", "start-3", "wake-3a", "wake-1", "wake-2", "wake-3b"])
+
+  assert(first == [
+    "start-1",
+    "start-2",
+    "start-3",
+    "wake-3a",
+    "wake-1",
+    "wake-2",
+    "wake-3b",
+  ])
+
   assert(first == second)
 }
 
@@ -58,6 +71,7 @@ test "simulate inside simulate has its own independent clock" {
         assert(inner_value == 42)
         Log.write("outer-10-after")
       })
+
       outer.start(fn() {
         Async.sleep(Duration.millis(20))
         Log.write("outer-20")
@@ -69,6 +83,7 @@ test "simulate inside simulate has its own independent clock" {
       resume(())
     }
   }
+
   assert(events == ["outer-10-before", "inner-done", "outer-10-after", "outer-20"])
 }
 
@@ -98,7 +113,13 @@ test "simulate inside simulate works with a waiting outer handler" {
       resume(())
     }
   }
-  assert(events == ["inner-start", "outer-wait-start:mid", "outer-wait-end:mid", "inner-end"])
+
+  assert(events == [
+    "inner-start",
+    "outer-wait-start:mid",
+    "outer-wait-end:mid",
+    "inner-end",
+  ])
 }
 
 test "simulate with a waiting outer handler runs inner defer when cancelled" {
@@ -127,6 +148,7 @@ test "simulate with a waiting outer handler runs inner defer when cancelled" {
       resume(())
     }
   }
+
   assert(result == None)
   assert(events == ["inner-before", "inner-defer"])
 }
@@ -154,11 +176,11 @@ effect Slot {
 
 // panics: `async.simulate` cannot go on: every task waits, and nothing can wake one
 // |   the body of `async.simulate` waits for task 1
-// |     effects/EFF_24_simulate.ast:171 in a function in test "simulate panics when tasks deadlock"
+// |     effects/EFF_24_simulate.ast:193 in a function in test "simulate panics when tasks deadlock"
 // |   task 1 waits for task 1
-// |     effects/EFF_24_simulate.ast:168 in a function in test "simulate panics when tasks deadlock"
-// |   effects/EFF_24_simulate.ast:164 in a function in test "simulate panics when tasks deadlock"
-// |   effects/EFF_24_simulate.ast:164 in test "simulate panics when tasks deadlock"
+// |     effects/EFF_24_simulate.ast:190 in a function in test "simulate panics when tasks deadlock"
+// |   effects/EFF_24_simulate.ast:186 in a function in test "simulate panics when tasks deadlock"
+// |   effects/EFF_24_simulate.ast:186 in test "simulate panics when tasks deadlock"
 test "simulate panics when tasks deadlock" {
   let mut saved: Option[Task[Unit]] = None
   handle async.simulate(fn() {
@@ -198,7 +220,11 @@ fn times() -> Array[String] does Async, Clock {
 
 test "the clock of a simulation goes on with what sleeps" {
   let start = Time.from_unix_millis(1798104600250)
-  let seen = ["2026-12-24T09:30:00.250Z", "2026-12-24T09:30:01.750Z", "2026-12-24T09:31:30.250Z"]
+  let seen = [
+    "2026-12-24T09:30:00.250Z",
+    "2026-12-24T09:30:01.750Z",
+    "2026-12-24T09:31:30.250Z",
+  ]
   assert(async.simulate_at(start, times) == seen)
   assert(async.simulate_at(start, times) == seen)
 }

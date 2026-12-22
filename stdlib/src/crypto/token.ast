@@ -62,6 +62,7 @@ fn name_of(algorithm: Algorithm) -> Option[String] {
     Sha512 => Some("${start}512")
     Sha1 => None
   }
+
   match algorithm {
     Shared(hash) => sized("HS", hash)
     Pair(RsaPkcs1(hash)) => sized("RS", hash)
@@ -98,7 +99,12 @@ pub fn shared_key(
 ) -> Option[SigningKey] {
   if secret.len() < digest.length(hash) && !allow_short { return None }
   name_of(Shared(hash)).map(fn(name) {
-    SigningKey { algorithm: Shared(hash), name, secret: Bytes(crypto_hide(secret)), id: None }
+    SigningKey {
+      algorithm: Shared(hash),
+      name,
+      secret: Bytes(crypto_hide(secret)),
+      id: None,
+    }
   })
 }
 
@@ -120,7 +126,13 @@ pub fn checking_key(
 ) -> Option[CheckingKey] {
   for_kind(keys.public_kind(key), rsa).map(fn(found) {
     let known = OtherHalf(key)
-    CheckingKey { algorithm: found.0, name: found.1, known, issuer: Some(issuer), id: None }
+    CheckingKey {
+      algorithm: found.0,
+      name: found.1,
+      known,
+      issuer: Some(issuer),
+      id: None,
+    }
   })
 }
 
@@ -131,39 +143,61 @@ pub fn checking(key: SigningKey, issuer: String) -> CheckingKey {
     Bytes(secret) => SameBytes(secret)
     Half(private) => OtherHalf(keys.public_key(private))
   }
+
   let issuer = Some(issuer)
-  CheckingKey { algorithm: key.algorithm, name: key.name, known, issuer, id: key.id }
+  CheckingKey {
+    algorithm: key.algorithm,
+    name: key.name,
+    known,
+    issuer,
+    id: key.id,
+  }
 }
 
 /// The key for the tokens of any issuer, also for those that name none.
-pub fn of_any_issuer(key: CheckingKey) -> CheckingKey { { key with issuer: None } }
+pub fn of_any_issuer(key: CheckingKey) -> CheckingKey {
+  { key with issuer: None }
+}
 
 /// The key with a name, which its tokens then have (`kid`), so that others know which of several
 /// keys to check with.
-pub fn named(key: SigningKey, id: String) -> SigningKey { { key with id: Some(id) } }
+pub fn named(key: SigningKey, id: String) -> SigningKey {
+  { key with id: Some(id) }
+}
 
 /// The same for a key that checks. It takes no token that has another name.
-pub fn checking_named(key: CheckingKey, id: String) -> CheckingKey { { key with id: Some(id) } }
+pub fn checking_named(key: CheckingKey, id: String) -> CheckingKey {
+  { key with id: Some(id) }
+}
 
 /// The name of a key that checks, if it has one.
-pub fn name_of_key(key: local CheckingKey) -> Option[String] { key.id }
+pub fn name_of_key(key: local CheckingKey) -> Option[String] {
+  key.id
+}
 
 /// What a token says.
 pub type Claims = {
   /// Who it is about (`sub`).
   subject: Option[String],
+
   /// Who made it (`iss`).
   issuer: Option[String],
+
   /// Who it is for (`aud`).
   audience: Array[String],
+
   /// When it ends (`exp`), in whole seconds.
   expires: Option[Time],
+
   /// When it begins (`nbf`).
   not_before: Option[Time],
+
   /// When it was made (`iat`).
   issued: Option[Time],
+
   /// Its own name (`jti`).
   id: Option[String],
+
   /// Everything else, in its order. A number is an `f64`, so a token with one from 2^53 on, which
   /// could stand for another one, is `Unreadable`: long numbers are text. `sign` leaves out what has
   /// a field of its own above, and a name that was there before.
@@ -186,20 +220,27 @@ pub fn claims(subject: String, expires: Time) -> Claims {
 }
 
 /// The names of the claims that have a field of their own.
-fn registered() -> Array[String] { ["sub", "iss", "aud", "exp", "nbf", "iat", "jti"] }
+fn registered() -> Array[String] {
+  ["sub", "iss", "aud", "exp", "nbf", "iat", "jti"]
+}
 
 /// A token that says `claims`, signed with `key`. Its `kind` (`typ`) is for programs that make
 /// tokens for several uses, such as `refresh+jwt`: `check` takes only the kind that it was asked for.
 pub fn sign(claims: Claims, key: local SigningKey, kind: String = "JWT") -> String does Random {
   let mut header = [("alg", Json.Text(key.name)), ("typ", Json.Text(kind))]
-  if let Some(id) = key.id { header = header.push(("kid", Json.Text(id))) }
+  if let Some(id) = key.id {
+    header = header.push(("kid", Json.Text(id)))
+  }
+
   let part = fn(json: Json) base64_url(json.to_text().to_bytes())
   let text = "${part(Json.Object(header))}.${part(written(claims))}"
+
   let made = match (key.secret, key.algorithm) {
     (Bytes(secret), Shared(hash)) => Some(digest.hmac(hash, secret, text.to_bytes()))
     (Half(private), Pair(scheme)) => signature.sign(private, scheme, text.to_bytes())
     _ => None
   }
+
   "${text}.${base64_url(made.expect("a key that was checked does not sign"))}"
 }
 
@@ -207,14 +248,25 @@ pub fn sign(claims: Claims, key: local SigningKey, kind: String = "JWT") -> Stri
 fn written(claims: Claims) -> Json {
   let mut fields: Array[(String, Json)] = []
   for (name, value) in [("sub", claims.subject), ("iss", claims.issuer), ("jti", claims.id)] {
-    if let Some(text) = value { fields = fields.push((name, Json.Text(text))) }
+    if let Some(text) = value {
+      fields = fields.push((name, Json.Text(text)))
+    }
   }
+
   match claims.audience {
     [] => ()
     [one] => { fields = fields.push(("aud", Json.Text(one))) }
-    all => { fields = fields.push(("aud", Json.List(all.map(fn(one) Json.Text(one))))) }
+    all => {
+      fields = fields.push(("aud", Json.List(all.map(fn(one) Json.Text(one)))))
+    }
   }
-  let times = [("exp", claims.expires), ("nbf", claims.not_before), ("iat", claims.issued)]
+
+  let times = [
+    ("exp", claims.expires),
+    ("nbf", claims.not_before),
+    ("iat", claims.issued),
+  ]
+
   for (name, value) in times {
     if let Some(time) = value {
       let millis = time.unix_millis()
@@ -222,6 +274,7 @@ fn written(claims: Claims) -> Json {
       fields = fields.push((name, Json.Number(seconds.round_to_f64())))
     }
   }
+
   let mut names = registered()
   for (name, value) in claims.more {
     if !names.contains(name) {
@@ -229,6 +282,7 @@ fn written(claims: Claims) -> Json {
       fields = fields.push((name, value))
     }
   }
+
   Json.Object(fields)
 }
 
@@ -237,18 +291,25 @@ fn written(claims: Claims) -> Json {
 pub type TokenError =
   /// None of the keys made it, it was changed, or it is not a token.
   | NotGenuine
+
   /// It ended at this time.
   | Expired(Time)
+
   /// It begins at this time.
   | NotYetValid(Time)
+
   /// It has no end, which the rules ask for.
   | NoEnd
+
   /// It is for someone else.
   | WrongAudience
+
   /// The key belongs to another issuer than the token names.
   | WrongIssuer
+
   /// It is for another use than the rules say, such as `refresh+jwt`.
   | WrongKind
+
   /// It is genuine, but a claim does not have the form that RFC 7519 says.
   | Unreadable
   deriving (Eq, Debug)
@@ -272,13 +333,17 @@ impl Display for TokenError {
 pub type Rules = {
   /// Who it must be for. `None` takes any audience, also tokens for other services.
   audience: Option[String],
+
   /// What it must be for (`typ`), in small or capital letters. `JWT` is also right for a token that
   /// does not say it.
   kind: String,
+
   /// Whether its end and its beginning are compared with the clock.
   times: Bool,
+
   /// Whether it must have an end.
   needs_end: Bool,
+
   /// How much the clock of the issuer may differ. If fresh tokens are refused, this is what to
   /// change, as to `Duration.seconds(60)`, and not `times`.
   leeway: Duration,
@@ -307,22 +372,32 @@ pub fn check(
     [header, claims, signature] => (header, claims, signature)
     _ => Fail.raise(NotGenuine)
   }
+
   let signature = from_base64_url(signature).or_fail(NotGenuine)
   let head = json_of(header).or_fail(NotGenuine)
+
   // A token that says `crit` asks for something that has to be understood, which is nothing here.
   if json.field(head, "crit").is_some() { Fail.raise(NotGenuine) }
+
   let signed = "${header}.${claims}".to_bytes()
   let signers = keys.filter(fn(key) fits(key, head) && is_signed(key, signed, signature))
   if signers.len() == 0 { Fail.raise(NotGenuine) }
+
   let claims = json_of(claims).and_then(fn(json) claims_of(json)).or_fail(Unreadable)
   check_times(claims, rules)
+
   if !signers.any(fn(key) key.issuer.is_none() || key.issuer == claims.issuer) {
     Fail.raise(WrongIssuer)
   }
-  if !is_kind(json.field(head, "typ"), rules.kind) { Fail.raise(WrongKind) }
+
+  if !is_kind(json.field(head, "typ"), rules.kind) {
+    Fail.raise(WrongKind)
+  }
+
   if let Some(audience) = rules.audience {
     if !claims.audience.contains(audience) { Fail.raise(WrongAudience) }
   }
+
   claims
 }
 
@@ -402,7 +477,9 @@ fn json_of(part: local String) -> Option[Json] {
 }
 
 /// The claims in a JSON object, or `None` if one does not have its form.
-fn claims_of(json: Json) -> Option[Claims] { (try read_claims(json)).ok() }
+fn claims_of(json: Json) -> Option[Claims] {
+  (try read_claims(json)).ok()
+}
 
 fn read_claims(object: Json) -> Claims does Fail[Unit] {
   let text = fn(name: String) match json.field(object, name) {
@@ -410,6 +487,7 @@ fn read_claims(object: Json) -> Claims does Fail[Unit] {
     Some(_) => Fail.raise(())
     None => None
   }
+
   let time = fn(name: String) match json.field(object, name) {
     // The largest one is in the year 9999.
     Some(Number(seconds)) if seconds >= 0.0 && seconds < 253402300800.0 =>
@@ -417,6 +495,7 @@ fn read_claims(object: Json) -> Claims does Fail[Unit] {
     Some(_) => Fail.raise(())
     None => None
   }
+
   let audience = match json.field(object, "aud") {
     Some(Text(one)) => [one]
     Some(List(all)) => all.map(fn(one) match one {
@@ -426,15 +505,18 @@ fn read_claims(object: Json) -> Claims does Fail[Unit] {
     Some(_) => Fail.raise(())
     None => []
   }
+
   let more = match object {
     Object(fields) => fields.filter(fn(field) !registered().contains(field.0))
     _ => []
   }
+
   for (_, value) in more {
     if let Number(number) = value {
       if number.abs() >= 9007199254740992.0 { Fail.raise(()) }
     }
   }
+
   Claims {
     subject: text("sub"),
     issuer: text("iss"),

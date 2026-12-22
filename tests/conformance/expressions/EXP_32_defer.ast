@@ -23,7 +23,10 @@ test "deferred code runs at the end" {
   assert(steps == 123)
 }
 
-fn result() -> i32 does Log { Log.write(2); 5 }
+fn result() -> i32 does Log {
+  Log.write(2)
+  5
+}
 
 test "the result of the block comes first" {
   let steps = order(fn() {
@@ -64,10 +67,15 @@ test "a defer that is not reached does nothing" {
 test "deferred code uses the variables of its block" {
   let steps = order(fn() {
     let step = 1
-    defer { let next = step + 1; Log.write(next); Log.write(next + 1) }
+    defer {
+      let next = step + 1
+      Log.write(next)
+      Log.write(next + 1)
+    }
     let step = 4
     Log.write(step)
   })
+
   assert(steps == 423)
 }
 
@@ -75,10 +83,14 @@ test "an arm of a match" {
   let steps = order(fn() {
     match Some(3) {
       Some(n) if n > 5 => Log.write(9)
-      Some(n) => { defer Log.write(n); Log.write(1) }
+      Some(n) => {
+        defer Log.write(n)
+        Log.write(1)
+      }
       None => ()
     }
     Log.write(4)
   })
+
   assert(steps == 134)
 }

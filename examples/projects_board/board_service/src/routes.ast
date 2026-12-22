@@ -1,13 +1,14 @@
 /// The rules of the board: who may do what, as the handler of `Board`.
 
-import board_api with AccountProblem, Board
 import std/async with Async
 import std/clock with Clock
-import std/http with Http, HttpParts, Request, Response
 import std/crypto/password
+import std/http with Http, HttpParts, Request, Response
 import std/random with Random
 import std/remote with Caller, Versioned
 import std/session with Session, SignedIn
+
+import board_api with AccountProblem, Board
 import elsewhere with Provider
 import store with Account, Store
 
@@ -37,20 +38,27 @@ fn sign_in(
   secret: String,
 ) -> Unit does Store, Clock, Random, Session[Unit], Async, Fail[AccountProblem], Fail[String] {
   let now_ms = Clock.now().unix_millis()
-  if !store.may_try(Store.now().value, name, now_ms) { Fail.raise(AccountProblem.WrongPassword) }
+  if !store.may_try(Store.now().value, name, now_ms) {
+    Fail.raise(AccountProblem.WrongPassword)
+  }
+
   let account = Store.now().value.accounts.find(fn(account) account.name == name)
   let stored = account.and_then(fn(account) account.password)
+
   // An unknown name, which has `None`, takes as long as a wrong password.
   if !password.matches(secret, stored) {
     Store.change(fn(stored) (store.failed_try(stored, name, now_ms), ()))
     Fail.raise(AccountProblem.WrongPassword)
   }
+
   Store.change(fn(stored) (store.successful_try(stored, name), ()))
+
   // A hash with less work than new ones have is made again while the password is there.
   if stored.map(fn(hash) password.needs_new(hash)) == Some(true) {
     let renewed = password.hash(secret)
     Store.change(fn(stored) (store.with_new_hash(stored, name, renewed), ()))
   }
+
   Session.start(name, ())
 }
 
@@ -64,25 +72,30 @@ fn serving[T, E](
     Board.sign_up(name, password) => resume(try sign_up("${name}", board_api.secret(password)))
     Board.sign_in(name, password) => resume(try sign_in("${name}", board_api.secret(password)))
     Board.sign_out() => resume(Session.stop())
+
     Board.projects() => {
       let _ = signed_in()
       let { version, value } = Store.now()
       resume(Versioned { version, value: value.projects })
     }
+
     Board.add(title) => {
       let owner = signed_in().person
       resume(Store.change(fn(stored) store.with_project(stored, "${title}", owner)))
     }
+
     Board.move_to(id, stage) => {
       let _ = signed_in()
       let moved = Store.change(fn(stored) store.moved(stored, id, stage))
       resume(moved.ok_or(NoProject { id }))
     }
+
     Board.delete(id) => {
       let _ = signed_in()
       let was_there = Store.change(fn(stored) store.deleted(stored, id))
       resume(if was_there { Ok(()) } else { Err(NoProject { id }) })
     }
+
     Board.changes() => resume(remote.stream(Store.subscribe(signed_in().id)))
   }
 }
@@ -91,6 +104,7 @@ fn serving[T, E](
 pub fn answer(
   request: Request,
 ) -> Option[Response]
-  does (Store, Clock, Random, Session[Unit], Provider, Http, HttpParts, Async, Fail[String]) {
+  does (Store, Clock, Random, Session[Unit], Provider, Http, HttpParts, Async, Fail[String])
+{
   Board.receive(request, serving)
 }

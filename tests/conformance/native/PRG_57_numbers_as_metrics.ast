@@ -13,19 +13,29 @@ let some: Numbers = Numbers {
   busy: 2,
   files: 9,
   connections: 4,
-  databases: [
-    DatabaseNumbers { address: "db:5432/shop", connections: 6, busy: 5, waiting: 1, most: 10 },
-  ],
+  databases: [DatabaseNumbers {
+    address: "db:5432/shop",
+    connections: 6,
+    busy: 5,
+    waiting: 1,
+    most: 10,
+  }],
 }
 
 /// Runs `body` in a program that always does the same.
 fn fixed[T, E](body: fn() -> T does (Inspect, E)) -> T does E {
   handle body() {
     Inspect.tasks() => resume("no tasks")
+
     Inspect.processor(time) => {
       let millis = time.to_millis()
-      if millis == 0 { resume(Err(InspectError.Busy)) } else { resume(Ok([1, 2])) }
+      if millis == 0 {
+        resume(Err(InspectError.Busy))
+      } else {
+        resume(Ok([1, 2]))
+      }
     }
+
     Inspect.memory() => resume([])
     Inspect.numbers() => resume(some)
   }
@@ -45,22 +55,20 @@ test "measure puts every number on the page of the metrics" {
       text(metrics.page())
     }
   }
+
   let lines = page.split("\n").filter(fn(line) line != "" && !line.starts_with("#"))
-  assert(
-    lines
-      == [
-        "asterion_connections 4.0",
-        "asterion_database_busy{database=\"db:5432/shop\"} 5.0",
-        "asterion_database_connections{database=\"db:5432/shop\"} 6.0",
-        "asterion_database_most{database=\"db:5432/shop\"} 10.0",
-        "asterion_database_waiting{database=\"db:5432/shop\"} 1.0",
-        "asterion_files 9.0",
-        "asterion_memory_bytes 4096.0",
-        "asterion_tasks 3.0",
-        "asterion_threads 5.0",
-        "asterion_threads_busy 2.0",
-      ],
-  )
+  assert(lines == [
+    "asterion_connections 4.0",
+    "asterion_database_busy{database=\"db:5432/shop\"} 5.0",
+    "asterion_database_connections{database=\"db:5432/shop\"} 6.0",
+    "asterion_database_most{database=\"db:5432/shop\"} 10.0",
+    "asterion_database_waiting{database=\"db:5432/shop\"} 1.0",
+    "asterion_files 9.0",
+    "asterion_memory_bytes 4096.0",
+    "asterion_tasks 3.0",
+    "asterion_threads 5.0",
+    "asterion_threads_busy 2.0",
+  ])
 }
 
 test "a handler of the program takes the place of the system" {
@@ -72,11 +80,8 @@ test "a handler of the program takes the place of the system" {
 
 test "the reasons for no profile have a text" {
   let texts = [InspectError.Busy, InspectError.NoTimer].map(fn(error) "${error}")
-  assert(
-    texts
-      == [
-        "another profile of the processor is being made",
-        "the system gives no timer for a profile of the processor",
-      ],
-  )
+  assert(texts == [
+    "another profile of the processor is being made",
+    "the system gives no timer for a profile of the processor",
+  ])
 }

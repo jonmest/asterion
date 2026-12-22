@@ -14,7 +14,9 @@ extern "intrinsic" {
 pub opaque type Decimal = { negative: Bool, digits: List[i32], places: usize }
 
 /// 0
-pub fn zero() -> Decimal { Decimal { negative: false, digits: [], places: 0 } }
+pub fn zero() -> Decimal {
+  Decimal { negative: false, digits: [], places: 0 }
+}
 
 /// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
 /// reads a number from outside.
@@ -40,12 +42,18 @@ pub fn from(number: i64) -> Decimal {
 /// The number that `"${number}"` shows: `0.1` is exactly 0.1. `None` for `NaN` and the infinite
 /// numbers.
 pub fn from_f64(number: f64) -> Option[Decimal] {
-  if number.is_finite() { (try parse(without_exponent("${number}"))).ok() } else { None }
+  if number.is_finite() {
+    (try parse(without_exponent("${number}"))).ok()
+  } else {
+    None
+  }
 }
 
 /// The nearest `f64`. A number beyond the largest `f64` becomes infinity.
 /// also: to_f64, to_float, to_double
-pub fn round_to_f64(value: local Decimal) -> f64 { read_f64(text(value, value.places)) }
+pub fn round_to_f64(value: local Decimal) -> f64 {
+  read_f64(text(value, value.places))
+}
 
 /// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
 /// spaces, and there are digits on both sides of a `.`.
@@ -58,6 +66,7 @@ pub fn parse(text: local String) -> Decimal does Fail[ParseError] {
   let mut whole = 0
   let mut places = 0
   let mut after_point = false
+
   while position < characters.len() {
     let character = characters[position]
     if character == '.' {
@@ -78,11 +87,14 @@ pub fn parse(text: local String) -> Decimal does Fail[ParseError] {
         None => Fail.raise(ParseError.NotANumber)
       }
     }
+
     position += 1
   }
+
   if whole == 0 || after_point && places == 0 {
     Fail.raise(ParseError.NotANumber)
   }
+
   normal(negative, digits, places)
 }
 
@@ -107,7 +119,11 @@ pub fn abs(value: local Decimal) -> Decimal {
 pub fn rounded(value: local Decimal, places: usize) -> Decimal {
   // With so few places, there is nothing to round, and the division would only take time.
   if value.places <= places {
-    Decimal { negative: value.negative, digits: value.digits, places: value.places }
+    Decimal {
+      negative: value.negative,
+      digits: value.digits,
+      places: value.places,
+    }
   } else {
     divided(value, from(1), places).unwrap_or(zero())
   }
@@ -118,11 +134,13 @@ pub fn rounded(value: local Decimal, places: usize) -> Decimal {
 /// also: div, divide
 pub fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal] {
   if is_empty(divisor.digits) { return None }
+
   // Whole numbers with the same quotient, times 10 to the power of `places`.
   let large = with_zeros(value.digits, divisor.places + places)
   let small = with_zeros(divisor.digits, value.places)
   let mut quotient: List[i32] = []
   let mut left: List[i32] = []
+
   for digit in reverse(large) {
     left = if digit == 0 && is_empty(left) { left } else { [digit, ..left] }
     let mut count = 0
@@ -132,9 +150,11 @@ pub fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> O
     }
     quotient = [count, ..quotient]
   }
+
   if compare_digits(times(left, 2), small) != Ordering.Less {
     quotient = add_digits(quotient, [1])
   }
+
   Some(normal(value.negative != divisor.negative, quotient, places))
 }
 
@@ -154,7 +174,9 @@ impl Add for Decimal {
 }
 
 impl Neg for Decimal {
-  fn neg(self) -> Self { normal(!self.negative, self.digits, self.places) }
+  fn neg(self) -> Self {
+    normal(!self.negative, self.digits, self.places)
+  }
 }
 
 impl Sub for Decimal {
@@ -182,7 +204,11 @@ impl Ord for Decimal {
       let places = if self.places > other.places { self.places } else { other.places }
       let mine = with_zeros(self.digits, places - self.places)
       let theirs = with_zeros(other.digits, places - other.places)
-      if self.negative { compare_digits(theirs, mine) } else { compare_digits(mine, theirs) }
+      if self.negative {
+        compare_digits(theirs, mine)
+      } else {
+        compare_digits(mine, theirs)
+      }
     }
   }
 }
@@ -199,13 +225,16 @@ impl Debug for Decimal {
 fn text(value: local Decimal, places: usize) -> String {
   let mut digits = reverse(with_zeros(value.digits, places - value.places))
   let mut count = length(digits)
+
   // There is at least one digit before the `.`.
   while count < places + 1 {
     digits = [0, ..digits]
     count += 1
   }
+
   let mut result = if value.negative { "-" } else { "" }
   let mut left = count
+
   for digit in digits {
     if left == places {
       result = "${result}."
@@ -213,6 +242,7 @@ fn text(value: local Decimal, places: usize) -> String {
     result = "${result}${digit}"
     left -= 1
   }
+
   result
 }
 
@@ -220,10 +250,12 @@ fn text(value: local Decimal, places: usize) -> String {
 fn normal(negative: Bool, digits: List[i32], places: usize) -> Decimal {
   let mut digits = digits
   let mut places = places
+
   while places > 0 && first(digits) == 0 && !is_empty(digits) {
     digits = rest(digits)
     places -= 1
   }
+
   let digits = reverse(without_zeros(reverse(digits)))
   if is_empty(digits) {
     zero()
@@ -251,7 +283,10 @@ fn digit(character: Char) -> Option[i32] {
 fn is_empty(digits: local List[i32]) -> Bool {
   match digits {
     [] => true
-    [_, ..others] => { let _ = others; false }
+    [_, ..others] => {
+      let _ = others
+      false
+    }
   }
 }
 
@@ -259,7 +294,10 @@ fn is_empty(digits: local List[i32]) -> Bool {
 fn first(digits: local List[i32]) -> i32 {
   match digits {
     [] => 0
-    [first, ..others] => { let _ = others; first }
+    [first, ..others] => {
+      let _ = others
+      first
+    }
   }
 }
 
@@ -311,6 +349,7 @@ fn add_digits(one: local List[i32], other: local List[i32]) -> List[i32] {
   let mut other = other
   let mut carry = 0
   let mut result: List[i32] = []
+
   while !is_empty(one) || !is_empty(other) || carry > 0 {
     let sum = first(one) + first(other) + carry
     result = [sum % 10, ..result]
@@ -318,6 +357,7 @@ fn add_digits(one: local List[i32], other: local List[i32]) -> List[i32] {
     one = rest(one)
     other = rest(other)
   }
+
   reverse(result)
 }
 
@@ -327,6 +367,7 @@ fn subtract_digits(large: local List[i32], small: local List[i32]) -> List[i32] 
   let mut small = small
   let mut borrowed = 0
   let mut result: List[i32] = []
+
   while !is_empty(large) {
     let difference = first(large) - first(small) - borrowed
     borrowed = if difference < 0 { 1 } else { 0 }
@@ -334,6 +375,7 @@ fn subtract_digits(large: local List[i32], small: local List[i32]) -> List[i32] 
     large = rest(large)
     small = rest(small)
   }
+
   reverse(without_zeros(result))
 }
 

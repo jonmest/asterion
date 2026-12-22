@@ -10,7 +10,11 @@ pub type ProtoError = {
 
 impl Display for ProtoError {
   fn display(self) -> String {
-    if self.place.is_empty() { self.problem } else { "${self.place}: ${self.problem}" }
+    if self.place.is_empty() {
+      self.problem
+    } else {
+      "${self.place}: ${self.problem}"
+    }
   }
 }
 
@@ -77,24 +81,38 @@ pub fn join(fields: Array[Field]) -> Array[u8] {
       Group(_) => 3
       Fixed32(_) => 5
     }
+
     let start = tag(field.number, code)
-    out = if start < 128 { out.push(low(start)) } else { out.concat(varint_bytes(start)) }
+    out = if start < 128 {
+      out.push(low(start))
+    } else {
+      out.concat(varint_bytes(start))
+    }
+
     match field.value {
       Varint(number) => {
-        out = if number < 128 { out.push(low(number)) } else { out.concat(varint_bytes(number)) }
+        out = if number < 128 {
+          out.push(low(number))
+        } else {
+          out.concat(varint_bytes(number))
+        }
       }
+
       Bytes(bytes) => {
         out = out.concat(varint_bytes(bytes.len().to_u64()))
         out = out.concat(bytes)
       }
+
       Fixed64(number) => out = out.concat(fixed_bytes(number, 8))
       Fixed32(number) => out = out.concat(fixed_bytes(number.to_u64(), 4))
+
       Group(inside) => {
         out = out.concat(join(inside))
         out = out.concat(varint_bytes(tag(field.number, 4)))
       }
     }
   }
+
   out
 }
 
@@ -104,13 +122,18 @@ pub fn pack(values: Array[Wire]) -> Array[u8] {
   for value in values {
     match value {
       Varint(number) => {
-        out = if number < 128 { out.push(low(number)) } else { out.concat(varint_bytes(number)) }
+        out = if number < 128 {
+          out.push(low(number))
+        } else {
+          out.concat(varint_bytes(number))
+        }
       }
       Fixed64(number) => out = out.concat(fixed_bytes(number, 8))
       Fixed32(number) => out = out.concat(fixed_bytes(number.to_u64(), 4))
       Bytes(_) | Group(_) => ()
     }
   }
+
   out
 }
 
@@ -119,6 +142,7 @@ fn varint(bytes: local Array[u8], from: usize) -> (u64, usize) does Fail[ProtoEr
   let mut value: u64 = 0
   let mut shift: usize = 0
   let mut at = from
+
   while at < bytes.len() {
     let byte = bytes[at]
     at += 1
@@ -127,12 +151,15 @@ fn varint(bytes: local Array[u8], from: usize) -> (u64, usize) does Fail[ProtoEr
     shift += 7
     if shift > 63 { broken("a number has more than ten bytes") }
   }
+
   broken("they end in the middle of a number")
 }
 
 /// The number in the `count` bytes from a place.
 fn fixed(bytes: local Array[u8], from: usize, count: usize) -> u64 does Fail[ProtoError] {
-  if from + count > bytes.len() { broken("they end in the middle of a number") }
+  if from + count > bytes.len() {
+    broken("they end in the middle of a number")
+  }
   let mut value: u64 = 0
   for position in 0..count {
     value = value.bit_or(bytes[from + position].to_u64().shift_left(position * 8))
@@ -156,22 +183,32 @@ fn fields_from(
 ) -> (Array[Field], usize) does Fail[ProtoError] {
   let mut fields: Array[Field] = []
   let mut at = from
+
   while at < bytes.len() {
     let (start, after) = varint(bytes, at)
     at = after
+
     let number = (start / 8).try_to_u32().unwrap_or(0)
-    if number == 0 || number > 536870911 { broken("a field has the number ${start / 8}") }
-    if fields.len() == most_fields() { broken("it has more than ${most_fields()} fields") }
+    if number == 0 || number > 536870911 {
+      broken("a field has the number ${start / 8}")
+    }
+
+    if fields.len() == most_fields() {
+      broken("it has more than ${most_fields()} fields")
+    }
+
     let value = match start % 8 {
       0 => {
         let (value, after) = varint(bytes, at)
         at = after
         Varint(value)
       }
+
       1 => {
         at += 8
         Fixed64(fixed(bytes, at - 8, 8))
       }
+
       2 => {
         let (length, after) = varint(bytes, at)
         let end = length.try_to_usize().filter(fn(length) length <= bytes.len() - after)
@@ -180,21 +217,27 @@ fn fields_from(
         at = end
         Bytes(bytes.slice(after, end))
       }
+
       3 => {
         if depth == deepest() { too_deep() }
         let (inside, after) = fields_from(bytes, at, number, depth + 1)
         at = after
         Group(inside)
       }
+
       4 if number == group => return (fields, at)
+
       5 => {
         at += 4
         Fixed32(fixed(bytes, at - 4, 4).try_to_u32().unwrap_or(0))
       }
+
       code => broken("the field ${number} has the unknown form ${code}")
     }
+
     fields = fields.push(Field { number, value })
   }
+
   if group != 0 { broken("they end in the middle of a group") }
   (fields, at)
 }
@@ -208,16 +251,19 @@ pub fn too_deep[T]() -> T does Fail[ProtoError] {
 pub fn unpack(bytes: local Array[u8], code: u32) -> Array[Wire] does Fail[ProtoError] {
   let mut values: Array[Wire] = []
   let mut at: usize = 0
+
   while at < bytes.len() {
     match code {
       1 => {
         values = values.push(Fixed64(fixed(bytes, at, 8)))
         at += 8
       }
+
       5 => {
         values = values.push(Fixed32(fixed(bytes, at, 4).try_to_u32().unwrap_or(0)))
         at += 4
       }
+
       _ => {
         let (value, after) = varint(bytes, at)
         values = values.push(Varint(value))
@@ -225,5 +271,6 @@ pub fn unpack(bytes: local Array[u8], code: u32) -> Array[Wire] does Fail[ProtoE
       }
     }
   }
+
   values
 }

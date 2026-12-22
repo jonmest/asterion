@@ -12,10 +12,12 @@ test "PBKDF2 makes the keys of Project Wycheproof" {
       [name, secret, salt, rounds, length, key] => (name, secret, salt, rounds, length, key)
       _ => panic("a row has the wrong length")
     }
+
     let method = password.Method.Pbkdf2 {
       hash: hash(name),
       rounds: (try u32.parse(rounds)).unwrap_or(0),
     }
+
     let text = String.from_bytes(bytes(secret)).unwrap_or("")
     let length = (try usize.parse(length)).unwrap_or(0)
     let made = async.simulate { password.key(text, bytes(salt), method, length) }
@@ -34,7 +36,11 @@ fn hash(name: String) -> Hash {
 
 /// The bytes of a field, which is `-` when it is empty.
 fn bytes(field: String) -> Array[u8] {
-  if field == "-" { [] } else { from_hex(field).expect("a field is not hexadecimal: ${field}") }
+  if field == "-" {
+    []
+  } else {
+    from_hex(field).expect("a field is not hexadecimal: ${field}")
+  }
 }
 
 fn rows() -> Array[Array[String]] {
@@ -54,5 +60,9 @@ fn rows() -> Array[Array[String]] {
     Sha512 4b2d6c600e66535c7f3d6d6c 7a4c02db8bd8fcc2 4096 16 d3aca4f6df6e06b97c44fd295ed07965
     Sha512 d0a3d1bed38acc83 8dfae85c9f2072ae 4096 16 6b62ce6976fe2c9bd0a8a7acba7b83b5
     """
-  text.lines().map(fn(line) line.trim().split(" ")).filter(fn(row) row.len() > 1)
+
+  text
+    .lines()
+    .map(fn(line) line.trim().split(" "))
+    .filter(fn(row) row.len() > 1)
 }

@@ -56,12 +56,11 @@ test "five pages are loaded in five tasks and joined in order" {
       async.timeout(Duration.millis(100)) { load_five() }
     }
   }
+
   assert(
     result
       == Ok(
-        Some(
-          "<h1>start</h1>, <h1>install</h1>, <h1>learn</h1>, <h1>reference</h1>, <h1>about</h1>",
-        ),
+        Some("<h1>start</h1>, <h1>install</h1>, <h1>learn</h1>, <h1>reference</h1>, <h1>about</h1>"),
       ),
   )
 }
@@ -85,10 +84,12 @@ test "a page that fails cancels the other tasks, and their defer expressions run
         Async.sleep(Duration.millis(100))
         Trace.add("slow-finished")
       }
+
       s.start {
         Async.sleep(Duration.millis(10))
         let _ = Pages.load("missing")
       }
+
       "done"
     }
   }) {
@@ -97,6 +98,7 @@ test "a page that fails cancels the other tasks, and their defer expressions run
       resume(())
     }
   }
+
   assert(outcome == Err("there is no page called `missing`"))
   assert(events == ["slow-cancelled"])
 }

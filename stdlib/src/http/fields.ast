@@ -7,7 +7,12 @@
 import std/json as values with Decode, DecodeError, Encode, Json
 
 /// The ways to read one field that were not tried yet, and why the first one did not fit.
-type Field = { name: String, words: Array[String], left: List[Json], problem: Option[DecodeError] }
+type Field = {
+  name: String,
+  words: Array[String],
+  left: List[Json],
+  problem: Option[DecodeError],
+}
 
 /// Reads a record from names and texts. A name that comes several times is a list, and a list that
 /// does not come is empty. A `Bool` is `true` for `true`, `on`, `yes`, and `1`, and `false` for
@@ -28,6 +33,7 @@ pub fn read_one[T: Decode](text: String) -> T does Fail[DecodeError] {
       }
     }
   }
+
   match problem {
     Some(error) => Fail.raise(worded(error, [text]))
     None => values.expected("a value", Null)
@@ -36,7 +42,9 @@ pub fn read_one[T: Decode](text: String) -> T does Fail[DecodeError] {
 
 /// Whether `error` says more than that the first way was the wrong one: a check refused the value, or
 /// the type has no variant of this name.
-fn knows_best(error: DecodeError) -> Bool { error.by_check || error.at.last() == Some("type") }
+fn knows_best(error: DecodeError) -> Bool {
+  error.by_check || error.at.last() == Some("type")
+}
 
 /// The names and texts that `read` reads the same value from. `None` is left out.
 pub fn write[T: Encode](value: T) -> Array[(String, String)] {
@@ -66,6 +74,7 @@ fn text_of(json: Json) -> String {
 fn grouped(pairs: Array[(String, String)]) -> Array[Field] {
   let mut words: Map[String, List[String]] = Map.new()
   let mut names: List[String] = []
+
   for (name, word) in pairs {
     match words.get(name) {
       Some(before) => words = words.insert(name, [word, ..before])
@@ -75,6 +84,7 @@ fn grouped(pairs: Array[(String, String)]) -> Array[Field] {
       }
     }
   }
+
   names
     .reverse()
     .to_array()
@@ -90,22 +100,44 @@ fn ways(words: Array[String]) -> List[Json] {
   let numbers = words.filter_map(number)
   let marks = words.filter_map(mark)
   let mut several = [Json.List(texts)]
-  if numbers.len() == words.len() { several = several.push(Json.List(numbers)) }
-  if marks.len() == words.len() { several = several.push(Json.List(marks)) }
+
+  if numbers.len() == words.len() {
+    several = several.push(Json.List(numbers))
+  }
+
+  if marks.len() == words.len() {
+    several = several.push(Json.List(marks))
+  }
+
   let several = several.push(Json.List(words.map(variant)))
   let first = words.first().unwrap_or("")
   let mut one = [Json.Text(first)]
   one = one.concat([number(first), mark(first)].filter_map(fn(json) json))
   one = one.push(if first.is_empty() { Null } else { variant(first) })
-  let all = if words.len() == 1 { one.concat(several) } else { several.concat(one) }
+
+  let all = if words.len() == 1 {
+    one.concat(several)
+  } else {
+    several.concat(one)
+  }
+
   all.to_list()
 }
 
-fn variant(word: String) -> Json { Json.Object([("type", Json.Text(word))]) }
+fn variant(word: String) -> Json {
+  Json.Object([("type", Json.Text(word))])
+}
 
 fn number(word: String) -> Option[Json] {
   let starts = word.strip_prefix("-").unwrap_or(word)
-  if !starts.chars().first().map(fn(first) first.is_digit()).unwrap_or(false) { return None }
+  if !starts
+    .chars()
+    .first()
+    .map(fn(first) first.is_digit())
+    .unwrap_or(false) {
+    return None
+  }
+
   match try f64.parse(word) {
     Ok(number) if number - number == 0.0 => Some(Json.Number(number))
     _ => None
@@ -125,23 +157,25 @@ fn mark(word: String) -> Option[Json] {
 fn read_fields[T: Decode](given: Array[Field]) -> T does Fail[DecodeError] {
   let mut fields = given
   while true {
-    let json = Json.Object(
-      fields.filter_map(fn(field) match field.left {
-        [way, ..] => Some((field.name, way))
-        [] => None
-      }),
-    )
+    let json = Json.Object(fields.filter_map(fn(field) match field.left {
+      [way, ..] => Some((field.name, way))
+      [] => None
+    }))
+
     let error = match try T.decode(json) {
       Ok(value) => return value
       Err(error) => error
     }
+
     let wrong = values.mistakes(error)
     let next = after(fields, wrong)
+
     match next {
       Some(next) => fields = next
       None => return Fail.raise(told(fields, wrong))
     }
   }
+
   values.expected("a value", Null)
 }
 
@@ -153,12 +187,17 @@ fn after(fields: Array[Field], wrong: Array[DecodeError]) -> Option[Array[Field]
     match (mistake, field.left) {
       (Some(error), [_, second, ..rest]) if !error.by_check => {
         has_changed = true
-        let problem = if knows_best(error) { Some(error) } else { field.problem.or(Some(error)) }
+        let problem = if knows_best(error) {
+          Some(error)
+        } else {
+          field.problem.or(Some(error))
+        }
         { field with left: [second, ..rest], problem: problem }
       }
       _ => field
     }
   })
+
   for error in wrong {
     let Some(name) = error.at.first() else { continue }
     if error.at.len() == 1 && !fields.any(fn(field) field.name == name) {
@@ -171,6 +210,7 @@ fn after(fields: Array[Field], wrong: Array[DecodeError]) -> Option[Array[Field]
       })
     }
   }
+
   if has_changed { Some(changed) } else { None }
 }
 
@@ -193,8 +233,13 @@ fn told(fields: Array[Field], wrong: Array[DecodeError]) -> DecodeError {
 fn worded(error: DecodeError, words: Array[String]) -> DecodeError {
   // The name of a variant is the whole text here, and not a part of it.
   if error.at.last() == Some("type") && error.problem.starts_with("there is no variant") {
-    return { error with at: error.at.take(error.at.len() - 1), place: "", others: [] }
+    return { error with
+      at: error.at.take(error.at.len() - 1),
+      place: "",
+      others: [],
+    }
   }
+
   match (error.problem.strip_suffix("found a string"), words) {
     (Some(start), [word]) => {
       let shown = if word.is_empty() { "nothing" } else { "`${word.take(40)}`" }

@@ -14,7 +14,9 @@ fn apply_to[E](
   f(code)
 }
 
-fn five(code: fn() -> i32 does Ask) -> i32 { handle code() { Ask.ask() => resume(5) } }
+fn five(code: fn() -> i32 does Ask) -> i32 {
+  handle code() { Ask.ask() => resume(5) }
+}
 
 trait Runs { fn run[E](self, code: fn() -> i32 does E) -> i32 does E }
 
@@ -26,7 +28,9 @@ impl Runs for Twice {
   }
 }
 
-fn through[R: Runs, E](runner: R, code: fn() -> i32 does E) -> i32 does E { runner.run(code) }
+fn through[R: Runs, E](runner: R, code: fn() -> i32 does E) -> i32 does E {
+  runner.run(code)
+}
 
 test "a function as a value inside its own call" {
   let result = five(fn() named(fn() apply_to(named, fn() Ask.ask() + 10) * 100 + Ask.ask()))

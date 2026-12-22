@@ -1,7 +1,9 @@
 trait Shape {
   fn area(self) -> i32
   fn unit() -> Self
-  fn larger(self, other: Self) -> Self { if self.area() > other.area() { self } else { other } }
+  fn larger(self, other: Self) -> Self {
+    if self.area() > other.area() { self } else { other }
+  }
   fn both[A](self, other: A) -> (Self, A) { (self, other) }
 }
 
@@ -19,11 +21,15 @@ impl Shape for i32 {
 }
 
 impl[T: Shape] Shape for Option[T] {
-  fn area(self) -> i32 { if let Some(shape) = self { shape.area() + 1 } else { 0 } }
+  fn area(self) -> i32 {
+    if let Some(shape) = self { shape.area() + 1 } else { 0 }
+  }
   fn unit() -> Self { Some(T.unit()) }
 }
 
-fn total[T: Shape](one: T, other: T) -> i32 { one.area() + Shape.area(other) + T.unit().area() }
+fn total[T: Shape](one: T, other: T) -> i32 {
+  one.area() + Shape.area(other) + T.unit().area()
+}
 
 fn nested[T: Shape](shape: T) -> i32 { total(Some(shape), None) }
 
@@ -46,7 +52,9 @@ test "an implementation can replace a function with a body" {
   let _: String = more
 }
 
-fn apply[A, B](value: A, function: fn(A) -> B) -> B { function(value) }
+fn apply[A, B](value: A, function: fn(A) -> B) -> B {
+  function(value)
+}
 
 fn area_of[T: Shape]() -> fn(T) -> i32 { T.area }
 

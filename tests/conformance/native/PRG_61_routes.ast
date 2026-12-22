@@ -9,10 +9,15 @@ effect Orders { fn find(id: i64) -> Option[String] }
 
 fn find(request: Request) -> Response does Orders, Fail[Refusal] {
   let id: i64 = request.part("id")
-  http.response(200, Orders.find(id).or_fail(http.refusal(404, "there is no order ${id}")))
+  http.response(
+    200,
+    Orders.find(id).or_fail(http.refusal(404, "there is no order ${id}")),
+  )
 }
 
-fn said(text: String) -> fn(Request) -> Response { fn(_) http.response(200, text) }
+fn said(text: String) -> fn(Request) -> Response {
+  fn(_) http.response(200, text)
+}
 
 fn orders() -> Array[Route[Orders]] {
   [
@@ -33,7 +38,9 @@ fn orders() -> Array[Route[Orders]] {
 }
 
 fn in_memory[T, E](body: fn() -> T does (Orders, E)) -> T does E {
-  handle body() { Orders.find(id) => resume(if id == 7 { Some("tea") } else { None }) }
+  handle body() {
+    Orders.find(id) => resume(if id == 7 { Some("tea") } else { None })
+  }
 }
 
 /// The status and the text of the answer to `method` at `url`.
@@ -82,18 +89,15 @@ test "a group has a path in front, and all answers what is left" {
 }
 
 test "the list of routes says what a server answers" {
-  assert(
-    route.list(orders().push(route.all(said(""))))
-      == [
-        "GET /orders/:id",
-        "GET /orders/new",
-        "DELETE /orders/:id",
-        "GET /files/*path",
-        "GET /:shop/orders/:id",
-        "GET /",
-        "any /*path",
-      ],
-  )
+  assert(route.list(orders().push(route.all(said("")))) == [
+    "GET /orders/:id",
+    "GET /orders/new",
+    "DELETE /orders/:id",
+    "GET /files/*path",
+    "GET /:shop/orders/:id",
+    "GET /",
+    "any /*path",
+  ])
 }
 
 test "two routes for the same requests, and paths that are none, are mistakes of the program" {

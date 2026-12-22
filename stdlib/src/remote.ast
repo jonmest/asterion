@@ -8,16 +8,7 @@
 import std/async with Async, Channel
 import std/clock with Duration
 import std/http with
-  HasHeaders,
-  Header,
-  Http,
-  HttpError,
-  HttpParts,
-  Request,
-  Response,
-  Route,
-  Step,
-  Writer
+  HasHeaders, Header, Http, HttpError, HttpParts, Request, Response, Route, Step, Writer
 import std/http/events
 import std/json with Decode, DecodeError, Encode, Json
 
@@ -51,7 +42,10 @@ pub opaque type Stream[T] =
 type Source =
   /// A function of this program, as for a call that `serve` answers in the same process. `stop`
   /// ends the stream early.
-  | Pulled { pull: fn() -> Option[Json] does Async, stop: fn() -> Unit does Async }
+  | Pulled {
+    pull: fn() -> Option[Json] does Async,
+    stop: fn() -> Unit does Async,
+  }
   /// The events of the body of a response.
   | Body(http.Stream)
 
@@ -70,12 +64,16 @@ pub type Event =
   /// The service answered: with status 200 and `text/event-stream` the stream is open, and
   /// otherwise this is the whole answer that refused the call.
   | Answered(Response)
+
   /// The data of the next event, which is one value in JSON.
   | Data(String)
+
   /// The service ended the stream.
   | End
+
   /// The request failed, or the connection broke.
   | Broken(HttpError)
+
   /// An event could not be read, and nothing more comes: it was longer than a stream may send,
   /// 1 MiB, or the body ended in the middle of it. The text says which.
   | Garbled(String)
@@ -98,16 +96,21 @@ pub type Heard[T] =
 pub type CallProblem =
   /// No answer came, as when the service is not running. The text says why.
   | Unreachable(String)
+
   /// The caller and the service were built with different versions of the API.
   | OtherVersion { caller: String, service: String }
+
   /// The service does not let this caller make the call. The text is the reason that it gave.
   | Denied(String)
+
   /// The function that checks an opaque type (MOD-21) refused a value of the arguments. `at` is
   /// its place, starting with the name of the parameter, such as `["input", "title"]`, and
   /// `reason` the text of the error of the function.
   | Invalid { at: Array[String], reason: String }
+
   /// The service did not accept the call for another reason, or failed while it answered it.
   | Refused { status: u16, message: String }
+
   /// The answer is not the result that the operation gives.
   | Unreadable(String)
   deriving (Eq, Debug)
@@ -196,7 +199,9 @@ fn decoded[T: Decode](json: Json) -> T does Fail[CallProblem] {
 }
 
 /// The text of `Unreadable` for a stream where one value was expected.
-fn not_one() -> String { "the service gave a stream where the operation gives one value" }
+fn not_one() -> String {
+  "the service gave a stream where the operation gives one value"
+}
 
 /// The result in the answer to an operation that cannot fail.
 pub fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem] {
@@ -231,15 +236,22 @@ pub fn reply_stream[T: Encode](stream: Stream[T]) -> Answer {
         decode: fn(json) Ok(json),
       })
     }
+
     Read { source, decode } => {
-      Values(Read { source, decode: fn(json) decode(json).map(fn(value) value.encode()) })
+      Values(Read {
+        source,
+        decode: fn(json) decode(json).map(fn(value) value.encode()),
+      })
     }
   }
 }
 
 /// A stream without values.
 fn nothing() -> Stream[Json] {
-  Read { source: Pulled { pull: fn() None, stop: fn() () }, decode: fn(json) Ok(json) }
+  Read {
+    source: Pulled { pull: fn() None, stop: fn() () },
+    decode: fn(json) Ok(json),
+  }
 }
 
 /// The stream in the answer to an operation that gives a `Stream`.
@@ -254,10 +266,12 @@ pub fn values[T: Decode](answer: Answer) -> Stream[T] does Fail[CallProblem] {
       }
       Read { source, decode: read }
     }
+
     Values(Local(channel)) => Read {
       source: Pulled { pull: fn() channel.receive(), stop: fn() channel.close() },
       decode: fn(json) (try T.decode(json)).map_err(fn(error) error.display()),
     }
+
     Value(_) | Refusal(_) => {
       Fail.raise(Unreadable("the service gave one value where the operation gives a stream"))
     }
@@ -270,6 +284,7 @@ pub fn values[T: Decode](answer: Answer) -> Stream[T] does Fail[CallProblem] {
 pub fn next[T](stream: Stream[T]) -> Option[T] does Http, Async, Fail[CallProblem] {
   match stream {
     Local(channel) => channel.receive()
+
     Read { source, decode } => {
       let json = match source {
         Pulled { pull, stop: _ } => pull()
@@ -283,6 +298,7 @@ pub fn next[T](stream: Stream[T]) -> Option[T] does Http, Async, Fail[CallProble
           Err(error) => Fail.raise(Unreadable(error.display()))
         }
       }
+
       match json {
         None => None
         Some(json) => match decode(json) {
@@ -354,14 +370,19 @@ pub fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C]) {
     Some(shown) => version < shown
     None => false
   }
+
   let after = live.waiting.filter(fn(change) change.version > version)
   let misses = match after.first() {
     Some(first) => first.version != version + 1
     None => false
   }
   if is_older || misses { return (live, Stale) }
+
   let newest = after.last().map(fn(change) change.version).unwrap_or(version)
-  (Live { shown: Some(newest), waiting: [] }, Fresh(after.map(fn(change) change.value)))
+  (
+    Live { shown: Some(newest), waiting: [] },
+    Fresh(after.map(fn(change) change.value)),
+  )
 }
 
 /// Whether a value made at `version` is as new as what the page shows, as for a value that is
@@ -385,6 +406,7 @@ fn snake(name: String) -> String {
       "${written}${lower}"
     }
   }
+
   written
 }
 
@@ -401,6 +423,7 @@ fn pascal(name: String) -> String {
 fn parts(json: Json) -> (String, Array[(String, Json)]) {
   let mut operation = ""
   let mut arguments: Array[(String, Json)] = []
+
   match json {
     Object(fields) => for (name, value) in fields {
       match value {
@@ -410,6 +433,7 @@ fn parts(json: Json) -> (String, Array[(String, Json)]) {
     }
     Null | Boolean(_) | Number(_) | Text(_) | List(_) => ()
   }
+
   (operation, arguments)
 }
 
@@ -427,24 +451,30 @@ fn longest_body() -> usize { 1048576 }
 pub fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request {
   let (operation, arguments) = parts(call.encode())
   let url = "${address}${api.path}/${operation}"
+
   let read = if arguments.is_empty() {
     url
   } else {
     "${url}?${http.encode_query(arguments.map(fn(argument) (argument.0, argument.1.to_text())))}"
   }
+
   let request = if C.reads(operation) && read.byte_len() <= longest_url() {
     http.request(Get, read)
   } else {
-    http
-      .request(Post, url)
+    http.request(Post, url)
       .with_text(Json.Object(arguments).to_text())
       .with_header("content-type", "application/json")
   }
+
   request.with_header("api-version", api.version)
 }
 
 fn json_response(status: u16, json: Json) -> Response {
-  http.with_header(http.response(status, json.to_text()), "content-type", "application/json")
+  http.with_header(
+    http.response(status, json.to_text()),
+    "content-type",
+    "application/json",
+  )
 }
 
 fn problem(status: u16, text: String) -> Response {
@@ -468,7 +498,10 @@ fn unreadable_arguments(error: DecodeError) -> Response {
     ("at", Json.List(error.at.map(fn(step) Json.Text(step)))),
     ("reason", Json.Text(error.problem)),
   ])
-  json_response(400, Json.Object([("problem", Json.Text(error.display())), ("invalid", invalid)]))
+  json_response(
+    400,
+    Json.Object([("problem", Json.Text(error.display())), ("invalid", invalid)]),
+  )
 }
 
 /// Whether a browser sent `request`, so that its content type is checked.
@@ -503,27 +536,35 @@ fn call_or_refusal[C: Decode + Call](
     }
     _ => ()
   }
+
   let missing = fn() problem(404, "there is no operation `${operation}`")
+
   // A name is in lower case with `_` between its words, so `Small` names no operation.
   if snake(pascal(operation)) != operation { Fail.raise(missing()) }
+
   let reads = C.reads(operation)
   if !reads && http.is_from_another_site(request, origins) {
     Fail.raise(problem(403, "a call that changes something cannot come from another site"))
   }
+
   if !request.body.is_empty()
     && from_browser(request)
     && http.media_type(request) != "application/json" {
     Fail.raise(problem(415, "a call with a body is sent with content-type application/json"))
   }
+
   if request.body.len() > limit {
     Fail.raise(problem(413, "the body is larger than ${limit} bytes"))
   }
+
   let named = fn(arguments: Array[(String, Json)]) {
     Json.Object([("type", Json.Text(pascal(operation)))].concat(arguments))
   }
+
   let arguments = match request.method {
     Post => body_arguments(request)
     Get if reads => query_arguments(request)
+
     _ => {
       // Another method for an operation that does not exist is still 404.
       let only_named: Result[C, DecodeError] = try C.decode(named([]))
@@ -531,6 +572,7 @@ fn call_or_refusal[C: Decode + Call](
         Err(error) if error.place == "type" => Fail.raise(missing())
         Ok(_) | Err(_) => ()
       }
+
       Fail.raise(if reads {
         wrong_method("GET or POST", "GET, POST")
       } else {
@@ -538,6 +580,7 @@ fn call_or_refusal[C: Decode + Call](
       })
     }
   }
+
   let decoded: Result[C, DecodeError] = try C.decode(named(arguments))
   match decoded {
     Ok(call) => call
@@ -570,6 +613,7 @@ fn body_arguments(request: Request) -> Array[(String, Json)] does Fail[Response]
 fn query_arguments(request: Request) -> Array[(String, Json)] does Fail[Response] {
   let Some((_, query)) = request.url.split_once("?") else { return [] }
   let mut arguments: Array[(String, Json)] = []
+
   for (name, value) in http.decode_query(query) {
     match try json.parse(value) {
       Ok(json) => arguments = arguments.push((name, json))
@@ -579,6 +623,7 @@ fn query_arguments(request: Request) -> Array[(String, Json)] does Fail[Response
       }
     }
   }
+
   arguments
 }
 
@@ -647,6 +692,7 @@ fn served[C, E](
     Caller.header(name) => resume(header_of(request, name))
     Caller.deny(reason) => Whole(problem(403, reason))
   }
+
   match reply {
     Whole(response) => Whole(finished(api, request, response))
     Events(stream) => Events(stream)
@@ -691,7 +737,9 @@ pub fn request_id[T: HasHeaders](message: T) -> Option[String] {
   let is_plain = fn(character: Char) {
     character.is_ascii_letter() || character.is_digit() || character == '-' || character == '_'
   }
-  if id.is_empty() || id.chars().len() > 64 || !id.chars().all(is_plain) { return None }
+  if id.is_empty() || id.chars().len() > 64 || !id.chars().all(is_plain) {
+    return None
+  }
   Some(id)
 }
 
@@ -788,6 +836,7 @@ pub fn answer_within_from[C: Decode + Call, E](
     Some(Ok(call)) => call
   }
   if call.gives_stream() { return Some(not_in_parts(api)) }
+
   match served(api, request, call, serve) {
     Whole(response) => Some(response)
     // Only an implementation of `Call` that is not derived can say that a stream is no stream.
@@ -867,7 +916,9 @@ fn problem_text(parsed: Result[Json, String], status: u16) -> String {
 }
 
 /// The text of a refusal without a reason, which its `Display` does not say twice.
-fn answered(status: u16) -> String { "the service answered ${status}" }
+fn answered(status: u16) -> String {
+  "the service answered ${status}"
+}
 
 /// The value that a check of the service refused, if a refusal with status 400 says so.
 fn invalid_in(parsed: local Result[Json, String]) -> Option[CallProblem] {
@@ -878,6 +929,7 @@ fn invalid_in(parsed: local Result[Json, String]) -> Option[CallProblem] {
     }
     Err(_) => return None
   }
+
   let Some(Text(reason)) = invalid.field("reason") else { return None }
   let at = match invalid.field("at") {
     Some(List(steps)) => steps.filter_map(fn(step) match step {
@@ -886,6 +938,7 @@ fn invalid_in(parsed: local Result[Json, String]) -> Option[CallProblem] {
     })
     _ => []
   }
+
   Some(Invalid { at, reason })
 }
 
@@ -895,23 +948,29 @@ pub fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, C
     Ok(response) => response
     Err(error) => return Err(Unreachable(error.display()))
   }
+
   let parsed = match String.from_bytes(response.body) {
     Some(text) => (try json.parse(text)).map_err(fn(error) error.display())
     None => Err("the answer is not text in UTF-8")
   }
+
   match (response.status, parsed) {
     (200, Ok(json)) => Ok(Value(json))
     (422, Ok(json)) => Ok(Refusal(json))
     (200, Err(reason)) | (422, Err(reason)) => Err(Unreadable(reason))
+
     (409, _) if http.header(response, "api-version").is_some() => {
       let service = http.header(response, "api-version").unwrap_or("")
       Err(OtherVersion { caller: api.version, service })
     }
+
     (403, parsed) => Err(Denied(problem_text(parsed, 403)))
+
     (400, parsed) => match invalid_in(parsed) {
       Some(invalid) => Err(invalid)
       None => Err(Refused { status: 400, message: problem_text(parsed, 400) })
     }
+
     (status, parsed) => Err(Refused { status, message: problem_text(parsed, status) })
   }
 }
@@ -945,9 +1004,11 @@ pub fn send[C: Encode + Call](
     Ok(body) => body
     Err(error) => return Fail.raise(Unreachable(error.display()))
   }
+
   if opens_stream(body.status(), body.headers()) {
     return Values(Read { source: Body(body), decode: fn(json) Ok(json) })
   }
+
   let whole = try rest(body)
   let response =
     whole.map(fn(bytes) Response { status: body.status(), headers: body.headers(), body: bytes })
@@ -998,29 +1059,36 @@ pub fn exchange[C: Encode + Call, T, X, R, Msg](
   let found: Result[Result[Result[T, X], CallProblem], Sent[C]] = try {
     try through(fn(call) Fail.raise(Sent { call }), caught)
   }
+
   let call = match found {
     Err(sent) => sent.call
     Ok(_) => panic("the body of `exchange` makes no call")
   }
+
   let answered = fn(response) {
     match read(api, response) {
       Err(problem) => message(Err(OnTheWay(problem)))
+
       Ok(answer) => {
         let mut calls = 0
         let replayed: Result[Result[Result[T, X], CallProblem], Sent[C]] = try {
           try through(
             fn(_) {
               calls += 1
-              if calls > 1 { Fail.raise(Unreadable("the body of `exchange` made a second call")) }
+              if calls > 1 {
+                Fail.raise(Unreadable("the body of `exchange` made a second call"))
+              }
               answer
             },
             caught,
           )
         }
+
         message(flat(replayed))
       }
     }
   }
+
   (request(api, "", call), answered)
 }
 
@@ -1055,19 +1123,23 @@ pub fn listen[C: Encode + Call, T, R, Msg](
   let found: Result[Result[Stream[T], CallProblem], Sent[C]] = try {
     try through(fn(call) Fail.raise(Sent { call }), body)
   }
+
   let call = match found {
     Err(sent) => sent.call
     Ok(_) => panic("the body of `listen` makes no call")
   }
+
   let replayed: Result[Result[Stream[T], CallProblem], Sent[C]] = try {
     try through(fn(_) Values(nothing()), body)
   }
+
   let decode = fn(json: Json) -> Result[T, String] {
     match replayed {
       Ok(Ok(Read { source: _, decode })) => decode(json)
       _ => Err("the body of `listen` does not give the stream of its call")
     }
   }
+
   (request(api, "", call), fn(event) message(heard(api, decode, event)))
 }
 
@@ -1082,6 +1154,7 @@ fn heard[T](api: Api, decode: fn(Json) -> Result[T, String], event: Event) -> He
         Ok(_) => Lost(Unreadable("the service gave one value where the operation gives a stream"))
       }
     }
+
     Data(text) => {
       let parsed = (try json.parse(text)).map_err(fn(error) error.display())
       match parsed.and_then(decode) {
@@ -1089,6 +1162,7 @@ fn heard[T](api: Api, decode: fn(Json) -> Result[T, String], event: Event) -> He
         Err(reason) => Lost(Unreadable(reason))
       }
     }
+
     End => Ended
     Broken(error) => Lost(Unreachable(error.display()))
     Garbled(reason) => Lost(Unreadable(reason))
@@ -1104,8 +1178,10 @@ pub fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does 
     Err(error) => return each(Broken(error))
   }
   defer Http.close(body)
+
   let status = body.status()
   let headers = body.headers()
+
   if !opens_stream(status, headers) {
     match try rest(body) {
       Ok(bytes) => each(Answered(Response { status, headers, body: bytes }))
@@ -1113,6 +1189,7 @@ pub fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does 
     }
     return ()
   }
+
   each(Answered(Response { status, headers, body: [] }))
   while true {
     match try events.next(body) {
@@ -1148,23 +1225,30 @@ pub fn api_service[C: Decode + Call, T, E](
 ) -> T does Async, E {
   let mut open: Array[Open] = []
   let mut count = 0
+
   handle body() {
     Http.open(request) => {
       count += 1
+
       let (head, events) = match respond(api, [], request, serve) {
         None => (problem(404, "there is no such call"), None)
         Some(Whole(response)) => (response, None)
-        Some(Events(stream)) =>
-          (Response { status: 200, headers: event_headers(api), body: [] }, Some(stream))
+        Some(Events(stream)) => (
+          Response { status: 200, headers: event_headers(api), body: [] },
+          Some(stream),
+        )
       }
+
       open = open.push(Open { number: count, bytes: head.body, events })
       resume(Ok(http.stream(count, head.status, head.headers)))
     }
+
     Http.read(stream, wanted) => {
       let number = stream.number()
       let Some(entry) = open.find(fn(entry) entry.number == number) else {
         panic("the stream was closed")
       }
+
       // Other tasks can open and close streams while this one waits for a value.
       let bytes = match (entry.bytes.is_empty(), entry.events) {
         (true, Some(events)) => match pull_here(events) {
@@ -1173,15 +1257,23 @@ pub fn api_service[C: Decode + Call, T, E](
         }
         _ => entry.bytes
       }
+
       open = open.map(fn(other) {
-        if other.number == number { { other with bytes: bytes.skip(wanted) } } else { other }
+        if other.number == number {
+          { other with bytes: bytes.skip(wanted) }
+        } else {
+          other
+        }
       })
+
       resume(Ok(bytes.take(wanted)))
     }
+
     Http.close(stream) => {
       let number = stream.number()
       match open.position(fn(entry) entry.number == number) {
         None => panic("the stream was closed")
+
         Some(at) => {
           match open[at].events {
             Some(events) => match events {

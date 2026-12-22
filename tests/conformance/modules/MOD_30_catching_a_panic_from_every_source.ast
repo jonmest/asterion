@@ -34,6 +34,7 @@ test "a panic inside of a handler whose clause resumes later is caught" {
       }
     }
   }
+
   assert(message.starts_with("after the operation"))
 }
 
@@ -64,6 +65,7 @@ test "a panic of another task is not caught by a task that waits inside of a cat
           }
           assert(inner.starts_with("late"))
         })
+
         s.start(fn() {
           Async.sleep(Duration.millis(5))
           panic("early")
@@ -71,5 +73,6 @@ test "a panic of another task is not caught by a task that waits inside of a cat
       })
     })
   }
+
   assert(message.starts_with("early"))
 }

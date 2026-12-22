@@ -39,14 +39,19 @@ test "the whole value on the right is calculated first" {
 }
 
 test "places inside of arrays, records, and tuples" {
-  let mut state =
-    State { count: 1, parts: [Part { size: 1, left: 1.0 }, Part { size: 2, left: 8.0 }], name: "a" }
+  let mut state = State {
+    count: 1,
+    parts: [Part { size: 1, left: 1.0 }, Part { size: 2, left: 8.0 }],
+    name: "a",
+  }
+
   let before = state
   state.count += 1
   state.parts[1].size *= 10
   state.parts[1].left /= 2.0
   assert(state.count == 2 && state.parts[1] == Part { size: 20, left: 4.0 })
   assert(before.count == 1 && before.parts[1] == Part { size: 2, left: 8.0 })
+
   let mut pair = (1, [2.5])
   pair.0 += 1
   pair.1[0] += 1.5
@@ -62,6 +67,7 @@ test "a type of the program calculates with its own function" {
 test "a position is worked out once, before the value" {
   let mut rows = [[1, 2], [3, 4]]
   let mut steps: List[i32] = []
+
   handle {
     rows[Log.write(1)][Log.write(2)] += if Log.write(3) == 1 { 7 } else { 8 }
   } {
@@ -70,6 +76,7 @@ test "a position is worked out once, before the value" {
       resume(1)
     }
   }
+
   assert(rows == [[1, 2], [3, 11]] && steps == [3, 2, 1])
 }
 
@@ -101,13 +108,16 @@ fn sum(items: Array[i32], mut start: i32) -> i32 {
 
 test "in loops, closures, arms, and handlers" {
   assert(sum([1, 2, 3], 10) == 16)
+
   let mut total = 0
   let add = fn(count: i32) total += count
   add(5)
+
   match total {
     5 => total *= 2
     _ => total = 0
   }
+
   handle {
     Counter.add(1)
     Counter.add(2)
@@ -117,5 +127,6 @@ test "in loops, closures, arms, and handlers" {
       resume(())
     }
   }
+
   assert(total == 13)
 }

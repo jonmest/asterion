@@ -15,6 +15,7 @@ fn caught(is_first: Bool) -> i32 {
       Err(error) => error
     }
   }
+
   match outer {
     Ok(value) => value
     Err((number, _)) => number

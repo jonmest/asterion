@@ -14,6 +14,7 @@ extern "intrinsic" {
     bound: local Array[u8],
     bytes: local Array[u8],
   ) -> Option[Array[u8]] does ()
+
   fn crypto_open(
     algorithm: local String,
     key: local Array[u8],
@@ -21,19 +22,23 @@ extern "intrinsic" {
     bound: local Array[u8],
     bytes: local Array[u8],
   ) -> Option[Array[u8]] does ()
+
   fn crypto_public_key(kind: local String, private: local Array[u8]) -> Option[Array[u8]] does ()
+
   fn crypto_sign(
     algorithm: local String,
     private: local Array[u8],
     public: local Array[u8],
     bytes: local Array[u8],
   ) -> Option[Array[u8]] does ()
+
   fn crypto_verify(
     algorithm: local String,
     public: local Array[u8],
     bytes: local Array[u8],
     signature: local Array[u8],
   ) -> Bool does ()
+
   fn crypto_hkdf(
     algorithm: local String,
     secret: local Array[u8],
@@ -41,6 +46,7 @@ extern "intrinsic" {
     info: local Array[u8],
     length: usize,
   ) -> Option[Array[u8]] does ()
+
   fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()
 }
 
@@ -53,7 +59,9 @@ impl Debug for Key {
 }
 
 /// A new random key.
-pub fn new_key() -> Key does Random { Key(crypto_hide(Random.bytes(32))) }
+pub fn new_key() -> Key does Random {
+  Key(crypto_hide(Random.bytes(32)))
+}
 
 /// The key as text, to keep in a file or a variable of the environment. Only the user can read a file
 /// of `files.save_text(path, text, private: true)`.
@@ -119,7 +127,13 @@ pub fn open(
 ) -> Option[Array[u8]] {
   let Key(secret) = key
   if sealed.get(0) != Some(version()) { return None }
-  crypto_open("aes-256-gcm", secret, sealed.skip(1).take(12), bound.to_bytes(), sealed.skip(13))
+  crypto_open(
+    "aes-256-gcm",
+    secret,
+    sealed.skip(1).take(12),
+    bound.to_bytes(),
+    sealed.skip(13),
+  )
 }
 
 /// The secret half of a pair of keys for signatures (Ed25519).
@@ -131,8 +145,7 @@ impl Debug for SigningKey {
 }
 
 /// The half that everyone can have, to check signatures with.
-pub opaque type VerifyingKey = Array[u8]
-  deriving (Eq)
+pub opaque type VerifyingKey = Array[u8] deriving (Eq)
 
 impl Debug for VerifyingKey {
   fn debug(self) -> String {
@@ -156,7 +169,9 @@ fn signing_key(secret: local Array[u8]) -> Option[SigningKey] {
 }
 
 /// The key as text, to keep in a file or a variable of the environment, as `key_to_text` says.
-pub fn signing_key_to_text(key: local SigningKey) -> String { base64_url(key.secret) }
+pub fn signing_key_to_text(key: local SigningKey) -> String {
+  base64_url(key.secret)
+}
 
 /// The key that `signing_key_to_text` made a text of.
 pub fn signing_key_from_text(text: local String) -> Option[SigningKey] {
@@ -164,7 +179,9 @@ pub fn signing_key_from_text(text: local String) -> Option[SigningKey] {
 }
 
 /// The other half, to give to those who check the signatures.
-pub fn verifying_key(key: local SigningKey) -> VerifyingKey { VerifyingKey(key.public.take(32)) }
+pub fn verifying_key(key: local SigningKey) -> VerifyingKey {
+  VerifyingKey(key.public.take(32))
+}
 
 /// The key as text, to send to others.
 pub fn verifying_key_to_text(key: local VerifyingKey) -> String {
@@ -195,7 +212,9 @@ pub fn verify(key: local VerifyingKey, bytes: local Array[u8], signature: local 
 
 /// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
 /// `std/crypto/password` is for.
-pub fn sha256(bytes: local Array[u8]) -> Array[u8] { digest.sha256(bytes) }
+pub fn sha256(bytes: local Array[u8]) -> Array[u8] {
+  digest.sha256(bytes)
+}
 
 /// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
 /// webhook. Compare them with `is_same`.
@@ -214,18 +233,26 @@ pub fn hex(bytes: local Array[u8]) -> String { encoding.hex(bytes) }
 
 /// The bytes that the hexadecimal digits of `written` stand for, in small or capital letters, or
 /// `None` if it is not that.
-pub fn from_hex(written: local String) -> Option[Array[u8]] { encoding.from_hex(written) }
+pub fn from_hex(written: local String) -> Option[Array[u8]] {
+  encoding.from_hex(written)
+}
 
 /// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
 /// missing.
-pub fn base64(bytes: local Array[u8]) -> String { encoding.base64(bytes) }
+pub fn base64(bytes: local Array[u8]) -> String {
+  encoding.base64(bytes)
+}
 
 /// The same with `-` and `_` instead of `+` and `/`, and without `=`, for URLs and names of files.
-pub fn base64_url(bytes: local Array[u8]) -> String { encoding.base64_url(bytes) }
+pub fn base64_url(bytes: local Array[u8]) -> String {
+  encoding.base64_url(bytes)
+}
 
 /// The bytes that `written` in base64 stands for, or `None` if it is not that. The `=` at the end can
 /// be missing.
-pub fn from_base64(written: local String) -> Option[Array[u8]] { encoding.from_base64(written) }
+pub fn from_base64(written: local String) -> Option[Array[u8]] {
+  encoding.from_base64(written)
+}
 
 /// The bytes that text of `base64_url` stands for, or `None` if it is not that.
 pub fn from_base64_url(written: local String) -> Option[Array[u8]] {

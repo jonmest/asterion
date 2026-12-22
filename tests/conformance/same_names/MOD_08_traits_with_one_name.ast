@@ -6,7 +6,9 @@ fn run[T: left.Show + right.Show](times: i32, value: T) -> i32 {
   if times == 0 { sum() } else { run(times - 1, value) }
 }
 
-test "both traits are found, also in a loop" { assert(run(3, 2) == 22) }
+test "both traits are found, also in a loop" {
+  assert(run(3, 2) == 22)
+}
 
 trait Show { fn name(self) -> i32 { 1 } }
 impl Show for Bool {}
@@ -18,5 +20,8 @@ fn fail[Show_name](value: Show_name, number: i32) -> i32 does Fail[Show_name] {
 }
 
 test "a type parameter does not hide a function" {
-  assert(match try fail("a", 1) { Ok(_) => false, Err(_) => true })
+  assert(match try fail("a", 1) {
+    Ok(_) => false
+    Err(_) => true
+  })
 }

@@ -3,8 +3,8 @@
 /// `cargo xtask codegen` makes its first part from the `.proto` files in
 /// `compiler/crates/asterion-proto/protos/`.
 
-import std/clock with Duration
 import std/async with Async
+import std/clock with Duration
 import std/grpc
 import std/proto
 
@@ -96,20 +96,18 @@ pub fn health_service[E](
 impl proto.Message for HealthCheckRequest {
   fn full_name() -> String { "grpc.health.v1.HealthCheckRequest" }
   fn file() -> proto.File { health_file }
+
   fn empty() -> HealthCheckRequest {
     HealthCheckRequest {
       service: "",
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.one(1, proto.string, self.service),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.one(1, proto.string, self.service)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> HealthCheckRequest does Fail[proto.ProtoError] {
     HealthCheckRequest {
       service: read.read_one(1, proto.string),
@@ -121,20 +119,18 @@ impl proto.Message for HealthCheckRequest {
 impl proto.Message for HealthCheckResponse {
   fn full_name() -> String { "grpc.health.v1.HealthCheckResponse" }
   fn file() -> proto.File { health_file }
+
   fn empty() -> HealthCheckResponse {
     HealthCheckResponse {
       status: HealthCheckResponseServingStatus.from_number(0),
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.one(1, proto.enumeration(), self.status),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.one(1, proto.enumeration(), self.status)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> HealthCheckResponse does Fail[proto.ProtoError] {
     HealthCheckResponse {
       status: read.read_one(1, proto.enumeration()),
@@ -146,38 +142,38 @@ impl proto.Message for HealthCheckResponse {
 impl proto.Message for HealthListRequest {
   fn full_name() -> String { "grpc.health.v1.HealthListRequest" }
   fn file() -> proto.File { health_file }
+
   fn empty() -> HealthListRequest {
-    HealthListRequest {
-      unknown: proto.no_unknown(),
-    }
+    HealthListRequest { unknown: proto.no_unknown() }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields([], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> HealthListRequest does Fail[proto.ProtoError] {
-    HealthListRequest {
-      unknown: read.read_unknown([]),
-    }
+    HealthListRequest { unknown: read.read_unknown([]) }
   }
 }
 
 impl proto.Message for HealthListResponse {
   fn full_name() -> String { "grpc.health.v1.HealthListResponse" }
   fn file() -> proto.File { health_file }
+
   fn empty() -> HealthListResponse {
     HealthListResponse {
       statuses: Map.new(),
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
-      [
-        proto.map(1, proto.string, proto.message(), self.statuses),
-      ],
+      [proto.map(1, proto.string, proto.message(), self.statuses)],
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> HealthListResponse does Fail[proto.ProtoError] {
     HealthListResponse {
       statuses: read.read_map(1, proto.string, proto.message()),
@@ -196,6 +192,7 @@ impl proto.Enumeration for HealthCheckResponseServingStatus {
       Other(number) => number
     }
   }
+
   fn from_number(number: i32) -> HealthCheckResponseServingStatus {
     match number {
       0 => HealthCheckResponseServingStatus.Unknown
@@ -248,6 +245,7 @@ fn answering[E](
     }
     { HealthCheckResponse.empty() with status: status }
   }
+
   with scope = async.scope
   handle body() {
     Health.check(request) => resume(if names.contains(request.service) {
@@ -255,25 +253,23 @@ fn answering[E](
     } else {
       Err(grpc.status(NotFound, "the server has no service `${request.service}`"))
     })
+
     Health.list(_) => {
       let statuses = Map.from_array(names.map(fn(name) (name, answer(name))))
       resume(Ok({ HealthListResponse.empty() with statuses: statuses }))
     }
-    Health.watch(request) => resume(
-      Ok(
-        grpc.stream(scope, fn(out) {
-          let mut last = answer(request.service)
-          out.send(last)
-          while true {
-            Async.sleep(pause())
-            let now = answer(request.service)
-            if now != last {
-              last = now
-              out.send(now)
-            }
-          }
-        }),
-      ),
-    )
+
+    Health.watch(request) => resume(Ok(grpc.stream(scope, fn(out) {
+      let mut last = answer(request.service)
+      out.send(last)
+      while true {
+        Async.sleep(pause())
+        let now = answer(request.service)
+        if now != last {
+          last = now
+          out.send(now)
+        }
+      }
+    })))
   }
 }

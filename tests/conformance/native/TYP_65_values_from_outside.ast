@@ -29,12 +29,15 @@ fn answer(request: Request) -> Response {
       Some(value) => http.response(200, "${value}")
       None => http.response(400, "the count is 0")
     }
+
     "/item" => item(number(request, "position"))
     "/share" => http.response(200, "${12 / number(request, "people").max(1)}")
+
     "/split" => match "a,b,c".checked_split(request.query("by").unwrap_or("")) {
       Some(parts) => http.response(200, "${parts.len()}")
       None => http.response(400, "the separator is empty")
     }
+
     _ => http.response(404, "not found")
   }
 }
@@ -44,7 +47,9 @@ pub fn listen() -> Unit does HttpServer, Async, Fail[HttpError] {
   http.serve("127.0.0.1:0", [route.all(answer)])
 }
 
-fn text(response: Response) -> String { (try response.text()).unwrap_or("not text") }
+fn text(response: Response) -> String {
+  (try response.text()).unwrap_or("not text")
+}
 
 test "a checked divisor of 0 is an answer, and another one divides" {
   assert(text(answer(http.request(Get, "/average?total=12&count=0"))) == "the count is 0")

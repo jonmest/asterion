@@ -13,8 +13,13 @@ import std/objects/links with Links
 import std/objects/memory
 
 /// What the folder knows about an object besides its file.
-type Noted = { about: About, sha256: Option[String], version: String, size: u64, changed: Time }
-  deriving (Encode, Decode)
+type Noted = {
+  about: About,
+  sha256: Option[String],
+  version: String,
+  size: u64,
+  changed: Time,
+} deriving (Encode, Decode)
 
 /// The effects of the handler.
 effect Disk = Files, Async, Clock
@@ -32,6 +37,7 @@ pub fn keep[T, E](
   // Two writes at once could both find that an object is absent.
   let writing = async.lock()
   let mut count: i64 = 0
+
   handle body() {
     Objects.put(key, bytes, about, only) => {
       resume(
@@ -41,15 +47,18 @@ pub fn keep[T, E](
         }),
       )
     }
+
     Objects.read(key, from, count, version) => resume(try read(path, key, from, count, version))
     Objects.info(key) => resume(try info(path, key))
     Objects.delete(key) => resume(try async.alone(writing, fn() delete(path, key)))
+
     Objects.list(search) => resume(
       try failing(path, fn() {
         let items = walk(path, "")
         memory.page_of(items.sort_by_key(fn(item) item.key), search)
       }),
     )
+
     Objects.copy(from, to, about) => {
       resume(
         try async.alone(writing, fn() {
@@ -59,10 +68,12 @@ pub fn keep[T, E](
         }),
       )
     }
+
     Objects.link(purpose, lasting) => resume(match links {
       Some(links) => Ok(links.make(purpose, lasting))
       None => Err(Invalid("this storage has no links, because `folder.keep` was given no `links`"))
     })
+
     Objects.begin(key, about) => {
       count += 1
       let id = "${Clock.now().unix_millis()}-${count}"
@@ -74,21 +85,29 @@ pub fn keep[T, E](
         }),
       )
     }
+
     Objects.add(upload, number, bytes) => resume(
       try in_parts(path, upload, fn(folder) {
         files.save_bytes("${folder}/${number}", bytes)
-        Part { number, version: hex(sha256(bytes)).take(32), size: bytes.len().to_u64() }
+        Part {
+          number,
+          version: hex(sha256(bytes)).take(32),
+          size: bytes.len().to_u64(),
+        }
       }),
     )
+
     Objects.parts(upload) => resume(
       try in_parts(path, upload, fn(folder) {
         let numbers = Files.list(folder).filter_map(fn(name) (try usize.parse(name)).ok())
         numbers.sort().map(fn(number) part(folder, number))
       }),
     )
+
     Objects.finish(upload, parts, only) => {
       resume(try async.alone(writing, fn() finish(path, upload, parts, only)))
     }
+
     Objects.cancel(upload) => resume(
       try failing(upload.key, fn() {
         remove_parts(parts_of(path, checked_id(upload)))
@@ -118,8 +137,13 @@ fn path_of(key: String) -> String {
   let segments = key.split("/").map(fn(segment) {
     let characters = segment.chars().map(fn(character) {
       let is_special = character.code() < 32 || "%\\:*?\"<>|".contains("${character}")
-      if is_special { http.encode_segment("${character}") } else { "${character}" }
+      if is_special {
+        http.encode_segment("${character}")
+      } else {
+        "${character}"
+      }
     })
+
     match characters.join("") {
       "" => "%"
       "." => "%2E"
@@ -129,11 +153,14 @@ fn path_of(key: String) -> String {
       name => name
     }
   })
+
   segments.join("/")
 }
 
 /// Whether a file with this name is one that `files.save` still writes.
-fn is_unfinished(name: String) -> Bool { name.starts_with(".asterion-") }
+fn is_unfinished(name: String) -> Bool {
+  name.starts_with(".asterion-")
+}
 
 /// The key of a path that `path_of` made, or that somebody else gave a file.
 fn key_of(path: String) -> String {
@@ -143,11 +170,17 @@ fn key_of(path: String) -> String {
   segments.join("/")
 }
 
-fn file_of(path: String, key: String) -> String { "${path}/${path_of(key)}" }
+fn file_of(path: String, key: String) -> String {
+  "${path}/${path_of(key)}"
+}
 
-fn note_of(path: String, key: String) -> String { "${path}/.objects/about/${path_of(key)}.json" }
+fn note_of(path: String, key: String) -> String {
+  "${path}/.objects/about/${path_of(key)}.json"
+}
 
-fn parts_of(path: String, id: String) -> String { "${path}/.objects/parts/${id}" }
+fn parts_of(path: String, id: String) -> String {
+  "${path}/.objects/parts/${id}"
+}
 
 /// The id of an object in parts, which only has digits and `-`, so that it leads nowhere else.
 fn checked_id(upload: Upload) -> String does Fail[ObjectError] {
@@ -178,16 +211,19 @@ fn in_parts[T](
 /// Fails if the condition for writing an object does not hold.
 fn check(path: String, key: String, only: Condition) -> Unit does Disk, Fail[ObjectError] {
   if only == Always { return }
+
   let version = match try info(path, key) {
     Ok(info) => Some(info.version)
     Err(NotFound(_)) => None
     Err(error) => Fail.raise(error)
   }
+
   let holds = match only {
     Always => true
     IfAbsent => version.is_none()
     IfVersion(wanted) => version == Some(wanted)
   }
+
   if !holds { Fail.raise(Changed(key)) }
 }
 
@@ -222,7 +258,14 @@ fn note_about(
   version: String,
 ) -> Unit does Disk, Fail[FileError] {
   let written = Files.info(file_of(path, key))
-  let noted = Noted { about, sha256, version, size: written.size, changed: written.changed }
+  let noted = Noted {
+    about,
+    sha256,
+    version,
+    size: written.size,
+    changed: written.changed,
+  }
+
   let place = note_of(path, key)
   Files.create_folder(folder_of(place))
   files.save_text(place, json.encode_text(noted))
@@ -237,12 +280,15 @@ fn info(path: String, key: String) -> Info does Disk, Fail[ObjectError] {
 fn info_of(path: String, key: String) -> Info does Disk, Fail[FileError], Fail[ObjectError] {
   let file = Files.info(file_of(path, key))
   if file.is_folder { Fail.raise(ObjectError.NotFound(key)) }
+
   let text: Result[String, FileError] = try files.read_text(note_of(path, key))
   let noted: Option[Noted] = (try json.decode_text(text.unwrap_or(""))).ok()
+
   let about = match noted {
     Some(noted) => noted.about
     None => objects.about("application/octet-stream")
   }
+
   let info = Info {
     key,
     size: file.size,
@@ -251,6 +297,7 @@ fn info_of(path: String, key: String) -> Info does Disk, Fail[FileError], Fail[O
     about,
     sha256: None,
   }
+
   match noted {
     Some(noted) if noted.size == file.size && noted.changed == file.changed => {
       { info with version: noted.version, sha256: noted.sha256 }
@@ -267,7 +314,10 @@ fn read(
   version: Option[String],
 ) -> Object does Disk, Fail[ObjectError] {
   let info = info(path, key)
-  if version.is_some() && version != Some(info.version) { Fail.raise(Changed(key)) }
+  if version.is_some() && version != Some(info.version) {
+    Fail.raise(Changed(key))
+  }
+
   failing(key, fn() {
     let mut parts: List[Array[u8]] = []
     files.opened(file_of(path, key), Read, fn(file) {
@@ -280,6 +330,7 @@ fn read(
         parts = [part, ..parts]
       }
     })
+
     Object { info, bytes: parts.reverse().to_array().flatten() }
   })
 }
@@ -297,7 +348,9 @@ fn delete(path: String, key: String) -> Unit does Disk, Fail[ObjectError] {
 /// Removes a folder and those around it up to `top`, as long as they are empty.
 fn remove_empty(folder: String, top: String) -> Unit does Files {
   let mut folder = folder
-  while folder != top && (try Files.remove(folder)).is_ok() { folder = folder_of(folder) }
+  while folder != top && (try Files.remove(folder)).is_ok() {
+    folder = folder_of(folder)
+  }
 }
 
 /// The objects below a folder, whose path in the storage is `inside`.
@@ -305,6 +358,7 @@ fn walk(path: String, inside: String) -> Array[Item] does Disk, Fail[FileError],
   let folder = if inside.is_empty() { path } else { "${path}/${inside}" }
   let mut found: List[Array[Item]] = []
   let names: Result[Array[String], FileError] = try Files.list(folder)
+
   for name in names.unwrap_or([]) {
     let place = if inside.is_empty() { name } else { "${inside}/${name}" }
     if place != ".objects" && !is_unfinished(name) {
@@ -316,13 +370,18 @@ fn walk(path: String, inside: String) -> Array[Item] does Disk, Fail[FileError],
       }
     }
   }
+
   found.reverse().to_array().flatten()
 }
 
 /// A part that was written, whose version is the digest of its file.
 fn part(folder: String, number: usize) -> Part does Disk, Fail[FileError] {
   let bytes = files.read_bytes("${folder}/${number}")
-  Part { number, version: hex(sha256(bytes)).take(32), size: bytes.len().to_u64() }
+  Part {
+    number,
+    version: hex(sha256(bytes)).take(32),
+    size: bytes.len().to_u64(),
+  }
 }
 
 /// Puts the parts one after the other into the file of the object.
@@ -337,19 +396,25 @@ fn finish(
   let text: Result[String, FileError] = try files.read_text("${folder}/about")
   let about: About = (try json.decode_text(text.unwrap_or(""))).ok().or_fail(unknown(upload))
   check(path, key, only)
+
   let missing = ObjectError.Invalid("a part of the object `${key}` was not written")
   if parts.is_empty() { Fail.raise(missing) }
+
   failing(key, fn() {
     let file = file_of(path, key)
     Files.create_folder(folder_of(file))
+
     files.save(file, fn(file) {
       for wanted in parts {
         let bytes: Result[Array[u8], FileError] = try files.read_bytes("${folder}/${wanted.number}")
         let bytes = bytes.ok().or_fail(missing)
-        if hex(sha256(bytes)).take(32) != wanted.version { Fail.raise(missing) }
+        if hex(sha256(bytes)).take(32) != wanted.version {
+          Fail.raise(missing)
+        }
         Files.write(file, bytes)
       }
     })
+
     note_about(path, key, about, None, upload.id)
     remove_parts(folder)
   })
@@ -358,6 +423,8 @@ fn finish(
 /// Removes the folder of an object in parts, if it is there.
 fn remove_parts(folder: String) -> Unit does Files {
   let names: Result[Array[String], FileError] = try Files.list(folder)
-  for name in names.unwrap_or([]) { let _ = try Files.remove("${folder}/${name}") }
+  for name in names.unwrap_or([]) {
+    let _ = try Files.remove("${folder}/${name}")
+  }
   let _ = try Files.remove(folder)
 }

@@ -4,14 +4,18 @@
 pub effect Console {
   /// Writes text to the standard output.
   fn print(text: String) -> Unit
+
   /// Writes text to the standard output, and a line end after it.
   /// also: println, writeln, log
   fn print_line(text: String) -> Unit
+
   /// Whether the standard output is a terminal, so that a person sees colors and not their codes.
   fn is_terminal() -> Bool
+
   /// The next line of the standard input, without its line end. `None` at the end of the input.
   /// also: readline, input, prompt
   fn read_line() -> Option[String]
+
   /// The rest of the standard input.
   /// also: read_to_end, read_to_string
   fn read_all() -> String
@@ -31,7 +35,9 @@ pub effect StandardError {
 
 /// Writes the text of a value for people, its `Display`, to the standard output. The prelude has
 /// this function, so `print(12)` needs no import.
-pub fn print[T: Display](value: local T) -> Unit does Console { Console.print(value.display()) }
+pub fn print[T: Display](value: local T) -> Unit does Console {
+  Console.print(value.display())
+}
 
 /// Writes the text of a value for people, its `Display`, and a line end after it. The prelude has
 /// this function, so `print_line(12)` needs no import. For a value with only `Debug`, such as an
@@ -42,8 +48,7 @@ pub fn print_line[T: Display](value: local T) -> Unit does Console {
 }
 
 /// What a function wrote, for `collected`.
-pub type Written = { output: String, errors: String }
-  deriving (Eq, Debug)
+pub type Written = { output: String, errors: String } deriving (Eq, Debug)
 
 /// Runs `body` for a test, and gives its result and what it wrote: the text of `Console` and that of
 /// `StandardError`. It reads `input` as its standard input, and neither output is a terminal.
@@ -54,36 +59,45 @@ pub fn collected[T, E](
   let mut output = ""
   let mut errors = ""
   let mut input = input
+
   let result = handle body() {
     Console.print(text) => {
       output = "${output}${text}"
       resume(())
     }
+
     Console.print_line(text) => {
       output = "${output}${text}\n"
       resume(())
     }
+
     Console.is_terminal() => resume(false)
+
     Console.read_line() => {
       let line = first_line(input)
       if let Some((_, rest)) = line { input = rest }
       resume(line.map(fn(line) line.0))
     }
+
     Console.read_all() => {
       let rest = input
       input = ""
       resume(rest)
     }
+
     StandardError.print(text) => {
       errors = "${errors}${text}"
       resume(())
     }
+
     StandardError.print_line(text) => {
       errors = "${errors}${text}\n"
       resume(())
     }
+
     StandardError.is_terminal() => resume(false)
   }
+
   (result, Written { output, errors })
 }
 

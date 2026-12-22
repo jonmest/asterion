@@ -11,9 +11,11 @@ test "the algorithms do what Project Wycheproof says" {
         (name, key, nonce, bound, message, sealed, result)
       _ => panic("a row has the wrong length")
     }
+
     let key = aead.key(algorithm(name), bytes(key)).expect("a key has the wrong length")
     let made = aead.seal(key, bytes(nonce), bytes(message), bytes(bound))
     let opened = aead.open(key, bytes(nonce), bytes(sealed), bytes(bound))
+
     if result == "valid" {
       assert(made == Some(bytes(sealed)))
       assert(opened == Some(bytes(message)))
@@ -34,7 +36,11 @@ fn algorithm(name: String) -> Algorithm {
 
 /// The bytes of a field, which is `-` when it is empty.
 fn bytes(field: String) -> Array[u8] {
-  if field == "-" { [] } else { from_hex(field).expect("a field is not hexadecimal: ${field}") }
+  if field == "-" {
+    []
+  } else {
+    from_hex(field).expect("a field is not hexadecimal: ${field}")
+  }
 }
 
 fn rows() -> Array[Array[String]] {
@@ -69,5 +75,9 @@ fn rows() -> Array[Array[String]] {
     ChaCha20Poly1305 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f 000102030405060710abb165 ffffffff f59d56151de28bef83505f6d89c0b0f7f75b2fa8e6dce386075db283ec85ee62555baffad423af25f66069bb69fb6f4d d6ee4ee25d3bdea81e76de8934cc51fb849cfca7685708575dc6df7a01e36a81849cfca7685708575dc6df7a01e36a81831312cbb0f165dc3e8ff52125f48640 valid
     ChaCha20Poly1305 202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f - - - - refused
     """
-  text.lines().map(fn(line) line.trim().split(" ")).filter(fn(row) row.len() > 1)
+
+  text
+    .lines()
+    .map(fn(line) line.trim().split(" "))
+    .filter(fn(row) row.len() > 1)
 }

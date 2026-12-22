@@ -15,7 +15,9 @@ pub opaque type Target = String deriving (Eq, Debug, Encode, Decode(target))
 
 /// Reads a target: a URL with `http` or `https` and at most 2,000 characters.
 pub fn target(url: String) -> Target does Fail[String] {
-  if url.char_count() > 2000 { Fail.raise("a URL can have at most 2000 characters") }
+  if url.char_count() > 2000 {
+    Fail.raise("a URL can have at most 2000 characters")
+  }
   if !url.starts_with("http://") && !url.starts_with("https://") {
     Fail.raise("a URL must start with http:// or https://")
   }
@@ -43,8 +45,10 @@ pub effect Links {
 /// A short code in base 36: 1 is `1`, 10 is `a`, and 36 is `10`.
 fn short_code(number: u32) -> String {
   if number == 0 { return "0" }
+
   let mut rest = number
   let mut characters: List[Char] = []
+
   while rest > 0 {
     let digit = rest % 36
     let code = if digit < 10 { digit + 48 } else { digit + 87 }
@@ -56,6 +60,7 @@ fn short_code(number: u32) -> String {
     }
     rest /= 36
   }
+
   String.from_chars(characters.to_array())
 }
 
@@ -63,6 +68,7 @@ fn short_code(number: u32) -> String {
 pub fn in_memory[T, E](body: fn() -> T does (Links, E)) -> T does E {
   let mut links: Map[String, Link] = Map.new()
   let mut next: u32 = 1
+
   handle body() {
     Links.create(url) => {
       let code = short_code(next)
@@ -71,6 +77,7 @@ pub fn in_memory[T, E](body: fn() -> T does (Links, E)) -> T does E {
       links = links.insert(code, link)
       resume(link)
     }
+
     Links.visit(code) => match links.get(code) {
       None => resume(None)
       Some(link) => {
@@ -79,6 +86,7 @@ pub fn in_memory[T, E](body: fn() -> T does (Links, E)) -> T does E {
         resume(Some(changed.url))
       }
     }
+
     Links.stats(code) => resume(links.get(code))
   }
 }
@@ -98,7 +106,9 @@ fn follow(request: Request) -> Response does Links, Fail[Refusal] {
   http.redirect(302, url)
 }
 
-fn unknown() -> Refusal { http.refusal(404, "there is no link with that code") }
+fn unknown() -> Refusal {
+  http.refusal(404, "there is no link with that code")
+}
 
 /// What the service answers.
 pub fn routes() -> Array[Route[Links]] {
@@ -155,10 +165,13 @@ test "a link can be shortened, followed, and counted" {
 test "bad input, unknown codes, and wrong methods are refused" {
   with in_memory
   assert(post("ftp://example.com").status == 422)
+
   let broken = http.request(Post, "/links").with_text("{\"url\":")
   assert(http.answer(routes(), broken).status == 415)
+
   let wrong = ask(Get, "/links/1")
   assert(wrong.status == 404)
+
   let wrong_method = ask(Delete, "/links")
   assert(wrong_method.status == 405)
   assert(wrong_method.header("allow") == Some("GET, HEAD, POST, OPTIONS"))

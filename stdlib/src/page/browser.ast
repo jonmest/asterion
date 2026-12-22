@@ -14,22 +14,30 @@ import std/random with Random
 pub effect Browser {
   /// Makes the container of the page, the element with the id `app`, hold `view`.
   fn show(view: Array[Html[Event]]) -> Unit
+
   /// The events of the page since the last call, oldest first. Waits until there is at least one.
   fn next() -> Array[Event]
+
   /// Puts an event after the ones that `next` gives.
   fn post(event: Event) -> Unit
+
   /// Puts the focus on the field or the button with this label that is nearest to what has it now.
   /// Gives whether there is one.
   fn focus(label: String) -> Bool
+
   /// The path and the query of the address of the page, such as `/notes/3?show=text`.
   fn address() -> String
+
   /// Changes the address without loading the page. `is_new` makes a new entry in the history of the
   /// browser, to which its button for back leads.
   fn go(address: String, is_new: Bool) -> Unit
+
   /// The texts that the browser keeps for this server, by name.
   fn stored() -> Array[(String, String)]
+
   /// Keeps `text` as `name`, or nothing for `None`.
   fn store(name: String, text: Option[String]) -> Unit
+
   /// The answer that the server wrote into the page for `request`, which is used up then. It is
   /// found as `answers.take` finds it, and read in JavaScript, so that a page needs no decoder of
   /// JSON for it.
@@ -75,6 +83,7 @@ fn open_stream(
       Fail.raise(Stopped)
     })
   }
+
   match handles.receive() {
     Some(stop) => Open { request: stream.request, stop }
     None => panic("the runner of the page ended")
@@ -94,6 +103,8 @@ pub(pkg) fn keep_open(
     if stop.contains(entry.request) { entry.stop.close() }
   }
   let mut still = open.filter(fn(entry) !stop.contains(entry.request))
-  for stream in start { still = still.push(open_stream(scope, handles, stream)) }
+  for stream in start {
+    still = still.push(open_stream(scope, handles, stream))
+  }
   still
 }

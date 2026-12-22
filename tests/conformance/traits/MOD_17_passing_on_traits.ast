@@ -22,18 +22,27 @@ impl Show for String {
 impl Named for String {
   fn kind() -> String { "text" }
   fn joined(self, others: List[Self]) -> String {
-    match others { [] => self, [first, ..rest] => "${self}${first.joined(rest)}" }
+    match others {
+      [] => self
+      [first, ..rest] => "${self}${first.joined(rest)}"
+    }
   }
-  fn run[T, E](self, action: fn(String) -> T does E) -> T does E { action(self) }
+  fn run[T, E](self, action: fn(String) -> T does E) -> T does E {
+    action(self)
+  }
 }
 
 impl[T: Show] Show for List[T] {
   fn show(self) -> String {
-    match self { [] => ".", [first, ..rest] => "${first.show()}${rest.show()}" }
+    match self {
+      [] => "."
+      [first, ..rest] => "${first.show()}${rest.show()}"
+    }
   }
 }
 
 fn shown[T: Show](value: T) -> String { value.twice() }
+
 fn described[T: Named](value: T) -> String {
   "${T.kind()} ${value.joined([value])} ${value.show()}"
 }

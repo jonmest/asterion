@@ -8,5 +8,15 @@ test "a block has the value of its last expression" {
 }
 
 test "blocks can be anywhere" {
-  assert({ let a = 1; a } + { let a = 2; a } == 3)
+  assert(
+    {
+      let a = 1
+      a
+    }
+      + {
+        let a = 2
+        a
+      }
+      == 3,
+  )
 }

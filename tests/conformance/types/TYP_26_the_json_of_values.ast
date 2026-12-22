@@ -1,5 +1,5 @@
 import std/decimal with Decimal
-import std/json with Encode, Decode
+import std/json with Decode, Encode
 import std/map with Map
 import std/set with Set
 
@@ -27,13 +27,17 @@ test "numbers" {
   assert(text(-1.0 / 0.0) == "\"-Infinity\"")
   assert(back("12") == Ok(12) && back("-7") == Ok(-7i8) && back("\"7\"") == Ok(7u64))
   assert(back("\"9007199254740993\"") == Ok(9_007_199_254_740_993i64))
+
   assert(
     back("1.5") == Ok(1.5) && back("\"Infinity\"") == Ok(1.0 / 0.0) && back("0.5") == Ok(0.5f32),
   )
+
   let small: Result[u8, String] = back("256")
   assert(small == Err("the number does not fit `u8`"))
+
   let whole: Result[i32, String] = back("1.5")
   assert(whole == Err("expected a whole number, found a number"))
+
   let plain: Result[i64, String] = back("7")
   assert(plain == Ok(7))
 }
@@ -45,10 +49,13 @@ test "text, truth, and nothing" {
       && text('x') == "\"x\""
       && text(()) == "null",
   )
+
   assert(back("false") == Ok(false) && back("\"a\"") == Ok("a") && back("\"x\"") == Ok('x'))
   assert(back("null") == Ok(()))
+
   let character: Result[Char, String] = back("\"xy\"")
   assert(character == Err("expected a string with one character, found a string"))
+
   let decimal: Result[Decimal, String] = back("\"12.50\"")
   assert(decimal == Ok(Decimal.from(25) * half()) && text(half()) == "\"0.5\"")
 }
@@ -59,15 +66,20 @@ test "collections" {
       && text((1, "a")) == "[1,\"a\"]"
       && text((1, true, ())) == "[1,true,null]",
   )
+
   let list: List[i32] = [1, 2]
   assert(text(list) == "[1,2]" && back("[1,2]") == Ok(list))
   assert(text(Set.new().insert(2).insert(1)) == "[1,2]")
+
   let set: Result[Set[i32], String] = back("[2,1,2]")
   assert(set == Ok(Set.new().insert(1).insert(2)))
+
   let numbers: Array[i32] = [1, 2, 3]
   assert(back("[1, 2, 3]") == Ok(numbers) && back("[1,\"a\"]") == Ok((1, "a")))
+
   let wrong: Result[Array[i32], String] = back("[1, 2, true]")
   assert(wrong == Err("[2]: expected a whole number, found true or false"))
+
   let nested: Result[Array[Array[i32]], String] = back("[[1], [2, null]]")
   assert(nested == Err("[1][1]: expected a whole number, found null"))
 }
@@ -75,14 +87,19 @@ test "collections" {
 test "a map is an object if its keys are strings" {
   let by_name = Map.new().insert("b", 2).insert("a", 1)
   assert(text(by_name) == "{\"a\":1,\"b\":2}")
+
   let by_number = Map.new().insert(2, "b").insert(1, "a")
   assert(text(by_number) == "[[1,\"a\"],[2,\"b\"]]")
+
   let empty: Map[i32, i32] = Map.new()
   assert(text(empty) == "[]")
+
   let names: Result[Map[String, i32], String] = back("{\"a\":1,\"b\":2}")
   assert(names == Ok(by_name))
+
   let numbers: Result[Map[i32, String], String] = back("[[1,\"a\"],[2,\"b\"]]")
   assert(numbers == Ok(by_number))
+
   let wrong: Result[Map[String, i32], String] = back("{\"a\":1,\"b\":true}")
   assert(wrong == Err("b: expected a whole number, found true or false"))
 }
@@ -91,6 +108,7 @@ test "an optional value" {
   let none: Option[i32] = None
   assert(text(Some(1)) == "1" && text(none) == "null")
   assert(back("1") == Ok(Some(1)) && back("null") == Ok(none))
+
   // `null` alone could not tell `None` from `Some(None)`.
   let inner: Option[Option[i32]] = Some(None)
   let outer: Option[Option[i32]] = None

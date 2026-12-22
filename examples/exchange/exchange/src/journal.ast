@@ -7,11 +7,12 @@
 /// house ignores a trade number it has already settled. `file_journal` writes the snapshot with
 /// `Files.save_text`; `memory_journal` keeps nothing, for tests and simulation.
 
+import std/console with Console
+import std/files with FileProblem, Files
+import std/json with DecodeError
+
 import book
 import exchange_api with ClientId, OrderProblem, OrderView, Symbol, TradeView
-import std/console with Console
-import std/files with Files, FileProblem
-import std/json with DecodeError
 
 /// What one client id got back, in a form a file can hold.
 pub type SeenFile = {
@@ -21,8 +22,7 @@ pub type SeenFile = {
 } deriving (Eq, Debug, Codec)
 
 /// One book in the snapshot.
-pub type BookFile = { symbol: Symbol, book: book.Book }
-  deriving (Eq, Debug, Codec)
+pub type BookFile = { symbol: Symbol, book: book.Book } deriving (Eq, Debug, Codec)
 
 /// Everything the engine keeps: books, orders, tape, client ids, and counters.
 pub type EngineFile = {
@@ -57,6 +57,7 @@ pub fn load(folder: String) -> Result[Option[EngineFile], String] does Files {
       FileProblem.NotFound => Ok(None)
       _ => Err("cannot read `${path}`: ${error.display()}")
     }
+
     Ok(text) => {
       let decoded: Result[EngineFile, DecodeError] = try json.decode_text(text)
       match decoded {
@@ -109,6 +110,7 @@ test "an engine file survives a round trip through JSON" {
     next_trade_id: 3,
     release_pending: [4],
   }
+
   let text = json.encode_text(file)
   let again: Result[EngineFile, DecodeError] = try json.decode_text(text)
   assert(again == Ok(file))

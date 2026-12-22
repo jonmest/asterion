@@ -19,10 +19,12 @@ test "values are read" {
   assert(read(" false ") == Json.Boolean(false) && read("\"a\"") == Json.Text("a"))
   assert(read("12") == Json.Number(12.0) && read("-1.5e2") == Json.Number(-150.0))
   assert(read("[]") == Json.List([]) && read("{}") == Json.Object([]))
+
   assert(
     read("[1, [true], null]")
       == Json.List([Json.Number(1.0), Json.List([Json.Boolean(true)]), Json.Null]),
   )
+
   let object = read("{ \"id\": 7,\n \"tags\": [\"a\"] }")
   assert(object == Json.Object([("id", Json.Number(7.0)), ("tags", Json.List([Json.Text("a")]))]))
   assert(object.field("id") == Some(Json.Number(7.0)) && object.field("name") == None)

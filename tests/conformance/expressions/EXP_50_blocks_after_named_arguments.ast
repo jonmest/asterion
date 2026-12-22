@@ -9,7 +9,9 @@ fn framed(before: String, after: String, body: fn() -> String) -> String {
   "${before}${body()}${after}"
 }
 
-fn twice(count: i32, body: fn() -> i32) -> i32 { count * (body() + body()) }
+fn twice(count: i32, body: fn() -> i32) -> i32 {
+  count * (body() + body())
+}
 
 test "a block follows arguments with names" {
   assert(button("Add", disabled: true) { "ran" } == "Add off")

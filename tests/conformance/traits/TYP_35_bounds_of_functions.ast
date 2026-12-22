@@ -2,19 +2,29 @@
 
 trait Number {
   fn number(self) -> i32
-  fn sum[B: Number](self, other: B) -> i32 { other.number() + self.number() }
+  fn sum[B: Number](self, other: B) -> i32 {
+    other.number() + self.number()
+  }
 }
 
 impl Number for i32 { fn number(self) -> i32 { self } }
 
 impl[T: Number] Number for Option[T] {
-  fn number(self) -> i32 { if let Some(value) = self { value.number() } else { 0 } }
+  fn number(self) -> i32 {
+    if let Some(value) = self { value.number() } else { 0 }
+  }
   fn sum[C: Number](self, other: C) -> i32 {
-    if let Some(value) = self { value.sum(other) * 2 } else { other.number() }
+    if let Some(value) = self {
+      value.sum(other) * 2
+    } else {
+      other.number()
+    }
   }
 }
 
-fn sum_of[T: Number, U: Number](one: T, other: U) -> i32 { one.sum(Some(other)) }
+fn sum_of[T: Number, U: Number](one: T, other: U) -> i32 {
+  one.sum(Some(other))
+}
 
 test "evidence for both type parameters arrives" {
   assert(sum_of(1, 2) == 3)
@@ -33,7 +43,11 @@ impl Weight for i32 {}
 fn size_of[T: Size](value: T) -> i32 { value.size() }
 
 // It asks for less than the trait promises.
-impl Holder for i32 { fn hold[B: Size](self, other: B) -> i32 { size_of(other) + other.size() } }
+impl Holder for i32 {
+  fn hold[B: Size](self, other: B) -> i32 {
+    size_of(other) + other.size()
+  }
+}
 
 fn hold_four[T: Holder](holder: T) -> i32 { holder.hold(4) }
 
@@ -54,9 +68,13 @@ trait Names {
 
 impl[T] Names for Option[T] { fn constructor(self) -> i32 { 1 } }
 
-fn all_names[T: Names](value: T) -> i32 { value.constructor() + value.then() }
+fn all_names[T: Names](value: T) -> i32 {
+  value.constructor() + value.then()
+}
 
-test "functions can have names that JavaScript uses" { assert(all_names(Some("")) == 3) }
+test "functions can have names that JavaScript uses" {
+  assert(all_names(Some("")) == 3)
+}
 
 trait First { fn first(self) -> i32 }
 trait Second { fn second(self) -> i32 }
@@ -69,11 +87,17 @@ trait Order {
 }
 
 impl Order for Bool {
-  fn swapped[A: Second + First](self, value: A) -> i32 { value.first() * 10 + value.second() }
-  fn without[A, B: Second](self, one: A, other: B) -> i32 { other.second() }
+  fn swapped[A: Second + First](self, value: A) -> i32 {
+    value.first() * 10 + value.second()
+  }
+  fn without[A, B: Second](self, one: A, other: B) -> i32 {
+    other.second()
+  }
 }
 
-fn in_order[T: Order](value: T) -> i32 { value.swapped(5) * 10 + value.without(5, 5) }
+fn in_order[T: Order](value: T) -> i32 {
+  value.swapped(5) * 10 + value.without(5, 5)
+}
 
 test "bounds can be in another order or missing" {
   assert(true.swapped(5) * 10 + true.without(5, 5) == 122)

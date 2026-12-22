@@ -10,6 +10,7 @@ import std/oauth/providers
 import std/oauth/sign_in with Person, SignIn
 import std/random with Random
 import std/session with Session
+
 import store with Store
 
 /// Which provider people can sign in at, besides with a password. `named` handles it.
@@ -34,7 +35,9 @@ pub fn plan(key: Key) -> Option[SignIn] does Env {
 
 /// Runs `body` with the name of the provider.
 pub fn named[T, E](plan: Option[SignIn], body: fn() -> T does (Provider, E)) -> T does E {
-  handle body() { Provider.name() => resume(plan.map(fn(plan) plan.app.provider.name)) }
+  handle body() {
+    Provider.name() => resume(plan.map(fn(plan) plan.app.provider.name))
+  }
 }
 
 /// `/sign-in`, and where the provider sends people back to.
@@ -49,7 +52,9 @@ pub fn routes[E](
       Session.start(name, ())
       http.redirect(303, "/")
     }
+
     Err(Cancelled) => http.redirect(303, "/")
+
     Err(problem) => {
       Log.warning("somebody could not sign in: ${problem}", [])
       Fail.raise(sign_in.refusal(problem))

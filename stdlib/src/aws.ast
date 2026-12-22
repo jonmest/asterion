@@ -8,8 +8,7 @@ import std/http with Http, Request
 import std/json with Json
 
 /// Keys that requests are signed with. The secret one is in no text that this module makes.
-pub opaque type Keys = { id: String, secret: String, session: Option[String] }
-  deriving (Eq)
+pub opaque type Keys = { id: String, secret: String, session: Option[String] } deriving (Eq)
 
 /// Only the part that is not a secret.
 impl Debug for Keys {
@@ -17,10 +16,14 @@ impl Debug for Keys {
 }
 
 /// Keys from their two parts, which AWS calls the access key and the secret access key.
-pub fn keys(id: String, secret: String) -> Keys { Keys { id, secret, session: None } }
+pub fn keys(id: String, secret: String) -> Keys {
+  Keys { id, secret, session: None }
+}
 
 /// Temporary keys, which AWS gives together with a session token.
-pub fn with_session(keys: Keys, session: String) -> Keys { { keys with session: Some(session) } }
+pub fn with_session(keys: Keys, session: String) -> Keys {
+  { keys with session: Some(session) }
+}
 
 /// Where keys come from.
 pub type Source =
@@ -60,9 +63,8 @@ fn variable(name: String) -> Option[String] does Env {
 pub fn region_from_env() -> String does Env, Fail[AwsError] {
   match variable("AWS_REGION") {
     Some(region) => region
-    None => variable("AWS_DEFAULT_REGION").or_fail(
-      NotSet("the environment variable `AWS_REGION` is not set"),
-    )
+    None => variable("AWS_DEFAULT_REGION")
+      .or_fail(NotSet("the environment variable `AWS_REGION` is not set"))
   }
 }
 
@@ -78,32 +80,36 @@ pub fn source_from_env() -> Source does Env, Fail[AwsError] {
       Fail.raise(NotSet("`AWS_ACCESS_KEY_ID` is set without `AWS_SECRET_ACCESS_KEY`"))
     (None, _) => ()
   }
-  for name in ["AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE"] {
+
+  for name in [
+    "AWS_WEB_IDENTITY_TOKEN_FILE",
+    "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE",
+  ] {
     if variable(name).is_some() {
       Fail.raise(NotSet("keys by way of `${name}` are not supported"))
     }
   }
+
   let token = variable("AWS_CONTAINER_AUTHORIZATION_TOKEN")
   if let Some(path) = variable("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI") {
     return Container { url: "http://169.254.170.2${path}", token }
   }
+
   if let Some(url) = variable("AWS_CONTAINER_CREDENTIALS_FULL_URI") {
     if !url.to_lower().starts_with("https://") && !is_of_this_machine(url) {
       Fail.raise(
-        NotSet(
-          "`AWS_CONTAINER_CREDENTIALS_FULL_URI` needs an address with `https`, or one of this machine, because keys come from there",
-        ),
+        NotSet("`AWS_CONTAINER_CREDENTIALS_FULL_URI` needs an address with `https`, or one of this machine, because keys come from there"),
       )
     }
     return Container { url, token }
   }
+
   if variable("AWS_EC2_METADATA_DISABLED").map(fn(value) value.to_lower()) == Some("true") {
     Fail.raise(
-      NotSet(
-        "the environment variables `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are not set",
-      ),
+      NotSet("the environment variables `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are not set"),
     )
   }
+
   Machine(variable("AWS_EC2_METADATA_SERVICE_ENDPOINT").unwrap_or("http://169.254.169.254"))
 }
 
@@ -112,12 +118,21 @@ pub fn source_from_env() -> Source does Env, Fail[AwsError] {
 fn is_of_this_machine(url: String) -> Bool {
   let after = url.to_lower().strip_prefix("http://").unwrap_or("")
   let authority = after.split("/").first().unwrap_or("")
+
   let host = match authority.split_once("]") {
     Some((inside, _)) => "${inside}]"
     None => authority.split(":").first().unwrap_or("")
   }
+
   let numbers = host.split(".").map(fn(part) (try u8.parse(part)).ok())
-  let near = ["localhost", "[::1]", "169.254.170.2", "169.254.170.23", "[fd00:ec2::23]"]
+  let near = [
+    "localhost",
+    "[::1]",
+    "169.254.170.2",
+    "169.254.170.23",
+    "[fd00:ec2::23]",
+  ]
+
   !authority.contains("@")
     && (near.contains(host) ||
       numbers.len() == 4 && numbers[0] == Some(127) && numbers.all(Option.is_some))
@@ -155,18 +170,23 @@ pub fn with_keys[T, E](
   body: fn() -> T does (AwsKeys, E),
 ) -> T does Http, Async, Clock, E {
   let mut held: Option[Loaded] = None
+
   // Until then, nobody asks again for keys to follow those that are about to end.
   let mut pause: Option[Time] = None
+
   // How often no keys came, and why the last time.
   let mut failures = 0
   let mut failure = NoKeys("there are none")
   let loading = async.lock()
+
   handle body() {
     AwsKeys.current() => match source {
       Given(keys) => resume(Ok(keys))
+
       Container { .. } | Machine(_) => {
         let now = Clock.now()
         let before = held
+
         let found = if lasts(before, now, Duration.seconds(300)) {
           before
         } else if lasts(before, now, Duration.seconds(0)) {
@@ -182,7 +202,10 @@ pub fn with_keys[T, E](
           let seen = failures
           async.alone(loading, fn() {
             // Another task can have loaded them meanwhile, or found out that there are none.
-            if lasts(held, now, Duration.seconds(0)) || failures != seen { return () }
+            if lasts(held, now, Duration.seconds(0)) || failures != seen {
+              return ()
+            }
+
             match try load(source) {
               Ok(loaded) => { held = Some(loaded) }
               Err(error) => {
@@ -192,11 +215,14 @@ pub fn with_keys[T, E](
               }
             }
           })
+
           held
         }
+
         resume(found.map(fn(loaded) loaded.keys).ok_or(failure))
       }
     }
+
     AwsKeys.refused(keys) => match source {
       Given(_) => resume(false)
       Container { .. } | Machine(_) => {
@@ -221,15 +247,15 @@ fn lasts(loaded: local Option[Loaded], now: Time, length: Duration) -> Bool {
 fn load(source: Source) -> Loaded does Http, Async, Fail[AwsError] {
   match source {
     Given(keys) => Loaded { keys, until: None }
+
     Container { url, token } => {
       let request = http.request(Get, url)
-      read_keys(
-        asked(match token {
-          Some(token) => request.with_header("authorization", token)
-          None => request
-        }),
-      )
+      read_keys(asked(match token {
+        Some(token) => request.with_header("authorization", token)
+        None => request
+      }))
     }
+
     Machine(address) => {
       let first = http.request(Put, "${address}/latest/api/token")
       let token = asked(first.with_header("x-aws-ec2-metadata-token-ttl-seconds", "21600"))
@@ -248,6 +274,7 @@ fn load(source: Source) -> Loaded does Http, Async, Fail[AwsError] {
 fn asked(request: Request) -> String does Http, Async, Fail[AwsError] {
   let url = request.url
   let mut problem = ""
+
   for count in 0..3 {
     if count > 0 { Async.sleep(Duration.millis(200)) }
     match async.timeout(Duration.seconds(2), fn() try http.send(request.without_redirects())) {
@@ -260,6 +287,7 @@ fn asked(request: Request) -> String does Http, Async, Fail[AwsError] {
       None => { problem = "`${url}` did not answer" }
     }
   }
+
   Fail.raise(NoKeys(problem))
 }
 
@@ -270,16 +298,19 @@ fn read_keys(text: String) -> Loaded does Fail[AwsError] {
     Some(Text(value)) => value
     _ => Fail.raise(NoKeys("the answer with the keys has no `${name}`"))
   }
+
   let ends = field("Expiration")
   let until = match try Time.parse(ends) {
     Ok(time) => time
     Err(error) => Fail.raise(NoKeys("${error}"))
   }
+
   let keys = Keys {
     id: field("AccessKeyId"),
     secret: field("SecretAccessKey"),
     session: Some(field("Token")),
   }
+
   Loaded { keys, until: Some(until) }
 }
 
@@ -298,14 +329,21 @@ pub fn sign(
 ) -> Request {
   let body = hex(sha256(request.body))
   let dated = request.without_redirects().with_header("x-amz-date", moment(time))
+
   let dated = match keys.session {
     Some(session) => dated.with_header("x-amz-security-token", session)
     None => dated
   }
-  let request =
-    if service == "s3" { dated.with_header("x-amz-content-sha256", body) } else { dated }
+
+  let request = if service == "s3" {
+    dated.with_header("x-amz-content-sha256", body)
+  } else {
+    dated
+  }
+
   let place = scope(region, service, time)
   let (names, signature) = signature(request, keys, place, service, time, body)
+
   request.with_header(
     "authorization",
     "AWS4-HMAC-SHA256 Credential=${keys.id}/${place}, SignedHeaders=${names}, Signature=${signature}",
@@ -328,6 +366,7 @@ pub fn sign_url(
     Some(session) => [("X-Amz-Security-Token", session)]
     None => []
   }
+
   let query = http.encode_query(
     [
       ("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
@@ -337,6 +376,7 @@ pub fn sign_url(
       ("X-Amz-SignedHeaders", names_of(signed_headers(request))),
     ].concat(session),
   )
+
   let mark = if request.url.contains("?") { "&" } else { "?" }
   let url = "${request.url}${mark}${query}"
   let body = if service == "s3" { "UNSIGNED-PAYLOAD" } else { hex(sha256([])) }
@@ -368,7 +408,9 @@ fn signed_headers(request: Request) -> Map[String, String] {
   headers
 }
 
-fn names_of(headers: local Map[String, String]) -> String { headers.keys().join(";") }
+fn names_of(headers: local Map[String, String]) -> String {
+  headers.keys().join(";")
+}
 
 /// The names of the headers that are signed, and the signature. `body` stands for the body.
 fn signature(
@@ -381,14 +423,21 @@ fn signature(
 ) -> (String, String) {
   let headers = signed_headers(request)
   let names = names_of(headers)
-  let lines = headers.to_array().map(fn(header) "${header.0}:${header.1}\n").join("")
+
+  let lines = headers
+    .to_array()
+    .map(fn(header) "${header.0}:${header.1}\n")
+    .join("")
+
   let (path, query) = path_and_query(request.url, service)
   let whole = "${request.method}\n${path}\n${query}\n${lines}\n${names}\n${body}"
   let text = "AWS4-HMAC-SHA256\n${moment(time)}\n${scope}\n${hex(sha256(whole.to_bytes()))}"
   let steps = scope.split("/").push(text)
+
   let signature = steps.fold("AWS4${keys.secret}".to_bytes(), fn(key, step) {
     hmac_sha256(key, step.to_bytes())
   })
+
   (names, hex(signature))
 }
 
@@ -408,16 +457,25 @@ fn path_and_query(url: String, service: local String) -> (String, String) {
   let (_, rest) = url.split_once("://").unwrap_or(("", url))
   let (before, query) = rest.split_once("?").unwrap_or((rest, ""))
   let (_, path) = before.split_once("/").unwrap_or((before, ""))
+
   let path = if service == "s3" {
     path
   } else {
-    path.split("/").map(fn(segment) http.encode_segment(segment)).join("/")
+    path
+      .split("/")
+      .map(fn(segment) http.encode_segment(segment))
+      .join("/")
   }
+
   let pairs = query
     .split("&")
     .filter(fn(pair) !pair.is_empty())
     .map(fn(pair) {
       pair.split_once("=").unwrap_or((pair, ""))
     })
-  ("/${path}", pairs.sort().map(fn(pair) "${pair.0}=${pair.1}").join("&"))
+
+  (
+    "/${path}",
+    pairs.sort().map(fn(pair) "${pair.0}=${pair.1}").join("&"),
+  )
 }

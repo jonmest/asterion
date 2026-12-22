@@ -47,22 +47,41 @@ fn logged(run: fn() -> Unit does Log) -> String {
   lines
 }
 
-test "order and normal end" { assert(logged(fn() order()) == "body;2;1;") }
+test "order and normal end" {
+  assert(logged(fn() order()) == "body;2;1;")
+}
+
 test "return" {
   assert(logged(fn() { let _ = early(true) }) == "left;")
   assert(logged(fn() { let _ = early(false) }) == "late;left;")
 }
-test "loops" { assert(logged(fn() loops()) == "round 1;end 1;end 2;end 3;") }
+
+test "loops" {
+  assert(logged(fn() loops()) == "round 1;end 1;end 2;end 3;")
+}
+
 test "failure" {
   assert(
-    logged(fn() { match try fails(1) { Ok(v) => assert(v == 1), Err(_) => panic("no") } })
+    logged(fn() {
+      match try fails(1) {
+        Ok(v) => assert(v == 1)
+        Err(_) => panic("no")
+      }
+    })
       == "cleanup 1;",
   )
+
   assert(
-    logged(fn() { match try fails(5) { Ok(_) => panic("no"), Err(e) => assert(e == "too big") } })
+    logged(fn() {
+      match try fails(5) {
+        Ok(_) => panic("no")
+        Err(e) => assert(e == "too big")
+      }
+    })
       == "cleanup 5;",
   )
 }
+
 test "a clause that stops" {
   let text = logged(fn() {
     let r = handle stopped() { Ask.ask() => 7 }
@@ -80,7 +99,7 @@ fn stops_cleanup() -> i32 does Ask {
 }
 
 // panics: a handler stopped the code of a `defer`
-// |   expressions/EXP_33_every_way_out.ast:85 in test "a handler cannot stop deferred code"
+// |   expressions/EXP_33_every_way_out.ast:104 in test "a handler cannot stop deferred code"
 test "a handler cannot stop deferred code" {
   let _ = handle stops_cleanup() { Ask.ask() => 0 }
 }

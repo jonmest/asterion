@@ -35,7 +35,9 @@ fn keep(request: Request) -> Response does Database, Clock, Fail[Refusal], Fail[
 }
 
 fn remove(request: Request) -> Response does Database, Fail[Refusal], Fail[DatabaseError] {
-  if !notes.remove(request.part("id")) { http.refuse(404, "there is no such note") }
+  if !notes.remove(request.part("id")) {
+    http.refuse(404, "there is no such note")
+  }
   http.empty(204)
 }
 
@@ -55,6 +57,7 @@ fn with_notes[T](body: fn() -> T does (Database, Clock, Fail[DatabaseError])) ->
       body()
     }
   }
+
   let ended = clock.at(Time.from_unix_millis(1798104600250), with_tables)
   match ended {
     Ok(value) => value
@@ -90,10 +93,12 @@ test "a note is kept once for each title, and found by the start of its words" {
     let tea =
       posted("{\"title\":\"Tea\",\"text\":\"Two spoons of green leaves\",\"tags\":[\"kitchen\"]}")
     assert(tea.status == 201)
+
     assert(
       text(tea)
         == "{\"id\":\"1\",\"title\":\"Tea\",\"text\":\"Two spoons of green leaves\",\"tags\":[\"kitchen\"],\"changed_at\":\"2026-12-24T09:30:00.250Z\"}",
     )
+
     let _ = posted("{\"title\":\"Cake\",\"text\":\"Green icing\",\"tags\":[]}")
     let _ = posted("{\"title\":\"Tea\",\"text\":\"Three spoons\",\"tags\":[]}")
     assert(found("") == ["Tea", "Cake"])

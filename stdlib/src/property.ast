@@ -44,10 +44,12 @@ pub fn forall[T: Arbitrary + Debug, X: Display, E](
 ) -> Unit does E {
   let seed = test_seed()
   let mut made = false
+
   for number in 0..inputs() {
     let choose: fn(usize, u64) -> u64 = fn(place, most) {
       if number == 0 { 0 } else { random_choice(seed, number, place, most) }
     }
+
     if let Some((value, choices)) = make(choose) {
       made = true
       if let Some(message) = failure(property, value) {
@@ -58,7 +60,10 @@ pub fn forall[T: Arbitrary + Debug, X: Display, E](
       }
     }
   }
-  if !made { panic("no input was made: each one takes more than ${most_choices()} choices") }
+
+  if !made {
+    panic("no input was made: each one takes more than ${most_choices()} choices")
+  }
 }
 
 /// Makes a value with the numbers that `choose` gives for each place, and gives it with them.
@@ -66,6 +71,7 @@ pub fn forall[T: Arbitrary + Debug, X: Display, E](
 fn make[T: Arbitrary](choose: fn(usize, u64) -> u64) -> Option[(T, Array[u64])] {
   let mut count: usize = 0
   let mut choices: List[u64] = []
+
   let value: Option[T] = handle Some(T.arbitrary()) {
     Choices.choose(most) => if count >= most_choices() {
       None
@@ -76,6 +82,7 @@ fn make[T: Arbitrary](choose: fn(usize, u64) -> u64) -> Option[(T, Array[u64])] 
       resume(number)
     }
   }
+
   match value {
     Some(value) => Some((value, choices.reverse().to_array()))
     None => None
@@ -89,7 +96,9 @@ fn failure[T, X: Display, E](
 ) -> Option[String] does E {
   let mut failed: Option[String] = None
   let panicked = catch_panic(fn() {
-    if let Err(error) = try property(value) { failed = Some("it failed with ${error}") }
+    if let Err(error) = try property(value) {
+      failed = Some("it failed with ${error}")
+    }
   })
   match panicked {
     Some(message) => Some(message)
@@ -124,20 +133,27 @@ fn tried[T: Arbitrary, X: Display, E](
   choices: Array[u64],
 ) -> Search[T] does E {
   if search.tries == 0 { return search }
+
   let search = { search with tries: search.tries - 1 }
   let choose: fn(usize, u64) -> u64 = fn(place, most) choices.get(place).unwrap_or(0).min(most)
   let Some((value, choices)) = make(choose) else { return search }
   if !is_simpler(choices, search.best.choices) { return search }
+
   match failure(property, value) {
     None => search
     Some(message) => {
-      { search with best: Failing { value, choices, message }, times: search.times + 1 }
+      { search with
+        best: Failing { value, choices, message },
+        times: search.times + 1,
+      }
     }
   }
 }
 
 fn is_simpler(choices: Array[u64], others: Array[u64]) -> Bool {
-  if choices.len() != others.len() { return choices.len() < others.len() }
+  if choices.len() != others.len() {
+    return choices.len() < others.len()
+  }
   let differing = choices.zip(others).find(fn(pair) pair.0 != pair.1)
   differing.map(fn(pair) pair.0 < pair.1).unwrap_or(false)
 }
@@ -150,6 +166,7 @@ fn with_fewer_numbers[T: Arbitrary, X: Display, E](
 ) -> Search[T] does E {
   let mut search = search
   let sizes: Array[usize] = [64, 32, 16, 8, 7, 6, 5, 4, 3, 2, 1]
+
   for size in sizes {
     let mut end = search.best.choices.len()
     while end >= size && search.tries > 0 {
@@ -163,6 +180,7 @@ fn with_fewer_numbers[T: Arbitrary, X: Display, E](
       search = next
     }
   }
+
   search
 }
 
@@ -176,14 +194,20 @@ fn with_smaller_numbers[T: Arbitrary, X: Display, E](
     // The largest choice that does not fail, or that was not tried yet, and the smallest that does.
     let mut low: Option[u64] = None
     let mut high = search.best.choices.get(place).unwrap_or(0)
+
     while high > low.map(fn(low) low + 1).unwrap_or(0) && search.tries > 0 {
       let number = low.map(fn(low) low + (high - low) / 2).unwrap_or(0)
       if place >= search.best.choices.len() { break }
       let next = tried(property, search, search.best.choices.set(place, number))
-      if next.times > search.times { high = number } else { low = Some(number) }
+      if next.times > search.times {
+        high = number
+      } else {
+        low = Some(number)
+      }
       search = next
     }
   }
+
   search
 }
 
@@ -194,10 +218,12 @@ fn random_choice(seed: u64, number: usize, place: usize, most: u64) -> u64 {
   let input = mixed(seed.wrapping_add(number.to_u64().wrapping_mul(0x9e3779b97f4a7c15)))
   let random = mixed(input.wrapping_add(place.to_u64()))
   let other = mixed(random)
+
   if most <= 64 {
     let ends = other % (most_choices() / 2).to_u64() < place.to_u64()
     return if ends { 0 } else { random % (most + 1) }
   }
+
   match other % 16 {
     0 => 0
     1 => most
@@ -218,7 +244,9 @@ fn mixed(number: u64) -> u64 {
 }
 
 /// Which of `count` variants a derived `Arbitrary` makes.
-pub fn variant(count: usize) -> usize does Choices { chosen(count - 1) }
+pub fn variant(count: usize) -> usize does Choices {
+  chosen(count - 1)
+}
 
 /// A value for a part of a type with a derived `Arbitrary`.
 pub fn made[T: Arbitrary]() -> T does Choices { T.arbitrary() }
@@ -252,15 +280,21 @@ impl Arbitrary for Bool {
 }
 
 impl Arbitrary for i8 {
-  fn arbitrary() -> i8 does Choices { whole(127).try_to_i8().unwrap_or(0) }
+  fn arbitrary() -> i8 does Choices {
+    whole(127).try_to_i8().unwrap_or(0)
+  }
 }
 
 impl Arbitrary for i16 {
-  fn arbitrary() -> i16 does Choices { whole(32767).try_to_i16().unwrap_or(0) }
+  fn arbitrary() -> i16 does Choices {
+    whole(32767).try_to_i16().unwrap_or(0)
+  }
 }
 
 impl Arbitrary for i32 {
-  fn arbitrary() -> i32 does Choices { whole(2147483647).try_to_i32().unwrap_or(0) }
+  fn arbitrary() -> i32 does Choices {
+    whole(2147483647).try_to_i32().unwrap_or(0)
+  }
 }
 
 impl Arbitrary for i64 {
@@ -268,19 +302,27 @@ impl Arbitrary for i64 {
 }
 
 impl Arbitrary for u8 {
-  fn arbitrary() -> u8 does Choices { Choices.choose(255).try_to_u8().unwrap_or(0) }
+  fn arbitrary() -> u8 does Choices {
+    Choices.choose(255).try_to_u8().unwrap_or(0)
+  }
 }
 
 impl Arbitrary for u16 {
-  fn arbitrary() -> u16 does Choices { Choices.choose(65535).try_to_u16().unwrap_or(0) }
+  fn arbitrary() -> u16 does Choices {
+    Choices.choose(65535).try_to_u16().unwrap_or(0)
+  }
 }
 
 impl Arbitrary for u32 {
-  fn arbitrary() -> u32 does Choices { Choices.choose(4294967295).try_to_u32().unwrap_or(0) }
+  fn arbitrary() -> u32 does Choices {
+    Choices.choose(4294967295).try_to_u32().unwrap_or(0)
+  }
 }
 
 impl Arbitrary for u64 {
-  fn arbitrary() -> u64 does Choices { Choices.choose(18446744073709551615) }
+  fn arbitrary() -> u64 does Choices {
+    Choices.choose(18446744073709551615)
+  }
 }
 
 /// Up to the largest one, 2^53 - 1.
@@ -294,12 +336,21 @@ impl Arbitrary for f64 {
     match Choices.choose(7) {
       0 | 1 | 2 => i32.arbitrary().to_f64()
       3 | 4 => i32.arbitrary().to_f64() / 2.0.pow(Choices.choose(31).round_to_f64())
+
       5 | 6 => {
         let size = whole(9007199254740991).round_to_f64()
         size * 10.0.pow(i8.arbitrary().to_f64())
       }
+
       _ => {
-        let edges = [-0.0, 1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0, 1.7976931348623157e308, 5e-324]
+        let edges = [
+          -0.0,
+          1.0 / 0.0,
+          -1.0 / 0.0,
+          0.0 / 0.0,
+          1.7976931348623157e308,
+          5e-324,
+        ]
         edges.get(chosen(edges.len() - 1)).unwrap_or(0.0)
       }
     }
@@ -316,16 +367,32 @@ impl Arbitrary for Char {
   fn arbitrary() -> Char does Choices {
     match Choices.choose(7) {
       6 => {
-        let odd =
-          ['\n', '\t', '\r', '\u{0}', '"', '\\', 'é', 'ß', 'İ', '中', '\u{301}', '\u{200f}', '😀']
+        let odd = [
+          '\n',
+          '\t',
+          '\r',
+          '\u{0}',
+          '"',
+          '\\',
+          'é',
+          'ß',
+          'İ',
+          '中',
+          '\u{301}',
+          '\u{200f}',
+          '😀',
+        ]
+
         odd.get(chosen(odd.len() - 1)).unwrap_or('a')
       }
+
       7 => {
         // The numbers from D800 to DFFF stand for no character.
         let number = Choices.choose(0x10f7ff)
         let code = if number < 0xd800 { number } else { number + 0x800 }
         character(code)
       }
+
       _ => character((Choices.choose(94) + 65) % 95 + 32)
     }
   }
@@ -333,7 +400,10 @@ impl Arbitrary for Char {
 
 /// The character with a code.
 fn character(code: u64) -> Char {
-  code.try_to_u32().and_then(fn(code) Char.from_code(code)).unwrap_or('a')
+  code
+    .try_to_u32()
+    .and_then(fn(code) Char.from_code(code))
+    .unwrap_or('a')
 }
 
 impl Arbitrary for String {
@@ -348,7 +418,11 @@ impl[T: Arbitrary] Arbitrary for Option[T] {
 
 impl[T: Arbitrary, X: Arbitrary] Arbitrary for Result[T, X] {
   fn arbitrary() -> Result[T, X] does Choices {
-    if Choices.choose(1) == 0 { Ok(T.arbitrary()) } else { Err(X.arbitrary()) }
+    if Choices.choose(1) == 0 {
+      Ok(T.arbitrary())
+    } else {
+      Err(X.arbitrary())
+    }
   }
 }
 
@@ -368,11 +442,15 @@ impl[T: Arbitrary] Arbitrary for List[T] {
 }
 
 impl[A: Arbitrary, B: Arbitrary] Arbitrary for (A, B) {
-  fn arbitrary() -> (A, B) does Choices { (A.arbitrary(), B.arbitrary()) }
+  fn arbitrary() -> (A, B) does Choices {
+    (A.arbitrary(), B.arbitrary())
+  }
 }
 
 impl[A: Arbitrary, B: Arbitrary, C: Arbitrary] Arbitrary for (A, B, C) {
-  fn arbitrary() -> (A, B, C) does Choices { (A.arbitrary(), B.arbitrary(), C.arbitrary()) }
+  fn arbitrary() -> (A, B, C) does Choices {
+    (A.arbitrary(), B.arbitrary(), C.arbitrary())
+  }
 }
 
 impl[A: Arbitrary, B: Arbitrary, C: Arbitrary, D: Arbitrary] Arbitrary for (A, B, C, D) {

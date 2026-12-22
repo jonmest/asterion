@@ -18,6 +18,7 @@ test "a scope that is cancelled while a failure waits for the other tasks gives 
       inner
     })
   }
+
   assert(outcome == None)
 }
 
@@ -47,5 +48,6 @@ test "a task that fails while another failure waits for it keeps the first" {
       })
     })
   }
+
   assert(outcome == Err("first 1"))
 }

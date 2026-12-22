@@ -38,7 +38,12 @@ test "the entries of a map are in the order of its keys" {
 test "maps with the same entries are equal, however they were built" {
   let empty: Map[i32, i32] = Map.new()
   let up = empty.insert(1, 10).insert(2, 20).insert(3, 30)
-  let down = empty.insert(3, 30).insert(2, 20).insert(1, 10).insert(4, 40).remove(4)
+  let down = empty
+    .insert(3, 30)
+    .insert(2, 20)
+    .insert(1, 10)
+    .insert(4, 40)
+    .remove(4)
   assert(up == down && up != empty && up != up.insert(1, 11))
 }
 
@@ -51,8 +56,12 @@ test "keys can be of any type with an order" {
 
 test "a large map stays fast, also when the keys come in order" {
   let mut numbers: Map[i32, i32] = Map.new()
-  for number in 0..20000 { numbers = numbers.insert(number, number * 2) }
+  for number in 0..20000 {
+    numbers = numbers.insert(number, number * 2)
+  }
+
   assert(numbers.len() == 20000 && numbers.get(19999) == Some(39998))
+
   let mut sum = 0
   for number in 0..20000 {
     match numbers.get(number) {
@@ -60,6 +69,7 @@ test "a large map stays fast, also when the keys come in order" {
       None => panic("a key is missing")
     }
   }
+
   assert(sum == 199990000)
   for number in 0..19990 { numbers = numbers.remove(number) }
   assert(numbers.keys() == [19990, 19991, 19992, 19993, 19994, 19995, 19996, 19997, 19998, 19999])

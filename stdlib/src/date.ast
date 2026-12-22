@@ -7,23 +7,19 @@ import std/clock with Duration, Time, Weekday
 import std/json with Decode, DecodeError, Encode, Json, Shape
 
 /// A day in the Gregorian calendar: the days since the start of 1970.
-pub opaque type Date = i64
-  deriving (Eq, Ord)
+pub opaque type Date = i64 deriving (Eq, Ord)
 
 /// A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since
 /// midnight on the clocks.
-pub opaque type TimeOfDay = i64
-  deriving (Eq, Ord)
+pub opaque type TimeOfDay = i64 deriving (Eq, Ord)
 
 /// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
 /// depends on the time zone.
-pub type DateTime = { date: Date, time: TimeOfDay }
-  deriving (Eq, Ord)
+pub type DateTime = { date: Date, time: TimeOfDay } deriving (Eq, Ord)
 
 /// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
 /// days of January can be in the last week of the year before.
-pub type Week = { year: i32, number: i32 }
-  deriving (Eq, Ord, Debug)
+pub type Week = { year: i32, number: i32 } deriving (Eq, Ord, Debug)
 
 /// Why text or numbers are not a date or a time.
 pub type DateError =
@@ -112,7 +108,11 @@ pub fn plus_months(date: local Date, count: i32) -> Date {
   let month = (months - year * 12 + 1).try_to_i32().unwrap_or(1)
   let year = year.try_to_i32().expect("the date is out of range")
   let mut day = from.day()
-  while day > 28 && clock.start_of(year, month, day).is_none() { day -= 1 }
+
+  while day > 28 && clock.start_of(year, month, day).is_none() {
+    day -= 1
+  }
+
   match clock.start_of(year, month, day) {
     Some(start) => in_utc(start).date
     None => panic("the date is out of range")
@@ -144,16 +144,24 @@ pub fn after_midnight(duration: local Duration) -> Option[TimeOfDay] {
 }
 
 /// The length of time from midnight, on a day without a change of the clocks.
-pub fn since_midnight(time: local TimeOfDay) -> Duration { Duration.millis(millis_of(time)) }
+pub fn since_midnight(time: local TimeOfDay) -> Duration {
+  Duration.millis(millis_of(time))
+}
 
 /// The hour, from 0 to 23.
-pub fn hour(time: local TimeOfDay) -> i32 { clock.from_unix_millis(millis_of(time)).hour() }
+pub fn hour(time: local TimeOfDay) -> i32 {
+  clock.from_unix_millis(millis_of(time)).hour()
+}
 
 /// The minute, from 0 to 59.
-pub fn minute(time: local TimeOfDay) -> i32 { clock.from_unix_millis(millis_of(time)).minute() }
+pub fn minute(time: local TimeOfDay) -> i32 {
+  clock.from_unix_millis(millis_of(time)).minute()
+}
 
 /// The second, from 0 to 59.
-pub fn second(time: local TimeOfDay) -> i32 { clock.from_unix_millis(millis_of(time)).second() }
+pub fn second(time: local TimeOfDay) -> i32 {
+  clock.from_unix_millis(millis_of(time)).second()
+}
 
 /// The milliseconds of the second, from 0 to 999.
 pub fn millis(time: local TimeOfDay) -> i32 {
@@ -196,7 +204,11 @@ impl Display for TimeOfDay {
   fn display(self) -> String {
     let text = "${two(hour(self))}:${two(minute(self))}:${two(second(self))}"
     let millis = millis(self)
-    if millis == 0 { text } else { "${text}.${"${millis}".pad_start(3, '0')}" }
+    if millis == 0 {
+      text
+    } else {
+      "${text}.${"${millis}".pad_start(3, '0')}"
+    }
   }
 }
 
@@ -217,7 +229,9 @@ impl Debug for DateTime {
 
 /// `2026-W52`.
 impl Display for Week {
-  fn display(self) -> String { "${"${self.year}".pad_start(4, '0')}-W${two(self.number)}" }
+  fn display(self) -> String {
+    "${"${self.year}".pad_start(4, '0')}-W${two(self.number)}"
+  }
 }
 
 impl Encode for Date { fn encode(self) -> Json { Text("${self}") } }
@@ -259,7 +273,13 @@ fn last_time() -> Time { clock.from_unix_millis(9223372036854775807) }
 
 /// The date of a day, or the first or the last one if the day is further away.
 fn nearest(days: i64) -> Date {
-  Date(if days < -last_day() { -last_day() } else if days > last_day() { last_day() } else { days })
+  Date(if days < -last_day() {
+    -last_day()
+  } else if days > last_day() {
+    last_day()
+  } else {
+    days
+  })
 }
 
 /// The start of a date in UTC, whose parts are those of the date.
@@ -273,7 +293,9 @@ fn millis_of(time: local TimeOfDay) -> i64 {
   millis
 }
 
-pub(pkg) fn two(number: i32) -> String { "${number}".pad_start(2, '0') }
+pub(pkg) fn two(number: i32) -> String {
+  "${number}".pad_start(2, '0')
+}
 
 /// A time of day with `:00` for the seconds if it has none.
 pub(pkg) fn with_seconds(time: String) -> String {

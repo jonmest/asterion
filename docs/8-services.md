@@ -21,7 +21,11 @@ import std/http with Http, HttpError
 
 fn title(url: String) -> String does Http, Fail[HttpError] {
   let response = Http.get(url)
-  if response.is_ok() { response.text() } else { "no title (${response.status})" }
+  if response.is_ok() {
+    response.text()
+  } else {
+    "no title (${response.status})"
+  }
 }
 
 test "a missing book has no title" {
@@ -67,7 +71,10 @@ effect Orders {
 
 fn find(request: Request) -> Response does Orders, Fail[Refusal] {
   let id: u32 = request.part("id")
-  http.json(200, Orders.find(id).or_fail(http.refusal(404, "there is no order ${id}")))
+  http.json(
+    200,
+    Orders.find(id).or_fail(http.refusal(404, "there is no order ${id}")),
+  )
 }
 
 fn place(request: Request) -> Response does Orders, Fail[Refusal] {
@@ -279,7 +286,8 @@ fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError
 
 fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseError] {
   database.transaction {
-    let count = Database.affected_rows(sql"update orders set customer = ${customer} where id = ${id}")
+    let count =
+      Database.affected_rows(sql"update orders set customer = ${customer} where id = ${id}")
     if count == 0 { Fail.raise(DatabaseError.NoRow) }
   }
 }
@@ -326,7 +334,11 @@ type Visitor = { name: String, visits: i64 } deriving (Eq, Codec)
 
 fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
   let visits = Redis.increase("visits:${name}")
-  Redis.set("session:${session}", Visitor { name, visits }, ends: After(Duration.minutes(30)))
+  Redis.set(
+    "session:${session}",
+    Visitor { name, visits },
+    ends: After(Duration.minutes(30)),
+  )
   let _ = scores.set("most_visits", name, visits.round_to_f64())
   visits
 }
@@ -348,8 +360,12 @@ fn main() {
 ```ml
 import std/dynamo with Dynamo, DynamoError, expr, key
 
-type Link = { code: String, url: String, visits: i64, note: Option[String] }
-  deriving (ToAttribute, FromAttribute)
+type Link = {
+  code: String,
+  url: String,
+  visits: i64,
+  note: Option[String],
+} deriving (ToAttribute, FromAttribute)
 
 fn keep(link: Link) -> Unit does Dynamo, Fail[DynamoError] {
   Dynamo.write(dynamo.put("links", link).only_if(expr"attribute_not_exists(code)"))
@@ -381,7 +397,12 @@ import std/objects with ObjectError, Objects, about
 import std/objects/server
 
 fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectError] {
-  let _ = Objects.put("letters/${name}", letter.to_bytes(), about("text/plain"), only: IfAbsent)
+  let _ = Objects.put(
+    "letters/${name}",
+    letter.to_bytes(),
+    about("text/plain"),
+    only: IfAbsent,
+  )
 }
 
 fn main() {
@@ -485,10 +506,10 @@ fn leave(_request: Request) -> Response does Session[Unit] {
 
 fn service(key: Key) -> Array[Route[(Clock, Random)]] {
   [route.get("/me", me), route.post("/leave", leave)]
-    |> route.around(fn(request, next) {
-      with session.sealed(session.settings(key), request)
-      next()
-    })
+  |> route.around(fn(request, next) {
+    with session.sealed(session.settings(key), request)
+    next()
+  })
 }
 ```
 
@@ -545,12 +566,15 @@ fn place(_request: Request) -> Response does Bearer, Fail[Refusal] {
 }
 
 fn orders() -> Array[Route[(OAuth, Clock)]] {
-  let guard = api.guard(providers.openid("https://id.example.com"), "https://orders.example.com")
+  let guard = api.guard(
+    providers.openid("https://id.example.com"),
+    "https://orders.example.com",
+  )
   [route.post("/orders", place)]
-    |> route.around(fn(request, next) {
-      with api.checked(guard, request)
-      next()
-    })
+  |> route.around(fn(request, next) {
+    with api.checked(guard, request)
+    next()
+  })
 }
 ```
 
@@ -618,7 +642,8 @@ Each of the three has a function for the code of one request. This writes a line
 
 <!-- from: examples/orders_database/src/main.ast -->
 ```ml
-let orders = orders_routes(settings)
+let orders =
+  orders_routes(settings)
   |> route.around_all(fn(request, next) {
     with log.request(request)
     with metrics.request(request)
@@ -644,7 +669,9 @@ fn look(request: Request) -> Response does Inspect, Fail[InspectError] {
   }
 }
 
-fn file(bytes: Array[u8]) -> Response { Response { status: 200, headers: [], body: bytes } }
+fn file(bytes: Array[u8]) -> Response {
+  Response { status: 200, headers: [], body: bytes }
+}
 ```
 
 ## Kafka
@@ -725,12 +752,19 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
         { Receipt.empty() with id: Book.add(parcel), price: price }
       },
     )
+
     Parcels.track(request) => resume(
       try {
-        if !Book.has(request.id) { Fail.raise(grpc.status(NotFound, "no parcel ${request.id}")) }
+        if !Book.has(request.id) {
+          Fail.raise(grpc.status(NotFound, "no parcel ${request.id}"))
+        }
+
         grpc.stream(scope, fn(out) {
           for kind in [StepKind.Taken, StepKind.OnTheWay, StepKind.Delivered] {
-            out.send({ Step.empty() with kind: kind, at: Some(known.timestamp(Clock.now())) })
+            out.send({ Step.empty() with
+              kind: kind,
+              at: Some(known.timestamp(Clock.now())),
+            })
             Async.sleep(Duration.millis(300))
           }
         })
@@ -786,10 +820,13 @@ fn upload(request: Request) -> Response does HttpParts, Fail[HttpError], Fail[Re
     }
     sizes = sizes.push("${part.file.unwrap_or(part.name)}: ${size}")
   })
+
   http.json(200, sizes)
 }
 
-fn photos() -> Route[HttpParts] { route.post("/photos", upload).in_parts() }
+fn photos() -> Route[HttpParts] {
+  route.post("/photos", upload).in_parts()
+}
 ```
 
 On a **web socket**, both sides send messages whenever they want. `socket.accept` answers a route with one, and `socket.connect` is the client. Pages of other sites are refused:

@@ -35,8 +35,7 @@ type Shape =
 type Kind = { is_flag: Bool, count: Count, choices: Array[String] }
 
 /// How often a value is given.
-type Count = Once | AtMostOnce | AnyNumber
-  deriving (Eq)
+type Count = Once | AtMostOnce | AnyNumber deriving (Eq)
 
 /// A field: its name on the command line, what is said about it, and what there is to give for it.
 /// The name is empty for what a variant holds without a name.
@@ -50,7 +49,11 @@ pub opaque type Part[T] = { described: Described, reader: Reader[T] }
 
 /// What was given: the texts for each name, the commands that are not read yet, and what the next
 /// value is read from.
-pub opaque type Given = { values: Map[String, Array[Word]], commands: Array[String], here: Here }
+pub opaque type Given = {
+  values: Map[String, Array[Word]],
+  commands: Array[String],
+  here: Here,
+}
 
 type Here = Words(Array[Word]) | Below
 
@@ -58,7 +61,9 @@ type Here = Words(Array[Word]) | Below
 type Word = { text: String, from: String }
 
 /// Describes one text that has to be given once.
-fn single() -> Kind { Kind { is_flag: false, count: Once, choices: [] } }
+fn single() -> Kind {
+  Kind { is_flag: false, count: Once, choices: [] }
+}
 
 /// Reads a value with a function that takes one text, such as `i32.parse`.
 pub fn value[T, X: Display](read: kept fn(String) -> T does Fail[X]) -> Reader[T] {
@@ -89,11 +94,16 @@ fn refuse(word: Word, why: String) -> Never does Fail[String] {
 pub(pkg) fn part[T: Arguments](name: String, about: String) -> Part[T] {
   let reader: Reader[T] = T.reader()
   let shape = if name.is_empty() { reader.shape } else { as_field(reader.shape) }
-  Part { described: Described { name: dashed(name), about: first_paragraph(about), shape }, reader }
+  Part {
+    described: Described { name: dashed(name), about: first_paragraph(about), shape },
+    reader,
+  }
 }
 
 /// The description of a field, for `deriving (Arguments)`.
-pub(pkg) fn described[T](part: Part[T]) -> Described { part.described }
+pub(pkg) fn described[T](part: Part[T]) -> Described {
+  part.described
+}
 
 /// The value of a field, for `deriving (Arguments)`.
 pub(pkg) fn take[T](part: Part[T], given: Given) -> T does Fail[String] {
@@ -136,11 +146,15 @@ pub(pkg) fn choice[T](
         let name = given.commands.first().unwrap_or("")
         make(name, { given with commands: given.commands.skip(1) })
       }
+
       Words(_) => {
         let word = word_of(given)
         match variants.find(fn(variant) variant.word == word.text) {
           Some(variant) => make(variant.name, given)
-          None => refuse(word, "it is one of ${listed(variants.map(fn(variant) variant.word))}")
+          None => refuse(
+            word,
+            "it is one of ${listed(variants.map(fn(variant) variant.word))}",
+          )
         }
       }
     },
@@ -148,7 +162,9 @@ pub(pkg) fn choice[T](
 }
 
 /// Ends the `match` of a derived `Arguments`, which has an arm for each variant.
-pub(pkg) fn unknown(name: String) -> Never { panic("there is no variant `${name}`") }
+pub(pkg) fn unknown(name: String) -> Never {
+  panic("there is no variant `${name}`")
+}
 
 /// Variants that hold nothing are the choices of an option.
 fn as_field(shape: Shape) -> Shape {
@@ -239,6 +255,7 @@ impl[T: Arguments] Arguments for Option[T] {
       Impossible(why) => Impossible(why)
       _ => Impossible("an `Option` holds what is given once")
     }
+
     Reader {
       shape,
       read: fn(given) match given.here {
@@ -259,6 +276,7 @@ impl[T: Arguments] Arguments for Array[T] {
       Impossible(why) => Impossible(why)
       _ => Impossible("an `Array` holds what is read from one text")
     }
+
     Reader {
       shape,
       read: fn(given) match given.here {
@@ -282,7 +300,9 @@ type What =
   | WithoutName
 
 /// A program with the name that its help shows.
-pub fn program(name: String) -> Program { Program { name, version: None, settings: [] } }
+pub fn program(name: String) -> Program {
+  Program { name, version: None, settings: [] }
+}
 
 /// Adds the option `--version`, which shows the name and this version.
 pub fn version(program: Program, version: String) -> Program {
@@ -333,9 +353,12 @@ pub fn run[T: Arguments, E](
   let mut variables: Array[(String, String)] = []
   for setting in program.settings {
     if let FromVariable(name) = setting.what {
-      if let Ok(text) = try Env.var(name) { variables = variables.push((name, text)) }
+      if let Ok(text) = try Env.var(name) {
+        variables = variables.push((name, text))
+      }
     }
   }
+
   match parse_with(program, Env.args(), variables) {
     Ok(options) => body(options)
     Err(Help(text)) | Err(Version(text)) => {
@@ -365,6 +388,7 @@ pub fn parse_with[T: Arguments](
     Ok(top) => top
     Err(mistake) => panic("the options of `${program.name}` are described wrongly: ${mistake}")
   }
+
   try {
     let found = found_in(program, top, arguments)
     let values = with_sources(found, Map.from_array(variables))
@@ -409,17 +433,25 @@ fn checked_top(program: Program, shape: Shape) -> Level does Fail[String] {
     commands: [],
     needs_command: false,
   }
+
   let top = match shape {
     Group(about, parts) => with_parts(program, { start with about }, parts)
-    Commands(about, _, _) =>
-      with_parts(program, { start with about }, [Described { name: "", about: "", shape }])
+    Commands(about, _, _) => with_parts(
+      program,
+      { start with about },
+      [Described { name: "", about: "", shape }],
+    )
     Single(_) => Fail.raise("the options are a record or a sum type")
     Impossible(why) => Fail.raise(why)
   }
+
   let names = checked_names(program, top)
   for setting in program.settings {
-    if !names.contains(setting.name) { Fail.raise("no field has the name `${setting.name}`") }
+    if !names.contains(setting.name) {
+      Fail.raise("no field has the name `${setting.name}`")
+    }
   }
+
   top
 }
 
@@ -442,10 +474,12 @@ fn with_parts(program: Program, level: Level, parts: Array[Described]) -> Level 
     level = match part.shape {
       Single(_) if part.name.is_empty() =>
         Fail.raise("`${level.path}` holds a value without a name: give it a field")
+
       Single(kind) => {
         let argument = argument_of(program, part, kind)
         { level with arguments: level.arguments.push(argument) }
       }
+
       Group(_, inside) => with_parts(program, level, inside)
       Commands(_, _, _) if !level.commands.is_empty() =>
         Fail.raise("`${level.path}` has two fields with commands")
@@ -453,6 +487,7 @@ fn with_parts(program: Program, level: Level, parts: Array[Described]) -> Level 
       Impossible(why) => Fail.raise("`${part.name}`: ${why}")
     }
   }
+
   level
 }
 
@@ -466,6 +501,7 @@ fn argument_of(program: Program, part: Described, kind: Kind) -> Argument {
     variable: None,
     is_positional: false,
   }
+
   for setting in program.settings {
     if setting.name == part.name {
       argument = match setting.what {
@@ -476,6 +512,7 @@ fn argument_of(program: Program, part: Described, kind: Kind) -> Argument {
       }
     }
   }
+
   argument
 }
 
@@ -483,39 +520,52 @@ fn argument_of(program: Program, part: Described, kind: Kind) -> Argument {
 fn checked_names(program: Program, level: Level) -> Array[String] does Fail[String] {
   let mut names = ["help"]
   if program.version.is_some() { names = names.push("version") }
+
   let mut letters: Array[Char] = []
   for argument in level.arguments {
     let name = argument.name
-    if names.contains(name) { Fail.raise("`${level.path}` has the name `${name}` twice") }
+    if names.contains(name) {
+      Fail.raise("`${level.path}` has the name `${name}` twice")
+    }
+
     names = names.push(name)
     if let Some(letter) = argument.letter {
-      if letters.contains(letter) { Fail.raise("`${level.path}` has the letter `${letter}` twice") }
+      if letters.contains(letter) {
+        Fail.raise("`${level.path}` has the letter `${letter}` twice")
+      }
       if letter.is_digit() || letter == '-' {
         Fail.raise("`${letter}` cannot stand for `${name}`, because it is no letter")
       }
       letters = letters.push(letter)
     }
+
     let { is_flag, count, .. } = argument.kind
     if argument.default.is_some() && (is_flag || count == AnyNumber) {
       Fail.raise("`${name}` cannot have a default, because it can be left out")
     }
+
     if argument.variable.is_some() && count == AnyNumber {
       Fail.raise("`${name}` cannot have a variable, because it has several values")
     }
+
     if argument.is_positional && is_flag {
       Fail.raise("`${name}` is a `Bool`, which has no value to give without its name")
     }
   }
+
   let positional = level.arguments.filter(fn(argument) argument.is_positional)
   if positional.count(fn(argument) argument.kind.count == AnyNumber) > 1 {
     Fail.raise("`${level.path}` has two arrays without names")
   }
+
   if !level.commands.is_empty() && !positional.is_empty() {
     Fail.raise("`${level.path}` has both commands and a value without a name")
   }
+
   for variant in level.commands {
     names = names.concat(checked_names(program, below(program, level, variant)))
   }
+
   names
 }
 
@@ -538,6 +588,7 @@ fn found_in(program: Program, top: Level, arguments: Array[String]) -> Found doe
     commands: [],
     level: top,
   }
+
   let mut has_options = true
   while let [argument, ..left] = found.left {
     found = { found with left }
@@ -553,10 +604,12 @@ fn found_in(program: Program, top: Level, arguments: Array[String]) -> Found doe
       found = with_command(program, found, argument)
     }
   }
+
   if found.level.needs_command {
     let words = found.level.commands.map(fn(command) command.word)
     wrong(found.level, "a command is missing: ${listed(words)}")
   }
+
   with_plain(found)
 }
 
@@ -574,12 +627,14 @@ fn with_named(program: Program, found: Found, argument: String) -> Found does Fa
     Some((name, text)) => (name, Some(text))
     None => (argument.skip(2), None)
   }
+
   let options = found.level.arguments.filter(fn(argument) !argument.is_positional)
   match options.find(fn(option) option.name == name) {
     Some(option) => with_option(found, option, written)
     None if name == "help" => Fail.raise(Help(help(program, found.level)))
     None if name == "version" && program.version.is_some() =>
       Fail.raise(Version("${program.name} ${program.version.unwrap_or("")}"))
+
     None => {
       let known = options.map(fn(option) option.name).push("help")
       let known = if program.version.is_some() { known.push("version") } else { known }
@@ -608,6 +663,7 @@ fn with_letters(program: Program, found: Found, letters: String) -> Found does F
       None => wrong(found.level, "there is no option `-${letter}`")
     }
   }
+
   found
 }
 
@@ -635,6 +691,7 @@ fn with_command(program: Program, found: Found, word: String) -> Found does Fail
       let level = (try below(program, found.level, command)).expect("a command without mistakes")
       { found with commands: found.commands.push(command.name), level }
     }
+
     None => {
       let words = commands.map(fn(command) command.word)
       let hint = match nearest(word, words) {
@@ -665,9 +722,11 @@ fn with_plain(found: Found) -> Found does Fail[Stop] {
   let mut left = found.plain
   let positional = found.level.arguments.filter(fn(argument) argument.is_positional)
   let is_needed = fn(argument: Argument) argument.kind.count == Once && argument.default.is_none()
+
   for (position, argument) in positional.enumerate() {
     let later = positional.skip(position + 1).count(is_needed)
     let free = if left.len() > later { left.len() - later } else { 0 }
+
     let wanted = if argument.kind.count == AnyNumber {
       free
     } else if is_needed(argument) {
@@ -675,9 +734,14 @@ fn with_plain(found: Found) -> Found does Fail[Stop] {
     } else {
       free.min(1)
     }
-    for text in left.take(wanted) { found = with_value(found, argument, text) }
+
+    for text in left.take(wanted) {
+      found = with_value(found, argument, text)
+    }
+
     left = left.skip(wanted)
   }
+
   match left.first() {
     Some(text) => wrong(found.level, "nothing takes the argument `${text}`")
     None => found
@@ -694,9 +758,14 @@ fn with_sources(
   for argument in found.level.arguments {
     let given = values.get_or(argument.name, []).len()
     let { is_flag, count, .. } = argument.kind
+
     if given > 1 && count != AnyNumber && !is_flag {
-      wrong(found.level, "${quoted(argument)} is given ${given} times, and takes one value")
+      wrong(
+        found.level,
+        "${quoted(argument)} is given ${given} times, and takes one value",
+      )
     }
+
     if given == 0 {
       let variable = argument.variable.unwrap_or("")
       let word = match (variables.get(variable), argument.default) {
@@ -704,6 +773,7 @@ fn with_sources(
         (None, Some(text)) => Some(Word { text, from: "the default of ${quoted(argument)}" })
         (None, None) => None
       }
+
       match word {
         Some(word) => values = with_word(values, argument, word)
         None if count == Once => wrong(found.level, "${quoted(argument)} is missing")
@@ -711,6 +781,7 @@ fn with_sources(
       }
     }
   }
+
   values
 }
 
@@ -719,7 +790,11 @@ fn quoted(argument: Argument) -> String { "`${shown(argument)}`" }
 
 /// `<file>`, or `--port`.
 fn shown(argument: Argument) -> String {
-  if argument.is_positional { "<${argument.name}>" } else { "--${argument.name}" }
+  if argument.is_positional {
+    "<${argument.name}>"
+  } else {
+    "--${argument.name}"
+  }
 }
 
 /// The help for a program or one of its commands.
@@ -727,6 +802,7 @@ fn help(program: Program, level: Level) -> String {
   let positional = level.arguments.filter(fn(argument) argument.is_positional)
   let options = level.arguments.filter(fn(argument) !argument.is_positional)
   let mut usage = "Usage: ${level.path} [options]"
+
   for argument in options.concat(positional) {
     let form = form(argument)
     if argument.kind.count == Once && argument.default.is_none() {
@@ -735,25 +811,39 @@ fn help(program: Program, level: Level) -> String {
       usage = "${usage} [${form}]"
     }
   }
+
   if level.needs_command {
     usage = "${usage} <command>"
   } else if !level.commands.is_empty() {
     usage = "${usage} [<command>]"
   }
+
   let mut rows = options.map(fn(option) {
     let letter = option.letter.map(fn(letter) "-${letter}, ").unwrap_or("    ")
     ("${letter}${form(option)}", about_with_sources(option))
   })
+
   let has_h = options.any(fn(option) option.letter == Some('h'))
   rows = rows.push(("${if has_h { "    " } else { "-h, " }}--help", "Shows this help."))
-  if program.version.is_some() { rows = rows.push(("    --version", "Shows the version.")) }
+
+  if program.version.is_some() {
+    rows = rows.push(("    --version", "Shows the version."))
+  }
+
   let parts = [
     level.about,
     usage,
-    section("Commands", level.commands.map(fn(command) (command.word, command.about))),
-    section("Arguments", positional.map(fn(one) (form(one), about_with_sources(one)))),
+    section(
+      "Commands",
+      level.commands.map(fn(command) (command.word, command.about)),
+    ),
+    section(
+      "Arguments",
+      positional.map(fn(one) (form(one), about_with_sources(one))),
+    ),
     section("Options", rows),
   ]
+
   parts.filter(fn(part) !part.is_empty()).join("\n\n")
 }
 
@@ -790,6 +880,7 @@ fn section(title: String, rows: Array[(String, String)]) -> String {
 pub(pkg) fn dashed(name: String) -> String {
   let mut words = ""
   let mut before = '-'
+
   for letter in name.chars() {
     let small = "${letter}".to_lower()
     let starts_word = small != "${letter}" && (before.is_digit() || before >= 'a')
@@ -802,6 +893,7 @@ pub(pkg) fn dashed(name: String) -> String {
     }
     before = letter
   }
+
   words.strip_suffix("-").unwrap_or(words)
 }
 
@@ -839,6 +931,7 @@ pub(pkg) fn nearest(name: String, names: Array[String]) -> Option[String] {
 fn distance(left: String, right: String) -> usize {
   let other = right.chars()
   let mut row = [0].concat(other.enumerate().map(fn(numbered) numbered.0 + 1))
+
   for (position, letter) in left.chars().enumerate() {
     let mut next = [position + 1]
     for (at, compared) in other.enumerate() {
@@ -847,5 +940,6 @@ fn distance(left: String, right: String) -> usize {
     }
     row = next
   }
+
   row[other.len()]
 }

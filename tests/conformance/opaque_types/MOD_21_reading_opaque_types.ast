@@ -14,7 +14,11 @@ pub fn parse(text: String) -> Email does Fail[EmailError] {
 pub opaque type Range = { low: i32, high: i32 } deriving (Eq, Debug, Encode, Decode(ordered))
 
 fn ordered(range: Range) -> Range does Fail[String] {
-  if range.low <= range.high { range } else { Fail.raise("`low` is above `high`") }
+  if range.low <= range.high {
+    range
+  } else {
+    Fail.raise("`low` is above `high`")
+  }
 }
 
 type Letter = { to: Email, pages: Range } deriving (Eq, Debug, Encode, Decode)

@@ -27,6 +27,7 @@ test "the place of an error shows a name that is not a plain word in `[\"...\"]`
       Err(error) => error.place
     }
   }
+
   assert(place("{\"a\":{\"b\":[1,\"x\"]}}") == "a.b[1]")
   assert(place("{\"a\":{\"[0]\":[\"x\"]}}") == "a[\"[0]\"][0]")
   assert(place("{\"a\":{\"\":[\"x\"]}}") == "a[\"\"][0]")

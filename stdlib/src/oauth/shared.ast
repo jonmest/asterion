@@ -6,8 +6,7 @@ import std/async with Async, Lock
 import std/clock with Clock, Duration, Time
 
 /// A value, when it was made, and until when it is good.
-pub type Held[V] = { value: V, made: Time, until: Time }
-  deriving (Eq, Debug)
+pub type Held[V] = { value: V, made: Time, until: Time } deriving (Eq, Debug)
 
 /// What is kept under a name.
 pub type Entry[V, X] = {
@@ -39,6 +38,7 @@ pub fn in_memory[V, X, T, E](
     Shelf.entry(name, now) => {
       let entry = match entries.get(name) {
         Some(entry) => entry
+
         None => {
           if entries.len() >= most {
             entries = entries.filter(fn(_, entry) {
@@ -51,8 +51,10 @@ pub fn in_memory[V, X, T, E](
           made
         }
       }
+
       resume(entry)
     }
+
     Shelf.place(name, entry) => {
       entries = entries.insert(name, entry)
       resume(())
@@ -72,13 +74,16 @@ pub fn get[V, X, E](
   let start = Clock.now()
   let before = Shelf.entry(name, start)
   if let Some(held) = right(before, start) { return held.value }
+
   async.alone(before.lock) {
     let now = Clock.now()
     let entry = Shelf.entry(name, now)
     let is_new = entry.tries != before.tries
+
     match (right(entry, now), entry.problem) {
       (Some(held), _) => held.value
       (None, Some(problem)) if is_new => Fail.raise(problem)
+
       _ => {
         let tries = entry.tries.wrapping_add(1)
         match try make(entry.held) {

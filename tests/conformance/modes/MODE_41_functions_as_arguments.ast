@@ -1,6 +1,8 @@
 type Button = { text: String, on_click: fn() -> i32 }
 
-fn button(text: String, on_click: kept fn() -> i32) -> Button { Button { text, on_click } }
+fn button(text: String, on_click: kept fn() -> i32) -> Button {
+  Button { text, on_click }
+}
 
 fn apply(change: fn(i32) -> i32, value: i32) -> i32 { change(value) }
 
@@ -16,7 +18,9 @@ type Change = fn(i32) -> i32
 
 fn with_alias(change: Change, value: i32) -> i32 { change(value) + 1 }
 
-fn stored(change: kept Change) -> List[Change] { [change, fn(x) change(change(x))] }
+fn stored(change: kept Change) -> List[Change] {
+  [change, fn(x) change(change(x))]
+}
 
 test "a function that is passed can be called and passed on" {
   assert(apply(fn(x) x + 1, 1) == 2 && twice(fn(x) x * 3, 2) == 18)
@@ -36,12 +40,16 @@ test "a function is kept where `kept` is written" {
 trait Each { fn each(self, action: fn(i32) -> Unit) -> Unit }
 
 impl Each for Button {
-  fn each(self, action: fn(i32) -> Unit) -> Unit { action((self.on_click)()) }
+  fn each(self, action: fn(i32) -> Unit) -> Unit {
+    action((self.on_click)())
+  }
 }
 
 effect Run { fn run(code: fn() -> i32) -> i32 }
 
-fn doubled(code: fn() -> i32) -> i32 does Run { Run.run(code) + Run.run(fn() code() + 1) }
+fn doubled(code: fn() -> i32) -> i32 does Run {
+  Run.run(code) + Run.run(fn() code() + 1)
+}
 
 test "trait functions and operations do not keep a function either" {
   let mut seen = 0

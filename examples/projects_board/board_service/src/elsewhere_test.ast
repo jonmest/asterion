@@ -12,6 +12,7 @@ import std/oauth/providers
 import std/oauth/sign_in with SignIn
 import std/random with Random
 import std/session with Session
+
 import elsewhere
 import store with Store
 
@@ -24,8 +25,12 @@ fn plan() -> SignIn {
 /// The answer of the service: its sign-in, and `/me`, which says who is signed in.
 fn answer(request: Request) -> Response does OAuth, Store, Clock, Random {
   let me = route.get("/me", fn(_) {
-    http.response(200, Session.current().map(fn(found) found.person).unwrap_or("nobody"))
+    http.response(
+      200,
+      Session.current().map(fn(found) found.person).unwrap_or("nobody"),
+    )
   })
+
   let (answered, _): (Result[Response, String], Array[log.Entry]) = log.collected {
     try {
       with store.sessions
@@ -33,6 +38,7 @@ fn answer(request: Request) -> Response does OAuth, Store, Clock, Random {
       http.answer(elsewhere.routes(Some(plan())).push(me), request)
     }
   }
+
   answered.expect("no failure")
 }
 
@@ -42,17 +48,24 @@ fn visit(
 ) -> (Option[String], String) does Http, OAuth, Store, Clock, Random {
   let back = answer(choose(answer(http.request(Get, "/sign-in"))))
   let me = http.request(Get, "/me") |> pretend.with_cookies_of(back)
-  (back.header("location"), String.from_bytes(answer(me).body).unwrap_or(""))
+  (
+    back.header("location"),
+    String.from_bytes(answer(me).body).unwrap_or(""),
+  )
 }
 
 test "somebody from a provider gets an account, and has the same one the next time" {
-  let there = pretend.provider(plan().app, "https://board.test/sign-in/back", [
-    pretend.person("7", "Ada", "ada@id.test"),
-  ])
+  let there = pretend.provider(
+    plan().app,
+    "https://board.test/sign-in/back",
+    [pretend.person("7", "Ada", "ada@id.test")],
+  )
+
   async.simulate {
     async.scope(fn(scope) {
       let mut count: u8 = 0
       with store.holding(store.nothing(), fn(_) (), scope.publisher())
+
       handle {
         with pretend.connect(there)
         assert(visit(fn(started) pretend.agree(started, "7")) == (Some("/"), "Ada"))

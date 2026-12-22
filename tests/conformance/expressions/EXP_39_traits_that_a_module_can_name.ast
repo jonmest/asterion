@@ -4,6 +4,7 @@ trait Scaled { fn scaled(self) -> i32 }
 impl Scaled for i32 { fn scaled(self) -> i32 { self * 10 } }
 
 fn pick[T: Scaled](x: T) -> i32 { x.scaled() }
+
 fn area_of[T: shapes.Area](x: T) -> i32 { x.area() }
 
 type Point = { x: i32, y: i32 } deriving (Eq, Ord, Debug)

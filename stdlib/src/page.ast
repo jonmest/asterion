@@ -112,7 +112,9 @@ pub fn textarea[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does
 }
 
 /// Puts text into the element that is open.
-pub fn text[Event](content: String) -> Unit does Page[Event] { Page.text(content) }
+pub fn text[Event](content: String) -> Unit does Page[Event] {
+  Page.text(content)
+}
 
 /// Any attribute with a value, such as `attribute("lang", "en")`.
 pub fn attribute[Event](name: String, value: String) -> Unit does Page[Event] {
@@ -120,13 +122,19 @@ pub fn attribute[Event](name: String, value: String) -> Unit does Page[Event] {
 }
 
 /// Gives the element that is open the class `name`.
-pub fn class[Event](name: String) -> Unit does Page[Event] { attribute("class", name) }
+pub fn class[Event](name: String) -> Unit does Page[Event] {
+  attribute("class", name)
+}
 
 /// Gives the element that is open the placeholder `text`.
-pub fn placeholder[Event](text: String) -> Unit does Page[Event] { attribute("placeholder", text) }
+pub fn placeholder[Event](text: String) -> Unit does Page[Event] {
+  attribute("placeholder", text)
+}
 
 /// The text in a field. The page shows it even after people have typed into the field.
-pub fn value[Event](text: String) -> Unit does Page[Event] { attribute("value", text) }
+pub fn value[Event](text: String) -> Unit does Page[Event] {
+  attribute("value", text)
+}
 
 /// Turns the element off. Where it is on, the view leaves this out: `if busy { disabled() }`.
 pub fn disabled[Event]() -> Unit does Page[Event] {
@@ -145,7 +153,9 @@ pub fn selected[Event]() -> Unit does Page[Event] {
 }
 
 /// Gives the element that is open the event `event` for a click.
-pub fn on_click[Event](event: Event) -> Unit does Page[Event] { Page.attribute(OnClick(event)) }
+pub fn on_click[Event](event: Event) -> Unit does Page[Event] {
+  Page.attribute(OnClick(event))
+}
 
 /// Gives the event for the new text of a field each time people change it.
 pub fn on_input[Event](event: kept fn(String) -> Event) -> Unit does Page[Event] {
@@ -160,25 +170,35 @@ pub fn on_check[Event](event: kept fn(Bool) -> Event) -> Unit does Page[Event] {
 
 /// Gives a `form` the event for being sent: with a button inside of it, or with Enter in a field for
 /// one line. The browser does not load the page again.
-pub fn on_submit[Event](event: Event) -> Unit does Page[Event] { Page.attribute(OnSubmit(event)) }
+pub fn on_submit[Event](event: Event) -> Unit does Page[Event] {
+  Page.attribute(OnSubmit(event))
+}
 
 /// Gives the element that is open the event for the key `name`, pressed while the focus is inside of
 /// it or nowhere. `on_key` of `std/page/components` says how keys are named.
 pub fn on_key[Event](name: String, event: Event) -> Unit does Page[Event] {
-  if let Some(better) = keys.mistake(name) { panic("there is no key `${name}`: ${better}") }
+  if let Some(better) = keys.mistake(name) {
+    panic("there is no key `${name}`: ${better}")
+  }
   Page.attribute(OnKey { key: name, event })
 }
 
 /// Gives the element that is open the event for the focus going to something outside of it.
-pub fn on_leave[Event](event: Event) -> Unit does Page[Event] { Page.attribute(OnLeave(event)) }
+pub fn on_leave[Event](event: Event) -> Unit does Page[Event] {
+  Page.attribute(OnLeave(event))
+}
 
 /// Says which item of a list this element shows, such as the id of a note. When the list changes,
 /// the page keeps the element of each key, with its focus and the text that people typed, and
 /// removes or moves only the others. The keys of the children of one element differ.
-pub fn key[Event](name: String) -> Unit does Page[Event] { Page.attribute(Key(name)) }
+pub fn key[Event](name: String) -> Unit does Page[Event] {
+  Page.attribute(Key(name))
+}
 
 /// Elements that have no children and no end tag in HTML.
-pub fn is_void(name: String) -> Bool { ["input", "br", "hr", "img", "meta", "link"].contains(name) }
+pub fn is_void(name: String) -> Bool {
+  ["input", "br", "hr", "img", "meta", "link"].contains(name)
+}
 
 /// The text of the panic for an attribute that comes after a child of `element`.
 pub fn late(element: String) -> String {

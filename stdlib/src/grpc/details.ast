@@ -141,6 +141,7 @@ pub type LocalizedMessage = {
 impl proto.Message for Status {
   fn full_name() -> String { "google.rpc.Status" }
   fn file() -> proto.File { status_file }
+
   fn empty() -> Status {
     Status {
       code: 0,
@@ -149,6 +150,7 @@ impl proto.Message for Status {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -159,6 +161,7 @@ impl proto.Message for Status {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> Status does Fail[proto.ProtoError] {
     Status {
       code: read.read_one(1, proto.int32),
@@ -178,6 +181,7 @@ pub let status_file: proto.File = proto.file(
 impl proto.Message for ErrorInfo {
   fn full_name() -> String { "google.rpc.ErrorInfo" }
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> ErrorInfo {
     ErrorInfo {
       reason: "",
@@ -186,6 +190,7 @@ impl proto.Message for ErrorInfo {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -196,6 +201,7 @@ impl proto.Message for ErrorInfo {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> ErrorInfo does Fail[proto.ProtoError] {
     ErrorInfo {
       reason: read.read_one(1, proto.string),
@@ -209,20 +215,18 @@ impl proto.Message for ErrorInfo {
 impl proto.Message for RetryInfo {
   fn full_name() -> String { "google.rpc.RetryInfo" }
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> RetryInfo {
     RetryInfo {
       retry_delay: None,
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.optional(1, proto.message(), self.retry_delay),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.optional(1, proto.message(), self.retry_delay)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> RetryInfo does Fail[proto.ProtoError] {
     RetryInfo {
       retry_delay: read.read_optional(1, proto.message()),
@@ -234,6 +238,7 @@ impl proto.Message for RetryInfo {
 impl proto.Message for DebugInfo {
   fn full_name() -> String { "google.rpc.DebugInfo" }
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> DebugInfo {
     DebugInfo {
       stack_entries: [],
@@ -241,6 +246,7 @@ impl proto.Message for DebugInfo {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -250,6 +256,7 @@ impl proto.Message for DebugInfo {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> DebugInfo does Fail[proto.ProtoError] {
     DebugInfo {
       stack_entries: read.read_repeated(1, proto.string),
@@ -262,20 +269,18 @@ impl proto.Message for DebugInfo {
 impl proto.Message for QuotaFailure {
   fn full_name() -> String { "google.rpc.QuotaFailure" }
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> QuotaFailure {
     QuotaFailure {
       violations: [],
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.repeated(1, proto.message(), self.violations),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.repeated(1, proto.message(), self.violations)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> QuotaFailure does Fail[proto.ProtoError] {
     QuotaFailure {
       violations: read.read_repeated(1, proto.message()),
@@ -287,6 +292,7 @@ impl proto.Message for QuotaFailure {
 impl proto.Message for QuotaFailureViolation {
   fn full_name() -> String { "google.rpc.QuotaFailure.Violation" }
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> QuotaFailureViolation {
     QuotaFailureViolation {
       subject: "",
@@ -300,6 +306,7 @@ impl proto.Message for QuotaFailureViolation {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -315,6 +322,7 @@ impl proto.Message for QuotaFailureViolation {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> QuotaFailureViolation does Fail[proto.ProtoError] {
     QuotaFailureViolation {
       subject: read.read_one(1, proto.string),
@@ -333,20 +341,18 @@ impl proto.Message for QuotaFailureViolation {
 impl proto.Message for PreconditionFailure {
   fn full_name() -> String { "google.rpc.PreconditionFailure" }
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> PreconditionFailure {
     PreconditionFailure {
       violations: [],
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.repeated(1, proto.message(), self.violations),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.repeated(1, proto.message(), self.violations)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> PreconditionFailure does Fail[proto.ProtoError] {
     PreconditionFailure {
       violations: read.read_repeated(1, proto.message()),
@@ -356,8 +362,12 @@ impl proto.Message for PreconditionFailure {
 }
 
 impl proto.Message for PreconditionFailureViolation {
-  fn full_name() -> String { "google.rpc.PreconditionFailure.Violation" }
+  fn full_name() -> String {
+    "google.rpc.PreconditionFailure.Violation"
+  }
+
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> PreconditionFailureViolation {
     PreconditionFailureViolation {
       type: "",
@@ -366,6 +376,7 @@ impl proto.Message for PreconditionFailureViolation {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -376,6 +387,7 @@ impl proto.Message for PreconditionFailureViolation {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> PreconditionFailureViolation does Fail[proto.ProtoError] {
     PreconditionFailureViolation {
       type: read.read_one(1, proto.string),
@@ -389,20 +401,21 @@ impl proto.Message for PreconditionFailureViolation {
 impl proto.Message for BadRequest {
   fn full_name() -> String { "google.rpc.BadRequest" }
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> BadRequest {
     BadRequest {
       field_violations: [],
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
-      [
-        proto.repeated(1, proto.message(), self.field_violations),
-      ],
+      [proto.repeated(1, proto.message(), self.field_violations)],
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> BadRequest does Fail[proto.ProtoError] {
     BadRequest {
       field_violations: read.read_repeated(1, proto.message()),
@@ -414,6 +427,7 @@ impl proto.Message for BadRequest {
 impl proto.Message for BadRequestFieldViolation {
   fn full_name() -> String { "google.rpc.BadRequest.FieldViolation" }
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> BadRequestFieldViolation {
     BadRequestFieldViolation {
       field: "",
@@ -423,6 +437,7 @@ impl proto.Message for BadRequestFieldViolation {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -434,6 +449,7 @@ impl proto.Message for BadRequestFieldViolation {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> BadRequestFieldViolation does Fail[proto.ProtoError] {
     BadRequestFieldViolation {
       field: read.read_one(1, proto.string),
@@ -448,6 +464,7 @@ impl proto.Message for BadRequestFieldViolation {
 impl proto.Message for RequestInfo {
   fn full_name() -> String { "google.rpc.RequestInfo" }
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> RequestInfo {
     RequestInfo {
       request_id: "",
@@ -455,6 +472,7 @@ impl proto.Message for RequestInfo {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -464,6 +482,7 @@ impl proto.Message for RequestInfo {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> RequestInfo does Fail[proto.ProtoError] {
     RequestInfo {
       request_id: read.read_one(1, proto.string),
@@ -476,6 +495,7 @@ impl proto.Message for RequestInfo {
 impl proto.Message for ResourceInfo {
   fn full_name() -> String { "google.rpc.ResourceInfo" }
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> ResourceInfo {
     ResourceInfo {
       resource_type: "",
@@ -485,6 +505,7 @@ impl proto.Message for ResourceInfo {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -496,6 +517,7 @@ impl proto.Message for ResourceInfo {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> ResourceInfo does Fail[proto.ProtoError] {
     ResourceInfo {
       resource_type: read.read_one(1, proto.string),
@@ -510,20 +532,18 @@ impl proto.Message for ResourceInfo {
 impl proto.Message for Help {
   fn full_name() -> String { "google.rpc.Help" }
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> Help {
     Help {
       links: [],
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.repeated(1, proto.message(), self.links),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.repeated(1, proto.message(), self.links)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> Help does Fail[proto.ProtoError] {
     Help {
       links: read.read_repeated(1, proto.message()),
@@ -535,6 +555,7 @@ impl proto.Message for Help {
 impl proto.Message for HelpLink {
   fn full_name() -> String { "google.rpc.Help.Link" }
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> HelpLink {
     HelpLink {
       description: "",
@@ -542,6 +563,7 @@ impl proto.Message for HelpLink {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -551,6 +573,7 @@ impl proto.Message for HelpLink {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> HelpLink does Fail[proto.ProtoError] {
     HelpLink {
       description: read.read_one(1, proto.string),
@@ -563,6 +586,7 @@ impl proto.Message for HelpLink {
 impl proto.Message for LocalizedMessage {
   fn full_name() -> String { "google.rpc.LocalizedMessage" }
   fn file() -> proto.File { error_details_file }
+
   fn empty() -> LocalizedMessage {
     LocalizedMessage {
       locale: "",
@@ -570,6 +594,7 @@ impl proto.Message for LocalizedMessage {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -579,6 +604,7 @@ impl proto.Message for LocalizedMessage {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> LocalizedMessage does Fail[proto.ProtoError] {
     LocalizedMessage {
       locale: read.read_one(1, proto.string),

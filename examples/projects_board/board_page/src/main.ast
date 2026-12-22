@@ -1,6 +1,7 @@
 /// The page of the projects board. `asterion dev examples/projects_board` runs it with its service.
 
-import app
 import std/page/screen
+
+import app
 
 fn main() { screen.run(app.app()) }

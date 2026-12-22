@@ -22,7 +22,9 @@ fn largest[I: Iter[Item = i32]](items: I) -> i32 {
   largest
 }
 
-fn both[T: Numbers](items: T) -> (i32, i32) { (largest(items), items.total()) }
+fn both[T: Numbers](items: T) -> (i32, i32) {
+  (largest(items), items.total())
+}
 
 test "a bound knows the type that a required trait fixes" {
   let numbers = [1, 2, 3]
@@ -48,7 +50,9 @@ impl[T: Iter] Iter for Wrapped[T] {
   type Item = T.Item
   type State = T.State
   fn start(self) -> T.State { self.inside.start() }
-  fn next(self, state: T.State) -> Option[(T.Item, T.State)] { self.inside.next(state) }
+  fn next(self, state: T.State) -> Option[(T.Item, T.State)] {
+    self.inside.next(state)
+  }
 }
 
 impl[T: Numbers] Numbers for Wrapped[T] {}

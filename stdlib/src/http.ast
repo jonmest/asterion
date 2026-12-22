@@ -43,7 +43,9 @@ pub opaque type Writer = { number: i32, held: Held }
 type Held = { number: i32 }
 
 /// Makes a writer from its number, so an own handler of `HttpParts` can return one.
-pub fn writer(number: i32) -> Writer { Writer { number, held: Held { number } } }
+pub fn writer(number: i32) -> Writer {
+  Writer { number, held: Held { number } }
+}
 
 /// The number of a writer, which the handler of `HttpParts` gave it.
 pub fn writer_number(writer: local Writer) -> i32 { writer.number }
@@ -60,7 +62,9 @@ pub fn number(stream: local Stream) -> i32 { stream.number }
 pub fn status(stream: local Stream) -> u16 { stream.status }
 
 /// The headers of a stream's answer.
-pub fn headers(stream: local Stream) -> Array[Header] { stream.headers }
+pub fn headers(stream: local Stream) -> Array[Header] {
+  stream.headers
+}
 
 /// Makes a server from its number and address, so an own handler of `HttpServer` can return one.
 pub fn server(number: i32, address: String) -> Server {
@@ -73,7 +77,9 @@ pub fn asked(number: i32, request: Request, from: String) -> Asked {
 }
 
 /// The waiting request with the name in the certificate of its client, for an own handler.
-pub fn with_client(asked: Asked, name: String) -> Asked { { asked with client: Some(name) } }
+pub fn with_client(asked: Asked, name: String) -> Asked {
+  { asked with client: Some(name) }
+}
 
 /// The name in the certificate that the client of a waiting request presented, as `client_name`
 /// gives it.
@@ -115,8 +121,7 @@ impl Display for Method {
 }
 
 /// One name and value sent with a request or an answer.
-pub type Header = { name: String, value: String }
-  deriving (Eq, Debug)
+pub type Header = { name: String, value: String } deriving (Eq, Debug)
 
 /// A request to send to a web server, or one that came to a server. `request(method, url)` makes one.
 pub type Request = {
@@ -130,39 +135,46 @@ pub type Request = {
   follows_redirects: Bool,
   /// The parts of the path that the route of a server names, with their texts: `part` reads one.
   parts: Array[(String, String)],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// An answer from a web server, with its whole body.
-pub type Response = { status: u16, headers: Array[Header], body: Array[u8] }
-  deriving (Eq, Debug)
+pub type Response = { status: u16, headers: Array[Header], body: Array[u8] } deriving (Eq, Debug)
 
 /// Why an HTTP request or reading its answer failed.
-pub type HttpError = { url: String, problem: HttpProblem }
-  deriving (Eq, Debug)
+pub type HttpError = { url: String, problem: HttpProblem } deriving (Eq, Debug)
 
 /// What went wrong with an HTTP request or answer.
 pub type HttpProblem =
   /// The URL could not be read, or does not start with `http` or `https`.
   | BadUrl
+
   /// The server refused the connection, with the message of the system.
   | Refused(String)
+
   /// The name of the server was not found, with the message of the system.
   | NameNotFound(String)
+
   /// The platform stopped waiting for an answer, with the message of the system.
   | TimedOut(String)
+
   /// The connection was closed before the answer was whole, with the message of the system.
   | Closed(String)
+
   /// No answer came back for another reason, with the message of the system.
   | NoAnswer(String)
+
   /// The body of the answer is not UTF-8.
   | NotText
+
   /// The port is used by another server.
   | InUse
+
   /// The program may not do this here, such as listen at this address.
   | NotAllowed
+
   /// The status of the answer is not one from 200 to 299. It has the whole answer.
   | Unexpected(Response)
+
   /// The body of the answer is not JSON of the type that was asked for.
   | Unreadable(DecodeError)
   deriving (Eq, Debug)
@@ -184,19 +196,23 @@ impl Display for HttpError {
       } else {
         "`${url}` is not a valid URL"
       }
+
       Refused(message) => "`${url}`: the server refused the connection (${message})"
       NameNotFound(message) => "`${url}`: the name of the server was not found (${message})"
       TimedOut(message) => "`${url}`: the time to wait for an answer ran out (${message})"
       Closed(message) =>
         "`${url}`: the connection was closed before the answer was whole (${message})"
       NoAnswer(message) => "`${url}`: ${message}"
+
       NotText => if url.is_empty() {
         "the answer is not text in UTF-8"
       } else {
         "`${url}` is not text in UTF-8"
       }
+
       InUse => "`${url}` is already in use"
       NotAllowed => "`${url}` cannot be used here"
+
       Unexpected(response) => {
         let body = String.from_bytes(response.body).unwrap_or("").trim()
         let shown = body.take(shown_of_answers())
@@ -206,6 +222,7 @@ impl Display for HttpError {
           "`${url}` answered with status ${response.status}: ${shown}"
         }
       }
+
       Unreadable(error) => "the answer of `${url}` does not fit: ${error}"
     }
   }
@@ -228,13 +245,17 @@ pub effect Http {
 pub effect HttpServer {
   /// Starts to take requests at `address`. Port 0 lets the system choose.
   fn listen(address: String) -> Server does Fail[HttpError]
+
   /// Waits for the next request of `server`, which comes as soon as its head has. Its `body` is
   /// empty: `read` reads it.
   fn next(server: local Server) -> Asked does Fail[HttpError]
+
   /// The next bytes of the body of `asked`, at most `count`, and none at its end.
   fn read(asked: local Asked, count: usize) -> Array[u8] does Fail[HttpError]
+
   /// Sends the answer for `asked`. Each request is answered once, and answering twice is a panic.
   fn answer(asked: Asked, response: Response) -> Unit does Fail[HttpError]
+
   /// Ends the use of a server. Requests that are not answered yet get no answer. Using it
   /// afterwards, or stopping it twice, is a panic.
   fn stop(server: Server) -> Unit
@@ -245,19 +266,25 @@ pub effect HttpServer {
 pub effect HttpParts {
   /// The next bytes of the body of a request of a server, at most `count`, and none at its end.
   fn read(stream: local Stream, count: usize) -> Array[u8] does Fail[HttpError]
+
   /// Sends the status and headers of the answer for `asked`. Its body follows with `write`. After
   /// the status 101, `read` and `write` use the connection itself.
   fn answer(asked: Asked, status: u16, headers: Array[Header]) -> Writer does Fail[HttpError]
+
   /// Sends the head of `request` without its body. The body follows with `write`, and `reply`
   /// gives the answer.
   fn send(request: Request) -> Writer does Fail[HttpError]
+
   /// Takes all of `bytes`, and returns when the platform can take more.
   fn write(writer: local Writer, bytes: Array[u8]) -> Unit does Fail[HttpError]
+
   /// Ends the body, so the other side sees it whole.
   fn end(writer: local Writer) -> Unit does Fail[HttpError]
+
   /// Ends the body of a request if it is not ended, and waits for the status and headers of the
   /// answer.
   fn reply(writer: local Writer) -> Stream does Fail[HttpError]
+
   /// Ends the use of a writer. A body that was not ended is broken off. Using it afterwards, or
   /// stopping it twice, is a panic.
   fn stop(writer: Writer) -> Unit
@@ -266,8 +293,7 @@ pub effect HttpParts {
 /// The keys of a server that speaks TLS, or of a client that presents a certificate: the paths of
 /// two PEM files, with the certificate and those that lead from it to a root, and with its private
 /// key.
-pub type TlsKeys = { certificate: String, key: String }
-  deriving (Eq, Debug)
+pub type TlsKeys = { certificate: String, key: String } deriving (Eq, Debug)
 
 /// How a server listens. `settings()` gives the usual ones, to change with `with`.
 pub type Settings = {
@@ -275,12 +301,10 @@ pub type Settings = {
   connections: usize,
   /// What a server needs to speak TLS, for `https` URLs.
   tls: Option[Tls],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// How a server speaks TLS.
-pub type Tls = { keys: TlsKeys, clients: Clients }
-  deriving (Eq, Debug)
+pub type Tls = { keys: TlsKeys, clients: Clients } deriving (Eq, Debug)
 
 /// Whether a server asks its clients for certificates. The path is that of a PEM file with the
 /// roots that the certificates must lead to.
@@ -309,7 +333,9 @@ pub effect HttpSetup {
 }
 
 /// The usual settings: 10000 connections and no TLS.
-pub fn settings() -> Settings { Settings { connections: 10000, tls: None } }
+pub fn settings() -> Settings {
+  Settings { connections: 10000, tls: None }
+}
 
 /// The settings of a server that speaks TLS with `keys` and asks no client for a certificate.
 pub fn with_keys(settings: Settings, keys: TlsKeys) -> Settings {
@@ -318,7 +344,14 @@ pub fn with_keys(settings: Settings, keys: TlsKeys) -> Settings {
 
 /// A request with no headers and an empty body.
 pub fn request(method: Method, url: String) -> Request {
-  Request { method, url, headers: [], body: [], follows_redirects: true, parts: [] }
+  Request {
+    method,
+    url,
+    headers: [],
+    body: [],
+    follows_redirects: true,
+    parts: [],
+  }
 }
 
 /// The request for only this address: an answer that points to another one, such as one with the
@@ -337,12 +370,16 @@ pub trait HasHeaders {
 
 impl HasHeaders for Request {
   fn header_list(self) -> Array[Header] { self.headers }
-  fn with_header_list(self, headers: Array[Header]) -> Request { { self with headers: headers } }
+  fn with_header_list(self, headers: Array[Header]) -> Request {
+    { self with headers: headers }
+  }
 }
 
 impl HasHeaders for Response {
   fn header_list(self) -> Array[Header] { self.headers }
-  fn with_header_list(self, headers: Array[Header]) -> Response { { self with headers: headers } }
+  fn with_header_list(self, headers: Array[Header]) -> Response {
+    { self with headers: headers }
+  }
 }
 
 /// `message` with one header `name`, in place of the first one with this name without regard to
@@ -351,6 +388,7 @@ pub fn with_header[T: HasHeaders](message: T, name: String, value: String) -> T 
   let wanted = name.to_lower()
   let mut is_replaced = false
   let mut chosen: Array[Header] = []
+
   for entry in message.header_list() {
     if entry.name.to_lower() != wanted {
       chosen = chosen.push(entry)
@@ -359,9 +397,11 @@ pub fn with_header[T: HasHeaders](message: T, name: String, value: String) -> T 
       is_replaced = true
     }
   }
+
   if !is_replaced {
     chosen = chosen.push(Header { name, value })
   }
+
   message.with_header_list(chosen)
 }
 
@@ -424,6 +464,7 @@ fn read_whole(
   let mut parts: List[Array[u8]] = []
   let mut left = most
   let mut part = Http.read(stream, 1048576)
+
   while part.len() > 0 {
     if part.len() > left {
       let problem = NoAnswer("no answer came, because its body has more than ${most} bytes")
@@ -433,11 +474,13 @@ fn read_whole(
     parts = [part, ..parts]
     part = Http.read(stream, 1048576)
   }
+
   let body = match parts {
     [] => []
     [only] => only
     _ => parts.reverse().to_array().flatten()
   }
+
   Response { status: stream.status(), headers: stream.headers(), body }
 }
 
@@ -502,10 +545,15 @@ pub fn reading[T, E](
   ),
 ) -> T does HttpParts, Fail[HttpError], E {
   let stream = match http_asked() {
-    Some(asked) if request.body.is_empty() =>
-      Some(Stream { number: asked.number, status: 0, headers: request.headers, held: asked.held })
+    Some(asked) if request.body.is_empty() => Some(Stream {
+      number: asked.number,
+      status: 0,
+      headers: request.headers,
+      held: asked.held,
+    })
     _ => None
   }
+
   let mut left = request.body
   body(fn() match stream {
     Some(stream) => HttpParts.read(stream, 65536)
@@ -577,6 +625,7 @@ pub fn response_stream[E](
     None if http_asked().is_none() => return collected(status, headers, body)
     None => panic("the request of this task is answered already")
   }
+
   let method = asked.request.method
   let headers = with_missing(headers, waiting_headers(asked))
   let out = HttpParts.answer(asked, status, headers)
@@ -598,8 +647,14 @@ pub fn go_on[E](
   let Some(asked) = http_answering() else {
     return refuse(501, "the connection cannot go on in another protocol here")
   }
-  let input =
-    Stream { number: asked.number, status: 101, headers: asked.request.headers, held: asked.held }
+
+  let input = Stream {
+    number: asked.number,
+    status: 101,
+    headers: asked.request.headers,
+    held: asked.held,
+  }
+
   // What was kept for the request makes room for what comes from the connection.
   let _ = http_kept(asked)
   let out = HttpParts.answer(asked, 101, headers)
@@ -614,13 +669,18 @@ pub fn go_on[E](
 pub fn adding_headers[E](headers: Array[Header], body: fn() -> Response does E) -> Response does E {
   let asked = http_asked()
   let before = asked.map(waiting_headers).unwrap_or([])
+
   let keep = fn(headers: Array[Header]) {
     let lines = headers.map(fn(entry) "${entry.name}:${entry.value.replace("\n", " ")}")
-    if let Some(asked) = asked { http_keep(asked, lines.join("\n").to_bytes()) }
+    if let Some(asked) = asked {
+      http_keep(asked, lines.join("\n").to_bytes())
+    }
   }
   keep(before.concat(headers))
+
   let response = body()
   keep(before)
+
   // An answer in parts has the headers already.
   if response.status == 101 { return response }
   { response with headers: with_missing(response.headers, headers) }
@@ -655,6 +715,7 @@ fn collected[E](
 ) -> Response does HttpParts, Fail[HttpError], E {
   let mut parts: List[Array[u8]] = []
   let mut left: usize = 16777216
+
   let written = handle try body(writer(0)) {
     HttpParts.write(out, bytes) => if writer_number(out) != 0 {
       resume(try HttpParts.write(out, bytes))
@@ -665,24 +726,30 @@ fn collected[E](
       parts = [bytes, ..parts]
       resume(Ok(()))
     }
+
     HttpParts.read(stream, count) => resume(try HttpParts.read(stream, count))
     HttpParts.answer(asked, status, headers) => resume(try HttpParts.answer(asked, status, headers))
+
     // Not passed on, so that a program that only answers needs no client.
     HttpParts.send(request) => resume(Err(HttpError { url: request.url, problem: NotAllowed }))
     HttpParts.end(out) => resume(try HttpParts.end(out))
     HttpParts.reply(_) => resume(Err(HttpError { url: "", problem: NotAllowed }))
     HttpParts.stop(out) => resume(HttpParts.stop(out))
   }
+
   match written {
     Err(HttpError { url: "", problem: Closed(_) }) | Ok(_) => ()
     Err(error) => Fail.raise(error)
   }
+
   Response { status, headers, body: parts.reverse().to_array().flatten() }
 }
 
 /// Sends a `Get` request to `url` and reads its whole answer.
 /// also: fetch
-pub fn get(url: String) -> Response does Http, Fail[HttpError] { send(request(Get, url)) }
+pub fn get(url: String) -> Response does Http, Fail[HttpError] {
+  send(request(Get, url))
+}
 
 /// Sends a `Post` request to `url` with `text` as UTF-8 and reads its whole answer.
 pub fn post(url: String, text: local String) -> Response does Http, Fail[HttpError] {
@@ -690,7 +757,9 @@ pub fn post(url: String, text: local String) -> Response does Http, Fail[HttpErr
 }
 
 /// Whether the status of `response` is from 200 to 299.
-pub fn is_ok(response: local Response) -> Bool { response.status >= 200 && response.status <= 299 }
+pub fn is_ok(response: local Response) -> Bool {
+  response.status >= 200 && response.status <= 299
+}
 
 /// The value of the first header of `message` with `name`, without regard to case.
 /// also: get_header
@@ -720,19 +789,23 @@ pub fn cookie[T: HasHeaders](message: T, name: local String) -> Option[String] {
 pub type Cookie = {
   name: String,
   value: String,
+
   /// The start of the paths that the browser sends it with.
   path: String,
+
   /// The host whose subdomains get it too. `None` is only the host of the answer.
   domain: Option[String],
+
   /// How long the browser keeps it. `None` is until the browser is closed.
   lives: Option[Duration],
   same_site: SameSite,
+
   /// Whether it is sent only over `https`, and to this machine.
   is_secure: Bool,
+
   /// Whether scripts of the page cannot read it.
   is_http_only: Bool,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// Whether a browser sends a cookie with requests that come from pages of other sites.
 pub type SameSite =
@@ -771,22 +844,38 @@ pub fn without_cookie(response: Response, name: String) -> Response {
 }
 
 fn cookie_text(cookie: Cookie) -> String {
-  if !is_token(cookie.name) { panic("`${cookie.name}` cannot be the name of a cookie") }
+  if !is_token(cookie.name) {
+    panic("`${cookie.name}` cannot be the name of a cookie")
+  }
+
   let place = [cookie.path].concat(cookie.domain.to_array())
   if place.any(fn(text) text.chars().any(fn(one) one == ';' || one.code() < 32)) {
-    panic(
-      "the path or the domain of the cookie `${cookie.name}` has a character that it cannot have",
-    )
+    panic("the path or the domain of the cookie `${cookie.name}` has a character that it cannot have")
   }
-  let mut parts = ["${cookie.name}=${encode_segment(cookie.value)}", "Path=${cookie.path}"]
-  if let Some(domain) = cookie.domain { parts = parts.push("Domain=${domain}") }
-  if let Some(lives) = cookie.lives { parts = parts.push("Max-Age=${lives.to_millis() / 1000}") }
+
+  let mut parts = [
+    "${cookie.name}=${encode_segment(cookie.value)}",
+    "Path=${cookie.path}",
+  ]
+
+  if let Some(domain) = cookie.domain {
+    parts = parts.push("Domain=${domain}")
+  }
+
+  if let Some(lives) = cookie.lives {
+    parts = parts.push("Max-Age=${lives.to_millis() / 1000}")
+  }
+
   parts = parts.push(match cookie.same_site {
     Strict => "SameSite=Strict"
     Lax => "SameSite=Lax"
     Anywhere => "SameSite=None"
   })
-  if cookie.is_secure || cookie.same_site == Anywhere { parts = parts.push("Secure") }
+
+  if cookie.is_secure || cookie.same_site == Anywhere {
+    parts = parts.push("Secure")
+  }
+
   if cookie.is_http_only { parts = parts.push("HttpOnly") }
   parts.join("; ")
 }
@@ -809,11 +898,15 @@ pub fn text(response: local Response) -> String does Fail[HttpError] {
 
 /// The value of the body of `response` in JSON. A status that is not from 200 to 299 fails with
 /// `Unexpected`, which has the whole answer, and another body with `Unreadable`.
-pub fn decode[T: Decode](response: Response) -> T does Fail[HttpError] { decode_of("", response) }
+pub fn decode[T: Decode](response: Response) -> T does Fail[HttpError] {
+  decode_of("", response)
+}
 
 /// `decode` for the answer of `url`, which its failures name.
 pub fn decode_of[T: Decode](url: String, response: Response) -> T does Fail[HttpError] {
-  if !response.is_ok() { Fail.raise(HttpError { url, problem: Unexpected(response) }) }
+  if !response.is_ok() {
+    Fail.raise(HttpError { url, problem: Unexpected(response) })
+  }
   let Some(text) = String.from_bytes(response.body) else {
     return Fail.raise(HttpError { url, problem: NotText })
   }
@@ -825,7 +918,11 @@ pub fn decode_of[T: Decode](url: String, response: Response) -> T does Fail[Http
 
 /// A response with these bytes, and `kind` as their `content-type`, such as `image/png`.
 pub fn bytes(status: u16, kind: String, content: Array[u8]) -> Response {
-  Response { status, headers: [Header { name: "content-type", value: kind }], body: content }
+  Response {
+    status,
+    headers: [Header { name: "content-type", value: kind }],
+    body: content,
+  }
 }
 
 /// Makes a response with `text` as UTF-8 and a `text/plain` content type.
@@ -844,7 +941,9 @@ pub fn json[T: Encode](status: u16, value: T) -> Response {
 }
 
 /// Makes a response without a body, such as 204 for something that is done.
-pub fn empty(status: u16) -> Response { Response { status, headers: [], body: [] } }
+pub fn empty(status: u16) -> Response {
+  Response { status, headers: [], body: [] }
+}
 
 /// Makes a response with an empty body and a `location` header with `location`.
 pub fn redirect(status: u16, location: String) -> Response {
@@ -886,21 +985,25 @@ pub type Refusal = {
   /// What is wrong with each value of the request.
   mistakes: Array[DecodeError],
   headers: Array[Header],
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 impl Display for Refusal {
   fn display(self) -> String {
     let mistakes = self.mistakes.map(fn(mistake) mistake.display())
-    let what =
-      if mistakes.is_empty() { self.message } else { "${self.message}: ${mistakes.join("; ")}" }
+    let what = if mistakes.is_empty() {
+      self.message
+    } else {
+      "${self.message}: ${mistakes.join("; ")}"
+    }
     "${self.status} ${what}"
   }
 }
 
 impl HasHeaders for Refusal {
   fn header_list(self) -> Array[Header] { self.headers }
-  fn with_header_list(self, headers: Array[Header]) -> Refusal { { self with headers: headers } }
+  fn with_header_list(self, headers: Array[Header]) -> Refusal {
+    { self with headers: headers }
+  }
 }
 
 /// A refusal, as for `orders.find(id).or_fail(http.refusal(404, "there is no such order"))`.
@@ -922,14 +1025,23 @@ pub fn refused(refusal: Refusal) -> Response {
       ("problem", Json.Text(mistake.problem)),
     ]),
   )
+
   let mut told = [
     ("title", Json.Text(title(refusal.status))),
     ("status", Json.Number(refusal.status.to_f64())),
     ("detail", Json.Text(refusal.message)),
   ]
-  if !mistakes.is_empty() { told = told.push(("mistakes", Json.List(mistakes))) }
-  let answer =
-    bytes(refusal.status, "application/problem+json", Json.Object(told).to_text().to_bytes())
+
+  if !mistakes.is_empty() {
+    told = told.push(("mistakes", Json.List(mistakes)))
+  }
+
+  let answer = bytes(
+    refusal.status,
+    "application/problem+json",
+    Json.Object(told).to_text().to_bytes(),
+  )
+
   answer.with_header_list(answer.headers.concat(refusal.headers))
 }
 
@@ -980,9 +1092,10 @@ pub fn part[T: Decode](request: Request, name: local String) -> T does Fail[Refu
   }
   match try fields.read_one(text) {
     Ok(value) => value
-    Err(error) => Fail.raise(
-      refusal(404, "there is nothing at this address: `${name}` is wrong, ${error.problem}"),
-    )
+    Err(error) => Fail.raise(refusal(
+      404,
+      "there is nothing at this address: `${name}` is wrong, ${error.problem}",
+    ))
   }
 }
 
@@ -1015,7 +1128,11 @@ fn most_fields() -> usize { 1000 }
 
 /// The type of the body without what follows it, such as `application/json`.
 pub fn media_type[M: HasHeaders](message: M) -> String {
-  header(message, "content-type").unwrap_or("").split(";")[0].trim().to_lower()
+  header(message, "content-type")
+    .unwrap_or("")
+    .split(";")[0]
+    .trim()
+    .to_lower()
 }
 
 /// The JSON of the body as the type that is asked for: `let order: NewOrder = request.read_json()`.
@@ -1024,11 +1141,16 @@ pub fn media_type[M: HasHeaders](message: M) -> String {
 pub fn read_json[T: Decode](request: Request) -> T does Fail[Refusal] {
   let kind = media_type(request)
   if kind != "application/json" && !kind.ends_with("+json") {
-    return refuse(415, "the body has to be JSON, with the header `content-type: application/json`")
+    return refuse(
+      415,
+      "the body has to be JSON, with the header `content-type: application/json`",
+    )
   }
+
   let Some(text) = String.from_bytes(request.body) else {
     return refuse(400, "the body is not text in UTF-8")
   }
+
   let json = (try values.parse(text)).map_err(fn(error) unfit(400, "the body is not JSON", error))?
   (try T.decode(json)).map_err(fn(error) unfit(422, "the body does not fit", error))?
 }
@@ -1047,6 +1169,7 @@ pub fn read_form[T: Decode](request: Request) -> T does Fail[Refusal] {
     let whole = header(request, "content-type").unwrap_or("")
     (try form.texts(whole, request.body)).map_err(form_refusal)?
   }
+
   read_pairs(422, "the form does not fit", pairs)
 }
 
@@ -1063,7 +1186,9 @@ fn hex_value(character: Char) -> Option[u8] {
   }
 }
 
-fn decode_query_part(text: String) -> String { decode_codes(text, 32) }
+fn decode_query_part(text: String) -> String {
+  decode_codes(text, 32)
+}
 
 /// The names and values of a query without its `?`, or of a form, with `%` codes and `+` read as the
 /// characters they stand for. A name without `=` has an empty value.
@@ -1079,14 +1204,20 @@ pub fn decode_query(text: String) -> Array[(String, String)] {
 
 /// One segment of a path with its `%` codes read. `+` stays as it is. A `%` code that cannot be
 /// read stays as it is, and so does the whole text if its bytes are not UTF-8.
-pub fn decode_segment(text: String) -> String { decode_codes(text, 43) }
+pub fn decode_segment(text: String) -> String {
+  decode_codes(text, 43)
+}
 
 /// `text` with its `%` codes read, and `+` read as the byte `plus`.
 fn decode_codes(text: String, plus: u8) -> String {
-  if !text.contains("%") && (plus == 43 || !text.contains("+")) { return text }
+  if !text.contains("%") && (plus == 43 || !text.contains("+")) {
+    return text
+  }
+
   let characters = text.chars()
   let mut bytes: Array[u8] = []
   let mut index = 0
+
   while index < characters.len() {
     let character = characters[index]
     if character == '+' {
@@ -1108,6 +1239,7 @@ fn decode_codes(text: String, plus: u8) -> String {
       index += 1
     }
   }
+
   match String.from_bytes(bytes) {
     Some(decoded) => decoded
     None => text
@@ -1127,6 +1259,7 @@ fn is_unreserved(byte: u8) -> Bool {
 pub fn encode_segment(text: local String) -> String {
   let digits = "0123456789ABCDEF".to_bytes()
   let mut out: Array[u8] = []
+
   for byte in text.to_bytes() {
     if is_unreserved(byte) {
       out = out.push(byte)
@@ -1136,6 +1269,7 @@ pub fn encode_segment(text: local String) -> String {
       out = out.push(digits[(byte % 16).to_usize()])
     }
   }
+
   String.from_bytes(out).unwrap_or("")
 }
 
@@ -1188,11 +1322,15 @@ pub type Body =
 pub fn most_of_body() -> usize { 2097152 }
 
 /// The route with `most` bytes as the largest body.
-pub fn at_most[E](route: Route[E], most: usize) -> Route[E] { { route with body: Whole { most } } }
+pub fn at_most[E](route: Route[E], most: usize) -> Route[E] {
+  { route with body: Whole { most } }
+}
 
 /// The route whose function reads the body itself, with `reading` or `each_part`, so that a body can
 /// be larger than the memory. Only the function limits it.
-pub fn in_parts[E](route: Route[E]) -> Route[E] { { route with body: InParts } }
+pub fn in_parts[E](route: Route[E]) -> Route[E] {
+  { route with body: InParts }
+}
 
 /// The words of a path between its `/`, with their `%` codes read.
 fn words_of(path: String) -> Array[String] {
@@ -1203,6 +1341,7 @@ fn words_of(path: String) -> Array[String] {
 fn fitted(steps: Array[Step], words: Array[String]) -> Option[Array[(String, String)]] {
   let mut parts: Array[(String, String)] = []
   let mut at = 0
+
   for step in steps {
     match step {
       Rest(name) => return Some(parts.push((name, words.skip(at).join("/"))))
@@ -1214,8 +1353,10 @@ fn fitted(steps: Array[Step], words: Array[String]) -> Option[Array[(String, Str
         parts = parts.push((name, words[at]))
       }
     }
+
     at += 1
   }
+
   if at == words.len() { Some(parts) } else { None }
 }
 
@@ -1227,9 +1368,13 @@ fn says_more(steps: Array[Step], other: Array[Step]) -> Bool {
     Named(_) => 1
     Rest(_) => 0
   }
+
   for (left, right) in steps.zip(other) {
-    if weight(left) != weight(right) { return weight(left) > weight(right) }
+    if weight(left) != weight(right) {
+      return weight(left) > weight(right)
+    }
   }
+
   steps.len() > other.len()
 }
 
@@ -1239,9 +1384,11 @@ fn chosen[E](routes: Array[Route[E]], request: Request) -> (Route[E], Request) {
   let words = words_of(request.path())
   let mut best: Option[(Route[E], Array[Step], Array[(String, String)])] = None
   let mut allowed: Array[Method] = []
+
   for route in routes {
     let Steps(steps) = route.path else { continue }
     let Some(parts) = fitted(steps, words) else { continue }
+
     let fits = match route.method {
       None => true
       Some(method) => {
@@ -1250,6 +1397,7 @@ fn chosen[E](routes: Array[Route[E]], request: Request) -> (Route[E], Request) {
       }
     }
     if !fits { continue }
+
     let is_better = match best {
       None => true
       Some((other, before, _)) => says_more(steps, before) ||
@@ -1258,9 +1406,14 @@ fn chosen[E](routes: Array[Route[E]], request: Request) -> (Route[E], Request) {
           && route.method == Some(request.method)
           && other.method != Some(request.method)
     }
+
     if is_better { best = Some((route, steps, parts)) }
   }
-  if let Some((route, _, parts)) = best { return (route, { request with parts: parts }) }
+
+  if let Some((route, _, parts)) = best {
+    return (route, { request with parts: parts })
+  }
+
   let methods = if allowed.is_empty() { [] } else { [("allow", allow_text(allowed))] }
   let request = { request with parts: methods }
   let unmatched = routes.find(fn(route) route.path == Unmatched)
@@ -1269,7 +1422,12 @@ fn chosen[E](routes: Array[Route[E]], request: Request) -> (Route[E], Request) {
 
 /// The route for what no other one answers, which `route.around_all` puts something around.
 pub fn unmatched_route[E]() -> Route[E] {
-  Route { method: None, path: Unmatched, body: InParts, answer: fn(request) on_its_own(request) }
+  Route {
+    method: None,
+    path: Unmatched,
+    body: InParts,
+    answer: fn(request) on_its_own(request),
+  }
 }
 
 /// The methods of a path in the order of `Method`, with those that a server answers on its own.
@@ -1299,7 +1457,9 @@ fn on_its_own(request: Request) -> Response {
 
 /// The answer without its body to a request with `Head`, which says how long the body would be.
 fn for_method(request: Request, response: Response) -> Response {
-  if request.method != Head || response.body.is_empty() { return response }
+  if request.method != Head || response.body.is_empty() {
+    return response
+  }
   { response with body: [] }.with_header("content-length", "${response.body.len()}")
 }
 
@@ -1370,7 +1530,9 @@ fn serve_on[E](
       let asked = HttpServer.next(server)
       async.start(scope, fn() {
         let answered = http_call_handler(asked, fn(request) try served(asked, routes, request))
-        if let Some(response) = answered { let _ = try HttpServer.answer(asked, response) }
+        if let Some(response) = answered {
+          let _ = try HttpServer.answer(asked, response)
+        }
       })
     }
   })
@@ -1388,6 +1550,7 @@ fn served[E](
     leave_out(asked, request, response)
     return for_method(request, response)
   }
+
   match try whole_body(asked, request, most) {
     Ok(Some(body)) => for_method(request, (route.answer)({ request with body: body }))
     Ok(None) => {
@@ -1412,6 +1575,7 @@ fn leave_out(asked: local Asked, request: Request, response: Response) -> Unit d
     // This client sends its body only if it is told to.
     || header(request, "expect").is_some()
   if is_answered { return () }
+
   let mut left = most_left_out()
   while left > 0 {
     match try HttpServer.read(asked, left.min(65536)) {
@@ -1444,17 +1608,21 @@ fn whole_body(
   if !request.body.is_empty() {
     return if request.body.len() > most { None } else { Some(request.body) }
   }
+
   if !has_body(request) { return Some([]) }
   if length_of(request) > most { return None }
+
   let mut parts: List[Array[u8]] = []
   let mut left = most
   let mut part = HttpServer.read(asked, 65536)
+
   while !part.is_empty() {
     if part.len() > left { return None }
     left -= part.len()
     parts = [part, ..parts]
     part = HttpServer.read(asked, 65536)
   }
+
   Some(match parts {
     [] => []
     [only] => only
@@ -1490,49 +1658,60 @@ pub fn answered[T, X, E](
 ) -> T does E {
   let mut open: Array[Exchange] = []
   let mut count = 0
+
   let keep = fn(request: Request, bytes: Array[u8]) {
     count += 1
     open = open.push(Exchange { number: count, request, body: [bytes] })
     count
   }
+
   let find = fn(number: i32) match open.find(fn(entry) entry.number == number) {
     Some(entry) => entry
     None => panic("this was closed")
   }
+
   let change = fn(number: i32, body: List[Array[u8]]) {
     open =
       open.map(fn(entry) if entry.number == number { { entry with body: body } } else { entry })
   }
+
   let forget = fn(number: i32) {
     let _ = find(number)
     open = open.filter(fn(entry) entry.number != number)
   }
+
   let ask = fn(request: Request) {
     let given: Result[Response, X] = try without_server(fn() answer(request))
     let response = given.unwrap_or(empty(500))
     stream(keep(request, response.body), response.status, response.headers)
   }
+
   let take = fn(number: i32, wanted: usize) {
     let bytes = find(number).body.to_array().flatten()
     change(number, [bytes.skip(wanted)])
     bytes.take(wanted)
   }
+
   handle body() {
     Http.open(request) => resume(Ok(ask(request)))
     Http.read(from, wanted) => resume(Ok(take(from.number(), wanted)))
     Http.close(from) => resume(forget(from.number()))
     HttpParts.send(request) => resume(Ok(writer(keep(request, []))))
+
     HttpParts.write(out, bytes) => {
       let number = writer_number(out)
       change(number, [bytes, ..find(number).body])
       resume(Ok(()))
     }
+
     HttpParts.end(_) => resume(Ok(()))
+
     HttpParts.reply(out) => {
       let sent = find(writer_number(out))
       let body = sent.body.reverse().to_array().flatten()
       resume(Ok(ask({ sent.request with body: body })))
     }
+
     HttpParts.stop(out) => resume(forget(writer_number(out)))
     HttpParts.read(from, wanted) => resume(Ok(take(from.number(), wanted)))
     HttpParts.answer(_, _, _) => resume(Err(HttpError { url: "", problem: NotAllowed }))
@@ -1546,6 +1725,7 @@ type Place = { host: String, port: String }
 fn place_of(authority: local String, default_port: String) -> Option[Place] {
   let text = authority.trim().to_lower()
   if text.is_empty() { return None }
+
   if text.starts_with("[") {
     return match text.split_once("]:") {
       Some((host, port)) if !port.is_empty() => Some(Place { host: "${host}]", port })
@@ -1553,6 +1733,7 @@ fn place_of(authority: local String, default_port: String) -> Option[Place] {
       _ => None
     }
   }
+
   match text.split_once(":") {
     Some((host, port)) if !host.is_empty() && !port.is_empty() => Some(Place { host, port })
     Some(_) => None
@@ -1574,6 +1755,7 @@ fn origin_place(origin: local String) -> Option[Place] {
       }
       place_of(rest, default)
     }
+
     None => None
   }
 }
@@ -1599,12 +1781,15 @@ pub fn is_from_another_site(request: Request, origins: Array[String]) -> Bool {
   match header(request, "origin") {
     Some(origin) => {
       let origin_text = origin.trim().to_lower()
-      if origins.any(fn(allowed) allowed.trim().to_lower() == origin_text) { return false }
+      if origins.any(fn(allowed) allowed.trim().to_lower() == origin_text) {
+        return false
+      }
       let host = header(request, "host").unwrap_or("")
       if !same_place(origin, host) { return true }
     }
     None => ()
   }
+
   match header(request, "sec-fetch-site") {
     Some(site) => {
       let value = site.trim().to_lower()

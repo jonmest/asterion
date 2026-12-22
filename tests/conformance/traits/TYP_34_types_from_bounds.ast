@@ -1,6 +1,12 @@
-trait Numbered { type Item; fn number(self) -> Self.Item }
+trait Numbered {
+  type Item
+  fn number(self) -> Self.Item
+}
 
-trait Named { type Item; fn name(self) -> Self.Item }
+trait Named {
+  type Item
+  fn name(self) -> Self.Item
+}
 
 type Both = { number: i32, name: String }
 
@@ -29,10 +35,14 @@ fn first[I: Iter[Item = Option[i32]]](items: I) -> i32 {
       }
     }
   }
+
   0
 }
 
-trait Grow { type Bigger; fn grow(self) -> Self.Bigger }
+trait Grow {
+  type Bigger
+  fn grow(self) -> Self.Bigger
+}
 
 type Wrap[T] = { inside: T } deriving (Eq, Debug)
 
@@ -45,7 +55,10 @@ fn twice[T](value: T) -> Wrap[Wrap[T]] { value.grow().grow() }
 
 opaque type Numbers = List[i32] deriving (Iter)
 
-trait Start { type Item; fn start() -> Self.Item }
+trait Start {
+  type Item
+  fn start() -> Self.Item
+}
 
 type Counter = { count: i32 }
 
@@ -84,7 +97,10 @@ impl[C: Container[Item = String]] Long for Pair[C] {
 
 effect Ask { fn ask() -> i32 }
 
-trait Runner { type Action; fn action(self) -> Self.Action }
+trait Runner {
+  type Action
+  fn action(self) -> Self.Action
+}
 
 type Asker = { more: i32 }
 
@@ -93,7 +109,9 @@ impl Runner for Asker {
   fn action(self) -> fn() -> i32 does Ask { fn() Ask.ask() + self.more }
 }
 
-fn run[E, R: Runner[Action = fn() -> i32 does E]](runner: R) -> i32 does E { (runner.action())() }
+fn run[E, R: Runner[Action = fn() -> i32 does E]](runner: R) -> i32 does E {
+  (runner.action())()
+}
 
 trait Consumer { fn take[I: Iter[Item = i32]](self, items: I) -> i32 }
 

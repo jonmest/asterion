@@ -18,8 +18,14 @@ fn id_of(tx: local Tx) -> i32 {
 }
 
 fn load(tx: local Tx, id: i32) -> String does Db { Db.load(tx, id) }
-fn commit(tx: local Tx) -> Unit does Db, Fail[String] { Db.commit(tx) }
-fn rollback_if_open(tx: local Tx) -> Unit does Db { Db.rollback_if_open(tx) }
+
+fn commit(tx: local Tx) -> Unit does Db, Fail[String] {
+  Db.commit(tx)
+}
+
+fn rollback_if_open(tx: local Tx) -> Unit does Db {
+  Db.rollback_if_open(tx)
+}
 
 fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, Fail[String], E {
   let tx = Db.begin()
@@ -39,6 +45,7 @@ fn pretend_db[T, E](
   let mut next_id = 0
   let mut open: List[i32] = []
   let mut events: List[String] = []
+
   handle body() {
     Db.begin() => {
       if fail_begin {
@@ -52,11 +59,13 @@ fn pretend_db[T, E](
         resume(Ok(Tx(id)))
       }
     }
+
     Db.load(tx, key) => {
       let id = id_of(tx)
       events = ["load ${id}:${key}", ..events]
       resume("row-${id}-${key}")
     }
+
     Db.commit(tx) => {
       let id = id_of(tx)
       if fail_commit {
@@ -68,6 +77,7 @@ fn pretend_db[T, E](
         resume(Ok(()))
       }
     }
+
     Db.rollback_if_open(tx) => {
       let id = id_of(tx)
       if open.any(fn(entry) entry == id) {
@@ -78,6 +88,7 @@ fn pretend_db[T, E](
       }
       resume(())
     }
+
     return value => Outcome { result: value, events: events.reverse() }
   }
 }
@@ -102,8 +113,10 @@ test "a failing body skips commit and rolls back via defer" {
       loaded
     })
   })
+
   let expected_result: Result[String, String] = Err("boom")
   assert(outcome.result == expected_result)
+
   let expected: List[String] = ["begin 1", "load 1:1", "rollback 1"]
   assert(outcome.events == expected)
 }
@@ -116,8 +129,10 @@ test "a stopping effect in body rolls back via defer" {
       loaded
     }) { Abort.stop() => Ok("stopped") }
   })
+
   let expected_result: Result[String, String] = Ok("stopped")
   assert(outcome.result == expected_result)
+
   let expected: List[String] = ["begin 1", "load 1:2", "rollback 1"]
   assert(outcome.events == expected)
 }
@@ -160,8 +175,10 @@ test "a defer inside body runs before commit and before the helper's defer" {
     })
   })
   assert(outcome.result == Ok("row-1-5"))
+
   let expected_events: List[String] = ["begin 1", "load 1:5", "commit 1", "noop 1"]
   assert(outcome.events == expected_events)
+
   let expected_notes: List[String] = ["row-1-5", "inner"]
   assert(notes == expected_notes)
 }
@@ -181,6 +198,7 @@ test "nested transactions roll back inner first and isolate inner failures when 
     })
   })
   assert(caught.result == Ok("row-1-1,inner"))
+
   let expected_caught: List[String] = [
     "begin 1",
     "load 1:1",
@@ -202,8 +220,10 @@ test "nested transactions roll back inner first and isolate inner failures when 
       })
     })
   })
+
   let expected_uncaught_result: Result[String, String] = Err("both")
   assert(uncaught.result == expected_uncaught_result)
+
   let expected_uncaught: List[String] = [
     "begin 1",
     "load 1:1",
@@ -212,5 +232,6 @@ test "nested transactions roll back inner first and isolate inner failures when 
     "rollback 2",
     "rollback 1",
   ]
+
   assert(uncaught.events == expected_uncaught)
 }

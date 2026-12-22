@@ -5,7 +5,9 @@ test "whole numbers" {
   assert((try i32.parse("007")) == Ok(7) && (try u8.parse("-0")) == Ok(0))
 }
 
-fn is_number(text: String) -> Bool { (try i64.parse(text)) != Err(NotANumber) }
+fn is_number(text: String) -> Bool {
+  (try i64.parse(text)) != Err(NotANumber)
+}
 
 test "everything else is not a number" {
   assert(!is_number("") && !is_number("-") && !is_number("abc") && !is_number("12a"))
@@ -22,10 +24,12 @@ test "the smallest and largest numbers" {
   assert((try i64.parse("-9223372036854775808")) == Ok(-9_223_372_036_854_775_808))
   assert((try i64.parse("9223372036854775808")) == Err(OutOfRange))
   assert((try u8.parse("255")) == Ok(255) && (try u8.parse("-1")) == Err(OutOfRange))
+
   assert(
     (try u16.parse("65536")) == Err(OutOfRange)
       && (try u32.parse("4294967295")) == Ok(4_294_967_295),
   )
+
   assert((try u64.parse("18446744073709551615")) == Ok(18_446_744_073_709_551_615))
   assert((try usize.parse("9007199254740992")) == Err(OutOfRange))
 }
@@ -43,7 +47,9 @@ test "floating-point numbers" {
   assert((try f64.parse("1e-400")) == Ok(0.0))
 }
 
-fn is_float(text: String) -> Bool { (try f64.parse(text)) != Err(NotANumber) }
+fn is_float(text: String) -> Bool {
+  (try f64.parse(text)) != Err(NotANumber)
+}
 
 test "what is not a floating-point number" {
   assert(!is_float("") && !is_float(".5") && !is_float("5.") && !is_float("1e") && !is_float("e5"))

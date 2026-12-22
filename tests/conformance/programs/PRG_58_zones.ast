@@ -5,13 +5,21 @@ import std/date with Date, DateTime
 import std/json
 import std/zone with Zone
 
-fn in_zone(name: String) -> Zone { (try zone.named(name)).expect("a zone") }
+fn in_zone(name: String) -> Zone {
+  (try zone.named(name)).expect("a zone")
+}
 
-fn moment(text: String) -> Time { (try Time.parse(text)).expect("a time") }
+fn moment(text: String) -> Time {
+  (try Time.parse(text)).expect("a time")
+}
 
-fn shown(text: String) -> DateTime { (try DateTime.parse(text)).expect("a date and a time") }
+fn shown(text: String) -> DateTime {
+  (try DateTime.parse(text)).expect("a date and a time")
+}
 
-fn clocks(name: String, text: String) -> String { "${in_zone(name).at(moment(text))}" }
+fn clocks(name: String, text: String) -> String {
+  "${in_zone(name).at(moment(text))}"
+}
 
 fn times(name: String, text: String) -> Array[String] {
   in_zone(name).times(shown(text)).map(fn(time) "${time}")
@@ -25,12 +33,15 @@ test "a zone has its name in the database" {
   let stockholm = in_zone("Europe/Stockholm")
   assert("${stockholm}" == "Europe/Stockholm" && stockholm.debug() == "Europe/Stockholm")
   assert(in_zone("UTC") == zone.utc() && in_zone("Asia/Calcutta") != in_zone("Asia/Kolkata"))
+
   for name in ["", "Europe/Atlantis", "europe/stockholm", "+01:00", "../UTC"] {
     let expected = "`${name}` is not a time zone such as `Europe/Stockholm`"
     assert((try zone.named(name)).map_err(fn(error) "${error}") == Err(expected))
   }
+
   assert(json.encode_text(stockholm) == "\"Europe/Stockholm\"")
   assert(json.decode_text("\"Europe/Stockholm\"") == stockholm)
+
   let wrong: Result[Zone, json.DecodeError] = try json.decode_text("\"Mars\"")
   assert(wrong.is_err())
 }
@@ -44,6 +55,7 @@ test "the clocks of a zone at a moment" {
   assert(clocks("Asia/Kathmandu", "2026-12-22T00:00:00Z") == "2026-12-22T05:45:00")
   assert(clocks("Australia/Sydney", "2026-01-01T00:00:00Z") == "2026-01-01T11:00:00")
   assert(clocks("UTC", "2026-12-22T09:30:00Z") == "2026-12-22T09:30:00")
+
   // Long after the last change that the database writes down, the rule still holds.
   assert(clocks("Europe/Stockholm", "2150-07-01T00:00:00Z") == "2150-07-01T02:00:00")
   assert(clocks("Europe/Stockholm", "1969-12-31T23:59:59.999Z") == "1970-01-01T00:59:59.999")
@@ -59,10 +71,12 @@ test "the clocks change at a moment" {
 test "the hour that is missing, and the one that is there twice" {
   assert(times("Europe/Stockholm", "2026-12-22T09:30") == ["2026-12-22T08:30:00.000Z"])
   assert(times("Europe/Stockholm", "2026-03-29T02:30") == [])
+
   assert(
     times("Europe/Stockholm", "2026-10-25T02:30")
       == ["2026-10-25T00:30:00.000Z", "2026-10-25T01:30:00.000Z"],
   )
+
   let stockholm = in_zone("Europe/Stockholm")
   let time = fn(text: String) stockholm.time(shown(text))
   assert(time("2026-12-22T09:30") == moment("2026-12-22T08:30:00Z"))
@@ -93,7 +107,9 @@ test "times far away stay in range" {
 }
 
 /// The date of today somewhere, as a program asks for it.
-fn today(zone: local Zone) -> Date does Clock { zone.at(Clock.now()).date }
+fn today(zone: local Zone) -> Date does Clock {
+  zone.at(Clock.now()).date
+}
 
 test "today depends on the zone" {
   let now = moment("2026-12-22T23:30:00Z")

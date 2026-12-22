@@ -1,16 +1,18 @@
 /// The page: the names in the guest book, and a field for one more.
 
-import guests_api with Guests
 import std/page/components with View, ask, field, form, state, submit
 import std/page/data with load
 import std/page/intent
 import std/page/routes with Routes, route
 import std/page/screen
 
+import guests_api with Guests
+
 fn guest_book() -> Unit does View {
   let guests = load(Guests.exchange) { Guests.all() }
   let name = state("")
   let problem = state("")
+
   let sign = fn() {
     let written = name.now()
     let signed = ask(Guests.exchange) { Guests.sign(written) }
@@ -23,6 +25,7 @@ fn guest_book() -> Unit does View {
       Err(reason) => problem.set("${reason}")
     }
   }
+
   intent.screen("Guest book") {
     match guests.now() {
       Loading => intent.state("One moment...")

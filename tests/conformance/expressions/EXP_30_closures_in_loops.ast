@@ -13,4 +13,6 @@ fn digits(calls: Calls, result: i32) -> i32 {
   }
 }
 
-test "each closure keeps its own variables" { assert(digits(collect(4, Nothing), 0) == 1234) }
+test "each closure keeps its own variables" {
+  assert(digits(collect(4, Nothing), 0) == 1234)
+}

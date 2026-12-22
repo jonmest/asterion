@@ -12,7 +12,9 @@ impl[E] Eq for Job[E] {
 }
 
 impl[E] Ord for Job[E] {
-  fn compare(self, other: Self) -> Ordering { self.name.compare(other.name) }
+  fn compare(self, other: Self) -> Ordering {
+    self.name.compare(other.name)
+  }
 }
 
 impl[E] Debug for Job[E] {
@@ -41,7 +43,9 @@ trait Each {
 }
 
 impl[E] Each for Job[E] {
-  fn each[F](self, f: fn(String) -> Unit does F) -> Unit does F { f(self.name) }
+  fn each[F](self, f: fn(String) -> Unit does F) -> Unit does F {
+    f(self.name)
+  }
 }
 
 type Step[E] = Wait(i32) | Work(Job[E]) deriving (Eq, Ord, Debug)
@@ -65,7 +69,9 @@ fn logged[T](body: fn() -> T does Log) -> (T, Array[String]) {
   (value, seen)
 }
 
-fn writing(name: String) -> Job[Log] { Job { name, run: fn() Log.write(name) } }
+fn writing(name: String) -> Job[Log] {
+  Job { name, run: fn() Log.write(name) }
+}
 
 test "an implementation with a row parameter is found for every row" {
   let job = writing("a")
@@ -93,12 +99,14 @@ test "closures of such an implementation wait when the row waits" {
       Log.write("w")
     },
   }
+
   let ((), seen) = logged(
     fn() async.simulate(fn() {
       run_job(job.doubled())
       run_job(twice(job))
     }),
   )
+
   assert(seen == ["w", "w", "w", "w", "w", "w"])
 }
 

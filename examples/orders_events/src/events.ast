@@ -6,8 +6,12 @@ import std/kafka with Message
 pub fn topic() -> String { "orders" }
 
 /// An order was placed.
-pub type OrderPlaced = { id: String, customer: String, item: String, quantity: i32 }
-  deriving (Eq, Debug, Codec)
+pub type OrderPlaced = {
+  id: String,
+  customer: String,
+  item: String,
+  quantity: i32,
+} deriving (Eq, Debug, Codec)
 
 /// The message for an event. Its key is the customer, so the orders of one customer stay in order.
 pub fn message(event: OrderPlaced) -> Message {

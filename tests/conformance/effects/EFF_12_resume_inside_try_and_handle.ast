@@ -8,7 +8,13 @@ effect Ask { fn ask(x: i32) -> i32 }
 effect Log { fn note(text: String) -> Unit }
 
 fn check(limit: i32, value: i32) -> i32 does Fail[i32] {
-  if value < 0 { Fail.raise(value) } else if value > limit { Fail.raise(value) } else { value }
+  if value < 0 {
+    Fail.raise(value)
+  } else if value > limit {
+    Fail.raise(value)
+  } else {
+    value
+  }
 }
 
 fn parse(value: i32) -> Result[i32, i32] {
@@ -80,6 +86,7 @@ test "resume in a try catches its own failure and not the failure of the continu
     }
     Fail.raise(error) => 100 - error
   }
+
   assert(handled == 105)
 }
 
@@ -98,6 +105,7 @@ test "resume in a handle runs its own clause and gives the result of the handled
       }
     }
   }
+
   assert(result == 42)
   assert(notes == ["asked 4"])
 
@@ -110,6 +118,7 @@ test "resume in a handle runs its own clause and gives the result of the handled
       return value => resume(value * 2)
     }
   }
+
   assert(returned == 12)
 }
 
@@ -132,12 +141,14 @@ test "resume in a try in the clause of another handle" {
           Err(_) => 99
         }
       }
+
       resume(inner + 10)
     } {
       Ok(value) => value
       Err(_) => -1
     }
   }
+
   assert(result == 14)
   assert(seen == ["a"])
 }
@@ -157,8 +168,10 @@ test "resume in nested try and handle inside match and if and loop" {
         } else {
           -1
         }
+
         _ => -2
       }
+
       inner + 1
     } {
       Ok(value) => value
@@ -200,6 +213,7 @@ test "resume in nested try and handle inside match and if and loop" {
       Err(_) => -1
     }
   }
+
   assert(inner_try == 18)
 }
 
@@ -236,6 +250,7 @@ test "resume in a try with question mark" {
       Err(error) => 0 - error
     }
   }
+
   assert(after == -1)
 }
 
@@ -247,6 +262,7 @@ test "defer around resume runs in order" {
         defer {
           steps = steps.push("clause defer")
         }
+
         let value = match try {
           defer {
             steps = steps.push("try defer")
@@ -260,13 +276,21 @@ test "defer around resume runs in order" {
           Ok(value) => value
           Err(_) => -1
         }
+
         steps = steps.push("clause end ${value}")
         value
       }
     }
   })
   assert(result == 10)
-  assert(steps == ["try start", "after resume 10", "try defer", "clause end 10", "clause defer"])
+
+  assert(steps == [
+    "try start",
+    "after resume 10",
+    "try defer",
+    "clause end 10",
+    "clause defer",
+  ])
 }
 
 test "defer order around resume while waiting" {
@@ -278,6 +302,7 @@ test "defer order around resume while waiting" {
           Async.sleep(Duration.millis(1))
           steps = steps.push("outer defer")
         }
+
         let value = match try {
           defer {
             Async.sleep(Duration.millis(1))
@@ -291,11 +316,13 @@ test "defer order around resume while waiting" {
           Ok(value) => value
           Err(_) => -1
         }
+
         steps = steps.push("end")
         value
       }
     }
   })
+
   assert(result == 2)
   assert(steps == ["start", "try defer", "end", "outer defer"])
 }
@@ -334,6 +361,7 @@ test "waiting try catches its own failure and not the failure of the continued c
       }
     }
   })
+
   assert(after == 88)
 }
 
@@ -361,6 +389,7 @@ test "resume in try and handle in a clause of a waiting handler without sleeping
       }
     }
   })
+
   assert(result == 40)
   assert(notes == ["n 4"])
 }
@@ -371,6 +400,7 @@ test "resume in waiting clauses and nested try and handle inside async.simulate"
     handle { Ask.ask(3) } {
       Ask.ask(x) => match try {
         Async.sleep(Duration.millis(1))
+
         let checked = check(10, x)
         let total = handle {
           Log.note("in ${x}")
@@ -383,6 +413,7 @@ test "resume in waiting clauses and nested try and handle inside async.simulate"
             rest
           }
         }
+
         steps = steps.push("got ${total}")
         total
       } {
@@ -395,6 +426,7 @@ test "resume in waiting clauses and nested try and handle inside async.simulate"
       }
     }
   })
+
   assert(result == 31)
   assert(steps == ["in 3", "got 30", "ok 30"])
 
@@ -416,6 +448,7 @@ test "resume in waiting clauses and nested try and handle inside async.simulate"
       }
     }
   })
+
   assert(escaped == Err(-2))
 }
 
@@ -495,6 +528,7 @@ fn keep_store[E](
       Ok(rest) => rest
       Err(_) => None
     }
+
     Store.pick(items) => match try {
       if items.len() == 99 { Fail.raise(1) }
       resume(items.first())
@@ -503,6 +537,7 @@ fn keep_store[E](
       Err(_) => None
     }
   }
+
   (result, seen)
 }
 
@@ -520,6 +555,7 @@ fn slow_store() -> (Option[String], Array[String]) does Async {
         Err(_) => None
       }
     }
+
     Store.pick(items) => {
       Async.sleep(Duration.millis(1))
       match try {
@@ -531,6 +567,7 @@ fn slow_store() -> (Option[String], Array[String]) does Async {
       }
     }
   }
+
   (result, seen)
 }
 

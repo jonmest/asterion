@@ -9,7 +9,9 @@ pub opaque type Name = String deriving (Eq, Debug, Display, Encode, Decode(name)
 pub fn name(text: String) -> Name does Fail[String] {
   let text = text.trim()
   if text.is_empty() { Fail.raise("a name is needed") }
-  if text.chars().len() > 40 { Fail.raise("a name has at most 40 characters") }
+  if text.chars().len() > 40 {
+    Fail.raise("a name has at most 40 characters")
+  }
   Name(text)
 }
 
@@ -41,7 +43,9 @@ pub opaque type Title = String deriving (Eq, Debug, Display, Encode, Decode(titl
 /// The title that `text` is, or why it cannot be one.
 pub fn title(text: String) -> Title does Fail[String] {
   if text.trim().is_empty() { Fail.raise("a project needs a title") }
-  if text.chars().len() > 80 { Fail.raise("a title has at most 80 characters") }
+  if text.chars().len() > 80 {
+    Fail.raise("a title has at most 80 characters")
+  }
   Title(text)
 }
 
@@ -52,8 +56,12 @@ pub type Stage =
   | Done
   deriving (Eq, Debug, Codec)
 
-pub type Project = { id: i32, title: String, owner: String, stage: Stage }
-  deriving (Eq, Debug, Codec)
+pub type Project = {
+  id: i32,
+  title: String,
+  owner: String,
+  stage: Stage,
+} deriving (Eq, Debug, Codec)
 
 /// Why nobody was signed in.
 pub type AccountProblem =
@@ -93,18 +101,22 @@ pub type Change =
 pub effect Board {
   /// The name of who is signed in.
   fn me() -> Option[String]
+
   /// Where people can sign in with an account that they have already, besides with a password: the
   /// name of the provider. A link to `/sign-in` leads there.
   fn provider() -> Option[String]
+
   /// Makes an account, and signs in.
   fn sign_up(name: Name, password: Password) -> Unit does Fail[AccountProblem]
   fn sign_in(name: Name, password: Password) -> Unit does Fail[AccountProblem]
   fn sign_out() -> Unit
+
   /// The projects, oldest first.
   fn projects() -> Versioned[Array[Project]]
   fn add(title: Title) -> Project
   fn move_to(id: i32, stage: Stage) -> Project does Fail[ProjectProblem]
   fn delete(id: i32) -> Unit does Fail[ProjectProblem]
+
   /// Every change of the projects from now on, as it happens.
   fn changes() -> Stream[Versioned[Change]]
 } deriving (Remote(me, provider, projects))

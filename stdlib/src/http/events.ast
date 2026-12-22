@@ -18,14 +18,17 @@ pub type Event = {
   /// Its number, which a browser sends as `last-event-id` when it connects again.
   id: Option[String],
   data: String,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// An event with a text, which can have several lines.
-pub fn text(data: String) -> Event { Event { name: None, id: None, data } }
+pub fn text(data: String) -> Event {
+  Event { name: None, id: None, data }
+}
 
 /// An event with a value in JSON.
-pub fn json[T: Encode](value: T) -> Event { text(value.encode().to_text()) }
+pub fn json[T: Encode](value: T) -> Event {
+  text(value.encode().to_text())
+}
 
 /// The event as it is sent.
 pub fn written(event: Event) -> String {
@@ -138,30 +141,40 @@ fn line_end(bytes: local Array[u8], from: usize) -> usize {
 /// next call.
 pub fn next(stream: local Stream) -> Option[Event] does Http, Fail[EventError] {
   let mut bytes = http_kept(stream)
+
   // The line that is read starts at `start`, and has no line end before `scanned`.
   let mut start = 0
   let mut scanned = 0
   let mut event = text("")
   let mut data: Array[String] = []
   let mut size = 0
+
   while true {
     let end = line_end(bytes, scanned)
     if end == bytes.len() {
       if size + (end - start) > longest() { Fail.raise(Overlong) }
+
       let part = (try Http.read(stream, 65536)).map_err(fn(error) Broke(error))?
       if part.is_empty() {
         if end > start { Fail.raise(Cut) }
-        return if data.is_empty() { None } else { Some({ event with data: data.join("\n") }) }
+        return if data.is_empty() {
+          None
+        } else {
+          Some({ event with data: data.join("\n") })
+        }
       }
+
       bytes = bytes.skip(start).concat(part)
       scanned = end - start
       start = 0
       continue
     }
+
     let line = String.from_bytes(bytes.slice(start, end)).unwrap_or("")
     let line = line.strip_suffix("\r").unwrap_or(line)
     start = end + 1
     scanned = start
+
     if line.is_empty() {
       if !data.is_empty() {
         http_keep(stream, bytes.skip(start))
@@ -170,8 +183,10 @@ pub fn next(stream: local Stream) -> Option[Event] does Http, Fail[EventError] {
       event = text("")
       continue
     }
+
     let (name, value) = line.split_once(":").unwrap_or((line, ""))
     let value = value.strip_prefix(" ").unwrap_or(value)
+
     match name {
       "data" => {
         size += value.byte_len() + 1
@@ -183,5 +198,6 @@ pub fn next(stream: local Stream) -> Option[Event] does Http, Fail[EventError] {
       _ => ()
     }
   }
+
   None
 }

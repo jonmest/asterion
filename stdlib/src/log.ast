@@ -35,8 +35,7 @@ impl Display for Level {
 pub opaque type Field = { name: String, value: fn() -> Json }
 
 /// One entry of a log.
-pub type Entry = { level: Level, message: String, fields: Array[Field] }
-  deriving (Eq, Debug)
+pub type Entry = { level: Level, message: String, fields: Array[Field] } deriving (Eq, Debug)
 
 /// Writing entries into a log, wherever its handler puts them.
 pub effect Log {
@@ -79,7 +78,9 @@ pub fn value(field: local Field) -> Json { (field.value)() }
 
 /// Two fields are equal if their names and their values as JSON are.
 impl Eq for Field {
-  fn eq(self, other: Self) -> Bool { self.name == other.name && value(self) == value(other) }
+  fn eq(self, other: Self) -> Bool {
+    self.name == other.name && value(self) == value(other)
+  }
 }
 
 /// As the field stands in a log for a person: `order=7`.
@@ -136,11 +137,16 @@ pub fn to_standard_error[T, E](
     JsonLines => false
     ByTerminal => StandardError.is_terminal()
   }
+
   handle body() {
     Log.write(entry) => {
       if entry.level >= least {
         let time = Clock.now()
-        let line = if is_readable { readable_line(time, entry) } else { json_line(time, entry) }
+        let line = if is_readable {
+          readable_line(time, entry)
+        } else {
+          json_line(time, entry)
+        }
         StandardError.print_line(line)
       }
       resume(())
@@ -177,10 +183,12 @@ pub fn request[X: Display, E](
     Some(id) => [field("request_id", id)]
     None => []
   }
+
   let start = Clock.elapsed_nanos()
   with with_fields(id)
   let mut ending: Option[Ending] = None
   defer write_request(request, start, ending)
+
   let answered: Result[Response, X] = try http.or_refused(body)
   match answered {
     Ok(response) => {
@@ -201,16 +209,25 @@ type Ending = { status: u16, failure: Option[String] }
 /// nanoseconds.
 fn write_request(request: Request, start: i64, ending: Option[Ending]) -> Unit does Log, Clock {
   let millis = ((Clock.elapsed_nanos() - start) / 1000).round_to_f64() / 1000.0
-  let asked = [field("method", "${request.method}"), field("path", http.path(request))]
+  let asked = [
+    field("method", "${request.method}"),
+    field("path", http.path(request)),
+  ]
+
   match ending {
     None => info("request stopped", asked.push(field("millis", millis)))
+
     Some({ status, failure }) => {
       let fields = asked.concat([field("status", status), field("millis", millis)])
       let fields = match failure {
         Some(text) => fields.push(field("failure", text))
         None => fields
       }
-      if status >= 500 { error("request", fields) } else { info("request", fields) }
+      if status >= 500 {
+        error("request", fields)
+      } else {
+        info("request", fields)
+      }
     }
   }
 }
@@ -219,6 +236,7 @@ fn write_request(request: Request, start: i64, ending: Option[Ending]) -> Unit d
 fn last_fields(fields: Array[Field]) -> Array[Field] {
   let count = fields.len()
   let mut chosen: Array[Field] = []
+
   for position in 0..count {
     let field = fields[position]
     let mut comes_again = false
@@ -227,6 +245,7 @@ fn last_fields(fields: Array[Field]) -> Array[Field] {
     }
     if !comes_again { chosen = chosen.push(field) }
   }
+
   chosen
 }
 
@@ -264,7 +283,11 @@ fn readable_value(value: Json) -> String {
 fn with_codes(json: String) -> String {
   if !json.chars().any(changes_terminal) { return json }
   let shown = json.chars().map(fn(character) {
-    if changes_terminal(character) { code(character.code()) } else { "${character}" }
+    if changes_terminal(character) {
+      code(character.code())
+    } else {
+      "${character}"
+    }
   })
   shown.join("")
 }

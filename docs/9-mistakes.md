@@ -90,15 +90,21 @@ fn greeting(names: Map[i32, String], id: i32) -> String {
   "Hello, ${names.get(id).unwrap_or("you")}!"
 }
 
-fn city(cities: Map[i32, String], id: i32) -> String { cities.get(id) }
+fn city(cities: Map[i32, String], id: i32) -> String {
+  cities.get(id)
+}
 ```
 
 `get` gives an `Option`, because there may be nothing. The function promises a `String`. Say what to do when it is missing, or give the `Option` to whoever calls:
 
 ```ml
-fn city(cities: Map[i32, String], id: i32) -> String { cities.get(id).unwrap_or("nowhere") }
+fn city(cities: Map[i32, String], id: i32) -> String {
+  cities.get(id).unwrap_or("nowhere")
+}
 
-fn maybe_city(cities: Map[i32, String], id: i32) -> Option[String] { cities.get(id) }
+fn maybe_city(cities: Map[i32, String], id: i32) -> Option[String] {
+  cities.get(id)
+}
 ```
 
 If the value is a `Result`, there is a `try` in front that you may not need, or a `match` that is missing.
@@ -169,7 +175,9 @@ Wrong:
 
 <!-- wrong: MOD-24 -->
 ```ml
-fn is_late(limit: i32) -> Bool does Clock { Clock.now().hour() > limit }
+fn is_late(limit: i32) -> Bool does Clock {
+  Clock.now().hour() > limit
+}
 ```
 
 A name is misspelled, or it comes from a module that the file does not import. The message says which line to add. Only the most common names need no import, such as `Option`, `Console`, and `print_line`:
@@ -177,7 +185,9 @@ A name is misspelled, or it comes from a module that the file does not import. T
 ```ml
 import std/clock with Clock
 
-fn is_late(limit: i32) -> Bool does Clock { Clock.now().hour() > limit }
+fn is_late(limit: i32) -> Bool does Clock {
+  Clock.now().hour() > limit
+}
 ```
 
 A variant stands alone only where its type is known. Elsewhere, write the type before it: `Method.Get`.
@@ -198,7 +208,9 @@ A module is imported once. The line with names brings the module as well, so it 
 ```ml
 import std/clock with Clock, Duration
 
-fn hour() -> i32 does Clock { Clock.now().minus(Duration.hours(1)).hour() }
+fn hour() -> i32 does Clock {
+  Clock.now().minus(Duration.hours(1)).hour()
+}
 ```
 
 If the message says that there is no such module, look at its first part: `std`, a package under `[dependencies]`, or a folder or file in `src/`.

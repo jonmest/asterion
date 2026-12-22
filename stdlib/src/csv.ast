@@ -23,8 +23,7 @@ pub fn options() -> Options {
 
 /// Why CSV could not be read or did not fit a record. For a value or a missing column, `column` is
 /// its name; for a mistake in the text, it is the position in the line counted from one.
-pub type CsvError = { line: usize, column: String, problem: String }
-  deriving (Eq, Debug)
+pub type CsvError = { line: usize, column: String, problem: String } deriving (Eq, Debug)
 
 impl Display for CsvError {
   fn display(self) -> String {
@@ -91,56 +90,82 @@ impl FromField for Char {
 }
 
 impl FromField for i8 {
-  fn from_field(text: String) -> i8 does Fail[String] { read_with(text, i8.parse) }
+  fn from_field(text: String) -> i8 does Fail[String] {
+    read_with(text, i8.parse)
+  }
 }
 
 impl FromField for i16 {
-  fn from_field(text: String) -> i16 does Fail[String] { read_with(text, i16.parse) }
+  fn from_field(text: String) -> i16 does Fail[String] {
+    read_with(text, i16.parse)
+  }
 }
 
 impl FromField for i32 {
-  fn from_field(text: String) -> i32 does Fail[String] { read_with(text, i32.parse) }
+  fn from_field(text: String) -> i32 does Fail[String] {
+    read_with(text, i32.parse)
+  }
 }
 
 impl FromField for i64 {
-  fn from_field(text: String) -> i64 does Fail[String] { read_with(text, i64.parse) }
+  fn from_field(text: String) -> i64 does Fail[String] {
+    read_with(text, i64.parse)
+  }
 }
 
 impl FromField for u8 {
-  fn from_field(text: String) -> u8 does Fail[String] { read_with(text, u8.parse) }
+  fn from_field(text: String) -> u8 does Fail[String] {
+    read_with(text, u8.parse)
+  }
 }
 
 impl FromField for u16 {
-  fn from_field(text: String) -> u16 does Fail[String] { read_with(text, u16.parse) }
+  fn from_field(text: String) -> u16 does Fail[String] {
+    read_with(text, u16.parse)
+  }
 }
 
 impl FromField for u32 {
-  fn from_field(text: String) -> u32 does Fail[String] { read_with(text, u32.parse) }
+  fn from_field(text: String) -> u32 does Fail[String] {
+    read_with(text, u32.parse)
+  }
 }
 
 impl FromField for u64 {
-  fn from_field(text: String) -> u64 does Fail[String] { read_with(text, u64.parse) }
+  fn from_field(text: String) -> u64 does Fail[String] {
+    read_with(text, u64.parse)
+  }
 }
 
 impl FromField for usize {
-  fn from_field(text: String) -> usize does Fail[String] { read_with(text, usize.parse) }
+  fn from_field(text: String) -> usize does Fail[String] {
+    read_with(text, usize.parse)
+  }
 }
 
 impl FromField for f32 {
-  fn from_field(text: String) -> f32 does Fail[String] { read_with(text, f32.parse) }
+  fn from_field(text: String) -> f32 does Fail[String] {
+    read_with(text, f32.parse)
+  }
 }
 
 impl FromField for f64 {
-  fn from_field(text: String) -> f64 does Fail[String] { read_with(text, f64.parse) }
+  fn from_field(text: String) -> f64 does Fail[String] {
+    read_with(text, f64.parse)
+  }
 }
 
 impl FromField for Decimal {
-  fn from_field(text: String) -> Decimal does Fail[String] { read_with(text, decimal.parse) }
+  fn from_field(text: String) -> Decimal does Fail[String] {
+    read_with(text, decimal.parse)
+  }
 }
 
 /// A time in ISO 8601, such as `2026-12-18T19:31:52Z`.
 impl FromField for Time {
-  fn from_field(text: String) -> Time does Fail[String] { read_with(text, Time.parse) }
+  fn from_field(text: String) -> Time does Fail[String] {
+    read_with(text, Time.parse)
+  }
 }
 
 /// A length of time such as `1h30m`.
@@ -152,12 +177,16 @@ impl FromField for Duration {
 
 /// A date such as `2026-12-22`.
 impl FromField for Date {
-  fn from_field(text: String) -> Date does Fail[String] { read_with(text, date.parse) }
+  fn from_field(text: String) -> Date does Fail[String] {
+    read_with(text, date.parse)
+  }
 }
 
 /// A time such as `09:30`.
 impl FromField for TimeOfDay {
-  fn from_field(text: String) -> TimeOfDay does Fail[String] { read_with(text, TimeOfDay.parse) }
+  fn from_field(text: String) -> TimeOfDay does Fail[String] {
+    read_with(text, TimeOfDay.parse)
+  }
 }
 
 /// A date with a time, such as `2026-12-22T09:30`.
@@ -169,11 +198,15 @@ impl FromField for DateTime {
 
 /// The name of a zone, such as `Europe/Stockholm`.
 impl FromField for Zone {
-  fn from_field(text: String) -> Zone does Fail[String] { read_with(text, zone.named) }
+  fn from_field(text: String) -> Zone does Fail[String] {
+    read_with(text, zone.named)
+  }
 }
 
 impl FromField for Uuid {
-  fn from_field(text: String) -> Uuid does Fail[String] { read_with(text, uuid.parse) }
+  fn from_field(text: String) -> Uuid does Fail[String] {
+    read_with(text, uuid.parse)
+  }
 }
 
 /// An empty field is `None`; another field is read as `T`.
@@ -195,17 +228,20 @@ pub trait FromCsv {
 pub fn column[T: FromField](row: local Row, name: local String) -> T does Fail[CsvError] {
   let found = row.names.enumerate().filter(fn(numbered) numbered.1 == name)
   let shown = "${name}"
+
   match found.first() {
     None => Fail.raise(CsvError {
       line: row.line,
       column: shown,
       problem: "the row has no such column",
     })
+
     Some(_) if found.len() > 1 => Fail.raise(CsvError {
       line: row.line,
       column: shown,
       problem: "the row has this column more than once",
     })
+
     Some((position, _)) => match row.values.get(position) {
       None => Fail.raise(CsvError {
         line: row.line,
@@ -294,11 +330,13 @@ pub fn feed(parser: local Parser, text: local String) -> (Parser, Array[Row]) do
   let mut in_quote_cr = parser.in_quote_cr
   let mut at_start = parser.at_start
   let mut rows: Array[Row] = []
+
   for character in text.chars() {
     if at_start {
       at_start = false
       if character == '\u{FEFF}' { continue }
     }
+
     if skip_lf {
       skip_lf = false
       if character == '\n' {
@@ -306,6 +344,7 @@ pub fn feed(parser: local Parser, text: local String) -> (Parser, Array[Row]) do
         continue
       }
     }
+
     if in_quotes {
       if quote_pending {
         quote_pending = false
@@ -334,9 +373,11 @@ pub fn feed(parser: local Parser, text: local String) -> (Parser, Array[Row]) do
           in_quote_cr = false
           column += 1
         }
+
         continue
       }
     }
+
     if after_quote {
       if character == separator {
         fields = fields.push(String.from_chars(field))
@@ -349,15 +390,19 @@ pub fn feed(parser: local Parser, text: local String) -> (Parser, Array[Row]) do
         field = []
         after_quote = false
         row_started = false
+
         let values = fields
         fields = []
+
         let (read, found, row) = ended_row(row_line, names, header_read, options.header, values)
         header_read = read
         names = found
+
         match row {
           Some(row) => rows = rows.push(row)
           None => ()
         }
+
         line += 1
         column = 1
         row_line = line
@@ -369,8 +414,10 @@ pub fn feed(parser: local Parser, text: local String) -> (Parser, Array[Row]) do
           problem: "there is a character after the closing quote of a field",
         })
       }
+
       continue
     }
+
     if character == separator {
       fields = fields.push(String.from_chars(field))
       field = []
@@ -393,16 +440,20 @@ pub fn feed(parser: local Parser, text: local String) -> (Parser, Array[Row]) do
         fields = fields.push(String.from_chars(field))
         field = []
         row_started = false
+
         let values = fields
         fields = []
+
         let (read, found, row) = ended_row(row_line, names, header_read, options.header, values)
         header_read = read
         names = found
+
         match row {
           Some(row) => rows = rows.push(row)
           None => ()
         }
       }
+
       line += 1
       column = 1
       row_line = line
@@ -413,6 +464,7 @@ pub fn feed(parser: local Parser, text: local String) -> (Parser, Array[Row]) do
       column += 1
     }
   }
+
   let next = Parser {
     options,
     line,
@@ -430,6 +482,7 @@ pub fn feed(parser: local Parser, text: local String) -> (Parser, Array[Row]) do
     in_quote_cr,
     at_start,
   }
+
   (next, rows)
 }
 
@@ -442,6 +495,7 @@ pub fn finish(parser: local Parser) -> Array[Row] does Fail[CsvError] {
       problem: "a quoted field was not closed",
     })
   }
+
   let mut rows: Array[Row] = []
   if parser.row_started || !parser.field.is_empty() || !parser.fields.is_empty() {
     let values = parser.fields.push(String.from_chars(parser.field))
@@ -452,6 +506,7 @@ pub fn finish(parser: local Parser) -> Array[Row] does Fail[CsvError] {
       rows = rows.push(Row { line: parser.row_line, names, values })
     }
   }
+
   rows
 }
 
@@ -462,7 +517,9 @@ pub fn parse(text: String, options: Options) -> Array[Row] does Fail[CsvError] {
 }
 
 /// The line and the column where the text goes on, for a failure about what comes there.
-pub(pkg) fn place(parser: local Parser) -> (usize, usize) { (parser.line, parser.column) }
+pub(pkg) fn place(parser: local Parser) -> (usize, usize) {
+  (parser.line, parser.column)
+}
 
 /// Reads records of `T` from rows.
 pub fn records[T: FromCsv](rows: Array[Row]) -> Array[T] does Fail[CsvError] {
@@ -496,9 +553,18 @@ fn is_formula(text: String) -> Bool {
 
 /// A field as it is written: guarded if asked, and in quotes when it needs them.
 fn written_field(text: String, options: Options) -> String {
-  let guarded = if options.guard_formulas && is_formula(text) { "'${text}" } else { text }
+  let guarded = if options.guard_formulas && is_formula(text) {
+    "'${text}"
+  } else {
+    text
+  }
+
   let quoted = guarded.replace("\"", "\"\"")
-  if needs_quotes(guarded, options.separator) { "\"${quoted}\"" } else { guarded }
+  if needs_quotes(guarded, options.separator) {
+    "\"${quoted}\""
+  } else {
+    guarded
+  }
 }
 
 /// One row as CSV text, without a line end.

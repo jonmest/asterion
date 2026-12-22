@@ -3,7 +3,9 @@
 import std/async with Async
 import std/clock with Duration
 
-fn twice(count: i32, body: fn() -> i32) -> i32 { count * (body() + body()) }
+fn twice(count: i32, body: fn() -> i32) -> i32 {
+  count * (body() + body())
+}
 
 fn run[T, E](body: fn() -> T does E) -> T does E { body() }
 
@@ -15,7 +17,9 @@ fn numbers(count: i32) -> Array[i32] { [count, count + 1] }
 
 type Counter = { start: i32 }
 
-fn counted(counter: Counter, body: fn() -> i32) -> i32 { counter.start + body() }
+fn counted(counter: Counter, body: fn() -> i32) -> i32 {
+  counter.start + body()
+}
 
 fn make(body: fn() -> i32) -> Counter { Counter { start: body() } }
 
@@ -95,28 +99,35 @@ test "between `if`, `while`, `for`, `match`, or `handle` and its block, a block 
   if ready(1) {
     seen = seen + 1
   }
+
   if let [first, ..] = numbers(1) {
     seen = seen + first
   }
+
   let mut left = 2
   while ready(left) {
     left = left - 1
   }
+
   for number in numbers(1) {
     seen = seen + number
   }
+
   let kind = match ready(seen) {
     true => "ready"
     false => "not ready"
   }
+
   let handled = handle logged(1) {
     Log.write(_) => resume(())
   }
   assert(seen == 5 && left == 0 && kind == "ready" && handled == 1)
+
   // In parentheses, it does.
   if (run { true }) {
     seen = seen + 1
   }
+
   assert(seen == 6)
 }
 
@@ -144,11 +155,13 @@ test "tasks and locks read well with a block" {
     })
   }
   assert(pages == "intro guide")
+
   let late = async.simulate {
     async.timeout(Duration.millis(10)) {
       Async.sleep(Duration.millis(20))
       1
     }
   }
+
   assert(late == None)
 }

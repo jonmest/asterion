@@ -42,4 +42,6 @@ fn read(tx: local Tx) -> i32 {
   found.id
 }
 
-test "`handle` can give a `local` value to the block around it" { assert(read(Tx { id: 4 }) == 4) }
+test "`handle` can give a `local` value to the block around it" {
+  assert(read(Tx { id: 4 }) == 4)
+}

@@ -153,6 +153,7 @@ pub type BytesValue = {
 impl proto.Message for Any {
   fn full_name() -> String { "google.protobuf.Any" }
   fn file() -> proto.File { any_file }
+
   fn empty() -> Any {
     Any {
       type_url: "",
@@ -160,6 +161,7 @@ impl proto.Message for Any {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -169,6 +171,7 @@ impl proto.Message for Any {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> Any does Fail[proto.ProtoError] {
     Any {
       type_url: read.read_one(1, proto.string),
@@ -187,6 +190,7 @@ pub let any_file: proto.File = proto.file(
 impl proto.Message for Duration {
   fn full_name() -> String { "google.protobuf.Duration" }
   fn file() -> proto.File { duration_file }
+
   fn empty() -> Duration {
     Duration {
       seconds: 0,
@@ -194,6 +198,7 @@ impl proto.Message for Duration {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -203,6 +208,7 @@ impl proto.Message for Duration {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> Duration does Fail[proto.ProtoError] {
     Duration {
       seconds: read.read_one(1, proto.int64),
@@ -221,18 +227,17 @@ pub let duration_file: proto.File = proto.file(
 impl proto.Message for Empty {
   fn full_name() -> String { "google.protobuf.Empty" }
   fn file() -> proto.File { empty_file }
+
   fn empty() -> Empty {
-    Empty {
-      unknown: proto.no_unknown(),
-    }
+    Empty { unknown: proto.no_unknown() }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields([], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> Empty does Fail[proto.ProtoError] {
-    Empty {
-      unknown: read.read_unknown([]),
-    }
+    Empty { unknown: read.read_unknown([]) }
   }
 }
 
@@ -245,20 +250,18 @@ pub let empty_file: proto.File = proto.file(
 impl proto.Message for FieldMask {
   fn full_name() -> String { "google.protobuf.FieldMask" }
   fn file() -> proto.File { field_mask_file }
+
   fn empty() -> FieldMask {
     FieldMask {
       paths: [],
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.repeated(1, proto.string, self.paths),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.repeated(1, proto.string, self.paths)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> FieldMask does Fail[proto.ProtoError] {
     FieldMask {
       paths: read.read_repeated(1, proto.string),
@@ -276,20 +279,21 @@ pub let field_mask_file: proto.File = proto.file(
 impl proto.Message for Struct {
   fn full_name() -> String { "google.protobuf.Struct" }
   fn file() -> proto.File { struct_file }
+
   fn empty() -> Struct {
     Struct {
       fields: Map.new(),
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
-      [
-        proto.map(1, proto.string, proto.message(), self.fields),
-      ],
+      [proto.map(1, proto.string, proto.message(), self.fields)],
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> Struct does Fail[proto.ProtoError] {
     Struct {
       fields: read.read_map(1, proto.string, proto.message()),
@@ -301,12 +305,14 @@ impl proto.Message for Struct {
 impl proto.Message for Value {
   fn full_name() -> String { "google.protobuf.Value" }
   fn file() -> proto.File { struct_file }
+
   fn empty() -> Value {
     Value {
       kind: None,
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -323,6 +329,7 @@ impl proto.Message for Value {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> Value does Fail[proto.ProtoError] {
     Value {
       kind: match read.read_which([1, 2, 3, 4, 5, 6]) {
@@ -342,20 +349,18 @@ impl proto.Message for Value {
 impl proto.Message for ListValue {
   fn full_name() -> String { "google.protobuf.ListValue" }
   fn file() -> proto.File { struct_file }
+
   fn empty() -> ListValue {
     ListValue {
       values: [],
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.repeated(1, proto.message(), self.values),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.repeated(1, proto.message(), self.values)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> ListValue does Fail[proto.ProtoError] {
     ListValue {
       values: read.read_repeated(1, proto.message()),
@@ -371,6 +376,7 @@ impl proto.Enumeration for NullValue {
       Other(number) => number
     }
   }
+
   fn from_number(number: i32) -> NullValue {
     match number {
       0 => NullValue.NullValue
@@ -388,6 +394,7 @@ pub let struct_file: proto.File = proto.file(
 impl proto.Message for Timestamp {
   fn full_name() -> String { "google.protobuf.Timestamp" }
   fn file() -> proto.File { timestamp_file }
+
   fn empty() -> Timestamp {
     Timestamp {
       seconds: 0,
@@ -395,6 +402,7 @@ impl proto.Message for Timestamp {
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
     proto.fields(
       [
@@ -404,6 +412,7 @@ impl proto.Message for Timestamp {
       self.unknown,
     )
   }
+
   fn from_fields(read: proto.Fields) -> Timestamp does Fail[proto.ProtoError] {
     Timestamp {
       seconds: read.read_one(1, proto.int64),
@@ -422,20 +431,18 @@ pub let timestamp_file: proto.File = proto.file(
 impl proto.Message for DoubleValue {
   fn full_name() -> String { "google.protobuf.DoubleValue" }
   fn file() -> proto.File { wrappers_file }
+
   fn empty() -> DoubleValue {
     DoubleValue {
       value: 0.0,
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.one(1, proto.double, self.value),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.one(1, proto.double, self.value)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> DoubleValue does Fail[proto.ProtoError] {
     DoubleValue {
       value: read.read_one(1, proto.double),
@@ -447,20 +454,18 @@ impl proto.Message for DoubleValue {
 impl proto.Message for FloatValue {
   fn full_name() -> String { "google.protobuf.FloatValue" }
   fn file() -> proto.File { wrappers_file }
+
   fn empty() -> FloatValue {
     FloatValue {
       value: 0.0,
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.one(1, proto.float, self.value),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.one(1, proto.float, self.value)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> FloatValue does Fail[proto.ProtoError] {
     FloatValue {
       value: read.read_one(1, proto.float),
@@ -472,20 +477,18 @@ impl proto.Message for FloatValue {
 impl proto.Message for Int64Value {
   fn full_name() -> String { "google.protobuf.Int64Value" }
   fn file() -> proto.File { wrappers_file }
+
   fn empty() -> Int64Value {
     Int64Value {
       value: 0,
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.one(1, proto.int64, self.value),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.one(1, proto.int64, self.value)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> Int64Value does Fail[proto.ProtoError] {
     Int64Value {
       value: read.read_one(1, proto.int64),
@@ -497,20 +500,18 @@ impl proto.Message for Int64Value {
 impl proto.Message for UInt64Value {
   fn full_name() -> String { "google.protobuf.UInt64Value" }
   fn file() -> proto.File { wrappers_file }
+
   fn empty() -> UInt64Value {
     UInt64Value {
       value: 0,
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.one(1, proto.uint64, self.value),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.one(1, proto.uint64, self.value)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> UInt64Value does Fail[proto.ProtoError] {
     UInt64Value {
       value: read.read_one(1, proto.uint64),
@@ -522,20 +523,18 @@ impl proto.Message for UInt64Value {
 impl proto.Message for Int32Value {
   fn full_name() -> String { "google.protobuf.Int32Value" }
   fn file() -> proto.File { wrappers_file }
+
   fn empty() -> Int32Value {
     Int32Value {
       value: 0,
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.one(1, proto.int32, self.value),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.one(1, proto.int32, self.value)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> Int32Value does Fail[proto.ProtoError] {
     Int32Value {
       value: read.read_one(1, proto.int32),
@@ -547,20 +546,18 @@ impl proto.Message for Int32Value {
 impl proto.Message for UInt32Value {
   fn full_name() -> String { "google.protobuf.UInt32Value" }
   fn file() -> proto.File { wrappers_file }
+
   fn empty() -> UInt32Value {
     UInt32Value {
       value: 0,
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.one(1, proto.uint32, self.value),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.one(1, proto.uint32, self.value)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> UInt32Value does Fail[proto.ProtoError] {
     UInt32Value {
       value: read.read_one(1, proto.uint32),
@@ -572,20 +569,18 @@ impl proto.Message for UInt32Value {
 impl proto.Message for BoolValue {
   fn full_name() -> String { "google.protobuf.BoolValue" }
   fn file() -> proto.File { wrappers_file }
+
   fn empty() -> BoolValue {
     BoolValue {
       value: false,
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.one(1, proto.bool, self.value),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.one(1, proto.bool, self.value)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> BoolValue does Fail[proto.ProtoError] {
     BoolValue {
       value: read.read_one(1, proto.bool),
@@ -597,20 +592,18 @@ impl proto.Message for BoolValue {
 impl proto.Message for StringValue {
   fn full_name() -> String { "google.protobuf.StringValue" }
   fn file() -> proto.File { wrappers_file }
+
   fn empty() -> StringValue {
     StringValue {
       value: "",
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.one(1, proto.string, self.value),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.one(1, proto.string, self.value)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> StringValue does Fail[proto.ProtoError] {
     StringValue {
       value: read.read_one(1, proto.string),
@@ -622,20 +615,18 @@ impl proto.Message for StringValue {
 impl proto.Message for BytesValue {
   fn full_name() -> String { "google.protobuf.BytesValue" }
   fn file() -> proto.File { wrappers_file }
+
   fn empty() -> BytesValue {
     BytesValue {
       value: [],
       unknown: proto.no_unknown(),
     }
   }
+
   fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
-      [
-        proto.one(1, proto.bytes, self.value),
-      ],
-      self.unknown,
-    )
+    proto.fields([proto.one(1, proto.bytes, self.value)], self.unknown)
   }
+
   fn from_fields(read: proto.Fields) -> BytesValue does Fail[proto.ProtoError] {
     BytesValue {
       value: read.read_one(1, proto.bytes),
@@ -663,10 +654,9 @@ pub fn timestamp(time: local Time) -> Timestamp {
   let millis = time.unix_millis()
   let rest = millis % 1000
   let rest = if rest < 0 { rest + 1000 } else { rest }
-  {
-    Timestamp.empty() with
-      seconds: (millis - rest) / 1000,
-      nanos: (rest * 1000000).try_to_i32().unwrap_or(0),
+  { Timestamp.empty() with
+    seconds: (millis - rest) / 1000,
+    nanos: (rest * 1000000).try_to_i32().unwrap_or(0),
   }
 }
 
@@ -680,19 +670,17 @@ pub fn span(duration: local Duration) -> clock.Duration {
 /// A `Duration` of `std/clock` as a message.
 pub fn duration(span: local clock.Duration) -> Duration {
   let millis = span.to_millis()
-  {
-    Duration.empty() with
-      seconds: millis / 1000,
-      nanos: (millis % 1000 * 1000000).try_to_i32().unwrap_or(0),
+  { Duration.empty() with
+    seconds: millis / 1000,
+    nanos: (millis % 1000 * 1000000).try_to_i32().unwrap_or(0),
   }
 }
 
 /// A message with the name of its type.
 pub fn any[T: proto.Message](message: T) -> Any {
-  {
-    Any.empty() with
-      type_url: "type.googleapis.com/${T.full_name()}",
-      value: proto.encode(message),
+  { Any.empty() with
+    type_url: "type.googleapis.com/${T.full_name()}",
+    value: proto.encode(message),
   }
 }
 
@@ -703,5 +691,9 @@ pub fn type_name(any: local Any) -> String {
 
 /// The message inside, or `None` if it is one of another type. Fails if its bytes are broken.
 pub fn unpacked[T: proto.Message](any: local Any) -> Option[T] does Fail[proto.ProtoError] {
-  if type_name(any) == T.full_name() { Some(proto.decode(any.value)) } else { None }
+  if type_name(any) == T.full_name() {
+    Some(proto.decode(any.value))
+  } else {
+    None
+  }
 }

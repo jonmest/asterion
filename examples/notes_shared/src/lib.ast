@@ -27,7 +27,9 @@ pub opaque type Title = String deriving (Eq, Debug, Display, Encode, Decode(titl
 /// The title that `text` is, or why it cannot be one.
 pub fn title(text: String) -> Title does Fail[String] {
   if text.trim().is_empty() { Fail.raise("a note needs a title") }
-  if text.chars().len() > longest_title() { Fail.raise("a title has at most 80 characters") }
+  if text.chars().len() > longest_title() {
+    Fail.raise("a title has at most 80 characters")
+  }
   Title(text)
 }
 
@@ -39,7 +41,9 @@ pub opaque type NoteText = String deriving (Eq, Debug, Display, Encode, Decode(n
 
 /// The text of a note that `text` is, or why it cannot be one.
 pub fn note_text(text: String) -> NoteText does Fail[String] {
-  if text.chars().len() > longest_text() { Fail.raise("a text has at most 2,000 characters") }
+  if text.chars().len() > longest_text() {
+    Fail.raise("a text has at most 2,000 characters")
+  }
   NoteText(text)
 }
 

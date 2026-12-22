@@ -66,6 +66,7 @@ test "a clause can work after resume, and stop the code" {
     }
     Store.pick(items) => if items.len() == 0 { resume(None) } else { Some("stopped") }
   }
+
   assert(result == Some("stopped"))
   assert(after == ["list:[true, false]", "text:\"two\"", "number:1"])
 }
@@ -75,7 +76,9 @@ effect Check {
   fn reject[T: Debug](value: T) -> Unit does Fail[T]
 }
 
-fn take_first() -> i32 does Check, Fail[String] { Check.take([7, 8]) + Check.take([]) }
+fn take_first() -> i32 does Check, Fail[String] {
+  Check.take([7, 8]) + Check.take([])
+}
 
 fn checking[R, E](code: fn() -> R does (Check, E)) -> R does E {
   handle code() {
@@ -109,6 +112,7 @@ fn slow_fill() -> (Option[String], Array[String]) does Async {
       resume(items.first())
     }
   }
+
   (result, waited)
 }
 

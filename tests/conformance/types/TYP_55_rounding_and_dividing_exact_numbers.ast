@@ -1,8 +1,12 @@
 import std/decimal with Decimal
 
-fn exact(text: String) -> Decimal { (try Decimal.parse(text)).expect("a number") }
+fn exact(text: String) -> Decimal {
+  (try Decimal.parse(text)).expect("a number")
+}
 
-fn rounded(text: String, places: usize) -> String { "${exact(text).rounded(places)}" }
+fn rounded(text: String, places: usize) -> String {
+  "${exact(text).rounded(places)}"
+}
 
 fn divided(value: String, divisor: String, places: usize) -> Option[String] {
   exact(value).divided(exact(divisor), places).map(fn(result) "${result}")
@@ -34,14 +38,18 @@ test "exact numbers come from floating-point numbers and go back" {
   assert(Decimal.from_f64(-12.5) == Some(exact("-12.5")))
   assert(Decimal.from_f64(1.5e-7) == Some(exact("0.00000015")))
   assert(Decimal.from_f64(-1.0e22) == Some(exact("-10000000000000000000000")))
+
   assert(
     Decimal.from_f64(0.0) == Some(Decimal.zero()) && Decimal.from_f64(-0.0) == Some(Decimal.zero()),
   )
+
   assert(Decimal.from_f64(0.0 / 0.0) == None && Decimal.from_f64(1.0 / 0.0) == None)
   for number in [0.1, -2.5, 1.0e300, 5.0e-324, f64.largest()] {
     assert(Decimal.from_f64(number).map(fn(exact) exact.round_to_f64()) == Some(number))
   }
+
   assert(exact("0.1000000000000000055").round_to_f64() == 0.1)
+
   let large = Decimal.from_f64(f64.largest()).expect("a finite number") * exact("10")
   assert(large.round_to_f64() == 1.0 / 0.0 && (-large).round_to_f64() == -1.0 / 0.0)
 }

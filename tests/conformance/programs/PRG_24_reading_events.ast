@@ -18,11 +18,13 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 fn arriving[T, E](parts: Array[Array[u8]], body: fn() -> T does (Http, E)) -> (T, i32) does E {
   let mut left = parts
   let mut reads = 0
+
   let result = handle body() {
     Http.open(_) => {
       let headers = [http.Header { name: "content-type", value: "text/event-stream" }]
       resume(Ok(http.stream(1, 200, headers)))
     }
+
     Http.read(_, count) => {
       reads = reads + 1
       match left.first() {
@@ -37,8 +39,10 @@ fn arriving[T, E](parts: Array[Array[u8]], body: fn() -> T does (Http, E)) -> (T
         }
       }
     }
+
     Http.close(_) => resume(())
   }
+
   (result, reads)
 }
 
@@ -51,9 +55,12 @@ fn titles() -> (Array[String], String) does Http, Async {
   let read = try Notes.through(fn(call) remote.send(api(), "", call)) {
     let changes = Notes.changes()
     let mut got: Array[String] = []
-    while let Some(change) = changes.next() { got = got.push(change.title) }
+    while let Some(change) = changes.next() {
+      got = got.push(change.title)
+    }
     got
   }
+
   match read {
     Ok(got) => (got, "the end")
     Err(problem) => ([], problem.display())
@@ -73,6 +80,7 @@ fn followed() -> Array[String] does Http {
     }
     heard = heard.push(text)
   })
+
   heard
 }
 
@@ -91,7 +99,9 @@ fn whole_events() -> String {
 
 fn last_event() -> String { "data: {\"title\":\"last\"}\n" }
 
-fn expected() -> Array[String] { ["tea", "caf\u{e9} \u{2615}", "two lines", "last"] }
+fn expected() -> Array[String] {
+  ["tea", "caf\u{e9} \u{2615}", "two lines", "last"]
+}
 
 test "the events are read whole wherever the body is cut in two" {
   let bytes = events().to_bytes()
@@ -109,18 +119,16 @@ test "the events are read whole when each byte comes alone" {
   let bytes = events().to_bytes()
   let ((got, end), _) = read(bytes.map(fn(byte) [byte]), titles)
   assert(got == expected() && end == "the end")
+
   let (heard, _) = read(bytes.map(fn(byte) [byte]), followed)
-  assert(
-    heard
-      == [
-        "answered 200",
-        "{\"title\":\"tea\"}",
-        "{\"title\":\"caf\u{e9} \u{2615}\"}",
-        "{\"title\":\n\"two lines\"}",
-        "{\"title\":\"last\"}",
-        "end",
-      ],
-  )
+  assert(heard == [
+    "answered 200",
+    "{\"title\":\"tea\"}",
+    "{\"title\":\"caf\u{e9} \u{2615}\"}",
+    "{\"title\":\n\"two lines\"}",
+    "{\"title\":\"last\"}",
+    "end",
+  ])
 }
 
 test "events that came in one part are read with one read, and one more for the end" {
@@ -145,14 +153,21 @@ fn data_line(count: usize) -> String { "data: ${"a".repeat(count)}" }
 test "an event longer than 1 MiB is unreadable, with or without the end of its line" {
   let endless = data_line(1100000)
   let ((got, end), _) = read([endless.to_bytes()], titles)
+
   assert(
     got.is_empty()
       && end == "the answer cannot be read: an event of the stream is longer than 1 MiB",
   )
+
   let ((_, whole), _) = read(["${endless}\n\n".to_bytes()], titles)
   assert(whole == end)
+
   let (heard, _) = read([endless.to_bytes()], followed)
-  assert(heard == ["answered 200", "garbled: an event of the stream is longer than 1 MiB"])
+  assert(heard == [
+    "answered 200",
+    "garbled: an event of the stream is longer than 1 MiB",
+  ])
+
   let ((fits, _), _) = read(["${data_line(1000000)}\n\n".to_bytes()], titles)
   assert(fits.is_empty())
 }
@@ -161,6 +176,7 @@ test "a body that ends in the middle of a line is unreadable, wherever it ends" 
   let whole = whole_events().to_bytes()
   let last = last_event().to_bytes()
   let mut wrong: Array[usize] = []
+
   for at in 1..last.len() {
     let body = whole.concat(last.take(at))
     let ((got, end), _) = read([body], titles)
@@ -171,5 +187,6 @@ test "a body that ends in the middle of a line is unreadable, wherever it ends" 
       && heard.last() == Some("garbled: the stream ended in the middle of an event")
     if !right { wrong = wrong.push(at) }
   }
+
   assert(wrong.is_empty())
 }

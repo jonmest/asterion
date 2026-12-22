@@ -17,16 +17,19 @@ pub fn keep[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E {
   let mut table: Map[String, Kept] = Map.new()
   let mut ears: Array[Ear] = []
   let mut last: i32 = 0
+
   handle body() {
     Redis.send(commands, wait) => {
       let mut left = wait.to_millis()
       let mut replies: Array[Reply] = [Nothing]
       let mut is_done = false
+
       while !is_done {
         let (new_table, new_ears, answers) = run(table, ears, Clock.now(), commands)
         table = new_table
         ears = new_ears
         replies = answers
+
         // A command that waits looks again until something is there.
         is_done = left <= 0 || replies != [Nothing]
         if !is_done {
@@ -35,20 +38,26 @@ pub fn keep[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E {
           Async.sleep(Duration.millis(pause))
         }
       }
+
       resume(Ok(replies))
     }
+
     Redis.listen(topics) => {
       last += 1
       ears = ears.push(Ear { number: last, topics, waiting: [] })
       resume(Ok(redis.listener(last)))
     }
+
     Redis.hear(listener) => {
       let mine = listener.number()
-      while waiting_for(ears, mine).is_empty() { Async.sleep(Duration.millis(10)) }
+      while waiting_for(ears, mine).is_empty() {
+        Async.sleep(Duration.millis(10))
+      }
       let heard = waiting_for(ears, mine)
       ears = ears.map(fn(ear) if ear.number == mine { { ear with waiting: [] } } else { ear })
       resume(Ok(heard))
     }
+
     Redis.leave(listener) => {
       let mine = listener.number()
       ears = ears.filter(fn(ear) ear.number != mine)
@@ -77,20 +86,24 @@ fn run(
       None => true
     }
   })
+
   let mut listening = ears
   let replies = handle all(commands) {
     Stock.now() => resume(now)
     Stock.find(key) => resume(table.get(key))
     Stock.keys() => resume(table.keys())
+
     Stock.put(key, value) => {
       table = table.insert(key, value)
       resume(())
     }
+
     Stock.remove(key) => {
       let was_there = table.contains(key)
       table = table.remove(key)
       resume(was_there)
     }
+
     Stock.publish(topic, content) => {
       let hears = fn(ear: Ear) ear.topics.any(fn(wanted) {
         match wanted {
@@ -98,6 +111,7 @@ fn run(
           Like(pattern) => fits(pattern, topic)
         }
       })
+
       let count = listening.count(hears)
       listening = listening.map(fn(ear) {
         if hears(ear) {
@@ -106,9 +120,11 @@ fn run(
           ear
         }
       })
+
       resume(count)
     }
   }
+
   (table, listening, replies)
 }
 
@@ -122,14 +138,17 @@ fn all(commands: Array[Command]) -> Array[Reply] does Stock {
         queued = Some([])
         Data("OK".to_bytes())
       }
+
       ("exec", Some(waiting)) => {
         queued = None
         Several(waiting.map(fn(command) answer(command.parts())))
       }
+
       (_, Some(waiting)) => {
         queued = Some(waiting.push(command))
         Data("QUEUED".to_bytes())
       }
+
       (_, None) => answer(command.parts())
     }
   })

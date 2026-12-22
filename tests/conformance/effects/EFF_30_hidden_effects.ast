@@ -28,7 +28,9 @@ fn in_function[E](hidden: fn() -> i32 does E) -> i32 does E {
   value(result)
 }
 
-fn attempt[T, X, E](code: fn() -> T does (Fail[X], E)) -> Result[T, X] does E { try code() }
+fn attempt[T, X, E](code: fn() -> T does (Fail[X], E)) -> Result[T, X] does E {
+  try code()
+}
 
 fn in_parameter[E](hidden: fn() -> i32 does E) -> i32 does E {
   let result: Result[i32, i32] = attempt(fn() {
@@ -55,7 +57,11 @@ fn in_stored_closure[E](hidden: kept fn() -> i32 does E) -> i32 does E {
 }
 
 fn in_loop[E](count: i32, hidden: fn() -> i32 does E) -> i32 does Fail[i32], E {
-  if count == 0 { mixed(hidden) } else { in_loop(count - 1, fn() hidden()) }
+  if count == 0 {
+    mixed(hidden)
+  } else {
+    in_loop(count - 1, fn() hidden())
+  }
 }
 
 fn value(result: Result[i32, i32]) -> i32 {

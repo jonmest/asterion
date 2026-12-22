@@ -11,8 +11,12 @@ fn name(text: String) -> Name does Fail[String] {
 
 type Shape = Circle { radius: i32, label: Name } | Dot deriving (Eq, Debug, Codec)
 
-type Picture = { title: Name, shapes: Array[Shape], size: (i32, i32), note: Option[String] }
-  deriving (Eq, Debug, Codec)
+type Picture = {
+  title: Name,
+  shapes: Array[Shape],
+  size: (i32, i32),
+  note: Option[String],
+} deriving (Eq, Debug, Codec)
 
 /// The places and the problems of all mistakes in `text`.
 fn wrong(text: String) -> Array[(String, String)] {
@@ -25,17 +29,14 @@ fn wrong(text: String) -> Array[(String, String)] {
 
 test "every field and every element is read before it fails" {
   let shapes = "[{\"type\":\"Circle\",\"radius\":\"x\",\"label\":\"\"},{\"type\":\"Dot\"},{\"type\":\"Square\"}]"
-  assert(
-    wrong("{\"title\":\"\",\"shapes\":${shapes},\"note\":5}")
-      == [
-        ("title", "a name is needed"),
-        ("shapes/0/radius", "expected a whole number, found a string"),
-        ("shapes/0/label", "a name is needed"),
-        ("shapes/2/type", "there is no variant `Square`"),
-        ("size", "the field `size` is missing"),
-        ("note", "expected a string, found a number"),
-      ],
-  )
+  assert(wrong("{\"title\":\"\",\"shapes\":${shapes},\"note\":5}") == [
+    ("title", "a name is needed"),
+    ("shapes/0/radius", "expected a whole number, found a string"),
+    ("shapes/0/label", "a name is needed"),
+    ("shapes/2/type", "there is no variant `Square`"),
+    ("size", "the field `size` is missing"),
+    ("note", "expected a string, found a number"),
+  ])
 }
 
 test "a value that is no object has one mistake, and one that fits none" {

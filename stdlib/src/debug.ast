@@ -18,7 +18,11 @@ pub type DebugParts =
 
 /// A whole number, as text if it has so many digits that a reader could lose some.
 pub(pkg) fn of_whole(number: f64, digits: String) -> DebugParts {
-  if number.abs() < 1000000000000000.0 { Number(number) } else { Text(digits) }
+  if number.abs() < 1000000000000000.0 {
+    Number(number)
+  } else {
+    Text(digits)
+  }
 }
 
 /// A number, as text if JSON has no number for it.

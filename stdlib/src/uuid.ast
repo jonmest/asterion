@@ -4,8 +4,7 @@ import std/random with Random
 
 /// A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`.
 /// also: UUID, Guid
-pub opaque type Uuid = String
-  deriving (Eq, Ord, Encode, Decode(parse))
+pub opaque type Uuid = String deriving (Eq, Ord, Encode, Decode(parse))
 
 /// Its 32 digits in small letters, with `-` between the groups.
 impl Display for Uuid {
@@ -21,8 +20,7 @@ impl Debug for Uuid {
 }
 
 /// Text that is not a UUID.
-pub type UuidError = { text: String }
-  deriving (Eq, Debug)
+pub type UuidError = { text: String } deriving (Eq, Debug)
 
 impl Display for UuidError {
   fn display(self) -> String {
@@ -60,8 +58,11 @@ pub fn new_random() -> Uuid does Random {
     let group = if [4, 6, 8, 10].contains(index) { "-" } else { "" }
     "${group}${digit(marked / 16)}${digit(marked % 16)}"
   })
+
   Uuid(bytes.join(""))
 }
 
 /// A digit of base 16.
-fn digit(value: u8) -> String { "0123456789abcdef".skip(value.to_usize()).take(1) }
+fn digit(value: u8) -> String {
+  "0123456789abcdef".skip(value.to_usize()).take(1)
+}

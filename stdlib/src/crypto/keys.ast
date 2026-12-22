@@ -13,12 +13,16 @@ extern "intrinsic" {
 pub type Kind =
   /// Signatures. The usual one, small and fast.
   | Ed25519
+
   /// Agreeing on a secret. The usual one for that.
   | X25519
+
   /// Signatures (ECDSA) and agreeing on a secret (ECDH) on the curve P-256 of NIST.
   | P256
+
   /// The same on the larger curve P-384.
   | P384
+
   /// Signatures with RSA. Keys of 2048 to 4096 bits can sign, and those of up to 8192 bits can
   /// check.
   | Rsa
@@ -39,12 +43,13 @@ pub opaque type PrivateKey = { kind: Kind, bytes: Array[u8], public: Array[u8] }
 
 /// The kind, and never the key itself.
 impl Debug for PrivateKey {
-  fn debug(self) -> String { "PrivateKey(${self.kind.debug()}, hidden)" }
+  fn debug(self) -> String {
+    "PrivateKey(${self.kind.debug()}, hidden)"
+  }
 }
 
 /// The half that everyone can have.
-pub opaque type PublicKey = { kind: Kind, bytes: Array[u8] }
-  deriving (Eq, Debug)
+pub opaque type PublicKey = { kind: Kind, bytes: Array[u8] } deriving (Eq, Debug)
 
 /// The kind of a private key.
 pub fn private_kind(key: local PrivateKey) -> Kind { key.kind }
@@ -58,7 +63,9 @@ pub fn public_key(key: local PrivateKey) -> PublicKey {
 }
 
 /// A new random pair of keys for signatures.
-pub fn new_ed25519() -> PrivateKey does Random { new_key(Ed25519, 32) }
+pub fn new_ed25519() -> PrivateKey does Random {
+  new_key(Ed25519, 32)
+}
 
 /// A new random pair of keys for agreeing on a secret.
 pub fn new_x25519() -> PrivateKey does Random { new_key(X25519, 32) }
@@ -72,7 +79,9 @@ pub fn new_p384() -> PrivateKey does Random { new_key(P384, 48) }
 /// A new key of `length` random bytes. On the curves of NIST, a few of all numbers are not keys.
 fn new_key(kind: Kind, length: usize) -> PrivateKey does Random {
   for _ in 0..100 {
-    if let Some(key) = private_from_bytes(kind, Random.bytes(length)) { return key }
+    if let Some(key) = private_from_bytes(kind, Random.bytes(length)) {
+      return key
+    }
   }
   panic("the handler of `Random` gives no bytes that are a key")
 }
@@ -85,7 +94,9 @@ pub fn private_from_bytes(kind: Kind, bytes: local Array[u8]) -> Option[PrivateK
 }
 
 /// The plain bytes of a private key, as `private_from_bytes` reads them.
-pub fn private_to_bytes(key: local PrivateKey) -> Array[u8] { crypto_hide(key.bytes) }
+pub fn private_to_bytes(key: local PrivateKey) -> Array[u8] {
+  crypto_hide(key.bytes)
+}
 
 /// A public key from its plain bytes: 32 for `Ed25519` and `X25519`, the point with the byte 4 in
 /// front for `P256` (65 bytes) and `P384` (97 bytes), and the DER of PKCS#1 for `Rsa`. `None` if
@@ -95,6 +106,7 @@ pub fn public_from_bytes(kind: Kind, bytes: local Array[u8]) -> Option[PublicKey
     Ed25519 | X25519 => bytes.len() == 32
     P256 => bytes.len() == 65 && bytes[0] == 4
     P384 => bytes.len() == 97 && bytes[0] == 4
+
     Rsa => match items_of(48, bytes).unwrap_or([]) {
       [modulus, exponent] => {
         // The number has a zero in front when its first bit is set.
@@ -104,11 +116,18 @@ pub fn public_from_bytes(kind: Kind, bytes: local Array[u8]) -> Option[PublicKey
       _ => false
     }
   }
-  if fits { Some(PublicKey { kind, bytes: bytes.skip(0) }) } else { None }
+
+  if fits {
+    Some(PublicKey { kind, bytes: bytes.skip(0) })
+  } else {
+    None
+  }
 }
 
 /// The plain bytes of a public key, as `public_from_bytes` reads them.
-pub fn public_to_bytes(key: local PublicKey) -> Array[u8] { key.bytes.skip(0) }
+pub fn public_to_bytes(key: local PublicKey) -> Array[u8] {
+  key.bytes.skip(0)
+}
 
 /// An RSA key from its two numbers, the first byte first, as a JSON Web Key has them.
 pub fn rsa_public_key(modulus: local Array[u8], exponent: local Array[u8]) -> Option[PublicKey] {
@@ -133,7 +152,9 @@ pub fn private_from_pem(text: local String) -> Option[PrivateKey] {
 }
 
 /// A private key as PEM, with `PRIVATE KEY` (PKCS#8).
-pub fn private_to_pem(key: local PrivateKey) -> String { pem("PRIVATE KEY", private_to_der(key)) }
+pub fn private_to_pem(key: local PrivateKey) -> String {
+  pem("PRIVATE KEY", private_to_der(key))
+}
 
 /// A public key from PEM: `PUBLIC KEY` or `RSA PUBLIC KEY`.
 pub fn public_from_pem(text: local String) -> Option[PublicKey] {
@@ -141,17 +162,22 @@ pub fn public_from_pem(text: local String) -> Option[PublicKey] {
 }
 
 /// A public key as PEM, with `PUBLIC KEY`.
-pub fn public_to_pem(key: local PublicKey) -> String { pem("PUBLIC KEY", public_to_der(key)) }
+pub fn public_to_pem(key: local PublicKey) -> String {
+  pem("PUBLIC KEY", public_to_der(key))
+}
 
 /// The bytes of the first block in PEM whose label is `label`, maybe with a word before it.
 fn block(text: local String, label: local String) -> Option[Array[u8]] {
   let mut inside = ""
   let mut lines: Array[String] = []
+
   for line in text.lines() {
     let line = line.trim()
     if inside.is_empty() {
       for before in ["", "EC ", "RSA "] {
-        if line == "-----BEGIN ${before}${label}-----" { inside = "${before}${label}" }
+        if line == "-----BEGIN ${before}${label}-----" {
+          inside = "${before}${label}"
+        }
       }
     } else if line == "-----END ${inside}-----" {
       return from_base64(lines.join("")).map(fn(der) crypto_hide(der))
@@ -159,6 +185,7 @@ fn block(text: local String, label: local String) -> Option[Array[u8]] {
       lines = lines.push(line)
     }
   }
+
   None
 }
 
@@ -236,6 +263,7 @@ pub fn private_to_der(key: local PrivateKey) -> Array[u8] {
 pub fn private_from_der(bytes: local Array[u8]) -> Option[PrivateKey] {
   let items = items_of(48, bytes).unwrap_or([])
   if items.len() < 3 { return None }
+
   match (items[1].tag, items[2].tag) {
     (48, 4) => {
       let content = items[2].content
@@ -250,6 +278,7 @@ pub fn private_from_der(bytes: local Array[u8]) -> Option[PrivateKey] {
         None => None
       }
     }
+
     (4, 160) => if items[2].content == curve(P256) {
       of_curve(P256, bytes)
     } else if items[2].content == curve(P384) {
@@ -257,6 +286,7 @@ pub fn private_from_der(bytes: local Array[u8]) -> Option[PrivateKey] {
     } else {
       None
     }
+
     (2, 2) => private_from_bytes(Rsa, bytes)
     _ => None
   }
@@ -284,35 +314,50 @@ fn items_of(tag: u8, bytes: local Array[u8]) -> Option[Array[Item]] {
 }
 
 /// The pieces that `bytes` consist of.
-fn items_in(bytes: local Array[u8]) -> Option[Array[Item]] { (try read_items(bytes)).ok() }
+fn items_in(bytes: local Array[u8]) -> Option[Array[Item]] {
+  (try read_items(bytes)).ok()
+}
 
 /// The same, or a failure. The length of a piece is one byte below 128, or else 128 and
 /// the number of its bytes, and then these. It has to be written as short as possible.
 fn read_items(bytes: local Array[u8]) -> Array[Item] does Fail[Unit] {
   let mut items: Array[Item] = []
   let mut at = 0
+
   while at < bytes.len() {
     let tag = bytes[at]
     let first = bytes.get(at + 1).or_fail(()).to_usize()
     let more = if first < 128 { 0 } else { first - 128 }
     if first == 128 || more > 3 { Fail.raise(()) }
+
     let mut length = if more == 0 { first } else { 0 }
     for next in bytes.checked_slice(at + 2, at + 2 + more).or_fail(()) {
       length = length * 256 + next.to_usize()
     }
+
     let start = at + 2 + more
     if start != at + 2 + length_after(length) { Fail.raise(()) }
+
     // A piece can be a private key.
     let content = crypto_hide(bytes.checked_slice(start, start + length).or_fail(()))
     items = items.push(Item { tag, content, whole: crypto_hide(bytes.slice(at, start + length)) })
     at = start + length
   }
+
   items
 }
 
 /// How many bytes the length needs after its first one.
 fn length_after(length: usize) -> usize {
-  if length < 128 { 0 } else if length < 256 { 1 } else if length < 65536 { 2 } else { 3 }
+  if length < 128 {
+    0
+  } else if length < 256 {
+    1
+  } else if length < 65536 {
+    2
+  } else {
+    3
+  }
 }
 
 /// A piece of DER with this tag and content.
@@ -332,5 +377,9 @@ fn item(tag: u8, content: local Array[u8]) -> Array[u8] {
 fn number(bytes: local Array[u8]) -> Array[u8] {
   let zeros = bytes.position(fn(byte) byte != 0).unwrap_or(bytes.len())
   let rest = bytes.skip(zeros)
-  item(2, if rest.get(0).unwrap_or(128) >= 128 { [0].concat(rest) } else { rest })
+  item(2, if rest.get(0).unwrap_or(128) >= 128 {
+    [0].concat(rest)
+  } else {
+    rest
+  })
 }

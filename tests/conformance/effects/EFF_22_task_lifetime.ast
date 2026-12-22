@@ -19,12 +19,15 @@ test "no task outlives its scope" {
         })
         Log.write("after-inner")
       })
+
       outer.start(fn() {
         Async.sleep(Duration.millis(25))
         Log.write("outer-task")
       })
+
       Log.write("outer-body")
     })
+
     Log.write("after-outer")
   }) {
     Log.write(entry) => {
@@ -32,8 +35,13 @@ test "no task outlives its scope" {
       resume(())
     }
   }
-  assert(
-    events
-      == ["outer-body", "inner-body", "inner-task", "after-inner", "outer-task", "after-outer"],
-  )
+
+  assert(events == [
+    "outer-body",
+    "inner-body",
+    "inner-task",
+    "after-inner",
+    "outer-task",
+    "after-outer",
+  ])
 }

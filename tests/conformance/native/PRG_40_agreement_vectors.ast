@@ -28,7 +28,11 @@ fn kind(name: String) -> Kind {
 
 /// The bytes of a field, which is `-` when it is empty.
 fn bytes(field: String) -> Array[u8] {
-  if field == "-" { [] } else { from_hex(field).expect("a field is not hexadecimal: ${field}") }
+  if field == "-" {
+    []
+  } else {
+    from_hex(field).expect("a field is not hexadecimal: ${field}")
+  }
 }
 
 fn rows() -> Array[Array[String]] {
@@ -66,5 +70,9 @@ fn rows() -> Array[Array[String]] {
     P384 c6cafb74e2a50c82c7a63d13294bfea13d0bc504ba2b08a392c9081bf3815d9e44d969ed7f05ffd1d8594355053c6147 - none
     P384 2b9e57572da6cf4fb58cb94eab8df19383a136f219f2a515776a8bf48e1538dd1d811946c16d9f0184c9ce5cdf1dac51 024424530ea70bace90601f8d5869e4179a6cd689b6a18fdfec50cecf17cb836d24820211ada67815b42c2c2606303f69e none
     """
-  text.lines().map(fn(line) line.trim().split(" ")).filter(fn(row) row.len() > 1)
+
+  text
+    .lines()
+    .map(fn(line) line.trim().split(" "))
+    .filter(fn(row) row.len() > 1)
 }

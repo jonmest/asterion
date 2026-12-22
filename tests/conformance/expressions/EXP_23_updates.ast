@@ -13,11 +13,13 @@ test "other fields stay the same, and so does the old record" {
   assert(old.total == 5 && !old.paid)
 }
 
-test "the record can be any expression" { assert({ order(7) with total: 0 }.id == 7) }
+test "the record can be any expression" {
+  assert({ order(7) with total: 0 }.id == 7)
+}
 
 // panics: first
 // |   expressions/EXP_23_updates.ast:5 in EXP_23_updates.first
-// |   expressions/EXP_23_updates.ast:22 in test "the record comes before the fields"
+// |   expressions/EXP_23_updates.ast:24 in test "the record comes before the fields"
 test "the record comes before the fields" {
   let _ = { first() with total: second() }
 }

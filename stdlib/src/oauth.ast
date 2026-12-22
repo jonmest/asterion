@@ -41,22 +41,28 @@ import std/uuid
 pub type Provider = {
   /// Its name for people, such as `Google`.
   name: String,
+
   /// Its address, which its tokens name (`iss`), such as `https://accounts.google.com`.
   issuer: String,
+
   /// Where it is asked for what. `Told` is what it says itself at its issuer.
   addresses: Source,
+
   /// How it says who somebody is.
   person: PersonSource,
+
   /// What a program asks for to sign people in.
   scopes: Array[String],
+
   /// What it wants for tokens that can be renewed while the person is away.
   renewing: Renewing,
+
   /// Where it wants the secret of an app.
   secret_in: SecretPlace,
+
   /// Whether the browser comes back with a form, as from Apple, and not with a link.
   posts_back: Bool,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// Where the addresses of a provider come from.
 pub type Source =
@@ -100,30 +106,37 @@ pub type SecretPlace =
 /// Where a provider is asked for what.
 pub type Addresses = {
   issuer: String,
+
   /// Where people sign in.
   start: Option[String],
+
   /// Where tokens come from.
   tokens: Option[String],
+
   /// Where its public keys are.
   keys: Option[String],
+
   /// Where it says who has a token.
   user: Option[String],
+
   /// Where people sign out.
   sign_out: Option[String],
+
   /// Where a token is ended before its time.
   revoke: Option[String],
+
   /// Where it says whether a token holds.
   introspect: Option[String],
+
   /// Where a program without a browser starts.
   device: Option[String],
+
   /// Whether a browser that comes back always says which provider it comes from (RFC 9207).
   names_issuer: Bool,
-}
-  deriving (Eq, Debug)
+} deriving (Eq, Debug)
 
 /// This program as a provider knows it.
-pub type App = { provider: Provider, id: String, proof: Proof }
-  deriving (Debug)
+pub type App = { provider: Provider, id: String, proof: Proof } deriving (Debug)
 
 /// How an app shows that it is the one.
 pub type Proof =
@@ -138,7 +151,9 @@ pub type Proof =
 
 /// Never the secret itself.
 impl Debug for Proof {
-  fn debug(self) -> String { if let Nothing = self { "Nothing" } else { "Proof(hidden)" } }
+  fn debug(self) -> String {
+    if let Nothing = self { "Nothing" } else { "Proof(hidden)" }
+  }
 }
 
 /// The app with the id and the secret that the provider gave it.
@@ -147,7 +162,9 @@ pub fn app(provider: Provider, id: String, secret: String) -> App {
 }
 
 /// An app that people have on their machines, as for the command line, and that has no secret.
-pub fn public_app(provider: Provider, id: String) -> App { App { provider, id, proof: Nothing } }
+pub fn public_app(provider: Provider, id: String) -> App {
+  App { provider, id, proof: Nothing }
+}
 
 /// An app that signs with its own key, whose public half the provider has. `token.named` gives the
 /// key the name that the provider knows it by.
@@ -159,24 +176,34 @@ pub fn app_with_key(provider: Provider, id: String, key: SigningKey) -> App {
 pub type OAuthError =
   /// The person said no, or went back.
   | Cancelled
+
   /// The browser came back without having started here, or too late, or twice.
   | NotStarted
+
   /// Another provider answered than the one that was asked: this one was expected, and that one came.
   | WrongIssuer(String, String)
+
   /// The provider refused, with a code such as `invalid_grant` and its words.
   | Refused(String, String)
+
   /// The ID token does not hold.
   | BadToken(TokenError)
+
   /// The ID token belongs to another attempt, or the answers of the provider are about two people.
   | WrongPerson
+
   /// The provider was not reached, or answered with something that is no answer.
   | NoAnswer(HttpError)
+
   /// The provider answered, but this is missing or wrong.
   | Unreadable(String)
+
   /// The provider has no address for this.
   | NotOffered(String)
+
   /// This address does not start with `https://`, so others could read what goes there.
   | NotSecure(String)
+
   /// The person did not say yes in time.
   | TooLate
   deriving (Eq, Debug)
@@ -204,9 +231,11 @@ impl Display for OAuthError {
 pub effect OAuth {
   /// Where `provider` is asked for what.
   fn addresses(provider: Provider) -> Addresses does Fail[OAuthError]
+
   /// The keys that check the tokens of `provider`. If none of those that are kept has the name `id`,
   /// it is asked again, at most once a minute.
   fn keys(provider: Provider, id: Option[String]) -> Array[CheckingKey] does Fail[OAuthError]
+
   /// Sends a form to `address` with the proof that `app` is the one, and gives the JSON of the
   /// answer, or the same answer again as `keep` says. All that ask the same at one time share one
   /// request.
@@ -216,6 +245,7 @@ pub effect OAuth {
     form: Array[(String, String)],
     keep: Keep,
   ) -> Answer does Fail[OAuthError]
+
   /// The JSON at `address` for the one who has `token`.
   fn read(address: String, token: String) -> Json does Fail[OAuthError]
 }
@@ -232,8 +262,7 @@ pub type Keep =
   deriving (Eq, Debug)
 
 /// What a provider answered, and when.
-pub type Answer = { json: Json, at: Time }
-  deriving (Eq)
+pub type Answer = { json: Json, at: Time } deriving (Eq)
 
 /// Runs `body`, which can ask providers. It stands around the whole program, so that all share what
 /// it keeps: addresses for a day, keys for an hour, tokens as long as they are good, and at most
@@ -244,9 +273,11 @@ pub fn connect[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clo
     OAuth.addresses(provider) => resume(try addresses_of(provider))
     OAuth.keys(provider, id) => resume(try keys_of(provider, id))
     OAuth.send(app, address, form, keep) => resume(try sent(app, address, form, keep))
+
     OAuth.read(address, token) => resume(
       try {
-        let request = http.request(Get, address)
+        let request =
+          http.request(Get, address)
           |> http.with_header("authorization", "Bearer ${token}")
         json_of(address, asked(request))
       },
@@ -268,7 +299,8 @@ fn asked(request: Request) -> Response does Http, Async, Fail[OAuthError] {
   check_address(request.url)
   let limit = Duration.seconds(10)
   // GitHub answers in JSON only if it is asked for, and wants to know the name of a program.
-  let request = request.without_redirects()
+  let request =
+    request.without_redirects()
     |> http.with_header("accept", "application/json")
     |> http.with_header("user-agent", "asterion")
   let late = HttpError { url: request.url, problem: TimedOut("no answer within ${limit}") }
@@ -283,26 +315,27 @@ fn json_of(url: String, response: Response) -> Json does Fail[OAuthError] {
     Some(Text(text)) => Some(text)
     _ => None
   }
+
   if let Some(code) = text("error") {
     let code = shown(code)
     Fail.raise(Refused(code, shown(text("error_description").unwrap_or(""))))
   }
+
   if !response.is_ok() {
     Fail.raise(NoAnswer(HttpError { url, problem: Unexpected(response) }))
   }
+
   read.or_fail(Unreadable("the answer is not JSON"))
 }
 
 /// A text from outside that a person or a log can be shown.
 pub fn shown(text: String) -> String {
   let characters = text.chars().take(200)
-  String.from_chars(
-    characters.map(fn(one) if one.code() < 32 || one.code() == 127 {
-      ' '
-    } else {
-      one
-    }),
-  )
+  String.from_chars(characters.map(fn(one) if one.code() < 32 || one.code() == 127 {
+    ' '
+  } else {
+    one
+  }))
 }
 
 /// Fails unless what goes to `address` is hidden on its way: it starts with `https://`, or stays on
@@ -318,6 +351,7 @@ pub fn check_address(address: String) -> Unit does Fail[OAuthError] {
 
 fn addresses_of(provider: Provider) -> Addresses does Asking, Fail[OAuthError] {
   if let Known(addresses) = provider.addresses { return addresses }
+
   let fresh = fn(held: Held[Fact], now: Time) now < held.until
   let found = shared.get("at ${provider.issuer}", fresh, fn(before) {
     match (try told_by(provider), before) {
@@ -327,6 +361,7 @@ fn addresses_of(provider: Provider) -> Addresses does Asking, Fail[OAuthError] {
       (Err(error), None) => Fail.raise(error)
     }
   })
+
   match found {
     Places(addresses) => addresses
     _ => panic("the addresses of a provider are kept under another name")
@@ -345,13 +380,13 @@ type Told = {
   introspection_endpoint: Option[String],
   device_authorization_endpoint: Option[String],
   authorization_response_iss_parameter_supported: Option[Bool],
-}
-  deriving (Decode)
+} deriving (Decode)
 
 fn told_by(provider: Provider) -> Addresses does Http, Async, Fail[OAuthError] {
   let issuer = provider.issuer.strip_suffix("/").unwrap_or(provider.issuer)
   let address = "${issuer}/.well-known/openid-configuration"
   let first = asked(http.request(Get, address))
+
   let said = if first.status == 404 {
     let place = (try url.parse(issuer)).map_err(fn(_) OAuthError.NotSecure(issuer))?
     let steps = [".well-known", "oauth-authorization-server"].concat(place.path)
@@ -361,11 +396,14 @@ fn told_by(provider: Provider) -> Addresses does Http, Async, Fail[OAuthError] {
   } else {
     json_of(address, first)
   }
+
   let told: Told = (try Told.decode(said)).map_err(fn(error) Unreadable("${error}"))?
+
   // Who can change this answer could send people elsewhere, so it is for this issuer or for nobody.
   if provider.addresses != ToldWithIssuer && told.issuer != provider.issuer {
     Fail.raise(WrongIssuer(provider.issuer, shown(told.issuer)))
   }
+
   Addresses {
     issuer: told.issuer,
     start: told.authorization_endpoint,
@@ -386,24 +424,32 @@ fn keys_of(
 ) -> Array[CheckingKey] does Asking, Fail[OAuthError] {
   let addresses = addresses_of(provider)
   let address = addresses.keys.or_fail(OAuthError.NotOffered("its keys"))
+
   let has = fn(fact: Fact) match (fact, id) {
     (Keys(keys), Some(id)) => keys.any(fn(key) token.name_of_key(key) == Some(id))
     _ => true
   }
+
   let is_right = fn(held: Held[Fact], now: Time) {
     let is_new = now.since(held.made) < Duration.minutes(1)
     now < held.until && (is_new || has(held.value))
   }
+
   let found = shared.get("keys at ${address}", is_right, fn(before) {
     match (try json_of(address, asked(http.request(Get, address))), before) {
       (Ok(set), _) => {
-        let issuer = if addresses.issuer.contains("{") { None } else { Some(addresses.issuer) }
+        let issuer = if addresses.issuer.contains("{") {
+          None
+        } else {
+          Some(addresses.issuer)
+        }
         (Fact.Keys(key_set.read(set, issuer)), Duration.hours(1))
       }
       (Err(_), Some(held)) => (held.value, Duration.minutes(1))
       (Err(error), None) => Fail.raise(error)
     }
   })
+
   match found {
     Keys(keys) => keys
     _ => panic("the keys of a provider are kept under another name")
@@ -417,13 +463,16 @@ fn sent(
   keep: Keep,
 ) -> Answer does Asking, Fail[OAuthError] {
   if keep == Not { return send_now(app, address, form) }
+
   // The name is a digest, because the form can have a token in it.
   let question = "${app.id} ${address} ${http.encode_query(form)}"
   let name = "answer ${hex(sha256(question.to_bytes()))}"
+
   let fresh = fn(held: Held[Fact], now: Time) {
     let is_after = if let After(time) = keep { held.made > time } else { true }
     now < held.until && is_after
   }
+
   let found = shared.get(name, fresh, fn(_) {
     let answer = send_now(app, address, form)
     let good = useful_life(answer.json)
@@ -434,6 +483,7 @@ fn sent(
     }
     (Fact.Answered(answer), life)
   })
+
   match found {
     Answered(answer) => answer
     _ => panic("the answer of a provider is kept under another name")
@@ -446,7 +496,10 @@ fn useful_life(answer: Json) -> Option[Duration] {
   let Some(Number(seconds)) = json.field(answer, "expires_in") else { return None }
   let life = seconds.max(0.0).min(86400.0)
   let early = (life / 5.0).min(60.0)
-  ((life - early) * 1000.0).floor().try_to_i64().map(fn(millis) Duration.millis(millis))
+  ((life - early) * 1000.0)
+    .floor()
+    .try_to_i64()
+    .map(fn(millis) Duration.millis(millis))
 }
 
 fn send_now(
@@ -455,15 +508,21 @@ fn send_now(
   form: Array[(String, String)],
 ) -> Answer does Http, Async, Clock, Random, Fail[OAuthError] {
   let (headers, more) = proof_of(app, address)
-  let request = http.request(Post, address)
+  let request =
+    http.request(Post, address)
     |> http.with_header("content-type", "application/x-www-form-urlencoded")
     |> http.with_text(http.encode_query(form.concat(more)))
+
   let request = { request with headers: request.headers.concat(headers) }
   let at = Clock.now()
   let response = asked(request)
+
   // Ending a token is answered without a body.
   let is_empty = response.is_ok() && response.body.is_empty()
-  Answer { json: if is_empty { Json.Null } else { json_of(address, response) }, at }
+  Answer {
+    json: if is_empty { Json.Null } else { json_of(address, response) },
+    at,
+  }
 }
 
 /// What shows that a request comes from the app: headers, and more of the form.
@@ -474,20 +533,35 @@ fn proof_of(
   let id = ("client_id", app.id)
   match app.proof {
     Nothing => ([], [id])
+
     Secret(secret) => match app.provider.secret_in {
       InForm => ([], [id, ("client_secret", secret)])
       InHeader => {
         let both = "${http.encode_segment(app.id)}:${http.encode_segment(secret)}"
-        ([Header { name: "authorization", value: "Basic ${base64(both.to_bytes())}" }], [])
+        (
+          [Header { name: "authorization", value: "Basic ${base64(both.to_bytes())}" }],
+          [],
+        )
       }
     }
+
     Signed(key) => {
       let kind = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
       let made = signed(key, app.id, app.id, address)
-      ([], [id, ("client_assertion_type", kind), ("client_assertion", made)])
+      (
+        [],
+        [id, ("client_assertion_type", kind), ("client_assertion", made)],
+      )
     }
+
     SignedForTeam(team, key) => {
-      ([], [id, ("client_secret", signed(key, team, app.id, app.provider.issuer))])
+      (
+        [],
+        [
+          id,
+          ("client_secret", signed(key, team, app.id, app.provider.issuer)),
+        ],
+      )
     }
   }
 }
@@ -500,12 +574,11 @@ fn signed(
   audience: String,
 ) -> String does Clock, Random {
   let now = Clock.now()
-  let claims = {
-    token.claims(subject, now.plus(Duration.minutes(1))) with
-      issuer: Some(issuer),
-      audience: [audience],
-      issued: Some(now),
-      id: Some("${uuid.new_random()}"),
+  let claims = { token.claims(subject, now.plus(Duration.minutes(1))) with
+    issuer: Some(issuer),
+    audience: [audience],
+    issued: Some(now),
+    id: Some("${uuid.new_random()}"),
   }
   token.sign(claims, key)
 }
