@@ -11,17 +11,10 @@ import store with Store
 
 /// `Http` and `HttpParts` for calls whose answers come whole.
 fn whole[T, E](body: fn() -> T does (Http, HttpParts, E)) -> T does E {
-  handle body() {
+  handle http.without_server(body) {
     Http.open(_) => panic("the service asks nobody")
     Http.read(_, _) => panic("the service asks nobody")
     Http.close(_) => panic("the service asks nobody")
-    HttpParts.listen(_) => panic("nothing listens")
-    HttpParts.answer(_, _, _) => panic("no answer comes in parts")
-    HttpParts.send(_) => panic("nothing is sent")
-    HttpParts.write(_, _) => panic("nothing is sent")
-    HttpParts.end(_) => panic("nothing is sent")
-    HttpParts.reply(_) => panic("nothing is sent")
-    HttpParts.stop(_) => panic("nothing is sent")
   }
 }
 

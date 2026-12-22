@@ -85,19 +85,6 @@ fn fake_http[T, E](table: Array[FakeRoute], body: fn() -> T does (Http, E)) -> T
   }
 }
 
-/// `HttpParts` for code that sends no body in parts.
-fn without_parts[T, E](body: fn() -> T does (HttpParts, E)) -> T does E {
-  handle body() {
-    HttpParts.listen(_) => panic("nothing is sent in parts")
-    HttpParts.answer(_, _, _) => panic("nothing is sent in parts")
-    HttpParts.send(_) => panic("nothing is sent in parts")
-    HttpParts.write(_, _) => panic("nothing is sent in parts")
-    HttpParts.end(_) => panic("nothing is sent in parts")
-    HttpParts.reply(_) => panic("nothing is sent in parts")
-    HttpParts.stop(_) => panic("nothing is sent in parts")
-  }
-}
-
 /// Runs `body` against the service with notes in memory, and `table` as the other servers.
 fn service_among[T](
   table: Array[FakeRoute],
@@ -110,7 +97,7 @@ fn service_among[T](
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.publishing(changes)
-  with without_parts
+  with http.without_server
   with fake_http(table)
   body()
 }
@@ -173,7 +160,7 @@ test "the same code runs with the real handler directly, without calls" {
 
 test "the page's components run against the real service in one process" {
   let page = service_alone {
-    remote.service(routes.route) {
+    http.answered(routes.route) {
       let added = visit
         .open(app.app(), "/")
         .type_into("Title", "Cake")

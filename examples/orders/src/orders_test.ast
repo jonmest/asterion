@@ -51,7 +51,7 @@ fn both(requests: Array[Request]) -> Array[Response] {
   with async.simulate
   with by_default
   with shelf.shelf(rows())
-  with remote.service(stock_main.answer)
+  with http.answered(stock_main.answer)
   with taking.in_memory
   requests.map(fn(request) main.answer(request))
 }
@@ -77,7 +77,7 @@ test "when the stock service fails, the caller of the order gets 503 and what we
   let response = async.simulate {
     with by_default
     with taking.in_memory
-    remote.service(fn(_) http.response(502, "down")) { main.answer(place("tea", 1)) }
+    http.answered(fn(_) http.response(502, "down")) { main.answer(place("tea", 1)) }
   }
   // The text of the problem of the order service, whose own call got 502 without a text.
   let message = "the service answered 502"
@@ -93,7 +93,7 @@ test "when the stock service does not answer within 30 seconds, the order gets 5
   let response = async.simulate {
     with by_default
     with taking.in_memory
-    remote.service(slow) { main.answer(place("tea", 1)) }
+    http.answered(slow) { main.answer(place("tea", 1)) }
   }
   let message = match remote.read(orders_api.api(), Ok(response)) {
     Err(Refused { status: 503, message }) => message
@@ -111,7 +111,7 @@ test "the 503 keeps the request-id of the order, and the stock service does not 
   let response = async.simulate {
     with by_default
     with taking.in_memory
-    remote.service(seen) { main.answer(order) }
+    http.answered(seen) { main.answer(order) }
   }
   assert(response.status == 503)
   assert(remote.request_id(response) == Some("3fa9c0d2e1b4a7f6"))

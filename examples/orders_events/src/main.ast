@@ -2,8 +2,9 @@
 
 import std/async with Async
 import std/env with Env, EnvError
-import std/http with HttpError, HttpServer, Request, Response
-import std/json with DecodeError
+import std/http with HttpError, HttpServer, Refusal, Request, Response, Route
+import std/http/route
+import std/json with Encode
 import std/kafka with Kafka, KafkaError, Message, Messages
 import std/random with Random
 import std/uuid
@@ -14,28 +15,17 @@ import events with OrderPlaced
 type NewOrder = { customer: String, item: String, quantity: i32 }
   deriving (Eq, Debug, Codec)
 
-/// Answers `POST /orders`. An order is taken when Kafka keeps its event.
-fn answer(request: Request) -> Response does Messages, Random, Fail[KafkaError] {
-  if request.method != Post || request.path() != "/orders" {
-    return http.response(404, "not found")
-  }
-  let read: Result[NewOrder, DecodeError] =
-    try json.decode_text(String.from_bytes(request.body).unwrap_or(""))
-  match read {
-    Err(problem) => http.response(400, "${problem}")
-    Ok(order) => {
-      let id = "${uuid.new_random()}"
-      let place = kafka.send(
-        events.message(OrderPlaced {
-          id,
-          customer: order.customer,
-          item: order.item,
-          quantity: order.quantity,
-        }),
-      )
-      http.json(202, "{\"id\":\"${id}\",\"event\":\"${place}\"}")
-    }
-  }
+/// What a customer gets for it: the number of the order, and where its event is.
+type Taken = { id: String, event: String } deriving (Codec)
+
+fn routes() -> Array[Route[(Messages, Random)]] { [route.post("/orders", take)] }
+
+/// An order is taken when Kafka keeps its event.
+fn take(request: Request) -> Response does Messages, Random, Fail[Refusal], Fail[KafkaError] {
+  let NewOrder { customer, item, quantity } = request.read_json()
+  let id = "${uuid.new_random()}"
+  let place = kafka.send(events.message(OrderPlaced { id, customer, item, quantity }))
+  http.json(202, Taken { id, event: "${place}" })
 }
 
 fn main() -> Unit
@@ -43,33 +33,28 @@ fn main() -> Unit
     Fail[HttpError] {
   with kafka.connect(Env.var("KAFKA_SERVERS"))
   Console.print_line("the service is at http://127.0.0.1:8085")
-  http.serve("127.0.0.1:8085", answer)
+  http.serve("127.0.0.1:8085", routes())
 }
 
 /// Answers a request with topics that are only in memory, and gives the messages as well.
-fn posted(text: String) -> (Response, Array[Message]) {
-  let request = http.request(Post, "/orders").with_text(text)
+fn posted[T: Encode](order: T) -> (Response, Array[Message]) does Fail[String] {
   let (answered, messages) = kafka.in_memory([], fn() {
-    let answered: Result[Response, KafkaError] = try handle answer(request) {
+    try handle http.answer(routes(), http.request(Post, "/orders").with_json(order)) {
       Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
     }
-    answered
   })
-  match answered {
-    Ok(response) => (response, messages)
-    Err(error) => panic("${error}")
-  }
+  (answered?, messages)
 }
 
 test "an order is taken with an event of its customer" {
-  let (response, messages) = posted("{\"customer\":\"Ada\",\"item\":\"tea\",\"quantity\":2}")
+  let (response, messages) = posted(NewOrder { customer: "Ada", item: "tea", quantity: 2 })
   assert(response.status == 202)
   assert(messages.map(fn(message) message.topic) == ["orders"])
   assert(messages.map(fn(message) message.key) == [Some("Ada".to_bytes())])
 }
 
 test "what is no order gives no event" {
-  let (response, messages) = posted("{\"customer\":\"Ada\"}")
-  assert(response.status == 400)
+  let (response, messages) = posted(Map.from_array([("customer", "Ada")]))
+  assert(response.status == 422)
   assert(messages.is_empty())
 }

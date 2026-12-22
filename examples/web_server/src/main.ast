@@ -6,10 +6,9 @@
 import std/async with Async
 import std/clock with Duration
 import std/files with Files
-import std/http with Header, HttpError, HttpParts, HttpServer, Request, Response
-
-/// The folder whose files `/files/` sends.
-let folder = "examples/web_server/public"
+import std/http with HttpError, HttpParts, HttpServer, Request, Response, Route
+import std/http/events
+import std/http/route
 
 /// A number that the server remembers between requests.
 pub effect Counter {
@@ -27,112 +26,49 @@ pub fn counting[T, E](body: fn() -> T does (Counter, E)) -> T does E {
   }
 }
 
-/// Answers `/hello`, `/count`, and every other path with 404.
-pub fn answer(request: Request) -> Response does Counter {
-  match http.path(request) {
-    "/hello" => {
-      let name = match http.query(request, "name") {
-        Some(name) => name
-        None => "world"
-      }
-      http.response(200, "hello ${name}")
-    }
-    "/count" => http.response(200, "count ${Counter.next()}")
-    _ => http.response(404, "not found")
-  }
-}
-
-/// The content type for a file name, from its extension.
-pub fn content_type(name: String) -> String {
-  if name.ends_with(".html") {
-    "text/html; charset=utf-8"
-  } else if name.ends_with(".css") {
-    "text/css; charset=utf-8"
-  } else if name.ends_with(".js") {
-    "text/javascript; charset=utf-8"
-  } else if name.ends_with(".json") {
-    "application/json"
-  } else if name.ends_with(".txt") {
-    "text/plain; charset=utf-8"
-  } else {
-    "application/octet-stream"
-  }
+/// The greeting and the counter. The effects of the other routes are open, so a test needs none.
+pub fn small[E]() -> Array[Route[(Counter, E)]] {
+  [
+    route.get("/hello", fn(request) {
+      http.response(200, "hello ${request.query("name").unwrap_or("world")}")
+    }),
+    route.get("/count", fn(_) http.response(200, "count ${Counter.next()}")),
+  ]
 }
 
 /// Sends an event each second until the client goes away, which cancels the task.
-fn send_events() -> Response does Async, HttpParts, Fail[HttpError] {
-  let headers = [
-    Header { name: "content-type", value: "text/event-stream" },
-    Header { name: "cache-control", value: "no-cache" },
-  ]
-  http.response_stream(200, headers, fn(out) {
-    let mut second = 0
+fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
+  let mut second = 0
+  events.response(fn(send) {
     while true {
-      out.write_text("data: ${second}\n\n")
+      send(events.json(second))
       Async.sleep(Duration.seconds(1))
       second = second + 1
     }
   })
 }
 
-/// Answers `/files/` and `/events` in parts, and the other paths with `answer`.
-fn route(request: Request) -> Response does Async, Counter, Files, HttpParts, Fail[HttpError] {
-  let path = http.path(request)
-  if path == "/events" {
-    send_events()
-  } else if path == "/files" || path.starts_with("/files/") {
-    let name = path.strip_prefix("/files").unwrap_or("")
-    let inner = Request {
-      method: request.method,
-      url: if name.is_empty() { "/" } else { name },
-      headers: request.headers,
-      body: [],
-    }
-    files.page(folder, inner)
-  } else {
-    answer(request)
-  }
-}
-
 fn main() -> Unit does Files, HttpParts, HttpServer, Async, Fail[HttpError] {
-  counting { http.serve("127.0.0.1:8081", route) }
+  let routes: Array[Route[(Counter, Async, Files, HttpParts)]] = small().concat([
+    route.get("/events", ticks),
+    route.files("/files", "examples/web_server/public"),
+  ])
+  counting { http.serve("127.0.0.1:8081", routes) }
 }
 
-test "the request function answers the three paths directly" {
-  let greetings = counting {
-    (
-      answer(http.request(Get, "/hello?name=Ada%20Lovelace")),
-      answer(http.request(Get, "/hello")),
-      answer(http.request(Get, "/missing")),
-    )
-  }
-  let (named, unnamed, missing) = greetings
-  assert(named.status == 200)
-  assert((try named.text()) == Ok("hello Ada Lovelace"))
-  assert(unnamed.status == 200)
-  assert((try unnamed.text()) == Ok("hello world"))
-  assert(missing.status == 404)
-  assert((try missing.text()) == Ok("not found"))
+fn ask(path: String) -> Response does Counter, Fail[String] {
+  http.answer(small(), http.request(Get, path))
+}
+
+test "the routes answer without a server" {
+  with counting
+  assert(ask("/hello?name=Ada%20Lovelace").text() == "hello Ada Lovelace")
+  assert(ask("/hello").text() == "hello world")
+  assert(ask("/missing").status == 404)
 }
 
 test "the handler keeps the counter between requests" {
-  let first = counting { answer(http.request(Get, "/count")) }
-  assert(first.status == 200)
-  assert((try first.text()) == Ok("count 1"))
-  let (second, third, greeting) = counting {
-    (
-      answer(http.request(Get, "/count")),
-      answer(http.request(Get, "/count")),
-      answer(http.request(Get, "/hello?name=Sam")),
-    )
-  }
-  assert((try second.text()) == Ok("count 1"))
-  assert((try third.text()) == Ok("count 2"))
-  assert((try greeting.text()) == Ok("hello Sam"))
-}
-
-test "files get the content type of their extension" {
-  assert(content_type("index.html") == "text/html; charset=utf-8")
-  assert(content_type("data.json") == "application/json")
-  assert(content_type("photo.jpeg") == "application/octet-stream")
+  let first = counting { ask("/count").text() }
+  let next = counting { (ask("/count").text(), ask("/count").text()) }
+  assert(first == "count 1" && next == ("count 1", "count 2"))
 }

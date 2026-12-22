@@ -5,22 +5,8 @@
 import exchange_web/app
 import main
 import sim
-import std/http with Http, HttpParts
-import std/remote
+import std/http with Http
 import ui/visit
-
-/// `HttpParts` for code that never answers a request in parts.
-fn without_parts[T, E](body: fn() -> T does (HttpParts, E)) -> T does E {
-  handle body() {
-    HttpParts.listen(_) => panic("nothing is sent in parts")
-    HttpParts.answer(_, _, _) => panic("nothing is sent in parts")
-    HttpParts.send(_) => panic("nothing is sent in parts")
-    HttpParts.write(_, _) => panic("nothing is sent in parts")
-    HttpParts.end(_) => panic("nothing is sent in parts")
-    HttpParts.reply(_) => panic("nothing is sent in parts")
-    HttpParts.stop(_) => panic("nothing is sent in parts")
-  }
-}
 
 /// `Http` for a route that only uses the service's in-process calls.
 fn without_http[T, E](body: fn() -> T does (Http, E)) -> T does E {
@@ -33,9 +19,9 @@ fn without_http[T, E](body: fn() -> T does (Http, E)) -> T does E {
 
 test "the trading floor page validates, submits, and cancels against the real exchange" {
   let opened = sim.simulated(0, fn() {
-    without_parts(fn() {
+    http.without_server(fn() {
       without_http(fn() {
-        remote.service(fn(request) main.exchange_answer(request), fn() {
+        http.answered(fn(request) main.exchange_answer(request), fn() {
           visit.open(app.app(), "/")
         })
       })
@@ -47,9 +33,9 @@ test "the trading floor page validates, submits, and cancels against the real ex
   assert(opened.shows("No trades yet."))
 
   let refused = sim.simulated(0, fn() {
-    without_parts(fn() {
+    http.without_server(fn() {
       without_http(fn() {
-        remote.service(fn(request) main.exchange_answer(request), fn() {
+        http.answered(fn(request) main.exchange_answer(request), fn() {
           visit.open(app.app(), "/").type_into("Price", "1.234").click("Submit order")
         })
       })
@@ -59,9 +45,9 @@ test "the trading floor page validates, submits, and cancels against the real ex
   assert(!refused.shows("Order 1:"))
 
   let submitted = sim.simulated(0, fn() {
-    without_parts(fn() {
+    http.without_server(fn() {
       without_http(fn() {
-        remote.service(fn(request) main.exchange_answer(request), fn() {
+        http.answered(fn(request) main.exchange_answer(request), fn() {
           visit
             .open(app.app(), "/")
             .type_into("Price", "1.234")
@@ -77,9 +63,9 @@ test "the trading floor page validates, submits, and cancels against the real ex
   assert(submitted.shows("Cash 100000 (held 10)"))
 
   let cancelled = sim.simulated(0, fn() {
-    without_parts(fn() {
+    http.without_server(fn() {
       without_http(fn() {
-        remote.service(fn(request) main.exchange_answer(request), fn() {
+        http.answered(fn(request) main.exchange_answer(request), fn() {
           visit
             .open(app.app(), "/")
             .click("Submit order")

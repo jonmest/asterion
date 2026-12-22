@@ -4,41 +4,38 @@ import std/async with Async
 import std/clock with Clock, Time
 import std/dynamo with Answer, Dynamo, DynamoError, key
 import std/env with Env
-import std/http with Http, HttpError, HttpServer, Request, Response
-import std/json with DecodeError
+import std/http with Http, HttpError, HttpServer, Refusal, Request, Response, Route
+import std/http/route
+import std/http/url
 import std/random with Random
 
 import links with Link, NewLink
 
-/// Answers `POST /links`, `GET /links?owner=<name>`, and `GET /<code>`.
-fn answer(request: Request) -> Response does Dynamo, Clock, Fail[DynamoError] {
-  match (request.method, request.path()) {
-    (Post, "/links") => keep(request)
-    (Get, "/links") => match request.query("owner") {
-      Some(owner) => http.json(200, json.encode_text(links.of_owner(owner, request.query("after"))))
-      None => http.response(400, "whose links?")
-    }
-    (Get, path) => match links.visit(http.decode_segment(path.skip(1))) {
-      Some(url) => http.redirect(302, url)
-      None => http.response(404, "there is no such link")
-    }
-    _ => http.response(404, "not found")
-  }
+fn routes() -> Array[Route[(Dynamo, Clock)]] {
+  [
+    route.post("/links", keep),
+    route.get("/links", fn(request) {
+      let of: Search = request.read_query()
+      http.json(200, links.of_owner(of.owner, of.after))
+    }),
+    route.get("/:code", fn(request) {
+      let url =
+        links.visit(request.part("code")).or_fail(http.refusal(404, "there is no such link"))
+      http.redirect(302, url)
+    }),
+  ]
 }
 
-fn keep(request: Request) -> Response does Dynamo, Clock, Fail[DynamoError] {
-  let read: Result[NewLink, DecodeError] =
-    try json.decode_text(String.from_bytes(request.body).unwrap_or(""))
-  match read {
-    Err(problem) => http.response(400, "${problem}")
-    Ok(link) if link.code.is_empty() || link.days < 1 || link.days > 3650 =>
-      http.response(400, "a link needs a code and from 1 to 3650 days")
-    Ok(link) => if links.add(link) {
-      http.response(201, "/${http.encode_segment(link.code)}")
-    } else {
-      http.response(409, "the code `${link.code}` is taken")
-    }
+/// The query of `GET /links?owner=<name>`.
+type Search = { owner: String, after: Option[String] } deriving (Decode)
+
+fn keep(request: Request) -> Response does Dynamo, Clock, Fail[Refusal], Fail[DynamoError] {
+  let link: NewLink = request.read_json()
+  if link.code.is_empty() || link.days < 1 || link.days > 3650 {
+    return http.refuse(422, "a link needs a code and from 1 to 3650 days")
   }
+  if !links.add(link) { return http.refuse(409, "the code `${link.code}` is taken") }
+  http.response(201, url.path([link.code]))
 }
 
 fn main() -> Unit
@@ -46,7 +43,7 @@ fn main() -> Unit
   with dynamo.connect(dynamo.options_from_env())
   if dynamo.create_table(links.table()) { Console.print_line("made the table `links`") }
   Console.print_line("the service is at http://127.0.0.1:8085")
-  http.serve("127.0.0.1:8085", answer)
+  http.serve("127.0.0.1:8085", routes())
 }
 
 /// Answers as a table would in which only the code `tea` is taken.
@@ -67,26 +64,22 @@ fn small_table(request: dynamo.Request) -> Answer does Fail[DynamoError] {
 }
 
 /// What the service answers at the start of 1970.
-fn answered(request: Request) -> Response {
-  let answered = handle dynamo.answered(small_table, fn() try answer(request)) {
+fn answered(request: Request) -> Response does Fail[String] {
+  handle dynamo.answered(small_table, fn() http.answer(routes(), request)) {
     Clock.now() => resume(Time.from_unix_millis(0))
-  }
-  match answered {
-    Ok(response) => response
-    Err(error) => panic("${error}")
   }
 }
 
 test "a link is kept, or refused with the reason" {
   let posted = fn(code: String, days: i64) {
     let link = NewLink { code, url: "https://example.com", owner: "ada", days }
-    answered(http.request(Post, "/links").with_text(json.encode_text(link)))
+    answered(http.request(Post, "/links").with_json(link))
   }
   assert(posted("milk & tea", 7).status == 201)
-  assert((try posted("milk & tea", 7).text()) == Ok("/milk%20%26%20tea"))
+  assert(posted("milk & tea", 7).text() == "/milk%20%26%20tea")
   assert(posted("tea", 7).status == 409)
-  assert(posted("milk", 0).status == 400)
-  assert(answered(http.request(Post, "/links").with_text("{}")).status == 400)
+  assert(posted("milk", 0).status == 422)
+  assert(answered(http.request(Post, "/links").with_json(())).status == 422)
 }
 
 test "a link leads to its URL, and one that is not there to a 404" {
@@ -96,11 +89,8 @@ test "a link leads to its URL, and one that is not there to a 404" {
 }
 
 test "the links of an owner say where the next ones begin" {
-  let listed = answered(http.request(Get, "/links?owner=ada"))
   assert(
-    (try listed.text())
-      == Ok(
-        "{\"links\":[{\"code\":\"tea\",\"url\":\"https://example.com\",\"owner\":\"ada\",\"visits\":\"1\",\"ends\":\"99\"}],\"after\":\"tea\"}",
-      ),
+    answered(http.request(Get, "/links?owner=ada")).text()
+      == "{\"links\":[{\"code\":\"tea\",\"url\":\"https://example.com\",\"owner\":\"ada\",\"visits\":\"1\",\"ends\":\"99\"}],\"after\":\"tea\"}",
   )
 }

@@ -1,7 +1,7 @@
 //! Tests of the first page that a server writes: its loads are done in the server, and the page
 //! starts from the same session with the answers that the server wrote into it.
 
-import std/http with Header, HttpError, Request, Response
+import std/http with HttpError, Request, Response
 import std/remote
 import answers
 import components with Call, View, keyed
@@ -92,16 +92,10 @@ test "a first page sends no call that changes something" {
 
 // [PRG-22]
 test "a call of the first page carries the cookie and the authorization of the page's request" {
-  let page_request = Request {
-    method: Get,
-    url: "/",
-    headers: [
-      Header { name: "Cookie", value: "who=ada" },
-      Header { name: "accept", value: "text/html" },
-      Header { name: "authorization", value: "Bearer 7" },
-    ],
-    body: [],
-  }
+  let page_request = http.request(Get, "/")
+    |> http.with_header("Cookie", "who=ada")
+    |> http.with_header("accept", "text/html")
+    |> http.with_header("authorization", "Bearer 7")
   let call = http.request(Get, "/api/count?n=1").with_header("api-version", "1")
   let sent = screen.sent_by(page_request, call)
   assert(http.header(sent, "cookie") == Some("who=ada"))

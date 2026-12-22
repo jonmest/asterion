@@ -11,7 +11,7 @@ import ui/visit
 fn pretend[T, E](name: Option[String], body: fn() -> T does (Http, E)) -> T does E {
   let mut who = name
   let mut projects = [Project { id: 1, title: "Tea", owner: "Bo", stage: Planned }]
-  handle remote.service(route, body) {
+  handle http.answered(route, body) {
     Board.me() => resume(who)
     Board.sign_in(name, password) => {
       let fits = "${name}" == "Ada" && board_api.secret(password) == "correct horse"

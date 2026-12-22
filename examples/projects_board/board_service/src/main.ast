@@ -13,7 +13,8 @@ import std/clock with Clock
 import std/console with Console, StandardError
 import std/env with Env, EnvError
 import std/files with FileError, Files
-import std/http with Http, HttpError, HttpParts, HttpServer, HttpsServer, Request, Response, TlsKeys
+import std/http with Http, HttpError, HttpParts, HttpServer, HttpSetup, Request, Response, TlsKeys
+import std/http/route
 import std/json
 import std/log with Log
 import std/random with Random
@@ -30,13 +31,12 @@ fn keys() -> Option[TlsKeys] does Env {
   }
 }
 
-/// Answers a request, and writes a line about it into the log.
-fn route(
+/// The API, and the files of the page for every other path.
+fn answer(
   folder: String,
   request: Request,
   connection: Connection,
 ) -> Response does Store, Log, Clock, Random, Files, Http, HttpParts, Async, Fail[HttpError] {
-  with log.request(request)
   match routes.answer(request, connection) {
     Some(response) => response
     None => site.answer(folder, request)
@@ -44,7 +44,7 @@ fn route(
 }
 
 fn main() -> Unit
-  does Env, Console, StandardError, Clock, Random, Files, Http, HttpParts, HttpServer, HttpsServer,
+  does Env, Console, StandardError, Clock, Random, Files, Http, HttpParts, HttpServer, HttpSetup,
     Async, Fail[EnvError], Fail[FileError], Fail[HttpError] {
   with log.to_standard_error(Info, ByTerminal)
   let address = Env.var("BOARD_ADDRESS")
@@ -54,14 +54,19 @@ fn main() -> Unit
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with store.holding(start, fn(stored) files.save_text(data, json.encode_text(stored)), changes)
-  match keys() {
-    Some(keys) => {
-      Console.print_line("the board is at https://${address}")
-      http.serve_tls(address, keys, fn(request) route(folder, request, Tls))
-    }
-    None => {
-      Console.print_line("the board is at http://${address}")
-      http.serve(address, fn(request) route(folder, request, Plain))
-    }
+  let (scheme, connection, settings) = match keys() {
+    Some(keys) => ("https", Connection.Tls, http.settings().with_keys(keys))
+    None => ("http", Connection.Plain, http.settings())
   }
+  Console.print_line("the board is at ${scheme}://${address}")
+  let board = [route.all(fn(request) answer(folder, request, connection))]
+  http.serve_with(
+    address,
+    settings,
+    board
+      |> route.around_all(fn(request, next) {
+        with log.request(request)
+        next()
+      }),
+  )
 }
