@@ -148,7 +148,7 @@ fn an_update_keeps_fields_without_values() {
         "a".repeat(90)
     );
     let broken = format!(
-        "fn f(p: P) -> P {{\n  {{\n    p with\n      {},\n      x,\n  }}\n}}\n",
+        "fn f(p: P) -> P {{\n  {{ p with\n    {},\n    x,\n  }}\n}}\n",
         "a".repeat(90)
     );
     assert_eq!(tidy(&long), broken);
@@ -189,7 +189,7 @@ fn effects_that_do_not_fit_fill_the_next_lines() {
                    Fail[HttpError]";
     let code = format!("fn main() -> Unit does {effects} {{\n  run()\n}}\n");
     let filled = "fn main() -> Unit\n  does Env, Console, Clock, Files, Http, HttpServer, Async, \
-                  Fail[String], Fail[FileError],\n    Fail[HttpError] {\n  run()\n}\n";
+                  Fail[String], Fail[FileError],\n    Fail[HttpError]\n{\n  run()\n}\n";
     assert_eq!(tidy(&code), filled);
     let short = "fn main() -> Unit does Env, Fail[FileError], Fail[HttpError] { run() }\n";
     assert_eq!(tidy(short), short);
@@ -208,7 +208,7 @@ fn a_long_signature_puts_each_parameter_on_a_line() {
     let code = "fn position_from[T, E](items: List[T], condition: fn(T) -> Bool does E, start_index: \
                 usize) -> Option[usize] does E { f() }\n";
     let broken = "fn position_from[T, E](\n  items: List[T],\n  condition: fn(T) -> Bool does E,\n  \
-                  start_index: usize,\n) -> Option[usize] does E { f() }\n";
+                  start_index: usize,\n) -> Option[usize] does E {\n  f()\n}\n";
     assert_eq!(tidy(code), broken);
 }
 
@@ -221,7 +221,7 @@ fn effects_hang_when_the_closing_line_is_too_long() {
         "fn serve_all_of_them(first_item: Array[Item], second_item: Array[Item]) -> Unit does {effects} {{ f() }}\n"
     );
     let hung = format!(
-        "fn serve_all_of_them(\n  first_item: Array[Item],\n  second_item: Array[Item],\n) -> Unit\n  does {effects_first},\n    Fail[HttpError] {{ f() }}\n"
+        "fn serve_all_of_them(\n  first_item: Array[Item],\n  second_item: Array[Item],\n) -> Unit\n  does {effects_first},\n    Fail[HttpError]\n{{\n  f()\n}}\n"
     );
     assert_eq!(tidy(&code), hung);
 }

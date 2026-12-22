@@ -9,9 +9,14 @@ import util/json as j
 
 // about f
 
-pub(pkg) fn f[T: Eq + Hash](a: T, mut b: local List[T]) -> T does Http, Log, E { a }
+pub(pkg) fn f[T: Eq + Hash](a: T, mut b: local List[T]) -> T does Http, Log, E {
+  a
+}
 fn empty() -> Unit {}
-fn one_line() -> i32 { let a = 1; a + 2 }
+fn one_line() -> i32 {
+  let a = 1
+  a + 2
+}
 pub type Status = Open | Paid deriving (Eq)
 type Long =
   | FirstAlternative { id: OrderId, items: List[Item] }
@@ -30,7 +35,10 @@ type Q = {
   y: f64,
 }
 type F = fn(i32, i32) -> i32 does (Http, Log)
-effect State[S] { fn get() -> S; fn put(s: S) -> Unit }
+effect State[S] {
+  fn get() -> S
+  fn put(s: S) -> Unit
+}
 fn g() -> Unit {
   let x = -1 * (2 + 3) // why
   let total =
@@ -47,11 +55,14 @@ fn g() -> Unit {
     5,
   )
   x |> f(_, 1) |> g()?
-  let saved = try { check(order); save(order) }
+  let saved = try {
+    check(order)
+    save(order)
+  }
   x
-    // explain
-    |> f() // trailing
-    |> g()?
+  // explain
+  |> f() // trailing
+  |> g()?
   items.filter(fn(a) a.ok).map(fn(a) a.value)
   items
     .filter(fn(item) item.is_available)
@@ -67,7 +78,13 @@ fn g() -> Unit {
   } else {
     another_long_function_name(c, d, e)
   }
-  match status { Open => 1, Paid if x > 2 => { f(); 2 } }
+  match status {
+    Open => 1
+    Paid if x > 2 => {
+      f()
+      2
+    }
+  }
   match status {
     Open => 1 // one
     // two
@@ -81,7 +98,10 @@ fn g() -> Unit {
     s.spawn(fn() work(3))
     s.join_everything()
   })
-  handle run() { Http.get(url) => resume(url), return x => x }
+  handle run() {
+    Http.get(url) => resume(url)
+    return x => x
+  }
   f(
     a, /* odd */
     b,
@@ -107,5 +127,8 @@ test "adds" { assert(1 + 1 == 2) }
 impl[T: Eq] Eq for List[T] { fn eq(self, other: Self) -> Bool { true } }
 extern "js" { fn now() -> f64 }
 fn main() -> Unit
-  does Env, Net, ForeignCode, Async, Console, Random, Clock, Files, StartupFailures { run() }
+  does Env, Net, ForeignCode, Async, Console, Random, Clock, Files, StartupFailures
+{
+  run()
+}
 // the end

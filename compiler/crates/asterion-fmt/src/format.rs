@@ -2,7 +2,7 @@
 
 use asterion_syntax::{SyntaxElement, SyntaxError, SyntaxKind, SyntaxNode, SyntaxToken};
 
-use crate::{doc, rules};
+use crate::{print, rules};
 
 /// The length that lines should not exceed.
 const WIDTH: usize = 100;
@@ -25,7 +25,7 @@ pub fn format(text: &str) -> Result<String, FormatError> {
     if !parsed.errors().is_empty() {
         return Err(FormatError::Syntax(parsed.errors().to_vec()));
     }
-    let formatted = doc::print(&rules::file(&parsed.syntax()), WIDTH);
+    let formatted = print::print(&rules::file(&parsed.syntax()), WIDTH);
     let again = asterion_syntax::parse(&formatted);
     if again.errors().is_empty() && content(&again.syntax()) == content(&parsed.syntax()) {
         Ok(formatted)

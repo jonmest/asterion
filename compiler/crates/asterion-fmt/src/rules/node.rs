@@ -2,9 +2,10 @@
 
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
-use super::{chains, declarations};
-use crate::doc::Doc;
-use crate::{comments, lists};
+use super::{arguments, chains, declarations, records};
+use crate::comments;
+use crate::doc::{Doc, Moves};
+use crate::lists::{self, SHORT};
 
 /// Formats any node.
 pub(crate) fn node(node: &SyntaxNode) -> Doc {
@@ -19,10 +20,10 @@ pub(crate) fn node(node: &SyntaxNode) -> Doc {
         return declarations::function(node);
     }
     if kind == SyntaxKind::UpdateExpr {
-        return lists::update(node);
+        return records::update(node);
     }
     if kind == SyntaxKind::ArgList {
-        return lists::arguments(node);
+        return arguments::arguments(node);
     }
     if let Some(style) = lists::style(kind) {
         return lists::list(node, style);
@@ -30,8 +31,11 @@ pub(crate) fn node(node: &SyntaxNode) -> Doc {
     if let Some(chain) = chains::chain(node) {
         return chain;
     }
-    if kind == SyntaxKind::IfExpr {
-        return if_expr(node).group();
+    if matches!(
+        kind,
+        SyntaxKind::IfExpr | SyntaxKind::ForExpr | SyntaxKind::WhileExpr | SyntaxKind::Test
+    ) {
+        return with_blocks(node).group_within(SHORT);
     }
     spaced(node)
 }
@@ -72,7 +76,7 @@ fn join_with(
         previous = Some(kind);
         match child {
             SyntaxElement::Node(child) if is_value => {
-                parts.push(Doc::Value(Box::new(format(&child))));
+                parts.push(value(&child, format(&child)));
             }
             SyntaxElement::Node(child) => parts.push(format(&child)),
             SyntaxElement::Token(token) => parts.push(Doc::text(token.text().trim_end())),
@@ -85,8 +89,22 @@ fn join_with(
     Doc::Concat(parts)
 }
 
-/// The blocks of an `if` are either all on one line or all on several.
-fn if_expr(node: &SyntaxNode) -> Doc {
+/// What stands after `=` or `=>`. A pipeline over several lines begins on a line of its own, so that
+/// all of its steps stand under each other.
+pub(super) fn value(node: &SyntaxNode, content: Doc) -> Doc {
+    Doc::Value {
+        content: Box::new(content),
+        moves: if chains::is_pipeline(node) {
+            Moves::ToStandAlone
+        } else {
+            Moves::ToStayWhole
+        },
+    }
+}
+
+/// Formats an `if`, `for`, `while`, or `test`, whose blocks are either all on one line together with
+/// what is before them, or all on several.
+fn with_blocks(node: &SyntaxNode) -> Doc {
     if comments::direct_comments(node).next().is_some() {
         return comments::verbatim(node);
     }
@@ -96,7 +114,7 @@ fn if_expr(node: &SyntaxNode) -> Doc {
         |child| {
             let kind = child.kind();
             if kind == SyntaxKind::IfExpr {
-                return if_expr(child);
+                return with_blocks(child);
             }
             match lists::style(kind) {
                 Some(style) if kind == SyntaxKind::Block => lists::ungrouped(child, style),

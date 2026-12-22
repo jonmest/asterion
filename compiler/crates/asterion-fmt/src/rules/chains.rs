@@ -2,10 +2,15 @@
 //!
 //! Chains are collected in loops, because they can be much longer than code is deep.
 
+use std::mem;
+use std::rc::Rc;
+
 use asterion_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
+use super::arguments;
 use crate::comments::{self, Between};
-use crate::doc::Doc;
+use crate::doc::{Doc, Hug, Whole};
+use crate::lists::SHORT;
 
 /// Operators that group with each other.
 const LEVELS: &[&[SyntaxKind]] = &[
@@ -30,17 +35,13 @@ const RANGES: &[SyntaxKind] = &[SyntaxKind::DotDot, SyntaxKind::DotDotEq];
 /// At the start of a line, `-` would begin a new statement (GRM-02). `||` stays at the end too.
 const AT_LINE_END: &[SyntaxKind] = &[SyntaxKind::Minus, SyntaxKind::PipePipe];
 
-/// From how many calls on, a chain may be split.
+/// From how many calls on, a chain may be split, and is if it is not short.
 const MANY_CALLS: usize = 3;
 
 /// Formats `node` if it is a chain.
 pub(super) fn chain(node: &SyntaxNode) -> Option<Doc> {
-    let first = node.first_child();
     let kind = node.kind();
-    let is_pipeline = kind == SyntaxKind::PipeExpr
-        || kind == SyntaxKind::QuestionExpr
-            && first.is_some_and(|first| first.kind() == SyntaxKind::PipeExpr);
-    let formatted = if is_pipeline {
+    let formatted = if is_pipeline(node) {
         pipeline(node)
     } else if kind == SyntaxKind::BinaryExpr {
         operators(node)
@@ -52,18 +53,32 @@ pub(super) fn chain(node: &SyntaxNode) -> Option<Doc> {
     Some(formatted.unwrap_or_else(|| comments::verbatim(node)))
 }
 
-/// Formats `a + b - c`. Returns `None` if there are comments inside.
+/// Whether this is `x |> f()`, which may have a `?` after it.
+pub(super) fn is_pipeline(node: &SyntaxNode) -> bool {
+    node.kind() == SyntaxKind::PipeExpr
+        || node.kind() == SyntaxKind::QuestionExpr
+            && node
+                .first_child()
+                .is_some_and(|first| first.kind() == SyntaxKind::PipeExpr)
+}
+
+/// Formats `a + b - c`. If there is only one operator, and a list or a record that takes several lines
+/// after it, that begins on the line of the operator. Returns `None` if there are comments inside.
 fn operators(node: &SyntaxNode) -> Option<Doc> {
     let level = LEVELS
         .iter()
         .find(|level| operator(node, level).is_some())?;
     let mut rest = Vec::new();
     let mut current = node.clone();
+    let mut last = None;
     while let Some(operator) = operator(&current, level) {
         if comments::direct_comments(&current).next().is_some() {
             return None;
         }
-        let right = super::node(&current.last_child()?);
+        let right = current.last_child()?;
+        let is_list = arguments::joins_brackets(&right);
+        let right = Doc::Shared(Rc::new(super::node(&right)));
+        last = (rest.is_empty() && is_list).then(|| (operator.text().to_owned(), right.clone()));
         let sign = Doc::text(operator.text());
         rest.push(if RANGES.contains(&operator.kind()) {
             [sign, right].into()
@@ -75,7 +90,20 @@ fn operators(node: &SyntaxNode) -> Option<Doc> {
         current = current.first_child()?;
     }
     rest.reverse();
-    Some(Doc::from([super::node(&current), Doc::Concat(rest).indent()]).group())
+    let start = Doc::Shared(Rc::new(super::node(&current)));
+    let lines = Doc::from([start.clone(), Doc::Concat(rest).indent()]).group();
+    Some(match last {
+        Some((sign, right)) if !start.forces_break() => Doc::Hug(Box::new(Hug {
+            before: [start, Doc::text(format!(" {sign} "))].into(),
+            last: right.clone(),
+            otherwise: lines,
+            whole: Some(Whole {
+                content: [Doc::text(format!("{sign} ")), right].into(),
+                levels: 1,
+            }),
+        })),
+        _ => lines,
+    })
 }
 
 /// The operator of `node` if it is one of `level`.
@@ -87,7 +115,8 @@ fn operator(node: &SyntaxNode, level: &[SyntaxKind]) -> Option<SyntaxToken> {
     tokens.find(|token| level.contains(&token.kind()))
 }
 
-/// Formats `x |> f() |> g()?`. Returns `None` if there are comments in unusual places.
+/// Formats `x |> f() |> g()?`. On several lines, each `|>` stands under the start of `x`, but a
+/// single step may start on the line of `x` and end on another one. Returns `None` if there are comments in unusual places.
 fn pipeline(node: &SyntaxNode) -> Option<Doc> {
     let mut stages = Vec::new();
     let mut breaks = false;
@@ -106,7 +135,7 @@ fn pipeline(node: &SyntaxNode) -> Option<Doc> {
             let mut stage = leading;
             stage.extend([Doc::text("|> "), super::node(&current.last_child()?)]);
             stage.push(Doc::text("?".repeat(questions)));
-            stages.push((trailing, Doc::Concat(stage)));
+            stages.push((trailing, Doc::Shared(Rc::new(Doc::Concat(stage)))));
             questions = 0;
         } else {
             break;
@@ -114,12 +143,27 @@ fn pipeline(node: &SyntaxNode) -> Option<Doc> {
         current = current.first_child()?;
     }
     stages.reverse();
+    let start = Doc::Shared(Rc::new(super::node(&current)));
     let line = if breaks { Doc::HardLine } else { Doc::Line };
+    let only = match stages.as_slice() {
+        [(_, stage)] if !breaks && !start.forces_break() => Some(stage.clone()),
+        _ => None,
+    };
     let stages = stages
         .into_iter()
         .flat_map(|(trailing, stage)| [Doc::Concat(trailing), line.clone(), stage])
         .collect();
-    Some(Doc::from([super::node(&current), Doc::Concat(stages).indent()]).group())
+    let lines = Doc::from([start.clone(), Doc::Concat(stages)]).group();
+    // `orders() |> route.around(fn(request, next) {` can be the start of several lines.
+    Some(match only {
+        Some(last) => Doc::Hug(Box::new(Hug {
+            before: [start, " ".into()].into(),
+            last,
+            otherwise: lines,
+            whole: None,
+        })),
+        None => lines,
+    })
 }
 
 fn first_is_pipeline(node: &SyntaxNode) -> bool {
@@ -148,8 +192,16 @@ struct Link {
     trailing: Vec<Doc>,
     parts: Vec<Doc>,
     kind: LinkKind,
-    /// Whether it started a line.
-    breaks_before: bool,
+    start: Start,
+}
+
+/// Where a link was written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Start {
+    SameLine,
+    OwnLine,
+    /// On a line of its own, with comments before it.
+    AfterComments,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -184,24 +236,51 @@ fn calls(node: &SyntaxNode) -> Option<Doc> {
     links.reverse();
     let mut head = vec![super::node(&current)];
     head.extend(suffixes.into_iter().rev());
-    // `List.of(1)` stays together.
-    let on_type = current
-        .first_token()
-        .is_some_and(|name| name.kind() == SyntaxKind::UpperIdent);
-    let is_constructor = |link: &Link| link.kind == LinkKind::Call && !link.breaks_before;
-    if on_type && links.first().is_some_and(is_constructor) {
+    // `List.of(1)` and `json.encode(a)` stay together.
+    let is_function =
+        |link: &Link| link.kind == LinkKind::Call && link.start != Start::AfterComments;
+    let has_function = has_functions(&current) && links.first().is_some_and(is_function);
+    if has_function {
         head.extend(links.remove(0).parts);
     }
-    Some(join_links(head, links))
+    let calls_in_head = usize::from(has_function || kind == LinkKind::Call);
+    Some(join_links(head, links, calls_in_head))
+}
+
+/// Whether this is a type or an imported module, whose functions are called with its name.
+fn has_functions(value: &SyntaxNode) -> bool {
+    let Some(name) = value.first_token() else {
+        return false;
+    };
+    if name.kind() == SyntaxKind::UpperIdent {
+        return true;
+    }
+    let root = value.ancestors().last();
+    let mut imports = root
+        .iter()
+        .flat_map(SyntaxNode::children)
+        .take_while(|child| child.kind() == SyntaxKind::Import);
+    value.kind() == SyntaxKind::NameExpr
+        && imports.any(|import| {
+            let words = asterion_syntax::child_tokens(&import);
+            let last = words
+                .filter(|word| word.kind() == SyntaxKind::LowerIdent)
+                .last();
+            last.is_some_and(|last| last.text() == name.text())
+        })
 }
 
 /// Reads `.name`, which is followed by `suffixes`.
 fn link(field: &SyntaxNode, kind: LinkKind, suffixes: Vec<Doc>) -> Option<Link> {
     let dot = token(field, SyntaxKind::Dot)?;
     let Between { trailing, leading } = comments::comments_before(field, &dot)?;
-    let breaks_before = (kind == LinkKind::Call && comments::breaks_before(&dot))
-        || !trailing.is_empty()
-        || !leading.is_empty();
+    let start = if !trailing.is_empty() || !leading.is_empty() {
+        Start::AfterComments
+    } else if kind == LinkKind::Call && comments::breaks_before(&dot) {
+        Start::OwnLine
+    } else {
+        Start::SameLine
+    };
     let mut parts = leading;
     parts.push(Doc::text(format!(".{}", field.last_token()?.text())));
     parts.extend(suffixes);
@@ -209,7 +288,7 @@ fn link(field: &SyntaxNode, kind: LinkKind, suffixes: Vec<Doc>) -> Option<Link> 
         trailing,
         parts,
         kind,
-        breaks_before,
+        start,
     })
 }
 
@@ -242,27 +321,58 @@ fn call(node: &SyntaxNode) -> Doc {
     Doc::Concat(parts)
 }
 
-/// Puts each call on its own line if the chain is long or was written that way. Fields before the
-/// first call stay with the beginning.
-fn join_links(mut head: Vec<Doc>, links: Vec<Link>) -> Doc {
-    let count = links
-        .iter()
-        .filter(|link| link.kind == LinkKind::Call)
-        .count();
-    let breaks = links.iter().any(|link| link.breaks_before);
+/// Puts each call on its own line if the chain was written that way, or if it has many calls and is
+/// not short. Fields before the first call stay with the beginning.
+fn join_links(mut head: Vec<Doc>, links: Vec<Link>, calls_in_head: usize) -> Doc {
+    let is_call = |link: &&Link| link.kind == LinkKind::Call;
+    let count = links.iter().filter(is_call).count();
+    let breaks = links.iter().any(|link| link.start != Start::SameLine);
     if !breaks && count < MANY_CALLS {
-        head.extend(links.into_iter().flat_map(|link| link.parts));
-        return Doc::Concat(head);
+        return if count > 0 && count + calls_in_head > 1 {
+            few_calls(head, links)
+        } else {
+            head.extend(links.into_iter().flat_map(|link| link.parts));
+            Doc::Concat(head)
+        };
     }
-    let separator = if breaks { Doc::HardLine } else { Doc::SoftLine };
+    let line = if breaks { Doc::HardLine } else { Doc::SoftLine };
+    on_lines(head, links, &line).group_within(SHORT)
+}
+
+/// Formats a chain of two or three calls. If it does not fit on the line, only the brackets of the last call
+/// break, and if that is not enough, each call gets a line.
+fn few_calls(head: Vec<Doc>, mut links: Vec<Link>) -> Doc {
+    let share = |doc: Doc| Doc::Shared(Rc::new(doc));
+    let head = vec![share(Doc::Concat(head))];
+    for link in &mut links {
+        let parts = mem::take(&mut link.parts);
+        link.parts = parts.into_iter().map(share).collect();
+    }
+    let mut before = head.clone();
+    before.extend(links.iter().flat_map(|link| link.parts.iter().cloned()));
+    let last = before.pop().unwrap_or_else(Doc::nothing);
+    if before.iter().any(Doc::forces_break) {
+        before.push(last);
+        return Doc::Concat(before);
+    }
+    Doc::Hug(Box::new(Hug {
+        before: Doc::Concat(before),
+        last,
+        otherwise: on_lines(head, links, &Doc::SoftLine).group(),
+        whole: None,
+    }))
+}
+
+/// Puts `line` before each call.
+fn on_lines(mut head: Vec<Doc>, links: Vec<Link>, line: &Doc) -> Doc {
     let mut rest = Vec::new();
     for link in links {
         rest.extend(link.trailing);
-        if link.kind == LinkKind::Call || link.breaks_before {
-            rest.push(separator.clone());
+        if link.kind == LinkKind::Call || link.start != Start::SameLine {
+            rest.push(line.clone());
         }
         rest.extend(link.parts);
     }
-    head.push(Doc::Concat(rest).indent());
-    Doc::Concat(head).group()
+    head.push(Doc::Hanging(Box::new(Doc::Concat(rest))));
+    Doc::Concat(head)
 }

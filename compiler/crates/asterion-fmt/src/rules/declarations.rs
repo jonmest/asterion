@@ -71,29 +71,54 @@ pub(super) fn function(function: &SyntaxNode) -> Doc {
         signature = signature.group();
     }
     let mut parts = vec![super::join(kind, name), signature];
+    let mut space = Doc::text(if body.is_empty() { "" } else { " " });
     if !effects.is_empty() {
-        let effects = Doc::from([Doc::Line, super::join(kind, effects)]);
-        parts.push(effects.indent().group());
+        let effects = Doc::from([Doc::Line, super::join(kind, effects)]).indent();
+        if is_block(&body) {
+            // After effects on a line of their own, the `{` separates them from the body.
+            space = Doc::Line;
+        }
+        parts.push(Doc::from([effects, space]).group());
+        space = Doc::nothing();
     }
     let mut whole = Doc::Concat(parts);
     if breaks_params {
         whole = whole.group();
     }
-    let mut whole = vec![docs, whole];
+    let before = whole.length() + space.length();
+    let mut whole = vec![docs, whole, space];
     if !body.is_empty() {
-        whole.extend([" ".into(), self::body(kind, body)]);
+        whole.push(self::body(kind, body, before));
     }
     Doc::Concat(whole)
 }
 
+/// Whether the body of a function is written with braces.
+fn is_block(body: &[SyntaxElement]) -> bool {
+    let block = body.first().and_then(SyntaxElement::as_node);
+    block.is_some_and(|block| {
+        let value = expression_body(block);
+        value.is_none_or(|value| value.kind() == SyntaxKind::Block)
+    })
+}
+
 /// Formats the body of a function. The expression after `=` goes on the next line if it fits there
 /// but not after the signature, as the value of a `let` does. `= { ... }` is written as the block
-/// alone, which means the same (EXP-26).
-fn body(kind: SyntaxKind, body: Vec<SyntaxElement>) -> Doc {
+/// alone, which means the same (EXP-26). A block is on one line only if it is short together with
+/// the signature, which has `before` characters.
+fn body(kind: SyntaxKind, body: Vec<SyntaxElement>, before: usize) -> Doc {
     let block = body.first().and_then(SyntaxElement::as_node);
-    match block.and_then(expression_body) {
-        Some(value) if value.kind() == SyntaxKind::Block => super::node(&value),
-        Some(value) => Doc::from(["=".into(), Doc::Value(Box::new(super::node(&value)))]),
+    let value = block.and_then(expression_body);
+    let block = match &value {
+        Some(value) if value.kind() == SyntaxKind::Block => Some(value),
+        Some(value) => {
+            let content = super::node(value);
+            return ["=".into(), super::node::value(value, content)].into();
+        }
+        None => block,
+    };
+    match block.zip(lists::style(SyntaxKind::Block)) {
+        Some((block, style)) => lists::list_after(block, style, before),
         None => super::join(kind, body),
     }
 }
@@ -148,7 +173,9 @@ fn split_at(children: &mut Vec<SyntaxElement>, kind: SyntaxKind) -> Vec<SyntaxEl
     position.map_or_else(Vec::new, |index| children.split_off(index))
 }
 
-/// Formats a type declaration. Variants are either all on one line or each on its own.
+/// Formats a type declaration. It is on one line together with its `deriving`, or each field or
+/// variant is on a line of its own. Then `deriving` follows the closing bracket of the fields, or
+/// stands under the variants.
 pub(super) fn type_declaration(declaration: &SyntaxNode) -> Doc {
     let kind = declaration.kind();
     let mut head: Vec<_> = declaration.children_with_tokens().collect();
@@ -169,40 +196,37 @@ pub(super) fn type_declaration(declaration: &SyntaxNode) -> Doc {
         .iter()
         .position(|child| child.kind() == SyntaxKind::DerivingClause);
     let deriving = deriving.map_or_else(Vec::new, |index| body.split_off(index));
-    let deriving_breaks = starts_line(&deriving, SyntaxKind::DerivingClause);
-    if !has_variants {
-        let line = line_before(&deriving, SyntaxKind::DerivingClause);
-        let clause = lines(deriving, &line).indent().group();
-        return [docs, head, " ".into(), super::join(kind, body), clause].into();
+    if has_variants {
+        let line = variants_line(&body);
+        let variants = variants(body, &line).indent();
+        let clause = clause(deriving, Doc::Line).indent();
+        return [docs, Doc::from([head, variants, clause]).group()].into();
     }
-    let line = variants_line(&body);
-    let variants = variants(body, &line).indent();
-    if deriving_breaks {
-        let clause = lines(deriving, &Doc::HardLine).indent();
-        return [docs, head, variants.group(), clause].into();
+    let mut nodes = body.iter().filter_map(SyntaxElement::as_node);
+    let fields = nodes.find(|node| node.kind() == SyntaxKind::FieldList);
+    let body = if let Some((fields, style)) = fields.zip(lists::style(SyntaxKind::FieldList)) {
+        let clause = clause(deriving, " ".into());
+        let most = lists::most(fields, style).saturating_add(clause.length());
+        Doc::from([lists::ungrouped(fields, style), clause]).group_within(most)
+    } else {
+        let clause = clause(deriving, Doc::Line).indent().group();
+        [super::join(kind, body), clause].into()
+    };
+    [docs, head, " ".into(), body].into()
+}
+
+/// Formats `deriving` with `line` before it.
+fn clause(children: Vec<SyntaxElement>, line: Doc) -> Doc {
+    match children.into_iter().find_map(SyntaxElement::into_node) {
+        Some(clause) => [line, super::node(&clause)].into(),
+        None => Doc::nothing(),
     }
-    Doc::from([
-        docs,
-        Doc::from([head, variants, lines(deriving, &line).indent()]).group(),
-    ])
 }
 
 /// Splits `children` after the first one of the given kind, and returns the second part.
 fn split_after(children: &mut Vec<SyntaxElement>, kind: SyntaxKind) -> Vec<SyntaxElement> {
     let position = children.iter().position(|child| child.kind() == kind);
     position.map_or_else(Vec::new, |index| children.split_off(index + 1))
-}
-
-/// Puts `line` before every element.
-fn lines(children: Vec<SyntaxElement>, line: &Doc) -> Doc {
-    let mut parts = Vec::new();
-    for entry in comments::entries(children.into_iter()) {
-        if entry.blank_before {
-            parts.push(Doc::Blank);
-        }
-        parts.extend([line.clone(), self::line(entry)]);
-    }
-    Doc::Concat(parts)
 }
 
 /// Puts `line` before every variant. Each begins with `|`, but the first one of several does
@@ -259,15 +283,6 @@ fn is_plain_comment(child: &SyntaxElement) -> bool {
     )
 }
 
-/// Whether any of the nodes of this kind started a line.
-fn starts_line(children: &[SyntaxElement], kind: SyntaxKind) -> bool {
-    let nodes = children.iter().filter_map(SyntaxElement::as_node);
-    let mut first_tokens = nodes
-        .filter(|node| node.kind() == kind)
-        .filter_map(SyntaxNode::first_token);
-    first_tokens.any(|token| comments::breaks_before(&token))
-}
-
 /// Keeps the line break before a variant that has its own `|`. A line break after `=` before the
 /// first variant without `|` does not make the type a list of lines.
 fn variants_line(children: &[SyntaxElement]) -> Doc {
@@ -278,13 +293,4 @@ fn variants_line(children: &[SyntaxElement]) -> Doc {
         .filter_map(SyntaxNode::first_token)
         .any(|token| token.kind() == SyntaxKind::Pipe && comments::breaks_before(&token));
     if starts { Doc::HardLine } else { Doc::Line }
-}
-
-/// Keeps the line break before nodes of this kind if there was one.
-fn line_before(children: &[SyntaxElement], kind: SyntaxKind) -> Doc {
-    if starts_line(children, kind) {
-        Doc::HardLine
-    } else {
-        Doc::Line
-    }
 }
