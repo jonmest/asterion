@@ -12,8 +12,8 @@ import notes_shared with Notes
 import page
 import routes with Changes, Requests
 import storage with Store
-import ui/routes as pages
-import ui/render
+import std/page/routes as pages
+import std/page/render
 
 /// The answer for a request of the page, or `None` if the request is for the API. An address of
 /// the routes of the app is answered as `/` is, with the first page of that address.
@@ -46,7 +46,7 @@ fn answered(
 pub fn for_request(
   request: Request,
 ) -> String does Store, Requests, Changes, Http, HttpParts, Async {
-  let page = render.first_page(app.app(), http.path(request), fn(call) answered(request, call))
+  let page = render.first_page(app.app(), request.url, fn(call) answered(request, call))
   "<main id=\"app\">${page.content}</main>${page.answers}"
 }
 

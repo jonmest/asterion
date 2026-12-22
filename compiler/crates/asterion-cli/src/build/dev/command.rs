@@ -1,9 +1,10 @@
-//! `asterion dev`: builds a page, serves its folder, and builds it again after each change
-//! (PKG-22), together with the service of an app (PKG-30). One thread does all of it in turns, a
-//! hundred times a second: it takes new connections, reads what came on them, answers each request
-//! that is whole, passes on what other servers sent, and now and then looks for changes. Ctrl-C
-//! ends the process, which leaves nothing behind: it writes no file of its own, and the service of
-//! an app ends with it (`app/keeper.rs`).
+//! `asterion dev`: for a native program, what `program.rs` does (CMD-08). A page is built, its folder
+//! is served, and it is built again after each change (PKG-22), together with the service of an app
+//! (PKG-30). One thread does all of it in turns, a hundred times a second: it takes new
+//! connections, reads what came on them, answers each request that is whole, passes on what other
+//! servers sent, and now and then looks for changes. Ctrl-C ends the process, which leaves nothing
+//! behind: it writes no file of its own, and the service of an app ends first
+//! (`tools/watch/current.rs`).
 
 use std::fmt::{self, Display, Formatter};
 use std::io::{self, ErrorKind, Write};
@@ -20,15 +21,17 @@ use crate::build::dev::builds::{Answering, Builds};
 use crate::build::dev::events::{Outcome, Pages};
 use crate::build::dev::files::Folder;
 use crate::build::dev::proxy::{Api, BadApi, Forwarded};
-use crate::build::dev::{connections, files};
+use crate::build::dev::{connections, files, program};
+use crate::build::target::NoNativeTarget;
+use crate::command_line;
 use crate::disk;
-use crate::packages::workspace;
+use crate::packages::search::targets;
+use crate::packages::workspace::{self, WorkspaceError};
+use crate::program::root;
+use crate::tools::watch::Moment;
 
 /// How long one turn waits.
 const TURN: Duration = Duration::from_millis(10);
-
-/// Every how many turns the files are compared: five times a second.
-const LOOK: u64 = 20;
 
 /// Every how many turns closed pages are looked for.
 const CHECK_PAGES: u64 = 1500;
@@ -43,35 +46,51 @@ pub(crate) struct Options<'command> {
     pub(crate) port: Option<u16>,
     /// The URL of `--api`.
     pub(crate) api: Option<&'command str>,
+    /// What a native program gets as its arguments.
+    pub(crate) arguments: Vec<String>,
 }
 
 /// What `asterion dev` accepts.
 pub(crate) fn command() -> Command {
     Command::new("dev")
-        .about("Serves a page, and builds and loads it again after each change")
+        .about("Runs a program or serves a page, and does it again after each change")
         .arg(
             Arg::new("path")
                 .default_value(".")
                 .value_parser(value_parser!(PathBuf))
-                .help("The folder of the package, or of a workspace that is an app"),
+                .help("The folder of the program, a single file, or a workspace that is an app"),
         )
         .arg(
             Arg::new("port")
                 .long("port")
                 .value_parser(value_parser!(u16))
-                .help("The port to listen on; otherwise 8080, or the next free one"),
+                .help("The port for a page; otherwise 8080, or the next free one"),
         )
         .arg(
             Arg::new("api")
                 .long("api")
-                .help("A server, such as http://127.0.0.1:8082, for what no file answers"),
+                .help("A server for what no file of a page answers, such as http://127.0.0.1:8082"),
         )
+        .arg(command_line::passed_arguments())
 }
 
 /// Why `asterion dev` cannot start.
-enum DevError {
-    NotFolder(PathBuf),
+pub(super) enum DevError {
+    NotProgram(PathBuf),
+    /// A library, which nothing can start.
+    NoMain(PathBuf),
+    /// No native program runs on this machine.
+    NoNative(NoNativeTarget),
+    /// An option that means nothing for a native program.
+    OnlyForPage {
+        path: PathBuf,
+        option: &'static str,
+    },
+    /// A page has no arguments.
+    Arguments(PathBuf),
     Workspace(PathBuf),
+    /// The file of the workspace is wrong.
+    NoWorkspace(WorkspaceError),
     Taken(u16),
     Api(BadApi),
     App(AppError),
@@ -82,9 +101,27 @@ enum DevError {
 impl Display for DevError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotFolder(path) => write!(
+            Self::NotProgram(path) => write!(
                 f,
-                "{}: `asterion dev` needs the folder of a package",
+                "{}: `asterion dev` needs the folder of a program, or an `.ast` file",
+                path.display()
+            ),
+            Self::NoMain(path) => write!(
+                f,
+                "{}: there is no `main.ast` with a function `main` to run\n  \
+                 `asterion test --watch` runs the tests of a library again after each change",
+                path.display()
+            ),
+            Self::NoNative(error) => write!(f, "{error}"),
+            Self::OnlyForPage { path, option } => write!(
+                f,
+                "{}: `{option}` is for a page, and this is a native program\n  \
+                 What the program gets comes after `--`, as in `asterion dev . -- {option}`",
+                path.display()
+            ),
+            Self::Arguments(path) => write!(
+                f,
+                "{}: this is a page, which gets no arguments",
                 path.display()
             ),
             Self::Workspace(path) => write!(
@@ -92,6 +129,7 @@ impl Display for DevError {
                 "{}: this is a workspace, and `asterion dev` needs one of its packages",
                 path.display()
             ),
+            Self::NoWorkspace(error) => write!(f, "{error}"),
             Self::App(error) => write!(f, "{error}"),
             Self::ApiOfApp(path) => write!(
                 f,
@@ -126,58 +164,81 @@ pub(crate) struct Server {
     pub(crate) outcome: Outcome,
 }
 
-/// Serves the package or the app at `path` until the process is ended.
+/// Runs the native program at `path`, or serves the page or the app there, until the process is
+/// ended.
 pub(crate) fn run(
     path: &Path,
     options: &Options<'_>,
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let api = match options.api.map(Api::new).transpose() {
-        Ok(api) => api,
-        Err(error) => return refuse(&DevError::Api(error), err),
-    };
-    if !disk::is_folder(path) {
-        return refuse(&DevError::NotFolder(path.to_owned()), err);
-    }
-    let app = match app::at(path) {
-        Ok(app) => app,
-        Err(error) => return refuse(&DevError::App(error), err),
-    };
-    match &app {
-        Some(_) if api.is_some() => return refuse(&DevError::ApiOfApp(path.to_owned()), err),
-        Some(app) => {
-            if let Err(error) = app.check() {
-                return refuse(&DevError::App(error), err);
-            }
+    match what(path, options) {
+        Ok(What::Program) => program::run(path, &options.arguments, err),
+        Ok(What::Page { app, api }) => {
+            let listener = match listen(options.port)? {
+                Ok(listener) => listener,
+                Err(error) => return refuse(&error, err),
+            };
+            let folder = served(path, app.as_ref())?;
+            let builds = Builds::new(path, app, err)?;
+            let mut server = Server {
+                folder,
+                behind: api.map_or(Behind::Nobody, Behind::Api),
+                forwarded: Vec::new(),
+                pages: Pages::default(),
+                outcome: builds.outcome(),
+            };
+            writeln!(out, "serving http://{}/", listener.local_addr()?)?;
+            out.flush()?;
+            serve(&listener, &mut server, builds, err)
         }
-        None => match workspace::programs(path) {
-            Ok(programs) if programs.iter().any(|program| program != path) => {
-                return refuse(&DevError::Workspace(path.to_owned()), err);
-            }
-            Ok(_) => {}
-            Err(error) => {
-                writeln!(err, "{error}")?;
-                return Ok(ExitCode::FAILURE);
-            }
-        },
+        Err(error) => refuse(&error, err),
     }
-    let listener = match listen(options.port)? {
-        Ok(listener) => listener,
-        Err(error) => return refuse(&error, err),
-    };
-    let folder = served(path, app.as_ref())?;
-    let builds = Builds::new(path, app, err)?;
-    let mut server = Server {
-        folder,
-        behind: api.map_or(Behind::Nobody, Behind::Api),
-        forwarded: Vec::new(),
-        pages: Pages::default(),
-        outcome: builds.outcome(),
-    };
-    writeln!(out, "serving http://{}/", listener.local_addr()?)?;
-    out.flush()?;
-    serve(&listener, &mut server, builds, err)
+}
+
+/// What `asterion dev` works on.
+enum What {
+    Program,
+    /// A page, which can be the one of an app, with the server of `--api`.
+    Page {
+        app: Option<App>,
+        api: Option<Api>,
+    },
+}
+
+/// What is at `path`, if `options` fit it.
+fn what(path: &Path, options: &Options<'_>) -> Result<What, DevError> {
+    let api = options.api.map(Api::new).transpose();
+    let api = api.map_err(DevError::Api)?;
+    let is_folder = disk::is_folder(path);
+    let is_program = disk::is_file(path) && disk::is_source(path);
+    if !is_folder && !is_program {
+        return Err(DevError::NotProgram(path.to_owned()));
+    }
+    let app = app::at(path).map_err(DevError::App)?;
+    if let Some(app) = &app {
+        if api.is_some() {
+            return Err(DevError::ApiOfApp(path.to_owned()));
+        }
+        app.check().map_err(DevError::App)?;
+    } else {
+        let programs = workspace::programs(path).map_err(DevError::NoWorkspace)?;
+        if programs.iter().any(|program| program != path) {
+            return Err(DevError::Workspace(path.to_owned()));
+        }
+        if is_folder && !disk::is_file(&root(path).join("main.ast")) {
+            return Err(DevError::NoMain(path.to_owned()));
+        }
+        if targets::not_a_page(path).is_some() {
+            program::check(path, options)?;
+            return Ok(What::Program);
+        }
+    }
+    if options.arguments.is_empty() {
+        Ok(What::Page { app, api })
+    } else {
+        Err(DevError::Arguments(path.to_owned()))
+    }
 }
 
 /// The files that are served: all in the folder of a package, or those of the page of an app.
@@ -229,14 +290,18 @@ fn serve(
     listener.set_nonblocking(true)?;
     let mut waiting = Vec::new();
     server.follow(&builds);
+    let mut last_look = Moment::now();
     for turn in 0_u64.. {
         connections::accept(listener, &mut waiting);
         connections::answer(&mut waiting, server);
         connections::pass_on(server);
-        if turn % LOOK == 0 && builds.look(err)? {
-            server.follow(&builds);
-            server.outcome = builds.outcome();
-            server.pages.tell(&server.outcome);
+        if last_look.passed() >= builds.pause() {
+            if builds.look(err)? {
+                server.follow(&builds);
+                server.outcome = builds.outcome();
+                server.pages.tell(&server.outcome);
+            }
+            last_look = Moment::now();
         }
         if turn % CHECK_PAGES == 0 {
             server.pages.check();

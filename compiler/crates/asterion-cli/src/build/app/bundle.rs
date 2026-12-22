@@ -4,6 +4,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use asterion_codegen_native::Machine;
+
 use crate::build::app::{self, App};
 use crate::build::record::File;
 use crate::build::target::{self, Target};
@@ -14,17 +16,15 @@ use crate::packages::search::targets::Purpose;
 use crate::program::Session;
 use crate::text;
 
-/// Builds the service of `app` in its own package, for the machine of `asked` or for this one. Gives
-/// the executable. `None` after its problems were shown.
-pub(crate) fn service(
+/// The machine that the service of `app` is built for: the one of `asked`, or this one. `None` after
+/// the problem was shown.
+pub(crate) fn service_target(
     app: &App,
     asked: Option<Target>,
-    library: &Session,
-    aim: Aim,
     err: &mut impl Write,
-) -> io::Result<Option<PathBuf>> {
+) -> io::Result<Option<Machine>> {
     match target::chosen(&app.service, asked, Purpose::Program, err)? {
-        Some(Target::Native(machine)) => native::built(&app.service, machine, library, aim, err),
+        Some(Target::Native(machine)) => Ok(Some(machine)),
         Some(Target::Browser) => {
             writeln!(
                 err,
@@ -68,7 +68,10 @@ fn build(
     if build::run(&app.page, library, Aim::Finished, err)? != ExitCode::SUCCESS {
         return Ok(ExitCode::FAILURE);
     }
-    let Some(made) = service(app, target, library, Aim::Finished, err)? else {
+    let Some(machine) = service_target(app, target, err)? else {
+        return Ok(ExitCode::FAILURE);
+    };
+    let Some(made) = native::built(&app.service, machine, library, err)? else {
         return Ok(ExitCode::FAILURE);
     };
     let to = app.root.join("dist");

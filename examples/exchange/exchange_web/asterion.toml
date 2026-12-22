@@ -6,7 +6,3 @@ browser_modules = ["main"]
 
 [dependencies]
 exchange_api = { path = "../exchange_api" }
-ui = { path = "../../ui" }
-
-[trust]
-foreign = ["ui"]

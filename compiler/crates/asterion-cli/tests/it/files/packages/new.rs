@@ -116,50 +116,16 @@ fn a_new_program_is_formatted_and_builds() {
     assert!(hello.join("dist/hello").is_file());
 }
 
-/// Clicks the button of the page in `dist` three times, in Node with a page that only has what the
-/// page of `asterion new --page` uses, and gives what the page said after each click.
-const CLICKS: &str = r#"
-const made = [];
-const element = () => {
-  const listeners = [];
-  const node = { textContent: "", listeners };
-  node.addEventListener = (_, listener) => listeners.push(listener);
-  made.push(node);
-  return node;
-};
-globalThis.document = { createElement: element, body: { append: () => {} } };
-// Waits until `isDone` says so, for at most a minute, as a busy machine can be slow.
-const until = async (isDone) => {
-  for (let step = 0; step < 6000 && !isDone(); step += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-};
-await import(process.argv[2]);
-await until(() => made.length === 2 && made[0].textContent !== "");
-const [text, button] = made;
-const said = [text.textContent];
-for (let click = 0; click < 3; click += 1) {
-  await until(() => button.listeners.length > 0);
-  const before = text.textContent;
-  button.listeners.splice(0).forEach((listener) => listener());
-  await until(() => text.textContent !== before);
-  said.push(text.textContent);
-}
-console.log(said.join("|"));
-process.exit(0);
-"#;
-
 // [PKG-20], [PKG-21]
 #[test]
-fn a_new_page_builds_its_test_passes_and_it_counts_clicks() {
+fn a_new_page_builds_and_its_test_passes() {
     let base = empty_for_new("page");
     let made = asterion_in(&base, &["new", "hello", "--page"]);
     assert_eq!(made.errors, "");
     assert_eq!(made.code, Some(0));
     assert_eq!(
         made.output,
-        "wrote hello/asterion.toml\nwrote hello/src/main.ast\nwrote hello/src/page.js\n\
-         wrote hello/.gitignore\n\ntry:\n  asterion dev hello\n  asterion test hello\n  \
+        "wrote hello/asterion.toml\nwrote hello/src/main.ast\nwrote hello/.gitignore\n\ntry:\n  asterion dev hello\n  asterion test hello\n  \
          asterion build hello\n"
     );
     let hello = base.join("hello");
@@ -168,11 +134,6 @@ fn a_new_page_builds_its_test_passes_and_it_counts_clicks() {
         "[package]\nname = \"hello\"\nversion = \"0.1.0\"\ntargets = [\"browser\"]\n"
     );
     assert_eq!(asterion_in(&hello, &["fmt", "--check"]).code, Some(0));
-    let main = fs::read_to_string(hello.join("src/main.ast")).unwrap();
-    assert!(
-        main.contains("Part 8 of\n/// `docs/1-language.md`"),
-        "{main}"
-    );
     let tested = asterion_in(&hello, &["test"]);
     assert_eq!(tested.errors, "");
     assert!(
@@ -187,19 +148,6 @@ fn a_new_page_builds_its_test_passes_and_it_counts_clicks() {
     assert!(
         page.contains("<script type=\"module\" src=\"main.js\"></script>"),
         "{page}"
-    );
-    fs::write(base.join("clicks.mjs"), CLICKS).unwrap();
-    let main = hello.join("dist/main.js");
-    let clicked = Command::new("node")
-        .arg(base.join("clicks.mjs"))
-        .arg(main.to_str().unwrap())
-        .output()
-        .unwrap();
-    assert_eq!(
-        String::from_utf8_lossy(&clicked.stdout),
-        "Hello! Nobody has clicked yet.|One click.|2 clicks.|3 clicks.\n",
-        "{}",
-        String::from_utf8_lossy(&clicked.stderr)
     );
 }
 

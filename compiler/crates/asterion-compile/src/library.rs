@@ -2,6 +2,7 @@
 
 mod files;
 mod left_out;
+mod pages;
 mod parts;
 mod reached;
 

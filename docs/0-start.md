@@ -289,52 +289,51 @@ test "a name is needed" {
 }
 ```
 
-The page uses the library `ui`, which is part of this repository and not of the standard library. It reaches the browser through JavaScript, so the page has to trust it. `[app]` above already says that `guests_page` is for the browser, and the service becomes one executable; a page that is no part of an app says it with `targets = ["browser"]`. Add this to `guests_page/asterion.toml`, with the path to your copy of the repository, and only the line with `guests_api` to `guests_service/asterion.toml`:
+`[app]` above already says that `guests_page` is for the browser, and the service becomes one executable; a page that is no part of an app says it with `targets = ["browser"]`. Add this to the `asterion.toml` of `guests_page` and to that of `guests_service`:
 
 ```toml
 [dependencies]
 guests_api = { path = "../guests_api" }
-ui = { path = "../../asterion/examples/ui" }
-
-[trust]
-foreign = ["ui"]
 ```
 
-`guests_page/src/main.ast` is the page. `load` asks the service for data, `state` is what the page remembers, and the code after `button` runs when somebody presses it:
+`guests_page/src/main.ast` is the page. `load` asks the service for data, and `state` is what the page remembers. `form(sign)` runs `sign` when somebody presses the button of `submit`, or Enter:
 
 <!-- file: examples/guest_book/guests_page/src/main.ast -->
 ```ml
 /// The page: the names in the guest book, and a field for one more.
 
 import guests_api with Guests
-import ui/components with View, ask, button, field, state
-import ui/data with load
-import ui/intent
-import ui/routes with Routes, route
-import ui/screen
+import std/page/components with View, ask, field, form, state, submit
+import std/page/data with load
+import std/page/intent
+import std/page/routes with Routes, route
+import std/page/screen
 
 fn guest_book() -> Unit does View {
   let guests = load(Guests.exchange) { Guests.all() }
   let name = state("")
   let problem = state("")
+  let sign = fn() {
+    let written = name.now()
+    let signed = ask(Guests.exchange) { Guests.sign(written) }
+    match signed {
+      Ok(()) => {
+        name.set("")
+        problem.set("")
+        guests.reload()
+      }
+      Err(reason) => problem.set("${reason}")
+    }
+  }
   intent.screen("Guest book") {
     match guests.now() {
       Loading => intent.state("One moment...")
       Failed(problem) => intent.problem("${problem}")
       Loaded(names) => for name in names { intent.line(name) }
     }
-    field("Your name", name.now(), fn(text) name.set(text))
-    button("Sign") {
-      let written = name.now()
-      let signed = ask(Guests.exchange) { Guests.sign(written) }
-      match signed {
-        Ok(()) => {
-          name.set("")
-          problem.set("")
-          guests.reload()
-        }
-        Err(reason) => problem.set("${reason}")
-      }
+    form(sign) {
+      field("Your name", name.now(), fn(text) name.set(text))
+      submit("Sign")
     }
     if problem.now() != "" { intent.problem(problem.now()) }
   }
@@ -394,7 +393,6 @@ test "a name that was signed is in the book" {
 ```text
 $ asterion dev
 wrote ./guests_page/dist/main.js
-wrote ./guests_service/dist/guests_service
 the service listens at 127.0.0.1:36291
 serving http://127.0.0.1:8080/
 ```
@@ -411,7 +409,7 @@ import guests_api with Guests
 import main
 import std/http with Request, Response
 import std/remote
-import ui/visit
+import std/page/visit
 
 fn answer(request: Request) -> Response does Guests {
   remote.answer(guests_api.api(), request, Guests.serve).unwrap_or(http.response(404, ""))
@@ -420,7 +418,7 @@ fn answer(request: Request) -> Response does Guests {
 test "a person signs, and sees the name" {
   let mut names = ["Ada"]
   handle http.answered(answer, fn() {
-    let page = visit.open(main.app(), "/").type_into("Your name", "Bo").click("Sign")
+    let page = visit.open(main.app(), "/").type_into("Your name", "Bo").press("Enter")
     assert(page.shows("Ada") && page.shows("Bo"))
     assert(page.click("Sign").shows("Write a name first."))
   }) {
@@ -441,15 +439,18 @@ The names are gone when the service ends. [Keeping Data](8-services.md#keeping-d
 ### What a page is made of
 | Word | Module | What it does |
 |---|---|---|
-| `state(first)` | `ui/components` | What the page remembers: `now`, `set`, and `change` |
-| `button`, `field`, `secret_field`, `long_field`, `link` | `ui/components` | What people press and type into |
-| `ask(Api.exchange) { ... }` | `ui/components` | One call of the service, in the code of a button. Read a state before the block, and use the value in it |
-| `keyed(key) { ... }` | `ui/components` | Around each item of a list that has a state of its own |
-| `load`, `live`, `reload` | `ui/data` | Data of the service; `live` also follows its changes |
-| `screen`, `section`, `list`, `row`, `line`, `problem` | `ui/intent` | What is on the page, without how it looks |
-| `visit.open`, `click`, `type_into`, `shows` | `ui/visit` | A page in a test |
+| `state(first)` | `std/page/components` | What the page remembers: `now`, `set`, and `change` |
+| `query(name, first)`, `stored(name, first)` | `std/page/components` | The same, kept in the address or in the browser |
+| `form(run) { ... }`, `submit(label)` | `std/page/components` | Fields that are sent together, also with Enter |
+| `field`, `long_field`, `secret_field`, `checkbox`, `choice` | `std/page/components` | What people type into, tick, and choose from |
+| `button`, `link`, `on_key(name) { ... }`, `focus(label)` | `std/page/components` | What people press, and where the focus goes |
+| `ask(Api.exchange) { ... }` | `std/page/components` | One call of the service, in the code of a form or a button. Read a state before the block, and use the value in it |
+| `keyed(key) { ... }` | `std/page/components` | Around each item of a list that has a state of its own |
+| `load`, `live`, `reload` | `std/page/data` | Data of the service; `live` also follows its changes |
+| `screen`, `section`, `list`, `row`, `line`, `problem` | `std/page/intent` | What is on the page, without how it looks |
+| `visit.open`, `type_into`, `press`, `click`, `shows` | `std/page/visit` | A page in a test |
 
-The [page library `ui`](6-ui.md) lists every public function of [`examples/ui/src`](../examples/ui/src) with its description.
+[The library for pages](6-pages.md) lists every public function with its description.
 
 ## 6. Where to Go On
 - [The language](1-language.md) explains everything in the order in which you need it. Read its first six parts next.

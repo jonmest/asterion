@@ -6,4 +6,3 @@ notes_shared = { path = "../notes_shared" }
 # The page, as components with a page for each note, so that the service writes the first page
 # with the list in it (`src/components_page.ast`), and for the tests of the whole cycle.
 notes_components = { path = "../notes_components" }
-ui = { path = "../ui" }

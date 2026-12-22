@@ -1,0 +1,129 @@
+/// Tests of `Page` and of its handlers `tree` and `markup`.
+
+import std/page/find
+import std/page/html with Attribute, Html
+import std/page/markup
+import std/page with Page, button, div, input, li, p, span, text, textarea, ul
+import std/page/tree
+
+type Item = { id: i32, name: String }
+
+/// A small form, with an attribute that is there only while `is_busy`.
+fn form(items: Array[Item], is_busy: Bool) -> Unit does Page[String] {
+  div {
+    page.class("form")
+    p { text("a < b & \"c\"") }
+    input {
+      page.class("title wide")
+      page.value("it's \"x\" & <y>")
+      page.on_input(fn(t) "typed ${t}")
+    }
+    ul {
+      for item in items {
+        li {
+          page.key("${item.id}")
+          text(item.name)
+        }
+      }
+    }
+    button {
+      page.on_click("add")
+      if is_busy { page.disabled() }
+      text("Add")
+    }
+  }
+}
+
+fn keys(node: Html[String]) -> Array[String] {
+  match node {
+    Text(_) => []
+    Element { name: _, attributes, children } => {
+      let own = attributes.filter_map(fn(attribute) match attribute {
+        Key(name) => Some(name)
+        _ => None
+      })
+      own.concat(children.flat_map(fn(child) keys(child)))
+    }
+  }
+}
+
+test "the tree of an emitted view has its elements, and their events" {
+  let emitted = tree.tree { form([], false) }
+  assert(
+    html.render(emitted)
+      == "<div class=\"form\"><p>a &lt; b &amp; &quot;c&quot;</p><input class=\"title wide\" value=\"it's &quot;x&quot; &amp; &lt;y&gt;\"></input><ul></ul><button>Add</button></div>",
+  )
+  let events = find.all(emitted).flat_map(fn(spot) {
+    find.input_events(spot, "y").concat(find.press_events(spot))
+  })
+  assert(events == ["typed y", "add"])
+}
+
+test "a key is kept in the tree and is not written into HTML" {
+  let items = [Item { id: 7, name: "seven" }, Item { id: 3, name: "three" }]
+  let emitted = tree.tree { form(items, false) }
+  assert(keys(emitted) == ["7", "3"])
+  assert(html.render(emitted).contains("<ul><li>seven</li><li>three</li></ul>"))
+  assert(!markup.markup(fn() form(items, false)).contains("7"))
+}
+
+test "HTML text escapes text and attribute values, and ends no void element" {
+  let written = markup.markup { form([Item { id: 1, name: "<b>" }], true) }
+  assert(
+    written
+      == "<div class=\"form\"><p>a &lt; b &amp; \"c\"</p><input class=\"title wide\" value=\"it's &quot;x&quot; &amp; &lt;y&gt;\"><ul><li>&lt;b&gt;</li></ul><button disabled>Add</button></div>",
+  )
+}
+
+test "a textarea has its value as its content in HTML text" {
+  let written: String = markup.markup {
+    textarea {
+      page.attribute("name", "text")
+      page.value("one </textarea> & two")
+    }
+  }
+  assert(written == "<textarea name=\"text\">one &lt;/textarea&gt; &amp; two</textarea>")
+}
+
+test "several elements at the top are kept in their order" {
+  let all: Array[Html[i32]] = tree.nodes {
+    span { text("a") }
+    text("b")
+    span { text("c") }
+  }
+  assert(all.map(fn(node) html.text_of(node)) == ["a", "b", "c"])
+}
+
+test "tree never fails: one node is itself, any other number is inside a div" {
+  let none: Html[i32] = tree.tree { () }
+  assert(html.render(none) == "<div></div>")
+  let one: Html[i32] = tree.tree { text("a") }
+  assert(html.render(one) == "a")
+  let two: Html[i32] = tree.tree {
+    span { text("a") }
+    text("b")
+  }
+  assert(html.render(two) == "<div><span>a</span>b</div>")
+  let nodes: Array[Html[i32]] = tree.nodes { () }
+  assert(nodes.is_empty())
+}
+
+test "markup writes what is at the top, as many nodes as there are" {
+  let none: String = markup.markup { () }
+  assert(none == "")
+  let two: String = markup.markup {
+    span { text("a") }
+    text("b")
+  }
+  assert(two == "<span>a</span>b")
+}
+
+test "an attribute whose value is an empty text is still written" {
+  let written: String = markup.markup { input { page.value("") } }
+  assert(written == "<input value=\"\">")
+  let attributes: Array[Attribute[i32]] = match tree.tree(fn() input(fn() page.value(""))) {
+    Element { name: _, attributes, children: _ } => attributes
+    Text(_) => []
+  }
+  assert(attributes.len() == 1)
+}

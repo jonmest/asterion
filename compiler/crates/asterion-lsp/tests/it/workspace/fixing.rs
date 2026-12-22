@@ -400,7 +400,13 @@ fn small_words_that_are_missing_are_written() {
 #[test]
 fn an_import_has_a_short_name_in_the_menu() {
     let world = World::file("pub fn f(a: ^Route) -> Unit { let _ = a }\n");
-    assert_eq!(titles(&world), ["Import `Route` from `std/http`"]);
+    assert_eq!(
+        titles(&world),
+        [
+            "Import `Route` from `std/http`",
+            "Import `Route` from `std/page/routes`"
+        ]
+    );
     assert_eq!(offered(&world)[0]["isPreferred"], true);
     let module = World::file("pub fn f() -> Unit { let _ = ^json.parse(\"1\") }\n");
     assert_eq!(

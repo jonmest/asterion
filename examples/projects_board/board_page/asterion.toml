@@ -3,7 +3,3 @@ name = "board_page"
 
 [dependencies]
 board_api = { path = "../board_api" }
-ui = { path = "../../ui" }
-
-[trust]
-foreign = ["ui"]

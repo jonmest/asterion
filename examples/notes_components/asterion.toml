@@ -5,7 +5,3 @@ browser_modules = ["main"]
 
 [dependencies]
 notes_shared = { path = "../notes_shared" }
-ui = { path = "../ui" }
-
-[trust]
-foreign = ["ui"]

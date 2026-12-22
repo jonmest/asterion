@@ -10,7 +10,7 @@ import std/clock with from_unix_millis
 import std/remote with Heard, Versioned
 import routes with Changes, Requests
 import storage with Store
-import ui/visit with Visit
+import std/page/visit with Visit
 
 /// Runs `body` with the service's notes in memory and its changes published to `changes`.
 fn live_service[T](

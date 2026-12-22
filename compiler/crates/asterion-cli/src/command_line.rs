@@ -1,9 +1,11 @@
 //! The command line: what `asterion` accepts. Each command that has more than a few arguments says
 //! them in its own file.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::build;
@@ -16,13 +18,20 @@ use crate::tools::{check, completions, doc, explain, watch};
 static VERSION: LazyLock<String> =
     LazyLock::new(|| version(env!("CARGO_PKG_VERSION"), env!("ASTERION_BUILT_FROM")));
 
+/// The names of the folder of a program and of what it gets, for `clap`.
+const PATH: &str = "path";
+const PASSED: &str = "arguments";
+
 /// The command line: what `asterion` accepts. `--help` lists the commands in this order: starting,
 /// the ones of every day, those for a question, and those for packages that others use.
 pub(crate) fn command() -> Command {
-    commands().subcommand(watch::command())
+    // `asterion dev` does what `run --watch` would. Who tries that is told so.
+    commands()
+        .mut_subcommand("run", |run| run.arg(watch::flag().hide(true)))
+        .subcommand(watch::command())
 }
 
-/// The same without the command that is not for people.
+/// The same without what is not for people.
 pub(crate) fn commands() -> Command {
     Command::new("asterion")
         .version(VERSION.as_str())
@@ -60,14 +69,43 @@ fn run_command() -> Command {
             "The folder of the program, a single file, or `-` for the lines of the standard input",
         ))
         .arg(target::argument())
-        .arg(watch::flag())
-        .arg(
-            Arg::new("arguments")
-                .num_args(0..)
-                .trailing_var_arg(true)
-                .allow_hyphen_values(true)
-                .help("What the program gets as its arguments"),
-        )
+        .arg(passed_arguments())
+}
+
+/// What a program gets as its arguments: all that comes after its folder.
+pub(crate) fn passed_arguments() -> Arg {
+    Arg::new(PASSED)
+        .num_args(0..)
+        .trailing_var_arg(true)
+        .allow_hyphen_values(true)
+        .help("What the program gets as its arguments, which can also come after `--`")
+}
+
+/// The arguments for the program.
+pub(crate) fn passed(arguments: &ArgMatches) -> Vec<String> {
+    let passed = arguments.get_many::<String>(PASSED);
+    passed.into_iter().flatten().cloned().collect()
+}
+
+/// What the command line `words` says. What comes after `--` is for the program, also without a
+/// folder before it, which is then the current one.
+pub(crate) fn matches(mut words: Vec<OsString>) -> ArgMatches {
+    let end = words.iter().position(|word| word == "--");
+    let before = end.and_then(|end| words.get(..end));
+    let has_no_folder = before.is_some_and(|before| {
+        let matches = command().try_get_matches_from(before);
+        matches.is_ok_and(|matches| {
+            let arguments = matches.subcommand().map(|(_, arguments)| arguments);
+            arguments.is_some_and(|arguments| {
+                arguments.try_contains_id(PASSED).is_ok()
+                    && arguments.value_source(PATH) == Some(ValueSource::DefaultValue)
+            })
+        })
+    });
+    if let Some(end) = end.filter(|_| has_no_folder) {
+        words.insert(end, OsString::from("."));
+    }
+    command().get_matches_from(words)
 }
 
 fn build_command() -> Command {
@@ -130,7 +168,7 @@ pub(crate) fn api_command() -> Command {
 
 /// A command that gets only the folder of a package.
 fn about_package(name: &'static str, about: &'static str) -> Command {
-    let path = Arg::new("path")
+    let path = Arg::new(PATH)
         .default_value(".")
         .value_parser(value_parser!(PathBuf))
         .help("The folder of the package");
@@ -200,7 +238,7 @@ fn library_flag() -> Arg {
 }
 
 pub(crate) fn program_argument() -> Arg {
-    Arg::new("path")
+    Arg::new(PATH)
         .default_value(".")
         .value_parser(value_parser!(PathBuf))
         .help("The folder of the program, or a single file")
@@ -217,7 +255,7 @@ fn version(number: &str, built_from: &str) -> String {
 
 /// The folder or file that the arguments name.
 pub(crate) fn program_path(arguments: &ArgMatches) -> &Path {
-    let path = arguments.get_one::<PathBuf>("path");
+    let path = arguments.get_one::<PathBuf>(PATH);
     path.map_or(Path::new("."), PathBuf::as_path)
 }
 

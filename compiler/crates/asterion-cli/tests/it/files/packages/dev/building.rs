@@ -34,8 +34,9 @@ fn a_change_is_built_and_the_page_loads_again() {
 /// What a page gets from the first build of the package in `folder`.
 fn first_page(folder: &Path, port: u16) {
     let root = helpers::get(port, "/");
-    assert_eq!(root.status, "HTTP/1.1 302 Found");
-    assert!(root.head.contains("location: /dist/"), "{}", root.head);
+    // The first page of the routes of a page is at `/`.
+    assert_eq!(root.status, "HTTP/1.1 200 OK");
+    assert!(root.body.contains("src=\"/dist/main.js\""), "{}", root.body);
     let page = helpers::get(port, "/dist/");
     assert!(page.body.contains("src=\"main.js\""), "{}", page.body);
     assert!(page.body.contains("new EventSource"), "{}", page.body);
@@ -120,8 +121,5 @@ fn a_change_to_a_dependency_or_to_its_foreign_code_is_built() {
     fs::write(folder.join("index.html"), "<p>mine</p>\n").unwrap();
     assert_eq!(events.next().0, "reload");
     let page = helpers::get(port, "/").body;
-    assert!(
-        page.starts_with("<p>mine</p>\n<script type=\"module\">"),
-        "{page}"
-    );
+    assert!(page.starts_with("<p>mine</p>\n<script>"), "{page}");
 }

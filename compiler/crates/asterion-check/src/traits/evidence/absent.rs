@@ -193,9 +193,10 @@ impl Checker<'_, '_> {
         if self.context.prelude_trait("Ord") == Some(of) && is_binary(&ordering) {
             return Some("Ord");
         }
-        let is_display = self.context.prelude_trait("Display") == Some(of);
-        let is_debug = self.context.prelude_trait("Debug") == Some(of);
-        (is_display || is_debug).then_some("Debug")
+        let is_shown = ["Display", "Debug"]
+            .iter()
+            .any(|name| self.context.prelude_trait(name) == Some(of));
+        is_shown.then_some("Debug")
     }
 
     /// Whether `item` is a record or variant of this package that `deriving` can add `of` to.

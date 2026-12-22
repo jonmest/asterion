@@ -7,9 +7,9 @@ import notes_shared with Notes
 import pretend_test with pretend_notes, saved
 import std/http with Request, Response
 import std/remote
-import ui/answers
-import ui/render
-import ui/session
+import std/page/answers
+import std/page/render
+import std/page/session
 
 /// The answer of the pretend service to `request`, in this process.
 fn served(request: Request) -> Option[Response] does Notes {

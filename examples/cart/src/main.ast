@@ -1,12 +1,12 @@
 import shop with Product
 import shop_api with Item, NewOrder, OrderApi, OrderError, OrderId, quantity
 import std/remote with Problem
-import ui/components with View, ask, button, keyed
-import ui/named with state_with
-import ui/page
-import ui/routes with Routes, route
-import ui/screen
-import ui/visit with Visit
+import std/page/components with View, ask, button, keyed
+import std/page/named with state_with
+import std/page
+import std/page/routes with Routes, route
+import std/page/screen
+import std/page/visit with Visit
 
 /// What is in the cart, and how far its order is.
 type Cart = { lines: Array[Line], order: Order, problems: Array[LineProblem] }
@@ -268,7 +268,7 @@ test "a line that the shop would not take says why beside it, and Pay sends noth
     let refused = page.click("Pay")
     assert(
       refused.written().contains(
-        "100 × Tea <button>-</button><span class=\"error\">the quantity must be 1 to 99</span>",
+        "100 × Tea <button type=\"button\">-</button><span class=\"error\">the quantity must be 1 to 99</span>",
       ),
     )
     assert(!refused.click("-").written().contains("class=\"error\""))

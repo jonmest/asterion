@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use asterion_compile::Program;
 
+use crate::build::native;
 use crate::disk;
 
 /// The file with the numbers of the tests that passed.
@@ -30,7 +31,7 @@ impl Passed {
 
     /// `None` on a system without such files, where every test runs each time.
     pub(super) fn new() -> Option<Self> {
-        let (open, path) = disk::shared_in_memory("asterion-passed-tests", &[])?;
+        let (open, path) = native::shared_in_memory("asterion-passed-tests", &[])?;
         Some(Self {
             _open: open,
             path,

@@ -1,0 +1,133 @@
+/// What a draw and the code of an event can do, as effects, and the values that they pass on. A page
+/// is written with the words of `std/page/components` and `std/page/data`, which use these; the runner in
+/// `std/page/screen` and `std/page/visit` handle them.
+
+import std/async with Async
+import std/clock with Clock
+import std/http with HttpError, Request, Response
+import std/json with Json
+import std/random with Random
+import std/remote with CallProblem, Heard, Versioned
+
+/// The code of an event, with the effects that `Action` of `std/page/components` stands for.
+pub type Run = fn() -> Unit does (Changes, State, Async, Clock, Random)
+
+/// What people do with the page, as the elements of a draw hold it. A component makes them with
+/// `button`, `field`, `on_input`, and `link`; the runner makes the others.
+pub type Event =
+  /// Runs `run`. With `Once`, a second event with the same key does nothing while the first runs.
+  | Act { key: String, overlap: Overlap, run: Run }
+  /// Goes to an address of the page, as a link does.
+  | Go(String)
+  /// The browser went to another address, with its buttons for back and forward.
+  | Back
+  /// The page heard something on the stream with this key.
+  | Streamed { stream: String, heard: Heard[Versioned[Json]] }
+  /// The browser keeps another text under this name, or none, as another tab changed it.
+  | Kept { name: String, text: Option[String] }
+  /// Listens to the stream with this key again, after a pause.
+  | ListenAgain(String)
+
+/// What happens when an event comes while the code of an earlier one with the same key runs.
+pub type Overlap =
+  /// Both run, as two keys that are typed.
+  | Beside
+  /// The second does nothing, as a second click on Add while the note is sent.
+  | Once
+  deriving (Eq, Debug)
+
+/// What only a draw can do: mark where a part with a key starts and ends, find the place of a
+/// state, and say which data the page wants.
+pub effect Parts {
+  /// Starts the part with `key` inside the one that is drawn.
+  fn enter(key: String) -> Unit
+  /// Ends the part that was entered last.
+  fn leave() -> Unit
+  /// The place of the state or load that the code at `at` makes in the part that is drawn.
+  fn place(at: String) -> String
+  /// The draw reads the state at `place`, which has a name of its own (`in_address`, `in_storage`),
+  /// and `first` as its first value.
+  fn name(place: String, first: Json) -> Unit
+  /// The part that is drawn, as its path from the page, such as `/` or `/3`.
+  fn here() -> String
+  /// Asks for a load. The runner starts it when the request or the round of the place changed.
+  fn want(wanted: Wanted) -> Unit
+  /// Whether the code of the event with this key runs now.
+  fn running(key: String) -> Bool
+}
+
+/// What a draw and the code of an event can both read.
+pub effect State {
+  /// The value of the state at `place`, or `None` while it has its first value.
+  fn read(place: String) -> Option[Json]
+  /// What was loaded for the place, or `None` before anything was asked.
+  fn slot(place: String) -> Option[Slot]
+  /// Whether the page hears the stream with this key.
+  fn updates(stream: String) -> Updates
+}
+
+/// What only the code of an event can do.
+pub effect Changes {
+  /// Makes the state at `place` what `next` gives for its value now (`None` while it has its first
+  /// value). `named` is the change that was sent to a state with named changes (`state_with`).
+  fn change(place: String, next: kept fn(Option[Json]) -> Json, named: Option[Json]) -> Unit
+  /// Loads the data of `place` again.
+  fn reload(place: String) -> Unit
+  /// Sends `request`, and waits for its response.
+  fn send(request: Request) -> Result[Response, HttpError]
+  /// Goes to `address`, as a link does.
+  fn go(address: String) -> Unit
+  /// Puts the focus on the field or the button `label`.
+  fn focus(label: String) -> Unit
+  /// Runs `run` beside the code that asks for it.
+  fn start(run: kept Run) -> Unit
+}
+
+/// The place of the state that the address keeps as `name`.
+pub fn in_address(name: String) -> String { "?${name}" }
+
+/// The place of the state that the browser keeps as `name`.
+pub fn in_storage(name: String) -> String { "stored:${name}" }
+
+/// Whether what the state at `place` holds comes from outside of the page. The other places start
+/// with the path of a page.
+pub fn is_from_outside(place: String) -> Bool { !place.starts_with("/") }
+
+/// A load that a component wants: the request, how its answer is read, and the stream whose changes
+/// it follows.
+pub type Wanted = {
+  place: String,
+  request: Request,
+  read: fn(Result[Response, HttpError]) -> Result[Got, CallProblem],
+  follows: Option[Follow],
+}
+
+/// A value that was loaded, with the version of the service that made it, if it has one.
+pub type Got = { value: Json, version: Option[u64] } deriving (Eq, Debug)
+
+/// The stream whose changes a load follows, and how a change is applied to the value: `None` means
+/// that only a new load can say what the value is now.
+pub type Follow = { stream: Stream, apply: fn(Json, Json) -> Option[Json] }
+
+/// A stream of changes: the request that opens it, and how what is heard on it is read.
+pub type Stream = { request: Request, heard: fn(remote.Event) -> Heard[Versioned[Json]] }
+
+/// What the page knows of a load: what it asked last, what came, and the versions of the stream.
+pub type Slot = {
+  /// The request and the round of the answer that is shown, or of the load that failed.
+  asked: String,
+  /// Goes up by one for each `reload`, so that the same request is sent again.
+  round: i32,
+  value: Option[Json],
+  problem: Option[CallProblem],
+  versions: remote.Live[Json],
+} deriving (Eq, Debug)
+
+/// Whether the page hears the changes of a stream.
+pub type Updates =
+  | Listening
+  /// The stream ended (`None`) or broke, and the page listens again in a moment.
+  | Paused(Option[CallProblem])
+  /// The page does not listen any more, as when it is older than the service.
+  | Stopped(CallProblem)
+  deriving (Eq, Debug)
