@@ -92,13 +92,12 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Encrypted connections (TLS) | | | open | The same |
 | | Single messages (UDP) | | | open | The same |
 | | Look up the address of a name | | | open | The same |
-| | WebSocket | | `later/backends.md` | deferred | A library on top of `Net` |
-| `HttpServer` | Answer requests | `listen`, `next`, `answer`, `stop`, and `serve` of `std/http` | `PRG-18` | done | Node only. Bodies are whole, at most 16 MB, and there is no encryption |
+| | WebSocket in a page | | | deferred | Values over time (`PRG-24`) do what most pages need. Servers and native programs have `std/http/socket` (`PRG-63`) |
+| `HttpServer` | Answer requests | `listen`, `next`, `read`, `answer`, `stop`, and `serve` of `std/http` with the routes of `std/http/route` | `PRG-18`, `PRG-61` | done | On JavaScript only with Node |
 | `HttpsClient` | Send requests that present a certificate | `open`, and `with_certificate` of `std/http` | `PRG-16` | done | Answers are read with `Http` |
-| `HttpSetup` | Answer requests with settings: how many connections, bodies in parts, TLS, and certificates of clients | `listen`, and `settings`, `serve_with` of `std/http` | `PRG-18` | done | Servers are used with `HttpServer` |
-| `HttpsServer` | Answer requests over TLS, with HTTP/2 or HTTP/1.1 | `listen`, `listen_in_parts`, and `serve_tls`, `serve_tls_in_parts` of `std/http` | `PRG-18` | done | Servers are used with `HttpServer`. |
+| `HttpSetup` | Answer requests with settings: how many connections, TLS, and certificates of clients | `listen`, and `settings`, `serve_with` of `std/http` | `PRG-18` | done | Servers are used with `HttpServer` |
 | `Http` | Send a request and read the answer, also in parts | `open`, `read`, `close`, and `send`, `get`, `post`, `opened` of `std/http` | `PRG-16` | done | |
-| `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time, and the client sends a request body in parts | `listen`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `serve_in_parts`, `body_stream`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19` | done | Node only. A browser cannot send a request body in parts |
+| `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time and web sockets, and the client sends a request body in parts | `read`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `reading`, `each_part`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19`, `PRG-62`, `PRG-63` | done | On JavaScript only with Node. A browser cannot send a request body in parts |
 | `Postgres` | Ask a Postgres database, with transactions | `open`, `run`, `begin`, `commit`, `finish`, `close`, and `connect`, `connect_with` of `std/postgres`, which handle `Database` | `PRG-28` | done | Machine code only |
 | `Kafka` | Send messages, and read them as a member of a group | `open`, `send`, `join`, `next`, `done`, `leave`, `close`, and `connect`, `connect_with` of `std/kafka`, which handle `Messages` | `PRG-31` | done | Machine code only |
 | `Process` | Start a program, and wait for its exit code | | `later/backends.md` | deferred | `Async` |
