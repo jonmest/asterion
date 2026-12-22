@@ -224,11 +224,11 @@ fn what_other_languages_write_is_changed() {
 #[test]
 fn a_type_that_a_log_or_echo_needs_to_show_gets_deriving() {
     let text = "pub type Point = { x: i32 }\n\npub fn f(point: Point) -> Point { ^echo(point) }\n";
-    let main = fixed(text, "Add `deriving (Debug)` to `Point`");
-    assert!(
-        main.contains("pub type Point = { x: i32 } deriving (Debug)\n"),
-        "{main}"
-    );
+    // What is left is the warning about every `echo`.
+    let changed = chosen(&World::file(text), "Add `deriving (Debug)` to `Point`");
+    let wanted = text.replace("{ x: i32 }", "{ x: i32 } deriving (Debug)");
+    assert_eq!(changed.module("shop", "main"), wanted.replace('^', ""));
+    assert_eq!(changed.problems().len(), 1);
 }
 
 // [PKG-24], [GRM-10], [GRM-21]
