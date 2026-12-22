@@ -226,9 +226,19 @@ impl Lowering<'_, '_> {
                 let literal = self.literal(literal, Some(default.ty), node)?;
                 Expr::Literal(expressions::negative(literal))
             }
+            DefaultValue::Empty => {
+                let elements = Box::default();
+                match self.default_type(default, node)? {
+                    ty @ asterion_core::Ty::Array(_) => Expr::Array { ty, elements },
+                    ty => Expr::List {
+                        ty,
+                        elements,
+                        rest: None,
+                    },
+                }
+            }
             DefaultValue::Variant(name) => {
-                let ty = self.code.translation().ty(default.ty);
-                let ty = ty.ok_or_else(|| self.broken(node, "a type is not in Core"))?;
+                let ty = self.default_type(default, node)?;
                 Expr::Create {
                     ty,
                     variant: Some(self.code.project.text(name)),
@@ -247,6 +257,15 @@ impl Lowering<'_, '_> {
             }
         };
         Ok(self.expressions.alloc(value))
+    }
+
+    fn default_type(
+        &mut self,
+        default: Defaulted,
+        node: NodeId,
+    ) -> Result<asterion_core::Ty, ErrorReported> {
+        let ty = self.code.translation().ty(default.ty);
+        ty.ok_or_else(|| self.broken(node, "a type is not in Core"))
     }
 
     /// The function that an expression refers to.
