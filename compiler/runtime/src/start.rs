@@ -4,7 +4,7 @@ use std::thread;
 
 use asterion_runtime_fibers::{stack, threads};
 use asterion_runtime_objects::upward::{self, Upward};
-use asterion_runtime_panics::failure;
+use asterion_runtime_panics::{console, failure};
 
 use crate::freeing;
 use crate::load::{self, Image};
@@ -28,7 +28,7 @@ pub(crate) fn run() -> ! {
     let image = match load::load() {
         Ok(image) => image,
         Err(problem) => {
-            eprintln!("error: {problem}");
+            console::print_error_line(format!("error: {problem}").as_bytes());
             failure::end(70)
         }
     };
@@ -56,12 +56,10 @@ fn run_image(image: &Image) -> i32 {
     let ended = Image::call(image.address(header.main));
     // Connections that the client kept for later requests end with `main`.
     asterion_runtime_http::close_connections();
-    if stopping::after_main(ended) {
-        return 0;
-    }
+    stopping::after_main();
     let code = match failure::failed(ended) {
         Some(message) => {
-            eprintln!("error: {message}");
+            console::print_error_line(format!("error: {message}").as_bytes());
             failure::FAILED
         }
         None => i32::try_from(ended.value).unwrap_or(failure::FAILED),
@@ -69,11 +67,11 @@ fn run_image(image: &Image) -> i32 {
     if failure::checks_objects()
         && let Some(message) = failure::objects_left()
     {
-        eprintln!("{message}");
+        console::print_error_line(message.as_bytes());
         return failure::OBJECTS_LEFT;
     }
     if let Some(message) = failure::objects_made() {
-        eprintln!("{message}");
+        console::print_error_line(message.as_bytes());
     }
     code
 }

@@ -1,24 +1,27 @@
-//! Ctrl-C and `SIGTERM` (PRG-05): the system asks the program to stop. `main` is stopped as a task
-//! that is cancelled, so its pending `defer` expressions run, and when its tasks ended, the program
-//! ends by the same signal, as on JavaScript. A second request ends the program at once. As on
-//! JavaScript, there is no time limit for the `defer` expressions. And `SIGQUIT` (PRG-55): a person
-//! asks what every task does, which is written to the standard error, and the program goes on.
+//! Stopping the program before `main` ended (PRG-05, PRG-11): the system asks for it, with Ctrl-C,
+//! `SIGTERM`, or `SIGHUP`, or text for the standard output is lost. `main` is stopped as a task that
+//! is cancelled (`tasks::ask`), so its pending `defer` expressions run, and then the program ends by
+//! the same signal, or with exit code 1. A second signal ends the program at once, and so does code
+//! that goes on calculating. There is no time limit for the `defer` expressions. And `SIGQUIT`
+//! (PRG-55): a person asks what every task does, which is written to the standard error, and the
+//! program goes on.
 //!
-//! The signals are blocked on every thread, and one thread of its own waits for them and notes a
-//! request to stop with the tasks (`tasks::ask`), which stop `main`.
+//! The signals are blocked on every thread, and one thread of its own waits for them.
 
 use std::env;
 use std::mem;
 use std::ptr;
 use std::thread;
+use std::time::Duration;
 
 use asterion_runtime_inspect as inspect;
 use asterion_runtime_io as io;
-use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::console;
+use asterion_runtime_panics::{console, failure};
 use asterion_runtime_tasks as tasks;
+use asterion_runtime_tasks::Request;
 
-/// The set of the three signals.
+/// The signals that ask for something. `SIGHUP`, which comes when the terminal is closed, is not
+/// among them for a program that `nohup` started to go on after that.
 fn signals() -> libc::sigset_t {
     // SAFETY: an all-zero `sigset_t` is a valid value, which `sigemptyset` sets anew.
     let mut set: libc::sigset_t = unsafe { mem::zeroed() };
@@ -30,7 +33,20 @@ fn signals() -> libc::sigset_t {
     unsafe { libc::sigaddset(&raw mut set, libc::SIGTERM) };
     // SAFETY: as above.
     unsafe { libc::sigaddset(&raw mut set, libc::SIGQUIT) };
+    if !is_ignored(libc::SIGHUP) {
+        // SAFETY: as above.
+        unsafe { libc::sigaddset(&raw mut set, libc::SIGHUP) };
+    }
     set
+}
+
+/// Whether the one who started the program has it ignore a signal.
+fn is_ignored(signal: i32) -> bool {
+    // SAFETY: an all-zero `sigaction` is a valid value.
+    let mut action: libc::sigaction = unsafe { mem::zeroed() };
+    // SAFETY: a null pointer means that nothing changes, and `action` is valid for writing.
+    let asked = unsafe { libc::sigaction(signal, ptr::null(), &raw mut action) };
+    asked == 0 && action.sa_sigaction == libc::SIG_IGN
 }
 
 /// Blocks the signals on the calling thread, and on every thread that it starts from now on,
@@ -83,43 +99,63 @@ fn wait_for_signals() {
         if signal == libc::SIGQUIT {
             // With an empty line after it, so that one text after another can be read.
             console::print_error_line(inspect::text_of_tasks().as_bytes());
-            continue;
-        }
-        let first = tasks::ask(signal);
-        if !first || !tasks::stop_main() {
-            io::end_processes_now();
-            end_by(signal);
+        } else if tasks::asked().is_some() {
+            end_now(Request::Signal(signal));
+        } else {
+            ask(Request::Signal(signal));
         }
     }
 }
 
-/// After `main` ended: if the system asked the program to stop, it ends now, by the signal that
-/// asked, as on JavaScript. Gives back whether `main` ended by the stop signal of a stopped `main`,
-/// which is no failure, when the system did not ask.
-pub(crate) fn after_main(ended: Pair) -> bool {
-    let signal = tasks::asked();
-    if signal != 0 {
+/// Stops the program, unless it stops already, and ends it if it only calculates.
+pub(crate) fn ask(request: Request) {
+    if tasks::ask(request) {
+        let watching = thread::Builder::new()
+            .name("asterion-stop".to_owned())
+            .spawn(move || end_what_calculates(request));
+        drop(watching);
+    }
+}
+
+/// How often it is looked at whether a program that has to stop only calculates, and how many times
+/// after each other that has to be so for the program to end at once: for 2 seconds.
+const LOOK: Duration = Duration::from_millis(100);
+const LOOKS: u32 = 20;
+
+/// Ends the program at once when code that has to stop goes on without coming to a place where it
+/// can. Deferred code has no time limit.
+fn end_what_calculates(request: Request) {
+    let mut looks = 0;
+    while looks < LOOKS {
+        thread::sleep(LOOK);
+        looks = if tasks::calculates() { looks + 1 } else { 0 };
+    }
+    end_now(request)
+}
+
+/// After `main` ended: if the program was asked to stop, it ends now, for the reason that it was
+/// asked for.
+pub(crate) fn after_main() {
+    tasks::main_ended();
+    if let Some(request) = tasks::asked() {
         io::end_processes();
-        end_by(signal);
+        end(request);
     }
-    tasks::is_stopped(ended)
 }
 
-/// Ends the process by `signal`, as its default action does, after writing what waits.
-fn end_by(signal: i32) -> ! {
-    console::flush();
-    // SAFETY: the default action of the signal, which ends the process.
-    unsafe { libc::signal(signal, libc::SIG_DFL) };
-    // SAFETY: an all-zero `sigset_t` is a valid value, which `sigemptyset` sets anew.
-    let mut set: libc::sigset_t = unsafe { mem::zeroed() };
-    // SAFETY: `set` is valid for writing.
-    unsafe { libc::sigemptyset(&raw mut set) };
-    // SAFETY: `set` was made empty above.
-    unsafe { libc::sigaddset(&raw mut set, signal) };
-    // SAFETY: `pthread_sigmask` changes the mask of the calling thread only.
-    unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, &raw const set, ptr::null_mut()) };
-    // SAFETY: sends the signal to this thread, which no longer blocks it.
-    unsafe { libc::raise(signal) };
-    // SAFETY: `_exit` ends the process at once, should the signal not have done so.
-    unsafe { libc::_exit(128 + signal) }
+/// Ends the program without waiting for anything.
+fn end_now(request: Request) -> ! {
+    io::end_processes_now();
+    end(request)
+}
+
+fn end(request: Request) -> ! {
+    match request {
+        Request::Signal(signal) => failure::end_by(signal),
+        Request::LostOutput => {
+            // SAFETY: `_exit` ends the process at once. What waits for the standard output cannot
+            // be written.
+            unsafe { libc::_exit(failure::FAILED) }
+        }
+    }
 }

@@ -40,12 +40,15 @@ pub use exports::{
 };
 pub use kept::{Kept, find_kept, keep};
 pub use natives::freed;
-pub use outside::{Parked, Work, cancel_task, park, stop_main};
+pub use outside::{Parked, Work, cancel_task, park};
 pub use running::{in_task, running_task};
 pub use scheduler::tokio;
 pub use scopes::time_left;
 pub use seen::{Does, Seen, all as all_tasks, count as count_tasks};
-pub use stopping::{ask, asked, is_stopped};
+pub use stopping::{
+    Request, after_writing, ask, asked, calculates, main_ended, main_must_stop, stop_main,
+    stop_main_here,
+};
 pub use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
 
 // The names that the parts use from each other.

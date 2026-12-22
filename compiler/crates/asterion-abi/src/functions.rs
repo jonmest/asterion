@@ -120,12 +120,13 @@ macro_rules! with_runtime_functions {
             fn ast_turn_take(turn) -> Nothing = TurnTake;
             /// A clause gives the turn of its `handle` back, if it has it.
             fn ast_turn_give(turn) -> Nothing = TurnGive;
-            /// Writes text and a line break to standard output.
-            fn ast_print_line(text) -> Nothing = PrintLine;
+            /// Writes text and a line break to standard output. Like the next two, it gives back the
+            /// stop signal if the program was asked to stop, also because the text is lost (PRG-11).
+            fn ast_print_line(text) -> Pair = PrintLine;
             /// Writes text to standard output.
-            fn ast_print(text) -> Nothing = Print;
+            fn ast_print(text) -> Pair = Print;
             /// Writes text and a line break to the standard error, in one piece (PRG-33).
-            fn ast_print_error_line(text) -> Nothing = PrintErrorLine;
+            fn ast_print_error_line(text) -> Pair = PrintErrorLine;
             /// One if the standard error is a terminal (PRG-33).
             fn ast_is_error_terminal() -> Word = IsErrorTerminal;
             /// `Inspect.tasks()`: what every task does now, as text (PRG-55).

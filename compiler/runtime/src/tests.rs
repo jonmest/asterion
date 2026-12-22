@@ -2,10 +2,9 @@
 //! itself. The output is that of the JavaScript target: a line for each test, and then the count.
 
 use std::env;
-use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
-use asterion_runtime_panics::console;
+use asterion_runtime_panics::console::{self, Ending};
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::text;
 
@@ -33,19 +32,25 @@ pub(crate) fn run(image: &Image) -> i32 {
         let time = time_of(start.elapsed());
         match failure {
             None => {
-                println!("{} {module}: {name}{time}", colors.paint(BLUE, "ok"));
+                say(&format!("{} {module}: {name}{time}", colors.paint(BLUE, "ok")));
                 passed += 1;
             }
-            Some(message) => println!(
+            Some(message) => say(&format!(
                 "{} {module}: {name}{time}: {}",
                 colors.paint(RED, "failed"),
                 colors.message(&message)
-            ),
+            )),
         }
     }
-    println!("{passed} of {} tests passed", header.test_count);
-    io::stdout().flush().ok();
+    say(&format!("{passed} of {} tests passed", header.test_count));
     i32::from(passed != header.test_count)
+}
+
+/// Writes a line of the results. If nobody can read them, no more tests run (PRG-11).
+fn say(line: &str) {
+    if let Err(lost) = console::print(line.as_bytes(), Ending::Line) {
+        failure::end_without_output(lost);
+    }
 }
 
 /// How long a test took, in seconds, if it is slow (MOD-22).
@@ -96,7 +101,6 @@ impl Colors {
 
 /// Runs one test in a child process, and gives back the message of its failure.
 fn run_one(function: u64) -> Option<String> {
-    console::flush();
     let mut files = [0; 2];
     // SAFETY: `files` has room for the two descriptors that `pipe2` writes.
     if unsafe { libc::pipe2(files.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {

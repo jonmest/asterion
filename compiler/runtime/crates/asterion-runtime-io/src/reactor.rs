@@ -18,6 +18,8 @@ pub use asterion_runtime_tasks::Work;
 use tokio::runtime::{Handle, Runtime};
 use tokio::task;
 
+use crate::race;
+
 /// How waiting for a future ended.
 pub enum Waited<T> {
     /// The future gave this.
@@ -78,7 +80,11 @@ where
         },
         Parked::Stopped(stop) => Waited::Stopped(stop),
         Parked::Outside => match future.take() {
-            Some(future) => Waited::Done(block_on(future)),
+            // `main` waits here, outside of every scope, until it is asked to stop.
+            Some(future) => match block_on(race::unless(future, tasks::main_must_stop())) {
+                Some(value) => Waited::Done(value),
+                None => Waited::Stopped(tasks::stop_main()),
+            },
             None => failure::panic("a future was started twice"),
         },
     }
@@ -108,14 +114,18 @@ where
 }
 
 /// Runs `code`, which does `work` and blocks its thread, on a thread of Tokio for such work, and
-/// waits for it.
+/// waits for it. Outside of every task, only input is worth that: it can take for ever, and the
+/// program can be asked to stop meanwhile.
 pub fn wait_blocking<T, W>(work: Work, code: W) -> Waited<T>
 where
     T: Send + 'static,
     W: FnOnce() -> T + Send + 'static,
 {
-    if !tasks::in_task() {
-        return Waited::Done(code());
+    if !tasks::in_task() && work != Work::Input {
+        return match tasks::stop_main_here() {
+            Some(stop) => Waited::Stopped(stop),
+            None => Waited::Done(code()),
+        };
     }
     match wait(work, tokio().spawn_blocking(code)) {
         Waited::Done(Ok(value)) => Waited::Done(value),

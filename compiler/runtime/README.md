@@ -75,7 +75,7 @@ time.
 2. `load.rs` reads the trailer at the end of `/proc/self/exe`, maps the image privately into
    memory, copies the table of runtime functions (`table.rs`) into the image, adds the image base
    to every listed fixup, and makes the code pages executable.
-3. A program with `main` starts the thread that waits for Ctrl-C, `SIGTERM`, and `SIGQUIT`
+3. A program with `main` starts the thread that waits for Ctrl-C, `SIGTERM`, `SIGHUP`, and `SIGQUIT`
    (`stopping.rs`).
 4. `start.rs` runs the code that computes values outside functions, then `main` or the test
    runner, on a thread with a guarded stack.

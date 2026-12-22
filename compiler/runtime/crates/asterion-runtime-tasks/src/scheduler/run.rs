@@ -116,6 +116,10 @@ pub(crate) fn run(clock: Clock, opener: Frame, root: Box<dyn FnOnce() -> Pair + 
         let root = Cell::new(task, &origin, new);
         registry::add_task(&root);
         ready(world, &root, Place::Back);
+        // A request to stop that came before this scheduler was in the table did not find it.
+        if clock == Clock::Real && stopping::must_stop() {
+            cancel::cancel_task(world, task);
+        }
         scheduler
     });
     let stuck = match clock {
@@ -134,7 +138,6 @@ pub(crate) fn run(clock: Clock, opener: Frame, root: Box<dyn FnOnce() -> Pair + 
             with(|world| world.drop_failure(ended));
             failure::raised(&message)
         }
-        None if clock == Clock::Real => stopping::after_scope(ended),
         None => ended,
     }
 }
@@ -226,6 +229,7 @@ fn end(world: &mut World, scheduler: Id) -> Pair {
     match root.and_then(|root| root.hot().outcome.take()) {
         Some(Outcome::Value(value)) => answer(value),
         Some(Outcome::Failed(failed)) => failed,
+        Some(Outcome::Cancelled) if ended.clock == Clock::Real => stopping::stop_main(),
         Some(Outcome::Cancelled) | None => answer(0),
     }
 }
