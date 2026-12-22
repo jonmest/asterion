@@ -346,14 +346,14 @@ Each effect is in the module of the standard library with its name, such as `std
   | `since` | `fn(Time, Time) -> Duration` |
   | `millis`, `seconds`, `minutes`, `hours`, `days` | `fn(i64) -> Duration` |
   | `parts` | `fn(Duration) -> DurationParts`, with `days`, `hours`, `minutes`, `seconds`, and `millis` |
-  | `parse_duration` | `fn(String) -> Duration does Fail[DurationError]` |
+  | `Duration.parse`, of `std/duration` | `fn(String) -> Duration does Fail[DurationError]` |
 
   - The `Display` text of a `Time` is ISO 8601 in UTC with milliseconds, such as `2026-12-18T19:31:52.004Z`. A year before 0 or after 9999 has a sign and at least six digits, such as `+010000-01-01T00:00:00.000Z`. The `Debug` text of a `Time` is the same text, as that of a `Decimal` is its digits, so that `Note { id: 5, at: 2026-12-18T19:31:52.004Z }` is readable. The JSON of a `Time` is this text (`[TYP-26]`).
   - `parse` reads the text of RFC 3339: the date, `T`, the time with seconds and optionally `.` and fractions of a second, and `Z` or an offset such as `+02:00` or `-05:30`. It also reads `t` and `z`, and a year as `Display` writes it. Digits after the milliseconds are dropped, and the second 60 of a leap second is the first second of the next minute. It fails with `NotATime` for other text, and with `OutOfRange` for a part that is too large, such as the month 13, the 30th of February, or the hour 24, or for a moment that a `Time` cannot hold. `TimeError` implements `Display`.
   - The parts are those of the date and the time in UTC: `month` from 1 to 12, `day` from 1 to 31, `hour` from 0 to 23, `minute` and `second` from 0 to 59, and `weekday`. The calendar is the Gregorian one, also for the years before it was used, and the year before 1 is 0. `Weekday` starts with `Monday`, as ISO 8601 does, and implements `Eq`, `Ord`, and `Debug`.
   - `plus(time, duration)` is the moment that is `duration` later, and `since(later, earlier)` is the `Duration` from `earlier` to `later`, which is zero if `earlier` is the later one. They are functions and not `+` and `-`, because both operands of an operator have the same type (`[TYP-23]`). A result that a `Time` or a `Duration` cannot hold is a panic, as for `i64` (`[TYP-43]`). `checked_plus(time, duration)`, `Duration.checked_add(duration, other)`, and `Duration.checked_seconds(count)` give `None` instead of such a result, and `Some` of what `plus`, `Duration + Duration`, and `Duration.seconds` give otherwise.
   - The `Display` text of a `Duration` is `0ms` for zero; below one second, it is the milliseconds with `ms` (`250ms`, `999ms`); from one second to below one minute, it is whole seconds with a decimal point and the milliseconds when they are not zero, with trailing zeros left out (`1.5s`, `2s`, `59.999s`); otherwise it is the largest unit of days, hours, and minutes and the next smaller unit when that is not zero, without milliseconds (`1m 30s`, `2h 5m`, `3d 4h`); and its `Debug` text is the same text.
-  - `Duration.minutes`, `hours`, and `days` count minutes of 60 seconds, hours of 60 minutes, and days of 24 hours, and treat negative and very large numbers as `Duration.seconds` does (`[EFF-41]`). `parts(duration)` gives the length in units, each as large as it can be. `parse_duration` reads whole numbers with the units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a space between them, as `1h30m` or `2d 4h`. Only seconds can have a point, with one to three digits after it. So it reads everything that `Display` writes. Other text, also a number without a unit, fails with `DurationError`.
+  - `Duration.minutes`, `hours`, and `days` count minutes of 60 seconds, hours of 60 minutes, and days of 24 hours, and treat negative and very large numbers as `Duration.seconds` does (`[EFF-41]`). `parts(duration)` gives the length in units, each as large as it can be. `Duration.parse` reads whole numbers with the units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a space between them, as `1h30m` or `2d 4h`. Only seconds can have a point, with one to three digits after it. So it reads everything that `Display` writes. Other text, also a number without a unit, fails with `DurationError`.
   - `start_of(year, month, day)` is the start of that day in UTC, or `None` if there is no such day or a `Time` cannot hold it.
   - Everything in this rule is in UTC. `[PRG-58]` has dates and time zones.
 - **[PRG-58]** **Dates and time zones:** `std/date` has dates and times of day, which have no time zone, and `std/zone` goes between them and moments:
@@ -361,7 +361,7 @@ Each effect is in the module of the standard library with its name, such as `std
   let stockholm = zone.named("Europe/Stockholm")
   let today = stockholm.at(Clock.now()).date
   let due = today.plus_months(1)
-  let reminder = stockholm.time(DateTime { date: due, time: date.time(9, 0, 0) })
+  let reminder = stockholm.time(DateTime { date: due, time: TimeOfDay.of(9, 0, 0) })
   ```
 
   | Function of `std/date` | Type |
@@ -370,10 +370,11 @@ Each effect is in the module of the standard library with its name, such as `std
   | `year`, `month`, `day`, `weekday`, `week` | `fn(Date)` to an `i32`, a `Weekday`, or a `Week`, which has `year` and `number` |
   | `plus_days`, `plus_months`, `plus_years` | `fn(Date, i64) -> Date`, and the other two with an `i32` |
   | `days_since` | `fn(Date, Date) -> i64`, the later one first |
-  | `time`, `parse_time`, `midnight` | `fn(i32, i32, i32) -> TimeOfDay` from an hour, a minute, and a second, `fn(String) -> TimeOfDay`, `does Fail[DateError]`, and `fn() -> TimeOfDay` |
+  | `TimeOfDay.of`, `TimeOfDay.parse` | `fn(i32, i32, i32) -> TimeOfDay` from an hour, a minute, and a second, and `fn(String) -> TimeOfDay`, `does Fail[DateError]`. They are in `std/time_of_day` |
+  | `midnight` | `fn() -> TimeOfDay` |
   | `hour`, `minute`, `second`, `millis` | `fn(TimeOfDay) -> i32` |
   | `since_midnight`, `after_midnight` | `fn(TimeOfDay) -> Duration`, and `fn(Duration) -> Option[TimeOfDay]` |
-  | `parse_date_time` | `fn(String) -> DateTime does Fail[DateError]` |
+  | `DateTime.parse`, of `std/date_time` | `fn(String) -> DateTime does Fail[DateError]` |
   | `in_utc`, `as_utc` | `fn(Time) -> DateTime` and back |
 
   | Function of `std/zone` | Type |
@@ -384,7 +385,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `time`, `times` | `fn(Zone, DateTime) -> Time`, and `Array[Time]`, the moments at which they show it |
   | `start_of_day` | `fn(Zone, Date) -> Time` |
 
-  - A **`Date`** is a day, a **`TimeOfDay`** what a clock shows, to the millisecond, and `DateTime = { date, time }` both. They are compared, and their `Display`, `Debug`, and JSON is their text: `2026-12-22`, `09:30:00`, with `.250` after it if there are milliseconds, and `2026-12-22T09:30:00`. A year outside of 0 to 9999 is written as for `Time`. `parse_time` and `parse_date_time` also read a time without seconds, as forms in a page send it. A day such as the 30th of February fails with `OutOfRange`, and other text with `NotRead`, whose message shows an example.
+  - A **`Date`** is a day, a **`TimeOfDay`** what a clock shows, to the millisecond, and `DateTime = { date, time }` both. They are compared, and their `Display`, `Debug`, and JSON is their text: `2026-12-22`, `09:30:00`, with `.250` after it if there are milliseconds, and `2026-12-22T09:30:00`. A year outside of 0 to 9999 is written as for `Time`. `TimeOfDay.parse` and `DateTime.parse` also read a time without seconds, as forms in a page send it. A day such as the 30th of February fails with `OutOfRange`, and other text with `NotRead`, whose message shows an example.
   - **Months of different length:** `plus_months` and `plus_years` keep the day of the month, or take the last day of the month if it has no such day. So one month after the 31st of January is the 28th or 29th of February, and one year after the 29th of February is the 28th. Counting from the same first date each time keeps the 31st: `start.plus_months(2)` and not `start.plus_months(1).plus_months(1)`. A result that is not a `Date` is a panic; its years go to about 292 million.
   - **Weeks** are those of ISO 8601: they start on Monday, and the first one of a year has the first Thursday. The `Display` text of a `Week` is `2026-W52`.
   - **Zones** are those of the database of the IANA, with the names as it writes them; another name fails with `ZoneError`. On the native target the database is part of the program, so it needs no files of the system and gives the same answer on every machine. In a browser it is the one of the browser. An API or a file SHOULD keep the name of a zone with a time in the future, because the offset can still change.

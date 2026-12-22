@@ -1150,13 +1150,13 @@ Messages are also useful alone. `proto.encode(order)` gives bytes, `proto.decode
 
 ```ml
 import std/clock with Clock, Time
-import std/date with DateError, DateTime
+import std/date with DateError, DateTime, TimeOfDay
 import std/format with pattern
 import std/zone with Zone, ZoneError
 
 fn reminder(zone: local Zone) -> Time does Clock, Fail[DateError] {
   let today = zone.at(Clock.now()).date
-  zone.time(DateTime { date: today.plus_months(1), time: date.time(9, 0, 0) })
+  zone.time(DateTime { date: today.plus_months(1), time: TimeOfDay.of(9, 0, 0) })
 }
 
 fn main() -> Unit does Clock, Console, Fail[DateError], Fail[ZoneError] {

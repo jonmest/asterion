@@ -149,10 +149,8 @@ pub(crate) fn fields(asked: &Asked<'_>, item: ItemId) -> Vec<Candidate> {
 /// the file that asks can name.
 fn functions(asked: &Asked<'_>, owner: Owner, form: Form) -> Vec<Candidate> {
     let mut found = Found::default();
-    for module in [home(asked, owner), own_module(asked, owner)]
-        .into_iter()
-        .flatten()
-    {
+    let own = own_module(asked, owner);
+    for module in [own, home(asked, owner)].into_iter().flatten() {
         let items = asked.tree(module).items.iter();
         let usable = items.filter(|item| {
             matches!(item.kind, ItemKind::Function | ItemKind::ExternFunction(_))
@@ -161,6 +159,10 @@ fn functions(asked: &Asked<'_>, owner: Owner, form: Form) -> Vec<Candidate> {
         });
         for item in usable {
             let signature = asked.signature(item.id);
+            let is_about = |item| signature.is_some_and(|it| it.names(item));
+            if own == Some(module) && matches!(owner, Owner::Named(item) if !is_about(item)) {
+                continue;
+            }
             let fits = form == Form::Type || signature.is_some_and(|it| takes(it, owner));
             if fits && let Some(candidate) = asked.candidate(item.id, None, CandidateKind::Function)
             {
@@ -193,11 +195,7 @@ fn own_module(asked: &Asked<'_>, owner: Owner) -> Option<FileId> {
         return None;
     };
     let modules = &asked.kept.modules;
-    if !modules.is_in_library(item.file) {
-        return None;
-    }
-    let name = asked.text_of(item.name).to_lowercase();
-    modules.find(&format!("std/{name}"))
+    modules.of_library_type(item.file, &asked.text_of(item.name))
 }
 
 /// Whether a function takes a value of the type as its first argument, or a value of any type.

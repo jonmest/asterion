@@ -242,6 +242,23 @@ impl Modules {
         self.package_of(file) == PackageId::LIBRARY
     }
 
+    /// The module of its own that a type of the standard library can have for its functions:
+    /// `std/option` for `Option`, and `std/time_of_day` for `TimeOfDay` (MOD-19).
+    #[must_use]
+    pub fn of_library_type(&self, declared_in: FileId, name: &str) -> Option<FileId> {
+        if !self.is_in_library(declared_in) {
+            return None;
+        }
+        let mut path = "std/".to_owned();
+        for (index, character) in name.char_indices() {
+            if character.is_uppercase() && index > 0 {
+                path.push('_');
+            }
+            path.extend(character.to_lowercase());
+        }
+        self.find(&path)
+    }
+
     /// All modules with the path that messages show, sorted by package and path.
     pub fn iter(&self) -> impl Iterator<Item = (String, FileId)> {
         let files = self.files.iter();

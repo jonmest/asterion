@@ -732,11 +732,6 @@ fn days(count: i64) -> Duration
 /// The units of a length of time.
 fn parts(duration: local Duration) -> DurationParts
 
-/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
-/// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
-/// space between them. Only seconds can have up to three digits after a point.
-fn parse_duration(text: String) -> Duration does Fail[DurationError]
-
 /// The length of time in milliseconds.
 fn to_millis(duration: local Duration) -> i64
 
@@ -2107,15 +2102,8 @@ fn plus_years(date: local Date, count: i32) -> Date
 /// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
 fn days_since(later: local Date, earlier: local Date) -> i64
 
-/// The time of day with these numbers.
-fn time(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError]
-
 /// The start of a day on the clocks, `00:00:00`.
 fn midnight() -> TimeOfDay
-
-/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.250`. Digits after the
-/// milliseconds are dropped.
-fn parse_time(text: String) -> TimeOfDay does Fail[DateError]
 
 /// The time of day this long after midnight, or `None` if that is a day or more.
 fn after_midnight(duration: local Duration) -> Option[TimeOfDay]
@@ -2135,15 +2123,20 @@ fn second(time: local TimeOfDay) -> i32
 /// The milliseconds of the second, from 0 to 999.
 fn millis(time: local TimeOfDay) -> i32
 
-/// Reads a date and a time of day such as `2026-12-22T09:30:00`, also without the seconds, as a
-/// form in a page writes it, and with digits after a point.
-fn parse_date_time(text: String) -> DateTime does Fail[DateError]
-
 /// The date and the time of day of a moment in UTC.
 fn in_utc(time: local Time) -> DateTime
 
 /// The moment of a date and a time of day in UTC.
 fn as_utc(local_time: local DateTime) -> Time
+```
+
+## `std/date_time`
+Reading a date and a time of day from text. The type and its other functions are in `std/date`.
+
+```ml
+/// Reads a date and a time of day such as `2026-12-22T09:30:00`, also without the seconds, as a
+/// form in a page writes it, and with digits after a point.
+fn parse(text: String) -> DateTime does Fail[DateError]
 ```
 
 ## `std/decimal`
@@ -2184,6 +2177,16 @@ fn rounded(value: local Decimal, places: usize) -> Decimal
 /// `value / divisor`, rounded to `places` digits after the `.` as `rounded` does. `None` if
 /// `divisor` is 0.
 fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal]
+```
+
+## `std/duration`
+Reading a length of time from text. The type and its other functions are in `std/clock`.
+
+```ml
+/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
+/// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
+/// space between them. Only seconds can have up to three digits after a point.
+fn parse(text: String) -> Duration does Fail[DurationError]
 ```
 
 ## `std/dynamo`
@@ -10286,6 +10289,18 @@ What only tests can do.
 ///
 /// The `defer` expressions that are pending in `body` do not run, as in a program that panics.
 fn assert_panics[T, E](body: fn() -> T does E) -> String does E
+```
+
+## `std/time_of_day`
+Making a time of day from numbers and from text. The type and its other functions are in `std/date`.
+
+```ml
+/// The time of day with these numbers.
+fn of(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError]
+
+/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.250`. Digits after the
+/// milliseconds are dropped.
+fn parse(text: String) -> TimeOfDay does Fail[DateError]
 ```
 
 ## `std/toml`

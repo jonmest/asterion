@@ -301,7 +301,7 @@ impl FromColumn for TimeOfDay {
   fn from_column(cell: Cell) -> Self does Fail[String] {
     match cell.value {
       Hours(time) => time
-      Text(text) if cell.is_loose() => match try date.parse_time(text) {
+      Text(text) if cell.is_loose() => match try TimeOfDay.parse(text) {
         Ok(time) => time
         Err(_) => Fail.raise("`${text}` is not a time of day")
       }
@@ -315,7 +315,7 @@ impl FromColumn for DateTime {
   fn from_column(cell: Cell) -> Self does Fail[String] {
     match cell.value {
       Shown { date, time } => DateTime { date, time }
-      Text(text) if cell.is_loose() => match try date.parse_date_time(text.replace(" ", "T")) {
+      Text(text) if cell.is_loose() => match try DateTime.parse(text.replace(" ", "T")) {
         Ok(shown) => shown
         Err(_) => Fail.raise("`${text}` is not a date with a time")
       }

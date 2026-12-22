@@ -9,7 +9,7 @@ fn in_zone(name: String) -> Zone { (try zone.named(name)).expect("a zone") }
 
 fn moment(text: String) -> Time { (try Time.parse(text)).expect("a time") }
 
-fn shown(text: String) -> DateTime { (try date.parse_date_time(text)).expect("a date and a time") }
+fn shown(text: String) -> DateTime { (try DateTime.parse(text)).expect("a date and a time") }
 
 fn clocks(name: String, text: String) -> String { "${in_zone(name).at(moment(text))}" }
 

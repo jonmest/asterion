@@ -1,0 +1,20 @@
+//! `Type.name` first looks into the module of the type's own, so that each of several types that one
+//! module declares reads its own text.
+
+import std/clock with Duration, Time
+import std/date with Date, DateTime, TimeOfDay
+
+test "each type of `std/clock` reads its own text" {
+  assert((try Duration.parse("1h30m")) == Ok(Duration.minutes(90)))
+  assert((try Duration.parse("2026-12-22T09:30:00Z")).is_err())
+  let start = (try Time.parse("1970-01-01T00:00:01Z")).ok()
+  assert(start == Some(Time.from_unix_millis(1000)))
+}
+
+test "each type of `std/date` is made of its own parts" {
+  let time = (try TimeOfDay.of(9, 3, 1)).ok()
+  assert(time.map(fn(time) "${time}") == Some("09:03:01"))
+  assert((try TimeOfDay.parse("09:03:01")).ok() == time)
+  assert((try DateTime.parse("2026-12-22T09:03:01")).is_ok())
+  assert((try Date.of(9, 3, 1)).ok().map(fn(date) "${date}") == Some("0009-03-01"))
+}

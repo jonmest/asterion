@@ -1,7 +1,7 @@
 //! Patterns, which write and read dates and times.
 
 import std/clock with Time
-import std/date with Date, DateTime
+import std/date with Date, DateTime, TimeOfDay
 import std/format with Pattern, pattern
 import std/testing with assert_panics
 import std/zone with Zone
@@ -33,7 +33,7 @@ test "hours from 1 to 12" {
   let shown = fn(hour: String) {
     clock.format_date_time(DateTime {
       date: day("2026-01-01"),
-      time: (try date.parse_time(hour)).expect("a time"),
+      time: (try TimeOfDay.parse(hour)).expect("a time"),
     })
   }
   assert(shown("00:00") == "12 AM" && shown("11:59") == "11 AM")

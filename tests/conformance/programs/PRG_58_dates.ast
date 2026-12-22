@@ -7,7 +7,7 @@ import std/testing with assert_panics
 
 fn on(text: String) -> Date { (try date.parse(text)).expect("a date") }
 
-fn at(text: String) -> TimeOfDay { (try date.parse_time(text)).expect("a time") }
+fn at(text: String) -> TimeOfDay { (try TimeOfDay.parse(text)).expect("a time") }
 
 fn day_after(text: String, months: i32) -> String { "${on(text).plus_months(months)}" }
 
@@ -62,7 +62,7 @@ test "weeks are those of ISO 8601" {
 }
 
 test "a time of day" {
-  let half = date.time(9, 30, 0)
+  let half = TimeOfDay.of(9, 30, 0)
   assert(half == at("09:30") && half == at("09:30:00") && "${half}" == "09:30:00")
   let late = at("23:59:58.0074")
   assert((late.hour(), late.minute(), late.second(), late.millis()) == (23, 59, 58, 7))
@@ -71,22 +71,22 @@ test "a time of day" {
   assert(date.after_midnight(Duration.minutes(570)) == Some(half))
   assert(date.after_midnight(Duration.days(1)) == None)
   for text in ["24:00", "09:60", "23:59:60"] {
-    assert((try date.parse_time(text)) == Err(OutOfRange { text }))
+    assert((try TimeOfDay.parse(text)) == Err(OutOfRange { text }))
   }
-  assert((try date.time(24, 0, 0)) == Err(OutOfRange { text: "24:00:00" }))
+  assert((try TimeOfDay.of(24, 0, 0)) == Err(OutOfRange { text: "24:00:00" }))
   let form = "a time such as `09:30:00`"
   for text in ["9:30", "09:30Z", "09:30:00+01:00", "noon"] {
-    assert((try date.parse_time(text)) == Err(NotRead { text, form }))
+    assert((try TimeOfDay.parse(text)) == Err(NotRead { text, form }))
   }
 }
 
 test "a date and a time of day together" {
   let shown = DateTime { date: on("2026-12-22"), time: at("09:30") }
   assert("${shown}" == "2026-12-22T09:30:00")
-  assert(date.parse_date_time("2026-12-22T09:30") == shown)
-  assert(date.parse_date_time("2026-12-22T09:30:00.000") == shown)
-  assert((try date.parse_date_time("2026-12-22T09:30Z")).is_err())
-  assert((try date.parse_date_time("2026-12-22")).is_err())
+  assert(DateTime.parse("2026-12-22T09:30") == shown)
+  assert(DateTime.parse("2026-12-22T09:30:00.000") == shown)
+  assert((try DateTime.parse("2026-12-22T09:30Z")).is_err())
+  assert((try DateTime.parse("2026-12-22")).is_err())
   let time = date.as_utc(shown)
   assert("${time}" == "2026-12-22T09:30:00.000Z" && date.in_utc(time) == shown)
   let before = date.in_utc(clock.from_unix_millis(-1))

@@ -4690,84 +4690,6 @@ fn parts(#0 duration: Duration) {
 fn impl Eq for DurationError.eq(#0 self: DurationError, #1 other: DurationError) String.equal(#0.text, #1.text)
 fn impl Debug for DurationError.debug(#0 self: DurationError) join("DurationError { text: ", impl Debug for String.debug(#0.text), " }")
 fn impl Display for DurationError.display(#0 self: DurationError) join("`", #0.text, "` is not a length of time such as `1h30m` or `1.5s`")
-fn parse_duration(#0 text: String) does Fail[DurationError] match try #1 handler: Fail[Unit] sum_of_units(#0) with #1 {
-  Ok{_0: #2 millis: i64} => Duration(#2)
-  Err{_0: ()} => perform Fail[DurationError].raise(DurationError { text: #0 })
-}
-fn sum_of_units(#0 text: String) does Fail[Unit] {
-  let #1 units: Array[(String, i64)] = Array[(String, i64)].of(("d", day_millis()), ("h", 3600000i64), ("m", 60000i64), ("s", 1000i64), ("ms", 1i64))
-  let mut #2 rest: String = #0
-  let mut #3 total: i64 = 0i64
-  {
-    let #4 items: Array[(String, i64)] = #1
-    let mut #5 state: usize = impl Iter for Array[T].start[(String, i64)](#4)
-    loop0 match impl Iter for Array[T].next[(String, i64)](#4, #5) {
-      Some{_0: ((#7 unit: String, #8 size: i64), #6 next: usize)} => {
-        #5 = #6
-        {
-          let #9 characters: Array[Char] = chars(#2)
-          let #11 end: Option[usize] = position[Char, ()](#9, fn(#10 one: Char) match not(is_digit(#10)) {
-            true => Char.not_equal(#10, '.')
-            false => false
-          })
-          let #12 number: String = take(#2, unwrap_or[usize](#11, len[Char](#9)))
-          let #13 after: String = skip(#2, byte_len(#12))
-          match match starts_with(#13, #7) {
-            true => not(match String.equal(#7, "m") {
-              true => starts_with(#13, "ms")
-              false => false
-            })
-            false => false
-          } {
-            true => {
-              #3 = or_fail[i64, Unit](checked_add(#3, millis_of_unit(#12, #8)), ())
-              #2 = skip(#13, byte_len(#7))
-              match match starts_with(#2, " ") {
-                true => String.not_equal(#2, " ")
-                false => false
-              } {
-                true => {
-                  #2 = skip(#2, 1usize)
-                  ()
-                }
-                false => ()
-              }
-            }
-            false => ()
-          }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  match match is_empty(#0) {
-    true => true
-    false => not(is_empty(#2))
-  } {
-    true => perform Fail[Unit].raise(())
-    false => ()
-  }
-  #3
-}
-fn millis_of_unit(#0 number: String, #1 size: i64) does Fail[Unit] {
-  let (#2 whole: String, #3 part: String) = unwrap_or[(String, String)](split_once(#0, "."), (#0, "000"))
-  match match String.not_equal(#2, #0) {
-    true => match match i64.not_equal(#1, 1000i64) {
-      true => true
-      false => is_empty(#3)
-    } {
-      true => true
-      false => usize.greater(byte_len(#3), 3usize)
-    }
-    false => false
-  } {
-    true => perform Fail[Unit].raise(())
-    false => ()
-  }
-  let #5 whole: i64 = or_fail[i64, Unit](ok[i64, ParseError](try #4 handler: Fail[ParseError] parse(#2) with #4), ())
-  let #7 part: i64 = or_fail[i64, Unit](ok[i64, ParseError](try #6 handler: Fail[ParseError] parse(pad_end(#3, 3usize, '0')) with #6), ())
-  or_fail[i64, Unit](and_then[i64, i64, ()](checked_mul(#5, #1), fn(#8 product: i64) checked_add(#8, #7)), ())
-}
 fn to_millis(#0 duration: Duration) {
   let wrapped(#1 count: i64) = #0
   #1
@@ -11003,7 +10925,7 @@ fn impl FromColumn for Date.from_column(#0 cell: Cell) does Fail[String] match #
 }
 fn impl FromColumn for TimeOfDay.from_column(#0 cell: Cell) does Fail[String] match #0.value {
   Hours{_0: #1 time: TimeOfDay} => #1
-  Text{_0: #2 text: String} if is_loose(#0) => match try #3 handler: Fail[DateError] parse_time(#2) with #3 {
+  Text{_0: #2 text: String} if is_loose(#0) => match try #3 handler: Fail[DateError] parse(#2) with #3 {
     Ok{_0: #4 time: TimeOfDay} => #4
     Err{_0: _} => perform Fail[String].raise(join("`", #2, "` is not a time of day"))
   }
@@ -11011,7 +10933,7 @@ fn impl FromColumn for TimeOfDay.from_column(#0 cell: Cell) does Fail[String] ma
 }
 fn impl FromColumn for DateTime.from_column(#0 cell: Cell) does Fail[String] match #0.value {
   Shown{date: #1 date: Date, time: #2 time: TimeOfDay} => DateTime { date: #1, time: #2 }
-  Text{_0: #3 text: String} if is_loose(#0) => match try #4 handler: Fail[DateError] parse_date_time(replace(#3, " ", "T")) with #4 {
+  Text{_0: #3 text: String} if is_loose(#0) => match try #4 handler: Fail[DateError] parse(replace(#3, " ", "T")) with #4 {
     Ok{_0: #5 shown: DateTime} => #5
     Err{_0: _} => perform Fail[String].raise(join("`", #3, "` is not a date with a time"))
   }
@@ -27684,6 +27606,123 @@ fn power(#0 bits: u32) {
   let #1 two: u32 = 2u32
   pow(#1, #0)
 }
+fn parse(#0 text: String) does Fail[DateError] {
+  let #3 full: String = match checked_split_once(#0, "T") {
+    Some{_0: (#1 day: String, #2 time: String)} => join(#1, "T", with_seconds(#2), "Z")
+    None{} => #0
+  }
+  in_utc(read(#3, #0, "a date and a time such as `2026-12-22T09:30:00`"))
+}
+fn parse(#0 text: String) does Fail[DurationError] match try #1 handler: Fail[Unit] sum_of_units(#0) with #1 {
+  Ok{_0: #2 millis: i64} => millis(#2)
+  Err{_0: ()} => perform Fail[DurationError].raise(DurationError { text: #0 })
+}
+fn sum_of_units(#0 text: String) does Fail[Unit] {
+  let #1 units: Array[(String, i64)] = Array[(String, i64)].of(("d", 86400000i64), ("h", 3600000i64), ("m", 60000i64), ("s", 1000i64), ("ms", 1i64))
+  let mut #2 rest: String = #0
+  let mut #3 total: i64 = 0i64
+  {
+    let #4 items: Array[(String, i64)] = #1
+    let mut #5 state: usize = impl Iter for Array[T].start[(String, i64)](#4)
+    loop0 match impl Iter for Array[T].next[(String, i64)](#4, #5) {
+      Some{_0: ((#7 unit: String, #8 size: i64), #6 next: usize)} => {
+        #5 = #6
+        {
+          let #9 characters: Array[Char] = chars(#2)
+          let #11 end: Option[usize] = position[Char, ()](#9, fn(#10 one: Char) match not(is_digit(#10)) {
+            true => Char.not_equal(#10, '.')
+            false => false
+          })
+          let #12 number: String = take(#2, unwrap_or[usize](#11, len[Char](#9)))
+          let #13 after: String = skip(#2, byte_len(#12))
+          match match starts_with(#13, #7) {
+            true => not(match String.equal(#7, "m") {
+              true => starts_with(#13, "ms")
+              false => false
+            })
+            false => false
+          } {
+            true => {
+              #3 = or_fail[i64, Unit](checked_add(#3, millis_of_unit(#12, #8)), ())
+              #2 = skip(#13, byte_len(#7))
+              match match starts_with(#2, " ") {
+                true => String.not_equal(#2, " ")
+                false => false
+              } {
+                true => {
+                  #2 = skip(#2, 1usize)
+                  ()
+                }
+                false => ()
+              }
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match match is_empty(#0) {
+    true => true
+    false => not(is_empty(#2))
+  } {
+    true => perform Fail[Unit].raise(())
+    false => ()
+  }
+  #3
+}
+fn millis_of_unit(#0 number: String, #1 size: i64) does Fail[Unit] {
+  let (#2 whole: String, #3 part: String) = unwrap_or[(String, String)](split_once(#0, "."), (#0, "000"))
+  match match String.not_equal(#2, #0) {
+    true => match match i64.not_equal(#1, 1000i64) {
+      true => true
+      false => is_empty(#3)
+    } {
+      true => true
+      false => usize.greater(byte_len(#3), 3usize)
+    }
+    false => false
+  } {
+    true => perform Fail[Unit].raise(())
+    false => ()
+  }
+  let #5 whole: i64 = or_fail[i64, Unit](ok[i64, ParseError](try #4 handler: Fail[ParseError] parse(#2) with #4), ())
+  let #7 part: i64 = or_fail[i64, Unit](ok[i64, ParseError](try #6 handler: Fail[ParseError] parse(pad_end(#3, 3usize, '0')) with #6), ())
+  or_fail[i64, Unit](and_then[i64, i64, ()](checked_mul(#5, #1), fn(#8 product: i64) checked_add(#8, #7)), ())
+}
+fn of(#0 hour: i32, #1 minute: i32, #2 second: i32) does Fail[DateError] {
+  match match match match match match i32.less(#0, 0i32) {
+    true => true
+    false => i32.greater(#0, 23i32)
+  } {
+    true => true
+    false => i32.less(#1, 0i32)
+  } {
+    true => true
+    false => i32.greater(#1, 59i32)
+  } {
+    true => true
+    false => i32.less(#2, 0i32)
+  } {
+    true => true
+    false => i32.greater(#2, 59i32)
+  } {
+    true => perform Fail[DateError].raise(DateError.OutOfRange { text: join(two(#0), ":", two(#1), ":", two(#2)) })
+    false => ()
+  }
+  let #3 seconds: i64 = to_i64(i32.add(i32.multiply(i32.add(i32.multiply(#0, 60i32), #1), 60i32), #2))
+  expect[TimeOfDay](after_midnight(seconds(#3)), "a time of day")
+}
+fn parse(#0 text: String) does Fail[DateError] {
+  let #1 full: String = join("1970-01-01T", with_seconds(#0), "Z")
+  let #2 read: DateTime = in_utc(read(#1, #0, "a time such as `09:30:00`"))
+  match i32.not_equal(day(#2.date), 1i32) {
+    true => perform Fail[DateError].raise(DateError.OutOfRange { text: #0 })
+    false => ()
+  }
+  #2.time
+}
 fn impl Eq for DateTime.eq(#0 self: DateTime, #1 other: DateTime) match eq[Date] by {impl Eq for Date}(#0.date, #1.date) {
   true => eq[TimeOfDay] by {impl Eq for TimeOfDay}(#0.time, #1.time)
   false => false
@@ -27785,37 +27824,7 @@ fn days_since(#0 later: Date, #1 earlier: Date) {
   let wrapped(#3 from: i64) = #1
   i64.subtract(#2, #3)
 }
-fn time(#0 hour: i32, #1 minute: i32, #2 second: i32) does Fail[DateError] {
-  match match match match match match i32.less(#0, 0i32) {
-    true => true
-    false => i32.greater(#0, 23i32)
-  } {
-    true => true
-    false => i32.less(#1, 0i32)
-  } {
-    true => true
-    false => i32.greater(#1, 59i32)
-  } {
-    true => true
-    false => i32.less(#2, 0i32)
-  } {
-    true => true
-    false => i32.greater(#2, 59i32)
-  } {
-    true => perform Fail[DateError].raise(DateError.OutOfRange { text: join(two(#0), ":", two(#1), ":", two(#2)) })
-    false => ()
-  }
-  TimeOfDay(i64.multiply(to_i64(i32.add(i32.multiply(i32.add(i32.multiply(#0, 60i32), #1), 60i32), #2)), 1000i64))
-}
 fn midnight() TimeOfDay(0i64)
-fn parse_time(#0 text: String) does Fail[DateError] {
-  let #1 read: DateTime = in_utc(read(join("1970-01-01T", with_seconds(#0), "Z"), #0, "a time such as `09:30:00`"))
-  match not(eq[Date] by {impl Eq for Date}(#1.date, Date(0i64))) {
-    true => perform Fail[DateError].raise(DateError.OutOfRange { text: #0 })
-    false => ()
-  }
-  #1.time
-}
 fn after_midnight(#0 duration: Duration) {
   let #1 millis: i64 = to_millis(#0)
   match i64.less(#1, day_millis()) {
@@ -27828,13 +27837,6 @@ fn hour(#0 time: TimeOfDay) hour(from_unix_millis(millis_of(#0)))
 fn minute(#0 time: TimeOfDay) minute(from_unix_millis(millis_of(#0)))
 fn second(#0 time: TimeOfDay) second(from_unix_millis(millis_of(#0)))
 fn millis(#0 time: TimeOfDay) unwrap_or[i32](try_to_i32(i64.remainder(millis_of(#0), 1000i64)), 0i32)
-fn parse_date_time(#0 text: String) does Fail[DateError] {
-  let #3 full: String = match checked_split_once(#0, "T") {
-    Some{_0: (#1 day: String, #2 time: String)} => join(#1, "T", with_seconds(#2), "Z")
-    None{} => #0
-  }
-  in_utc(read(#3, #0, "a date and a time such as `2026-12-22T09:30:00`"))
-}
 fn in_utc(#0 time: Time) {
   let #1 millis: i64 = unix_millis(#0)
   let #2 rest: i64 = i64.remainder(#1, day_millis())
@@ -27865,9 +27867,9 @@ fn impl Display for Week.display(#0 self: Week) join(pad_start(join(i32.text(#0.
 fn impl Encode for Date.encode(#0 self: Date) Json.Text { _0: join(impl Display for Date.display(#0)) }
 fn impl Decode for Date.decode(#0 value: Json) does Fail[DecodeError] checked[String, Date, DateError] by {impl Display for DateError}(impl Decode for String.decode(#0), fn(#1 text: String) does Fail[DateError] parse(#1))
 fn impl Encode for TimeOfDay.encode(#0 self: TimeOfDay) Json.Text { _0: join(impl Display for TimeOfDay.display(#0)) }
-fn impl Decode for TimeOfDay.decode(#0 value: Json) does Fail[DecodeError] checked[String, TimeOfDay, DateError] by {impl Display for DateError}(impl Decode for String.decode(#0), fn(#1 text: String) does Fail[DateError] parse_time(#1))
+fn impl Decode for TimeOfDay.decode(#0 value: Json) does Fail[DecodeError] checked[String, TimeOfDay, DateError] by {impl Display for DateError}(impl Decode for String.decode(#0), fn(#1 text: String) does Fail[DateError] parse(#1))
 fn impl Encode for DateTime.encode(#0 self: DateTime) Json.Text { _0: join(impl Display for DateTime.display(#0)) }
-fn impl Decode for DateTime.decode(#0 value: Json) does Fail[DecodeError] checked[String, DateTime, DateError] by {impl Display for DateError}(impl Decode for String.decode(#0), fn(#1 text: String) does Fail[DateError] parse_date_time(#1))
+fn impl Decode for DateTime.decode(#0 value: Json) does Fail[DecodeError] checked[String, DateTime, DateError] by {impl Display for DateError}(impl Decode for String.decode(#0), fn(#1 text: String) does Fail[DateError] parse(#1))
 fn day_millis() 86400000i64
 fn last_day() 106751991167i64
 fn last_time() from_unix_millis(9223372036854775807i64)

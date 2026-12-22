@@ -3,7 +3,7 @@
 import std/clock with Duration, DurationParts
 
 fn read(text: String) -> Option[i64] {
-  (try clock.parse_duration(text)).ok().map(fn(duration) duration.to_millis())
+  (try Duration.parse(text)).ok().map(fn(duration) duration.to_millis())
 }
 
 test "lengths of time of larger units" {
@@ -55,7 +55,7 @@ test "other text is not a length of time" {
     "99999999999999999999s",
   ] { assert(read(text) == None) }
   let expected = "`5` is not a length of time such as `1h30m` or `1.5s`"
-  assert((try clock.parse_duration("5")).map_err(fn(error) "${error}") == Err(expected))
+  assert((try Duration.parse("5")).map_err(fn(error) "${error}") == Err(expected))
 }
 
 test "the start of a day in UTC" {
