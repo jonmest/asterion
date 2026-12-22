@@ -632,6 +632,42 @@ A value in a `${}` goes to the server apart from the text, so no input can chang
 
 The address looks like `postgres://user:password@host:5432/name`. The connection uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. Only the native target can connect, so such a program is run with `--target native`. A test needs no server: `postgres.answered` handles `Database` with a function that gives the rows for each query. `examples/orders_database` is a web service with all of this and with migrations, which `postgres.migrate` applies once.
 
+`std/dynamo` asks DynamoDB, the database of AWS, in the same way, and on both targets. Code performs the effect `Dynamo`, and `dynamo.connect` connects it:
+
+```ml
+import std/async with Async
+import std/clock with Clock
+import std/dynamo with Dynamo, DynamoError, expr, key
+import std/env with Env
+import std/http with Http
+import std/random with Random
+
+type Link = { code: String, url: String, visits: i64, note: Option[String] }
+  deriving (ToAttribute, FromAttribute)
+
+fn keep(link: Link) -> Unit does Dynamo, Fail[DynamoError] {
+  dynamo.write(dynamo.put("links", link).only_if(expr"attribute_not_exists(code)"))
+}
+
+fn visit(code: String) -> Option[Link] does Dynamo, Fail[DynamoError] {
+  dynamo.write_and_get(dynamo.update("links", key("code", code), expr"add visits ${1}"))
+}
+
+fn popular() -> Array[Link] does Dynamo, Fail[DynamoError] {
+  dynamo.all({ dynamo.scan("links") with filter: Some(expr"visits > ${100}") })
+}
+
+fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[DynamoError] {
+  with dynamo.connect(dynamo.options_from_env())
+  keep(Link { code: "tea", url: "https://example.com", visits: 0, note: None })
+  Console.print_line("${visit("tea").is_some()} ${popular().len()}")
+}
+```
+
+In `expr`, every word that is not a keyword or a function is the name of an attribute, and names and values go to the server apart from the text. `put`, `update`, and `delete` only make a write: `dynamo.write` does it, and `dynamo.transact_write` does several together or none. A condition that is not true is the failure `ConditionFailed`. A search is read with `page`, which also gives the search for the next page, with `each`, or with `all`. Requests that DynamoDB did not take are sent again for up to 15 seconds.
+
+`options_from_env` takes the region from `AWS_REGION` and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or from the container or the virtual machine that the program runs in. `AWS_ENDPOINT_URL_DYNAMODB` is the address of a DynamoDB for tests. A test needs none: `dynamo.answered` handles `Dynamo` with a function. `examples/links_database` is a web service with all of this.
+
 ## 8. Pages
 `asterion new --page hello` writes a page of its own, without the library of this part: `src/main.ast` has a `main` and a test, and `src/page.js` has the few lines of JavaScript that put text and a button on the page. `asterion dev hello` serves it. That is the smallest page, and it needs nothing else. The pages below are written with the library `ui` instead, which is an example package of this repository (`examples/ui`) and not a published library. A package that uses it needs `ui` as a dependency, with the `path` to that folder, and names it under `[trust]` (part 11), because the page reaches the foreign code of `ui`. In the `asterion.toml` of such a package, with this repository next to it:
 

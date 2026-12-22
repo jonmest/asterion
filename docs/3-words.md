@@ -91,6 +91,11 @@ Every technical word we use, sorted by where you meet it.
 | **Parameter** (of a statement) | A value that goes to a database apart from the text of the statement, so that it cannot change what the statement does. The text has `$1` in its place |
 | **Transaction** | Several changes of a database that are kept together or not at all. A *savepoint* is a point inside one to which it can go back |
 | **Migration** | A change of the tables of a database, applied once and remembered there |
+| **DynamoDB**, **AWS** | The database that Amazon runs for others, and the name of all its services. DynamoDB has no SQL: a program sends JSON over HTTPS. `std/dynamo` is its client |
+| **Item**, **attribute** | What a table of DynamoDB has in place of rows and columns. An *item* is a set of names with values, its *attributes*, and each item can have other ones |
+| **Partition key**, **sort key**, **index** | The one or two attributes that name an item of DynamoDB. A query reads the items with one partition key in the order of their sort keys. An *index* is the same table with another key |
+| **Placeholder** | A short name such as `:v0` in the text of a request, which says where a value belongs that is sent next to the text |
+| **Digest**, **SHA-256**, **HMAC** | A *digest* is a few bytes made of many, so that any change of the many changes it, and nobody can find other bytes with the same one. SHA-256 makes one of 32 bytes. HMAC makes one with a secret key, which shows that the sender knows the key. `std/digest` has both |
 | **Pool** | Connections that are kept open and used again |
 | **rustls**, **ring** | A Rust library for TLS, and the library of cryptography in Rust, C, and assembly under it |
 | **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
