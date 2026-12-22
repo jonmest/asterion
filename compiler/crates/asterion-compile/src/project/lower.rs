@@ -128,7 +128,7 @@ impl Project<'_> {
             return None;
         };
         let file = file.strip_prefix("./").unwrap_or(file);
-        let folder = declaration.module.rsplit_once('/');
+        let folder = Some(&self.file(id.file).folder).filter(|folder| !folder.is_empty());
         let text = |name| self.text(name);
         let shapes = asterion_check::shapes_of_foreign(id, declaration.signature, context);
         // Without them, the declaration has a mistake, and the program is not built.
@@ -146,7 +146,7 @@ impl Project<'_> {
             id,
             package: (packages.position(|link| link.package == package)).unwrap_or_default(),
             name: self.text(id.name),
-            file: folder.map_or(file.to_owned(), |(folder, _)| format!("{folder}/{file}")),
+            file: folder.map_or(file.to_owned(), |folder| format!("{folder}/{file}")),
             parameters,
             result,
             defined,

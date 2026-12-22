@@ -34,9 +34,27 @@ pub fn is_module_of_folder(path: &str, module: &str) -> bool {
     path.ends_with(&format!("{module}/{OF_FOLDER}"))
 }
 
+/// The folder of the file of a module, from the folder of the modules: `yaml` for the module `yaml`
+/// if its file is `yaml/lib.ast`, and nothing if it is `yaml.ast`.
+pub(crate) fn folder_of<'module>(path: &str, module: &'module str) -> &'module str {
+    if is_module_of_folder(path, module) {
+        return module;
+    }
+    module.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{module_of_path, root_of};
+    use super::{folder_of, module_of_path, root_of};
+
+    // [MOD-01], [FFI-01]
+    #[test]
+    fn the_folder_of_a_file_is_not_always_that_before_the_module() {
+        assert_eq!(folder_of("/a/src/yaml/lib.ast", "yaml"), "yaml");
+        assert_eq!(folder_of("/a/src/yaml.ast", "yaml"), "");
+        assert_eq!(folder_of("/a/src/b/yaml.ast", "b/yaml"), "b");
+        assert_eq!(folder_of("/a/src/lib.ast", "lib"), "");
+    }
 
     // [MOD-01]
     #[test]
