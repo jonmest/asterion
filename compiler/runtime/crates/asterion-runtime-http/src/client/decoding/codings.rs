@@ -5,7 +5,7 @@ use std::io::{self, Read};
 use flate2::bufread::GzDecoder;
 use hyper::Response;
 use hyper::body::Incoming;
-use hyper::header::CONTENT_ENCODING;
+use hyper::header::{CONTENT_ENCODING, HeaderValue};
 
 use super::body::{Available, BUFFER};
 #[cfg(feature = "compression")]
@@ -13,6 +13,7 @@ use super::brotli::Brotli;
 use super::deflate::Deflate;
 #[cfg(feature = "compression")]
 use super::zstd::Zstd;
+use crate::problems::HttpProblem;
 
 /// How the body of an answer is encoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,26 +30,38 @@ pub(crate) enum Encoding {
     Zstd,
 }
 
+/// The most encodings that an answer may have, as `fetch` of Node allows: each one needs memory of
+/// its own, and can make a small body very large.
+const MOST: usize = 5;
+
 /// The encodings of the body of `response`, in the order that its header names them, or none if
-/// the header names one that the client does not decode.
-pub(crate) fn encodings_of(response: &Response<Incoming>) -> Vec<Encoding> {
-    let mut encodings = Vec::new();
-    for value in response.headers().get_all(CONTENT_ENCODING) {
-        let Ok(text) = value.to_str() else {
-            return Vec::new();
-        };
-        for token in text.split(',') {
-            let token = token.trim();
-            if token.is_empty() {
-                continue;
-            }
-            let Some(coding) = coding_of(token) else {
-                return Vec::new();
-            };
-            encodings.push(coding);
-        }
+/// the header names one that the client does not decode. An answer with more than `MOST` is refused.
+pub(crate) fn encodings_of(response: &Response<Incoming>) -> Result<Vec<Encoding>, HttpProblem> {
+    let values = response.headers().get_all(CONTENT_ENCODING).iter();
+    let Ok(texts) = values
+        .map(HeaderValue::to_str)
+        .collect::<Result<Vec<_>, _>>()
+    else {
+        return Ok(Vec::new());
+    };
+    encodings_in(&texts)
+}
+
+/// The encodings that the values of a header name.
+fn encodings_in(texts: &[&str]) -> Result<Vec<Encoding>, HttpProblem> {
+    let tokens = texts.iter().flat_map(|text| text.split(','));
+    let named: Vec<&str> = tokens
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+        .collect();
+    if named.len() > MOST {
+        return Err(HttpProblem::NoAnswer(format!(
+            "no answer came (too many content-encodings in response: {}, maximum allowed is {MOST})",
+            named.len()
+        )));
     }
-    encodings
+    let known: Option<Vec<Encoding>> = named.into_iter().map(coding_of).collect();
+    Ok(known.unwrap_or_default())
 }
 
 /// The encoding that `token` names, if the client decodes it.
@@ -99,11 +112,6 @@ impl Decoder {
         if let Some(stage) = self.stages.first_mut() {
             stage.finish();
         }
-    }
-
-    /// Ends the decoder.
-    pub(super) fn end(&mut self) {
-        self.stages.clear();
     }
 
     /// Reads the next bytes, or `WouldBlock` if more must come first.
@@ -237,7 +245,7 @@ impl Stage {
 mod tests {
     use std::io;
 
-    use super::{Decoder, Encoding};
+    use super::{Decoder, Encoding, encodings_in};
 
     /// Decodes `bytes` one byte at a time, as parts of an answer arrive.
     fn decode(encodings: Vec<Encoding>, bytes: &[u8]) -> io::Result<Vec<u8>> {
@@ -282,6 +290,41 @@ mod tests {
             Encoding::Zstd,
         ];
         assert_eq!(decode(encodings, &stacked).unwrap(), b"hello");
+    }
+
+    // [PRG-16]
+    #[test]
+    fn an_answer_has_at_most_five_encodings() {
+        let five = encodings_in(&["gzip, br", "zstd,, X-GZIP, deflate"]).unwrap();
+        assert_eq!(five.len(), 5);
+        assert!(encodings_in(&["gzip, br", "zstd, gzip, deflate, br"]).is_err());
+        assert!(encodings_in(&["a, b, c, d, e, f"]).is_err());
+        assert_eq!(encodings_in(&["gzip, other"]).unwrap(), []);
+    }
+
+    /// The error of a body that asks for a window before it has any content.
+    fn refused(encoding: Encoding, bytes: &[u8]) -> String {
+        let decoded = decode(vec![encoding], bytes);
+        decoded
+            .err()
+            .map_or_else(String::new, |error| error.to_string())
+    }
+
+    // [PRG-16]
+    #[test]
+    fn a_body_that_needs_a_large_window_is_refused() {
+        // Frames of zstd without content that ask for 8 MiB, for the next larger window, and for
+        // 64 MiB.
+        let window = |byte| [40, 181, 47, 253, 0, byte, 1, 0, 0];
+        assert_eq!(decode(vec![Encoding::Zstd], &window(0x68)).unwrap(), b"");
+        for byte in [0x69, 0x80] {
+            let error = refused(Encoding::Zstd, &window(byte));
+            assert!(error.contains("window"), "{error}");
+        }
+        // `hello` in brotli with a window of 1 GiB.
+        let large = [17, 30, 8, 0, 2, 104, 101, 108, 108, 111, 3];
+        let error = refused(Encoding::Brotli, &large);
+        assert_eq!(error, "Invalid Data");
     }
 
     // [PRG-16]

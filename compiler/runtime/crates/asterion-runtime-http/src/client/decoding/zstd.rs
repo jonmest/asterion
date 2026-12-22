@@ -7,6 +7,10 @@ use ruzstd::decoding::FrameDecoder;
 
 use super::body::Available;
 
+/// The largest window that a body may need, which is memory that the decoder takes at once: what
+/// RFC 9659 allows on the web.
+const MOST: u64 = 8 * 1024 * 1024;
+
 /// The decoder of a zstd stream.
 pub(super) struct Zstd {
     decoder: FrameDecoder,
@@ -28,8 +32,10 @@ enum State {
 impl Zstd {
     /// A decoder with no bytes yet.
     pub(super) fn new() -> Zstd {
+        let mut decoder = FrameDecoder::new();
+        decoder.set_max_window_size(MOST);
         Zstd {
-            decoder: FrameDecoder::new(),
+            decoder,
             input: Available::new(),
             state: State::Waiting,
         }

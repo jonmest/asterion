@@ -189,7 +189,7 @@ pub fn reply(writer: u64) -> Pair {
     });
     let waited = reactor::wait(answer);
     results::answer(waited, |answered| match answered {
-        Ok(Ok(response)) => results::ok_object(client::stream_of(response, &url)),
+        Ok(Ok(response)) => client::stream_of(response, &url),
         Ok(Err(problem)) => problem.failure(&url),
         Err(_) => HttpProblem::Closed("the request was stopped".to_owned()).failure(&url),
     })

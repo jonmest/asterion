@@ -140,7 +140,7 @@ fn open_with(request: u64, keys: Option<&TlsKeys>) -> Pair {
     };
     let waited = reactor::wait(exchange(asked));
     results::answer(waited, |answered| match answered {
-        Ok(response) => results::ok_object(stream_of(response, &url)),
+        Ok(response) => stream_of(response, &url),
         Err(problem) => problem.failure(&url),
     })
 }
@@ -209,13 +209,17 @@ fn fetched_headers(response: &Response<Incoming>) -> Vec<Header> {
     joined
 }
 
-/// Keeps the answer as an open stream, and gives back its `Stream`.
+/// Keeps the answer as an open stream, and gives back its `Stream`, or a failure if the client does
+/// not decode so many encodings.
 pub(crate) fn stream_of(response: Response<Incoming>, url: &str) -> u64 {
+    let encodings = match decoding::encodings_of(&response) {
+        Ok(encodings) => encodings,
+        Err(problem) => return problem.failure(url),
+    };
     let number = handles::number(Handle::Stream);
     let status = response.status().as_u16();
     let headers = fetched_headers(&response);
-    let encodings = decoding::encodings_of(&response);
     let body = AnswerBody::new(response.into_body(), encodings);
     streams::keep_answer(number, url, body);
-    shapes::stream(number, status, &headers)
+    results::ok_object(shapes::stream(number, status, &headers))
 }

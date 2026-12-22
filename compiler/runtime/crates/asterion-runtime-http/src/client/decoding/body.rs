@@ -1,6 +1,7 @@
 //! The body of an answer, decoded as its parts arrive.
 
 use std::io::{self, BufRead, Read};
+use std::mem;
 
 use http_body_util::BodyExt;
 use hyper::body::{Bytes, Frame, Incoming};
@@ -128,7 +129,9 @@ impl BufRead for Available {
 /// A body that is decoded as it arrives.
 pub(crate) struct Decoded {
     inner: Incoming,
-    decoder: Decoder,
+    encodings: Vec<Encoding>,
+    /// Made when the first bytes come.
+    decoder: Option<Decoder>,
     scratch: Vec<u8>,
     draining: bool,
 }
@@ -138,8 +141,9 @@ impl Decoded {
     fn new(inner: Incoming, encodings: Vec<Encoding>) -> Decoded {
         Decoded {
             inner,
-            decoder: Decoder::new(encodings),
-            scratch: vec![0; BUFFER],
+            encodings,
+            decoder: None,
+            scratch: Vec::new(),
             draining: false,
         }
     }
@@ -150,7 +154,13 @@ impl Decoded {
             if self.draining {
                 return self.drain().await;
             }
-            match self.decoder.read(&mut self.scratch) {
+            let Some(decoder) = &mut self.decoder else {
+                match self.first().await? {
+                    Ok(()) => continue,
+                    Err(problem) => return Some(Err(problem)),
+                }
+            };
+            match decoder.read(&mut self.scratch) {
                 Ok(0) => self.end_stream(),
                 Ok(count) => {
                     let bytes = Bytes::copy_from_slice(self.scratch.get(..count).unwrap_or(&[]));
@@ -171,16 +181,34 @@ impl Decoded {
         }
     }
 
+    /// Reads the first part of the answer of the server, and makes the decoder for it. A body
+    /// without bytes, as of an answer to `HEAD`, has nothing to decode.
+    async fn first(&mut self) -> Option<Result<(), HttpProblem>> {
+        let frame = match self.inner.frame().await? {
+            Ok(frame) => frame,
+            Err(error) => return Some(Err(problems::of_body(&error))),
+        };
+        if let Some(data) = frame.into_data().ok().filter(|data| !data.is_empty()) {
+            let mut decoder = Decoder::new(mem::take(&mut self.encodings));
+            decoder.feed(&data);
+            self.decoder = Some(decoder);
+            self.scratch = vec![0; BUFFER];
+        }
+        Some(Ok(()))
+    }
+
     /// Reads the next part of the answer of the server into the decoder.
     async fn pull(&mut self) -> Result<(), HttpProblem> {
         match self.inner.frame().await {
             None => {
-                self.decoder.finish();
+                if let Some(decoder) = &mut self.decoder {
+                    decoder.finish();
+                }
                 Ok(())
             }
             Some(Ok(frame)) => {
-                if let Ok(data) = frame.into_data() {
-                    self.decoder.feed(&data);
+                if let (Some(decoder), Ok(data)) = (&mut self.decoder, frame.into_data()) {
+                    decoder.feed(&data);
                 }
                 Ok(())
             }
@@ -193,7 +221,7 @@ impl Decoded {
 
     /// Ends the decoder, and lets the rest of the answer go.
     fn end_stream(&mut self) {
-        self.decoder.end();
+        self.decoder = None;
         self.draining = true;
     }
 

@@ -2,6 +2,7 @@
 
 use std::io::{self, Read};
 
+use brotli_decompressor::BrotliDecoderParameter::BROTLI_DECODER_PARAM_LARGE_WINDOW;
 use brotli_decompressor::Decompressor;
 
 use super::body::Available;
@@ -13,9 +14,12 @@ const BUFFER: usize = 4096;
 pub(super) struct Brotli(Decompressor<Available>);
 
 impl Brotli {
-    /// A decoder with no bytes yet.
+    /// A decoder with no bytes yet. It takes windows of up to 16 MB, as RFC 7932 has them, and not
+    /// the larger ones of up to 1 GB, which the library would take as well and browsers do not.
     pub(super) fn new() -> Brotli {
-        Brotli(Decompressor::new(Available::new(), BUFFER))
+        let mut decoder = Decompressor::new(Available::new(), BUFFER);
+        decoder.set_parameter(BROTLI_DECODER_PARAM_LARGE_WINDOW, 0);
+        Brotli(decoder)
     }
 
     /// Adds `bytes` to what the decoder may read.
