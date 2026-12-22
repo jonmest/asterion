@@ -21,16 +21,6 @@ impl remote.Call for NotesCall {}
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
-fn through[T, E](
-  send: fn(NotesCall) -> Answer does (Fail[CallProblem], E),
-  body: fn() -> T does (Notes, E),
-) -> T does Fail[CallProblem], E {
-  handle body() {
-    Notes.add(title) => resume(remote.outcome(send(Add { title })))
-    Notes.count() => resume(remote.value(send(Count)))
-  }
-}
-
 fn serve(call: NotesCall) -> Answer does Notes {
   match call {
     Add { title } => remote.reply_failing(fn() Notes.add(title))
@@ -58,6 +48,19 @@ fn answer(request: Request) -> Response does Notes {
   }
 }
 "#;
+
+/// The side of the caller, which the program that only answers does not have.
+const THROUGH: &str = r"
+fn through[T, E](
+  send: fn(NotesCall) -> Answer does (Fail[CallProblem], E),
+  body: fn() -> T does (Notes, E),
+) -> T does Fail[CallProblem], E {
+  handle body() {
+    Notes.add(title) => resume(remote.outcome(send(Add { title })))
+    Notes.count() => resume(remote.value(send(Count)))
+  }
+}
+";
 
 const CALLER: &str = r#"import std/async with Async
 import std/console with Console
@@ -100,7 +103,7 @@ const SERVICE: &str = r#"import std/async with Async
 import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 import std/http/route
-import std/remote with Answer, Api, CallProblem
+import std/remote with Answer, Api
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")
@@ -114,7 +117,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 // [PRG-20], [PRG-21]
 #[test]
 fn a_program_calls_its_own_service_over_a_connection() {
-    let source = format!("{CALLER}{BRIDGE}");
+    let source = format!("{CALLER}{THROUGH}{BRIDGE}");
     let output = basics::run("system_remote_calls", &source);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     let stdout = String::from_utf8(output.stdout).unwrap();

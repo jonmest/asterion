@@ -9,6 +9,9 @@ use crate::modules::item_tree::{Item, ItemTree, Visibility};
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::packages::Modules;
 
+/// Whether a name occurs in a file.
+pub type Mentions<'program> = dyn Fn(FileId, &str) -> bool + 'program;
+
 /// What every step needs to know about the whole program.
 #[derive(Clone, Copy)]
 pub struct Program<'program> {
@@ -18,6 +21,9 @@ pub struct Program<'program> {
     pub modules: &'program Modules,
     /// The declarations of a file.
     pub trees: &'program dyn Fn(FileId) -> &'program ItemTree,
+    /// Whether a name occurs in a file. This is asked before its declarations, because those of a
+    /// module that the program does not reach are only read when a message needs them.
+    pub mentions: &'program Mentions<'program>,
 }
 
 impl<'program> Program<'program> {
@@ -25,6 +31,13 @@ impl<'program> Program<'program> {
     #[must_use]
     pub fn item(&self, id: ItemId) -> Option<&'program Item> {
         (self.trees)(id.file).item(id)
+    }
+
+    /// Whether a declaration of the standard library is not for the file `from`. Nobody outside of
+    /// the library has to know that it is there.
+    #[must_use]
+    pub fn is_internal(&self, item: &Item, from: FileId) -> bool {
+        !item.visible_to(from, self.modules) && self.modules.is_in_library(item.id.file)
     }
 
     pub(crate) fn text(&self, symbol: Symbol) -> String {

@@ -83,7 +83,7 @@ fn definition_leads_to_the_declaration_in_another_file() {
     assert_eq!(place(2), (shapes, json!({ "line": 3, "character": 4 })));
     // `len` is in the standard library, in the file that the host wrote for it.
     let library = json!(format!("file://{}/array.ast", memory::LIBRARY_FOLDER));
-    assert_eq!(place(3), (library, json!({ "line": 17, "character": 7 })));
+    assert_eq!(place(3), (library, json!({ "line": 18, "character": 7 })));
     // A variable.
     assert_eq!(
         place(4),

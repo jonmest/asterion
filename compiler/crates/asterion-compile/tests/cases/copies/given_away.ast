@@ -1,8 +1,8 @@
 // The change is in place, but the loop gives the array away in each round, so the next change has
 // to copy it.
-fn keep(items: Array[i32]) -> Array[i32] { items }
+pub fn keep(items: Array[i32]) -> Array[i32] { items }
 
-fn grow(n: i32) -> usize {
+pub fn grow(n: i32) -> usize {
   let mut items: Array[i32] = []
   let mut total = 0
   for i in 0..n {

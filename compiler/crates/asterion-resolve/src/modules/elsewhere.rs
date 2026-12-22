@@ -137,13 +137,7 @@ pub(crate) fn right_module(
 /// The modules that the file `from` can import and that declare all of `names`.
 fn modules_with(program: Program<'_>, from: FileId, names: &[Symbol]) -> Vec<String> {
     let has = |name: Symbol, file| {
-        let missing = Missing {
-            program,
-            from,
-            name,
-            imported: None,
-        };
-        missing.role_in(file) == Some(Role::Declared)
+        Missing::used(program, from, name).role_in(file) == Some(Role::Declared)
     };
     let modules = usable_modules(program, from).into_iter();
     let found = modules.filter(|(_, file)| names.iter().all(|name| has(*name, *file)));
@@ -151,19 +145,28 @@ fn modules_with(program: Program<'_>, from: FileId, names: &[Symbol]) -> Vec<Str
 }
 
 /// The modules that the file `from` can import, with their paths.
-fn usable_modules(program: Program<'_>, from: FileId) -> Vec<(String, FileId)> {
+pub(crate) fn usable_modules(program: Program<'_>, from: FileId) -> Vec<(String, FileId)> {
     let modules = program.modules;
-    let paths = modules.importable_from(from);
-    let files = paths.filter_map(|path| Some((path.clone(), modules.find_from(from, &path)?)));
-    let usable = files.filter(|(path, file)| {
+    let mut usable = modules.importable_files(from);
+    usable.retain(|(path, file)| {
         *file != from
             && modules.forbidden_import(from, path).is_none()
             && modules.import_without_target(from, path, *file).is_none()
     });
-    usable.collect()
+    usable
 }
 
-impl Missing<'_> {
+impl<'program> Missing<'program> {
+    /// A name that code uses, and no import.
+    pub(crate) fn used(program: Program<'program>, from: FileId, name: Symbol) -> Self {
+        Self {
+            program,
+            from,
+            name,
+            imported: None,
+        }
+    }
+
     /// Says for each module that has the name which import brings it. `None` if there is none, or
     /// if there are so many that the list would not help.
     pub(crate) fn advice(&self) -> Option<Advice> {
@@ -173,7 +176,22 @@ impl Missing<'_> {
         if let Some(of) = self.function_of_a_type() {
             return Some(Advice::Note(of));
         }
+        self.imports_of(self.found())
+    }
+
+    /// The same for a function that code looks for in the module `file`. An operation of an effect
+    /// of another module only has the same name.
+    pub(crate) fn advice_in(&self, file: FileId) -> Option<Advice> {
+        let own = self.program.modules.path_of(file);
         let mut found = self.found();
+        found.retain(|found| {
+            self.is_upper() || found.role == Role::Declared || Some(&found.path) == own.as_ref()
+        });
+        self.imports_of(found)
+    }
+
+    /// The imports that bring the name, unless they are too many.
+    fn imports_of(&self, mut found: Vec<Found>) -> Option<Advice> {
         if found.is_empty() || (!self.is_upper() && found.len() > MOST) {
             return None;
         }
@@ -181,6 +199,37 @@ impl Missing<'_> {
         found.truncate(MOST);
         let hints = found.iter().map(|found| self.hint(found));
         Some(Advice::Changes(hints.collect()))
+    }
+
+    /// Says which type, effect, or trait of a module that can be imported has this as its other
+    /// name (MOD-32).
+    pub(crate) fn other_name(&self) -> Option<Advice> {
+        if !self.is_upper() {
+            return None;
+        }
+        let name = self.program.text(self.name);
+        let mut modules = usable_modules(self.program, self.from);
+        modules.retain(|(_, file)| (self.program.mentions)(*file, &name));
+        let hints = modules.into_iter().flat_map(|(path, file)| {
+            let tree = (self.program.trees)(file);
+            let others = tree.known_as(&name, self.from, self.program.modules);
+            let others = others.filter(|other| other.owner.is_none());
+            let hints = others.map(|other| {
+                let other = self.program.text(other.name);
+                let line = self.line(&path, &other);
+                Hint {
+                    message: format!("`{name}` is called `{other}` in `{path}`: write `{line}`"),
+                    edits: vec![Edit::Import {
+                        file: self.from,
+                        path: path.clone(),
+                        name: Some(other),
+                    }],
+                }
+            });
+            hints.collect::<Vec<_>>()
+        });
+        let hints: Vec<_> = hints.take(MOST).collect();
+        (!hints.is_empty()).then_some(Advice::Changes(hints))
     }
 
     /// Says which import brings the module with this name, which stands before a dot.
@@ -240,6 +289,10 @@ impl Missing<'_> {
 
     /// What the name is in the module `file`, if code in `from` can use it there.
     fn role_in(&self, file: FileId) -> Option<Role> {
+        let name = self.program.text(self.name);
+        if !(self.program.mentions)(file, &name) {
+            return None;
+        }
         let items = &(self.program.trees)(file).items;
         let modules = self.program.modules;
         let visible = |item: &&Item| item.visible_to(self.from, modules);
@@ -252,7 +305,6 @@ impl Missing<'_> {
             what,
             owner: text(owner),
         };
-        let name = self.program.text(self.name);
         for item in items.iter().filter(visible) {
             if item.variants(self.from).contains(&self.name) {
                 return Some(part(VARIANT, item));
@@ -263,7 +315,7 @@ impl Missing<'_> {
                 return Some(part(OPERATION, item));
             }
             // It is called `Encode.encode`.
-            if item.kind == ItemKind::TraitFunction
+            if let ItemKind::TraitFunction { .. } = item.kind
                 && let Some((owner, function)) = text(item).split_once('.')
                 && function == name
             {

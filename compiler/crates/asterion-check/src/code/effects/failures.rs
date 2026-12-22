@@ -108,6 +108,7 @@ impl Checker<'_, '_> {
                 let error = self.report(report);
                 self.poison(error)
             }
+            (Version::Missing, Some(_)) if self.failed.is_some() => self.lost_variable(node),
             (Version::Missing, Some(wanted)) => {
                 let wanted = self.writer().text(error(self, wanted));
                 let message = format!("nothing here can fail with `{wanted}`");

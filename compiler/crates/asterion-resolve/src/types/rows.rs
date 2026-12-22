@@ -50,7 +50,11 @@ impl Lowering<'_> {
             (Some(_), Some((_, init))) => init,
             _ => &paths[..],
         };
-        if !effect_paths.iter().all(|path| self.names_effect(path)) {
+        // One that could not be found is most likely an effect, if another one is.
+        let is_possible = |path| self.names_effect(path) || self.has_failed(path);
+        if !effect_paths.iter().all(is_possible)
+            || !effect_paths.iter().any(|path| self.names_effect(path))
+        {
             return None;
         }
         let mut row = Row {
@@ -105,6 +109,12 @@ impl Lowering<'_> {
             }
             _ => false,
         }
+    }
+
+    /// Whether `path` begins with a name from an import that failed.
+    fn has_failed(&self, path: &ast::PathType) -> bool {
+        let first = path.name().and_then(|name| words(&name).into_iter().next());
+        first.is_some_and(|first| matches!(self.find(&first), Some(Definition::Error(_))))
     }
 
     pub(crate) fn optional_row(&mut self, row: Option<&ast::Row>) -> Row {

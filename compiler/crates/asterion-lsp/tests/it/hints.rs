@@ -6,51 +6,51 @@ use crate::memory::{self, Memory};
 
 const ALL: &str = r#"import std/random with Random
 
-fn divide(left: i32, right: i32) -> i32 { left / right }
+pub fn divide(left: i32, right: i32) -> i32 { left / right }
 
-fn remainder(left: i32, right: i32) -> i32 { left % right }
+pub fn remainder(left: i32, right: i32) -> i32 { left % right }
 
-fn at(items: Array[i32], position: usize) -> i32 { items[position] }
+pub fn at(items: Array[i32], position: usize) -> i32 { items[position] }
 
-fn option_value(option: Option[i32], message: String) -> i32 { option.expect(message) }
+pub fn option_value(option: Option[i32], message: String) -> i32 { option.expect(message) }
 
-fn result_value(result: Result[i32, String], message: String) -> i32 {
+pub fn result_value(result: Result[i32, String], message: String) -> i32 {
   result.expect(message)
 }
 
-fn cut(items: Array[i32], from: usize, to: usize) -> Array[i32] {
+pub fn cut(items: Array[i32], from: usize, to: usize) -> Array[i32] {
   items.slice(from, to)
 }
 
-fn split_by(text: String, separator: String) -> Array[String] {
+pub fn split_by(text: String, separator: String) -> Array[String] {
   text.split(separator)
 }
 
-fn split_once_by(text: String, separator: String) -> Option[(String, String)] {
+pub fn split_once_by(text: String, separator: String) -> Option[(String, String)] {
   text.split_once(separator)
 }
 
-fn replace_part(text: String, part: String) -> String {
+pub fn replace_part(text: String, part: String) -> String {
   text.replace(part, "x")
 }
 
-fn clamp_to(value: i32, low: i32, high: i32) -> i32 {
+pub fn clamp_to(value: i32, low: i32, high: i32) -> i32 {
   value.clamp(low, high)
 }
 
-fn between(low: i32, high: i32) -> i32 does Random {
+pub fn between(low: i32, high: i32) -> i32 does Random {
   random.between(low, high)
 }
 
-fn random_text(length: usize, characters: String) -> String does Random {
+pub fn random_text(length: usize, characters: String) -> String does Random {
   random.text(length, characters)
 }
 
-fn clamp_assoc(value: i32, low: i32, high: i32) -> i32 {
+pub fn clamp_assoc(value: i32, low: i32, high: i32) -> i32 {
   i32.clamp(value, low, high)
 }
 
-fn split_assoc(text: String, separator: String) -> Array[String] {
+pub fn split_assoc(text: String, separator: String) -> Array[String] {
   String.split(text, separator)
 }
 
@@ -59,23 +59,23 @@ fn main() -> Unit {
 }
 "#;
 
-const SAFE: &str = r#"fn divide(left: i32) -> i32 {
+const SAFE: &str = r#"pub fn divide(left: i32) -> i32 {
   left / 2 + left % 3 + 4 / 2
 }
 
-fn float_divide(value: f64) -> f64 {
+pub fn float_divide(value: f64) -> f64 {
   value / 2.0 + value % 0.0 + 1.0 / 0.0
 }
 
-fn index_in_array() -> i32 {
+pub fn index_in_array() -> i32 {
   [1, 2, 3][1]
 }
 
-fn literal_separator(text: String) -> Array[String] {
+pub fn literal_separator(text: String) -> Array[String] {
   text.split(",")
 }
 
-fn literal_part(text: String) -> String {
+pub fn literal_part(text: String) -> String {
   text.replace("a", "b")
 }
 
@@ -92,7 +92,8 @@ test "a test block gets no hints" {
 }
 "#;
 
-const ZERO: &str = "fn zero(value: i32) -> i32 { value / 0 }\n\nfn main() -> Unit { let _ = 1 }\n";
+const ZERO: &str =
+    "pub fn zero(value: i32) -> i32 { value / 0 }\n\nfn main() -> Unit { let _ = 1 }\n";
 
 const REQUEST: &str = r#"import std/async with Async
 import std/http with HttpError, HttpServer, Request, Response
@@ -277,23 +278,23 @@ fn a_file_with_an_error_gets_no_hints() {
     }
 }
 
-const OTHER: &str = r"fn grouped(left: i32, offset: i32, right: i32) -> i32 {
+const OTHER: &str = r"pub fn grouped(left: i32, offset: i32, right: i32) -> i32 {
   (left + offset) / right
 }
 
-fn negative(left: i32, right: i32) -> i32 {
+pub fn negative(left: i32, right: i32) -> i32 {
   -left / right
 }
 
-fn right_group(left: i32, right: i32) -> i32 {
+pub fn right_group(left: i32, right: i32) -> i32 {
   left / (right + 1)
 }
 
-fn at_offset(items: Array[i32], position: usize) -> i32 {
+pub fn at_offset(items: Array[i32], position: usize) -> i32 {
   items[position + 1]
 }
 
-fn assign(items: Array[i32], position: usize, value: i32) -> Array[i32] {
+pub fn assign(items: Array[i32], position: usize, value: i32) -> Array[i32] {
   let mut copy = items
   copy[position] = value
   copy

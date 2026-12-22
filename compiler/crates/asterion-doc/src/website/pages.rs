@@ -67,7 +67,10 @@ pub(super) fn address(found: &Found<'_>) -> String {
 fn names(modules: &[Module]) -> String {
     let mut out = String::from("const names = [\n");
     for found in search::everything(modules) {
-        let summary = modules::summary(found.comment());
+        let mut summary = modules::summary(found.comment());
+        if let Some(others) = modules::also_known_as(found.other_names()) {
+            summary = format!("{summary} {others}");
+        }
         let parts = [found.name(), address(&found), summary].map(|part| quoted(&part));
         writeln!(out, "  [{}],", parts.join(", ")).ok();
     }

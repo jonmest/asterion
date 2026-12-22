@@ -7,8 +7,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use asterion_compile::Library;
-
 use crate::build::app::running::{self, Start};
 use crate::build::app::{self, App};
 use crate::build::dev::events::Outcome;
@@ -17,6 +15,7 @@ use crate::build::dev::proxy::Api;
 use crate::build::record::File;
 use crate::build::{self, Aim, native};
 use crate::packages::search::targets;
+use crate::program::Session;
 use crate::text;
 use crate::tools::watch::{self, Current, Directly, Moment, Watched};
 
@@ -43,7 +42,7 @@ pub(crate) struct Builds {
     page: Part,
     service: Option<Service>,
     /// The standard library, which every build uses again.
-    library: Library,
+    library: Session,
 }
 
 /// Who answers the requests for the service of an app.
@@ -69,9 +68,10 @@ impl Part {
 impl Service {
     /// Builds the service, and starts it in place of the one that runs, if the build is good and
     /// gives another program. What is saved while it is built is built too, before it starts.
-    fn build(&mut self, library: &Library, err: &mut impl Write) -> io::Result<()> {
+    fn build(&mut self, library: &Session, err: &mut impl Write) -> io::Result<()> {
         let made = loop {
             let (mut made, mut said) = (None, Vec::new());
+            library.start_again();
             self.part.watched.find_packages();
             self.part.outcome = shown(&mut said, |err| {
                 made = executable(&self.app, library, err)?;
@@ -120,7 +120,7 @@ impl Service {
 }
 
 /// The executable of the service of `app` for this machine. `None` after its problems were shown.
-fn executable(app: &App, library: &Library, err: &mut impl Write) -> io::Result<Option<File>> {
+fn executable(app: &App, library: &Session, err: &mut impl Write) -> io::Result<Option<File>> {
     match app::service_target(app, None, err)? {
         Some(machine) => native::to_run(&app.service, machine, library, err),
         None => Ok(None),
@@ -130,7 +130,7 @@ fn executable(app: &App, library: &Library, err: &mut impl Write) -> io::Result<
 impl Builds {
     /// Builds the package in `path`, or the page and the service of `app`, and starts the service.
     pub(crate) fn new(path: &Path, app: Option<App>, err: &mut impl Write) -> io::Result<Self> {
-        let library = Library::for_few();
+        let library = Session::new();
         let folder = app.as_ref().map_or(path, |app| &app.page);
         let mut page = Part::new(folder, Directly::Watched);
         page.outcome = built(folder, &library, err)?;
@@ -230,7 +230,8 @@ impl Builds {
 }
 
 /// Builds the package at `path`, and prints what `asterion build` prints.
-fn built(path: &Path, library: &Library, err: &mut impl Write) -> io::Result<Outcome> {
+fn built(path: &Path, library: &Session, err: &mut impl Write) -> io::Result<Outcome> {
+    library.start_again();
     shown(err, |err| {
         if let Some(problem) = targets::not_a_page(path) {
             writeln!(

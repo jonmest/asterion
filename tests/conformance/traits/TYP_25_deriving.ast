@@ -85,7 +85,9 @@ type Special = { eq: i32, compare: i32, self_: i32 } deriving (Eq, Ord)
 fn compare(_special: Special, _other: Special) -> i32 { 0 }
 
 test "names in the module do not change derived code" {
-  assert(Special { eq: 1, compare: 1, self_: 1 } < Special { eq: 1, compare: 1, self_: 2 })
+  let (first, second) =
+    (Special { eq: 1, compare: 1, self_: 1 }, Special { eq: 1, compare: 1, self_: 2 })
+  assert(first < second && compare(first, second) == 0)
 }
 
 type Near = { value: i32 } deriving (Ord)

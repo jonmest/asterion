@@ -16,6 +16,13 @@ pub(super) fn fields(p: &mut Parser<'_>) {
 
 /// Reads `total: 5`, or `total` for `total: total`.
 fn field(p: &mut Parser<'_>) {
+    if p.at(SyntaxKind::DotDot) {
+        let spread = p.start();
+        p.skip_spread();
+        expressions::expr(p);
+        spread.complete(p, SyntaxKind::Error);
+        return;
+    }
     let field = p.start();
     let has_name = if p.current().is_keyword_token() {
         p.keyword_name(NameCase::Lower)
@@ -40,6 +47,11 @@ pub(super) fn block_or_update(p: &mut Parser<'_>) -> Completed {
             SpecRule::GRM_21,
             "a record starts with the name of its type, as in `Point { x: 1 }`",
         );
+        p.bump();
+        p.list(SyntaxKind::RBrace, field);
+        return braces.complete(p, SyntaxKind::Error);
+    }
+    if p.nth(1) == SyntaxKind::DotDot {
         p.bump();
         p.list(SyntaxKind::RBrace, field);
         return braces.complete(p, SyntaxKind::Error);

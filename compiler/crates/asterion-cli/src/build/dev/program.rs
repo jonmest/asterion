@@ -7,13 +7,12 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
 
-use asterion_compile::Library;
-
 use crate::build::dev::command::{DevError, Options};
 use crate::build::native;
 use crate::build::record::File;
 use crate::build::target::{self, Target};
 use crate::packages::search::targets::Purpose;
+use crate::program::Session;
 use crate::text;
 use crate::tools::watch::{
     self, Current, Directly, Keyboard, Loaded, Moment, Start, Stopped, Watched,
@@ -32,7 +31,7 @@ struct Program<'command> {
     arguments: &'command [String],
     watched: Watched,
     /// The standard library, which every build uses again.
-    library: Library,
+    library: Session,
     current: Current,
 }
 
@@ -43,7 +42,7 @@ pub(super) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io
         path,
         arguments,
         watched: Watched::new(vec![path.to_owned()], Directly::Left),
-        library: Library::for_few(),
+        library: Session::new(),
         current: Current::new()?,
     };
     loop {
@@ -62,6 +61,7 @@ impl Program<'_> {
         let begun = Moment::now();
         // First, so that a change from now on is seen. The packages can change with `asterion.toml`.
         self.watched.find_packages();
+        self.library.start_again();
         let mut messages = Vec::new();
         let made = self.executable(&mut messages);
         if let Some(changed) = self.watched.already() {

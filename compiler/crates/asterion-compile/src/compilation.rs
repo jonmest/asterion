@@ -187,27 +187,24 @@ fn run(
     packed: &ReadPacked<'_>,
     wanted: Wanted,
 ) -> Compilation {
-    if wanted != Wanted::Index
-        && let Some(part) = library.part_for(&packages)
-    {
-        let compilation = run_with(part, library.files(), packages.clone(), packed, wanted);
-        // An error may name a module that the program does not import, so it is made with all.
-        // Warnings are only about code that is there.
-        if compilation.program.is_some() {
-            return compilation;
-        }
-    }
-    run_with(library.whole(), library.files(), packages, packed, wanted)
+    let part = library
+        .part_for(&packages)
+        .filter(|_| wanted != Wanted::Index);
+    let run = |part, packages| run_with(part, library.files(), packages, packed, wanted);
+    let compilation = part.and_then(|part| run(part, packages.clone()));
+    let with_all = || run(library.whole(), packages);
+    compilation.or_else(with_all).unwrap_or_default()
 }
 
-/// Compiles a program with a part of the standard library.
+/// Compiles a program with a part of the standard library. `None` if the program imports a module
+/// that the part leaves out.
 fn run_with(
     library: &Part,
     files: &SourceFiles,
     packages: Vec<Package>,
     packed: &ReadPacked<'_>,
     wanted: Wanted,
-) -> Compilation {
+) -> Option<Compilation> {
     let symbols = library.symbols.clone();
     let mut compilation = Compilation {
         files: files.clone(),
@@ -230,12 +227,16 @@ fn run_with(
             project.map(|project| Project {
                 packed,
                 has_coverage: wanted == Wanted::Coverage,
+                left_out: library.left_out.clone(),
                 ..project
             }),
         )
     });
     let mut found = vec![syntax];
     if let Some((prepared, Ok(project))) = parsed {
+        if project.imports_left_out() {
+            return None;
+        }
         let mut index = Index::default();
         let wanted = (wanted == Wanted::Index).then_some(&mut index);
         if let Some(compiled) = project.compile(prepared, &mut found, wanted) {
@@ -247,16 +248,7 @@ fn run_with(
             compilation.effects = compiled.effects;
             compilation.unfinished = compiled.unfinished;
         }
-        let modules = project.modules();
-        for file in project.files() {
-            compilation.maps.insert(file.id, file.map.clone());
-            if let Some(added) = file.added {
-                compilation.added.insert(file.id, added);
-            }
-            let module = modules.path_of(file.id);
-            let module = module.unwrap_or_else(|| file.module.clone());
-            compilation.modules.insert(file.id, module);
-        }
+        compilation.add_files(&project);
         if let Some(kept) = &mut index.kept {
             kept.files = project.others;
             kept.symbols = symbols;
@@ -266,7 +258,23 @@ fn run_with(
     let diagnostics = found.iter().flat_map(Diagnostics::iter);
     compilation.diagnostics = diagnostics.cloned().collect();
     compilation.sort();
-    compilation
+    Some(compilation)
+}
+
+impl Compilation {
+    /// Says which module each file of the project is, and where its declarations are.
+    fn add_files(&mut self, project: &Project<'_>) {
+        let modules = project.modules();
+        for file in project.files() {
+            self.maps.insert(file.id, file.map.clone());
+            if let Some(added) = file.added {
+                self.added.insert(file.id, added);
+            }
+            let module = modules.path_of(file.id);
+            let module = module.unwrap_or_else(|| file.module.clone());
+            self.modules.insert(file.id, module);
+        }
+    }
 }
 
 /// Parses the files of the packages, which come after those of the standard library.
@@ -311,5 +319,6 @@ fn parse<'program>(
         packages: links,
         packed: &no_files,
         has_coverage: false,
+        left_out: Vec::new(),
     })
 }

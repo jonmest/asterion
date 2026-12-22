@@ -76,6 +76,8 @@ order.
     let (small, large) = [1, 9, 2].partition(fn(number) number < 5)
     assert(small == [1, 2])
     assert(large == [9])
+
+Also known as `split_by`.
 ```
 
 | You write | You get |
@@ -84,6 +86,7 @@ order.
 | `ast doc std/http`, `ast doc http` | A module, with everything in it |
 | `ast doc list.map`, `ast doc Files.read` | A function, or an operation of an effect |
 | `ast doc map` | A list of everything that is called `map` |
+| `ast doc mkdir` | What does the same here under another name |
 | `ast doc split text` | Everything with these words in its name or its comment |
 | `ast doc --html` | A website with all of it in `dist/doc`, to open without a server |
 
@@ -102,6 +105,17 @@ pub fn total(prices: Array[i32]) -> i32 = prices.fold(0, fn(sum, price) sum + pr
 ```
 
 An example has its own imports, because a reader copies all of it. What cannot run in a test, such as a call over the network, goes into a function in the example: then it is only compiled.
+
+A line `/// also:` lists what people may call a function, a type, a variant, or an operation who know another language:
+
+<!-- from: compiler/crates/asterion-cli/tests/it/library/documents/right/amounts.ast -->
+```ml
+/// The amount without its first `count` cents.
+/// also: subtract, minus
+pub fn without(amount: i64, count: i64) -> i64 = amount - count
+```
+
+Nobody can call `subtract`, but the message about it then says that it is called `without` here, and `ast doc subtract` finds it.
 
 ## Try a Few Lines
 `ast run -` runs what you type or send to it. No `main` and no effects have to be written:

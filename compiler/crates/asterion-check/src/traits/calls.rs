@@ -2,7 +2,7 @@
 //! `Square.unit()`.
 
 use asterion_diag::{Edit, ErrorReported, Hint, Report};
-use asterion_resolve::{Definition, ExprId, Member, ParamId, Signature};
+use asterion_resolve::{CalledOn, Definition, ExprId, Member, ParamId, Signature, TraitElsewhere};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -184,6 +184,16 @@ impl Checker<'_, '_> {
             if let Some(of) = self.trait_not_named(ty, name, form) {
                 return self.with_advice_about_not_named(report, of);
             }
+            let program = self.context.program();
+            let called = match form {
+                Form::Value => CalledOn::Value,
+                Form::Type => CalledOn::Type,
+            };
+            let elsewhere =
+                asterion_resolve::trait_elsewhere(program, self.item.file, name, called);
+            if let Some(TraitElsewhere { module, name }) = elsewhere {
+                return report.hint(self.import_of_trait(module, name));
+            }
             let others = self.traits_with(name, Form::Type);
             return match others.first() {
                 Some(of) => report.note(format!(
@@ -208,9 +218,19 @@ impl Checker<'_, '_> {
         let trait_name = self.text(of.name);
         let modules = self.context.program().modules;
         let module = modules.path_of(of.file).unwrap_or_default();
-        let label = format!("`{trait_name}` has this function");
-        let report = report.label(self.context.name_of(of), label);
-        report.hint(Hint {
+        // Nobody has to read the standard library to call its functions.
+        let report = if modules.is_in_library(of.file) {
+            report
+        } else {
+            let label = format!("`{trait_name}` has this function");
+            report.label(self.context.name_of(of), label)
+        };
+        report.hint(self.import_of_trait(module, trait_name))
+    }
+
+    /// The import that brings the trait with a function that is missing.
+    fn import_of_trait(&self, module: String, trait_name: String) -> Hint {
+        Hint {
             message: format!(
                 "the trait `{trait_name}` of `{module}` has this function, and this module does \
                  not import it: write `import {module} with {trait_name}`"
@@ -220,7 +240,7 @@ impl Checker<'_, '_> {
                 path: module,
                 name: Some(trait_name),
             }],
-        })
+        }
     }
 
     /// Says that a trait is not the one that has its name here.

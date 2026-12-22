@@ -66,6 +66,7 @@ impl Checker<'_, '_> {
             used.evidence = evidence.into();
         }
         self.found.functions = functions;
+        absent.retain(|one| !self.follows_from_failed_trait(&one.missing));
         self.report_absent(&absent);
         self.check_operation_evidence();
         self.check_named();

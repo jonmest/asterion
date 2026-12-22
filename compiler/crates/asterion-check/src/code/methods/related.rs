@@ -1,69 +1,329 @@
-//! The functions of a type that were probably meant.
+//! What was probably meant by a function that a type does not have.
 
-use asterion_span::Symbol;
+use asterion_diag::Report;
+use asterion_resolve::{
+    Definition, Expr, ExprId, Item, Listing, Signature, SignatureKind, TypeId, TypeRef, Visibility,
+};
+use asterion_span::{FileId, ItemId, NodeId, Symbol};
+use asterion_spec::SpecRule;
 
+use super::MethodCall;
+use super::foreign;
 use super::found::is_function;
 use crate::checker::Checker;
+use crate::traits::calls::Form;
 use crate::types::ty::{Ty, TyId};
 
 impl Checker<'_, '_> {
-    /// Suggests functions of a type with a name that is close to `name` or another name for it.
-    pub(super) fn related_methods(&self, ty: TyId, name: Symbol) -> Option<String> {
-        let text = self.text(name);
-        if !is_count_name(&text) {
-            return None;
-        }
-        let modules = [self.home(ty), self.own_module(ty)].into_iter().flatten();
-        if modules
-            .clone()
-            .any(|module| self.function_of_module(module, name).is_some())
-        {
-            return None;
-        }
-        let mut names = Vec::new();
-        for module in modules {
-            let items = (self.context.program().trees)(module).items.iter();
-            for item in items {
-                let visible = item.visible_to(self.item.file, self.context.program().modules);
-                let candidate = self.text(item.id.name);
-                if is_function(&item.kind)
-                    && visible
-                    && is_count_name(&candidate)
-                    && !names.contains(&candidate)
-                {
-                    names.push(candidate);
-                }
+    pub(super) fn no_function(&self, ty: TyId, name: Symbol) -> String {
+        let (text, ty) = (self.text(name), self.name_of_type(ty));
+        format!("there is no function `{text}` for the type `{ty}`")
+    }
+
+    /// The report about a function that neither the module of a type nor its traits have.
+    pub(crate) fn no_such_function(
+        &mut self,
+        ty: TyId,
+        name: Symbol,
+        form: Form,
+        node: NodeId,
+    ) -> Report {
+        let (text, type_name) = (self.text(name), self.name_of_type(ty));
+        // One that can be used here would have been found.
+        let hidden = self.home(ty);
+        let hidden = hidden.and_then(|module| self.function_of_module(module, name));
+        let hidden =
+            hidden.filter(|item| !self.context.program().is_internal(item, self.item.file));
+        let message = match hidden.map(|item| item.visibility) {
+            Some(Visibility::Package) => {
+                format!("`{text}` can only be used inside of the package of `{type_name}`")
             }
+            Some(Visibility::Private | Visibility::Public) => {
+                format!("`{text}` is private to the module of `{type_name}`")
+            }
+            None => self.no_function(ty, name),
+        };
+        let report = Report::new(form.rule(), self.place(node), message);
+        if hidden.is_some() {
+            return report;
         }
-        if names.is_empty() {
-            return None;
+        if form == Form::Value && self.has_field(ty, name) {
+            let advice = format!("to call the function in the field, write `(value.{text})(...)`");
+            return report.note(advice);
         }
-        let listed: Vec<String> = names.iter().map(|name| format!("`{name}()`")).collect();
-        let type_name = if let Ty::Named(owner, _) = self.unifier.get(ty) {
-            self.text(owner.name)
+        if let Ty::Primitive(from) = *self.unifier.get(ty)
+            && let Some(note) = self.conversion(ty, from, &text)
+        {
+            let report = Report::new(SpecRule::TYP_46, self.place(node), report.message());
+            return report.note(note);
+        }
+        if let Some(advice) = self.advice_for_function(ty, &text) {
+            return report.note(advice);
+        }
+        let with_traits = self.with_advice_about_traits(report.clone(), ty, name, form);
+        if with_traits != report {
+            return with_traits;
+        }
+        self.with_nearest(report, ty, &text)
+    }
+
+    /// What people mean by the function `written` of the type `ty` who know another language.
+    // [MOD-32]
+    fn advice_for_function(&self, ty: TyId, written: &str) -> Option<String> {
+        if written == "to_string" {
+            // [EXP-28]
+            let advice = "the text of a value for people is `value.display()`, or `\"${value}\"`";
+            return Some(advice.to_owned());
+        }
+        let others = self.other_names(ty, written);
+        let called = asterion_resolve::called(written, &others);
+        let called = called.map(|called| match &others[..] {
+            [only] => format!("{called}, as in `{}`", self.example_call(ty, only)),
+            _ => called,
+        });
+        called.or_else(|| foreign::advice(&self.name_of_type(ty), written).map(str::to_owned))
+    }
+
+    /// Adds the names of functions of the type `ty` that are close to `written`.
+    // [MOD-32]
+    fn with_nearest(&self, report: Report, ty: TyId, written: &str) -> Report {
+        let mut names = Vec::new();
+        for module in self.modules_of(ty) {
+            let modules = self.context.program().modules;
+            let items = (self.context.program().trees)(module).items.iter();
+            let functions = items
+                .filter(|item| is_function(&item.kind) && item.visible_to(self.item.file, modules));
+            let about_it = functions.filter(|item| self.mentions(item.id, ty));
+            names.extend(about_it.map(|item| self.text(item.id.name)));
+        }
+        // Nobody has to be told what is in the same file.
+        let all = if self.home(ty) == Some(self.item.file) {
+            Listing::Close
         } else {
-            self.writer().text(ty)
+            Listing::Few
+        };
+        asterion_resolve::nearest(report, written, &names, all)
+    }
+
+    /// How a function of the type `ty` is called: `value.skip(count)`, or `Map.new()` if it takes no
+    /// value of the type.
+    fn example_call(&self, ty: TyId, name: &str) -> String {
+        let symbol = self.context.program().symbols.intern(name);
+        let mut functions = self.modules_of(ty);
+        let function =
+            functions.find_map(|module| Some(self.function_of_module(module, symbol)?.id));
+        let signature = function.and_then(|function| (self.context.signatures)(function));
+        let mut parameters = Vec::new();
+        if let Some(signature) = signature
+            && let SignatureKind::Function(declared) = &signature.kind
+        {
+            let needed = declared.parameters.iter();
+            let needed = needed.filter(|parameter| parameter.default.is_none());
+            parameters.extend(needed.map(|parameter| {
+                if let TypeRef::Function(_) = without_modes(signature, parameter.ty) {
+                    "fn(...) ...".to_owned()
+                } else {
+                    self.text(parameter.name)
+                }
+            }));
+        }
+        let first = function.and_then(|function| self.first_type(function));
+        let is_on_value = first.is_some_and(|first| self.is_head(first, ty));
+        let (before, given) = match parameters.split_first() {
+            Some((_, others)) if is_on_value => ("value".to_owned(), others),
+            _ if matches!(self.unifier.get(ty), Ty::Array(_)) => {
+                ("Array".to_owned(), &parameters[..])
+            }
+            _ => (self.name_of_type(ty), &parameters[..]),
+        };
+        format!("{before}.{name}({})", given.join(", "))
+    }
+
+    /// Adds the variant of a type that may have been meant.
+    pub(crate) fn with_variant(
+        &self,
+        report: Report,
+        written: &str,
+        item: Option<&Item>,
+    ) -> Report {
+        let (program, file) = (self.context.program(), self.item.file);
+        match item {
+            Some(item) => asterion_resolve::with_variant(report, written, item, &program, file),
+            None => report,
+        }
+    }
+
+    /// What the functions of the type `ty` are called that people may call `written`.
+    fn other_names(&self, ty: TyId, written: &str) -> Vec<String> {
+        let program = self.context.program();
+        let mut names = Vec::new();
+        for module in self.modules_of(ty) {
+            let others = (program.trees)(module);
+            let others = others.known_as(written, self.item.file, program.modules);
+            let functions = others.filter(|other| {
+                let function = self.function_of_module(module, other.name);
+                function.is_some_and(|function| self.mentions(function.id, ty))
+            });
+            names.extend(functions.map(|other| self.text(other.name)));
+        }
+        names
+    }
+
+    /// The modules with the functions of a type.
+    fn modules_of(&self, ty: TyId) -> impl Iterator<Item = FileId> {
+        let home = self.home(ty);
+        let own = self.own_module(ty).filter(|own| Some(*own) != home);
+        home.into_iter().chain(own)
+    }
+
+    /// The name of a type, without what is in the brackets of a declared one.
+    pub(super) fn name_of_type(&self, ty: TyId) -> String {
+        match self.unifier.get(ty) {
+            Ty::Named(owner, _) => self.text(owner.name),
+            Ty::Array(_)
+            | Ty::Primitive(_)
+            | Ty::Param(_)
+            | Ty::Associated(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..)
+            | Ty::Error(_)
+            | Ty::Variable(_) => self.writer().text(ty),
+        }
+    }
+
+    /// What to write instead of `value.name`, if the type `ty` has a function `name` or another
+    /// name for it.
+    pub(crate) fn advice_for_field(&self, ty: TyId, name: Symbol) -> Option<String> {
+        let text = self.text(name);
+        let mut modules = self.modules_of(ty);
+        if modules.any(|module| self.function_of_module(module, name).is_some()) {
+            return Some(format!("`{text}` is a function, so write `.{text}()`"));
+        }
+        let others = self.other_names(ty, &text);
+        let others: Vec<_> = others.iter().map(|other| format!("{other}()")).collect();
+        asterion_resolve::called(&text, &others)
+    }
+
+    /// The error for `path.name(path)`, where a variable `path` hides the module with the function.
+    /// `None` if the code before the dot is something else.
+    // [MOD-24]
+    pub(super) fn hidden_module(&self, call: MethodCall<'_>) -> Option<Report> {
+        let Expr::Local(local) = self.body.expressions[call.receiver].content else {
+            return None;
+        };
+        let variable = self.body.locals[local].name;
+        let Some(Definition::Module(file)) = self.context.names.own.find(variable) else {
+            return None;
+        };
+        let modules = self.context.program().modules;
+        self.function_of_module(file, call.name)
+            .filter(|item| item.visible_to(self.item.file, modules))?;
+        let (text, function) = (self.text(variable), self.text(call.name));
+        let what = if self.body.parameters.contains(&local) {
+            "parameter"
+        } else {
+            "variable"
+        };
+        let message = format!(
+            "`{text}` is a {what} here, and not the module `{}`",
+            modules.path_of(file).unwrap_or_default()
+        );
+        let place = self.place(self.node(call.receiver));
+        let note = format!(
+            "give the {what} another name, so that `{text}.{function}(...)` is the function of the module"
+        );
+        Some(Report::new(SpecRule::MOD_24, place, message).note(note))
+    }
+
+    /// Says how to call a function `name` that is not in the module of the type `ty`, but in this
+    /// module or in one that it imports.
+    // [EXP-39]
+    pub(super) fn function_beside(&self, call: MethodCall<'_>, ty: TyId) -> Option<String> {
+        let names = self.context.names;
+        let program = self.context.program();
+        let fits = |item: &ItemId| {
+            let found = program.item(*item);
+            found.is_some_and(|found| found.visible_to(self.item.file, program.modules))
+                && self.takes_first(*item, ty)
+        };
+        let direct = match names.find(call.name) {
+            Some(Definition::Function(item)) => Some(item).filter(fits),
+            _ => None,
+        };
+        let text = self.text(call.name);
+        let path = direct.map(|_| text.clone()).or_else(|| {
+            let mut imported = names.own.names().iter();
+            imported.find_map(|name| {
+                let Some(Definition::Module(file)) = names.own.find(*name) else {
+                    return None;
+                };
+                let item = self.function_of_module(file, call.name)?;
+                fits(&item.id).then(|| format!("{}.{text}", self.text(*name)))
+            })
+        })?;
+        let value = self.receiver_text(call.receiver);
+        let more = if call.arguments.is_empty() {
+            ""
+        } else {
+            ", ..."
         };
         Some(format!(
-            "the functions of `{type_name}` that count are {}",
-            listed.join(" and ")
+            "only functions of the module of `{}` are called with a dot: write `{path}({value}{more})`",
+            self.name_of_type(ty)
         ))
     }
 
-    /// What to write instead of `value.name`, if the type `ty` has a function `name` or one like
-    /// it.
-    pub(crate) fn advice_for_field(&self, ty: TyId, name: Symbol) -> Option<String> {
-        let mut modules = [self.home(ty), self.own_module(ty)].into_iter().flatten();
-        if modules.any(|module| self.function_of_module(module, name).is_some()) {
-            let name = self.text(name);
-            return Some(format!("`{name}` is a function, so write `.{name}()`"));
+    /// The name of a variable, or a word for any other code.
+    fn receiver_text(&self, receiver: ExprId) -> String {
+        let Expr::Local(local) = self.body.expressions[receiver].content else {
+            return "value".to_owned();
+        };
+        self.text(self.body.locals[local].name)
+    }
+
+    /// Whether the first parameter of a function takes values of the type `ty`, without a look at
+    /// what is in its brackets.
+    fn takes_first(&self, function: ItemId, ty: TyId) -> bool {
+        let first = self.first_type(function);
+        first.is_some_and(|first| matches!(first, TypeRef::Param(_)) || self.is_head(first, ty))
+    }
+
+    /// The type of the first parameter of a function.
+    fn first_type(&self, function: ItemId) -> Option<&TypeRef> {
+        let signature = (self.context.signatures)(function)?;
+        let SignatureKind::Function(declared) = &signature.kind else {
+            return None;
+        };
+        Some(without_modes(signature, declared.parameters.first()?.ty))
+    }
+
+    /// Whether a type is somewhere in the signature of a function.
+    fn mentions(&self, function: ItemId, ty: TyId) -> bool {
+        let signature = (self.context.signatures)(function);
+        signature.is_none_or(|signature| {
+            let mut types = signature.types.iter();
+            types.any(|(_, written): (TypeId, _)| self.is_head(&written.content, ty))
+        })
+    }
+
+    /// Whether two types are the same without what is in their brackets.
+    fn is_head(&self, written: &TypeRef, ty: TyId) -> bool {
+        match (written, self.unifier.get(ty)) {
+            (TypeRef::Named(one, _), Ty::Named(other, _)) => one == other,
+            (TypeRef::Primitive(one), Ty::Primitive(other)) => one == other,
+            (TypeRef::Array(_), Ty::Array(_)) => true,
+            _ => false,
         }
-        self.related_methods(ty, name)
     }
 }
 
-/// Whether `name` is one of the names that functions that count use.
-fn is_count_name(name: &str) -> bool {
-    let last = name.rsplit('_').next().unwrap_or(name);
-    matches!(last, "len" | "length" | "size" | "count")
+/// A type without words such as `local` before it.
+fn without_modes(signature: &Signature, ty: TypeId) -> &TypeRef {
+    let mut content = &signature.types[ty].content;
+    while let TypeRef::WithModes(_, inner) | TypeRef::Own(inner) = content {
+        content = &signature.types[*inner].content;
+    }
+    content
 }

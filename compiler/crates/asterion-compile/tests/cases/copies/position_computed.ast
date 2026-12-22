@@ -1,7 +1,7 @@
 // The position of the element that a step changes is calculated in the step.
-type Open = { name: String, children: Array[i32] }
+pub type Open = { name: String, children: Array[i32] }
 
-fn fill(n: i32) -> Array[Open] {
+pub fn fill(n: i32) -> Array[Open] {
   let mut stack = [Open { name: "a", children: [] }]
   for i in 0..n {
     stack[stack.len() - 1] = {

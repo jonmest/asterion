@@ -164,6 +164,11 @@ impl Checker<'_, '_> {
                 return self.give_up_on(parts.iter().copied());
             }
         };
+        // The name may be that of a variant of another type, which says nothing about its parts.
+        if let Ty::Error(error) = *self.unifier.get(ty) {
+            self.error = Some(error);
+            return self.give_up_on(parts.iter().copied());
+        }
         self.fit(instance.ty, ty, node);
         self.found.expected.insert(id, instance.creator);
         let name = self.text(instance.name);
@@ -255,6 +260,10 @@ impl Checker<'_, '_> {
                 return None;
             }
         };
+        if let Ty::Error(error) = *self.unifier.get(ty) {
+            self.error = Some(error);
+            return None;
+        }
         self.fit(instance.ty, ty, node);
         self.found.expected.insert(id, instance.creator);
         if let Some(record) = Record::from_content(instance.name, instance.content) {

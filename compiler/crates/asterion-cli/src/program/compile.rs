@@ -4,7 +4,8 @@ use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use asterion_compile::{Compilation, Library, Package, PackageTarget, PackageTargets, Used};
+use asterion_compile::{Compilation, Package, PackageTarget, PackageTargets, Used};
+use asterion_diag::Severity;
 use asterion_render::Sources;
 
 use crate::build::packed;
@@ -14,6 +15,7 @@ use crate::packages::search::Found;
 use crate::packages::update;
 use crate::packages::version::Version;
 use crate::program::input::{self, Own};
+use crate::program::session::Session;
 use crate::program::sources::{self, Files};
 use crate::{audit, disk, packages, text};
 
@@ -65,7 +67,7 @@ impl Place {
 pub(crate) fn compile(
     path: &Path,
     target: Option<PackageTarget>,
-    library: &Library,
+    library: &Session,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
     let request = Request {
@@ -84,7 +86,7 @@ pub(crate) fn compile_tests(
     path: &Path,
     target: PackageTarget,
     code: Code,
-    library: &Library,
+    library: &Session,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
     let request = Request {
@@ -143,7 +145,7 @@ pub(crate) struct Request<'library> {
     pub(crate) target: Option<PackageTarget>,
     pub(crate) code: Code,
     /// The standard library, which the compilations of one process share.
-    pub(crate) library: &'library Library,
+    pub(crate) library: &'library Session,
 }
 
 /// Whether the list of trusted packages is checked (PKG-11).
@@ -160,7 +162,7 @@ pub(crate) enum Trust {
 pub(crate) fn compile_as(
     path: &Path,
     mode: Mode,
-    library: &Library,
+    library: &Session,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
     let request = Request {
@@ -194,7 +196,7 @@ pub(crate) fn compile_fetched(
         trust: Trust::Checked,
         target: None,
         code: Code::Plain,
-        library: &Library::for_few(),
+        library: &Session::new(),
     };
     compile_files(&target, &request, err)
 }
@@ -224,7 +226,15 @@ pub(crate) fn compile_files(
         files: &compilation.files,
         find_node: &|node| compilation.find(node),
     };
-    text::show_all(compilation.diagnostics.iter(), &sources, err)?;
+    let new = compilation.diagnostics.iter();
+    let new = new.filter(|diagnostic| request.library.is_new(diagnostic, &sources));
+    let new: Vec<_> = new.collect();
+    text::show_all(new.iter().copied(), &sources, err)?;
+    let has_new_error = new.iter().any(|one| one.severity() != Severity::Warning);
+    if compilation.program.is_none() && !has_new_error {
+        let folder = target.folder().display();
+        writeln!(err, "{folder}: this uses a package with the errors above")?;
+    }
     let is_checked = request.mode != Mode::Leave && request.trust == Trust::Checked;
     if is_checked && !is_trusted(target.folder(), &compiled, request.files, err)? {
         return Ok(None);

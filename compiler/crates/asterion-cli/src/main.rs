@@ -31,6 +31,7 @@ use crate::changes::{commands, proto};
 use crate::packages::new::{self, Kind};
 use crate::packages::search::targets::Purpose;
 use crate::packages::{editor, workspace};
+use crate::program::Session;
 use crate::run::Replace;
 use crate::test::Chosen;
 use crate::text::Shown;
@@ -140,7 +141,7 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
             build::image::build(path, machine, std, err)
         }),
         Ok(Some(app)) => {
-            build::image::build_app(&app, machine, &Library::for_few(), &mut text::errors())
+            build::image::build_app(&app, machine, &Session::new(), &mut text::errors())
         }
         Err(error) => {
             writeln!(text::errors(), "{error}")?;
@@ -247,7 +248,7 @@ fn each(
     heading: Heading,
     mut run: impl FnMut(
         &Path,
-        &Library,
+        &Session,
         Replace,
         &mut Shown<StderrLock<'static>>,
     ) -> io::Result<ExitCode>,
@@ -262,7 +263,7 @@ fn each(
     };
     let is_workspace = programs.first().is_some_and(|program| program != path);
     // The programs of a workspace share the standard library.
-    let library = Library::for_few();
+    let library = Session::new();
     let mut all = ExitCode::SUCCESS;
     for (index, program) in programs.iter().enumerate() {
         let replace = if index + 1 == programs.len() && all == ExitCode::SUCCESS {
