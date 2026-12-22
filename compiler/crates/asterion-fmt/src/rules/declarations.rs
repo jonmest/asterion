@@ -135,7 +135,8 @@ fn signature(kind: SyntaxKind, mut children: Vec<SyntaxElement>) -> Doc {
         || super::node(&params),
         |style| lists::ungrouped(&params, style),
     );
-    if rest.is_empty() {
+    // `main` can leave out the type of its result (PRG-76), and then only spaces follow.
+    if rest.iter().all(|child| child.kind().is_trivia()) {
         return params;
     }
     Doc::from([params, " ".into(), super::join(kind, rest)])

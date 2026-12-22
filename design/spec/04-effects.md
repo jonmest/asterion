@@ -21,7 +21,7 @@
 
 ## 2. Effect Rows & Purity
 - **[EFF-04]** Every function type carries an effect row, written after `does`: `fn send(mail: Mail) -> Unit does Net, Log`. In a function type, several effects go in parentheses (`[GRM-22]`).
-- **[EFF-05]** Omitting `does` denotes a **pure** function, whose effect row is empty. Where an empty row has to be written, it is `does ()`.
+- **[EFF-05]** Omitting `does` denotes a **pure** function, whose effect row is empty. Only `main` MAY leave out effects that it has (`[PRG-76]`), and those of a closure are inferred (`[EXP-27]`). Where an empty row has to be written, it is `does ()`.
 - **[EFF-06]** A pure function SHALL NOT invoke any effect operation, perform ambient I/O, or call an effectful function unless all of its effects are locally handled inside the function body.
   - A pure function always gives the same result for the same arguments, except that it MAY panic or run forever.
   - The compiler MAY reorder, share, or skip pure calls only if the program's effects and panics stay the same and happen in the same order.

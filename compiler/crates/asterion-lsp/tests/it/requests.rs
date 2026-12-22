@@ -274,6 +274,22 @@ fn inlay_hints_show_inferred_types_and_effects() {
     );
 }
 
+// [PKG-24], [PRG-76]
+#[test]
+fn an_inlay_hint_shows_the_effects_that_main_leaves_out() {
+    let text = "fn main() { print_line(\"hi\") }\n\nfn quiet() -> Unit {}\n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", text),
+        inlay_request(1, "src/main.ast", 3),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/main.ast", text)]), &messages);
+    let hints = &memory::answer(&answers, 1)["result"];
+    assert_eq!(hints.as_array().unwrap().len(), 1, "{hints}");
+    assert_eq!(hints[0]["label"], "does Console");
+    assert_eq!(hints[0]["position"], json!({ "line": 0, "character": 9 }));
+}
+
 // [PKG-24]
 #[test]
 fn inlay_hints_count_units_of_utf_16_on_a_line_with_other_characters() {

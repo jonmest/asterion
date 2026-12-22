@@ -70,6 +70,7 @@ pub(crate) fn built(
     let [File { name, .. }] = made;
     let to = to.join(name);
     writeln!(err, "wrote {}", to.display())?;
+    writeln!(err, "{}", text::uses(&prepared.compiled.compilation))?;
     Ok(Some(to))
 }
 

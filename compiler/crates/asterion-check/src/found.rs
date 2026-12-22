@@ -11,7 +11,10 @@ use crate::checked::{
     Checked, ClauseFixing, ConstantUse, Creator, Defaulted, Evidence, Performed, Placed, Use,
 };
 use crate::checker::Checker;
+use crate::code::effects;
+use crate::code::effects::missing::Missing;
 use crate::code::effects::resume::Stopping;
+use crate::code::effects::sources::InClosure;
 use crate::code::effects::tasks::HandledCode;
 use crate::types::mismatch::FixedNumber;
 use crate::types::ty::{Ty, TyId, Types};
@@ -86,6 +89,12 @@ pub(crate) struct Found {
     pub(crate) handled: Vec<TypesAt>,
     /// For each `handle`, the effects of the code that it handles (EFF-33).
     pub(crate) handlers: Vec<HandledCode>,
+    /// What the code of closures performs, for the places in messages about it.
+    pub(crate) in_closures: Vec<InClosure>,
+    /// What the code of a `main` that leaves out its effects performs (PRG-76).
+    pub(crate) of_main: Vec<effects::scopes::Performed>,
+    /// The effects that the function has and its signature does not say, for one message at the end.
+    pub(crate) missing: Vec<Missing>,
     /// The clauses that end without `resume` (EFF-13).
     pub(crate) stopping: Vec<Stopping>,
     /// Functions, and the types that are expected of them.

@@ -369,7 +369,7 @@ impl Project {
         let endless = asterion_check::endless_types(&items, &context, &checked_code);
         let circular = asterion_check::circular_values(&items, &context, &checked_code);
         self.diagnostics.extend([endless, circular]);
-        self.diagnostics.extend(start(&context));
+        self.diagnostics.extend(start(&context, &self.bodies));
     }
 
     /// The diagnostics as `main:3 error[TYP-15] 5: this should be ...`, sorted by place.
@@ -549,10 +549,12 @@ fn check_all<'context>(
 }
 
 /// The problems with the function that the program starts with.
-fn start(context: &Context<'_>) -> Option<Diagnostics> {
+fn start(context: &Context<'_>, bodies: &[CheckedBody]) -> Option<Diagnostics> {
     let main = asterion_check::main_function(context)?;
     let signature = (context.signatures)(main)?;
-    let (_, problems) = asterion_check::check_main(main, signature, context);
+    let code = bodies.iter().find(|body| body.item == main);
+    let checked = code.map(|code| &*code.checked);
+    let (_, problems) = asterion_check::check_main(main, signature, checked, context);
     Some(problems)
 }
 

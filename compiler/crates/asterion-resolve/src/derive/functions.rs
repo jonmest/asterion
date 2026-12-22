@@ -73,6 +73,7 @@ impl Lowering<'_> {
                 .collect(),
             result,
             effects,
+            finds_effects: false,
         }
     }
 

@@ -186,7 +186,7 @@ impl Project<'_> {
             ));
         }
         let context = known.context(whole.declarations.last()?);
-        let main = start::check(&context, found);
+        let main = start::check(&context, whole.checked, found);
         if checking::has_errors(found) {
             return None;
         }
@@ -202,7 +202,7 @@ impl Project<'_> {
         surface.system_effects = own;
         let effects = main
             .as_ref()
-            .map(|main| trust::of_main(self, &context, main.function()));
+            .map(|main| trust::of_main(self, &context, whole.checked, main.function()));
         let main = main.and_then(|main| start::lower(self, &main, &context, found));
         let mut program = self.lower_all(whole, found);
         program.main = main;

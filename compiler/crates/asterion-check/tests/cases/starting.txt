@@ -29,3 +29,31 @@ fn main() -> Unit does Console, Fail[String], Fail[Problem] {
 }
 ----
 fn main() -> Unit does Fail[List[i32]], Fail[()] { if true { Fail.raise([1]) }; Fail.raise(()) }
+----
+type Odd = { value: i32 }
+effect Store { fn load() -> i32 }
+fn passing[T, E](body: fn() -> T does E) -> T does E = body()
+fn work() -> i32 does Store, Fail[Odd], Fail[String] { Store.load() }
+fn main() {
+  print_line("fine")
+  with passing
+  let _ = work()
+  handle print_line(work()) { Store.load() => resume(1), Fail[Odd].raise(_) => (), Fail[String].raise(_) => () }
+}
+----
+fn other() -> Unit does Console { main() }
+test "a" { main() }
+fn main() { let again = main }
+----
+fn main() { 3 }
+----
+fn main() -> ExitCode { print_line("a") }
+----
+pub fn main() { print_line("a") }
+----
+pub fn main() -> Unit { print_line("a") }
+----
+//! file: other
+pub fn main(count: i32) { count }
+//! file: main
+fn main() does Console { print_line("a"); let _ = i32.parse("1") }

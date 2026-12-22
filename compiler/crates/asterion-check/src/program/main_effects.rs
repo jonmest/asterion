@@ -1,0 +1,76 @@
+//! A `main` that leaves out its effects, which are then those of its code (PRG-76).
+
+use std::mem;
+
+use asterion_diag::Report;
+use asterion_span::NodeId;
+use asterion_spec::SpecRule;
+
+use crate::checker::Checker;
+use crate::code::effects::scopes::Performed;
+use crate::types::ty::{Ty, TyId};
+use crate::types::unify::Comparison;
+
+impl Checker<'_, '_> {
+    /// Reports what the code of `main` does and the system cannot handle, where it does that: an
+    /// effect of the program that no handler around it handles, and a failure without a text.
+    pub(crate) fn check_effects_of_main(&mut self) {
+        let mut seen: Vec<TyId> = Vec::new();
+        for performed in mem::take(&mut self.found.of_main) {
+            for effect in self.unifier.effects(performed.row).known {
+                let mut is_seen = false;
+                for other in &seen {
+                    is_seen |= self.unifier.compare(effect, *other) == Comparison::Equal;
+                }
+                if !is_seen && self.performs(&performed, effect) {
+                    seen.push(effect);
+                    self.check_effect_of_main(&performed, effect);
+                }
+            }
+        }
+    }
+
+    fn check_effect_of_main(&mut self, performed: &Performed, effect: TyId) {
+        let Ty::Effect(item, _) = *self.unifier.get(effect) else {
+            return;
+        };
+        if self.context.is_system_effect(item) {
+            return;
+        }
+        let source = self.source(performed, effect);
+        let can = self.can(effect, source.name);
+        let (message, note) = if let Some(error) = self.error_of(effect) {
+            let is_open = !self.unifier.variables_in(error).is_empty();
+            if is_open || self.implements(error, "Display") {
+                return;
+            }
+            let error = self.writer().text(error);
+            let message = format!(
+                "{can}, which cannot end the program, because `{error}` does not implement \
+                 `Display`"
+            );
+            let note = format!("catch the failure with `try`, or write `impl Display for {error}`");
+            (message, note)
+        } else {
+            let effect = self.writer().text(effect);
+            let note = format!(
+                "put a `handle` with the operations of `{effect}` around it, or a function that has \
+                 one; the system handles only effects of the standard library, such as `Console`"
+            );
+            (format!("{can}, but nothing here handles it"), note)
+        };
+        let report = Report::new(SpecRule::PRG_03, self.place(source.node), message).note(note);
+        let report = self.passed_on(report, &source, performed.node);
+        self.report(report);
+    }
+
+    /// Reports the use of a `main` whose effects only its code says.
+    pub(crate) fn called_main(&mut self, node: NodeId) -> TyId {
+        let message = "nothing can call `main`, because it does not say what it can do";
+        let note = "put this code into a function of its own, with its effects after `does`, and \
+                    call that one";
+        let report = Report::new(SpecRule::PRG_76, self.place(node), message).note(note);
+        let error = self.report(report);
+        self.poison(error)
+    }
+}

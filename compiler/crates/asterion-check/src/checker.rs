@@ -117,8 +117,14 @@ impl<'program> Checker<'program, '_> {
                     }
                     self.visible.push(*local);
                 }
-                row = self.own_row(&function.effects);
-                limit = Limit::Signature;
+                if function.finds_effects {
+                    let kind = VariableKind::Row;
+                    row = self.unifier.variable(kind, Origin::Effects, NodeId::ROOT);
+                    limit = Limit::Main;
+                } else {
+                    row = self.own_row(&function.effects);
+                    limit = Limit::Signature;
+                }
                 Want {
                     ty: self.own_type(function.result),
                     because: Because::Result(signature.types[function.result].node),
@@ -359,6 +365,7 @@ impl<'program> Checker<'program, '_> {
         self.settle_associated_types();
         self.settle_effects(When::Last);
         self.check_effects_of_test();
+        self.check_effects_of_main();
         self.check_deferred();
         self.check_bounds();
         self.unifier.use_defaults();
@@ -367,6 +374,7 @@ impl<'program> Checker<'program, '_> {
 
     /// Reports what is left to report, and returns what was found out.
     pub(crate) fn finish(&mut self) -> Checked {
+        self.report_missing_from_signature();
         self.report_unknown();
         self.check_demands();
         self.check_numbers();

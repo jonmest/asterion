@@ -366,6 +366,10 @@ impl Checker<'_, '_> {
 
     fn explain(&self, report: Report, want: Want) -> Report {
         match want.because {
+            // Only `main` can leave out the type of its result (PRG-76).
+            Because::Result(NodeId::ROOT) => report.note(
+                "`main` gives `Unit`, unless it says another result, as in `fn main() -> ExitCode`",
+            ),
             Because::Result(node) => report.label(self.place(node), "the type of the result"),
             Because::Annotation(node) => report.label(self.place(node), "because of this type"),
             Because::Branch(id) => {

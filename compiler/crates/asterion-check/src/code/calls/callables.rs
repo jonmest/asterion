@@ -211,6 +211,9 @@ impl Checker<'_, '_> {
             let error = self.broken(node, "this is not a function");
             return Err(self.poison(error));
         };
+        if function.finds_effects {
+            return Err(self.called_main(node));
+        }
         let arguments = self.fresh(signature, item.name, node);
         let source = Source::new(signature, &arguments);
         let types = Written::silent(self.context, item, &mut self.unifier.types, |written| {

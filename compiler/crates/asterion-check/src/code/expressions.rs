@@ -123,7 +123,7 @@ impl Checker<'_, '_> {
             E::Block { statements, value } => self.block(statements, *value, n, want),
             E::If { .. } | E::IfLet { .. } => self.any_if(id, n, want),
             E::Match { value, arms } => self.match_(*value, arms, n, want),
-            E::Closure(closure) => self.closure(closure, n, want),
+            E::Closure(closure) => self.closure(id, closure, want),
             E::For { .. }
             | E::While { .. }
             | E::WhileLet { .. }

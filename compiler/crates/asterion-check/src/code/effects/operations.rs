@@ -175,15 +175,16 @@ impl Checker<'_, '_> {
                         versions.push(handled.version?);
                     }
                 }
-                Scope::Function { row, limit } => {
+                Scope::Function { row, limit, .. } => {
                     let effects = self.unifier.effects(*row);
                     if effects.error.is_some() {
                         return None;
                     }
                     let is_version = |ty: &TyId| self.is_version(*ty, effect);
                     versions.extend(effects.known.into_iter().filter(is_version));
-                    if *limit == Limit::Test {
-                        // A test can only fail besides (MOD-23).
+                    if matches!(limit, Limit::Test | Limit::Main) {
+                        // A test can only fail besides (MOD-23). `main` can have effects of the
+                        // system as well, which have only one version (PRG-76).
                         return (self.context.fail() != Some(effect)).then_some(versions);
                     }
                     let Some(rest) = effects.rest else {

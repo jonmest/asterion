@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use clap::ArgMatches;
 
+use asterion_compile::Compilation;
 use asterion_diag::{Diagnostic, Diagnostics, Location, Report};
 use asterion_render::{Color, Sources, visible};
 use asterion_span::{FileId, SourceFiles, Span, TextRange, TextSize};
@@ -161,6 +162,17 @@ fn not_utf8(file: FileId, offset: usize) -> Report {
     let range = TextRange::empty(start);
     let location = Location::Text(Span { file, range });
     Report::new(SpecRule::LEX_01, location, "this file is not UTF-8 text")
+}
+
+/// What a program can do to the outside world: the effects of the system that its `main` has, which
+/// its signature may not say (PRG-76).
+pub(crate) fn uses(compilation: &Compilation) -> String {
+    let effects = &compilation.effects;
+    if effects.is_empty() {
+        "the program uses no system effects".to_owned()
+    } else {
+        format!("the program uses {}", effects.join(", "))
+    }
 }
 
 /// Reports that a program cannot start, because it is a library (PRG-01).

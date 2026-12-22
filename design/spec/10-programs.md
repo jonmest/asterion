@@ -3,13 +3,23 @@
 ## 1. The `main` Function
 - **[PRG-01]** A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library. A single file that `asterion run` or `asterion build` is given is the module `main`, whatever its name.
   ```ml
-  fn main() -> Unit does Console {
+  fn main() {
     print_line("Hello!")
   }
   ```
+- **[PRG-76]** **What `main` can leave out:** `main` MAY leave out its result, which is then `Unit`, and its effects, which are then those that its code has. This is for `main` alone, because nothing calls it: every other function, and a `main` that is `pub`, says what it gives and does (`[TYP-16]`, `[EFF-05]`).
+  ```ml
+  fn main() { ... }                          // the result is `Unit`, and the code says the effects
+  fn main() -> ExitCode { ... }              // the same with an exit code
+  fn main() -> Unit does Console { ... }     // only `Console`: anything else is an error
+  ```
+  - Effects that are written are checked, as those of every function, so `main` can also state all that a program may ever do.
+  - An effect of the system needs no import for this. An effect that only a handler of the program can handle, and a failure whose type does not implement `Display`, are errors as in `[PRG-03]`, at the place where the code has them.
+  - `asterion audit` and `asterion build` list the effects of `main`, and an editor shows them after `main()`.
+  - Nothing can call a `main` that leaves out its effects, or use it as a value: that is an error at the call.
 - **[PRG-02]** `main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.args()`.
 - **[PRG-42]** `ExitCode` is an opaque type of the prelude around a whole number from 0 to 255. `exit_code(number)` makes one from such a number, and panics for another; `exit_number(exit_code)` gives its number. Values of `ExitCode` are equal when their numbers are equal.
-- **[PRG-03]** The effect row of `main` MAY contain only system effects (`[PRG-06]`) and `Fail[X]`, where `X` implements `Display`. Every other effect SHALL be handled inside the program. The row of `main` therefore lists everything the program can do to the outside world.
+- **[PRG-03]** The effect row of `main` MAY contain only system effects (`[PRG-06]`) and `Fail[X]`, where `X` implements `Display`. Every other effect SHALL be handled inside the program. The row of `main`, written or found out (`[PRG-76]`), therefore lists everything the program can do to the outside world.
 - **[PRG-10]** Library code SHALL NOT assume which handlers `main` installs. Its signatures name the effects it needs, and nothing else is available to it.
 
 ## 2. Startup & Exit

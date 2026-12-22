@@ -384,3 +384,21 @@ fn every_type(
   _l: local Bool, _m: local Char, _n: local Unit
 ) -> Unit { () }
 fn indexed_with_local_index(items: Array[i32], index: local usize) -> i32 { items[index] }
+----
+fn main() { print_line("hi") }
+----
+import std/random
+type Problem = | Closed
+impl Display for Problem { fn display(self) -> String { "closed" } }
+effect Store { fn load() -> i32 }
+fn main() -> ExitCode {
+  let number = handle Store.load() + random.between(1, 6) { Store.load() => resume(1) }
+  if number > 3 { Fail.raise(Closed) }
+  let later = fn(text: String) { print_line(text) }
+  later("${number}")
+  exit_code(0)
+}
+----
+fn main() = print_line("hi")
+----
+fn main() {}

@@ -70,6 +70,63 @@ test \"is left out\" { assert(false) }
     assert_eq!(outcome.code, Some(0));
 }
 
+// [PRG-76]
+#[test]
+fn the_smallest_program_leaves_out_what_main_does() {
+    let outcome = run_main("run_smallest", "fn main() { print_line(\"hi\") }\n");
+    assert_eq!(outcome.errors, "");
+    assert_eq!((outcome.output.as_str(), outcome.code), ("hi\n", Some(0)));
+}
+
+// [PRG-76], [PRG-05]
+#[test]
+fn main_without_effects_has_those_of_its_code() {
+    let program = "import std/random
+
+type Problem = | Closed
+impl Display for Problem { fn display(self) -> String { \"closed\" } }
+
+effect Store { fn load() -> i32 }
+
+fn passing[T, E](body: fn() -> T does E) -> T does E = body()
+
+fn main() -> ExitCode {
+  defer print_line(\"done\")
+  with passing
+  let number = handle Store.load() + random.between(1, 6) { Store.load() => resume(1) }
+  if number > CONDITION { Fail.raise(Closed) }
+  exit_code(3)
+}
+";
+    let ends = [("0", "error: closed\n", 1), ("9", "", 3)];
+    for (least, errors, code) in ends {
+        let outcome = run_main("run_inferred", &program.replace("CONDITION", least));
+        assert_eq!(outcome.errors, errors);
+        assert_eq!(
+            (outcome.output.as_str(), outcome.code),
+            ("done\n", Some(code))
+        );
+    }
+}
+
+// [PRG-76]
+#[test]
+fn a_build_and_an_audit_say_what_main_does() {
+    let folder = folder::empty("run_says_effects");
+    let main =
+        "import std/clock\n\nfn main() { print_line(clock.Clock.now().unix_millis() > 0) }\n";
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    let path = folder.to_str().unwrap();
+    let line = "the program uses Clock, Console\n";
+    let audit = outcome(&["audit", path]);
+    assert_eq!(
+        audit.output,
+        format!("{line}the program has no dependencies\n")
+    );
+    let build = outcome(&["build", path]);
+    assert!(build.errors.ends_with(line), "{}", build.errors);
+}
+
 // [PRG-07]
 #[test]
 fn own_handlers_come_first() {

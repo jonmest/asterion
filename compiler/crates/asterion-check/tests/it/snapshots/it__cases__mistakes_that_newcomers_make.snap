@@ -117,7 +117,7 @@ fn find(id: i32) -> User { if id == 1 { User { name: "a" } } else { null } }
 type Problem = | Empty
 fn check(n: i32) -> i32 does Fail[Problem] { n }
 fn a() -> Result[i32, Problem] { check(1) }
-=> main:3 error[EFF-06] `check(1)`: `check` can fail with `Problem`, but the type of `a` does not say so (write `does Fail[Problem]` after the type of the result)
+=> main:3 error[EFF-06] `check(1)`: `check` can fail with `Problem`, but the type of `a` does not say so (catch the failure with `try` before the call, or write `does Fail[Problem]` after the type of the result to pass it on)
 => main:3 error[TYP-15] `check(1)`: this should be `Result[i32, Problem]`, but is `i32` (write `try` before the call to get its result or its error) [line 3: the type of the result]
 
 fn a() -> Bool { "a" == 'a' }

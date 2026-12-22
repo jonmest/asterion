@@ -9,7 +9,7 @@ use asterion_syntax::ast::{self, AstNode};
 use crate::code::tree::Located;
 use crate::defaults::ParameterDefault;
 use crate::derive;
-use crate::lowering::{self, Lowering};
+use crate::lowering::Lowering;
 use crate::modules::item_tree::Visibility;
 use crate::modules::names::Names;
 use crate::operations::Operation;
@@ -143,6 +143,9 @@ pub struct FunctionSignature {
     pub result: TypeId,
     /// The effects.
     pub effects: Row,
+    /// Whether this is `main` without `does`: then `effects` is empty, and the checker finds out
+    /// which effects it has (PRG-76).
+    pub finds_effects: bool,
 }
 
 /// A parameter of a function.
@@ -327,42 +330,6 @@ impl Lowering<'_> {
         Bound { of, bindings, node }
     }
 
-    /// The type after `->`. Without one, the person is told what to write.
-    fn result_type(&mut self, function: &ast::Fn) -> TypeId {
-        if function.return_type().is_some()
-            || lowering::has_token(function.syntax(), SyntaxKind::Arrow)
-        {
-            return self.optional_type(function.return_type().as_ref(), NodeId::ROOT);
-        }
-        let message = match types::of_result(function) {
-            Some(ty) => format!(
-                "a function needs the type of its result: write `-> {ty}` after the parameters"
-            ),
-            None => "a function needs the type of its result, as in `-> Unit`".to_owned(),
-        };
-        let at = function.params().map(|params| params.syntax().clone());
-        let node = at.map_or(NodeId::ROOT, |at| self.node(at));
-        let error = self.error(SpecRule::TYP_16, node, message);
-        self.add_type(TypeRef::Error(error), NodeId::ROOT)
-    }
-
-    /// The type of a top-level `let`. Without one, the person is told what to write.
-    fn constant_type(&mut self, item: &ast::Const) -> TypeId {
-        if item.annotation().is_some() || lowering::has_token(item.syntax(), SyntaxKind::Colon) {
-            return self.optional_type(item.annotation().as_ref(), NodeId::ROOT);
-        }
-        let name = item.name();
-        let written = name.as_ref().map_or("limit", |name| name.text());
-        let value = item.value();
-        let message = match types::of_constant(value.as_ref()) {
-            Ok(primitive) => return self.add_type(TypeRef::Primitive(primitive), NodeId::ROOT),
-            Err(needs) => needs.message(written),
-        };
-        let node = name.map_or(NodeId::ROOT, |name| self.node(name));
-        let error = self.error(SpecRule::TYP_16, node, message);
-        self.add_type(TypeRef::Error(error), NodeId::ROOT)
-    }
-
     pub(crate) fn function(&mut self, function: &ast::Fn, parent: &Parent) -> FunctionSignature {
         let list = function.params();
         let params = || list.iter().flat_map(ast::ParamList::params);
@@ -391,8 +358,9 @@ impl Lowering<'_> {
         }
         FunctionSignature {
             parameters,
-            result: self.result_type(function),
+            result: self.result_type(function, parent),
             effects: self.optional_row(function.effects().as_ref()),
+            finds_effects: self.finds_effects(function, parent),
         }
     }
 

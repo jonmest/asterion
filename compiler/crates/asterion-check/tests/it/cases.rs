@@ -453,7 +453,7 @@ fn library_effects() {
     assert_snapshot!(report(include_str!("../cases/library_effects.txt")));
 }
 
-// [PRG-02], [PRG-03]
+// [PRG-02], [PRG-03], [PRG-76]
 #[test]
 fn starting() {
     assert_snapshot!(report(include_str!("../cases/starting.txt")));

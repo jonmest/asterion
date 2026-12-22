@@ -36,7 +36,7 @@ pub use program::foreign::{ForeignShapes, shapes_of_foreign};
 pub use program::growth::endless_types;
 pub use program::links::{Called, called};
 pub use program::shapes::{FieldShape, FunctionShape, Shape, VariantShape, Variants};
-pub use program::start::{Failure, Failures, check_main, main_function};
+pub use program::start::{Failure, Failures, check_main, main_function, system_effects_of_main};
 pub use traits::contents::{Chosen, Contents, Part, Required, Source, contents};
 pub use traits::functions::needs;
 pub use traits::implementations::Implementations;

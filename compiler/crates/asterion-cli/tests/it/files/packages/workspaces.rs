@@ -174,7 +174,8 @@ fn a_build_of_a_workspace_names_each_package_above_what_it_wrote() {
     let errors = errors.replace(&format!("{}/", folder.display()), "");
     assert_eq!(
         errors,
-        "shop:\nwrote shop/dist/shop\ntools/check:\nwrote tools/check/dist/check\n"
+        "shop:\nwrote shop/dist/shop\nthe program uses Console\n\
+         tools/check:\nwrote tools/check/dist/check\nthe program uses Console\n"
     );
 }
 

@@ -96,6 +96,7 @@ fn write(
     let to = folder.join("dist");
     dist::write(&to, &build, Use::Reading)?;
     writeln!(err, "wrote {}", to.join("main.js").display())?;
+    writeln!(err, "{}", text::uses(&compiled.compilation))?;
     Ok(ExitCode::SUCCESS)
 }
 
