@@ -682,7 +682,7 @@ A value in a `${}` goes to the server apart from the text, so no input can chang
 
 The address looks like `postgres://user:password@host:5432/name`. The connection uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. Only the native target can connect, so such a program is run with `--target native`. A test needs no server: `postgres.answered` handles `Database` with a function that gives the rows for each query. `examples/orders_database` is a web service with all of this and with migrations, which `postgres.migrate` applies once.
 
-`std/dynamo` asks DynamoDB, the database of AWS, in the same way, and on both targets. Code performs the effect `Dynamo`, and `dynamo.connect` connects it:
+`std/dynamo` asks DynamoDB, the database of AWS, in the same way, also only on the native target. Code performs the effect `Dynamo`, and `dynamo.connect` connects it:
 
 ```ml
 import std/async with Async
@@ -804,6 +804,40 @@ http.serve("127.0.0.1:8084", fn(request) {
 ```
 
 If the request has a `request-id`, all entries that its code writes have it too. A failure is answered with status 500, and its text is in the entry. `examples/orders_database` has all of this.
+
+### Secrets, Signatures, and Tokens
+`std/crypto` has cryptography with nothing to choose. `seal` hides bytes so that only who has the key can read or change them, and `sign` shows who wrote something:
+
+```ml
+import std/crypto
+import std/random with Random
+
+fn main() -> Unit does Random, Console {
+  let key = crypto.new_key()
+  let sealed = crypto.seal(key, "a letter".to_bytes(), bound: "customer 7")
+  let opened = crypto.open(key, sealed, bound: "customer 7")
+  print_line("${opened == Some("a letter".to_bytes())}")   // true
+
+  let mine = crypto.new_signing_key()
+  let signature = crypto.sign(mine, "a letter".to_bytes())
+  print_line("${crypto.verify(crypto.verifying_key(mine), "a letter".to_bytes(), signature)}")   // true
+}
+```
+
+A program keeps its key as text, with `crypto.key_to_text` and `crypto.key_from_text`, and makes another one for each purpose with `crypto.derive(key, "cookies")`. `crypto.sha256`, `hmac_sha256`, `is_same`, `hex`, and `base64_url` are there as well. `std/crypto/password` keeps passwords: `hash`, `matches`, and `needs_new`, which says when to make a hash again.
+
+`std/crypto/token` makes the signed tokens (JWT) that many services send to each other, and checks them. The key says the algorithm, never the token, and `rules` asks for an issuer, an audience, and an end:
+
+```ml
+import std/clock with Clock
+import std/crypto/token with CheckingKey, TokenError
+
+fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenError] {
+  token.check(text, [key], token.rules(issuer: "accounts", audience: "board")).subject
+}
+```
+
+When another system says which algorithm, which nonce, or which form of a key it wants, the modules `aead`, `digest`, `keys`, `signature`, and `agreement` below `std/crypto` have each of these to choose. Only the native target has cryptography, so such a program is run with `--target native`; a page has bytes as text and `is_same`.
 
 ## 8. Pages
 [Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page of `ui` is made of.

@@ -2,6 +2,7 @@
 //! only pass their words on to the rest of the runtime library.
 
 mod arrays;
+mod crypto;
 mod fibers;
 mod http;
 mod kafka;
@@ -23,6 +24,12 @@ pub(crate) use asterion_runtime_tasks::{
     ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_start, ast_async_subscribe,
     ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
     ast_defer_leave, ast_turn_give, ast_turn_new, ast_turn_take,
+};
+pub(crate) use crypto::{
+    ast_crypto_agree, ast_crypto_digest, ast_crypto_digest_add, ast_crypto_digest_end,
+    ast_crypto_digest_start, ast_crypto_hide, ast_crypto_hkdf, ast_crypto_hmac, ast_crypto_open,
+    ast_crypto_public_key, ast_crypto_same, ast_crypto_seal, ast_crypto_sign, ast_crypto_slow_key,
+    ast_crypto_verify,
 };
 pub(crate) use fibers::{
     ast_catch_panic, ast_fiber_free, ast_fiber_new, ast_fiber_resume, ast_fiber_start,
@@ -55,12 +62,12 @@ pub(crate) use postgres::{
     ast_postgres_open, ast_postgres_run,
 };
 pub(crate) use system::{
-    ast_clock_now, ast_digest_hmac_sha256, ast_digest_sha256, ast_env_args, ast_env_var,
-    ast_files_close, ast_files_create_folder, ast_files_info, ast_files_list, ast_files_open,
-    ast_files_read, ast_files_read_line, ast_files_remove, ast_files_rename, ast_files_seek,
-    ast_files_write, ast_is_error_terminal, ast_net_accept, ast_net_close, ast_net_connect,
-    ast_net_listen, ast_net_read, ast_net_stop, ast_net_write, ast_password_key, ast_password_same,
-    ast_print, ast_print_error_line, ast_print_line, ast_random_bytes, ast_read_all, ast_read_line,
+    ast_clock_now, ast_env_args, ast_env_var, ast_files_close, ast_files_create_folder,
+    ast_files_info, ast_files_list, ast_files_open, ast_files_read, ast_files_read_line,
+    ast_files_remove, ast_files_rename, ast_files_seek, ast_files_write, ast_is_error_terminal,
+    ast_net_accept, ast_net_close, ast_net_connect, ast_net_listen, ast_net_read, ast_net_stop,
+    ast_net_write, ast_print, ast_print_error_line, ast_print_line, ast_random_bytes, ast_read_all,
+    ast_read_line,
 };
 pub(crate) use text::{
     ast_char_code, ast_char_from_code, ast_char_text, ast_is_decimal_number, ast_is_whole_number,

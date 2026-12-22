@@ -17,7 +17,7 @@ use crate::trust::Audited;
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
 
 /// The other modules of the standard library.
-const LIBRARY: [(&str, &str); 43] = [
+const LIBRARY: [(&str, &str); 49] = [
     (
         "std/option",
         include_str!("../../../../stdlib/src/option.ast"),
@@ -51,8 +51,32 @@ const LIBRARY: [(&str, &str); 43] = [
         include_str!("../../../../stdlib/src/console.ast"),
     ),
     (
+        "std/crypto",
+        include_str!("../../../../stdlib/src/crypto.ast"),
+    ),
+    (
+        "std/crypto/aead",
+        include_str!("../../../../stdlib/src/crypto/aead.ast"),
+    ),
+    (
+        "std/crypto/agreement",
+        include_str!("../../../../stdlib/src/crypto/agreement.ast"),
+    ),
+    (
         "std/crypto/digest",
         include_str!("../../../../stdlib/src/crypto/digest.ast"),
+    ),
+    (
+        "std/crypto/keys",
+        include_str!("../../../../stdlib/src/crypto/keys.ast"),
+    ),
+    (
+        "std/crypto/signature",
+        include_str!("../../../../stdlib/src/crypto/signature.ast"),
+    ),
+    (
+        "std/crypto/token",
+        include_str!("../../../../stdlib/src/crypto/token.ast"),
     ),
     (
         "std/dynamo",

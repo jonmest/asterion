@@ -1344,59 +1344,6 @@ const $ = (() => {
     json_text: jsonText,
   });
 
-  // part: passwords needs: core
-  // The key that PBKDF2 makes of a password. Only Node has it, not a browser. It waits for the
-  // asynchronous form, so that other tasks run meanwhile.
-  const passwordKey = waiting(function* (password, salt) {
-    const crypto = globalThis.process?.getBuiltinModule?.("node:crypto");
-    if (crypto === undefined) panic("a password cannot be hashed in a browser");
-    if (currentTask?.scheduler.isSim) {
-      // A simulation has no real time to wait in, and no other task of it runs.
-      return Array.from(crypto.pbkdf2Sync(password, Uint8Array.from(salt), 210_000, 64, "sha512"));
-    }
-    const promise = new Promise((resolve, fail) => {
-      crypto.pbkdf2(password, Uint8Array.from(salt), 210_000, 64, "sha512", (error, key) => {
-        if (error) fail(error);
-        else resolve(Array.from(key));
-      });
-    });
-    return yield new PromiseWait(promise);
-  });
-
-  const passwordSame = (made, key) => {
-    const crypto = globalThis.process?.getBuiltinModule?.("node:crypto");
-    if (crypto === undefined) panic("a password cannot be hashed in a browser");
-    const left = Uint8Array.from(made);
-    const right = Uint8Array.from(key);
-    if (left.length !== right.length) return false;
-    return crypto.timingSafeEqual(left, right);
-  };
-
-  Object.assign(exported, {
-    password_key: passwordKey,
-    password_same: passwordSame,
-  });
-
-  // part: digests needs: core
-  // SHA-256 of bytes, and HMAC-SHA-256 with a key. Only Node has them without waiting, not a
-  // browser.
-  const nodeCrypto = () => {
-    const crypto = globalThis.process?.getBuiltinModule?.("node:crypto");
-    if (crypto === undefined) panic("a browser cannot make digests");
-    return crypto;
-  };
-  const digestSha256 = (bytes) =>
-    Array.from(nodeCrypto().createHash("sha256").update(Uint8Array.from(bytes)).digest());
-  const digestHmacSha256 = (key, bytes) => {
-    const hmac = nodeCrypto().createHmac("sha256", Uint8Array.from(key));
-    return Array.from(hmac.update(Uint8Array.from(bytes)).digest());
-  };
-
-  Object.assign(exported, {
-    digest_sha256: digestSha256,
-    digest_hmac_sha256: digestHmacSha256,
-  });
-
   // part: arrays needs: core
   const checkedPosition = (array, position, place) => {
     if (position < array.length) return position;

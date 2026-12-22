@@ -602,16 +602,243 @@ fn print[T: Display](value: local T) -> Unit does Console
 fn print_line[T: Display](value: local T) -> Unit does Console
 ```
 
-## `std/digest`
-Digests of bytes with SHA-256, and signatures of bytes with a shared secret.
+## `std/crypto`
+Cryptography where nothing is left to choose: hiding bytes, signing them, keys, digests, and bytes as text. The modules below it, such as `std/crypto/aead`, leave every choice to the program, for formats that others have set.
+
+- `Key`, an opaque type. A secret key of 32 bytes, for `seal`, `open`, and `derive`. Traits: `Debug`.
+- `SigningKey`, an opaque type. The secret half of a pair of keys for signatures (Ed25519). Traits: `Debug`.
+- `VerifyingKey`, an opaque type. The half that everyone can have, to check signatures with. Traits: `Eq`, `Debug`.
 
 ```ml
+/// A new random key.
+fn new_key() -> Key does Random
+
+/// The key as text, to keep in a file or a variable of the environment.
+fn key_to_text(key: local Key) -> String
+
+/// The key that `key_to_text` made a text of.
+fn key_from_text(text: local String) -> Option[Key]
+
+/// The 32 bytes of the key.
+fn key_to_bytes(key: local Key) -> Array[u8]
+
+/// A key from its 32 bytes, or `None` if it has another length.
+fn key_from_bytes(bytes: local Array[u8]) -> Option[Key]
+
+/// Another key for each `purpose`, always the same one for the same purpose. So a program keeps
+/// one secret, and no key is used for two things. Who has the new key cannot find `key`.
+fn derive(key: local Key, purpose: local String) -> Key
+
+/// `bytes` hidden, so that only who has the key can read them, and nobody can change them without
+/// the key. The same bytes look different each time. `bound` is not hidden and not in the result,
+/// but `open` needs the same: with the number of a customer there, nobody can put the sealed text of
+/// one customer in the place of another one. A key is good for four thousand million calls.
+fn seal(
+  key: local Key,
+  bytes: local Array[u8],
+  bound: local String = "",
+) -> Array[u8] does Random
+
+/// The bytes that `seal` hid, or `None` if the key or `bound` is another one, or if anything was
+/// changed.
+fn open(
+  key: local Key,
+  sealed: local Array[u8],
+  bound: local String = "",
+) -> Option[Array[u8]]
+
+/// A new random key for signatures.
+fn new_signing_key() -> SigningKey does Random
+
+/// The key as text, to keep in a file or a variable of the environment.
+fn signing_key_to_text(key: local SigningKey) -> String
+
+/// The key that `signing_key_to_text` made a text of.
+fn signing_key_from_text(text: local String) -> Option[SigningKey]
+
+/// The other half, to give to those who check the signatures.
+fn verifying_key(key: local SigningKey) -> VerifyingKey
+
+/// The key as text, to send to others.
+fn verifying_key_to_text(key: local VerifyingKey) -> String
+
+/// The key that `verifying_key_to_text` made a text of.
+fn verifying_key_from_text(text: local String) -> Option[VerifyingKey]
+
+/// The 64 bytes of a signature, which show that who has the key has seen `bytes`.
+fn sign(key: local SigningKey, bytes: local Array[u8]) -> Array[u8]
+
+/// Whether `signature` was made of `bytes` with the other half of `key`.
+fn verify(key: local VerifyingKey, bytes: local Array[u8], signature: local Array[u8]) -> Bool
+
 /// The 32 bytes that SHA-256 makes of `bytes`. It is fast, so it is not for passwords, which
 /// `std/crypto/password` is for.
 fn sha256(bytes: local Array[u8]) -> Array[u8]
 
-/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`. Only who knows the key
-/// can make them, as for the signature of a webhook. Compare them with `is_same`.
+/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
+/// webhook. Compare them with `is_same`.
+fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
+
+/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
+/// so it is the way to compare what someone sent with a secret.
+fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
+
+/// Bytes as hexadecimal digits in small letters, two for each.
+fn hex(bytes: local Array[u8]) -> String
+
+/// The bytes that the hexadecimal digits of `text` stand for, in small or capital letters, or
+/// `None` if it is not that.
+fn from_hex(text: local String) -> Option[Array[u8]]
+
+/// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
+/// missing.
+fn base64(bytes: local Array[u8]) -> String
+
+/// The same with `-` and `_` instead of `+` and `/`, and without `=`, for URLs and names of files.
+fn base64_url(bytes: local Array[u8]) -> String
+
+/// The bytes that `text` in base64 stands for, or `None` if it is not that. The `=` at the end can
+/// be missing.
+fn from_base64(text: local String) -> Option[Array[u8]]
+
+/// The bytes that text of `base64_url` stands for, or `None` if it is not that.
+fn from_base64_url(text: local String) -> Option[Array[u8]]
+```
+
+## `std/crypto/aead`
+Hiding bytes and protecting them from changes (AEAD), where the program chooses the algorithm and the nonce, for formats that others have set. `std/crypto` has `seal` and `open`, which choose.
+
+- `Key`, an opaque type. A secret key together with its algorithm. Traits: `Debug`.
+
+```ml
+/// An algorithm. Each has a nonce of 12 bytes, and adds 16 bytes to what it hides.
+pub type Algorithm =
+  /// AES in the mode GCM with a key of 16 bytes.
+  | Aes128Gcm
+  /// AES in the mode GCM with a key of 32 bytes.
+  | Aes256Gcm
+  /// ChaCha20 with Poly1305 (RFC 8439), with a key of 32 bytes.
+  | ChaCha20Poly1305
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// How many bytes its key has.
+fn key_length(algorithm: Algorithm) -> usize
+
+/// A new random key.
+fn new_key(algorithm: Algorithm) -> Key does Random
+
+/// A key from its bytes, or `None` if the algorithm has keys of another length.
+fn key(algorithm: Algorithm, bytes: local Array[u8]) -> Option[Key]
+
+/// The bytes of the key.
+fn key_to_bytes(key: local Key) -> Array[u8]
+
+/// `bytes` hidden, with the 16 bytes at the end that protect them and `bound`, which is not hidden
+/// and can be empty. `None` if `nonce`
+/// does not have 12 bytes. Never use a nonce twice with one key: who sees two such results can find
+/// out what was hidden and change it unseen. The nonce is no secret, so it is sent along.
+fn seal(
+  key: local Key,
+  nonce: local Array[u8],
+  bytes: local Array[u8],
+  bound: local Array[u8],
+) -> Option[Array[u8]]
+
+/// The bytes that `seal` hid, or `None` if the key, the nonce, or `bound` is another one, or if
+/// anything was changed.
+fn open(
+  key: local Key,
+  nonce: local Array[u8],
+  sealed: local Array[u8],
+  bound: local Array[u8],
+) -> Option[Array[u8]]
+```
+
+## `std/crypto/agreement`
+Agreeing on a secret with someone whose public key is known, and making keys of a secret (HKDF), with the keys of `std/crypto/keys`.
+
+```ml
+/// The secret that both sides get, each from its own private key and the public key of the other
+/// one: 32 bytes for `X25519` and `P256`, 48 for `P384`. `None` if the keys are not of the same one
+/// of these kinds, or if `public` is not a point of the curve. The bytes are not random enough to
+/// be a key, so they go through `hkdf` first.
+fn shared_secret(private: local PrivateKey, public: local PublicKey) -> Option[Array[u8]]
+
+/// `length` bytes made of a secret with HKDF (RFC 5869): others for another `info`, which says what
+/// they are for, and for another `salt`, which can be empty. `None` for no bytes, for more than 255 times those of the digest, and for `Sha1`.
+/// It is fast, so the secret cannot be a password, which `std/crypto/password` has `key` for.
+fn hkdf(
+  hash: Hash,
+  secret: local Array[u8],
+  salt: local Array[u8],
+  info: local Array[u8],
+  length: usize,
+) -> Option[Array[u8]]
+
+/// A key of `length` bytes for both sides: `shared_secret` and `hkdf` with SHA-256 in one step.
+fn agreed_key(
+  private: local PrivateKey,
+  public: local PublicKey,
+  info: local String = "",
+  length: usize = 32,
+) -> Option[Array[u8]]
+```
+
+## `std/crypto/digest`
+Digests of bytes with an algorithm that the program chooses, and the same with a secret key (HMAC), at once or in parts.
+
+- `Unfinished`, an opaque type. A digest whose bytes come in parts, such as those of a large file.
+
+```ml
+/// An algorithm for digests.
+pub type Hash =
+  /// 32 bytes. The usual one.
+  | Sha256
+  /// 48 bytes.
+  | Sha384
+  /// 64 bytes.
+  | Sha512
+  /// 20 bytes, for old formats that ask for it. People have made two files with the same SHA-1, so
+  /// it does not show that a file is the right one.
+  | Sha1
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Its name, such as `sha256`.
+fn name(hash: Hash) -> String
+
+/// How many bytes its digests have.
+fn length(hash: Hash) -> usize
+
+/// The digest of `bytes`. It is fast, so it is not for passwords, which `std/crypto/password` is for.
+fn of(hash: Hash, bytes: local Array[u8]) -> Array[u8]
+
+/// The HMAC of `bytes` with the secret `key`, which can have any length. Only who knows the key can
+/// make it. Compare it with `is_same`.
+fn hmac(hash: Hash, key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
+
+/// A digest without bytes, for `add` and then `finish`.
+fn start(hash: Hash) -> Unfinished
+
+/// The same for the HMAC with the secret `key`.
+fn start_hmac(hash: Hash, key: local Array[u8]) -> Unfinished
+
+/// The digest with more bytes. `digest` stays as it is, so one start can have several ends.
+fn add(digest: local Unfinished, bytes: local Array[u8]) -> Unfinished
+
+/// The digest of all the bytes, the same as if they had come at once.
+fn finish(digest: local Unfinished) -> Array[u8]
+
+/// The 32 bytes that SHA-256 makes of `bytes`.
+fn sha256(bytes: local Array[u8]) -> Array[u8]
+
+/// The 32 bytes that HMAC-SHA-256 makes of `bytes` with the secret `key`, as for the signature of a
+/// webhook. Compare them with `is_same`.
 fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
 
 /// Whether two digests are the same. It looks at every byte, so that the time it takes says nothing
@@ -622,19 +849,313 @@ fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool
 fn hex(bytes: local Array[u8]) -> String
 ```
 
-## `std/password`
+## `std/crypto/keys`
+Pairs of keys for `std/crypto/signature`, `std/crypto/agreement`, and `std/crypto/token`: making them, and reading and writing them as PEM, as DER, or as plain bytes.
+
+- `PrivateKey`, an opaque type. The secret half of a pair of keys. Traits: `Debug`.
+- `PublicKey`, an opaque type. The half that everyone can have. Traits: `Eq`, `Debug`.
+
+```ml
+/// What a pair of keys is for.
+pub type Kind =
+  /// Signatures. The usual one, small and fast.
+  | Ed25519
+  /// Agreeing on a secret. The usual one for that.
+  | X25519
+  /// Signatures (ECDSA) and agreeing on a secret (ECDH) on the curve P-256 of NIST.
+  | P256
+  /// The same on the larger curve P-384.
+  | P384
+  /// Signatures with RSA. Keys of 2048 to 4096 bits can sign, and those of up to 8192 bits can
+  /// check.
+  | Rsa
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The kind of a private key.
+fn private_kind(key: local PrivateKey) -> Kind
+
+/// The kind of a public key.
+fn public_kind(key: local PublicKey) -> Kind
+
+/// The other half of a pair.
+fn public_key(key: local PrivateKey) -> PublicKey
+
+/// A new random pair of keys for signatures.
+fn new_ed25519() -> PrivateKey does Random
+
+/// A new random pair of keys for agreeing on a secret.
+fn new_x25519() -> PrivateKey does Random
+
+/// A new random pair of keys on the curve P-256.
+fn new_p256() -> PrivateKey does Random
+
+/// A new random pair of keys on the curve P-384.
+fn new_p384() -> PrivateKey does Random
+
+/// A private key from its plain bytes: 32 for `Ed25519`, `X25519`, and `P256`, 48 for `P384`, and
+/// the DER of PKCS#1 for `Rsa`. `None` if they are not a key of this kind.
+fn private_from_bytes(kind: Kind, bytes: local Array[u8]) -> Option[PrivateKey]
+
+/// The plain bytes of a private key, as `private_from_bytes` reads them.
+fn private_to_bytes(key: local PrivateKey) -> Array[u8]
+
+/// A public key from its plain bytes: 32 for `Ed25519` and `X25519`, the point with the byte 4 in
+/// front for `P256` (65 bytes) and `P384` (97 bytes), and the DER of PKCS#1 for `Rsa`. `None` if
+/// they do not have this form.
+fn public_from_bytes(kind: Kind, bytes: local Array[u8]) -> Option[PublicKey]
+
+/// The plain bytes of a public key, as `public_from_bytes` reads them.
+fn public_to_bytes(key: local PublicKey) -> Array[u8]
+
+/// An RSA key from its two numbers, the first byte first, as a JSON Web Key has them.
+fn rsa_public_key(modulus: local Array[u8], exponent: local Array[u8]) -> Option[PublicKey]
+
+/// A private key from PEM: `PRIVATE KEY`, `EC PRIVATE KEY`, or `RSA PRIVATE KEY`. `None` if there is
+/// none, or if it is encrypted. `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072`
+/// prints a new RSA key, which this module cannot make.
+fn private_from_pem(text: local String) -> Option[PrivateKey]
+
+/// A private key as PEM, with `PRIVATE KEY` (PKCS#8).
+fn private_to_pem(key: local PrivateKey) -> String
+
+/// A public key from PEM: `PUBLIC KEY` or `RSA PUBLIC KEY`.
+fn public_from_pem(text: local String) -> Option[PublicKey]
+
+/// A public key as PEM, with `PUBLIC KEY`.
+fn public_to_pem(key: local PublicKey) -> String
+
+/// A public key as DER (SubjectPublicKeyInfo).
+fn public_to_der(key: local PublicKey) -> Array[u8]
+
+/// A public key from DER: SubjectPublicKeyInfo, or PKCS#1 for RSA.
+fn public_from_der(bytes: local Array[u8]) -> Option[PublicKey]
+
+/// A private key as DER (PKCS#8).
+fn private_to_der(key: local PrivateKey) -> Array[u8]
+
+/// A private key from DER: PKCS#8, PKCS#1 for RSA, or the form of SEC 1 for `P256` and `P384`.
+fn private_from_der(bytes: local Array[u8]) -> Option[PrivateKey]
+```
+
+## `std/crypto/password`
 What a service keeps of a password.
 
 ```ml
+/// A function that makes a key of a password slowly, and how much work that is. The more work, the
+/// fewer passwords can someone try who has stolen the hashes.
+pub type Method =
+  /// Argon2id (RFC 9106), which also needs much memory for each try: `memory` in KiB, at least 8 for
+  /// each lane, `passes` over it, and `lanes` that could be worked on at once.
+  | Argon2id { memory: u32, passes: u32, lanes: u32 }
+  /// PBKDF2 with HMAC, for systems that ask for it.
+  | Pbkdf2 { hash: Hash, rounds: u32 }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The method that `hash` uses: Argon2id with 19 MiB and 2 passes, as OWASP says. A later version
+/// of the library can have a stronger one.
+fn usual() -> Method
+
 /// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
-/// gives another text each time. It takes about a tenth of a second on purpose, and other tasks run
-/// meanwhile.
+/// gives another text each time. It takes some hundredths of a second on purpose, and other tasks
+/// run meanwhile.
 fn hash(password: local String) -> String does Random, Async
 
-/// Whether `hash` was made of `password`. It is `false` for a text that `hash` did not make. It takes
-/// about a tenth of a second on purpose, also for a text that it cannot read, and other tasks run
-/// meanwhile.
+/// The same with a method that the program chooses, or `None` if its numbers are too small or too
+/// large.
+fn hash_with(password: local String, method: Method) -> Option[String] does Random, Async
+
+/// `length` bytes made of a password, to use as a key. The same password and `salt` give the same
+/// key, so the salt is kept, and is another one for each password. `None` if the numbers of the
+/// method are too small or too large, for a salt below 8 bytes or a key below 4 bytes with
+/// Argon2id, and for no bytes or more than 1024. Other tasks run meanwhile.
+fn key(
+  password: local String,
+  salt: local Array[u8],
+  method: Method,
+  length: usize,
+) -> Option[Array[u8]] does Async
+
+/// Whether `hash` was made of `password`. It reads what `hash` made in every version, and the texts
+/// of other systems for Argon2id and PBKDF2 in the usual form, `$argon2id$...` and
+/// `$pbkdf2-sha256$...`. It is `false` for any other text, which takes as long as one that it can
+/// read. Other tasks run meanwhile.
 fn matches(password: local String, hash: local String) -> Bool does Async
+
+/// Whether `hash` should be made again, because it has less work than the usual method or another
+/// function, or cannot be read. A service asks this after `matches`, when it has the password, and
+/// then keeps a new hash.
+fn needs_new(hash: local String) -> Bool
+
+/// The same for a method that the program chooses.
+fn needs_new_with(hash: local String, method: Method) -> Bool
+```
+
+## `std/crypto/signature`
+Signatures with an algorithm that the program chooses, with the keys of `std/crypto/keys`, for formats that others have set. `std/crypto` has `sign` and `verify`, which choose Ed25519.
+
+```ml
+/// How a signature is made, and how it is written.
+pub type Scheme =
+  /// Ed25519, for a key of that kind.
+  | EdDsa
+  /// ECDSA, for a key of the kind `P256` with SHA-256, or `P384` with SHA-384.
+  | EcDsa(Form)
+  /// RSA with the padding of PKCS#1 version 1.5, which most old formats have.
+  | RsaPkcs1(Hash)
+  /// RSA with the padding PSS, whose salt is as long as the digest.
+  | RsaPss(Hash)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How the two numbers of a signature of ECDSA are written.
+pub type Form =
+  /// One after the other, each with all of its bytes, as in tokens and in WebCrypto.
+  | Fixed
+  /// As DER, as in certificates and in OpenSSL.
+  | Der
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The signature of `bytes`, or `None` if the scheme is not one for this kind of key, or has SHA-1.
+/// ECDSA and PSS take random bytes from the system itself, also under another handler of `Random`,
+/// because a bad one would give the key away.
+fn sign(
+  key: local PrivateKey,
+  scheme: Scheme,
+  bytes: local Array[u8],
+) -> Option[Array[u8]] does Random
+
+/// Whether `signature` was made of `bytes` with the other half of `key` and this scheme.
+fn verify(
+  key: local PublicKey,
+  scheme: Scheme,
+  bytes: local Array[u8],
+  signature: local Array[u8],
+) -> Bool
+```
+
+## `std/crypto/token`
+Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when, which only the holder of a key can make.
+
+- `SigningKey`, an opaque type. A key that makes tokens. It has one algorithm, and the token has no say in it. Traits: `Debug`.
+- `CheckingKey`, an opaque type. A key that checks tokens. It takes only tokens that say its own algorithm. Traits: `Debug`.
+
+```ml
+/// What a token says.
+pub type Claims = {
+  /// Who it is about (`sub`).
+  subject: Option[String],
+  /// Who made it (`iss`).
+  issuer: Option[String],
+  /// Who it is for (`aud`).
+  audience: Array[String],
+  /// When it ends (`exp`), in whole seconds.
+  expires: Option[Time],
+  /// When it begins (`nbf`).
+  not_before: Option[Time],
+  /// When it was made (`iat`).
+  issued: Option[Time],
+  /// Its own name (`jti`).
+  id: Option[String],
+  /// Everything else, in its order.
+  more: Array[(String, Json)],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a token was refused. Only a token whose signature is right gives another one than
+/// `NotGenuine`.
+pub type TokenError =
+  /// None of the keys made it, it was changed, or it is not a token.
+  | NotGenuine
+  /// It ended at this time.
+  | Expired(Time)
+  /// It begins at this time.
+  | NotYetValid(Time)
+  /// It has no end, which the rules ask for.
+  | NoEnd
+  /// It is for someone else.
+  | WrongAudience
+  /// Someone else made it than the rules say.
+  | WrongIssuer
+  /// It is genuine, but a claim does not have the form that RFC 7519 says.
+  | Unreadable
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// What `check` asks of a token, besides its signature.
+pub type Rules = {
+  /// Who must have made it. `None` takes any issuer.
+  issuer: Option[String],
+  /// Who it must be for. `None` takes any audience, also tokens for other services.
+  audience: Option[String],
+  /// Whether its times are checked.
+  times: Bool,
+  /// Whether it must have an end.
+  needs_end: Bool,
+  /// How much the clock of the issuer may differ.
+  leeway: Duration,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// A key from a secret that both sides have, for the algorithms HS256, HS384, and HS512. `None` if
+/// the secret is shorter than the digest, because who has one token can then try secrets until one
+/// fits. `allow_short` takes it anyway, for a system that has such a secret.
+fn shared_key(
+  secret: local Array[u8],
+  hash: Hash = Sha256,
+  allow_short: Bool = false,
+) -> Option[SigningKey]
+
+/// A key from the private half of a pair: EdDSA for `Ed25519`, ES256 for `P256`, ES384 for `P384`,
+/// and RS256 for `Rsa`, or the other one that `rsa` says. `None` for `X25519`, and for SHA-1.
+fn signing_key(key: PrivateKey, rsa: Option[Scheme] = None) -> Option[SigningKey]
+
+/// A key to check tokens with from the public half of a pair, with the algorithms of `signing_key`.
+fn checking_key(key: PublicKey, rsa: Option[Scheme] = None) -> Option[CheckingKey]
+
+/// The key that checks what `key` signs. For a shared secret it is the same secret, which can sign
+/// as well, so only those get it who may.
+fn checking(key: SigningKey) -> CheckingKey
+
+/// The key with a name, which its tokens then have (`kid`), so that others know which of several
+/// keys to check with.
+fn named(key: SigningKey, id: String) -> SigningKey
+
+/// The same for a key that checks. It takes no token that has another name.
+fn checking_named(key: CheckingKey, id: String) -> CheckingKey
+
+/// Claims about `subject` that end at `expires`, to change with `with`. Whoever has the token can
+/// use it until then, and can read all of it, so it ends soon and holds no secret.
+fn claims(subject: String, expires: Time) -> Claims
+
+/// A token that says `claims`, signed with `key`.
+fn sign(claims: Claims, key: local SigningKey) -> String does Random
+
+/// The rules that ask for everything: this issuer, this audience, and an end that is not over. To
+/// ask for less, change them with `with`.
+fn rules(issuer: String, audience: String) -> Rules
+
+/// What a token says, after its signature was checked with one of `keys`, and then the rules. The
+/// key says which algorithm it is, never the token.
+fn check(
+  token: local String,
+  keys: local Array[CheckingKey],
+  rules: local Rules,
+) -> Claims does Clock, Fail[TokenError]
+
+/// What a token says, without any check: anyone can have written it. It is for finding out which
+/// key to check with, or for looking at a token. `None` if it is not a token.
+fn read_without_checking(token: local String) -> Option[(Json, Claims)]
 ```
 
 ## `std/decimal`

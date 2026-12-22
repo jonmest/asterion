@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use asterion_compile::Library;
 
+use crate::build::starts;
 use crate::changes;
 use crate::program::{self, Wanted};
 use crate::run::{self, Replace};
@@ -31,6 +32,10 @@ pub(crate) fn run(
         return Ok(ExitCode::FAILURE);
     };
     let program = program.for_tests();
+    if let Some(problem) = starts::only_native(&program, library) {
+        writeln!(err, "error: {problem}")?;
+        return Ok(ExitCode::FAILURE);
+    }
     let functions = program.foreign.iter().map(|function| Wanted {
         name: &function.name,
         file: &function.file,

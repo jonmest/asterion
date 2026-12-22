@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod counts;
 #[cfg(test)]
+mod crypto;
 mod dynamo;
 #[cfg(test)]
 mod explain;

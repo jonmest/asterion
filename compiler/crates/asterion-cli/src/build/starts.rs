@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 
 use asterion_codegen_native::Machine;
 use asterion_compile::{Library, Program};
-use asterion_core::{Body, Expr, Ty};
+use asterion_core::{Body, BuiltIn, Expr, Ty};
 
 /// The operations that need TLS, with their effects.
 const WITH_TLS: [(&str, &str); 6] = [
@@ -117,19 +117,47 @@ pub(crate) fn missing(start: &Start, machine: Machine, reason: &str) -> String {
 
 /// The start program that `program` needs. It has only what its start can reach.
 pub(crate) fn needed(program: &Program, library: &Library) -> Start {
-    let bodies = program.functions.iter().map(|function| &function.body);
-    let all = bodies.chain(program.tests.iter().map(|test| &test.body));
-    Start(all.flat_map(|body| needed_by(body, library)).collect())
+    Start(
+        bodies(program)
+            .flat_map(|body| needed_by(body, library))
+            .collect(),
+    )
 }
 
 /// Why `program` cannot become JavaScript, if it reaches something that only the native target has.
 pub(crate) fn only_native(program: &Program, library: &Library) -> Option<String> {
     let Start(parts) = needed(program, library);
-    let (_, server) = parts.into_iter().find_map(Part::effect)?;
-    Some(format!(
-        "this program connects to {server}, which only the native target can: use \
+    if let Some((_, server)) = parts.into_iter().find_map(Part::effect) {
+        return Some(format!(
+            "this program connects to {server}, which only the native target can: use \
+             `--target native`"
+        ));
+    }
+    bodies(program).any(uses_cryptography).then(|| {
+        "this program uses cryptography of `std/crypto`, which only the native target has: use \
          `--target native`"
-    ))
+            .to_owned()
+    })
+}
+
+/// The code of the functions, values, and tests of `program`.
+fn bodies(program: &Program) -> impl Iterator<Item = &Body> {
+    let functions = program.functions.iter().map(|function| &function.body);
+    functions.chain(program.tests.iter().map(|test| &test.body))
+}
+
+/// Whether some code calls a function of cryptography (PRG-36).
+fn uses_cryptography(body: &Body) -> bool {
+    let mut all = body.expressions.iter();
+    all.any(|(_, expr)| {
+        matches!(
+            expr,
+            Expr::BuiltIn {
+                function: BuiltIn::Crypto(_),
+                ..
+            }
+        )
+    })
 }
 
 /// What the operations in some code need.

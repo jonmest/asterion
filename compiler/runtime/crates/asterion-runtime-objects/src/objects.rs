@@ -175,6 +175,38 @@ pub fn new_array(length: u64, kind: Kind) -> u64 {
     object
 }
 
+/// The tag of an array of numbers that is a secret, so that its memory is overwritten when it is
+/// freed.
+const SECRET: u16 = 1;
+
+/// Makes an array of numbers a secret and gives back a reference to it: the array itself if only
+/// the caller can reach it, or else a copy.
+#[must_use]
+pub fn hidden(array: u64) -> u64 {
+    let length = memory::read(array, LENGTH);
+    let secret = if count(array) == 1 {
+        retain(array);
+        array
+    } else {
+        let copy = new_array(length, Kind::Numbers);
+        for element in 0..u32::try_from(length).unwrap_or(0) {
+            let place = field_offset(element);
+            memory::write(copy, place, memory::read(array, place));
+        }
+        copy
+    };
+    let shape = memory::read(secret, SHAPE);
+    memory::write(secret, SHAPE, shape | (u64::from(SECRET) << 16));
+    secret
+}
+
+/// Overwrites the elements of an array with this shape that is freed, if it is a secret.
+fn wipe_secret(array: u64, shape: u64) {
+    if Shape::tag_of(shape) == u64::from(SECRET) {
+        memory::wipe(array, FIELDS, shape >> 32);
+    }
+}
+
 /// Lets go of a reference whose count is not above one.
 pub fn release(object: u64) {
     if checking() == Checking::No {
@@ -187,10 +219,11 @@ pub fn release(object: u64) {
         check(object);
         if is_last(object) {
             push_objects(object, &mut left);
-            if Shape::from_word(memory::read(object, SHAPE)).map(|shape| shape.kind)
-                == Some(Kind::Native)
-            {
-                upward::native_freed(object);
+            let shape = memory::read(object, SHAPE);
+            match Kind::from_code(shape & 0xff) {
+                Some(Kind::Native) => upward::native_freed(object),
+                Some(Kind::Numbers) => wipe_secret(object, shape),
+                Some(Kind::Fields | Kind::Closure | Kind::Text | Kind::Objects) | None => {}
             }
             free(object);
         }
@@ -229,7 +262,8 @@ fn release_unchecked(object: u64) {
                 }
             }
             Some(Kind::Native) => upward::native_freed(next),
-            Some(Kind::Text | Kind::Numbers) | None => {}
+            Some(Kind::Numbers) => wipe_secret(next, shape),
+            Some(Kind::Text) | None => {}
         }
         reuse::free(memory::pointer(next));
         next = loop {
@@ -442,7 +476,7 @@ mod tests {
     use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 
     use super::{Checking, checking, field_offset};
-    use super::{alive, allocate, count, drop_reference, make_static, new_array, release};
+    use super::{alive, allocate, count, drop_reference, hidden, make_static, new_array, release};
     use super::{retain, share};
     use crate::memory;
 
@@ -461,6 +495,33 @@ mod tests {
             memory::write(object, field_offset(field), value);
         }
         object
+    }
+
+    // [PRG-36]
+    #[test]
+    fn the_memory_of_a_secret_is_overwritten_when_it_is_freed() {
+        if checking() != Checking::No {
+            // The check overwrites every freed object itself.
+            return;
+        }
+        let array = new_array(4, Kind::Numbers);
+        for field in 0..4 {
+            memory::write(array, field_offset(field), 7);
+        }
+        let shown = hidden(array);
+        assert_eq!(shown, array);
+        let copy = hidden(array);
+        assert_ne!(copy, array);
+        assert_eq!(memory::read(copy, field_offset(3)), 7);
+        release(copy);
+        // A thread takes back the block that it freed last, whose first word links free blocks.
+        let again = allocate(24 + 4 * 8);
+        assert_eq!(again, copy);
+        for field in 0..4 {
+            assert_eq!(memory::read(again, field_offset(field)), 0);
+        }
+        drop_reference(shown);
+        drop_reference(array);
     }
 
     /// The bytes of an object of three fields.

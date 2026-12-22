@@ -2,14 +2,13 @@
 //! hashes, and a name may try a password only a few times a minute.
 
 import board_api with Board, Name, Password, Title
-import digest with sha256
 import std/async with Async
 import std/clock with Clock, Duration, from_unix_millis
 import std/http with Http, HttpError, HttpParts, Request, Response
 import std/random with Random
 import std/remote with Problem
 import routes
-import store with Store
+import store with Store, hashed
 
 fn whole[T, E](body: fn() -> T does (Http, HttpParts, E)) -> T does E {
   handle body() {
@@ -83,7 +82,7 @@ test "a session is kept as a hash, not as the token of the cookie" {
     let token = made.cookie.strip_prefix("session=").unwrap_or("")
     assert(!token.is_empty())
     let session = Store.now().value.sessions.first().expect("a session")
-    assert(session.token == sha256(token))
+    assert(session.token == hashed(token))
     assert(session.token != token)
     assert(!Store.now().value.debug().contains(token))
   }
@@ -109,8 +108,8 @@ test "a stream of changes ends when its session ends" {
   board {
     let made = account("", "Ada", "correct horse")
     let token = made.cookie.strip_prefix("session=").unwrap_or("")
-    let channel = Store.subscribe(sha256(token))
-    Store.change(fn(stored) (store.without_session(stored, sha256(token)), ()))
+    let channel = Store.subscribe(hashed(token))
+    Store.change(fn(stored) (store.without_session(stored, hashed(token)), ()))
     let next = async.timeout(Duration.millis(1), fn() channel.receive())
     assert(next == Some(None))
   }

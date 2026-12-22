@@ -76,10 +76,12 @@ fn measure(repository: &Repository) -> Result<Counts> {
     Ok(counts)
 }
 
-/// How many conformance programs are not in the list of those that the native target runs as
-/// JavaScript does. A listed file that does not exist is an error.
+/// How many conformance programs the native target does not run: those outside of the folder
+/// `native`, which run only there, that are not in the list of those that it runs as JavaScript
+/// does. A listed file that does not exist is an error.
 fn not_native(repository: &Repository) -> Result<i64> {
-    let programs = repository.files("tests/conformance", "ast")?;
+    let mut programs = repository.files("tests/conformance", "ast")?;
+    programs.retain(|program| !program.path.starts_with("tests/conformance/native/"));
     let listed = repository.read(NATIVE)?;
     let mut passing = 0;
     for line in listed.lines().map(str::trim) {
