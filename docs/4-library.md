@@ -9,19 +9,27 @@ What every module can use without importing it. It also has the effect `Console`
 functions `print` and `print_line` of `std/console`.
 
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
-- `Range[T]`, an opaque type. Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it. Traits: `Iter`.
+- `Range[T]`, an opaque type. Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it. Also known as `Interval`. Traits: `Iter`.
 
 ```ml
 /// A value that may be missing.
+///
+/// Also known as `Optional`, `Maybe`, `Nullable`.
 pub type Option[T] =
+  /// also: Just
   | Some(T)
+  /// also: Nothing, Null, Nil
   | None
   deriving (Eq, Debug)
 // Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, Arbitrary, FromReply
 
 /// The result of something that can fail.
+///
+/// Also known as `Either`.
 pub type Result[T, E] =
+  /// also: Success
   | Ok(T)
+  /// also: Error, Failure
   | Err(E)
   deriving (Eq, Debug)
 // Traits: Eq, Debug, Arbitrary
@@ -35,11 +43,15 @@ pub type Ordering =
 // Traits: Eq, Ord, Debug
 
 /// Types whose values can be equal. `==` and `!=` call it.
+///
+/// Also known as `Equatable`, `PartialEq`.
 pub trait Eq {
   fn eq(local self, other: local Self) -> Bool
 }
 
 /// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it.
+///
+/// Also known as `Comparable`, `PartialOrd`.
 pub trait Ord: Eq {
   fn compare(local self, other: local Self) -> Ordering
 }
@@ -75,6 +87,8 @@ pub trait Neg {
 }
 
 /// Types whose values can be written as text for people. `"${value}"` calls it.
+///
+/// Also known as `Show`, `ToString`.
 pub trait Display {
   fn display(local self) -> String
 }
@@ -97,6 +111,7 @@ pub trait Iter {
 
 /// Functions with this effect can fail. `try` catches the failure.
 pub effect Fail[E] {
+  /// also: throw, fail
   fn raise(err: E) -> Never
 }
 
@@ -118,6 +133,8 @@ fn exit_code(code: i32) -> ExitCode
 fn exit_number(code: local ExitCode) -> i32
 
 /// Stops the program, because it has a bug. The message also says where the call is.
+///
+/// Also known as `abort`, `unreachable`, `crash`.
 fn panic(message: local String) -> Never
 
 /// Stops the program if `condition` is false. The message says where the call is and how it is
@@ -233,6 +250,8 @@ Arrays, whose elements can be read by their position.
 
 ```ml
 /// The number of elements.
+///
+/// Also known as `length`, `size`.
 fn len[T](items: local Array[T]) -> usize
 
 /// Whether the array has no elements.
@@ -246,12 +265,18 @@ fn is_empty[T](items: local Array[T]) -> Bool
 /// assert(items.get(1) == Some("b"))
 /// assert(items.get(2) == None)
 /// ```
+///
+/// Also known as `at`, `nth`.
 fn get[T](items: local Array[T], position: usize) -> Option[T]
 
 /// The first element, or `None` if the array is empty.
+///
+/// Also known as `head`, `front`.
 fn first[T](items: local Array[T]) -> Option[T]
 
 /// The last element, or `None` if the array is empty.
+///
+/// Also known as `back`, `peek`.
 fn last[T](items: local Array[T]) -> Option[T]
 
 /// The first element for which `condition` is true, or `None` if none fits.
@@ -267,21 +292,29 @@ fn find[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Option[
 /// ```ml
 /// assert(["a", "b"].position(fn(item) item == "b") == Some(1))
 /// ```
+///
+/// Also known as `index_of`, `find_index`.
 fn position[T, E](
   items: local Array[T],
   condition: fn(T) -> Bool does E,
 ) -> Option[usize] does E
 
 /// Whether `condition` is true for at least one element.
+///
+/// Also known as `some`, `exists`.
 fn any[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Bool does E
 
 /// Whether `condition` is true for every element.
+///
+/// Also known as `every`.
 fn all[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Bool does E
 
 /// How many elements make `condition` true.
 fn count[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> usize does E
 
 /// Whether `item` is one of the elements.
+///
+/// Also known as `includes`, `has`.
 fn contains[T: Eq](items: local Array[T], item: local T) -> Bool
 
 /// The smallest element, or `None` if the array is empty. If several are equal, it gives the first
@@ -304,6 +337,8 @@ fn map[A, B, E](items: local Array[A], change: fn(A) -> B does E) -> Array[B] do
 /// ```ml
 /// assert([1, 2, 3, 4].filter(fn(number) number % 2 == 0) == [2, 4])
 /// ```
+///
+/// Also known as `where`, `retain`.
 fn filter[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
 
 /// Changes each element into an array, and joins the results in order.
@@ -311,6 +346,8 @@ fn filter[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array
 /// ```ml
 /// assert(["a b", "c"].flat_map(fn(line) line.split(" ")) == ["a", "b", "c"])
 /// ```
+///
+/// Also known as `concat_map`.
 fn flat_map[A, B, E](
   items: local Array[A],
   change: fn(A) -> Array[B] does E,
@@ -321,20 +358,30 @@ fn flat_map[A, B, E](
 /// ```ml
 /// assert([1, 2, 3].fold(10, fn(sum, number) sum + number) == 16)
 /// ```
+///
+/// Also known as `reduce`, `foldl`, `inject`, `aggregate`.
 fn fold[T, R, E](items: local Array[T], start: R, combine: fn(R, T) -> R does E) -> R does E
 
 /// An array with the elements of `items`, and then those of `others`.
+///
+/// Also known as `extend`, `append_all`.
 fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T]
 
 /// An array with the same elements in the opposite order.
+///
+/// Also known as `reversed`.
 fn reverse[T](items: local Array[T]) -> Array[T]
 
 /// The first `count` elements, or all elements if there are fewer. Others that have the array
 /// keep it as it was, but `items = items.take(count)` makes it shorter in place when nothing but
 /// the variable can reach it.
+///
+/// Also known as `limit`.
 fn take[T](items: local Array[T], count: usize) -> Array[T]
 
 /// The elements after the first `count`, or an empty array if there are fewer.
+///
+/// Also known as `drop`, `slice_from`.
 fn skip[T](items: local Array[T], count: usize) -> Array[T]
 
 /// Pairs of elements from both arrays, up to the end of the shorter one.
@@ -351,6 +398,8 @@ fn zip[A, B](items: local Array[A], others: local Array[B]) -> Array[(A, B)]
 ///   assert(["a", "b"][position] == item)
 /// }
 /// ```
+///
+/// Also known as `with_index`, `indexed`, `each_with_index`.
 fn enumerate[T](items: local Array[T]) -> Array[(usize, T)]
 
 /// The elements ordered from smallest to largest. Equal elements keep their order.
@@ -358,6 +407,8 @@ fn enumerate[T](items: local Array[T]) -> Array[(usize, T)]
 /// ```ml
 /// assert([3, 1, 2].sort() == [1, 2, 3])
 /// ```
+///
+/// Also known as `sorted`.
 fn sort[T: Ord](items: local Array[T]) -> Array[T]
 
 /// The elements ordered by `compare`. Equal elements keep their order.
@@ -365,6 +416,8 @@ fn sort[T: Ord](items: local Array[T]) -> Array[T]
 /// ```ml
 /// assert([1, 3, 2].sort_by(fn(a, b) b.compare(a)) == [3, 2, 1])
 /// ```
+///
+/// Also known as `sorted_by`, `sort_with`.
 fn sort_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T]
 
 /// An array with the same elements, and `item` at the end. Others that have the array keep it as
@@ -374,12 +427,16 @@ fn sort_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T]
 /// ```ml
 /// assert([1, 2].push(3) == [1, 2, 3])
 /// ```
+///
+/// Also known as `append`, `add`, `push_back`.
 fn push[T](items: local Array[T], item: T) -> Array[T]
 
 /// An array with `item` at `position`, and the other elements as they are. Others that have the
 /// array keep it as it was, but `items = items.set(i, item)` and `items[i] = item` change it in
 /// place when nothing but the variable can reach it. Panics if the position is not in the array;
 /// `checked_set` gives `None` instead.
+///
+/// Also known as `update`, `replace_at`.
 fn set[T](items: local Array[T], position: usize, item: T) -> Array[T]
 
 /// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,
@@ -388,6 +445,8 @@ fn set[T](items: local Array[T], position: usize, item: T) -> Array[T]
 /// ```ml
 /// assert(["a", "b", "c", "d"].slice(1, 3) == ["b", "c"])
 /// ```
+///
+/// Also known as `sublist`, `subarray`.
 fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T]
 
 /// `set`, or `None` if the position is not in the array.
@@ -400,6 +459,8 @@ fn checked_slice[T](items: local Array[T], from: usize, to: usize) -> Option[Arr
 fn to_list[T](items: local Array[T]) -> List[T]
 
 /// The first value that `change` gives as `Some`, or `None` if it never does.
+///
+/// Also known as `map_first`.
 fn find_map[A, B, E](
   items: local Array[A],
   change: fn(A) -> Option[B] does E,
@@ -410,6 +471,8 @@ fn find_map[A, B, E](
 /// ```ml
 /// assert(["1", "x", "3"].filter_map(fn(text) (try i32.parse(text)).ok()) == [1, 3])
 /// ```
+///
+/// Also known as `compact_map`, `map_not_null`.
 fn filter_map[A, B, E](
   items: local Array[A],
   change: fn(A) -> Option[B] does E,
@@ -420,6 +483,8 @@ fn filter_map[A, B, E](
 /// ```ml
 /// assert([[1, 2], [3]].flatten() == [1, 2, 3])
 /// ```
+///
+/// Also known as `flat`.
 fn flatten[T](items: local Array[Array[T]]) -> Array[T]
 
 /// A pair of the elements for which `condition` is true and those for which it is false, each in
@@ -430,6 +495,8 @@ fn flatten[T](items: local Array[Array[T]]) -> Array[T]
 /// assert(small == [1, 2])
 /// assert(large == [9])
 /// ```
+///
+/// Also known as `split_by`.
 fn partition[T, E](
   items: local Array[T],
   condition: fn(T) -> Bool does E,
@@ -440,6 +507,8 @@ fn partition[T, E](
 /// ```ml
 /// assert(["ccc", "a", "bb"].sort_by_key(fn(word) word.byte_len()) == ["a", "bb", "ccc"])
 /// ```
+///
+/// Also known as `order_by`.
 fn sort_by_key[T, K: Ord](items: local Array[T], key: fn(T) -> K) -> Array[T]
 
 /// The smallest element by `compare`, whose function has no effects, or `None` if the array is
@@ -458,6 +527,8 @@ fn max_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
 /// let none: Array[i32] = []
 /// assert(none.sum() == None)
 /// ```
+///
+/// Also known as `total`.
 fn sum[T: Add](items: local Array[T]) -> Option[T]
 
 /// `sum`, or `None` if an addition does not fit.
@@ -468,6 +539,8 @@ fn checked_sum[T: CheckedAdd](items: local Array[T]) -> Option[T]
 /// ```ml
 /// assert(["a", "b", "c"].join(" + ") == "a + b + c")
 /// ```
+///
+/// Also known as `implode`, `intercalate`.
 fn join(items: local Array[String], separator: local String) -> String
 ```
 
@@ -475,8 +548,8 @@ fn join(items: local Array[String], separator: local String) -> String
 Waiting and running tasks without using the processor.
 
 - `Scope[E]`, an opaque type. A scope that runs tasks with the handlers for `E` and ends only after all of them do.
-- `Task[T]`, an opaque type. A task whose result has type `T`.
-- `Lock`, an opaque type. A lock that lets only one task at a time run code under it.
+- `Task[T]`, an opaque type. A task whose result has type `T`. Also known as `Promise`, `Future`, `Thread`.
+- `Lock`, an opaque type. A lock that lets only one task at a time run code under it. Also known as `Mutex`.
 - `Channel[T]`, an opaque type. A line of values of type `T` that tasks send each other, made for a scope.
 - `Publisher[T]`, an opaque type. Values that go to every task that subscribed, each through a channel of its own, made for a scope.
 
@@ -484,6 +557,7 @@ Waiting and running tasks without using the processor.
 /// Waiting for a timer.
 pub effect Async {
   /// Waits for at least `duration`. A negative duration is as long as none.
+  /// also: delay, pause
   fn sleep(duration: Duration) -> Unit
 }
 
@@ -495,9 +569,13 @@ pub type Closed = | Closed
 
 ```ml
 /// Runs `body` with a new scope, and waits until `body` and every task in the scope have ended.
+///
+/// Also known as `nursery`, `task_group`.
 fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
 
 /// Starts `task` in `scope` and gives a `Task` to wait for its result.
+///
+/// Also known as `launch`, `go`.
 fn spawn[T, E](
   scope: local Scope[E],
   task: kept fn() -> T does (Async, E),
@@ -507,13 +585,19 @@ fn spawn[T, E](
 fn start[E](scope: local Scope[E], task: kept fn() -> Unit does (Async, E)) -> Unit does Async
 
 /// Waits until `task` ends and gives its result.
+///
+/// Also known as `await`, `join`.
 fn wait[T](task: Task[T]) -> T does Async
 
 /// Stops the task if it has been cancelled, and lets other tasks take a turn.
+///
+/// Also known as `yield`.
 fn check() -> Unit does Async
 
 /// Runs `body` and gives `Some` with its result, or cancels `body` and gives `None` when `limit`
 /// is up.
+///
+/// Also known as `with_timeout`.
 fn timeout[T, E](
   limit: Duration,
   body: fn() -> T does (Async, E),
@@ -527,6 +611,8 @@ fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
 fn simulate_at[T, E](start: Time, body: fn() -> T does (Async, Clock, E)) -> T does E
 
 /// Makes a lock that lets only one task at a time run code under it.
+///
+/// Also known as `mutex`.
 fn lock() -> Lock does Async
 
 /// Waits until no other task runs code under `lock`, runs `body`, and gives its result.
@@ -545,6 +631,8 @@ fn send[T](channel: Channel[T], value: T) -> Unit does (Async, Fail[Closed])
 fn receive[T](channel: Channel[T]) -> Option[T] does Async
 
 /// Closes `channel`: no value can be sent any more, and the values in it can still be received.
+///
+/// Also known as `finish`.
 fn close[T](channel: Channel[T]) -> Unit does Async
 
 /// Puts `value` into `channel` if a task waits for it or there is room, and never waits. Gives
@@ -717,16 +805,24 @@ Functions for `Char`.
 
 ```ml
 /// The number of the character in Unicode: `'a'.code()` is 97.
+///
+/// Also known as `ord`, `code_point`, `to_code`.
 fn code(character: Char) -> u32
 
 /// The character with a number in Unicode. There is none for numbers above `0x10FFFF`, and for
 /// those from `0xD800` to `0xDFFF`, which are halves of a character.
+///
+/// Also known as `chr`, `from_code_point`.
 fn from_code(code: u32) -> Option[Char]
 
 /// Whether the character is one of `0` to `9`.
+///
+/// Also known as `is_numeric`, `is_number`, `is_ascii_digit`.
 fn is_digit(character: Char) -> Bool
 
 /// Whether the character is one of the spaces, tabs, and line ends that `trim` removes.
+///
+/// Also known as `is_space`, `is_blank`.
 fn is_whitespace(character: Char) -> Bool
 
 /// Whether the character is one of `a` to `z` or `A` to `Z`.
@@ -739,7 +835,7 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Also known as `Instant`, `Timestamp`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
 - `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `Arbitrary`, `ToParts`.
 
 ```ml
@@ -789,6 +885,8 @@ pub type DurationError = { text: String }
 
 ```ml
 /// The milliseconds from the start of 1970 in UTC to a moment.
+///
+/// Also known as `to_unix_millis`, `epoch_millis`, `timestamp`.
 fn unix_millis(time: local Time) -> i64
 
 /// The moment that is this many milliseconds after the start of 1970 in UTC.
@@ -824,6 +922,8 @@ fn parts(duration: local Duration) -> DurationParts
 fn parse_duration(text: String) -> Duration does Fail[DurationError]
 
 /// The length of time in milliseconds.
+///
+/// Also known as `as_millis`, `total_millis`.
 fn to_millis(duration: local Duration) -> i64
 
 /// `Duration + Duration`, or `None` if the result does not fit an `i64`.
@@ -831,12 +931,16 @@ fn checked_add(duration: local Duration, other: local Duration) -> Option[Durati
 
 /// The moment that is `duration` later. Panics if the result is not a `Time`; `checked_plus` gives
 /// `None` instead.
+///
+/// Also known as `add`.
 fn plus(time: local Time, duration: local Duration) -> Time
 
 /// `plus`, or `None` if the result is not a `Time`.
 fn checked_plus(time: local Time, duration: local Duration) -> Option[Time]
 
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
+///
+/// Also known as `elapsed`, `duration_since`.
 fn since(later: local Time, earlier: local Time) -> Duration
 
 /// The start of a day in UTC, or `None` if there is no such day, as for the 30th of February, or if
@@ -1067,10 +1171,13 @@ pub effect Console {
   /// Writes text to the standard output.
   fn print(text: String) -> Unit
   /// Writes text to the standard output, and a line end after it.
+  /// also: println, writeln, log
   fn print_line(text: String) -> Unit
   /// The next line of the standard input, without its line end. `None` at the end of the input.
+  /// also: readline, input, prompt
   fn read_line() -> Option[String]
   /// The rest of the standard input.
+  /// also: read_to_end, read_to_string
   fn read_all() -> String
 }
 
@@ -1092,6 +1199,8 @@ fn print[T: Display](value: local T) -> Unit does Console
 /// Writes the text of a value for people, its `Display`, and a line end after it. The prelude has
 /// this function, so `print_line(12)` needs no import. For a value with only `Debug`, such as an
 /// array, write `print_line(items.debug())`.
+///
+/// Also known as `println`, `printf`, `puts`, `writeln`.
 fn print_line[T: Display](value: local T) -> Unit does Console
 ```
 
@@ -1368,17 +1477,25 @@ Bytes as text, in hexadecimal digits and in base64, and comparing them. This par
 ```ml
 /// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
 /// so it is the way to compare what someone sent with a secret.
+///
+/// Also known as `constant_time_eq`, `timing_safe_equal`.
 fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
 
 /// Bytes as hexadecimal digits in small letters, two for each.
+///
+/// Also known as `to_hex`, `encode_hex`.
 fn hex(bytes: local Array[u8]) -> String
 
 /// The bytes that the hexadecimal digits of `text` stand for, in small or capital letters, or
 /// `None` if it is not that.
+///
+/// Also known as `decode_hex`.
 fn from_hex(text: local String) -> Option[Array[u8]]
 
 /// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
 /// missing.
+///
+/// Also known as `to_base64`, `encode_base64`.
 fn base64(bytes: local Array[u8]) -> String
 
 /// The same with `-` and `_` instead of `+` and `/`, and without `=`, for URLs and names of files.
@@ -1386,6 +1503,8 @@ fn base64_url(bytes: local Array[u8]) -> String
 
 /// The bytes that `text` in base64 stands for, or `None` if it is not that. The `=` at the end can
 /// be missing.
+///
+/// Also known as `decode_base64`.
 fn from_base64(text: local String) -> Option[Array[u8]]
 
 /// The bytes that text of `base64_url` stands for, or `None` if it is not that.
@@ -1561,6 +1680,8 @@ fn key(
 /// takes its own time, which gives its name away until `needs_new` replaced it. It reads what `hash`
 /// made in every version, and the texts of other systems for Argon2id and PBKDF2 in the usual form,
 /// `$argon2id$...` and `$pbkdf2-sha256$...`. Other tasks run meanwhile.
+///
+/// Also known as `verify`, `check`, `compare`.
 fn matches(password: local String, stored: local Option[String]) -> Bool does Async
 
 /// Whether `hash` should be made again, because it has less work than the usual method or another
@@ -1832,12 +1953,16 @@ fn parse(text: String, options: Options) -> Array[Row] does Fail[CsvError]
 fn records[T: FromCsv](rows: Array[Row]) -> Array[T] does Fail[CsvError]
 
 /// Reads records of `T` from a text.
+///
+/// Also known as `read_records`, `decode`.
 fn parse_records[T: FromCsv](text: String, options: Options) -> Array[T] does Fail[CsvError]
 
 /// One row as CSV text, without a line end.
 fn write_row(values: Array[String], options: Options) -> String
 
 /// Rows as CSV text, each on a line with `\r\n` at its end.
+///
+/// Also known as `stringify`, `to_text`.
 fn write(rows: Array[Array[String]], options: Options) -> String
 ```
 
@@ -2030,6 +2155,8 @@ fn answered[T, E](
 /// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if
 /// it fails, panics, or is cancelled. Inside another transaction, only the changes of `body` are
 /// taken back.
+///
+/// Also known as `with_transaction`, `begin`.
 fn transaction[T, E](
   body: fn() -> T does (Database, E),
 ) -> T does Database, Fail[DatabaseError], E
@@ -2044,12 +2171,18 @@ fn transaction_at[T, E](
 fn column[T: FromColumn](row: local Row, name: local String) -> T does Fail[DatabaseError]
 
 /// Runs a query and reads each row of its answer.
+///
+/// Also known as `all`, `fetch_all`, `query_all`, `select`.
 fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError]
 
 /// Runs a query whose answer is one row. Fails with `NoRow` or `ManyRows` if it is not.
+///
+/// Also known as `fetch_one`, `query_one`, `get_one`, `single`.
 fn one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError]
 
 /// Runs a query whose answer is one row or none. Fails with `ManyRows` if it is not.
+///
+/// Also known as `fetch_optional`, `query_optional`, `first`, `query_row`.
 fn maybe[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError]
 
 /// Runs a query whose answer has one column, and reads it for each row.
@@ -2059,6 +2192,8 @@ fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[Databa
 fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError]
 
 /// Runs a statement and gives the number of rows that it changed, or found.
+///
+/// Also known as `run`, `exec`.
 fn execute(query: Query) -> usize does Database, Fail[DatabaseError]
 
 /// Applies the migrations that the database does not have yet, in order and in one transaction,
@@ -2174,6 +2309,8 @@ pub type DateError =
 
 ```ml
 /// The date with these numbers. The month is from 1 to 12.
+///
+/// Also known as `from_parts`.
 fn of(year: i32, month: i32, day: i32) -> Date does Fail[DateError]
 
 /// Reads a date such as `2026-12-22`.
@@ -2189,6 +2326,8 @@ fn month(date: local Date) -> i32
 fn day(date: local Date) -> i32
 
 /// The day of the week.
+///
+/// Also known as `day_of_week`.
 fn weekday(date: local Date) -> Weekday
 
 /// The week of ISO 8601.
@@ -2196,18 +2335,26 @@ fn week(date: local Date) -> Week
 
 /// The date this many days later, or earlier if the number is negative. Panics if the result is not
 /// a `Date`, whose years go to about 292 million.
+///
+/// Also known as `add_days`.
 fn plus_days(date: local Date, count: i64) -> Date
 
 /// The same day this many months later, or earlier if the number is negative. If that month has no
 /// such day, it is the last one of the month: one month after the 31st of January is the 28th or
 /// 29th of February. Panics if the result is not a `Date`.
+///
+/// Also known as `add_months`.
 fn plus_months(date: local Date, count: i32) -> Date
 
 /// The same day this many years later, or earlier if the number is negative. The 29th of February
 /// becomes the 28th in a year without one. Panics if the result is not a `Date`.
+///
+/// Also known as `add_years`.
 fn plus_years(date: local Date, count: i32) -> Date
 
 /// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
+///
+/// Also known as `days_between`, `days_until`.
 fn days_since(later: local Date, earlier: local Date) -> i64
 
 /// The time of day with these numbers.
@@ -2252,7 +2399,7 @@ fn as_utc(local_time: local DateTime) -> Time
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -2272,20 +2419,28 @@ fn from(number: i64) -> Decimal
 
 /// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
 /// spaces, and there are digits on both sides of a `.`.
+///
+/// Also known as `from_string`, `from_str`.
 fn parse(text: local String) -> Decimal does Fail[ParseError]
 
 /// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
 fn decimal_places(value: local Decimal) -> usize
 
 /// The number with exactly `places` digits after the `.`, such as `1.50`.
+///
+/// Also known as `to_fixed`.
 fn with_places(value: local Decimal, places: usize) -> String does Fail[DecimalError]
 
 /// The nearest number with at most `places` digits after the `.`. In the middle between two, it is
 /// the one that is further from 0: `2.345` with two places is `2.35`.
+///
+/// Also known as `round`.
 fn rounded(value: local Decimal, places: usize) -> Decimal
 
 /// `value / divisor`, rounded to `places` digits after the `.` as `rounded` does. `None` if
 /// `divisor` is 0.
+///
+/// Also known as `div`, `divide`.
 fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal]
 ```
 
@@ -2676,10 +2831,14 @@ pub type EnvError = | Missing(String)
 // Traits: Eq, Display, Debug
 
 /// Arguments and environment variables.
+///
+/// Also known as `Environment`.
 pub effect Env {
   /// The arguments of the program, without the name of the program itself.
+  /// also: argv, arguments
   fn args() -> Array[String]
   /// The value of an environment variable.
+  /// also: get, getenv, get_env, variable
   fn var(name: String) -> String does Fail[EnvError]
 }
 ```
@@ -2690,6 +2849,8 @@ Functions for `f32`.
 ```ml
 /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
 /// spaces. The result is the nearest number of the type.
+///
+/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> f32 does Fail[ParseError]
 
 /// The square root. A negative number gives `NaN`.
@@ -2782,9 +2943,13 @@ Functions for `f64`.
 ```ml
 /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
 /// spaces. The result is the nearest number of the type.
+///
+/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> f64 does Fail[ParseError]
 
 /// The square root. A negative number gives `NaN`.
+///
+/// Also known as `square_root`.
 fn sqrt(value: f64) -> f64
 
 /// `value` raised to `power`.
@@ -2797,9 +2962,13 @@ fn abs(value: f64) -> f64
 fn floor(value: f64) -> f64
 
 /// The smallest whole number that is not below `value`.
+///
+/// Also known as `ceiling`.
 fn ceil(value: f64) -> f64
 
 /// `value` without its fraction.
+///
+/// Also known as `truncate`.
 fn trunc(value: f64) -> f64
 
 /// The nearest whole number to `value`. A half goes away from zero.
@@ -2824,6 +2993,8 @@ fn tan(value: f64) -> f64
 fn exp(value: f64) -> f64
 
 /// The natural logarithm of `value`.
+///
+/// Also known as `log`.
 fn ln(value: f64) -> f64
 
 /// The bits of `value` as IEEE 754 has them: the sign, the exponent, and the fraction.
@@ -2941,14 +3112,19 @@ pub effect Files {
   /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
   fn close(file: File) -> Unit
   /// Describes a file or folder.
+  /// also: stat, metadata
   fn info(path: String) -> Info does Fail[FileError]
   /// The names in a folder, without the path, in the order of `Ord` for `String`.
+  /// also: read_dir, readdir, list_files
   fn list(path: String) -> Array[String] does Fail[FileError]
   /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
+  /// also: mkdir, create_dir, make_dir
   fn create_folder(path: String) -> Unit does Fail[FileError]
   /// Gives a file or folder a new path, and replaces a file that has this path.
+  /// also: move
   fn rename(from: String, to: String) -> Unit does Fail[FileError]
   /// Deletes a file, or a folder that is empty.
+  /// also: delete, unlink
   fn remove(path: String) -> Unit does Fail[FileError]
 }
 
@@ -3002,12 +3178,18 @@ fn opened[T, E](
 ) -> T does Files, Fail[FileError], E
 
 /// The whole content of a file.
+///
+/// Also known as `read`, `read_file`.
 fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError]
 
 /// The whole content of a file. Fails with `NotText` if it is not UTF-8.
+///
+/// Also known as `read`, `read_file`, `read_to_string`, `slurp`.
 fn read_text(path: String) -> String does Files, Fail[FileError]
 
 /// Writes text to a file as UTF-8.
+///
+/// Also known as `write`, `write_file`.
 fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError]
 
 /// Replaces the whole file at `path` with text in UTF-8, or creates it. A crash or a failure leaves
@@ -3023,6 +3205,8 @@ fn save_text(path: String, text: local String) -> Unit does Files, Fail[FileErro
 fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
 
 /// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed.
+///
+/// Also known as `append`.
 fn append_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
 
 /// Copies the content of the file at `from` to `to`, and replaces a file there. As with
@@ -3032,14 +3216,20 @@ fn copy(from: String, to: String) -> Unit does Files, Fail[FileError]
 
 /// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
 /// Links are in it and are not followed, so a circle of links is no problem.
+///
+/// Also known as `walk_dir`, `list_recursive`, `glob`.
 fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError]
 
 /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
 /// stays. Does nothing if there is nothing at `path`.
+///
+/// Also known as `remove_dir_all`, `delete_all`, `rmtree`.
 fn remove_all(path: String) -> Unit does Files, FileSystem, Fail[FileError]
 
 /// Runs `body` with the path of a new empty folder that only the user can open, and removes the
 /// folder with everything in it however `body` ends.
+///
+/// Also known as `temp_dir`, `tempdir`, `mkdtemp`.
 fn with_temporary_folder[T, E](
   body: fn(String) -> T does (Files, FileSystem, E),
 ) -> T does Files, FileSystem, Fail[FileError], E
@@ -4083,6 +4273,8 @@ pub type HttpProblem =
 // Traits: Eq, Debug
 
 /// Requests to web servers. Its operations wait, so other tasks can run meanwhile.
+///
+/// Also known as `HttpClient`, `Fetch`.
 pub effect Http {
   /// Sends a request and waits for the status and headers of the answer.
   fn open(request: Request) -> Stream does Fail[HttpError]
@@ -4447,6 +4639,8 @@ fn go_on[E](
 fn adding_headers[E](headers: Array[Header], body: fn() -> Response does E) -> Response does E
 
 /// Sends a `Get` request to `url` and reads its whole answer.
+///
+/// Also known as `fetch`.
 fn get(url: String) -> Response does Http, Fail[HttpError]
 
 /// Sends a `Post` request to `url` with `text` as UTF-8 and reads its whole answer.
@@ -4456,6 +4650,8 @@ fn post(url: String, text: local String) -> Response does Http, Fail[HttpError]
 fn is_ok(response: local Response) -> Bool
 
 /// The value of the first header of `message` with `name`, without regard to case.
+///
+/// Also known as `get_header`.
 fn header[T: HasHeaders](message: T, name: local String) -> Option[String]
 
 /// The values of all headers of `message` with `name`, without regard to case, in order.
@@ -5270,6 +5466,8 @@ Functions for `i16`.
 
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
+///
+/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> i16 does Fail[ParseError]
 
 fn to_i32(value: i16) -> i32
@@ -5380,6 +5578,8 @@ Functions for `i32`.
 
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
+///
+/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> i32 does Fail[ParseError]
 
 fn to_i64(value: i32) -> i64
@@ -5490,6 +5690,8 @@ Functions for `i64`.
 
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
+///
+/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> i64 does Fail[ParseError]
 
 fn round_to_f64(value: i64) -> f64
@@ -5600,6 +5802,8 @@ Functions for `i8`.
 
 ```ml
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
+///
+/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> i8 does Fail[ParseError]
 
 fn to_i16(value: i8) -> i16
@@ -5788,12 +5992,19 @@ become JSON and back.
 
 ```ml
 /// A JSON value. The fields of an object keep their order.
+///
+/// Also known as `JsonValue`.
 pub type Json =
   | Null
+  /// also: boolean, Bool
   | Boolean(Bool)
+  /// also: number
   | Number(f64)
+  /// also: string, String
   | Text(String)
+  /// also: array
   | List(Array[Json])
+  /// also: object, dict
   | Object(Array[(String, Json)])
   deriving (Eq, Debug)
 // Traits: Eq, Debug, ToPart, FromColumn, Encode, Decode
@@ -5817,6 +6028,8 @@ pub type DecodeError = {
 // Traits: Eq, Display, Debug
 
 /// Types whose values can be written as JSON (TYP-26).
+///
+/// Also known as `Serialize`, `Serializable`, `ToJson`.
 pub trait Encode {
   /// Returns the JSON value of `self`.
   fn encode(self) -> Json
@@ -5831,6 +6044,8 @@ pub trait Encode {
 }
 
 /// Types whose values can be read from JSON (TYP-26).
+///
+/// Also known as `Deserialize`, `Deserializable`, `FromJson`.
 pub trait Decode {
   /// Reads a value of this type from `json`. Fails with `DecodeError` if `json` is not a value of
   /// this type.
@@ -5849,21 +6064,29 @@ pub trait Decode {
 fn mistakes(error: DecodeError) -> Array[DecodeError]
 
 /// Reads a JSON value from text.
+///
+/// Also known as `loads`.
 fn parse(text: local String) -> Json does Fail[DecodeError]
 
 /// The value as text, without spaces: the fields of an object in their order, the escapes `\"`,
 /// `\\`, `\n`, `\r`, `\t`, and `\u00` with two small hex digits for another character before the
 /// space in a string, and a number as `null` if JSON does not have it, a whole number below 10^15
 /// without `.`, and another one as its text.
+///
+/// Also known as `dumps`, `stringify`.
 fn to_text(json: local Json) -> String
 
 /// The value of the field `name` of an object.
 fn field(json: local Json, name: local String) -> Option[Json]
 
 /// Writes a value as JSON text.
+///
+/// Also known as `serialize`, `marshal`.
 fn encode_text[T: Encode](value: T) -> String
 
 /// Reads a value from JSON text.
+///
+/// Also known as `deserialize`, `unmarshal`.
 fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
 
 /// Fails because the JSON is not what a type needs.
@@ -6150,15 +6373,21 @@ Linked lists.
 
 ```ml
 /// The number of elements.
+///
+/// Also known as `length`, `size`.
 fn len[T](items: local List[T]) -> usize
 
 /// Whether the list has no elements.
 fn is_empty[T](items: local List[T]) -> Bool
 
 /// The first element, or `None` if the list is empty.
+///
+/// Also known as `head`, `front`.
 fn first[T](items: local List[T]) -> Option[T]
 
 /// The last element, or `None` if the list is empty.
+///
+/// Also known as `back`, `peek`.
 fn last[T](items: local List[T]) -> Option[T]
 
 /// The first element for which `condition` is true, or `None` if none fits.
@@ -6166,21 +6395,29 @@ fn find[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Option[T
 
 /// The position of the first element for which `condition` is true, counted from zero, or `None`
 /// if none fits.
+///
+/// Also known as `index_of`, `find_index`.
 fn position[T, E](
   items: local List[T],
   condition: fn(T) -> Bool does E,
 ) -> Option[usize] does E
 
 /// Whether `condition` is true for at least one element.
+///
+/// Also known as `some`, `exists`.
 fn any[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Bool does E
 
 /// Whether `condition` is true for every element.
+///
+/// Also known as `every`.
 fn all[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Bool does E
 
 /// How many elements make `condition` true.
 fn count[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> usize does E
 
 /// Whether `item` is one of the elements.
+///
+/// Also known as `includes`, `has`.
 fn contains[T: Eq](items: local List[T], item: local T) -> Bool
 
 /// The smallest element, or `None` if the list is empty. If several are equal, it gives the first
@@ -6195,64 +6432,96 @@ fn max[T: Ord](items: local List[T]) -> Option[T]
 fn map[A, B, E](items: local List[A], change: fn(A) -> B does E) -> List[B] does E
 
 /// Keeps the elements for which `condition` is true.
+///
+/// Also known as `where`, `retain`.
 fn filter[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> List[T] does E
 
 /// Changes each element into a list, and joins the results in order.
+///
+/// Also known as `concat_map`.
 fn flat_map[A, B, E](items: local List[A], change: fn(A) -> List[B] does E) -> List[B] does E
 
 /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+///
+/// Also known as `reduce`, `foldl`, `inject`, `aggregate`.
 fn fold[T, R, E](items: local List[T], start: R, combine: fn(R, T) -> R does E) -> R does E
 
 /// A list with the elements of `items`, and then those of `others`.
+///
+/// Also known as `extend`, `append_all`.
 fn concat[T](items: local List[T], others: List[T]) -> List[T]
 
 /// A list with the same elements in the opposite order.
+///
+/// Also known as `reversed`.
 fn reverse[T](items: local List[T]) -> List[T]
 
 /// The first `count` elements, or all elements if there are fewer.
+///
+/// Also known as `limit`.
 fn take[T](items: local List[T], count: usize) -> List[T]
 
 /// The elements after the first `count`, or an empty list if there are fewer.
+///
+/// Also known as `drop`, `slice_from`.
 fn skip[T](items: List[T], count: usize) -> List[T]
 
 /// Pairs of elements from both lists, up to the end of the shorter one.
 fn zip[A, B](items: List[A], others: List[B]) -> List[(A, B)]
 
 /// Pairs of each element's position, counted from zero, and the element itself.
+///
+/// Also known as `with_index`, `indexed`, `each_with_index`.
 fn enumerate[T](items: local List[T]) -> List[(usize, T)]
 
 /// The elements ordered from smallest to largest. Equal elements keep their order.
+///
+/// Also known as `sorted`.
 fn sort[T: Ord](items: local List[T]) -> List[T]
 
 /// The elements ordered by `compare`. Equal elements keep their order.
+///
+/// Also known as `sorted_by`, `sort_with`.
 fn sort_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> List[T]
 
 /// An array with the same elements.
+///
+/// Also known as `collect`.
 fn to_array[T](items: local List[T]) -> Array[T]
 
 /// The first value that `change` gives as `Some`, or `None` if it never does.
+///
+/// Also known as `map_first`.
 fn find_map[A, B, E](
   items: local List[A],
   change: fn(A) -> Option[B] does E,
 ) -> Option[B] does E
 
 /// Changes each element into an `Option`, and keeps the values of the `Some` ones.
+///
+/// Also known as `compact_map`, `map_not_null`.
 fn filter_map[A, B, E](
   items: local List[A],
   change: fn(A) -> Option[B] does E,
 ) -> List[B] does E
 
 /// A list with the elements of each inner list, in order.
+///
+/// Also known as `flat`.
 fn flatten[T](items: local List[List[T]]) -> List[T]
 
 /// A pair of the elements for which `condition` is true and those for which it is false, each in
 /// order.
+///
+/// Also known as `split_by`.
 fn partition[T, E](
   items: local List[T],
   condition: fn(T) -> Bool does E,
 ) -> (List[T], List[T]) does E
 
 /// The elements ordered by the key that `key` gives. Elements with equal keys keep their order.
+///
+/// Also known as `order_by`.
 fn sort_by_key[T, K: Ord](items: local List[T], key: fn(T) -> K) -> List[T]
 
 /// The smallest element by `compare`, whose function has no effects, or `None` if the list is
@@ -6265,12 +6534,16 @@ fn max_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T]
 
 /// The total of all elements with `+`, or `None` if there are no elements. Panics if an addition
 /// does not fit; `checked_sum` gives `None` instead.
+///
+/// Also known as `total`.
 fn sum[T: Add](items: local List[T]) -> Option[T]
 
 /// `sum`, or `None` if an addition does not fit.
 fn checked_sum[T: CheckedAdd](items: local List[T]) -> Option[T]
 
 /// The elements joined with `separator` between them.
+///
+/// Also known as `implode`, `intercalate`.
 fn join(items: local List[String], separator: local String) -> String
 ```
 
@@ -6329,12 +6602,16 @@ fn value(field: local Field) -> Json
 
 /// Writes an entry with the level `Debug`. It is not named `debug`, which is the function of the trait
 /// `Debug` for an entry.
+///
+/// Also known as `debug`, `trace`, `verbose`.
 fn detail(message: String, fields: Array[Field]) -> Unit does Log
 
 /// Writes an entry with the level `Info`.
 fn info(message: String, fields: Array[Field]) -> Unit does Log
 
 /// Writes an entry with the level `Warning`.
+///
+/// Also known as `warn`.
 fn warning(message: String, fields: Array[Field]) -> Unit does Log
 
 /// Writes an entry with the level `Error`.
@@ -6382,10 +6659,12 @@ Maps, which keep values by their keys.
 The entries are kept in a balanced tree, so finding, adding, and removing a key take
 logarithmic time. Going through a map visits its entries in the order of the keys.
 
-- `Map[K, V]`, an opaque type. A map from keys to values. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Map[K, V]`, an opaque type. A map from keys to values. Also known as `HashMap`, `Dict`, `Dictionary`, `TreeMap`. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// An empty map.
+///
+/// Also known as `empty`.
 fn new[K, V]() -> Map[K, V]
 
 /// A map built from `(key, value)` pairs. For keys that are equal by `Ord`, the first key stays
@@ -6397,6 +6676,8 @@ fn new[K, V]() -> Map[K, V]
 /// let prices = map.from_array([("tea", 3), ("bread", 2)])
 /// assert(prices.get("tea") == Some(3))
 /// ```
+///
+/// Also known as `from_entries`, `from_list`, `of`.
 fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V]
 
 /// A map with the same entries, except that `key` is now linked to `value`. If an equal key
@@ -6408,9 +6689,13 @@ fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V]
 /// let prices = map.new().insert("tea", 3).insert("tea", 4)
 /// assert(prices.to_array() == [("tea", 4)])
 /// ```
+///
+/// Also known as `set`, `put`, `add`.
 fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V]
 
 /// The value linked to `key`, if it is in the map.
+///
+/// Also known as `lookup`, `find`.
 fn get[K: Ord, V](map: local Map[K, V], key: local K) -> Option[V]
 
 /// The value linked to `key`, or `default` if `key` is not in the map.
@@ -6421,6 +6706,8 @@ fn get[K: Ord, V](map: local Map[K, V], key: local K) -> Option[V]
 /// let counts = map.from_array([("a", 2)])
 /// assert(counts.get_or("b", 0) == 0)
 /// ```
+///
+/// Also known as `get_or_default`, `get_default`.
 fn get_or[K: Ord, V](map: local Map[K, V], key: local K, default: V) -> V
 
 /// The value linked to `key`, or what `make` gives if `key` is not in the map.
@@ -6432,6 +6719,8 @@ fn get_or_else[K: Ord, V, E](
 
 /// A map where the value for `key` is replaced by calling `change` on the old value, if there
 /// was one, or `None`. If an equal key by `Ord` is already in the map, that earlier key stays.
+///
+/// Also known as `upsert`, `modify`, `alter`, `entry`.
 fn update[K: Ord, V, E](
   map: local Map[K, V],
   key: K,
@@ -6439,12 +6728,18 @@ fn update[K: Ord, V, E](
 ) -> Map[K, V] does E
 
 /// Whether the map has `key`.
+///
+/// Also known as `contains_key`, `has`, `has_key`, `includes`.
 fn contains[K: Ord, V](map: local Map[K, V], key: local K) -> Bool
 
 /// A map without `key`, if it had it.
+///
+/// Also known as `delete`, `pop`, `erase`.
 fn remove[K: Ord, V](map: Map[K, V], key: local K) -> Map[K, V]
 
 /// How many entries the map has.
+///
+/// Also known as `length`, `size`, `count`.
 fn len[K, V](map: local Map[K, V]) -> usize
 
 /// Whether the map has no entries.
@@ -6478,6 +6773,8 @@ fn fold[K, V, R, E](
 
 /// A map with the entries of both maps. Where both have a key that is equal by `Ord`, the key
 /// of this map stays and the value from `other` wins.
+///
+/// Also known as `union`, `extend`.
 fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V]
 
 /// A map with the entries of both maps, calling `combine(mine, theirs)` for a key that both
@@ -6491,6 +6788,8 @@ fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V]
 /// let both = mine.merge_with(theirs, fn(one, other) one + other)
 /// assert(both.to_array() == [("a", 1), ("b", 3)])
 /// ```
+///
+/// Also known as `union_with`.
 fn merge_with[K: Ord, V, E](
   map: Map[K, V],
   other: Map[K, V],
@@ -6498,6 +6797,8 @@ fn merge_with[K: Ord, V, E](
 ) -> Map[K, V] does E
 
 /// The entries of the map, in the order of the keys.
+///
+/// Also known as `entries`, `items`, `pairs`, `to_list`.
 fn to_array[K, V](map: local Map[K, V]) -> Array[(K, V)]
 
 /// The keys of the map, in order.
@@ -7915,9 +8216,13 @@ Functions of `Option`. `value.is_some()` finds them without an import.
 
 ```ml
 /// Whether the value is `Some`.
+///
+/// Also known as `is_present`, `has_value`.
 fn is_some[T](option: local Option[T]) -> Bool
 
 /// Whether the value is `None`.
+///
+/// Also known as `is_empty`, `is_null`.
 fn is_none[T](option: local Option[T]) -> Bool
 
 /// Changes the value, if there is one.
@@ -7932,6 +8237,8 @@ fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Option[B]
 /// ```ml
 /// assert(Some("7").and_then(fn(text) (try i32.parse(text)).ok()) == Some(7))
 /// ```
+///
+/// Also known as `flat_map`, `bind`, `chain`.
 fn and_then[A, B, E](
   option: local Option[A],
   next: fn(A) -> Option[B] does E,
@@ -7948,12 +8255,18 @@ fn or[A](option: local Option[A], other: Option[A]) -> Option[A]
 /// ```ml
 /// assert(["a"].get(4).unwrap_or("none") == "none")
 /// ```
+///
+/// Also known as `get_or`, `with_default`, `value_or`.
 fn unwrap_or[A](option: local Option[A], default: A) -> A
 
 /// The value, or what `make` gives if there is none.
+///
+/// Also known as `get_or_else`.
 fn unwrap_or_else[A, E](option: local Option[A], make: fn() -> A does E) -> A does E
 
 /// The value as `Ok`, or `error` as `Err` if there is none.
+///
+/// Also known as `to_result`.
 fn ok_or[A, E](option: local Option[A], error: E) -> Result[A, E]
 
 /// The value, or fails with `error` if there is none.
@@ -7965,6 +8278,8 @@ fn ok_or[A, E](option: local Option[A], error: E) -> Result[A, E]
 ///
 /// assert((try port(None)) == Err("give a port"))
 /// ```
+///
+/// Also known as `or_raise`, `or_throw`.
 fn or_fail[A, E](option: local Option[A], error: E) -> A does Fail[E]
 
 /// An array with the value if there is one, and no elements otherwise.
@@ -7974,6 +8289,8 @@ fn to_array[A](option: local Option[A]) -> Array[A]
 ///
 /// Only for a value that can be missing because of a bug. For a value that input can make missing,
 /// `unwrap_or` gives a default, and `ok_or` and `or_fail` give an error.
+///
+/// Also known as `unwrap`, `get`.
 fn expect[A](option: local Option[A], message: local String) -> A
 
 /// This option, or what `make` gives if this one is `None`.
@@ -8016,22 +8333,32 @@ Paths of files as text, with `/` between folders. Nothing here looks at the disk
 fn join(folder: String, path: String) -> String
 
 /// The path without its last name: `Some("a")` for `a/b`, and `None` for `a` and `/`.
+///
+/// Also known as `dirname`, `directory`.
 fn parent(path: String) -> Option[String]
 
 /// The last name of the path: `b.txt` for `a/b.txt`, and `""` for `/`.
+///
+/// Also known as `basename`, `file_name`, `filename`.
 fn name(path: String) -> String
 
 /// What comes after the last `.` of the name: `Some("gz")` for `a.tar.gz`. `None` for a name without
 /// one, and for one that only begins or ends with it, such as `.profile`.
+///
+/// Also known as `extname`, `ext`.
 fn extension(path: String) -> Option[String]
 
 /// The path without `.`, `//`, and a `/` at its end, and without `..` where a name comes before it.
 /// `.` if nothing is left. Only the text is read, so it is wrong if the name before a `..` is a link.
+///
+/// Also known as `clean`.
 fn normalize(path: String) -> String
 
 /// The way from `folder` to `path`: `../c` for `a/c` from `a/b`. `None` if only one of them starts
 /// at the root, or if `folder` goes up further than `path`, so that the way has a name that the
 /// text does not say.
+///
+/// Also known as `relative_to`.
 fn relative(path: String, folder: String) -> Option[String]
 ```
 
@@ -8234,6 +8561,8 @@ fn number(process: local Process) -> i32
 
 /// A program and its arguments, to run in the folder of this program with its variables, without
 /// input. `run` keeps up to 16 MiB of each output.
+///
+/// Also known as `exec`, `spawn`, `system`.
 fn command(program: String, arguments: Array[String]) -> Command
 
 /// Runs a program. Fails with `Failed` unless its exit code is 0.
@@ -8825,15 +9154,21 @@ pub effect Random {
 ```ml
 /// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
 /// larger than `high`; `checked_between` gives `None` instead.
+///
+/// Also known as `range`, `int`, `next_int`, `randint`, `gen_range`.
 fn between(low: i32, high: i32) -> i32 does Random
 
 /// `between`, or `None` if `low` is larger than `high`.
 fn checked_between(low: i32, high: i32) -> Option[i32] does Random
 
 /// A number that is at least 0 and less than 1.
+///
+/// Also known as `next_float`, `random`.
 fn float() -> f64 does Random
 
 /// One of the elements, each with the same chance. `None` for an empty array.
+///
+/// Also known as `choice`, `choose`, `sample`.
 fn pick[T](items: local Array[T]) -> Option[T] does Random
 
 /// Text with `length` characters, each one picked from `characters`. Panics if `characters` is
@@ -9009,9 +9344,13 @@ fn set_if_absent[T: Encode](
 fn take[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
 
 /// Adds to the number of a key, which is 0 if there is none, and gives the sum.
+///
+/// Also known as `incr`, `increment`.
 fn increase(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
 
 /// Removes a key with everything in it, and says whether it was there.
+///
+/// Also known as `del`, `delete`.
 fn remove(key: String) -> Bool does Redis, Fail[RedisError]
 
 /// Removes several keys, and gives the number of those that were there.
@@ -9021,6 +9360,8 @@ fn remove_all(keys: Array[String]) -> usize does Redis, Fail[RedisError]
 fn has(key: String) -> Bool does Redis, Fail[RedisError]
 
 /// Says when a key is gone, and gives whether it is there now.
+///
+/// Also known as `expire`.
 fn set_end(key: String, ends: Ends) -> Bool does Redis, Fail[RedisError]
 
 /// How long a key is still there, or `None` if it has no end or is not there.
@@ -9510,7 +9851,7 @@ fn reply() -> Reply does Incoming, Fail[Broken]
 Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple
 part that means the same there works; another pattern says that only the native target has it.
 
-- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Traits: `Eq`, `Debug`.
+- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Also known as `Regex`, `RegExp`. Traits: `Eq`, `Debug`.
 
 ```ml
 /// Why a pattern is not a regular expression.
@@ -9538,6 +9879,8 @@ pub type Captures = { whole: Match, groups: Array[Group] }
 
 ```ml
 /// The pattern in `text`, or a failure that says what is wrong with it.
+///
+/// Also known as `new`.
 fn compile(text: String) -> Pattern does Fail[RegexError]
 
 /// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
@@ -9552,18 +9895,26 @@ fn text(pattern: local Pattern) -> String
 fn find(pattern: local Pattern, text: String) -> Option[Match]
 
 /// Every match of a pattern in text, from the left, without overlaps.
+///
+/// Also known as `match_all`, `scan`.
 fn find_all(pattern: local Pattern, text: String) -> Array[Match]
 
 /// Whether a pattern matches a part of text.
+///
+/// Also known as `matches`, `test`, `match`.
 fn is_match(pattern: local Pattern, text: String) -> Bool
 
 /// The first match of a pattern in text and its capture groups, or `None`.
+///
+/// Also known as `groups`, `exec`.
 fn captures(pattern: local Pattern, text: String) -> Option[Captures]
 
 /// The capture group with the name `name`, or `None` if there is none or it did not take part.
 fn named(captures: local Captures, name: local String) -> Option[Match]
 
 /// Replaces each match of a pattern by the text that `change` gives for it.
+///
+/// Also known as `replace_all`, `gsub`, `sub`.
 fn replace(pattern: local Pattern, text: String, change: fn(Match) -> String) -> String
 
 /// The pieces of text around the matches of a pattern, from the left.
@@ -10124,9 +10475,13 @@ Functions of `Result`. `value.is_ok()` finds them without an import.
 
 ```ml
 /// Whether the value is `Ok`.
+///
+/// Also known as `is_success`.
 fn is_ok[T, E](result: local Result[T, E]) -> Bool
 
 /// Whether the value is `Err`.
+///
+/// Also known as `is_error`, `is_failure`.
 fn is_err[T, E](result: local Result[T, E]) -> Bool
 
 /// Changes the value if it is `Ok`.
@@ -10141,21 +10496,29 @@ fn map[T, U, E, X](
 ) -> Result[U, E] does X
 
 /// Changes the error if it is `Err`.
+///
+/// Also known as `map_error`.
 fn map_err[T, E, F, X](
   result: local Result[T, E],
   change: fn(E) -> F does X,
 ) -> Result[T, F] does X
 
 /// Uses `next` to make the next step from the value if it is `Ok`.
+///
+/// Also known as `flat_map`, `bind`, `chain`.
 fn and_then[T, U, E, X](
   result: local Result[T, E],
   next: fn(T) -> Result[U, E] does X,
 ) -> Result[U, E] does X
 
 /// The value, or `default` if it is `Err`.
+///
+/// Also known as `get_or`, `with_default`, `value_or`.
 fn unwrap_or[T, E](result: local Result[T, E], default: T) -> T
 
 /// The value, or what `make` gives for the error if it is `Err`.
+///
+/// Also known as `get_or_else`.
 fn unwrap_or_else[T, E, X](result: local Result[T, E], make: fn(E) -> T does X) -> T does X
 
 /// The value as `Some` if it is `Ok`, and `None` otherwise.
@@ -10164,18 +10527,26 @@ fn unwrap_or_else[T, E, X](result: local Result[T, E], make: fn(E) -> T does X) 
 /// assert((try i32.parse("12")).ok() == Some(12))
 /// assert((try i32.parse("x")).ok() == None)
 /// ```
+///
+/// Also known as `to_option`.
 fn ok[T, E](result: local Result[T, E]) -> Option[T]
 
 /// The error as `Some` if it is `Err`, and `None` otherwise.
+///
+/// Also known as `error`.
 fn err[T, E](result: local Result[T, E]) -> Option[E]
 
 /// The value if it is `Ok`, and fails with the error if it is `Err`.
+///
+/// Also known as `or_fail_with`, `or_raise`, `or_throw`.
 fn or_fail[T, E](result: local Result[T, E]) -> T does Fail[E]
 
 /// The value, or stops the program with `message` if it is `Err`.
 ///
 /// Only for a result that can fail because of a bug. For one that input can make fail, `unwrap_or`
 /// gives a default, and `or_fail` gives the error.
+///
+/// Also known as `unwrap`, `get`.
 fn expect[T, E](result: local Result[T, E], message: local String) -> T
 
 /// This result, or `other` if this one is `Err`.
@@ -10352,27 +10723,39 @@ Sets, which keep values without repeats.
 A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are
 visited in order.
 
-- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Also known as `HashSet`, `TreeSet`. Traits: `Eq`, `Debug`, `Iter`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
 
 ```ml
 /// An empty set.
+///
+/// Also known as `empty`.
 fn new[T]() -> Set[T]
 
 /// A set built from `items`, without repeats. For elements that are equal by `Ord`, the first
 /// element stays.
+///
+/// Also known as `from_list`, `of`.
 fn from_array[T: Ord](items: local Array[T]) -> Set[T]
 
 /// A set with the same elements, and also `item`. If an equal element by `Ord` is already in
 /// the set, that earlier element stays.
+///
+/// Also known as `add`, `push`, `put`.
 fn insert[T: Ord](set: local Set[T], item: T) -> Set[T]
 
 /// Whether the set has `item`.
+///
+/// Also known as `has`, `includes`.
 fn contains[T: Ord](set: local Set[T], item: local T) -> Bool
 
 /// A set without `item`, if it had it.
+///
+/// Also known as `delete`, `discard`, `erase`.
 fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T]
 
 /// How many elements the set has.
+///
+/// Also known as `length`, `size`, `count`.
 fn len[T](set: local Set[T]) -> usize
 
 /// Whether the set has no elements.
@@ -10386,16 +10769,24 @@ fn last[T](set: local Set[T]) -> Option[T]
 
 /// The elements that are in either set, or in both. If an element is equal by `Ord` to one in
 /// `other`, the element of this set stays.
+///
+/// Also known as `merge`.
 fn union[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T]
 
 /// The elements that are in both sets. If an element is equal by `Ord` to one in `other`, the
 /// element of this set stays.
+///
+/// Also known as `intersect`.
 fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T]
 
 /// The elements of the set that `other` does not have.
+///
+/// Also known as `minus`, `subtract`, `except`.
 fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T]
 
 /// Whether every element of the set is also in `other`.
+///
+/// Also known as `is_subset_of`.
 fn is_subset[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
 
 /// Whether the two sets have no elements in common.
@@ -10412,6 +10803,8 @@ fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] do
 fn fold[T, R, E](set: local Set[T], start: R, combine: fn(R, T) -> R does E) -> R does E
 
 /// The elements of the set, in order.
+///
+/// Also known as `values`, `to_list`.
 fn to_array[T](set: local Set[T]) -> Array[T]
 ```
 
@@ -10557,6 +10950,8 @@ Functions for text. `text.byte_len()` finds them without an import.
 /// assert("déjà".byte_len() == 6)
 /// assert("déjà".char_count() == 4)
 /// ```
+///
+/// Also known as `len`, `length`, `size`.
 fn byte_len(text: local String) -> usize
 
 /// The characters of the text, each as a Unicode scalar value.
@@ -10564,27 +10959,39 @@ fn byte_len(text: local String) -> usize
 /// ```ml
 /// assert("déjà".chars() == ['d', 'é', 'j', 'à'])
 /// ```
+///
+/// Also known as `characters`.
 fn chars(text: local String) -> Array[Char]
 
 /// A text made of the characters, in order.
 fn from_chars(characters: local Array[Char]) -> String
 
 /// The bytes of the text in UTF-8.
+///
+/// Also known as `bytes`, `as_bytes`.
 fn to_bytes(text: local String) -> Array[u8]
 
 /// The text that the bytes are in UTF-8. `None` if they are not UTF-8.
+///
+/// Also known as `from_utf8`.
 fn from_bytes(bytes: local Array[u8]) -> Option[String]
 
 /// Whether the text has no characters.
 fn is_empty(text: local String) -> Bool
 
 /// Whether `part` appears in the text.
+///
+/// Also known as `includes`, `has`.
 fn contains(text: local String, part: local String) -> Bool
 
 /// Whether the text begins with `start`.
+///
+/// Also known as `has_prefix`.
 fn starts_with(text: local String, start: local String) -> Bool
 
 /// Whether the text ends with `end`.
+///
+/// Also known as `has_suffix`.
 fn ends_with(text: local String, end: local String) -> Bool
 
 /// The pieces of the text between the separators, from the left. Panics if the separator is empty;
@@ -10602,6 +11009,8 @@ fn split(text: local String, separator: local String) -> Array[String]
 /// assert("name=Ada=1".split_once("=") == Some(("name", "Ada=1")))
 /// assert("name".split_once("=") == None)
 /// ```
+///
+/// Also known as `cut`, `partition`.
 fn split_once(text: local String, separator: local String) -> Option[(String, String)]
 
 /// `split`, or `None` if the separator is empty.
@@ -10615,6 +11024,8 @@ fn checked_split_once(text: local String, separator: local String) -> Option[(St
 /// ```ml
 /// assert("one\ntwo\n".lines() == ["one", "two"])
 /// ```
+///
+/// Also known as `split_lines`, `splitlines`.
 fn lines(text: local String) -> Array[String]
 
 /// The text without spaces, tabs, and line ends at both ends.
@@ -10622,12 +11033,18 @@ fn lines(text: local String) -> Array[String]
 /// ```ml
 /// assert("  tea \n".trim() == "tea")
 /// ```
+///
+/// Also known as `strip`.
 fn trim(text: local String) -> String
 
 /// The text without spaces, tabs, and line ends at the start.
+///
+/// Also known as `trim_left`, `lstrip`.
 fn trim_start(text: local String) -> String
 
 /// The text without spaces, tabs, and line ends at the end.
+///
+/// Also known as `trim_right`, `rstrip`.
 fn trim_end(text: local String) -> String
 
 /// The text with every `part` changed to `new`, from the left. Panics if `part` is empty or the
@@ -10636,6 +11053,8 @@ fn trim_end(text: local String) -> String
 /// ```ml
 /// assert("1.000.000".replace(".", " ") == "1 000 000")
 /// ```
+///
+/// Also known as `replace_all`, `gsub`.
 fn replace(text: local String, part: local String, new: local String) -> String
 
 /// `replace`, or `None` if `part` is empty or the text cannot be that long.
@@ -10660,9 +11079,13 @@ fn repeat(text: local String, count: usize) -> String
 fn reverse(text: local String) -> String
 
 /// The text in capital letters, by the rules of Unicode that do not depend on a language.
+///
+/// Also known as `to_uppercase`, `to_upper_case`, `uppercase`, `upper`, `upcase`.
 fn to_upper(text: local String) -> String
 
 /// The text in small letters, by the rules of Unicode that do not depend on a language.
+///
+/// Also known as `to_lowercase`, `to_lower_case`, `lowercase`, `lower`, `downcase`.
 fn to_lower(text: local String) -> String
 
 /// The text without `start` at the beginning, or `None` if it does not begin with `start`.
@@ -10671,12 +11094,18 @@ fn to_lower(text: local String) -> String
 /// assert("v1.2".strip_prefix("v") == Some("1.2"))
 /// assert("1.2".strip_prefix("v") == None)
 /// ```
+///
+/// Also known as `remove_prefix`, `trim_prefix`.
 fn strip_prefix(text: local String, start: local String) -> Option[String]
 
 /// The text without `end` at the end, or `None` if it does not end with `end`.
+///
+/// Also known as `remove_suffix`, `trim_suffix`.
 fn strip_suffix(text: local String, end: local String) -> Option[String]
 
 /// The number of characters in the text.
+///
+/// Also known as `len`, `length`, `size`, `count`.
 fn char_count(text: local String) -> usize
 
 /// The first `count` characters, or the whole text if it has fewer.
@@ -10684,9 +11113,13 @@ fn char_count(text: local String) -> usize
 /// ```ml
 /// assert("Asterion".take(3) == "Ast")
 /// ```
+///
+/// Also known as `left`, `truncate`.
 fn take(text: local String, count: usize) -> String
 
 /// The text without its first `count` characters, or empty text if it has fewer.
+///
+/// Also known as `drop`.
 fn skip(text: local String, count: usize) -> String
 
 /// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
@@ -10696,6 +11129,8 @@ fn skip(text: local String, count: usize) -> String
 /// ```ml
 /// assert("7".pad_start(3, '0') == "007")
 /// ```
+///
+/// Also known as `pad_left`, `rjust`.
 fn pad_start(text: local String, count: usize, fill: Char) -> String
 
 /// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
@@ -10705,6 +11140,8 @@ fn pad_start(text: local String, count: usize, fill: Char) -> String
 /// ```ml
 /// assert("tea".pad_end(6, '.') == "tea...")
 /// ```
+///
+/// Also known as `pad_right`, `ljust`.
 fn pad_end(text: local String, count: usize, fill: Char) -> String
 
 /// `repeat`, or `None` if the text cannot be that long.
@@ -10724,6 +11161,8 @@ What only tests can do.
 /// Runs `body`, which has to panic, and gives the message of the panic. Only a test can call it.
 ///
 /// The `defer` expressions that are pending in `body` do not run, as in a program that panics.
+///
+/// Also known as `assert_throws`, `expect_panic`, `should_panic`.
 fn assert_panics[T, E](body: fn() -> T does E) -> String does E
 ```
 
@@ -10734,15 +11173,23 @@ TOML 1.0: reading text into `Json` or values through `Decode`, and writing `Json
 /// Reads TOML text into a `Json` value. A table becomes an object, an array of tables a list, and
 /// an integer that does not fit an `f64` exactly a text of its digits. A failure names the line
 /// and column.
+///
+/// Also known as `loads`.
 fn parse(text: local String) -> Json does Fail[DecodeError]
 
 /// Reads a value of a type from TOML text through `Decode`.
+///
+/// Also known as `deserialize`, `unmarshal`.
 fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
 
 /// Writes a JSON value as TOML text. The value at the top has to be an object.
+///
+/// Also known as `dumps`, `stringify`.
 fn to_text(json: local Json) -> String
 
 /// Writes a value of a type as TOML text through `Encode`.
+///
+/// Also known as `serialize`, `marshal`.
 fn encode_text[T: Encode](value: T) -> String
 ```
 
@@ -10837,6 +11284,8 @@ Functions for `u16`.
 
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
+///
+/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> u16 does Fail[ParseError]
 
 fn to_i32(value: u16) -> i32
@@ -10931,6 +11380,8 @@ Functions for `u32`.
 
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
+///
+/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> u32 does Fail[ParseError]
 
 fn to_i64(value: u32) -> i64
@@ -11025,6 +11476,8 @@ Functions for `u64`.
 
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
+///
+/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> u64 does Fail[ParseError]
 
 fn round_to_f64(value: u64) -> f64
@@ -11119,6 +11572,8 @@ Functions for `u8`.
 
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
+///
+/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> u8 does Fail[ParseError]
 
 fn to_i16(value: u8) -> i16
@@ -11213,6 +11668,8 @@ Functions for `usize`.
 
 ```ml
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
+///
+/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
 fn parse(text: local String) -> usize does Fail[ParseError]
 
 fn to_i64(value: usize) -> i64
@@ -11305,7 +11762,7 @@ fn checked_pow(value: usize, exponent: u32) -> Option[usize]
 ## `std/uuid`
 UUIDs: 128 bits that name something, such as the row of a table.
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
 
 ```ml
 /// Text that is not a UUID.
@@ -11317,9 +11774,13 @@ pub type UuidError = { text: String }
 ```ml
 /// Reads a UUID: 32 digits and letters from `a` to `f`, large or small, in groups of 8, 4, 4, 4,
 /// and 12 with `-` between them.
+///
+/// Also known as `from_string`, `from_str`.
 fn parse(text: String) -> Uuid does Fail[UuidError]
 
 /// A new UUID of random bits (version 4).
+///
+/// Also known as `v4`, `new_v4`, `random`, `generate`, `new`.
 fn new_random() -> Uuid does Random
 ```
 
@@ -11331,18 +11792,26 @@ failure.
 ```ml
 /// Reads YAML text into a `Json` value. `no`, `yes`, `on`, and `off` are text, as YAML 1.2 says.
 /// A text that holds more than one document is a failure; `parse_all` reads all of them.
+///
+/// Also known as `loads`.
 fn parse(text: local String) -> Json does Fail[DecodeError]
 
 /// Reads all documents of a YAML text, in order. An empty text has none.
 fn parse_all(text: local String) -> Array[Json] does Fail[DecodeError]
 
 /// Reads a value of a type from YAML text through `Decode`.
+///
+/// Also known as `deserialize`, `unmarshal`.
 fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
 
 /// Writes a JSON value as YAML text. Text is in double quotes, so `no` stays text.
+///
+/// Also known as `dumps`, `stringify`.
 fn to_text(json: local Json) -> String
 
 /// Writes a value of a type as YAML text through `Encode`.
+///
+/// Also known as `serialize`, `marshal`.
 fn encode_text[T: Encode](value: T) -> String
 ```
 
@@ -11352,7 +11821,7 @@ Time zones, by their names in the database of the IANA, such as `Europe/Stockhol
 A `Time` is a moment and has no zone. The functions here say what the calendars and clocks of a
 zone show at a moment, and at which moment they show something.
 
-- `Zone`, an opaque type. A time zone that the database has. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`.
+- `Zone`, an opaque type. A time zone that the database has. Also known as `TimeZone`, `Timezone`, `ZoneId`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`.
 
 ```ml
 /// A name that the database of time zones does not have.

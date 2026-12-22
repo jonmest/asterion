@@ -7,7 +7,7 @@ use asterion_resolve::{
 };
 use asterion_span::{FileId, ItemId, TextRange, TextSize};
 
-use crate::project::completion::{self, Asked, Candidate, CandidateKind, Found, Owner};
+use crate::project::completion::{Asked, Candidate, CandidateKind, Found, Owner};
 
 /// Whether the functions of a type are those that it can be the first argument of, as for
 /// `value.name()`, or all of them, as for `Type.name()`.
@@ -91,9 +91,8 @@ pub(crate) fn declared(definition: Definition) -> Option<(ItemId, CandidateKind)
 /// The names of a module that the file that asks can use.
 fn module(asked: &Asked<'_>, file: FileId) -> Vec<Candidate> {
     let items = asked.tree(file).items.iter();
-    let usable = items.filter(|item| {
-        completion::has_own_name(item) && item.visible_to(asked.from, &asked.kept.modules)
-    });
+    let usable = items
+        .filter(|item| item.has_own_name() && item.visible_to(asked.from, &asked.kept.modules));
     let candidates = usable.filter_map(|item| {
         let kind = match &item.kind {
             ItemKind::Function | ItemKind::ExternFunction(_) => CandidateKind::Function,

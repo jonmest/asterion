@@ -234,7 +234,7 @@ const NAMING: [(&str, &str); 5] = [
         "import std/json with Encode",
     ),
     (
-        "import std / path\n\nfn text() -> String { path.nam(\"a/b\") }",
+        "import std / path\n\nfn text() -> String { path.nme(\"a/b\") }",
         "`name`",
     ),
 ];

@@ -4,7 +4,7 @@
 use std::mem;
 
 use asterion_diag::{ErrorReported, Report};
-use asterion_resolve::{Constructor, Expr, ExprId, Field, Pattern, Payload, TypeDefinition};
+use asterion_resolve::{Constructor, Expr, ExprId, Field, Item, Pattern, Payload, TypeDefinition};
 use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -277,12 +277,19 @@ impl Checker<'_, '_> {
         } else {
             None
         };
-        let variants = item.map_or(&[][..], |item| item.variants(self.item.file));
         let (owner, text) = (self.writer().text(ty), self.text(name));
         let message = format!("`{owner}` has no variant called `{text}`");
         let report = Report::new(SpecRule::TYP_40, self.place(node), message);
-        let names = variants.iter().map(|variant| self.text(*variant));
-        self.report(asterion_resolve::did_you_mean(report, &text, names))
+        self.report(self.with_variant(report, &text, item))
+    }
+
+    /// Adds the variant of a type that may have been meant.
+    fn with_variant(&self, report: Report, written: &str, item: Option<&Item>) -> Report {
+        let (program, file) = (self.context.program(), self.item.file);
+        match item {
+            Some(item) => asterion_resolve::with_variant(report, written, item, &program, file),
+            None => report,
+        }
     }
 
     /// A type whose type arguments are still to be found out.
@@ -412,8 +419,7 @@ impl Checker<'_, '_> {
                 let (owner, text) = (self.text(item.name), self.text(name));
                 let message = format!("`{owner}` has no variant called `{text}`");
                 let report = Report::new(SpecRule::TYP_40, self.place(node), message);
-                let names = variants.iter().map(|variant| self.text(*variant));
-                asterion_resolve::did_you_mean(report, &text, names)
+                self.with_variant(report, &text, found)
             }
             Some(item) if variants.is_empty() && self.context.is_sum(item) => {
                 return Err(self.closed(item, node));

@@ -743,15 +743,14 @@ fn a_missing_method_suggests_related_names() {
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(
-        problems[0]
-            .contains("the functions of `String` that count are `byte_len()` and `char_count()`"),
+        problems[0].contains("`len` is called `byte_len` or `char_count` here"),
         "{}",
         problems[0]
     );
     let program = "fn f(items: List[i32]) -> usize { items.size() }";
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");
-    assert!(problems[0].contains("`len()`"), "{}", problems[0]);
+    assert!(problems[0].contains("`value.len()`"), "{}", problems[0]);
     let program = "fn f(text: String) -> u8 { text.byte_lne() }";
     let problems = Project::new(program).problems();
     assert_eq!(problems.len(), 1, "{problems:#?}");

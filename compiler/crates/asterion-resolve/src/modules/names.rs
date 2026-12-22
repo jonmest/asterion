@@ -30,6 +30,13 @@ impl<'program> Program<'program> {
         (self.trees)(id.file).item(id)
     }
 
+    /// Whether a declaration of the standard library is not for the file `from`. Nobody outside of
+    /// the library has to know that it is there.
+    #[must_use]
+    pub fn is_internal(&self, item: &Item, from: FileId) -> bool {
+        !item.visible_to(from, self.modules) && self.modules.is_in_library(item.id.file)
+    }
+
     pub(crate) fn text(&self, symbol: Symbol) -> String {
         self.symbols.text(symbol)
     }

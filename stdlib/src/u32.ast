@@ -27,6 +27,7 @@ extern "intrinsic" {
 }
 
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
+/// also: from_string, from_str, parse_int, value_of
 pub fn parse(text: local String) -> u32 does Fail[ParseError] {
   if !is_whole_number(text) {
     Fail.raise(ParseError.NotANumber)

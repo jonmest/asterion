@@ -173,7 +173,7 @@ impl Compilation {
         }
         let items = asked.tree(target).items.iter();
         let usable = items.filter(|item| {
-            completion_has_name(item)
+            item.has_own_name()
                 && item.visible_to(file, &asked.kept.modules)
                 && item.id.file != file
         });
@@ -464,30 +464,6 @@ impl<'analysis> Asked<'analysis> {
             }
         }
     }
-}
-
-/// Whether a declaration can be named on its own, not only through something else.
-pub(crate) fn has_own_name(item: &Item) -> bool {
-    if item.written_for.is_some() && item.kind == ItemKind::Function {
-        return false;
-    }
-    match item.kind {
-        ItemKind::Impl
-        | ItemKind::TraitFunction { .. }
-        | ItemKind::ImplFunction
-        | ItemKind::Test => false,
-        ItemKind::Function
-        | ItemKind::ExternFunction(_)
-        | ItemKind::Const
-        | ItemKind::Type(..)
-        | ItemKind::Trait
-        | ItemKind::Effect(_)
-        | ItemKind::EffectAlias => true,
-    }
-}
-
-fn completion_has_name(item: &Item) -> bool {
-    has_own_name(item)
 }
 
 fn item_kind(kind: &ItemKind) -> Option<CandidateKind> {

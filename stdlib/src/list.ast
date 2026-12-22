@@ -8,6 +8,7 @@ pub opaque type List[T] =
   | Link(T, List[T])
 
 /// The number of elements.
+/// also: length, size
 pub fn len[T](items: local List[T]) -> usize {
   let mut total: usize = 0
   let mut rest = items
@@ -32,6 +33,7 @@ pub fn is_empty[T](items: local List[T]) -> Bool {
 }
 
 /// The first element, or `None` if the list is empty.
+/// also: head, front
 pub fn first[T](items: local List[T]) -> Option[T] {
   match items {
     [] => None
@@ -40,6 +42,7 @@ pub fn first[T](items: local List[T]) -> Option[T] {
 }
 
 /// The last element, or `None` if the list is empty.
+/// also: back, peek
 pub fn last[T](items: local List[T]) -> Option[T] {
   match items {
     [] => None
@@ -77,6 +80,7 @@ pub fn find[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Opti
 
 /// The position of the first element for which `condition` is true, counted from zero, or `None`
 /// if none fits.
+/// also: index_of, find_index
 pub fn position[T, E](
   items: local List[T],
   condition: fn(T) -> Bool does E,
@@ -97,6 +101,7 @@ pub fn position[T, E](
 }
 
 /// Whether `condition` is true for at least one element.
+/// also: some, exists
 pub fn any[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Bool does E {
   let mut rest = items
   while true {
@@ -112,6 +117,7 @@ pub fn any[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Bool 
 }
 
 /// Whether `condition` is true for every element.
+/// also: every
 pub fn all[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Bool does E {
   let mut rest = items
   while true {
@@ -143,6 +149,7 @@ pub fn count[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> usi
 }
 
 /// Whether `item` is one of the elements.
+/// also: includes, has
 pub fn contains[T: Eq](items: local List[T], item: local T) -> Bool {
   let mut rest = items
   while true {
@@ -218,6 +225,7 @@ pub fn map[A, B, E](items: local List[A], change: fn(A) -> B does E) -> List[B] 
 }
 
 /// Keeps the elements for which `condition` is true.
+/// also: where, retain
 pub fn filter[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> List[T] does E {
   let mut done: List[T] = []
   let mut rest = items
@@ -234,6 +242,7 @@ pub fn filter[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Li
 }
 
 /// Changes each element into a list, and joins the results in order.
+/// also: concat_map
 pub fn flat_map[A, B, E](items: local List[A], change: fn(A) -> List[B] does E) -> List[B] does E {
   let mut done: List[B] = []
   let mut rest = items
@@ -265,6 +274,7 @@ fn prepend_reversed[T](items: local List[T], onto: List[T]) -> List[T] {
 }
 
 /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+/// also: reduce, foldl, inject, aggregate
 pub fn fold[T, R, E](items: local List[T], start: R, combine: fn(R, T) -> R does E) -> R does E {
   let mut result = start
   let mut rest = items
@@ -281,11 +291,13 @@ pub fn fold[T, R, E](items: local List[T], start: R, combine: fn(R, T) -> R does
 }
 
 /// A list with the elements of `items`, and then those of `others`.
+/// also: extend, append_all
 pub fn concat[T](items: local List[T], others: List[T]) -> List[T] {
   prepend_reversed(reverse(items), others)
 }
 
 /// A list with the same elements in the opposite order.
+/// also: reversed
 pub fn reverse[T](items: local List[T]) -> List[T] {
   let mut done: List[T] = []
   let mut rest = items
@@ -302,6 +314,7 @@ pub fn reverse[T](items: local List[T]) -> List[T] {
 }
 
 /// The first `count` elements, or all elements if there are fewer.
+/// also: limit
 pub fn take[T](items: local List[T], count: usize) -> List[T] {
   let mut done: List[T] = []
   let mut rest = items
@@ -321,6 +334,7 @@ pub fn take[T](items: local List[T], count: usize) -> List[T] {
 }
 
 /// The elements after the first `count`, or an empty list if there are fewer.
+/// also: drop, slice_from
 pub fn skip[T](items: List[T], count: usize) -> List[T] {
   let mut rest = items
   let mut left = count
@@ -356,6 +370,7 @@ pub fn zip[A, B](items: List[A], others: List[B]) -> List[(A, B)] {
 }
 
 /// Pairs of each element's position, counted from zero, and the element itself.
+/// also: with_index, indexed, each_with_index
 pub fn enumerate[T](items: local List[T]) -> List[(usize, T)] {
   let mut done: List[(usize, T)] = []
   let mut rest = items
@@ -374,11 +389,13 @@ pub fn enumerate[T](items: local List[T]) -> List[(usize, T)] {
 }
 
 /// The elements ordered from smallest to largest. Equal elements keep their order.
+/// also: sorted
 pub fn sort[T: Ord](items: local List[T]) -> List[T] {
   items.to_array().sort().to_list()
 }
 
 /// The elements ordered by `compare`. Equal elements keep their order.
+/// also: sorted_by, sort_with
 pub fn sort_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> List[T] {
   items.to_array().sort_by(compare).to_list()
 }
@@ -388,9 +405,11 @@ extern "intrinsic" {
 }
 
 /// An array with the same elements.
+/// also: collect
 pub fn to_array[T](items: local List[T]) -> Array[T] { array_from_list(items) }
 
 /// The first value that `change` gives as `Some`, or `None` if it never does.
+/// also: map_first
 pub fn find_map[A, B, E](
   items: local List[A],
   change: fn(A) -> Option[B] does E,
@@ -409,6 +428,7 @@ pub fn find_map[A, B, E](
 }
 
 /// Changes each element into an `Option`, and keeps the values of the `Some` ones.
+/// also: compact_map, map_not_null
 pub fn filter_map[A, B, E](
   items: local List[A],
   change: fn(A) -> Option[B] does E,
@@ -431,6 +451,7 @@ pub fn filter_map[A, B, E](
 }
 
 /// A list with the elements of each inner list, in order.
+/// also: flat
 pub fn flatten[T](items: local List[List[T]]) -> List[T] {
   let mut done: List[T] = []
   let mut rest = items
@@ -448,6 +469,7 @@ pub fn flatten[T](items: local List[List[T]]) -> List[T] {
 
 /// A pair of the elements for which `condition` is true and those for which it is false, each in
 /// order.
+/// also: split_by
 pub fn partition[T, E](
   items: local List[T],
   condition: fn(T) -> Bool does E,
@@ -472,6 +494,7 @@ pub fn partition[T, E](
 }
 
 /// The elements ordered by the key that `key` gives. Elements with equal keys keep their order.
+/// also: order_by
 pub fn sort_by_key[T, K: Ord](items: local List[T], key: fn(T) -> K) -> List[T] {
   items.to_array().sort_by_key(key).to_list()
 }
@@ -522,6 +545,7 @@ pub fn max_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[
 
 /// The total of all elements with `+`, or `None` if there are no elements. Panics if an addition
 /// does not fit; `checked_sum` gives `None` instead.
+/// also: total
 pub fn sum[T: Add](items: local List[T]) -> Option[T] {
   match items {
     [] => None
@@ -567,6 +591,7 @@ pub fn checked_sum[T: CheckedAdd](items: local List[T]) -> Option[T] {
 }
 
 /// The elements joined with `separator` between them.
+/// also: implode, intercalate
 pub fn join(items: local List[String], separator: local String) -> String {
   String.join(separator, items.to_array())
 }

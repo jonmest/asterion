@@ -9,7 +9,8 @@ use crate::modules::item_tree::{Foreign, Import, Item, ItemKind, ItemTree, Visib
 use crate::modules::layers::LayerDenial;
 use crate::modules::names::{Definition, Program};
 use crate::modules::packages::OnlyForTests;
-use crate::modules::suggest;
+use crate::modules::suggest::Listing;
+use crate::modules::{other_names, suggest};
 
 /// The names that a module declares and imports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,7 +189,8 @@ impl Builder<'_> {
             return;
         }
         let without = module.and_then(|file| {
-            let denial = modules.import_without_target(self.file, &import.path, file)?;
+            let denial =
+                modules.import_without_target(self.file, &import.path, file)?;
             Some(denial.report(at(import.node)))
         });
         if let Some(report) = without {
@@ -296,7 +298,8 @@ impl Builder<'_> {
         let text = self.program.text(name);
         let items = tree.items.iter();
         let mut named = items.filter(|item| item.id.name == name && item.has_own_name());
-        let Some(item) = named.next() else {
+        let is_for_all = |item: &&Item| !self.program.is_internal(item, self.file);
+        let Some(item) = named.next().filter(is_for_all) else {
             return Err(Box::new(self.not_declared(module, name, place)));
         };
         if item.visibility == Visibility::Private {
@@ -327,18 +330,22 @@ impl Builder<'_> {
         }
         let message = format!("`{}` does not declare `{text}`", module.path);
         let report = Report::new(SpecRule::MOD_08, place, message);
+        let tree = (self.program.trees)(module.file);
+        let others = tree.known_as(&text, self.file, self.program.modules);
+        let others = others.map(|other| other.real(self.program.symbols));
+        if let Some(called) = other_names::called(&text, &others.collect::<Vec<_>>()) {
+            return report.note(called);
+        }
         if let Some(advice) = missing.advice() {
             return advice.on(report);
         }
-        let tree = (self.program.trees)(module.file);
         let visible = tree.items.iter();
-        let visible =
-            visible.filter(|item| item.has_own_name() && item.visibility != Visibility::Private);
-        suggest::did_you_mean(
-            report,
-            &text,
-            visible.map(|item| self.program.text(item.id.name)),
-        )
+        let visible = visible
+            .filter(|item| item.has_own_name() && item.visible_to(self.file, self.program.modules));
+        let names: Vec<_> = visible
+            .map(|item| self.program.text(item.id.name))
+            .collect();
+        suggest::nearest(report, &text, &names, Listing::Few)
     }
 }
 

@@ -123,10 +123,15 @@ impl Checker<'_, '_> {
         if !self.can_add_deriving(item, of) {
             return report;
         }
-        report.label(
-            self.context.name_of(item),
-            format!("add `deriving ({derived})` to this type"),
-        )
+        let label = format!("add `deriving ({derived})` to this type");
+        let report = report.label(self.context.name_of(item), label);
+        if derived != "Debug" {
+            return report;
+        }
+        let name = self.text(item.name);
+        report.note(format!(
+            "then `.debug()` gives its text for developers; for people, write `impl Display for {name}`"
+        ))
     }
 
     /// The trait to derive for the expression that needs `of`, if one can be added.
@@ -152,9 +157,7 @@ impl Checker<'_, '_> {
         if self.context.prelude_trait("Ord") == Some(of) && is_binary(&ordering) {
             return Some("Ord");
         }
-        let is_display = self.context.prelude_trait("Display") == Some(of)
-            && matches!(content, Expr::Display(_));
-        is_display.then_some("Debug")
+        (self.context.prelude_trait("Display") == Some(of)).then_some("Debug")
     }
 
     /// Whether `item` is a record or variant of this package that `deriving` can add `of` to.

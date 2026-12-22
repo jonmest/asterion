@@ -6,16 +6,20 @@ extern "intrinsic" {
 }
 
 /// The number of the character in Unicode: `'a'.code()` is 97.
+/// also: ord, code_point, to_code
 pub fn code(character: Char) -> u32 { char_code(character) }
 
 /// The character with a number in Unicode. There is none for numbers above `0x10FFFF`, and for
 /// those from `0xD800` to `0xDFFF`, which are halves of a character.
+/// also: chr, from_code_point
 pub fn from_code(code: u32) -> Option[Char] { char_from_code(code) }
 
 /// Whether the character is one of `0` to `9`.
+/// also: is_numeric, is_number, is_ascii_digit
 pub fn is_digit(character: Char) -> Bool { character >= '0' && character <= '9' }
 
 /// Whether the character is one of the spaces, tabs, and line ends that `trim` removes.
+/// also: is_space, is_blank
 pub fn is_whitespace(character: Char) -> Bool {
   character == ' ' || character == '\t' || character == '\n' || character == '\r'
 }

@@ -20,6 +20,7 @@ main.ast:3 error[MOD-08] `std/clock` does not declare `print_line`
 main.ast:3 error[MOD-08] `std/clock` does not declare `Some`
   help: every module knows `Some`: leave it out of the import
 main.ast:3 error[MOD-08] `std/clock` does not declare `Nowhere`
+  it has `Clock`, `Duration`, `DurationError`, `DurationParts`, `Time`, `TimeError`, `TimeProblem`, `Weekday`
 main.ast:4 error[TYP-40] `Null` cannot be imported on its own
   help: `Null` is a variant of `Json` in `std/json`: write `import std/json with encode, Json`, and then `Json.Null`, or only `Null` where its type is known
 main.ast:4 error[TYP-40] `encode` cannot be imported on its own
@@ -40,7 +41,6 @@ uses.ast:4 error[MOD-24] there is no name called `filled` here
 uses.ast:5 error[MOD-24] `http` does not declare `Json`
   help: `Json` is in `std/json`: write `import std/json with Json` at the top of the file
 uses.ast:5 error[MOD-24] `http` does not declare `sleep`
-  help: `sleep` is an operation of the effect `Async` in `std/async`: write `import std/async with Async` at the top of the file, and then `Async.sleep`
 uses.ast:6 error[MOD-24] `Gzip` is not imported here
   help: `Gzip` is a variant of `Format` in `std/compress`: write `import std/compress with Format` at the top of the file, and then `Format.Gzip`, or only `Gzip` where its type is known
 uses.ast:7 error[MOD-24] there is no name called `count` here

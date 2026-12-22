@@ -159,7 +159,7 @@ fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { x.prepend_reversed([]) }
 fn c(x: List[i32]) -> List[i32] { x.filtr(fn(n) n > 1) }
 fn d(x: List[i32]) -> List[String] { x.map(fn(n) n + 1) }
-=> main:3 error[EXP-39] `x.prepend_reversed([])`: `prepend_reversed` is private to the module of `List`
+=> main:3 error[EXP-39] `x.prepend_reversed([])`: there is no function `prepend_reversed` for the type `List`
 => main:4 error[EXP-39] `x.filtr(fn(n) n > 1)`: there is no function `filtr` for the type `List` (did you mean `filter`?)
 => main:5 error[TYP-15] `n + 1`: this should be `String`, but is `i32` (this is the result of the closure) (`i32` can be shown as text: write `value.display()` or `"${value}"`)
 

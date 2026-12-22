@@ -8,14 +8,20 @@ import std/set with Set
 import std/testing with differences
 
 /// A value that may be missing.
+/// also: Optional, Maybe, Nullable
 pub type Option[T] =
+  /// also: Just
   | Some(T)
+  /// also: Nothing, Null, Nil
   | None
   deriving (Eq, Debug)
 
 /// The result of something that can fail.
+/// also: Either
 pub type Result[T, E] =
+  /// also: Success
   | Ok(T)
+  /// also: Error, Failure
   | Err(E)
   deriving (Eq, Debug)
 
@@ -43,11 +49,13 @@ pub type Ordering =
   deriving (Eq, Ord, Debug)
 
 /// Types whose values can be equal. `==` and `!=` call it.
+/// also: Equatable, PartialEq
 pub trait Eq {
   fn eq(local self, other: local Self) -> Bool
 }
 
 /// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it.
+/// also: Comparable, PartialOrd
 pub trait Ord: Eq {
   fn compare(local self, other: local Self) -> Ordering
 }
@@ -83,6 +91,7 @@ pub trait Neg {
 }
 
 /// Types whose values can be written as text for people. `"${value}"` calls it.
+/// also: Show, ToString
 pub trait Display {
   fn display(local self) -> String
 }
@@ -105,6 +114,7 @@ pub trait Iter {
 
 /// Functions with this effect can fail. `try` catches the failure.
 pub effect Fail[E] {
+  /// also: throw, fail
   fn raise(err: E) -> Never
 }
 
@@ -126,6 +136,7 @@ extern "intrinsic" {
 // The compiler calls the twin when the caller is not in the standard library.
 
 /// Stops the program, because it has a bug. The message also says where the call is.
+/// also: abort, unreachable, crash
 pub fn panic(message: local String) -> Never { stop(message) }
 
 /// Stops the program with a message, and then the path of the file and the line at `place`. Without
@@ -690,6 +701,7 @@ impl Step for u64 { fn after(self) -> Self { self + 1 } }
 impl Step for usize { fn after(self) -> Self { self + 1 } }
 
 /// Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it.
+/// also: Interval
 pub opaque type Range[T] = { from: T, to: T, has_end: Bool }
 
 /// `from..to`

@@ -298,11 +298,13 @@ pub fn take[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError] {
 }
 
 /// Adds to the number of a key, which is 0 if there is none, and gives the sum.
+/// also: incr, increment
 pub fn increase(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError] {
   ask(cmd"incrby ${key} ${by}")
 }
 
 /// Removes a key with everything in it, and says whether it was there.
+/// also: del, delete
 pub fn remove(key: String) -> Bool does Redis, Fail[RedisError] { ask(cmd"unlink ${key}") }
 
 /// Removes several keys, and gives the number of those that were there.
@@ -314,6 +316,7 @@ pub fn remove_all(keys: Array[String]) -> usize does Redis, Fail[RedisError] {
 pub fn has(key: String) -> Bool does Redis, Fail[RedisError] { ask(cmd"exists ${key}") }
 
 /// Says when a key is gone, and gives whether it is there now.
+/// also: expire
 pub fn set_end(key: String, ends: Ends) -> Bool does Redis, Fail[RedisError] {
   match ends {
     Never => {

@@ -5,6 +5,7 @@ import std/clock with Clock, Duration, Time
 /// Waiting for a timer.
 pub effect Async {
   /// Waits for at least `duration`. A negative duration is as long as none.
+  /// also: delay, pause
   fn sleep(duration: Duration) -> Unit
 }
 
@@ -12,9 +13,11 @@ pub effect Async {
 pub opaque type Scope[E] = fn() -> Unit does E
 
 /// A task whose result has type `T`.
+/// also: Promise, Future, Thread
 pub opaque type Task[T] = fn() -> T
 
 /// A lock that lets only one task at a time run code under it.
+/// also: Mutex
 pub opaque type Lock = {}
 
 /// A line of values of type `T` that tasks send each other, made for a scope.
@@ -64,11 +67,13 @@ extern "intrinsic" {
 }
 
 /// Runs `body` with a new scope, and waits until `body` and every task in the scope have ended.
+/// also: nursery, task_group
 pub fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E) {
   async_scope(body)
 }
 
 /// Starts `task` in `scope` and gives a `Task` to wait for its result.
+/// also: launch, go
 pub fn spawn[T, E](
   scope: local Scope[E],
   task: kept fn() -> T does (Async, E),
@@ -82,13 +87,16 @@ pub fn start[E](scope: local Scope[E], task: kept fn() -> Unit does (Async, E)) 
 }
 
 /// Waits until `task` ends and gives its result.
+/// also: await, join
 pub fn wait[T](task: Task[T]) -> T does Async { async_wait(task) }
 
 /// Stops the task if it has been cancelled, and lets other tasks take a turn.
+/// also: yield
 pub fn check() -> Unit does Async { async_check() }
 
 /// Runs `body` and gives `Some` with its result, or cancels `body` and gives `None` when `limit`
 /// is up.
+/// also: with_timeout
 pub fn timeout[T, E](
   limit: Duration,
   body: fn() -> T does (Async, E),
@@ -108,6 +116,7 @@ pub fn simulate_at[T, E](start: Time, body: fn() -> T does (Async, Clock, E)) ->
 }
 
 /// Makes a lock that lets only one task at a time run code under it.
+/// also: mutex
 pub fn lock() -> Lock does Async { async_lock() }
 
 /// Waits until no other task runs code under `lock`, runs `body`, and gives its result.
@@ -132,6 +141,7 @@ pub fn send[T](channel: Channel[T], value: T) -> Unit does (Async, Fail[Closed])
 pub fn receive[T](channel: Channel[T]) -> Option[T] does Async { async_receive(channel) }
 
 /// Closes `channel`: no value can be sent any more, and the values in it can still be received.
+/// also: finish
 pub fn close[T](channel: Channel[T]) -> Unit does Async { async_close(channel) }
 
 /// Puts `value` into `channel` if a task waits for it or there is room, and never waits. Gives

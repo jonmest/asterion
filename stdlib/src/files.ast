@@ -91,14 +91,19 @@ pub effect Files {
   /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
   fn close(file: File) -> Unit
   /// Describes a file or folder.
+  /// also: stat, metadata
   fn info(path: String) -> Info does Fail[FileError]
   /// The names in a folder, without the path, in the order of `Ord` for `String`.
+  /// also: read_dir, readdir, list_files
   fn list(path: String) -> Array[String] does Fail[FileError]
   /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
+  /// also: mkdir, create_dir, make_dir
   fn create_folder(path: String) -> Unit does Fail[FileError]
   /// Gives a file or folder a new path, and replaces a file that has this path.
+  /// also: move
   fn rename(from: String, to: String) -> Unit does Fail[FileError]
   /// Deletes a file, or a folder that is empty.
+  /// also: delete, unlink
   fn remove(path: String) -> Unit does Fail[FileError]
 }
 
@@ -146,6 +151,7 @@ pub fn opened[T, E](
 }
 
 /// The whole content of a file.
+/// also: read, read_file
 pub fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError] {
   opened(path, Read, fn(file) {
     let mut all: Array[u8] = []
@@ -159,6 +165,7 @@ pub fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError] {
 }
 
 /// The whole content of a file. Fails with `NotText` if it is not UTF-8.
+/// also: read, read_file, read_to_string, slurp
 pub fn read_text(path: String) -> String does Files, Fail[FileError] {
   let parts = opened(path, Read, fn(file) { read_text_parts(file, path) })
   String.join("", parts.reverse().to_array())
@@ -235,6 +242,7 @@ fn incomplete_tail(bytes: local Array[u8]) -> Option[usize] {
 }
 
 /// Writes text to a file as UTF-8.
+/// also: write, write_file
 pub fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError] {
   Files.write(file, text.to_bytes())
 }
@@ -289,6 +297,7 @@ fn with_closing(
 }
 
 /// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed.
+/// also: append
 pub fn append_text(path: String, text: local String) -> Unit does Files, Fail[FileError] {
   opened(path, Append, fn(file) Files.write(file, text.to_bytes()))
 }
@@ -310,6 +319,7 @@ pub fn copy(from: String, to: String) -> Unit does Files, Fail[FileError] {
 
 /// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
 /// Links are in it and are not followed, so a circle of links is no problem.
+/// also: walk_dir, list_recursive, glob
 pub fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError] {
   let mut found: Array[Entry] = []
   let mut left = FileSystem.entries(path).to_list()
@@ -326,6 +336,7 @@ pub fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError] {
 
 /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
 /// stays. Does nothing if there is nothing at `path`.
+/// also: remove_dir_all, delete_all, rmtree
 pub fn remove_all(path: String) -> Unit does Files, FileSystem, Fail[FileError] {
   match try Files.remove(path) {
     Ok(_) => ()
@@ -343,6 +354,7 @@ pub fn remove_all(path: String) -> Unit does Files, FileSystem, Fail[FileError] 
 
 /// Runs `body` with the path of a new empty folder that only the user can open, and removes the
 /// folder with everything in it however `body` ends.
+/// also: temp_dir, tempdir, mkdtemp
 pub fn with_temporary_folder[T, E](
   body: fn(String) -> T does (Files, FileSystem, E),
 ) -> T does Files, FileSystem, Fail[FileError], E {

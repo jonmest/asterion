@@ -83,6 +83,7 @@ impl Debug for Field {
 
 /// Writes an entry with the level `Debug`. It is not named `debug`, which is the function of the trait
 /// `Debug` for an entry.
+/// also: debug, trace, verbose
 pub fn detail(message: String, fields: Array[Field]) -> Unit does Log {
   Log.write(Entry { level: Debug, message, fields })
 }
@@ -93,6 +94,7 @@ pub fn info(message: String, fields: Array[Field]) -> Unit does Log {
 }
 
 /// Writes an entry with the level `Warning`.
+/// also: warn
 pub fn warning(message: String, fields: Array[Field]) -> Unit does Log {
   Log.write(Entry { level: Warning, message, fields })
 }

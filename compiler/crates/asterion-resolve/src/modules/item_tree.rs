@@ -7,6 +7,7 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
 use crate::code::literals;
+use crate::modules::other_names::{self, OtherName};
 use crate::modules::packages::Modules;
 use crate::source_map;
 use crate::source_map::{Declaration, Numbers, Parent};
@@ -20,6 +21,8 @@ pub struct ItemTree {
     pub imports: Vec<Import>,
     /// The declarations, in the order of the text.
     pub items: Vec<Item>,
+    /// What people may call them instead, in the order of the text (MOD-32).
+    pub other_names: Vec<OtherName>,
 }
 
 /// `import domain/order with Order`
@@ -187,7 +190,8 @@ impl Item {
     }
 
     /// Whether code can refer to this declaration by its name alone.
-    pub(crate) fn has_own_name(&self) -> bool {
+    #[must_use]
+    pub fn has_own_name(&self) -> bool {
         // `Notes.through` is found only through its effect (EXP-40).
         if self.written_for.is_some() && self.kind == ItemKind::Function {
             return false;
@@ -251,6 +255,7 @@ pub fn item_tree(source: &ast::SourceFile, file: FileId, symbols: &SymbolTable) 
         imports_id: source_map::imports_id(file, symbols),
         imports: imports.collect(),
         items: items.iter().map(|item| lower_item(item, symbols)).collect(),
+        other_names: other_names::all(&items, symbols),
     }
 }
 

@@ -5,10 +5,13 @@ pub effect Console {
   /// Writes text to the standard output.
   fn print(text: String) -> Unit
   /// Writes text to the standard output, and a line end after it.
+  /// also: println, writeln, log
   fn print_line(text: String) -> Unit
   /// The next line of the standard input, without its line end. `None` at the end of the input.
+  /// also: readline, input, prompt
   fn read_line() -> Option[String]
   /// The rest of the standard input.
+  /// also: read_to_end, read_to_string
   fn read_all() -> String
 }
 
@@ -28,6 +31,7 @@ pub fn print[T: Display](value: local T) -> Unit does Console { Console.print(va
 /// Writes the text of a value for people, its `Display`, and a line end after it. The prelude has
 /// this function, so `print_line(12)` needs no import. For a value with only `Debug`, such as an
 /// array, write `print_line(items.debug())`.
+/// also: println, printf, puts, writeln
 pub fn print_line[T: Display](value: local T) -> Unit does Console {
   Console.print_line(value.display())
 }

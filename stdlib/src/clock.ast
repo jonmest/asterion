@@ -1,6 +1,7 @@
 /// The time of the system, and moments as text and as dates in UTC.
 
 /// A moment: the milliseconds since the start of 1970 in UTC.
+/// also: Instant, Timestamp
 pub opaque type Time = i64
   deriving (Eq, Ord)
 
@@ -48,6 +49,7 @@ impl Display for TimeError {
 }
 
 /// The milliseconds from the start of 1970 in UTC to a moment.
+/// also: to_unix_millis, epoch_millis, timestamp
 pub fn unix_millis(time: local Time) -> i64 {
   let Time(millis) = time
   millis
@@ -150,6 +152,7 @@ fn millis_of_unit(number: String, size: i64) -> i64 does Fail[Unit] {
 }
 
 /// The length of time in milliseconds.
+/// also: as_millis, total_millis
 pub fn to_millis(duration: local Duration) -> i64 {
   let Duration(count) = duration
   count
@@ -225,6 +228,7 @@ pub fn checked_add(duration: local Duration, other: local Duration) -> Option[Du
 
 /// The moment that is `duration` later. Panics if the result is not a `Time`; `checked_plus` gives
 /// `None` instead.
+/// also: add
 pub fn plus(time: local Time, duration: local Duration) -> Time {
   Time(time.unix_millis() + duration.to_millis())
 }
@@ -238,6 +242,7 @@ pub fn checked_plus(time: local Time, duration: local Duration) -> Option[Time] 
 }
 
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
+/// also: elapsed, duration_since
 pub fn since(later: local Time, earlier: local Time) -> Duration {
   millis(later.unix_millis() - earlier.unix_millis())
 }

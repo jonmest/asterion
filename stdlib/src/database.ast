@@ -320,6 +320,7 @@ pub fn answered[T, E](
 /// Runs `body` as one transaction: its changes are kept together when it ends, and taken back if
 /// it fails, panics, or is cancelled. Inside another transaction, only the changes of `body` are
 /// taken back.
+/// also: with_transaction, begin
 pub fn transaction[T, E](
   body: fn() -> T does (Database, E),
 ) -> T does Database, Fail[DatabaseError], E {
@@ -376,16 +377,19 @@ fn each(rows: local Rows) -> Array[Row] {
 }
 
 /// Runs a query and reads each row of its answer.
+/// also: all, fetch_all, query_all, select
 pub fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError] {
   Database.run(None, query).each().map(fn(row) T.from_row(row))
 }
 
 /// Runs a query whose answer is one row. Fails with `NoRow` or `ManyRows` if it is not.
+/// also: fetch_one, query_one, get_one, single
 pub fn one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError] {
   maybe(query).or_fail(NoRow)
 }
 
 /// Runs a query whose answer is one row or none. Fails with `ManyRows` if it is not.
+/// also: fetch_optional, query_optional, first, query_row
 pub fn maybe[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError] {
   let rows = Database.run(None, query).each()
   if rows.len() > 1 { Fail.raise(ManyRows(rows.len())) }
@@ -415,6 +419,7 @@ pub fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError
 }
 
 /// Runs a statement and gives the number of rows that it changed, or found.
+/// also: run, exec
 pub fn execute(query: Query) -> usize does Database, Fail[DatabaseError] {
   Database.run(None, query).count
 }

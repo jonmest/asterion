@@ -12,12 +12,18 @@ extern "intrinsic" {
 }
 
 /// A JSON value. The fields of an object keep their order.
+/// also: JsonValue
 pub type Json =
   | Null
+  /// also: boolean, Bool
   | Boolean(Bool)
+  /// also: number
   | Number(f64)
+  /// also: string, String
   | Text(String)
+  /// also: array
   | List(Array[Json])
+  /// also: object, dict
   | Object(Array[(String, Json)])
   deriving (Eq, Debug)
 
@@ -75,6 +81,7 @@ fn together(mistakes: Array[DecodeError]) -> DecodeError {
 fn deepest() -> usize { 128 }
 
 /// Reads a JSON value from text.
+/// also: loads
 pub fn parse(text: local String) -> Json does Fail[DecodeError] {
   let characters = text.chars()
   let (json, end) = value(characters, space(characters, 0), 0)
@@ -89,6 +96,7 @@ pub fn parse(text: local String) -> Json does Fail[DecodeError] {
 /// `\\`, `\n`, `\r`, `\t`, and `\u00` with two small hex digits for another character before the
 /// space in a string, and a number as `null` if JSON does not have it, a whole number below 10^15
 /// without `.`, and another one as its text.
+/// also: dumps, stringify
 pub fn to_text(json: local Json) -> String { json_text(json) }
 
 /// The value of the field `name` of an object.
@@ -108,6 +116,7 @@ pub fn field(json: local Json, name: local String) -> Option[Json] {
 }
 
 /// Types whose values can be written as JSON (TYP-26).
+/// also: Serialize, Serializable, ToJson
 pub trait Encode {
   /// Returns the JSON value of `self`.
   fn encode(self) -> Json
@@ -122,6 +131,7 @@ pub trait Encode {
 }
 
 /// Types whose values can be read from JSON (TYP-26).
+/// also: Deserialize, Deserializable, FromJson
 pub trait Decode {
   /// Reads a value of this type from `json`. Fails with `DecodeError` if `json` is not a value of
   /// this type.
@@ -135,9 +145,11 @@ pub trait Decode {
 }
 
 /// Writes a value as JSON text.
+/// also: serialize, marshal
 pub fn encode_text[T: Encode](value: T) -> String { value.encode().to_text() }
 
 /// Reads a value from JSON text.
+/// also: deserialize, unmarshal
 pub fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError] {
   T.decode(parse(text))
 }

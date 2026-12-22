@@ -3,6 +3,7 @@
 import std/number with ParseError
 
 /// A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value.
+/// also: BigDecimal, Money, Numeric
 ///
 /// The digits start with the last one. There are no zeros at either end of them, and zero is not
 /// negative, so each number has one form.
@@ -31,6 +32,7 @@ pub fn from(number: i64) -> Decimal {
 
 /// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
 /// spaces, and there are digits on both sides of a `.`.
+/// also: from_string, from_str
 pub fn parse(text: local String) -> Decimal does Fail[ParseError] {
   let characters = text.chars()
   let negative = characters.len() > 0 && characters[0] == '-'
@@ -71,6 +73,7 @@ pub fn parse(text: local String) -> Decimal does Fail[ParseError] {
 pub fn decimal_places(value: local Decimal) -> usize { value.places }
 
 /// The number with exactly `places` digits after the `.`, such as `1.50`.
+/// also: to_fixed
 pub fn with_places(value: local Decimal, places: usize) -> String does Fail[DecimalError] {
   if value.places > places {
     Fail.raise(DecimalError.TooManyPlaces)
@@ -80,6 +83,7 @@ pub fn with_places(value: local Decimal, places: usize) -> String does Fail[Deci
 
 /// The nearest number with at most `places` digits after the `.`. In the middle between two, it is
 /// the one that is further from 0: `2.345` with two places is `2.35`.
+/// also: round
 pub fn rounded(value: local Decimal, places: usize) -> Decimal {
   // With so few places, there is nothing to round, and the division would only take time.
   if value.places <= places {
@@ -91,6 +95,7 @@ pub fn rounded(value: local Decimal, places: usize) -> Decimal {
 
 /// `value / divisor`, rounded to `places` digits after the `.` as `rounded` does. `None` if
 /// `divisor` is 0.
+/// also: div, divide
 pub fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal] {
   if is_empty(divisor.digits) { return None }
   // Whole numbers with the same quotient, times 10 to the power of `places`.

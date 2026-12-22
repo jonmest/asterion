@@ -15,7 +15,8 @@ use crate::modules::elsewhere::Missing;
 use crate::modules::item_tree::{Item, Visibility};
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Definition, Names, Primitive};
-use crate::modules::{module_scope, suggest};
+use crate::modules::suggest::Listing;
+use crate::modules::{module_scope, other_names, suggest};
 use crate::signature::Binding;
 use crate::source_map::{Declaration, Numbers, Parent};
 use crate::types::{ParamId, TypeId, TypeRef};
@@ -208,40 +209,53 @@ impl<'program> Lowering<'program> {
         }
         let text = token.text();
         let place = self.place(self.node(token.clone()));
-        let foreign = suggest::foreign(text);
-        let is_called = after(token) == After::Arguments;
-        if (foreign.is_none() || !is_called)
-            && let Some(report) = self.not_imported(token, place)
-        {
-            return self.diagnostics.error(report);
-        }
         let message = format!("there is no {what} called `{text}` here");
-        if let Some(advice) = foreign {
-            let report = Report::new(SpecRule::MOD_24, place, message).note(advice);
+        let report = Report::new(SpecRule::MOD_24, place, message);
+        if let Some(report) = self.told_apart(token, &report) {
             return self.diagnostics.error(report);
         }
+        let is_upper = |name: &str| name.starts_with(|first: char| first.is_ascii_uppercase());
         let own = self.names.own.names().iter();
         let prelude = self.names.prelude.into_iter().flat_map(ModuleScope::names);
         // The modules that the prelude imports cannot be used here.
         let prelude = prelude.filter(|name| self.names.find(**name).is_some());
         let names = own.chain(prelude).chain(&self.type_params).chain(more);
-        let is_upper = |name: &str| name.starts_with(|first: char| first.is_ascii_uppercase());
         let primitives = Primitive::ALL.map(|primitive| primitive.name().to_owned());
         let candidates = names
             .map(|name| self.text(*name))
             .chain(primitives)
             .chain(["Array".to_owned()])
             .filter(|name| is_upper(name) == is_upper(text));
-        let report = suggest::did_you_mean(
-            Report::new(SpecRule::MOD_24, place, message),
-            text,
-            candidates,
-        );
+        let report = suggest::did_you_mean(report, text, candidates);
         let report = match note {
             Some(note) => report.note(note),
             None => report,
         };
         self.diagnostics.error(report)
+    }
+
+    /// The report about a name that is not there, but that something else has: another language, a
+    /// module that is not imported, or a declaration with another name (MOD-32).
+    fn told_apart(&self, token: &SyntaxToken, report: &Report) -> Option<Report> {
+        let text = token.text();
+        let foreign = suggest::foreign(text);
+        let is_called = after(token) == After::Arguments;
+        let is_upper = text.starts_with(|first: char| first.is_ascii_uppercase());
+        let missing = Missing::used(self.names.program, self.item.file, self.symbol(token));
+        if (is_called || is_upper)
+            && let Some(advice) = missing.other_name_of_known(!is_upper)
+        {
+            return Some(advice.on(report.clone()));
+        }
+        if (foreign.is_none() || !is_called)
+            && let Some(report) = self.not_imported(token, report.location())
+        {
+            return Some(report);
+        }
+        if let Some(advice) = foreign {
+            return Some(report.clone().note(advice));
+        }
+        Some(missing.other_name()?.on(report.clone()))
     }
 
     /// The report about a type, effect, or trait that another module declares for others, or about
@@ -257,6 +271,37 @@ impl<'program> Lowering<'program> {
         )
     }
 
+    /// Adds what may have been meant by a name that the module `file` does not have: one of its own
+    /// names, or something in another module. `more` are other names that are possible there.
+    fn with_other_item(
+        &self,
+        report: Report,
+        file: FileId,
+        token: &SyntaxToken,
+        more: &[Symbol],
+    ) -> Report {
+        let (program, from, written) = (self.names.program, self.item.file, token.text());
+        let tree = (program.trees)(file);
+        let others = tree.known_as(written, from, program.modules);
+        let others: Vec<_> = others.map(|other| other.real(program.symbols)).collect();
+        if let Some(called) = other_names::called(written, &others) {
+            return report.note(called);
+        }
+        let items = tree.items.iter();
+        let visible =
+            items.filter(|item| item.has_own_name() && item.visible_to(from, program.modules));
+        let names = visible.map(|item| &item.id.name).chain(more);
+        let names: Vec<_> = names.map(|name| self.text(*name)).collect();
+        let close = suggest::nearest(report.clone(), written, &names, Listing::Close);
+        if close != report {
+            return close;
+        }
+        match Missing::used(program, from, self.symbol(token)).advice_in(file) {
+            Some(advice) => advice.on(report),
+            None => suggest::nearest(report, written, &names, Listing::Few),
+        }
+    }
+
     /// Finds the declaration `token` in another module, or in this one. `missing` says what is wrong
     /// if it is not there, and `more` are names that may have been meant.
     pub(crate) fn item_of_module(
@@ -269,24 +314,12 @@ impl<'program> Lowering<'program> {
         let tree = (self.names.program.trees)(file);
         let modules = self.names.program.modules;
         let place = self.place(self.node(token.clone()));
-        let Some(item) = tree.named(self.symbol(token)) else {
-            let visible = tree
-                .items
-                .iter()
-                .filter(|item| item.has_own_name() && item.visible_to(self.item.file, modules));
-            let names = visible.map(|item| &item.id.name).chain(more);
-            let names = names.map(|name| self.text(*name));
+        let program = self.names.program;
+        let named = tree.named(self.symbol(token));
+        let is_known = |item: &&Item| !program.is_internal(item, self.item.file);
+        let Some(item) = named.filter(is_known) else {
             let report = Report::new(SpecRule::MOD_24, place, missing);
-            let elsewhere = Missing {
-                program: self.names.program,
-                from: self.item.file,
-                name: self.symbol(token),
-                imported: None,
-            };
-            let report = match elsewhere.advice() {
-                Some(advice) => advice.on(report),
-                None => suggest::did_you_mean(report, token.text(), names),
-            };
+            let report = self.with_other_item(report, file, token, more);
             return Err(self.diagnostics.error(report));
         };
         if !item.visible_to(self.item.file, modules) {
@@ -402,12 +435,7 @@ pub(crate) fn not_imported(
     place: Location,
 ) -> Option<Report> {
     let text = names.program.text(name);
-    let missing = Missing {
-        program: names.program,
-        from,
-        name,
-        imported: None,
-    };
+    let missing = Missing::used(names.program, from, name);
     let is_upper = text.starts_with(|first: char| first.is_ascii_uppercase());
     let advice = match after {
         After::Dot if !is_upper => missing.as_module()?,

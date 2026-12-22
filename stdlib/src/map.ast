@@ -9,6 +9,7 @@ extern "intrinsic" {
 }
 
 /// A map from keys to values.
+/// also: HashMap, Dict, Dictionary, TreeMap
 pub opaque type Map[K, V] = { tree: Tree[K, V], count: usize }
 
 /// A balanced tree. The last part of a node is its height.
@@ -667,6 +668,7 @@ fn merge_sorted_with[K: Ord, V, E](
 }
 
 /// An empty map.
+/// also: empty
 pub fn new[K, V]() -> Map[K, V] { Map { tree: Empty, count: 0 } }
 
 /// The entries of pairs that are already in key order, with the first key of each run and the
@@ -696,6 +698,7 @@ fn sorted_entries[K: Ord, V](pairs: local Array[(K, V)]) -> Option[Array[(K, V)]
 
 /// A map built from `(key, value)` pairs. For keys that are equal by `Ord`, the first key stays
 /// and the last value wins.
+/// also: from_entries, from_list, of
 ///
 /// ```ml
 /// import std/map
@@ -721,6 +724,7 @@ pub fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V] {
 
 /// A map with the same entries, except that `key` is now linked to `value`. If an equal key
 /// by `Ord` is already in the map, that earlier key stays and its value is replaced.
+/// also: set, put, add
 ///
 /// ```ml
 /// import std/map
@@ -744,9 +748,11 @@ pub(pkg) fn insert_unit[K: Ord](map: local Map[K, Unit], key: K) -> Map[K, Unit]
 }
 
 /// The value linked to `key`, if it is in the map.
+/// also: lookup, find
 pub fn get[K: Ord, V](map: local Map[K, V], key: local K) -> Option[V] { find(map.tree, key) }
 
 /// The value linked to `key`, or `default` if `key` is not in the map.
+/// also: get_or_default, get_default
 ///
 /// ```ml
 /// import std/map
@@ -772,6 +778,7 @@ pub fn get_or_else[K: Ord, V, E](
 
 /// A map where the value for `key` is replaced by calling `change` on the old value, if there
 /// was one, or `None`. If an equal key by `Ord` is already in the map, that earlier key stays.
+/// also: upsert, modify, alter, entry
 pub fn update[K: Ord, V, E](
   map: local Map[K, V],
   key: K,
@@ -792,11 +799,13 @@ pub fn update[K: Ord, V, E](
 }
 
 /// Whether the map has `key`.
+/// also: contains_key, has, has_key, includes
 pub fn contains[K: Ord, V](map: local Map[K, V], key: local K) -> Bool {
   contains_tree(map.tree, key)
 }
 
 /// A map without `key`, if it had it.
+/// also: delete, pop, erase
 pub fn remove[K: Ord, V](map: Map[K, V], key: local K) -> Map[K, V] {
   if map.contains(key) {
     Map { tree: remove_tree(map.tree, key), count: map.count - 1 }
@@ -806,6 +815,7 @@ pub fn remove[K: Ord, V](map: Map[K, V], key: local K) -> Map[K, V] {
 }
 
 /// How many entries the map has.
+/// also: length, size, count
 pub fn len[K, V](map: local Map[K, V]) -> usize { map.count }
 
 /// Whether the map has no entries.
@@ -845,6 +855,7 @@ pub fn fold[K, V, R, E](
 
 /// A map with the entries of both maps. Where both have a key that is equal by `Ord`, the key
 /// of this map stays and the value from `other` wins.
+/// also: union, extend
 pub fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V] {
   if map.is_empty() {
     other
@@ -864,6 +875,7 @@ pub fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V] {
 
 /// A map with the entries of both maps, calling `combine(mine, theirs)` for a key that both
 /// have. If two keys are equal by `Ord`, the key of this map stays.
+/// also: union_with
 ///
 /// ```ml
 /// import std/map
@@ -900,6 +912,7 @@ pub fn merge_with[K: Ord, V, E](
 }
 
 /// The entries of the map, in the order of the keys.
+/// also: entries, items, pairs, to_list
 pub fn to_array[K, V](map: local Map[K, V]) -> Array[(K, V)] { collect_entries(map.tree) }
 
 /// The keys of the map, in order.

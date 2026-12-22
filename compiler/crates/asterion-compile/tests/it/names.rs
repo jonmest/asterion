@@ -1,0 +1,242 @@
+//! What the messages say about a name that is not there (MOD-32).
+
+use asterion_compile::Compilation;
+use asterion_diag::Diagnostic;
+
+use crate::program;
+
+/// Everything that the messages say.
+fn said(compilation: &Compilation) -> String {
+    let texts = compilation
+        .diagnostics
+        .iter()
+        .map(|diagnostic: &Diagnostic| {
+            let report = diagnostic.report();
+            let hints = report.hints().iter().map(|hint| &hint.message);
+            let labels = report.labels().iter().map(|label| &label.message);
+            let more = report.notes().iter().chain(hints).chain(labels);
+            let more: Vec<_> = more.map(String::as_str).collect();
+            format!("{}: {}", report.message(), more.join("; "))
+        });
+    texts.collect::<Vec<_>>().join("\n")
+}
+
+/// Compiles each code, which has one mistake, and compares what is said.
+fn compare(cases: &[(&str, &str)]) {
+    for (code, wanted) in cases {
+        assert_eq!(said(&program::compile(code)), *wanted, "{code}");
+    }
+}
+
+// [MOD-32]
+#[test]
+fn a_function_with_another_name_in_other_languages_is_named() {
+    compare(&[
+        (
+            "fn f() -> Array[i32] { [1, 5, 3].drop(1) }",
+            "there is no function `drop` for the type `Array[i32]`: `drop` is called `skip` here, as \
+             in `value.skip(count)`",
+        ),
+        (
+            "fn f(ages: Map[String, i32]) -> Bool { ages.contains_key(\"a\") }",
+            "there is no function `contains_key` for the type `Map`: `contains_key` is called \
+             `contains` here, as in `value.contains(key)`",
+        ),
+        (
+            "fn f() -> Map[String, i32] { Map.empty() }",
+            "there is no function `empty` for the type `Map`: `empty` is called `new` here, as in \
+             `Map.new()`",
+        ),
+        (
+            "fn f() -> i32 { Some(1).unwrap() }",
+            "there is no function `unwrap` for the type `Option`: `unwrap` is called `expect` here, \
+             as in `value.expect(message)`",
+        ),
+        (
+            "fn f(items: Array[i32]) -> Option[usize] { items.index_of(3) }",
+            "there is no function `index_of` for the type `Array[i32]`: `index_of` is called \
+             `position` here, as in `value.position(fn(...) ...)`",
+        ),
+        (
+            "fn f() -> usize { \"abc\".length() }",
+            "there is no function `length` for the type `String`: `length` is called `byte_len` or \
+             `char_count` here",
+        ),
+        (
+            "fn f() -> usize { \"abc\".length }",
+            "this is `String`, which is not a record: `length` is called `byte_len()` or \
+             `char_count()` here",
+        ),
+    ]);
+}
+
+// [MOD-32]
+#[test]
+fn a_name_that_a_module_does_not_have_is_named() {
+    compare(&[
+        (
+            "import std/database\n\nfn f() -> Unit { database.run(1) }",
+            "`database` does not declare `run`: `run` is called `execute` here",
+        ),
+        (
+            "import std/database\n\nfn f() -> Unit { database.all(1) }",
+            "`database` does not declare `all`: `all` is called `query` here",
+        ),
+        (
+            "import std/files\n\nfn f() -> Unit { files.read(\"x.txt\") }",
+            "`files` does not declare `read`: `read` is called `read_bytes` or `read_text` here",
+        ),
+        (
+            "import std/files with Files\n\nfn f() -> Unit does Files { Files.mkdir(\"x\") }",
+            "the effect `Files` has no operation called `mkdir`: `mkdir` is called \
+             `Files.create_folder` here",
+        ),
+        (
+            "import std/path with basename\n",
+            "`std/path` does not declare `basename`: `basename` is called `name` here",
+        ),
+        (
+            "import std/path\n\nfn f() -> String { path.last(\"a/b\") }",
+            "`path` does not declare `last`: it has `extension`, `join`, `name`, `normalize`, \
+             `parent`, `relative`",
+        ),
+        // Only the standard library can use its function `object`.
+        (
+            "import std/json with Json\n\nfn f() -> Json { json.object([]) }",
+            "`json` does not declare `object`: `object` is called `Json.Object` here",
+        ),
+    ]);
+}
+
+// [MOD-32]
+#[test]
+fn a_name_that_is_not_declared_is_named() {
+    compare(&[
+        (
+            "fn f() -> Unit does Console { println(\"a\") }",
+            "there is no name called `println` here: `println` is called `print_line` here",
+        ),
+        (
+            "fn f() -> Map[String, i32] { HashMap.new() }",
+            "there is no type called `HashMap` here: `HashMap` is called `Map` here",
+        ),
+        (
+            "fn f() -> Option[i32] { Just(1) }",
+            "`Option` has no variant called `Just`: `Just` is called `Some` here",
+        ),
+        (
+            "fn f() -> Option[Regex] { None }",
+            "there is no type called `Regex` here: `Regex` is called `Pattern` in `std/regex`: write \
+             `import std/regex with Pattern`",
+        ),
+        (
+            "fn f() -> i32 does Fail[String] { throw(\"a\") }",
+            "there is no name called `throw` here: `throw` is called `Fail.raise` here",
+        ),
+    ]);
+}
+
+// [MOD-32]
+#[test]
+fn a_name_that_only_looks_alike_is_not_suggested() {
+    compare(&[
+        (
+            "import std/async\n\nfn f() -> Unit { async.cancel() }",
+            "`async` does not declare `cancel`: ",
+        ),
+        (
+            "fn f() -> i32 { i32.MAX }",
+            "there is no function `MAX` for the type `i32`: ",
+        ),
+    ]);
+}
+
+// [MOD-32]
+#[test]
+fn a_package_can_have_other_names_too() {
+    let shapes = "//! file: shapes\npub type Shape =\n  /// also: Disc\n  | Circle(i32)\n  | Point\n\n\
+                  /// The surface.\n/// also: surface\npub fn area(shape: Shape) -> i32 { 1 }\n\n\
+                  /// also: hidden\nfn inside(shape: Shape) -> i32 { 1 }\n";
+    let main = "//! file: main\nimport shapes with Shape\n\n";
+    let cases = [
+        (
+            "fn f(shape: Shape) -> i32 { shape.surface() }",
+            "there is no function `surface` for the type `Shape`: `surface` is called `area` here, as \
+             in `value.area()`",
+        ),
+        (
+            "fn f() -> Shape { Disc(1) }",
+            "`Shape` has no variant called `Disc`: `Disc` is called `Circle` here",
+        ),
+        (
+            "fn f(shape: Shape) -> i32 { shape.hidden() }",
+            "there is no function `hidden` for the type `Shape`: it has `area`",
+        ),
+    ];
+    for (code, wanted) in cases {
+        let program = format!("{shapes}{main}{code}\n");
+        let said = said(&program::compile(&program));
+        assert!(said.lines().any(|line| line == wanted), "{code}\n{said}");
+    }
+}
+
+// [EXP-39]
+#[test]
+fn a_function_that_is_not_called_with_a_dot_is_shown_without_one() {
+    compare(&[
+        (
+            "import std/date with Date\n\nfn is_shown(day: Date) -> Bool { day == day }\n\n\
+             fn f(day: Date) -> Bool { day.is_shown() }",
+            "there is no function `is_shown` for the type `Date`: only functions of the module of \
+             `Date` are called with a dot: write `is_shown(day)`",
+        ),
+        (
+            "import std/path\n\nfn f() -> String { \"a/b\".normalize() }\n\n\
+             fn g() -> String { path.name(\"a/b\") }",
+            "there is no function `normalize` for the type `String`: only functions of the module of \
+             `String` are called with a dot: write `path.normalize(value)`",
+        ),
+    ]);
+}
+
+// [MOD-24]
+#[test]
+fn a_variable_that_hides_a_module_is_named() {
+    let note = "give the parameter another name, so that";
+    compare(&[
+        (
+            "import std/path\n\nfn f(path: String) -> String { path.name(path) }",
+            &format!(
+                "`path` is a parameter here, and not the module `std/path`: {note} `path.name(...)` \
+                 is the function of the module"
+            ),
+        ),
+        (
+            "import std/json with Json, DecodeError\n\n\
+             fn f(json: Json) -> DecodeError { json.expected(\"text\", json) }",
+            &format!(
+                "`json` is a parameter here, and not the module `std/json`: {note} \
+                 `json.expected(...)` is the function of the module"
+            ),
+        ),
+    ]);
+}
+
+// [EXP-42], [TYP-20]
+#[test]
+fn a_part_of_an_array_and_the_text_of_a_value_are_explained() {
+    compare(&[
+        (
+            "fn f(items: Array[i32]) -> Array[i32] { items[1..3] }",
+            "a position is one number, and this is a range: a part of an array is \
+             `items.slice(from, to)`",
+        ),
+        (
+            "type User = { name: String }\n\n\
+             fn f(user: User) -> Unit does Console { print_line(user) }",
+            "`User` does not implement `Display`: `print_line` needs this for its type parameter `T`; \
+             then `.debug()` gives its text for developers; for people, write `impl Display for \
+             User`; add `deriving (Debug)` to this type",
+        ),
+    ]);
+}
