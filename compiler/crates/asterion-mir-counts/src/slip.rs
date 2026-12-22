@@ -64,8 +64,9 @@ fn slip_from(
 fn calls_in(Block(statements): &Block, called: &mut Vec<FunctionId>) {
     for statement in statements {
         match statement {
-            Statement::Let(_, Value::Call(function, _) | Value::Closure(function, _))
-            | Statement::TailCall(function, _) => called.push(*function),
+            Statement::Let(_, Value::Call(function, _) | Value::Closure(function, _)) => {
+                called.push(*function);
+            }
             Statement::Let(..)
             | Statement::Declare(_)
             | Statement::Set(..)
@@ -143,7 +144,6 @@ fn slip_on_panic(Block(statements): &mut Block, fixed: &[LocalId]) -> bool {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Panic(_)
             | Statement::Dup(_)
             | Statement::Drop(_) => Vec::new(),
@@ -182,7 +182,6 @@ fn slip_in(Block(statements): &mut Block, slip: Slip) -> bool {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Panic(_)
             | Statement::Dup(_)
             | Statement::Drop(_) => Vec::new(),

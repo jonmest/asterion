@@ -104,7 +104,7 @@ pub enum StaticField {
 /// How a function is called.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Convention {
-    /// By compiled code, which can also end it with a tail call. It gives back its value and a stop
+    /// By compiled code. It gives back its value and a stop
     /// signal, which is zero unless the code was stopped (ARC-26).
     Code,
     /// By the runtime library, without parameters. It gives back zero, or a value and a stop signal
@@ -208,8 +208,6 @@ pub enum Statement {
     Continue(LabelId),
     /// Ends the function with a value, which it takes over.
     Return(LocalId),
-    /// Ends the function by calling another one, with the same arguments as `Value::Call`.
-    TailCall(FunctionId, Vec<LocalId>),
     /// Comes right after the `Let` of a call that can be stopped (ARC-26). If the call gave back a
     /// stop signal, the local of the call gets zero, `value` and `signal` get what the call gave
     /// back, and the block runs, which leaves. `value` is the result of the `handle` that `signal`

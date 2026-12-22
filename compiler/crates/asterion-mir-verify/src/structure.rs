@@ -135,7 +135,6 @@ impl Names<'_, '_> {
             Statement::Labeled(label, body) => self.labeled(*label, Looping::Block, body, place),
             Statement::Break(label) => self.leave(*label, Looping::Block, place),
             Statement::Continue(label) => self.leave(*label, Looping::Loop, place),
-            Statement::TailCall(function, _) => self.reporter.function(*function, place),
             Statement::Stopped {
                 value,
                 signal,
@@ -263,7 +262,6 @@ fn signal_after(statement: &Statement) -> Signal {
         | Statement::Break(_)
         | Statement::Continue(_)
         | Statement::Return(_)
-        | Statement::TailCall(..)
         | Statement::Stopped { .. }
         | Statement::Unwind { .. }
         | Statement::Panic(_) => Signal::Gone,

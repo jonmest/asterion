@@ -243,7 +243,6 @@ impl<'program, 'builder> Translator<'program, 'builder> {
                 field,
                 value,
             } => self.set_field(*object, *field, *value),
-            Statement::TailCall(..) => Err(Problem::Broken("tail calls are not made yet")),
             Statement::Panic(message) => self.panic(*message),
             Statement::Dup(local) => self.dup(*local),
             Statement::Drop(local) => self.drop_local(*local),

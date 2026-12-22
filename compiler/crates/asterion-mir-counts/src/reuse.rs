@@ -206,7 +206,6 @@ impl Reuser<'_> {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Panic(_)
             | Statement::Dup(_)
             | Statement::Drop(_) => statement,
@@ -406,7 +405,6 @@ fn moved_to(old: LocalId, fresh: LocalId, tail: &[Statement]) -> bool {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Panic(_)
             | Statement::Dup(_) => return false,
         }

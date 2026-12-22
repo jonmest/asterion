@@ -160,12 +160,6 @@ impl Walker<'_, '_> {
                 signal,
                 then,
             } => self.stopped([*value, *signal], then, place),
-            Statement::TailCall(_, arguments) => {
-                for argument in arguments {
-                    self.use_local(*argument, place);
-                }
-                self.end(place);
-            }
             Statement::Panic(message) => {
                 self.hand_over(*message, place);
                 self.end(place);

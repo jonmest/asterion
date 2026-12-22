@@ -144,7 +144,6 @@ fn volatile_locals(function: &Function) -> BTreeSet<LocalId> {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Stopped { .. }
             | Statement::Unwind { .. }
             | Statement::Panic(_)
@@ -314,11 +313,6 @@ impl Scanner<'_> {
             Statement::SetField { value, .. }
             | Statement::Return(value)
             | Statement::Panic(value) => self.note_taken(*value),
-            Statement::TailCall(_, arguments) => {
-                for argument in arguments {
-                    self.note_taken(*argument);
-                }
-            }
             Statement::Stopped { then, .. } => self.block(then),
             Statement::If {
                 then, otherwise, ..
@@ -361,7 +355,6 @@ fn rewrite(block: Block, removable: &BTreeSet<LocalId>) -> Block {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Panic(_)
             | Statement::Dup(_)
             | Statement::Drop(_) => None,
@@ -411,7 +404,6 @@ fn rewrite_statement(statement: &mut Statement, removable: &BTreeSet<LocalId>) {
         | Statement::Break(_)
         | Statement::Continue(_)
         | Statement::Return(_)
-        | Statement::TailCall(..)
         | Statement::Panic(_)
         | Statement::Dup(_)
         | Statement::Drop(_) => {}

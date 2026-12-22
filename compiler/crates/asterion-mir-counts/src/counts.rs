@@ -44,9 +44,7 @@
 //! - Inside `catch_panic`, a panic leaves the function with a stop signal (`panics.rs`): in a
 //!   program that calls `catch_panic`, every value that can panic is checked by a `Stopped`, whose
 //!   `Unwind` lets go of everything, as any way out does. `Panic` hands its message over and leaves the same way: it ends the program, or
-//!   passes the message on with the signal. `TailCall` lets go of nothing: the called function
-//!   borrows its arguments, so no local may own a reference when it runs, which the check makes
-//!   sure of.
+//!   passes the message on with the signal.
 //!
 //! The pass `release.rs` then moves the `Drop` of a local up to its last use, so that the lists of
 //! `Drop`s at the ways out of a long function stay short.
@@ -218,10 +216,6 @@ impl Adder<'_> {
                 signal,
                 then,
             } => output.push(self.stopped(value, signal, then)),
-            Statement::TailCall(..) => {
-                output.push(statement);
-                self.flow = None;
-            }
             Statement::Dup(_) | Statement::Drop(_) => output.push(statement),
         }
     }

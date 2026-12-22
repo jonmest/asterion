@@ -172,10 +172,7 @@ impl FlowWalker<'_> {
                 signal,
                 then,
             } => self.stopped([*value, *signal], then, flow, mode),
-            Statement::Return(_)
-            | Statement::Unwind { .. }
-            | Statement::Panic(_)
-            | Statement::TailCall(..) => None,
+            Statement::Return(_) | Statement::Unwind { .. } | Statement::Panic(_) => None,
             Statement::Let(..)
             | Statement::Declare(_)
             | Statement::Set(..)
@@ -254,7 +251,6 @@ impl FlowWalker<'_> {
             | Statement::Continue(_)
             | Statement::Stopped { .. }
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Unwind { .. }
             | Statement::Panic(_) => Some(flow),
         }
@@ -286,7 +282,6 @@ impl FlowWalker<'_> {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Unwind { .. }
             | Statement::Panic(_)
             | Statement::Dup(_)

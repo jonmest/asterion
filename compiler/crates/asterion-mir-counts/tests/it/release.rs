@@ -25,7 +25,6 @@ fn drops(Block(statements): &Block) -> usize {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Unwind { .. }
             | Statement::Panic(_)
             | Statement::Dup(_) => 0,

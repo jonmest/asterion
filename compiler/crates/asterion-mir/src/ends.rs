@@ -94,7 +94,7 @@ struct Reach<'ends> {
     ends: &'ends Ends,
     /// The labels that a reached `Break` leaves.
     broken: BTreeSet<LabelId>,
-    /// Whether a `Return` or `TailCall` is reached: an `Unwind` does not come back as usual.
+    /// Whether a `Return` is reached: an `Unwind` does not come back as usual.
     returns: bool,
 }
 
@@ -146,10 +146,6 @@ impl Reach<'_> {
             Statement::Stopped { then, .. } => {
                 self.block(then);
                 true
-            }
-            Statement::TailCall(function, _) => {
-                self.returns |= !self.ends.never.contains(function);
-                false
             }
             Statement::Continue(_) | Statement::Panic(_) | Statement::Unwind { .. } => false,
             Statement::Declare(_)

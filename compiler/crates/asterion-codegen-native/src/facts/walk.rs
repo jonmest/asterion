@@ -96,7 +96,6 @@ impl Analysis {
             }
             Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Unwind { .. }
             | Statement::Panic(_) => return Flow::Stops,
             Statement::SetGlobal(..)

@@ -36,7 +36,6 @@ pub fn inner_blocks(statement: &Statement) -> Vec<&Block> {
         | Statement::Break(_)
         | Statement::Continue(_)
         | Statement::Return(_)
-        | Statement::TailCall(..)
         | Statement::Panic(_)
         | Statement::Dup(_)
         | Statement::Drop(_) => Vec::new(),
@@ -77,7 +76,6 @@ pub fn locals_of(statement: &Statement) -> Vec<LocalId> {
         | Statement::Panic(local)
         | Statement::Dup(local)
         | Statement::Drop(local) => vec![*local],
-        Statement::TailCall(_, arguments) => arguments.clone(),
         Statement::Loop(..)
         | Statement::Labeled(..)
         | Statement::Break(_)

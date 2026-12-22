@@ -118,10 +118,7 @@ impl Scan<'_> {
                 }
             }
             Statement::Loop(_, body) | Statement::Labeled(_, body) => self.block(body),
-            Statement::Stopped { .. }
-            | Statement::Unwind { .. }
-            | Statement::TailCall(..)
-            | Statement::Panic(_) => {
+            Statement::Stopped { .. } | Statement::Unwind { .. } | Statement::Panic(_) => {
                 self.allowed = false;
             }
         }
@@ -267,7 +264,6 @@ impl Caller<'_> {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Stopped { .. }
             | Statement::Unwind { .. }
             | Statement::Panic(_)
@@ -394,7 +390,6 @@ fn max_label(block: &Block) -> u32 {
             | Statement::SetGlobal(..)
             | Statement::SetField { .. }
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Stopped { .. }
             | Statement::Unwind { .. }
             | Statement::Panic(_)

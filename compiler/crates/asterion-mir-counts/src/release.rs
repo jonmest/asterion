@@ -82,7 +82,6 @@ fn count_definitions(
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Stopped { .. }
             | Statement::Unwind { .. }
             | Statement::Panic(_)
@@ -112,7 +111,6 @@ fn blocks_of(statement: &Statement) -> Vec<&Block> {
         | Statement::Break(_)
         | Statement::Continue(_)
         | Statement::Return(_)
-        | Statement::TailCall(..)
         | Statement::Unwind { .. }
         | Statement::Panic(_)
         | Statement::Dup(_)
@@ -136,7 +134,6 @@ fn blocks_of_mut(statement: &mut Statement) -> Vec<&mut Block> {
         | Statement::Break(_)
         | Statement::Continue(_)
         | Statement::Return(_)
-        | Statement::TailCall(..)
         | Statement::Unwind { .. }
         | Statement::Panic(_)
         | Statement::Dup(_)
@@ -274,7 +271,6 @@ fn tail_start(statements: &[Statement]) -> usize {
             Statement::Return(_)
                 | Statement::Unwind { .. }
                 | Statement::Panic(_)
-                | Statement::TailCall(..)
                 | Statement::Break(_)
                 | Statement::Continue(_)
         )

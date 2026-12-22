@@ -108,7 +108,6 @@ impl Exits<'_> {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Unwind { .. }
             | Statement::SetField { .. }
             | Statement::Panic(_)
@@ -211,7 +210,6 @@ fn is_unchecked(statements: &[Statement], position: usize) -> bool {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Unwind { .. }
             | Statement::SetField { .. }
             | Statement::Panic(_) => return true,

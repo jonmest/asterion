@@ -72,7 +72,6 @@ fn aliases_of(block: &Block, parameters: &[LocalId], written: LocalId) -> BTreeS
                 | Statement::Break(_)
                 | Statement::Continue(_)
                 | Statement::Return(_)
-                | Statement::TailCall(..)
                 | Statement::Stopped { .. }
                 | Statement::Unwind { .. }
                 | Statement::SetField { .. }
@@ -207,12 +206,6 @@ impl Flow {
             Statement::Break(label) | Statement::Continue(label) => {
                 self.leave(statement, *label, state)
             }
-            Statement::TailCall(_, arguments) => {
-                for argument in arguments {
-                    self.check(*argument, state);
-                }
-                None
-            }
             Statement::Unwind { value, .. }
             | Statement::Return(value)
             | Statement::Panic(value) => {
@@ -285,7 +278,6 @@ impl Flow {
             | Statement::Stopped { .. }
             | Statement::Break(_)
             | Statement::Continue(_)
-            | Statement::TailCall(..)
             | Statement::Return(_)
             | Statement::Unwind { .. }
             | Statement::Panic(_) => {}

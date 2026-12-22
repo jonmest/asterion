@@ -166,7 +166,6 @@ fn read_locals(statement: &Statement) -> Vec<LocalId> {
         Statement::Unwind { value, signal } | Statement::Stopped { value, signal, .. } => {
             vec![*value, *signal]
         }
-        Statement::TailCall(_, arguments) => arguments.clone(),
         Statement::Declare(_)
         | Statement::Loop(..)
         | Statement::Labeled(..)

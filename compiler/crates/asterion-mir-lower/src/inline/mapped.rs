@@ -51,7 +51,6 @@ impl Mapped<'_, '_> {
             Statement::Panic(message) => self.panic_statement(*message),
             Statement::Stopped { .. }
             | Statement::Unwind { .. }
-            | Statement::TailCall(..)
             | Statement::Dup(_)
             | Statement::Drop(_) => {}
         }

@@ -165,7 +165,6 @@ impl Scanning<'_> {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Stopped { .. }
             | Statement::Unwind { .. }
             | Statement::SetField { .. }
@@ -250,7 +249,6 @@ fn collect_classes(
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Stopped { .. }
             | Statement::Unwind { .. }
             | Statement::SetField { .. }

@@ -161,7 +161,6 @@ impl Printer<'_, '_> {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
-            | Statement::TailCall(..)
             | Statement::Panic(_)
             | Statement::Dup(_)
             | Statement::Drop(_) => self.numbered(depth, &simple(statement)),
@@ -187,9 +186,6 @@ fn simple(statement: &Statement) -> String {
         Statement::Break(label) => format!("break '{}", label.0),
         Statement::Continue(label) => format!("continue '{}", label.0),
         Statement::Return(value) => format!("return {}", local(*value)),
-        Statement::TailCall(function, arguments) => {
-            format!("tail call f{}({})", function.0, locals(arguments))
-        }
         Statement::Panic(message) => format!("panic {}", local(*message)),
         Statement::Dup(target) => format!("dup {}", local(*target)),
         Statement::Drop(target) => format!("drop {}", local(*target)),

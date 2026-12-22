@@ -182,11 +182,6 @@ impl Scanner<'_> {
             Statement::SetField { value, .. }
             | Statement::Return(value)
             | Statement::Panic(value) => self.note_taken(*value),
-            Statement::TailCall(_, arguments) => {
-                for argument in arguments {
-                    self.note_taken(*argument);
-                }
-            }
             Statement::Stopped { then, .. } => self.block(then),
             Statement::If {
                 then, otherwise, ..
@@ -264,11 +259,6 @@ fn rename_statement(statement: &mut Statement, names: &BTreeMap<LocalId, LocalId
         | Statement::Labeled(_, body)
         | Statement::Stopped { then: body, .. } => {
             *body = rewrite(mem::take(body), names);
-        }
-        Statement::TailCall(_, arguments) => {
-            for argument in arguments {
-                rename_value_local(argument, names);
-            }
         }
         Statement::Declare(_)
         | Statement::Break(_)
