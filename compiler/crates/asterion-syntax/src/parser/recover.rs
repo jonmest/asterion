@@ -53,9 +53,11 @@ impl Parser<'_> {
     /// Reads elements separated by commas, and then `close`. Returns the number of elements.
     pub(crate) fn list(&mut self, close: SyntaxKind, mut element: impl FnMut(&mut Self)) -> usize {
         self.within(Context::BRACKETS, |p| {
+            let start = p.position;
             let mut count = 0;
             while !p.at(close) && !p.at_end() {
                 element(p);
+                p.leave_open_code(start);
                 count += 1;
                 if p.eat(SyntaxKind::Comma) || p.at(close) {
                     continue;
@@ -155,10 +157,12 @@ impl Parser<'_> {
 
     /// Runs `parse` until `close`, and makes sure that every round reads something.
     pub(crate) fn repeat_until(&mut self, close: SyntaxKind, mut parse: impl FnMut(&mut Self)) {
+        let start = self.position;
         while !self.at(close) && !self.at_end() {
             let before = self.position;
             self.statement_start = before;
             parse(self);
+            self.leave_open_code(start);
             if self.position == before {
                 if self.at_declaration() && close != SyntaxKind::EndOfFile {
                     break;

@@ -1091,3 +1091,40 @@ fn a_field_without_decode_is_reported_once() {
     let found = program::problems(&compilation);
     assert_eq!(found.len(), 4, "{found:?}");
 }
+
+// [ARC-02], [GRM-21]
+#[test]
+fn code_with_a_missing_brace_gives_no_other_message() {
+    let brace = "this `{` is never closed with `}`";
+    let inside = "a function inside of another one is a closure";
+    for (code, message) in [
+        // Without the types that do not fit, the arms that are missing, and names that do not exist.
+        (
+            "fn one(n: i32) -> i32 {\n  if n > 0 {\n    let m = n + 1\n    m * 2\n\n  n\n}\n",
+            brace,
+        ),
+        (
+            "fn kind(n: i32) -> String {\n  match n {\n    0 => \"zero\"\n    1 => {\n      \"one\"\n    \
+             _ => \"many\"\n  }\n}\n",
+            brace,
+        ),
+        ("type A = {\n  x: i32,\n", brace),
+        (
+            "type A = { x: i32 }\n\nimpl Display for A {\n  fn display(self) -> String { \"a\" }\n",
+            brace,
+        ),
+        (
+            "fn one(n: i32) -> i32 {\n  fn two(m: i32) -> i32 { m }\n  two(n)\n}\n",
+            inside,
+        ),
+    ] {
+        // The code after it is checked, and knows what was declared.
+        let code =
+            format!("{code}\nfn after(n: i32) -> i32 {{ n }}\n\nfn last() -> String {{ 1 }}\n");
+        let found = problems(&code);
+        let lines: Vec<_> = found.lines().collect();
+        assert_eq!(lines.len(), 2, "{code}\n{found}");
+        assert!(found.contains(message), "{code}\n{found}");
+        assert!(found.contains("TYP-15"), "{code}\n{found}");
+    }
+}

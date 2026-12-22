@@ -4,6 +4,7 @@ How the compiler is built is explained in `docs/2-compiler.md`. These are the pr
 
 - **[ARC-02]** **All errors at once:** The compiler SHALL continue after an error and report all independent errors. Code that could not be understood is marked, so that it does not cause further messages.
   - Such a mark can only be made together with a reported error, so a program that contains one never runs.
+  - If a `}` is missing, the message marks the `{` that is still open, which the indentation shows, and nothing after it in the same declaration is reported. The declarations after it are read as usual.
 - **[ARC-28]** **Order of checks:** If a function has type or effect errors, its modes are not checked, to avoid misleading messages. Errors in one function SHALL NOT prevent checking of others.
 - **[ARC-04]** Every message names the rule behind it, such as `[MOD-05]`, where there is one.
 - **[ARC-22]** **Messages:** Every message SHALL say what is wrong in plain words, point to the place, and suggest a fix where one is known. `asterion explain MOD-05` prints the rule behind it. Code, names of files, and what other programs say can come from a stranger, so a character in them that changes the terminal (`[PRG-33]`) is shown as it is written in code, such as `\u{1b}`. This holds for all text that `asterion` prints itself.

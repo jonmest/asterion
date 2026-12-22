@@ -3,6 +3,7 @@
 //! The grammar does not build a tree. It writes a list of events, which `build` turns into one and
 //! puts comments and whitespace back (PAT-05).
 
+mod braces;
 mod build;
 mod context;
 mod events;

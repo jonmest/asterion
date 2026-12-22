@@ -213,6 +213,7 @@ impl Writer<'_> {
             locals: self.locals,
             parameters,
             value,
+            is_whole: true,
         }
     }
 

@@ -5,6 +5,7 @@ use std::mem;
 use asterion_spec::SpecRule;
 use rowan::GreenNode;
 
+use super::braces::OpenCode;
 use super::build;
 use super::context::{Braces, Context, LineBreaks};
 use super::events::Event;
@@ -14,7 +15,7 @@ use crate::lexer::Token;
 use crate::{Entry, SyntaxError, SyntaxFix, SyntaxKind, grammar};
 
 /// How deeply code can be nested before the parser gives up (ARC-20).
-const MAX_NESTING: u32 = 200;
+pub(super) const MAX_NESTING: usize = 200;
 
 /// Tokens that continue the previous line, even at the start of a line (GRM-01).
 const CONTINUES_LINE: TokenSet = TokenSet::new(&[
@@ -46,6 +47,9 @@ pub(crate) fn parse(entry: Entry, text: &str, tokens: &[Token]) -> (GreenNode, V
     let mut parser = Parser {
         input: &input,
         position: 0,
+        end: usize::MAX,
+        open_code: Vec::new(),
+        errors_before: 0,
         events: Vec::new(),
         errors: Vec::new(),
         missing_line_end: None,
@@ -58,6 +62,7 @@ pub(crate) fn parse(entry: Entry, text: &str, tokens: &[Token]) -> (GreenNode, V
         has_declarations: false,
         recovered_words: Vec::new(),
     };
+    parser.find_open_code();
     grammar::root(&mut parser, entry);
     let Parser {
         events, mut errors, ..
@@ -95,17 +100,23 @@ impl NameCase {
 pub(crate) struct Parser<'input> {
     pub(super) input: &'input Input<'input>,
     pub(super) position: usize,
+    /// Where the parser sees the end of the file, if it is in code without its `}`.
+    pub(super) end: usize,
+    /// The code without its `}` that was not read yet, the last one first.
+    pub(super) open_code: Vec<OpenCode>,
+    /// How many errors there were before the code without its `}`.
+    pub(super) errors_before: usize,
     pub(super) events: Vec<Event>,
     pub(super) errors: Vec<SyntaxError>,
     /// The token before which the last line end was missing (GRM-01).
     pub(super) missing_line_end: Option<usize>,
     /// The token that the last error is about.
-    last_error: Option<usize>,
+    pub(super) last_error: Option<usize>,
     /// The token after the last string without an end. What closes the code around the string is
     /// most likely in its text.
     unclosed_string: Option<usize>,
     context: Context,
-    nesting: u32,
+    nesting: usize,
     /// How many clauses of a `handle` are around the code. In them, `resume` is a word (GRM-06).
     pub(super) clauses: u32,
     /// The first token of the current statement or declaration.
@@ -118,7 +129,12 @@ pub(crate) struct Parser<'input> {
 
 impl Parser<'_> {
     fn token(&self, ahead: usize) -> InputToken {
-        self.input.get(self.position + ahead)
+        let position = self.position + ahead;
+        if position < self.end {
+            self.input.get(position)
+        } else {
+            self.input.end
+        }
     }
 
     /// Notes that no more imports can follow.
@@ -167,6 +183,11 @@ impl Parser<'_> {
         self.input.text(self.position)
     }
 
+    /// The text of the token after the current one.
+    pub(crate) fn text_after(&self) -> &str {
+        self.input.text(self.position + 1)
+    }
+
     /// The space before a later token.
     pub(crate) fn spacing(&self, ahead: usize) -> Spacing {
         self.token(ahead).spacing
@@ -191,6 +212,7 @@ impl Parser<'_> {
     /// Adds the current token to the tree.
     pub(crate) fn bump(&mut self) {
         if !self.at_end() {
+            self.enter_open_code();
             self.events.push(Event::Token);
             self.position += 1;
         }

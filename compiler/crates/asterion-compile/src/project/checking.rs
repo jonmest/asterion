@@ -49,7 +49,9 @@ pub(crate) fn check_code<'program>(
         found.push(asterion_check::check_signature(item, signature, &context));
         if let Some(body) = declaration.body {
             let (code, problems) = asterion_check::check_body(item, signature, body, &context);
-            found.push(problems);
+            if body.is_whole {
+                found.push(problems);
+            }
             checked.insert(item, code);
         }
     }

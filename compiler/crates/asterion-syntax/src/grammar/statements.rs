@@ -3,7 +3,7 @@
 use asterion_spec::SpecRule;
 
 use super::expressions::{self, Shape, Value};
-use super::{SEMICOLON, patterns, types};
+use super::{SEMICOLON, items, patterns, types};
 use crate::SyntaxKind;
 use crate::parser::{Completed, NO_VALUE, NameCase, Parser, Spacing};
 
@@ -68,13 +68,35 @@ pub(super) fn test_body(p: &mut Parser<'_>) {
 
 /// Reads statements and the closing brace.
 pub(super) fn rest_of_block(p: &mut Parser<'_>) {
+    let brace = p.position().saturating_sub(1);
     p.in_block(|p| {
         p.repeat_until(SyntaxKind::RBrace, |p| {
-            statement(p);
+            if p.at_declaration() && p.is_deeper_than(brace) {
+                misplaced_declaration(p);
+            } else {
+                statement(p);
+            }
             p.separator(SEMICOLON, SyntaxKind::RBrace);
         });
     });
     p.expect_anywhere(SyntaxKind::RBrace);
+}
+
+/// Reports a declaration in a block, and reads it, so that the block goes on after it.
+fn misplaced_declaration(p: &mut Parser<'_>) {
+    let word = p.current_text();
+    let message = if p.at(SyntaxKind::FnKw) {
+        let name = p.text_after();
+        format!(
+            "a function inside of another one is a closure: write `let {name} = fn(...) {{ ... }}`"
+        )
+    } else {
+        format!("a declaration with `{word}` goes outside of functions")
+    };
+    p.error(SpecRule::GRM_21, message);
+    let error = p.start();
+    items::item(p);
+    error.complete(p, SyntaxKind::Error);
 }
 
 pub(super) fn statement(p: &mut Parser<'_>) {

@@ -17,7 +17,9 @@ tree prints back to exactly the original text, including spaces and comments.
 2. **Parse.** `grammar/` has one function per part of the grammar, such as expressions, types,
    patterns, and declarations. These functions do not build a tree directly. They write parser
    events (`parser/events.rs`, PAT-05). When something is missing, `parser/recover.rs` records an
-   error and skips ahead so parsing can continue. `parser/mistakes.rs` knows what people write who
+   error and skips ahead so parsing can continue. `parser/braces.rs` looks at all tokens before that
+   and finds each `{` without a `}` from the indentation. In such code, the parser sees the end of the
+   file where the next declaration starts, so that everything in it ends there. `parser/mistakes.rs` knows what people write who
    come from another language, such as `elif` or `var`; it is reported and read as what was meant.
 3. **Build the tree.** `parser/build.rs` turns the events into a `rowan` tree, puts comments and
    whitespace back in their places, and enforces the nesting limit (ARC-20).
@@ -47,6 +49,9 @@ generated from `syntax.toml`.
 - The tree is lossless: printing its root gives back the original text exactly (ARC-05).
 - The same text always gives the same tree, with no dependency on other files (ARC-06).
 - An error range lies on character boundaries in the original text.
+
+- `is_whole` says whether the end of a declaration was found. If not, later steps read what is there,
+  for an editor, and report nothing about it (ARC-02).
 
 ## Heads-up when changing it
 

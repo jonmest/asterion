@@ -24,7 +24,7 @@ let y = 3
 >>> 2:1 GRM-21 expected `,` or `]`, found `let`
 
 if a { b
->>> 1:9 GRM-21 expected `}`, found the end of the file
+>>> 1:6 GRM-21 this `{` is never closed with `}`
 
 match x { Some(y) -> y, None => 1 }
 >>> 1:19 GRM-21 expected `=>`, found `->`
