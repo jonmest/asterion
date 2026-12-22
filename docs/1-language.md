@@ -1167,6 +1167,36 @@ app = { modules = ["app"], uses = ["domain"] }
 adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
 ```
 
+### A container image
+Most servers run programs from **images**: a program packed with the files it needs. `asterion build --image` writes one for a native program, as one file and without Docker:
+
+```text
+$ asterion build --image shop
+wrote shop/dist/shop.tar
+it is the image shop:1.4.0 for linux/amd64
+its root certificates are those in /etc/ssl/certs/ca-certificates.crt
+load it with: docker load --input shop/dist/shop.tar
+start it with: docker run --read-only --cap-drop ALL --publish 8080:8080 --env DATABASE_URL=... shop:1.4.0
+```
+
+There is nothing in the image but the program, the files that the package names, and, if the program can use TLS, the list of root certificates that says which servers to trust. There is no shell, and the program does not run as root. What it needs is in its `asterion.toml`:
+
+```toml
+[image]
+files = ["templates"]
+ports = [8080]
+environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
+```
+
+- `files` are taken along with their paths. The program is started in the folder that has them, so `templates/page.html` is found as with `asterion run`.
+- A variable with a value is set in the image, and one without has to be set by whoever starts it. A password or a key belongs to the second kind, because everybody who has the image can read what is in it.
+- A server in a container has to listen at `0.0.0.0`: `127.0.0.1` is only the container itself.
+- `name = "ghcr.io/acme/shop"` gives the image another name than the package, such as the one that a registry needs. The version of the package is its tag.
+- A program that writes files needs a folder from outside, such as `--volume /srv/shop:/data`, which the user 65532 may write to.
+- The root certificates are those of the computer that builds, so an image gets new ones when it is built again after an update of the system. `SSL_CERT_FILE=roots.pem asterion build --image` takes them from a file instead.
+
+The image is for the machines whose runtime library is installed: this one, and the other one after `just runtime-for` ([part 2](2-compiler.md)). `--target linux-arm64` builds for that one alone. `asterion build --image` for an app, such as `examples/projects_board`, gives one image of the service with the files of the page in it.
+
 ## What Is Missing
 Replies that cannot be forgotten, and waiting on several channels at once. A web server that encrypts. A server in a browser.
 

@@ -3,3 +3,8 @@ name = "board_service"
 
 [dependencies]
 board_api = { path = "../board_api" }
+
+# For `asterion build --image`. Whoever starts the image says where the data is kept.
+[image]
+ports = [8080]
+environment = ["BOARD_ADDRESS=0.0.0.0:8080", "BOARD_DATA"]

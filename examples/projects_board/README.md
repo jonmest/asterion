@@ -25,4 +25,12 @@ cd examples/projects_board/dist
 BOARD_ADDRESS=127.0.0.1:8443 BOARD_FILES=page BOARD_CERTIFICATE=cert.pem BOARD_KEY=key.pem ./board_service
 ```
 
+Or as one container image, with a folder outside for the data that the user 65532 may write to:
+
+```sh
+asterion build --image examples/projects_board
+docker load --input examples/projects_board/dist/board_service.tar
+docker run --read-only --cap-drop ALL --publish 8080:8080 --volume /srv/board:/data --env BOARD_DATA=/data/board.json board_service:latest
+```
+
 The board is shared: anybody who signs in can move or delete any project. The file with the data holds the hashes of the sessions of those who are signed in, not their tokens, and only the user of the service can read it. A name can try a password only a few times a minute.
