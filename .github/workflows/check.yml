@@ -28,6 +28,11 @@ jobs:
           restore-keys: tools-${{ runner.os }}-
       - run: command -v just || cargo install --locked just
       - run: just tools
+      # Tests compare what native programs do with what Node does. An older one has no zstd and does
+      # not use HTTP/2 on its own.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
       - run: just check
   # The native target on a real machine of the other kind: an emulator hides some mistakes with
   # threads (decision 0031).
