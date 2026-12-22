@@ -222,6 +222,24 @@ fn a_variable_that_hides_a_module_is_named() {
     ]);
 }
 
+// [ARC-22]
+#[test]
+fn a_record_that_takes_over_fields_and_an_impl_without_a_trait_have_one_message() {
+    compare(&[
+        (
+            "type User = { name: String, age: i32 }\n\n\
+             fn older(user: User) -> User { User { ...user, age: 4 } }",
+            "a record with some fields of another one is written as in `{ user with x: 1 }`: ",
+        ),
+        (
+            "type Point = { x: i32 }\n\nimpl Point { fn sum(self) -> i32 { self.x } }",
+            "`impl` is for a trait, as in `impl Display for Point`; a function of `Point` stands \
+             beside the type, as in `fn show(value: Point) -> String`, and is called as \
+             `value.show()`: ",
+        ),
+    ]);
+}
+
 // [EXP-42], [TYP-20]
 #[test]
 fn a_part_of_an_array_and_the_text_of_a_value_are_explained() {

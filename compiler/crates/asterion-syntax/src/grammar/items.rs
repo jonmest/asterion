@@ -384,12 +384,20 @@ fn trait_declaration(p: &mut Parser<'_>, item: Marker) {
 fn implementation(p: &mut Parser<'_>, item: Marker) {
     p.bump_as(SyntaxKind::ImplKw);
     generics(p);
+    let name = p.current_text().to_owned();
     types::type_name(p);
-    if p.expect(SyntaxKind::ForKw) {
-        types::ty(p);
-    }
+    // As an `impl` of a trait, one without a trait would have more mistakes.
+    let kind = if p.at(SyntaxKind::LBrace) && name.starts_with(char::is_alphabetic) {
+        p.report_impl_without_trait(&name);
+        SyntaxKind::Error
+    } else {
+        if p.expect(SyntaxKind::ForKw) {
+            types::ty(p);
+        }
+        SyntaxKind::Impl
+    };
     trait_members(p, AssociatedType::NameAndValue, Body::Required);
-    item.complete(p, SyntaxKind::Impl);
+    item.complete(p, kind);
 }
 
 fn effect(p: &mut Parser<'_>, item: Marker) {

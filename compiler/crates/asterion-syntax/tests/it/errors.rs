@@ -128,6 +128,9 @@ fn operators_and_brackets_of_other_languages_say_what_to_write() {
         ("if A { x: 1 } == b { 1 }", 1, "`if (Point { x: 1 }) =="),
         ("let a: Array<i32> = b", 1, "types go in `[ ]`"),
         ("let a = 1 # one", 2, "a comment starts with `//`"),
+        ("User { ...u, age: 4 }", 1, "`{ u with x: 1 }`"),
+        ("let a = User { age: 4, ..b.u }", 1, "`{ b with x: 1 }`"),
+        ("f({ ...u, age: 4 })", 1, "`{ u with x: 1 }`"),
     ];
     let declarations = [
         ("fn id<T>(x: T) -> T { x }", 1, "types go in `[ ]`"),
@@ -142,6 +145,11 @@ fn operators_and_brackets_of_other_languages_say_what_to_write() {
         ),
         ("import a with { A }", 1, "imported names have no braces"),
         ("from a import b", 1, "are imported with `import"),
+        (
+            "impl Point {\n  fn sum(self) -> i32 { self.x }\n}\nfn f() -> Unit {}",
+            1,
+            "`fn show(value: Point) -> String`",
+        ),
     ];
     let statements = statements.map(|case| (Entry::Fragment, case));
     let declarations = declarations.map(|case| (Entry::File, case));

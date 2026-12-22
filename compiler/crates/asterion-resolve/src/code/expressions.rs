@@ -106,8 +106,14 @@ impl BodyLowering<'_> {
     }
 
     fn record(&mut self, record: &ast::RecordExpr, node: NodeId) -> Expr {
-        let fields = record.fields().into_iter().flat_map(|list| list.fields());
+        let list = record.fields();
+        let mut children = list.iter().flat_map(|list| list.syntax().children());
+        let is_broken = children.any(|child| child.kind() == SyntaxKind::Error);
+        let fields = list.into_iter().flat_map(|list| list.fields());
         let fields = self.fields(fields);
+        if is_broken {
+            return Expr::Error(self.base.missing(node));
+        }
         let segments = record.name().and_then(|name| self.segments(&name));
         let Some(segments) = segments else {
             return Expr::Error(self.base.missing(node));
