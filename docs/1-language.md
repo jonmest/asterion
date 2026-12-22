@@ -759,6 +759,26 @@ http.serve("127.0.0.1:8084", fn(request) {
 
 If the request has a `request-id`, all entries that its code writes have it too. A failure is answered with status 500, and its text is in the entry. `examples/orders_database` has all of this.
 
+A native program also shows what it does right now. `kill -QUIT` with its number, or Ctrl-\\ in its terminal, writes to the standard error what each task waits for, for how long, and its calls, and the program goes on. `std/inspect` gives the same text to the program, and profiles of the processor and of the memory, as files that `go tool pprof` and speedscope open:
+
+```ml
+import std/clock with Duration
+import std/http with Request, Response
+import std/inspect with Inspect, InspectError
+
+fn look(request: Request) -> Response does Inspect, Fail[InspectError] {
+  match request.path() {
+    "/inspect/processor" => file(Inspect.processor(Duration.seconds(10)))
+    "/inspect/memory" => file(Inspect.memory())
+    _ => http.response(200, Inspect.tasks())
+  }
+}
+
+fn file(bytes: Array[u8]) -> Response { Response { status: 200, headers: [], body: bytes } }
+```
+
+These answers show the insides of the service, so the code before `look` has to make sure that only you can ask for them. `inspect.measure()` before `metrics.page()` adds the memory, the tasks, the threads, the open files and connections, and the use of the database to the page for Prometheus.
+
 ## 8. Pages
 [Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page of `ui` is made of.
 

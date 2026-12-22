@@ -101,6 +101,8 @@ Every technical word we use, sorted by where you meet it.
 | **Prometheus**, **label** | A server that reads the measurements of services from a page of theirs every few seconds and keeps them. A *label* is a name with a value that tells the numbers of one measurement apart, such as `status="404"` |
 | **Counter**, **gauge**, **histogram** | A number that only grows, a number that goes up and down, and how often values were in each of several ranges |
 | **Trace**, **span**, **`traceparent`** | A *span* is a named piece of work with its start and its end, and a *trace* is all spans that belong to one request, also those of other services. The header `traceparent` names both on the way from one service to the next |
+| **Profile**, **sample**, **pprof** | A *profile* says where a program uses the processor or the memory. It is made of *samples*: looking a hundred times in a second is enough to see where most of the time goes. pprof is the format of a file for it, and the name of the tool of Go that shows it; speedscope shows it in a browser |
+| **Signal** | A short message from the system to a program, such as the one of Ctrl-C. `kill` sends one to a program with a number |
 | **OpenTelemetry**, **collector**, **OTLP** | A standard for traces and measurements, the program that takes them from services, and the form in which they are sent to it. Jaeger is a program that takes and shows traces |
 | **Pool** | Connections that are kept open and used again |
 | **rustls**, **ring** | A Rust library for TLS, and the library of cryptography in Rust, C, and assembly under it |
