@@ -1,0 +1,62 @@
+# `asterion-runtime-kafka`
+
+The client of Kafka of the runtime library of the native target, on `rdkafka` and the C library
+`librdkafka` under it (PRG-31, decision 0036). Only the start programs `asterion-start-kafka` and
+`asterion-start-postgres-kafka` have it. It uses `asterion-abi`, `asterion-runtime-objects`,
+`asterion-runtime-values`, `asterion-runtime-panics`, `asterion-runtime-io`, `rdkafka`, and `tokio`.
+
+## What is in it
+
+- **`operations.rs`.** The operations of the effect `Kafka`: what comes from the program and goes back
+  to it. **`open.rs`** has the clients and members that are open, by their numbers.
+- **`settings.rs`.** The options and the group of the program as settings of `librdkafka`. TLS is off
+  only with `plaintext://`. The root certificates are those of `SSL_CERT_FILE`, of `SSL_CERT_DIR`, or
+  of the usual places of the system.
+- **`client.rs`.** Asking the servers once, and sending messages: acknowledged by every replica, and
+  kept once also when they are sent again.
+- **`reports.rs`.** What `librdkafka` says on its own: which messages are kept, and problems of
+  connections. Its log and its statistics end here.
+- **`member.rs`.** A member of a group, with a thread of its own. The messages of each partition wait
+  in a queue of `librdkafka`, and the program takes them from there without waiting.
+- **`lines.rs`.** Which partition gives the next message. At most one message of a partition is being
+  handled, which keeps their order.
+- **`blocking.rs`.** Calls that block, on threads that may.
+- **`messages.rs`.** `Message`, `Place`, and `Received` of `std/kafka` as Rust values and as objects.
+- **`problems.rs`.** The variants of `KafkaError` for the errors of `librdkafka`.
+
+## What callers rely on
+
+- The order of the variants of `KafkaError`, `Login`, and `Start`, and of the fields of `Options`,
+  `Group`, `Message`, `Header`, `Place`, and `Received`, is that of `stdlib/src/kafka.ast`.
+- A message is told as done only after `done`, and never before an earlier one of its partition.
+- A message that `next` took and whose task was cancelled before it got it is given again.
+- `leave` waits, also in a `defer` of a task that was cancelled, but not longer than 15 seconds.
+
+## Heads-up when changing it
+
+- **Most of `librdkafka` blocks.** Making a client, asking for topics, and dropping a client wait for
+  the network or for other threads. They belong into `blocking::run` or on the thread of a member.
+  Without waiting go sending, noting that a message is done, and asking the queue of a partition
+  with a limit of zero.
+- **It calls back from its own threads.** The function that hears of new messages in a queue runs
+  while the queue is locked, so it takes no lock of ours. `Watcher::error` can run while the state
+  of the member is locked, so the problem has a lock of its own.
+- **The last use of a consumer ends on the thread of its member**, because dropping it leaves the
+  group. Nothing else may keep it.
+- **A partition gets its queue before it is assigned.** Later, its first messages could already be
+  in the queue that all partitions share.
+
+## Tests
+
+The crate compiles C, so its commands run through `with-musl.sh`, and `just lint` and `just test`
+leave it out. `just check-kafka` builds the start programs and runs everything about Kafka. In
+`compiler/runtime`, only the tests of this crate:
+
+```text
+./with-musl.sh x86_64 cargo test -p asterion-runtime-kafka \
+    --target x86_64-unknown-linux-musl --target-dir target/kafka
+```
+
+They send and read messages with the server that `librdkafka` plays for tests. Whole programs run in
+`compiler/crates/asterion-cli/tests/it/kafka/programs.rs`, against a server that the test plays, and
+against a real one if `ASTERION_TEST_KAFKA` holds its address, such as `plaintext://127.0.0.1:9092`.

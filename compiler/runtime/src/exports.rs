@@ -4,6 +4,7 @@
 mod arrays;
 mod fibers;
 mod http;
+mod kafka;
 mod numbers;
 mod objects;
 mod panics;
@@ -34,6 +35,10 @@ pub(crate) use http::{
     ast_http_parts_send, ast_http_parts_stop, ast_http_parts_write, ast_http_read,
     ast_http_setup_listen, ast_http_stop, ast_https_listen, ast_https_listen_in_parts,
     ast_https_open,
+};
+pub(crate) use kafka::{
+    ast_kafka_close, ast_kafka_done, ast_kafka_join, ast_kafka_leave, ast_kafka_next,
+    ast_kafka_open, ast_kafka_send,
 };
 pub(crate) use numbers::{
     ast_fits, ast_float_cos, ast_float_exp, ast_float_ln, ast_float_pow, ast_float_remainder,

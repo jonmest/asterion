@@ -27,7 +27,7 @@ const fn operation(
 }
 
 /// The operations of the system effects that the native target has.
-const SYSTEM_OPERATIONS: [SystemOperation; 52] = [
+const SYSTEM_OPERATIONS: [SystemOperation; 59] = [
     operation("Console", "print", RuntimeFunction::Print),
     operation("Console", "print_line", RuntimeFunction::PrintLine),
     operation("Console", "read_line", RuntimeFunction::ReadLine),
@@ -92,10 +92,17 @@ const SYSTEM_OPERATIONS: [SystemOperation; 52] = [
     operation("Postgres", "commit", RuntimeFunction::PostgresCommit),
     operation("Postgres", "finish", RuntimeFunction::PostgresFinish),
     operation("Postgres", "close", RuntimeFunction::PostgresClose),
+    operation("Kafka", "open", RuntimeFunction::KafkaOpen),
+    operation("Kafka", "send", RuntimeFunction::KafkaSend),
+    operation("Kafka", "join", RuntimeFunction::KafkaJoin),
+    operation("Kafka", "next", RuntimeFunction::KafkaNext),
+    operation("Kafka", "done", RuntimeFunction::KafkaDone),
+    operation("Kafka", "leave", RuntimeFunction::KafkaLeave),
+    operation("Kafka", "close", RuntimeFunction::KafkaClose),
 ];
 
 /// The effects of the system that the native target has.
-pub(crate) const SYSTEM_EFFECTS: [&str; 14] = [
+pub(crate) const SYSTEM_EFFECTS: [&str; 15] = [
     "Console",
     "StandardError",
     "Env",
@@ -110,6 +117,7 @@ pub(crate) const SYSTEM_EFFECTS: [&str; 14] = [
     "HttpParts",
     "Http",
     "Postgres",
+    "Kafka",
 ];
 
 /// The function of the runtime library for an operation of a system effect, if there is one.

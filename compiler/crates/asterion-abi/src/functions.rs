@@ -384,6 +384,21 @@ macro_rules! with_runtime_functions {
             fn ast_postgres_finish(transaction) -> Nothing = PostgresFinish;
             /// `Postgres.close(pool)`.
             fn ast_postgres_close(pool) -> Nothing = PostgresClose;
+            // The client of Kafka (PRG-31).
+            /// `Kafka.open(options)`.
+            fn ast_kafka_open(options) -> Pair = KafkaOpen;
+            /// `Kafka.send(client, messages)`.
+            fn ast_kafka_send(client, messages) -> Pair = KafkaSend;
+            /// `Kafka.join(client, group)`.
+            fn ast_kafka_join(client, group) -> Pair = KafkaJoin;
+            /// `Kafka.next(member)`.
+            fn ast_kafka_next(member) -> Pair = KafkaNext;
+            /// `Kafka.done(member, place)`.
+            fn ast_kafka_done(member, place) -> Nothing = KafkaDone;
+            /// `Kafka.leave(member)`.
+            fn ast_kafka_leave(member) -> Pair = KafkaLeave;
+            /// `Kafka.close(client)`.
+            fn ast_kafka_close(client) -> Nothing = KafkaClose;
 
             // Numbers: reading them, checking that a number fits, converting, and the operations
             // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).

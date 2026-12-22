@@ -1,0 +1,218 @@
+//! The messages of `std/kafka`, as Rust values and as objects of the program.
+
+use asterion_abi::{SHAPE, Shape};
+use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_values::{arrays, bytes, text, values};
+use rdkafka::message::{self, BorrowedMessage, Headers as _, Message as _, OwnedHeaders};
+
+use crate::lines::Partition;
+
+/// A message to send.
+pub(crate) struct Record {
+    pub(crate) topic: String,
+    pub(crate) key: Option<Vec<u8>>,
+    pub(crate) value: Option<Vec<u8>>,
+    pub(crate) headers: Vec<Header>,
+}
+
+/// A message that came.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Received {
+    pub(crate) place: Place,
+    /// In milliseconds since the start of 1970.
+    time: i64,
+    key: Option<Vec<u8>>,
+    pub(crate) value: Option<Vec<u8>>,
+    headers: Vec<Header>,
+}
+
+/// A name and a value that go with a message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Header {
+    name: String,
+    value: Vec<u8>,
+}
+
+/// The place of a message: a topic, one of its partitions, and the number of the message there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Place {
+    pub(crate) topic: String,
+    pub(crate) partition: i32,
+    pub(crate) offset: i64,
+}
+
+/// The variant of an object.
+pub(crate) fn tag(object: u64) -> u16 {
+    Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.tag)
+}
+
+/// The elements of an array of objects.
+pub(crate) fn elements(array: u64) -> Vec<u64> {
+    let length = arrays::length(array);
+    (0..length)
+        .map(|position| arrays::element(array, position))
+        .collect()
+}
+
+/// The bytes in an `Option[Array[u8]]`.
+fn some_bytes(option: u64) -> Option<Vec<u8>> {
+    (tag(option) == 0).then(|| bytes::to_vec(objects::field(option, 0)))
+}
+
+/// An `Option[Array[u8]]`.
+fn bytes_object(found: Option<&[u8]>) -> u64 {
+    match found {
+        Some(found) => text::some_object(bytes::array(found)),
+        None => text::none(),
+    }
+}
+
+/// The message in a `Message` of the program.
+pub(crate) fn record(message: u64) -> Record {
+    let headers = elements(objects::field(message, 3)).into_iter();
+    Record {
+        topic: text::string(objects::field(message, 0)),
+        key: some_bytes(objects::field(message, 1)),
+        value: some_bytes(objects::field(message, 2)),
+        headers: headers
+            .map(|header| Header {
+                name: text::string(objects::field(header, 0)),
+                value: bytes::to_vec(objects::field(header, 1)),
+            })
+            .collect(),
+    }
+}
+
+/// Headers as `librdkafka` takes them.
+pub(crate) fn native_headers(headers: &[Header]) -> OwnedHeaders {
+    let mut native = OwnedHeaders::new_with_capacity(headers.len());
+    for Header { name, value } in headers {
+        native = native.insert(message::Header {
+            key: name,
+            value: Some(value),
+        });
+    }
+    native
+}
+
+impl Place {
+    /// The place in a `Place` of the program.
+    pub(crate) fn from_object(place: u64) -> Place {
+        let partition = objects::field(place, 1).cast_signed();
+        Place {
+            topic: text::string(objects::field(place, 0)),
+            partition: i32::try_from(partition).unwrap_or(-1),
+            offset: objects::field(place, 2).cast_signed(),
+        }
+    }
+
+    /// Where a message is kept. The server may no longer know the offset of one that was sent again.
+    pub(crate) fn of(message: &BorrowedMessage<'_>) -> Place {
+        Place {
+            topic: message.topic().to_owned(),
+            partition: message.partition(),
+            offset: message.offset().max(-1),
+        }
+    }
+
+    pub(crate) fn partition(&self) -> Partition {
+        Partition {
+            topic: self.topic.clone(),
+            number: self.partition,
+        }
+    }
+
+    /// A new `Place` of the program.
+    pub(crate) fn object(&self) -> u64 {
+        let made = [
+            text::new(&self.topic),
+            i64::from(self.partition).cast_unsigned(),
+            self.offset.cast_unsigned(),
+        ];
+        values::fields(0, &made, 0b001)
+    }
+}
+
+impl Received {
+    /// A copy of a message that `librdkafka` lends us.
+    pub(crate) fn of(message: &BorrowedMessage<'_>) -> Received {
+        let headers = message.headers().into_iter().flat_map(|all| all.iter());
+        Received {
+            place: Place::of(message),
+            time: message.timestamp().to_millis().unwrap_or_default(),
+            key: message.key().map(<[u8]>::to_vec),
+            value: message.payload().map(<[u8]>::to_vec),
+            headers: headers
+                .map(|header| Header {
+                    name: header.key.to_owned(),
+                    value: header.value.unwrap_or_default().to_vec(),
+                })
+                .collect(),
+        }
+    }
+
+    /// A new `Received` of the program.
+    pub(crate) fn object(&self) -> u64 {
+        let headers = self.headers.iter().map(|Header { name, value }| {
+            values::fields(0, &[text::new(name), bytes::array(value)], 0b11)
+        });
+        let headers: Vec<u64> = headers.collect();
+        let made = [
+            self.place.object(),
+            self.time.cast_unsigned(),
+            bytes_object(self.key.as_deref()),
+            bytes_object(self.value.as_deref()),
+            values::object_array(&headers),
+        ];
+        values::fields(0, &made, 0b11101)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_runtime_objects::objects;
+    use asterion_runtime_values::{bytes, text, values};
+    use rdkafka::message::Headers as _;
+
+    use super::{Place, Received, native_headers, record};
+
+    // [PRG-31]
+    #[test]
+    fn messages_go_from_the_program_and_come_back() {
+        let header = values::fields(0, &[text::new("kind"), bytes::array(&[7])], 0b11);
+        let made = [
+            text::new("orders"),
+            text::some_object(bytes::array(b"ada")),
+            text::none(),
+            values::object_array(&[header]),
+        ];
+        let message = values::fields(0, &made, 0b1111);
+        let sent = record(message);
+        assert_eq!(sent.topic, "orders");
+        assert_eq!(sent.key.as_deref(), Some(&b"ada"[..]));
+        assert_eq!(sent.value, None);
+        let native = native_headers(&sent.headers);
+        let native = native.get(0);
+        assert_eq!((native.key, native.value), ("kind", Some(&[7][..])));
+
+        let place = Place {
+            topic: "orders".to_owned(),
+            partition: 3,
+            offset: 9,
+        };
+        let came = Received {
+            place: place.clone(),
+            time: 5,
+            key: sent.key,
+            value: sent.value,
+            headers: sent.headers,
+        };
+        let came = came.object();
+        assert_eq!(Place::from_object(objects::field(came, 0)), place);
+        assert_eq!(objects::field(came, 1), 5);
+        let bytes_in = |position| super::some_bytes(objects::field(came, position));
+        assert_eq!((bytes_in(2), bytes_in(3)), (Some(b"ada".to_vec()), None));
+        objects::release(message);
+        objects::release(came);
+    }
+}

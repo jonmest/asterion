@@ -20,19 +20,24 @@ quick:
     python3 ../design/tools/spec_check/check.py
     cargo run --quiet --package asterion-cli -- fmt --check ../design/examples ../examples ../tests ../stdlib/src
 
+# The client of Kafka is left out here and in `test`: it has `check-kafka`.
 lint:
     cargo clippy --workspace --all-targets --locked -- -D warnings
-    cd runtime && cargo clippy --workspace --all-targets --locked --target {{musl}} -- -D warnings
+    cd runtime && cargo clippy --workspace --exclude asterion-runtime-kafka --all-targets --locked --target {{musl}} -- -D warnings
     cargo deny check bans licenses sources
     cargo machete
 
-# The browser test passes without a browser, so the last line says whether it ran.
+# The browser test passes without a browser, and those of Kafka without its start programs, so the
+# last lines say whether they ran.
 test: runtime
-    rm -f target/tmp/browser-test.txt
+    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt
+    @# Whoever built the client of Kafka once has it built again, so that it fits the compiler.
+    if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
     cargo nextest run --workspace --locked
-    cd runtime && cargo test --workspace --locked --target {{musl}} --quiet
+    cd runtime && cargo test --workspace --exclude asterion-runtime-kafka --locked --target {{musl}} --quiet
     cargo test --workspace --locked --doc --quiet
     @cat target/tmp/browser-test.txt 2>/dev/null || echo "the browser test did not run: it wrote no report"
+    @cat target/tmp/kafka-tests.txt 2>/dev/null || echo "the tests of programs with Kafka did not run: they wrote no report"
 
 fmt:
     cargo fmt
@@ -42,7 +47,7 @@ fmt:
 # (decision 0029). Needs the target `musl`, which `rust-toolchain.toml` lists.
 # There are three start programs: `asterion-start-plain` without TLS and HTTP/2, for a program that
 # sends no requests, `asterion-start` with them, and `asterion-start-postgres` with the client of
-# Postgres as well (decision 0034).
+# Postgres as well (decision 0034). `just runtime-kafka` builds those with the client of Kafka.
 runtime:
     cd runtime && cargo build --release --target {{musl}} --no-default-features
     mkdir -p target/debug target/release
@@ -81,6 +86,40 @@ runtime-for machine *folders="target/debug target/release":
     build asterion-start-plain --no-default-features
     build asterion-start
     build asterion-start-postgres --features postgres
+
+# The two start programs with the client of Kafka, `asterion-start-kafka` and
+# `asterion-start-postgres-kafka`, for this machine, or for `linux-x64` or `linux-arm64` (decision
+# 0036). Only programs that connect to Kafka need them. They have a recipe of their own because they
+# build `librdkafka` and OpenSSL, which takes minutes, the tools that `runtime/with-musl.sh` names,
+# and the network the first time. To install them: `just runtime-kafka "" ~/.cargo/bin`.
+runtime-kafka machine="" *folders="target/debug target/release":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{machine}}" in
+        "") arch={{arch()}} ;;
+        linux-x64) arch=x86_64 ;;
+        linux-arm64) arch=aarch64 ;;
+        *) echo "there is no machine named {{machine}}: the names are linux-x64 and linux-arm64"; exit 1 ;;
+    esac
+    suffix=-{{machine}}
+    if [ "$arch" = "{{arch()}}" ]; then suffix=; fi
+    triple=$arch-unknown-linux-musl
+    build() {
+        (cd runtime && ./with-musl.sh "$arch" \
+            cargo build --release --target "$triple" --target-dir target/kafka --features "$2")
+        for folder in {{folders}}; do
+            mkdir -p "$folder"
+            cp "runtime/target/kafka/$triple/release/asterion-start" "$folder/$1$suffix"
+        done
+    }
+    build asterion-start-kafka kafka
+    build asterion-start-postgres-kafka postgres,kafka
+
+# What `lint` and `test` leave out: the client of Kafka, and the programs that use it.
+check-kafka: runtime-kafka
+    cd runtime && ./with-musl.sh {{arch()}} cargo clippy --package asterion-runtime --package asterion-runtime-kafka --features kafka --all-targets --locked --target {{musl}} --target-dir target/kafka -- -D warnings
+    cd runtime && ./with-musl.sh {{arch()}} cargo test --package asterion-runtime-kafka --locked --target {{musl}} --target-dir target/kafka --quiet
+    cargo nextest run --package asterion-cli --locked kafka
 
 # Runs random programs on JavaScript and on the native target and compares them (not nextest, whose time limit would stop a long run).
 random-native seed="1" count="500":
