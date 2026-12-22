@@ -5,21 +5,39 @@
 //!   page: `asterion.toml` of the workspace names them, so `asterion dev` sets both;
 //! - `BOARD_DATA`, the file to keep everything in, or `board.json` in the current folder;
 //! - `BOARD_CERTIFICATE` and `BOARD_KEY`, the PEM files to speak TLS with. Without them the service
-//!   speaks HTTP, as behind `asterion dev`.
+//!   speaks HTTP, as behind `asterion dev`;
+//! - `BOARD_PROVIDER`, the issuer of a provider of OpenID Connect where people can sign in besides
+//!   with a password, `BOARD_PROVIDER_NAME`, how the page calls it, `BOARD_PROVIDER_ID` and
+//!   `BOARD_PROVIDER_SECRET`, what the provider gave for this app, and `BOARD_URL`, the address that
+//!   people open, such as `https://board.example.com`. The provider has to have that address with
+//!   `/sign-in/back` in its list.
 
 import board_api with Change
 import std/async with Async, Publisher
 import std/clock with Clock
 import std/console with Console, StandardError
+import std/crypto
 import std/env with Env, EnvError
 import std/files with FileError, Files
-import std/http with Http, HttpError, HttpParts, HttpServer, HttpSetup, Request, Response, TlsKeys
+import std/http with
+  Http,
+  HttpError,
+  HttpParts,
+  HttpServer,
+  HttpSetup,
+  Request,
+  Response,
+  Route,
+  TlsKeys
 import std/http/route
 import std/json
 import std/log with Log
+import std/oauth with OAuth
 import std/random with Random
 import std/remote with Versioned
-import routes with Connection
+import std/session with Session
+import elsewhere with Provider
+import routes
 import site
 import store with Store
 
@@ -32,16 +50,16 @@ fn keys() -> Option[TlsKeys] does Env {
 }
 
 /// The API, and the files of the page for every other path.
-fn answer(
-  folder: String,
-  request: Request,
-  connection: Connection,
-) -> Response does Store, Log, Clock, Random, Files, Http, HttpParts, Async, Fail[HttpError] {
-  match routes.answer(request, connection) {
+fn answer(folder: String, request: Request) -> Response does App, Fail[HttpError] {
+  match routes.answer(request) {
     Some(response) => response
     None => site.answer(folder, request)
   }
 }
+
+/// What a route of the board can do.
+effect App =
+  Store, Log, Clock, Random, Files, Http, HttpParts, Async, OAuth, Session[Unit], Provider
 
 fn main() -> Unit
   does Env, Console, StandardError, Clock, Random, Files, Http, HttpParts, HttpServer, HttpSetup,
@@ -50,22 +68,33 @@ fn main() -> Unit
   let address = Env.var("BOARD_ADDRESS")
   let folder = Env.var("BOARD_FILES")
   let data = (try Env.var("BOARD_DATA")).unwrap_or("board.json")
+  // It seals what a browser keeps while somebody signs in at the provider, so a new one for each
+  // start is enough.
+  let key = crypto.new_key()
+  let plan = elsewhere.plan(key)
   let start = store.read(data)
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with store.holding(start, fn(stored) files.save_text(data, json.encode_text(stored)), changes)
-  let (scheme, connection, settings) = match keys() {
-    Some(keys) => ("https", Connection.Tls, http.settings().with_keys(keys))
-    None => ("http", Connection.Plain, http.settings())
+  with store.sessions
+  with oauth.connect
+  with elsewhere.named(plan)
+  let (scheme, settings) = match keys() {
+    Some(keys) => ("https", http.settings().with_keys(keys))
+    None => ("http", http.settings())
   }
+  let is_open = plan.map(fn(plan) plan.back.starts_with("https://")).unwrap_or(false)
+  let sessions = { session.settings(key) with is_secure: is_open || scheme == "https" }
   Console.print_line("the board is at ${scheme}://${address}")
-  let board = [route.all(fn(request) answer(folder, request, connection))]
+  let board: Array[Route[App]] =
+    [route.all(fn(request) answer(folder, request))].concat(elsewhere.routes(plan))
   http.serve_with(
     address,
     settings,
     board
       |> route.around_all(fn(request, next) {
         with log.request(request)
+        with session.stored(sessions, request)
         next()
       }),
   )

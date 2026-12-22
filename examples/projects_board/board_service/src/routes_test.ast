@@ -3,9 +3,12 @@
 import board_api with Board, Name, Password, Project, Title
 import std/async with Async
 import std/clock with Clock, from_unix_millis
+import std/crypto with Key
 import std/http with Http, HttpError, HttpParts, Request, Response
 import std/random with Random
 import std/remote with Problem
+import std/session
+import elsewhere
 import routes
 import store with Store
 
@@ -50,13 +53,21 @@ fn called[T, X](
   exchange: (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]]),
 ) -> Called[T, X] does Store, Clock, Random, Http, HttpParts, Async {
   let (request, read) = exchange
-  let response = routes.answer(request.with_header("cookie", cookie), Tls).expect("an answer")
+  let request = request.with_header("cookie", cookie)
+  let response = {
+    with store.sessions
+    with elsewhere.named(None)
+    with session.stored(session.settings(key()), request)
+    routes.answer(request).expect("an answer")
+  }
   let set = response.header("set-cookie").map(fn(set) {
-    assert(set.contains("HttpOnly; SameSite=Strict") && set.ends_with("; Secure"))
+    assert(set.ends_with("SameSite=Lax; Secure; HttpOnly"))
     set.split_once(";").map(fn(split) split.0).unwrap_or("")
   })
   Called { result: read(Ok(response)), cookie: set.unwrap_or(cookie) }
 }
+
+fn key() -> Key { crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes") }
 
 fn name(text: String) -> Name { (try board_api.name(text)).expect("a name") }
 
@@ -68,7 +79,7 @@ test "an account is made once, and only its password signs in" {
   board {
     let sign_up = fn() Board.sign_up(name("Ada"), password("correct horse"))
     let made = called("", Board.exchange(sign_up, fn(result) result))
-    assert(made.result == Ok(()) && made.cookie.starts_with("session="))
+    assert(made.result == Ok(()) && made.cookie.starts_with("__Host-session="))
     let me = called(made.cookie, Board.exchange(fn() Board.me(), fn(result) result))
     let who: Result[Option[String], Problem[Never]] = me.result
     assert(who == Ok(Some("Ada")))
@@ -89,7 +100,7 @@ test "an account is made once, and only its password signs in" {
 test "the projects are for those who are signed in" {
   board {
     let add = Board.exchange(fn() Board.add(title("Tea")), fn(result) result)
-    let denied: Result[Project, Problem[Never]] = called("session=guess", add).result
+    let denied: Result[Project, Problem[Never]] = called("__Host-session=guess", add).result
     assert(denied == Err(OnTheWay(Denied("Sign in first."))))
     let sign_up = fn() Board.sign_up(name("Ada"), password("correct horse"))
     let ada = called("", Board.exchange(sign_up, fn(result) result)).cookie
@@ -100,7 +111,7 @@ test "the projects are for those who are signed in" {
     assert(called(ada, gone).result == Err(Failed(NoProject { id: 9 })))
     let sign_out = Board.exchange(fn() Board.sign_out(), fn(result) result)
     let out: Called[Unit, Never] = called(ada, sign_out)
-    assert(out.cookie == "session=")
+    assert(out.cookie == "__Host-session=")
     // The old cookie is worth nothing any more.
     assert(called(ada, start).result == Err(OnTheWay(Denied("Sign in first."))))
   }

@@ -93,6 +93,9 @@ pub type Change =
 pub effect Board {
   /// The name of who is signed in.
   fn me() -> Option[String]
+  /// Where people can sign in with an account that they have already, besides with a password: the
+  /// name of the provider. A link to `/sign-in` leads there.
+  fn provider() -> Option[String]
   /// Makes an account, and signs in.
   fn sign_up(name: Name, password: Password) -> Unit does Fail[AccountProblem]
   fn sign_in(name: Name, password: Password) -> Unit does Fail[AccountProblem]
@@ -104,7 +107,7 @@ pub effect Board {
   fn delete(id: i32) -> Unit does Fail[ProjectProblem]
   /// Every change of the projects from now on, as it happens.
   fn changes() -> Stream[Versioned[Change]]
-} deriving (Remote(me, projects))
+} deriving (Remote(me, provider, projects))
 
 /// Where the service answers calls of `Board`.
 pub fn api() -> Api { Api { path: "/api/board", version: "1" } }

@@ -6,24 +6,27 @@
 
 import board_api with Change, Project, Stage
 import std/async with Async, Channel, Publisher
-import std/crypto
+import std/clock with Clock
 import std/files with FileError, Files
 import std/json
 import std/remote with Versioned
+import std/session with Kept, SessionStore
 
-/// An account, with the hash of its password (`std/crypto/password`).
-pub type Account = { name: String, password: String } deriving (Eq, Debug, Codec)
+/// An account, with the hash of its password (`std/crypto/password`), or with who it is at the
+/// provider that they sign in at.
+pub type Account = { name: String, password: Option[String], person: Option[String] }
+  deriving (Eq, Debug, Codec)
 
-/// Somebody who is signed in, until `ends_ms`, in milliseconds since the start of 1970. `token`
-/// is the SHA-256 hash of the token of the cookie, not the token itself.
-pub type Session = { token: String, name: String, ends_ms: i64 } deriving (Eq, Debug, Codec)
+/// Somebody who is signed in, as `std/session` keeps it. `id` is a digest, so that who reads the file
+/// cannot sign in with it.
+pub type Entry = { id: String, record: Kept } deriving (Eq, Debug, Codec)
 
 /// The failed sign-in tries of one name since its last success, and when it may try again.
 pub type Try = { name: String, failures: i32, until_ms: i64 } deriving (Eq, Debug, Codec)
 
 pub type Stored = {
   accounts: Array[Account],
-  sessions: Array[Session],
+  sessions: Array[Entry],
   projects: Array[Project],
   next_id: i32,
   tries: Array[Try],
@@ -39,8 +42,8 @@ pub effect Store {
   /// Stores the first part of what `next` gives for what is stored, in one step, and gives the
   /// second part.
   fn change[T](next: kept fn(Stored) -> (Stored, T)) -> T
-  /// A channel that gets every change of the projects from now on, until the session `token` ends.
-  fn subscribe(token: String) -> Channel[Versioned[Change]]
+  /// A channel that gets every change of the projects from now on, until the session `id` ends.
+  fn subscribe(id: String) -> Channel[Versioned[Change]]
 }
 
 /// Adds an account. `None` if its name is taken.
@@ -50,24 +53,56 @@ pub fn with_account(stored: Stored, account: Account) -> Option[Stored] {
 }
 
 /// Puts another hash of the same password into the account with this name.
-pub fn with_new_hash(stored: Stored, renewed: Account) -> Stored {
+pub fn with_new_hash(stored: Stored, name: String, hash: String) -> Stored {
   let accounts = stored.accounts.map(fn(account) {
-    if account.name == renewed.name { renewed } else { account }
+    if account.name == name { { account with password: Some(hash) } } else { account }
   })
   { stored with accounts }
 }
 
-/// The text that a session keeps of its token, so that who reads the file cannot sign in with it.
-pub fn hashed(token: local String) -> String { crypto.hex(crypto.sha256(token.to_bytes())) }
-
-/// Adds a session, and drops those that ended before `now_ms`.
-pub fn with_session(stored: Stored, session: Session, now_ms: i64) -> Stored {
-  let current = stored.sessions.filter(fn(other) other.ends_ms > now_ms)
-  { stored with sessions: current.push(session) }
+/// The name of the account of `person`, who signed in at a provider. The first time it is a new one,
+/// with `wanted` as its name, or that with a number if somebody has it. An account with a password is
+/// never given to somebody from there, whatever name or address they have.
+pub fn for_person(stored: Stored, person: String, wanted: String) -> (Stored, String) {
+  let known = stored.accounts.find(fn(account) account.person == Some(person))
+  if let Some(account) = known { return (stored, account.name) }
+  let mut count = 1
+  while true {
+    let name = if count == 1 { wanted } else { "${wanted} ${count}" }
+    let account = Account { name, password: None, person: Some(person) }
+    if let Some(changed) = with_account(stored, account) { return (changed, name) }
+    count = count + 1
+  }
+  panic("unreachable")
 }
 
-pub fn without_session(stored: Stored, token: String) -> Stored {
-  { stored with sessions: stored.sessions.filter(fn(session) session.token != token) }
+/// Runs `body` with the sessions of `std/session` among what is stored. Those that are over go when a
+/// new one comes.
+pub fn sessions[T, E](body: fn() -> T does (SessionStore, E)) -> T does Store, Clock, E {
+  let change = fn(next: kept fn(Array[Entry]) -> Array[Entry]) {
+    Store.change(fn(stored) ({ stored with sessions: next(stored.sessions) }, ()))
+  }
+  let change_one = fn(id: String, next: kept fn(Kept) -> Kept) change(fn(all) {
+    all.map(fn(one) if one.id == id { { one with record: next(one.record) } } else { one })
+  })
+  handle body() {
+    SessionStore.find(id) => {
+      let found = Store.now().value.sessions.find(fn(one) one.id == id)
+      resume(found.map(fn(one) one.record))
+    }
+    SessionStore.add(id, record) => {
+      let now = Clock.now()
+      resume(change(fn(all) all.filter(fn(one) one.record.ends > now).push(Entry { id, record })))
+    }
+    SessionStore.change(id, value) => resume(change_one(id, fn(record) { record with value }))
+    SessionStore.renew(id, used, ends) => {
+      resume(change_one(id, fn(record) { record with used, ends }))
+    }
+    SessionStore.delete(id) => resume(change(fn(all) all.filter(fn(one) one.id != id)))
+    SessionStore.delete_all(person) => {
+      resume(change(fn(all) all.filter(fn(one) one.record.person != person)))
+    }
+  }
 }
 
 /// How many failed tries a name may make before it has to wait.
@@ -106,12 +141,6 @@ pub fn failed_try(stored: Stored, name: String, now_ms: i64) -> Stored {
 /// Forgets the failed tries of `name` after a success.
 pub fn successful_try(stored: Stored, name: String) -> Stored {
   { stored with tries: stored.tries.filter(fn(entry) entry.name != name) }
-}
-
-/// The name of whoever has the session `token` at `now_ms`.
-pub fn name_of(stored: Stored, token: String, now_ms: i64) -> Option[String] {
-  let session = stored.sessions.find(fn(session) session.token == token)
-  session.filter(fn(session) session.ends_ms > now_ms).map(fn(session) session.name)
 }
 
 pub fn with_project(stored: Stored, title: String, owner: String) -> (Stored, Project) {
@@ -168,11 +197,11 @@ pub fn holding[T, E](
         let (changed, learned) = next(stored)
         if changed != stored { save(changed) }
         let all = changes_between(stored.projects, changed.projects)
-        let still = changed.sessions.map(fn(session) session.token)
+        let still = changed.sessions.map(fn(session) session.id)
         let mut active: Array[(String, Channel[Versioned[Change]])] = []
-        for (token, channel) in watching {
-          if still.contains(token) {
-            active = active.push((token, channel))
+        for (id, channel) in watching {
+          if still.contains(id) {
+            active = active.push((id, channel))
           } else {
             async.close(channel)
           }
@@ -186,9 +215,9 @@ pub fn holding[T, E](
         learned
       },
     )
-    Store.subscribe(token) => {
+    Store.subscribe(id) => {
       let channel = changes.subscribe(waiting_changes())
-      watching = watching.push((token, channel))
+      watching = watching.push((id, channel))
       resume(channel)
     }
   }
@@ -217,14 +246,11 @@ test "the changes between two states are what a page needs to follow" {
   assert(moved(four, 9, Done) == (four, None) && !deleted(four, 9).1)
 }
 
-test "a session ends at its time, and a name is taken once" {
-  let session = Session { token: "t", name: "Ada", ends_ms: 100 }
-  let stored = with_session(nothing(), session, 0)
-  assert(name_of(stored, "t", 99) == Some("Ada"))
-  assert(name_of(stored, "t", 100) == None && name_of(stored, "u", 0) == None)
-  assert(with_session(stored, { session with token: "u", ends_ms: 300 }, 200).sessions.len() == 1)
-  assert(without_session(stored, "t").sessions == [])
-  let account = Account { name: "Ada", password: "" }
-  let added = with_account(stored, account).expect("the account")
+test "a name is taken once, and somebody from a provider gets an account of their own" {
+  let account = Account { name: "Ada", password: Some(""), person: None }
+  let added = with_account(nothing(), account).expect("the account")
   assert(with_account(added, account) == None)
+  let (first, name) = for_person(added, "7@id.test", "Ada")
+  assert(name == "Ada 2" && for_person(first, "7@id.test", "Anna") == (first, "Ada 2"))
+  assert(for_person(first, "8@id.test", "Ada").1 == "Ada 3")
 }

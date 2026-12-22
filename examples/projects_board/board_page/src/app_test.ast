@@ -13,6 +13,7 @@ fn pretend[T, E](name: Option[String], body: fn() -> T does (Http, E)) -> T does
   let mut projects = [Project { id: 1, title: "Tea", owner: "Bo", stage: Planned }]
   handle http.answered(route, body) {
     Board.me() => resume(who)
+    Board.provider() => resume(Some("Keycloak"))
     Board.sign_in(name, password) => {
       let fits = "${name}" == "Ada" && board_api.secret(password) == "correct horse"
       if fits { who = Some("Ada") }
@@ -43,6 +44,7 @@ test "a person signs in, and sees the projects" {
   pretend(None) {
     let page = visit.open(app.app(), "/")
     assert(page.shows("Sign in") && !page.shows("Tea"))
+    assert(page.shows("Sign in with Keycloak") && page.written().contains("href=\"/sign-in\""))
     assert(page.written().contains("type=\"password\""))
     let filled = page.type_into("Name", "Ada").type_into("Password", "correct horse")
     let inside = filled.click("Sign in")

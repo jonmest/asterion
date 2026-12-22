@@ -12,6 +12,7 @@ import ui/components with
   button,
   field,
   keyed,
+  link,
   listen,
   secret_field,
   state
@@ -53,6 +54,7 @@ fn board_page() -> Unit does View {
 /// functions that the service checks them with.
 fn sign_in_form(on_signed_in: Run) -> Unit does View {
   let form = state_with(entry.empty(), entry.edited)
+  let provider = load(Board.exchange) { Board.provider() }
   let shown = form.now()
   intent.section("Sign in") {
     field("Name", shown.name, fn(text) form.send(Name(text)))
@@ -81,6 +83,7 @@ fn sign_in_form(on_signed_in: Run) -> Unit does View {
       }
     }
     if let Some(reason) = shown.errors.other { intent.problem(reason) }
+    if let Loaded(Some(name)) = provider.now() { link("Sign in with ${name}", "/sign-in") }
   }
 }
 

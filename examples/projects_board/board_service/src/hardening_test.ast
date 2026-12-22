@@ -4,11 +4,14 @@
 import board_api with Board, Name, Password, Title
 import std/async with Async
 import std/clock with Clock, Duration, from_unix_millis
+import std/crypto with Key
 import std/http with Http, HttpError, HttpParts, Request, Response
 import std/random with Random
 import std/remote with Problem
+import std/session with SessionStore
+import elsewhere
 import routes
-import store with Store, hashed
+import store with Store
 
 fn whole[T, E](body: fn() -> T does (Http, HttpParts, E)) -> T does E {
   handle http.without_server(body) {
@@ -47,12 +50,20 @@ fn called[T, X](
   exchange: (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]]),
 ) -> Called[T, X] does Store, Clock, Random, Http, HttpParts, Async {
   let (request, read) = exchange
-  let response = routes.answer(request.with_header("cookie", cookie), Tls).expect("an answer")
+  let request = request.with_header("cookie", cookie)
+  let response = {
+    with store.sessions
+    with elsewhere.named(None)
+    with session.stored(session.settings(key()), request)
+    routes.answer(request).expect("an answer")
+  }
   let set = response.header("set-cookie").map(fn(set) {
     set.split_once(";").map(fn(split) split.0).unwrap_or("")
   })
   Called { result: read(Ok(response)), cookie: set.unwrap_or(cookie) }
 }
+
+fn key() -> Key { crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes") }
 
 fn name(text: String) -> Name { (try board_api.name(text)).expect("a name") }
 
@@ -72,14 +83,17 @@ fn account(
 test "a session is kept as a hash, not as the token of the cookie" {
   board {
     let made = account("", "Ada", "correct horse")
-    let token = made.cookie.strip_prefix("session=").unwrap_or("")
+    let token = made.cookie.strip_prefix("__Host-session=").unwrap_or("")
     assert(!token.is_empty())
-    let session = Store.now().value.sessions.first().expect("a session")
-    assert(session.token == hashed(token))
-    assert(session.token != token)
+    let entry = Store.now().value.sessions.first().expect("a session")
+    assert(entry.id == hashed(token))
+    assert(entry.id != token)
     assert(!Store.now().value.debug().contains(token))
   }
 }
+
+/// The digest that the store has of a token.
+fn hashed(token: String) -> String { crypto.hex(crypto.sha256(token.to_bytes())) }
 
 fn enter_ada(
   secret: String,
@@ -94,10 +108,10 @@ test "an old hash is made again at the next sign in" {
     let old = "pbkdf2-sha512:210000:000102030405060708090a0b0c0d0e0f:978a6aaf4515ab18961276c60c157ffe1cde55c07b660b059ebe59f926582188e15d6084082542fe828cd9658cc01cd018205f7b6c9bfb6d332b746bd6b90f8e"
     let hashes = fn() Store.now().value.accounts.map(fn(account) account.password)
     Store.change(fn(stored) {
-      (store.with_new_hash(stored, store.Account { name: "Ada", password: old }), ())
+      (store.with_new_hash(stored, "Ada", old), ())
     })
-    assert(enter_ada("wrong password").result.is_err() && hashes() == [old])
-    assert(enter_ada("correct horse").result.is_ok() && hashes() != [old])
+    assert(enter_ada("wrong password").result.is_err() && hashes() == [Some(old)])
+    assert(enter_ada("correct horse").result.is_ok() && hashes() != [Some(old)])
     assert(enter_ada("correct horse").result.is_ok())
   }
 }
@@ -114,9 +128,9 @@ test "a name cannot try passwords without end" {
 test "a stream of changes ends when its session ends" {
   board {
     let made = account("", "Ada", "correct horse")
-    let token = made.cookie.strip_prefix("session=").unwrap_or("")
+    let token = made.cookie.strip_prefix("__Host-session=").unwrap_or("")
     let channel = Store.subscribe(hashed(token))
-    Store.change(fn(stored) (store.without_session(stored, hashed(token)), ()))
+    store.sessions(fn() SessionStore.delete(hashed(token)))
     let next = async.timeout(Duration.millis(1), fn() channel.receive())
     assert(next == Some(None))
   }
