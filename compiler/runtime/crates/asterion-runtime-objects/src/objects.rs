@@ -15,7 +15,7 @@ use std::env;
 use std::sync::atomic::{AtomicI64, AtomicU8, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
+use asterion_abi::{COUNT, FIELDS, HANDLERS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
 
 use crate::{memory, reuse, upward};
 
@@ -354,6 +354,24 @@ pub fn share(object: u64) {
         }
         memory::write(object, COUNT, (-count).cast_unsigned());
         push_objects(object, &mut left);
+        push_handlers(object, &mut left);
+    }
+}
+
+/// Adds the handlers that an object of handlers does not count (`HANDLERS`).
+fn push_handlers(object: u64, left: &mut Left) {
+    let Some(shape) = Shape::from_word(memory::read(object, SHAPE)) else {
+        return;
+    };
+    if shape.kind != Kind::Fields || shape.tag != HANDLERS {
+        return;
+    }
+    let mask = memory::read(object, MASK);
+    for field in 0..shape.fields.min(64) {
+        let handlers = memory::read(object, field_offset(field));
+        if mask & (1 << field) == 0 && handlers != 0 {
+            left.push(handlers);
+        }
     }
 }
 

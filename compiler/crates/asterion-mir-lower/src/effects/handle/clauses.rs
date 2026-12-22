@@ -7,6 +7,7 @@
 //! clause that does something after `resume` runs its code on a fiber (`later`); its clauses are
 //! closures as well, with the fiber in place of the token.
 
+use asterion_abi::HANDLERS;
 use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return, Ty, VariableId};
 use asterion_span::ItemId;
 
@@ -154,7 +155,16 @@ impl Lowering<'_, '_> {
                 stopped = ty;
             }
         }
-        let object = self.local_value("handler", Class::Object, Value::New { tag: 0, fields })?;
+        // Those that its clauses use, so that a task that gets the handler gets them too.
+        fields.extend(self.handlers);
+        let object = self.local_value(
+            "handler",
+            Class::Object,
+            Value::New {
+                tag: HANDLERS,
+                fields,
+            },
+        )?;
         self.bind(handler.variable, object);
         Ok(stopped)
     }
