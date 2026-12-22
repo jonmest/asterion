@@ -23781,6 +23781,7 @@ fn checked_split_once(#0 text: String, #1 separator: String) match is_empty(#1) 
   false => split_once(#0, #1)
 }
 fn lines(#0 text: String) text_lines(#0)
+fn words(#0 text: String) text_words(#0)
 fn trim(#0 text: String) trim_end(trim_start(#0))
 fn trim_start(#0 text: String) text_trim_start(#0)
 fn trim_end(#0 text: String) text_trim_end(#0)
@@ -25745,6 +25746,13 @@ fn is_whitespace(#0 character: Char) match match match Char.equal(#0, ' ') {
 } {
   true => true
   false => Char.equal(#0, '\r')
+}
+fn is_letter(#0 character: Char) char_is_letter(#0)
+fn to_upper(#0 character: Char) only(to_upper(from_chars(Array[Char].of(#0))), #0)
+fn to_lower(#0 character: Char) only(to_lower(from_chars(Array[Char].of(#0))), #0)
+fn only(#0 text: String, #1 other: Char) match chars(#0) {
+  [#2 character: Char] => #2
+  _ => #1
 }
 fn is_ascii_letter(#0 character: Char) match match Char.greater_or_equal(#0, 'a') {
   true => Char.less_or_equal(#0, 'z')

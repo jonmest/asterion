@@ -359,6 +359,7 @@ types/TYP_61_debug_of_maps_and_sets.ast
 types/TYP_61_working_with_maps_and_sets.ast
 types/TYP_62_checked_text_functions.ast
 types/TYP_62_more_text_functions.ast
+types/TYP_62_words_and_letters.ast
 types/TYP_63_checked_clamp.ast
 types/TYP_63_ends_and_text_of_numbers.ast
 types/TYP_63_float_functions.ast

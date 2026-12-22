@@ -122,6 +122,10 @@ const TEXT: &[(&[&str], &str)] = &[
     ),
     (&["includes", "has"], "write `text.contains(part)`"),
     (
+        &["split_whitespace", "fields", "split_words", "tokenize"],
+        "write `text.words()`",
+    ),
+    (
         &["to_uppercase", "toUpperCase", "upper"],
         "write `text.to_upper()`",
     ),

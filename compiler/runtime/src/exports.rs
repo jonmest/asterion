@@ -84,14 +84,14 @@ pub(crate) use system::{
     ast_zone_is_known, ast_zone_offset,
 };
 pub(crate) use text::{
-    ast_char_code, ast_char_from_code, ast_char_text, ast_is_decimal_number, ast_is_whole_number,
-    ast_json_text, ast_quote, ast_quote_character, ast_text_bytes, ast_text_char_count,
-    ast_text_chars, ast_text_compare, ast_text_contains, ast_text_ends_with, ast_text_equal,
-    ast_text_from_bytes, ast_text_from_chars, ast_text_join, ast_text_join_parts,
+    ast_char_code, ast_char_from_code, ast_char_is_letter, ast_char_text, ast_is_decimal_number,
+    ast_is_whole_number, ast_json_text, ast_quote, ast_quote_character, ast_text_bytes,
+    ast_text_char_count, ast_text_chars, ast_text_compare, ast_text_contains, ast_text_ends_with,
+    ast_text_equal, ast_text_from_bytes, ast_text_from_chars, ast_text_join, ast_text_join_parts,
     ast_text_join_three, ast_text_json_escaped, ast_text_lines, ast_text_pad_end,
     ast_text_pad_end_checked, ast_text_pad_start, ast_text_pad_start_checked, ast_text_repeat,
     ast_text_repeat_checked, ast_text_replace, ast_text_replace_checked, ast_text_reverse,
     ast_text_skip, ast_text_split, ast_text_split_first, ast_text_starts_with, ast_text_take,
     ast_text_to_lower, ast_text_to_upper, ast_text_trim_end, ast_text_trim_start,
-    ast_text_without_end, ast_text_without_start,
+    ast_text_without_end, ast_text_without_start, ast_text_words,
 };

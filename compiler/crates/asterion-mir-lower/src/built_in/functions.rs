@@ -48,6 +48,7 @@ impl Lowering<'_, '_> {
             (
                 BuiltIn::CharCode
                 | BuiltIn::CharFromCode
+                | BuiltIn::CharIsLetter
                 | BuiltIn::Chars
                 | BuiltIn::FromChars
                 | BuiltIn::Bytes
@@ -154,6 +155,10 @@ impl Lowering<'_, '_> {
                 let value = Value::Runtime(RuntimeFunction::CharFromCode, vec![code.local]);
                 self.assign("character", ty, value)
             }
+            (BuiltIn::CharIsLetter, [character]) => {
+                let value = Value::Runtime(RuntimeFunction::CharIsLetter, vec![character.local]);
+                self.assign("letter", Ty::Bool, value)
+            }
             (BuiltIn::Chars, [text]) => {
                 let ty = Ty::Array(Box::new(Ty::Char));
                 let value = Value::Runtime(RuntimeFunction::TextChars, vec![text.local]);
@@ -217,6 +222,7 @@ impl Lowering<'_, '_> {
             TextOperation::Split => (RuntimeFunction::TextSplit, elements()),
             TextOperation::SplitFirst => (RuntimeFunction::TextSplitFirst, elements()),
             TextOperation::Lines => (RuntimeFunction::TextLines, elements()),
+            TextOperation::Words => (RuntimeFunction::TextWords, elements()),
             TextOperation::TrimStart => (RuntimeFunction::TextTrimStart, Ty::String),
             TextOperation::TrimEnd => (RuntimeFunction::TextTrimEnd, Ty::String),
             TextOperation::Replace => (RuntimeFunction::TextReplace, Ty::String),

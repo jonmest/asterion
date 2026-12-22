@@ -780,6 +780,22 @@ fn is_digit(character: Char) -> Bool
 /// Whether the character is one of the spaces, tabs, and line ends that `trim` removes.
 fn is_whitespace(character: Char) -> Bool
 
+/// Whether the character is a letter of any language, such as `é` or `日`.
+fn is_letter(character: Char) -> Bool
+
+/// The capital letter, by the rules of Unicode that do not depend on a language. A character
+/// without one, or with several, such as `ß`, stays as it is.
+///
+/// ```ml
+/// assert('é'.to_upper() == 'É')
+/// assert('ß'.to_upper() == 'ß')
+/// ```
+fn to_upper(character: Char) -> Char
+
+/// The small letter, by the rules of Unicode that do not depend on a language. A character without
+/// one, or with several, stays as it is.
+fn to_lower(character: Char) -> Char
+
 /// Whether the character is one of `a` to `z` or `A` to `Z`.
 fn is_ascii_letter(character: Char) -> Bool
 
@@ -10912,6 +10928,13 @@ fn checked_split_once(text: local String, separator: local String) -> Option[(St
 /// assert("one\ntwo\n".lines() == ["one", "two"])
 /// ```
 fn lines(text: local String) -> Array[String]
+
+/// The words of the text: what is between spaces, tabs, and line ends, however many there are.
+///
+/// ```ml
+/// assert("  to be\n or  not ".words() == ["to", "be", "or", "not"])
+/// ```
+fn words(text: local String) -> Array[String]
 
 /// The text without spaces, tabs, and line ends at both ends.
 ///

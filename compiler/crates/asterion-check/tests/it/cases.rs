@@ -775,6 +775,7 @@ fn a_missing_function_that_other_languages_have_says_what_to_write() {
         ("i32.MAX", "`i32.largest()`"),
         ("i32.MIN", "`i32.smallest()`"),
         ("f64.PI", "`f64.pi()`"),
+        ("\"a  b\".split_whitespace()", "`text.words()`"),
     ];
     for (call, note) in cases {
         let program = format!("fn f() -> Unit {{ let _ = {call} }}");
