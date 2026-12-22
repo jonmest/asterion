@@ -70,16 +70,22 @@ const LIBRARY: &str = "/// The library `PACKAGE_NAME`.
 ///
 /// Another package lists it under `[dependencies]` in its `asterion.toml`, with the path to
 /// this folder, and then uses it with `import PACKAGE_NAME`. `asterion test` runs the tests at
-/// the end of this file. A library works in native programs and in the browser, unless `targets`
+/// the end of this file and the examples in the comments, which `asterion doc` shows. A library works in native programs and in the browser, unless `targets`
 /// in its `asterion.toml` says otherwise.
 
 /// The greeting for `name`.
+///
+/// ```ml
+/// import PACKAGE_NAME
+///
+/// assert(PACKAGE_NAME.greeting(\"Anna\") == \"Hello, Anna!\")
+/// ```
 pub fn greeting(name: String) -> String {
   \"Hello, ${name}!\"
 }
 
-test \"the greeting names who it greets\" {
-  assert(greeting(\"Anna\") == \"Hello, Anna!\")
+test \"nobody has a name\" {
+  assert(greeting(\"\") == \"Hello, !\")
 }
 ";
 

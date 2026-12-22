@@ -150,7 +150,7 @@ test "a discount is saved" {
 }
 ```
 
-`asterion test` runs every `test` of a package. A test can stand next to the code it checks, or in a module of its own whose name ends in `_test`, such as `order_test.ast`; such a module is left out when the program is built. `asterion test --only total` runs only the tests with `total` in their module or name.
+`asterion test` runs every `test` of a package. A test can stand next to the code it checks, or in a module of its own whose name ends in `_test`, such as `order_test.ast`; such a module is left out when the program is built. `asterion test --only total` runs only the tests with `total` in their module or name. Code marked `ml` in a `///` comment is an example, which runs as a test too; [the tools](7-tools.md) have more about it.
 
 A test can also say what holds for every input, and let the computer make up the inputs. `forall` calls a function with 100 of them:
 

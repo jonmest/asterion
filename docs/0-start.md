@@ -22,7 +22,9 @@ ok main: the greeting names who it greets
 1 of 1 tests passed
 ```
 
-`bill` is a folder with two files that matter: `asterion.toml` with the name of the package, and `src/main.ast` with the code. `asterion fmt bill` formats the code. `asterion run hello.ast` runs a single file without a folder.
+`bill` is a folder with two files that matter: `asterion.toml` with the name of the package, and `src/main.ast` with the code. `asterion fmt bill` formats the code. `asterion run hello.ast` runs a single file without a folder, and `asterion test bill --watch` runs the tests again whenever you save.
+
+`asterion doc` shows what the library has: `asterion doc text split`, or `asterion doc list.map`.
 
 ## 2. What You Know, and How It Is Written Here
 | Elsewhere | Here |
@@ -369,5 +371,6 @@ The [page library `ui`](6-ui.md) lists every public function of [`examples/ui/sr
 - [`examples/projects_board`](../examples/projects_board) is the same shape with accounts, sign-in, and a list that stays current on every open page.
 - [`examples/orders_database`](../examples/orders_database) is a service with Postgres.
 - [The language](1-language.md) explains everything in order; most programs need its parts 1 to 6.
+- [The tools](7-tools.md) for every day: checking, watching, documentation, and trying a few lines.
 - `asterion explain EFF-06` shows the rule behind a message.
 - [`editors/`](../editors) has syntax colors for editors, and `asterion lsp` is the language server.

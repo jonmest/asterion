@@ -284,6 +284,8 @@ Every technical word we use, sorted by where you meet it.
 |---|---|
 | **Spec** | The exact rules of the language, in `design/spec/` |
 | **Lint** | A check for suspicious or forbidden code. Clippy is the one for Rust |
+| **Coverage** | Which lines of a program its tests reach. `asterion test --coverage` shows it |
+| **lcov** | A format of text for coverage that editors and other tools read |
 | **Snapshot** | A file with the expected output of a test. If the output changes, the test fails until someone accepts the new one |
 | **Random test**, **property test** | A test that makes up its own input, thousands of times |
 | **Ratchet** | A number that may only get better, such as how many rules have no test |

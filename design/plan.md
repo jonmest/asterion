@@ -22,7 +22,7 @@ Whether this is reached is found out with programs, not with more rules.
 | Calls between programs | A page and its service share an effect as their API ([decision 0026](decisions/0026-an-api-is-an-effect.md)), with values over time and a check of its versions |
 | Pages | Components that keep their own state and load their own data ([decision 0028](decisions/0028-components.md)), and a page with its service as one project |
 | Packages | Dependencies by path and from Git with versions and a lock file, publishing, workspaces, trust, and a comparison of public declarations |
-| Tools | `asterion new`, `dev`, `fmt`, `test`, `audit`, `publish`, a language server, and the files of a release |
+| Tools | `asterion new`, `check`, `dev`, `test` with coverage, `--watch`, `doc`, `fmt`, `audit`, `publish`, a language server, and the files of a release |
 
 `effects.md` says which effects there are, and what is missing.
 
