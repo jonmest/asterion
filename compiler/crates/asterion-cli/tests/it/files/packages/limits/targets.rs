@@ -3,9 +3,8 @@
 use std::fs;
 use std::path::Path;
 
-use super::dev;
-use super::helpers::{self, folder_with, manifest, page_manifest};
-use super::lsp;
+use crate::files::packages::helpers;
+use crate::files::packages::{dev, lsp};
 use crate::program;
 
 /// What a command gives: whether it went well, and what it wrote.
@@ -40,12 +39,12 @@ const BOTH: &str = "[package]\nname = \"ui\"\ntargets = [\"native\", \"browser\"
 // [PKG-03]
 #[test]
 fn a_program_is_native_unless_its_package_is_for_the_browser() {
-    let folder = folder_with(
+    let folder = helpers::folder_with(
         "targets_programs",
         &[
-            ("service/asterion.toml", &manifest("service", &[])),
+            ("service/asterion.toml", &helpers::manifest("service", &[])),
             ("service/src/main.ast", FILES),
-            ("page/asterion.toml", &page_manifest("page", &[])),
+            ("page/asterion.toml", &helpers::page_manifest("page", &[])),
             ("page/src/main.ast", PLAIN),
         ],
     );
@@ -78,10 +77,10 @@ fn a_library_works_everywhere_unless_it_says_otherwise() {
     let library = "import std/files with Files\n\n\
                    pub fn there(path: String) -> Bool does Files { (try Files.info(path)).is_ok() }\n\n\
                    test \"two\" { assert(1 + 1 == 2) }\n";
-    let folder = folder_with(
+    let folder = helpers::folder_with(
         "targets_library",
         &[
-            ("disk/asterion.toml", &manifest("disk", &[])),
+            ("disk/asterion.toml", &helpers::manifest("disk", &[])),
             ("disk/src/lib.ast", library),
         ],
     );
@@ -113,7 +112,7 @@ fn modules_for_the_browser_are_left_out_of_native_programs() {
         "pub fn one() -> String { \"one\" }\n\ntest \"anywhere\" { assert(one() == \"one\") }\n";
     let service = "import ui/words\n\nfn main() -> Unit does Console { print_line(words.one()) }\n";
     let both = format!("{BOTH}browser_modules = [\"screen\"]\n");
-    let folder = folder_with(
+    let folder = helpers::folder_with(
         "targets_parts",
         &[
             ("ui/asterion.toml", &both),
@@ -123,7 +122,10 @@ fn modules_for_the_browser_are_left_out_of_native_programs() {
                 "export const show = (text) => console.log(text);\n",
             ),
             ("ui/src/words.ast", words),
-            ("service/asterion.toml", &manifest("service", &["ui"])),
+            (
+                "service/asterion.toml",
+                &helpers::manifest("service", &["ui"]),
+            ),
             ("service/src/main.ast", service),
         ],
     );
@@ -171,10 +173,10 @@ fn a_target_that_does_not_exist_is_an_error() {
 // [PKG-03], [PKG-22]
 #[test]
 fn asterion_dev_shows_only_a_package_for_the_browser() {
-    let folder = folder_with(
+    let folder = helpers::folder_with(
         "targets_dev",
         &[
-            ("shop/asterion.toml", &manifest("shop", &[])),
+            ("shop/asterion.toml", &helpers::manifest("shop", &[])),
             ("shop/src/main.ast", PLAIN),
         ],
     );
@@ -189,13 +191,13 @@ fn asterion_dev_shows_only_a_package_for_the_browser() {
 fn the_page_of_an_app_is_for_the_browser_without_a_line_about_it() {
     let app = "[workspace]\npackages = [\"page\", \"service\"]\n\n[app]\npage = \"page\"\n\
                service = \"service\"\naddress = \"ADDRESS\"\nfiles = \"FILES\"\n";
-    let folder = folder_with(
+    let folder = helpers::folder_with(
         "targets_app",
         &[
             ("asterion.toml", app),
-            ("page/asterion.toml", &manifest("page", &[])),
+            ("page/asterion.toml", &helpers::manifest("page", &[])),
             ("page/src/main.ast", FILES),
-            ("service/asterion.toml", &manifest("service", &[])),
+            ("service/asterion.toml", &helpers::manifest("service", &[])),
             ("service/src/main.ast", FILES),
         ],
     );
@@ -212,10 +214,10 @@ fn the_page_of_an_app_is_for_the_browser_without_a_line_about_it() {
 // [PKG-03], [PKG-24]
 #[test]
 fn an_editor_shows_what_a_target_does_not_have() {
-    let folder = folder_with(
+    let folder = helpers::folder_with(
         "targets_editor",
         &[
-            ("page/asterion.toml", &page_manifest("page", &[])),
+            ("page/asterion.toml", &helpers::page_manifest("page", &[])),
             ("page/src/main.ast", FILES),
         ],
     );

@@ -4,7 +4,7 @@ use asterion_diag::{Location, Report};
 use asterion_span::FileId;
 use asterion_spec::{OnlyOn, SpecRule};
 
-use crate::modules::layers::covers;
+use crate::modules::layers;
 use crate::modules::packages::{Modules, PackageId};
 
 /// What a package can be compiled for (PKG-03).
@@ -58,7 +58,7 @@ impl PackageTargets {
     #[must_use]
     pub fn is_browser_module(&self, module: &str) -> bool {
         let mut prefixes = self.browser_modules.iter();
-        prefixes.any(|prefix| covers(prefix, module))
+        prefixes.any(|prefix| layers::covers(prefix, module))
     }
 
     /// The targets of the module at this path.

@@ -28,7 +28,7 @@ use crate::build::app;
 use crate::build::target::{self, Target};
 use crate::changes::commands;
 use crate::packages::new::{self, Kind};
-use crate::packages::targets::Purpose;
+use crate::packages::search::targets::Purpose;
 use crate::packages::{editor, workspace};
 use crate::run::Replace;
 

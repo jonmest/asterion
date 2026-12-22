@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
 
 use asterion_compile::{
     Compilation, Library, Origin, Package, PackageTarget, PackageTargets, Source, Used,
@@ -496,14 +495,4 @@ pub(crate) fn has_foreign_files<'program>(
         }
     }
     Ok(true)
-}
-
-/// Reports that a program cannot start, because it is a library (PRG-01).
-pub(crate) fn no_main(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
-    let path = path.display();
-    writeln!(
-        err,
-        "{path}: a program needs a function `main` in `main.ast`"
-    )?;
-    Ok(ExitCode::FAILURE)
 }

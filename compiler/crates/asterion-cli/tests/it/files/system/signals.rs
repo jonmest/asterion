@@ -9,9 +9,9 @@ use std::process::{self, Child, ChildStdout, Command, Stdio};
 use std::thread::sleep;
 use std::time::Duration as Time;
 
-use super::TARGETS;
+use super::deadline::TARGETS;
 use crate::files::folder;
-use crate::files::packages::helpers::folder_with;
+use crate::files::packages::helpers;
 
 const SERVER: &str = r#"import std/async with Async
 import std/console with Console
@@ -299,7 +299,7 @@ fn a_signal_to_the_tests_of_a_workspace_leaves_no_process() {
         for signal in ["INT", "TERM", "KILL"] {
             let manifest =
                 |name: &str| format!("[package]\nname = \"{name}\"\ntargets = [\"{target}\"]\n");
-            let place = folder_with(
+            let place = helpers::folder_with(
                 &format!("signals_workspace_{target}_{signal}"),
                 &[
                     (

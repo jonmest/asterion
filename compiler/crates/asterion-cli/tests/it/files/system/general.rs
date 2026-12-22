@@ -6,7 +6,8 @@ use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
-use super::{TARGETS, browser};
+use super::browser;
+use super::deadline::TARGETS;
 use crate::files::folder;
 
 const STARTED: &str = r#"import std/console with Console

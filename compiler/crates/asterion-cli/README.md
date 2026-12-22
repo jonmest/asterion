@@ -12,7 +12,7 @@ files, look at the environment or clock, and print (STD-12, STD-13).
 - **`new`, `init`** create a new program, library, or page package. **`fmt`** formats files or
   checks them. **`explain`** prints a specification rule. **`audit`** reports what dependencies
   can do and where the program reaches their foreign code.
-- **`build`, `run`, `test`** compile the package in a folder. `packages/targets.rs` says for
+- **`build`, `run`, `test`** compile the package in a folder. `packages/search/targets.rs` says for
   which target, from `asterion.toml` and `--target` (PKG-03); `linux-x64` or `linux-arm64` names
   another machine.
 - **`dev`** builds and serves a page, watches its files, rebuilds after changes, and reloads

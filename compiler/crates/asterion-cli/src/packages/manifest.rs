@@ -8,7 +8,7 @@ use asterion_compile::{Layer, PackageTargets};
 use toml::de::Error;
 
 use crate::packages::layers;
-use crate::packages::targets;
+use crate::packages::search::targets;
 use crate::packages::version::{Requirement, Version};
 use toml::{Table, Value};
 

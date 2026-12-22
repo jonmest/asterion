@@ -34,8 +34,8 @@ pub struct Surface {
     /// The parameters of each public function that has a parameter with a default value, as they
     /// are written in `declarations` (EXP-08).
     pub(crate) with_defaults: BTreeMap<String, Vec<String>>,
-    /// Each module with public declarations, with each target that it works on (PKG-03).
-    pub(crate) targets: BTreeSet<(String, PackageTarget)>,
+    /// The targets that each module with public declarations works on (PKG-03).
+    pub(crate) targets: BTreeMap<String, BTreeSet<PackageTarget>>,
 }
 
 /// What is needed to write out a declaration.
@@ -63,8 +63,8 @@ impl View<'_> {
         if item.visibility == Visibility::Public {
             let module = self.modules.path_of(id.file).unwrap_or_default();
             let targets = self.modules.targets_of(id.file).unwrap_or_default();
-            let targets = targets.into_iter().map(|target| (module.clone(), target));
-            surface.targets.extend(targets);
+            let all = surface.targets.entry(module.clone()).or_default();
+            all.extend(targets);
         }
         let writer = Writer {
             view: *self,

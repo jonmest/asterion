@@ -6,7 +6,8 @@ use std::process::{Command, Output, Stdio};
 use std::thread::sleep;
 use std::time::Duration as Time;
 
-use super::{TARGETS, browser};
+use super::browser;
+use super::deadline::TARGETS;
 use crate::files::folder;
 use crate::program;
 

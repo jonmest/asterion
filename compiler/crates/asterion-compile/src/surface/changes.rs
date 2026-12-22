@@ -84,8 +84,11 @@ impl Surface {
                 ))
             }));
         }
-        for (module, target) in old.targets.difference(&self.targets) {
-            if self.targets.iter().any(|(other, _)| other == module) {
+        for (module, had) in &old.targets {
+            let Some(has) = self.targets.get(module) else {
+                continue;
+            };
+            for target in had.difference(has) {
                 let target = target.name();
                 changes.push(first(format!("`{module}` no longer works for `{target}`")));
             }

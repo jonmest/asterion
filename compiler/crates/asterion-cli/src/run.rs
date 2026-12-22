@@ -12,6 +12,7 @@ use asterion_compile::{Library, PackageTarget};
 
 use crate::disk;
 use crate::program::{self, Wanted};
+use crate::text;
 
 /// Whether `asterion` may become Node, or has more to do after this program (PRG-05).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -42,7 +43,7 @@ pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io
     }
     match asterion_js::start(&program, &program::addresses(&places)?) {
         Some(code) => run_with_node(&code, arguments, None, Replace::Yes, err),
-        None => program::no_main(path, err),
+        None => text::no_main(path, err),
     }
 }
 

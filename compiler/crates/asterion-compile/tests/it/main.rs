@@ -22,5 +22,3 @@ mod problems;
 mod program;
 #[cfg(test)]
 mod remote;
-#[cfg(test)]
-mod targets;

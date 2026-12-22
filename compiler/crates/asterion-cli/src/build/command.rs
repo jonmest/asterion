@@ -14,6 +14,7 @@ use crate::packages::lock::{self, Entry};
 use crate::packages::search::{self, PackageError};
 use crate::packages::workspace;
 use crate::program::{self, Compiled, Place, Wanted};
+use crate::text;
 
 /// Writes the program at `path` as a JavaScript module that a page can load: `dist/main.js`,
 /// with the files of foreign code in `dist/foreign`, and a `dist/index.html` if the package has no
@@ -38,7 +39,7 @@ pub(crate) fn run(path: &Path, library: &Library, err: &mut impl Write) -> io::R
         .map(|folder| format!("./{folder}/"))
         .collect();
     let Some(code) = asterion_js::start(&program, &addresses) else {
-        return program::no_main(path, err);
+        return text::no_main(path, err);
     };
     let functions = program.foreign.iter().map(|function| Wanted {
         name: &function.name,

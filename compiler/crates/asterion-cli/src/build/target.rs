@@ -10,7 +10,7 @@ use asterion_compile::PackageTarget;
 use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 use clap::{Arg, ArgMatches};
 
-use crate::packages::targets::{self, Purpose};
+use crate::packages::search::targets::{self, Purpose};
 
 /// What a program is compiled to.
 #[derive(Clone, Copy, PartialEq, Eq)]

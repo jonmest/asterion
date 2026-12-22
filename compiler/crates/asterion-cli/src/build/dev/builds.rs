@@ -12,7 +12,7 @@ use crate::build::app::{self, App, Running, Start};
 use crate::build::dev::events::Outcome;
 use crate::build::dev::proxy::Api;
 use crate::build::dev::watch::{Directly, Watched};
-use crate::packages::targets;
+use crate::packages::search::targets;
 
 /// A package that is built again after its changes.
 struct Part {

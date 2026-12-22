@@ -233,7 +233,7 @@ fn executable(
     let program = match wanted {
         Wanted::Test => program.for_tests(),
         Wanted::Build | Wanted::Run if program.main.is_none() => {
-            program::no_main(path, err)?;
+            text::no_main(path, err)?;
             return Ok(None);
         }
         Wanted::Build | Wanted::Run => program.for_main(),

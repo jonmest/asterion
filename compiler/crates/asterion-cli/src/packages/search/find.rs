@@ -12,7 +12,7 @@ use crate::packages::lock::{self, Fetched};
 use crate::packages::manifest::{self, Commit, Manifest, Source};
 use crate::packages::search::choices::{Asker, Choices, Keep};
 use crate::packages::search::problem::PackageError;
-use crate::packages::targets::{self, Targets};
+use crate::packages::search::targets::{self, Targets};
 use crate::packages::version::Version;
 use crate::packages::workspace;
 

@@ -4,7 +4,7 @@ use std::fs;
 
 use crate::files::folder;
 use crate::files::foreign::page;
-use crate::files::run::run_page;
+use crate::files::run;
 use crate::program;
 
 const LATER: &str = r#"import std/console with Console
@@ -99,7 +99,7 @@ fn javascript_cannot_catch_a_panic_in_other_ways() {
     let folder = folder::empty("foreign_caught_deep");
     fs::write(folder.join("src/main.ast"), CAUGHT_DEEP).unwrap();
     fs::write(folder.join("src/page.js"), page).unwrap();
-    let outcome = run_page(&folder);
+    let outcome = run::run_page(&folder);
     assert_eq!(outcome.output, "");
     let message = "panic: foreign code went on after a panic\n  src/main.ast:13 in main\n";
     assert_eq!(outcome.errors, message);

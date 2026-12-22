@@ -7,8 +7,9 @@ use std::process::{Command, Output, Stdio};
 use std::thread::sleep;
 use std::time::Duration as Time;
 
+use super::browser;
+use super::deadline::TARGETS;
 use super::general::run_with_input;
-use super::{TARGETS, browser};
 use crate::files::folder;
 
 fn write_program(name: &str, source: &str) -> PathBuf {

@@ -11,7 +11,7 @@ use crate::build::target::{self, Target};
 use crate::build::{self, native, record};
 use crate::disk;
 use crate::packages::manifest;
-use crate::packages::targets::Purpose;
+use crate::packages::search::targets::Purpose;
 
 /// Builds the service of `app` in its own package, for the machine of `asked` or for this one. Gives
 /// the executable. `None` after its problems were shown.

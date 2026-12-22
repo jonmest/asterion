@@ -2,6 +2,7 @@
 
 use std::io::{self, IsTerminal, Write};
 use std::path::Path;
+use std::process::ExitCode;
 
 use clap::ArgMatches;
 
@@ -100,4 +101,14 @@ fn not_utf8(file: FileId, offset: usize) -> Report {
     let range = TextRange::empty(start);
     let location = Location::Text(Span { file, range });
     Report::new(SpecRule::LEX_01, location, "this file is not UTF-8 text")
+}
+
+/// Reports that a program cannot start, because it is a library (PRG-01).
+pub(crate) fn no_main(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
+    let path = path.display();
+    writeln!(
+        err,
+        "{path}: a program needs a function `main` in `main.ast`"
+    )?;
+    Ok(ExitCode::FAILURE)
 }

@@ -5,7 +5,7 @@ use std::process::Command;
 
 use crate::files::folder;
 use crate::files::foreign::page;
-use crate::files::run::run_page;
+use crate::files::run;
 use crate::program;
 
 const SHAPES: &str = r#"import std/console with Console
@@ -158,7 +158,7 @@ fn tuples_variants_and_functions_cross_to_javascript_and_back() {
     let folder = folder::empty("foreign_shapes");
     fs::write(folder.join("src/main.ast"), SHAPES).unwrap();
     fs::write(folder.join("src/page.js"), SHAPES_PAGE).unwrap();
-    let outcome = run_page(&folder);
+    let outcome = run::run_page(&folder);
     assert_eq!(outcome.errors, "");
     assert_eq!(outcome.output, SHAPES_OUTPUT);
     let built = program::asterion(&["build", "--target", "browser", folder.to_str().unwrap()]);
@@ -303,7 +303,7 @@ fn functions_from_and_to_javascript_check_their_values() {
     let folder = folder::empty("foreign_functions");
     fs::write(folder.join("src/main.ast"), FUNCTIONS).unwrap();
     fs::write(folder.join("src/page.js"), FUNCTIONS_PAGE).unwrap();
-    let outcome = run_page(&folder);
+    let outcome = run::run_page(&folder);
     assert_eq!(outcome.output, "2\ntrue\n");
     let message = "panic: the foreign function `call` called a function with a value that is not \
                    a tuple, an array of 2 values\n  src/main.ast:15 in main\n";

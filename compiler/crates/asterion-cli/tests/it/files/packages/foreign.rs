@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use crate::files::folder;
-use crate::files::packages::helpers::{self, page_manifest as manifest};
+use crate::files::packages::helpers;
 use crate::files::run::run;
 use crate::program;
 
@@ -26,7 +26,7 @@ pub fn show(text: String) -> Unit does IO { draw(text) }
 ";
     let trusting = format!(
         "{}\n[trust]\nforeign = [\"ui\"]\n",
-        manifest("shop", &["ui"])
+        helpers::page_manifest("shop", &["ui"])
     );
     helpers::folder_with(
         name,
@@ -37,7 +37,7 @@ pub fn show(text: String) -> Unit does IO { draw(text) }
                 "shop/src/page.js",
                 "export const own = () => \"from the shop\";\n",
             ),
-            ("ui/asterion.toml", &manifest("ui", &[])),
+            ("ui/asterion.toml", &helpers::page_manifest("ui", &[])),
             ("ui/src/lib.ast", ui),
             (
                 "ui/src/parts/page.js",
@@ -91,7 +91,11 @@ fn a_dependency_with_foreign_code_has_to_be_trusted() {
     let folder = with_foreign_code("packages_trust");
     let file = folder.join("shop/asterion.toml");
     let problem = |trust: &str| {
-        fs::write(&file, format!("{}{trust}", manifest("shop", &["ui"]))).unwrap();
+        fs::write(
+            &file,
+            format!("{}{trust}", helpers::page_manifest("shop", &["ui"])),
+        )
+        .unwrap();
         let outcome = run(&folder.join("shop"));
         assert_eq!(outcome.code, Some(1));
         assert_eq!(outcome.output, "", "the program does not run");
@@ -123,12 +127,15 @@ fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_trusted_too() {
             "shop/src/main.ast",
             "import pages\nimport std/foreign with IO\n\nfn main() -> Unit does IO { pages.first() }\n",
         ),
-        ("pages/asterion.toml", &*manifest("pages", &["ui"])),
+        (
+            "pages/asterion.toml",
+            &*helpers::page_manifest("pages", &["ui"]),
+        ),
         (
             "pages/src/lib.ast",
             "import std/foreign with IO\nimport ui\n\npub fn first() -> Unit does IO { ui.show() }\n",
         ),
-        ("ui/asterion.toml", &*manifest("ui", &[])),
+        ("ui/asterion.toml", &*helpers::page_manifest("ui", &[])),
         ("ui/src/lib.ast", ui),
         (
             "ui/src/page.js",
@@ -137,7 +144,7 @@ fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_trusted_too() {
     ];
     let folder = helpers::folder_with("packages_trust_indirect", &files);
     let file = folder.join("shop/asterion.toml");
-    fs::write(&file, manifest("shop", &["pages"])).unwrap();
+    fs::write(&file, helpers::page_manifest("shop", &["pages"])).unwrap();
     let outcome = run(&folder.join("shop"));
     assert!(
         outcome
@@ -149,7 +156,7 @@ fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_trusted_too() {
     assert_eq!(outcome.code, Some(1));
     let trusting = format!(
         "{}\n[trust]\nforeign = [\"ui\"]\n",
-        manifest("shop", &["pages"])
+        helpers::page_manifest("shop", &["pages"])
     );
     fs::write(&file, trusting).unwrap();
     let outcome = run(&folder.join("shop"));
@@ -170,18 +177,21 @@ fn audit_lists_what_each_dependency_can_do() {
               pub fn show(text: String) -> Unit does IO { draw(text) }\n";
     let trusting = format!(
         "{}\n[trust]\nforeign = [\"ui\"]\n",
-        manifest("shop", &["numbers", "plain", "ui"])
+        helpers::page_manifest("shop", &["numbers", "plain", "ui"])
     );
     let folder = helpers::folder_with(
         "packages_audit",
         &[
             ("shop/asterion.toml", &trusting),
             ("shop/src/main.ast", main),
-            ("numbers/asterion.toml", &manifest("numbers", &[])),
+            (
+                "numbers/asterion.toml",
+                &helpers::page_manifest("numbers", &[]),
+            ),
             ("numbers/src/lib.ast", numbers),
-            ("plain/asterion.toml", &manifest("plain", &[])),
+            ("plain/asterion.toml", &helpers::page_manifest("plain", &[])),
             ("plain/src/lib.ast", "pub fn two() -> i32 { 2 }\n"),
-            ("ui/asterion.toml", &manifest("ui", &[])),
+            ("ui/asterion.toml", &helpers::page_manifest("ui", &[])),
             ("ui/src/lib.ast", ui),
         ],
     );
@@ -221,7 +231,7 @@ fn main() -> Unit does IO, Console { Console.print_line(\"${embedded()} ${total(
                 export const hidden = () => 2;\n";
     let trusting = format!(
         "{}\n[trust]\nforeign = [\"ui\"]\n",
-        manifest("shop", &["ui"])
+        helpers::page_manifest("shop", &["ui"])
     );
     let files = |toml: &str| {
         helpers::folder_with(
@@ -229,7 +239,7 @@ fn main() -> Unit does IO, Console { Console.print_line(\"${embedded()} ${total(
             &[
                 ("shop/asterion.toml", toml),
                 ("shop/src/main.ast", main),
-                ("ui/asterion.toml", &manifest("ui", &[])),
+                ("ui/asterion.toml", &helpers::page_manifest("ui", &[])),
                 ("ui/src/lib.ast", ui),
                 ("ui/src/page.js", page),
             ],
@@ -240,7 +250,7 @@ fn main() -> Unit does IO, Console { Console.print_line(\"${embedded()} ${total(
     assert_eq!(outcome.errors, "");
     assert_eq!(outcome.output, "page 3\n");
     // Visibility does not weaken the trust that foreign code needs.
-    let plain = manifest("shop", &["ui"]);
+    let plain = helpers::page_manifest("shop", &["ui"]);
     let outcome = run(&files(&plain).join("shop"));
     assert!(
         outcome

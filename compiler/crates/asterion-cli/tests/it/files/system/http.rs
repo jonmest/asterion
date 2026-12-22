@@ -11,8 +11,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration as Time;
 
+use super::browser;
 use super::deadline::DEADLINE;
-use super::{TARGETS, browser};
+use super::deadline::TARGETS;
 use crate::files::folder;
 
 #[derive(Clone, Debug)]

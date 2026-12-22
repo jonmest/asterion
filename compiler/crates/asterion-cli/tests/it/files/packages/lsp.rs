@@ -21,7 +21,7 @@ fn main() -> Unit does Console {
 ";
 
 /// The server, which is ended when the test ends, also when it fails.
-pub(super) struct Server {
+pub(crate) struct Server {
     child: Child,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
@@ -37,7 +37,7 @@ impl Drop for Server {
 }
 
 impl Server {
-    pub(super) fn start() -> Self {
+    pub(crate) fn start() -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_asterion"))
             .arg("lsp")
             .stdin(Stdio::piped())
@@ -54,7 +54,7 @@ impl Server {
         }
     }
 
-    pub(super) fn send(&mut self, body: &str) {
+    pub(crate) fn send(&mut self, body: &str) {
         let message = format!("Content-Length: {}\r\n\r\n{body}", body.len());
         self.input.write_all(message.as_bytes()).unwrap();
         self.input.flush().unwrap();
@@ -84,7 +84,7 @@ impl Server {
 
     /// The next message that contains `part`. The server sends others meanwhile, such as
     /// diagnostics.
-    pub(super) fn receive_with(&mut self, part: &str) -> String {
+    pub(crate) fn receive_with(&mut self, part: &str) -> String {
         loop {
             let message = self.receive();
             if message.contains(part) {
@@ -109,7 +109,7 @@ fn uri(path: &Path) -> String {
 }
 
 /// The message that an editor opened `file` with `text`.
-pub(super) fn opened(file: &Path, text: &str) -> String {
+pub(crate) fn opened(file: &Path, text: &str) -> String {
     opened_at(&uri(file), text)
 }
 
