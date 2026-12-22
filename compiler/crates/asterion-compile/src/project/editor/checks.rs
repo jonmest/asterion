@@ -1,240 +1,143 @@
-//! Whether a new name is already taken, or would hide another name.
+//! Whether something next to a declaration has a name already. What the new name would change in
+//! the rest of the code is found by compiling the program with it, not here.
 
-use asterion_span::{FileId, Span};
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
 use crate::compilation::Compilation;
-use crate::project::completion::Kept;
-use crate::project::editor::rename::{RenameKind, RenameTarget};
-use crate::project::editor::uses;
+use crate::project::editor::rename::{Declared, NameKind};
+use crate::project::editor::tokens;
+use crate::project::places;
 
-pub(super) fn is_taken(
-    compilation: &Compilation,
-    kept: &Kept,
-    target: &RenameTarget,
-    token: &SyntaxToken,
-    new_name: &str,
-) -> bool {
-    match target.kind {
-        RenameKind::Field => fields_taken(token, new_name, target),
-        RenameKind::Variant => variants_taken(token, new_name, target),
-        RenameKind::Operation => operations_taken(token, new_name, target),
-        RenameKind::TraitMember => members_taken(token, new_name, target),
-        RenameKind::TypeParameter => generics_taken(token, new_name, target),
-        RenameKind::Variable => locals_taken(token, new_name, target),
-        RenameKind::ImportAlias
-        | RenameKind::Function
-        | RenameKind::Type
-        | RenameKind::Trait
-        | RenameKind::Effect
-        | RenameKind::Value => scope_taken(compilation, kept, target, new_name),
+/// Whether another part of the same thing, or another name of the module or the code around the
+/// declaration, is called `name`.
+pub(super) fn is_taken(compilation: &Compilation, declared: &Declared, name: &str) -> bool {
+    let Some(kept) = &compilation.index.kept else {
+        return false;
+    };
+    let file = declared.place.file;
+    if declared.kind == NameKind::Module {
+        return is_module(compilation, declared, name);
+    }
+    let mut files = kept.files.iter().zip(&kept.scopes);
+    let Some((file, scope)) = files.find(|(found, _)| found.id == file) else {
+        return false;
+    };
+    let Some(token) = tokens::token_at(file, declared.place.range) else {
+        return false;
+    };
+    match declared.kind {
+        NameKind::Field => in_group(
+            &token,
+            &[SyntaxKind::Variant, SyntaxKind::TypeDecl],
+            SyntaxKind::Field,
+            name,
+        ),
+        NameKind::Variant => in_group(&token, &[SyntaxKind::TypeDecl], SyntaxKind::Variant, name),
+        NameKind::Operation | NameKind::TraitMember => {
+            let around = [SyntaxKind::Effect, SyntaxKind::Trait, SyntaxKind::Impl];
+            in_group(&token, &around, SyntaxKind::Fn, name)
+        }
+        NameKind::Parameter => {
+            in_group(&token, &[SyntaxKind::Fn], SyntaxKind::Param, name)
+                || is_variable_there(&token, name)
+        }
+        NameKind::TypeParameter => is_type_parameter_there(&token, name),
+        NameKind::Variable => is_variable_there(&token, name),
+        NameKind::Function
+        | NameKind::ForeignFunction
+        | NameKind::Type
+        | NameKind::Effect
+        | NameKind::Trait
+        | NameKind::ImportAlias
+        | NameKind::Value
+        | NameKind::Module => {
+            let mut symbols = scope.names().iter();
+            symbols.any(|symbol| kept.symbols.text(*symbol) == name)
+        }
     }
 }
 
-fn ancestor_owned(token: &SyntaxToken, kinds: &[SyntaxKind]) -> Option<SyntaxNode> {
-    token
-        .parent_ancestors()
-        .find(|node| kinds.contains(&node.kind()))
+/// Whether the package has a module called `name` next to this one.
+fn is_module(compilation: &Compilation, declared: &Declared, name: &str) -> bool {
+    let kept = compilation.index.kept.as_ref();
+    let files = || kept.into_iter().flat_map(|kept| &kept.files);
+    let Some(file) = files().find(|file| file.id == declared.place.file) else {
+        return false;
+    };
+    let folder = file.module.rsplit_once('/').map(|(folder, _)| folder);
+    let new = folder.map_or_else(|| name.to_owned(), |folder| format!("{folder}/{name}"));
+    files().any(|other| other.package == file.package && other.module == new)
 }
 
-fn names_of(node: &SyntaxNode, kind: SyntaxKind, new_name: &str, target: &RenameTarget) -> bool {
-    node.descendants().any(|child| {
-        child.kind() == kind
-            && uses::ident_tokens(&child)
-                .next()
-                .is_some_and(|name| name.text() == new_name && name.text_range() != target.range)
+/// Whether the nearest node of one of the kinds `around` has another part of the kind `part` that
+/// is called `name`.
+fn in_group(token: &SyntaxToken, around: &[SyntaxKind], part: SyntaxKind, name: &str) -> bool {
+    let mut parents = token.parent_ancestors();
+    let Some(group) = parents.find(|node| around.contains(&node.kind())) else {
+        return false;
+    };
+    let parts = group.descendants().filter(|node| node.kind() == part);
+    let mut others = parts.filter_map(|part| places::name_token(&part));
+    others.any(|other| other.text() == name && other != *token)
+}
+
+fn is_type_parameter_there(token: &SyntaxToken, name: &str) -> bool {
+    let around = token.parent_ancestors().filter_map(ast::Item::cast);
+    let mut parts = around.flat_map(|item| item.syntax().descendants());
+    parts.any(|node| {
+        let parameter = ast::GenericParam::cast(node).and_then(|parameter| parameter.name());
+        parameter.is_some_and(|other| other.text() == name && other != *token)
     })
 }
 
-fn fields_taken(token: &SyntaxToken, new_name: &str, target: &RenameTarget) -> bool {
-    let Some(owner) = ancestor_owned(token, &[SyntaxKind::Variant, SyntaxKind::TypeDecl]) else {
+/// Whether the code that can use the variable `token`, or the code around that, has another
+/// variable called `name`.
+fn is_variable_there(token: &SyntaxToken, name: &str) -> bool {
+    let Some(scope) = scope_of(token) else {
         return false;
     };
-    names_of(&owner, SyntaxKind::Field, new_name, target)
-}
-
-fn variants_taken(token: &SyntaxToken, new_name: &str, target: &RenameTarget) -> bool {
-    let Some(owner) = ancestor_owned(token, &[SyntaxKind::TypeDecl]) else {
+    let Some(root) = token.parent_ancestors().last() else {
         return false;
     };
-    names_of(&owner, SyntaxKind::Variant, new_name, target)
-}
-
-fn operations_taken(token: &SyntaxToken, new_name: &str, target: &RenameTarget) -> bool {
-    let Some(owner) = ancestor_owned(token, &[SyntaxKind::Effect]) else {
-        return false;
-    };
-    names_of(&owner, SyntaxKind::Fn, new_name, target)
-}
-
-fn members_taken(token: &SyntaxToken, new_name: &str, target: &RenameTarget) -> bool {
-    let Some(owner) = ancestor_owned(token, &[SyntaxKind::Trait, SyntaxKind::Impl]) else {
-        return false;
-    };
-    names_of(&owner, SyntaxKind::Fn, new_name, target)
-}
-
-fn generics_taken(token: &SyntaxToken, new_name: &str, target: &RenameTarget) -> bool {
-    for parent in token.parent_ancestors() {
-        if matches!(
-            parent.kind(),
-            SyntaxKind::Fn
-                | SyntaxKind::TypeDecl
-                | SyntaxKind::Trait
-                | SyntaxKind::Effect
-                | SyntaxKind::Impl
-                | SyntaxKind::Const
-        ) {
-            let found = parent
-                .descendants()
-                .filter(|node| node.kind() == SyntaxKind::GenericParam)
-                .filter_map(|node| uses::ident_tokens(&node).next())
-                .any(|name| name.text() == new_name && name.text_range() != target.range);
-            if found {
-                return true;
-            }
-        }
-        if parent.kind() == SyntaxKind::SourceFile {
-            break;
-        }
-    }
-    false
-}
-
-fn locals_taken(token: &SyntaxToken, new_name: &str, target: &RenameTarget) -> bool {
-    let Some(scope) = ancestor_owned(
-        token,
-        &[SyntaxKind::Fn, SyntaxKind::Test, SyntaxKind::Const],
-    ) else {
-        return false;
-    };
-    for node in scope.descendants() {
-        let name = local_name(&node);
-        if let Some(name) = name
-            && name.text() == new_name
-            && name.text_range() != target.range
-        {
-            return true;
-        }
-    }
-    false
-}
-
-fn local_name(node: &SyntaxNode) -> Option<SyntaxToken> {
-    let kind = node.kind();
-    if matches!(
-        kind,
-        SyntaxKind::BindPat | SyntaxKind::RestPat | SyntaxKind::Param
-    ) {
-        return uses::ident_tokens(node).next();
-    }
-    if kind == SyntaxKind::RecordPatField {
-        return ast::RecordPatField::cast(node.clone())
-            .filter(|field| field.pattern().is_none())
-            .and_then(|field| field.name());
-    }
-    None
-}
-
-fn scope_taken(
-    compilation: &Compilation,
-    kept: &Kept,
-    target: &RenameTarget,
-    new_name: &str,
-) -> bool {
-    if scope_has_name(kept, target.file, new_name) {
-        return true;
-    }
-    let place = Span {
-        file: target.file,
-        range: target.range,
-    };
-    for file in &kept.files {
-        if file.id == target.file {
-            continue;
-        }
-        let referenced =
-            compilation.index.spots(file.id).iter().any(|spot| {
-                spot.referred.as_ref().and_then(|referred| referred.place) == Some(place)
-            });
-        if referenced && scope_has_name(kept, file.id, new_name) {
-            return true;
-        }
-    }
-    false
-}
-
-fn scope_has_name(kept: &Kept, file: FileId, name: &str) -> bool {
-    let Some(position) = kept.files.iter().position(|found| found.id == file) else {
-        return false;
-    };
-    kept.scopes.get(position).is_some_and(|scope| {
-        scope
-            .names()
-            .iter()
-            .any(|symbol| kept.symbols.text(*symbol) == name)
-    })
-}
-
-pub(super) fn would_hide(
-    compilation: &Compilation,
-    kept: &Kept,
-    target: &RenameTarget,
-    new_name: &str,
-) -> bool {
-    if !matches!(
-        target.kind,
-        RenameKind::ImportAlias
-            | RenameKind::Function
-            | RenameKind::Type
-            | RenameKind::Trait
-            | RenameKind::Effect
-            | RenameKind::Value
-    ) {
-        return false;
-    }
-    let place = Span {
-        file: target.file,
-        range: target.range,
-    };
-    for file in &kept.files {
-        let spots: Vec<_> = compilation
-            .index
-            .spots(file.id)
-            .iter()
-            .filter(|spot| {
-                spot.referred.as_ref().and_then(|referred| referred.place) == Some(place)
+    let mut names = root.descendants().filter_map(|node| variable(&node));
+    names.any(|other| {
+        other.text() == name
+            && other != *token
+            && scope_of(&other).is_some_and(|its| {
+                let (its, own) = (its.text_range(), scope.text_range());
+                its.contains_range(own) || own.contains_range(its)
             })
-            .map(|spot| spot.range)
-            .collect();
-        if spots.is_empty() {
-            continue;
-        }
-        let parsed = uses::parse(file);
-        for node in parsed.descendants() {
-            let Some(name) = local_name(&node) else {
-                continue;
-            };
-            if name.text() != new_name {
-                continue;
-            }
-            let Some(scope) = node.ancestors().find(|parent| {
-                matches!(
-                    parent.kind(),
-                    SyntaxKind::Fn | SyntaxKind::Test | SyntaxKind::Const
-                )
-            }) else {
-                continue;
-            };
-            let range = scope.text_range();
-            if spots
-                .iter()
-                .any(|spot| file.id != target.file && range.contains_range(*spot))
-            {
-                return true;
-            }
-        }
+    })
+}
+
+/// The block, arm, closure, loop, or function whose code can use a variable.
+pub(crate) fn scope_of(token: &SyntaxToken) -> Option<SyntaxNode> {
+    token.parent_ancestors().find(|node| {
+        matches!(
+            node.kind(),
+            SyntaxKind::Block
+                | SyntaxKind::MatchArm
+                | SyntaxKind::ClosureExpr
+                | SyntaxKind::ForExpr
+                | SyntaxKind::WhileExpr
+                | SyntaxKind::IfExpr
+                | SyntaxKind::Clause
+                | SyntaxKind::ReturnClause
+                | SyntaxKind::Fn
+                | SyntaxKind::Test
+        )
+    })
+}
+
+/// The name of the variable that a node declares.
+fn variable(node: &SyntaxNode) -> Option<SyntaxToken> {
+    if let Some(field) = ast::RecordPatField::cast(node.clone()) {
+        return field.name().filter(|_| field.pattern().is_none());
     }
-    false
+    let declares = matches!(
+        node.kind(),
+        SyntaxKind::BindPat | SyntaxKind::RestPat | SyntaxKind::Param
+    );
+    declares.then(|| places::name_token(node)).flatten()
 }

@@ -40,6 +40,7 @@ const ALWAYS: [&str; 27] = [
 const DERIVED: &[(&str, &str)] = &[
     ("Arbitrary", "std/property"),
     ("Arguments", "std/args"),
+    ("Codec", "std/json"),
     ("Decode", "std/json"),
     ("Encode", "std/json"),
     ("FromAttribute", "std/dynamo"),
@@ -61,8 +62,8 @@ const OF_TYPES: &[(&str, &str)] = &[
 ];
 
 /// The modules that files with these texts can reach. It looks at the lines that begin with
-/// `import`, so it can name a module too many, for example from a comment. A module too few would
-/// be an error in the program, and then all modules are used.
+/// `import`, so it can name a module too many, for example from a comment. With a module too few, a
+/// right program would have an error, so [`DERIVED`] has every name that needs one.
 pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSet<&'static str> {
     let all: BTreeMap<&str, (&'static str, &str)> = files::library()
         .map(|(module, text)| (module, (module, text)))

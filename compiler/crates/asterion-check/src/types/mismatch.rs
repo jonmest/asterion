@@ -2,7 +2,9 @@
 
 mod advice;
 mod annotations;
+mod imports;
 mod needed;
+mod repairs;
 mod rounds;
 mod undecided;
 

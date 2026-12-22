@@ -56,7 +56,7 @@ pub(super) struct Lexer<'text> {
     pub(super) cursor: Cursor<'text>,
     pub(super) modes: Vec<Mode>,
     pub(super) tokens: Vec<Token>,
-    errors: Vec<SyntaxError>,
+    pub(super) errors: Vec<SyntaxError>,
 }
 
 impl Lexer<'_> {

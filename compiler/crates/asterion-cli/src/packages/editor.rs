@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use asterion_compile::{Package, PackedError, Source};
 use asterion_lsp::{Host, Loaded, Unreadable};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use sha2::{Digest, Sha256};
 
 use crate::build::packed;
@@ -23,6 +24,13 @@ pub(crate) struct Disk;
 
 /// How many characters of the hash of the standard library are in the name of its folder.
 const HASH_LENGTH: usize = 12;
+
+/// How long the server waits for a question about a change before it analyzes the change. Nobody
+/// notices that errors come this much later.
+const A_MOMENT: Timespec = Timespec {
+    tv_sec: 0,
+    tv_nsec: 5_000_000,
+};
 
 impl Host for Disk {
     fn packages(&mut self, path: &Path) -> Result<Loaded, Unreadable> {
@@ -60,6 +68,12 @@ impl Host for Disk {
     fn is_git_file(&self, path: &Path) -> bool {
         let full = disk::full_path(path).unwrap_or_else(|_| path.to_owned());
         disk::cache().is_some_and(|cache| full.starts_with(cache.join("git")))
+    }
+
+    fn has_input(&mut self) -> bool {
+        let input = io::stdin();
+        let mut heard = [PollFd::new(&input, PollFlags::IN)];
+        poll(&mut heard, Some(&A_MOMENT)).is_ok_and(|heard| heard > 0)
     }
 
     fn workspace_files(&mut self, path: &Path) -> Vec<PathBuf> {

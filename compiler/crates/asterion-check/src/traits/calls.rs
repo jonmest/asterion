@@ -206,11 +206,12 @@ impl Checker<'_, '_> {
         let (ty_name, of_name) = (self.writer().text(ty), self.text(of.name));
         let label = format!("`{of_name}` has this function");
         let report = report.label(self.context.name_of(of), label);
-        report.note(if let Ty::Param(parameter) = *self.unifier.get(ty) {
-            self.how_to_ask_for(parameter, &[of])
+        if let Ty::Param(parameter) = *self.unifier.get(ty) {
+            let report = report.note(self.how_to_ask_for(parameter, &[of]));
+            self.with_bounds_to_add(report, parameter, &[of])
         } else {
-            format!("`{ty_name}` does not implement `{of_name}`")
-        })
+            report.note(format!("`{ty_name}` does not implement `{of_name}`"))
+        }
     }
 
     /// Says which trait a module that is not imported has, and the import line to write.

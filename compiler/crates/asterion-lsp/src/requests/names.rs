@@ -1,114 +1,86 @@
-//! Every use of a name, across the project or in one file.
+//! Every use of a name, in the whole workspace or in one file.
 
-use asterion_compile::Compilation;
-use asterion_span::{FileId, Span, TextRange};
+use asterion_span::TextSize;
 use serde_json::{Value, json};
 
 use crate::decode::Declarations;
-use crate::host;
+use crate::host::{self, Host};
+use crate::renaming::uses::{self, Place};
 use crate::reply;
-use crate::text::{self, Encoding, Position};
+use crate::text;
 use crate::uri;
-use crate::workspace::{Analyzed, Workspace};
+use crate::workspace::{Analyzed, Around, Workspace};
 
 /// The answer to `textDocument/references`.
 pub(crate) fn references(
     workspace: &Workspace,
     analyzed: &Analyzed<'_>,
-    position: Position,
-    encoding: Encoding,
+    offset: TextSize,
     declarations: Declarations,
+    around: &mut Around<'_, impl Host>,
 ) -> Value {
-    let Some(target) = target(analyzed, position, encoding) else {
+    let Some(target) = uses::target(analyzed, offset, around) else {
         return json!([]);
     };
-    let compilation = analyzed.compilation;
-    let mut found: Vec<(FileId, TextRange)> = Vec::new();
-    for (file, _) in compilation.files.iter() {
-        for spot in compilation.index.spots(file) {
-            let Some(referred) = &spot.referred else {
-                continue;
-            };
-            if referred.place != Some(target) {
-                continue;
-            }
-            let is_declaration = file == target.file && spot.range == target.range;
-            if is_declaration && declarations == Declarations::Excluded {
-                continue;
-            }
-            found.push((file, spot.range));
-        }
-    }
-    found.sort_by(|left, right| {
-        let left_source = &compilation.files[left.0];
-        let right_source = &compilation.files[right.0];
-        left_source
-            .path()
-            .cmp(right_source.path())
-            .then(left.1.start().cmp(&right.1.start()))
-            .then(left.1.end().cmp(&right.1.end()))
-    });
-    found.dedup_by(|left, right| left.0 == right.0 && left.1 == right.1);
+    let is_wanted =
+        |place: &&Place| declarations == Declarations::Included || !place.is_declaration;
+    let programs = target.programs(workspace, around);
+    let places = uses::of(&programs, &target, around.library, around.encoding);
+    let mut found: Vec<_> = places
+        .iter()
+        .filter(is_wanted)
+        .map(|place| location(workspace, place))
+        .collect();
+    // The files of the standard library are not searched, but its declaration is shown.
+    let file = target.declared.place.file;
     if declarations == Declarations::Included
-        && !found
-            .iter()
-            .any(|(file, range)| *file == target.file && *range == target.range)
+        && let (Some(module), Some(folder)) = (around.library.module_of(file), &workspace.library)
     {
-        found.push((target.file, target.range));
+        let source = analyzed.compilation.files[file].text();
+        let range = text::range(source, target.declared.place.range, around.encoding);
+        let uri = uri::from_path(&host::library_file(folder, module));
+        found.push(json!({ "uri": uri, "range": reply::range(range) }));
     }
-    let locations = found
-        .into_iter()
-        .map(|(file, range)| location(workspace, compilation, file, range, encoding));
-    Value::Array(locations.collect())
+    Value::Array(found)
+}
+
+/// The answer to `textDocument/implementation`: the clauses that handle an operation, and the
+/// implementations of a trait or of one of its functions.
+pub(crate) fn implementations(
+    workspace: &Workspace,
+    analyzed: &Analyzed<'_>,
+    offset: TextSize,
+    around: &mut Around<'_, impl Host>,
+) -> Value {
+    let Some(target) = uses::target(analyzed, offset, around) else {
+        return json!([]);
+    };
+    let programs = target.programs(workspace, around);
+    let places = uses::of(&programs, &target, around.library, around.encoding);
+    let found = places.iter().filter(|place| place.found.is_implementation);
+    Value::Array(found.map(|place| location(workspace, place)).collect())
 }
 
 /// The answer to `textDocument/documentHighlight`.
-pub(crate) fn highlight(analyzed: &Analyzed<'_>, position: Position, encoding: Encoding) -> Value {
-    let Some(target) = target(analyzed, position, encoding) else {
+pub(crate) fn highlight(
+    analyzed: &Analyzed<'_>,
+    offset: TextSize,
+    around: &Around<'_, impl Host>,
+) -> Value {
+    let (compilation, file) = (analyzed.compilation, analyzed.file);
+    let Some(declared) = compilation.declared(around.library, file, offset) else {
         return json!([]);
     };
-    let source = analyzed.compilation.files[analyzed.file].text();
-    let mut found: Vec<TextRange> = analyzed
-        .compilation
-        .index
-        .spots(analyzed.file)
-        .iter()
-        .filter(|spot| spot.referred.as_ref().and_then(|referred| referred.place) == Some(target))
-        .map(|spot| spot.range)
-        .collect();
-    found.sort_by_key(|range| (range.start(), range.end()));
-    found.dedup();
-    let highlighted = found.into_iter().map(|range| {
-        let range = reply::range(text::range(source, range, encoding));
-        json!({ "range": range, "kind": 1 })
+    let source = compilation.files[file].text();
+    let found = compilation.uses_in(around.library, file).into_iter();
+    let found = found.filter(|found| found.place == declared.place);
+    let highlighted = found.map(|found| {
+        let range = text::range(source, found.range, around.encoding);
+        json!({ "range": reply::range(range), "kind": 1 })
     });
     Value::Array(highlighted.collect())
 }
 
-/// Where the declaration of the name at `position` is written.
-fn target(analyzed: &Analyzed<'_>, position: Position, encoding: Encoding) -> Option<Span> {
-    let source = analyzed.compilation.files[analyzed.file].text();
-    let offset = text::offset(source, position, encoding);
-    let spot = analyzed.compilation.index.at(analyzed.file, offset)?;
-    spot.referred.as_ref()?.place
-}
-
-/// Where `range` of `file` is, as a `Location`.
-fn location(
-    workspace: &Workspace,
-    compilation: &Compilation,
-    file: FileId,
-    range: TextRange,
-    encoding: Encoding,
-) -> Value {
-    let source = &compilation.files[file];
-    let uri = match (compilation.is_library(file), workspace.library.as_ref()) {
-        (true, Some(folder)) => {
-            let module = compilation.module_of(file).unwrap_or_default();
-            uri::from_path(&host::library_file(folder, module))
-        }
-        (true, None) | (false, _) => workspace.address(source.path()),
-    };
-    let range = reply::range(text::range(source.text(), range, encoding));
-    json!({ "uri": uri, "range": range })
+fn location(workspace: &Workspace, place: &Place) -> Value {
+    json!({ "uri": workspace.address(&place.path), "range": reply::range(place.range) })
 }

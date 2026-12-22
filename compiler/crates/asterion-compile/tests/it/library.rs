@@ -251,3 +251,22 @@ fn a_message_names_a_module_that_the_program_does_not_reach() {
         assert!(said.contains(wanted), "{text}\n{said}");
     }
 }
+
+// [TYP-39], [MOD-25]
+#[test]
+fn a_trait_after_deriving_is_found_in_a_program_that_reaches_few_modules() {
+    let whole = Library::new();
+    for name in [
+        "Codec",
+        "Encode",
+        "Decode",
+        "Arbitrary",
+        "FromRow",
+        "FromCsv",
+        "ToAttribute",
+    ] {
+        let text = format!("pub type Named = {{ name: String }} deriving ({name})\n");
+        let few = compile(&Library::for_few(), &text);
+        assert_eq!(said(&few), said(&compile(&whole, &text)), "{name}");
+    }
+}

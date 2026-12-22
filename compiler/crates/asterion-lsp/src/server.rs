@@ -5,20 +5,27 @@
 //! once, for the latest text.
 
 use std::io::{self, Read, Write};
-use std::path::Path;
 
-use asterion_compile::Library;
+use asterion_compile::{Library, RenameProblem};
 use serde_json::{Value, json};
 
 use crate::answers;
-use crate::decode::{self, At, Declarations, Incoming, Notification, Problem, Request, RequestId};
+use crate::decode::{
+    self, At, Client, Declarations, Incoming, Notification, Problem, RenamedFile, Request,
+    RequestId, Watcher,
+};
+use crate::hints;
 use crate::host::Host;
+use crate::renaming::edits::Moved;
+use crate::renaming::moving;
+use crate::renaming::rename::{self, FilesOfEditor, Refusal};
 use crate::reply::{self, Failure};
 use crate::requests;
 use crate::text::{self, Encoding, Range};
 use crate::typing::{completion, signature};
+use crate::uri;
 use crate::wire::{self, Frame, Reader};
-use crate::workspace::{Publication, Workspace};
+use crate::workspace::{Around, Publication, Workspace};
 
 /// How the server ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +52,7 @@ struct Server<'run, W, H> {
     host: &'run mut H,
     library: &'run Library,
     phase: Phase,
-    encoding: Encoding,
+    client: Client,
     workspace: Workspace,
 }
 
@@ -66,7 +73,11 @@ pub fn serve(
         host,
         library,
         phase: Phase::Starting,
-        encoding: Encoding::Utf16,
+        client: Client {
+            encoding: Encoding::Utf16,
+            files: FilesOfEditor::Fixed,
+            watcher: Watcher::Missing,
+        },
         workspace: Workspace::default(),
     };
     loop {
@@ -83,10 +94,25 @@ pub fn serve(
         if let Some(ending) = server.handle(incoming)? {
             return Ok(ending);
         }
-        if !reader.has_waiting() {
-            server.refresh()?;
+        // An editor asks for completion right after a letter. The answer comes first then, and the
+        // analysis of the change after it.
+        if reader.has_waiting() || server.host.has_input() {
+            continue;
         }
+        server.refresh()?;
+        while !server.host.has_input() && server.check_dependent()? {}
     }
+}
+
+/// What the workspace needs of the server. It borrows only these parts of it.
+macro_rules! around {
+    ($server:ident) => {
+        &mut Around {
+            host: &mut *$server.host,
+            library: $server.library,
+            encoding: $server.client.encoding,
+        }
+    };
 }
 
 impl<W: Write, H: Host> Server<'_, W, H> {
@@ -124,10 +150,19 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             return Ok(None);
         }
         match notification {
+            Notification::Initialized if self.client.watcher == Watcher::Offered => {
+                let params = requests::capabilities::watch_files();
+                self.send(&reply::request(
+                    "watch",
+                    "client/registerCapability",
+                    &params,
+                ))?;
+            }
             Notification::Initialized | Notification::Exit => {}
+            Notification::FilesChanged { uris } => self.workspace.files_changed(&uris),
             Notification::Opened { uri, text } => self.workspace.open(uri, text, self.host),
             Notification::Changed { uri, changes } => {
-                self.workspace.change(&uri, changes, self.encoding);
+                self.workspace.change(&uri, changes, self.client.encoding);
             }
             Notification::Closed { uri } => {
                 let cleared = self.workspace.close(&uri);
@@ -153,19 +188,24 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         if let Some((failure, message)) = refused {
             return self.send(&reply::failure(Some(id), failure, message));
         }
-        if let Request::PrepareRename(at) = &request {
-            return self.prepare_rename(id, at);
+        match self.answer(request)? {
+            Ok(result) => self.send(&reply::response(id, &result)),
+            Err(refusal) => {
+                let message = refusal.message();
+                self.send(&reply::failure(Some(id), Failure::RequestFailed, &message))
+            }
         }
-        if let Request::Rename { at, new_name } = &request {
-            return self.rename(id, at, new_name);
-        }
-        let result = match request {
-            Request::Initialize { encoding } => {
+    }
+
+    /// The answer to a request that comes at the right time.
+    fn answer(&mut self, request: Request) -> io::Result<Result<Value, Refusal>> {
+        Ok(Ok(match request {
+            Request::Initialize { client } => {
                 self.phase = Phase::Running;
-                self.encoding = encoding;
+                self.client = client;
                 let folder = self.host.library_folder();
                 self.workspace.library = folder.map(|folder| self.host.real_path(&folder));
-                requests::capabilities::answer(encoding)
+                requests::capabilities::answer(client.encoding)
             }
             Request::Shutdown => {
                 self.phase = Phase::ShutDown;
@@ -176,43 +216,49 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             Request::Completion(at) => self.complete(&at)?,
             Request::Signature(at) => self.signature(&at)?,
             Request::Symbols { uri } => {
-                self.refresh()?;
+                self.refresh_for(&uri)?;
                 let analyzed = self.workspace.analyzed(&uri);
                 analyzed.map_or(Value::Null, |analyzed| {
-                    answers::symbols(&analyzed, self.encoding)
+                    answers::symbols(&analyzed, self.client.encoding)
                 })
             }
             Request::Formatting { uri } => self.format(&uri)?,
             Request::CodeAction { uri, range } => self.code_actions(&uri, range)?,
-            Request::References { at, declarations } => self.references(&at, declarations)?,
+            Request::References { at, declarations } => {
+                self.about(&at, Question::References(declarations))?
+            }
             Request::Highlight(at) => self.about(&at, Question::Highlight)?,
+            Request::Implementation(at) => self.about(&at, Question::Implementation)?,
+            Request::FilesRenamed { files } => self.files_renamed(&files)?,
             Request::Inlay { uri, range } => self.inlays(&uri, range)?,
             Request::Folding { uri } => self.folding(&uri),
             Request::WorkspaceSymbols { query } => self.workspace_symbols(&query)?,
             Request::SemanticTokens { uri } => self.semantic_tokens(&uri)?,
-            Request::PrepareRename(_) | Request::Rename { .. } => Value::Null,
-        };
-        self.send(&reply::response(id, &result))
+            Request::PrepareRename(at) => return self.rename(&at, None),
+            Request::Rename { at, new_name } => return self.rename(&at, Some(&new_name)),
+        }))
     }
 
     /// The answer to a question about a place, after the changes before it are analyzed.
     fn about(&mut self, at: &At, question: Question) -> io::Result<Value> {
-        self.refresh()?;
+        self.refresh_for(&at.uri)?;
         let Some(analyzed) = self.workspace.analyzed(&at.uri) else {
             return Ok(Value::Null);
         };
+        let source = analyzed.compilation.files[analyzed.file].text();
+        let offset = text::offset(source, at.position, self.client.encoding);
+        let workspace = &self.workspace;
+        let around = around!(self);
         Ok(match question {
-            Question::Hover => answers::hover(&analyzed, at.position, self.encoding),
-            Question::Definition => {
-                let asked = answers::Asked {
-                    analyzed: &analyzed,
-                    position: at.position,
-                    encoding: self.encoding,
-                };
-                answers::definition(&self.workspace, self.library, &asked)
+            Question::Hover => answers::hover(&analyzed, offset, around),
+            Question::Definition => answers::definition(workspace, &analyzed, offset, around),
+            Question::Highlight => requests::names::highlight(&analyzed, offset, around),
+            Question::Implementation => {
+                requests::names::implementations(workspace, &analyzed, offset, around)
             }
-            Question::Highlight => {
-                requests::names::highlight(&analyzed, at.position, self.encoding)
+            Question::References(declarations) => {
+                let names = requests::names::references;
+                names(workspace, &analyzed, offset, declarations, around)
             }
         })
     }
@@ -228,23 +274,30 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         let Some(text) = self.workspace.text(&at.uri).map(str::to_owned) else {
             return Ok(Value::Null);
         };
-        let question = completion::Question::new(&text, at.position, self.encoding);
+        let question = completion::Question::new(&text, at.position, self.client.encoding);
         let mut found = question.candidates(&self.workspace.analyses(&at.uri), self.library, &text);
         if found.is_none() && self.workspace.has_changes() {
             self.refresh()?;
             let analyses = self.workspace.analyses(&at.uri);
             found = question.candidates(&analyses, self.library, &text);
         }
+        if found.is_none() {
+            let analyses = self.workspace.analyses(&at.uri);
+            found = question.importable_members(&analyses, self.library, &text);
+        }
         if found.is_none()
             && let Some(complete) = question.without_member(&text)
             && let Some(compilation) =
                 self.workspace
-                    .analyze_instead(&at.uri, complete, self.host, self.library)
+                    .analyze_instead(&at.uri, complete, around!(self))
         {
             let analyzed = self.workspace.find(&at.uri, &compilation);
             found = question.candidates(analyzed.as_slice(), self.library, &text);
         }
-        Ok(question.answer(&found.unwrap_or_default()))
+        let analyses = self.workspace.analyses(&at.uri);
+        let importable = question.importable(&analyses, self.library);
+        let candidates = found.unwrap_or_default();
+        Ok(question.answer(&candidates, &importable, &text, self.client.encoding))
     }
 
     /// The answer to `textDocument/signatureHelp`, from the analyses that there are as for
@@ -256,7 +309,7 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         let Some(text) = self.workspace.text(&at.uri).map(str::to_owned) else {
             return Ok(Value::Null);
         };
-        let Some(call) = signature::Call::find(&text, at.position, self.encoding) else {
+        let Some(call) = signature::Call::find(&text, at.position, self.client.encoding) else {
             return Ok(Value::Null);
         };
         let mut called = call.called(&self.workspace.analyses(&at.uri), self.library, &text);
@@ -269,169 +322,104 @@ impl<W: Write, H: Host> Server<'_, W, H> {
 
     /// The answer to `textDocument/codeAction`: quick fixes for the hints that the range touches.
     fn code_actions(&mut self, uri: &str, range: Range) -> io::Result<Value> {
-        self.refresh()?;
+        self.refresh_for(uri)?;
         let Some(analyzed) = self.workspace.analyzed(uri) else {
             return Ok(json!([]));
         };
         let source = analyzed.compilation.files[analyzed.file].text();
-        let range = text::text_range(source, range, self.encoding);
-        Ok(answers::code_actions(
-            &analyzed,
-            self.library,
-            range,
+        let range = text::text_range(source, range, self.client.encoding);
+        let place = hints::Place {
             uri,
-            self.encoding,
-        ))
+            address_of: &|path| self.workspace.address(path),
+            range,
+            encoding: self.client.encoding,
+        };
+        Ok(answers::code_actions(&analyzed, self.library, &place))
     }
 
     /// The answer to `textDocument/semanticTokens/full`: what each word of the file is.
     fn semantic_tokens(&mut self, uri: &str) -> io::Result<Value> {
-        self.refresh()?;
+        self.refresh_for(uri)?;
         let Some(analyzed) = self.workspace.analyzed(uri) else {
             return Ok(Value::Null);
         };
-        Ok(requests::tokens::answer(&analyzed, self.encoding))
+        Ok(requests::tokens::answer(&analyzed, self.client.encoding))
     }
 
-    /// The answer to `workspace/symbol`: the public names of the project that contain `query`.
+    /// The answer to `workspace/symbol`: the names of the workspace that contain `query`.
     fn workspace_symbols(&mut self, query: &str) -> io::Result<Value> {
         self.refresh()?;
         Ok(requests::symbols::answer(
             &self.workspace,
-            self.library,
             query,
-            self.encoding,
+            around!(self),
         ))
     }
 
     /// The answer to `textDocument/foldingRange`: the lines that can be folded.
     fn folding(&mut self, uri: &str) -> Value {
         self.workspace.text(uri).map_or(Value::Null, |source| {
-            requests::folding::answer(source, self.encoding)
+            requests::folding::answer(source, self.client.encoding)
         })
     }
 
     /// The answer to `textDocument/inlayHint`: types and effects that were not written.
     fn inlays(&mut self, uri: &str, range: Option<Range>) -> io::Result<Value> {
-        self.refresh()?;
+        self.refresh_for(uri)?;
         let Some(analyzed) = self.workspace.analyzed(uri) else {
             return Ok(Value::Null);
         };
-        Ok(requests::inlay::answer(&analyzed, range, self.encoding))
-    }
-
-    /// The answer to `textDocument/references`: every use of the name at the place.
-    fn references(&mut self, at: &At, declarations: Declarations) -> io::Result<Value> {
-        self.refresh()?;
-        let Some(analyzed) = self.workspace.analyzed(&at.uri) else {
-            return Ok(Value::Null);
-        };
-        Ok(requests::names::references(
-            &self.workspace,
+        Ok(requests::inlay::answer(
             &analyzed,
-            at.position,
-            self.encoding,
-            declarations,
+            range,
+            self.client.encoding,
         ))
     }
 
-    /// The answer to `textDocument/prepareRename`: the range and text of a name that can change.
-    fn prepare_rename(&mut self, id: &RequestId, at: &At) -> io::Result<()> {
-        self.refresh()?;
+    /// The answer to `textDocument/prepareRename`, or to `textDocument/rename` with a new name.
+    fn rename(&mut self, at: &At, new_name: Option<&str>) -> io::Result<Result<Value, Refusal>> {
+        self.refresh_for(&at.uri)?;
         let Some(analyzed) = self.workspace.analyzed(&at.uri) else {
-            return self.send(&reply::failure(
-                Some(id),
-                Failure::RequestFailed,
-                "there is no name to rename here",
-            ));
+            return Ok(Err(Refusal::Name(RenameProblem::NoName)));
         };
         let source = analyzed.compilation.files[analyzed.file].text();
-        let offset = text::offset(source, at.position, self.encoding);
-        let Some(target) = analyzed.compilation.rename_target(analyzed.file, offset) else {
-            return self.send(&reply::failure(
-                Some(id),
-                Failure::RequestFailed,
-                "there is no name to rename here",
-            ));
-        };
-        if let Some(message) =
-            requests::rename::refused(analyzed.compilation, &target, self.library, self.host)
-        {
-            return self.send(&reply::failure(Some(id), Failure::RequestFailed, &message));
-        }
-        let source = analyzed.compilation.files[target.file].text();
-        let range = reply::range(text::range(source, target.range, self.encoding));
-        let result = json!({ "range": range, "placeholder": target.name });
-        self.send(&reply::response(id, &result))
+        let offset = text::offset(source, at.position, self.client.encoding);
+        let around = around!(self);
+        Ok(match new_name {
+            None => rename::prepare(&analyzed, offset, around),
+            Some(new_name) => {
+                let asked = rename::Asked {
+                    offset,
+                    new_name,
+                    files: self.client.files,
+                };
+                rename::rename(&self.workspace, &analyzed, &asked, around)
+            }
+        })
     }
 
-    /// The answer to `textDocument/rename`: every edit that changes a name.
-    fn rename(&mut self, id: &RequestId, at: &At, new_name: &str) -> io::Result<()> {
+    /// The answer to `workspace/willRenameFiles`: the changes of the imports.
+    fn files_renamed(&mut self, files: &[RenamedFile]) -> io::Result<Value> {
         self.refresh()?;
-        let Some(analyzed) = self.workspace.analyzed(&at.uri) else {
-            return self.send(&reply::failure(
-                Some(id),
-                Failure::RequestFailed,
-                "there is no name to rename here",
-            ));
-        };
-        let source = analyzed.compilation.files[analyzed.file].text();
-        let offset = text::offset(source, at.position, self.encoding);
-        let Some(target) = analyzed.compilation.rename_target(analyzed.file, offset) else {
-            return self.send(&reply::failure(
-                Some(id),
-                Failure::RequestFailed,
-                "there is no name to rename here",
-            ));
-        };
-        if let Some(message) =
-            requests::rename::refused(analyzed.compilation, &target, self.library, self.host)
-        {
-            return self.send(&reply::failure(Some(id), Failure::RequestFailed, &message));
-        }
-        let target_path = analyzed.compilation.files[target.file].path().to_owned();
-        let target_offset = target.range.start();
-        let first = match analyzed.compilation.rename(analyzed.file, offset, new_name) {
-            Ok(plan) => plan,
-            Err(problem) => {
-                let message = requests::rename::problem(&problem);
-                return self.send(&reply::failure(Some(id), Failure::RequestFailed, &message));
-            }
-        };
-        let mut raw = requests::rename::raw_edits(analyzed.compilation, &first, self.encoding);
-        let siblings = self.host.workspace_files(Path::new(&target_path));
-        for sibling in siblings {
-            let Some(compilation) = self
-                .workspace
-                .analyze_path(&sibling, self.host, self.library)
-            else {
-                continue;
-            };
-            let Some(file) = compilation
-                .files
-                .iter()
-                .find(|(_, source)| source.path() == target_path)
-                .map(|(id, _)| id)
-            else {
-                continue;
-            };
-            if let Ok(plan) = compilation.rename(file, target_offset, new_name) {
-                raw.extend(requests::rename::raw_edits(
-                    &compilation,
-                    &plan,
-                    self.encoding,
-                ));
-            }
-        }
-        let result = requests::rename::answer(&self.workspace, raw);
-        self.send(&reply::response(id, &result))
+        let paths = files.iter().filter_map(|file| {
+            let from = self.host.real_path(&uri::to_path(&file.old)?);
+            Some(Moved {
+                from,
+                to: uri::to_path(&file.new)?,
+            })
+        });
+        let paths: Vec<_> = paths.collect();
+        let programs = moving::programs(&self.workspace, &paths, around!(self));
+        let edits = moving::edits(&programs, paths, self.library);
+        let answer = edits.text_answer(&self.workspace, self.client.encoding);
+        Ok(answer.unwrap_or_default())
     }
 
     fn format(&mut self, uri: &str) -> io::Result<Value> {
         let Some(text) = self.workspace.text(uri) else {
             return Ok(Value::Null);
         };
-        if let Some(edits) = answers::formatting(text, self.encoding) {
+        if let Some(edits) = answers::formatting(text, self.client.encoding) {
             return Ok(edits);
         }
         let message = format!("{uri} was not formatted, because it does not parse");
@@ -444,10 +432,23 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         if !self.workspace.has_changes() {
             return Ok(());
         }
-        let publications = self
-            .workspace
-            .refresh(self.host, self.library, self.encoding);
+        let publications = self.workspace.refresh(around!(self));
         self.publish(publications)
+    }
+
+    /// The same, before a question about a document, whose package may wait for another one.
+    fn refresh_for(&mut self, uri: &str) -> io::Result<()> {
+        self.refresh()?;
+        let publications = self.workspace.check_if_waiting(uri, around!(self));
+        self.publish(publications)
+    }
+
+    /// Checks one of the packages that use a changed one. Says whether there was one.
+    fn check_dependent(&mut self) -> io::Result<bool> {
+        let publications = self.workspace.check_dependent(around!(self));
+        let was_there = publications.is_some();
+        self.publish(publications.unwrap_or_default())?;
+        Ok(was_there)
     }
 
     fn publish(&mut self, publications: Vec<Publication>) -> io::Result<()> {
@@ -472,4 +473,6 @@ enum Question {
     Hover,
     Definition,
     Highlight,
+    Implementation,
+    References(Declarations),
 }

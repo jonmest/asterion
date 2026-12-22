@@ -189,13 +189,15 @@ pub fn unknown_variant(name: Symbol, names: &Names<'_>, place: Anchor) -> Report
     let mut options: Vec<String> = Vec::new();
     for (owner, variant) in &variants {
         if *variant == name {
-            options.push(format!("`{owner}.{text}`"));
+            options.push(format!("{owner}.{text}"));
         }
     }
     if !options.is_empty() {
         let message = format!("it is not clear which type the variant `{text}` belongs to");
+        let quoted: Vec<_> = options.iter().map(|name| format!("`{name}`")).collect();
         let report = Report::new(SpecRule::TYP_40, location, message)
-            .note(format!("write {}", options.join(" or ")));
+            .note(format!("write {}", quoted.join(" or ")));
+        let report = suggest::with_names(report, &text, &options);
         // A trait, an effect, or a type is not a value, so it does not hide the variant.
         return match found.and_then(kind) {
             Some(what) => report.note(format!("`{text}` is also {what}, which is not a value")),

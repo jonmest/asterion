@@ -58,7 +58,8 @@ impl Checker<'_, '_> {
             return report.note(note);
         }
         if let Some(advice) = self.advice_for_function(ty, &text) {
-            return report.note(advice);
+            let others = self.other_names(ty, &text);
+            return asterion_resolve::with_names(report.note(advice), &text, &others);
         }
         let with_traits = self.with_advice_about_traits(report.clone(), ty, name, form);
         if with_traits != report {

@@ -10,7 +10,10 @@ text or JSON, and `asterion-lsp` turns it into editor diagnostics.
 ## What it provides
 
 - **`Report`.** A diagnostic's content: an optional `SpecRule`, one main `Location`, a message,
-  labels at other places, notes, hints with the edits that an editor can make, and an optional `Difference`.
+  labels at other places, notes, hints with the edits that an editor can make, and an optional
+  `Difference`. A `Fix` has edits as well, but only an editor shows it: it belongs to a message whose
+  text says already what to do. An edit says what changes, such as "this arm is missing". Where its
+  text goes, and how it is laid out, is decided where the text of the file is, in `asterion-lsp`.
   `once` marks a problem that one change solves in the whole file, so that it is shown once.
 - **`Location`.** Either a text range, used by the lexer and parser, or a node anchor, used by
   later stages. Anchors are resolved to current positions only when the diagnostic is shown

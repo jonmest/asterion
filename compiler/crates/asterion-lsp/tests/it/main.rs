@@ -18,3 +18,5 @@ mod questions;
 mod rename;
 #[cfg(test)]
 mod requests;
+#[cfg(test)]
+mod workspace;

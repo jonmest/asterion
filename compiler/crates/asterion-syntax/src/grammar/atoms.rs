@@ -207,12 +207,12 @@ pub(super) fn element(p: &mut Parser<'_>) {
     if !statements::at_assignment(p) {
         return;
     }
-    let message = if p.at(SyntaxKind::Eq) {
-        "an assignment is a statement; use `==` to compare"
+    if p.at(SyntaxKind::Eq) {
+        let message = "an assignment is a statement; use `==` to compare";
+        p.error_meant(SpecRule::GRM_10, message.to_owned(), "==");
     } else {
-        NO_VALUE
-    };
-    p.error(SpecRule::GRM_10, message);
+        p.error(SpecRule::GRM_10, NO_VALUE);
+    }
     if let Some(value) = value {
         // Read as the comparison that was meant.
         let comparison = value.node.precede(p);
