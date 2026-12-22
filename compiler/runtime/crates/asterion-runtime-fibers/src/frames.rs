@@ -30,6 +30,17 @@ macro_rules! frame_pointer {
     }};
 }
 
+/// The frame pointer of the function that this is written in.
+#[cfg(target_arch = "aarch64")]
+macro_rules! frame_pointer {
+    () => {{
+        let pointer: u64;
+        // SAFETY: it only copies a register.
+        unsafe { asm!("mov {}, x29", out(reg) pointer, options(nomem, nostack, preserves_flags)) };
+        pointer
+    }};
+}
+
 /// Whether a panic goes through the calls now.
 static WALKING: AtomicBool = AtomicBool::new(false);
 
@@ -113,6 +124,15 @@ fn interrupted_frame(context: &libc::ucontext_t) -> Option<Frame> {
     Some(Frame {
         base: register(libc::REG_RBP)?,
         after: register(libc::REG_RIP)?,
+    })
+}
+
+/// The frame of the code that a signal interrupted.
+#[cfg(target_arch = "aarch64")]
+fn interrupted_frame(context: &libc::ucontext_t) -> Option<Frame> {
+    Some(Frame {
+        base: *context.uc_mcontext.regs.get(29)?,
+        after: context.uc_mcontext.pc,
     })
 }
 
