@@ -5,8 +5,8 @@ use std::slice;
 
 use asterion_core::{
     Arithmetic, Arm, Body, Declared, Definition, Effects, Expr, ExprId, Field, FieldPattern,
-    FieldType, Function, Integer, Literal, LoopId, Number, Pattern, Places, Program, Step, Test,
-    Ty, TypeDeclaration, Used, Variable, VariableId, VariantType,
+    FieldType, Function, Holds, Integer, Literal, LoopId, Number, Pattern, Places, Program, Step,
+    Test, Ty, TypeDeclaration, Used, Variable, VariableId, VariantType,
 };
 use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 use insta::assert_snapshot;
@@ -71,6 +71,7 @@ impl Writer {
             name,
             ty,
             is_mutable: change == Change::Can,
+            holds: Holds::Value,
         })
     }
 

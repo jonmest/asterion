@@ -102,8 +102,7 @@ macro_rules! with_runtime_functions {
             fn ast_async_publish(publisher, value, objects) -> Nothing = AsyncPublish;
             /// `async.subscribers(publisher)`.
             fn ast_async_subscribers(publisher) -> Word = AsyncSubscribers;
-            /// Deferred code with effects starts to run: the task that runs it is not cancelled
-            /// until it ends (EFF-36).
+            /// Deferred code with effects starts: its task is not cancelled until it ends (EFF-36).
             fn ast_defer_enter() -> Nothing = DeferEnter;
             /// Deferred code with effects ended, in a block that the stop with `value` and `signal`
             /// leaves, or none if `signal` is 0. Gives back the stop signal of the task if it was
@@ -134,8 +133,7 @@ macro_rules! with_runtime_functions {
             fn ast_overflow(number, place) -> Panic = Overflow;
             /// A panic because of a division by zero (TYP-44). `place` is text or zero.
             fn ast_division_by_zero(place) -> Panic = DivisionByZero;
-            /// A panic because an array has no element at a position (EXP-42). `place` is text or
-            /// zero.
+            /// A panic: an array has no element at a position (EXP-42). `place` is text or zero.
             fn ast_no_element(position, length, place) -> Panic = NoElement;
             /// Two texts after each other, as new text.
             fn ast_text_join(left, right) -> Word = TextJoin;
@@ -253,6 +251,8 @@ macro_rules! with_runtime_functions {
             fn ast_array_take(array, count) -> Word = ArrayTake;
             /// The same, in place, as `ast_array_push_owned`.
             fn ast_array_take_owned(array, count) -> Word = ArrayTakeOwned;
+            /// Takes an array out of its place in `object`, right before it changes (`places.rs`).
+            fn ast_empty_place(object, path, position) -> Nothing = EmptyPlace;
             /// A copy of an array, ordered by a closure that gives an `Ordering`, whose variant
             /// `Greater` is at position `greater`. Equal elements keep their order.
             fn ast_array_sort_by(array, compare, greater) -> Word = ArraySortBy;

@@ -1,0 +1,89 @@
+//! A copy of a variable that a step reads stays as it was, also when the step changes an array of
+//! the variable in place, and so does the variable when the step fails or panics.
+
+import std/testing with assert_panics
+
+type Inner = { items: Array[usize], name: String }
+type State = { items: Array[usize], words: Array[String], inner: Inner, count: usize }
+type Sizes = { sizes: Array[fn() -> usize], count: usize }
+
+fn start() -> State {
+  State { items: [], words: [], inner: Inner { items: [], name: "inner" }, count: 0 }
+}
+
+fn odd(n: usize) -> usize does Fail[String] {
+  if n % 2 == 0 { Fail.raise("even") } else { n }
+}
+
+test "the old array is read after the change" {
+  let mut items: Array[usize] = []
+  let mut lengths: Array[usize] = []
+  for n in 0..4 {
+    let old = items
+    items = old.push(n)
+    lengths = lengths.push(old.len())
+  }
+  assert(items == [0, 1, 2, 3] && lengths == [0, 1, 2, 3])
+}
+
+test "a closure reads the old array after the change" {
+  let mut items: Array[usize] = [9]
+  let mut lengths: Array[usize] = []
+  for n in 0..3 {
+    let old = items
+    let length = fn() old.len()
+    items = old.push(n)
+    lengths = lengths.push(length())
+  }
+  assert(lengths == [1, 2, 3])
+  let mut state = Sizes { sizes: [], count: 0 }
+  for _ in 0..3 {
+    let old = state
+    state = { old with sizes: old.sizes.push(fn() old.sizes.len()) }
+  }
+  assert(state.sizes.map(fn(size) size()) == [0, 1, 2])
+}
+
+test "an old record keeps its arrays" {
+  let mut state = start()
+  let mut old: Array[State] = []
+  for n in 0..4 {
+    old = old.push(state)
+    state.items = state.items.push(n)
+    state.inner.items = state.inner.items.push(n + 10)
+    state.words = state.words.push("word ${n}")
+    let inner = state.inner
+    state = { state with inner: { state.inner with items: state.inner.items.push(n + 20) } }
+    assert(inner.items.len() == 2 * n + 1)
+  }
+  assert(old.map(fn(state) state.items.len()) == [0, 1, 2, 3])
+  assert(old.map(fn(state) state.inner.items.len()) == [0, 2, 4, 6])
+  assert(old.map(fn(state) state.words.len()) == [0, 1, 2, 3])
+  assert(state.inner.items == [10, 20, 11, 21, 12, 22, 13, 23])
+}
+
+test "a step that fails or panics leaves the array as it was" {
+  let mut state = start()
+  for n in 0..4 {
+    let _ = try { state = { state with items: state.items.push(n), count: odd(n) } }
+  }
+  assert(state.items == [1, 3] && state.count == 3)
+  let most: usize = 9007199254740991
+  let message = assert_panics {
+    state = { state with items: state.items.push(5), count: state.count + most }
+  }
+  assert(message.contains("does not fit") && state.items == [1, 3])
+  let missing = assert_panics { state.items[state.items.len()] = 1 }
+  assert(missing.contains("no element") && state.items == [1, 3])
+}
+
+test "an element that was read keeps its arrays" {
+  let mut stack = [start(), start()]
+  let first = stack[1]
+  for n in 0..3 { stack[1].items = stack[1].items.push(n) }
+  let second = stack[1]
+  let before = stack
+  for n in 0..3 { stack[1] = { stack[1] with items: stack[1].items.push(n), count: n } }
+  assert(first.items == [] && second.items == [0, 1, 2] && before[1].items == [0, 1, 2])
+  assert(stack[1].items == [0, 1, 2, 0, 1, 2] && stack[0].items == [])
+}

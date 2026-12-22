@@ -6,8 +6,8 @@ use std::slice;
 
 use asterion_core::{
     Arithmetic, Arm, Body, Declared, Definition, Effects, Expr, ExprId, Field, FieldPattern,
-    FieldType, Function, FunctionType, Integer, Literal, LoopId, Number, Pattern, Places, Program,
-    Step, Ty, TypeDeclaration, Used, Variable, VariableId, VariantType,
+    FieldType, Function, FunctionType, Holds, Integer, Literal, LoopId, Number, Pattern, Places,
+    Program, Step, Ty, TypeDeclaration, Used, Variable, VariableId, VariantType,
 };
 use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 
@@ -71,6 +71,7 @@ impl Writer {
             name,
             ty,
             is_mutable: change == Change::Can,
+            holds: Holds::Value,
         })
     }
 

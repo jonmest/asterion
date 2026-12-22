@@ -12,7 +12,7 @@
 
 use std::collections::VecDeque;
 use std::env;
-use std::sync::atomic::{AtomicI64, AtomicU8, Ordering};
+use std::sync::atomic::{self, AtomicI64, AtomicU8, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
@@ -378,6 +378,21 @@ pub fn make_static(object: u64) {
 #[must_use]
 pub fn count(object: u64) -> i64 {
     memory::atomic_count(object).load(Ordering::Relaxed)
+}
+
+/// Whether an object has one reference, which the caller knows of, so that it may change. A task
+/// that has the only reference to a shared object is alone with it as well: no other can find it.
+#[must_use]
+pub fn is_only(object: u64) -> bool {
+    match count(object) {
+        1 => true,
+        -1 => {
+            // Sees what the task did that let go of the reference before.
+            atomic::fence(Ordering::Acquire);
+            true
+        }
+        _ => false,
+    }
 }
 
 /// How many objects `Left` keeps on the stack before it needs memory of its own.

@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use asterion_core::{Body, LoopId, Ty, VariableId};
+use asterion_core::{Body, ExprId, LoopId, Ty, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::rounds::Rounds;
@@ -50,6 +50,8 @@ pub(crate) struct Lowering<'context, 'core> {
     blocks: Vec<Vec<Statement>>,
     /// The local of each Core variable.
     variables: UnorderedMap<VariableId, LocalId>,
+    /// The place that a variable stands for, which has no local (`places.rs`).
+    pub(crate) places: UnorderedMap<VariableId, ExprId>,
     /// The label of each Core loop.
     loops: UnorderedMap<usize, LabelId>,
     /// Blocks whose end is where a `continue` of a loop goes, instead of its header.
@@ -129,6 +131,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             locals: Vec::new(),
             blocks: vec![Vec::new()],
             variables: UnorderedMap::default(),
+            places: UnorderedMap::default(),
             loops: UnorderedMap::default(),
             continue_blocks: Vec::new(),
             labels: 0,
@@ -304,11 +307,6 @@ impl<'context, 'core> Lowering<'context, 'core> {
     /// Whether a Core variable lives in a cell, whose field 0 holds its value.
     pub(crate) fn is_cell(&self, variable: VariableId) -> bool {
         self.cells.contains(&variable)
-    }
-
-    /// Whether any variable of the function lives in a cell.
-    pub(crate) fn has_cells(&self) -> bool {
-        !self.cells.is_empty()
     }
 
     /// Changes the class of the values that stop code with a token made in the current block.

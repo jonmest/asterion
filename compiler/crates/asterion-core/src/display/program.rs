@@ -492,8 +492,8 @@ mod tests {
     use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 
     use crate::{
-        Arithmetic, Body, Expr, Function, Integer, Number, Pattern, Places, Program, Step, Ty,
-        Variable,
+        Arithmetic, Body, Expr, Function, Holds, Integer, Number, Pattern, Places, Program, Step,
+        Ty, Variable,
     };
 
     #[test]
@@ -506,6 +506,7 @@ mod tests {
                 name,
                 ty,
                 is_mutable: false,
+                holds: Holds::Value,
             })
         };
         let (x, double) = (variable("x"), variable("double"));
