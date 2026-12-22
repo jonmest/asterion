@@ -79,7 +79,9 @@ Every technical word we use, sorted by where you meet it.
 | **Response** | What a server sends back: a status, headers, and a body |
 | **Status** | The number in a response that says how it went: 200 is fine, 404 is "not found", 500 is "the server failed" |
 | **Header** | A name and a value sent with a request or a response: `content-type: text/plain` |
-| **Compressed**, **gzip**, **deflate**, **brotli**, **zstd** | A body that is packed smaller before it is sent, and unpacked after it comes. `gzip`, `deflate`, `brotli`, and `zstd` are formats for this; `deflate` is also the compression inside `gzip`. A server names it in the header `content-encoding`, and a client asks for it with `accept-encoding` |
+| **Compressed**, **gzip**, **deflate**, **brotli**, **zstd** | A body that is packed smaller before it is sent, and unpacked after it comes. `gzip`, `deflate`, `brotli`, and `zstd` are formats for this; `deflate` is also the compression inside `gzip`. A server names it in the header `content-encoding`, and a client asks for it with `accept-encoding`. `std/compress` makes and reads all of them |
+| **Zip file** | One file with many files in it, each of them packed smaller, and a list of them at its end. `std/compress/zip` reads and writes them |
+| **CRC-32** | A number of four bytes made of many bytes, which shows that they were changed by accident. It shows nothing about a change on purpose, for which a digest is there |
 | **Body** (of a request) | The data that a request or a response carries |
 | **In parts**, **stream**, **writer** | A body that is read or sent a piece at a time, so that it is never in memory at once. A `Stream` reads one, and a `Writer` sends one. Without a length in its head, HTTP/1.1 sends it in *chunks*, each with its own length |
 | **TLS**, **`https`** | The encryption of a connection between a client and a server. A URL with `https` asks for HTTP over TLS. The *handshake* at the start agrees on keys, and the server shows its certificate |

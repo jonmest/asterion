@@ -1,11 +1,11 @@
-//! A deflate decoder whose stream begins with a zlib header or with raw deflate.
+//! A decoder of deflate, whose stream begins with a zlib header or with raw deflate.
 
 use std::io::{self, Read};
 use std::mem;
 
 use flate2::bufread::{DeflateDecoder, ZlibDecoder};
 
-use super::body::Available;
+use crate::input::Input;
 
 /// Whether `bytes` start with a zlib header, as `deflate` sends with one.
 fn is_zlib_header(bytes: &[u8]) -> bool {
@@ -21,19 +21,39 @@ fn is_zlib_header(bytes: &[u8]) -> bool {
 /// A deflate decoder whose stream begins with a zlib header or with raw deflate.
 pub(super) enum Deflate {
     /// Waiting for the first two bytes, which say which kind it is.
-    Starting(Available),
+    Starting(Input),
     /// A stream with a zlib header.
-    Zlib(ZlibDecoder<Available>),
+    Zlib(ZlibDecoder<Input>),
     /// A raw deflate stream.
-    Raw(DeflateDecoder<Available>),
+    Raw(DeflateDecoder<Input>),
     /// The stream ended.
     Ended,
 }
 
 impl Deflate {
-    /// A decoder with no bytes yet.
-    pub(super) fn new() -> Deflate {
-        Deflate::Starting(Available::new())
+    /// A decoder with no bytes yet, which takes both kinds.
+    pub(super) fn either() -> Deflate {
+        Deflate::Starting(Input::new())
+    }
+
+    /// A decoder with no bytes yet, which wants a zlib header.
+    pub(super) fn zlib() -> Deflate {
+        Deflate::Zlib(ZlibDecoder::new(Input::new()))
+    }
+
+    /// A decoder with no bytes yet, which wants raw deflate.
+    pub(super) fn raw() -> Deflate {
+        Deflate::Raw(DeflateDecoder::new(Input::new()))
+    }
+
+    /// Whether bytes came after the end of the stream.
+    pub(super) fn has_rest(&self) -> bool {
+        match self {
+            Deflate::Starting(input) => !input.peek().is_empty(),
+            Deflate::Zlib(decoder) => !decoder.get_ref().peek().is_empty(),
+            Deflate::Raw(decoder) => !decoder.get_ref().peek().is_empty(),
+            Deflate::Ended => false,
+        }
     }
 
     /// Adds `bytes` to what the decoder may read.

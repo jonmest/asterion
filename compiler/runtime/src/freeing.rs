@@ -11,6 +11,10 @@ use asterion_runtime_tasks as tasks;
 /// Called for each value of the runtime library that is freed.
 pub(crate) fn freed(object: u64) {
     let Some((handle, number)) = handles::freed(object) else {
+        #[cfg(feature = "full")]
+        if asterion_runtime_compress::freed(object) {
+            return;
+        }
         if !crypto::freed(object) {
             tasks::freed(object);
         }

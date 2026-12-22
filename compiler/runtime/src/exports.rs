@@ -2,6 +2,7 @@
 //! only pass their words on to the rest of the runtime library.
 
 mod arrays;
+mod compress;
 mod crypto;
 mod fibers;
 mod http;
@@ -24,6 +25,10 @@ pub(crate) use asterion_runtime_tasks::{
     ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_start, ast_async_subscribe,
     ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
     ast_defer_leave, ast_turn_give, ast_turn_new, ast_turn_take,
+};
+pub(crate) use compress::{
+    ast_compress_add, ast_compress_crc32, ast_compress_problem, ast_compress_start,
+    ast_compress_take,
 };
 pub(crate) use crypto::{
     ast_crypto_agree, ast_crypto_digest, ast_crypto_digest_add, ast_crypto_digest_end,

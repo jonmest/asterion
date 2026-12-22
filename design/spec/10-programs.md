@@ -1113,3 +1113,30 @@ Each effect is in the module of the standard library with its name, such as `std
   - **The key says the algorithm, never the token.** A secret is for HS256, HS384, or HS512, a key of the kind `Ed25519` for EdDSA, `P256` for ES256, `P384` for ES384, and `Rsa` for RS256, or for the other scheme with RSA that `rsa` says. A token that names another algorithm than the key, `none` among them, is not genuine. A secret that is shorter than the digest is `None` unless `allow_short` is `true`.
   - `check` looks at the signature first. A token that no key made, or whose header has `crit`, fails with `NotGenuine` and nothing else. A key with a name takes no token with another name.
   - Then it checks the claims: `Unreadable` if one does not have its form, `Expired` and `NotYetValid` with the time, `NoEnd` for a token without `exp`, `WrongIssuer`, and `WrongAudience`. The program turns a check off by name, as in `{ rules with audience: None }`. `leeway` is how much the clocks may differ, which is nothing at first.
+- **[PRG-73]** **Smaller bytes:** `std/compress` makes bytes smaller and back, in the forms `Gzip` (RFC 1952), `Zlib` (RFC 1950), `Deflate` (RFC 1951), `Zstd` (RFC 8878), and `Brotli` (RFC 7932), and `std/compress/zip` reads and writes zip files:
+  ```ml
+  fn album(photos: Array[Photo], out: local Writer) -> Unit does HttpParts, Fail[HttpError], Fail[ZipError] {
+    with add = zip.pack_parts(fn(part) http.write(out, part))
+    for photo in photos { add(photo.name, fn(write) write(photo.bytes)) }
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `pack` | `fn(Format, Array[u8], level: Level = Usual) -> Array[u8]` |
+  | `unpack` | `fn(Format, Array[u8], most: usize = 16777216) -> Array[u8] does Fail[CompressError]` |
+  | `pack_parts[T, E]` | `fn(Format, Out, level: Level = Usual, fn(Out) -> T does E) -> T does E`, where `Out` is `fn(Array[u8]) -> Unit does E` |
+  | `unpack_parts[T, E]` | The same with `most: usize = 1073741824` in place of the level, and with `Fail[CompressError]` |
+  | `crc32` | `fn(Array[u8], before: u32 = 0) -> u32` |
+  | `zip.open`, `zip.open_file`, `zip.open_parts[E]` | From an `Array[u8]`, from the path of a file, and from a size with a function that reads some bytes at a position, to an `Archive[E]`, whose row is what reading needs |
+  | `zip.entries` | `fn(Archive[E]) -> Array[Entry]`: `name`, `size`, `packed`, and `changed` |
+  | `zip.read`, `zip.read_parts` | `fn(Archive[E], String, most: usize = 16777216) -> Array[u8]`, and with a function that gets the parts before `most: usize = 1073741824` |
+  | `zip.extract` | `fn(Archive[E], String, most: usize = 1073741824) -> Unit does (Files, Fail[FileError], Fail[ZipError], E)`, into a folder |
+  | `zip.pack`, `zip.pack_parts[T, E]` | `fn(Array[(String, Array[u8])]) -> Array[u8]`, and in parts with a function that adds a file |
+
+  - **In parts:** The first function gets what is made, and the last one gets a function that takes what comes in. So `with write = compress.pack_parts(Gzip, out)` stands before the code that writes, and two of them can be put together. At most 1 MiB of the bytes waits in memory, and unpacking gives at most 64 KiB at once.
+  - **Limits:** Unpacking stops with `TooLarge` before more than `most` bytes came out, because a few bytes can stand for very many.
+  - **Broken bytes** fail with `Broken` and the reason: bytes of another form, a check that is wrong, an end that is missing, and other bytes after the end. Several gzip or zstd parts one after another are read as one. A zstd part may need a window of 8 MiB and a brotli one of 16 MiB, as for answers of the client (`[PRG-16]`).
+  - **Levels:** `Fast`, `Usual`, and `Small` say how much work packing is. Zstd has only one, a fast one. The same bytes, format, and level always give the same result with the same version of the library.
+  - **Zip files:** Each file is packed with deflate, or read if it is not packed, or packed with deflate or zstd. Files with more than 4 GiB and more than 65535 files are possible. A name that leads out of the folder it is unpacked into fails with `BadName` when the zip file is opened and when it is written: an empty name or part, `.` or `..` between slashes, a `/` at the beginning, a drive such as `C:`, a `\`, and a control character. A name that is there twice, a file with a password, a link in `extract`, and a list of more than 16 MiB are failures too. The size and the check of each file are compared with its bytes.
+  - Only the native target has both modules, as with `std/crypto` (`[PRG-36]`).

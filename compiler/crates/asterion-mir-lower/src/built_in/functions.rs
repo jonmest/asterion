@@ -38,6 +38,7 @@ impl Lowering<'_, '_> {
                 self.assign("written", Ty::String, written)
             }
             (BuiltIn::Crypto(operation), _) => self.crypto(operation, &values),
+            (BuiltIn::Compress(operation), _) => self.compress(operation, &values),
             (BuiltIn::QuoteCharacter, [character]) => {
                 let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);
                 self.assign("quoted", Ty::String, quoted)

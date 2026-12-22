@@ -1,0 +1,4 @@
+//! Modules of the standard library that only a whole program can show.
+
+mod compress;
+mod crypto;

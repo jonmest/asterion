@@ -839,6 +839,37 @@ fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenE
 
 When another system says which algorithm, which nonce, or which form of a key it wants, the modules `aead`, `digest`, `keys`, `signature`, and `agreement` below `std/crypto` have each of these to choose. Only the native target has cryptography, so such a program is run with `--target native`; a page has bytes as text and `is_same`.
 
+### Smaller Bytes and Zip Files
+`std/compress` makes bytes smaller, and `unpack` brings them back. `Gzip` is the form that everything reads, `Zstd` is fast, and `Brotli` makes text the smallest:
+
+```ml
+import std/compress with CompressError
+
+fn main() -> Unit does Console, Fail[CompressError] {
+  let letter = "tea and cake, ".repeat(100).to_bytes()
+  let small = compress.pack(Gzip, letter)
+  print_line("${small.len() < 100}")                                 // true
+  print_line("${compress.unpack(Gzip, small, most: 5000) == letter}")   // true
+}
+```
+
+A few bytes can stand for a million, so `unpack` stops at a limit, which is 16 MiB if the program names none. For bytes that do not fit into the memory, `pack_parts` stands between the code that makes them and the function that takes them, as in `with write = compress.pack_parts(Gzip, fn(part) http.write(out, part))`. `unpack_parts` is the way back.
+
+`std/compress/zip` puts many files into one:
+
+```ml
+import std/compress/zip with ZipError
+
+fn main() -> Unit does Console, Fail[ZipError] {
+  let packed = zip.pack([("letter.txt", "Hello".to_bytes()), ("photos/tea.txt", [])])
+  let archive = zip.open(packed)
+  for entry in zip.entries(archive) { print_line("${entry.name}: ${entry.size}") }
+  print_line(zip.read(archive, "letter.txt").debug())
+}
+```
+
+`zip.open_file` opens one on the disk, `zip.extract` unpacks it into a folder, and `zip.pack_parts` writes one while it is sent. A name such as `../../etc/passwd`, which would lead out of the folder, is a failure. Both modules are only on the native target.
+
 ## 8. Pages
 [Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page of `ui` is made of.
 

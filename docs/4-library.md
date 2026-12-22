@@ -565,6 +565,188 @@ fn weekday(time: local Time) -> Weekday
 fn parse(text: String) -> Time does Fail[TimeError]
 ```
 
+## `std/compress`
+Making bytes smaller and back: gzip, zlib, deflate, zstd, and brotli, at once or in parts. `std/compress/zip` has files with many files in them.
+
+```ml
+/// A form of smaller bytes.
+pub type Format =
+  /// The one that every tool and every browser reads, with a check of the bytes (RFC 1952).
+  | Gzip
+  /// The same inside another envelope, which HTTP calls `deflate` (RFC 1950).
+  | Zlib
+  /// The inside of both, without an envelope (RFC 1951).
+  | Deflate
+  /// Fast, for files and between services (RFC 8878). Packing has one level, whatever `level` says.
+  | Zstd
+  /// The smallest for text, for browsers (RFC 7932).
+  | Brotli
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How much work packing is. More work makes fewer bytes.
+pub type Level =
+  | Fast
+  | Usual
+  /// For bytes that are packed once and read often. It can take a hundred times as long as `Fast`.
+  | Small
+  deriving (Eq, Debug)
+// Traits: Eq, Ord, Display, Debug
+
+/// Why bytes could not be unpacked.
+pub type CompressError =
+  /// They are not whole bytes of this form, with the reason.
+  | Broken { format: Format, reason: String }
+  /// They would become more bytes than the limit.
+  | TooLarge { most: usize }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The name of a form, such as `gzip`.
+fn name(format: Format) -> String
+
+/// The bytes in a smaller form.
+fn pack(format: Format, bytes: local Array[u8], level: Level = Usual) -> Array[u8]
+
+/// The bytes that `pack` or another program made smaller. Fails with `TooLarge` if they become more
+/// than `most`, so that a few bytes from somebody else cannot fill the memory.
+fn unpack(
+  format: Format,
+  bytes: local Array[u8],
+  most: usize = 16777216,
+) -> Array[u8] does Fail[CompressError]
+
+/// Packs bytes that come in parts. `body` gets a function that takes the next part, and `out` gets
+/// the smaller bytes as they are made. It keeps at most about 1 MiB of them in memory:
+/// `with write = compress.pack_parts(Gzip, fn(part) http.write(out, part))`
+fn pack_parts[T, E](
+  format: Format,
+  out: fn(Array[u8]) -> Unit does E,
+  level: Level = Usual,
+  body: fn(fn(Array[u8]) -> Unit does E) -> T does E,
+) -> T does E
+
+/// Unpacks bytes that come in parts, as `pack_parts` packs them. `out` gets at most 64 KiB at once.
+/// Fails with `TooLarge` before `out` gets more than `most` bytes, and with `Broken` when it finds
+/// that the bytes are, which can be after `out` got some of them.
+fn unpack_parts[T, E](
+  format: Format,
+  out: fn(Array[u8]) -> Unit does (Fail[CompressError], E),
+  most: usize = 1073741824,
+  body: fn(fn(Array[u8]) -> Unit does (Fail[CompressError], E)) -> T does (Fail[CompressError], E),
+) -> T does Fail[CompressError], E
+
+/// The CRC-32 of `bytes`, which finds bytes that were changed by accident. It finds nothing that
+/// somebody changed on purpose: `std/crypto/digest` does. For bytes in parts, `before` is the CRC-32
+/// of those that came first.
+fn crc32(bytes: local Array[u8], before: u32 = 0) -> u32
+```
+
+## `std/compress/zip`
+Zip files: what is in them, reading and writing one file of them after the other, and unpacking them into a folder. A name that leads out of that folder is refused.
+
+- `Archive[E]`, an opaque type. A zip file that is read. `E` is what reading its bytes needs.
+
+```ml
+/// One file in a zip file, or a folder, whose name ends with `/`.
+pub type Entry = {
+  /// The path, with `/` between folders.
+  name: String,
+  size: u64,
+  /// How many bytes it takes in the zip file.
+  packed: u64,
+  /// When it was changed last, if the zip file says so. Old programs write their local time.
+  changed: Option[Time],
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a zip file could not be read or written.
+pub type ZipError =
+  /// The bytes are not a whole zip file, with the reason.
+  | NotZip(String)
+  /// The name leads out of the folder, or is one that no file can have.
+  | BadName(String)
+  /// The name is there twice.
+  | Twice(String)
+  /// There is no file with this name.
+  | NotThere(String)
+  /// The file with this name is kept in a way that this module does not read.
+  | Unknown { name: String, reason: String }
+  /// The bytes of the file with this name are broken.
+  | Damaged { name: String, reason: String }
+  /// The files have more bytes than the limit.
+  | TooLarge { most: usize }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// Opens a zip file that is in memory.
+fn open(bytes: Array[u8]) -> Archive[()] does Fail[ZipError]
+
+/// Opens a zip file on the disk. Only its list is read now, and each file when it is asked for.
+fn open_file(
+  path: String,
+) -> Archive[(Files, Fail[FileError])] does Files, Fail[FileError], Fail[ZipError]
+
+/// Opens a zip file of `size` bytes that is somewhere else. `read_at` gives as many bytes of it as
+/// it is asked for, from a position on, and is never asked for bytes behind the end.
+fn open_parts[E](
+  size: u64,
+  read_at: kept fn(u64, usize) -> Array[u8] does E,
+) -> Archive[E] does Fail[ZipError], E
+
+/// The files and folders of a zip file, by name.
+fn entries[E](archive: local Archive[E]) -> Array[Entry]
+
+/// The bytes of the file `name`. Fails with `TooLarge` if it has more than `most`.
+fn read[E](
+  archive: local Archive[E],
+  name: String,
+  most: usize = 16777216,
+) -> Array[u8] does Fail[ZipError], E
+
+/// Gives `out` the bytes of the file `name`, at most 64 KiB at once. `out` can do what reading the zip
+/// file needs. `Damaged` can come after `out` got everything.
+fn read_parts[E](
+  archive: local Archive[E],
+  name: String,
+  out: fn(Array[u8]) -> Unit does (Fail[ZipError], E),
+  most: usize = 1073741824,
+) -> Unit does Fail[ZipError], E
+
+/// Unpacks every file into `folder`, which is created if it is missing. A file that is there already
+/// is replaced. Fails with `TooLarge` before the files have more than `most` bytes together. A link
+/// is a failure, because it could lead out of the folder. After a failure, the files before it are
+/// there.
+fn extract[E](
+  archive: Archive[E],
+  folder: String,
+  most: usize = 1073741824,
+) -> Unit does Files, Fail[FileError], Fail[ZipError], E
+
+/// A zip file with these files, each with its name.
+fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[ZipError]
+
+/// Writes a zip file in parts, which `out` gets, without a whole file in memory. `body` gets a function
+/// that adds a file, with its name and a function that writes its bytes:
+/// `add("letter.txt", fn(write) write("Hello".to_bytes()))`. A name that ends with `/` is a folder. All
+/// files have the time `changed`, or the first day that a zip file can name.
+fn pack_parts[T, E](
+  out: fn(Array[u8]) -> Unit does (Fail[ZipError], E),
+  changed: Option[Time] = None,
+  body: fn(
+    fn(
+      String,
+      fn(fn(Array[u8]) -> Unit does (Fail[ZipError], E)) -> Unit does (Fail[ZipError], E),
+    ) -> Unit does (Fail[ZipError], E)
+  ) -> T does (Fail[ZipError], E),
+) -> T does Fail[ZipError], E
+```
+
 ## `std/console`
 The text that a program writes and reads.
 

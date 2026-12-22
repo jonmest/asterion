@@ -3,8 +3,9 @@
 //! client of Postgres, and compression. It is about twice the size of the plain one, so a program
 //! gets it only if code that it can reach performs `Http.open`, `HttpsClient.open`, or
 //! `HttpParts.send`, which can send requests to `https` URLs, an operation of `HttpsServer` or
-//! `HttpSetup`, whose settings may have keys, or an operation of `Postgres`. The third one is
-//! the full one with the client of Kafka, for a program that can perform an operation of `Kafka`.
+//! `HttpSetup`, whose settings may have keys, or an operation of `Postgres`, or calls a function
+//! that makes bytes smaller or back. The third one is the full one with the client of Kafka, for a
+//! program that can perform an operation of `Kafka`.
 //! The handlers of `main` hold every operation of an effect, so the compiled image says less than
 //! the program does.
 
@@ -109,11 +110,18 @@ pub(crate) fn only_native(program: &Program, library: &Library) -> Option<String
              `--target native`"
         ));
     }
-    bodies(program).any(uses_cryptography).then(|| {
-        "this program uses cryptography of `std/crypto`, which only the native target has: use \
-         `--target native`"
-            .to_owned()
-    })
+    let calls = |wanted: fn(BuiltIn) -> bool| bodies(program).any(|body| calls(body, wanted));
+    // Cryptography (PRG-36) and compression (PRG-73).
+    let what = if calls(|function| matches!(function, BuiltIn::Crypto(_))) {
+        "cryptography of `std/crypto`"
+    } else if calls(|function| matches!(function, BuiltIn::Compress(_))) {
+        "`std/compress`"
+    } else {
+        return None;
+    };
+    Some(format!(
+        "this program uses {what}, which only the native target has: use `--target native`"
+    ))
 }
 
 /// The code of the functions, values, and tests of `program`.
@@ -122,18 +130,10 @@ fn bodies(program: &Program) -> impl Iterator<Item = &Body> {
     functions.chain(program.tests.iter().map(|test| &test.body))
 }
 
-/// Whether some code calls a function of cryptography (PRG-36).
-fn uses_cryptography(body: &Body) -> bool {
+/// Whether some code calls one of the wanted functions.
+fn calls(body: &Body, wanted: impl Fn(BuiltIn) -> bool) -> bool {
     let mut all = body.expressions.iter();
-    all.any(|(_, expr)| {
-        matches!(
-            expr,
-            Expr::BuiltIn {
-                function: BuiltIn::Crypto(_),
-                ..
-            }
-        )
-    })
+    all.any(|(_, expr)| matches!(expr, Expr::BuiltIn { function, .. } if wanted(*function)))
 }
 
 /// The module and the name of the effect of each operation that some code performs, and the name of
@@ -150,12 +150,12 @@ fn performed<'program>(
             return Vec::new();
         };
         let effects = effects.row.parts();
-        let named = effects.filter_map(|effect| match effect {
-            Ty::Effect { id, name, .. } => {
-                let module = library.module_of(id.file).unwrap_or_default();
-                Some((module, name.as_str(), operation.as_str()))
-            }
-            _ => None,
+        let named = effects.filter_map(|effect| {
+            let Ty::Effect { id, name, .. } = effect else {
+                return None;
+            };
+            let module = library.module_of(id.file).unwrap_or_default();
+            Some((module, name.as_str(), operation.as_str()))
         });
         named.collect()
     })
@@ -173,6 +173,12 @@ fn client_of(body: &Body, library: &Library) -> Option<&'static str> {
 
 /// The start program that some code needs.
 fn needed_by(body: &Body, library: &Library) -> Start {
+    let compresses = calls(body, |function| matches!(function, BuiltIn::Compress(_)));
+    let least = if compresses {
+        Start::Full
+    } else {
+        Start::Plain
+    };
     let needed = performed(body, library).map(|(module, effect, operation)| {
         let mut clients = CLIENTS.into_iter();
         let client = clients.find(|client| (client.0, client.1) == (module, effect));
@@ -182,7 +188,7 @@ fn needed_by(body: &Body, library: &Library) -> Start {
             None => Start::Plain,
         }
     });
-    needed.max().unwrap_or(Start::Plain)
+    needed.max().unwrap_or(least).max(least)
 }
 
 #[cfg(test)]

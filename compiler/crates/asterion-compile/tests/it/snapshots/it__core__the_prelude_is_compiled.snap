@@ -3875,6 +3875,816 @@ fn moment(#0 parts: Written) does Fail[TimeProblem] {
     None{} => perform Fail[TimeProblem].raise(TimeProblem.OutOfRange { })
   }
 }
+fn impl Eq for Format.eq(#0 self: Format, #1 other: Format) match #0 {
+  Gzip{} => match #1 {
+    Gzip{} => true
+    _ => false
+  }
+  Zlib{} => match #1 {
+    Zlib{} => true
+    _ => false
+  }
+  Deflate{} => match #1 {
+    Deflate{} => true
+    _ => false
+  }
+  Zstd{} => match #1 {
+    Zstd{} => true
+    _ => false
+  }
+  Brotli{} => match #1 {
+    Brotli{} => true
+    _ => false
+  }
+}
+fn impl Debug for Format.debug(#0 self: Format) match #0 {
+  Gzip{} => join("Gzip")
+  Zlib{} => join("Zlib")
+  Deflate{} => join("Deflate")
+  Zstd{} => join("Zstd")
+  Brotli{} => join("Brotli")
+}
+fn impl Eq for Level.eq(#0 self: Level, #1 other: Level) match #0 {
+  Fast{} => match #1 {
+    Fast{} => true
+    _ => false
+  }
+  Usual{} => match #1 {
+    Usual{} => true
+    _ => false
+  }
+  Small{} => match #1 {
+    Small{} => true
+    _ => false
+  }
+}
+fn impl Debug for Level.debug(#0 self: Level) match #0 {
+  Fast{} => join("Fast")
+  Usual{} => join("Usual")
+  Small{} => join("Small")
+}
+fn impl Eq for CompressError.eq(#0 self: CompressError, #1 other: CompressError) match #0 {
+  Broken{format: #2 left_format: Format, reason: #3 left_reason: String} => match #1 {
+    Broken{format: #4 right_format: Format, reason: #5 right_reason: String} => match impl Eq for Format.eq(#2, #4) {
+      true => String.equal(#3, #5)
+      false => false
+    }
+    _ => false
+  }
+  TooLarge{most: #6 left_most: usize} => match #1 {
+    TooLarge{most: #7 right_most: usize} => usize.equal(#6, #7)
+    _ => false
+  }
+}
+fn impl Debug for CompressError.debug(#0 self: CompressError) match #0 {
+  Broken{format: #1 part_format: Format, reason: #2 part_reason: String} => join("Broken { format: ", impl Debug for Format.debug(#1), ", reason: ", impl Debug for String.debug(#2), " }")
+  TooLarge{most: #3 part_most: usize} => join("TooLarge { most: ", impl Debug for usize.debug(#3), " }")
+}
+fn impl Display for CompressError.display(#0 self: CompressError) match #0 {
+  Broken{format: #1 format: Format, reason: #2 reason: String} => join("the bytes are not ", name(#1), ": ", #2)
+  TooLarge{most: #3 most: usize} => join("the bytes become more than the limit of ", usize.text(#3), " bytes")
+}
+fn name(#0 format: Format) match #0 {
+  Gzip{} => "gzip"
+  Zlib{} => "zlib"
+  Deflate{} => "deflate"
+  Zstd{} => "zstd"
+  Brotli{} => "brotli"
+}
+fn packer(#0 format: Format, #1 level: Level) compress_start(name(#0), true, match #1 {
+  Fast{} => 0i32
+  Usual{} => 1i32
+  Small{} => 2i32
+})
+fn pack(#0 format: Format, #1 bytes: Array[u8], #2 level: Level) {
+  let #3 worker: Held = packer(#0, #2)
+  compress_add(#3, #1, true)
+  unwrap_or[Array[u8]](compress_take(#3), Array[u8].of())
+}
+fn unpack(#0 format: Format, #1 bytes: Array[u8], #2 most: usize) does Fail[CompressError] {
+  let #3 worker: Held = compress_start(name(#0), false, 0i32)
+  compress_add(#3, #1, true)
+  let mut #4 parts: List[Array[u8]] = List[Array[u8]].of()
+  let mut #5 left: usize = #2
+  let mut #6 part: Array[u8] = next(#3, #0)
+  loop0 match not(is_empty[u8](#6)) {
+    true => {
+      match usize.greater(len[u8](#6), #5) {
+        true => perform Fail[CompressError].raise(CompressError.TooLarge { most: #2 })
+        false => ()
+      }
+      #5 = usize.subtract(#5, len[u8](#6))
+      #4 = List[Array[u8]].of(#6).before(#4)
+      #6 = next(#3, #0)
+      ()
+    }
+    false => break loop0
+  }
+  flatten[u8](to_array[Array[u8]](reverse[Array[u8]](#4)))
+}
+fn next(#0 worker: Held, #1 format: Format) does Fail[CompressError] match compress_take(#0) {
+  Some{_0: #2 part: Array[u8]} => #2
+  None{} => perform Fail[CompressError].raise(CompressError.Broken { format: #1, reason: compress_problem(#0) })
+}
+fn pack_parts[T, E](#0 format: Format, #1 out: fn(Array[u8]) -> Unit does E, #2 level: Level, #3 body: fn(fn(Array[u8]) -> Unit does E) -> T does E) does E {
+  let #4 worker: Held = packer(#0, #2)
+  let #6 pass_on: fn() -> Unit does E = fn() does E {
+    let #5 made: Array[u8] = unwrap_or[Array[u8]](compress_take(#4), Array[u8].of())
+    match not(is_empty[u8](#5)) {
+      true => #1(#5)
+      false => ()
+    }
+  }
+  let #8 result: T = #3(fn(#7 part: Array[u8]) does E {
+    compress_add(#4, #7, false)
+    #6()
+  })
+  compress_add(#4, Array[u8].of(), true)
+  #6()
+  #8
+}
+fn unpack_parts[T, E](#0 format: Format, #1 out: fn(Array[u8]) -> Unit does (Fail[CompressError], E), #2 most: usize, #3 body: fn(fn(Array[u8]) -> Unit does (Fail[CompressError], E)) -> T does (Fail[CompressError], E)) does (Fail[CompressError], E) {
+  let #4 worker: Held = compress_start(name(#0), false, 0i32)
+  let mut #5 left: usize = #2
+  let #7 pass_on: fn() -> Unit does (Fail[CompressError], E) = fn() does (Fail[CompressError], E) {
+    let mut #6 part: Array[u8] = next(#4, #0)
+    loop0 match not(is_empty[u8](#6)) {
+      true => {
+        match usize.greater(len[u8](#6), #5) {
+          true => perform Fail[CompressError].raise(CompressError.TooLarge { most: #2 })
+          false => ()
+        }
+        #5 = usize.subtract(#5, len[u8](#6))
+        #1(#6)
+        #6 = next(#4, #0)
+        ()
+      }
+      false => break loop0
+    }
+  }
+  let #9 result: T = #3(fn(#8 part: Array[u8]) does (Fail[CompressError], E) {
+    compress_add(#4, #8, false)
+    #7()
+  })
+  compress_add(#4, Array[u8].of(), true)
+  #7()
+  #9
+}
+fn crc32(#0 bytes: Array[u8], #1 before: u32) compress_crc32(#1, #0)
+fn impl Eq for Entry.eq(#0 self: Entry, #1 other: Entry) match match String.equal(#0.name, #1.name) {
+  true => u64.equal(#0.size, #1.size)
+  false => false
+} {
+  true => match u64.equal(#0.packed, #1.packed) {
+    true => impl Eq for Option[T].eq[Time] by {impl Eq for Time}(#0.changed, #1.changed)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Entry.debug(#0 self: Entry) join("Entry { name: ", impl Debug for String.debug(#0.name), ", size: ", impl Debug for u64.debug(#0.size), ", packed: ", impl Debug for u64.debug(#0.packed), ", changed: ", impl Debug for Option[T].debug[Time] by {impl Debug for Time}(#0.changed), " }")
+fn impl Eq for ZipError.eq(#0 self: ZipError, #1 other: ZipError) match #0 {
+  NotZip{_0: #2 left_0: String} => match #1 {
+    NotZip{_0: #3 right_0: String} => String.equal(#2, #3)
+    _ => false
+  }
+  BadName{_0: #4 left_0: String} => match #1 {
+    BadName{_0: #5 right_0: String} => String.equal(#4, #5)
+    _ => false
+  }
+  Twice{_0: #6 left_0: String} => match #1 {
+    Twice{_0: #7 right_0: String} => String.equal(#6, #7)
+    _ => false
+  }
+  NotThere{_0: #8 left_0: String} => match #1 {
+    NotThere{_0: #9 right_0: String} => String.equal(#8, #9)
+    _ => false
+  }
+  Unknown{name: #10 left_name: String, reason: #11 left_reason: String} => match #1 {
+    Unknown{name: #12 right_name: String, reason: #13 right_reason: String} => match String.equal(#10, #12) {
+      true => String.equal(#11, #13)
+      false => false
+    }
+    _ => false
+  }
+  Damaged{name: #14 left_name: String, reason: #15 left_reason: String} => match #1 {
+    Damaged{name: #16 right_name: String, reason: #17 right_reason: String} => match String.equal(#14, #16) {
+      true => String.equal(#15, #17)
+      false => false
+    }
+    _ => false
+  }
+  TooLarge{most: #18 left_most: usize} => match #1 {
+    TooLarge{most: #19 right_most: usize} => usize.equal(#18, #19)
+    _ => false
+  }
+}
+fn impl Debug for ZipError.debug(#0 self: ZipError) match #0 {
+  NotZip{_0: #1 part_0: String} => join("NotZip(", impl Debug for String.debug(#1), ")")
+  BadName{_0: #2 part_0: String} => join("BadName(", impl Debug for String.debug(#2), ")")
+  Twice{_0: #3 part_0: String} => join("Twice(", impl Debug for String.debug(#3), ")")
+  NotThere{_0: #4 part_0: String} => join("NotThere(", impl Debug for String.debug(#4), ")")
+  Unknown{name: #5 part_name: String, reason: #6 part_reason: String} => join("Unknown { name: ", impl Debug for String.debug(#5), ", reason: ", impl Debug for String.debug(#6), " }")
+  Damaged{name: #7 part_name: String, reason: #8 part_reason: String} => join("Damaged { name: ", impl Debug for String.debug(#7), ", reason: ", impl Debug for String.debug(#8), " }")
+  TooLarge{most: #9 part_most: usize} => join("TooLarge { most: ", impl Debug for usize.debug(#9), " }")
+}
+fn impl Display for ZipError.display(#0 self: ZipError) match #0 {
+  NotZip{_0: #1 reason: String} => join("this is not a zip file: ", #1)
+  BadName{_0: #2 name: String} => join("a file in a zip file cannot have the name ", impl Debug for String.debug(#2))
+  Twice{_0: #3 name: String} => join("`", #3, "` is there twice")
+  NotThere{_0: #4 name: String} => join("there is no `", #4, "` in the zip file")
+  Unknown{name: #5 name: String, reason: #6 reason: String} => join("`", #5, "` cannot be read: ", #6)
+  Damaged{name: #7 name: String, reason: #8 reason: String} => join("`", #7, "` is broken: ", #8)
+  TooLarge{most: #9 most: usize} => join("there are more bytes than the limit of ", usize.text(#9), " bytes")
+}
+fn most_of_list() 16777216u64
+fn number(#0 bytes: Array[u8], #1 at: usize, #2 count: usize) {
+  let mut #3 value: u64 = 0u64
+  {
+    let #4 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, #2)
+    let mut #5 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#4)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#4, #5) {
+      Some{_0: (#7 step: usize, #6 next: Option[usize])} => {
+        #5 = #6
+        {
+          let #8 byte: u8 = unwrap_or[u8](get[u8](#0, usize.subtract(usize.subtract(usize.add(#1, #2), 1usize), #7)), 0u8)
+          #3 = u64.add(u64.multiply(#3, 256u64), to_u64(#8))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #3
+}
+fn length(#0 bytes: Array[u8], #1 at: usize) unwrap_or[usize](try_to_usize(number(#0, #1, 2usize)), 0usize)
+fn numbers(#0 value: u64, #1 count: usize) {
+  let mut #2 rest: u64 = #0
+  let mut #3 bytes: Array[u8] = Array[u8].of()
+  {
+    let #4 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, #1)
+    let mut #5 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#4)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#4, #5) {
+      Some{_0: (_, #6 next: Option[usize])} => {
+        #5 = #6
+        {
+          #3 = array_push_owned(#3, unwrap_or[u8](try_to_u8(u64.remainder(#2, 256u64)), 0u8))
+          #2 = u64.divide(#2, 256u64)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  array_share(#3)
+}
+fn open(#0 bytes: Array[u8]) does Fail[ZipError] open_parts[()](to_u64(len[u8](#0)), fn(#1 from: u64, #2 count: usize) {
+  let #3 start: usize = unwrap_or[usize](try_to_usize(#1), len[u8](#0))
+  slice[u8](#0, #3, usize.add(#3, #2))
+})
+fn open_file(#0 path: String) does (Files, Fail[FileError], Fail[ZipError]) {
+  let #3 size: u64 = match perform Files.info(#0) {
+    Ok{_0: #1 value: Info} => #1
+    Err{_0: #2 error: FileError} => perform Fail[FileError].raise(#2)
+  }.size
+  open_parts[(Files, Fail[FileError])](#3, fn(#4 from: u64, #5 count: usize) does (Files, Fail[FileError]) opened[Array[u8], Fail[FileError]](#0, Mode.Read { }, fn(#6 file: File) does (Files, Fail[FileError]) {
+    match perform Files.seek(#6, #4) {
+      Ok{_0: #7 value: Unit} => #7
+      Err{_0: #8 error: FileError} => perform Fail[FileError].raise(#8)
+    }
+    let mut #9 parts: List[Array[u8]] = List[Array[u8]].of()
+    let mut #10 left: usize = #5
+    loop0 match usize.greater(#10, 0usize) {
+      true => {
+        let #13 part: Array[u8] = match perform Files.read(#6, #10) {
+          Ok{_0: #11 value: Array[u8]} => #11
+          Err{_0: #12 error: FileError} => perform Fail[FileError].raise(#12)
+        }
+        match is_empty[u8](#13) {
+          true => break loop0
+          false => ()
+        }
+        #10 = usize.subtract(#10, len[u8](#13))
+        #9 = List[Array[u8]].of(#13).before(#9)
+        ()
+      }
+      false => break loop0
+    }
+    flatten[u8](to_array[Array[u8]](reverse[Array[u8]](#9)))
+  }))
+}
+fn open_parts[E](#0 size: u64, #1 read_at: fn(u64, usize) -> Array[u8] does E) does (E, Fail[ZipError]) {
+  let #2 tail: u64 = smaller(#0, 65557u64)
+  let #3 last: Array[u8] = #1(u64.subtract(#0, #2), unwrap_or[usize](try_to_usize(#2), 0usize))
+  let mut #4 end: Option[usize] = Option[usize].None { }
+  {
+    let #5 items: Range[usize] = range_with_end[usize] by {impl Step for usize}(22usize, len[u8](#3))
+    let mut #6 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#5)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#5, #6) {
+      Some{_0: (#8 step: usize, #7 next: Option[usize])} => {
+        #6 = #7
+        {
+          let #9 at: usize = usize.subtract(len[u8](#3), #8)
+          match match match u8.equal(array_element(#3, #9), 80u8) {
+            true => u64.equal(number(#3, #9, 4usize), 101010256u64)
+            false => false
+          } {
+            true => usize.less_or_equal(usize.add(length(#3, usize.add(#9, 20usize)), 22usize), #8)
+            false => false
+          } {
+            true => {
+              #4 = Option[usize].Some { _0: #9 }
+              break loop0
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  let #10 end: usize = or_fail[usize, ZipError](#4, ZipError.NotZip { _0: "its end is missing" })
+  let mut #11 count: u64 = number(#3, usize.add(#10, 10usize), 2usize)
+  let mut #12 list_size: u64 = number(#3, usize.add(#10, 12usize), 4usize)
+  let mut #13 start: u64 = number(#3, usize.add(#10, 16usize), 4usize)
+  match match match match match u64.equal(#11, 65535u64) {
+    true => true
+    false => u64.equal(#13, 4294967295u64)
+  } {
+    true => true
+    false => u64.equal(#12, 4294967295u64)
+  } {
+    true => usize.greater_or_equal(#10, 20usize)
+    false => false
+  } {
+    true => u64.equal(number(#3, usize.subtract(#10, 20usize), 4usize), 117853008u64)
+    false => false
+  } {
+    true => {
+      let #14 at: u64 = number(#3, usize.subtract(#10, 12usize), 8usize)
+      match match u64.greater(#14, #0) {
+        true => true
+        false => u64.less(u64.subtract(#0, #14), 56u64)
+      } {
+        true => perform Fail[ZipError].raise(ZipError.NotZip { _0: "its end is broken" })
+        false => ()
+      }
+      let #15 large: Array[u8] = #1(#14, 56usize)
+      match u64.not_equal(number(#15, 0usize, 4usize), 101075792u64) {
+        true => perform Fail[ZipError].raise(ZipError.NotZip { _0: "its end is broken" })
+        false => ()
+      }
+      #11 = number(#15, 32usize, 8usize)
+      #12 = number(#15, 40usize, 8usize)
+      #13 = number(#15, 48usize, 8usize)
+      ()
+    }
+    false => ()
+  }
+  match match u64.greater(#13, #0) {
+    true => true
+    false => u64.greater(#12, u64.subtract(#0, #13))
+  } {
+    true => perform Fail[ZipError].raise(ZipError.NotZip { _0: "its list is not whole" })
+    false => ()
+  }
+  match u64.greater(#12, most_of_list()) {
+    true => perform Fail[ZipError].raise(ZipError.NotZip { _0: "it has too many files" })
+    false => ()
+  }
+  let #16 list: Array[u8] = #1(#13, unwrap_or[usize](try_to_usize(#12), 0usize))
+  Archive[E] { places: places(#16, #11), size: #0, read_at: #1 }
+}
+fn smaller(#0 left: u64, #1 right: u64) match u64.less(#0, #1) {
+  true => #0
+  false => #1
+}
+fn places(#0 list: Array[u8], #1 count: u64) does Fail[ZipError] {
+  let mut #2 found: Map[String, Place] = new[String, Place]()
+  let mut #3 at: usize = 0usize
+  loop0 match u64.less(to_u64(len[String, Place](#2)), #1) {
+    true => {
+      match u64.not_equal(number(#0, #3, 4usize), 33639248u64) {
+        true => perform Fail[ZipError].raise(ZipError.NotZip { _0: "its list is broken" })
+        false => ()
+      }
+      let #4 name_end: usize = usize.add(usize.add(#3, 46usize), length(#0, usize.add(#3, 28usize)))
+      let #5 extra_end: usize = usize.add(#4, length(#0, usize.add(#3, 30usize)))
+      let #6 next: usize = usize.add(#5, length(#0, usize.add(#3, 32usize)))
+      match usize.greater(#6, len[u8](#0)) {
+        true => perform Fail[ZipError].raise(ZipError.NotZip { _0: "its list is not whole" })
+        false => ()
+      }
+      let #7 name: String = name_of(slice[u8](#0, usize.add(#3, 46usize), #4))
+      match not(is_inside(#7)) {
+        true => perform Fail[ZipError].raise(ZipError.BadName { _0: #7 })
+        false => ()
+      }
+      match contains[String, Place] by {impl Ord for String}(#2, #7) {
+        true => perform Fail[ZipError].raise(ZipError.Twice { _0: #7 })
+        false => ()
+      }
+      #2 = insert[String, Place] by {impl Ord for String}(#2, #7, place(#0, #3, #7, slice[u8](#0, #4, #5)))
+      #3 = #6
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn place(#0 list: Array[u8], #1 at: usize, #2 name: String, #3 extra: Array[u8]) {
+  let mut #4 size: u64 = number(#0, usize.add(#1, 24usize), 4usize)
+  let mut #5 packed: u64 = number(#0, usize.add(#1, 20usize), 4usize)
+  let mut #6 start: u64 = number(#0, usize.add(#1, 42usize), 4usize)
+  let mut #7 changed: Option[Time] = time_of(number(#0, usize.add(#1, 14usize), 2usize), number(#0, usize.add(#1, 12usize), 2usize))
+  let mut #8 from: usize = 0usize
+  loop0 match usize.less_or_equal(usize.add(#8, 4usize), len[u8](#3)) {
+    true => {
+      let #9 kind: u64 = number(#3, #8, 2usize)
+      let mut #10 field: usize = usize.add(#8, 4usize)
+      match u64.equal(#9, 1u64) {
+        true => {
+          let #11 items: Array[(usize, u64)] = enumerate[u64](Array[u64].of(#4, #5, #6))
+          let mut #12 state: usize = impl Iter for Array[T].start[(usize, u64)](#11)
+          loop1 match impl Iter for Array[T].next[(usize, u64)](#11, #12) {
+            Some{_0: ((#14 wanted: usize, #15 value: u64), #13 next: usize)} => {
+              #12 = #13
+              match u64.equal(#15, 4294967295u64) {
+                true => {
+                  let #16 large: u64 = number(#3, #10, 8usize)
+                  match #14 {
+                    0usize => {
+                      #4 = #16
+                      ()
+                    }
+                    1usize => {
+                      #5 = #16
+                      ()
+                    }
+                    _ => {
+                      #6 = #16
+                      ()
+                    }
+                  }
+                  #10 = usize.add(#10, 8usize)
+                  ()
+                }
+                false => ()
+              }
+            }
+            _ => break loop1
+          }
+        }
+        false => ()
+      }
+      match match u64.equal(#9, 21589u64) {
+        true => u64.equal(u64.remainder(number(#3, #10, 1usize), 2u64), 1u64)
+        false => false
+      } {
+        true => {
+          #7 = Option[Time].Some { _0: from_unix_millis(i64.multiply(unwrap_or[i64](try_to_i64(number(#3, usize.add(#10, 1usize), 4usize)), 0i64), 1000i64)) }
+          ()
+        }
+        false => ()
+      }
+      #8 = usize.add(usize.add(#8, 4usize), length(#3, usize.add(#8, 2usize)))
+      ()
+    }
+    false => break loop0
+  }
+  let #17 mode: u64 = number(#0, usize.add(#1, 40usize), 2usize)
+  Place { entry: Entry { name: #2, size: #4, packed: #5, changed: #7 }, method: number(#0, usize.add(#1, 10usize), 2usize), is_hidden: u64.equal(u64.remainder(number(#0, usize.add(#1, 8usize), 2usize), 2u64), 1u64), is_link: match u8.equal(array_element(#0, usize.add(#1, 5usize)), 3u8) {
+    true => u64.equal(u64.divide(#17, 4096u64), 10u64)
+    false => false
+  }, crc: unwrap_or[u32](try_to_u32(number(#0, usize.add(#1, 16usize), 4usize)), 0u32), start: #6 }
+}
+fn time_of(#0 date: u64, #1 time: u64) {
+  let #3 two: fn(u64) -> String = fn(#2 value: u64) pad_start(join(u64.text(#2)), 2usize, '0')
+  let #4 day: String = join(u64.text(u64.add(1980u64, u64.divide(#0, 512u64))), "-", #3(u64.remainder(u64.divide(#0, 32u64), 16u64)), "-", #3(u64.remainder(#0, 32u64)))
+  let #5 text: String = join(#4, "T", #3(u64.divide(#1, 2048u64)), ":", #3(u64.remainder(u64.divide(#1, 32u64), 64u64)), ":", #3(u64.multiply(u64.remainder(#1, 32u64), 2u64)), "Z")
+  ok[Time, TimeError](try #6 handler: Fail[TimeError] parse(#5) with #6)
+}
+fn name_of(#0 bytes: Array[u8]) {
+  let #1 old: String = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{a0}"
+  match from_bytes(#0) {
+    Some{_0: #2 name: String} => #2
+    None{} => {
+      let #3 letters: Array[Char] = chars(#1)
+      from_chars(map[u8, Char, ()](#0, fn(#4 byte: u8) match u8.less(#4, 128u8) {
+        true => unwrap_or[Char](from_code(to_u32(#4)), '_')
+        false => array_element(#3, usize.subtract(to_usize(#4), 128usize))
+      }))
+    }
+  }
+}
+fn is_inside(#0 name: String) {
+  let #1 segments: Array[String] = split(unwrap_or[String](strip_suffix(#0, "/"), join(#0)), "/")
+  let #3 is_plain: Bool = all[Char, ()](chars(#0), fn(#2 character: Char) match u32.greater_or_equal(code(#2), 32u32) {
+    true => Char.not_equal(#2, '\\')
+    false => false
+  })
+  let #4 is_drive: Bool = starts_with(skip(#0, 1usize), ":")
+  match match match #3 {
+    true => not(#4)
+    false => false
+  } {
+    true => usize.less_or_equal(byte_len(#0), 4096usize)
+    false => false
+  } {
+    true => all[String, ()](#1, fn(#5 segment: String) match match String.not_equal(#5, "") {
+      true => String.not_equal(#5, ".")
+      false => false
+    } {
+      true => String.not_equal(#5, "..")
+      false => false
+    })
+    false => false
+  }
+}
+fn entries[E](#0 archive: Archive[E]) map[Place, Entry, ()](values[String, Place](#0.places), fn(#1 place: Place) #1.entry)
+fn read[E](#0 archive: Archive[E], #1 name: String, #2 most: usize) does (E, Fail[ZipError]) {
+  let mut #3 parts: List[Array[u8]] = List[Array[u8]].of()
+  read_parts[E](#0, #1, fn(#4 part: Array[u8]) does (E, Fail[ZipError]) {
+    #3 = List[Array[u8]].of(#4).before(#3)
+    ()
+  }, #2)
+  flatten[u8](to_array[Array[u8]](reverse[Array[u8]](#3)))
+}
+fn read_parts[E](#0 archive: Archive[E], #1 name: String, #2 out: fn(Array[u8]) -> Unit does (E, Fail[ZipError]), #3 most: usize) does (E, Fail[ZipError]) {
+  let #4 place: Place = or_fail[Place, ZipError](get[String, Place] by {impl Ord for String}(#0.places, #1), ZipError.NotThere { _0: #1 })
+  match u64.greater(#4.entry.size, to_u64(#3)) {
+    true => perform Fail[ZipError].raise(ZipError.TooLarge { most: #3 })
+    false => ()
+  }
+  match #4.is_hidden {
+    true => perform Fail[ZipError].raise(ZipError.Unknown { name: #1, reason: "it has a password" })
+    false => ()
+  }
+  let #6 damaged: fn(String) -> Never does Fail[ZipError] = fn(#5 reason: String) does Fail[ZipError] perform Fail[ZipError].raise(ZipError.Damaged { name: #1, reason: #5 })
+  let mut #7 size: u64 = 0u64
+  let mut #8 crc: u32 = 0u32
+  let #10 take: fn(Array[u8]) -> Unit does (E, Fail[ZipError]) = fn(#9 part: Array[u8]) does (E, Fail[ZipError]) {
+    #7 = u64.add(#7, to_u64(len[u8](#9)))
+    match u64.greater(#7, #4.entry.size) {
+      true => #6("it has more bytes than the list says")
+      false => ()
+    }
+    #8 = crc32(#9, #8)
+    #2(#9)
+  }
+  let #18 done: Result[Unit, CompressError] = try #11 handler: Fail[CompressError] match #4.method {
+    0u64 => packed_parts[E](#0, #4, fn(#12 value: Array[u8]) does (E, Fail[ZipError], Fail[CompressError]) #10(#12)) with #11
+    8u64 => unpack_parts[Unit, (E, Fail[ZipError])](Format.Deflate { }, fn(#13 value: Array[u8]) does (E, Fail[ZipError], Fail[CompressError]) #10(#13), #3, fn(#14 write: fn(Array[u8]) -> Unit does (E, Fail[ZipError], Fail[CompressError])) does (E, Fail[ZipError], Fail[CompressError]) packed_parts[E](#0, #4, #14)) with #11
+    93u64 => unpack_parts[Unit, (E, Fail[ZipError])](Format.Zstd { }, fn(#15 value: Array[u8]) does (E, Fail[ZipError], Fail[CompressError]) #10(#15), #3, fn(#16 write: fn(Array[u8]) -> Unit does (E, Fail[ZipError], Fail[CompressError])) does (E, Fail[ZipError], Fail[CompressError]) packed_parts[E](#0, #4, #16)) with #11
+    #17 method: u64 => perform Fail[ZipError].raise(ZipError.Unknown { name: #1, reason: join("the form ", u64.text(#17), " is not known") })
+  }
+  match #18 {
+    Err{_0: #19 error: CompressError} => #6(join(impl Display for CompressError.display(#19)))
+    _ => ()
+  }
+  match u64.not_equal(#7, #4.entry.size) {
+    true => #6("it has fewer bytes than the list says")
+    false => ()
+  }
+  match u32.not_equal(#8, #4.crc) {
+    true => #6("its bytes were changed")
+    false => ()
+  }
+}
+fn packed_parts[E](#0 archive: Archive[E], #1 place: Place, #2 out: fn(Array[u8]) -> Unit does (E, Fail[ZipError], Fail[CompressError])) does (E, Fail[ZipError], Fail[CompressError]) {
+  let #3 name: String = #1.entry.name
+  let #4 broken: ZipError = ZipError.NotZip { _0: join("`", #3, "` is not where the list says") }
+  match match u64.greater(#1.start, #0.size) {
+    true => true
+    false => u64.less(u64.subtract(#0.size, #1.start), 30u64)
+  } {
+    true => perform Fail[ZipError].raise(#4)
+    false => ()
+  }
+  let #5 head: Array[u8] = #0.read_at(#1.start, 30usize)
+  let mut #6 start: u64 = u64.add(u64.add(u64.add(#1.start, 30u64), number(#5, 26usize, 2usize)), number(#5, 28usize, 2usize))
+  let mut #7 left: u64 = #1.entry.packed
+  match match match u64.not_equal(number(#5, 0usize, 4usize), 67324752u64) {
+    true => true
+    false => u64.greater(#6, #0.size)
+  } {
+    true => true
+    false => u64.less(u64.subtract(#0.size, #6), #7)
+  } {
+    true => perform Fail[ZipError].raise(#4)
+    false => ()
+  }
+  loop0 match u64.greater(#7, 0u64) {
+    true => {
+      let #8 count: u64 = smaller(#7, 65536u64)
+      #2(#0.read_at(#6, unwrap_or[usize](try_to_usize(#8), 0usize)))
+      #6 = u64.add(#6, #8)
+      #7 = u64.subtract(#7, #8)
+      ()
+    }
+    false => break loop0
+  }
+}
+fn extract[E](#0 archive: Archive[E], #1 folder: String, #2 most: usize) does (E, Files, Fail[FileError], Fail[ZipError]) {
+  let #6 whole: Archive[(E, Files, Fail[FileError])] = Archive[(E, Files, Fail[FileError])] { places: #0.places, size: #0.size, read_at: {
+    let #3 function: fn(u64, usize) -> Array[u8] does E = #0.read_at
+    fn(#4 value: u64, #5 value: usize) does (E, Files, Fail[FileError]) #3(#4, #5)
+  } }
+  let mut #7 left: usize = #2
+  match perform Files.create_folder(#1) {
+    Ok{_0: #8 value: Unit} => #8
+    Err{_0: #9 error: FileError} => perform Fail[FileError].raise(#9)
+  }
+  {
+    let #10 items: Array[Place] = values[String, Place](#0.places)
+    let mut #11 state: usize = impl Iter for Array[T].start[Place](#10)
+    loop0 match impl Iter for Array[T].next[Place](#10, #11) {
+      Some{_0: (#13 place: Place, #12 next: usize)} => {
+        #11 = #12
+        {
+          let #14 name: String = #13.entry.name
+          match #13.is_link {
+            true => perform Fail[ZipError].raise(ZipError.Unknown { name: #14, reason: "it is a link" })
+            false => ()
+          }
+          let #15 path: String = join(#1, "/", #14)
+          match ends_with(#14, "/") {
+            true => match perform Files.create_folder(#15) {
+              Ok{_0: #16 value: Unit} => #16
+              Err{_0: #17 error: FileError} => perform Fail[FileError].raise(#17)
+            }
+            false => {
+              match contains(#14, "/") {
+                true => {
+                  let #18 segments: Array[String] = split(#15, "/")
+                  match perform Files.create_folder(join(take[String](#18, usize.subtract(len[String](#18), 1usize)), "/")) {
+                    Ok{_0: #19 value: Unit} => #19
+                    Err{_0: #20 error: FileError} => perform Fail[FileError].raise(#20)
+                  }
+                }
+                false => ()
+              }
+              match u64.greater(#13.entry.size, to_u64(#7)) {
+                true => perform Fail[ZipError].raise(ZipError.TooLarge { most: #2 })
+                false => ()
+              }
+              opened[Unit, (E, Fail[FileError], Fail[ZipError])](#15, Mode.Write { }, fn(#21 file: File) does (E, Files, Fail[FileError], Fail[ZipError]) read_parts[(E, Files, Fail[FileError])](#6, #14, fn(#22 part: Array[u8]) does (E, Files, Fail[FileError], Fail[ZipError]) {
+                #7 = usize.subtract(#7, len[u8](#22))
+                match perform Files.write(#21, #22) {
+                  Ok{_0: #23 value: Unit} => #23
+                  Err{_0: #24 error: FileError} => perform Fail[FileError].raise(#24)
+                }
+              }, #7))
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+}
+fn pack(#0 files: Array[(String, Array[u8])]) does Fail[ZipError] {
+  let mut #1 parts: List[Array[u8]] = List[Array[u8]].of()
+  pack_parts[Unit, ()](fn(#2 part: Array[u8]) does Fail[ZipError] {
+    #1 = List[Array[u8]].of(#2).before(#1)
+    ()
+  }, Option[Time].None { }, fn(#3 add: fn(String, fn(fn(Array[u8]) -> Unit does Fail[ZipError]) -> Unit does Fail[ZipError]) -> Unit does Fail[ZipError]) does Fail[ZipError] {
+    let #4 items: Array[(String, Array[u8])] = #0
+    let mut #5 state: usize = impl Iter for Array[T].start[(String, Array[u8])](#4)
+    loop0 match impl Iter for Array[T].next[(String, Array[u8])](#4, #5) {
+      Some{_0: ((#7 name: String, #8 bytes: Array[u8]), #6 next: usize)} => {
+        #5 = #6
+        #3(#7, fn(#9 write: fn(Array[u8]) -> Unit does Fail[ZipError]) does Fail[ZipError] #9(#8))
+      }
+      _ => break loop0
+    }
+  })
+  flatten[u8](to_array[Array[u8]](reverse[Array[u8]](#1)))
+}
+fn pack_parts[T, E](#0 out: fn(Array[u8]) -> Unit does (E, Fail[ZipError]), #1 changed: Option[Time], #2 body: fn(fn(String, fn(fn(Array[u8]) -> Unit does (E, Fail[ZipError])) -> Unit does (E, Fail[ZipError])) -> Unit does (E, Fail[ZipError])) -> T does (E, Fail[ZipError])) does (E, Fail[ZipError]) {
+  let #3 time: Array[u8] = dos_time(#1)
+  let mut #4 at: u64 = 0u64
+  let mut #5 names: Set[String] = new[String]()
+  let mut #6 list: List[Array[u8]] = List[Array[u8]].of()
+  let #8 give: fn(Array[u8]) -> Unit does (E, Fail[ZipError]) = fn(#7 part: Array[u8]) does (E, Fail[ZipError]) {
+    #4 = u64.add(#4, to_u64(len[u8](#7)))
+    #0(#7)
+  }
+  let #34 result: T = #2(fn(#9 name: String, #10 content: fn(fn(Array[u8]) -> Unit does (E, Fail[ZipError])) -> Unit does (E, Fail[ZipError])) does (E, Fail[ZipError]) {
+    match not(is_inside(#9)) {
+      true => perform Fail[ZipError].raise(ZipError.BadName { _0: #9 })
+      false => ()
+    }
+    match contains[String] by {impl Ord for String}(#5, #9) {
+      true => perform Fail[ZipError].raise(ZipError.Twice { _0: #9 })
+      false => ()
+    }
+    #5 = insert[String] by {impl Ord for String}(#5, #9)
+    let #11 start: u64 = #4
+    let mut #12 size: u64 = 0u64
+    let mut #13 crc: u32 = 0u32
+    let #14 kind: Array[u8] = concat[u8](concat[u8](numbers(2056u64, 2usize), numbers(8u64, 2usize)), #3)
+    let #15 named: Array[u8] = to_bytes(#9)
+    let #16 name_length: Array[u8] = numbers(to_u64(len[u8](#15)), 2usize)
+    let #17 head: Array[Array[u8]] = Array[Array[u8]].of(numbers(67324752u64, 4usize), numbers(20u64, 2usize), #14, numbers(0u64, 12usize), #16, numbers(0u64, 2usize))
+    #8(concat[u8](flatten[u8](#17), #15))
+    let #18 begin: u64 = #4
+    pack_parts[Unit, (E, Fail[ZipError])](Format.Deflate { }, #8, Level.Usual { }, fn(#19 write: fn(Array[u8]) -> Unit does (E, Fail[ZipError])) does (E, Fail[ZipError]) #10(fn(#20 part: Array[u8]) does (E, Fail[ZipError]) {
+      #12 = u64.add(#12, to_u64(len[u8](#20)))
+      #13 = crc32(#20, #13)
+      #19(#20)
+    }))
+    let #21 packed: u64 = u64.subtract(#4, #18)
+    let #22 is_large: Bool = match not(fits(#12)) {
+      true => true
+      false => not(fits(#21))
+    }
+    let #23 width: usize = match #22 {
+      true => 8usize
+      false => 4usize
+    }
+    let #24 sizes: Array[u8] = concat[u8](numbers(#21, #23), numbers(#12, #23))
+    let #25 check: Array[u8] = numbers(to_u64(#13), 4usize)
+    #8(flatten[u8](Array[Array[u8]].of(numbers(134695760u64, 4usize), #25, #24)))
+    let #26 is_large: Bool = match #22 {
+      true => true
+      false => not(fits(#11))
+    }
+    let #27 large: Array[Array[u8]] = Array[Array[u8]].of(numbers(1u64, 2usize), numbers(24u64, 2usize), numbers(#12, 8usize), numbers(#21, 8usize), numbers(#11, 8usize))
+    let #28 extra: Array[u8] = match #26 {
+      true => flatten[u8](#27)
+      false => Array[u8].of()
+    }
+    let #30 shown: fn(u64) -> Array[u8] = fn(#29 value: u64) numbers(match #26 {
+      true => 4294967295u64
+      false => #29
+    }, 4usize)
+    let #31 version: Array[u8] = numbers(match #26 {
+      true => 45u64
+      false => 20u64
+    }, 2usize)
+    let #32 first: Array[Array[u8]] = Array[Array[u8]].of(numbers(33639248u64, 4usize), #31, #31, #14, #25, #30(#21), #30(#12))
+    let #33 second: Array[Array[u8]] = Array[Array[u8]].of(#16, numbers(to_u64(len[u8](#28)), 2usize), numbers(0u64, 10usize), #30(#11), #15, #28)
+    #6 = List[Array[u8]].of(flatten[u8](concat[Array[u8]](#32, #33))).before(#6)
+    ()
+  })
+  let #35 start: u64 = #4
+  {
+    let #36 items: List[Array[u8]] = reverse[Array[u8]](#6)
+    let mut #37 state: List[Array[u8]] = impl Iter for List[T].start[Array[u8]](#36)
+    loop0 match impl Iter for List[T].next[Array[u8]](#36, #37) {
+      Some{_0: (#39 line: Array[u8], #38 next: List[Array[u8]])} => {
+        #37 = #38
+        #8(#39)
+      }
+      _ => break loop0
+    }
+  }
+  #8(end_of(to_u64(len[Array[u8]](#6)), u64.subtract(#4, #35), #35))
+  #34
+}
+fn fits(#0 value: u64) u64.less(#0, 4294967295u64)
+fn end_of(#0 count: u64, #1 size: u64, #2 start: u64) {
+  let #3 is_large: Bool = match match u64.greater_or_equal(#0, 65535u64) {
+    true => true
+    false => not(fits(#1))
+  } {
+    true => true
+    false => not(fits(#2))
+  }
+  let #4 large: Array[Array[u8]] = match #3 {
+    true => Array[Array[u8]].of(numbers(101075792u64, 4usize), numbers(44u64, 8usize), numbers(45u64, 2usize), numbers(45u64, 2usize), numbers(0u64, 8usize), numbers(#0, 8usize), numbers(#0, 8usize), numbers(#1, 8usize), numbers(#2, 8usize), numbers(117853008u64, 4usize), numbers(0u64, 4usize), numbers(u64.add(#2, #1), 8usize), numbers(1u64, 4usize))
+    false => Array[Array[u8]].of()
+  }
+  let #5 count: Array[u8] = numbers(match #3 {
+    true => 65535u64
+    false => #0
+  }, 2usize)
+  let #7 shown: fn(u64) -> Array[u8] = fn(#6 value: u64) numbers(match #3 {
+    true => 4294967295u64
+    false => #6
+  }, 4usize)
+  let #8 usual: Array[Array[u8]] = Array[Array[u8]].of(numbers(101010256u64, 4usize), numbers(0u64, 4usize), #5, #5, #7(#1), #7(#2), numbers(0u64, 2usize))
+  flatten[u8](concat[Array[u8]](#4, #8))
+}
+fn dos_time(#0 changed: Option[Time]) {
+  let #1 first: Array[u8] = numbers(u64.multiply(33u64, 65536u64), 4usize)
+  match #0 {
+    Some{_0: #2 time: Time} => {
+      match match i32.less(year(#2), 1980i32) {
+        true => true
+        false => i32.greater(year(#2), 2107i32)
+      } {
+        true => return #1
+        false => ()
+      }
+      let #4 part: fn(i32) -> u64 = fn(#3 value: i32) unwrap_or[u64](try_to_u64(to_i64(#3)), 0u64)
+      let #5 clock: u64 = u64.add(u64.add(u64.multiply(#4(hour(#2)), 2048u64), u64.multiply(#4(minute(#2)), 32u64)), u64.divide(#4(second(#2)), 2u64))
+      let #6 date: u64 = u64.add(u64.add(u64.multiply(u64.subtract(#4(year(#2)), 1980u64), 512u64), u64.multiply(#4(month(#2)), 32u64)), #4(day(#2)))
+      numbers(u64.add(u64.multiply(#6, 65536u64), #5), 4usize)
+    }
+    _ => return #1
+  }
+}
 fn print[T: Display](#0 value: T) does Console perform Console.print(display[T] by {#0}(#0))
 fn print_line[T: Display](#0 value: T) does Console perform Console.print_line(display[T] by {#0}(#0))
 fn impl Debug for Key.debug(#0 self: Key) "Key(hidden)"
@@ -14567,6 +15377,42 @@ impl Display for Time {
 }
 impl Debug for Time {
   debug = impl Debug for Time.debug
+}
+impl Eq for Format {
+  eq = impl Eq for Format.eq
+}
+impl Debug for Format {
+  debug = impl Debug for Format.debug
+}
+impl Eq for Level {
+  eq = impl Eq for Level.eq
+}
+impl Debug for Level {
+  debug = impl Debug for Level.debug
+}
+impl Eq for CompressError {
+  eq = impl Eq for CompressError.eq
+}
+impl Debug for CompressError {
+  debug = impl Debug for CompressError.debug
+}
+impl Display for CompressError {
+  display = impl Display for CompressError.display
+}
+impl Eq for Entry {
+  eq = impl Eq for Entry.eq
+}
+impl Debug for Entry {
+  debug = impl Debug for Entry.debug
+}
+impl Eq for ZipError {
+  eq = impl Eq for ZipError.eq
+}
+impl Debug for ZipError {
+  debug = impl Debug for ZipError.debug
+}
+impl Display for ZipError {
+  display = impl Display for ZipError.display
 }
 impl Debug for Key {
   debug = impl Debug for Key.debug

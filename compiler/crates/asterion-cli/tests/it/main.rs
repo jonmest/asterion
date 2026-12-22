@@ -2,8 +2,6 @@
 
 #[cfg(test)]
 mod counts;
-#[cfg(test)]
-mod crypto;
 mod dynamo;
 #[cfg(test)]
 mod explain;
@@ -16,6 +14,8 @@ mod image;
 mod install;
 #[cfg(test)]
 mod kafka;
+#[cfg(test)]
+mod library;
 #[cfg(test)]
 mod postgres;
 #[cfg(test)]
