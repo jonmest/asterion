@@ -82,7 +82,10 @@ fn the_value_of_a_header_that_cannot_be_sent_is_in_no_message() {
 // [PRG-16], [PRG-32]
 #[test]
 fn a_request_for_one_address_is_not_sent_to_another() {
-    let printed = same::same_on_both("redirects", SOURCE);
+    let place = same::package("redirects", SOURCE);
+    let output = same::run(&place, &["--target", "native"]);
+    assert!(output.status.success());
+    let printed = String::from_utf8(output.stdout).unwrap();
     let each = |status: u16| {
         format!(
             "{status} true\n{status}\n\

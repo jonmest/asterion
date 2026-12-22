@@ -82,12 +82,7 @@ fn route(request: Request) -> Response does Async, Counter, Files, HttpParts, Fa
     send_events()
   } else if path == "/files" || path.starts_with("/files/") {
     let name = path.strip_prefix("/files").unwrap_or("")
-    let inner = Request {
-      method: request.method,
-      url: if name.is_empty() { "/" } else { name },
-      headers: request.headers,
-      body: [],
-    }
+    let inner = { request with url: if name.is_empty() { "/" } else { name } }
     files.page(folder, inner)
   } else {
     answer(request)
