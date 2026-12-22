@@ -467,3 +467,38 @@ fn hashing_a_password_lets_other_tasks_run() {
         assert_eq!(printed, "true\n", "{target}");
     }
 }
+
+const SLOW_MATCH: &str = r#"import std/async with Async
+import std/clock with Clock
+import std/console with Console
+import std/password
+import std/random with Random
+fn main() -> Unit does Async, Clock, Console, Random {
+  let hash = password.hash("correct horse")
+  let a = Clock.now().unix_millis()
+  assert(!password.matches("correct horse", ""))
+  let b = Clock.now().unix_millis()
+  assert(password.matches("correct horse", hash))
+  let c = Clock.now().unix_millis()
+  Console.print_line("${b - a >= 10 && c - b >= 10}")
+}
+"#;
+
+// [PRG-30]
+#[test]
+fn a_malformed_hash_takes_as_long_as_a_real_one() {
+    let folder = folder::empty("system_slow_match");
+    fs::write(folder.join("src/main.ast"), SLOW_MATCH).unwrap();
+    for target in ["native", "javascript"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+            .args(["run", "--target", target, folder.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{target}");
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            "true\n",
+            "{target}"
+        );
+    }
+}
