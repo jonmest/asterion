@@ -56,8 +56,13 @@ impl Watched {
     pub(crate) fn find_packages(&mut self) {
         let mut folders = Vec::new();
         for package in &self.packages {
-            // A broken `asterion.toml` keeps the packages that were found before.
+            // A broken `asterion.toml` keeps the packages that were found before, or at first only
+            // the ones that were asked for.
             let Ok(found) = search::find(package) else {
+                if self.folders.is_empty() {
+                    self.folders.clone_from(&self.packages);
+                    self.seen = self.look();
+                }
                 return;
             };
             let cache = disk::cache();

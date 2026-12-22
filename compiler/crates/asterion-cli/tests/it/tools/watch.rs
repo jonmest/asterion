@@ -148,6 +148,18 @@ fn a_check_is_done_again_and_names_the_file_that_changed() {
     assert!(changed.unwrap().ends_with("src/main.ast"), "{lines:#?}");
 }
 
+// [CMD-02]
+#[test]
+fn a_mistake_in_the_file_of_the_package_can_be_corrected() {
+    let folder = package("watch_manifest", &[("main.ast", "fn main() -> Unit {}\n")]);
+    let manifest = folder.join("asterion.toml");
+    folder::write(&manifest, "[package]\nnme = \"shop\"\n");
+    let watch = Watch::start("check", &folder);
+    watch.until(WAITS);
+    folder::write(&manifest, "[package]\nname = \"shop\"\n");
+    watch.until("no problems in 1 file");
+}
+
 /// Says the word, and goes on until it is asked to end.
 fn endless(word: &str) -> String {
     format!(
