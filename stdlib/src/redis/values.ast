@@ -1,0 +1,166 @@
+//! How replies and values of Redis become values of the program, and back.
+
+import std/json with Decode, Encode, Json
+import std/redis/wire with Reply
+
+/// Types that a reply can be read as.
+pub trait FromReply {
+  /// Reads a reply that is no refusal.
+  fn from_reply(reply: Reply) -> Self does Fail[String]
+
+  /// Reads an array of the type.
+  fn array_from_reply(reply: Reply) -> Array[Self] does Fail[String] {
+    match reply {
+      Several(items) => items.map(fn(item) Self.from_reply(item))
+      _ => unfit(reply, "an array")
+    }
+  }
+}
+
+/// Fails because a reply is not what was asked for.
+pub fn unfit[T](reply: local Reply, wanted: local String) -> T does Fail[String] {
+  let found = match reply {
+    Nothing => "nothing"
+    Count(_) => "a number"
+    Data(_) => "text"
+    Several(_) => "an array"
+    Refused { message, .. } => message
+  }
+  Fail.raise("the reply is ${found} and not ${wanted}")
+}
+
+/// Every reply is one.
+impl FromReply for Reply { fn from_reply(reply: Reply) -> Self does Fail[String] { reply } }
+
+/// Every reply is read, for a command whose reply does not matter.
+impl FromReply for Unit { fn from_reply(_reply: Reply) -> Self does Fail[String] { () } }
+
+/// A number is `true` if it is not 0, and text is, as in `OK`.
+impl FromReply for Bool {
+  fn from_reply(reply: Reply) -> Self does Fail[String] {
+    match reply {
+      Nothing => false
+      Count(number) => number != 0
+      Data(_) => true
+      _ => unfit(reply, "`Bool`")
+    }
+  }
+}
+
+impl FromReply for i64 {
+  fn from_reply(reply: Reply) -> Self does Fail[String] {
+    match reply {
+      Count(number) => number
+      Data(digits) => match try i64.parse(String.from_bytes(digits).unwrap_or("")) {
+        Ok(number) => number
+        Err(_) => unfit(reply, "a whole number")
+      }
+      _ => unfit(reply, "a whole number")
+    }
+  }
+}
+
+impl FromReply for usize {
+  fn from_reply(reply: Reply) -> Self does Fail[String] {
+    match i64.from_reply(reply).try_to_usize() {
+      Some(number) => number
+      None => unfit(reply, "a number without a sign")
+    }
+  }
+}
+
+impl FromReply for f64 {
+  fn from_reply(reply: Reply) -> Self does Fail[String] {
+    match reply {
+      Count(number) => number.round_to_f64()
+      Data(digits) => match try f64.parse(String.from_bytes(digits).unwrap_or("")) {
+        Ok(number) => number
+        Err(_) => unfit(reply, "a number")
+      }
+      _ => unfit(reply, "a number")
+    }
+  }
+}
+
+impl FromReply for String {
+  fn from_reply(reply: Reply) -> Self does Fail[String] {
+    match reply {
+      Data(bytes) => match String.from_bytes(bytes) {
+        Some(text) => text
+        None => Fail.raise("the reply is no text in UTF-8")
+      }
+      Count(number) => "${number}"
+      _ => unfit(reply, "text")
+    }
+  }
+}
+
+/// An array of `u8` is read from one value.
+impl FromReply for u8 {
+  fn from_reply(reply: Reply) -> Self does Fail[String] {
+    match i64.from_reply(reply).try_to_u8() {
+      Some(number) => number
+      None => unfit(reply, "a number below 256")
+    }
+  }
+
+  fn array_from_reply(reply: Reply) -> Array[u8] does Fail[String] {
+    match reply {
+      Data(bytes) => bytes
+      _ => unfit(reply, "bytes")
+    }
+  }
+}
+
+impl[T: FromReply] FromReply for Option[T] {
+  fn from_reply(reply: Reply) -> Self does Fail[String] {
+    match reply {
+      Nothing => None
+      _ => Some(T.from_reply(reply))
+    }
+  }
+}
+
+impl[T: FromReply] FromReply for Array[T] {
+  fn from_reply(reply: Reply) -> Self does Fail[String] { T.array_from_reply(reply) }
+}
+
+/// The bytes that stand for a value in Redis: text as it is, a number as its digits, and everything
+/// else as JSON.
+pub fn stored[T: Encode](value: T) -> Array[u8] {
+  match value.encode() {
+    Text(text) if T.is_text() || is_plain(text) => text.to_bytes()
+    json => json.to_text().to_bytes()
+  }
+}
+
+/// Whether text that is a value of another type than `String` is read back as that text.
+fn is_plain(text: local String) -> Bool {
+  match try json.parse(text) {
+    Ok(Number(_)) => true
+    Ok(_) => false
+    Err(_) => true
+  }
+}
+
+/// Reads the bytes that `stored` made, or another program.
+pub fn value_of[T: Decode](bytes: Array[u8]) -> T does Fail[String] {
+  let text = String.from_bytes(bytes).or_fail("the value is no text in UTF-8")
+  let read = if T.is_text() {
+    try T.decode(Json.Text(text))
+  } else {
+    match try json.parse(text) {
+      // Large whole numbers are exact only as text.
+      Ok(Number(number)) => match try T.decode(Json.Text(text)) {
+        Ok(value) => Ok(value)
+        Err(_) => try T.decode(Json.Number(number))
+      }
+      Ok(json) => try T.decode(json)
+      Err(_) => try T.decode(Json.Text(text))
+    }
+  }
+  match read {
+    Ok(value) => value
+    Err(error) => Fail.raise("the value cannot be read: ${error}")
+  }
+}

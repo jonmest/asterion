@@ -1,0 +1,520 @@
+//! What a server of Redis in memory does with each command, for `std/redis/memory`.
+
+import std/clock with Duration, Time
+import std/redis/locks
+import std/redis/stock_streams with Log
+import std/redis/wire with Reply
+
+/// What is under a key.
+pub type Stored =
+  | Bytes(Array[u8])
+  | Line(Array[Array[u8]])
+  | Different(Set[String])
+  | Fields(Map[String, Array[u8]])
+  | Scores(Map[String, f64])
+  | Stream(Log)
+
+/// What is under a key, and until when.
+pub type Kept = { value: Stored, ends: Option[Time] }
+
+/// What the server has.
+pub effect Stock {
+  fn now() -> Time
+  fn find(key: String) -> Option[Kept]
+  fn keys() -> Array[String]
+  fn put(key: String, value: Kept) -> Unit
+  fn remove(key: String) -> Bool
+  /// Gives how many hear it.
+  fn publish(topic: String, content: Array[u8]) -> usize
+}
+
+/// The reply to a command.
+pub fn answer(parts: Array[Array[u8]]) -> Reply does Stock {
+  let words = parts.map(fn(part) String.from_bytes(part).unwrap_or(""))
+  let name = words.first().unwrap_or("").to_lower()
+  let given = parts.skip(1)
+  match try family(name, words.skip(1), given) {
+    Ok(reply) => reply
+    Err(refusal) => refusal
+  }
+}
+
+fn family(
+  name: String,
+  words: Array[String],
+  given: Array[Array[u8]],
+) -> Reply does Stock, Fail[Reply] {
+  let first = name.take(1)
+  let answered = match (first, name) {
+    (_, "set" | "scan" | "strlen") => None
+    ("s", _) => sets(name, words)
+    ("h", _) => hashes(name, words, given)
+    ("z", _) => scores(name, words)
+    ("x", _) => streams(name, words, given)
+    ("l" | "r" | "b", _) => lists(name, words, given)
+    _ => None
+  }
+  match answered {
+    Some(reply) => reply
+    None => keys(name, words, given)
+  }
+}
+
+fn refused[T](code: String, message: String) -> T does Fail[Reply] {
+  Fail.raise(Refused { code, message })
+}
+
+fn wrong_type[T]() -> T does Fail[Reply] {
+  refused("WRONGTYPE", "Operation against a key holding the wrong kind of value")
+}
+
+fn whole(word: local String) -> i64 does Fail[Reply] {
+  match try i64.parse("${word}") {
+    Ok(number) => number
+    Err(_) => refused("ERR", "value is not an integer or out of range")
+  }
+}
+
+fn float(word: local String) -> f64 does Fail[Reply] {
+  match word.to_lower() {
+    "inf" | "+inf" | "infinity" => 1.0 / 0.0
+    "-inf" | "-infinity" => -1.0 / 0.0
+    digits => match try f64.parse(digits) {
+      Ok(number) => number
+      Err(_) => refused("ERR", "value is not a valid float")
+    }
+  }
+}
+
+fn ok() -> Reply { Data("OK".to_bytes()) }
+
+fn counted(number: usize) -> Reply { Count(number.to_u64().try_to_i64().unwrap_or(0)) }
+
+fn yes(value: Bool) -> Reply { Count(if value { 1 } else { 0 }) }
+
+fn text(value: local String) -> Reply { Data(value.to_bytes()) }
+
+fn maybe(value: Option[Array[u8]]) -> Reply {
+  match value {
+    Some(bytes) => Data(bytes)
+    None => Nothing
+  }
+}
+
+/// The first word, which is the key in most commands.
+fn key_of(words: local Array[String]) -> String does Fail[Reply] {
+  words.first().or_fail(Refused { code: "ERR", message: "wrong number of arguments" })
+}
+
+/// Changes what is under a key and keeps its end. Nothing is left of what is empty.
+fn change(key: String, value: Stored) -> Unit does Stock {
+  let is_empty = match value {
+    Bytes(_) | Stream(_) => false
+    Line(items) => items.is_empty()
+    Different(items) => items.is_empty()
+    Fields(fields) => fields.is_empty()
+    Scores(scores) => scores.is_empty()
+  }
+  if is_empty {
+    let _ = Stock.remove(key)
+  } else {
+    Stock.put(key, Kept { value, ends: Stock.find(key).and_then(fn(found) found.ends) })
+  }
+}
+
+fn keys(
+  name: String,
+  words: Array[String],
+  given: Array[Array[u8]],
+) -> Reply does Stock, Fail[Reply] {
+  match (name, words) {
+    ("ping", _) => text("PONG")
+    ("get", [key]) => maybe(bytes(key))
+    ("mget", keys) => Several(
+      keys.map(fn(key) {
+        match try bytes(key) {
+          Ok(found) => maybe(found)
+          Err(_) => Nothing
+        }
+      }),
+    )
+    ("getdel", [key]) => {
+      let found = bytes(key)
+      let _ = Stock.remove(key)
+      maybe(found)
+    }
+    ("strlen", [key]) => counted(bytes(key).unwrap_or([]).len())
+    ("set", [key, _, ..]) => set(key, given[1], words.skip(2))
+    ("incr", [key]) => add(key, 1)
+    ("decr", [key]) => add(key, -1)
+    ("incrby", [key, by]) => add(key, whole(by))
+    ("del" | "unlink", keys) => counted(keys.count(fn(key) Stock.remove(key)))
+    ("exists", keys) => counted(keys.count(fn(key) Stock.find(key).is_some()))
+    ("persist", [key]) => match Stock.find(key) {
+      Some({ value, ends: Some(_) }) => {
+        Stock.put(key, Kept { value, ends: None })
+        Count(1)
+      }
+      _ => Count(0)
+    }
+    ("expire", [key, by]) => end(key, Stock.now().unix_millis() + whole(by) * 1000)
+    ("pexpire", [key, by]) => end(key, Stock.now().unix_millis() + whole(by))
+    ("pexpireat", [key, at]) => end(key, whole(at))
+    ("pttl", [key]) => match Stock.find(key) {
+      None => Count(-2)
+      Some({ ends: None, .. }) => Count(-1)
+      Some({ ends: Some(end), .. }) => Count(end.since(Stock.now()).to_millis())
+    }
+    // All keys come at once, so the place of the next ones is always the beginning.
+    ("scan", [_, "match", pattern, ..]) => {
+      let found = Stock.keys().filter(fn(key) fits(pattern, key))
+      Several([text("0"), Several(found.map(fn(key) text(key)))])
+    }
+    ("publish", [topic, _]) => counted(Stock.publish(topic, given[1]))
+    ("eval", [script, _, lock, ..]) => locking(script, lock, words.skip(3))
+    _ => refused(
+      "ERR",
+      "a server in memory does not know the command `${name}`, or not with these arguments",
+    )
+  }
+}
+
+fn bytes(key: String) -> Option[Array[u8]] does Stock, Fail[Reply] {
+  match Stock.find(key) {
+    None => None
+    Some({ value: Bytes(bytes), .. }) => Some(bytes)
+    Some(_) => wrong_type()
+  }
+}
+
+fn set(key: String, value: Array[u8], options: Array[String]) -> Reply does Stock, Fail[Reply] {
+  let before = Stock.find(key)
+  let mut ends: Option[Time] = None
+  let now = Stock.now()
+  for (index, option) in options.enumerate() {
+    let number = fn() whole(options.get(index + 1).unwrap_or(""))
+    match option.to_lower() {
+      "nx" => if before.is_some() { return Nothing }
+      "xx" => if before.is_none() { return Nothing }
+      "ex" => ends = Some(now.plus(Duration.seconds(number())))
+      "px" => ends = Some(now.plus(Duration.millis(number())))
+      "exat" => ends = Some(Time.from_unix_millis(number() * 1000))
+      "pxat" => ends = Some(Time.from_unix_millis(number()))
+      "keepttl" => ends = before.and_then(fn(found) found.ends)
+      _ => ()
+    }
+  }
+  Stock.put(key, Kept { value: Bytes(value), ends })
+  ok()
+}
+
+fn add(key: String, by: i64) -> Reply does Stock, Fail[Reply] {
+  let before = match bytes(key) {
+    Some(digits) => whole(String.from_bytes(digits).unwrap_or(""))
+    None => 0
+  }
+  let sum = before.checked_add(by).or_fail(Refused {
+    code: "ERR",
+    message: "increment or decrement would overflow",
+  })
+  change(key, Bytes("${sum}".to_bytes()))
+  Count(sum)
+}
+
+fn end(key: String, at: i64) -> Reply does Stock {
+  match Stock.find(key) {
+    Some(found) => {
+      Stock.put(key, { found with ends: Some(Time.from_unix_millis(at)) })
+      Count(1)
+    }
+    None => Count(0)
+  }
+}
+
+/// What the scripts of `std/redis/locks` do.
+fn locking(script: String, lock: String, rest: Array[String]) -> Reply does Stock, Fail[Reply] {
+  let is_mine = fn(number: String) bytes(lock) == Some(number.to_bytes())
+  match rest {
+    [counter, ends] if script == locks.taking() => {
+      if Stock.find(lock).is_some() { return Nothing }
+      let number = add(counter, 1)
+      if let Count(number) = number { let _ = set(lock, "${number}".to_bytes(), ["px", ends]) }
+      number
+    }
+    [number, ends] if script == locks.keeping() =>
+      if is_mine(number) { end(lock, Stock.now().unix_millis() + whole(ends)) } else { Count(0) }
+    [number] if script == locks.giving() =>
+      if is_mine(number) { yes(Stock.remove(lock)) } else { Count(0) }
+    _ => refused("ERR", "a server in memory cannot run a script")
+  }
+}
+
+fn line(key: String) -> Array[Array[u8]] does Stock, Fail[Reply] {
+  match Stock.find(key) {
+    None => []
+    Some({ value: Line(items), .. }) => items
+    Some(_) => wrong_type()
+  }
+}
+
+/// The part of `count` items from one position to another, which count from the end if they are
+/// negative.
+fn part[T](items: Array[T], from: i64, to: i64) -> Array[T] {
+  let count = items.len().to_u64().try_to_i64().unwrap_or(0)
+  let place = fn(position: i64) if position < 0 { position + count } else { position }
+  let start = place(from).max(0)
+  let end = (place(to) + 1).min(count)
+  if start >= end { return [] }
+  items.slice(start.try_to_usize().unwrap_or(0), end.try_to_usize().unwrap_or(0))
+}
+
+fn lists(
+  name: String,
+  words: Array[String],
+  given: Array[Array[u8]],
+) -> Option[Reply] does Stock, Fail[Reply] {
+  let key = key_of(words)
+  Some(match (name, words.skip(1)) {
+    ("rpush", _) => {
+      let items = line(key).concat(given.skip(1))
+      change(key, Line(items))
+      counted(items.len())
+    }
+    ("lpush", _) => {
+      let items = given.skip(1).reverse().concat(line(key))
+      change(key, Line(items))
+      counted(items.len())
+    }
+    ("lpop", []) => maybe(first_of(key))
+    ("blpop", [_]) => match first_of(key) {
+      Some(bytes) => Several([text(key), Data(bytes)])
+      None => Nothing
+    }
+    ("rpop", []) => {
+      let items = line(key)
+      if let Some(last) = items.last() {
+        change(key, Line(items.take(items.len() - 1)))
+        return Some(Data(last))
+      }
+      Nothing
+    }
+    ("lrange", [from, to]) =>
+      Several(part(line(key), whole(from), whole(to)).map(fn(item) Data(item)))
+    ("ltrim", [from, to]) => {
+      change(key, Line(part(line(key), whole(from), whole(to))))
+      ok()
+    }
+    ("llen", []) => counted(line(key).len())
+    _ => return None
+  })
+}
+
+fn first_of(key: String) -> Option[Array[u8]] does Stock, Fail[Reply] {
+  let items = line(key)
+  let first = items.first()
+  if first.is_some() { change(key, Line(items.skip(1))) }
+  first
+}
+
+fn different(key: String) -> Set[String] does Stock, Fail[Reply] {
+  match Stock.find(key) {
+    None => Set.new()
+    Some({ value: Different(items), .. }) => items
+    Some(_) => wrong_type()
+  }
+}
+
+fn sets(name: String, words: Array[String]) -> Option[Reply] does Stock, Fail[Reply] {
+  let key = key_of(words)
+  let items = different(key)
+  let shown = fn(items: Set[String]) Reply.Several(items.to_array().map(fn(item) text(item)))
+  Some(match name {
+    "sadd" => {
+      let all = items.union(Set.from_array(words.skip(1)))
+      change(key, Different(all))
+      counted(all.len() - items.len())
+    }
+    "srem" => {
+      let rest = items.difference(Set.from_array(words.skip(1)))
+      change(key, Different(rest))
+      counted(items.len() - rest.len())
+    }
+    "sismember" => yes(words.get(1).map(fn(word) items.contains(word)) == Some(true))
+    "spop" => match items.first() {
+      Some(item) => {
+        change(key, Different(items.remove(item)))
+        text(item)
+      }
+      None => Nothing
+    }
+    "smembers" => shown(items)
+    "scard" => counted(items.len())
+    "sinter" => shown(words.skip(1).fold(items, fn(all, other) all.intersection(different(other))))
+    "sunion" => shown(words.skip(1).fold(items, fn(all, other) all.union(different(other))))
+    _ => return None
+  })
+}
+
+fn hashes(
+  name: String,
+  words: Array[String],
+  given: Array[Array[u8]],
+) -> Option[Reply] does Stock, Fail[Reply] {
+  let key = key_of(words)
+  let fields = match Stock.find(key) {
+    None => Map.new()
+    Some({ value: Fields(fields), .. }) => fields
+    Some(_) => wrong_type()
+  }
+  Some(match (name, words.skip(1)) {
+    ("hset", pairs) => {
+      let mut all = fields
+      let mut index: usize = 0
+      while index + 1 < pairs.len() {
+        all = all.insert(pairs[index], given[index + 2])
+        index = index + 2
+      }
+      change(key, Fields(all))
+      counted(all.len() - fields.len())
+    }
+    ("hget", [field]) => maybe(fields.get(field))
+    ("hgetall", []) => Several(fields.to_array().flat_map(fn(pair) [text(pair.0), Data(pair.1)]))
+    ("hincrby", [field, by]) => {
+      let before = match fields.get(field) {
+        Some(digits) => whole(String.from_bytes(digits).unwrap_or(""))
+        None => 0
+      }
+      let sum = before + whole(by)
+      change(key, Fields(fields.insert(field, "${sum}".to_bytes())))
+      Count(sum)
+    }
+    ("hdel", gone) => {
+      let rest = gone.fold(fields, fn(rest, field) rest.remove(field))
+      change(key, Fields(rest))
+      counted(fields.len() - rest.len())
+    }
+    ("hexists", [field]) => yes(fields.contains(field))
+    ("hlen", []) => counted(fields.len())
+    _ => return None
+  })
+}
+
+/// The values with their scores, the lowest first, and those with the same one by their text.
+fn ordered(scores: local Map[String, f64]) -> Array[(String, f64)] {
+  scores.to_array().sort_by(fn(one, other) {
+    if one.1 < other.1 {
+      Less
+    } else if one.1 > other.1 {
+      Greater
+    } else {
+      Ord.compare(one.0, other.0)
+    }
+  })
+}
+
+fn with_scores(pairs: Array[(String, f64)]) -> Reply {
+  Several(pairs.flat_map(fn(pair) [text(pair.0), number_text(pair.1)]))
+}
+
+fn number_text(number: f64) -> Reply {
+  match number.try_to_i64() {
+    Some(whole) if whole.round_to_f64() == number => text("${whole}")
+    _ => text("${number}")
+  }
+}
+
+fn scores(name: String, words: Array[String]) -> Option[Reply] does Stock, Fail[Reply] {
+  let key = key_of(words)
+  let found = match Stock.find(key) {
+    None => Map.new()
+    Some({ value: Scores(scores), .. }) => scores
+    Some(_) => wrong_type()
+  }
+  let between = fn(low: String, high: String) {
+    let (low, high) = (float(low), float(high))
+    ordered(found).filter(fn(pair) pair.1 >= low && pair.1 <= high)
+  }
+  Some(match (name, words.skip(1)) {
+    ("zadd", [score, value]) => {
+      change(key, Scores(found.insert(value, float(score))))
+      yes(!found.contains(value))
+    }
+    ("zincrby", [by, value]) => {
+      let sum = found.get_or(value, 0.0) + float(by)
+      change(key, Scores(found.insert(value, sum)))
+      number_text(sum)
+    }
+    ("zscore", [value]) => match found.get(value) {
+      Some(score) => number_text(score)
+      None => Nothing
+    }
+    ("zrevrank", [value]) => match ordered(found).reverse().position(fn(pair) pair.0 == value) {
+      Some(place) => counted(place)
+      None => Nothing
+    }
+    ("zrevrange", [from, to, "withscores"]) =>
+      with_scores(part(ordered(found).reverse(), whole(from), whole(to)))
+    ("zrangebyscore", [low, high, "withscores", "limit", "0", most]) =>
+      with_scores(between(low, high).take(whole(most).try_to_usize().unwrap_or(0)))
+    ("zrem", [value]) => {
+      change(key, Scores(found.remove(value)))
+      yes(found.contains(value))
+    }
+    ("zremrangebyscore", [low, high]) => {
+      let gone = between(low, high)
+      change(key, Scores(gone.fold(found, fn(rest, pair) rest.remove(pair.0))))
+      counted(gone.len())
+    }
+    ("zcard", []) => counted(found.len())
+    _ => return None
+  })
+}
+
+fn streams(
+  name: String,
+  words: Array[String],
+  given: Array[Array[u8]],
+) -> Option[Reply] does Stock, Fail[Reply] {
+  let named = match name {
+    "xgroup" => words.get(1)
+    "xreadgroup" =>
+      words.position(fn(word) word == "streams").and_then(fn(place) words.get(place + 1))
+    _ => words.first()
+  }
+  let key = named.or_fail(Refused { code: "ERR", message: "wrong number of arguments" })
+  let before = match Stock.find(key) {
+    None => stock_streams.empty()
+    Some({ value: Stream(log), .. }) => log
+    Some(_) => wrong_type()
+  }
+  let (after, reply) = stock_streams.answer(before, name, words, given, Stock.now())
+  if after != before { change(key, Stream(after)) }
+  Some(reply)
+}
+
+/// Whether text fits a pattern with `*` for any text, `?` for one character, and `[abc]` for one of
+/// some.
+pub fn fits(pattern: String, text: String) -> Bool {
+  fits_from(pattern.chars().to_list(), text.chars().to_list())
+}
+
+fn fits_from(pattern: List[Char], text: List[Char]) -> Bool {
+  match (pattern, text) {
+    ([], _) => text.is_empty()
+    (['*', ..rest], [_, ..after]) => fits_from(rest, text) || fits_from(pattern, after)
+    (['*', ..rest], []) => fits_from(rest, [])
+    (_, []) => false
+    (['?', ..rest], [_, ..after]) => fits_from(rest, after)
+    (['[', ..rest], [character, ..after]) => {
+      let mut wanted = rest
+      let mut is_one = false
+      while let [one, ..others] = wanted {
+        wanted = others
+        if one == ']' { return is_one && fits_from(others, after) }
+        if one == character { is_one = true }
+      }
+      false
+    }
+    ([wanted, ..rest], [character, ..after]) => wanted == character && fits_from(rest, after)
+  }
+}

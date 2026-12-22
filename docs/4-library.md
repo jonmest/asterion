@@ -16,7 +16,7 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
-// Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode
+// Traits: Eq, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, FromReply
 
 /// The result of something that can fail.
 pub type Result[T, E] =
@@ -602,8 +602,8 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToParts`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`, `ToParts`.
 
 ```ml
 /// The current time.
@@ -4356,6 +4356,10 @@ pub effect Net {
   fn accept(listener: local Listener) -> Connection does Fail[NetError]
   /// Opens a connection to another program at `address`.
   fn connect(address: String) -> Connection does Fail[NetError]
+  /// Opens an encrypted connection (TLS) to a server at `address`. Its certificate has to be for the
+  /// host in the address and lead to a root certificate of the system, or of the file that
+  /// `SSL_CERT_FILE` names.
+  fn connect_tls(address: String) -> Connection does Fail[NetError]
   /// The next bytes, at most `count`, and at least one unless the other side has ended its
   /// sending. At the end, the array is empty.
   fn read(connection: local Connection, count: usize) -> Array[u8] does Fail[NetError]
@@ -5064,6 +5068,633 @@ fn text(length: usize, characters: local String) -> String does Random
 
 /// `text`, or `None` if `characters` is empty.
 fn checked_text(length: usize, characters: local String) -> Option[String] does Random
+```
+
+## `std/redis`
+Redis and Valkey as an effect: values that every program can reach, with an end if they need one. The modules below this one have lists, sets, hashes, scores, streams, locks, and a server in memory for tests.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Command`, an opaque type. A command as a list of parts, which go to the server apart from each other. `cmd` makes one. Traits: `Eq`, `Debug`, `ToParts`.
+- `Parts`, an opaque type. What a `${}` of `cmd` stands for: one part, or several.
+- `Listener`, an opaque type. A connection that listens. `Redis.leave` ends its use.
+
+```ml
+/// Why Redis did not do what was asked.
+pub type RedisError =
+  /// No connection could be opened, with the reason.
+  | NotConnected(String)
+  /// The connection was lost. Whether the last commands had an effect is not known.
+  | ConnectionLost(String)
+  /// A time limit of `Options` ran out. Whether the last commands had an effect is not known.
+  | TimedOut(String)
+  /// The server refused a command, with its word for the reason, such as `WRONGTYPE`.
+  | Rejected { code: String, message: String }
+  /// A value or a reply cannot be read as the type that was asked for.
+  | Unreadable(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Types whose values can stand in a `${}` of `cmd`.
+pub trait ToParts {
+  /// The parts that `self` stands for.
+  fn to_parts(self) -> Array[Array[u8]]
+
+  /// The parts that an array of the type stands for.
+  fn array_to_parts(items: Array[Self]) -> Array[Array[u8]] {
+    items.flat_map(fn(item) item.to_parts())
+  }
+}
+
+/// What to listen to.
+pub type Topic =
+  /// The messages that are published under this name.
+  | Named(String)
+  /// Those of every name that fits a pattern such as `orders:*`.
+  | Like(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What comes to somebody who listens.
+pub type Heard =
+  /// It begins, or it begins again after the connection was lost: messages from before are missing,
+  /// so this is the time to look up how things are.
+  | Listening
+  | Message { topic: String, content: Array[u8] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A server of Redis. Its operations wait, so other tasks can run meanwhile. Programs use the
+/// functions of this module and of those below it, which perform them.
+pub effect Redis {
+  /// Sends commands one right after the other over one connection, and gives the reply to each.
+  /// `wait` is how long the server may take because a command asks it to wait.
+  fn send(commands: Array[Command], wait: Duration) -> Array[Reply] does Fail[RedisError]
+  /// Opens a connection that hears everything that is published to the topics from then on.
+  fn listen(topics: Array[Topic]) -> Listener does Fail[RedisError]
+  /// Waits for the next messages.
+  fn hear(listener: local Listener) -> Array[Heard] does Fail[RedisError]
+  /// Closes the connection of a listener.
+  fn leave(listener: Listener) -> Unit
+}
+
+/// When a value is gone by itself.
+pub type Ends =
+  | Never
+  /// After this time from now.
+  | After(Duration)
+  /// At this time.
+  | At(Time)
+  /// When the value that it replaces would be.
+  | AsBefore
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How to reach a server, and how much of it to use.
+pub type Options = {
+  /// The address, such as `rediss://user:password@host:6379/0`. With `rediss`, the connection is
+  /// encrypted and the certificate of the server checked; with `redis`, it is neither.
+  url: String,
+  /// The largest number of connections that are open at the same time. One that listens is one more.
+  connections: usize,
+  /// How long to wait for a connection.
+  wait: Duration,
+  /// How long commands that are sent together can take.
+  limit: Duration,
+  /// The most bytes that the replies to them can have.
+  most: usize,
+}
+// Traits: Eq, Debug
+```
+
+```ml
+/// Makes a command of a template such as `cmd"set ${key} ${value} ex ${60}"`. Its words are the
+/// parts, and each `${}` is one part, or a piece of one, whatever is in it. An array is as many
+/// parts as it has elements.
+fn cmd(text: Array[String], values: Array[Parts]) -> Command
+
+/// Makes the parts of what stands in a `${}` of `cmd`.
+fn embed[T: ToParts](value: T) -> Parts
+
+/// The parts of a command, for an own handler of `Redis`.
+fn parts(command: local Command) -> Array[Array[u8]]
+
+/// Reads the bytes of a value that `set` stored, or another program: text as it is, a number as its
+/// digits, and everything else as JSON.
+fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError]
+
+/// Makes a listener from a number, so an own handler of `Redis` can return one.
+fn listener(number: i32) -> Listener
+
+/// The number of a listener, which the handler of `Redis` gave it.
+fn number(listener: local Listener) -> i32
+
+/// Sends a command and reads its reply, as in `let count: i64 = redis.ask(cmd"strlen ${key}")`.
+fn ask[T: FromReply](command: Command) -> T does Redis, Fail[RedisError]
+
+/// Sends several commands at once, which takes the time of one, and gives the reply to each. Other
+/// programs can come in between, and a refusal is a reply like the others.
+fn ask_all(commands: Array[Command]) -> Array[Reply] does Redis, Fail[RedisError]
+
+/// Runs several commands with nothing in between, and gives the reply to each. If one of them is no
+/// command, none runs, and this fails. One that is refused for what is stored leaves the changes of
+/// the others: its refusal is a reply.
+fn transaction(commands: Array[Command]) -> Array[Reply] does Redis, Fail[RedisError]
+
+/// Runs a script in Lua, which does everything it does with nothing in between. It finds `keys` in
+/// `KEYS` and `values` in `ARGV`.
+fn script[T: FromReply](
+  text: String,
+  keys: Array[String],
+  values: Array[String],
+) -> T does Redis, Fail[RedisError]
+
+/// The value of a key, or `None` if there is none.
+fn get[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// The values of several keys, in the same order.
+fn get_all[T: Decode](keys: Array[String]) -> Array[Option[T]] does Redis, Fail[RedisError]
+
+/// Gives a key a value, in place of the one before, whatever that was.
+fn set[T: Encode](
+  key: String,
+  value: T,
+  ends: Ends = Never,
+) -> Unit does Redis, Fail[RedisError]
+
+/// Gives a key a value if it has none, and says whether it did.
+fn set_if_absent[T: Encode](
+  key: String,
+  value: T,
+  ends: Ends = Never,
+) -> Bool does Redis, Fail[RedisError]
+
+/// The value of a key, which is gone then: only one of those who ask at the same time gets it.
+fn take[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// Adds to the number of a key, which is 0 if there is none, and gives the sum.
+fn increase(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
+
+/// Removes a key with everything in it, and says whether it was there.
+fn remove(key: String) -> Bool does Redis, Fail[RedisError]
+
+/// Removes several keys, and gives the number of those that were there.
+fn remove_all(keys: Array[String]) -> usize does Redis, Fail[RedisError]
+
+/// Whether a key is there.
+fn has(key: String) -> Bool does Redis, Fail[RedisError]
+
+/// Says when a key is gone, and gives whether it is there now.
+fn set_end(key: String, ends: Ends) -> Bool does Redis, Fail[RedisError]
+
+/// How long a key is still there, or `None` if it has no end or is not there.
+fn time_left(key: String) -> Option[Duration] does Redis, Fail[RedisError]
+
+/// Calls `each` with every key that fits a pattern such as `user:*`, a few at a time, so that the
+/// server goes on with other work. A key that comes or goes meanwhile may be left out, and one can
+/// come twice.
+fn each_key[E](
+  pattern: String,
+  each: fn(String) -> Unit does E,
+) -> Unit does Redis, Fail[RedisError], E
+
+/// The value of a key, or else what `make` gives, which is kept under the key for the next ones.
+/// Several who ask at the same time may each make it.
+fn cached[T: Encode + Decode, E](
+  key: String,
+  ends: Ends,
+  make: fn() -> T does E,
+) -> T does Redis, Fail[RedisError], E
+
+/// Sends a message to everybody who listens to a topic now, and gives how many heard it. Nobody
+/// keeps it.
+fn publish[T: Encode](topic: String, message: T) -> usize does Redis, Fail[RedisError]
+
+/// Calls `each` with `Listening` and then with every message to the topics, until the task is
+/// cancelled or `each` fails. If the connection is lost, it connects again, for as long as that
+/// takes, and `Listening` comes once more.
+fn listen[E](
+  topics: Array[Topic],
+  each: fn(Heard) -> Unit does E,
+) -> Unit does Redis, Async, Fail[RedisError], E
+
+/// The options for an address: at most 10 connections, 5 seconds to wait for one, 5 seconds for
+/// commands, and 64 MiB for their replies.
+fn options(url: String) -> Options
+
+/// Connects to the server at `url`, runs `body` with it, and closes the connections however `body`
+/// ends.
+fn connect[T, E](
+  url: String,
+  body: fn() -> T does (Redis, E),
+) -> T does Net, Async, Clock, Fail[RedisError], E
+
+/// `connect` with options.
+fn connect_with[T, E](
+  options: Options,
+  body: fn() -> T does (Redis, E),
+) -> T does Net, Async, Clock, Fail[RedisError], E
+```
+
+## `std/redis/hashes`
+Hashes of Redis: values with names of their own under one key, which can be read and changed one by one.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Gives a field a value.
+fn set[T: Encode](key: String, field: String, value: T) -> Unit does Redis, Fail[RedisError]
+
+/// Gives several fields their values at once.
+fn set_all[T: Encode](
+  key: String,
+  fields: Map[String, T],
+) -> Unit does Redis, Fail[RedisError]
+
+/// The value of a field, or `None` if there is none.
+fn get[T: Decode](key: String, field: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// All fields with their values.
+fn all[T: Decode](key: String) -> Map[String, T] does Redis, Fail[RedisError]
+
+/// Adds to the number in a field, which is 0 if there is none, and gives the sum.
+fn increase(key: String, field: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
+
+/// Removes a field, and says whether it was there.
+fn remove(key: String, field: String) -> Bool does Redis, Fail[RedisError]
+
+/// Whether a field is there.
+fn has(key: String, field: String) -> Bool does Redis, Fail[RedisError]
+
+/// How many fields there are.
+fn len(key: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/redis/lists`
+Lists of Redis: a line of values that programs share, such as work that is waiting. A list that has nothing in it is not there, so the first value makes it.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Adds a value at the end, and gives how many there are then.
+fn push[T: Encode](list: String, value: T) -> usize does Redis, Fail[RedisError]
+
+/// Adds several values at the end, in order.
+fn push_all[T: Encode](list: String, values: Array[T]) -> usize does Redis, Fail[RedisError]
+
+/// Adds a value at the beginning.
+fn push_first[T: Encode](list: String, value: T) -> usize does Redis, Fail[RedisError]
+
+/// Takes the first value away. Only one of those who ask at the same time gets it.
+fn take_first[T: Decode](list: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// Takes the last value away.
+fn take_last[T: Decode](list: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// Takes the first value away, or waits for one for at most `wait`. Those who wait get one in the
+/// order in which they came. It uses a connection while it waits.
+fn wait_for_first[T: Decode](
+  list: String,
+  wait: Duration,
+) -> Option[T] does Redis, Fail[RedisError]
+
+/// The values from one position to another, which is included. The first one has the position 0, and
+/// the last one -1.
+fn items[T: Decode](
+  list: String,
+  from: i64 = 0,
+  to: i64 = -1,
+) -> Array[T] does Redis, Fail[RedisError]
+
+/// Keeps only the last `count` values, as for a log that must not grow.
+fn keep_last(list: String, count: usize) -> Unit does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(list: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/redis/locks`
+A lock that programs on several machines share, with an end, so that a program that crashed does not keep it.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Why code did not run under a lock, or not to its end.
+pub type LockError =
+  /// Somebody else had it for all of the time that this program wanted to wait.
+  | NotFree(String)
+  /// It could not be kept: the server was not reached in time, or it forgot the lock.
+  | Lost(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// Runs `body` while no other program runs code under the lock `name`, and waits up to `wait` until
+/// it is free. The lock ends by itself after `ends` if this program stops without giving it back.
+/// Meanwhile it is kept, however long `body` takes. If that does not work, `body` is cancelled
+/// before the lock can end, and this fails with `Lost`.
+///
+/// No lock with an end is safe alone: a program that stood still can go on for a moment after the
+/// end, and a server that takes the place of another may not know the lock. So `body` gets a number
+/// that is larger for everybody who has the lock later. What it writes to can refuse a number that
+/// is smaller than the last one that it saw.
+fn alone[T, E](
+  name: String,
+  ends: Duration,
+  wait: Duration,
+  body: fn(i64) -> T does (Async, E),
+) -> T does Redis, Async, Clock, Fail[LockError], Fail[RedisError], E
+```
+
+## `std/redis/memory`
+A server of Redis in memory, for tests: `with memory.keep` handles `Redis` of `std/redis` without a server. It knows the commands of `std/redis` and of the modules below it, and a few more.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Runs `body` with a server that is empty at the beginning. Values end by `Clock`, so in
+/// `async.simulate_at` they end with the time that the code sleeps. A command that it does not
+/// know, and a script, is refused as Redis refuses an unknown command.
+fn keep[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E
+```
+
+## `std/redis/scores`
+Scores of Redis, which it calls sorted sets: different values, each with a number that orders them, such as the points of players or the time at which something is due.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Gives a value a score, and says whether the value is new.
+fn set[T: Encode](scores: String, value: T, score: f64) -> Bool does Redis, Fail[RedisError]
+
+/// Adds to the score of a value, which is 0 if it is new, and gives the sum.
+fn increase[T: Encode](scores: String, value: T, by: f64) -> f64 does Redis, Fail[RedisError]
+
+/// The score of a value, or `None` if it is not there.
+fn get[T: Encode](scores: String, value: T) -> Option[f64] does Redis, Fail[RedisError]
+
+/// How many values have a higher score, so 0 for the best one. Of values with the same score, the
+/// one whose text is later comes first.
+fn rank[T: Encode](scores: String, value: T) -> Option[usize] does Redis, Fail[RedisError]
+
+/// The values with the highest scores, the highest first.
+fn top[T: Decode](
+  scores: String,
+  count: usize,
+) -> Array[(T, f64)] does Redis, Fail[RedisError]
+
+/// The values with a score from `low` to `high`, both included, the lowest first.
+fn between[T: Decode](
+  scores: String,
+  low: f64,
+  high: f64,
+  most: usize = 1000,
+) -> Array[(T, f64)] does Redis, Fail[RedisError]
+
+/// Removes a value, and says whether it was there.
+fn remove[T: Encode](scores: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Removes the values with a score from `low` to `high`, both included, and gives their number.
+fn remove_between(scores: String, low: f64, high: f64) -> usize does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(scores: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/redis/sets`
+Sets of Redis: different values without an order.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Adds a value, and says whether it was not there before.
+fn add[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Removes a value, and says whether it was there.
+fn remove[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Whether a value is there.
+fn has[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Takes any one of the values away.
+fn take[T: Decode](set: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// All values, in no order.
+fn items[T: Decode](set: String) -> Array[T] does Redis, Fail[RedisError]
+
+/// The values that are in every one of the sets.
+fn in_all[T: Decode](sets: Array[String]) -> Array[T] does Redis, Fail[RedisError]
+
+/// The values that are in at least one of the sets.
+fn in_any[T: Decode](sets: Array[String]) -> Array[T] does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(set: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/redis/stock`
+What a server of Redis in memory does with each command, for `std/redis/memory`.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// What is under a key.
+pub type Stored =
+  | Bytes(Array[u8])
+  | Line(Array[Array[u8]])
+  | Different(Set[String])
+  | Fields(Map[String, Array[u8]])
+  | Scores(Map[String, f64])
+  | Stream(Log)
+
+/// What is under a key, and until when.
+pub type Kept = { value: Stored, ends: Option[Time] }
+
+/// What the server has.
+pub effect Stock {
+  fn now() -> Time
+  fn find(key: String) -> Option[Kept]
+  fn keys() -> Array[String]
+  fn put(key: String, value: Kept) -> Unit
+  fn remove(key: String) -> Bool
+  /// Gives how many hear it.
+  fn publish(topic: String, content: Array[u8]) -> usize
+}
+```
+
+```ml
+/// The reply to a command.
+fn answer(parts: Array[Array[u8]]) -> Reply does Stock
+
+/// Whether text fits a pattern with `*` for any text, `?` for one character, and `[abc]` for one of
+/// some.
+fn fits(pattern: String, text: String) -> Bool
+```
+
+## `std/redis/stock_streams`
+What a server of Redis in memory does with the commands for streams, for `std/redis/memory`.
+
+Works only in native programs (`[PKG-03]`).
+
+- `Log`, an opaque type. A stream. Traits: `Eq`, `Debug`.
+
+```ml
+/// A stream without entries.
+fn empty() -> Log
+
+/// The stream after a command, and the reply to the command.
+fn answer(
+  log: Log,
+  name: String,
+  words: Array[String],
+  given: Array[Array[u8]],
+  now: Time,
+) -> (Log, Reply) does Fail[Reply]
+```
+
+## `std/redis/streams`
+Streams of Redis: a log of values that groups of programs read, each value one of the group, and again until somebody is done with it.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// A value in a stream, with the name that the server gave it, such as `1798104600250-0`.
+pub type Entry = { id: String, content: Array[u8] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Where a group that is new begins.
+pub type Start =
+  | Oldest
+  /// With what is added after the group was made.
+  | Newest
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A member of a group.
+pub type Group = {
+  stream: String,
+  name: String,
+  /// The name of this program in the group, which no other member has at the same time. After a
+  /// restart with the same name, it begins with what it was not done with.
+  member: String,
+  start: Start,
+  /// How many values it takes at once. The others wait in the program.
+  at_once: usize,
+  /// After this time without a sign of being done, a value goes to another member.
+  again: Duration,
+}
+// Traits: Eq, Debug
+```
+
+```ml
+/// Reads the value of an entry.
+fn decode[T: Decode](entry: local Entry) -> T does Fail[RedisError]
+
+/// Adds a value at the end, and gives its name. With `most`, the oldest values go when there are
+/// about that many.
+fn add[T: Encode](
+  stream: String,
+  value: T,
+  most: usize = 0,
+) -> String does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(stream: String) -> usize does Redis, Fail[RedisError]
+
+/// The values after the one with the name `after`, or from the first one, the oldest first.
+fn entries(
+  stream: String,
+  after: String = "",
+  most: usize = 100,
+) -> Array[Entry] does Redis, Fail[RedisError]
+
+/// A member of the group `name`, which begins with the oldest value, takes 10 at once, and gets what
+/// another member was not done with for a minute.
+fn group(stream: String, name: String, member: String) -> Group
+
+/// Calls `handle` with each value that comes to this member, one after the other, until the task is
+/// cancelled or something fails. A value is done when `handle` returned for it. One that is not
+/// done comes again, to this member or to another one, so none is lost and one can come twice.
+fn consume[E](
+  group: Group,
+  handle_entry: fn(Entry) -> Unit does E,
+) -> Unit does Redis, Fail[RedisError], E
+```
+
+## `std/redis/values`
+How replies and values of Redis become values of the program, and back.
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// Types that a reply can be read as.
+pub trait FromReply {
+  /// Reads a reply that is no refusal.
+  fn from_reply(reply: Reply) -> Self does Fail[String]
+
+  /// Reads an array of the type.
+  fn array_from_reply(reply: Reply) -> Array[Self] does Fail[String] {
+    match reply {
+      Several(items) => items.map(fn(item) Self.from_reply(item))
+      _ => unfit(reply, "an array")
+    }
+  }
+}
+```
+
+```ml
+/// Fails because a reply is not what was asked for.
+fn unfit[T](reply: local Reply, wanted: local String) -> T does Fail[String]
+
+/// The bytes that stand for a value in Redis: text as it is, a number as its digits, and everything
+/// else as JSON.
+fn stored[T: Encode](value: T) -> Array[u8]
+
+/// Reads the bytes that `stored` made, or another program.
+fn value_of[T: Decode](bytes: Array[u8]) -> T does Fail[String]
+```
+
+## `std/redis/wire`
+The protocol of Redis: how commands are written, and how replies are read (RESP 2).
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// What the server replies to a command.
+pub type Reply =
+  /// There is no value.
+  | Nothing
+  | Count(i64)
+  /// Text or other bytes.
+  | Data(Array[u8])
+  | Several(Array[Reply])
+  /// The server refused the command, with a word for the reason, such as `WRONGTYPE`.
+  | Refused { code: String, message: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug, FromReply
+
+/// Why bytes are no reply, as text such as `a wrong length`.
+pub type Broken = | Broken(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The bytes that come from a server.
+pub effect Incoming {
+  /// The next line without its end.
+  fn line() -> Array[u8]
+  /// The next `count` bytes, and after them the end of a line, which is left out.
+  fn exactly(count: usize) -> Array[u8]
+}
+```
+
+```ml
+/// The bytes of commands, each a list of parts.
+fn written(commands: local Array[Array[Array[u8]]]) -> Array[u8]
+
+/// Reads one reply.
+fn reply() -> Reply does Incoming, Fail[Broken]
 ```
 
 ## `std/regex`

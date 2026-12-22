@@ -686,7 +686,7 @@ fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
 
 `http.serve_in_parts` gives each request to the function as soon as its head has come, and `http.body_stream(request)` reads its body in parts with `Http.read`, so an upload can be as large as the program allows. `http.send_stream` sends the body of a request in parts. `examples/web_server` sends files and events this way.
 
-`Net` is lower: a connection that carries bytes from one program to another, without HTTP. `net.serve` calls a function with each connection in a task of its own, `net.read_line` and `net.write_text` read and write lines, and `Net.close` ends the connection. A program should close what it opens, with `defer`. If it forgets, a file, a connection, or a server is closed when nothing refers to it anymore. `examples/echo_server` sends back every line it gets, and tests this with an own handler of `Net`.
+`Net` is lower: a connection that carries bytes from one program to another, without HTTP. `net.serve` calls a function with each connection in a task of its own, `net.read_line` and `net.write_text` read and write lines, and `Net.close` ends the connection. A program should close what it opens, with `defer`. If it forgets, a file, a connection, or a server is closed when nothing refers to it anymore. `Net.connect_tls` opens an encrypted connection to a server, whose certificate is checked. `examples/echo_server` sends back every line it gets, and tests this with an own handler of `Net`.
 
 A server can also speak TLS itself, for `https` URLs, with the effect `HttpsServer` and two PEM files: the certificate of the server, with those that lead from it to a root, and its private key. `http.serve_tls` reads them before it listens, and fails with `NoAnswer` if one cannot be read or the key does not belong to the certificate. It looks at the files again while it runs, so a new certificate needs no restart. Each client chooses HTTP/2 or HTTP/1.1, and the request function is the same as for `serve`. `http.serve_tls_in_parts` is `serve_in_parts` over TLS:
 
@@ -812,6 +812,42 @@ fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[DynamoErro
 In `expr`, every word that is not a keyword or a function is the name of an attribute, and names and values go to the server apart from the text. `put`, `update`, and `delete` only make a write: `dynamo.write` does it, and `dynamo.transact_write` does several together or none. A condition that is not true is the failure `ConditionFailed`. A search is read with `page`, which also gives the search for the next page, with `each`, or with `all`. Requests that DynamoDB did not take are sent again for up to 15 seconds.
 
 `options_from_env` takes the region from `AWS_REGION` and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or from the container or the virtual machine that the program runs in. `AWS_ENDPOINT_URL_DYNAMODB` is the address of a DynamoDB for tests. A test needs none: `dynamo.answered` handles `Dynamo` with a function. `examples/links_database` is a web service with all of this.
+### What All Machines Know
+`std/redis` keeps values in Redis or Valkey, a server that all machines of a service can ask: who is signed in, what was looked up a moment ago, what is waiting to be done. Code performs the effect `Redis`, and `redis.connect` connects it:
+
+```ml
+import std/async with Async
+import std/clock with Clock, Duration
+import std/env with Env, EnvError
+import std/net with Net
+import std/redis with Redis, RedisError, cmd
+import std/redis/scores
+
+type Visitor = { name: String, visits: i64 } deriving (Codec)
+
+fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
+  let visits = redis.increase("visits:${name}")
+  redis.set("session:${session}", Visitor { name, visits }, ends: After(Duration.seconds(1800)))
+  let _ = scores.set("most_visits", name, visits.round_to_f64())
+  visits
+}
+
+fn main() -> Unit does Net, Async, Clock, Env, Console, Fail[EnvError], Fail[RedisError] {
+  with redis.connect(Env.var("REDIS_URL"))
+  Console.print_line("visit ${welcome("a1", "Ada")}")
+  let visitor: Option[Visitor] = redis.get("session:a1")
+  let best: Array[(String, f64)] = scores.top("most_visits", 3)
+  let length: i64 = redis.ask(cmd"strlen ${"session:a1"}")
+  Console.print_line("${visitor.is_some()} ${best.len()} ${length > 0}")
+}
+```
+
+A value is stored as text, as digits, or as JSON, and `ends` says when it is gone by itself. `redis.cached(key, ends) { ... }` gives the value of a key, or makes it once and keeps it. Lists, sets, hashes, and scores have modules of their own below `std/redis`, and `cmd` writes every other command: each `${}` is one part of it, whatever is in it. `redis.transaction` runs several with nothing in between.
+
+`redis.publish` tells something to everybody who runs `redis.listen` at the moment. What must not be lost goes into a stream: `streams.consume` shares out its entries among the members of a group, and one that nobody was done with comes again. `locks.alone` runs code that only one program at a time may run.
+
+The address looks like `rediss://user:password@host:6379/0`. With `redis://`, the connection is not encrypted, which is for a server on the same machine. A test needs no server: `with memory.keep` of `std/redis/memory` handles `Redis`, and in `async.simulate_at` its values end with the time that the code sleeps. `examples/orders_database` keeps its sessions this way.
+
 ### Files in an Object Storage
 A service that runs on several machines keeps the files of its users in an object storage: a server where each file has a key. `std/objects` works with every server that speaks the protocol of S3, rented or your own. Code performs the effect `Objects`, and `server.keep` connects it:
 

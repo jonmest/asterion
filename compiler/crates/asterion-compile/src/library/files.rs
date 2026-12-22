@@ -154,6 +154,54 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/sqlite.ast"),
     ),
     (
+        "std/redis",
+        include_str!("../../../../../stdlib/src/redis.ast"),
+    ),
+    (
+        "std/redis/hashes",
+        include_str!("../../../../../stdlib/src/redis/hashes.ast"),
+    ),
+    (
+        "std/redis/lists",
+        include_str!("../../../../../stdlib/src/redis/lists.ast"),
+    ),
+    (
+        "std/redis/locks",
+        include_str!("../../../../../stdlib/src/redis/locks.ast"),
+    ),
+    (
+        "std/redis/memory",
+        include_str!("../../../../../stdlib/src/redis/memory.ast"),
+    ),
+    (
+        "std/redis/scores",
+        include_str!("../../../../../stdlib/src/redis/scores.ast"),
+    ),
+    (
+        "std/redis/sets",
+        include_str!("../../../../../stdlib/src/redis/sets.ast"),
+    ),
+    (
+        "std/redis/stock",
+        include_str!("../../../../../stdlib/src/redis/stock.ast"),
+    ),
+    (
+        "std/redis/stock_streams",
+        include_str!("../../../../../stdlib/src/redis/stock_streams.ast"),
+    ),
+    (
+        "std/redis/streams",
+        include_str!("../../../../../stdlib/src/redis/streams.ast"),
+    ),
+    (
+        "std/redis/values",
+        include_str!("../../../../../stdlib/src/redis/values.ast"),
+    ),
+    (
+        "std/redis/wire",
+        include_str!("../../../../../stdlib/src/redis/wire.ast"),
+    ),
+    (
         "std/remote",
         include_str!("../../../../../stdlib/src/remote.ast"),
     ),

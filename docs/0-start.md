@@ -373,7 +373,7 @@ The [page library `ui`](6-ui.md) lists every public function of [`examples/ui/sr
 
 ## 5. Where to Go On
 - [`examples/projects_board`](../examples/projects_board) is the same shape with accounts, sign-in, and a list that stays current on every open page.
-- [`examples/orders_database`](../examples/orders_database) is a service with Postgres.
+- [`examples/orders_database`](../examples/orders_database) is a service with Postgres and Redis.
 - [`examples/notes_database`](../examples/notes_database) is a small one with SQLite, which is one file to run.
 - [The language](1-language.md) explains everything in order; most programs need its parts 1 to 6.
 - `asterion explain EFF-06` shows the rule behind a message.

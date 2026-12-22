@@ -408,6 +408,7 @@ Each effect is in the module of the standard library with its name, such as `std
     fn listen(address: String) -> Listener does Fail[NetError]
     fn accept(listener: local Listener) -> Connection does Fail[NetError]
     fn connect(address: String) -> Connection does Fail[NetError]
+    fn connect_tls(address: String) -> Connection does Fail[NetError]
     fn read(connection: local Connection, count: usize) -> Array[u8] does Fail[NetError]
     fn write(connection: local Connection, bytes: Array[u8]) -> Unit does Fail[NetError]
     fn close(connection: Connection) -> Unit
@@ -439,6 +440,7 @@ Each effect is in the module of the standard library with its name, such as `std
     })
   }
   ```
+  - `connect_tls` opens an encrypted connection to a server. Its certificate has to be for the host in the address and lead to a root certificate of the system, or of the file that `SSL_CERT_FILE` names, and nothing turns this check off. Otherwise it fails with `Other` and the reason. Reading and writing are the same as without TLS.
   - An address is a host and a port with `:` between them, as in `127.0.0.1:8080`, `localhost:80`, or `[::1]:80`. Port 0 in `listen` lets the system choose, and `address(listener)` says which port it chose.
   - `listen` starts to take connections (TCP). `accept` waits for the next one. `connect` opens a connection to another program. `read` gives the next bytes, at most `count`, and at least one unless the other side has ended its sending; then the array is empty. `write` returns when the system has taken all bytes. `close` ends a connection, and `stop` a listener; using either afterwards, or ending it twice, is a panic.
   - `serve` listens, and starts a task for each connection in a scope of its own (`[EFF-21]`), so that a slow connection does not hold up the others. A failure in one connection's task that the function does not handle ends `serve` as `[EFF-35]` says; a server that should go on handles failures inside the function. `serve` ends only by a failure or by being cancelled, and then stops the listener and cancels the tasks.
@@ -1254,6 +1256,46 @@ Each effect is in the module of the standard library with its name, such as `std
   - **In memory:** `memory.keep` starts empty, needs no other effect, and gives the same times in each test. Its links lead nowhere.
   - **Failures** are the variants of `ObjectError`: `NotFound`, `Changed`, `NotAllowed`, `TooLarge`, `Damaged`, `Invalid`, `NoAnswer`, and `Rejected` with the name that the server has for every other one. The secret key is in no text that these modules make.
   - The modules use `std/crypto`, so only the native target has them (`[PRG-36]`).
+- **[PRG-69]** **Redis:** `std/redis` has the application effect `Redis`, which code that uses Redis 7 or Valkey performs. `connect` handles it with `Net`:
+  ```ml
+  fn visits(name: String) -> i64 does Redis, Fail[RedisError] {
+    redis.increase("visits:${name}")
+  }
+
+  fn profile(id: i64) -> Profile does Redis, Database, Fail[RedisError], Fail[DatabaseError] {
+    redis.cached("profile:${id}", After(Duration.seconds(60))) { load(id) }
+  }
+
+  fn main() -> Unit does Net, Async, Clock, Env, Console, Fail[EnvError], Fail[RedisError] {
+    with redis.connect(Env.var("REDIS_URL"))
+    Console.print_line("visit ${visits("Ada")}")
+  }
+  ```
+
+  | Function | What it does |
+  |---|---|
+  | `connect[T, E]`, `connect_with[T, E]` | Handles `Redis` for the function after an address, or after `Options`: `url`, `connections`, `wait`, `limit`, and `most` |
+  | `get`, `get_all`, `set`, `set_if_absent`, `take`, `has`, `remove`, `remove_all` | Values by key. `set` and `set_if_absent` have `ends: Ends = Never` |
+  | `increase` | Adds `by: i64 = 1` to a number, and gives the sum |
+  | `set_end`, `time_left`, `each_key` | When a key is gone, and all keys that fit a pattern |
+  | `cached[T, E]` | The value of a key, or what the function gives, which is kept |
+  | `ask[T: FromReply]`, `ask_all`, `transaction`, `script[T: FromReply]` | Any command, several at once, several with nothing in between, and a script in Lua |
+  | `publish`, `listen[E]`, `read` | Messages to those who listen now, and reading what is in one |
+  | `lists`, `sets`, `hashes`, `scores` | Modules below `std/redis` for these kinds of values |
+  | `streams.add`, `streams.consume[E]`, `streams.entries` | A log that the members of a group share out |
+  | `locks.alone[T, E]` | Code that one program at a time runs |
+  | `memory.keep[T, E]` | For tests: a server in memory |
+
+  - **Values** are of the types with `Encode` and `Decode`. A `String` is stored as it is, a number as its digits, and everything else as JSON, so other programs and the commands for numbers can use them. What cannot be read as the type fails with `Unreadable`.
+  - **Commands:** `cmd` is a tag (`[EXP-29]`). Its words are the parts of a command, and each `${}` is one part or a piece of one, whatever is in it, and an array as many as it has elements. So no value can become a command. A refusal of a single command fails with `Rejected`, which has the word of the server for the reason; in `ask_all` and `transaction`, it is a reply like the others.
+  - **Ends:** A value is there forever with `Never`, for a time with `After`, until a time with `At`, and as long as the one before it with `AsBefore`. `set` without `ends` takes the end of the old value away.
+  - **Connections:** At most `connections` (10) are open. Commands wait at most `wait` (5 seconds) for one, and take at most `limit` (5 seconds), and their replies have at most `most` bytes (64 MiB); then the connection is closed. After a lost connection, the next command opens a new one. One that was not used for a second is asked first whether it still works. Commands are never sent a second time on their own, because nobody knows whether they had an effect. `connect` opens the first connection, so that a wrong address or password fails there with `NotConnected`, whose text never has the address with the password.
+  - **Encryption:** An address with `rediss://` uses TLS, as `Net.connect_tls` does (`[PRG-17]`), and one with `redis://` does not. `user:password@`, with `%` codes, and `/` with the number of a database can be in it.
+  - **Listening:** `listen` calls its function with `Listening` and then with each `Message` to its topics, which are `Named` or `Like` a pattern. When the connection is lost, or nothing comes for 40 seconds although it is asked, it connects again, and `Listening` comes again, because messages from meanwhile are missing. It ends only when it is cancelled or its function fails. It has a connection of its own.
+  - **Streams:** `consume` makes the group if it is not there, and calls its function with each entry, one after the other. An entry is done when the function returned for it. One that is not comes again: to the same member when it starts again, or to another one after `again` (a minute). So none is lost, and one can come twice.
+  - **Locks:** `alone(name, ends, wait, body)` waits up to `wait`, and fails with `NotFree` after it. The lock ends after `ends` if the program stops without giving it back, and is kept while `body` runs. If it cannot be kept, `body` is cancelled before it ends, and `alone` fails with `Lost`. `body` gets a number that is larger for everybody who has the lock later, so that what it writes to can refuse somebody who is late.
+  - **In memory**, `keep` handles `Redis` with a server that has the commands behind all of these functions. Values end by `Clock`, so in `async.simulate_at` (`[EFF-24]`) they end with what the code sleeps. It refuses scripts, other than those of the locks.
+  - Clusters are not supported.
 - **[PRG-70]** **SQLite:** `std/sqlite` runs the same SQL on a database in the process of the program, which is one file or only in memory. Code performs `Database` (`[PRG-28]`), and `connect` handles it with the system effect `Sqlite`:
   ```ml
   fn main() -> Unit does Sqlite, Console, Fail[DatabaseError] {
