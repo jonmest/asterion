@@ -122,7 +122,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   pub opaque type File = { number: i32 }
   pub type Mode = Read | Write | Append | CreateNew
-  pub type Info = { size: u64, changed: Time, is_folder: Bool }
+  pub type Info = { size: u64, changed: Time, is_folder: Bool, is_file: Bool, is_link: Bool }
   pub type FileError = { path: String, problem: FileProblem }
   pub type FileProblem = NotFound | NotAllowed | IsFolder | Exists | NotText | Other(String)
   ```
@@ -137,6 +137,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | `save_bytes` | `fn(String, Array[u8]) -> Unit does (Files, Fail[FileError])` |
   | `file` | `fn(i32) -> File` |
   | `number` | `fn(local File) -> i32` |
+  | `page` | `fn(String, Request) -> Response does (Files, HttpParts, Fail[HttpError])` |
+  | `media_type`, `file_path` | `fn(String) -> String`, `fn(String) -> Option[String]` |
 
   - **Paths** are text. `/` separates folders on every system. A path that does not start at the root starts at the folder that the program was started in.
   - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. A file that `open` creates is readable and writable only by its user. A file that was opened with `Read` cannot be written, and one that was opened with another mode cannot be read: both fail with `NotAllowed`. Opening a folder fails with `IsFolder`.
@@ -148,7 +150,8 @@ Each effect is in the module of the standard library with its name, such as `std
     defer Files.close(file)
     while let Some(line) = Files.read_line(file) { add(line) }
     ```
-  - **`info`** describes a file or folder. **`list`** returns the names in a folder, without the path, in the order of `Ord` for `String`. **`create_folder`** also creates the folders above it that are missing, and does nothing if the folder exists. **`rename`** replaces a file that has the new name. **`remove`** deletes a file, or a folder that is empty.
+  - **`info`** describes a file or folder: `is_folder`, `is_file`, and `is_link` say whether it is a folder, a file, or a link. **`list`** returns the names in a folder, without the path, in the order of `Ord` for `String`. **`create_folder`** also creates the folders above it that are missing, and does nothing if the folder exists. **`rename`** replaces a file that has the new name. **`remove`** deletes a file, or a folder that is empty.
+- `page(folder, request)` answers `Get` and `Head` with the file of the page in `folder` that the path of `request` names, and other methods with 405 and the header `allow: GET, HEAD`. `/` is `index.html`. The path is split at `/` and each segment has its `%` codes read; a segment that is empty or starts with a dot, or has a `/` or `\`, gives 404, so the path never leaves `folder`. `file_path(path)` gives the path inside the folder, or `None` for such a path. Each part of the path is looked at with `Files.info`: a link, a part before the last that is not a folder, or a last part that is not a file gives 404. A file gets `content-type` from its extension, which `media_type(name)` gives, `etag` from its size and time of change, `cache-control: no-cache`, and `content-length`. If `if-none-match` names the tag, or is `*`, the answer is 304 with no body. `Head` has the same headers and no body. `Get` reads the file in parts of 64 KiB through `HttpParts`, so the whole file is never in memory.
   - **Errors:** `path` is the path that was passed, or the one that the file was opened with. `Other` holds the message of the system. `FileError` implements `Display`.
   - `opened` takes a path, a mode, and the code that uses the file. `read_text` takes a path, returns the whole file, and fails with `NotText` if it is not UTF-8. `write_text` writes the text as UTF-8. `read_bytes` takes a path and returns the whole file. `file(number)` makes a `File` and `number(file)` returns its number, so that a test can handle `Files`.
   - **Numbers of files** are from 1 to the largest `i32`. After that they start again at 1, without those in use. On the native target, a number is in use until the last reference to its file goes, so a file that was closed never stands for another one. On JavaScript, a number is in use until its file is closed.

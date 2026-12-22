@@ -272,11 +272,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
     fn leave(&mut self, local: LocalId) -> Made<()> {
         let value = self.get(local)?;
         match self.function.convention {
-            Convention::Code => {
-                let zero = self.builder.ins().iconst(I64, 0);
-                self.builder.ins().return_(&[value, zero])
-            }
-            Convention::Entry => {
+            Convention::Code | Convention::Entry => {
                 let zero = self.builder.ins().iconst(I64, 0);
                 self.builder.ins().return_(&[value, zero])
             }

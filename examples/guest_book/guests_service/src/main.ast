@@ -4,7 +4,7 @@ import guests_api with Guests
 import std/async with Async
 import std/env with Env, EnvError
 import std/files with Files
-import std/http with HttpError, HttpServer, Request, Response
+import std/http with HttpError, HttpParts, HttpServer, Request, Response
 import std/remote
 
 /// Runs `body` with a guest book in memory.
@@ -20,29 +20,17 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   }
 }
 
-/// A file of the page in `folder`: `index.html` and the scripts in `dist`.
-fn file(folder: String, path: String) -> Response does Files {
-  let (name, kind) = if path == "/" {
-    ("/index.html", "text/html")
-  } else {
-    (path, "text/javascript")
-  }
-  let is_known = path == "/" || path.starts_with("/dist/") && path.ends_with(".js")
-  if !is_known || path.contains("..") { return http.response(404, "not found") }
-  match try files.read_text("${folder}${name}") {
-    Ok(text) => http.response(200, text).with_header("content-type", "${kind}; charset=utf-8")
-    Err(_) => http.response(404, "not found")
-  }
-}
-
-fn answer(folder: String, request: Request) -> Response does Guests, Files {
+fn answer(
+  folder: String,
+  request: Request,
+) -> Response does Guests, Files, HttpParts, Fail[HttpError] {
   match remote.answer(guests_api.api(), request, Guests.serve) {
     Some(response) => response
-    None => file(folder, request.path())
+    None => files.page(folder, request)
   }
 }
 
-fn main() -> Unit does Env, Files, HttpServer, Async, Fail[EnvError], Fail[HttpError] {
+fn main() -> Unit does Env, Files, HttpServer, HttpParts, Async, Fail[EnvError], Fail[HttpError] {
   let folder = Env.var("GUESTS_FILES")
   with in_memory
   http.serve(Env.var("GUESTS_ADDRESS"), fn(request) answer(folder, request))

@@ -1,6 +1,6 @@
 # The standard library
 
-What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`).
+What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`). For the page library `ui` of the examples, see [its page](6-ui.md).
 
 This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
 
@@ -1247,7 +1247,7 @@ fn checked_clamp(value: f64, low: f64, high: f64) -> Option[f64]
 ```
 
 ## `std/files`
-Files and folders.
+Files and folders, and the files of a page.
 
 - `File`, an opaque type. A file that is open. `Files.close` ends its use.
 
@@ -1266,7 +1266,13 @@ pub type Mode =
 // Traits: Eq, Debug
 
 /// What is known about a file or folder.
-pub type Info = { size: u64, changed: Time, is_folder: Bool }
+pub type Info = {
+  size: u64,
+  changed: Time,
+  is_folder: Bool,
+  is_file: Bool,
+  is_link: Bool,
+}
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -1356,6 +1362,22 @@ fn save_text(path: String, text: local String) -> Unit does Files, Fail[FileErro
 /// Two tasks should not save to the same path at the same time, because both write the same new
 /// file.
 fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
+
+/// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
+/// `index.html`. Names with another extension get `application/octet-stream`.
+fn media_type(name: String) -> String
+
+/// The path inside a folder that `path` names, without its first `/`, with each segment's `%`
+/// codes read, or `None` if it is outside the folder, has an empty segment, or has one that starts
+/// with a dot. `/` is `index.html`.
+fn file_path(path: String) -> Option[String]
+
+/// Answers `request` with the file of the page in `folder` that it asks for. It answers `Get` and `Head`:
+/// `/` is `index.html`, the type of the file comes from its extension, the answer has an `etag`
+/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304.
+/// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
+/// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
+fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError]
 ```
 
 ## `std/foreign`

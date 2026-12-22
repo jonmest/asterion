@@ -35,11 +35,11 @@ fn route(
   folder: String,
   request: Request,
   connection: Connection,
-) -> Response does Store, Log, Clock, Random, Files, Http, HttpParts, Async {
+) -> Response does Store, Log, Clock, Random, Files, Http, HttpParts, Async, Fail[HttpError] {
   with log.request(request)
   match routes.answer(request, connection) {
     Some(response) => response
-    None => site.answer(folder, request).unwrap_or(http.response(404, "not found"))
+    None => site.answer(folder, request)
   }
 }
 

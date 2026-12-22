@@ -3421,8 +3421,15 @@ const $ = (() => {
   const fileInfo = (path) =>
     withFiles(path, (files) => {
       const found = files.statSync(path);
+      const link = files.lstatSync(path);
       const changed = BigInt(Math.floor(found.mtimeMs));
-      return ok({ size: BigInt(found.size), changed, is_folder: found.isDirectory() });
+      return ok({
+        size: BigInt(found.size),
+        changed,
+        is_folder: found.isDirectory(),
+        is_file: found.isFile(),
+        is_link: link.isSymbolicLink(),
+      });
     });
   const removeFile = (path) =>
     withFiles(path, (files) => {
@@ -3596,8 +3603,15 @@ const $ = (() => {
     return yield waitForFile(
       fileOperation(path, async (files) => {
         const found = await files.stat(path);
+        const link = await files.lstat(path);
         const changed = BigInt(Math.floor(found.mtimeMs));
-        return ok({ size: BigInt(found.size), changed, is_folder: found.isDirectory() });
+        return ok({
+          size: BigInt(found.size),
+          changed,
+          is_folder: found.isDirectory(),
+          is_file: found.isFile(),
+          is_link: link.isSymbolicLink(),
+        });
       }),
     );
   });
