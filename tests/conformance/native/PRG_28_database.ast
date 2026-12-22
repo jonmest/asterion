@@ -176,15 +176,25 @@ fn counted(query: Query) -> Rows {
   database.rows([column("n", "int8")], numbers.take(count))
 }
 
-test "one, maybe, value, and execute look at the number of rows" {
+test "one, maybe, value, and affected_rows look at the number of rows" {
   let results = database.answered(counted) {
     let none: Result[i64, DatabaseError] = try database.value(sql"${0}")
     let one: Result[i64, DatabaseError] = try database.value(sql"${1}")
     let two: Result[i64, DatabaseError] = try database.value(sql"${2}")
     let all: Result[Array[i64], DatabaseError] = try database.column_of(sql"${2}")
-    (none, one, two, all, try database.execute(sql"${2}"))
+    (none, one, two, all, try database.affected_rows(sql"${2}"))
   }
   assert(results == (Err(NoRow), Ok(0), Err(ManyRows(2)), Ok([0, 1]), Ok(2)))
+}
+
+test "maybe_value can find nothing, and execute gives nothing" {
+  let results = database.answered(counted) {
+    let none: Result[Option[i64], DatabaseError] = try database.maybe_value(sql"${0}")
+    let one: Result[Option[i64], DatabaseError] = try database.maybe_value(sql"${1}")
+    let two: Result[Option[i64], DatabaseError] = try database.maybe_value(sql"${2}")
+    (none, one, two, try database.execute(sql"${2}"))
+  }
+  assert(results == (Ok(None), Ok(Some(0)), Err(ManyRows(2)), Ok(())))
 }
 
 /// Runs `body` with a database that writes down what it is asked, and gives that.
@@ -222,13 +232,13 @@ fn log[T](body: fn() -> T does Database) -> (T, String) {
 test "a transaction is committed at its end and only finished after a failure" {
   let (result, asked) = log {
     try database.transaction {
-      let _ = database.execute(sql"a")
+      database.execute(sql"a")
       let inner = try database.transaction {
-        let _ = database.execute(sql"b")
+        database.execute(sql"b")
         if true { Fail.raise(DatabaseError.NoRow) }
       }
       assert(inner == Err(NoRow))
-      let _ = database.execute(sql"c")
+      database.execute(sql"c")
       5
     }
   }

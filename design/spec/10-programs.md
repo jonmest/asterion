@@ -1131,8 +1131,9 @@ Each effect is in the module of the standard library with its name, such as `std
   | `postgres.connect[T, E]` | `fn(String, fn() -> T does (Database, E)) -> T does (Postgres, Fail[DatabaseError], E)` |
   | `postgres.connect_with[T, E]` | The same with `Options`: `url`, `connections`, `wait`, and `limit` |
   | `query[T: FromRow]`, `one[T: FromRow]`, `maybe[T: FromRow]` | `fn(Query) -> Array[T]`, `T`, or `Option[T]`, `does (Database, Fail[DatabaseError])` |
-  | `value[T: FromColumn]`, `column_of[T: FromColumn]` | `fn(Query) -> T` or `Array[T]`, for an answer with one column |
-  | `execute` | `fn(Query) -> usize`, the number of rows that were changed or found |
+  | `value[T: FromColumn]`, `maybe_value[T: FromColumn]`, `column_of[T: FromColumn]` | `fn(Query) -> T`, `Option[T]`, or `Array[T]`, for an answer with one column |
+  | `execute` | `fn(Query) -> Unit`, for a statement whose answer does not matter |
+  | `affected_rows` | `fn(Query) -> usize`: runs a statement and gives the number of rows that were changed or found |
   | `transaction[T, E]`, `transaction_at[T, E]` | `fn(fn() -> T does (Database, E)) -> T does (Database, Fail[DatabaseError], E)`, and the same with an `Isolation` first |
   | `migrate` | `fn(Array[Migration]) -> Array[String] does (Database, Fail[DatabaseError])` |
   | `join`, `name` | `fn(Array[Query], Query) -> Query`, and `fn(local String) -> Query` for the name of a table or a column |

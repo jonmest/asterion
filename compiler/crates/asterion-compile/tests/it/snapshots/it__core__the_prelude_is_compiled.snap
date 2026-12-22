@@ -10705,15 +10705,23 @@ fn column_of[T: FromColumn](#0 query: Query) does (Database, Fail[DatabaseError]
   }
   map[Array[Value], T, Fail[DatabaseError]](#3.rows, fn(#7 values: Array[Value]) does Fail[DatabaseError] read[T] by {#0}(#6, array_element(#7, 0usize)))
 }
-fn value[T: FromColumn](#0 query: Query) does (Database, Fail[DatabaseError]) {
+fn value[T: FromColumn](#0 query: Query) does (Database, Fail[DatabaseError]) or_fail[T, DatabaseError](maybe_value[T] by {#0}(#0), DatabaseError.NoRow { })
+fn maybe_value[T: FromColumn](#0 query: Query) does (Database, Fail[DatabaseError]) {
   let #1 values: Array[T] = column_of[T] by {#0}(#0)
   match usize.greater(len[T](#1), 1usize) {
     true => perform Fail[DatabaseError].raise(DatabaseError.ManyRows { _0: len[T](#1) })
     false => ()
   }
-  or_fail[T, DatabaseError](first[T](#1), DatabaseError.NoRow { })
+  first[T](#1)
 }
-fn execute(#0 query: Query) does (Database, Fail[DatabaseError]) match perform Database.run(Option[Transaction].None { }, #0) {
+fn execute(#0 query: Query) does (Database, Fail[DatabaseError]) {
+  match perform Database.run(Option[Transaction].None { }, #0) {
+    Ok{_0: #1 value: Rows} => #1
+    Err{_0: #2 error: DatabaseError} => perform Fail[DatabaseError].raise(#2)
+  }
+  ()
+}
+fn affected_rows(#0 query: Query) does (Database, Fail[DatabaseError]) match perform Database.run(Option[Transaction].None { }, #0) {
   Ok{_0: #1 value: Rows} => #1
   Err{_0: #2 error: DatabaseError} => perform Fail[DatabaseError].raise(#2)
 }.count
@@ -10748,17 +10756,13 @@ fn migrate(#0 migrations: Array[Migration]) does (Database, Fail[DatabaseError])
             loop2 match impl Iter for Array[T].next[Query](#15, #16) {
               Some{_0: (#18 statement: Query, #17 next: usize)} => {
                 #16 = #17
-                {
-                  execute(#18)
-                  ()
-                }
+                execute(#18)
               }
               _ => break loop2
             }
           }
           let #19 place: usize = usize.add(len[Row](#3), #13)
           execute(sql(Array[String].of("insert into asterion_migrations (position, name, statements) values (", ", ", ", ", ")"), Array[Part].of(embed[usize] by {impl ToPart for usize}(#19), embed[String] by {impl ToPart for String}(#14.name), embed[String] by {impl ToPart for String}(written(#14)))))
-          ()
         }
       }
       _ => break loop1

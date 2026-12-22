@@ -1800,7 +1800,7 @@ pub type DatabaseError =
   | BadColumn { column: String, problem: String }
   /// `one` or `value` found no row.
   | NoRow
-  /// `one`, `maybe`, or `value` found this many rows.
+  /// `one`, `maybe`, `value`, or `maybe_value` found this many rows.
   | ManyRows(usize)
   /// The migrations that were applied are not the first ones of the list.
   | BadMigration { name: String, problem: String }
@@ -1929,8 +1929,17 @@ fn column_of[T: FromColumn](query: Query) -> Array[T] does Database, Fail[Databa
 /// Runs a query whose answer is one value, as in `database.value(sql"select count(*) from orders")`.
 fn value[T: FromColumn](query: Query) -> T does Database, Fail[DatabaseError]
 
-/// Runs a statement and gives the number of rows that it changed, or found.
-fn execute(query: Query) -> usize does Database, Fail[DatabaseError]
+/// The same as `value`, for an answer that can have no row, as in
+/// `database.maybe_value(sql"select hash from accounts where name = ${name}")`.
+fn maybe_value[T: FromColumn](query: Query) -> Option[T] does Database, Fail[DatabaseError]
+
+/// Runs a statement whose answer does not matter, such as `create table` or `insert`.
+fn execute(query: Query) -> Unit does Database, Fail[DatabaseError]
+
+/// Runs a statement and gives the number of rows that it changed, as in
+/// `database.affected_rows(sql"delete from orders where id = ${id}") > 0`. For a `select`, it is the
+/// number of rows that were found.
+fn affected_rows(query: Query) -> usize does Database, Fail[DatabaseError]
 
 /// Applies the migrations that the database does not have yet, in order and in one transaction,
 /// and gives their names. Programs that start at the same time wait for each other. The table

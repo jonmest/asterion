@@ -20,7 +20,7 @@ fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
 }
 
 fn add(name: String) -> usize does Database, Fail[DatabaseError] {
-  database.execute(sql"insert into things (name) values (${name})")
+  database.affected_rows(sql"insert into things (name) values (${name})")
 }
 
 fn count() -> i64 does Database, Fail[DatabaseError] {
@@ -129,7 +129,7 @@ fn main() -> Unit
   sqlite.connect_with(options) {
     work(path)
     print_line("${Files.list(folder).len()} files")
-    let _ = database.execute(sql"vacuum into ${"${folder}/copy.db"}")
+    database.execute(sql"vacuum into ${"${folder}/copy.db"}")
   }
   print_line(Files.list(folder).sort().debug())
   show(try sqlite.connect("${folder}/copy.db", count))

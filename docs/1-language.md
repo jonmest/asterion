@@ -892,9 +892,9 @@ fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError
 
 fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseError] {
   database.transaction {
-    let changed = database.execute(sql"update orders set customer = ${customer} where id = ${id}")
+    let changed = database.affected_rows(sql"update orders set customer = ${customer} where id = ${id}")
     if changed == 0 { Fail.raise(DatabaseError.NoRow) }
-    let _ = database.execute(sql"insert into moves (order_id) values (${id})")
+    database.execute(sql"insert into moves (order_id) values (${id})")
   }
 }
 
@@ -927,7 +927,7 @@ fn titles() -> Array[String] does Database, Fail[DatabaseError] {
 fn main() -> Unit does Sqlite, Console, Fail[DatabaseError] {
   with sqlite.connect("notes.db")
   let _ = database.migrate(tables())
-  let _ = database.execute(sql"insert into notes (title) values (${"tea"}) on conflict do nothing")
+  database.execute(sql"insert into notes (title) values (${"tea"}) on conflict do nothing")
   Console.print_line(titles().debug())
 }
 ```
