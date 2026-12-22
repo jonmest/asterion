@@ -219,7 +219,7 @@ pub fn on_device[E](
       Ok(answer) => return tokens_of(answer, scopes)
       Err(Refused("authorization_pending", _)) => ()
       // A provider that is away for a moment is asked less often, too.
-      Err(Refused("slow_down", _)) | Err(NoAnswer(_)) => { wait = wait + 5 }
+      Err(Refused("slow_down", _)) | Err(NoAnswer(_)) => { wait += 5 }
       Err(Refused("access_denied", _)) => Fail.raise(Cancelled)
       Err(Refused("expired_token", _)) => Fail.raise(TooLate)
       Err(error) => Fail.raise(error)

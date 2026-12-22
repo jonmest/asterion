@@ -221,8 +221,8 @@ fn frame(kind: u8, content: Array[u8], secret: Option[Array[u8]]) -> Array[u8] {
     let mut number = length
     while left > 0 {
       rest = [low_byte(number), ..rest]
-      number = number / 256
-      left = left - 1
+      number /= 256
+      left -= 1
     }
     head = head.concat(rest.to_array())
   }
@@ -244,7 +244,7 @@ fn masked(content: local Array[u8], mask: local Array[u8]) -> Array[u8] {
   let mut at = 0
   while at < content.len() {
     changed = changed.push(content[at].bit_xor(mask[at % 4]))
-    at = at + 1
+    at += 1
   }
   changed
 }
@@ -314,7 +314,7 @@ pub fn next(socket: Socket) -> Option[Message] does HttpParts, Async, Fail[Socke
       0 | 1 | 2 => {
         if (head.kind == 0) != (kind != 0) { Fail.raise(Wrong("the parts of messages are mixed")) }
         if head.kind != 0 { kind = head.kind }
-        size = size + content.len()
+        size += content.len()
         parts = [content, ..parts]
         if head.is_last {
           http_keep(socket.input, bytes)

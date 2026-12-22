@@ -482,7 +482,7 @@ impl[T: Eq] Eq for Array[T] {
     let mut position = 0
     while position < self.len() {
       if self[position] != other[position] { return false }
-      position = position + 1
+      position += 1
     }
     true
   }
@@ -494,7 +494,7 @@ impl[T: Ord] Ord for Array[T] {
     let mut position = 0
     while position < self.len() && position < other.len() {
       match Ord.compare(self[position], other[position]) {
-        Equal => position = position + 1
+        Equal => position += 1
         result => return result
       }
     }

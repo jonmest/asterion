@@ -128,7 +128,7 @@ impl Display for EventError {
 /// The position of the first line end in `bytes` from `from`, or the length of `bytes`.
 fn line_end(bytes: local Array[u8], from: usize) -> usize {
   let mut at = from
-  while at < bytes.len() && bytes[at] != 10 { at = at + 1 }
+  while at < bytes.len() && bytes[at] != 10 { at += 1 }
   at
 }
 
@@ -174,7 +174,7 @@ pub fn next(stream: local Stream) -> Option[Event] does Http, Fail[EventError] {
     let value = value.strip_prefix(" ").unwrap_or(value)
     match name {
       "data" => {
-        size = size + value.byte_len() + 1
+        size += value.byte_len() + 1
         if size > longest() { Fail.raise(Overlong) }
         data = data.push(value)
       }

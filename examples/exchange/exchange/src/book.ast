@@ -74,10 +74,10 @@ pub fn fillable(book: Book, side: Side, limit: Price) -> i32 {
   let mut total = 0
   match side {
     Buy => for ask in book.asks {
-      if ask.price <= limit { total = total + ask.remaining }
+      if ask.price <= limit { total += ask.remaining }
     }
     Sell => for bid in book.bids {
-      if bid.price >= limit { total = total + bid.remaining }
+      if bid.price >= limit { total += bid.remaining }
     }
   }
   total
@@ -111,7 +111,7 @@ pub fn execute(
             price: ask.price,
             quantity: taken,
           })
-          remaining = remaining - taken
+          remaining -= taken
           let rest = ask.remaining - taken
           let asks = if rest == 0 {
             book.asks.skip(1)
@@ -131,7 +131,7 @@ pub fn execute(
             price: bid.price,
             quantity: taken,
           })
-          remaining = remaining - taken
+          remaining -= taken
           let rest = bid.remaining - taken
           let bids = if rest == 0 {
             book.bids.skip(1)

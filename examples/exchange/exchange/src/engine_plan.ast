@@ -99,7 +99,7 @@ pub fn plan_order(
           settled: false,
         }
         trades = trades.push(trade)
-        trade_id = trade_id + 1
+        trade_id += 1
         match changed_orders.get(fill.maker_id) {
           Some(maker) => {
             let filled = maker.filled + fill.quantity

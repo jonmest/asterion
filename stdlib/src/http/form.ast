@@ -157,10 +157,10 @@ fn found_at(bytes: local Array[u8], wanted: local Array[u8], from: usize) -> Opt
   while at + wanted.len() <= bytes.len() {
     if bytes[at] == first {
       let mut same = 1
-      while same < wanted.len() && bytes[at + same] == wanted[same] { same = same + 1 }
+      while same < wanted.len() && bytes[at + same] == wanted[same] { same += 1 }
       if same == wanted.len() { return Some(at) }
     }
-    at = at + 1
+    at += 1
   }
   None
 }
@@ -183,7 +183,7 @@ pub fn read[E](
     let came = next()
     if came.is_empty() { Fail.raise(Broken("it ends too soon")) }
     if came.len() > left { Fail.raise(TooLarge("it has more than ${limits.whole} bytes")) }
-    left = left - came.len()
+    left -= came.len()
     bytes = bytes.concat(came)
   }
   let mut count = 0
@@ -200,7 +200,7 @@ pub fn read[E](
     // Two `-` after a boundary are the end.
     if bytes[0] == 45 && bytes[1] == 45 { return () }
     if count >= limits.parts { Fail.raise(TooLarge("it has more than ${limits.parts} parts")) }
-    count = count + 1
+    count += 1
     let blank = "\r\n\r\n".to_bytes()
     let mut end = found_at(bytes, blank, 0)
     while end == None {
@@ -234,7 +234,7 @@ pub fn read[E](
       if given.len() > left_of_part {
         Fail.raise(TooLarge("`${part.name}` has more than ${most} bytes"))
       }
-      left_of_part = left_of_part - given.len()
+      left_of_part -= given.len()
       given
     }
     each(part, content)
@@ -323,7 +323,7 @@ pub fn whole(parts: Array[(Part, Array[u8])]) -> (String, Array[u8]) {
   let mut number = 1
   let mut wanted = "asterion-1"
   while parts.any(fn(part) found_at(part.1, wanted.to_bytes(), 0) != None) {
-    number = number + 1
+    number += 1
     wanted = "asterion-${number}"
   }
   let boundary = Boundary(wanted)

@@ -15,7 +15,7 @@ pub fn len[T](items: local List[T]) -> usize {
     match rest {
       [] => break
       [_, ..tail] => {
-        total = total + 1
+        total += 1
         rest = tail
       }
     }
@@ -88,7 +88,7 @@ pub fn position[T, E](
       [] => return None
       [head, ..tail] => {
         if condition(head) { return Some(index) }
-        index = index + 1
+        index += 1
         rest = tail
       }
     }
@@ -134,7 +134,7 @@ pub fn count[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> usi
     match rest {
       [] => return total
       [head, ..tail] => {
-        if condition(head) { total = total + 1 }
+        if condition(head) { total += 1 }
         rest = tail
       }
     }
@@ -312,7 +312,7 @@ pub fn take[T](items: local List[T], count: usize) -> List[T] {
       [] => break
       [head, ..tail] => {
         done = [head, ..done]
-        left = left - 1
+        left -= 1
         rest = tail
       }
     }
@@ -329,7 +329,7 @@ pub fn skip[T](items: List[T], count: usize) -> List[T] {
     match rest {
       [] => return []
       [_, ..tail] => {
-        left = left - 1
+        left -= 1
         rest = tail
       }
     }
@@ -365,7 +365,7 @@ pub fn enumerate[T](items: local List[T]) -> List[(usize, T)] {
       [] => break
       [head, ..tail] => {
         done = [(index, head), ..done]
-        index = index + 1
+        index += 1
         rest = tail
       }
     }
@@ -532,7 +532,7 @@ pub fn sum[T: Add](items: local List[T]) -> Option[T] {
         match left {
           [] => break
           [next, ..tail] => {
-            total = total + next
+            total += next
             left = tail
           }
         }

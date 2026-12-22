@@ -213,8 +213,8 @@ fn incomplete_tail(bytes: local Array[u8]) -> Option[usize] {
   while start > 0 {
     let byte = bytes[start - 1]
     if byte >= 128 && byte <= 191 {
-      count = count + 1
-      start = start - 1
+      count += 1
+      start -= 1
     } else {
       break
     }
@@ -461,7 +461,7 @@ fn page_file(folder: String, parts: Array[String]) -> Option[(String, Info)] doe
       return None
     }
     found = Some(info)
-    index = index + 1
+    index += 1
   }
   found.map(fn(info) (path, info))
 }
@@ -494,7 +494,7 @@ fn copy_file(
       .map_err(fn(error) failed(error.path, error.display()))?
     if part.is_empty() { Fail.raise(failed("", "the file got shorter while it was sent")) }
     http.write(out, part)
-    left = left - part.len().to_u64()
+    left -= part.len().to_u64()
   }
 }
 

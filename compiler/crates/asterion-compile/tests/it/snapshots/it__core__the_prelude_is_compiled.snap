@@ -5599,7 +5599,7 @@ fn place(#0 list: Array[u8], #1 at: usize, #2 name: String, #3 extra: Array[u8])
         }
         false => ()
       }
-      #8 = usize.add(usize.add(#8, 4usize), length(#3, usize.add(#8, 2usize)))
+      #8 = usize.add(#8, usize.add(4usize, length(#3, usize.add(#8, 2usize))))
       ()
     }
     false => break loop0
@@ -11579,7 +11579,7 @@ fn next(#0 stream: Stream) does (Http, Fail[EventError]) {
       let #21 value: String = unwrap_or[String](strip_prefix(#20, " "), #20)
       match #19 {
         "data" => {
-          #6 = usize.add(usize.add(#6, byte_len(#21)), 1usize)
+          #6 = usize.add(#6, usize.add(byte_len(#21), 1usize))
           match usize.greater(#6, longest()) {
             true => perform Fail[EventError].raise(EventError.Overlong { })
             false => ()
@@ -14022,7 +14022,7 @@ fn checked_about(#0 about: About) does Fail[ObjectError] {
             true => perform Fail[ObjectError].raise(ObjectError.Invalid { _0: join("the metadata `", #5, "` is what this module keeps itself") })
             false => ()
           }
-          #1 = usize.add(usize.add(#1, byte_len(#5)), byte_len(#6))
+          #1 = usize.add(#1, usize.add(byte_len(#5), byte_len(#6)))
           ()
         }
       }

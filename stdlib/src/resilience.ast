@@ -99,7 +99,7 @@ pub fn retry[T, X, E](
         }
         say(report, WillRetry { next: attempt + 1, wait })
         Async.sleep(wait)
-        attempt = attempt + 1
+        attempt += 1
       }
     }
   }
@@ -398,7 +398,7 @@ pub fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does (Async, E) {
         let taken = match slots.get(key) { Some(count) => count, None => 0 }
         if taken < limit {
           let ticket = next_ticket
-          next_ticket = next_ticket + 1
+          next_ticket += 1
           slots = slots.insert(key, taken + 1)
           owned = owned.insert(ticket, key)
           resume(Some(ticket))
@@ -409,7 +409,7 @@ pub fn shared[T, E](body: fn() -> T does (Shared, E)) -> T does (Async, E) {
       Shared.slot_enter(key, limit) => {
         let taken = match slots.get(key) { Some(count) => count, None => 0 }
         let ticket = next_ticket
-        next_ticket = next_ticket + 1
+        next_ticket += 1
         if taken < limit {
           slots = slots.insert(key, taken + 1)
           owned = owned.insert(ticket, key)

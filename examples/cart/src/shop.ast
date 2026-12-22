@@ -27,8 +27,8 @@ pub fn times(price: Money, count: i32) -> Money {
   let mut sum = no_money
   let mut done = 0
   while done < count {
-    sum = sum + price
-    done = done + 1
+    sum += price
+    done += 1
   }
   sum
 }
@@ -58,7 +58,7 @@ pub fn open[T, E](body: fn() -> T does (Http, E)) -> T does E {
   let mut orders = 0
   handle http.answered(answer, body) {
     OrderApi.place(order) => {
-      orders = orders + 1
+      orders += 1
       resume(placed(order, orders))
     }
     OrderApi.status(_) => resume(Err(NotFound))

@@ -61,7 +61,7 @@ pub fn relative(path: String, folder: String) -> Option[String] {
   let from = names_of(folder)
   let mut shared: usize = 0
   while shared < to.len() && shared < from.len() && to[shared] == from[shared] {
-    shared = shared + 1
+    shared += 1
   }
   let up = from.skip(shared)
   if up.contains("..") { return None }

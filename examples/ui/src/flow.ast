@@ -81,7 +81,7 @@ pub fn answered_while[S](
     }
     Flow.send(request) => match answers.get(given) {
       Some(answer) => {
-        given = given + 1
+        given += 1
         if given == answers.len() { current = meanwhile(current) }
         resume(answer)
       }
