@@ -6146,6 +6146,502 @@ fn serve_from[X: Display, E](#0 listen: fn() -> Server does (E, HttpServer, Fail
     false => break loop0
   }
 })
+fn impl Eq for Level.eq(#0 self: Level, #1 other: Level) match #0 {
+  Debug{} => match #1 {
+    Debug{} => true
+    _ => false
+  }
+  Info{} => match #1 {
+    Info{} => true
+    _ => false
+  }
+  Warning{} => match #1 {
+    Warning{} => true
+    _ => false
+  }
+  Error{} => match #1 {
+    Error{} => true
+    _ => false
+  }
+}
+fn impl Ord for Level.compare(#0 self: Level, #1 other: Level) impl Ord for i32.compare(match #0 {
+  Debug{} => 0i32
+  Info{} => 1i32
+  Warning{} => 2i32
+  Error{} => 3i32
+}, match #1 {
+  Debug{} => 0i32
+  Info{} => 1i32
+  Warning{} => 2i32
+  Error{} => 3i32
+})
+fn impl Debug for Level.debug(#0 self: Level) match #0 {
+  Debug{} => join("Debug")
+  Info{} => join("Info")
+  Warning{} => join("Warning")
+  Error{} => join("Error")
+}
+fn impl Display for Level.display(#0 self: Level) match #0 {
+  Debug{} => "debug"
+  Info{} => "info"
+  Warning{} => "warning"
+  Error{} => "error"
+}
+fn impl Eq for Entry.eq(#0 self: Entry, #1 other: Entry) match impl Eq for Level.eq(#0.level, #1.level) {
+  true => match String.equal(#0.message, #1.message) {
+    true => impl Eq for Array[T].eq[Field] by {impl Eq for Field}(#0.fields, #1.fields)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Entry.debug(#0 self: Entry) join("Entry { level: ", impl Debug for Level.debug(#0.level), ", message: ", impl Debug for String.debug(#0.message), ", fields: ", impl Debug for Array[T].debug[Field] by {impl Debug for Field}(#0.fields), " }")
+fn impl Eq for Shape.eq(#0 self: Shape, #1 other: Shape) match #0 {
+  Readable{} => match #1 {
+    Readable{} => true
+    _ => false
+  }
+  JsonLines{} => match #1 {
+    JsonLines{} => true
+    _ => false
+  }
+  ByTerminal{} => match #1 {
+    ByTerminal{} => true
+    _ => false
+  }
+}
+fn impl Debug for Shape.debug(#0 self: Shape) match #0 {
+  Readable{} => join("Readable")
+  JsonLines{} => join("JsonLines")
+  ByTerminal{} => join("ByTerminal")
+}
+fn field[T: Encode](#0 name: String, #1 value: T) Field { name: #0, value: fn() encode[T] by {#0}(#1) }
+fn name(#0 field: Field) #0.name
+fn value(#0 field: Field) #0.value()
+fn impl Eq for Field.eq(#0 self: Field, #1 other: Field) match String.equal(#0.name, #1.name) {
+  true => impl Eq for Json.eq(value(#0), value(#1))
+  false => false
+}
+fn impl Debug for Field.debug(#0 self: Field) join(#0.name, "=", readable_value(value(#0)))
+fn detail(#0 message: String, #1 fields: Array[Field]) does Log perform Log.write(Entry { level: Level.Debug { }, message: #0, fields: #1 })
+fn info(#0 message: String, #1 fields: Array[Field]) does Log perform Log.write(Entry { level: Level.Info { }, message: #0, fields: #1 })
+fn warning(#0 message: String, #1 fields: Array[Field]) does Log perform Log.write(Entry { level: Level.Warning { }, message: #0, fields: #1 })
+fn error(#0 message: String, #1 fields: Array[Field]) does Log perform Log.write(Entry { level: Level.Error { }, message: #0, fields: #1 })
+fn secret[T](#0 value: T) Secret[T] { hidden: #0 }
+fn reveal[T](#0 secret: Secret[T]) #0.hidden
+fn impl Debug for Secret[T].debug[T](#0 self: Secret[T]) "(secret)"
+fn impl Decode for Secret[T].decode[T: Decode](#0 json: Json) does Fail[DecodeError] secret[T](decode[T] by {#0}(#0))
+fn impl Decode for Secret[T].can_be_null[T: Decode]() can_be_null[T] by {#0}()
+fn with_fields[T, E](#0 fields: Array[Field], #1 body: fn() -> T does (E, Log)) does (E, Log) handle #1() with #3 {
+  #3 handler: Log
+    write(#2 entry: Entry) => {
+      perform Log.write(Entry { fields: concat[Field](#0, #2.fields), level: #2.level, message: #2.message })
+      resume(())
+    }
+}
+fn to_standard_error[T, E](#0 least: Level, #1 shape: Shape, #2 body: fn() -> T does (E, Log)) does (StandardError, E, Clock) {
+  let #3 is_readable: Bool = match #1 {
+    Readable{} => true
+    JsonLines{} => false
+    ByTerminal{} => perform StandardError.is_terminal()
+  }
+  handle #2() with #7 {
+    #7 handler: Log
+      write(#4 entry: Entry) => {
+        match match impl Ord for Level.compare(#4.level, #0) {
+          Less{} => false
+          _ => true
+        } {
+          true => {
+            let #5 time: Time = perform Clock.now()
+            let #6 line: String = match #3 {
+              true => readable_line(#5, #4)
+              false => json_line(#5, #4)
+            }
+            perform StandardError.print_line(#6)
+          }
+          false => ()
+        }
+        resume(())
+      }
+  }
+}
+fn collected[T, E](#0 body: fn() -> T does (E, Log)) does E {
+  let mut #1 entries: Array[Entry] = Array[Entry].of()
+  let #4 result: T = handle #0() with #3 {
+    #3 handler: Log
+      write(#2 entry: Entry) => {
+        #1 = array_push_owned(#1, #2)
+        resume(())
+      }
+  }
+  (#4, array_share(#1))
+}
+fn request[X: Display, E](#0 request: Request, #1 body: fn() -> Response does (Log, E, Fail[X])) does (Clock, Log, E) {
+  let #3 id: Array[Field] = match request_id[Request] by {impl HasHeaders for Request}(#0) {
+    Some{_0: #2 id: String} => Array[Field].of(field[String] by {impl Encode for String}("request_id", #2))
+    None{} => Array[Field].of()
+  }
+  let #4 start: Time = perform Clock.now()
+  with_fields[Response, (Clock, E)](#3, fn() does (Clock, Log, E) {
+    let mut #5 ending: Option[Ending] = Option[Ending].None { }
+    defer write_request(#0, #4, #5)
+    match try #6 handler: Fail[X] #1() with #6 {
+      Ok{_0: #7 response: Response} => {
+        #5 = Option[Ending].Some { _0: Ending { status: #7.status, failure: Option[String].None { } } }
+        #7
+      }
+      Err{_0: #8 problem: X} => {
+        #5 = Option[Ending].Some { _0: Ending { status: 500u16, failure: Option[String].Some { _0: join(display[X] by {#0}(#8)) } } }
+        Response { status: 500u16, headers: Array[Header].of(), body: Array[u8].of() }
+      }
+    }
+  })
+}
+fn write_request(#0 request: Request, #1 start: Time, #2 ending: Option[Ending]) does (Clock, Log) {
+  let #3 millis: f64 = round_to_f64(to_millis(since(perform Clock.now(), #1)))
+  let #4 asked: Array[Field] = Array[Field].of(field[String] by {impl Encode for String}("method", join(impl Display for Method.display(#0.method))), field[String] by {impl Encode for String}("path", path(#0)))
+  match #2 {
+    None{} => info("request stopped", push[Field](#4, field[f64] by {impl Encode for f64}("millis", #3)))
+    Some{_0: {status: #5 status: u16, failure: #6 failure: Option[String]}} => {
+      let #7 fields: Array[Field] = concat[Field](#4, Array[Field].of(field[u16] by {impl Encode for u16}("status", #5), field[f64] by {impl Encode for f64}("millis", #3)))
+      let #9 fields: Array[Field] = match #6 {
+        Some{_0: #8 text: String} => push[Field](#7, field[String] by {impl Encode for String}("failure", #8))
+        None{} => #7
+      }
+      match u16.greater_or_equal(#5, 500u16) {
+        true => error("request", #9)
+        false => info("request", #9)
+      }
+    }
+  }
+}
+fn last_fields(#0 fields: Array[Field]) {
+  let #1 count: usize = len[Field](#0)
+  let mut #2 chosen: Array[Field] = Array[Field].of()
+  {
+    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, #1)
+    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
+      Some{_0: (#6 position: usize, #5 next: Option[usize])} => {
+        #4 = #5
+        {
+          let #7 field: Field = array_element(#0, #6)
+          let mut #8 comes_again: Bool = false
+          {
+            let #9 items: Range[usize] = range[usize] by {impl Step for usize}(usize.add(#6, 1usize), #1)
+            let mut #10 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#9)
+            loop1 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#9, #10) {
+              Some{_0: (#12 later: usize, #11 next: Option[usize])} => {
+                #10 = #11
+                match String.equal(array_element(#0, #12).name, #7.name) {
+                  true => {
+                    #8 = true
+                    ()
+                  }
+                  false => ()
+                }
+              }
+              _ => break loop1
+            }
+          }
+          match not(#8) {
+            true => {
+              #2 = array_push_owned(#2, #7)
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  array_share(#2)
+}
+fn json_line(#0 time: Time, #1 entry: Entry) {
+  let #3 fields: Array[(String, Json)] = map[Field, (String, Json), ()](last_fields(#1.fields), fn(#2 field: Field) (#2.name, value(#2)))
+  let #4 line: Json = Json.Object { _0: Array[(String, Json)].of(("time", Json.Text { _0: join(impl Display for Time.display(#0)) }), ("level", Json.Text { _0: join(impl Display for Level.display(#1.level)) }), ("message", Json.Text { _0: #1.message }), ("fields", Json.Object { _0: #3 })) }
+  to_text(#4)
+}
+fn readable_line(#0 time: Time, #1 entry: Entry) {
+  let #2 message: String = match has_control(#1.message) {
+    true => encode_text[String] by {impl Encode for String}(#1.message)
+    false => #1.message
+  }
+  let #4 fields: Array[String] = map[Field, String, ()](last_fields(#1.fields), fn(#3 field: Field) join(" ", impl Debug for Field.debug(#3)))
+  join(impl Display for Time.display(#0), " ", to_upper(join(impl Display for Level.display(#1.level))), " ", #2, join(#4, ""))
+}
+fn readable_value(#0 value: Json) match #0 {
+  Text{_0: #1 text: String} if match not(is_empty(#1)) {
+    true => all[Char, ()](chars(#1), is_plain)
+    false => false
+  } => #1
+  _ => to_text(#0)
+}
+fn is_plain(#0 character: Char) match match match Char.greater(#0, ' ') {
+  true => Char.not_equal(#0, '"')
+  false => false
+} {
+  true => Char.not_equal(#0, '=')
+  false => false
+} {
+  true => u32.less(code(#0), 127u32)
+  false => false
+}
+fn has_control(#0 text: String) any[Char, ()](chars(#0), fn(#1 character: Char) {
+  let #2 code: u32 = code(#1)
+  match u32.less(#2, 32u32) {
+    true => true
+    false => match u32.greater_or_equal(#2, 127u32) {
+      true => u32.less(#2, 160u32)
+      false => false
+    }
+  }
+})
+fn impl Eq for Metric.eq(#0 self: Metric, #1 other: Metric) match match String.equal(#0.name, #1.name) {
+  true => String.equal(#0.help, #1.help)
+  false => false
+} {
+  true => match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.labels, #1.labels) {
+    true => impl Eq for Kind.eq(#0.kind, #1.kind)
+    false => false
+  }
+  false => false
+}
+fn impl Eq for Kind.eq(#0 self: Kind, #1 other: Kind) match #0 {
+  Counting{} => match #1 {
+    Counting{} => true
+    _ => false
+  }
+  Measuring{} => match #1 {
+    Measuring{} => true
+    _ => false
+  }
+  Sorting{_0: #2 left_0: Array[f64]} => match #1 {
+    Sorting{_0: #3 right_0: Array[f64]} => impl Eq for Array[T].eq[f64] by {impl Eq for f64}(#2, #3)
+    _ => false
+  }
+}
+fn counter(#0 name: String, #1 help: String, #2 labels: Array[String]) Counter { of: metric(#0, #1, #2, Kind.Counting { }) }
+fn gauge(#0 name: String, #1 help: String, #2 labels: Array[String]) Gauge { of: metric(#0, #1, #2, Kind.Measuring { }) }
+fn histogram(#0 name: String, #1 help: String, #2 labels: Array[String], #3 ends: Array[f64]) {
+  {
+    let #4 items: Range[usize] = range[usize] by {impl Step for usize}(1usize, len[f64](#3))
+    let mut #5 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#4)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#4, #5) {
+      Some{_0: (#7 position: usize, #6 next: Option[usize])} => {
+        #5 = #6
+        match not(f64.less(array_element(#3, usize.subtract(#7, 1usize)), array_element(#3, #7))) {
+          true => panic(join("the ends of the ranges of the histogram `", #0, "` do not grow"))
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match contains[String] by {impl Eq for String}(#2, "le") {
+    true => panic("a histogram cannot have the label `le`")
+    false => ()
+  }
+  Histogram { of: metric(#0, #1, #2, Kind.Sorting { _0: #3 }) }
+}
+fn count(#0 counter: Counter, #1 labels: Array[String]) does Metrics add(#0, #1, 1.0f64)
+fn add(#0 counter: Counter, #1 labels: Array[String], #2 amount: f64) does Metrics {
+  match not(f64.greater_or_equal(#2, 0.0f64)) {
+    true => panic(join("the counter `", #0.of.name, "` cannot go down"))
+    false => ()
+  }
+  changed(#0.of, #1, Change.Added { _0: #2 })
+}
+fn set(#0 gauge: Gauge, #1 labels: Array[String], #2 number: f64) does Metrics changed(#0.of, #1, Change.Set { _0: #2 })
+fn move_by(#0 gauge: Gauge, #1 labels: Array[String], #2 amount: f64) does Metrics changed(#0.of, #1, Change.Added { _0: #2 })
+fn observe(#0 histogram: Histogram, #1 labels: Array[String], #2 number: f64) does Metrics changed(#0.of, #1, Change.Observed { _0: #2 })
+fn page() does Metrics {
+  let #0 kind: String = "text/plain; version=0.0.4; charset=utf-8"
+  Response { status: 200u16, headers: Array[Header].of(Header { name: "content-type", value: #0 }), body: to_bytes(perform Metrics.text()) }
+}
+fn in_memory[T, E](#0 body: fn() -> T does (E, Metrics)) does E {
+  let mut #1 families: Map[String, Family] = new[String, Family]()
+  handle #0() with #10 {
+    #10 handler: Metrics
+      change(#2 metric: Metric, #3 labels: Array[String], #4 change: Change) => {
+        let #6 family: Family = match get[String, Family] by {impl Ord for String}(#1, #2.name) {
+          Some{_0: #5 family: Family} => #5
+          None{} => Family { metric: #2, series: new[Array[String], Series]() }
+        }
+        match not(impl Eq for Metric.eq(#6.metric, #2)) {
+          true => panic(join("two metrics have the name `", #2.name, "`"))
+          false => ()
+        }
+        let #8 before: Series = match get[Array[String], Series] by {impl Ord for Array[T][String] by {impl Ord for String}}(#6.series, #3) {
+          Some{_0: #7 series: Series} => #7
+          None{} => fresh(#2)
+        }
+        let #9 series: Map[Array[String], Series] = insert[Array[String], Series] by {impl Ord for Array[T][String] by {impl Ord for String}}(#6.series, #3, after(#8, #2, #4))
+        #1 = insert[String, Family] by {impl Ord for String}(#1, #2.name, Family { series: #9, metric: #6.metric })
+        resume(())
+      }
+      text() => {
+        let #11 written: Array[String] = map[Family, String, ()](values[String, Family](#1), family_text)
+        resume(join(#11, ""))
+      }
+  }
+}
+fn request[X, E](#0 request: Request, #1 body: fn() -> Response does (Metrics, E, Fail[X])) does (Clock, Metrics, E, Fail[X]) {
+  let #2 start: Time = perform Clock.now()
+  let #5 finished: fn(u16) -> Unit does (Clock, Metrics) = fn(#3 status: u16) does (Clock, Metrics) {
+    let #4 seconds: f64 = f64.divide(round_to_f64(to_millis(since(perform Clock.now(), #2))), 1000.0f64)
+    observe(request_seconds(), Array[String].of(join(impl Display for Method.display(#0.method)), join(u16.text(#3))), #4)
+  }
+  move_by(requests_running(), Array[String].of(), 1.0f64)
+  defer move_by(requests_running(), Array[String].of(), -1.0f64)
+  match try #6 handler: Fail[X] #1() with #6 {
+    Ok{_0: #7 response: Response} => {
+      #5(#7.status)
+      #7
+    }
+    Err{_0: #8 problem: X} => {
+      #5(500u16)
+      perform Fail[X].raise(#8)
+    }
+  }
+}
+fn request_seconds() {
+  let #0 ends: Array[f64] = Array[f64].of(0.005f64, 0.01f64, 0.025f64, 0.05f64, 0.1f64, 0.25f64, 0.5f64, 1.0f64, 2.5f64, 5.0f64, 10.0f64)
+  let #1 help: String = "The time from a whole request to its answer."
+  histogram("http_request_duration_seconds", #1, Array[String].of("method", "status"), #0)
+}
+fn requests_running() gauge("http_requests_running", "The requests that are being answered.", Array[String].of())
+fn metric(#0 name: String, #1 help: String, #2 labels: Array[String], #3 kind: Kind) {
+  {
+    let #4 items: Array[String] = concat[String](Array[String].of(#0), #2)
+    let mut #5 state: usize = impl Iter for Array[T].start[String](#4)
+    loop0 match impl Iter for Array[T].next[String](#4, #5) {
+      Some{_0: (#7 name: String, #6 next: usize)} => {
+        #5 = #6
+        match not(is_name(#7)) {
+          true => panic(join("`", #7, "` cannot name a metric or a label: that takes letters of English, digits, and `_`"))
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Metric { name: #0, help: #1, labels: #2, kind: #3 }
+}
+fn is_name(#0 name: String) {
+  let #2 fits: fn(Char) -> Bool = fn(#1 character: Char) match match is_ascii_letter(#1) {
+    true => true
+    false => is_digit(#1)
+  } {
+    true => true
+    false => Char.equal(#1, '_')
+  }
+  match first[Char](chars(#0)) {
+    Some{_0: #3 first: Char} => match not(is_digit(#3)) {
+      true => all[Char, ()](chars(#0), #2)
+      false => false
+    }
+    None{} => false
+  }
+}
+fn changed(#0 metric: Metric, #1 labels: Array[String], #2 change: Change) does Metrics {
+  match usize.not_equal(len[String](#1), len[String](#0.labels)) {
+    true => panic(join("`", #0.name, "` has ", usize.text(len[String](#0.labels)), " labels and was given ", usize.text(len[String](#1)), " values"))
+    false => ()
+  }
+  perform Metrics.change(#0, #1, #2)
+}
+fn fresh(#0 metric: Metric) {
+  let #3 counts: Array[u64] = match #0.kind {
+    Sorting{_0: #1 ends: Array[f64]} => push[u64](map[f64, u64, ()](#1, fn(#2 value: f64) 0u64), 0u64)
+    (Counting{} | Measuring{}) => Array[u64].of()
+  }
+  Series { number: 0.0f64, counts: #3 }
+}
+fn after(#0 series: Series, #1 metric: Metric, #2 change: Change) match #2 {
+  Added{_0: #3 amount: f64} => Series { number: f64.add(#0.number, #3), counts: #0.counts }
+  Set{_0: #4 number: f64} => Series { number: #4, counts: #0.counts }
+  Observed{_0: #5 number: f64} => {
+    let #6 last: usize = usize.subtract(len[u64](#0.counts), 1usize)
+    let #9 range: usize = match #1.kind {
+      Sorting{_0: #7 ends: Array[f64]} => unwrap_or[usize](position[f64, ()](#7, fn(#8 end: f64) f64.less_or_equal(#5, #8)), #6)
+      (Counting{} | Measuring{}) => #6
+    }
+    let #10 counts: Array[u64] = set[u64](#0.counts, #9, u64.add(array_element(#0.counts, #9), 1u64))
+    Series { number: f64.add(#0.number, #5), counts: #10 }
+  }
+}
+fn family_text(#0 family: Family) {
+  let {name: #1 name: String, help: #2 help: String, labels: #3 labels: Array[String], kind: #4 kind: Kind} = #0.metric
+  let #5 word: String = match #4 {
+    Counting{} => "counter"
+    Measuring{} => "gauge"
+    Sorting{_0: _} => "histogram"
+  }
+  let #6 help: String = replace(replace(#2, "\\", "\\\\"), "\n", "\\n")
+  let #12 lines: Array[String] = map[(Array[String], Series), String, ()](to_array[Array[String], Series](#0.series), fn(#7 value: (Array[String], Series)) {
+    let (#8 values: Array[String], #9 series: Series) = #7
+    {
+      let #10 pairs: Array[(String, String)] = zip[String, String](#3, #8)
+      match #4 {
+        (Counting{} | Measuring{}) => join(#1, label_text(#10), " ", number_text(#9.number), "\n")
+        Sorting{_0: #11 ends: Array[f64]} => histogram_text(#1, #10, #11, #9)
+      }
+    }
+  })
+  join("# HELP ", #1, " ", #6, "\n# TYPE ", #1, " ", #5, "\n", join(#12, ""))
+}
+fn histogram_text(#0 name: String, #1 pairs: Array[(String, String)], #2 ends: Array[f64], #3 series: Series) {
+  let mut #4 total: u64 = 0u64
+  let mut #5 lines: Array[String] = Array[String].of()
+  {
+    let #6 items: Array[(usize, u64)] = enumerate[u64](#3.counts)
+    let mut #7 state: usize = impl Iter for Array[T].start[(usize, u64)](#6)
+    loop0 match impl Iter for Array[T].next[(usize, u64)](#6, #7) {
+      Some{_0: ((#9 position: usize, #10 count: u64), #8 next: usize)} => {
+        #7 = #8
+        {
+          #4 = u64.add(#4, #10)
+          let #12 end: String = match get[f64](#2, #9) {
+            Some{_0: #11 end: f64} => number_text(#11)
+            None{} => "+Inf"
+          }
+          #5 = array_push_owned(#5, join(#0, "_bucket", label_text(push[(String, String)](#1, ("le", #12))), " ", u64.text(#4), "\n"))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  let #13 labels: String = label_text(#1)
+  let #14 sum: String = join(#0, "_sum", #13, " ", number_text(#3.number), "\n")
+  join(join(array_share(#5), ""), #14, #0, "_count", #13, " ", u64.text(#4), "\n")
+}
+fn label_text(#0 pairs: Array[(String, String)]) {
+  match is_empty[(String, String)](#0) {
+    true => return ""
+    false => ()
+  }
+  let #5 written: Array[String] = map[(String, String), String, ()](#0, fn(#1 value: (String, String)) {
+    let (#2 name: String, #3 value: String) = #1
+    {
+      let #4 value: String = replace(replace(replace(#3, "\\", "\\\\"), "\"", "\\\""), "\n", "\\n")
+      join(#2, "=\"", #4, "\"")
+    }
+  })
+  join("{", join(#5, ","), "}")
+}
+fn number_text(#0 number: f64) match is_nan(#0) {
+  true => "NaN"
+  false => match is_finite(#0) {
+    true => join(f64.text(#0))
+    false => match f64.greater(#0, 0.0f64) {
+      true => "+Inf"
+      false => "-Inf"
+    }
+  }
+}
 fn listener(#0 number: i32, #1 address: String) Listener { number: #0, address: #1, held: Held { number: #0 } }
 fn connection(#0 number: i32, #1 peer: String) Connection { number: #0, peer: #1, held: Held { number: #0 } }
 fn number(#0 connection: Connection) #0.number
@@ -8214,6 +8710,320 @@ fn pad_end(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_end(#0, #1,
 fn checked_repeat(#0 text: String, #1 count: usize) text_repeat_checked(#0, #1)
 fn checked_pad_start(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_start_checked(#0, #1, #2)
 fn checked_pad_end(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_end_checked(#0, #1, #2)
+fn impl Eq for Place.eq(#0 self: Place, #1 other: Place) match String.equal(#0.trace, #1.trace) {
+  true => match String.equal(#0.span, #1.span) {
+    true => Bool.equal(#0.is_kept, #1.is_kept)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Place.debug(#0 self: Place) join("Place { trace: ", impl Debug for String.debug(#0.trace), ", span: ", impl Debug for String.debug(#0.span), ", is_kept: ", impl Debug for Bool.debug(#0.is_kept), " }")
+fn impl Eq for SpanKind.eq(#0 self: SpanKind, #1 other: SpanKind) match #0 {
+  Internal{} => match #1 {
+    Internal{} => true
+    _ => false
+  }
+  Server{} => match #1 {
+    Server{} => true
+    _ => false
+  }
+}
+fn impl Debug for SpanKind.debug(#0 self: SpanKind) match #0 {
+  Internal{} => join("Internal")
+  Server{} => join("Server")
+}
+fn impl Eq for Span.eq(#0 self: Span, #1 other: Span) match match String.equal(#0.name, #1.name) {
+  true => match impl Eq for SpanKind.eq(#0.kind, #1.kind) {
+    true => impl Eq for Place.eq(#0.place, #1.place)
+    false => false
+  }
+  false => false
+} {
+  true => match match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.parent, #1.parent) {
+    true => impl Eq for Array[T].eq[Field] by {impl Eq for Field}(#0.fields, #1.fields)
+    false => false
+  } {
+    true => match eq[Time] by {impl Eq for Time}(#0.start, #1.start) {
+      true => Bool.equal(#0.has_failed, #1.has_failed)
+      false => false
+    }
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Span.debug(#0 self: Span) join("Span { name: ", impl Debug for String.debug(#0.name), ", kind: ", impl Debug for SpanKind.debug(#0.kind), ", place: ", impl Debug for Place.debug(#0.place), ", parent: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.parent), ", fields: ", impl Debug for Array[T].debug[Field] by {impl Debug for Field}(#0.fields), ", start: ", impl Debug for Time.debug(#0.start), ", has_failed: ", impl Debug for Bool.debug(#0.has_failed), " }")
+fn pause() seconds(1i64)
+fn patience() seconds(5i64)
+fn most_waiting() 10000usize
+fn span[T, E](#0 name: String, #1 fields: Array[Field], #2 body: fn() -> T does (Trace, E)) does (Trace, E) {
+  let #3 parent: Option[Place] = perform Trace.current()
+  let (#5 place: Place, #6 start: Time) = match perform Trace.begin(#3) {
+    Some{_0: #4 begun: (Place, Time)} => #4
+    None{} => return #2()
+  }
+  let mut #7 has_failed: Bool = true
+  defer perform Trace.end(Span { name: #0, kind: SpanKind.Internal { }, place: #5, parent: map[Place, String, ()](#3, fn(#8 parent: Place) #8.span), fields: #1, start: #6, has_failed: #7 })
+  let #9 result: T = at[T, E](#5, #2)
+  #7 = false
+  #9
+}
+fn request[E](#0 request: Request, #1 body: fn() -> Response does (Trace, E)) does (Trace, E) {
+  let #3 parent: Option[Place] = match header[Request] by {impl HasHeaders for Request}(#0, "traceparent") {
+    Some{_0: #2 text: String} => read_place(#2)
+    None{} => Option[Place].None { }
+  }
+  let (#6 place: Place, #7 start: Time) = match (perform Trace.begin(#3), #3) {
+    (Some{_0: #4 begun: (Place, Time)}, _) => #4
+    (None{}, Some{_0: #5 parent: Place}) => return at[Response, E](#5, #1)
+    (None{}, None{}) => return #1()
+  }
+  let #8 path: String = path(#0)
+  let mut #9 fields: Array[Field] = Array[Field].of(field[String] by {impl Encode for String}("http.request.method", join(impl Display for Method.display(#0.method))), field[String] by {impl Encode for String}("url.path", #8))
+  let mut #10 has_failed: Bool = true
+  defer perform Trace.end(Span { name: join(impl Display for Method.display(#0.method), " ", #8), kind: SpanKind.Server { }, place: #6, parent: map[Place, String, ()](#3, fn(#11 parent: Place) #11.span), fields: array_share(#9), start: #7, has_failed: #10 })
+  let #12 response: Response = at[Response, E](#6, #1)
+  #9 = array_push_owned(#9, field[u16] by {impl Encode for u16}("http.response.status_code", #12.status))
+  #10 = u16.greater_or_equal(#12.status, 500u16)
+  #12
+}
+fn passed_on[T, E](#0 body: fn() -> T does (E, Http)) does (E, Http, Trace) handle #0() with #7 {
+  #7 handler: Http
+    open(#1 request: Request) => {
+      let #3 request: Request = match perform Trace.current() {
+        Some{_0: #2 place: Place} => with_header[Request] by {impl HasHeaders for Request}(#1, "traceparent", place_text(#2))
+        None{} => #1
+      }
+      resume(try #4 handler: Fail[HttpError] match perform Http.open(#3) {
+        Ok{_0: #5 value: Stream} => #5
+        Err{_0: #6 error: HttpError} => perform Fail[HttpError].raise(#6) with #4
+      })
+    }
+    read(#8 stream: Stream, #9 count: usize) => resume(try #10 handler: Fail[HttpError] match perform Http.read(#8, #9) {
+      Ok{_0: #11 value: Array[u8]} => #11
+      Err{_0: #12 error: HttpError} => perform Fail[HttpError].raise(#12) with #10
+    })
+    close(#13 stream: Stream) => resume(perform Http.close(#13))
+}
+fn sent_to[T, E](#0 url: String, #1 service: String, #2 body: fn() -> T does (Async, E, Trace)) does (Async, Http, Log, E, Random, Clock) waiting_spans[T, (Async, Http, Log, E, Random, Clock)](fn() does (Waiting, Async, Http, Log, E, Random, Clock) scope[T, (Waiting, Http, Log, E, Random, Clock)](fn(#3 scope: Scope[(Waiting, Http, Log, E, Random, Clock)]) does (Waiting, Async, Http, Log, E, Random, Clock) {
+  let #4 is_over: Channel[Unit] = channel[Unit, (Waiting, Http, Log, E, Random, Clock)](#3, 1usize)
+  start[(Waiting, Http, Log, E, Random, Clock)](#3, fn() does (Waiting, Async, Http, Log, E, Random, Clock) send_often(#0, #1, #4))
+  defer close[Unit](#4)
+  handle #2() with #5 {
+    #5 handler: Trace
+      current() => resume(Option[Place].None { })
+      begin(#6 parent: Option[Place]) => {
+        let #8 is_kept: Bool = unwrap_or[Bool](map[Place, Bool, ()](#6, fn(#7 parent: Place) #7.is_kept), true)
+        resume(match #8 {
+          true => Option[(Place, Time)].Some { _0: (new_place(#6), perform Clock.now()) }
+          false => Option[(Place, Time)].None { }
+        })
+      }
+      end(#9 span: Span) => {
+        perform Waiting.add(Ended { span: #9, end: perform Clock.now() })
+        resume(())
+      }
+  }
+}))
+fn ignored[T, E](#0 body: fn() -> T does (E, Trace)) does E handle #0() with #1 {
+  #1 handler: Trace
+    current() => resume(Option[Place].None { })
+    begin(#2 value: Option[Place]) => resume(Option[(Place, Time)].None { })
+    end(#3 value: Span) => resume(())
+}
+fn collected[T, E](#0 body: fn() -> T does (E, Trace)) does E {
+  let mut #1 spans: Array[Span] = Array[Span].of()
+  let mut #2 last: u64 = 0u64
+  let #9 result: T = handle #0() with #3 {
+    #3 handler: Trace
+      current() => resume(Option[Place].None { })
+      begin(#4 parent: Option[Place]) => {
+        #2 = u64.add(#2, 1u64)
+        let #6 trace: String = match #4 {
+          Some{_0: #5 parent: Place} => #5.trace
+          None{} => pad_start(join(u64.text(#2)), 32usize, '0')
+        }
+        let #7 place: Place = Place { trace: #6, span: pad_start(join(u64.text(#2)), 16usize, '0'), is_kept: true }
+        resume(Option[(Place, Time)].Some { _0: (#7, from_unix_millis(0i64)) })
+      }
+      end(#8 span: Span) => {
+        #1 = array_push_owned(#1, #8)
+        resume(())
+      }
+  }
+  (#9, array_share(#1))
+}
+fn at[T, E](#0 place: Place, #1 body: fn() -> T does (E, Trace)) does (E, Trace) handle #1() with #2 {
+  #2 handler: Trace
+    current() => resume(Option[Place].Some { _0: #0 })
+    begin(#3 parent: Option[Place]) => resume(perform Trace.begin(#3))
+    end(#4 span: Span) => resume(perform Trace.end(#4))
+}
+fn new_place(#0 parent: Option[Place]) does Random {
+  let #2 trace: String = match #0 {
+    Some{_0: #1 parent: Place} => #1.trace
+    None{} => hex(perform Random.bytes(16usize))
+  }
+  Place { trace: #2, span: hex(perform Random.bytes(8usize)), is_kept: true }
+}
+fn place_text(#0 place: Place) join("00-", #0.trace, "-", #0.span, "-", match #0.is_kept {
+  true => "01"
+  false => "00"
+})
+fn read_place(#0 text: String) {
+  let #1 parts: Array[String] = split(trim(#0), "-")
+  let (#6 version: String, #7 trace: String, #8 span: String, #9 flags: String) = match (get[String](#1, 0usize), get[String](#1, 1usize), get[String](#1, 2usize), get[String](#1, 3usize)) {
+    (Some{_0: #2 version: String}, Some{_0: #3 trace: String}, Some{_0: #4 span: String}, Some{_0: #5 flags: String}) => (#2, #3, #4, #5)
+    _ => return Option[Place].None { }
+  }
+  let #10 has_form: Bool = match match match is_hex(#6, 2usize) {
+    true => is_hex(#7, 32usize)
+    false => false
+  } {
+    true => is_hex(#8, 16usize)
+    false => false
+  } {
+    true => is_hex(#9, 2usize)
+    false => false
+  }
+  match match match not(#10) {
+    true => true
+    false => String.equal(#6, "ff")
+  } {
+    true => true
+    false => match String.equal(#6, "00") {
+      true => usize.not_equal(len[String](#1), 4usize)
+      false => false
+    }
+  } {
+    true => return Option[Place].None { }
+    false => ()
+  }
+  match match is_zero(#7) {
+    true => true
+    false => is_zero(#8)
+  } {
+    true => return Option[Place].None { }
+    false => ()
+  }
+  let #11 last: Char = array_element(chars(#9), 1usize)
+  Option[Place].Some { _0: Place { trace: #7, span: #8, is_kept: contains[Char] by {impl Eq for Char}(Array[Char].of('1', '3', '5', '7', '9', 'b', 'd', 'f'), #11) } }
+}
+fn is_hex(#0 text: String, #1 length: usize) {
+  let #2 characters: Array[Char] = chars(#0)
+  match usize.equal(len[Char](#2), #1) {
+    true => all[Char, ()](#2, fn(#3 character: Char) match is_digit(#3) {
+      true => true
+      false => match Char.greater_or_equal(#3, 'a') {
+        true => Char.less_or_equal(#3, 'f')
+        false => false
+      }
+    })
+    false => false
+  }
+}
+fn is_zero(#0 text: String) all[Char, ()](chars(#0), fn(#1 character: Char) Char.equal(#1, '0'))
+fn waiting_spans[T, E](#0 body: fn() -> T does (E, Waiting)) does E {
+  let mut #1 waiting: Array[Ended] = Array[Ended].of()
+  handle #0() with #3 {
+    #3 handler: Waiting
+      add(#2 ended: Ended) => {
+        match usize.less(len[Ended](#1), most_waiting()) {
+          true => {
+            #1 = array_push_owned(#1, #2)
+            ()
+          }
+          false => ()
+        }
+        resume(())
+      }
+      take() => {
+        let #4 all: Array[Ended] = array_share(#1)
+        #1 = Array[Ended].of()
+        resume(#4)
+      }
+  }
+}
+fn send_often(#0 url: String, #1 service: String, #2 is_over: Channel[Unit]) does (Waiting, Http, Async, Log) {
+  let mut #3 is_broken: Bool = false
+  defer {
+    send(#0, #1, #3)
+    ()
+  }
+  loop0 match impl Eq for Option[T].eq[Option[Unit]] by {impl Eq for Option[T][Unit] by {impl Eq for Unit}}(timeout[Option[Unit], ()](pause(), fn() does Async receive[Unit](#2)), Option[Option[Unit]].None { }) {
+    true => {
+      #3 = send(#0, #1, #3)
+      ()
+    }
+    false => break loop0
+  }
+}
+fn send(#0 url: String, #1 service: String, #2 was_broken: Bool) does (Waiting, Async, Http, Log) {
+  let #3 spans: Array[Ended] = perform Waiting.take()
+  match is_empty[Ended](#3) {
+    true => return #2
+    false => ()
+  }
+  let #4 request: Request = with_text(with_header[Request] by {impl HasHeaders for Request}(request(Method.Post { }, #0), "content-type", "application/json"), to_text(spans_json(#1, #3)))
+  let #6 sent: Option[Result[Response, HttpError]] = timeout[Result[Response, HttpError], Http](patience(), fn() does (Async, Http) try #5 handler: Fail[HttpError] send(#4) with #5)
+  let #10 problem: Option[String] = match #6 {
+    Some{_0: Ok{_0: #7 response: Response}} if is_ok(#7) => Option[String].None { }
+    Some{_0: Ok{_0: #8 response: Response}} => Option[String].Some { _0: join("`", #0, "` answered with status ", u16.text(#8.status)) }
+    Some{_0: Err{_0: #9 error: HttpError}} => Option[String].Some { _0: join(impl Display for HttpError.display(#9)) }
+    None{} => Option[String].Some { _0: join("`", #0, "` did not answer in ", impl Display for Duration.display(patience())) }
+  }
+  match #10 {
+    Some{_0: #11 problem: String} if not(#2) => warning("traces cannot be sent and are lost", Array[Field].of(field[String] by {impl Encode for String}("problem", #11)))
+    None{} if #2 => info("traces are sent again", Array[Field].of())
+    _ => ()
+  }
+  is_some[String](#10)
+}
+fn spans_json(#0 service: String, #1 spans: Array[Ended]) {
+  let #2 named: Json = attribute("service.name", Json.Text { _0: #0 })
+  let #3 resource: Json = Json.Object { _0: Array[(String, Json)].of(("attributes", Json.List { _0: Array[Json].of(#2) })) }
+  let #4 scope: Json = Json.Object { _0: Array[(String, Json)].of(("name", Json.Text { _0: "asterion" })) }
+  let #5 of_scope: Json = Json.Object { _0: Array[(String, Json)].of(("scope", #4), ("spans", Json.List { _0: map[Ended, Json, ()](#1, span_json) })) }
+  let #6 of_resource: Json = Json.Object { _0: Array[(String, Json)].of(("resource", #3), ("scopeSpans", Json.List { _0: Array[Json].of(#5) })) }
+  Json.Object { _0: Array[(String, Json)].of(("resourceSpans", Json.List { _0: Array[Json].of(#6) })) }
+}
+fn span_json(#0 ended: Ended) {
+  let #1 span: Span = #0.span
+  let #2 kind: f64 = match #1.kind {
+    Internal{} => 1.0f64
+    Server{} => 2.0f64
+  }
+  let #4 attributes: Array[Json] = map[Field, Json, ()](#1.fields, fn(#3 field: Field) attribute(name(#3), value(#3)))
+  let mut #5 fields: Array[(String, Json)] = Array[(String, Json)].of(("traceId", Json.Text { _0: #1.place.trace }), ("spanId", Json.Text { _0: #1.place.span }), ("name", Json.Text { _0: #1.name }), ("kind", Json.Number { _0: #2 }), ("startTimeUnixNano", nanos(#1.start)), ("endTimeUnixNano", nanos(#0.end)), ("attributes", Json.List { _0: #4 }))
+  match #1.parent {
+    Some{_0: #6 parent: String} => {
+      #5 = array_push_owned(#5, ("parentSpanId", Json.Text { _0: #6 }))
+      ()
+    }
+    _ => ()
+  }
+  match #1.has_failed {
+    true => {
+      #5 = array_push_owned(#5, ("status", Json.Object { _0: Array[(String, Json)].of(("code", Json.Number { _0: 2.0f64 })) }))
+      ()
+    }
+    false => ()
+  }
+  Json.Object { _0: array_share(#5) }
+}
+fn nanos(#0 time: Time) Json.Text { _0: join(i64.text(unix_millis(#0)), "000000") }
+fn attribute(#0 name: String, #1 value: Json) {
+  let #3 typed: (String, Json) = match #1 {
+    Text{_0: _} => ("stringValue", #1)
+    Boolean{_0: _} => ("boolValue", #1)
+    Number{_0: #2 number: f64} if match f64.equal(#2, trunc(#2)) {
+      true => f64.less(abs(#2), 1000000000000000.0f64)
+      false => false
+    } => ("intValue", Json.Text { _0: to_text(#1) })
+    Number{_0: _} => ("doubleValue", #1)
+    (Null{} | List{_0: _} | Object{_0: _}) => ("stringValue", Json.Text { _0: to_text(#1) })
+  }
+  Json.Object { _0: Array[(String, Json)].of(("key", Json.Text { _0: #0 }), ("value", Json.Object { _0: Array[(String, Json)].of(#3) })) }
+}
 fn impl Decode for Uuid.decode(#0 json: Json) does Fail[DecodeError] checked[String, Uuid, UuidError] by {impl Display for UuidError}(impl Decode for String.decode(#0), parse)
 fn impl Display for Uuid.display(#0 self: Uuid) {
   let wrapped(#1 text: String) = #0
@@ -12616,6 +13426,51 @@ impl HasHeaders for Response {
   header_list = impl HasHeaders for Response.header_list
   with_header_list = impl HasHeaders for Response.with_header_list
 }
+impl Eq for Level {
+  eq = impl Eq for Level.eq
+}
+impl Ord for Level {
+  compare = impl Ord for Level.compare
+  Eq = impl Eq for Level
+}
+impl Debug for Level {
+  debug = impl Debug for Level.debug
+}
+impl Display for Level {
+  display = impl Display for Level.display
+}
+impl Eq for Entry {
+  eq = impl Eq for Entry.eq
+}
+impl Debug for Entry {
+  debug = impl Debug for Entry.debug
+}
+impl Eq for Shape {
+  eq = impl Eq for Shape.eq
+}
+impl Debug for Shape {
+  debug = impl Debug for Shape.debug
+}
+impl Eq for Field {
+  eq = impl Eq for Field.eq
+}
+impl Debug for Field {
+  debug = impl Debug for Field.debug
+}
+impl Debug for Secret[T][T] {
+  debug = impl Debug for Secret[T].debug[T]
+}
+impl Decode for Secret[T][T: Decode] {
+  decode = impl Decode for Secret[T].decode[T] by {#0}
+  is_text = Decode.is_text[Secret[T]] by {own}
+  can_be_null = impl Decode for Secret[T].can_be_null[T] by {#0}
+}
+impl Eq for Metric {
+  eq = impl Eq for Metric.eq
+}
+impl Eq for Kind {
+  eq = impl Eq for Kind.eq
+}
 impl Eq for NetError {
   eq = impl Eq for NetError.eq
 }
@@ -12917,6 +13772,24 @@ impl Eq for Load[C][C: Eq] {
 }
 impl Debug for Load[C][C: Debug] {
   debug = impl Debug for Load[C].debug[C] by {#0}
+}
+impl Eq for Place {
+  eq = impl Eq for Place.eq
+}
+impl Debug for Place {
+  debug = impl Debug for Place.debug
+}
+impl Eq for SpanKind {
+  eq = impl Eq for SpanKind.eq
+}
+impl Debug for SpanKind {
+  debug = impl Debug for SpanKind.debug
+}
+impl Eq for Span {
+  eq = impl Eq for Span.eq
+}
+impl Debug for Span {
+  debug = impl Debug for Span.debug
 }
 impl Eq for Uuid {
   eq = impl Eq for String.eq
