@@ -668,6 +668,59 @@ In `expr`, every word that is not a keyword or a function is the name of an attr
 
 `options_from_env` takes the region from `AWS_REGION` and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or from the container or the virtual machine that the program runs in. `AWS_ENDPOINT_URL_DYNAMODB` is the address of a DynamoDB for tests. A test needs none: `dynamo.answered` handles `Dynamo` with a function. `examples/links_database` is a web service with all of this.
 
+### What a Service Says
+`std/log` writes what a program does. Code performs the effect `Log`, so its type shows that it logs, and `main` decides where the entries go:
+
+```ml
+import std/clock with Clock
+import std/console with StandardError
+import std/log with Log
+
+fn place(item: String, count: i32) -> Unit does Log {
+  log.info("order placed", [log.field("item", item), log.field("count", count)])
+}
+
+fn main() -> Unit does StandardError, Clock {
+  with log.to_standard_error(Info, ByTerminal)
+  with log.with_fields([log.field("shop", "Lund")])
+  place("tea", 2)
+}
+```
+
+In a terminal, that is `2026-12-22T08:57:16.004Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON with `time`, `level`, `message`, and `fields`. The levels are `log.detail`, `log.info`, `log.warning`, and `log.error`, and entries below the level that `main` names are left out. A field takes any value with `Encode`. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. In a test, `log.collected` gives the entries as values.
+
+A password that must never be seen has the type `Secret[String]`. A program that puts one into a field, into a text, or into JSON does not compile, and `log.reveal` gives the value where it is needed.
+
+`std/metrics` counts and measures. A counter, a gauge, or a histogram is a value at the top of a file, with the names of its labels, and `metrics.page()` is the answer to Prometheus:
+
+```ml
+import std/http with Request, Response
+import std/metrics with Counter, Metrics
+
+let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item"])
+
+fn answer(request: Request) -> Response does Metrics {
+  if request.path() == "/metrics" { return metrics.page() }
+  metrics.count(orders, ["tea"])
+  http.response(201, "placed")
+}
+```
+
+`std/trace` says which parts the work for a request has and how long each took: `with trace.span("ask the stock", [])` makes the rest of a block a span. `with trace.passed_on` lets the requests of the rest carry the trace on to other services. `trace.sent_to` in `main` sends all spans to an OpenTelemetry Collector or to Jaeger, and `trace.ignored` to nobody.
+
+Each of the three has a function `request` for the code of one request. This service writes a line for each request, measures it, and has it as a span:
+
+```ml
+http.serve("127.0.0.1:8084", fn(request) {
+  with log.request(request)
+  with metrics.request(request)
+  with trace.request(request)
+  answer(request)
+})
+```
+
+If the request has a `request-id`, all entries that its code writes have it too. A failure is answered with status 500, and its text is in the entry. `examples/orders_database` has all of this.
+
 ## 8. Pages
 `asterion new --page hello` writes a page of its own, without the library of this part: `src/main.ast` has a `main` and a test, and `src/page.js` has the few lines of JavaScript that put text and a button on the page. `asterion dev hello` serves it. That is the smallest page, and it needs nothing else. The pages below are written with the library `ui` instead, which is an example package of this repository (`examples/ui`) and not a published library. A package that uses it needs `ui` as a dependency, with the `path` to that folder, and names it under `[trust]` (part 11), because the page reaches the foreign code of `ui`. In the `asterion.toml` of such a package, with this repository next to it:
 

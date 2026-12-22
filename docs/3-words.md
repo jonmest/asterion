@@ -96,6 +96,12 @@ Every technical word we use, sorted by where you meet it.
 | **Partition key**, **sort key**, **index** | The one or two attributes that name an item of DynamoDB. A query reads the items with one partition key in the order of their sort keys. An *index* is the same table with another key |
 | **Placeholder** | A short name such as `:v0` in the text of a request, which says where a value belongs that is sent next to the text |
 | **Digest**, **SHA-256**, **HMAC** | A *digest* is a few bytes made of many, so that any change of the many changes it, and nobody can find other bytes with the same one. SHA-256 makes one of 32 bytes. HMAC makes one with a secret key, which shows that the sender knows the key. `std/crypto/digest` has both |
+| **Log**, **entry**, **field** | What a program writes about its work. An *entry* has a level, which says how much it matters, a message, and *fields*, which are names with values. `std/log` writes them |
+| **Standard error** | The second output of a program, for what is about its work and not its result. A terminal shows both |
+| **Prometheus**, **label** | A server that reads the measurements of services from a page of theirs every few seconds and keeps them. A *label* is a name with a value that tells the numbers of one measurement apart, such as `status="404"` |
+| **Counter**, **gauge**, **histogram** | A number that only grows, a number that goes up and down, and how often values were in each of several ranges |
+| **Trace**, **span**, **`traceparent`** | A *span* is a named piece of work with its start and its end, and a *trace* is all spans that belong to one request, also those of other services. The header `traceparent` names both on the way from one service to the next |
+| **OpenTelemetry**, **collector**, **OTLP** | A standard for traces and measurements, the program that takes them from services, and the form in which they are sent to it. Jaeger is a program that takes and shows traces |
 | **Pool** | Connections that are kept open and used again |
 | **rustls**, **ring** | A Rust library for TLS, and the library of cryptography in Rust, C, and assembly under it |
 | **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
