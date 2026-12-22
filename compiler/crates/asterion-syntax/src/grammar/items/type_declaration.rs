@@ -4,7 +4,7 @@ use asterion_spec::SpecRule;
 
 use crate::SyntaxKind;
 use crate::grammar::deriving::{self, Named};
-use crate::grammar::items::generics;
+use crate::grammar::items::declarations::generics;
 use crate::grammar::{atoms, types};
 use crate::parser::{Marker, NameCase, Parser};
 
