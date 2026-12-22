@@ -71,9 +71,10 @@ statement   = "let" ( "mut" lower | pattern ) [ ":" type ] "=" expr [ "else" blo
             | "with" [ closure_param { "," closure_param } "=" ] expr
             | body ;
 body        = assignment | expr ;
-assignment  = lower { "." lower | "." digits | "[" expr "]" } "=" expr ;
+assignment  = lower { "." lower | "." digits | "[" expr "]" }
+              ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ) expr ;
 ```
-- **[GRM-10]** An assignment may appear only as a statement, the body of a match arm or handler clause, or the body of a closure. It SHALL NOT appear inside a larger expression.
+- **[GRM-10]** An assignment, with `=` or with an operator such as `+=`, may appear only as a statement, the body of a match arm or handler clause, or the body of a closure. It SHALL NOT appear inside a larger expression.
 
 ## 5. Expressions
 ```ebnf

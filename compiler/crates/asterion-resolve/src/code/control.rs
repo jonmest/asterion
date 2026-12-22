@@ -8,7 +8,17 @@ use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::body::{BodyLowering, Surrounding};
-use crate::code::tree::{Arm, Clause, Expr, ExprId, ReturnClause, Statement};
+use crate::code::expressions;
+use crate::code::tree::{Arm, BinaryOperator, Clause, Expr, ExprId, ReturnClause, Statement};
+
+/// What an assignment calculates before it (EXP-54). One with `=` does not calculate.
+const ASSIGNING: &[(SyntaxKind, BinaryOperator)] = &[
+    (SyntaxKind::PlusEq, BinaryOperator::Add),
+    (SyntaxKind::MinusEq, BinaryOperator::Subtract),
+    (SyntaxKind::StarEq, BinaryOperator::Multiply),
+    (SyntaxKind::SlashEq, BinaryOperator::Divide),
+    (SyntaxKind::PercentEq, BinaryOperator::Remainder),
+];
 
 impl BodyLowering<'_> {
     pub(crate) fn control(&mut self, expr: &ast::Expr, node: NodeId) -> Expr {
@@ -161,7 +171,18 @@ impl BodyLowering<'_> {
                 self.used.remove(&local);
             }
         }
-        let value = self.optional_expr(assignment.value().as_ref(), node);
+        let operator = expressions::operator(assignment, ASSIGNING);
+        let left = operator.map(|_| self.add(Expr::Current(place), self.expressions[place].node));
+        let mut value = self.optional_expr(assignment.value().as_ref(), node);
+        if let (Some(operator), Some(left)) = (operator, left) {
+            let right = value;
+            let calculated = Expr::Binary {
+                operator,
+                left,
+                right,
+            };
+            value = self.add(calculated, node);
+        }
         self.add(Expr::Assign { place, value }, node)
     }
 

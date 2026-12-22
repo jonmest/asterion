@@ -391,14 +391,19 @@ fn is_operator(kind: SyntaxKind) -> bool {
             | SyntaxKind::Lt
             | SyntaxKind::LtEq
             | SyntaxKind::Minus
+            | SyntaxKind::MinusEq
             | SyntaxKind::Percent
+            | SyntaxKind::PercentEq
             | SyntaxKind::Pipe
             | SyntaxKind::PipeGt
             | SyntaxKind::PipePipe
             | SyntaxKind::Plus
+            | SyntaxKind::PlusEq
             | SyntaxKind::Question
             | SyntaxKind::Slash
+            | SyntaxKind::SlashEq
             | SyntaxKind::Star
+            | SyntaxKind::StarEq
     )
 }
 

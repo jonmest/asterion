@@ -68,14 +68,14 @@ A function whose body is one expression can write it after `=` instead of in bra
 fn is_free(order: Order) -> Bool = order.total == 0
 ```
 
-`let` gives a value a name, and `let mut` makes a variable that can get another value later. `if` and `match` are values. `for` goes through an array, a map, or a range such as `0..n`, and `while` goes on as long as its condition is true:
+`let` gives a value a name, and `let mut` makes a variable that can get another value later. `sum += number` means `sum = sum + number`, and `-=`, `*=`, `/=`, and `%=` work the same way, also for a field, as in `state.count += 1`, and for a position in an array, as in `counts[i] += 1`. `if` and `match` are values. `for` goes through an array, a map, or a range such as `0..n`, and `while` goes on as long as its condition is true:
 
 ```ml
 fn sum_of_even(numbers: Array[i32]) -> i32 {
   let mut sum = 0
   for number in numbers {
     if number % 2 != 0 { continue }   // `break` ends the loop, and `return` the function
-    sum = sum + number
+    sum += number
   }
   sum
 }
@@ -533,7 +533,7 @@ fn fail_to_add() -> Unit does Async {
   let mut total = 0
   async.scope(fn(s) {
     s.start {
-      total = total + 1
+      total += 1
     }
   })
 }
@@ -557,7 +557,7 @@ fn count_visits() -> i32 does Async {
     count
   }) {
     Counter.add(amount) => {
-      count = count + amount
+      count += amount
       resume(())
     }
   }
@@ -621,7 +621,7 @@ fn total(count: i32) -> i32 does Async {
       let _ = try for n in 1..=count { numbers.send(n) }
     }
     let mut sum = 0
-    while let Some(n) = numbers.receive() { sum = sum + n }
+    while let Some(n) = numbers.receive() { sum += n }
     sum
   })
 }
@@ -783,7 +783,7 @@ fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
   let mut visits = 0
   handle http.serve("127.0.0.1:8080", visits()) {
     Visits.next() => {
-      visits = visits + 1
+      visits += 1
       resume(visits)
     }
   }
@@ -801,7 +801,7 @@ fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
     while true {
       send(events.json(second))
       Async.sleep(Duration.seconds(1))
-      second = second + 1
+      second += 1
     }
   })
 }
@@ -818,7 +818,7 @@ fn upload(request: Request) -> Response does HttpParts, Fail[HttpError], Fail[Re
     let mut size = 0
     let mut bytes = next()
     while !bytes.is_empty() {
-      size = size + bytes.len()
+      size += bytes.len()
       bytes = next()
     }
     sizes = sizes.push("${part.file.unwrap_or(part.name)}: ${size}")
@@ -1488,7 +1488,7 @@ An operation can also give values over time: the notes page shows a note that an
 // channel.
 let mut version: u64 = 0
 let publish = fn(change: Change) {
-  version = version + 1
+  version += 1
   changes.publish(Versioned { version, value: change })
 }
 handle body() {
@@ -1700,7 +1700,7 @@ fn use(count: local i32) -> i32 { plain(count) + count }
 
 fn total(items: local Array[i32]) -> i32 {
   let mut sum = 0
-  for item in items { sum = sum + item }
+  for item in items { sum += item }
   sum
 }
 ```

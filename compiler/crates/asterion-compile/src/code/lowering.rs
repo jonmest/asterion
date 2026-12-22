@@ -77,6 +77,8 @@ pub(crate) struct Lowering<'code, 'program> {
     pub(crate) variables: Arena<Variable>,
     /// The variables in Core for those in the code.
     known: UnorderedMap<LocalId, VariableId>,
+    /// What reads the places of the assignments around the code that calculate (EXP-54).
+    pub(crate) current: UnorderedMap<ExprId, asterion_core::ExprId>,
     /// The handlers of `try` and `handle` around the code, in the same function or closure. The innermost is the
     /// last one.
     pub(crate) handlers: Vec<Handler>,
@@ -111,6 +113,7 @@ pub(crate) fn body(
         patterns: Arena::default(),
         variables: Arena::default(),
         known: UnorderedMap::default(),
+        current: UnorderedMap::default(),
         handlers: Vec::new(),
         loops: Vec::new(),
         loop_count: 0,

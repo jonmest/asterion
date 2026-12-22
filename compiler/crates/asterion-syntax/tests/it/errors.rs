@@ -105,8 +105,14 @@ fn operators_and_brackets_of_other_languages_say_what_to_write() {
         ("let a = not b", 1, "there is no `not`; write `!`"),
         ("if a === b { 1 }", 1, "there is no `===`; write `==`"),
         ("a !== b", 1, "there is no `!==`; write `!=`"),
-        ("i++", 1, "write `value = value + 1`"),
-        ("for i in a { i-- }", 1, "write `value = value - 1`"),
+        ("i++", 1, "there is no `++`; write `i += 1`"),
+        ("for i in a { n.b-- }", 1, "write `n.b -= 1`"),
+        (
+            "ok &&= b",
+            1,
+            "there is no `&&=`; write `value = value && ...`",
+        ),
+        ("a + = 1", 1, "write `+=` without a space in it"),
         ("a ** 2 + 1", 1, "write `value.pow(3)`"),
         (
             "let a = b > 1 ? 2 : 3",
@@ -516,12 +522,25 @@ fn a_record_without_its_type_name_says_to_write_one() {
     assert_eq!(errors(Entry::Fragment, code), expected);
 }
 
-// [GRM-21]
+// [EXP-54], [GRM-10]
 #[test]
-fn a_compound_assignment_says_to_write_the_variable_twice() {
-    let code = "x += 1";
-    let expected = "1:3 GRM-21 there is no `+=`; write `value = value + ...`\n";
-    assert_eq!(errors(Entry::Fragment, code), expected);
+fn an_assignment_in_an_expression_gives_one_error() {
+    let inside = "an assignment is a statement of its own and has no value";
+    for code in [
+        "let a = b += 1",
+        "let a = b = 1",
+        "a = b = 1",
+        "a += b -= 1",
+        "f(a += 1)",
+        "[a *= 2]",
+        "if a += 1 { b }",
+    ] {
+        let found = errors(Entry::Fragment, code);
+        assert_eq!(found.lines().count(), 1, "{code}\n{found}");
+        assert!(found.contains(inside), "{code}\n{found}");
+    }
+    let other = "only variables and their fields and elements can be assigned";
+    assert!(errors(Entry::Fragment, "f() += 1").contains(other));
 }
 
 // [MOD-22]

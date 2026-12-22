@@ -47,6 +47,7 @@
   - Arithmetic: `+`, `-`, `*`, `/`, `%`
   - Comparison: `==`, `!=`, `<`, `<=`, `>`, `>=`
   - Logical: `&&`, `||`, `!`
+  - Assignment (`[EXP-54]`): `+=`, `-=`, `*=`, `/=`, `%=`
 - **[LEX-24]** The lexer SHALL NOT support user-defined custom infix operators in v1.
 
 ## 8. Line Termination

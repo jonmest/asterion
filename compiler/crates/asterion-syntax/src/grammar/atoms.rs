@@ -6,7 +6,7 @@ use super::expressions::{Shape, Value};
 use super::{control, expressions, patterns, records, statements, types};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
-use crate::parser::{Completed, Context, NameCase, Parser, Spacing};
+use crate::parser::{Completed, Context, NO_VALUE, NameCase, Parser, Spacing};
 
 type Atom = fn(&mut Parser<'_>) -> Completed;
 
@@ -186,18 +186,21 @@ pub(super) fn element(p: &mut Parser<'_>) {
         return;
     }
     let value = expressions::expr(p);
-    if p.at(SyntaxKind::Eq) {
-        p.error(
-            SpecRule::GRM_10,
-            "an assignment is a statement; use `==` to compare",
-        );
-        if let Some(value) = value {
-            // Read as the comparison that was meant.
-            let comparison = value.node.precede(p);
-            p.bump_as(SyntaxKind::EqEq);
-            expressions::expr(p);
-            comparison.complete(p, SyntaxKind::BinaryExpr);
-        }
+    if !statements::at_assignment(p) {
+        return;
+    }
+    let message = if p.at(SyntaxKind::Eq) {
+        "an assignment is a statement; use `==` to compare"
+    } else {
+        NO_VALUE
+    };
+    p.error(SpecRule::GRM_10, message);
+    if let Some(value) = value {
+        // Read as the comparison that was meant.
+        let comparison = value.node.precede(p);
+        p.bump_as(SyntaxKind::EqEq);
+        expressions::expr(p);
+        comparison.complete(p, SyntaxKind::BinaryExpr);
     }
 }
 

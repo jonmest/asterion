@@ -80,8 +80,12 @@ pub enum SyntaxKind {
     LtEq,
     /// `-`
     Minus,
+    /// `-=`
+    MinusEq,
     /// `%`
     Percent,
+    /// `%=`
+    PercentEq,
     /// `|`
     Pipe,
     /// `|>`
@@ -90,6 +94,8 @@ pub enum SyntaxKind {
     PipePipe,
     /// `+`
     Plus,
+    /// `+=`
+    PlusEq,
     /// `?`
     Question,
     /// `}`
@@ -102,8 +108,12 @@ pub enum SyntaxKind {
     Semicolon,
     /// `/`
     Slash,
+    /// `/=`
+    SlashEq,
     /// `*`
     Star,
+    /// `*=`
+    StarEq,
     /// `_`
     Underscore,
     /// `Self`
@@ -420,18 +430,23 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::Lt, "`<`"),
     (SyntaxKind::LtEq, "`<=`"),
     (SyntaxKind::Minus, "`-`"),
+    (SyntaxKind::MinusEq, "`-=`"),
     (SyntaxKind::Percent, "`%`"),
+    (SyntaxKind::PercentEq, "`%=`"),
     (SyntaxKind::Pipe, "`|`"),
     (SyntaxKind::PipeGt, "`|>`"),
     (SyntaxKind::PipePipe, "`||`"),
     (SyntaxKind::Plus, "`+`"),
+    (SyntaxKind::PlusEq, "`+=`"),
     (SyntaxKind::Question, "`?`"),
     (SyntaxKind::RBrace, "`}`"),
     (SyntaxKind::RBracket, "`]`"),
     (SyntaxKind::RParen, "`)`"),
     (SyntaxKind::Semicolon, "`;`"),
     (SyntaxKind::Slash, "`/`"),
+    (SyntaxKind::SlashEq, "`/=`"),
     (SyntaxKind::Star, "`*`"),
+    (SyntaxKind::StarEq, "`*=`"),
     (SyntaxKind::Underscore, "`_`"),
     (SyntaxKind::SelfTypeKw, "`Self`"),
     (SyntaxKind::BreakKw, "`break`"),
@@ -624,8 +639,13 @@ pub(crate) const PUNCTUATION: &[(&str, SyntaxKind)] = &[
     ("=>", SyntaxKind::FatArrow),
     (">=", SyntaxKind::GtEq),
     ("<=", SyntaxKind::LtEq),
+    ("-=", SyntaxKind::MinusEq),
+    ("%=", SyntaxKind::PercentEq),
     ("|>", SyntaxKind::PipeGt),
     ("||", SyntaxKind::PipePipe),
+    ("+=", SyntaxKind::PlusEq),
+    ("/=", SyntaxKind::SlashEq),
+    ("*=", SyntaxKind::StarEq),
     ("@", SyntaxKind::At),
     ("!", SyntaxKind::Bang),
     (":", SyntaxKind::Colon),

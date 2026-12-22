@@ -19,6 +19,9 @@ const CLOSING: TokenSet = TokenSet::new(&[
     SyntaxKind::InterpolationEnd,
 ]);
 
+/// About an assignment in a larger expression (GRM-10).
+pub(crate) const NO_VALUE: &str = "an assignment is a statement of its own and has no value";
+
 /// Keywords that can only start a declaration.
 const DECLARATION: TokenSet = TokenSet::new(&[
     SyntaxKind::ImportKw,
@@ -98,11 +101,15 @@ impl Parser<'_> {
         let reported = self.missing_line_end.replace(self.position);
         // One message is enough for a line on which several are missing.
         if !reported.is_some_and(|reported| self.is_same_line_as(reported)) {
-            let found = self.found();
-            self.error(
-                SpecRule::GRM_01,
-                format!("expected a new line or `;` before {found}"),
-            );
+            if self.current().is_assignment() {
+                self.error(SpecRule::GRM_10, NO_VALUE);
+            } else {
+                let found = self.found();
+                self.error(
+                    SpecRule::GRM_01,
+                    format!("expected a new line or `;` before {found}"),
+                );
+            }
         }
         // After a block, and before an arm, it is clear that the next one starts here.
         let is_clear = self.position > 0 && self.previous_text() == "}" || self.at_arm();

@@ -5,7 +5,12 @@ use asterion_spec::SpecRule;
 use super::expressions::{self, Shape, Value};
 use super::{SEMICOLON, patterns, types};
 use crate::SyntaxKind;
-use crate::parser::{Completed, NameCase, Parser, Spacing};
+use crate::parser::{Completed, NO_VALUE, NameCase, Parser, Spacing};
+
+/// Whether the current token makes an assignment of the expression before it.
+pub(super) fn at_assignment(p: &Parser<'_>) -> bool {
+    p.current().is_assignment() && !p.at_new_statement()
+}
 
 /// What [`body`] found.
 #[derive(Debug, Clone, Copy)]
@@ -33,7 +38,7 @@ pub(super) fn function_body(p: &mut Parser<'_>) {
     let Some(value) = expressions::expr(p) else {
         return;
     };
-    if p.continues_with(SyntaxKind::Eq) {
+    if at_assignment(p) {
         p.error(
             SpecRule::EXP_26,
             "the body after `=` is one expression, and an assignment is a statement; write the \
@@ -262,7 +267,7 @@ fn keyword_bind(p: &mut Parser<'_>) {
 /// An expression or an assignment (GRM-10).
 pub(super) fn body(p: &mut Parser<'_>) -> Option<Body> {
     let Value { node, shape } = expressions::expr(p)?;
-    if !p.continues_with(SyntaxKind::Eq) {
+    if !at_assignment(p) {
         return Some(Body::Value(node));
     }
     if !matches!(shape, Shape::Name | Shape::Place) {
@@ -274,6 +279,13 @@ pub(super) fn body(p: &mut Parser<'_>) -> Option<Body> {
     let assignment = node.precede(p);
     p.bump();
     expressions::expr(p);
+    if at_assignment(p) {
+        p.error(SpecRule::GRM_10, NO_VALUE);
+        let error = p.start();
+        p.bump();
+        expressions::expr(p);
+        error.complete(p, SyntaxKind::Error);
+    }
     assignment.complete(p, SyntaxKind::Assignment);
     Some(Body::Assignment)
 }

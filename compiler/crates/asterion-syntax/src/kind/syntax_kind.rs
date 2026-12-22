@@ -30,6 +30,21 @@ impl SyntaxKind {
         TokenSet::new(&[Self::LineComment, Self::DocComment, Self::BlockComment]).contains(self)
     }
 
+    /// Whether a token stands between a place and its new value: `=`, or an operator with it
+    /// (GRM-10).
+    #[must_use]
+    pub const fn is_assignment(self) -> bool {
+        TokenSet::new(&[
+            Self::Eq,
+            Self::PlusEq,
+            Self::MinusEq,
+            Self::StarEq,
+            Self::SlashEq,
+            Self::PercentEq,
+        ])
+        .contains(self)
+    }
+
     /// Whether this token is one of the words that cannot be a name.
     pub(crate) fn is_keyword_token(self) -> bool {
         KEYWORDS.iter().any(|(_, kind)| *kind == self)

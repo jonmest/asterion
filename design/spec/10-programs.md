@@ -687,7 +687,7 @@ Each effect is in the module of the standard library with its name, such as `std
       let mut total: usize = 0
       let mut part = next()
       while !part.is_empty() {
-        total = total + part.len()
+        total += part.len()
         part = next()
       }
       http.response(200, "${total} bytes")
