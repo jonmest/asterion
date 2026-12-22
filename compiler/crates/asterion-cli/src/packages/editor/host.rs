@@ -5,18 +5,18 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use asterion_compile::{Package, PackedError, Source};
-use asterion_lsp::{Host, Loaded, Unreadable};
+use asterion_lsp::{Host, Loaded, Role, Unreadable};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use crate::build::packed;
 use crate::disk;
-use crate::packages::editor::copies::Copies;
+use crate::packages::editor::copies::{self, Copies};
 use crate::packages::manifest;
 use crate::packages::offers;
 use crate::packages::search::{self, Keep};
 use crate::packages::version::Version;
 use crate::packages::workspace;
-use crate::program::{self, Files};
+use crate::program::{self, Files, library};
 
 /// The disk, as the language server sees it.
 #[derive(Default)]
@@ -31,8 +31,19 @@ const A_MOMENT: Timespec = Timespec {
     tv_nsec: 5_000_000,
 };
 
+/// How long the server waits before it does what takes up to a second, as somebody who types would
+/// wait for it.
+const A_PAUSE: Timespec = Timespec {
+    tv_sec: 0,
+    tv_nsec: 500_000_000,
+};
+
 impl Host for Disk {
     fn packages(&mut self, path: &Path) -> Result<Loaded, Unreadable> {
+        let full = self.real_path(path);
+        if let Some(root) = library::around(&full) {
+            return self.library(root);
+        }
         let root = package_of(path)?;
         let mut messages = Vec::new();
         let read = read(&root, &mut messages);
@@ -49,7 +60,11 @@ impl Host for Disk {
                         .to_string_lossy()
                         .into_owned();
                 }
-                Ok(Loaded { root, packages })
+                Ok(Loaded {
+                    root,
+                    packages,
+                    role: Role::Program,
+                })
             }
             Ok(None) => Err(failed()),
             Err(error) => Err(Unreadable::Packages(format!("{}: {error}", root.display()))),
@@ -70,12 +85,17 @@ impl Host for Disk {
     }
 
     fn has_input(&mut self) -> bool {
-        let input = io::stdin();
-        let mut heard = [PollFd::new(&input, PollFlags::IN)];
-        poll(&mut heard, Some(&A_MOMENT)).is_ok_and(|heard| heard > 0)
+        has_input_within(&A_MOMENT)
+    }
+
+    fn is_busy(&mut self) -> bool {
+        has_input_within(&A_PAUSE)
     }
 
     fn workspace_files(&mut self, path: &Path) -> Vec<PathBuf> {
+        if library::around(path).is_some() {
+            return Vec::new();
+        }
         let Ok(root) = package_of(path) else {
             return Vec::new();
         };
@@ -96,6 +116,45 @@ impl Host for Disk {
     fn library_folder(&mut self) -> Option<PathBuf> {
         self.copies.write()
     }
+}
+
+impl Disk {
+    /// The modules of the standard library in the folder `root`.
+    fn library(&mut self, root: PathBuf) -> Result<Loaded, Unreadable> {
+        let mut messages = Vec::new();
+        let sources = match library::sources(&root, &mut messages) {
+            Ok(Some(sources)) => sources,
+            Ok(None) => {
+                let messages = String::from_utf8_lossy(&messages);
+                return Err(Unreadable::Packages(messages.trim_end().to_owned()));
+            }
+            Err(error) => {
+                let message = format!("{}: {error}", root.display());
+                return Err(Unreadable::Packages(message));
+            }
+        };
+        self.copies.open(&root);
+        let role = match copies::version_of(&root) {
+            Some(_) => Role::LibraryCopy,
+            None => Role::Library,
+        };
+        let package = Package {
+            sources,
+            ..Package::default()
+        };
+        Ok(Loaded {
+            root,
+            packages: vec![package],
+            role,
+        })
+    }
+}
+
+/// Whether the editor sends something in this time.
+fn has_input_within(time: &Timespec) -> bool {
+    let input = io::stdin();
+    let mut heard = [PollFd::new(&input, PollFlags::IN)];
+    poll(&mut heard, Some(time)).is_ok_and(|heard| heard > 0)
 }
 
 /// The folder of the package of a file: the nearest folder above it with an `asterion.toml`. A

@@ -19,6 +19,8 @@ pub(crate) type UriOf<'workspace> = dyn Fn(&str) -> Option<String> + 'workspace;
 pub(crate) struct Shown<'workspace> {
     pub(crate) uri_of: &'workspace UriOf<'workspace>,
     pub(crate) encoding: Encoding,
+    /// Whether places where a program can stop get a hint.
+    pub(crate) has_hints: bool,
 }
 
 /// The diagnostics of each file of the package, by its address.
@@ -43,7 +45,8 @@ pub(crate) fn of(
         let converted = convert(compilation, diagnostic, span, shown);
         files.entry(uri).or_default().push(converted);
     }
-    for (file, source) in compilation.files.iter() {
+    let files_with_hints = compilation.files.iter().filter(|_| shown.has_hints);
+    for (file, source) in files_with_hints {
         let Some(uri) = (shown.uri_of)(source.path()) else {
             continue;
         };

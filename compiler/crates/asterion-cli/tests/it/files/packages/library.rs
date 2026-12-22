@@ -6,7 +6,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use crate::commands;
 use crate::files::folder;
-use crate::files::packages::lsp::Server;
+use crate::files::packages::lsp::{self, Server};
 
 const HOUR: Duration = Duration::from_secs(60 * 60);
 
@@ -168,11 +168,31 @@ fn a_copy_of_the_library_stays_while_a_program_uses_it() {
     let own = own(&cache);
     folder::rename(&own, &running);
     set_age(&running.join("used"), 25 * HOUR);
-    let second = started(&cache);
+    // The one of a version that is gone, of which the editor still has a file open.
+    let open = older(&cache, "0.0.9-aaaaaaaaaaaa", HOUR);
+    copy(&library(), &open.join("stdlib"));
+    let path = open.join("stdlib/path.ast");
+    let mut second = started(&cache);
     assert!(running.join("stdlib/prelude.ast").exists());
+    assert!(open.join("stdlib/prelude.ast").exists());
+
+    second.send(&lsp::opened(&path, &fs::read_to_string(&path).unwrap()));
+    let uri = format!("file://{}", fs::canonicalize(&path).unwrap().display());
+    second.send(&format!(
+        r#"{{"jsonrpc":"2.0","id":2,"method":"textDocument/documentSymbol","params":{{"textDocument":{{"uri":"{uri}"}}}}}}"#
+    ));
+    assert!(second.receive_with(r#""id":2"#).contains("join"));
+    set_age(&open.join("used"), 25 * HOUR);
+    // Another version is installed and writes its own copy.
+    folder::rename(&own, &cache.join("moved"));
+    let third = started(&cache);
+    assert!(running.join("stdlib/prelude.ast").exists());
+    assert!(path.exists());
     drop((first, second));
 
-    folder::rename(&own, &cache.join("moved"));
+    folder::rename(&own, &cache.join("moved again"));
     drop(started(&cache));
     assert!(!running.exists());
+    assert!(!open.exists());
+    drop(third);
 }

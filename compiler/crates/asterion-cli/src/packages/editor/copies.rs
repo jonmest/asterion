@@ -29,6 +29,9 @@ const USED: &str = "used";
 /// How long nobody has used a copy that is removed.
 const UNUSED: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// How often a program that goes on says that it still uses a copy.
+const AGAIN: Duration = Duration::from_secs(60 * 60);
+
 /// How often a lock is tried that another program has, which only removes a few files.
 const TRIES: u32 = 50;
 const PAUSE: Duration = Duration::from_millis(20);
@@ -63,9 +66,21 @@ impl Copies {
         Some(folder)
     }
 
+    /// Says that a file of the library in `folder` is open, if that is such a copy.
+    pub(crate) fn open(&mut self, folder: &Path) {
+        if let Some(version) = version_of(folder) {
+            // The copy can be one that this user cannot change, which nothing removes either.
+            self.hold(version).ok();
+        }
+    }
+
     /// Locks the copy in the folder `version` until this program ends, and notes the time.
     fn hold(&mut self, version: &Path) -> io::Result<()> {
         let path = version.join(USED);
+        if self.used.contains_key(version) {
+            let is_long_ago = disk::stamp(&path).is_ok_and(|stamp| stamp.is_older_than(AGAIN));
+            return if is_long_ago { note(&path) } else { Ok(()) };
+        }
         for _ in 0..TRIES {
             let lock = disk::lock(&path, FlockOperation::NonBlockingLockShared)?;
             // Whoever had the lock may have removed the file.
@@ -83,6 +98,13 @@ impl Copies {
 /// Writes the file whose time says that a copy is used now.
 fn note(path: &Path) -> io::Result<()> {
     disk::write(path, b"asterion uses the files beside this one\n")
+}
+
+/// The folder of the version whose copy is in `folder`, if that is a copy.
+pub(crate) fn version_of(folder: &Path) -> Option<&Path> {
+    let version = folder.parent()?;
+    let is_copy = folder.file_name() == Some(OsStr::new(SOURCES));
+    (is_copy && has_name_of_version(version)).then_some(version)
 }
 
 /// Whether a folder is called as [`library_version`] says, for any version.

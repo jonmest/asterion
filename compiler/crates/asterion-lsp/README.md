@@ -28,6 +28,10 @@ messages on the given streams.
    `asterion_compile::analyze` and publishes diagnostics per file, clearing old ones when a file
    is fixed or closed. `workspace/dependents.rs` keeps the packages that use a changed one. They are
    checked after it, one at a time and only while the editor has sent nothing else.
+   `workspace/library.rs` is for files of the standard library itself (`Role::Library`, and
+   `Role::LibraryCopy` for one that is only read, whose problems are not shown). Only changed files are
+   compiled after each change, and all of them once the editor is quiet after a declaration changed.
+   Such an analysis can have a library of its own, so ask `Analyzed::library`, not the one of the server.
 4. **Answers.** `answers.rs` uses the analysis `Index` and `Compilation` for hover (type, name,
    declaration header, doc comment), definition (including files of the standard library that
    the host wrote to disk), outline, and formatting through `asterion-fmt`. `typing/` handles
@@ -98,7 +102,9 @@ Diagnostics are sent as `textDocument/publishDiagnostics` notifications.
 | Path | What is in it |
 |---|---|
 | `src/server.rs` | The message loop, lifecycle, capabilities, dispatch |
-| `src/workspace/documents.rs` | Open documents, package analyses, diagnostic publication |
+| `src/workspace/documents.rs` | Open documents, and which diagnostics each file has |
+| `src/workspace/analyses.rs` | What the compiler found out about packages, and finding a document in it |
+| `src/workspace/library.rs` | The standard library when its files are open themselves |
 | `src/answers.rs` | Hover, definition, outline, formatting, and code action answers |
 | `src/workspace/dependents.rs` | The packages that use a changed one |
 | `src/renaming/` | Every use of a name, rename with its check, and moved files |
@@ -143,7 +149,8 @@ for code that can panic and the quick fixes for them; `questions.rs` covers outl
 formatting; `requests.rs` covers references, highlights, inlay hints, folding ranges, workspace
 symbols, and semantic tokens; `completion.rs` covers completion and signature help even in broken
 code; `rename.rs` covers prepareRename and rename in one package, and `workspace/` everything across
-packages, where each test applies the answer and compiles the result; `more.rs` covers completion in
+packages, where each test applies the answer and compiles the result; `library.rs` covers files of the standard
+library that are open themselves; `more.rs` covers completion in
 imports and records and questions across packages and the standard library; `lifecycle.rs` covers
 protocol phases, encodings, malformed messages, and unknown request errors.
 
