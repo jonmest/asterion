@@ -1,5 +1,7 @@
 //! One standard library for many compilations.
 
+use std::collections::BTreeSet;
+
 use asterion_compile::{Compilation, Library, Origin, Source};
 
 use crate::program;
@@ -96,4 +98,62 @@ fn a_trait_of_the_program_does_not_change_the_standard_library() {
     let build = compile(&library, PROGRAMS[4]);
     assert_eq!(program::problems(&build), [""; 0]);
     assert!(build.program.is_some());
+}
+
+/// Programs that reach modules in different ways: by an import, by `deriving` without one, and by the
+/// methods of a type. The last one has a warning, whose advice can name any module.
+const REACHING: [&str; 4] = [
+    r#"
+import std/json
+
+fn main() -> Unit does Console { print_line(json.parse("[1]").debug()) }
+"#,
+    r"
+type Point = { x: i32 } deriving (Encode, Decode)
+
+fn main() -> Unit does Console { print_line(Point { x: 1 }.x.debug()) }
+",
+    r"
+fn main() -> Unit does Console { print_line([3, 1].sort().debug()) }
+",
+    r"
+import std/regex
+
+fn main() -> Unit does Console { print_line(1.debug()) }
+",
+];
+
+/// What a compilation says about a program.
+fn said(compilation: &Compilation) -> String {
+    let Compilation {
+        surface,
+        effects,
+        diagnostics,
+        ..
+    } = compilation;
+    format!("{surface:?}\n{effects:?}\n{diagnostics:?}")
+}
+
+/// The lines of the Core of a program and of the library that it was compiled with.
+fn lines(compilation: &Compilation) -> BTreeSet<String> {
+    let text = compilation.program.as_ref().map(ToString::to_string);
+    let text = text.unwrap_or_default();
+    text.lines().map(ToOwned::to_owned).collect()
+}
+
+// [STD-14]
+#[test]
+fn a_program_that_only_gets_the_modules_it_can_reach_becomes_the_same() {
+    let whole = Library::new();
+    let mut smaller = 0;
+    for text in PROGRAMS.into_iter().chain(REACHING) {
+        let few = compile(&Library::for_few(), text);
+        let all = compile(&whole, text);
+        assert_eq!(said(&few), said(&all), "{text}");
+        let (few, all) = (lines(&few), lines(&all));
+        assert_eq!(few.difference(&all).next(), None, "{text}");
+        smaller += usize::from(few.len() < all.len());
+    }
+    // Those without a message.
+    assert_eq!(smaller, 6);
 }

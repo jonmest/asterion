@@ -14,8 +14,9 @@ use asterion_span::{FileId, ItemId, Symbol, SymbolTable, TextRange, TextSize};
 use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::AstNode;
 
-use crate::compilation::{Compilation, Library};
+use crate::compilation::Compilation;
 use crate::files::File;
+use crate::library::Library;
 use crate::project::checking::CheckedCode;
 use crate::project::declarations::Resolution;
 use crate::project::index::Spot;

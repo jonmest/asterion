@@ -12,7 +12,7 @@ use std::io::{BufRead, BufReader, Lines};
 use std::path::{Path, PathBuf};
 use std::process::{self, Child, ChildStdout, Command, Output, Stdio};
 
-use super::server::Server;
+use super::server::{Fault, Server};
 use crate::files::folder;
 
 /// Whether the start program with the client of Kafka is there. `just test` prints the answer.
@@ -60,7 +60,7 @@ fn a_program_sends_messages_and_gets_again_what_it_did_not_finish() {
     if !has_client() {
         return;
     }
-    Server::during(|server| {
+    Server::during(Fault::None, |server| {
         let output = asterion(
             &["run", "--target", "native", &scripted()],
             &server.servers(),
@@ -88,6 +88,91 @@ fn a_program_sends_messages_and_gets_again_what_it_did_not_finish() {
         assert_eq!(lines, expected);
         // The last message is not done, and both members left the group.
         assert_eq!(server.counts(), (3, Some(2), 2));
+    });
+}
+
+// [PRG-31]
+#[test]
+fn a_damaged_message_is_a_failure_and_not_left_out() {
+    if !has_client() {
+        return;
+    }
+    let program = built("kafka_damaged", include_str!("damaged/main.ast"));
+    Server::during(Fault::Damage, |server| {
+        let output = Command::new(&program)
+            .env("KAFKA_SERVERS", server.servers())
+            .output()
+            .unwrap();
+        let printed = text(&output.stdout);
+        let lines: Vec<&str> = printed.lines().collect();
+        let [first, failures @ ..] = &lines[..] else {
+            panic!("{printed}{}", text(&output.stderr));
+        };
+        assert_eq!(*first, "orders/0/0");
+        // The second one begins at the damaged message.
+        assert_eq!(failures.len(), 2, "{printed}{}", text(&output.stderr));
+        for failure in failures {
+            let expected = "failed: the next message of `orders/0` cannot be read: ";
+            assert!(failure.starts_with(expected), "{failure}");
+        }
+        // Neither the damaged message nor the one after it is done.
+        assert_eq!(server.counts(), (3, Some(1), 2));
+    });
+}
+
+// [PRG-31]
+#[test]
+fn a_member_waits_with_new_messages_until_the_servers_hear_what_is_done() {
+    if !has_client() {
+        return;
+    }
+    let program = built("kafka_refused", include_str!("refused/main.ast"));
+    Server::during(Fault::Refuse, |server| {
+        let output = Command::new(&program)
+            .env("KAFKA_SERVERS", server.servers())
+            .output()
+            .unwrap();
+        assert_eq!(text(&output.stdout), "sent\nErr(Stopped)\n");
+        // Each message takes a tenth of a second, so in 4 seconds there would be 40.
+        let first = server.first_done().unwrap();
+        assert!(first < 30, "{first} messages were done that nobody knew of");
+        assert_eq!(server.counts(), (45, Some(44), 1));
+    });
+}
+
+// [PRG-31]
+#[test]
+fn a_member_without_partitions_leaves_its_group_as_well() {
+    if !has_client() {
+        return;
+    }
+    let program = built("kafka_idle", include_str!("idle/main.ast"));
+    Server::during(Fault::Idle, |server| {
+        let output = Command::new(&program)
+            .env("KAFKA_SERVERS", server.servers())
+            .output()
+            .unwrap();
+        assert_eq!(text(&output.stdout), "None\n");
+        assert_eq!(server.counts(), (0, None, 1));
+    });
+}
+
+// [PRG-31]
+#[test]
+fn a_group_whose_place_was_deleted_goes_on_with_the_first_message_that_is_kept() {
+    if !has_client() {
+        return;
+    }
+    let program = built("kafka_deleted", include_str!("deleted/main.ast"));
+    Server::during(Fault::Deleted, |server| {
+        let output = Command::new(&program)
+            .env("KAFKA_SERVERS", server.servers())
+            .output()
+            .unwrap();
+        assert_eq!(
+            text(&output.stdout),
+            "orders/0/2\norders/0/3\nErr(Stopped)\n"
+        );
     });
 }
 

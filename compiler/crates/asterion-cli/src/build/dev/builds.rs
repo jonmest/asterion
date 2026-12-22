@@ -120,7 +120,7 @@ impl Service {
 impl Builds {
     /// Builds the package in `path`, or the page and the service of `app`, and starts the service.
     pub(crate) fn new(path: &Path, app: Option<App>, err: &mut impl Write) -> io::Result<Self> {
-        let library = Library::new();
+        let library = Library::for_few();
         let folder = app.as_ref().map_or(path, |app| &app.page);
         let mut page = Part::new(folder, Directly::Watched);
         page.outcome = built(folder, &library, err)?;

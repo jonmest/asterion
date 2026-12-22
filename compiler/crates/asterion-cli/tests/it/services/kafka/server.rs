@@ -29,6 +29,12 @@ const KNOWN: [(i16, i16); 13] = [
 /// The error `UNSUPPORTED_VERSION`.
 const UNSUPPORTED: i16 = 35;
 
+/// The error `OFFSET_OUT_OF_RANGE`.
+const OFFSET_OUT_OF_RANGE: i16 = 1;
+
+/// The error `REBALANCE_IN_PROGRESS`.
+const REBALANCE_IN_PROGRESS: i16 = 27;
+
 const TOPIC: &str = "orders";
 
 /// A server that runs during a test.
@@ -36,6 +42,21 @@ pub(super) struct Server {
     address: SocketAddr,
     kept: Mutex<Kept>,
     has_ended: AtomicBool,
+    fault: Fault,
+}
+
+/// What the server does wrong, or unlike most.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Fault {
+    None,
+    /// It changes a letter in the second batch of messages, and leaves the checksum as it was.
+    Damage,
+    /// It refuses for 4 seconds to hear what is done, as in the middle of sharing out partitions.
+    Refuse,
+    /// It gives the member no partition, as if another one had it.
+    Idle,
+    /// The group was done with the first message long ago, and the first two were deleted since.
+    Deleted,
 }
 
 /// What the server keeps.
@@ -47,18 +68,25 @@ struct Kept {
     next: i64,
     /// What the group is done with: the number of the first message that is not.
     done: Option<i64>,
+    /// The first `done` that the server heard, and how often it refused to hear one.
+    first_done: Option<i64>,
+    refused: usize,
     /// How many members left the group.
     left: usize,
 }
 
 impl Server {
     /// Runs `test` with a server.
-    pub(super) fn during(test: impl FnOnce(&Server)) {
+    pub(super) fn during(fault: Fault, test: impl FnOnce(&Server)) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let server = Server {
             address: listener.local_addr().unwrap(),
-            kept: Mutex::default(),
+            kept: Mutex::new(Kept {
+                done: (fault == Fault::Deleted).then_some(1),
+                ..Kept::default()
+            }),
             has_ended: AtomicBool::new(false),
+            fault,
         };
         thread::scope(|scope| {
             let end = End(&server);
@@ -86,6 +114,11 @@ impl Server {
         (kept.next, kept.done, kept.left)
     }
 
+    /// What the group was done with when the server heard of it for the first time.
+    pub(super) fn first_done(&self) -> Option<i64> {
+        self.kept.lock().unwrap().first_done
+    }
+
     /// Answers the requests of one connection in turn.
     fn serve(&self, mut stream: TcpStream) -> io::Result<()> {
         loop {
@@ -109,7 +142,7 @@ impl Server {
         match kind {
             0 => self.keep(request, answer),
             1 => self.fetch(request, answer),
-            2 => list_offsets(request, answer),
+            2 => self.list_offsets(request, answer),
             3 => self.metadata(answer),
             8 => self.commit(request, answer),
             9 => self.committed(answer),
@@ -117,12 +150,12 @@ impl Server {
                 answer.int(0).short(0).short(-1);
                 self.address(answer);
             }
-            11 => join(request, answer),
+            11 => self.join(request, answer),
             13 => {
                 self.kept.lock().unwrap().left += 1;
                 answer.int(0).short(0);
             }
-            14 => sync(request, answer),
+            14 => self.sync(request, answer),
             18 => {
                 answer.short(if version == 0 { 0 } else { UNSUPPORTED });
                 answer.int(i32::try_from(KNOWN.len()).unwrap());
@@ -162,8 +195,12 @@ impl Server {
         // The acknowledgements that it wants, and its time limit.
         assert_eq!(request.short(), -1, "every replica has to keep a message");
         request.int();
-        let batch = request.place(Request::bytes).to_vec();
+        let mut batch = request.place(Request::bytes).to_vec();
         let mut kept = self.kept.lock().unwrap();
+        if self.fault == Fault::Damage && kept.batches.len() == 1 {
+            let place = batch.windows(3).position(|text| text == b"100").unwrap();
+            batch[place] = b'9';
+        }
         let first = kept.next;
         let count = i32::from_be_bytes(batch[57..61].try_into().unwrap());
         kept.next += i64::from(count);
@@ -181,6 +218,17 @@ impl Server {
         request.text();
         request.take(4 + 4);
         let from = request.long();
+        if from < self.first() {
+            answer
+                .int(0)
+                .place()
+                .short(OFFSET_OUT_OF_RANGE)
+                .long(-1)
+                .long(-1)
+                .int(0);
+            answer.bytes(&[]);
+            return;
+        }
         let kept = self.kept.lock().unwrap();
         let mut found = Vec::new();
         let ends = kept.batches.iter().skip(1).map(|(first, _)| *first);
@@ -199,13 +247,69 @@ impl Server {
         answer.bytes(&found);
     }
 
+    /// The number of the first message that is still kept.
+    fn first(&self) -> i64 {
+        if self.fault == Fault::Deleted { 2 } else { 0 }
+    }
+
+    fn list_offsets(&self, request: &mut Request<'_>, answer: &mut Answer) {
+        request.take(4 + 1);
+        let time = request.place(Request::long);
+        assert_eq!(
+            time, -2,
+            "without a place, a group reads from the first message"
+        );
+        answer.int(0).place().short(0).long(-1).long(self.first());
+    }
+
+    /// The one member of a group shares out the partitions, unless there seems to be another one.
+    fn join(&self, request: &mut Request<'_>, answer: &mut Answer) {
+        request.text();
+        request.take(4 + 4);
+        request.text();
+        request.text();
+        request.int();
+        let (protocol, topics) = (request.text(), request.bytes());
+        answer.int(0).short(0).int(1).text(&protocol);
+        if self.fault == Fault::Idle {
+            answer.text("other").text("member").int(0);
+        } else {
+            answer.text("member").text("member");
+            answer.int(1).text("member").bytes(topics);
+        }
+    }
+
+    fn sync(&self, request: &mut Request<'_>, answer: &mut Answer) {
+        answer.int(0).short(0);
+        if self.fault == Fault::Idle {
+            // The version, no topics, and no data of the user.
+            answer.bytes(&[0; 2 + 4 + 4]);
+            return;
+        }
+        request.text();
+        request.int();
+        request.text();
+        request.text();
+        request.int();
+        request.text();
+        answer.bytes(request.bytes());
+    }
+
     fn commit(&self, request: &mut Request<'_>, answer: &mut Answer) {
         request.text();
         request.int();
         request.text();
         request.long();
         let done = request.place(Request::long);
-        self.kept.lock().unwrap().done = Some(done);
+        let mut kept = self.kept.lock().unwrap();
+        // The program asks again every fifth of a second, so this takes 4 seconds.
+        if self.fault == Fault::Refuse && kept.refused < 20 {
+            kept.refused += 1;
+            answer.place().short(REBALANCE_IN_PROGRESS);
+            return;
+        }
+        kept.first_done.get_or_insert(done);
+        kept.done = Some(done);
         answer.place().short(0);
     }
 
@@ -224,37 +328,6 @@ impl Drop for End<'_> {
         // The server waits for a connection, so it gets one.
         TcpStream::connect(self.0.address).ok();
     }
-}
-
-/// The first message that is there has the number 0.
-fn list_offsets(request: &mut Request<'_>, answer: &mut Answer) {
-    request.take(4 + 1);
-    let time = request.place(Request::long);
-    assert_eq!(time, -2, "a new group starts with the oldest messages");
-    answer.int(0).place().short(0).long(-1).long(0);
-}
-
-/// The one member of a group shares out the partitions.
-fn join(request: &mut Request<'_>, answer: &mut Answer) {
-    request.text();
-    request.take(4 + 4);
-    request.text();
-    request.text();
-    request.int();
-    let (protocol, topics) = (request.text(), request.bytes());
-    answer.int(0).short(0).int(1).text(&protocol);
-    answer.text("member").text("member");
-    answer.int(1).text("member").bytes(topics);
-}
-
-fn sync(request: &mut Request<'_>, answer: &mut Answer) {
-    request.text();
-    request.int();
-    request.text();
-    request.text();
-    request.int();
-    request.text();
-    answer.int(0).short(0).bytes(request.bytes());
 }
 
 /// The rest of a request.

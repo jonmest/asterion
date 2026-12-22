@@ -28,12 +28,11 @@ const WAITING_KBYTES: &str = "16384";
 const WAITING_MESSAGES: &str = "1000";
 
 /// How long the servers wait for a word of a member before they give its partitions to others, and
-/// how many words it says in that time. A program that crashed says none.
+/// how many words it says in that time. A program that crashed says none. The answer to a word is
+/// also how a member hears that the group shares out its partitions again, which cannot end before
+/// every member has heard of it.
 const SILENCE: Duration = Duration::from_secs(45);
-const WORDS: u32 = 15;
-
-/// The time between two notes to the servers about what is done, in milliseconds.
-const TELL: &str = "200";
+const WORDS: u32 = 45;
 
 /// The user and the password of a program: the variants of `Login`, in the order of its
 /// declaration.
@@ -180,24 +179,25 @@ impl Settings {
         config
     }
 
-    /// The client of a member of a group. It tells the servers on its own which messages are done,
-    /// but only those of which the program said so.
+    /// The client of a member of a group. It tells the servers nothing on its own about what is done.
     pub(crate) fn member(&self, group: &Group) -> ClientConfig {
-        let first = if group.from_oldest {
-            "earliest"
-        } else {
-            "latest"
-        };
         let mut config = self.config();
         config
             .set("group.id", &group.name)
             .set("session.timeout.ms", millis(group.silence))
             .set("heartbeat.interval.ms", millis(group.silence / WORDS))
-            .set("auto.offset.reset", first)
-            .set("enable.auto.commit", "true")
-            .set("auto.commit.interval.ms", TELL)
-            .set("enable.auto.offset.store", "false")
+            // Where the servers know no place, or one whose message they deleted, no message may be
+            // left out. A group that wants only the newest ones notes places before (`starts.rs`).
+            .set("auto.offset.reset", "earliest")
+            .set("enable.auto.commit", "false")
+            // When a connection breaks, `librdkafka` needs about half a second to find the server of
+            // the group again. A request that it repeats sooner breaks the new connection too.
+            .set("retry.backoff.ms", "1000")
             .set("isolation.level", "read_committed")
+            // The checksum of every batch, which `librdkafka` leaves out otherwise.
+            .set("check.crcs", "true")
+            // What is counted shows a kind of damage that nothing else does (`stalls.rs`).
+            .set("statistics.interval.ms", "5000")
             // Only the partitions that go to another member stop meanwhile.
             .set("partition.assignment.strategy", "cooperative-sticky")
             .set("queued.min.messages", WAITING_MESSAGES)

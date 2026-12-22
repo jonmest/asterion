@@ -49,11 +49,11 @@ impl Context<'_> {
             let text = if let Ty::Row(_) = ty {
                 let name = implementation.type_parameters.get(position);
                 let name = name.ok_or(Problem::Broken("a type parameter is missing"))?;
-                effects::mark_text(implementation.id, name)
+                self.mark(implementation.id, name)?
             } else {
-                ty.to_string()
+                self.text(&ty.to_string())?
             };
-            texts.push(self.text(&text)?);
+            texts.push(text);
         }
         Ok(texts)
     }

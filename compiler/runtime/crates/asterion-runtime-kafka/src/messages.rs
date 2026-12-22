@@ -3,9 +3,10 @@
 use asterion_abi::{SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::{arrays, bytes, text, values};
-use rdkafka::message::{self, BorrowedMessage, Headers as _, Message as _, OwnedHeaders};
+use rdkafka::message::{self, BorrowedMessage, Message as _, OwnedHeaders};
 
-use crate::lines::Partition;
+use crate::member::Partition;
+use crate::native;
 
 /// A message to send.
 pub(crate) struct Record {
@@ -23,14 +24,14 @@ pub(crate) struct Received {
     time: i64,
     key: Option<Vec<u8>>,
     pub(crate) value: Option<Vec<u8>>,
-    headers: Vec<Header>,
+    pub(crate) headers: Vec<Header>,
 }
 
 /// A name and a value that go with a message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Header {
-    name: String,
-    value: Vec<u8>,
+    pub(crate) name: String,
+    pub(crate) value: Vec<u8>,
 }
 
 /// The place of a message: a topic, one of its partitions, and the number of the message there.
@@ -106,7 +107,7 @@ impl Place {
         }
     }
 
-    /// Where a message is kept. The server may no longer know the offset of one that was sent again.
+    /// Where a message that we sent is kept. The server may no longer know the offset of one that was sent again.
     pub(crate) fn of(message: &BorrowedMessage<'_>) -> Place {
         Place {
             topic: message.topic().to_owned(),
@@ -134,21 +135,20 @@ impl Place {
 }
 
 impl Received {
-    /// A copy of a message that `librdkafka` lends us.
-    pub(crate) fn of(message: &BorrowedMessage<'_>) -> Received {
-        let headers = message.headers().into_iter().flat_map(|all| all.iter());
-        Received {
-            place: Place::of(message),
+    /// A copy of a message of a partition that `librdkafka` lends us, or `None` if its headers
+    /// cannot be read.
+    pub(crate) fn of(partition: &Partition, message: &BorrowedMessage<'_>) -> Option<Received> {
+        Some(Received {
+            place: Place {
+                topic: partition.topic.clone(),
+                partition: partition.number,
+                offset: message.offset(),
+            },
             time: message.timestamp().to_millis().unwrap_or_default(),
             key: message.key().map(<[u8]>::to_vec),
             value: message.payload().map(<[u8]>::to_vec),
-            headers: headers
-                .map(|header| Header {
-                    name: header.key.to_owned(),
-                    value: header.value.unwrap_or_default().to_vec(),
-                })
-                .collect(),
-        }
+            headers: native::headers(message)?,
+        })
     }
 
     /// A new `Received` of the program.
