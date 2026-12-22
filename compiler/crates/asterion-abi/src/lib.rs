@@ -4,6 +4,7 @@
 //! cannot disagree.
 
 mod calls;
+mod effect_functions;
 #[macro_use]
 mod functions;
 mod image;
