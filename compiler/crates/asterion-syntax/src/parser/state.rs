@@ -11,7 +11,7 @@ use super::context::{Braces, Context, LineBreaks};
 use super::events::Event;
 use super::input::{Input, InputToken, Spacing};
 use crate::kind::TokenSet;
-use crate::lexer::Token;
+use crate::lexer::{BIT_OPERATORS, Token};
 use crate::{Entry, SyntaxError, SyntaxFix, SyntaxKind, grammar};
 
 /// How deeply code can be nested before the parser gives up (ARC-20).
@@ -374,8 +374,11 @@ impl Parser<'_> {
         message: impl Into<String>,
         fix: Option<SyntaxFix>,
     ) {
-        // The lexer has reported what it does not know.
-        if self.last_error != Some(self.position) && !self.at(SyntaxKind::Unknown) {
+        // The lexer has reported what it does not know, except for what is an operator elsewhere.
+        let is_reported = self.at(SyntaxKind::Unknown)
+            && rule != SpecRule::LEX_23
+            && !BIT_OPERATORS.contains(self.current_text());
+        if self.last_error != Some(self.position) && !is_reported {
             self.last_error = Some(self.position);
             let range = if self.is_cut_off() {
                 self.input.end_of_previous(self.position)
@@ -397,27 +400,6 @@ impl Parser<'_> {
     /// Whether the token before the current one is the last of a string without an end.
     pub(super) fn is_after_unclosed_string(&self) -> bool {
         self.unclosed_string == Some(self.position)
-    }
-
-    /// Right after a `..`: reports a third dot, which a person used to other languages writes
-    /// (`...tail`), and skips it, so that the rest is read as if there were two (GRM-19).
-    pub(crate) fn skip_third_dot(&mut self) {
-        if !self.at(SyntaxKind::Dot) || self.spacing(0) != Spacing::Joined {
-            return;
-        }
-        let name = (self.nth(1) == SyntaxKind::LowerIdent && self.spacing(1) == Spacing::Joined)
-            .then(|| self.input.text(self.position + 1));
-        let message = match name {
-            Some(name) => format!("write the rest with two dots, as in `..{name}`"),
-            None => "write `..` with two dots, not three".to_owned(),
-        };
-        let first = self.input.range(self.position.saturating_sub(1));
-        let range = first.cover(self.input.range(self.position));
-        self.last_error = Some(self.position);
-        self.errors
-            .push(SyntaxError::new(SpecRule::GRM_19, range, message));
-        // Not an error node: the rest is understood, so the code around it is checked.
-        self.bump();
     }
 
     /// Runs `parse` with other rules for line breaks and braces.

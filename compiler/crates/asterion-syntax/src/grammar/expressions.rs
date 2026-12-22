@@ -85,6 +85,9 @@ const LEVELS: &[(TokenSet, Chain)] = &[
     ),
 ];
 
+/// How many of the levels bind tighter than the operators for bits, where other languages have them.
+const ARITHMETIC: usize = 2;
+
 /// Reads an expression, or reports that there is none.
 pub(super) fn expr(p: &mut Parser<'_>) -> Option<Value> {
     p.nested(|p| {
@@ -235,7 +238,7 @@ fn binary(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
         return unary(p);
     };
     let start = p.position();
-    let mut left = binary(p, tighter)?;
+    let mut left = operand(p, tighter)?;
     let mut count = 0_usize;
     while (p.at_any(*operators) || p.at_operator_word(*operators)) && !p.at_new_statement() {
         if p.at_step() {
@@ -265,13 +268,48 @@ fn binary(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
         if is_range {
             p.skip_third_dot();
         }
-        binary(p, tighter);
+        operand(p, tighter);
         left = other(binary_expr.complete(p, SyntaxKind::BinaryExpr));
     }
     Some(left)
 }
 
+/// Reads what is beside an operator of the level before `levels`.
+fn operand(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
+    if levels.len() == ARITHMETIC {
+        bits(p, levels, 0)
+    } else {
+        binary(p, levels)
+    }
+}
+
+/// Reads operators for bits that are at least as tight as `weakest`, and reports them (TYP-48).
+fn bits(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)], weakest: u8) -> Option<Value> {
+    let start = p.position();
+    let mut left = binary(p, levels)?;
+    while let Some(written) = p.bit_operator() {
+        let strength = written.operator.strength;
+        if strength < weakest {
+            break;
+        }
+        let error = left.node.precede(p);
+        p.bump_bit_operator(written);
+        if written.assigns {
+            expr(p);
+        } else {
+            bits(p, levels, strength + 1);
+        }
+        p.report_bit_operator(written, start);
+        left = other(error.complete(p, SyntaxKind::Error));
+    }
+    Some(left)
+}
+
 fn unary(p: &mut Parser<'_>) -> Option<Value> {
+    if p.at_bit_not() {
+        return p.nested(|p| Some(bit_not(p)));
+    }
+    p.skip_reference();
     let kind = if p.at(SyntaxKind::Minus) || p.at(SyntaxKind::Bang) || p.at_not() {
         SyntaxKind::UnaryExpr
     } else if p.at(SyntaxKind::TryKw) && !p.at_recovered_keyword() {
@@ -288,6 +326,16 @@ fn unary(p: &mut Parser<'_>) -> Option<Value> {
         let kind = if is_wrong { SyntaxKind::Error } else { kind };
         Some(other(unary_expr.complete(p, kind)))
     })
+}
+
+/// Reads `~value`, and reports it (TYP-48).
+fn bit_not(p: &mut Parser<'_>) -> Value {
+    let start = p.position();
+    let error = p.start();
+    p.bump();
+    unary(p);
+    p.report_bit_not(start);
+    other(error.complete(p, SyntaxKind::Error))
 }
 
 fn postfix(p: &mut Parser<'_>) -> Option<Value> {

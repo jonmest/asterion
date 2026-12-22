@@ -1128,3 +1128,21 @@ fn code_with_a_missing_brace_gives_no_other_message() {
         assert!(found.contains("TYP-15"), "{code}\n{found}");
     }
 }
+
+// [TYP-48], [LEX-23], [ARC-02]
+#[test]
+fn operators_for_bits_and_references_cause_no_other_message() {
+    let code = "fn low(n: u32) -> u32 {\n  let high = (n >> 4) & 15\n  high + ~n\n}\n\n\
+                fn all() -> u32 { low(&3) }\n";
+    let found = problems(code);
+    let lines: Vec<_> = found.lines().collect();
+    assert_eq!(lines.len(), 3, "{found}");
+    for (code, function) in [
+        ("n.shift_right(4).bit_and(15)", "u32"),
+        ("n.bit_or(1).bit_xor(n.bit_not()).shift_left(2)", "i64"),
+        ("(n + 1).shift_right(2)", "usize"),
+    ] {
+        let source = format!("pub fn f(n: {function}) -> {function} {{ {code} }}\n");
+        assert!(program::compile(&source).program.is_some(), "{source}");
+    }
+}

@@ -138,6 +138,18 @@ impl Parser<'_> {
         }
     }
 
+    /// Skips the `&` or `&mut` before a value or a type, which other languages have for references.
+    pub(crate) fn skip_reference(&mut self) {
+        while self.at(SyntaxKind::Unknown) && self.current_text() == "&" {
+            let message = "there are no references: a value is passed as it is; leave out the `&`";
+            self.error(SpecRule::LEX_23, message);
+            self.skip_token();
+            if self.at(SyntaxKind::MutKw) {
+                self.skip_token();
+            }
+        }
+    }
+
     /// Whether a value goes on with `? a : b` or `?? b`.
     pub(crate) fn at_choice(&self) -> bool {
         let next = self.next_on_line(1);

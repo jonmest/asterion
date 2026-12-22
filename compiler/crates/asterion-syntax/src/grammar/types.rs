@@ -29,6 +29,7 @@ pub(super) fn annotation(p: &mut Parser<'_>) {
 
 pub(super) fn ty(p: &mut Parser<'_>) {
     p.nested(|p| {
+        p.skip_reference();
         let ty = p.start();
         if p.mode().is_some() {
             while let Some(mode) = p.mode() {

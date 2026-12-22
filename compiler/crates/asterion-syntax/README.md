@@ -19,8 +19,11 @@ tree prints back to exactly the original text, including spaces and comments.
    events (`parser/events.rs`, PAT-05). When something is missing, `parser/recover.rs` records an
    error and skips ahead so parsing can continue. `parser/braces.rs` looks at all tokens before that
    and finds each `{` without a `}` from the indentation. In such code, the parser sees the end of the
-   file where the next declaration starts, so that everything in it ends there. `parser/mistakes.rs` knows what people write who
-   come from another language, such as `elif` or `var`; it is reported and read as what was meant.
+   file where the next declaration starts, so that everything in it ends there. `parser/mistakes.rs`
+   knows what people write who come from another language, such as `elif` or `var`; it is reported
+   and read as what was meant.
+   `parser/bits.rs` does the same for operators such as `>>`, and `parser/written.rs` finds the code
+   that a message shows in a better form.
 3. **Build the tree.** `parser/build.rs` turns the events into a `rowan` tree, puts comments and
    whitespace back in their places, and enforces the nesting limit (ARC-20).
 4. **Walk it.** `tree.rs` exposes nodes and tokens. `ast/` wraps them in typed names such as

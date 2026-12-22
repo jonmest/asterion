@@ -63,74 +63,76 @@ fn found_in_file(code: &str) -> Vec<String> {
     shown.lines().map(str::to_owned).collect()
 }
 
+/// Files with a `{` that is open, and where it is.
+const OPEN_BRACES: &[(&str, &str)] = &[
+    // The one inside is open, and not the one of the function.
+    (
+        "fn one(n: i32) -> i32 {\n  if n > 0 {\n    let m = n + 1\n    m * 2\n\n  n\n}\n\n\
+         fn two(n: i32) -> i32 { n }\n",
+        "2:12",
+    ),
+    (
+        "fn a() -> String {\n  if n > 0 { \"plus\" else { \"minus\" }\n}\n\nfn b() -> Unit { }\n",
+        "2:12",
+    ),
+    (
+        "fn a() -> Unit {\n  for i in 0..3 {\n    if i == 1 {\n      f(i)\n    g(i)\n  }\n}\n",
+        "3:15",
+    ),
+    (
+        "fn a() -> Unit {\n  match n {\n    0 => f()\n    1 => {\n      g()\n    _ => h()\n  }\n}\n\n\
+         test \"a\" { f() }\n",
+        "4:10",
+    ),
+    (
+        "fn a() -> Unit {\n  f(fn(x) {\n    x\n  )\n}\n\npub fn b() -> Unit { }\n",
+        "2:11",
+    ),
+    // That of the function itself.
+    (
+        "fn a() -> Unit {\n  f()\n\npub fn b() -> Unit { }\n",
+        "1:16",
+    ),
+    ("fn a() -> Unit {\n  f()\n", "1:16"),
+    ("test \"a\" {\n  f()\n\ntype A = { x: i32 }\n", "1:10"),
+    // Neither is closed.
+    (
+        "fn a() -> Unit {\n  if b {\n    f(1,\n\nfn c() -> Unit { }\n",
+        "2:8",
+    ),
+    // Declarations with parts, and code that is not indented at all.
+    (
+        "type A = {\n  x: i32,\n  y: i32,\n\nfn b() -> Unit { }\n",
+        "1:10",
+    ),
+    (
+        "effect A {\n  fn b() -> Unit\n\nfn c() -> Unit { }\n",
+        "1:10",
+    ),
+    (
+        "impl A for B {\n  fn a(self) -> i32 { 1 }\n\nfn c() -> Unit { }\n",
+        "1:14",
+    ),
+    (
+        "impl A for B {\n  fn a(self) -> i32 {\n    if a {\n      1\n    2\n  }\n\n  \
+         fn b(self) -> i32 { 1 }\n}\n",
+        "3:10",
+    ),
+    (
+        "fn a() -> Unit {\nif b {\nf()\n}\n\nfn c() -> Unit { }\n",
+        "1:16",
+    ),
+    // A value outside of functions.
+    (
+        "fn a() -> Unit {\n  if b {\n    f()\n}\n\nlet c: i32 = 1\n",
+        "2:8",
+    ),
+];
+
 // [GRM-21], [ARC-02]
 #[test]
 fn a_missing_brace_is_named_by_the_indentation() {
-    let cases = [
-        // The one inside is open, and not the one of the function.
-        (
-            "fn one(n: i32) -> i32 {\n  if n > 0 {\n    let m = n + 1\n    m * 2\n\n  n\n}\n\n\
-             fn two(n: i32) -> i32 { n }\n",
-            "2:12",
-        ),
-        (
-            "fn a() -> String {\n  if n > 0 { \"plus\" else { \"minus\" }\n}\n\nfn b() -> Unit { }\n",
-            "2:12",
-        ),
-        (
-            "fn a() -> Unit {\n  for i in 0..3 {\n    if i == 1 {\n      f(i)\n    g(i)\n  }\n}\n",
-            "3:15",
-        ),
-        (
-            "fn a() -> Unit {\n  match n {\n    0 => f()\n    1 => {\n      g()\n    _ => h()\n  }\n}\n\n\
-             test \"a\" { f() }\n",
-            "4:10",
-        ),
-        (
-            "fn a() -> Unit {\n  f(fn(x) {\n    x\n  )\n}\n\npub fn b() -> Unit { }\n",
-            "2:11",
-        ),
-        // That of the function itself.
-        (
-            "fn a() -> Unit {\n  f()\n\npub fn b() -> Unit { }\n",
-            "1:16",
-        ),
-        ("fn a() -> Unit {\n  f()\n", "1:16"),
-        ("test \"a\" {\n  f()\n\ntype A = { x: i32 }\n", "1:10"),
-        // Neither is closed.
-        (
-            "fn a() -> Unit {\n  if b {\n    f(1,\n\nfn c() -> Unit { }\n",
-            "2:8",
-        ),
-        // Declarations with parts, and code that is not indented at all.
-        (
-            "type A = {\n  x: i32,\n  y: i32,\n\nfn b() -> Unit { }\n",
-            "1:10",
-        ),
-        (
-            "effect A {\n  fn b() -> Unit\n\nfn c() -> Unit { }\n",
-            "1:10",
-        ),
-        (
-            "impl A for B {\n  fn a(self) -> i32 { 1 }\n\nfn c() -> Unit { }\n",
-            "1:14",
-        ),
-        (
-            "impl A for B {\n  fn a(self) -> i32 {\n    if a {\n      1\n    2\n  }\n\n  \
-             fn b(self) -> i32 { 1 }\n}\n",
-            "3:10",
-        ),
-        (
-            "fn a() -> Unit {\nif b {\nf()\n}\n\nfn c() -> Unit { }\n",
-            "1:16",
-        ),
-        // A value outside of functions.
-        (
-            "fn a() -> Unit {\n  if b {\n    f()\n}\n\nlet c: i32 = 1\n",
-            "2:8",
-        ),
-    ];
-    for (code, place) in cases {
+    for (code, place) in OPEN_BRACES {
         let expected = format!("{place} GRM-21 this `{{` is never closed with `}}`");
         assert_eq!(found_in_file(code), [expected], "{code}");
         let items = asterion_syntax::parse(code).syntax().children().count();
@@ -185,4 +187,88 @@ fn a_declaration_in_a_function_is_one_mistake() {
         let expected = format!("2:3 GRM-21 a declaration with `{start}` {outside}");
         assert_eq!(found_in_file(&code), [expected], "{code}");
     }
+}
+
+/// Expressions with operators for bits, and what the message says.
+const BITS: &[(&str, &str)] = &[
+    ("a >> 4", "there is no `>>`; write `a.shift_right(4)`"),
+    ("a >>> 4", "there is no `>>>`; write `a.shift_right(4)`"),
+    (
+        "a << b + 1",
+        "there is no `<<`; write `a.shift_left(b + 1)`",
+    ),
+    ("a & 15", "there is no `&`; write `a.bit_and(15)`"),
+    ("a | b.c", "there is no `|`; write `a.bit_or(b.c)`"),
+    ("a[1] ^ f(b)", "there is no `^`; write `a[1].bit_xor(f(b))`"),
+    ("~a", "there is no `~`; write `a.bit_not()`"),
+    (
+        "a + 1 << 2",
+        "there is no `<<`; write `(a + 1).shift_left(2)`",
+    ),
+    ("-a >> 2", "there is no `>>`; write `(-a).shift_right(2)`"),
+    ("a |= 4", "there is no `|=`; write `a = a.bit_or(4)`"),
+    (
+        "a.b >>= c",
+        "there is no `>>=`; write `a.b = a.b.shift_right(c)`",
+    ),
+    // Several are one mistake, with the order that they have in other languages.
+    (
+        "a >> 4 & 15",
+        "bits have functions and no operators; write `a.shift_right(4).bit_and(15)`",
+    ),
+    (
+        "a | b << 8",
+        "bits have functions and no operators; write `a.bit_or(b.shift_left(8))`",
+    ),
+    (
+        "(a >> 8) & 255",
+        "bits have functions and no operators; write `a.shift_right(8).bit_and(255)`",
+    ),
+    (
+        "a & ~(b | 1)",
+        "bits have functions and no operators; write `a.bit_and(b.bit_or(1).bit_not())`",
+    ),
+    // Code that is long is not repeated.
+    (
+        "a >> f(1,\n  2)",
+        "there is no `>>`; write `value.shift_right(other)`",
+    ),
+];
+
+// [TYP-48], [ARC-22]
+#[test]
+fn operators_for_bits_are_one_mistake_that_shows_the_functions() {
+    for (code, message) in BITS {
+        assert_eq!(found(code), [format!("1:1 TYP-48 {message}")], "{code}");
+        let parsed = asterion_syntax::parse_as(Entry::Fragment, code);
+        let fix = parsed.errors()[0].fix.as_ref();
+        assert_eq!(fix.is_some(), !code.contains('\n'), "{code}");
+        if let Some(fix) = fix {
+            assert_eq!(found(&fix.text), [""; 0], "{code}: {}", fix.text);
+        }
+    }
+    let comparison = found("if a & 1 == 0 && b < 2 { c }");
+    assert_eq!(
+        comparison,
+        ["1:4 TYP-48 there is no `&`; write `a.bit_and(1)`"]
+    );
+    let text = found("\"${a >> 4 & 15}\"");
+    assert_eq!(text.len(), 1, "{text:?}");
+    for code in [
+        "if a < b { c }",
+        "match a { 1 | 2 => b, _ => c }",
+        "f(a) > -b",
+    ] {
+        assert_eq!(found(code), [""; 0], "{code}");
+    }
+}
+
+// [LEX-23], [ARC-22]
+#[test]
+fn references_are_left_out() {
+    let message = "LEX-23 there are no references: a value is passed as it is; leave out the `&`";
+    assert_eq!(found("f(&a, 1)"), [format!("1:3 {message}")]);
+    assert_eq!(found("f(&mut a)"), [format!("1:3 {message}")]);
+    let code = "fn f(a: &String) -> Unit { }\n";
+    assert_eq!(found_in_file(code), [format!("1:9 {message}")]);
 }

@@ -90,7 +90,7 @@ impl Parser<'_> {
             return;
         }
         // After a block, and before an arm, it is clear that the next one starts here.
-        let is_clear = self.position > 0 && self.previous_text() == "}" || self.at_arm();
+        let is_clear = self.position > 0 && self.previous_text() == "}" || self.at_arm(0);
         let reported = self.missing_line_end.replace(self.position);
         // One message is enough for a line on which several are missing.
         if !reported.is_some_and(|reported| self.is_same_line_as(reported)) {

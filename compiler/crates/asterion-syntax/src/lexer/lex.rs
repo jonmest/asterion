@@ -28,6 +28,10 @@ pub(super) enum OtherEscapes {
     Kept,
 }
 
+/// Characters that are operators for bits in other languages. The parser reports them, because it
+/// knows what is around them.
+pub(crate) const BIT_OPERATORS: &str = "&^~";
+
 /// Splits `text` into tokens.
 pub(crate) fn lex(text: &str) -> (Vec<Token>, Vec<SyntaxError>) {
     let mut lexer = Lexer {
@@ -154,7 +158,7 @@ impl Lexer<'_> {
                 self.cursor.eat_while(char::is_alphanumeric);
                 let message = "names consist of the letters a to z, digits, and `_`";
                 self.error_from(SpecRule::LEX_07, start, message);
-            } else {
+            } else if !BIT_OPERATORS.contains(first) {
                 let advice = match first {
                     '#' => ": a comment starts with `//`",
                     '`' => {
