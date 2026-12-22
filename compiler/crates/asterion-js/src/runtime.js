@@ -19,22 +19,19 @@ const $ = (() => {
     }
   }
   // When `asterion` runs Node as a child, it keeps a loopback connection open. When the
-  // connection closes, the parent is gone and Node ends with it (PRG-05).
+  // connection closes, the parent is gone and Node ends with it (PRG-05). A thread of its own looks
+  // at the connection, because a test that never ends keeps this one busy.
   const runParent = globalThis.process?.env?.ASTERION_RUN_PARENT;
   if (runParent !== undefined) {
     delete globalThis.process.env.ASTERION_RUN_PARENT;
-    const net = globalThis.process.getBuiltinModule?.("node:net");
-    if (net !== undefined) {
-      const socket = net.connect({ host: "127.0.0.1", port: Number(runParent) });
-      socket.unref();
-      let ending = false;
-      const end = () => {
-        if (ending) return;
-        ending = true;
-        globalThis.process.exit(1);
-      };
-      socket.on("error", end);
-      socket.on("close", end);
+    const threads = globalThis.process.getBuiltinModule?.("node:worker_threads");
+    if (threads !== undefined) {
+      const watch = `
+        const socket = require("node:net").connect({ host: "127.0.0.1", port: ${Number(runParent)} });
+        const end = () => process.kill(process.pid, "SIGKILL");
+        socket.on("error", end);
+        socket.on("close", end);`;
+      new threads.Worker(watch, { eval: true, execArgv: [] }).unref();
     }
   }
 

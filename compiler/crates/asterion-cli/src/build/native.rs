@@ -5,7 +5,7 @@
 use std::io::{self, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, ExitStatus};
+use std::process::{self, Command, ExitCode, ExitStatus};
 
 use asterion_codegen_native::Machine;
 use asterion_compile::{Library, PackageTarget, Program};
@@ -130,7 +130,7 @@ fn start(
         if how.replace == Replace::Yes {
             // This comes back only if the system refuses the file.
             let _refused = command.exec();
-        } else if let Ok(status) = command.status() {
+        } else if let Ok(status) = with_this(&mut command).status() {
             return Ok(code_of(status));
         }
     }
@@ -144,6 +144,9 @@ fn start(
         None => Command::new(&file),
     };
     prepare(&mut command, arguments, how);
+    if is_here {
+        with_this(&mut command);
+    }
     let status = command.status();
     disk::remove(&file)?;
     let status = match status {
@@ -159,6 +162,12 @@ fn start(
         status => status?,
     };
     Ok(code_of(status))
+}
+
+/// Lets a native program that `asterion` waits for end when `asterion` ends, also by a signal that
+/// nothing can catch (PRG-05). The start program asks the system for it.
+pub(crate) fn with_this(command: &mut Command) -> &mut Command {
+    command.env("ASTERION_PARENT", process::id().to_string())
 }
 
 /// Gives the program its arguments and what the runtime library reads from the environment.

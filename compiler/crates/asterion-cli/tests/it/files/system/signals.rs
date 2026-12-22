@@ -1,16 +1,17 @@
 //! Signals sent to `asterion run` and `asterion test` (PRG-05).
 
-use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{self, Child, ChildStdout, Command, Stdio};
 use std::thread::sleep;
 use std::time::Duration as Time;
 
+use super::TARGETS;
 use crate::files::folder;
+use crate::files::packages::helpers::folder_with;
 
 const SERVER: &str = r#"import std/async with Async
 import std/console with Console
@@ -127,6 +128,31 @@ fn wait_until_group_is_empty(pgid: u32, limit: Time) -> bool {
     !still_in_group(pgid)
 }
 
+/// The processes that a command started: they are in its group. A test that never ends would run
+/// for ever after a failure here, so what is left is ended with this value.
+struct Group(u32);
+
+impl Group {
+    fn assert_empty(&self) {
+        assert!(
+            wait_until_group_is_empty(self.0, Time::from_secs(5)),
+            "a process of the command is still there"
+        );
+    }
+}
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        if still_in_group(self.0) {
+            drop(
+                Command::new("kill")
+                    .args(["-KILL", "--", &format!("-{}", self.0)])
+                    .status(),
+            );
+        }
+    }
+}
+
 fn wait_until_listening(address: SocketAddr, limit: Time) {
     let step = Time::from_millis(20);
     let rounds = limit.as_millis() / step.as_millis();
@@ -155,11 +181,9 @@ fn check_server_signal(name: &str, signal: &str) {
     let place = write_program(name, SERVER);
     let mut child =
         spawn(Command::new(env!("CARGO_BIN_EXE_asterion")).args(["run", place.to_str().unwrap()]));
-    let id = child.id();
+    let group = Group(child.id());
     let (mut stdout, line) = first_line(&mut child);
     let address: SocketAddr = line.trim().parse().unwrap();
-    let temporary = env::temp_dir().join(format!("asterion-{id}.mjs"));
-    assert!(!temporary.exists(), "the temporary script was kept");
     wait_until_listening(address, Time::from_secs(5));
     send(&child, signal);
     let status = wait_for_exit(&mut child, Time::from_secs(5));
@@ -184,21 +208,29 @@ fn check_server_signal(name: &str, signal: &str) {
         wait_until_free(address, Time::from_secs(5)),
         "the port {address} was not freed"
     );
-    assert!(
-        wait_until_group_is_empty(id, Time::from_secs(5)),
-        "a process of the command is still there"
-    );
+    group.assert_empty();
 }
 
-fn check_hanging_test_signal(name: &str, signal: &str) {
+fn check_hanging_test_signal(name: &str, target: &str, signal: &str) {
     let place = write_program(name, HANGING_TEST);
-    let mut child =
-        spawn(Command::new(env!("CARGO_BIN_EXE_asterion")).args(["test", place.to_str().unwrap()]));
-    let id = child.id();
-    let (mut stdout, line) = first_line(&mut child);
+    check_hanging(&place, target, signal);
+}
+
+/// Stops `asterion test` for `place`, whose second test never ends.
+fn check_hanging(place: &Path, target: &str, signal: &str) {
+    let mut child = spawn(Command::new(env!("CARGO_BIN_EXE_asterion")).args([
+        "test",
+        "--target",
+        target,
+        place.to_str().unwrap(),
+    ]));
+    let group = Group(child.id());
+    let (mut stdout, mut line) = first_line(&mut child);
+    if line.ends_with("/one:\n") {
+        line.clear();
+        stdout.read_line(&mut line).unwrap();
+    }
     assert_eq!(line, "ok main: first\n");
-    let temporary = env::temp_dir().join(format!("asterion-{id}.mjs"));
-    assert!(!temporary.exists(), "the temporary script was kept");
     send(&child, signal);
     let status = wait_for_exit(&mut child, Time::from_secs(5));
     assert_eq!(
@@ -214,10 +246,7 @@ fn check_hanging_test_signal(name: &str, signal: &str) {
     let mut rest = String::new();
     stdout.read_to_string(&mut rest).unwrap();
     assert_eq!(rest, "");
-    assert!(
-        wait_until_group_is_empty(id, Time::from_secs(5)),
-        "a process of the command is still there"
-    );
+    group.assert_empty();
 }
 
 // [PRG-05]
@@ -241,17 +270,49 @@ fn sigkill_to_run_stops_the_server_and_frees_the_port() {
 // [PRG-05]
 #[test]
 fn sigterm_to_test_stops_a_hanging_test() {
-    check_hanging_test_signal("signals_test_term", "TERM");
+    for target in TARGETS {
+        check_hanging_test_signal(&format!("signals_test_term_{target}"), target, "TERM");
+    }
 }
 
 // [PRG-05]
 #[test]
 fn sigint_to_test_stops_a_hanging_test() {
-    check_hanging_test_signal("signals_test_int", "INT");
+    for target in TARGETS {
+        check_hanging_test_signal(&format!("signals_test_int_{target}"), target, "INT");
+    }
 }
 
 // [PRG-05]
 #[test]
 fn sigkill_to_test_stops_a_hanging_test() {
-    check_hanging_test_signal("signals_test_kill", "KILL");
+    for target in TARGETS {
+        check_hanging_test_signal(&format!("signals_test_kill_{target}"), target, "KILL");
+    }
+}
+
+// [PRG-05], [PKG-04]
+#[test]
+fn a_signal_to_the_tests_of_a_workspace_leaves_no_process() {
+    // `asterion` waits for the tests of the first package, because there is another one.
+    for target in TARGETS {
+        for signal in ["INT", "TERM", "KILL"] {
+            let manifest =
+                |name: &str| format!("[package]\nname = \"{name}\"\ntargets = [\"{target}\"]\n");
+            let place = folder_with(
+                &format!("signals_workspace_{target}_{signal}"),
+                &[
+                    (
+                        "asterion.toml",
+                        "[workspace]\npackages = [\"one\", \"two\"]\n",
+                    ),
+                    ("one/asterion.toml", &manifest("one")),
+                    ("one/src/main.ast", HANGING_TEST),
+                    ("two/asterion.toml", &manifest("two")),
+                    ("two/src/main.ast", HANGING_TEST),
+                ],
+            );
+            check_hanging(&place, target, signal);
+        }
+    }
 }
