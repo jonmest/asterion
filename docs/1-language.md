@@ -87,7 +87,7 @@ let ready = size > 0 && !(size == 5 || size == 7)
 
 Words that can begin code anywhere, such as `let` and `match`, are never names. Words that mean something only at certain places, such as `type`, `test`, and `handle`, are fine as the names of variables, fields, and parameters: `event.type`.
 
-A parameter can have a default value after `=`, and a call can name its arguments. So a call says only what is special about it:
+A parameter can have a default value after `=`. A call leaves it out, or gives it by its name, so a call says only what is special about it:
 
 ```ml
 fn label(text: String, size: i32 = 12, notes: Array[String] = []) -> String {
