@@ -705,6 +705,40 @@ fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[DynamoErro
 In `expr`, every word that is not a keyword or a function is the name of an attribute, and names and values go to the server apart from the text. `put`, `update`, and `delete` only make a write: `dynamo.write` does it, and `dynamo.transact_write` does several together or none. A condition that is not true is the failure `ConditionFailed`. A search is read with `page`, which also gives the search for the next page, with `each`, or with `all`. Requests that DynamoDB did not take are sent again for up to 15 seconds.
 
 `options_from_env` takes the region from `AWS_REGION` and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or from the container or the virtual machine that the program runs in. `AWS_ENDPOINT_URL_DYNAMODB` is the address of a DynamoDB for tests. A test needs none: `dynamo.answered` handles `Dynamo` with a function. `examples/links_database` is a web service with all of this.
+### Messages
+`std/kafka` sends messages to Kafka and reads them. Code performs the effect `Messages`, and `kafka.connect` connects it to servers:
+
+```ml
+import std/async with Async
+import std/env with Env, EnvError
+import std/kafka with Kafka, KafkaError, Messages, Received
+
+type Placed = { id: i64, customer: String } deriving (Codec)
+
+fn place(order: Placed) -> Unit does Messages, Fail[KafkaError] {
+  let _ = kafka.send(kafka.json("orders", order).with_key(order.customer))
+}
+
+fn bill(received: Received) -> Unit does Messages, Console, Fail[KafkaError] {
+  let read: Result[Placed, KafkaError] = try received.decode()
+  match read {
+    Ok(order) => Console.print_line("a bill for ${order.customer}")
+    Err(_) => { let _ = kafka.send(received.forward("orders-unread")) }
+  }
+}
+
+fn main() -> Unit does Kafka, Async, Env, Console, Fail[EnvError], Fail[KafkaError] {
+  with kafka.connect(Env.var("KAFKA_SERVERS"))
+  place(Placed { id: 7, customer: "Ada" })
+  kafka.consume(kafka.group("billing", ["orders"]), bill)
+}
+```
+
+`kafka.send` waits until every replica keeps the message. Messages with the same key stay in order. `kafka.consume` makes the program a member of a group: programs with the same group share out the messages, each partition to one of them. Messages of different partitions are handled at the same time, and those of one partition one after the other.
+
+A message is done only when the function returned for it. If the program crashes before that, or the function fails, the message comes again, to this program or to another one of the group. So nothing is lost, but a message can come twice, and the function has to be safe to repeat, for example by keeping the number of an order that it handled. What becomes of a message that cannot be read or handled stands in the function: `bill` sends it to a topic of its own. A failure that the function lets go on ends `consume`.
+
+The servers look like `one.example.com:9093,two.example.com:9093`. The connection uses TLS unless `plaintext://` stands in front, which is for a server on the same machine. `kafka.connect_with` takes a user and a password as well. Only the native target can connect, and its runtime library for Kafka is built with `just runtime-kafka`. A test needs no server: `kafka.in_memory` keeps the topics in memory and gives back what was sent. `examples/orders_events` is a web service that writes events, and `examples/orders_billing` reads them.
 
 ### What a Service Says
 `std/log` writes what a program does. Code performs the effect `Log`, so its type shows that it logs, and `main` decides where the entries go:
