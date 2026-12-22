@@ -20,8 +20,13 @@ files, the network, other programs, the reactor that they wait on, and the effec
   and writes them.
 - **`handles.rs`.** The numbers of files, connections, and the values of `std/http`, and the object
   `Held` in each of these values, which tells the runtime library when its last reference goes.
-- **`files.rs` and `files/`.** The file system (PRG-13): open files (`open.rs`), files that take the
-  place of others (`replacing.rs`), moving (`moving.rs`), who may use a new file (`permissions.rs`), paths, and what went wrong.
+- **`files.rs` and `files/`.** The file system (PRG-13, PRG-53, PRG-110 to PRG-113, decision 0069):
+  open files with their positions, buffers, and locks (`opened/`), files that take the place of others
+  (`replacing.rs`), moving and copying (`moving.rs`, `copying.rs`), what is known about a path
+  (`facts.rs`), links, the folders of a user (`places.rs`), paths as text (`names.rs`), and what went
+  wrong (`problems.rs`). In `tree/`, a folder is open and what is in it is found from there
+  (`folder.rs`), which walks (`walking.rs`) and copies use. A watch compares what is there with its
+  last look (`snapshot.rs`) when the system says that something changed (`inotify.rs`).
 - **`net.rs` and `net/`.** Network connections and listeners (PRG-17), and what went wrong.
 - **`tls.rs`.** The settings of TLS for every connection that a program opens, which the clients of
   HTTP and Postgres use too: the certificate of a server is always checked (decision 0051).
@@ -46,7 +51,9 @@ files, the network, other programs, the reactor that they wait on, and the effec
 
 ## `unsafe`
 
-Reading standard input (`machine/input.rs`), `getrandom` (`machine/random.rs`), and the calls of the
+Calls of the system that Rust does not have: those on an open folder (`files/tree/folder.rs`), watching
+(`files/tree/inotify.rs`, `files/tree/watching.rs`), the room on a disk (`files/places.rs`), and the
+flags of an open file (`files/opened/opening.rs`). Reading standard input (`machine/input.rs`), `getrandom` (`machine/random.rs`), and the calls of the
 system that start, signal, and wait for other programs (`processes/start.rs`, `processes/child.rs`).
 
 ## Tests

@@ -720,6 +720,25 @@ The type says what to read, so write it where nothing else decides it. A field t
 
 `Decode(email)` after `deriving` lets an `opaque` type check what it reads with its function `email`.
 
+A type whose variants hold nothing is a text, and also the name of a field when it is the key of a map. Any other variant is an object with its name in `type`, such as `{"type":"Paid","amount":5}`.
+
+Other programs often have other names. `as` after a name gives the one outside, and after the name of a type it says how all names in it are written there:
+
+```ml
+import std/json
+
+type User as "camelCase" = { user_id: u32, role: Role, homepage as "homepageURL": Option[String] }
+  deriving (Eq, Debug, Codec)
+
+type Role as "snake_case" = Reader | TeamLead | Owner as "boss" deriving (Eq, Debug, Codec)
+
+let lead = User { user_id: 7, role: TeamLead, homepage: None }
+json.encode_text(lead)   // "{\"userId\":7,\"role\":\"team_lead\",\"homepageURL\":null}"
+json.encode_text(Role.Owner)   // "\"boss\""
+```
+
+The five ways are `"camelCase"`, `"PascalCase"`, `"snake_case"`, `"kebab-case"`, and `"UPPER_CASE"`. Settings, options of a command, rows of a database, and CSV use the same names, so `as "type"` is also `--type`. A type has one name for each field: what is read from a table and sent under other names is two types.
+
 JSON without a type of yours is a `Json`:
 
 ```ml

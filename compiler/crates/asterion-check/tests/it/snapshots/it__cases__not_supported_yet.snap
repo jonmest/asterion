@@ -10,7 +10,7 @@ type A = { x: i32 } deriving (Show)
 fn g() -> i32 does Http { 1 }
 fn h(f: fn() -> i32 does Http) -> i32 { 1 }
 => main:4 error[FFI-01] `now`: `extern` for this target is not supported yet
-=> main:5 error[TYP-24] `Show`: `Show` cannot be derived (`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, `FromCsv`, `Arguments`, `ToAttribute`, `FromAttribute`, and `Arbitrary`, and an `opaque` type around another type passes on the other traits of that type)
+=> main:5 error[TYP-24] `Show`: `Show` cannot be derived (`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, `FromColumn`, `ToPart`, `FromCsv`, `FromField`, `Arguments`, `ToAttribute`, `FromAttribute`, and `Arbitrary`, and an `opaque` type around another type passes on the other traits of that type)
 
 fn b() -> Unit { while true { break } }
 fn c() -> Unit { let mut x = 1; x = 2 }

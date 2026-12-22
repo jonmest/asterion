@@ -81,7 +81,7 @@ fn only_an_open_record_of_columns_can_derive_from_row() {
 fn only_an_opaque_type_around_another_can_derive_from_column() {
     let one_value = "a column is read as one value";
     for (code, message) in [
-        ("type A = | B deriving (FromColumn)", one_value),
+        ("type A = | B(i32) deriving (FromColumn)", one_value),
         ("type A = { b: i32 } deriving (FromColumn)", one_value),
         (
             "opaque type A = { b: i32 } deriving (FromColumn(c))\n\
@@ -736,6 +736,71 @@ fn a_field_called_type_is_an_error_where_json_has_the_name_of_a_variant() {
     let found = problems(effect);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("no parameter can have this name"));
+}
+
+// [TYP-67]
+#[test]
+fn a_name_for_the_outside_is_one_that_something_uses() {
+    let styles = "`\"camelCase\"`, `\"PascalCase\"`, `\"snake_case\"`, `\"kebab-case\"`, or \
+                  `\"UPPER_CASE\"`";
+    let nothing = "nothing reads or writes values of this type with its names for the outside; add \
+                   what does, such as `deriving (Codec)`";
+    for (code, message) in [
+        ("type A as \"aB\" = { b: u8 } deriving (Codec)", styles),
+        (
+            "type A as \"camelCase\" = u8",
+            "this type has no fields or variants",
+        ),
+        ("type A = { b as \"c\": u8 } deriving (Eq, Debug)", nothing),
+        ("type A as \"camelCase\" = B | C", nothing),
+        (
+            "type A = { b as \"c\": u8, c: u8 } deriving (Codec)",
+            "two fields are called `c` outside",
+        ),
+        (
+            "type A as \"snake_case\" = B as \"new_one\" | NewOne deriving (Codec)",
+            "two variants are called `new_one` outside",
+        ),
+        (
+            "type A = { b as \"\": u8 } deriving (Codec)",
+            "the name of `b` for the outside is empty",
+        ),
+        (
+            "type A = | B { c as \"type\": u8 } | D deriving (Decode)",
+            "`B` cannot have a field `type`",
+        ),
+    ] {
+        let problems = program::problems(&program::compile(code));
+        assert_eq!(problems.len(), 1, "{code}\n{problems:?}");
+        assert!(problems[0].contains(message), "{code}\n{problems:?}");
+    }
+    // The name in the code does not matter where there is one for the outside.
+    let code = "type A = | B { type as \"kind\": u8 } | C deriving (Codec)";
+    assert_eq!(
+        program::problems(&program::compile(code)),
+        Vec::<String>::new()
+    );
+}
+
+// [TYP-24], [PRG-28], [PRG-50]
+#[test]
+fn one_value_of_a_database_or_of_csv_is_a_type_whose_variants_all_hold_nothing() {
+    let refused = |ty: &str, of: &str| {
+        let problems = program::problems(&program::compile(&format!("{ty} deriving ({of})\n")));
+        assert!(problems.len() <= 1, "{problems:?}");
+        problems.first().cloned().unwrap_or_default()
+    };
+    for (of, takes) in [
+        ("FromColumn", "a column is read as one value"),
+        ("ToPart", "a query takes one value"),
+        ("FromField", "a field of CSV is one text"),
+    ] {
+        assert_eq!(refused("type A = Open | Closed", of), "");
+        for other in ["type A = Open | Paid(i32)", "type A = { id: i32 }"] {
+            let problem = refused(other, of);
+            assert!(problem.contains(takes), "{other} deriving {of}: {problem}");
+        }
+    }
 }
 
 // [MOD-31]

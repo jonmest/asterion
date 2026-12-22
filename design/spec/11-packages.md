@@ -192,7 +192,7 @@
 
   | Change | Number |
   |---|---|
-  | Removing or changing a public declaration, including any change to an effect row | first |
+  | Removing or changing a public declaration, including any change to an effect row or to a name for the outside (`[TYP-67]`) | first |
   | Adding a variant, a field of a record that is not `opaque`, an effect operation, or a trait function without a default | first |
   | Taking the default away from a trait function | first |
   | Containing `extern` declarations for the first time | first |

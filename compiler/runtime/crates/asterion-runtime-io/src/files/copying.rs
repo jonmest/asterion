@@ -175,9 +175,13 @@ impl Copying {
         let reading = |error: io::Error| Failed::of("copy", &both.from_path, &error);
         let identity = both.from.identity();
         let identity = identity.map_err(reading)?;
-        if self.above.contains(&identity) || self.above.len() == DEEPEST {
-            let circle = io::Error::from_raw_os_error(libc::ELOOP);
-            return Err(reading(circle));
+        if self.above.contains(&identity) {
+            return Err(reading(io::Error::from_raw_os_error(libc::ELOOP)));
+        }
+        if self.above.len() == DEEPEST {
+            let message = format!("more than {DEEPEST} folders are inside each other");
+            let problem = FileProblem::Other(message);
+            return Err(Failed::new("copy", &both.from_path, problem));
         }
         self.above.push(identity);
         let mut names = both.from.names().map_err(reading)?;
