@@ -386,7 +386,7 @@ impl Checker<'_, '_> {
             let (whole, wanted) = (writer.text(whole), self.text(need.of.name));
             report = report.note(format!("so `{whole}` does not implement `{wanted}` either"));
         }
-        let note = self.why_needed((ty, of), together, || {
+        let note = self.why_needed(ty, of, together, || {
             self.what_needs(used.item, signature, need, of)
         });
         Some(match note {
@@ -398,7 +398,8 @@ impl Checker<'_, '_> {
     /// What to do about a type without a trait, or else what `needs` says about why it needs one.
     fn why_needed(
         &self,
-        (ty, of): (TyId, ItemId),
+        ty: TyId,
+        of: ItemId,
         together: &[ItemId],
         needs: impl FnOnce() -> Option<String>,
     ) -> Option<String> {
