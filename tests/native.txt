@@ -195,6 +195,7 @@ programs/PRG_14_checked_duration_addition.ast
 programs/PRG_14_checked_durations.ast
 programs/PRG_14_clock.ast
 programs/PRG_14_durations_as_text.ast
+programs/PRG_14_durations_from_text.ast
 programs/PRG_14_time_as_text.ast
 programs/PRG_15_checked_random.ast
 programs/PRG_15_random.ast
@@ -242,6 +243,9 @@ programs/PRG_35_traces.ast
 programs/PRG_36_bytes_as_text.ast
 programs/PRG_42_exit_codes.ast
 programs/PRG_53_paths.ast
+programs/PRG_58_dates.ast
+programs/PRG_58_zones.ast
+programs/PRG_59_patterns.ast
 programs/value_source.ast
 same_names/MOD_08_traits_with_one_name.ast
 same_names/TYP_23_hidden_traits.ast

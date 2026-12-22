@@ -72,6 +72,83 @@ pub fn checked_seconds(count: i64) -> Option[Duration] {
   }
 }
 
+/// A length of time of this many minutes. A negative number gives zero. Panics if the milliseconds
+/// do not fit an `i64`, as `hours` and `days` do.
+pub fn minutes(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count * 60000 }) }
+
+/// A length of time of this many hours, of 60 minutes each. A negative number gives zero.
+pub fn hours(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count * 3600000 }) }
+
+/// A length of time of this many days, of 24 hours each. A negative number gives zero. A day in a
+/// time zone can be shorter or longer: `Date.plus_days` of `std/date` counts those.
+pub fn days(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count * day_millis() }) }
+
+/// A length of time in units, each as large as it can be: 90 minutes are 1 hour and 30 minutes.
+pub type DurationParts = { days: i64, hours: i64, minutes: i64, seconds: i64, millis: i64 }
+  deriving (Eq, Debug)
+
+/// The units of a length of time.
+pub fn parts(duration: local Duration) -> DurationParts {
+  let millis = duration.to_millis()
+  DurationParts {
+    days: millis / day_millis(),
+    hours: millis / 3600000 % 24,
+    minutes: millis / 60000 % 60,
+    seconds: millis / 1000 % 60,
+    millis: millis % 1000,
+  }
+}
+
+/// Text that is not a length of time.
+pub type DurationError = { text: String }
+  deriving (Eq, Debug)
+
+impl Display for DurationError {
+  fn display(self) -> String { "`${self.text}` is not a length of time such as `1h30m` or `1.5s`" }
+}
+
+/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
+/// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
+/// space between them. Only seconds can have up to three digits after a point.
+pub fn parse_duration(text: String) -> Duration does Fail[DurationError] {
+  match try sum_of_units(text) {
+    Ok(millis) => Duration(millis)
+    Err(()) => Fail.raise(DurationError { text })
+  }
+}
+
+/// The milliseconds of such a text. Fails if the text is something else.
+fn sum_of_units(text: String) -> i64 does Fail[Unit] {
+  let units = [("d", day_millis()), ("h", 3600000), ("m", 60000), ("s", 1000), ("ms", 1)]
+  let mut rest = text
+  let mut total: i64 = 0
+  for (unit, size) in units {
+    let characters = rest.chars()
+    let end = characters.position(fn(one) !one.is_digit() && one != '.')
+    let number = rest.take(end.unwrap_or(characters.len()))
+    let after = rest.skip(number.byte_len())
+    if after.starts_with(unit) && !(unit == "m" && after.starts_with("ms")) {
+      total = total.checked_add(millis_of_unit(number, size)).or_fail(())
+      rest = after.skip(unit.byte_len())
+      if rest.starts_with(" ") && rest != " " { rest = rest.skip(1) }
+    }
+  }
+  if text.is_empty() || !rest.is_empty() {
+    Fail.raise(())
+  }
+  total
+}
+
+fn millis_of_unit(number: String, size: i64) -> i64 does Fail[Unit] {
+  let (whole, part) = number.split_once(".").unwrap_or((number, "000"))
+  if whole != number && (size != 1000 || part.is_empty() || part.byte_len() > 3) {
+    Fail.raise(())
+  }
+  let whole = (try i64.parse(whole)).ok().or_fail(())
+  let part = (try i64.parse(part.pad_end(3, '0'))).ok().or_fail(())
+  whole.checked_mul(size).and_then(fn(product) product.checked_add(part)).or_fail(())
+}
+
 /// The length of time in milliseconds.
 pub fn to_millis(duration: local Duration) -> i64 {
   let Duration(count) = duration
@@ -163,6 +240,17 @@ pub fn checked_plus(time: local Time, duration: local Duration) -> Option[Time] 
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
 pub fn since(later: local Time, earlier: local Time) -> Duration {
   millis(later.unix_millis() - earlier.unix_millis())
+}
+
+/// The start of a day in UTC, or `None` if there is no such day, as for the 30th of February, or if
+/// it is too far away for a `Time`.
+pub fn start_of(year: i32, month: i32, day: i32) -> Option[Time] {
+  let (year, month, day) = (year.to_i64(), month.to_i64(), day.to_i64())
+  if month < 1 || month > 12 || day < 1 || day > days_in_month(year, month) { return None }
+  match days_from(Date { year, month, day }).checked_mul(day_millis()) {
+    Some(millis) => Some(Time(millis))
+    None => None
+  }
 }
 
 /// The year in UTC. The year before 1 is 0.
