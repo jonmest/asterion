@@ -132,10 +132,11 @@ const words = [
   ["let handle = handle f() {", "variable.other.asterion", "keyword.control.asterion"],
   ["if handle { handle { f() } {", "variable.other.asterion", "keyword.control.asterion"],
   ["resume(a.resume(1))", "keyword.control.asterion", "entity.name.function.call.asterion"],
+  ["  as: u8, id as \"ID\": u8", "variable.other.asterion", "keyword.declaration.asterion"],
   ['test "a" { let test = 1', "keyword.declaration.asterion", "variable.other.asterion"],
 ];
 for (const [line, ...scopes] of words) {
-  const word = line.match(/type|local|handle|resume|test/)[0];
+  const word = line.match(/type|local|handle|resume|test|\bas\b/)[0];
   const found = tokenize(line).lines[0].filter((token) => token.text === word);
   assert.deepEqual(found.map((token) => token.scopes.at(-1)), scopes, line);
 }

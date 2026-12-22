@@ -15,11 +15,10 @@ use crate::code::tree::{
 use crate::derive::arbitrary::{self, Property};
 use crate::derive::arguments::{Args, Comments};
 use crate::derive::json::Json;
-use crate::derive::rows;
 use crate::derive::signature::{self, Derivable, DerivedFunction};
 use crate::lowering::Lowering;
 use crate::modules::names::{Constructor, Names};
-use crate::signature::{Payload, SignatureKind, TypeDefinition, Variant};
+use crate::signature::{Field, Payload, SignatureKind, TypeDefinition, Variant};
 use crate::source_map::{Declaration, Derivation};
 use crate::types::TypeId;
 
@@ -45,11 +44,15 @@ pub(crate) fn body(
     let symbols = lowering.names.program.symbols;
     let of = derivation.of?;
     let mut writer = Writer::new(&lowering.names, derivation, of, node)?;
-    if derivation.function == DerivedFunction::Shape {
-        let value = writer.shape(&definition, &lowering)?;
+    let constant = match derivation.function {
+        DerivedFunction::Shape => Some(writer.shape(&definition, &lowering)?),
+        DerivedFunction::IsText => Some(writer.literal(Literal::Bool(true))),
+        DerivedFunction::Main | DerivedFunction::Parts => None,
+    };
+    if let Some(value) = constant {
         return Some(writer.finish(lowering, Vec::new(), value));
     }
-    let definition = Definition::new(&definition, derivation.ty, &lowering);
+    let definition = Definition::for_trait(of, &definition, derivation.ty, &lowering);
     let names = signature::parameters(of, symbols).into_iter();
     let parameters: Vec<_> = names.map(|name| writer.local(name)).collect();
     let value = match (of, &parameters[..]) {
@@ -68,14 +71,14 @@ pub(crate) fn body(
             let definition = (!is_wrapper).then_some(&definition);
             writer.checked(definition, *value, check, &json)
         }
-        (Derivable::FromRow | Derivable::FromCsv, [row]) => {
-            let column = rows::column(&lowering.names, of.module()?)?;
-            writer.read_row(&definition, *row, column)
-        }
-        (Derivable::FromColumn, [cell]) => {
-            let checked = rows::checked(&lowering.names)?;
-            writer.read_column(*cell, check?, checked)
-        }
+        (
+            Derivable::FromRow
+            | Derivable::FromCsv
+            | Derivable::FromColumn
+            | Derivable::ToPart
+            | Derivable::FromField,
+            [value],
+        ) => writer.of_rows(&definition, *value, check, &lowering.names)?,
         (Derivable::Arguments, []) => {
             let comments = Comments::of(item, symbols);
             writer.reader(&definition, &comments, &Args::find(&lowering.names)?)
@@ -90,8 +93,8 @@ pub(crate) fn body(
 
 /// What a type with `deriving` consists of.
 pub(super) enum Definition {
-    /// The fields of a record, each with its place.
-    Record(Vec<(Symbol, NodeId)>),
+    /// The fields of a record.
+    Record(Vec<RecordField>),
     /// The variants of a sum type.
     Variants(Vec<Parts>),
 }
@@ -100,7 +103,11 @@ impl Definition {
     fn new(definition: &TypeDefinition, ty: ItemId, lowering: &Lowering<'_>) -> Self {
         match definition {
             TypeDefinition::Record(fields) => {
-                let fields = fields.iter().map(|field| (field.name, field.node));
+                let fields = fields.iter().map(|field| RecordField {
+                    name: field.name,
+                    outside: field.outside,
+                    node: field.node,
+                });
                 Self::Record(fields.collect())
             }
             TypeDefinition::Sum(variants) => {
@@ -108,7 +115,11 @@ impl Definition {
                     .iter()
                     .map(|variant| Parts::new(variant, ty, lowering));
                 let mut all: Vec<Parts> = Vec::new();
-                for parts in parts {
+                for mut parts in parts {
+                    // So are two with the same name for the outside (TYP-67).
+                    if all.iter().any(|other| other.outside == parts.outside) {
+                        parts.outside = parts.variant;
+                    }
                     // Two variants with the same name are a mistake, which is reported once.
                     if all.iter().all(|other| other.variant != parts.variant) {
                         all.push(parts);
@@ -122,16 +133,80 @@ impl Definition {
     }
 }
 
+impl Definition {
+    /// The parts of the type, with their names for the outside if the trait uses them (TYP-67).
+    fn for_trait(
+        of: Derivable,
+        definition: &TypeDefinition,
+        ty: ItemId,
+        lowering: &Lowering<'_>,
+    ) -> Self {
+        let mut definition = Self::new(definition, ty, lowering);
+        if !of.is_for_the_outside() {
+            definition.keep_names_of_the_code();
+        }
+        definition
+    }
+
+    /// Takes the names in the code for the outside too, as for `Debug`, which is for developers.
+    fn keep_names_of_the_code(&mut self) {
+        match self {
+            Self::Record(fields) => {
+                for field in fields {
+                    field.outside = field.name;
+                }
+            }
+            Self::Variants(all) => {
+                for parts in all {
+                    parts.outside = parts.variant;
+                    for label in parts.labels.iter_mut().flatten() {
+                        label.outside = label.name;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A field of a record or of a variant.
+#[derive(Clone, Copy)]
+pub(super) struct RecordField {
+    pub(super) name: Symbol,
+    /// Its name for the outside (TYP-67).
+    pub(super) outside: Symbol,
+    /// Its place.
+    pub(super) node: NodeId,
+}
+
+/// The name of a part of a variant.
+#[derive(Clone, Copy)]
+pub(super) struct Label {
+    pub(super) name: Symbol,
+    /// Its name for the outside (TYP-67).
+    pub(super) outside: Symbol,
+}
+
 /// What a variant contains.
 pub(super) struct Parts {
     /// The name of the variant.
     pub(super) variant: Symbol,
+    /// Its name for the outside (TYP-67).
+    pub(super) outside: Symbol,
     /// The names of the parts, if they have any.
-    pub(super) labels: Option<Vec<Symbol>>,
+    pub(super) labels: Option<Vec<Label>>,
     /// The place of each part.
     pub(super) nodes: Vec<NodeId>,
     /// Whether a part names the type itself, so that a value of it can be inside.
     pub(super) has_itself: bool,
+}
+
+impl Label {
+    fn of(field: &Field) -> Self {
+        Self {
+            name: field.name,
+            outside: field.outside,
+        }
+    }
 }
 
 impl Parts {
@@ -148,12 +223,13 @@ impl Parts {
                 (None, nodes.collect())
             }
             Payload::Labeled(fields) => (
-                Some(fields.iter().map(|field| field.name).collect()),
+                Some(fields.iter().map(Label::of).collect()),
                 fields.iter().map(|field| field.node).collect(),
             ),
         };
         Self {
             variant: variant.name,
+            outside: variant.outside,
             labels,
             nodes,
             has_itself: inside
@@ -287,8 +363,10 @@ impl Writer<'_> {
                 .labels
                 .as_ref()
                 .and_then(|labels| labels.get(position));
-            let label =
-                label.map_or_else(|| position.to_string(), |label| self.symbols.text(*label));
+            let label = label.map_or_else(
+                || position.to_string(),
+                |label| self.symbols.text(label.name),
+            );
             let local = self.local(self.symbols.intern(&format!("{side}_{label}")));
             patterns.push(self.pattern(Pattern::Variable(local, None)));
             values.push(self.add(Expr::Local(local), *node));
@@ -313,8 +391,8 @@ impl Writer<'_> {
         let fields = labels
             .iter()
             .zip(inside)
-            .map(|(name, pattern)| FieldPattern {
-                name: *name,
+            .map(|(label, pattern)| FieldPattern {
+                name: label.name,
                 pattern,
                 node,
             });

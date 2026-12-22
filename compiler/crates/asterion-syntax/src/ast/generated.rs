@@ -843,6 +843,11 @@ impl Field {
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
+    /// The outside, if present.
+    #[must_use]
+    pub fn outside(&self) -> Option<OutsideName> {
+        support::child(&self.syntax, 0)
+    }
 }
 
 /// A `FieldExpr` node.
@@ -1723,6 +1728,30 @@ impl OrPat {
     }
 }
 
+/// A `OutsideName` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct OutsideName {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for OutsideName {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::OutsideName).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl OutsideName {
+    /// The text, if present.
+    #[must_use]
+    pub fn text(&self) -> Option<StringLit> {
+        support::child(&self.syntax, 0)
+    }
+}
+
 /// A `Param` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Param {
@@ -2553,6 +2582,11 @@ impl TypeDecl {
     pub fn opaque(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::OpaqueKw)
     }
+    /// The outside, if present.
+    #[must_use]
+    pub fn outside(&self) -> Option<OutsideName> {
+        support::child(&self.syntax, 0)
+    }
     /// The variants, if present.
     #[must_use]
     pub fn variants(&self) -> Children<Variant> {
@@ -2672,6 +2706,11 @@ impl Variant {
     #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
+    }
+    /// The outside, if present.
+    #[must_use]
+    pub fn outside(&self) -> Option<OutsideName> {
+        support::child(&self.syntax, 0)
     }
     /// The payload, if present.
     #[must_use]

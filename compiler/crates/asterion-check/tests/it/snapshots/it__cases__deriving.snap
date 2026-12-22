@@ -26,7 +26,7 @@ type B = { x: i32 } deriving (Show)
 type C = { x: i32 } deriving (Missing)
 type D = { x: i32 } deriving (Ord(check))
 => main:3 error[TYP-24] `Eq`: only the trait `Eq` of the prelude can be derived, and this is another one
-=> main:4 error[TYP-24] `Show`: `Show` cannot be derived (`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, `FromCsv`, `Arguments`, `ToAttribute`, `FromAttribute`, and `Arbitrary`, and an `opaque` type around another type passes on the other traits of that type)
+=> main:4 error[TYP-24] `Show`: `Show` cannot be derived (`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, `FromColumn`, `ToPart`, `FromCsv`, `FromField`, `Arguments`, `ToAttribute`, `FromAttribute`, and `Arbitrary`, and an `opaque` type around another type passes on the other traits of that type)
 => main:5 error[MOD-24] `Missing`: there is no trait called `Missing` here
 => main:6 error[TYP-24] `Ord(check)`: `Ord` cannot have a function in parentheses (only `Decode`, `FromAttribute`, and `FromColumn` have one, as in `Decode(parse)`)
 
@@ -103,4 +103,4 @@ opaque type J = { x: i32 } deriving (Show)
 => main:17 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
 => main:18 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
 => main:19 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
-=> main:20 error[TYP-24] `Show`: `Show` cannot be derived (`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, `FromCsv`, `Arguments`, `ToAttribute`, `FromAttribute`, and `Arbitrary`, and an `opaque` type around another type passes on the other traits of that type)
+=> main:20 error[TYP-24] `Show`: `Show` cannot be derived (`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, `FromColumn`, `ToPart`, `FromCsv`, `FromField`, `Arguments`, `ToAttribute`, `FromAttribute`, and `Arbitrary`, and an `opaque` type around another type passes on the other traits of that type)

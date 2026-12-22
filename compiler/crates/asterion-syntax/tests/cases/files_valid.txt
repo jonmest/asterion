@@ -85,3 +85,9 @@ import std/json
 pub import std/yaml/writer with to_text
 
 let pub_import: i32 = 1
+----
+type User[T] as "camelCase" = { user_id as "id": u32, as: T, as_of as "as": T } deriving (Codec)
+type Status = Open as "open" | Paid as "paid"(i32) | Sent as "sent" { at: i32 }
+type Last as "snake_case" =
+  | First
+  | Second as "2nd"
