@@ -15,7 +15,7 @@ use hyper::body::{Bytes, Incoming};
 use tokio::sync::Mutex as Lock;
 use tokio::time;
 
-use crate::client::AnswerBody;
+use crate::client::{AnswerBody, Leaving};
 use crate::kept;
 use crate::problems::HttpProblem;
 use crate::server::answers;
@@ -43,7 +43,23 @@ struct Open {
     url: String,
     /// For the body of a request: what knows whether its client went away.
     gone: Option<Arc<Gone>>,
+    /// For an answer of the client: what closes its connection.
+    leaving: Option<Leaving>,
     reading: Lock<Reading>,
+}
+
+impl Drop for Open {
+    /// The server learns at once that nobody reads an answer any more that did not come whole.
+    fn drop(&mut self) {
+        let reading = self.reading.get_mut();
+        let is_whole = match &reading.body {
+            Body::Request(_) => true,
+            Body::Answer(body) => reading.ended || body.is_whole(),
+        };
+        if let Some(leaving) = self.leaving.take_if(|_| !is_whole) {
+            leaving.leave();
+        }
+    }
 }
 
 /// The streams that are open, by their number.
@@ -51,16 +67,16 @@ static OPEN: Mutex<BTreeMap<u64, Arc<Open>>> = Mutex::new(BTreeMap::new());
 
 /// Keeps the body of the request `number` of a server in parts as an open stream.
 pub(super) fn keep_request(number: u64, url: &str, body: Incoming, gone: Arc<Gone>) {
-    insert(number, url, Body::Request(body), Some(gone));
+    insert(number, url, Body::Request(body), Some(gone), None);
 }
 
 /// Keeps the answer `body` of the client as the open stream `number`.
-pub(super) fn keep_answer(number: u64, url: &str, body: AnswerBody) {
-    insert(number, url, Body::Answer(body), None);
+pub(super) fn keep_answer(number: u64, url: &str, body: AnswerBody, leaving: Option<Leaving>) {
+    insert(number, url, Body::Answer(body), None, leaving);
 }
 
 /// Keeps a body as the open stream `number`.
-fn insert(number: u64, url: &str, body: Body, gone: Option<Arc<Gone>>) {
+fn insert(number: u64, url: &str, body: Body, gone: Option<Arc<Gone>>, leaving: Option<Leaving>) {
     let reading = Reading {
         body,
         buffered: Bytes::new(),
@@ -69,6 +85,7 @@ fn insert(number: u64, url: &str, body: Body, gone: Option<Arc<Gone>>) {
     let open = Open {
         url: url.to_owned(),
         gone,
+        leaving,
         reading: Lock::new(reading),
     };
     let mut streams = OPEN.lock().unwrap_or_else(PoisonError::into_inner);

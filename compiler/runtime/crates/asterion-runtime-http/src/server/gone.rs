@@ -22,7 +22,7 @@ impl Gone {
     }
 
     /// The answer was sent whole: nothing is cancelled anymore.
-    pub(crate) fn sent(&self) {
+    fn sent(&self) {
         self.over.store(true, Ordering::SeqCst);
     }
 
@@ -50,10 +50,30 @@ impl Gone {
 
 /// Calls `left` when it is dropped before `sent`: hyper drops the work of a request whose
 /// connection closed.
-pub(crate) struct Watch(pub(crate) Arc<Gone>);
+pub(crate) struct Watch(Option<Arc<Gone>>);
+
+impl Watch {
+    pub(crate) fn new(gone: Arc<Gone>) -> Watch {
+        Watch(Some(gone))
+    }
+
+    /// The answer was sent whole: nothing is cancelled anymore.
+    pub(crate) fn sent(&self) {
+        if let Some(gone) = &self.0 {
+            gone.sent();
+        }
+    }
+
+    /// Another `Watch` of the same request goes on from here.
+    pub(crate) fn pass_on(mut self) {
+        self.0 = None;
+    }
+}
 
 impl Drop for Watch {
     fn drop(&mut self) {
-        self.0.left();
+        if let Some(gone) = &self.0 {
+            gone.left();
+        }
     }
 }

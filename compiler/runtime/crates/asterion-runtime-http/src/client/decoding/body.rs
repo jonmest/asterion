@@ -4,7 +4,7 @@ use std::io::{self, BufRead, Read};
 use std::mem;
 
 use http_body_util::BodyExt;
-use hyper::body::{Bytes, Frame, Incoming};
+use hyper::body::{Body as _, Bytes, Frame, Incoming};
 
 use super::codings::{Decoder, Encoding};
 use crate::problems::{self, HttpProblem};
@@ -30,6 +30,15 @@ impl AnswerBody {
             AnswerBody::Plain(body)
         } else {
             AnswerBody::Decoded(Box::new(Decoded::new(body, encodings)))
+        }
+    }
+
+    /// Whether nothing more of the body comes. A body that was decoded says so only when it was read
+    /// to its end.
+    pub(crate) fn is_whole(&self) -> bool {
+        match self {
+            AnswerBody::Plain(body) => body.is_end_stream(),
+            AnswerBody::Decoded(_) => false,
         }
     }
 
