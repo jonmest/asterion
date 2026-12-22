@@ -1,0 +1,21 @@
+/// The things that somebody wants to buy.
+
+/// The sum of the prices.
+///
+/// ```ml
+/// import cart
+///
+/// assert(cart.total([1, 2]) == 3)
+/// ```
+pub fn total(prices: Array[i32]) -> i32 = prices.fold(0, fn(sum, price) sum + price)
+
+/// The sum with what sending it costs. From 5000 cents on, that is free.
+pub fn with_sending(prices: Array[i32]) -> i32 {
+  let sum = total(prices)
+  if sum >= 5000 { return sum }
+  sum + 490
+}
+
+test "sending a small order costs something" {
+  assert(with_sending([100, 200]) == 790)
+}

@@ -2,6 +2,7 @@
 
 A small, strictly typed language for applications, in which the type of every function says what it can do. It compiles services and commands to executables for Linux, and pages to JavaScript for a browser.
 
+<!-- from: examples/bill/src/main.ast -->
 ```ml
 /// Somebody who answers questions.
 effect Ask {
@@ -49,7 +50,7 @@ asterion run hello
 asterion test hello
 ```
 
-`just install` puts `asterion`, and `ast` as a short name for it, into the folder of Cargo. There is nothing to download that is already built.
+`just install` puts `asterion`, and `ast` as a short name for it, into the folder of Cargo.
 
 ## A Page and Its Service
 ```text
@@ -60,29 +61,32 @@ This builds a page and the service behind it, and prints an address to open. The
 
 ## What Works
 - **The language**: records, sum types, `match`, generics, traits, effects and handlers, failures, tasks, and channels
-- **Programs**: files, arguments, the clock, random numbers, network connections, an HTTP client, and a web server with TLS and HTTP/2, as one executable for x86-64 or arm64 Linux
-- **Data**: JSON, exact decimal numbers, dates and time zones, Postgres, SQLite, Redis, Kafka, and DynamoDB
+- **Programs**: options with help, files, settings, other programs, dates and time zones, and logs, as one executable for x86-64 or arm64 Linux that needs nothing else installed, or as a container image
+- **Services**: a web server and a client with TLS, HTTP/2, WebSockets, and events, gRPC, signing in with a password or at a provider, metrics, traces, and profiles
+- **Data**: JSON, TOML, YAML, CSV, exact decimal numbers, PostgreSQL, SQLite, Redis, Kafka, DynamoDB, and object storage
 - **Pages**: components with state and data, written first by the server if you want, and tested without a browser
 - **Packages**: from folders and Git repositories, with a lock file, and a list of what each one can do
-- **Tools**: checking, tests with coverage, running again after each change, documentation in the terminal and as a website, formatting, `asterion dev`, and a language server for editors
+- **Tools**: checking, tests with coverage, running again after each change, a debugger, documentation in the terminal and as a website, formatting, and a language server for editors
 
 ## What Does Not Yet
-- The language still changes, also in ways that break programs.
+- The language still changes, also in ways that break programs. There is no release.
+- There is nothing to download that is already built.
 - There is no place where packages are published, and there are few packages.
-- The library for pages, `ui`, is an example in this repository and not a package with versions.
-- There are no executables for macOS or Windows. Asterion has only been tried on Linux.
+- The library for pages, `ui`, is an example in this repository and not a part of the standard library.
+- A panic in the code for one request ends the whole service, so something has to start it again. When a service is asked to stop, it does not wait for requests that still run.
+- Programs run on Linux only. There are none for macOS or Windows.
 
 [The plan](design/plan.md) says what comes next.
 
 ## Read On
-1. [Start](docs/0-start.md): two whole programs in 15 minutes, for people who know another language
-2. [The language](docs/1-language.md): everything you can write, with examples
-3. [The library](docs/4-library.md): every type and function, and [which of them can stop a program](docs/5-safe.md)
-4. [The tools](docs/7-tools.md): checking, watching, reading documentation, and trying a few lines
-5. [Words](docs/3-words.md): every technical word, in a sentence or two
-6. [The compiler](docs/2-compiler.md): what happens to your code, step by step
+1. [Start](docs/0-start.md): three whole programs, for people who know another language
+2. [The language](docs/1-language.md): everything that you can write, with examples. Most programs need its first six parts
+3. [Services](docs/8-services.md): web servers, databases, signing in, logs, and running it all
+4. [The tools](docs/7-tools.md): checking, watching, reading documentation, debugging, and trying a few lines
+5. [The library](docs/4-library.md): every type and function, and [which of them can stop a program](docs/5-safe.md)
+6. [Mistakes](docs/9-mistakes.md): what the most common messages mean, and [words](docs/3-words.md), every technical one in a sentence or two
 
-The exact rules are in [`design/spec/`](design/spec/00-conventions.md), and `asterion explain MOD-05` shows one. You do not need them to write programs. To work on Asterion itself, read [`AGENTS.md`](AGENTS.md); `just check` runs all checks and tests.
+[The compiler](docs/2-compiler.md) says what happens to your code, step by step. The exact rules are in [`design/spec/`](design/spec/00-conventions.md); you do not need them to write programs. To work on Asterion itself, read [`AGENTS.md`](AGENTS.md).
 
 ## License
 Asterion is free to use, change, and share, also in products that are sold. You choose which of two licenses applies: [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE). What you contribute to Asterion is under both, unless you say otherwise.

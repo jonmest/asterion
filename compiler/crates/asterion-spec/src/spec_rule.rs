@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::generated::MISTAKES;
+
 /// A rule of the specification, such as `SpecRule::MOD_05`.
 ///
 /// Only the constants generated from `design/spec/` exist, so a diagnostic cannot name a rule that
@@ -23,6 +25,13 @@ impl SpecRule {
     #[must_use]
     pub const fn text(self) -> &'static str {
         self.text
+    }
+
+    /// The part of `docs/9-mistakes.md` about the rule, in Markdown: a wrong and a right program.
+    #[must_use]
+    pub fn mistake(self) -> Option<&'static str> {
+        let mut mistakes = MISTAKES.iter();
+        mistakes.find_map(|&(id, text)| (id == self.id).then_some(text))
     }
 
     /// Finds a rule by its ID. Case and surrounding brackets do not matter.
@@ -53,5 +62,7 @@ mod tests {
         assert_eq!(SpecRule::from_id("MODE-12"), None, "withdrawn");
         assert_eq!(SpecRule::MODE_41.to_string(), "MODE-41");
         assert!(SpecRule::MODE_41.text().contains("kept"));
+        assert!(SpecRule::MODE_41.mistake().is_none());
+        assert!(SpecRule::EFF_06.mistake().is_some());
     }
 }
