@@ -444,6 +444,9 @@ macro_rules! with_runtime_functions {
             /// `Postgres.finish(transaction)`.
             fn ast_postgres_finish(transaction) -> Nothing = PostgresFinish;
             /// `Postgres.close(pool)`.
+            /// The bits of a floating-point number as a whole number, or back: the same word, which
+            /// only its type tells apart.
+            fn ast_float_bits(word) -> Word = FloatBits;
             fn ast_postgres_close(pool) -> Nothing = PostgresClose;
             // The client of Kafka (PRG-31).
             /// `Kafka.open(options)`.

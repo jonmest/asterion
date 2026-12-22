@@ -322,6 +322,7 @@ types/TYP_46_conversions.ast
 types/TYP_47_float_functions.ast
 types/TYP_47_floating_point_numbers.ast
 types/TYP_48_bits.ast
+types/TYP_48_bits_of_floats.ast
 types/TYP_48_checked_shifts.ast
 types/TYP_49_bytes_of_text.ast
 types/TYP_49_equal_text.ast
