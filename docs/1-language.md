@@ -1315,7 +1315,7 @@ ports = [8080]
 environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 ```
 
-- `files` are taken along with their paths. The program is started in the folder that has them, so `templates/page.html` is found as with `asterion run`.
+- `files` are taken along with their paths. The program is started in the folder that has them, so `templates/page.html` is found as with `asterion run`. What starts with `.` inside of a folder, such as `.env`, stays out, and the build says so. If you need such a file, name it too: `files = ["site", "site/.well-known"]`.
 - A variable with a value is set in the image, and one without has to be set by whoever starts it. A password or a key belongs to the second kind, because everybody who has the image can read what is in it.
 - A server in a container has to listen at `0.0.0.0`: `127.0.0.1` is only the container itself.
 - `name = "ghcr.io/acme/shop"` gives the image another name than the package, such as the one that a registry needs. The version of the package is its tag.
