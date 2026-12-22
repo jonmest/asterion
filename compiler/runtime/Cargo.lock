@@ -46,11 +46,11 @@ dependencies = [
 
 [[package]]
 name = "asterion-abi"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "asterion-runtime"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-runtime-compress",
@@ -69,7 +69,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-runtime-compress"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-runtime-objects",
@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-runtime-fibers"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-runtime-objects",
@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-runtime-http"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-runtime-compress",
@@ -115,7 +115,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-runtime-inspect"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-runtime-fibers",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-runtime-io"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "argon2",
  "asterion-abi",
@@ -147,7 +147,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-runtime-kafka"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-runtime-io",
@@ -160,7 +160,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-runtime-objects"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "libc",
@@ -168,7 +168,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-runtime-panics"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-runtime-fibers",
@@ -180,7 +180,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-runtime-postgres"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-runtime-io",
@@ -196,7 +196,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-runtime-tasks"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-runtime-fibers",
@@ -208,7 +208,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-runtime-values"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-runtime-objects",

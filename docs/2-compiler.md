@@ -322,7 +322,7 @@ To make a release, a person sets `version` in `compiler/Cargo.toml` and pushes a
 
 ```text
 $ sh install.sh --from "file://$PWD/compiler/target/dist" --to /tmp/asterion
-installed asterion 0.0.0 (fce2cbd18495 2026-12-22) in /tmp/asterion
+installed asterion 0.1.0 (fce2cbd18495 2026-12-22) in /tmp/asterion
 ```
 
 [Decision 0040](../design/decisions/0040-releases.md) says why it is so, and which parts of a release come out the same when they are built again.

@@ -149,7 +149,7 @@ dist-programs machine:
     start=$folder/asterion-start-kafka
     if [ -e "$start" ]; then mv "$start" "$start-{{machine}}"; fi
     export "CARGO_TARGET_$(echo "$triple" | tr 'a-z-' 'A-Z_')_LINKER=rust-lld"
-    export CARGO_PROFILE_RELEASE_STRIP=symbols ASTERION_BUILT_FROM="$(just _built-from)"
+    export CARGO_PROFILE_RELEASE_STRIP=symbols
     cargo build --release --locked --package asterion-cli --target "$triple"
     cp "target/$triple/release/asterion" "$folder/"
 
@@ -244,16 +244,9 @@ advisories:
     cargo deny check advisories
     cargo deny --manifest-path runtime/Cargo.toml check --config deny.toml advisories
 
-# The commit and its date, which `asterion --version` says, with `-changed` if files differ from it.
-# Nothing outside of a Git repository.
-_built-from:
-    #!/usr/bin/env bash
-    commit=$(git describe --always --exclude '*' --abbrev=12 --dirty=-changed 2>/dev/null) || exit 0
-    echo "$commit $(TZ=UTC git log -1 --date=format-local:%F --format=%cd)"
-
 # Installs `asterion` for this user, and `ast` as a short name for it.
 install:
-    ASTERION_BUILT_FROM="$(just _built-from)" cargo install --locked --path crates/asterion-cli
+    cargo install --locked --path crates/asterion-cli
     cd runtime && cargo build --release --target {{musl}} --no-default-features
     cp runtime/target/{{musl}}/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/asterion-start-plain"
     cd runtime && cargo build --release --target {{musl}}

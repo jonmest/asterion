@@ -35,14 +35,9 @@ use crate::run::Replace;
 use crate::test::Chosen;
 use crate::text::Shown;
 
-/// What `asterion --version` says after the name (ARC-30). The recipes that build an `asterion` to
-/// install set `ASTERION_BUILT_FROM` to a commit and its date.
-static VERSION: LazyLock<String> = LazyLock::new(|| {
-    version(
-        env!("CARGO_PKG_VERSION"),
-        option_env!("ASTERION_BUILT_FROM"),
-    )
-});
+/// What `asterion --version` says after the name (ARC-30). `build.rs` finds the commit and its date.
+static VERSION: LazyLock<String> =
+    LazyLock::new(|| version(env!("CARGO_PKG_VERSION"), env!("ASTERION_BUILT_FROM")));
 
 fn main() -> ExitCode {
     run().unwrap_or_else(|error| {
@@ -483,9 +478,13 @@ fn program_path(arguments: &ArgMatches) -> &Path {
     path.map_or(Path::new("."), PathBuf::as_path)
 }
 
-fn version(number: &str, built_from: Option<&str>) -> String {
-    let built_from = built_from.filter(|text| !text.is_empty());
-    format!("{number} ({})", built_from.unwrap_or("commit not known"))
+/// The commit is not known outside of a Git repository, as when a copy of the files is built.
+fn version(number: &str, built_from: &str) -> String {
+    let built_from = match built_from {
+        "" => "commit not known",
+        known => known,
+    };
+    format!("{number} ({built_from})")
 }
 
 #[cfg(test)]
@@ -496,10 +495,9 @@ mod tests {
     #[test]
     fn the_version_names_the_commit_and_its_date() {
         assert_eq!(
-            version("0.1.0", Some("fce2cbd1a2b3 2026-12-22")),
+            version("0.1.0", "fce2cbd1a2b3 2026-12-22"),
             "0.1.0 (fce2cbd1a2b3 2026-12-22)"
         );
-        assert_eq!(version("0.1.0", None), "0.1.0 (commit not known)");
-        assert_eq!(version("0.1.0", Some("")), "0.1.0 (commit not known)");
+        assert_eq!(version("0.1.0", ""), "0.1.0 (commit not known)");
     }
 }

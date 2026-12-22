@@ -22,11 +22,11 @@ checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
 
 [[package]]
 name = "asterion-abi"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "asterion-check"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-diag",
  "asterion-resolve",
@@ -40,7 +40,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-cli"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-codegen-native",
  "asterion-compile",
@@ -64,7 +64,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-codegen-native"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-mir",
@@ -74,7 +74,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-compile"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-check",
  "asterion-core",
@@ -88,14 +88,14 @@ dependencies = [
 
 [[package]]
 name = "asterion-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-span",
 ]
 
 [[package]]
 name = "asterion-diag"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-span",
  "asterion-spec",
@@ -103,7 +103,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-fmt"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-syntax",
  "insta",
@@ -112,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-js"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-core",
  "asterion-span",
@@ -121,7 +121,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-lsp"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-compile",
  "asterion-diag",
@@ -132,14 +132,14 @@ dependencies = [
 
 [[package]]
 name = "asterion-mir"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
 ]
 
 [[package]]
 name = "asterion-mir-counts"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-mir",
@@ -148,7 +148,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-mir-lower"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-abi",
  "asterion-core",
@@ -158,14 +158,14 @@ dependencies = [
 
 [[package]]
 name = "asterion-mir-verify"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-mir",
 ]
 
 [[package]]
 name = "asterion-render"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-diag",
  "asterion-span",
@@ -176,7 +176,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-resolve"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-diag",
  "asterion-span",
@@ -188,7 +188,7 @@ dependencies = [
 
 [[package]]
 name = "asterion-span"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustc-hash 1.1.0",
  "text-size",
@@ -196,11 +196,11 @@ dependencies = [
 
 [[package]]
 name = "asterion-spec"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "asterion-syntax"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-diag",
  "asterion-span",
@@ -958,7 +958,7 @@ checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 
 [[package]]
 name = "xtask"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "asterion-syntax",
  "serde_json",
