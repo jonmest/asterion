@@ -335,6 +335,15 @@ impl<'code, 'program> Walk<'code, 'program> {
     fn block(&mut self, statements: &[Statement], value: Option<ExprId>) -> Taint {
         for statement in statements {
             match statement {
+                Statement::Let {
+                    pattern,
+                    value,
+                    otherwise: Some(otherwise),
+                    ..
+                } => {
+                    self.compared(*pattern, *value);
+                    self.expr(*otherwise);
+                }
                 Statement::Let { pattern, value, .. } => {
                     let taint = self.expr(*value);
                     self.bind(*pattern, &taint);

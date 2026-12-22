@@ -34,6 +34,6 @@ has it. It uses `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-va
 ## Tests
 
 `cargo test -p asterion-runtime-postgres --target x86_64-unknown-linux-musl` in `compiler/runtime`
-tests reading and writing values. Whole programs run in `compiler/crates/asterion-cli/tests/it/postgres/programs.rs`,
+tests reading and writing values. Whole programs run in `compiler/crates/asterion-cli/tests/it/services/postgres/programs.rs`,
 against a server that the test plays, and against a real one if `ASTERION_TEST_POSTGRES` holds its
 address, such as `postgres://postgres:pw@127.0.0.1:5432/postgres?sslmode=disable`.

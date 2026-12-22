@@ -10,8 +10,9 @@ use asterion_span::{Anchor, FileId, ItemId, NodeId, Symbol, SymbolTable, TextRan
 use asterion_syntax::ast::{self, AstNode, Item};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
+use crate::derive::form;
+use crate::derive::remote::short::ApiFunction;
 use crate::derive::remote::{self, Origin};
-use crate::derive::remote_short::ApiFunction;
 use crate::derive::signature;
 use crate::derive::signature::Derivable;
 
@@ -238,7 +239,7 @@ pub(crate) fn derived(item: &Item, ty: ItemId, ids: &mut Ids<'_>) -> Vec<Declara
     let Item::TypeDecl(declared) = item else {
         return Vec::new();
     };
-    let target = identity(item) + &signature::names_of(declared.generics().as_ref());
+    let target = identity(item) + &form::names_of(declared.generics().as_ref());
     let mut found = Vec::new();
     let lists = declared.deriving().into_iter();
     let traits = lists.flat_map(|list| list.traits());
@@ -281,7 +282,7 @@ enum Source {
 
 /// Who provides the functions of the trait `name` after `deriving`.
 fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> Source {
-    let is_wrapper = signature::is_wrapper(declared);
+    let is_wrapper = form::is_wrapper(declared);
     // `Decode(parse)` is written also for a type that wraps another (MOD-21). `Codec(parse)` gives
     // the function to `Decode`.
     let stated = syntax.name().map(|stated| without_spaces(stated.syntax()));
@@ -290,12 +291,15 @@ fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> S
     let of = Derivable::named(name).filter(|of| match of {
         // Without a function, an `opaque` type gets a message that asks for one.
         Derivable::Decode | Derivable::FromAttribute => true,
+        // Nor can it be read without a check, so it gets a message that says so.
+        Derivable::Arguments => !has_function,
         Derivable::Eq
         | Derivable::Ord
         | Derivable::Debug
         | Derivable::Display
         | Derivable::Encode
         | Derivable::FromRow
+        | Derivable::FromCsv
         | Derivable::ToAttribute => !is_wrapper && !has_function,
     });
     match of {

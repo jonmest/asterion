@@ -1,8 +1,8 @@
-//! Assignments, loops, and what leaves them (sections 2 and 5 of the expressions chapter).
+//! `let`, assignments, loops, and what leaves them (sections 2 and 5 of the expressions chapter).
 
 use asterion_diag::Report;
 use asterion_resolve::{
-    Expr, ExprId, LocalId, Mutability, Pattern, PatternId, Primitive, Statement,
+    Expr, ExprId, LocalId, Mutability, Pattern, PatternId, Primitive, Statement, TypeId,
 };
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
@@ -15,8 +15,76 @@ use crate::matches::coverage::{Choice, ChoiceKind};
 use crate::matches::usefulness::Counts;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
+use crate::types::unify::VariableKind;
 
 impl Checker<'_, '_> {
+    pub(crate) fn let_(&mut self, pattern: PatternId, annotation: Option<TypeId>, value: ExprId) {
+        if annotation.is_none() && self.wait_for_uses(pattern, value) {
+            return;
+        }
+        let ty = self.let_value(pattern, annotation, value);
+        self.pattern(pattern, ty);
+        self.one_choice(pattern, ty, ChoiceKind::Let);
+    }
+
+    /// Finds the type of the value of a `let`.
+    pub(crate) fn let_value(
+        &mut self,
+        pattern: PatternId,
+        annotation: Option<TypeId>,
+        value: ExprId,
+    ) -> TyId {
+        let want = annotation.map(|annotation| Want {
+            ty: self.annotation(annotation),
+            because: Because::Annotation(self.body.types[annotation].node),
+        });
+        self.lets.push(annotation.is_none().then_some(pattern));
+        let ty = self.expr(value, want);
+        self.lets.pop();
+        ty
+    }
+
+    /// Checks a pattern of something other than a `let` that has to fit every value.
+    pub(crate) fn only_pattern(&mut self, pattern: PatternId, ty: TyId) {
+        self.pattern(pattern, ty);
+        self.one_choice(pattern, ty, ChoiceKind::Parameter);
+    }
+
+    /// Checks a pattern that may not fit, and the block for the values that it does not fit.
+    // [EXP-53]
+    pub(crate) fn let_else(&mut self, pattern: PatternId, ty: TyId, otherwise: ExprId) {
+        // The block comes first, because it does not see the variables of the pattern. What
+        // follows runs only if the block did not, so a `resume` in it does not count there.
+        let before = self.resumed();
+        let found = self.expr(otherwise, None);
+        self.set_resumed(before);
+        // The result of a call such as `todo()` can have every type.
+        if self.unifier.kind(found) == Some(VariableKind::Any) {
+            let never = self.unifier.types.primitive(Primitive::Never);
+            let _is_possible = self.unifier.unify(found, never);
+        }
+        if !self.never_ends(otherwise) && !matches!(self.unifier.get(found), Ty::Error(_)) {
+            let place = self.place(self.node(otherwise));
+            let message =
+                "the code after this block would run without the variables of the pattern";
+            let advice = "end the block with something that leaves: `return`, `break` or `continue` \
+                          in a loop, a failure such as `Fail.raise(...)`, or `panic(...)`";
+            self.report(Report::new(SpecRule::EXP_53, place, message).note(advice));
+        }
+        self.pattern(pattern, ty);
+        self.one_choice(pattern, ty, ChoiceKind::LetElse);
+    }
+
+    fn one_choice(&mut self, pattern: PatternId, ty: TyId, kind: ChoiceKind) {
+        let node = self.body.patterns[pattern].node;
+        self.choices.push(Choice {
+            ty,
+            kind,
+            options: vec![self.candidate(pattern, Counts::Always)],
+            node,
+        });
+    }
+
     pub(crate) fn control(&mut self, id: ExprId, node: NodeId) -> TyId {
         let unit = self.unifier.types.primitive(Primitive::Unit);
         let content = &self.body.expressions[id].content;
@@ -60,7 +128,7 @@ impl Checker<'_, '_> {
             let ty = self.item(id, items);
             self.choices.push(Choice {
                 ty,
-                kind: ChoiceKind::Let,
+                kind: ChoiceKind::Parameter,
                 options: vec![self.candidate(pattern, Counts::Always)],
                 node: self.body.patterns[pattern].node,
             });

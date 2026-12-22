@@ -107,7 +107,8 @@ Row = { effects = "EffectRef*" }
 EffectRef = { name = "TypeName", arguments = "TypeArgs" }
 
 Block = { statements = "Statement*" }
-LetStmt = { mutable = "MutKw", pattern = "Pattern", annotation = "Type", value = "Expr" }
+LetStmt = { mutable = "MutKw", pattern = "Pattern", annotation = "Type", value = "Expr", let_else = "LetElse" }
+LetElse = { block = "Block" }
 DeferStmt = { value = "Expr" }
 WithStmt = { params = "ClosureParam*", value = "Expr" }
 Assignment = { place = "Expr", value = "Expr#2" }

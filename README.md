@@ -72,7 +72,6 @@ This builds a page and the service behind it, and prints an address to open. The
 - The library for pages, `ui`, is an example in this repository and not a package with versions.
 - There are no executables for macOS or Windows. Asterion has only been tried on Linux.
 - The library has no WebSockets, and no way to start other programs.
-- A program cannot choose its exit code: it is 0, 1 after a failure, or 101 after a bug.
 
 [The plan](design/plan.md) says what comes next.
 

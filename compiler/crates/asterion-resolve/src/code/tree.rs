@@ -340,7 +340,7 @@ pub struct FieldValue {
 /// A part of a block before its value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Statement {
-    /// `let a: T = b`
+    /// `let a: T = b` or `let a: T = b else { c }`
     Let {
         /// The variables.
         pattern: PatternId,
@@ -348,6 +348,8 @@ pub enum Statement {
         annotation: Option<TypeId>,
         /// The value.
         value: ExprId,
+        /// The block after `else`, for a value that the pattern does not fit.
+        otherwise: Option<ExprId>,
     },
     /// `defer a`
     Defer(ExprId),

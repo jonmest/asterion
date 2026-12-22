@@ -110,7 +110,14 @@ pub type Header = { name: String, value: String }
   deriving (Eq, Debug)
 
 /// A request to send to a web server.
-pub type Request = { method: Method, url: String, headers: Array[Header], body: Array[u8] }
+pub type Request = {
+  method: Method,
+  url: String,
+  headers: Array[Header],
+  body: Array[u8],
+  /// Whether an answer that points to another address is followed. A server does not read it.
+  follows_redirects: Bool,
+}
   deriving (Eq, Debug)
 
 /// An answer from a web server, with its whole body.
@@ -288,7 +295,13 @@ pub fn settings() -> Settings {
 
 /// A request with no headers and an empty body.
 pub fn request(method: Method, url: String) -> Request {
-  Request { method, url, headers: [], body: [] }
+  Request { method, url, headers: [], body: [], follows_redirects: true }
+}
+
+/// The request for only this address: an answer that points to another one, such as one with the
+/// status 302, is the answer. So nobody else gets the headers and the body.
+pub fn without_redirects(request: local Request) -> Request {
+  { request with follows_redirects: false }
 }
 
 /// A request or an answer, which has headers.

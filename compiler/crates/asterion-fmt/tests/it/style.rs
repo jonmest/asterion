@@ -46,6 +46,28 @@ fn a_foreign_function_keeps_its_visibility() {
     assert_eq!(asterion_fmt::format(tidy).unwrap(), tidy);
 }
 
+// [EXP-53], [ARC-24]
+#[test]
+fn a_let_with_else_is_on_one_line_if_it_fits() {
+    let tidy = |code: &str| asterion_fmt::format(code).unwrap();
+    let short = "fn f() -> Unit {\n  let Some(user) = find(id) else { return None }\n  user\n}\n";
+    let written = "fn f() -> Unit {\n let   Some( user )=find(id)\n  else{return None}\n user }\n";
+    assert_eq!(tidy(written), short);
+    assert_eq!(tidy(short), short);
+    let name = "n".repeat(50);
+    let long = format!(
+        "fn f() -> Unit {{\n  let Some({name}) = find(identifier) else {{ return None }}\n}}\n"
+    );
+    let broken = format!(
+        "fn f() -> Unit {{\n  let Some({name}) = find(identifier) else {{\n    return None\n  }}\n}}\n"
+    );
+    assert_eq!(tidy(&long), broken);
+    assert_eq!(tidy(&broken), broken);
+    let several =
+        "fn f() -> Unit {\n  let [a, b] = parts else {\n    log()\n    return None\n  }\n}\n";
+    assert_eq!(tidy(several), several);
+}
+
 #[test]
 fn code_with_errors_is_left_alone() {
     let result = asterion_fmt::format("fn f( -> Unit { }");

@@ -331,3 +331,61 @@ fn an_app_that_is_not_whole_is_refused() {
     );
     assert!(index.contains("src=\"/dist/main.js\"></script>"), "{index}");
 }
+
+// [PKG-20], [PKG-30]
+#[test]
+fn a_new_app_builds_serves_and_its_tests_pass() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("app")
+        .join("new_app");
+    if folder.exists() {
+        fs::remove_dir_all(&folder).unwrap();
+    }
+    fs::create_dir_all(&folder).unwrap();
+    let made = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["new", "hello", "--app"])
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    let app = folder.join("hello");
+    let path = app.to_str().unwrap();
+    let tested = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["test", path])
+        .output()
+        .unwrap();
+    assert!(
+        tested.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&tested.stdout),
+        String::from_utf8_lossy(&tested.stderr)
+    );
+    let printed = String::from_utf8_lossy(&tested.stdout);
+    assert_eq!(
+        printed.matches("1 of 1 tests passed").count(),
+        3,
+        "{printed}"
+    );
+    let dev = helpers::start(&app, &[]);
+    let index = helpers::get(dev.port, "/");
+    assert!(index.status.contains("200"));
+    assert!(
+        index.body.contains("<title>hello_page</title>"),
+        "{}",
+        index.body
+    );
+    assert!(index.body.contains("/dist/main.js"), "{}", index.body);
+    let greeting = helpers::get(dev.port, "/api/greeting/greet");
+    assert!(greeting.status.contains("200"));
+    assert_eq!(greeting.body, "\"Hello from the service!\"");
+    drop(dev);
+    let (is_built, built) = asterion(&["build", path], None);
+    assert!(is_built, "{built}");
+    assert!(app.join("dist/page/index.html").is_file());
+    assert!(app.join("dist/page/dist/main.js").is_file());
+    assert!(app.join("dist/hello_service").is_file());
+}

@@ -11,3 +11,5 @@ pub test "a" { }
 test a { }
 ----
 pub impl A for B { }
+----
+let limit: i32 = 5 else { panic("") }

@@ -7,6 +7,7 @@ Syntax highlighting and language configuration for Asterion (`.ast`) files.
 Symlink or copy this directory into your VS Code extensions folder:
 
 ```bash
+npm --prefix editors/vscode ci
 ln -s "$(pwd)/editors/vscode" ~/.vscode/extensions/asterion-0.1.0
 ```
 
@@ -15,9 +16,8 @@ Reload VS Code (`Developer: Reload Window`). Any `.ast` file will now use Asteri
 ## Packaging as a `.vsix`
 
 ```bash
-cd editors/vscode
-npx @vscode/vsce package
-code --install-extension asterion-0.1.0.vsix
+just dist-extension
+code --install-extension compiler/target/dist-extension/asterion-vscode.vsix
 ```
 
 ## Reuse in other tools

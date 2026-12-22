@@ -27,7 +27,7 @@ const fn operation(
 }
 
 /// The operations of the system effects that the native target has.
-const SYSTEM_OPERATIONS: [SystemOperation; 52] = [
+const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation("Console", "print", RuntimeFunction::Print),
     operation("Console", "print_line", RuntimeFunction::PrintLine),
     operation("Console", "read_line", RuntimeFunction::ReadLine),
@@ -57,6 +57,22 @@ const SYSTEM_OPERATIONS: [SystemOperation; 52] = [
     operation("Files", "create_folder", RuntimeFunction::FilesCreateFolder),
     operation("Files", "rename", RuntimeFunction::FilesRename),
     operation("Files", "remove", RuntimeFunction::FilesRemove),
+    operation("FileSystem", "entries", RuntimeFunction::FilesEntries),
+    operation(
+        "FileSystem",
+        "permissions",
+        RuntimeFunction::FilesPermissions,
+    ),
+    operation(
+        "FileSystem",
+        "set_permissions",
+        RuntimeFunction::FilesSetPermissions,
+    ),
+    operation(
+        "FileSystem",
+        "create_temporary_folder",
+        RuntimeFunction::FilesCreateTemporaryFolder,
+    ),
     operation("Net", "listen", RuntimeFunction::NetListen),
     operation("Net", "accept", RuntimeFunction::NetAccept),
     operation("Net", "connect", RuntimeFunction::NetConnect),
@@ -92,16 +108,24 @@ const SYSTEM_OPERATIONS: [SystemOperation; 52] = [
     operation("Postgres", "commit", RuntimeFunction::PostgresCommit),
     operation("Postgres", "finish", RuntimeFunction::PostgresFinish),
     operation("Postgres", "close", RuntimeFunction::PostgresClose),
+    operation("Kafka", "open", RuntimeFunction::KafkaOpen),
+    operation("Kafka", "send", RuntimeFunction::KafkaSend),
+    operation("Kafka", "join", RuntimeFunction::KafkaJoin),
+    operation("Kafka", "next", RuntimeFunction::KafkaNext),
+    operation("Kafka", "done", RuntimeFunction::KafkaDone),
+    operation("Kafka", "leave", RuntimeFunction::KafkaLeave),
+    operation("Kafka", "close", RuntimeFunction::KafkaClose),
 ];
 
 /// The effects of the system that the native target has.
-pub(crate) const SYSTEM_EFFECTS: [&str; 14] = [
+pub(crate) const SYSTEM_EFFECTS: &[&str] = &[
     "Console",
     "StandardError",
     "Env",
     "Clock",
     "Random",
     "Files",
+    "FileSystem",
     "Net",
     "HttpServer",
     "HttpsServer",
@@ -110,6 +134,7 @@ pub(crate) const SYSTEM_EFFECTS: [&str; 14] = [
     "HttpParts",
     "Http",
     "Postgres",
+    "Kafka",
 ];
 
 /// The function of the runtime library for an operation of a system effect, if there is one.

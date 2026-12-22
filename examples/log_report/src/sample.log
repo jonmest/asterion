@@ -1,0 +1,7 @@
+GET / 200 12ms
+GET /api/notes/list 200 31ms
+POST /api/notes/add 201 45ms
+GET / 200 9ms
+GET /books/7 404 4ms
+GET / 304 2ms
+GET /api/notes/list 500 230ms

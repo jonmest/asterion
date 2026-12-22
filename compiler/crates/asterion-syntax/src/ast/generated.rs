@@ -1396,6 +1396,30 @@ impl LetCondition {
     }
 }
 
+/// A `LetElse` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LetElse {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for LetElse {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::LetElse).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl LetElse {
+    /// The block, if present.
+    #[must_use]
+    pub fn block(&self) -> Option<Block> {
+        support::child(&self.syntax, 0)
+    }
+}
+
 /// A `LetStmt` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LetStmt {
@@ -1416,6 +1440,11 @@ impl LetStmt {
     /// The annotation, if present.
     #[must_use]
     pub fn annotation(&self) -> Option<Type> {
+        support::child(&self.syntax, 0)
+    }
+    /// The let else, if present.
+    #[must_use]
+    pub fn let_else(&self) -> Option<LetElse> {
         support::child(&self.syntax, 0)
     }
     /// The mutable, if present.

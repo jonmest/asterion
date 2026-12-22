@@ -1,0 +1,290 @@
+//! Sending and reading against the server that `librdkafka` plays for tests, in the protocol of
+//! Kafka.
+
+use std::future::Future;
+use std::time::Duration;
+
+use asterion_runtime_io::{race, reactor};
+use rdkafka::ClientConfig;
+use rdkafka::consumer::{BaseConsumer, Consumer as _};
+use rdkafka::mocking::MockCluster;
+use rdkafka::producer::DefaultProducerContext;
+use rdkafka::topic_partition_list::{Offset, TopicPartitionList};
+use rdkafka::types::{RDKafkaApiKey, RDKafkaRespErr};
+use tokio::time;
+
+use crate::blocking;
+use crate::client::Client;
+use crate::member::Member;
+use crate::messages::{Place, Record};
+use crate::problems::Problem;
+use crate::settings::{Group, Login, Settings};
+
+type Server = MockCluster<'static, DefaultProducerContext>;
+
+/// Runs a test on the reactor, for at most a minute.
+fn run(test: impl Future<Output = Result<(), Problem>>) {
+    let ended = reactor::tokio()
+        .block_on(async { time::timeout(Duration::from_secs(60), Box::pin(test)).await });
+    assert_eq!(ended.ok(), Some(Ok(())));
+}
+
+/// A server with a topic `orders`.
+fn server(partitions: i32) -> Result<Server, Problem> {
+    let server = MockCluster::new(1).map_err(|error| Problem::of(&error))?;
+    let made = server.create_topic("orders", partitions, 1);
+    made.map_err(|error| Problem::of(&error))?;
+    Ok(server)
+}
+
+async fn client(server: &Server) -> Result<Client, Problem> {
+    let servers = format!("plaintext://{}", server.bootstrap_servers());
+    Client::open(Settings::new(
+        &servers,
+        Login::Nobody,
+        Duration::from_secs(4),
+    )?)
+    .await
+}
+
+/// A message with its value as its key.
+fn message(topic: &str, value: &str) -> Record {
+    Record {
+        topic: topic.to_owned(),
+        key: Some(value.as_bytes().to_vec()),
+        value: Some(value.as_bytes().to_vec()),
+        headers: Vec::new(),
+    }
+}
+
+fn messages(values: &[&str]) -> Vec<Record> {
+    values
+        .iter()
+        .map(|value| message("orders", value))
+        .collect()
+}
+
+fn group(topic: &str) -> Group {
+    Group {
+        name: "billing".to_owned(),
+        topics: vec![topic.to_owned()],
+        from_oldest: true,
+        // The server of the tests waits as long before it shares out partitions again.
+        silence: Duration::from_secs(3),
+    }
+}
+
+/// The text of the next message of a member, and its place.
+async fn next(member: &Member) -> Result<(String, Place), Problem> {
+    let message = member.next().await?.into_message();
+    let message = message.ok_or_else(|| Problem::refused("no message".to_owned()))?;
+    let value = message.value.unwrap_or_default();
+    Ok((String::from_utf8_lossy(&value).into_owned(), message.place))
+}
+
+/// What the servers know to be done of a partition: the number of the first message that is not.
+async fn done(server: &Server, partition: i32) -> Result<Option<i64>, Problem> {
+    let servers = server.bootstrap_servers();
+    blocking::run(move || {
+        let of = |error| Problem::of(&error);
+        let mut config = ClientConfig::new();
+        config
+            .set("bootstrap.servers", servers)
+            .set("group.id", "billing");
+        let asker: BaseConsumer = config.create().map_err(of)?;
+        let mut wanted = TopicPartitionList::new();
+        wanted.add_partition("orders", partition);
+        let answer = asker.committed_offsets(wanted, Duration::from_secs(5));
+        let answer = answer.map_err(of)?;
+        let found = answer.find_partition("orders", partition);
+        let offset = found.map(|found| found.offset());
+        Ok(if let Some(Offset::Offset(offset)) = offset {
+            Some(offset)
+        } else {
+            None
+        })
+    })
+    .await
+}
+
+/// Waits until the servers know that everything before `offset` is done.
+async fn told(server: &Server, partition: i32, offset: i64) -> Result<(), Problem> {
+    while done(server, partition).await? != Some(offset) {
+        time::sleep(Duration::from_millis(50)).await;
+    }
+    Ok(())
+}
+
+// [PRG-31]
+#[test]
+fn only_what_is_done_is_told_and_the_rest_comes_again() {
+    run(async {
+        let server = server(1)?;
+        let client = client(&server).await?;
+        client.send(messages(&["a", "b", "c"])).await?;
+
+        let member = Member::join(&client, group("orders")).await?;
+        let (first, place) = next(&member).await?;
+        assert_eq!(first, "a");
+        // The next one of the partition waits until the first is done.
+        let early = time::timeout(Duration::from_millis(700), next(&member)).await;
+        assert!(early.is_err());
+        assert_eq!(done(&server, 0).await?, None);
+        member.done(&place);
+        told(&server, 0, 1).await?;
+        assert_eq!(next(&member).await?.0, "b");
+        member.leave().await;
+
+        let member = Member::join(&client, group("orders")).await?;
+        let (again, place) = next(&member).await?;
+        assert_eq!(again, "b");
+        member.done(&place);
+        // The end of the membership tells what was done right before it.
+        member.leave().await;
+        assert_eq!(done(&server, 0).await?, Some(2));
+        Ok(())
+    });
+}
+
+// [PRG-31]
+#[test]
+fn a_second_member_gets_a_partition_after_the_message_that_is_being_handled() {
+    run(async {
+        let server = server(2)?;
+        let client = client(&server).await?;
+        let keys = ["a", "b", "c", "d", "e", "f"];
+        let sent = client.send(messages(&keys)).await?;
+        assert!(sent.iter().any(|place| place.partition == 0));
+        assert!(sent.iter().any(|place| place.partition == 1));
+
+        let first = Member::join(&client, group("orders")).await?;
+        let places = [next(&first).await?.1, next(&first).await?.1];
+        let second = Member::join(&client, group("orders")).await?;
+        // The partition stays with the first member while it handles a message of it.
+        let early = time::timeout(Duration::from_secs(5), next(&second)).await;
+        assert_eq!(early.ok(), None);
+        for place in &places {
+            first.done(place);
+        }
+
+        let handle = async {
+            while let Ok((_, place)) = next(&first).await {
+                first.done(&place);
+            }
+        };
+        let send_more = async {
+            loop {
+                drop(client.send(messages(&keys)).await);
+                time::sleep(Duration::from_millis(50)).await;
+            }
+        };
+        let others = async { race::unless(handle, send_more).await.unwrap_or_default() };
+        let moved = Box::pin(race::unless(next(&second), others)).await;
+        let Some((_, place)) = moved.transpose()? else {
+            panic!("the first member stopped");
+        };
+        // It starts where the first member ended: no message is left out, and none comes twice.
+        let told = done(&server, place.partition).await?;
+        assert_eq!(told, Some(place.offset));
+        first.leave().await;
+        second.leave().await;
+        Ok(())
+    });
+}
+
+// [PRG-31]
+#[test]
+fn many_messages_come_in_their_order() {
+    run(async {
+        let server = server(1)?;
+        let client = client(&server).await?;
+        let sent: Vec<String> = (0..5000).map(|number| number.to_string()).collect();
+        let records = sent.iter().map(|value| message("orders", value));
+        client.send(records.collect()).await?;
+        let member = Member::join(&client, group("orders")).await?;
+        let mut came = Vec::new();
+        while came.len() < sent.len() {
+            let (value, place) = next(&member).await?;
+            came.push(value);
+            member.done(&place);
+        }
+        assert_eq!(came, sent);
+        member.leave().await;
+        assert_eq!(done(&server, 0).await?, Some(5000));
+        Ok(())
+    });
+}
+
+// [PRG-31]
+#[test]
+fn a_message_that_its_task_did_not_get_is_given_again() {
+    run(async {
+        let server = server(1)?;
+        let client = client(&server).await?;
+        client.send(messages(&["a"])).await?;
+        let member = Member::join(&client, group("orders")).await?;
+        drop(member.next().await?);
+        assert_eq!(next(&member).await?.0, "a");
+        member.leave().await;
+        Ok(())
+    });
+}
+
+// [PRG-31]
+#[test]
+fn a_member_goes_on_after_its_connection_broke() {
+    run(async {
+        let server = server(1)?;
+        let client = client(&server).await?;
+        let member = Member::join(&client, group("orders")).await?;
+        for key in [RDKafkaApiKey::Fetch, RDKafkaApiKey::OffsetCommit] {
+            // For this error, the server closes the connection without an answer.
+            server.request_errors(key, &[RDKafkaRespErr::RD_KAFKA_RESP_ERR__TRANSPORT]);
+        }
+        client.send(messages(&["a"])).await?;
+        let (_, place) = next(&member).await?;
+        member.done(&place);
+        told(&server, 0, 1).await?;
+        member.leave().await;
+        Ok(())
+    });
+}
+
+// [PRG-31]
+#[test]
+fn a_topic_that_is_not_there_is_named() {
+    run(async {
+        let server = server(1)?;
+        let client = client(&server).await?;
+        let missing = Problem::NoTopic("invoices".to_owned());
+        let sent = client.send(vec![message("invoices", "a")]).await;
+        assert_eq!(sent, Err(missing.clone()));
+        let joined = Member::join(&client, group("invoices")).await;
+        assert_eq!(joined.err(), Some(missing));
+        let long = "a".repeat(600);
+        let joined = Member::join(&client, group(&long)).await;
+        assert_eq!(joined.err(), Some(Problem::NoTopic(long)));
+        Ok(())
+    });
+}
+
+// [PRG-31]
+#[test]
+fn a_message_that_no_server_took_in_time_says_so() {
+    run(async {
+        let server = server(1)?;
+        let client = client(&server).await?;
+        client.send(messages(&["a"])).await?;
+        let down = server.broker_down(1);
+        down.map_err(|error| Problem::of(&error))?;
+        let sent = client.send(messages(&["b"])).await;
+        let Err(Problem::TimedOut(message)) = sent else {
+            panic!("a message was kept by no server: {sent:?}");
+        };
+        assert!(
+            message.starts_with("the message was not kept: "),
+            "{message}"
+        );
+        Ok(())
+    });
+}

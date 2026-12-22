@@ -85,6 +85,18 @@ let size = if sizes.is_empty() { 0 } else { sizes[0] }
 let ready = size > 0 && !(size == 5 || size == 7)
 ```
 
+A pattern can also stand after `let`. If it may not fit, `else` says what happens then. The block after `else` has to leave: with `return`, `break`, `continue`, a failure, or `panic`. So the names hold in all of the code below, which does not move to the right as it would inside of a `match`:
+
+```ml
+fn entry(line: String) -> Option[(String, i32)] {
+  let [name, amount] = line.split(",") else { return None }
+  let Ok(number) = try i32.parse(amount) else { return None }
+  Some((name, number))
+}
+```
+
+The block does not get the value that did not fit. When it needs a part of it, such as the error in an `Err`, use `match`.
+
 Numbers of different types are never mixed on their own. `count.to_f64()` converts one if every value fits, and `count.try_to_i32()` gives an `Option` if one may not. `i32.parse(text)` reads a number, and can fail. Text with values in it is `"${name}: ${count}"`; there is no `+` for text.
 
 You can call a function in three ways. They mean the same:
@@ -216,7 +228,7 @@ fn main() -> Unit does Console, Env, Fail[String] {
 }
 ```
 
-What stands after the folder in `asterion run report sales.csv` are the arguments of the program, which `Env.args()` of `std/env` gives.
+What stands after the folder in `asterion run report sales.csv` are the arguments of the program, which `Env.args()` of `std/env` gives. A program with options reads them into a record instead ([A Program for the Command Line](#a-program-for-the-command-line)), and can end with an exit code of its own.
 
 A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program with exit code 101 and cannot be caught. The functions in [Functions that cannot stop the program](5-safe.md) give `None` or `Err` instead of a panic when a value comes from outside.
 
@@ -343,6 +355,71 @@ i32.min(3, 4)   // 3
 A divisor or a result that comes from outside can be zero or too large: the `checked_*` functions, such as `checked_div` and `checked_add`, give `None` instead of stopping the program; see [Functions that cannot stop the program](5-safe.md).
 
 Every function that the standard library has is in [`4-library.md`](4-library.md).
+
+### A Program for the Command Line
+`std/args` reads the arguments of a program into a record. The type of a field says how it is read, and the comment above it is its help:
+
+```ml
+import std/args with Program
+import std/console with StandardError
+import std/env with Env
+
+/// Shrinks pictures.
+type Options = {
+  /// Says what it does.
+  verbose: Bool,
+  /// The longest side in pixels.
+  size: u32,
+  /// Where to write them, instead of beside the old ones.
+  folder: Option[String],
+  /// The pictures.
+  pictures: Array[String],
+} deriving (Arguments)
+
+fn program() -> Program {
+  args.program("shrink").short("verbose", 'v').default("size", "800").positional("pictures")
+}
+
+fn main() -> ExitCode does Env, Console, StandardError {
+  with options: Options = args.run(program())
+  for picture in options.pictures { print_line("${picture} to ${options.size}") }
+  exit_code(if options.pictures.is_empty() { 1 } else { 0 })
+}
+```
+
+`shrink -v --size=400 a.png b.png` runs the code after `with`. `shrink --help` writes the help, and `shrink --sise 400` ends with the exit code 2 after one message:
+
+```text
+error: there is no option `--sise`: did you mean `--size`?
+`shrink --help` shows what can be given
+```
+
+A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its own options. A sum type whose variants hold nothing is a choice, as in `--color never`. A test needs no arguments of the system, because `args.parse(program(), ["-v", "a.png"])` is a function without effects that gives a `Result`.
+
+`std/path` puts paths together and takes them apart, and `std/files` works with whole files and folders:
+
+```ml
+for entry in files.walk("notes") {
+  if path.extension(entry.path) == Some("md") { print_line(files.read_text(entry.path)) }
+}
+files.save_text("report.txt", report)   // the whole old file or the whole new one, also after a crash
+files.with_temporary_folder(fn(folder) {
+  files.copy("report.txt", path.join(folder, "copy.txt"))
+})   // the folder is gone, also after a failure
+```
+
+What `files.walk` and temporary folders need is the effect `FileSystem`, which only native programs have.
+
+A program can carry files inside itself, so that it is one file to install. `packed.text("schema.sql")` of `std/packed` is the content of `src/schema.sql` at the time when the program was built, and a file that is missing is an error then:
+
+```ml
+import std/packed
+
+let schema: String = packed.text("schema.sql")
+let logo: Array[u8] = packed.bytes("logo.png")
+```
+
+`examples/log_report` uses all of this, and `examples/word_count` is a small one with options.
 
 ## 6. Waiting and Tasks
 Waiting is an effect too, called `Async`. A function that waits says so in its type, like every other effect:
@@ -670,7 +747,7 @@ A value in a `${}` goes to the server apart from the text, so no input can chang
 
 The address looks like `postgres://user:password@host:5432/name`. The connection uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. Only the native target can connect, so such a program is run with `--target native`. A test needs no server: `postgres.answered` handles `Database` with a function that gives the rows for each query. `examples/orders_database` is a web service with all of this and with migrations, which `postgres.migrate` applies once.
 
-`std/dynamo` asks DynamoDB, the database of AWS, in the same way, and on both targets. Code performs the effect `Dynamo`, and `dynamo.connect` connects it:
+`std/dynamo` asks DynamoDB, the database of AWS, in the same way, also only on the native target. Code performs the effect `Dynamo`, and `dynamo.connect` connects it:
 
 ```ml
 import std/async with Async
@@ -705,6 +782,40 @@ fn main() -> Unit does Env, Http, Async, Clock, Random, Console, Fail[DynamoErro
 In `expr`, every word that is not a keyword or a function is the name of an attribute, and names and values go to the server apart from the text. `put`, `update`, and `delete` only make a write: `dynamo.write` does it, and `dynamo.transact_write` does several together or none. A condition that is not true is the failure `ConditionFailed`. A search is read with `page`, which also gives the search for the next page, with `each`, or with `all`. Requests that DynamoDB did not take are sent again for up to 15 seconds.
 
 `options_from_env` takes the region from `AWS_REGION` and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or from the container or the virtual machine that the program runs in. `AWS_ENDPOINT_URL_DYNAMODB` is the address of a DynamoDB for tests. A test needs none: `dynamo.answered` handles `Dynamo` with a function. `examples/links_database` is a web service with all of this.
+### Messages
+`std/kafka` sends messages to Kafka and reads them. Code performs the effect `Messages`, and `kafka.connect` connects it to servers:
+
+```ml
+import std/async with Async
+import std/env with Env, EnvError
+import std/kafka with Kafka, KafkaError, Messages, Received
+
+type Placed = { id: i64, customer: String } deriving (Codec)
+
+fn place(order: Placed) -> Unit does Messages, Fail[KafkaError] {
+  let _ = kafka.send(kafka.json("orders", order).with_key(order.customer))
+}
+
+fn bill(received: Received) -> Unit does Messages, Console, Fail[KafkaError] {
+  let read: Result[Placed, KafkaError] = try received.decode()
+  match read {
+    Ok(order) => Console.print_line("a bill for ${order.customer}")
+    Err(_) => { let _ = kafka.send(received.forward("orders-unread")) }
+  }
+}
+
+fn main() -> Unit does Kafka, Async, Env, Console, Fail[EnvError], Fail[KafkaError] {
+  with kafka.connect(Env.var("KAFKA_SERVERS"))
+  place(Placed { id: 7, customer: "Ada" })
+  kafka.consume(kafka.group("billing", ["orders"]), bill)
+}
+```
+
+`kafka.send` waits until every replica keeps the message. Messages with the same key stay in order. `kafka.consume` makes the program a member of a group: programs with the same group share out the messages, each partition to one of them. Messages of different partitions are handled at the same time, and those of one partition one after the other.
+
+A message is done only when the function returned for it. If the program crashes before that, or the function fails, the message comes again, to this program or to another one of the group. So nothing is lost, but a message can come twice, and the function has to be safe to repeat, for example by keeping the number of an order that it handled. What becomes of a message that cannot be read or handled stands in the function: `bill` sends it to a topic of its own. A failure that the function lets go on ends `consume`.
+
+The servers look like `one.example.com:9093,two.example.com:9093`. The connection uses TLS unless `plaintext://` stands in front, which is for a server on the same machine. `kafka.connect_with` takes a user and a password as well. Only the native target can connect, and its runtime library for Kafka is built with `just runtime-kafka`. A test needs no server: `kafka.in_memory` keeps the topics in memory and gives back what was sent. `examples/orders_events` is a web service that writes events, and `examples/orders_billing` reads them.
 
 ### Dates and Time Zones
 `std/date` has dates, which are days in a calendar and not moments, and `std/zone` says what the clocks of a place show at a moment, and at which moment they show something:
@@ -781,6 +892,74 @@ http.serve("127.0.0.1:8084", fn(request) {
 ```
 
 If the request has a `request-id`, all entries that its code writes have it too. A failure is answered with status 500, and its text is in the entry. `examples/orders_database` has all of this.
+
+### Secrets, Signatures, and Tokens
+`std/crypto` has cryptography with nothing to choose. `seal` hides bytes so that only who has the key can read or change them, and `sign` shows who wrote something:
+
+```ml
+import std/crypto
+import std/random with Random
+
+fn main() -> Unit does Random, Console {
+  let key = crypto.new_key()
+  let sealed = crypto.seal(key, "a letter".to_bytes(), bound: "customer 7")
+  let opened = crypto.open(key, sealed, bound: "customer 7")
+  print_line("${opened == Some("a letter".to_bytes())}")   // true
+
+  let mine = crypto.new_signing_key()
+  let signature = crypto.sign(mine, "a letter".to_bytes())
+  print_line("${crypto.verify(crypto.verifying_key(mine), "a letter".to_bytes(), signature)}")   // true
+}
+```
+
+A program keeps its key as text, with `crypto.key_to_text` and `crypto.key_from_text`, and makes another one for each purpose with `crypto.derive(key, "cookies")`. `crypto.sha256`, `hmac_sha256`, `is_same`, `hex`, and `base64_url` are there as well.
+
+`std/crypto/password` keeps passwords. `matches` takes what the store has for a name, also `None`, and then takes as long as for a wrong password, so that nobody can find out from the time which names exist. After a right one, `needs_new` says whether to keep a new hash, because the old one has less work than new ones have:
+
+```ml
+import std/async with Async
+import std/crypto/password
+import std/random with Random
+
+effect Accounts {
+  fn hash_of(name: String) -> Option[String]
+  fn keep(name: String, hash: String) -> Unit
+}
+
+fn sign_in(name: String, secret: String) -> Bool does Accounts, Random, Async {
+  let stored = Accounts.hash_of(name)
+  if !password.matches(secret, stored) { return false }
+  if stored.map(fn(hash) password.needs_new(hash)) == Some(true) {
+    Accounts.keep(name, password.hash(secret))
+  }
+  true
+}
+```
+
+`std/crypto/token` makes the signed tokens (JWT) that many services send to each other, and checks them. The key says the algorithm, never the token, and it belongs to one issuer, so a list with the keys of several issuers is safe. `rules` asks for an audience and an end:
+
+```ml
+import std/clock with Clock, Duration
+import std/crypto/keys
+import std/crypto/token with CheckingKey, SigningKey, TokenError
+import std/random with Random
+
+fn made(name: String, key: SigningKey) -> String does Clock, Random {
+  let claims = token.claims(name, Clock.now().plus(Duration.seconds(600)))
+  token.sign({ claims with issuer: Some("accounts"), audience: ["board"] }, key)
+}
+
+fn key_of_accounts(pem: String) -> Option[CheckingKey] {
+  keys.public_from_pem(pem).and_then(fn(key) token.checking_key(key, issuer: "accounts"))
+}
+
+fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenError] {
+  let rules = { token.rules(audience: "board") with leeway: Duration.seconds(60) }
+  token.check(text, [key], rules).subject
+}
+```
+
+When another system says which algorithm, which nonce, or which form of a key it wants, the modules `aead`, `digest`, `keys`, `signature`, and `agreement` below `std/crypto` have each of these to choose. Only the native target has cryptography, so such a program is run with `--target native`; a page has bytes as text and `is_same`.
 
 ## 8. Pages
 [Start](0-start.md) has the shortest page with a service of its own, and a table of the words that a page of `ui` is made of.
@@ -1251,7 +1430,7 @@ fixtures = { path = "../fixtures" }
 foreign = ["ui"]
 ```
 
-- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with its JavaScript in `src/page.js`. Inside a workspace, `asterion new` and `asterion init` add the package to the workspace's list.
+- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with its JavaScript in `src/page.js`. With `--app`, `asterion new shop --app` makes a workspace with an API package, a page package, and a service package: one typed call from the page to the service, a test in each, and `asterion dev` and `asterion build` work at once. Inside a workspace, `asterion new` and `asterion init` add the package to the workspace's list.
 - A dependency is a folder, or comes from a Git repository, as `json = { git = "https://example.com/json.git", version = "2.1" }`. This is the newest version that has the Git tag `v2.1.0` or a later one before `v3.0.0`. With `commit` instead of `version`, it is one commit. `asterion.lock` records the version, the commit, and the content hash of each one, so later builds use the same, and a build stops if the content is different.
 - A program has one version of each package. If two packages need versions that are not compatible, the build fails and shows who needs what.
 - `asterion update` moves packages to the newest compatible versions, and `asterion update json` only this one. `asterion update json@2` moves to a version that is not compatible, and changes `asterion.toml`. It lists what changed, and refuses a package that changed more than its version says.
@@ -1304,7 +1483,7 @@ ports = [8080]
 environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 ```
 
-- `files` are taken along with their paths. The program is started in the folder that has them, so `templates/page.html` is found as with `asterion run`.
+- `files` are taken along with their paths. The program is started in the folder that has them, so `templates/page.html` is found as with `asterion run`. What starts with `.` inside of a folder, such as `.env`, stays out, and the build says so. If you need such a file, name it too: `files = ["site", "site/.well-known"]`.
 - A variable with a value is set in the image, and one without has to be set by whoever starts it. A password or a key belongs to the second kind, because everybody who has the image can read what is in it.
 - A server in a container has to listen at `0.0.0.0`: `127.0.0.1` is only the container itself.
 - `name = "ghcr.io/acme/shop"` gives the image another name than the package, such as the one that a registry needs. The version of the package is its tag.
@@ -1314,6 +1493,6 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 The image is for the machines whose runtime library is installed: this one, and the other one after `just runtime-for` ([part 2](2-compiler.md)). `--target linux-arm64` builds for that one alone. `asterion build --image` for an app, such as `examples/projects_board`, gives one image of the service with the files of the page in it.
 
 ## What Is Missing
-Replies that cannot be forgotten, and waiting on several channels at once. An exit code of your own choice. A server in a browser.
+Replies that cannot be forgotten, and waiting on several channels at once. A server in a browser.
 
 A place that all packages are published to, and time limits, retries, and one log of all calls between a page and its service. They are ideas for later, in [`design/later/`](../design/later).

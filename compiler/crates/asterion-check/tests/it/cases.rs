@@ -515,6 +515,21 @@ fn with_statements() {
     assert_snapshot!(report(include_str!("../cases/with_statements.txt")));
 }
 
+// [EXP-04], [EXP-53]
+#[test]
+fn let_with_else() {
+    assert_snapshot!(report(include_str!("../cases/let_else.txt")));
+}
+
+// [EXP-53]
+#[test]
+fn valid_let_with_else() {
+    for case in split(include_str!("../cases/let_else_valid.txt")) {
+        let problems = Project::new(case).problems();
+        assert!(problems.is_empty(), "{case}\n{}", problems.join("\n"));
+    }
+}
+
 // [EXP-15], [ARC-02]
 #[test]
 fn an_arm_that_did_not_parse_takes_no_part_in_the_coverage() {

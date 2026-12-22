@@ -1,0 +1,130 @@
+//! The signature of the function that `deriving` writes for a trait.
+
+use asterion_diag::ErrorReported;
+use asterion_span::{ItemId, NodeId};
+
+use super::signature::{self, ARGS, CSV, DYNAMO, Derivable, JSON, POSTGRES};
+use crate::lowering::Lowering;
+use crate::modules::names::{Definition, Primitive};
+use crate::signature::{FunctionSignature, Parameter};
+use crate::types::{EffectRef, Row, TypeId, TypeRef};
+
+/// The type with `deriving`, and the place of the trait.
+#[derive(Clone, Copy)]
+pub(super) struct Place {
+    pub(super) target: TypeId,
+    pub(super) node: NodeId,
+    /// The trait, or the proof that a problem with it was reported.
+    pub(super) of: Result<ItemId, ErrorReported>,
+}
+
+impl Lowering<'_> {
+    /// The signature of the function that the compiler writes for a trait.
+    pub(super) fn derived_function(&mut self, of: Derivable, place: Place) -> FunctionSignature {
+        let target = place.target;
+        let node = place.node;
+        let stated = place.of;
+        let mut effects = Row::default();
+        let boolean = self.add_type(TypeRef::Primitive(Primitive::Bool), node);
+        let text = self.add_type(TypeRef::Primitive(Primitive::String), node);
+        let (taken, result) = match of {
+            Derivable::Eq => (target, boolean),
+            Derivable::Debug | Derivable::Display => (target, text),
+            Derivable::Ord => {
+                let ordering = signature::in_prelude(&self.names, "Ordering");
+                (target, self.derived_type(ordering, stated, node))
+            }
+            Derivable::Encode => (target, self.library_type(JSON, "Json", place)),
+            Derivable::Decode => {
+                let error = self.library_type(JSON, "DecodeError", place);
+                effects = self.failing_with(error, node);
+                (self.library_type(JSON, "Json", place), target)
+            }
+            Derivable::FromRow => {
+                let error = self.library_type(POSTGRES, "DatabaseError", place);
+                effects = self.failing_with(error, node);
+                (self.library_type(POSTGRES, "Row", place), target)
+            }
+            Derivable::FromCsv => {
+                let error = self.library_type(CSV, "CsvError", place);
+                effects = self.failing_with(error, node);
+                (self.library_type(CSV, "Row", place), target)
+            }
+            Derivable::Arguments => (target, self.reader(place)),
+            Derivable::ToAttribute => (target, self.library_type(DYNAMO, "Attribute", place)),
+            Derivable::FromAttribute => {
+                let error = self.library_type(JSON, "DecodeError", place);
+                effects = self.failing_with(error, node);
+                (self.library_type(DYNAMO, "Attribute", place), target)
+            }
+        };
+        let names = signature::parameters(of, self.names.program.symbols).into_iter();
+        FunctionSignature {
+            parameters: names
+                .map(|name| Parameter {
+                    name,
+                    ty: taken,
+                    default: None,
+                })
+                .collect(),
+            result,
+            effects,
+        }
+    }
+
+    /// The type of a derived trait's library type, or the proof that it was reported.
+    pub(super) fn derived_type(
+        &mut self,
+        found: Option<ItemId>,
+        stated: Result<ItemId, ErrorReported>,
+        node: NodeId,
+    ) -> TypeId {
+        match (found, stated) {
+            (Some(item), _) => {
+                let ty = TypeRef::Named(item, Box::default());
+                self.add_type(ty, node)
+            }
+            (None, Err(error)) => self.add_type(TypeRef::Error(error), node),
+            (None, Ok(_)) => {
+                let error = self.missing(node);
+                self.add_type(TypeRef::Error(error), node)
+            }
+        }
+    }
+
+    /// A library type of a derived function, or its missing error.
+    pub(super) fn library_type(&mut self, module: &str, name: &str, place: Place) -> TypeId {
+        let found = signature::in_library(&self.names, module, name);
+        self.derived_type(found, place.of, place.node)
+    }
+
+    /// `Reader[Options]` of `std/args`.
+    fn reader(&mut self, place: Place) -> TypeId {
+        let Place { target, node, of } = place;
+        let reader = match (signature::in_library(&self.names, ARGS, "Reader"), of) {
+            (Some(item), _) => TypeRef::Named(item, Box::new([target])),
+            (None, Err(error)) => TypeRef::Error(error),
+            (None, Ok(_)) => TypeRef::Error(self.missing(node)),
+        };
+        self.add_type(reader, node)
+    }
+
+    /// `Fail[error]`
+    pub(super) fn failing_with(&mut self, error: TypeId, node: NodeId) -> Row {
+        let fail = self.names.program.symbols.intern("Fail");
+        match self.names.find_in_prelude(fail) {
+            Some(Definition::Effect(effect)) => Row {
+                effects: Box::new([EffectRef {
+                    effect,
+                    arguments: Box::new([error]),
+                    node,
+                }]),
+                ..Row::default()
+            },
+            _ => Row {
+                error: Some(self.missing(node)),
+                ..Row::default()
+            },
+        }
+    }
+}

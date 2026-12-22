@@ -3,7 +3,7 @@
 The effects of the system for the runtime library of the native target (decisions 0029 and 0030):
 files, the network, the reactor that they wait on, and the effects that need no reactor. It uses
 `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-panics`,
-`asterion-runtime-tasks`, `libc`, and `tokio`.
+`asterion-runtime-tasks`, `argon2`, `libc`, `ring`, `tokio`, and `zeroize`.
 
 ## What is in it
 
@@ -24,6 +24,9 @@ files, the network, the reactor that they wait on, and the effects that need no 
 - **`machine.rs` and `machine/`.** The effects that need no reactor: the clock (`clock.rs`),
   arguments and environment variables (`env.rs`), standard input (`input.rs`), and secure random
   bytes (`random.rs`).
+- **`machine/crypto.rs` and `machine/crypto/`.** Cryptography (PRG-30, PRG-36 to PRG-41), with the
+  functions of `ring` and `argon2`: digests, hiding bytes, signatures, agreeing on a secret, and
+  keys of passwords. Copies of secrets are overwritten (`secrets.rs`).
 
 ## What callers rely on
 

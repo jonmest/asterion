@@ -7,7 +7,15 @@
 - **[EXP-03]** Evaluation order is strictly left-to-right for function arguments, tuple elements, record fields, binary operands, and pipeline stages.
 
 ## 2. Bindings & Local Mutability
-- **[EXP-04]** `let pattern = expr` introduces immutable bindings scoped to the enclosing block; irrefutable patterns (identifiers, tuples, records, single-variant ADTs) are permitted directly.
+- **[EXP-04]** `let pattern = expr` introduces immutable bindings scoped to the enclosing block; irrefutable patterns (identifiers, tuples, records, single-variant ADTs) are permitted directly. Any other pattern needs an `else` (`[EXP-53]`).
+- **[EXP-53]** **`let` with `else`:** In a block, `let pattern = expr else { block }` takes a pattern that may not fit. When it fits, its names hold in the rest of the block around the `let`, and otherwise `block` runs. It can use neither the names nor the value that did not fit.
+  - `block` SHALL have type `Never`, so it leaves: with `return`, `break`, `continue`, a failure, or a `panic`. It runs with the effects of the function around it, and leaving runs the pending `defer` expressions per `[EXP-33]`.
+  - A pattern that always fits, with an `else`, gets a warning.
+  - An `else` after the block of an `if` belongs to that `if`.
+  - The rest of the block counts as one level of nesting for the limit of `[ARC-20]`.
+```ml
+let Some(user) = find(id) else { Fail.raise(NoUser) }
+```
 - **[EXP-05]** `let mut ident = expr` introduces a locally mutable binding; `mut` is restricted to local bindings and parameters and SHALL NOT appear on module-level bindings.
 - **[EXP-06]** Shadowing an existing local binding in the same or inner scope with a new `let` is permitted.
 - **[EXP-07]** Assignment has type `Unit` and requires its leftmost variable to be declared `mut`. `[GRM-10]` defines where it may appear.

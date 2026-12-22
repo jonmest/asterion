@@ -293,6 +293,7 @@ impl BodyLowering<'_> {
             pattern,
             annotation: None,
             value,
+            otherwise: None,
         };
         let block = Expr::Block {
             statements: Box::new([statement]),

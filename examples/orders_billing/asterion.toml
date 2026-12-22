@@ -1,0 +1,5 @@
+[package]
+name = "orders_billing"
+
+[dependencies]
+orders_events = { path = "../orders_events" }

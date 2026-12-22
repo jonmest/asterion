@@ -13,6 +13,8 @@ program. The command line supplies the files; targets receive the Core `Program`
 - `compile(library, sources)` compiles a single package from `Source` values.
 - `compile_packages(library, packages)` compiles a program and its dependencies from `Package`
   values, with names, layers, and visibility between them.
+- `compile_with(library, packages, packed)` does the same with a function that reads the files that
+  `std/packed` puts into the program; without one, naming such a file is an error (PRG-54).
 - `analyze(library, packages)` does the same and also fills an `Index` with the type and
   declaration at each place and the hints that the editor shows without writing them, for the
   language server.

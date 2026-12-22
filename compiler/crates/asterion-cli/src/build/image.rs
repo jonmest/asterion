@@ -2,6 +2,7 @@
 //! Docker and without root (decision 0038).
 
 mod command;
+mod commit;
 mod content;
 mod layout;
 mod name;

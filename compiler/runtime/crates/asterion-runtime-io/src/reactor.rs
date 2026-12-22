@@ -7,7 +7,7 @@
 //! never cross into a future: the caller turns its arguments into Rust values before, and the
 //! result into Asterion values after, on its own thread.
 
-use std::future::Future;
+use std::future::{Future, poll_fn};
 use std::task::{Context, Poll, Waker};
 
 use asterion_runtime_objects::pair::Pair;
@@ -83,6 +83,28 @@ where
     }
 }
 
+/// Waits for `work` on the threads of the reactor only. The timers and connections of a client can
+/// only be made there, so the first poll, which is on the thread of the task, does nothing.
+pub fn wait_there<T, F>(work: F) -> Waited<T>
+where
+    T: Send + 'static,
+    F: Future<Output = T> + Send + 'static,
+{
+    let mut is_there = false;
+    let there = poll_fn(move |context| {
+        if is_there {
+            return Poll::Ready(());
+        }
+        is_there = true;
+        context.waker().wake_by_ref();
+        Poll::Pending
+    });
+    wait(async move {
+        there.await;
+        work.await
+    })
+}
+
 /// Runs `work`, which blocks its thread, on a thread of Tokio for such work, and waits for it.
 pub fn wait_blocking<T, W>(work: W) -> Waited<T>
 where
@@ -101,11 +123,12 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{Waited, wait, wait_blocking};
+    use super::{Waited, wait, wait_blocking, wait_there};
 
     #[test]
     fn outside_of_tasks_the_thread_waits() {
         assert!(matches!(wait(async { 7 }), Waited::Done(7)));
+        assert!(matches!(wait_there(async { 9 }), Waited::Done(9)));
         assert!(matches!(wait_blocking(|| 8), Waited::Done(8)));
     }
 }

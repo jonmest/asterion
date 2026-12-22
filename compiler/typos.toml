@@ -2,7 +2,7 @@
 locale = "en-us"
 
 [files]
-extend-exclude = ["target", "*.snap", "Cargo.lock"]
+extend-exclude = ["target", "*.snap", "Cargo.lock", "crates/xtask/src/licenses/musl.txt"]
 
 [default.extend-identifiers]
 brotli = "brotli"

@@ -24,6 +24,7 @@ fn generate(repository: &Repository) -> Result<Vec<(&'static str, String)>> {
             schema.ast()?,
         ),
         ("docs/4-library.md", library::page(repository)?),
+        ("docs/6-ui.md", library::ui_page(repository)?),
     ])
 }
 

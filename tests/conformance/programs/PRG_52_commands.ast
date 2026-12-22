@@ -1,0 +1,129 @@
+// A sum type is a list of commands.
+
+import std/args with Arguments, Program, Stop
+import std/testing with assert_panics
+
+/// Keeps notes.
+type Options = {
+  /// Says more.
+  verbose: Bool,
+  command: Command,
+} deriving (Arguments, Eq, Debug)
+
+type Command =
+  /// Adds a note.
+  | AddNote(Add)
+  /// Lists the notes.
+  | List {
+    /// How many.
+    limit: Option[u32],
+  }
+  | Remote(Remote)
+  | Clear
+  deriving (Arguments, Eq, Debug)
+
+/// This is said only where a variant has no comment.
+type Add = {
+  /// The words.
+  words: Array[String],
+} deriving (Arguments, Eq, Debug)
+
+/// Other places.
+type Remote = Push(Add) | Pull
+  deriving (Arguments, Eq, Debug)
+
+fn program() -> Program {
+  args.program("notes").short("verbose", 'v').short("limit", 'n').positional("words")
+}
+
+fn read(arguments: Array[String]) -> Result[Options, Stop] { args.parse(program(), arguments) }
+
+fn done(verbose: Bool, command: Command) -> Result[Options, Stop] {
+  Ok(Options { verbose, command })
+}
+
+fn wrong(problem: String, command: String) -> Result[Options, Stop] {
+  Err(Wrong("${problem}\n`${command} --help` shows what can be given"))
+}
+
+test "a command has its own options, and takes those before it anywhere" {
+  assert(read(["add-note", "a", "b"]) == done(false, AddNote(Add { words: ["a", "b"] })))
+  assert(read(["-v", "list", "-n3"]) == done(true, List { limit: Some(3) }))
+  assert(read(["list", "--verbose"]) == done(true, List { limit: None }))
+  assert(read(["clear"]) == done(false, Clear))
+  assert(read(["remote", "push", "x", "-v"]) == done(true, Remote(Push(Add { words: ["x"] }))))
+}
+
+test "what is wrong with a command" {
+  let all = "`add-note`, `list`, `remote`, or `clear`"
+  assert(read([]) == wrong("a command is missing: ${all}", "notes"))
+  assert(read(["lost"]) == wrong("there is no command `lost`: did you mean `list`?", "notes"))
+  assert(read(["other"]) == wrong("there is no command `other`, only ${all}", "notes"))
+  assert(read(["remote"]) == wrong("a command is missing: `push` or `pull`", "notes remote"))
+  assert(read(["clear", "x"]) == wrong("nothing takes the argument `x`", "notes clear"))
+  assert(read(["--limit", "3", "list"]) == wrong("there is no option `--limit`", "notes"))
+}
+
+test "each command has its own help" {
+  let whole = [
+    "Keeps notes.",
+    "",
+    "Usage: notes [options] <command>",
+    "",
+    "Commands:",
+    "  add-note  Adds a note.",
+    "  list      Lists the notes.",
+    "  remote",
+    "  clear",
+    "",
+    "Options:",
+    "  -v, --verbose  Says more.",
+    "  -h, --help     Shows this help.",
+  ]
+  assert(read(["-h"]) == Err(Help(whole.join("\n"))))
+  let push = [
+    "This is said only where a variant has no comment.",
+    "",
+    "Usage: notes remote push [options] [<words>...]",
+    "",
+    "Arguments:",
+    "  <words>...  The words.",
+    "",
+    "Options:",
+    "  -v, --verbose  Says more.",
+    "  -h, --help     Shows this help.",
+  ]
+  assert(read(["remote", "push", "--help"]) == Err(Help(push.join("\n"))))
+}
+
+type Choice = Start | Stop
+  deriving (Arguments, Eq, Debug)
+
+type Maybe = { choice: Option[Remote] }
+  deriving (Arguments, Eq, Debug)
+
+type Bare = Named(String) | Other
+  deriving (Arguments, Debug)
+
+test "a sum type alone is commands, and an option of commands can be left out" {
+  let read_choice = fn(arguments: Array[String]) {
+    let read: Result[Choice, Stop] = args.parse(args.program("a"), arguments)
+    read
+  }
+  assert(read_choice(["stop"]) == Ok(Stop))
+  let read_maybe = fn(arguments: Array[String]) {
+    let read: Result[Maybe, Stop] = args.parse(args.program("a"), arguments)
+    read
+  }
+  assert(read_maybe([]) == Ok(Maybe { choice: None }))
+  assert(read_maybe(["pull"]) == Ok(Maybe { choice: Some(Pull) }))
+}
+
+test "a variant holds fields, and not only a value" {
+  let found = assert_panics(fn() {
+    let read: Result[Bare, Stop] = args.parse(args.program("a"), [])
+    read
+  })
+  let problem = "`a named` holds a value without a name: give it a field"
+  assert(found == "the options of `a` are described wrongly: ${problem}")
+}

@@ -36,6 +36,9 @@ impl Lowering<'_, '_> {
     fn content(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {
         let node = self.node(id);
         let content = &self.code.body.expressions[id].content;
+        if let Some(content) = self.packed.get(&id) {
+            return Ok(Expr::Literal(Literal::String(content.clone())));
+        }
         if let asterion_resolve::Expr::Literal(literal) = content {
             let ty = self.code.checked.expressions.get(&id).copied();
             return self.literal(*literal, ty, node).map(Expr::Literal);
@@ -329,10 +332,38 @@ impl Lowering<'_, '_> {
         value: Option<ExprId>,
     ) -> Result<Expr, ErrorReported> {
         let mut steps = Vec::new();
-        for statement in statements {
+        let mut statements = statements.iter();
+        let mut chosen = None;
+        for statement in statements.by_ref() {
+            if let Statement::Let {
+                pattern,
+                value: compared,
+                otherwise: Some(otherwise),
+                ..
+            } = *statement
+            {
+                chosen = Some((pattern, compared, otherwise));
+                break;
+            }
             steps.push(self.statement(statement)?);
         }
-        let value = self.optional(value)?;
+        let value = match chosen {
+            // [EXP-53]
+            Some((pattern, compared, otherwise)) => {
+                let compared = self.expr(compared)?;
+                let pattern = self.pattern(pattern)?;
+                let rest = self.block(statements.as_slice(), value)?;
+                let fits = Arm {
+                    pattern,
+                    condition: None,
+                    value: self.expressions.alloc(rest),
+                };
+                let otherwise = self.expr(otherwise)?;
+                let choice = self.or_else(compared, fits, otherwise);
+                self.expressions.alloc(choice)
+            }
+            None => self.optional(value)?,
+        };
         if steps.is_empty() {
             return Ok(self.expressions[value].clone());
         }

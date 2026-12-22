@@ -5,6 +5,8 @@ pub type Html[Event] =
   | Text(String)
   | Element { name: String, attributes: Array[Attribute[Event]], children: Array[Html[Event]] }
 
+/// What an element of `Html` has besides its name and children: an ordinary attribute, a flag, an
+/// event, or the key that names the item of a list that the element shows.
 pub type Attribute[Event] =
   | Property { name: String, value: String }
   /// Something that is either there or not, such as `disabled`.

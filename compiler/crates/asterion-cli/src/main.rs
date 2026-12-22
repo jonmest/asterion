@@ -19,6 +19,7 @@ mod text;
 use std::io::{self, StderrLock, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::LazyLock;
 
 use asterion_compile::Library;
 use asterion_lsp::Ending;
@@ -31,12 +32,31 @@ use crate::changes::commands;
 use crate::packages::new::{self, Kind};
 use crate::packages::{editor, workspace};
 use crate::run::Replace;
+use crate::text::Shown;
 
-fn main() -> io::Result<ExitCode> {
+/// What `asterion --version` says after the name (ARC-30). The recipes that build an `asterion` to
+/// install set `ASTERION_BUILT_FROM` to a commit and its date.
+static VERSION: LazyLock<String> = LazyLock::new(|| {
+    version(
+        env!("CARGO_PKG_VERSION"),
+        option_env!("ASTERION_BUILT_FROM"),
+    )
+});
+
+fn main() -> ExitCode {
+    run().unwrap_or_else(|error| {
+        // There is no other place to say it if this fails too.
+        writeln!(text::errors(), "error: {error}").ok();
+        ExitCode::FAILURE
+    })
+}
+
+/// Runs the command that the arguments name. The error of a disk stops it.
+fn run() -> io::Result<ExitCode> {
     let matches = command().get_matches();
     if let Some(("explain", arguments)) = matches.subcommand() {
         let id = (arguments.get_one::<String>("rule")).map_or("", String::as_str);
-        return explain::run(id, &mut io::stdout().lock(), &mut io::stderr().lock());
+        return explain::run(id, &mut text::output(), &mut text::errors());
     }
     if let Some(("fmt", arguments)) = matches.subcommand() {
         let paths = arguments.get_many::<PathBuf>("paths").into_iter().flatten();
@@ -45,13 +65,13 @@ fn main() -> io::Result<ExitCode> {
         } else {
             fmt::Mode::Write
         };
-        return fmt::run(paths, mode, &mut io::stderr().lock());
+        return fmt::run(paths, mode, &mut text::errors());
     }
     if let Some(code) = start(&matches)? {
         return Ok(code);
     }
     if let Some(("audit", arguments)) = matches.subcommand() {
-        let out = &mut io::stdout().lock();
+        let out = &mut text::output();
         return each(
             program_path(arguments),
             Heading::Output,
@@ -62,7 +82,7 @@ fn main() -> io::Result<ExitCode> {
         return dev(arguments);
     }
     if let Some((app::COMMAND, arguments)) = matches.subcommand() {
-        return app::keep(arguments, &mut io::stderr().lock());
+        return app::keep(arguments, &mut text::errors());
     }
     if let Some(("lsp", _)) = matches.subcommand() {
         return lsp();
@@ -85,7 +105,7 @@ fn main() -> io::Result<ExitCode> {
     if let Some(("update", arguments)) = matches.subcommand() {
         return commands::update(arguments);
     }
-    write!(io::stderr().lock(), "{}", command().render_help())?;
+    write!(text::errors(), "{}", command().render_help())?;
     Ok(ExitCode::from(2))
 }
 
@@ -99,7 +119,7 @@ fn build_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     if arguments.get_flag("image") {
         return build_image(path, service);
     }
-    if let Some(code) = app::build_at(path, service, &mut io::stderr().lock())? {
+    if let Some(code) = app::build_at(path, service, &mut text::errors())? {
         return Ok(code);
     }
     each(path, Heading::Errors, |path, std, _, err| match target {
@@ -116,7 +136,7 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
         Some(Target::Native(machine)) => Some(machine),
         Some(Target::JavaScript) => {
             writeln!(
-                io::stderr().lock(),
+                text::errors(),
                 "error: an image holds an executable, not JavaScript: leave out `--target`, or name \
                  a machine, such as `--target linux-x64`"
             )?;
@@ -128,10 +148,10 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
             build::image::build(path, machine, std, err)
         }),
         Ok(Some(app)) => {
-            build::image::build_app(&app, machine, &Library::new(), &mut io::stderr().lock())
+            build::image::build_app(&app, machine, &Library::new(), &mut text::errors())
         }
         Err(error) => {
-            writeln!(io::stderr().lock(), "{error}")?;
+            writeln!(text::errors(), "{error}")?;
             Ok(ExitCode::FAILURE)
         }
     }
@@ -141,7 +161,7 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
 fn run_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let passed = arguments.get_many::<String>("arguments");
     let passed: Vec<String> = passed.into_iter().flatten().cloned().collect();
-    let (path, err) = (program_path(arguments), &mut io::stderr().lock());
+    let (path, err) = (program_path(arguments), &mut text::errors());
     match target::chosen(arguments) {
         Target::JavaScript => run::run(path, &passed, err),
         Target::Native(machine) => build::native::run(path, machine, &passed, err),
@@ -170,11 +190,16 @@ fn start(matches: &ArgMatches) -> io::Result<Option<ExitCode>> {
             Kind::Program
         }
     };
-    let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
+    let (out, err) = (&mut text::output(), &mut text::errors());
     match matches.subcommand() {
         Some(("new", arguments)) => {
             let name = (arguments.get_one::<String>("name")).map_or("", String::as_str);
-            new::new(name, kind(arguments), out, err).map(Some)
+            let kind = if arguments.get_flag("app") {
+                Kind::App
+            } else {
+                kind(arguments)
+            };
+            new::new(name, kind, out, err).map(Some)
         }
         Some(("init", arguments)) => new::init(kind(arguments), out, err).map(Some),
         _ => Ok(None),
@@ -183,7 +208,7 @@ fn start(matches: &ArgMatches) -> io::Result<Option<ExitCode>> {
 
 /// Runs `asterion api describe`, `check`, or `accept` (PRG-25, PRG-26).
 fn api(arguments: &ArgMatches) -> io::Result<ExitCode> {
-    let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
+    let (out, err) = (&mut text::output(), &mut text::errors());
     match arguments.subcommand() {
         Some(("describe", arguments)) => changes::api::describe(program_path(arguments), out, err),
         Some(("check", arguments)) => changes::api::check(program_path(arguments), out, err),
@@ -201,7 +226,7 @@ fn dev(arguments: &ArgMatches) -> io::Result<ExitCode> {
         port: arguments.get_one::<u16>("port").copied(),
         api: arguments.get_one::<String>("api").map(String::as_str),
     };
-    let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
+    let (out, err) = (&mut text::output(), &mut text::errors());
     build::dev::run(program_path(arguments), &options, out, err)
 }
 
@@ -232,9 +257,14 @@ enum Heading {
 fn each(
     path: &Path,
     heading: Heading,
-    mut run: impl FnMut(&Path, &Library, Replace, &mut StderrLock<'static>) -> io::Result<ExitCode>,
+    mut run: impl FnMut(
+        &Path,
+        &Library,
+        Replace,
+        &mut Shown<StderrLock<'static>>,
+    ) -> io::Result<ExitCode>,
 ) -> io::Result<ExitCode> {
-    let err = &mut io::stderr().lock();
+    let err = &mut text::errors();
     let programs = match workspace::programs(path) {
         Ok(programs) => programs,
         Err(error) => {
@@ -256,7 +286,7 @@ fn each(
             (false, _) => {}
             (true, Heading::Errors) => writeln!(err, "{}:", program.display())?,
             (true, Heading::Output) => {
-                let mut out = io::stdout().lock();
+                let mut out = text::output();
                 writeln!(out, "{}:", program.display())?;
                 out.flush()?;
             }
@@ -273,7 +303,7 @@ fn each(
 /// The command line: what `asterion` accepts.
 fn command() -> Command {
     Command::new("asterion")
-        .version(env!("CARGO_PKG_VERSION"))
+        .version(VERSION.as_str())
         .about("The Asterion compiler and tools")
         .arg_required_else_help(true)
         .arg(color_argument())
@@ -393,6 +423,15 @@ fn new_command() -> Command {
         .arg(name)
         .arg(library_flag())
         .arg(page_flag())
+        .arg(app_flag())
+}
+
+fn app_flag() -> Arg {
+    Arg::new("app")
+        .long("app")
+        .action(ArgAction::SetTrue)
+        .conflicts_with_all(["library", "page"])
+        .help("Makes a workspace with an API, a page, and the service of the app")
 }
 
 fn page_flag() -> Arg {
@@ -433,4 +472,25 @@ fn program_argument() -> Arg {
 fn program_path(arguments: &ArgMatches) -> &Path {
     let path = arguments.get_one::<PathBuf>("path");
     path.map_or(Path::new("."), PathBuf::as_path)
+}
+
+fn version(number: &str, built_from: Option<&str>) -> String {
+    let built_from = built_from.filter(|text| !text.is_empty());
+    format!("{number} ({})", built_from.unwrap_or("commit not known"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::version;
+
+    // [ARC-30]
+    #[test]
+    fn the_version_names_the_commit_and_its_date() {
+        assert_eq!(
+            version("0.1.0", Some("fce2cbd1a2b3 2026-12-22")),
+            "0.1.0 (fce2cbd1a2b3 2026-12-22)"
+        );
+        assert_eq!(version("0.1.0", None), "0.1.0 (commit not known)");
+        assert_eq!(version("0.1.0", Some("")), "0.1.0 (commit not known)");
+    }
 }

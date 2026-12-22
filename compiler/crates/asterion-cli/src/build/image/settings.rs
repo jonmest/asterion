@@ -93,18 +93,25 @@ fn ports(table: &Table) -> Result<Vec<u16>, ManifestError> {
     Ok(ports)
 }
 
+/// Whether the text can be the name of a variable of the environment. Commands that people copy
+/// contain it, so it has nothing that a shell reads in its own way.
+pub(crate) fn is_variable(name: &str) -> bool {
+    let is_part = |letter: char| letter.is_ascii_alphanumeric() || "_.-".contains(letter);
+    !name.is_empty() && !name.starts_with('-') && name.chars().all(is_part)
+}
+
 fn environment(table: &Table) -> Result<Vec<Variable>, ManifestError> {
     let key = "environment";
     let needs = "a list of variables, each once: `\"NAME=value\"` for one that the image sets, and \
-                 `\"NAME\"` for one that whoever starts it sets";
+                 `\"NAME\"` for one that whoever starts it sets. A name has letters of English, \
+                 digits, `_`, `.`, and `-`";
     let variables = list(table, key, needs, |value| {
         let text = value.as_str()?;
         let (name, value) = match text.split_once('=') {
             Some((name, value)) => (name, Some(value.to_owned())),
             None => (text, None),
         };
-        let is_name = !name.is_empty() && !name.contains([' ', ',']);
-        (is_name && !text.contains(char::is_control)).then(|| Variable {
+        (is_variable(name) && !text.contains(char::is_control)).then(|| Variable {
             name: name.to_owned(),
             value,
         })
@@ -169,6 +176,10 @@ mod tests {
             ("ports = [70000]", "`ports` of `[image]` needs"),
             ("ports = 80", "`ports` of `[image]` needs"),
             ("environment = [\"=a\"]", "`environment` of `[image]` needs"),
+            (
+                "environment = [\"KEY$(id)\"]",
+                "`environment` of `[image]` needs",
+            ),
             (
                 "environment = [\"A\", \"A=1\"]",
                 "`environment` of `[image]` needs",

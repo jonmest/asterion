@@ -26,6 +26,10 @@ const FOLDERS: [(&str, usize); 10] = [
     ("types", 3),
 ];
 
+/// The folder of the files that use what only the native target has, such as `std/crypto`. They run
+/// there and not on JavaScript.
+const NATIVE: &str = "native";
+
 /// The names (`folder/name`) of the files in `folder`, sorted.
 fn names_in(folder: &str) -> Vec<String> {
     let mut names = Vec::new();
@@ -77,8 +81,14 @@ fn expected(module: &str, text: &str) -> Vec<String> {
     lines
 }
 
-/// Runs the files of the part as one package, and compares what they print with what they say.
+/// Runs the files of the part as one package on JavaScript, and compares what they print with what
+/// they say.
 fn programs_say(folder: &str, index: usize, of: usize) {
+    programs_say_on("javascript", folder, index, of);
+}
+
+/// The same on a target.
+fn programs_say_on(target: &str, folder: &str, index: usize, of: usize) {
     let names = with_imports(&part(folder, index, of));
     let package =
         PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("rules-{folder}-{index}"));
@@ -92,7 +102,7 @@ fn programs_say(folder: &str, index: usize, of: usize) {
     let count = lines.iter().filter(|line| !line.starts_with(' ')).count();
     lines.push(format!("{passed} of {count} tests passed"));
 
-    let output = program::asterion(&["test", package.to_str().unwrap()]);
+    let output = program::asterion(&["test", "--target", target, package.to_str().unwrap()]);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     let printed = String::from_utf8(output.stdout).unwrap();
     assert_eq!(printed.lines().collect::<Vec<_>>(), lines);
@@ -101,7 +111,7 @@ fn programs_say(folder: &str, index: usize, of: usize) {
 #[test]
 fn every_conformance_file_is_run() {
     let mut run = Vec::new();
-    for (folder, parts) in FOLDERS {
+    for (folder, parts) in FOLDERS.into_iter().chain([(NATIVE, 1)]) {
         for index in 0..parts {
             run.extend(part(folder, index, parts));
         }
@@ -110,7 +120,7 @@ fn every_conformance_file_is_run() {
     for folder in fs::read_dir(root()).unwrap() {
         let folder = folder.unwrap().file_name().into_string().unwrap();
         assert!(
-            FOLDERS.iter().any(|(known, _)| *known == folder),
+            folder == NATIVE || FOLDERS.iter().any(|(known, _)| *known == folder),
             "{folder} is in no test: add a test for the folder"
         );
         on_disk.extend(names_in(&folder));
@@ -156,6 +166,11 @@ fn conformance_files_of_modes_compile_together() {
 #[test]
 fn conformance_files_of_modules_compile_together() {
     compile_together("modules");
+}
+
+#[test]
+fn conformance_files_of_native_compile_together() {
+    compile_together(NATIVE);
 }
 
 #[test]
@@ -219,6 +234,11 @@ fn modules_do_what_the_rules_say() {
 }
 
 #[test]
+fn native_files_do_what_the_rules_say() {
+    programs_say_on("native", NATIVE, 0, 1);
+}
+
+#[test]
 fn opaque_types_do_what_the_rules_say() {
     programs_say("opaque_types", 0, 1);
 }
@@ -258,14 +278,24 @@ fn types_3_of_3_do_what_the_rules_say() {
     programs_say("types", 2, 3);
 }
 
+/// The examples whose tests use `std/crypto`, which only the native target has.
+const NATIVE_EXAMPLES: [&str; 2] = ["links_database", "projects_board"];
+
 /// Runs the tests of every third example, from the one at `index` in the sorted list.
 fn examples_pass(index: usize) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let mut folders: Vec<_> = fs::read_dir(root).unwrap().map(Result::unwrap).collect();
     folders.sort_by_key(fs::DirEntry::file_name);
     assert!(!folders.is_empty());
-    for folder in folders.iter().skip(index).step_by(3) {
-        let output = program::asterion(&["test", folder.path().to_str().unwrap()]);
+    for folder in folders.iter().skip(index).step_by(6) {
+        let name = folder.file_name().into_string().unwrap();
+        let target = if NATIVE_EXAMPLES.contains(&name.as_str()) {
+            "native"
+        } else {
+            "javascript"
+        };
+        let path = folder.path();
+        let output = program::asterion(&["test", "--target", target, path.to_str().unwrap()]);
         assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
         assert_eq!(output.status.code(), Some(0), "{:?}", folder.path());
         // A folder of several packages names each package before its results.
@@ -282,16 +312,31 @@ fn examples_pass(index: usize) {
 }
 
 #[test]
-fn examples_1_of_3_pass_their_tests() {
+fn examples_1_of_6_pass_their_tests() {
     examples_pass(0);
 }
 
 #[test]
-fn examples_2_of_3_pass_their_tests() {
+fn examples_2_of_6_pass_their_tests() {
     examples_pass(1);
 }
 
 #[test]
-fn examples_3_of_3_pass_their_tests() {
+fn examples_3_of_6_pass_their_tests() {
     examples_pass(2);
+}
+
+#[test]
+fn examples_4_of_6_pass_their_tests() {
+    examples_pass(3);
+}
+
+#[test]
+fn examples_5_of_6_pass_their_tests() {
+    examples_pass(4);
+}
+
+#[test]
+fn examples_6_of_6_pass_their_tests() {
+    examples_pass(5);
 }

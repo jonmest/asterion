@@ -99,6 +99,24 @@ impl Repository {
     }
 }
 
+/// The texts of the files in a folder anywhere whose names are wanted, sorted by name.
+pub(crate) fn texts_in(folder: &Path, is_wanted: &dyn Fn(&str) -> bool) -> Result<Vec<String>> {
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() && is_wanted(&entry.file_name().to_string_lossy()) {
+            paths.push(entry.path());
+        }
+    }
+    paths.sort();
+    paths.iter().map(|path| text(path)).collect()
+}
+
+/// The text of a file at any path.
+pub(crate) fn text(path: &Path) -> Result<String> {
+    fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()).into())
+}
+
 /// Writes a file at any path, making its folder first.
 pub(crate) fn write_file(path: &Path, text: &str) -> Result<()> {
     if let Some(parent) = path.parent() {

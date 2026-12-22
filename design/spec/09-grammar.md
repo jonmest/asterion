@@ -66,7 +66,7 @@ effect_ref  = type_name [ type_args ] ;
 ## 4. Blocks & Statements
 ```ebnf
 block       = "{" { statement separator } [ statement ] "}" ;
-statement   = "let" ( "mut" lower | pattern ) [ ":" type ] "=" expr
+statement   = "let" ( "mut" lower | pattern ) [ ":" type ] "=" expr [ "else" block ]
             | "defer" expr
             | "with" [ closure_param { "," closure_param } "=" ] expr
             | body ;

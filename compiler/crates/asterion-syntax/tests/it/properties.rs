@@ -86,3 +86,17 @@ fn deep_nesting_is_an_error_and_not_a_crash() {
         assert!(rules.contains(&"ARC-20"), "{start}: {rules:?}");
     }
 }
+
+// [EXP-53], [ARC-20]
+#[test]
+fn each_let_with_else_counts_as_a_level_of_nesting_in_its_block() {
+    let one = "let Some(a) = b else { return }\n";
+    let block = |count: usize| format!("{{ {} }}\n", one.repeat(count));
+    let first_error = |code: &str| {
+        let parsed = asterion_syntax::parse_as(Entry::Fragment, code);
+        parsed.errors().first().map(|error| error.rule.id())
+    };
+    // The blocks after each other do not add up.
+    assert_eq!(first_error(&block(150).repeat(3)), None);
+    assert_eq!(first_error(&block(20_000)), Some("ARC-20"));
+}

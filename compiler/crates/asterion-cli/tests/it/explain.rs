@@ -1,4 +1,4 @@
-//! `asterion explain`, and the program without a command.
+//! `asterion explain`, `asterion --version`, and the program without a command.
 
 use crate::program;
 
@@ -34,4 +34,14 @@ fn no_command_shows_help() {
             .unwrap()
             .contains("explain")
     );
+}
+
+// [ARC-30]
+#[test]
+fn the_version_says_what_asterion_was_built_from() {
+    let output = program::asterion(&["--version"]);
+    let text = String::from_utf8(output.stdout).unwrap();
+    let start = concat!("asterion ", env!("CARGO_PKG_VERSION"), " (");
+    assert!(output.status.success());
+    assert!(text.starts_with(start) && text.ends_with(")\n"), "{text}");
 }

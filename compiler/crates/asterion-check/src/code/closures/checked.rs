@@ -258,7 +258,7 @@ impl Checker<'_, '_> {
     }
 
     /// Whether an expression that was checked has no value, because it never gets there.
-    fn never_ends(&self, id: ExprId) -> bool {
+    pub(crate) fn never_ends(&self, id: ExprId) -> bool {
         if let Expr::Block { value, .. } = self.body.expressions[id].content {
             return value.is_some_and(|value| self.never_ends(value));
         }

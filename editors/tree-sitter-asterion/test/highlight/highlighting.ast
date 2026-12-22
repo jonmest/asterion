@@ -43,6 +43,10 @@ pub fn demo[T: Ord](x: T) -> String does Fail[T] {
   //                          ^ punctuation.special
   let h = ?todo
   //      ^ variable.special
+  let Some(m) = find(n) else { return 1 }
+  // <- keyword
+  //                    ^ keyword.conditional
+  //                           ^ keyword.return
   match n {
   // <- keyword.conditional
     -1 => "neg"

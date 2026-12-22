@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use asterion_compile::Package;
+use asterion_compile::{Package, PackedError, Source};
 
 /// Reads the packages of a program from the disk.
 pub trait Host {
@@ -26,6 +26,15 @@ pub trait Host {
     /// Whether a file belongs to a package that came from a Git repository (PKG-13).
     fn is_git_file(&self, _path: &Path) -> bool {
         false
+    }
+
+    /// The content of a file that `std/packed` puts into a program (PRG-54): `path` from the folder of
+    /// the modules of the package that `source` is a file of. Its text is left out.
+    ///
+    /// # Errors
+    /// If the file cannot be read.
+    fn packed(&self, _source: &Source, _path: &str) -> Result<Vec<u8>, PackedError> {
+        Err(PackedError::NoFiles)
     }
 
     /// A file in each package of the same workspace that may use the package of `path`.

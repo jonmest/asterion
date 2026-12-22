@@ -28,6 +28,7 @@ pub(super) struct Request {
     pub(super) url: String,
     pub(super) headers: Vec<Header>,
     pub(super) body: Vec<u8>,
+    pub(super) follows_redirects: bool,
 }
 
 /// The settings of a server.
@@ -286,7 +287,8 @@ pub(super) fn arrived_request(method: u16, url: &str, headers: u64, body: &[u8])
     } else {
         bytes::array(body)
     };
-    values::fields(0, &[method, text::new(url), headers, body], 0b1111)
+    let follows = u64::from(true);
+    values::fields(0, &[method, text::new(url), headers, body, follows], 0b1111)
 }
 
 /// A `Request` of Rust values, as a client sends it.
@@ -298,6 +300,7 @@ pub(super) fn request(method: u16, url: &str, headers: &[Header], body: &[u8]) -
         text::new(url),
         self::headers(headers),
         bytes::array(body),
+        u64::from(true),
     ];
     values::fields(0, &made, 0b1111)
 }
@@ -311,6 +314,7 @@ pub(super) fn request_of(request: u64) -> Request {
         url: text::string(objects::field(request, 1)),
         headers: header_list(objects::field(request, 2)),
         body: bytes::to_vec(objects::field(request, 3)),
+        follows_redirects: objects::field(request, 4) != 0,
     }
 }
 

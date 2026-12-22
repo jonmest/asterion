@@ -9,7 +9,7 @@ import std/async with Async
 import std/clock with Duration
 import std/console with Console
 import std/env with Env
-import std/files with File, Files
+import std/files with Files
 import std/http with
   Header,
   HttpError,
@@ -18,8 +18,7 @@ import std/http with
   HttpsServer,
   Request,
   Response,
-  TlsKeys,
-  Writer
+  TlsKeys
 
 /// The folder whose files `/files/` sends.
 let folder = "examples/https_server/public"
@@ -72,33 +71,6 @@ pub fn content_type(name: String) -> String {
   }
 }
 
-/// Sends the rest of `file` in parts of 64 KiB, so a large file is never in memory at once.
-fn copy(file: local File, out: local Writer) -> Unit does Files, HttpParts, Fail[HttpError] {
-  let mut done = false
-  while !done {
-    match try Files.read(file, 65536) {
-      Ok(part) => if part.is_empty() { done = true } else { out.write(part) }
-      Err(error) => Fail.raise(HttpError { url: error.path, problem: NoAnswer(error.display()) })
-    }
-  }
-}
-
-/// Sends the file `name` of the folder, or 404 if there is none.
-fn send_file(name: String) -> Response does Files, HttpParts, Fail[HttpError] {
-  if name.contains("/") || name.starts_with(".") {
-    http.response(404, "not found")
-  } else {
-    match try Files.open("${folder}/${name}", Read) {
-      Err(_) => http.response(404, "not found")
-      Ok(file) => {
-        defer Files.close(file)
-        let headers = [Header { name: "content-type", value: content_type(name) }]
-        http.response_stream(200, headers, fn(out) copy(file, out))
-      }
-    }
-  }
-}
-
 /// Sends an event each second until the client goes away, which cancels the task.
 fn send_events() -> Response does Async, HttpParts, Fail[HttpError] {
   let headers = [
@@ -120,11 +92,12 @@ fn route(request: Request) -> Response does Async, Counter, Files, HttpParts, Fa
   let path = http.path(request)
   if path == "/events" {
     send_events()
+  } else if path == "/files" || path.starts_with("/files/") {
+    let name = path.strip_prefix("/files").unwrap_or("")
+    let inner = { request with url: if name.is_empty() { "/" } else { name } }
+    files.page(folder, inner)
   } else {
-    match path.strip_prefix("/files/") {
-      Some(name) => send_file(http.decode_segment(name))
-      None => answer(request)
-    }
+    answer(request)
   }
 }
 

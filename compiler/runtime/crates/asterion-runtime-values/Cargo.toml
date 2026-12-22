@@ -8,6 +8,12 @@ publish.workspace = true
 [dependencies]
 asterion-abi.workspace = true
 asterion-runtime-objects.workspace = true
+regex = { workspace = true, optional = true }
+
+[features]
+# `regex` gives it the functions of `std/regex` (PRG-51), which only a start program that has it
+# needs. The table still has stubs without it, so the image of every program fits every start.
+regex = ["dep:regex"]
 
 [lints]
 workspace = true

@@ -234,6 +234,37 @@ fn completion_in_a_record_literal_offers_its_fields() {
     assert_eq!(found, ["x", "y"], "{found:?} {messages:#?}");
 }
 
+// [PKG-24], [EXP-53]
+#[test]
+fn completion_offers_the_variables_of_a_let_only_after_it() {
+    let main = "fn main() -> Unit {\n  let number: Option[i32] = None\n  \
+                let Some(numeral) = number else { return num }\n  let _ = num\n}\n";
+    let mut host = World {
+        packages: vec![Package {
+            sources: vec![source(MAIN_ROOT, "main.ast", "main", main)],
+            ..Package::default()
+        }],
+        roots: vec![PathBuf::from(MAIN_ROOT)],
+        git_roots: Vec::new(),
+    };
+    let messages = run(
+        &mut host,
+        &[
+            initialize(),
+            open(MAIN_ROOT, "main.ast", main),
+            at(1, "textDocument/completion", (MAIN_ROOT, "main.ast"), 2, 46),
+            at(2, "textDocument/completion", (MAIN_ROOT, "main.ast"), 3, 13),
+        ],
+    );
+    let variables = |id| {
+        let mut names = labels(answer(&messages, id));
+        names.retain(|name| name.starts_with("num"));
+        names
+    };
+    assert_eq!(variables(1), ["number"]);
+    assert_eq!(variables(2), ["numeral", "number"]);
+}
+
 // [PKG-24]
 #[test]
 fn completion_after_an_effect_name_offers_its_operations() {

@@ -1,14 +1,13 @@
 //! The rules of the board: who may do what, as the handler of `Board`.
 
 import board_api with AccountProblem, Board
-import digest with sha256
 import std/async with Async
 import std/clock with Clock
 import std/http with Http, HttpParts, Request, Response
 import std/crypto/password
 import std/random with Random
 import std/remote with Caller, Versioned
-import store with Account, Session, Store
+import store with Account, Session, Store, hashed
 
 /// The cookie of an answer.
 effect Cookies {
@@ -24,7 +23,7 @@ fn token() -> Option[String] does Caller { remote.cookie("session") }
 
 fn who() -> Option[String] does Caller, Store, Clock {
   let now_ms = Clock.now().unix_millis()
-  token().and_then(fn(token) store.name_of(Store.now().value, sha256(token), now_ms))
+  token().and_then(fn(token) store.name_of(Store.now().value, hashed(token), now_ms))
 }
 
 /// The name of the caller. The call is denied if nobody is signed in.
@@ -40,7 +39,7 @@ fn enter(name: String) -> Unit does Store, Clock, Random, Cookies {
   let token = random.text(43, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
   let now_ms = Clock.now().unix_millis()
   let session = Session {
-    token: sha256(token),
+    token: hashed(token),
     name,
     ends_ms: now_ms + session_seconds().to_i64() * 1000,
   }
@@ -68,19 +67,18 @@ fn sign_in(
   let now_ms = Clock.now().unix_millis()
   if !store.may_try(Store.now().value, name, now_ms) { Fail.raise(WrongPassword) }
   let account = Store.now().value.accounts.find(fn(account) account.name == name)
-  let fits = match account {
-    Some(account) => password.matches(secret, account.password)
-    None => {
-      // An unknown name takes as long as a wrong password, so that the time does not tell them apart.
-      let _ = password.hash(secret)
-      false
-    }
-  }
-  if !fits {
+  let stored = account.map(fn(account) account.password)
+  // An unknown name, which has `None`, takes as long as a wrong password.
+  if !password.matches(secret, stored) {
     Store.change(fn(stored) (store.failed_try(stored, name, now_ms), ()))
     Fail.raise(WrongPassword)
   }
   Store.change(fn(stored) (store.successful_try(stored, name), ()))
+  // A hash with less work than new ones have is made again while the password is there.
+  if stored.map(fn(hash) password.needs_new(hash)) == Some(true) {
+    let renewed = Account { name, password: password.hash(secret) }
+    Store.change(fn(stored) (store.with_new_hash(stored, renewed), ()))
+  }
   enter(name)
 }
 
@@ -94,7 +92,7 @@ fn serving[T, E](
     Board.sign_in(name, password) => resume(try sign_in("${name}", board_api.secret(password)))
     Board.sign_out() => {
       if let Some(token) = token() {
-        Store.change(fn(stored) (store.without_session(stored, sha256(token)), ()))
+        Store.change(fn(stored) (store.without_session(stored, hashed(token)), ()))
       }
       Cookies.set("", 0)
       resume(())
@@ -121,7 +119,7 @@ fn serving[T, E](
     Board.changes() => {
       let _ = signed_in()
       let session = match token() {
-        Some(token) => sha256(token)
+        Some(token) => hashed(token)
         None => panic("the session has no token")
       }
       resume(remote.stream(Store.subscribe(session)))

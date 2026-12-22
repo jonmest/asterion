@@ -115,6 +115,11 @@ Not covered:
 - **A record inside the element,** as `stack[i].inner.items`, and a variant or a tuple as the element.
 - **An index that is a `mut` variable,** even if the step does not change it.
 
+### On the native target
+Added on 2026-12-22. The native target needs no mark: it changes an array in place if its reference count is one, and the variable has that one reference. But a variable that a closure or a clause shares lives in a **cell**, an object of its own. The change read the array from the cell, which kept its reference, so the count was two and each `push` made a copy: 80,000 pushes from a closure took 16.4 seconds. The cell now gets an empty array right before the change, and the new array right after it. That takes 9 milliseconds. Between the two, only the function of the runtime library runs. It cannot fail, because a position is checked before, so no code sees the empty array.
+
+An array in a field of a record, as `state = { state with items: state.items.push(x) }`, is still copied each time on the native target, also in a variable that nothing shares: the old record keeps its reference until the new one is made. 40,000 such pushes took 4 seconds. On JavaScript, they are in place.
+
 ## What we did not choose
 - **Only at compile time:** a change happens in place only where the compiler can prove that the array is fresh and nobody has it. That needs the order of all reads and changes through loops, `break`, and handlers, and a variable that gets its array from a call, as in `let mut grid = zeros.to_array()`, could never be changed in place, because nothing says that the result is fresh. The mark gets both with less code: the compiler only finds the reads that give the array away.
 - **A mark per variable instead of per array:** a second hidden variable would have to change at every read that gives the array away. Core has no expression for "do this, then read", and a block in an argument becomes a function in JavaScript.

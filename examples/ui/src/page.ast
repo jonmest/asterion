@@ -44,42 +44,52 @@ pub fn element[Event, E](
   Page.close()
 }
 
+/// A `div` element with `body` inside it.
 pub fn div[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does Page[Event], E {
   element("div", body)
 }
 
+/// A `span` element with `body` inside it.
 pub fn span[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does Page[Event], E {
   element("span", body)
 }
 
+/// A `p` element with `body` inside it.
 pub fn p[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does Page[Event], E {
   element("p", body)
 }
 
+/// A `h1` element with `body` inside it.
 pub fn h1[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does Page[Event], E {
   element("h1", body)
 }
 
+/// A `h2` element with `body` inside it.
 pub fn h2[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does Page[Event], E {
   element("h2", body)
 }
 
+/// An `ul` element with `body` inside it.
 pub fn ul[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does Page[Event], E {
   element("ul", body)
 }
 
+/// A `li` element with `body` inside it.
 pub fn li[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does Page[Event], E {
   element("li", body)
 }
 
+/// A `button` element with `body` inside it.
 pub fn button[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does Page[Event], E {
   element("button", body)
 }
 
+/// A `label` element with `body` inside it.
 pub fn label[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does Page[Event], E {
   element("label", body)
 }
 
+/// A `section` element with `body` inside it.
 pub fn section[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does Page[Event], E {
   element("section", body)
 }
@@ -94,6 +104,7 @@ pub fn textarea[Event, E](body: fn() -> Unit does (Page[Event], E)) -> Unit does
   element("textarea", body)
 }
 
+/// Puts text into the element that is open.
 pub fn text[Event](content: String) -> Unit does Page[Event] { Page.text(content) }
 
 /// Any attribute with a value, such as `attribute("lang", "en")`.
@@ -101,8 +112,10 @@ pub fn attribute[Event](name: String, value: String) -> Unit does Page[Event] {
   Page.attribute(Property { name, value })
 }
 
+/// Gives the element that is open the class `name`.
 pub fn class[Event](name: String) -> Unit does Page[Event] { attribute("class", name) }
 
+/// Gives the element that is open the placeholder `text`.
 pub fn placeholder[Event](text: String) -> Unit does Page[Event] { attribute("placeholder", text) }
 
 /// The text in a field. The page shows it even after people have typed into the field.
@@ -113,6 +126,7 @@ pub fn disabled[Event]() -> Unit does Page[Event] {
   Page.attribute(Flag { name: "disabled", is_on: true })
 }
 
+/// Gives the element that is open the event `event` for a click.
 pub fn on_click[Event](event: Event) -> Unit does Page[Event] { Page.attribute(OnClick(event)) }
 
 /// Gives the event for the new text of a field each time people change it.

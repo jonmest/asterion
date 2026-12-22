@@ -9,6 +9,7 @@ use asterion_resolve::{
 use asterion_span::{Anchor, Arena, ItemId, NodeId, UnorderedMap};
 
 use crate::code::effects::handlers::Handler;
+use crate::code::text::packed::{self, Contents};
 use crate::code::types::Translation;
 use crate::code::unsupported;
 use crate::project::Project;
@@ -83,14 +84,17 @@ pub(crate) struct Lowering<'code, 'program> {
     pub(crate) loops: Vec<LoopId>,
     pub(crate) loop_count: usize,
     pub(crate) places: Places,
+    /// The content of packed files, in place of their paths in the code (PRG-54).
+    pub(crate) packed: Contents,
     diagnostics: &'code mut Diagnostics,
 }
 
 /// Turns the code of a function or test into Core, unless there is something that is not supported.
 pub(crate) fn lower(code: Code<'_, '_>, found: &mut Vec<Diagnostics>) -> Option<Lowered> {
     let mut problems = unsupported::check(&code);
+    let packed = packed::contents(&code, &mut problems);
     let is_supported = problems.is_empty();
-    let body = is_supported.then(|| body(code, &mut problems));
+    let body = is_supported.then(|| body(code, packed, &mut problems));
     found.push(problems);
     body?.ok()
 }
@@ -98,6 +102,7 @@ pub(crate) fn lower(code: Code<'_, '_>, found: &mut Vec<Diagnostics>) -> Option<
 /// Turns the code of a function or test into Core. Fails only if there is a bug in the compiler.
 pub(crate) fn body(
     code: Code<'_, '_>,
+    packed: Contents,
     diagnostics: &mut Diagnostics,
 ) -> Result<Lowered, ErrorReported> {
     let mut lowering = Lowering {
@@ -110,6 +115,7 @@ pub(crate) fn body(
         loops: Vec::new(),
         loop_count: 0,
         places: Places::default(),
+        packed,
         diagnostics,
     };
     let mut parameters = Vec::new();
