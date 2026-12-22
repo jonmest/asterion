@@ -1593,7 +1593,19 @@ field("Search", typed.now(), fn(text) {
 })
 ```
 
-A button is busy until its code ends, so what comes later goes into `start`, as in `start { Async.sleep(Duration.seconds(3))  message.set("") }`, which runs beside it. `query("show", All)` is a state that is kept in the address, for a filter that a person can send to somebody, and `stored("name", "")` one that the browser keeps for the next visit.
+A button is busy until its code ends, so what comes later goes into `start`, which runs beside it:
+
+```ml
+button("Save") {
+  message.set("Saved")
+  start {
+    Async.sleep(Duration.seconds(3))
+    message.set("")
+  }
+}
+```
+
+`query("show", All)` is a state that is kept in the address, for a filter that a person can send to somebody, and `stored("name", "")` one that the browser keeps for the next visit.
 
 A test uses the page as a person does, without a browser: `visit.open(app(), "/").type_into("Title", "Tea").press("Enter")` of `std/page/visit`, and then asks what it shows. It finds a field by its label, and says which there are if there is none. Waiting takes no time in a test.
 
