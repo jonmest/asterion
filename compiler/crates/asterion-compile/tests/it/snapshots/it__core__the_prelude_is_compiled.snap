@@ -72,11 +72,11 @@ fn impl Debug for Ordering.debug(#0 self: Ordering) match #0 {
   Equal{} => join("Equal")
   Greater{} => join("Greater")
 }
-fn impl Debug for Ordering.debug_parts(#0 self: Ordering) match #0 {
-  Less{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Less" })) }
-  Equal{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Equal" })) }
-  Greater{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Greater" })) }
-}
+fn impl Debug for Ordering.debug_parts(#0 self: Ordering) DebugParts.Text { _0: match #0 {
+  Less{} => "Less"
+  Equal{} => "Equal"
+  Greater{} => "Greater"
+} }
 fn Debug.debug_parts[Self: Debug](#0 self: Self) DebugParts.Text { _0: debug[Self] by {#0}(#0) }
 fn panic(#0 message: String) panic!(#0)
 fn panic_at(#0 place: String, #1 message: String) match usize.equal(byte_length(#0), 0usize) {
@@ -4606,9 +4606,9 @@ fn impl Eq for Closed.eq(#0 self: Closed, #1 other: Closed) match #0 {
 fn impl Debug for Closed.debug(#0 self: Closed) match #0 {
   Closed{} => join("Closed")
 }
-fn impl Debug for Closed.debug_parts(#0 self: Closed) match #0 {
-  Closed{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Closed" })) }
-}
+fn impl Debug for Closed.debug_parts(#0 self: Closed) DebugParts.Text { _0: match #0 {
+  Closed{} => "Closed"
+} }
 fn impl Display for Closed.display(#0 self: Closed) "the channel is closed"
 fn scope[T, E](#0 body: fn(Scope[E]) -> T does (E, Async)) does (E, Async) async_scope(#0)
 fn spawn[T, E](#0 scope: Scope[E], #1 task: fn() -> T does (E, Async)) does Async async_spawn(#0, #1)
@@ -5149,15 +5149,15 @@ fn impl Debug for Weekday.debug(#0 self: Weekday) match #0 {
   Saturday{} => join("Saturday")
   Sunday{} => join("Sunday")
 }
-fn impl Debug for Weekday.debug_parts(#0 self: Weekday) match #0 {
-  Monday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Monday" })) }
-  Tuesday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Tuesday" })) }
-  Wednesday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Wednesday" })) }
-  Thursday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Thursday" })) }
-  Friday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Friday" })) }
-  Saturday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Saturday" })) }
-  Sunday{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Sunday" })) }
-}
+fn impl Debug for Weekday.debug_parts(#0 self: Weekday) DebugParts.Text { _0: match #0 {
+  Monday{} => "Monday"
+  Tuesday{} => "Tuesday"
+  Wednesday{} => "Wednesday"
+  Thursday{} => "Thursday"
+  Friday{} => "Friday"
+  Saturday{} => "Saturday"
+  Sunday{} => "Sunday"
+} }
 fn impl Display for Weekday.display(#0 self: Weekday) impl Debug for Weekday.debug(#0)
 fn impl Eq for TimeError.eq(#0 self: TimeError, #1 other: TimeError) match String.equal(#0.text, #1.text) {
   true => impl Eq for TimeProblem.eq(#0.problem, #1.problem)
@@ -5179,10 +5179,10 @@ fn impl Debug for TimeProblem.debug(#0 self: TimeProblem) match #0 {
   NotATime{} => join("NotATime")
   OutOfRange{} => join("OutOfRange")
 }
-fn impl Debug for TimeProblem.debug_parts(#0 self: TimeProblem) match #0 {
-  NotATime{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotATime" })) }
-  OutOfRange{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "OutOfRange" })) }
-}
+fn impl Debug for TimeProblem.debug_parts(#0 self: TimeProblem) DebugParts.Text { _0: match #0 {
+  NotATime{} => "NotATime"
+  OutOfRange{} => "OutOfRange"
+} }
 fn impl Display for TimeError.display(#0 self: TimeError) match #0.problem {
   NotATime{} => join("`", #0.text, "` is not a time such as `2026-12-18T19:31:52.004Z`")
   OutOfRange{} => join("a part of `", #0.text, "` is out of range")
@@ -5665,13 +5665,13 @@ fn impl Debug for Format.debug(#0 self: Format) match #0 {
   Zstd{} => join("Zstd")
   Brotli{} => join("Brotli")
 }
-fn impl Debug for Format.debug_parts(#0 self: Format) match #0 {
-  Gzip{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Gzip" })) }
-  Zlib{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Zlib" })) }
-  Deflate{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Deflate" })) }
-  Zstd{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Zstd" })) }
-  Brotli{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Brotli" })) }
-}
+fn impl Debug for Format.debug_parts(#0 self: Format) DebugParts.Text { _0: match #0 {
+  Gzip{} => "Gzip"
+  Zlib{} => "Zlib"
+  Deflate{} => "Deflate"
+  Zstd{} => "Zstd"
+  Brotli{} => "Brotli"
+} }
 fn impl Eq for Level.eq(#0 self: Level, #1 other: Level) match #0 {
   Fast{} => match #1 {
     Fast{} => true
@@ -5691,11 +5691,11 @@ fn impl Debug for Level.debug(#0 self: Level) match #0 {
   Usual{} => join("Usual")
   Small{} => join("Small")
 }
-fn impl Debug for Level.debug_parts(#0 self: Level) match #0 {
-  Fast{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Fast" })) }
-  Usual{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Usual" })) }
-  Small{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Small" })) }
-}
+fn impl Debug for Level.debug_parts(#0 self: Level) DebugParts.Text { _0: match #0 {
+  Fast{} => "Fast"
+  Usual{} => "Usual"
+  Small{} => "Small"
+} }
 fn impl Eq for CompressError.eq(#0 self: CompressError, #1 other: CompressError) match #0 {
   Broken{format: #2 left_format: Format, reason: #3 left_reason: String} => match #1 {
     Broken{format: #4 right_format: Format, reason: #5 right_reason: String} => match impl Eq for Format.eq(#2, #4) {
@@ -7202,24 +7202,24 @@ fn impl Debug for Code.debug(#0 self: Code) match #0 {
   DataLoss{} => join("DataLoss")
   Unauthenticated{} => join("Unauthenticated")
 }
-fn impl Debug for Code.debug_parts(#0 self: Code) match #0 {
-  Cancelled{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Cancelled" })) }
-  Unknown{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unknown" })) }
-  InvalidArgument{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "InvalidArgument" })) }
-  DeadlineExceeded{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "DeadlineExceeded" })) }
-  NotFound{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotFound" })) }
-  AlreadyExists{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "AlreadyExists" })) }
-  PermissionDenied{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "PermissionDenied" })) }
-  ResourceExhausted{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "ResourceExhausted" })) }
-  FailedPrecondition{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "FailedPrecondition" })) }
-  Aborted{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Aborted" })) }
-  OutOfRange{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "OutOfRange" })) }
-  Unimplemented{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unimplemented" })) }
-  Internal{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Internal" })) }
-  Unavailable{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unavailable" })) }
-  DataLoss{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "DataLoss" })) }
-  Unauthenticated{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unauthenticated" })) }
-}
+fn impl Debug for Code.debug_parts(#0 self: Code) DebugParts.Text { _0: match #0 {
+  Cancelled{} => "Cancelled"
+  Unknown{} => "Unknown"
+  InvalidArgument{} => "InvalidArgument"
+  DeadlineExceeded{} => "DeadlineExceeded"
+  NotFound{} => "NotFound"
+  AlreadyExists{} => "AlreadyExists"
+  PermissionDenied{} => "PermissionDenied"
+  ResourceExhausted{} => "ResourceExhausted"
+  FailedPrecondition{} => "FailedPrecondition"
+  Aborted{} => "Aborted"
+  OutOfRange{} => "OutOfRange"
+  Unimplemented{} => "Unimplemented"
+  Internal{} => "Internal"
+  Unavailable{} => "Unavailable"
+  DataLoss{} => "DataLoss"
+  Unauthenticated{} => "Unauthenticated"
+} }
 fn impl Display for Code.display(#0 self: Code) array_element(names, unwrap_or[usize](position[Code, ()](codes, fn(#1 known: Code) impl Eq for Code.eq(#1, #0)), 1usize))
 fn names() Array[String].of("CANCELLED", "UNKNOWN", "INVALID_ARGUMENT", "DEADLINE_EXCEEDED", "NOT_FOUND", "ALREADY_EXISTS", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED", "FAILED_PRECONDITION", "ABORTED", "OUT_OF_RANGE", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS", "UNAUTHENTICATED")
 fn codes() Array[Code].of(Code.Cancelled { }, Code.Unknown { }, Code.InvalidArgument { }, Code.DeadlineExceeded { }, Code.NotFound { }, Code.AlreadyExists { }, Code.PermissionDenied { }, Code.ResourceExhausted { }, Code.FailedPrecondition { }, Code.Aborted { }, Code.OutOfRange { }, Code.Unimplemented { }, Code.Internal { }, Code.Unavailable { }, Code.DataLoss { }, Code.Unauthenticated { })
@@ -10082,11 +10082,11 @@ fn impl Debug for Algorithm.debug(#0 self: Algorithm) match #0 {
   Aes256Gcm{} => join("Aes256Gcm")
   ChaCha20Poly1305{} => join("ChaCha20Poly1305")
 }
-fn impl Debug for Algorithm.debug_parts(#0 self: Algorithm) match #0 {
-  Aes128Gcm{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Aes128Gcm" })) }
-  Aes256Gcm{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Aes256Gcm" })) }
-  ChaCha20Poly1305{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "ChaCha20Poly1305" })) }
-}
+fn impl Debug for Algorithm.debug_parts(#0 self: Algorithm) DebugParts.Text { _0: match #0 {
+  Aes128Gcm{} => "Aes128Gcm"
+  Aes256Gcm{} => "Aes256Gcm"
+  ChaCha20Poly1305{} => "ChaCha20Poly1305"
+} }
 fn name(#0 algorithm: Algorithm) match #0 {
   Aes128Gcm{} => "aes-128-gcm"
   Aes256Gcm{} => "aes-256-gcm"
@@ -10148,12 +10148,12 @@ fn impl Debug for Hash.debug(#0 self: Hash) match #0 {
   Sha512{} => join("Sha512")
   Sha1{} => join("Sha1")
 }
-fn impl Debug for Hash.debug_parts(#0 self: Hash) match #0 {
-  Sha256{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Sha256" })) }
-  Sha384{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Sha384" })) }
-  Sha512{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Sha512" })) }
-  Sha1{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Sha1" })) }
-}
+fn impl Debug for Hash.debug_parts(#0 self: Hash) DebugParts.Text { _0: match #0 {
+  Sha256{} => "Sha256"
+  Sha384{} => "Sha384"
+  Sha512{} => "Sha512"
+  Sha1{} => "Sha1"
+} }
 fn name(#0 hash: Hash) match #0 {
   Sha256{} => "sha256"
   Sha384{} => "sha384"
@@ -10205,13 +10205,13 @@ fn impl Debug for Kind.debug(#0 self: Kind) match #0 {
   P384{} => join("P384")
   Rsa{} => join("Rsa")
 }
-fn impl Debug for Kind.debug_parts(#0 self: Kind) match #0 {
-  Ed25519{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Ed25519" })) }
-  X25519{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "X25519" })) }
-  P256{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "P256" })) }
-  P384{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "P384" })) }
-  Rsa{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Rsa" })) }
-}
+fn impl Debug for Kind.debug_parts(#0 self: Kind) DebugParts.Text { _0: match #0 {
+  Ed25519{} => "Ed25519"
+  X25519{} => "X25519"
+  P256{} => "P256"
+  P384{} => "P384"
+  Rsa{} => "Rsa"
+} }
 fn name(#0 kind: Kind) match #0 {
   Ed25519{} => "ed25519"
   X25519{} => "x25519"
@@ -10597,10 +10597,10 @@ fn impl Debug for Form.debug(#0 self: Form) match #0 {
   Fixed{} => join("Fixed")
   Der{} => join("Der")
 }
-fn impl Debug for Form.debug_parts(#0 self: Form) match #0 {
-  Fixed{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Fixed" })) }
-  Der{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Der" })) }
-}
+fn impl Debug for Form.debug_parts(#0 self: Form) DebugParts.Text { _0: match #0 {
+  Fixed{} => "Fixed"
+  Der{} => "Der"
+} }
 fn name(#0 kind: Kind, #1 scheme: Scheme) {
   let #4 padded: fn(String, Hash) -> Option[String] = fn(#2 padding: String, #3 hash: Hash) match match impl Eq for Kind.eq(#0, Kind.Rsa { }) {
     true => not(impl Eq for Hash.eq(#3, Hash.Sha1 { }))
@@ -11237,13 +11237,13 @@ fn impl Debug for Constraint.debug(#0 self: Constraint) match #0 {
   NotNull{} => join("NotNull")
   Exclusion{} => join("Exclusion")
 }
-fn impl Debug for Constraint.debug_parts(#0 self: Constraint) match #0 {
-  Unique{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unique" })) }
-  ForeignKey{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "ForeignKey" })) }
-  Check{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Check" })) }
-  NotNull{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotNull" })) }
-  Exclusion{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Exclusion" })) }
-}
+fn impl Debug for Constraint.debug_parts(#0 self: Constraint) DebugParts.Text { _0: match #0 {
+  Unique{} => "Unique"
+  ForeignKey{} => "ForeignKey"
+  Check{} => "Check"
+  NotNull{} => "NotNull"
+  Exclusion{} => "Exclusion"
+} }
 fn impl Eq for DatabaseError.eq(#0 self: DatabaseError, #1 other: DatabaseError) match #0 {
   NotConnected{_0: #2 left_0: String} => match #1 {
     NotConnected{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -11376,13 +11376,13 @@ fn impl Debug for Isolation.debug(#0 self: Isolation) match #0 {
   ReadOnly{} => join("ReadOnly")
   Migrating{} => join("Migrating")
 }
-fn impl Debug for Isolation.debug_parts(#0 self: Isolation) match #0 {
-  AsSet{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "AsSet" })) }
-  RepeatableRead{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "RepeatableRead" })) }
-  Serializable{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Serializable" })) }
-  ReadOnly{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "ReadOnly" })) }
-  Migrating{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Migrating" })) }
-}
+fn impl Debug for Isolation.debug_parts(#0 self: Isolation) DebugParts.Text { _0: match #0 {
+  AsSet{} => "AsSet"
+  RepeatableRead{} => "RepeatableRead"
+  Serializable{} => "Serializable"
+  ReadOnly{} => "ReadOnly"
+  Migrating{} => "Migrating"
+} }
 fn transaction_of(#0 number: i64) Transaction { number: #0, held: Held { number: 0i32 } }
 fn number(#0 transaction: Transaction) #0.number
 fn answered[T, E](#0 answer: fn(Query) -> Rows does (E, Fail[DatabaseError]), #1 body: fn() -> T does (E, Database)) does E handle #1() with #5 {
@@ -12356,11 +12356,11 @@ fn impl Debug for KeyType.debug(#0 self: KeyType) match #0 {
   NumberKey{} => join("NumberKey")
   BinaryKey{} => join("BinaryKey")
 }
-fn impl Debug for KeyType.debug_parts(#0 self: KeyType) match #0 {
-  TextKey{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "TextKey" })) }
-  NumberKey{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NumberKey" })) }
-  BinaryKey{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "BinaryKey" })) }
-}
+fn impl Debug for KeyType.debug_parts(#0 self: KeyType) DebugParts.Text { _0: match #0 {
+  TextKey{} => "TextKey"
+  NumberKey{} => "NumberKey"
+  BinaryKey{} => "BinaryKey"
+} }
 fn impl Eq for KeyShape.eq(#0 self: KeyShape, #1 other: KeyShape) match impl Eq for (A,B).eq[String, KeyType] by {impl Eq for String, impl Eq for KeyType}(#0.partition, #1.partition) {
   true => impl Eq for Option[T].eq[(String, KeyType)] by {impl Eq for (A,B)[String, KeyType] by {impl Eq for String, impl Eq for KeyType}}(#0.sort, #1.sort)
   false => false
@@ -13370,12 +13370,12 @@ fn impl Debug for Kind.debug(#0 self: Kind) match #0 {
   Link{} => join("Link")
   Special{} => join("Special")
 }
-fn impl Debug for Kind.debug_parts(#0 self: Kind) match #0 {
-  PlainFile{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "PlainFile" })) }
-  Folder{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Folder" })) }
-  Link{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Link" })) }
-  Special{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Special" })) }
-}
+fn impl Debug for Kind.debug_parts(#0 self: Kind) DebugParts.Text { _0: match #0 {
+  PlainFile{} => "PlainFile"
+  Folder{} => "Folder"
+  Link{} => "Link"
+  Special{} => "Special"
+} }
 fn opened[T, E](#0 path: String, #1 mode: Mode, #2 body: fn(File) -> T does (Files, E)) does (Files, Fail[FileError], E) {
   let #5 file: File = match perform Files.open(#0, #1) {
     Ok{_0: #3 value: File} => #3
@@ -14565,15 +14565,15 @@ fn impl Debug for Method.debug(#0 self: Method) match #0 {
   Delete{} => join("Delete")
   Options{} => join("Options")
 }
-fn impl Debug for Method.debug_parts(#0 self: Method) match #0 {
-  Get{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Get" })) }
-  Head{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Head" })) }
-  Post{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Post" })) }
-  Put{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Put" })) }
-  Patch{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Patch" })) }
-  Delete{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Delete" })) }
-  Options{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Options" })) }
-}
+fn impl Debug for Method.debug_parts(#0 self: Method) DebugParts.Text { _0: match #0 {
+  Get{} => "Get"
+  Head{} => "Head"
+  Post{} => "Post"
+  Put{} => "Put"
+  Patch{} => "Patch"
+  Delete{} => "Delete"
+  Options{} => "Options"
+} }
 fn impl Display for Method.display(#0 self: Method) match #0 {
   Get{} => "GET"
   Head{} => "HEAD"
@@ -15139,11 +15139,11 @@ fn impl Debug for SameSite.debug(#0 self: SameSite) match #0 {
   Lax{} => join("Lax")
   Anywhere{} => join("Anywhere")
 }
-fn impl Debug for SameSite.debug_parts(#0 self: SameSite) match #0 {
-  Strict{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Strict" })) }
-  Lax{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Lax" })) }
-  Anywhere{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Anywhere" })) }
-}
+fn impl Debug for SameSite.debug_parts(#0 self: SameSite) DebugParts.Text { _0: match #0 {
+  Strict{} => "Strict"
+  Lax{} => "Lax"
+  Anywhere{} => "Anywhere"
+} }
 fn new_cookie(#0 name: String, #1 value: String) Cookie { name: #0, value: #1, path: "/", domain: Option[String].None { }, lives: Option[Duration].None { }, same_site: SameSite.Lax { }, is_secure: true, is_http_only: true }
 fn with_cookie(#0 response: Response, #1 cookie: Cookie) add_header[Response] by {impl HasHeaders for Response}(#0, "set-cookie", cookie_text(#1))
 fn without_cookie(#0 response: Response, #1 name: String) with_cookie(#0, {
@@ -16113,10 +16113,10 @@ fn impl Debug for InspectError.debug(#0 self: InspectError) match #0 {
   Busy{} => join("Busy")
   NoTimer{} => join("NoTimer")
 }
-fn impl Debug for InspectError.debug_parts(#0 self: InspectError) match #0 {
-  Busy{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Busy" })) }
-  NoTimer{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NoTimer" })) }
-}
+fn impl Debug for InspectError.debug_parts(#0 self: InspectError) DebugParts.Text { _0: match #0 {
+  Busy{} => "Busy"
+  NoTimer{} => "NoTimer"
+} }
 fn impl Display for InspectError.display(#0 self: InspectError) match #0 {
   Busy{} => "another profile of the processor is being made"
   NoTimer{} => "the system gives no timer for a profile of the processor"
@@ -18015,13 +18015,13 @@ fn impl Debug for UrlError.debug(#0 self: UrlError) match #0 {
   HasPassword{} => join("HasPassword")
   BadCharacter{} => join("BadCharacter")
 }
-fn impl Debug for UrlError.debug_parts(#0 self: UrlError) match #0 {
-  NoScheme{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NoScheme" })) }
-  NoHost{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NoHost" })) }
-  BadPort{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "BadPort" })) }
-  HasPassword{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "HasPassword" })) }
-  BadCharacter{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "BadCharacter" })) }
-}
+fn impl Debug for UrlError.debug_parts(#0 self: UrlError) DebugParts.Text { _0: match #0 {
+  NoScheme{} => "NoScheme"
+  NoHost{} => "NoHost"
+  BadPort{} => "BadPort"
+  HasPassword{} => "HasPassword"
+  BadCharacter{} => "BadCharacter"
+} }
 fn impl Display for UrlError.display(#0 self: UrlError) match #0 {
   NoScheme{} => "a URL starts with `https://` or `http://`"
   NoHost{} => "the URL names no server"
@@ -18231,12 +18231,12 @@ fn impl Debug for Level.debug(#0 self: Level) match #0 {
   Warning{} => join("Warning")
   Error{} => join("Error")
 }
-fn impl Debug for Level.debug_parts(#0 self: Level) match #0 {
-  Debug{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Debug" })) }
-  Info{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Info" })) }
-  Warning{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Warning" })) }
-  Error{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Error" })) }
-}
+fn impl Debug for Level.debug_parts(#0 self: Level) DebugParts.Text { _0: match #0 {
+  Debug{} => "Debug"
+  Info{} => "Info"
+  Warning{} => "Warning"
+  Error{} => "Error"
+} }
 fn impl Display for Level.display(#0 self: Level) match #0 {
   Debug{} => "debug"
   Info{} => "info"
@@ -18271,11 +18271,11 @@ fn impl Debug for Shape.debug(#0 self: Shape) match #0 {
   JsonLines{} => join("JsonLines")
   ByTerminal{} => join("ByTerminal")
 }
-fn impl Debug for Shape.debug_parts(#0 self: Shape) match #0 {
-  Readable{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Readable" })) }
-  JsonLines{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "JsonLines" })) }
-  ByTerminal{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "ByTerminal" })) }
-}
+fn impl Debug for Shape.debug_parts(#0 self: Shape) DebugParts.Text { _0: match #0 {
+  Readable{} => "Readable"
+  JsonLines{} => "JsonLines"
+  ByTerminal{} => "ByTerminal"
+} }
 fn field[T: Debug](#0 name: String, #1 value: T) Field { name: #0, value: fn() json_of(debug_parts[T] by {#0}(#1)) }
 fn json_of(#0 parts: DebugParts) match #0 {
   Null{} => Json.Null { }
@@ -22664,10 +22664,10 @@ fn impl Debug for Start.debug(#0 self: Start) match #0 {
   Oldest{} => join("Oldest")
   Newest{} => join("Newest")
 }
-fn impl Debug for Start.debug_parts(#0 self: Start) match #0 {
-  Oldest{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Oldest" })) }
-  Newest{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Newest" })) }
-}
+fn impl Debug for Start.debug_parts(#0 self: Start) DebugParts.Text { _0: match #0 {
+  Oldest{} => "Oldest"
+  Newest{} => "Newest"
+} }
 fn group(#0 stream: String, #1 name: String, #2 member: String) Group { stream: #0, name: #1, member: #2, start: Start.Oldest { }, at_once: 10usize, again: seconds(60i64) }
 fn consume[E](#0 group: Group, #1 handle_entry: fn(Entry) -> Unit does E) does (Redis, Fail[RedisError], E) {
   let #2 start: String = match #0.start {
@@ -23047,11 +23047,11 @@ fn impl Debug for Destination.debug(#0 self: Destination) match #0 {
   Shown{} => join("Shown")
   Dropped{} => join("Dropped")
 }
-fn impl Debug for Destination.debug_parts(#0 self: Destination) match #0 {
-  Kept{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Kept" })) }
-  Shown{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Shown" })) }
-  Dropped{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Dropped" })) }
-}
+fn impl Debug for Destination.debug_parts(#0 self: Destination) DebugParts.Text { _0: match #0 {
+  Kept{} => "Kept"
+  Shown{} => "Shown"
+  Dropped{} => "Dropped"
+} }
 fn impl Eq for Exit.eq(#0 self: Exit, #1 other: Exit) match #0 {
   Code{_0: #2 left_0: i32} => match #1 {
     Code{_0: #3 right_0: i32} => i32.equal(#2, #3)
@@ -23093,10 +23093,10 @@ fn impl Debug for Source.debug(#0 self: Source) match #0 {
   Output{} => join("Output")
   Errors{} => join("Errors")
 }
-fn impl Debug for Source.debug_parts(#0 self: Source) match #0 {
-  Output{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Output" })) }
-  Errors{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Errors" })) }
-}
+fn impl Debug for Source.debug_parts(#0 self: Source) DebugParts.Text { _0: match #0 {
+  Output{} => "Output"
+  Errors{} => "Errors"
+} }
 fn process(#0 number: i32) Process { number: #0, held: Held { number: #0 } }
 fn number(#0 process: Process) #0.number
 fn impl Eq for ProcessError.eq(#0 self: ProcessError, #1 other: ProcessError) match String.equal(#0.program, #1.program) {
@@ -25155,10 +25155,10 @@ fn impl Debug for SpanKind.debug(#0 self: SpanKind) match #0 {
   Internal{} => join("Internal")
   Server{} => join("Server")
 }
-fn impl Debug for SpanKind.debug_parts(#0 self: SpanKind) match #0 {
-  Internal{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Internal" })) }
-  Server{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Server" })) }
-}
+fn impl Debug for SpanKind.debug_parts(#0 self: SpanKind) DebugParts.Text { _0: match #0 {
+  Internal{} => "Internal"
+  Server{} => "Server"
+} }
 fn impl Eq for Span.eq(#0 self: Span, #1 other: Span) match match String.equal(#0.name, #1.name) {
   true => match impl Eq for SpanKind.eq(#0.kind, #1.kind) {
     true => impl Eq for Place.eq(#0.place, #1.place)
@@ -25599,10 +25599,10 @@ fn impl Debug for Start.debug(#0 self: Start) match #0 {
   Oldest{} => join("Oldest")
   Newest{} => join("Newest")
 }
-fn impl Debug for Start.debug_parts(#0 self: Start) match #0 {
-  Oldest{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Oldest" })) }
-  Newest{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Newest" })) }
-}
+fn impl Debug for Start.debug_parts(#0 self: Start) DebugParts.Text { _0: match #0 {
+  Oldest{} => "Oldest"
+  Newest{} => "Newest"
+} }
 fn impl Eq for Group.eq(#0 self: Group, #1 other: Group) match match String.equal(#0.name, #1.name) {
   true => impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.topics, #1.topics)
   false => false
@@ -26415,10 +26415,10 @@ fn impl Debug for ParseError.debug(#0 self: ParseError) match #0 {
   NotANumber{} => join("NotANumber")
   OutOfRange{} => join("OutOfRange")
 }
-fn impl Debug for ParseError.debug_parts(#0 self: ParseError) match #0 {
-  NotANumber{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotANumber" })) }
-  OutOfRange{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "OutOfRange" })) }
-}
+fn impl Debug for ParseError.debug_parts(#0 self: ParseError) DebugParts.Text { _0: match #0 {
+  NotANumber{} => "NotANumber"
+  OutOfRange{} => "OutOfRange"
+} }
 fn impl Display for ParseError.display(#0 self: ParseError) match #0 {
   NotANumber{} => "this is not a number"
   OutOfRange{} => "this number is too small or too large"
@@ -30209,27 +30209,27 @@ fn impl Debug for DatePart.debug(#0 self: DatePart) match #0 {
   Millis{} => join("Millis")
   Offset{} => join("Offset")
 }
-fn impl Debug for DatePart.debug_parts(#0 self: DatePart) match #0 {
-  Year{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Year" })) }
-  Month{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Month" })) }
-  MonthNumber{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "MonthNumber" })) }
-  MonthName{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "MonthName" })) }
-  MonthShort{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "MonthShort" })) }
-  Day{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Day" })) }
-  DayNumber{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "DayNumber" })) }
-  WeekdayName{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "WeekdayName" })) }
-  WeekdayShort{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "WeekdayShort" })) }
-  Week{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Week" })) }
-  WeekYear{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "WeekYear" })) }
-  Hour{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Hour" })) }
-  HourNumber{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "HourNumber" })) }
-  Hour12{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Hour12" })) }
-  AmPm{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "AmPm" })) }
-  Minute{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Minute" })) }
-  Second{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Second" })) }
-  Millis{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Millis" })) }
-  Offset{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Offset" })) }
-}
+fn impl Debug for DatePart.debug_parts(#0 self: DatePart) DebugParts.Text { _0: match #0 {
+  Year{} => "Year"
+  Month{} => "Month"
+  MonthNumber{} => "MonthNumber"
+  MonthName{} => "MonthName"
+  MonthShort{} => "MonthShort"
+  Day{} => "Day"
+  DayNumber{} => "DayNumber"
+  WeekdayName{} => "WeekdayName"
+  WeekdayShort{} => "WeekdayShort"
+  Week{} => "Week"
+  WeekYear{} => "WeekYear"
+  Hour{} => "Hour"
+  HourNumber{} => "HourNumber"
+  Hour12{} => "Hour12"
+  AmPm{} => "AmPm"
+  Minute{} => "Minute"
+  Second{} => "Second"
+  Millis{} => "Millis"
+  Offset{} => "Offset"
+} }
 fn impl Eq for Pattern.eq(#0 self: Pattern, #1 other: Pattern) match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.fragments, #1.fragments) {
   true => impl Eq for Array[T].eq[DatePart] by {impl Eq for DatePart}(#0.parts, #1.parts)
   false => false
@@ -30740,11 +30740,11 @@ fn impl Debug for PersonSource.debug(#0 self: PersonSource) match #0 {
   FromUserInfo{} => join("FromUserInfo")
   FromGitHub{} => join("FromGitHub")
 }
-fn impl Debug for PersonSource.debug_parts(#0 self: PersonSource) match #0 {
-  InToken{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "InToken" })) }
-  FromUserInfo{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "FromUserInfo" })) }
-  FromGitHub{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "FromGitHub" })) }
-}
+fn impl Debug for PersonSource.debug_parts(#0 self: PersonSource) DebugParts.Text { _0: match #0 {
+  InToken{} => "InToken"
+  FromUserInfo{} => "FromUserInfo"
+  FromGitHub{} => "FromGitHub"
+} }
 fn impl Eq for Renewing.eq(#0 self: Renewing, #1 other: Renewing) match #0 {
   Always{} => match #1 {
     Always{} => true
@@ -30783,10 +30783,10 @@ fn impl Debug for SecretPlace.debug(#0 self: SecretPlace) match #0 {
   InHeader{} => join("InHeader")
   InForm{} => join("InForm")
 }
-fn impl Debug for SecretPlace.debug_parts(#0 self: SecretPlace) match #0 {
-  InHeader{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "InHeader" })) }
-  InForm{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "InForm" })) }
-}
+fn impl Debug for SecretPlace.debug_parts(#0 self: SecretPlace) DebugParts.Text { _0: match #0 {
+  InHeader{} => "InHeader"
+  InForm{} => "InForm"
+} }
 fn impl Eq for Addresses.eq(#0 self: Addresses, #1 other: Addresses) match match match String.equal(#0.issuer, #1.issuer) {
   true => impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.start, #1.start)
   false => false
@@ -33619,10 +33619,10 @@ fn impl Debug for Full.debug(#0 self: Full) match #0 {
   Wait{} => join("Wait")
   Refuse{} => join("Refuse")
 }
-fn impl Debug for Full.debug_parts(#0 self: Full) match #0 {
-  Wait{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Wait" })) }
-  Refuse{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Refuse" })) }
-}
+fn impl Debug for Full.debug_parts(#0 self: Full) DebugParts.Text { _0: match #0 {
+  Wait{} => "Wait"
+  Refuse{} => "Refuse"
+} }
 fn impl Eq for Busy.eq(#0 self: Busy, #1 other: Busy) impl Eq for Option[T].eq[Duration] by {impl Eq for Duration}(#0.wait, #1.wait)
 fn impl Debug for Busy.debug(#0 self: Busy) join("Busy { wait: ", impl Debug for Option[T].debug[Duration] by {impl Debug for Duration}(#0.wait), " }")
 fn impl Debug for Busy.debug_parts(#0 self: Busy) DebugParts.Object { _0: Array[(String, DebugParts)].of(("wait", impl Debug for Option[T].debug_parts[Duration] by {impl Debug for Duration}(#0.wait))) }
@@ -39534,13 +39534,13 @@ fn impl Debug for Use.debug(#0 self: Use) match #0 {
   Pressed{} => join("Pressed")
   Followed{} => join("Followed")
 }
-fn impl Debug for Use.debug_parts(#0 self: Use) match #0 {
-  Typed{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Typed" })) }
-  Ticked{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Ticked" })) }
-  Chosen{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Chosen" })) }
-  Pressed{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Pressed" })) }
-  Followed{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Followed" })) }
-}
+fn impl Debug for Use.debug_parts(#0 self: Use) DebugParts.Text { _0: match #0 {
+  Typed{} => "Typed"
+  Ticked{} => "Ticked"
+  Chosen{} => "Chosen"
+  Pressed{} => "Pressed"
+  Followed{} => "Followed"
+} }
 fn all[Event](#0 page: Html[Event]) below[Event](#0, Array[Html[Event]].of(), Array[usize].of())
 fn below[Event](#0 node: Html[Event], #1 around: Array[Html[Event]], #2 path: Array[usize]) match #0 {
   Element{name: _, attributes: _, children: #3 children: Array[Html[Event]]} => {
@@ -39860,11 +39860,11 @@ fn impl Debug for Kind.debug(#0 self: Kind) match #0 {
   Plain{} => join("Plain")
   Danger{} => join("Danger")
 }
-fn impl Debug for Kind.debug_parts(#0 self: Kind) match #0 {
-  Main{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Main" })) }
-  Plain{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Plain" })) }
-  Danger{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Danger" })) }
-}
+fn impl Debug for Kind.debug_parts(#0 self: Kind) DebugParts.Text { _0: match #0 {
+  Main{} => "Main"
+  Plain{} => "Plain"
+  Danger{} => "Danger"
+} }
 fn impl Eq for Part.eq(#0 self: Part, #1 other: Part) match #0 {
   Screen{_0: #2 left_0: String} => match #1 {
     Screen{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -39941,11 +39941,11 @@ fn impl Debug for Ready.debug(#0 self: Ready) match #0 {
   Busy{} => join("Busy")
   Off{} => join("Off")
 }
-fn impl Debug for Ready.debug_parts(#0 self: Ready) match #0 {
-  Ready{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Ready" })) }
-  Busy{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Busy" })) }
-  Off{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Off" })) }
-}
+fn impl Debug for Ready.debug_parts(#0 self: Ready) DebugParts.Text { _0: match #0 {
+  Ready{} => "Ready"
+  Busy{} => "Busy"
+  Off{} => "Off"
+} }
 fn part[Event, E](#0 part: Part, #1 body: fn() -> Unit does (Intent[Event], E)) does (Intent[Event], E) {
   perform Intent[Event].begin(#0)
   #1()
@@ -40149,10 +40149,10 @@ fn impl Debug for Overlap.debug(#0 self: Overlap) match #0 {
   Beside{} => join("Beside")
   Once{} => join("Once")
 }
-fn impl Debug for Overlap.debug_parts(#0 self: Overlap) match #0 {
-  Beside{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Beside" })) }
-  Once{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Once" })) }
-}
+fn impl Debug for Overlap.debug_parts(#0 self: Overlap) DebugParts.Text { _0: match #0 {
+  Beside{} => "Beside"
+  Once{} => "Once"
+} }
 fn in_address(#0 name: String) join("?", #0)
 fn in_storage(#0 name: String) join("stored:", #0)
 fn is_from_outside(#0 place: String) not(starts_with(#0, "/"))
