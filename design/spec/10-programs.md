@@ -209,12 +209,17 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | Type |
   |---|---|
-  | `hash` | `fn(String) -> String does Random, Async` |
+  | `hash` | `fn(String) -> String does (Random, Async)` |
   | `matches` | `fn(String, String) -> Bool does Async` |
+  | `needs_new` | `fn(String) -> Bool`: whether a stored text has less work than `hash` gives it now, or cannot be read |
+  | `hash_with`, `needs_new_with` | The same with a `Method` that the program chooses; `hash_with` gives an `Option` |
+  | `key` | `fn(String, Array[u8], Method, usize) -> Option[Array[u8]] does Async`: a key from a password and a salt |
 
-  - `hash(password)` gives the text `pbkdf2-sha512:210000:<salt>:<key>`: the 16 random bytes of its salt, and the 64 bytes that PBKDF2 (RFC 8018) makes of the password in UTF-8 with HMAC-SHA-512 in 210,000 rounds, both as hexadecimal digits. The same password gives another text each time.
-  - `matches(password, hash)` says whether `hash` was made of `password`. It compares the keys with the constant-time function of the target, whatever the first bytes are, and a text that it can read costs the same time as one that it cannot. For a text that `hash` did not make it is `false`.
-  - Both take about a tenth of a second on purpose, so that trying many passwords is slow, and other tasks run meanwhile. A program in a browser cannot use them: there they are a panic.
+  - A `Method` is `Argon2id { memory, passes, lanes }` (RFC 9106), with the memory in KiB, or `Pbkdf2 { hash, rounds }` (RFC 8018). `usual()` is the one of `hash`: Argon2id with 19456 KiB, 2 passes, and 1 lane. A later version MAY make it stronger, and SHALL still read what earlier ones made.
+  - `hash` gives `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<key>`, with a random salt of 16 bytes and a key of 32 bytes in base64 without `=`. `Pbkdf2` gives `$pbkdf2-sha256$i=<rounds>,l=<length>$<salt>$<key>`. The same password gives another text each time.
+  - `matches(password, hash)` reads these texts, also from other systems, `$pbkdf2-sha256$<rounds>$<salt>$<key>` with `.` in place of `+`, and what the first version of this rule made, `pbkdf2-sha512:210000:<salt>:<key>` in hexadecimal digits. It compares the keys in constant time. For any other text it is `false`, and so it is for one with a salt below 8 bytes or a key below 16 bytes; that takes as long as `hash`.
+  - More than 1 GiB, 1000 passes, 255 lanes, or ten million rounds are refused, so that a stored text cannot stop a service: `matches` is `false`, and `hash_with` and `key` give `None`, as they do for numbers that are too small for the function.
+  - The work is slow on purpose, so that trying many passwords takes long, and other tasks run meanwhile. Only as many keys of Argon2id are made at once as there are processors, because each needs its memory.
 - **[PRG-16]** **`Http`:**
   ```ml
   pub effect Http {
@@ -853,7 +858,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Encryption:** Connections use TLS, and the certificate of the server and its name are checked against the root certificates of the system, or those that `SSL_CERT_FILE` names. Only `?sslmode=disable` in the address turns this off; a server without TLS is a failure otherwise.
   - **Migrations:** `migrate` applies those of its list that the database does not have, in order, in one transaction and under a lock, so that programs that start together wait for each other. The table `asterion_migrations` remembers their names and statements. If the applied ones are not the first of the list, or one was changed since, it fails with `BadMigration` and changes nothing.
   - Only the native target has `Postgres`. A program that can reach one of its operations is an error for `asterion build` and `asterion run` on JavaScript. `Database` with another handler works on every target.
-- **[PRG-32]** **DynamoDB:** `std/dynamo` has the application effect `Dynamo`, which code that asks DynamoDB performs. `connect` handles it with `Http`, so it works on every target except in a browser:
+- **[PRG-32]** **DynamoDB:** `std/dynamo` has the application effect `Dynamo`, which code that asks DynamoDB performs. `connect` handles it with `Http` and signs with `std/crypto`, so only the native target has it (`[PRG-36]`):
   ```ml
   type Link = { code: String, url: String, visits: i64, note: Option[String] }
     deriving (ToAttribute, FromAttribute)
@@ -909,4 +914,78 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Repeating:** A request that fails is sent again after a random wait below a limit that grows from 50 milliseconds to 2 seconds, until `limit` (15 seconds) is over; one request can take `request_limit` (5 seconds). After a failure that says that nothing was done, such as too many requests, everything is sent again. When it is not known whether a request was done, only that is sent again which is the same when it is done twice: reads, puts and deletes without a condition whose old item is not asked for, and transactions, which have a token for this. An update or a write with a condition fails with `NoAnswer` then.
   - **Failures** are the variants of `DynamoError`: `ConditionFailed` with the position of the write in its transaction, `Throttled`, `Conflict` with another transaction, `NoTable`, `NotAllowed`, `NotSetUp` without keys or a region, `NoAnswer`, `BadAttribute`, and `Rejected` with the name that DynamoDB has for every other one.
   - **Keys:** `std/aws` has the keys of AWS, and `sign`, which signs a request with Signature Version 4 for every service except S3. `Source` says where keys come from: `Given(keys)`, or temporary ones from the address in a `Container` or a virtual `Machine`, which are kept, and renewed five minutes before they end. `with_keys(source, body)` handles the effect `AwsKeys`, which gives them. `options_from_env` takes the region from `AWS_REGION` or `AWS_DEFAULT_REGION`, the address from `AWS_ENDPOINT_URL_DYNAMODB` or `AWS_ENDPOINT_URL` if one is set, and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN`, or else from the container if `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `AWS_CONTAINER_CREDENTIALS_FULL_URI` is set, or else from the virtual machine. The secret key is in no text that these modules make.
-  - **Digests:** `std/crypto/digest` has `sha256(bytes)` and `hmac_sha256(key, bytes)`, which give 32 bytes, `is_same(digest, other)`, which looks at every byte so that its time says nothing about them, and `hex(bytes)`. In a browser, the first two are a panic.
+
+## 8. Cryptography
+- **[PRG-36]** **`std/crypto`** hides bytes, signs them, and makes keys, with nothing to choose. The modules below it leave every choice to the program, for formats that others have set:
+  ```ml
+  fn main() -> Unit does Random, Console {
+    let key = crypto.new_key()
+    let sealed = crypto.seal(key, "a letter".to_bytes(), bound: "customer 7")
+    print_line(crypto.base64_url(sealed))
+    print_line(crypto.open(key, sealed, bound: "customer 7").debug())
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `new_key` | `fn() -> Key does Random` |
+  | `seal`, `open` | `fn(Key, Array[u8], bound: String = "") -> Array[u8] does Random`, and `-> Option[Array[u8]]` |
+  | `derive` | `fn(Key, String) -> Key`: another key for each purpose |
+  | `new_signing_key`, `verifying_key` | `fn() -> SigningKey does Random`, and `fn(SigningKey) -> VerifyingKey` |
+  | `sign`, `verify` | `fn(SigningKey, Array[u8]) -> Array[u8]`, and `fn(VerifyingKey, Array[u8], Array[u8]) -> Bool` |
+  | `key_to_text`, `key_from_text`, and the same for `signing_key` and `verifying_key` | Each key as text, and back as an `Option`; `key_to_bytes` and `key_from_bytes` have its bytes |
+  | `sha256`, `hmac_sha256` | `fn(Array[u8]) -> Array[u8]`, and with a key first |
+  | `is_same` | `fn(Array[u8], Array[u8]) -> Bool`, whose time says nothing about where the two differ |
+  | `hex`, `base64`, `base64_url` | `fn(Array[u8]) -> String`, with `from_hex`, `from_base64`, and `from_base64_url` back to an `Option` |
+
+  - `seal` gives the byte 1, a nonce of 12 random bytes, and what AES-256-GCM makes of the bytes, with its 16 bytes at the end. `bound` is protected and not in the result. Signatures are those of Ed25519 (RFC 8032). `derive` is HKDF-SHA-256 without a salt, with the purpose as its `info`.
+  - **Which target has what:**
+
+    | | Native | JavaScript |
+    |---|---|---|
+    | `hex`, `base64`, `base64_url`, the way back, and `is_same` | yes | yes |
+    | Random bytes (`[PRG-15]`) | yes | yes |
+    | Everything else of `std/crypto` and of the modules below it | yes | no |
+
+    What a browser has, `crypto.subtle`, gives every result later, so each of these functions would need `Async` everywhere for the sake of pages. A program for JavaScript that can reach one of them is an error for `asterion build`, `asterion run`, and `asterion test`, which names the target to use. A page that needs `crypto.subtle` calls it as a foreign function.
+  - **Refusing:** A function that checks something says only that it is wrong, not why, except for tokens (`[PRG-41]`). A key, a nonce, or a signature with the wrong length is `None` or `false`, never a panic.
+  - **Secrets:** The types of keys are opaque, and their `Debug` text does not have the key. The runtime library overwrites the memory of a key when it is freed, and its own copies of secrets. It does not do so for a `String` or an `Array[u8]` that the program makes of a key.
+- **[PRG-37]** **Digests:** `std/crypto/digest` has `of(hash, bytes)` and `hmac(hash, key, bytes)` for a `Hash`, which is `Sha256`, `Sha384`, `Sha512`, or, for old formats only, `Sha1`. `start(hash)` or `start_hmac(hash, key)`, then `add(digest, bytes)` for each part, and `finish(digest)` give the same for bytes that come in parts, such as those of a large file. An `Unfinished` digest is a value: `add` gives a new one, so one start can have several ends. `length(hash)` is the number of bytes. `sha256`, `hmac_sha256`, `is_same`, and `hex` are those of `[PRG-36]`.
+- **[PRG-38]** **Hiding bytes with a chosen algorithm:** `std/crypto/aead` has the algorithms `Aes128Gcm`, `Aes256Gcm`, and `ChaCha20Poly1305` (RFC 8439). `new_key(algorithm)` or `key(algorithm, bytes)` makes a `Key`, `seal(key, nonce, bytes, bound)` gives the hidden bytes with the 16 bytes that protect them at the end, and `open(key, nonce, sealed, bound)` gives them back. All but `new_key` give an `Option`. A nonce has 12 bytes. Who sees two results of one key with the same nonce can find out what was hidden and change it unseen, so the program SHALL give another one each time.
+- **[PRG-39]** **Keys and signatures:** `std/crypto/keys` has a `PrivateKey` and a `PublicKey` of the kinds `Ed25519`, `X25519`, `P256`, `P384`, and `Rsa`, and `std/crypto/signature` signs with them:
+
+  | Function | What it does |
+  |---|---|
+  | `new_ed25519`, `new_x25519`, `new_p256`, `new_p384` | `fn() -> PrivateKey does Random` |
+  | `public_key`, `private_kind`, `public_kind` | The other half, and the kind of each |
+  | `private_from_pem`, `private_from_der` | From PKCS#8, from PKCS#1 for RSA, and from the form of SEC 1 for `P256` and `P384` |
+  | `public_from_pem`, `public_from_der` | From SubjectPublicKeyInfo, and from PKCS#1 for RSA |
+  | `private_from_bytes`, `public_from_bytes`, `rsa_public_key` | From the plain bytes of a kind; from the two numbers of an RSA key |
+  | `private_to_pem`, `private_to_der`, `private_to_bytes`, and the same for `public` | PKCS#8, SubjectPublicKeyInfo, and the plain bytes |
+  | `signature.sign`, `signature.verify` | `fn(PrivateKey, Scheme, Array[u8]) -> Option[Array[u8]] does Random`, and `fn(PublicKey, Scheme, Array[u8], Array[u8]) -> Bool` |
+
+  - What reads a key gives an `Option`. A file with a password is `None`.
+  - A `Scheme` is `EdDsa`, `EcDsa(form)`, `RsaPkcs1(hash)`, or `RsaPss(hash)`, whose salt is as long as the digest. ECDSA has SHA-256 for `P256` and SHA-384 for `P384`, and the `Form` of its signature is `Fixed`, the two numbers one after the other, or `Der`. A scheme that is not for the kind of the key, or an RSA one with `Sha1`, gives `None` or `false`.
+  - An RSA key that signs has 2048 to 4096 bits, and one that checks 2048 to 8192. The library does not make RSA keys: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072` does.
+  - ECDSA and PSS take their random bytes from the system, also when `Random` has another handler, because bytes that somebody can guess would give the key away.
+- **[PRG-40]** **Agreeing on a secret:** `std/crypto/agreement` has `shared_secret(private, public)`, which gives both sides the same bytes for two keys of the kind `X25519` (RFC 7748), `P256`, or `P384` (ECDH), and `hkdf(hash, secret, salt, info, length)` (RFC 5869), which makes keys of a secret. `agreed_key(private, public, info: "", length: 32)` does both, with SHA-256. Each gives an `Option`: `None` for keys of two kinds, for a public key that is not a point of the curve or gives only zeros, and for a length of 0 or more than 255 digests.
+- **[PRG-41]** **Signed tokens:** `std/crypto/token` makes and checks JSON Web Tokens (RFC 7519):
+  ```ml
+  fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenError] {
+    token.check(text, [key], token.rules(issuer: "accounts", audience: "board")).subject
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `shared_key` | `fn(Array[u8], hash: Hash = Sha256, allow_short: Bool = false) -> Option[SigningKey]` |
+  | `signing_key`, `checking_key` | `fn(PrivateKey, rsa: Option[Scheme] = None) -> Option[SigningKey]`, and the same from a `PublicKey` to a `CheckingKey` |
+  | `checking` | `fn(SigningKey) -> CheckingKey` |
+  | `named`, `checking_named` | The key with a name, the `kid` of its tokens |
+  | `claims`, `sign` | `fn(String, Time) -> Claims` for a subject and an end, and `fn(Claims, SigningKey) -> String does Random` |
+  | `rules`, `check` | `fn(String, String) -> Rules` for an issuer and an audience, and `fn(String, Array[CheckingKey], Rules) -> Claims does (Clock, Fail[TokenError])` |
+  | `read_without_checking` | `fn(String) -> Option[(Json, Claims)]`: the header and the claims, which anyone can have written |
+
+  - **The key says the algorithm, never the token.** A secret is for HS256, HS384, or HS512, a key of the kind `Ed25519` for EdDSA, `P256` for ES256, `P384` for ES384, and `Rsa` for RS256, or for the other scheme with RSA that `rsa` says. A token that names another algorithm than the key, `none` among them, is not genuine. A secret that is shorter than the digest is `None` unless `allow_short` is `true`.
+  - `check` looks at the signature first. A token that no key made, or whose header has `crit`, fails with `NotGenuine` and nothing else. A key with a name takes no token with another name.
+  - Then it checks the claims: `Unreadable` if one does not have its form, `Expired` and `NotYetValid` with the time, `NoEnd` for a token without `exp`, `WrongIssuer`, and `WrongAudience`. The program turns a check off by name, as in `{ rules with audience: None }`. `leeway` is how much the clocks may differ, which is nothing at first.
