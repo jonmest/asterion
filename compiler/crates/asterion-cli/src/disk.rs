@@ -21,7 +21,18 @@ pub(crate) fn read_inside(folder: &Path, file: &Path) -> io::Result<Vec<u8>> {
     if !full.starts_with(fs::canonicalize(folder)?) {
         return Err(io::Error::other(StrayError::Outside(file.to_owned())));
     }
+    if !full.is_file() {
+        return Err(io::Error::other(StrayError::NoFile(file.to_owned())));
+    }
     fs::read(full)
+}
+
+/// The path of `file` from the folder `folder` that it is in, with `/` between the parts.
+pub(crate) fn name_inside(folder: &Path, file: &Path) -> io::Result<String> {
+    let inside = file.strip_prefix(folder).unwrap_or(file);
+    let parts: Option<Vec<_>> = inside.iter().map(|part| part.to_str()).collect();
+    let name = parts.map(|parts| parts.join("/"));
+    name.ok_or_else(|| io::Error::other(StrayError::Name(file.to_owned())))
 }
 
 /// The path from the root of the file system, without links.
@@ -36,6 +47,10 @@ enum StrayError {
     Link(PathBuf),
     /// A file that should be taken along is somewhere else.
     Outside(PathBuf),
+    /// Something that should be taken along is no file, such as a named pipe, which never ends.
+    NoFile(PathBuf),
+    /// The name of a file that should be taken along is not UTF-8, so it has no name elsewhere.
+    Name(PathBuf),
 }
 
 impl Display for StrayError {
@@ -51,6 +66,16 @@ impl Display for StrayError {
                 f,
                 "{} is a link that leads out of the package, and a build takes along only files \
                  of the package",
+                path.display()
+            ),
+            Self::NoFile(path) => write!(
+                f,
+                "{} is no file, and a build takes along only files",
+                path.display()
+            ),
+            Self::Name(path) => write!(
+                f,
+                "the name of {} is not UTF-8, so it cannot be the same in what a build writes",
                 path.display()
             ),
         }

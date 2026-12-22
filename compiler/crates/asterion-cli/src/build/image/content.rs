@@ -45,7 +45,7 @@ impl Display for ContentError {
         match self {
             Self::File { path, error } => write!(
                 f,
-                "cannot read {}, which `files` of `[image]` names: {error}",
+                "cannot take {} along, which `files` of `[image]` names: {error}",
                 path.display()
             ),
             Self::Link(path) => write!(
@@ -96,11 +96,11 @@ pub(super) fn files(package: &Path, named: &[String]) -> Result<Files, ContentEr
             if !full.starts_with(&root) || disk::is_folder(&full) {
                 return Err(ContentError::Link(file));
             }
-            let inside = file.strip_prefix(package).unwrap_or(&file);
-            let parts: Vec<_> = inside.iter().map(|part| part.to_string_lossy()).collect();
+            let name = disk::name_inside(package, &file).map_err(failed(&file))?;
+            let content = disk::read_inside(package, &file).map_err(failed(&file))?;
             all.items.push(Item {
-                path: format!("{FOLDER}/{}", parts.join("/")),
-                kind: Kind::File(disk::read(&file).map_err(failed(&file))?),
+                path: format!("{FOLDER}/{name}"),
+                kind: Kind::File(content),
             });
             all.from.push(file);
         }

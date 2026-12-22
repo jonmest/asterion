@@ -2,7 +2,9 @@
 //! native target has to be next to `asterion`: `just runtime`.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -368,6 +370,29 @@ fn what_cannot_be_in_an_image_is_refused() {
         assert!(!is_built && printed.contains(message), "{printed}");
     }
     assert!(!folder.join("dist").exists());
+}
+
+// [PKG-31]
+#[test]
+fn what_is_no_file_with_a_name_in_utf8_is_refused() {
+    let folder = package("image_odd", "files = [\"odd\"]\n", HELLO);
+    let odd = folder.join("odd");
+    fs::create_dir_all(&odd).unwrap();
+    // Both would get the same name.
+    let bad = odd.join(OsStr::from_bytes(b"a\xff.txt"));
+    folder::write(&bad, "one");
+    folder::write(&odd.join(OsStr::from_bytes(b"a\xfe.txt")), "two");
+    let (is_built, printed) = build(&folder, &HERE, None);
+    assert!(!is_built && printed.contains("is not UTF-8"), "{printed}");
+    fs::remove_dir_all(&odd).unwrap();
+    fs::create_dir_all(&odd).unwrap();
+    let made = Command::new("mkfifo").arg(odd.join("pipe")).status();
+    assert!(made.unwrap().success());
+    let (is_built, printed) = build(&folder, &HERE, None);
+    assert!(
+        !is_built && printed.contains("odd/pipe is no file"),
+        "{printed}"
+    );
 }
 
 // [PKG-31], [PKG-30]

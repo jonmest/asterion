@@ -160,9 +160,8 @@ pub(crate) fn page(app: &App) -> io::Result<Page> {
         hidden.extend(found.hidden);
     }
     for file in &from {
-        let name = file.strip_prefix(&app.page).unwrap_or(file);
         files.push(File {
-            name: name.to_string_lossy().into_owned(),
+            name: disk::name_inside(&app.page, file)?,
             content: disk::read_inside(&app.page, file)?,
         });
     }
