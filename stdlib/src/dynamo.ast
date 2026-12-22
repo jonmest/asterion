@@ -181,7 +181,7 @@ pub trait FromAttribute {
 }
 
 fn failed[T](problem: String) -> T does Fail[DecodeError] {
-  Fail.raise(DecodeError { place: "", at: [], problem, by_check: false })
+  Fail.raise(DecodeError { place: "", at: [], problem, by_check: false, others: [] })
 }
 
 /// Fails because an attribute is not what a type needs.

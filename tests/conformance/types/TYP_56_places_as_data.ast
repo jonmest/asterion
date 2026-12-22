@@ -68,7 +68,7 @@ test "a place outside of every value is empty as data" {
   assert(error.place == "character 10")
   assert(error.at == [])
   let missing = config_error("{\"items\":[],\"limits\":{}}")
-  assert(missing.at == [] && missing.problem == "the field `name` is missing")
+  assert(missing.at == ["name"] && missing.problem == "the field `name` is missing")
   let shape: Result[Shape, DecodeError] = try json.decode_text("{\"type\":\"Square\"}")
   let variant = error_of(shape)
   assert(variant.at == ["type"] && variant.place == "type")
