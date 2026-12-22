@@ -50,6 +50,7 @@ pub(crate) fn parse(entry: Entry, text: &str, tokens: &[Token]) -> (GreenNode, V
         errors: Vec::new(),
         missing_line_end: None,
         last_error: None,
+        unclosed_string: None,
         context: Context::BLOCK,
         nesting: 0,
         clauses: 0,
@@ -100,6 +101,9 @@ pub(crate) struct Parser<'input> {
     pub(super) missing_line_end: Option<usize>,
     /// The token that the last error is about.
     last_error: Option<usize>,
+    /// The token after the last string without an end. What closes the code around the string is
+    /// most likely in its text.
+    unclosed_string: Option<usize>,
     context: Context,
     nesting: u32,
     /// How many clauses of a `handle` are around the code. In them, `resume` is a word (GRM-06).
@@ -348,7 +352,8 @@ impl Parser<'_> {
         message: impl Into<String>,
         fix: Option<SyntaxFix>,
     ) {
-        if self.last_error != Some(self.position) {
+        // The lexer has reported what it does not know.
+        if self.last_error != Some(self.position) && !self.at(SyntaxKind::Unknown) {
             self.last_error = Some(self.position);
             let range = if self.is_cut_off() {
                 self.input.end_of_previous(self.position)
@@ -359,6 +364,17 @@ impl Parser<'_> {
             error.fix = fix;
             self.errors.push(error);
         }
+    }
+
+    /// Notes that the string before the current token has no end, which the lexer has reported.
+    pub(crate) fn after_unclosed_string(&mut self) {
+        self.unclosed_string = Some(self.position);
+        self.last_error = Some(self.position);
+    }
+
+    /// Whether the token before the current one is the last of a string without an end.
+    pub(super) fn is_after_unclosed_string(&self) -> bool {
+        self.unclosed_string == Some(self.position)
     }
 
     /// Right after a `..`: reports a third dot, which a person used to other languages writes

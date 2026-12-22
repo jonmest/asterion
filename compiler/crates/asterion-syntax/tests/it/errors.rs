@@ -7,7 +7,7 @@ use asterion_span::SourceFiles;
 use asterion_syntax::{Entry, SyntaxKind};
 
 /// Lists the errors as `line:column rule message`.
-fn errors(entry: Entry, code: &str) -> String {
+pub(crate) fn errors(entry: Entry, code: &str) -> String {
     let mut files = SourceFiles::default();
     let file = files.add("main.ast", code);
     let mut diagnostics = Diagnostics::default();
@@ -127,7 +127,7 @@ fn operators_and_brackets_of_other_languages_say_what_to_write() {
         ("for (let i = 0; i < 3; i++) { f(i) }", 1, "`for i in 0..n"),
         ("if A { x: 1 } == b { 1 }", 1, "`if (Point { x: 1 }) =="),
         ("let a: Array<i32> = b", 1, "types go in `[ ]`"),
-        ("let a = 1 # one", 2, "a comment starts with `//`"),
+        ("let a = 1 # one", 1, "a comment starts with `//`"),
         ("User { ...u, age: 4 }", 1, "`{ u with x: 1 }`"),
         ("let a = User { age: 4, ..b.u }", 1, "`{ b with x: 1 }`"),
         ("f({ ...u, age: 4 })", 1, "`{ u with x: 1 }`"),

@@ -162,7 +162,7 @@ fn names() {
         [SyntaxKind::Question, SyntaxKind::LowerIdent]
     );
     assert_eq!(broken_rules("? todo"), ["GRM-01"]);
-    assert_eq!(broken_rules("let å = 1"), ["LEX-07", "GRM-21"]);
+    assert_eq!(broken_rules("let å = 1"), ["LEX-07"]);
 }
 
 // [LEX-03], [LEX-21], [LEX-22], [LEX-23], [LEX-24]

@@ -11,6 +11,8 @@ const INTEGER_SUFFIXES: &[&str] = &[
 ];
 const FLOAT_SUFFIXES: &[&str] = &["f32", "f64"];
 const CLOSING_LINE: &str = "the closing `\"\"\"` goes on a line of its own";
+const NOT_CLOSED: &str = "this string is not closed on its line; a text of several lines goes \
+                          between `\"\"\"` and `\"\"\"`";
 
 impl Lexer<'_> {
     pub(super) fn number(&mut self) -> SyntaxKind {
@@ -218,12 +220,14 @@ impl Lexer<'_> {
             self.raw_string_text();
         }
         if start == self.cursor.position() {
+            self.error_at(SpecRule::LEX_16, start, NOT_CLOSED);
+            let rest = self.cursor.rest();
+            if let Some(lines) = quote_after_lines(rest).and_then(|end| rest.get(..end)) {
+                // The lines are text, so that their words are not read as code.
+                self.cursor.eat(lines);
+                return Some(SyntaxKind::StringText);
+            }
             self.modes.pop();
-            self.error_at(
-                SpecRule::LEX_16,
-                start,
-                "this string is not closed on its line",
-            );
             return None;
         }
         Some(SyntaxKind::StringText)
@@ -267,4 +271,31 @@ impl Lexer<'_> {
 fn begins_escape(after: &str, quote: char) -> bool {
     let escapes = ['n', 'r', 't', '\\', '$', quote];
     after.starts_with(escapes) || after.starts_with("u{")
+}
+
+/// Where the `"` is in `rest` that ends a text over several lines, if `rest`, which begins with the
+/// end of a line, goes on with one. If only the quote of the first line was forgotten, the next `"`
+/// without a partner begins another string.
+fn quote_after_lines(rest: &str) -> Option<usize> {
+    const AFTER_STRING: &[char] = &[')', ']', '}', ',', ';', '.', '|', '='];
+    let mut start = 0;
+    for line in rest.split_inclusive('\n') {
+        let mut quotes = 0_usize;
+        let mut first = None;
+        let mut is_escaped = false;
+        for (at, ch) in line.char_indices() {
+            if ch == '"' && !is_escaped {
+                quotes += 1;
+                first = first.or(Some(at));
+            }
+            is_escaped = ch == '\\' && !is_escaped;
+        }
+        if let Some(first) = first.filter(|_| quotes % 2 == 1) {
+            let after = line.get(first + 1..).unwrap_or_default().trim_start();
+            let is_end = after.is_empty() || after.starts_with(AFTER_STRING);
+            return is_end.then_some(start + first);
+        }
+        start += line.len();
+    }
+    None
 }
