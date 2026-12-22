@@ -432,9 +432,14 @@ pub(crate) fn stamp(path: &Path) -> io::Result<Stamp> {
 /// such files. The name of the file starts with `name`.
 pub(crate) fn temporary_executable(name: &str, content: &[u8]) -> io::Result<PathBuf> {
     let path = temporary_path(&format!("{name}-{}", process::id()));
-    write_alone(&path, content)?;
-    fs::set_permissions(&path, Permissions::from_mode(0o755))?;
+    write_executable(&path, content)?;
     Ok(path)
+}
+
+/// Writes an executable where nothing is yet.
+pub(crate) fn write_executable(path: &Path, content: &[u8]) -> io::Result<()> {
+    write_alone(path, content)?;
+    fs::set_permissions(path, Permissions::from_mode(0o755))
 }
 
 /// An executable that is only in memory, so that nothing is left of it, whatever ends it. The file
@@ -458,6 +463,15 @@ pub(crate) fn executable_in_memory(name: &str, content: &[u8]) -> Option<(OwnedF
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn executable_in_memory(_name: &str, _content: &[u8]) -> Option<(OwnedFd, PathBuf)> {
     None
+}
+
+/// A file in memory that other processes find at its path while it is open. `None` where the system
+/// has no such files.
+pub(crate) fn shared_in_memory(name: &str, content: &[u8]) -> Option<(OwnedFd, PathBuf)> {
+    let (file, own_path) = executable_in_memory(name, content)?;
+    let folder = PathBuf::from(format!("/proc/{}/fd", process::id()));
+    let path = folder.join(own_path.file_name()?);
+    Some((file, path))
 }
 
 /// The value of a variable of the environment, if it is set.

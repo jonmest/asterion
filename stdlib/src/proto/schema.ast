@@ -1,6 +1,6 @@
-//! What a `.proto` file says about its messages, for what works with every message: JSON, and the
-//! service of gRPC that tells tools which messages there are. `asterion proto` writes a `File` into
-//! each module that it makes.
+/// What a `.proto` file says about its messages, for what works with every message: JSON, and the
+/// service of gRPC that tells tools which messages there are. `asterion proto` writes a `File` into
+/// each module that it makes.
 
 import std/crypto/encoding
 import std/proto/wire with Field, ProtoError

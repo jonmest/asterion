@@ -17,10 +17,11 @@ impl Lowering<'_, '_> {
         let expr = self.content(id)?;
         let value = self.expressions.alloc(expr);
         self.place(id, value);
-        if let Some(wanted) = self.code.checked.widened.get(&id).copied() {
-            return self.widen(id, value, wanted);
-        }
-        Ok(value)
+        let value = match self.code.checked.widened.get(&id).copied() {
+            Some(wanted) => self.widen(id, value, wanted)?,
+            None => value,
+        };
+        Ok(self.noted(id, value))
     }
 
     /// Remembers where an expression is, for warnings about the code that it becomes. The

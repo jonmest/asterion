@@ -1,14 +1,14 @@
-//! Invariants of the whole exchange, checked on the values that the API shows.
-//!
-//! A snapshot is what `book`, `orders`, `tape`, and `ledger` return at one moment. `problems`
-//! lists every way that snapshot breaks the exchange:
-//!
-//! - a book is sorted and not crossed;
-//! - the open orders on the books add up to the shares that the books show;
-//! - each order's filled quantity adds up from the tape, and is never more than it asked for;
-//! - accounts never go negative, and never hold more than they have;
-//! - total cash and total shares are the same as at the start;
-//! - once every trade has settled, the holds equal what open orders still need.
+/// Invariants of the whole exchange, checked on the values that the API shows.
+///
+/// A snapshot is what `book`, `orders`, `tape`, and `ledger` return at one moment. `problems`
+/// lists every way that snapshot breaks the exchange:
+///
+/// - a book is sorted and not crossed;
+/// - the open orders on the books add up to the shares that the books show;
+/// - each order's filled quantity adds up from the tape, and is never more than it asked for;
+/// - accounts never go negative, and never hold more than they have;
+/// - total cash and total shares are the same as at the start;
+/// - once every trade has settled, the holds equal what open orders still need.
 
 import clearing_api with Clearing
 import exchange_api with

@@ -12,5 +12,6 @@ mod program;
 mod statics;
 mod types;
 
+pub use code::names::Paths;
 pub use problem::{Feature, Problem};
-pub use program::{lower, lower_with_standard};
+pub use program::{lower, lower_for_debugger, lower_with_standard};

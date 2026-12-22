@@ -105,11 +105,13 @@ fn parse(text: String) -> i32 does Fail[String] {
 }
 
 // panics: it failed with "not a number: x"
+// |   modules/MOD_23_assertion_messages.ast:104 in MOD_23_assertion_messages.parse
+// |   modules/MOD_23_assertion_messages.ast:110 in test "a side can fail"
 test "a side can fail" { assert(parse("x") == 1) }
 
 // panics: an assertion does not hold
-// |   modules/MOD_23_assertion_messages.ast:115: assert(try parse("x") == Ok(1))
+// |   modules/MOD_23_assertion_messages.ast:117: assert(try parse("x") == Ok(1))
 // |     left:  Err("not a number: x")
 // |     right: Ok(1)
-// |   modules/MOD_23_assertion_messages.ast:115 in test "a failure that is caught is a value"
+// |   modules/MOD_23_assertion_messages.ast:117 in test "a failure that is caught is a value"
 test "a failure that is caught is a value" { assert(try parse("x") == Ok(1)) }

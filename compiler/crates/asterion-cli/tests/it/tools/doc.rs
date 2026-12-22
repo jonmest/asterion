@@ -1,0 +1,171 @@
+//! `asterion doc`, and the examples in comments.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::commands::{self, Outcome};
+use crate::files::folder;
+
+/// A workspace with the packages `money` and `shop`, which uses it.
+fn workspace(name: &str) -> PathBuf {
+    let folder = folder::empty(name);
+    let workspace = "[workspace]\npackages = [\"money\", \"shop\"]\n";
+    folder::write(&folder.join("asterion.toml"), workspace);
+    let money = "/// Amounts of money.\n\n/// An amount in cents.\npub opaque type Cents = i64 \
+                 deriving (Eq, Debug)\n\n/// Makes an amount.\npub fn cents(count: i64) -> Cents \
+                 { Cents(count) }\n\nfn hidden() -> Unit {}\n";
+    let shop = "/// What is in the cart.\n\nimport money/all with Cents\n\n\
+                /// The total of `prices`, a value of `Cents` <each>.\n///\n\
+                /// ```ml\n/// import money/all\n/// import shop/cart\n///\n\
+                /// assert(cart.total([all.cents(1)]) == all.cents(1))\n/// ```\n\
+                pub fn total(prices: Array[Cents]) -> Cents { prices[0] }\n";
+    for (package, more, file, text) in [
+        ("money", "", "all.ast", money),
+        (
+            "shop",
+            "\n[dependencies]\nmoney = { path = \"../money\" }\n",
+            "cart.ast",
+            shop,
+        ),
+    ] {
+        folder::create(&folder.join(package).join("src"));
+        let manifest = format!("[package]\nname = \"{package}\"\n{more}");
+        folder::write(&folder.join(package).join("asterion.toml"), &manifest);
+        folder::write(&folder.join(package).join("src").join(file), text);
+    }
+    folder
+}
+
+fn doc(folder: &Path, arguments: &[&str]) -> Outcome {
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .arg("doc")
+        .args(arguments)
+        .current_dir(folder)
+        .output();
+    commands::outcome(&output.unwrap())
+}
+
+// [CMD-06]
+#[test]
+fn a_name_is_shown_with_its_code_and_its_comment() {
+    let folder = workspace("doc_names").join("shop");
+    let total = "shop/cart\n\nfn total(prices: Array[Cents]) -> Cents\n\n\
+                 The total of `prices`, a value of `Cents` <each>.\n\n\
+                 \x20   import money/all\n\x20   import shop/cart\n\n\
+                 \x20   assert(cart.total([all.cents(1)]) == all.cents(1))\n";
+    for name in ["cart.total", "shop/cart.total", "total"] {
+        assert_eq!(doc(&folder, &[name]).output, total, "{name}");
+    }
+    let cents = doc(&folder, &["Cents"]);
+    let expected =
+        "money/all\n\npub opaque type Cents\n\nAn amount in cents.\n\nTraits: Eq, Debug\n";
+    assert_eq!(cents.output, expected);
+    let module = doc(&folder, &["std/uuid"]);
+    assert!(module.output.starts_with("std/uuid\n"), "{}", module.output);
+    let operation = doc(&folder, &["Files.close"]).output;
+    assert!(
+        operation.contains("fn close(file: File) -> Unit"),
+        "{operation}"
+    );
+    let several = doc(&folder, &["map"]).output;
+    assert!(several.contains("\nlist.map") && several.contains("\noption.map"));
+}
+
+// [CMD-06]
+#[test]
+fn modules_are_listed_and_words_are_searched_for() {
+    let folder = workspace("doc_search");
+    let modules = doc(&folder, &[]).output;
+    let lines = modules.lines().take(3);
+    let lines: Vec<_> = lines.filter_map(|line| line.split_once("  ")).collect();
+    let [money, cart, (prelude, _)] = *lines else {
+        panic!("{modules}");
+    };
+    assert_eq!(
+        (money.0, money.1.trim()),
+        ("money/all", "Amounts of money.")
+    );
+    assert_eq!(
+        (cart.0, cart.1.trim()),
+        ("shop/cart", "What is in the cart.")
+    );
+    assert_eq!(prelude, "prelude");
+    let words = doc(&folder, &["total", "of", "prices"]);
+    assert_eq!(words.code, Some(0));
+    assert!(
+        words
+            .errors
+            .starts_with("nothing is called `total of prices`")
+    );
+    assert!(
+        words.output.starts_with("shop/cart\n\nfn total"),
+        "{}",
+        words.output
+    );
+    let nothing = doc(&folder, &["zebra stripes"]);
+    assert_eq!((nothing.code, &*nothing.output), (Some(1), ""));
+}
+
+// [CMD-06]
+#[test]
+fn the_website_has_links_and_shows_text_as_it_is() {
+    let folder = workspace("doc_website");
+    let outcome = doc(&folder, &["--html"]);
+    assert_eq!(outcome.errors, "wrote dist/doc/index.html\n");
+    let read =
+        |file: &str| String::from_utf8(folder::read(&folder.join("dist/doc").join(file))).unwrap();
+    let cart = read("shop/cart.html");
+    for part in [
+        "<h1>shop/cart</h1>",
+        "<section id=\"total\">",
+        "<a href=\"../money/all.html#Cents\">Cents</a>",
+        "&lt;each&gt;",
+        "href=\"../style.css\"",
+    ] {
+        assert!(cart.contains(part), "{part}: {cart}");
+    }
+    let addresses = ["src=\"http", "href=\"http", "url("];
+    for file in ["shop/cart.html", "index.html", "style.css"] {
+        let text = read(file);
+        assert!(
+            !addresses.iter().any(|address| text.contains(address)),
+            "{file}"
+        );
+    }
+    let search = "[\"cart.total\", \"shop/cart.html#total\", \"The total of `prices`, a value of";
+    assert!(read("search.js").contains(search));
+}
+
+// [CMD-05]
+#[test]
+fn examples_run_as_tests_and_their_mistakes_are_shown_in_the_comment() {
+    let folder = workspace("doc_examples").join("shop");
+    let tested = commands::asterion(&["test"], &folder);
+    let expected = "ok cart: example of `total`\n1 of 1 tests passed\n";
+    assert_eq!((&*tested.output, &*tested.errors), (expected, ""));
+
+    let file = folder.join("src/cart.ast");
+    let text = String::from_utf8(folder::read(&file)).unwrap();
+    folder::write(&file, &text.replace("== all.cents(1)", "== all.cents(2)"));
+    let failed = commands::asterion(&["test"], &folder);
+    assert_eq!(failed.code, Some(1));
+    assert!(
+        failed.output.contains("  src/cart.ast:11: assert("),
+        "{}",
+        failed.output
+    );
+
+    folder::write(&file, &text.replace("cart.total([", "cart.totl(["));
+    let wrong = commands::asterion(&["check"], &folder);
+    assert_eq!(wrong.code, Some(1));
+    let line =
+        "\n11 | /// assert(cart.totl([all.cents(1)]) == all.cents(1))\n   |                 ^^^^\n";
+    assert!(wrong.errors.contains(line), "{}", wrong.errors);
+    let built = commands::asterion(&["api", "describe"], &folder);
+    assert_eq!(
+        built.code,
+        Some(0),
+        "examples are no part of the program: {}",
+        built.errors
+    );
+}

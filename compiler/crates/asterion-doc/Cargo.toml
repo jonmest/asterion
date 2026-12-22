@@ -1,0 +1,13 @@
+[package]
+name = "asterion-doc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+asterion-spec.workspace = true
+asterion-syntax.workspace = true
+
+[lints]
+workspace = true

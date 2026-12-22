@@ -366,29 +366,18 @@ const $ = (() => {
   const panicWithCalls = (error) => {
     const message = panicText(error);
     if (message === undefined) return undefined;
-    const places = callPlaces();
-    const known = (error.calls ?? callsOf(error)).map((call) => places.get(call));
-    const found = known.filter((place) => place !== undefined);
+    const found = placesOf(error);
     const lines = message.split("\n").filter((line) => line !== found[0]?.at);
-    const all = found.map(({ at, name }) => `${at} in ${name}`);
-    return lines.join("\n") + listing(all, message === FULL_STACK);
+    return lines.join("\n") + listing(found.map(callLine), message === FULL_STACK);
   };
 
-  // A value in a message.
-  const show = (value) => {
-    if (value === undefined) return "()";
-    if (typeof value === "string") return quote(value);
-    if (typeof value === "function") return "a function";
-    if (typeof value !== "object") return String(value);
-    if (Array.isArray(value)) return `(${value.map(show).join(", ")})`;
-    const { tag, ...fields } = value;
-    if (tag === "Link") return `[${show(value._0)}${value._1.tag === "Link" ? ", ..." : ""}]`;
-    const names = Object.keys(fields);
-    if (names.length === 0) return tag ?? "{}";
-    if (names[0] === "_0") return `${tag}(${names.map((name) => show(fields[name])).join(", ")})`;
-    const parts = names.map((name) => `${name.replace("$", "")}: ${show(fields[name])}`);
-    return `${tag === undefined ? "" : `${tag} `}{ ${parts.join(", ")} }`;
+  // The places in the code of the program of the calls that had not ended when an error was made.
+  const placesOf = (error) => {
+    const places = callPlaces();
+    const known = (error.calls ?? callsOf(error)).map((call) => places.get(call));
+    return known.filter((place) => place !== undefined);
   };
+  const callLine = ({ at, name }) => `${at} in ${name}`;
 
   // Runs `main` or a test, and gives it a handler for failures. Returns the failure or the message
   // of the panic that ended it, or nothing if it came to its end.
@@ -3757,6 +3746,42 @@ const $ = (() => {
     }
   };
 
+  // Says after a sixth of the time limit that a test still runs, and after all of it that the test
+  // failed (MOD-22). A test that calculates for ever never lets this thread do anything else, so
+  // another one looks at the time, and then ends Node, because nothing else stops the test. Gives
+  // the function that says which test starts.
+  const watchTests = (names) => {
+    const threads = globalThis.process?.getBuiltinModule?.("node:worker_threads");
+    if (threads === undefined) return () => {};
+    const running = new Int32Array(new SharedArrayBuffer(4)).fill(-1);
+    const seconds = Number(process.env.ASTERION_TEST_LIMIT ?? 60);
+    const watching = ({ running, names, seconds, failed }) => {
+      const { writeSync } = require("node:fs");
+      while (true) {
+        const test = Atomics.load(running, 0);
+        const isOver = (time) => Atomics.wait(running, 0, test, time * 1000) === "timed-out";
+        if (test < 0) {
+          Atomics.wait(running, 0, test);
+        } else if (isOver(seconds / 6)) {
+          const name = names[test];
+          writeSync(2, `still running: ${name} (${Math.floor(seconds / 6)}s)\n`);
+          if (!isOver((seconds * 5) / 6)) continue;
+          const time = `${seconds} second${seconds === 1 ? "" : "s"}`;
+          const why = `it did not end within ${time}, and the tests after it did not run`;
+          writeSync(1, `${failed} ${name} (${seconds.toFixed(1)}s): ${why}\n`);
+          process.kill(process.pid, "SIGTERM");
+        }
+      }
+    };
+    const data = { running, names, seconds, failed: painted("1;31", "failed") };
+    const code = `(${watching})(require("node:worker_threads").workerData)`;
+    new threads.Worker(code, { eval: true, execArgv: [], workerData: data }).unref();
+    return (test) => {
+      Atomics.store(running, 0, test);
+      Atomics.notify(running, 0);
+    };
+  };
+
   // Colors for the result of a test, if `asterion` asks for them: blue for what only the left value
   // has and orange for the right one, as in the messages of the compiler.
   const hasColors = globalThis.process?.env?.ASTERION_COLORS !== undefined;
@@ -3771,7 +3796,8 @@ const $ = (() => {
       .join("\n");
 
   Object.assign(exported, {
-    // Runs all tests, also after one fails. `effects` are the ways in which a test can fail.
+    // Runs all tests, also after one fails. `failures` has a function for each way in which a test
+    // can fail, which writes the failure as text.
     // A panic in a value outside of functions ends the run, as it ends a program (PRG-05).
     // A test is done when the timers that it started are done, and a panic in what they call
     // is a panic of the test.
@@ -3782,11 +3808,21 @@ const $ = (() => {
         setExitCode(101);
         return;
       }
+      const starts = watchTests(tests.map(({ name }) => name));
       watchTimers();
       let passed = 0;
-      for (const { name, effects = [], run } of tests) {
+      const failing = (fail) => ([key, text]) => {
+        const raise = (error) => {
+          const calls = listing(placesOf(new Error()).map(callLine), false);
+          return fail.raise(`it failed with ${text(error)}${calls}`);
+        };
+        return [key, { raise }];
+      };
+      for (const [test, { name, failures = {}, run }] of tests.entries()) {
+        starts(test);
         const start = performance.now();
-        let found = problem((fail) => run(Object.fromEntries(effects.map((key) => [key, fail]))));
+        const handlers = (fail) => Object.fromEntries(Object.entries(failures).map(failing(fail)));
+        let found = problem((fail) => run(handlers(fail)));
         reportLate = (late) => {
           found ??= late;
         };
@@ -3801,7 +3837,7 @@ const $ = (() => {
           passed += 1;
           console.log(`${painted("38;5;33", "ok")} ${name}${time}`);
         } else {
-          const message = found.panic ?? `it failed with ${show(found.error)}`;
+          const message = found.panic ?? found.error;
           console.log(`${painted("1;31", "failed")} ${name}${time}: ${paintedMessage(message)}`);
         }
       }

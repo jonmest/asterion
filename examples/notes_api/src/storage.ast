@@ -1,7 +1,7 @@
-//! Note storage behind the application effect `Store`.
-//!
-//! The real handler keeps all notes in one JSON file and writes a new file, then renames it over
-//! the old one, after every change. A test handler keeps them in memory.
+/// Note storage behind the application effect `Store`.
+///
+/// The real handler keeps all notes in one JSON file and writes a new file, then renames it over
+/// the old one, after every change. A test handler keeps them in memory.
 
 import std/async with Async
 import std/clock with Clock

@@ -1,6 +1,6 @@
-//! Tests of the service. The page's code performs `Notes`, and runs here against the real code of
-//! the service in one process: through calls that are encoded and decoded, and through the
-//! page itself with `Http` answered by `routes.route`. No network is used.
+/// Tests of the service. The page's code performs `Notes`, and runs here against the real code of
+/// the service in one process: through calls that are encoded and decoded, and through the
+/// page itself with `Http` answered by `routes.route`. No network is used.
 
 import notes_shared with Change, NoteInput, NotesCall, NoteView, Notes, Stats, api
 import notes_components/app

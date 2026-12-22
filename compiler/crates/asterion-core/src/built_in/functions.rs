@@ -24,6 +24,9 @@ pub enum BuiltIn {
     ZoneOffset,
     /// The seed of the inputs that tests make up, as a `u64` (MOD-25).
     TestSeed,
+    /// Notes that the program came to the point with this number, an `i64`, in the list of
+    /// [`Program::points`](crate::Program) (CMD-03).
+    Reached,
     /// Digests, keys, signatures, and hiding bytes.
     Crypto(CryptoOperation),
     /// A function of `std/regex` (PRG-51).
@@ -248,6 +251,7 @@ impl BuiltIn {
             Self::ZoneIsKnown => "zone_is_known".to_owned(),
             Self::ZoneOffset => "zone_offset".to_owned(),
             Self::TestSeed => "test_seed".to_owned(),
+            Self::Reached => "reached".to_owned(),
             Self::Crypto(operation) => operation.name().to_owned(),
             Self::Regex(operation) => operation.name().to_owned(),
             Self::Sqlite(operation) => operation.name().to_owned(),
@@ -293,10 +297,8 @@ impl BuiltIn {
             Self::CatchPanic => "catch_panic".to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),
-            Self::Convert(from, to) => format!("convert_{}_to_{}", from.name(), to.name()),
-            Self::TryConvert(from, to) => {
-                format!("try_convert_{}_to_{}", from.name(), to.name())
-            }
+            Self::Convert(from, to) => name_of_two("convert", from, to),
+            Self::TryConvert(from, to) => name_of_two("try_convert", from, to),
             Self::Wrapping(kind, ty) => format!("wrapping_{}_{}", kind.name(), ty.name()),
             Self::Bits(operation, ty) => format!("{}_{}", operation.name(), ty.name()),
             Self::Float(operation, ty) => format!("{}_{}", operation.name(), ty.name()),
@@ -311,4 +313,9 @@ impl BuiltIn {
             Self::Async(_) | Self::HttpCallHandler | Self::CatchPanic
         )
     }
+}
+
+/// The name of a function between two types, such as `convert_i32_to_i64`.
+fn name_of_two(name: &str, from: Number, to: Number) -> String {
+    format!("{name}_{}_to_{}", from.name(), to.name())
 }

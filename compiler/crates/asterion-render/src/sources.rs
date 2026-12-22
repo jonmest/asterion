@@ -12,7 +12,9 @@ pub struct Sources<'sources> {
 }
 
 impl Sources<'_> {
-    pub(crate) fn span(&self, location: Location) -> Option<Span> {
+    /// The text at a location. `None` if the node is gone.
+    #[must_use]
+    pub fn span(&self, location: Location) -> Option<Span> {
         match location {
             Location::Text(span) => Some(span),
             Location::Node(anchor) => (self.find_node)(anchor),

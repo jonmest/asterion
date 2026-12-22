@@ -57,20 +57,21 @@ pub(crate) use http::{
 };
 pub(crate) use numbers::{
     ast_fits, ast_float_bits, ast_float_cos, ast_float_exp, ast_float_ln, ast_float_pow,
-    ast_float_remainder, ast_float_round, ast_float_shown, ast_float_sin, ast_float_tan,
-    ast_float_text, ast_integer_text, ast_read_float, ast_read_integer, ast_shift_too_wide,
-    ast_try_convert,
+    ast_float_remainder, ast_float_round, ast_float_sin, ast_float_tan, ast_float_text,
+    ast_integer_text, ast_read_float, ast_read_integer, ast_shift_too_wide, ast_try_convert,
 };
 pub(crate) use objects::{
     ast_alloc, ast_callee_handlers, ast_drop, ast_handler, ast_make_static, ast_release,
     ast_retain, ast_retain_shared, ast_row_handlers, ast_share,
 };
-pub(crate) use panics::{ast_division_by_zero, ast_no_element, ast_overflow, ast_panic};
+pub(crate) use panics::{
+    ast_division_by_zero, ast_failed_in_test, ast_no_element, ast_overflow, ast_panic,
+};
 pub(crate) use regex::{
     ast_regex_capture, ast_regex_find_all, ast_regex_group_names, ast_regex_valid,
 };
 pub(crate) use system::{
-    ast_clock_now, ast_env_args, ast_env_var, ast_env_zone, ast_files_close,
+    ast_clock_now, ast_debugger_tasks, ast_env_args, ast_env_var, ast_env_zone, ast_files_close,
     ast_files_create_folder, ast_files_create_temporary_folder, ast_files_entries, ast_files_info,
     ast_files_keep, ast_files_list, ast_files_move, ast_files_open, ast_files_permissions,
     ast_files_read, ast_files_read_line, ast_files_remove, ast_files_remove_all, ast_files_seek,
@@ -80,7 +81,7 @@ pub(crate) use system::{
     ast_net_read, ast_net_stop, ast_net_write, ast_print, ast_print_error, ast_print_error_line,
     ast_print_line, ast_processes_end_input, ast_processes_read, ast_processes_read_line,
     ast_processes_run, ast_processes_start, ast_processes_stop, ast_processes_wait,
-    ast_processes_write, ast_random_bytes, ast_read_all, ast_read_line, ast_test_seed,
+    ast_processes_write, ast_random_bytes, ast_reached, ast_read_all, ast_read_line, ast_test_seed,
     ast_zone_is_known, ast_zone_offset,
 };
 pub(crate) use text::{

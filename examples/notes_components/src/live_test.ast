@@ -1,6 +1,6 @@
-//! Tests of the live list: the stream of changes that the page listens to, and what each change
-//! does to the list and the stats. The pretend service answers the loads; what the page hears on
-//! the stream is made by hand.
+/// Tests of the live list: the stream of changes that the page listens to, and what each change
+/// does to the list and the stats. The pretend service answers the loads; what the page hears on
+/// the stream is made by hand.
 
 import app
 import notes_shared with Change, NotesCall, NoteView, Stats

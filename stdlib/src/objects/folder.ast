@@ -1,6 +1,6 @@
-//! An object storage in a folder on the disk, for development: `with folder.keep("data")` handles
-//! `Objects` of `std/objects`. Each object is a file at its key, so an editor can open it, and a file
-//! that somebody puts there is an object. One program at a time uses a folder.
+/// An object storage in a folder on the disk, for development: `with folder.keep("data")` handles
+/// `Objects` of `std/objects`. Each object is a file at its key, so an editor can open it, and a file
+/// that somebody puts there is an object. One program at a time uses a folder.
 
 import std/async with Async
 import std/clock with Clock, Time

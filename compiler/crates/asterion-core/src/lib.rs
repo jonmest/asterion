@@ -16,10 +16,11 @@ mod used;
 mod values;
 
 pub use built_in::{
-    AsyncOperation, BitOperation, BuiltIn, CompressOperation, CryptoOperation, FloatOperation,
-    GrpcOperation, RegexOperation, SqliteOperation, TextOperation, WrappingOperation,
+    Arithmetic, AsyncOperation, BitOperation, BuiltIn, Comparison, CompressOperation,
+    CryptoOperation, FloatOperation, GrpcOperation, RegexOperation, SqliteOperation, TextOperation,
+    WrappingOperation,
 };
-pub use calls::{Listed, Place, Places};
+pub use calls::{Listed, Place, Places, Point};
 pub use foreign::{FieldShape, Foreign, FunctionShape, Shape, VariantShape, Variants};
 pub use in_place::{Around, Holds, InPlace, Reason, Refusal, Repeat};
 pub use pattern::{FieldPattern, Length, Pattern};
@@ -27,8 +28,8 @@ pub use traits::{
     ChosenType, Evidence, Implementation, Member, Need, Required, Trait, TraitFunction, Used,
 };
 pub use tree::{
-    Arithmetic, Arm, Body, Clause, Comparison, Effects, Expr, ExprId, Failure, Field, Function,
-    Handler, Literal, LoopId, PatternId, Program, Return, Start, Step, Test, Variable, VariableId,
+    Arm, Body, Clause, Effects, Expr, ExprId, Failure, Field, Function, Handler, Literal, LoopId,
+    PatternId, Program, Return, Start, Step, Test, Variable, VariableId,
 };
 pub use ty::{
     Associated, Declared, Definition, EffectDeclaration, FieldType, Fixed, Float, FunctionType,

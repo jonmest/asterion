@@ -102,8 +102,70 @@ fn next_instruction(context: &mut libc::ucontext_t) -> Option<&mut u64> {
 
 #[cfg(test)]
 mod tests {
+    use std::mem::{self, MaybeUninit};
+    use std::ptr::{self, NonNull};
+    use std::time::{Duration, Instant};
+
     use super::word;
     use crate::stack;
+
+    extern "C" fn reads_nothing(_: libc::c_int) {
+        assert_eq!(word(8), 0);
+    }
+
+    /// Reads words that are not there, while a signal whose handler does the same comes again and
+    /// again.
+    fn read_while_signals_come() {
+        stack::guard_this_thread();
+        // SAFETY: an all-zero `sigaction` is a valid value.
+        let mut action: libc::sigaction = unsafe { mem::zeroed() };
+        let handler: extern "C" fn(libc::c_int) = reads_nothing;
+        // SAFETY: a function pointer is never null and has the size of a `NonNull`.
+        let address = unsafe { mem::transmute::<extern "C" fn(libc::c_int), NonNull<()>>(handler) };
+        action.sa_sigaction = address.addr().get();
+        action.sa_flags = libc::SA_ONSTACK;
+        // SAFETY: `action` is fully set.
+        unsafe { libc::sigaction(libc::SIGPROF, &raw const action, ptr::null_mut()) };
+        // SAFETY: an all-zero `sigevent` is a valid value.
+        let mut event: libc::sigevent = unsafe { mem::zeroed() };
+        event.sigev_notify = libc::SIGEV_SIGNAL;
+        event.sigev_signo = libc::SIGPROF;
+        let mut timer = MaybeUninit::<libc::timer_t>::uninit();
+        // SAFETY: `event` is a valid description, and `timer` has room for the number.
+        unsafe { libc::timer_create(libc::CLOCK_MONOTONIC, &raw mut event, timer.as_mut_ptr()) };
+        let every = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 100_000,
+        };
+        let period = libc::itimerspec {
+            it_interval: every,
+            it_value: every,
+        };
+        // SAFETY: `timer_create` wrote the number.
+        let timer = unsafe { timer.assume_init() };
+        // SAFETY: the timer was just made, and `period` is a valid description.
+        unsafe { libc::timer_settime(timer, 0, &raw const period, ptr::null_mut()) };
+        let end = Instant::now() + Duration::from_millis(300);
+        while Instant::now() < end {
+            assert_eq!(word(8), 0);
+        }
+    }
+
+    // [PRG-56]
+    #[test]
+    fn a_signal_may_come_while_a_word_is_found_not_to_be_there() {
+        // SAFETY: the child uses nothing that another thread of this process could have locked.
+        let child = unsafe { libc::fork() };
+        if child == 0 {
+            read_while_signals_come();
+            // SAFETY: `_exit` ends the child, which has nothing to clean up.
+            unsafe { libc::_exit(0) };
+        }
+        let mut status = 0;
+        // SAFETY: `status` is valid for `waitpid` to write.
+        unsafe { libc::waitpid(child, &raw mut status, 0) };
+        assert_eq!(status, 0, "a signal ended the child");
+    }
 
     // [PRG-55]
     #[test]

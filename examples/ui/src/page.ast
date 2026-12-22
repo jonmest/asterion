@@ -8,11 +8,17 @@
 /// is an `if`:
 ///
 /// ```ml
-/// button {
-///   class("add")
-///   on_click(Add)
-///   if is_adding { disabled() }
-///   text("Add")
+/// import ui/page with Page, button, class, disabled, on_click, text
+///
+/// type Message = | Add
+///
+/// fn add(is_adding: Bool) -> Unit does Page[Message] {
+///   button {
+///     class("add")
+///     on_click(Add)
+///     if is_adding { disabled() }
+///     text("Add")
+///   }
 /// }
 /// ```
 ///

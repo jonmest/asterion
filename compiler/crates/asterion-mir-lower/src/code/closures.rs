@@ -9,7 +9,7 @@ use crate::code::function::{Lowering, Valued};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::{TypeScope, TypeText};
 use asterion_mir::Value;
-use asterion_mir::{Class, Convention, Function, LocalId, Statement};
+use asterion_mir::{Class, LocalId, Statement};
 
 impl Lowering<'_, '_> {
     /// A function of the program as a value.
@@ -67,6 +67,7 @@ impl Lowering<'_, '_> {
         let body = self.body;
         let mut inner = Lowering::new(self.context, body);
         inner.needs = needs;
+        inner.start = body.places.of_code(value).map(|(place, _)| place);
         let (all, result) = inner.closure_body(
             &scope,
             evidence,
@@ -76,15 +77,7 @@ impl Lowering<'_, '_> {
                 value,
             },
         )?;
-        let (code, locals) = inner.finish();
-        let function = Function {
-            name: "closure".to_owned(),
-            convention: Convention::Code,
-            parameters: all,
-            locals,
-            body: code,
-        };
-        self.context.define(id, function)?;
+        inner.finish(id, "closure".to_owned(), all)?;
         let parameter_types = parameters
             .iter()
             .map(|parameter| self.body.variables[*parameter].ty.clone());
@@ -142,6 +135,7 @@ impl Lowering<'_, '_> {
         self.setup_handlers_done();
         let result = self.expression(value)?;
         self.emit(Statement::Return(result.local));
+        self.gives = Some(result.ty.clone());
         Ok((all, result.ty))
     }
 

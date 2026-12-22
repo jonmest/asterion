@@ -1,6 +1,6 @@
-//! Answers that many tasks need and that one of them gets for all. `std/oauth` keeps the keys and the
-//! tokens of providers with it. `std/cache` is for values of a program that are all kept for the same
-//! time.
+/// Answers that many tasks need and that one of them gets for all. `std/oauth` keeps the keys and the
+/// tokens of providers with it. `std/cache` is for values of a program that are all kept for the same
+/// time.
 
 import std/async with Async, Lock
 import std/clock with Clock, Duration, Time

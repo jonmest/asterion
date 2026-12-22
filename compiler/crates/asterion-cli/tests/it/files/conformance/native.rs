@@ -97,6 +97,23 @@ fn not_run(output: &Output) -> Option<String> {
     refused.then_some(text)
 }
 
+/// Results of tests without the calls in the message that every task waits: JavaScript does not know
+/// those of the tasks (EFF-43).
+fn without_calls_of_waiting_tasks(results: &str) -> String {
+    let mut is_waiting = false;
+    let mut kept = String::new();
+    for line in results.lines() {
+        if !line.starts_with(' ') {
+            is_waiting = line.contains("every task waits, and nothing can wake one");
+        }
+        if !is_waiting || !line.contains(".ast:") {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+    }
+    kept
+}
+
 /// What is different when the program at `path` runs on the native target, if anything.
 fn difference(path: &Path) -> Option<String> {
     let subject = subject(path);
@@ -109,8 +126,10 @@ fn difference(path: &Path) -> Option<String> {
     }
     let target = env::var("ASTERION_TEST_TARGET").unwrap_or_else(|_| "native".to_owned());
     let native = program::asterion(&["test", "--target", &target, subject]);
-    let printed =
-        |output: &Output| program::without_times(&String::from_utf8_lossy(&output.stdout));
+    let printed = |output: &Output| {
+        let results = program::without_times(&String::from_utf8_lossy(&output.stdout));
+        without_calls_of_waiting_tasks(&results)
+    };
     if printed(&native) == printed(&expected) && native.status.code() == expected.status.code() {
         return None;
     }

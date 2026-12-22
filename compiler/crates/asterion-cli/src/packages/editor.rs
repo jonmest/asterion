@@ -154,6 +154,7 @@ fn read(root: &Path, err: &mut Vec<u8>) -> io::Result<Option<Vec<Package>>> {
             targets: package.targets.package,
             offers,
             sources,
+            excerpts: Vec::new(),
         });
     }
     Ok(Some(packages))

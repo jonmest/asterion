@@ -13,6 +13,9 @@
 /// changes of a session and compare states, and a server can draw the first page.
 ///
 /// ```ml
+/// import ui/components with View, button, state
+/// import ui/intent
+///
 /// fn counter() -> Unit does View {
 ///   let count = state(0)
 ///   intent.line("${count.now()} clicks")

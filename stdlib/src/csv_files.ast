@@ -1,4 +1,4 @@
-//! Comma-separated values from a file, which is read in parts.
+/// Comma-separated values from a file, which is read in parts.
 
 import std/csv with CsvError, FromCsv, Options, Row
 import std/files with File, FileError, Files, Mode

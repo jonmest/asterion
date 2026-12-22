@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use asterion_resolve::{
-    Operation, PackageId, Payload as Contents, Sent, Signature, SignatureKind, TypeDefinition,
-    TypeId, TypeRef,
+    Item, Operation, PackageId, Payload as Contents, Sent, Signature, SignatureKind,
+    TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::ItemId;
 
@@ -76,7 +76,7 @@ fn by_hand(view: View<'_>, declarations: &[Resolved<'_>]) -> Vec<Hand> {
         let SignatureKind::Impl(implementation) = &declaration.signature.kind else {
             continue;
         };
-        let is_derived = view.project.item(id).is_none_or(|item| item.is_derived);
+        let is_derived = view.project.item(id).is_none_or(Item::is_derived);
         let Ok(of) = implementation.of else {
             continue;
         };

@@ -1,4 +1,4 @@
-//! The real code of the stock service: a shelf in memory.
+/// The real code of the stock service: a shelf in memory.
 
 import stock_api with Stock
 

@@ -102,6 +102,9 @@ impl Program {
                 for (index, test) in self.tests.iter().enumerate() {
                     search.from = Some(ReachedFrom::Test(index));
                     search.body(&test.body);
+                    for failure in &test.failures {
+                        search.used(&failure.text);
+                    }
                 }
             }
             Entry::Main => {

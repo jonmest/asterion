@@ -1,10 +1,10 @@
-//! The stock service. Its API is the effect `Stock` of `stock_api`, and its real code is the shelf
-//! in `src/shelf.ast`. It listens at `127.0.0.1:8090`, or at the address in `STOCK_ADDRESS`:
-//!
-//! ```sh
-//! asterion run examples/stock
-//! curl -s 'http://127.0.0.1:8090/api/stock/left?item=%22tea%22'
-//! ```
+/// The stock service. Its API is the effect `Stock` of `stock_api`, and its real code is the shelf
+/// in `src/shelf.ast`. It listens at `127.0.0.1:8090`, or at the address in `STOCK_ADDRESS`:
+///
+/// ```sh
+/// asterion run examples/stock
+/// curl -s 'http://127.0.0.1:8090/api/stock/left?item=%22tea%22'
+/// ```
 
 import std/console with Console
 import std/env with Env

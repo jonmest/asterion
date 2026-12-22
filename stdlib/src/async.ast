@@ -1,4 +1,4 @@
-//! Waiting and running tasks without using the processor.
+/// Waiting and running tasks without using the processor.
 
 import std/clock with Clock, Duration, Time
 

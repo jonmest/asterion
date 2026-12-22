@@ -1,9 +1,9 @@
-//! Looking into a program while it runs: what every task does, where the time of the processor goes,
-//! and which objects fill the memory.
-//!
-//! What these functions give shows the insides of a program: its functions, its files, and how much
-//! it has to do. A route that answers with it has to be closed to everybody but the people who run
-//! the program.
+/// Looking into a program while it runs: what every task does, where the time of the processor goes,
+/// and which objects fill the memory.
+///
+/// What these functions give shows the insides of a program: its functions, its files, and how much
+/// it has to do. A route that answers with it has to be closed to everybody but the people who run
+/// the program.
 
 import std/clock with Duration
 import std/metrics with Metrics

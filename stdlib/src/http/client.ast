@@ -1,11 +1,20 @@
-//! A client for one server: its address, the headers that every request has, and limits, with JSON in
-//! and out.
-//!
-//! ```ml
-//! let shop = client.at("https://shop.example.com/api").with_bearer(token)
-//! let book: Book = shop.get("/books/7")
-//! let made: Book = shop.post("/books", NewBook { title: "Dune" })
-//! ```
+/// A client for one server: its address, the headers that every request has, and limits, with JSON in
+/// and out.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/http with Http, HttpError
+/// import std/http/client
+///
+/// type NewBook = { title: String } deriving (Encode)
+/// type Book = { id: i64, title: String } deriving (Decode)
+///
+/// fn added(token: String) -> Book does Http, Async, Fail[HttpError] {
+///   let shop = client.at("https://shop.example.com/api").with_bearer(token)
+///   let _seventh: Book = shop.get("/books/7")
+///   shop.post("/books", NewBook { title: "Dune" })
+/// }
+/// ```
 
 import std/async with Async
 import std/clock with Duration

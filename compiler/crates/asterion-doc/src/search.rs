@@ -1,0 +1,144 @@
+//! Finding documentation by a name, or by words that are in it (CMD-06).
+
+use std::cmp::Reverse;
+
+use crate::modules::{Item, Member, Module};
+
+/// Something that has documentation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Found<'modules> {
+    /// A module.
+    Module(&'modules Module),
+    /// A declaration of a module.
+    Item(&'modules Module, &'modules Item),
+    /// An operation of an effect, or a function of a trait.
+    Member(&'modules Module, &'modules Item, &'modules Member),
+}
+
+/// What a search found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer<'modules> {
+    /// Everything with this name.
+    Named(Vec<Found<'modules>>),
+    /// Nothing has the name, but the words are in these names and comments, the best ones first.
+    Similar(Vec<Found<'modules>>),
+}
+
+impl<'modules> Found<'modules> {
+    /// How code writes the name, such as `list.map` or `Files.open`. Names of the prelude have
+    /// nothing before them, and a module is written as an import has it.
+    #[must_use]
+    pub fn name(&self) -> String {
+        match self {
+            Self::Module(module) => module.path.clone(),
+            Self::Item(module, item) if item.is_type() || module.path == "prelude" => {
+                item.name.clone()
+            }
+            Self::Item(module, item) => format!("{}.{}", module.name(), item.name),
+            Self::Member(_, item, member) => format!("{}.{}", item.name, member.name),
+        }
+    }
+
+    /// The module that it is in, or that it is.
+    #[must_use]
+    pub fn module(&self) -> &'modules Module {
+        match self {
+            Self::Module(module) | Self::Item(module, _) | Self::Member(module, ..) => module,
+        }
+    }
+
+    /// Its comment, as Markdown.
+    #[must_use]
+    pub fn comment(&self) -> &'modules str {
+        match self {
+            Self::Module(module) => &module.about,
+            Self::Item(_, item) => &item.comment,
+            Self::Member(_, _, member) => &member.comment,
+        }
+    }
+
+    /// Whether `name` is a way to name it: `map`, `list.map`, or `std/list.map`, and for a function
+    /// that is called on a value also `List.map`.
+    fn is_called(&self, name: &str) -> bool {
+        let module = self.module();
+        let own = match self {
+            Self::Module(_) => return name == module.path || name == module.name(),
+            Self::Item(_, item) => &item.name,
+            Self::Member(_, _, member) => &member.name,
+        };
+        let Some((before, last)) = name.rsplit_once('.') else {
+            return name == own;
+        };
+        let of_type = before.to_lowercase() == module.name()
+            && before.starts_with(|first: char| first.is_ascii_uppercase());
+        let is_before = match self {
+            Self::Member(_, item, _) => before.rsplit('.').next() == Some(&item.name),
+            Self::Module(_) | Self::Item(..) => {
+                before == module.name() || before == module.path || of_type
+            }
+        };
+        last == own && is_before
+    }
+
+    /// How well the words fit, or `None` if one of them is nowhere: first by where they are, and
+    /// then by how much of the name they are.
+    fn rank(&self, words: &[String]) -> Option<(u8, Reverse<usize>)> {
+        let name = format!("{} {}", self.name(), self.module().path).to_lowercase();
+        let comment = self.comment().to_lowercase();
+        let first = comment.split("\n\n").next().unwrap_or_default();
+        let has = |text: &str| words.iter().all(|word| text.contains(word.as_str()));
+        let in_name = words.iter().filter(|word| name.contains(word.as_str()));
+        let in_name: usize = in_name.map(String::len).sum();
+        let place = if has(&name) {
+            0
+        } else if has(&format!("{name} {first}")) {
+            1
+        } else if has(&format!("{name} {comment}")) {
+            2
+        } else {
+            return None;
+        };
+        Some((place, Reverse(in_name * 100 / name.len().max(1))))
+    }
+}
+
+/// Everything in the modules, each module before what is in it.
+pub(crate) fn everything(modules: &[Module]) -> Vec<Found<'_>> {
+    let mut all = Vec::new();
+    for module in modules {
+        all.push(Found::Module(module));
+        for item in &module.items {
+            all.push(Found::Item(module, item));
+            let members = item.members.iter();
+            all.extend(members.map(|member| Found::Member(module, item, member)));
+        }
+    }
+    all
+}
+
+/// Finds what is called `name`, or has all of its words.
+#[must_use]
+pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'modules> {
+    let all = everything(modules);
+    let named: Vec<_> = (all.iter())
+        .filter(|found| found.is_called(name))
+        .copied()
+        .collect();
+    if !named.is_empty() {
+        return Answer::Named(named);
+    }
+    let words = name.to_lowercase();
+    let words = words.split(|letter: char| !letter.is_alphanumeric() && letter != '_');
+    let words: Vec<_> = words
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if words.is_empty() {
+        return Answer::Similar(Vec::new());
+    }
+    let ranked = all.into_iter();
+    let ranked = ranked.filter_map(|found| Some((found.rank(&words)?, found)));
+    let mut ranked: Vec<_> = ranked.collect();
+    ranked.sort_by_key(|(rank, _)| *rank);
+    Answer::Similar(ranked.into_iter().map(|(_, found)| found).collect())
+}

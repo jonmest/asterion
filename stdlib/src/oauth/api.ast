@@ -1,16 +1,34 @@
-//! Taking tokens as an API: a function around routes that checks the token of each request, and that
-//! answers those without a good one as RFC 6750 says.
-//!
-//! ```ml
-//! let guard = api.guard(providers.openid("https://id.example.com"), "https://orders.example.com")
-//! orders() |> route.around(fn(request, next) {
-//!   with api.checked(guard, request)
-//!   next()
-//! })
-//! ```
-//!
-//! A route behind it asks for what it needs with `api.needs("orders:write")`, and knows from
-//! `Bearer.access()` who asks.
+/// Taking tokens as an API: a function around routes that checks the token of each request, and that
+/// answers those without a good one as RFC 6750 says.
+///
+/// ```ml
+/// import std/clock with Clock
+/// import std/http with Route
+/// import std/http/route
+/// import std/oauth with OAuth
+/// import std/oauth/api with Bearer
+/// import std/oauth/providers
+///
+/// fn orders() -> Array[Route[Bearer]] {
+///   let all = route.get("/orders", fn(_) {
+///     api.needs("orders:read")
+///     http.response(200, "none")
+///   })
+///   [all]
+/// }
+///
+/// fn service() -> Array[Route[(OAuth, Clock)]] {
+///   let provider = providers.openid("https://id.example.com")
+///   let guard = api.guard(provider, "https://orders.example.com")
+///   orders() |> route.around(fn(request, next) {
+///     with api.checked(guard, request)
+///     next()
+///   })
+/// }
+/// ```
+///
+/// A route behind it asks for what it needs with `api.needs("orders:write")`, and knows from
+/// `Bearer.access()` who asks.
 
 import std/clock with Clock, Duration
 import std/crypto/token with Claims, Rules

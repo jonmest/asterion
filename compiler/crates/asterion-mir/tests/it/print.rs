@@ -71,6 +71,7 @@ fn statements_are_numbered_in_the_order_in_which_they_are_written() {
         main: Some(FunctionId(0)),
         tests: Vec::new(),
         sites: Vec::new(),
+        names: None,
     };
     assert_eq!(
         program.to_string(),

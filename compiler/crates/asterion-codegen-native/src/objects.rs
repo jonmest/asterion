@@ -25,7 +25,7 @@ impl Translator<'_, '_> {
         let position = usize::try_from(local).ok();
         let local = position.and_then(|position| self.function.locals.get(position));
         let site = local.and_then(|local| local.site);
-        site.map_or_else(|| self.builder.srcloc(), locations::of_value)
+        site.map_or_else(|| self.location, locations::of_value)
     }
 
     /// 1 if the value of a local is an object, otherwise 0.

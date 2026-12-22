@@ -145,6 +145,14 @@ pub fn count() -> (usize, usize) {
     (threads.len(), threads.iter().filter(busy).count())
 }
 
+/// The number that the system has for the thread that runs a task now.
+#[must_use]
+pub fn thread_of(task: u64) -> Option<i32> {
+    let threads = lock(&THREADS);
+    let runs = |thread: &&Arc<Watched>| thread.task.load(Ordering::Relaxed) == task;
+    threads.iter().find(runs).map(|thread| thread.thread)
+}
+
 /// What a thread did when it was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Doing {

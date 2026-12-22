@@ -1,5 +1,5 @@
-//! Messages that come one after the other, as calls of gRPC send and give them. Programs use
-//! `std/grpc`, which has these types and functions too.
+/// Messages that come one after the other, as calls of gRPC send and give them. Programs use
+/// `std/grpc`, which has these types and functions too.
 
 import std/async with Async, Channel, Closed, Scope
 import std/grpc/status as statuses with Status

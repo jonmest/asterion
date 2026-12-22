@@ -4,7 +4,7 @@ use std::mem;
 
 use asterion_diag::{Hint, Report};
 use asterion_resolve::{
-    BinaryOperator, Expr, ExprId, Literal, Primitive, Sign, TextPart, UnaryOperator,
+    BinaryOperator, Expr, ExprId, Item, Literal, Primitive, Sign, TextPart, UnaryOperator,
 };
 use asterion_span::ItemId;
 use asterion_spec::SpecRule;
@@ -293,7 +293,7 @@ impl Checker<'_, '_> {
         }
         let name = self.writer().text(ty);
         let own = self.context.program().item(self.item);
-        let rule = if own.is_some_and(|item| item.is_derived) {
+        let rule = if own.is_some_and(Item::is_derived) {
             SpecRule::TYP_25
         } else if ability == Ability::Display {
             SpecRule::EXP_28

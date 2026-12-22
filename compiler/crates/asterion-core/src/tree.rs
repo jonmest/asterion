@@ -4,8 +4,8 @@
 
 use asterion_span::{Arena, ArenaIndex, ItemId};
 
-use crate::built_in::BuiltIn;
-use crate::calls::Places;
+use crate::built_in::{Arithmetic, BuiltIn, Comparison};
+use crate::calls::{Places, Point};
 use crate::foreign::Foreign;
 use crate::in_place::Holds;
 use crate::pattern::Pattern;
@@ -43,6 +43,8 @@ pub struct Program {
     pub waiting_effects: Vec<ItemId>,
     /// What the declarations say about types, for targets that lay out values in memory.
     pub declared: Declared,
+    /// Where the code notes that it was reached, if it was compiled for that (CMD-03).
+    pub points: Vec<Point>,
 }
 
 /// How a program starts.
@@ -55,12 +57,12 @@ pub struct Start {
     pub failures: Vec<Failure>,
 }
 
-/// A failure that can end the program.
+/// A failure that can end the program or a test.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
     /// The effect, such as `Fail[String]`.
     pub effect: Ty,
-    /// The function that writes the failure as text (PRG-05).
+    /// The function that writes the failure as text (PRG-05, MOD-23).
     pub text: Used,
 }
 
@@ -92,6 +94,8 @@ pub struct Test {
     pub name: String,
     /// Its code, which has no parameters.
     pub body: Body,
+    /// The failures that can end it and that can be written as text.
+    pub failures: Vec<Failure>,
 }
 
 /// The code of a function or test.
@@ -126,7 +130,7 @@ pub struct Variable {
     pub holds: Holds,
 }
 
-/// A loop in a [`Body`]. Every one has its own number.
+/// The number of a loop in a [`Body`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LoopId(pub usize);
 
@@ -210,8 +214,7 @@ pub enum Expr {
         /// The list after them, if there is one.
         rest: Option<ExprId>,
     },
-    /// Creates a value of an `opaque` type that wraps another. It looks the same while the program
-    /// runs (MOD-16).
+    /// Creates a value of an `opaque` type, which looks the same as what it wraps (MOD-16).
     Wrap {
         /// The `opaque` type.
         ty: Ty,
@@ -318,9 +321,8 @@ pub enum Expr {
         /// place that has it.
         result: Ty,
     },
-    /// Continues the code that waits for the answer of an operation (EFF-12). This is only in the
-    /// clause for it, and not in closures or other handlers inside of the clause. The value is the
-    /// result of the whole `Handle`.
+    /// Continues the code that waits for the answer of an operation (EFF-12), only directly in the
+    /// clause for it. The value is the result of the whole `Handle`.
     Resume(ExprId),
     /// Runs this code when the block ends, however it ends except by a panic (EXP-33). The code that
     /// was deferred last runs first. This is only the value of a step whose pattern is `Any`.
@@ -465,36 +467,4 @@ pub struct Arm {
     pub condition: Option<ExprId>,
     /// The result.
     pub value: ExprId,
-}
-
-/// A calculation with two numbers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Arithmetic {
-    /// `+`
-    Add,
-    /// `-`
-    Subtract,
-    /// `*`
-    Multiply,
-    /// `/`
-    Divide,
-    /// `%`
-    Remainder,
-}
-
-/// A comparison of two values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Comparison {
-    /// `==`
-    Equal,
-    /// `!=`
-    NotEqual,
-    /// `<`
-    Less,
-    /// `<=`
-    LessOrEqual,
-    /// `>`
-    Greater,
-    /// `>=`
-    GreaterOrEqual,
 }

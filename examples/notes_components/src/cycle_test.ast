@@ -1,5 +1,5 @@
-//! Tests of the whole app against a pretend service: a person opens a page, types, presses, and
-//! follows links, and each call goes through `Http` to the service side of the API in this process.
+/// Tests of the whole app against a pretend service: a person opens a page, types, presses, and
+/// follows links, and each call goes through `Http` to the service side of the API in this process.
 
 import app
 import draft

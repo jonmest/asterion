@@ -1,22 +1,32 @@
-//! Signing people in with their account at a provider (OpenID Connect, and OAuth 2 for GitHub), with
-//! the code flow, PKCE, `state`, and `nonce`, as RFC 9700 asks for.
-//!
-//! ```ml
-//! let app = oauth.app(providers.google(), id, secret)
-//! let google = sign_in.at(app, "https://shop.example.com/sign-in/google/back", key)
-//!
-//! sign_in.routes(google, "/sign-in/google", fn(_, found) match found {
-//!   Ok(found) => {
-//!     Session.start(found.person.key(), found.person.name)
-//!     http.redirect(303, found.to)
-//!   }
-//!   Err(Cancelled) => http.redirect(303, "/")
-//!   Err(problem) => Fail.raise(sign_in.refusal(problem))
-//! })
-//! ```
-//!
-//! What has to be known between the two requests is sealed in a cookie, so that a service needs no
-//! store for it.
+/// Signing people in with their account at a provider (OpenID Connect, and OAuth 2 for GitHub), with
+/// the code flow, PKCE, `state`, and `nonce`, as RFC 9700 asks for.
+///
+/// ```ml
+/// import std/clock with Clock
+/// import std/crypto with Key
+/// import std/http with Route
+/// import std/oauth with OAuth
+/// import std/oauth/providers
+/// import std/oauth/sign_in
+/// import std/random with Random
+/// import std/session with Session
+///
+/// fn service(key: Key) -> Array[Route[(OAuth, Clock, Random, Session[String])]] {
+///   let app = oauth.app(providers.google(), "id", "secret")
+///   let google = sign_in.at(app, "https://shop.example.com/sign-in/google/back", key)
+///   sign_in.routes(google, "/sign-in/google", fn(_, found) match found {
+///     Ok(found) => {
+///       Session.start(found.person.key(), found.person.name.unwrap_or("someone"))
+///       http.redirect(303, found.to)
+///     }
+///     Err(Cancelled) => http.redirect(303, "/")
+///     Err(problem) => Fail.raise(sign_in.refusal(problem))
+///   })
+/// }
+/// ```
+///
+/// What has to be known between the two requests is sealed in a cookie, so that a service needs no
+/// store for it.
 
 import std/clock with Clock, Duration, Time
 import std/crypto with Key, base64_url, from_base64_url

@@ -40,6 +40,7 @@ const DERIVED: &[(&str, &str)] = &[
     ("Decode", "std/json"),
     ("Encode", "std/json"),
     ("FromAttribute", "std/dynamo"),
+    ("FromColumn", "std/database/types"),
     ("FromCsv", "std/csv"),
     ("FromRow", "std/database"),
     ("Remote", "std/async"),

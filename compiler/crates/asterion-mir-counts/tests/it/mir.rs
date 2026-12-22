@@ -58,6 +58,7 @@ pub(crate) fn program(functions: Vec<Function>) -> Program {
         main: Some(FunctionId(0)),
         tests: Vec::new(),
         sites: Vec::new(),
+        names: None,
     }
 }
 

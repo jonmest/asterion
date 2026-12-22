@@ -1,14 +1,17 @@
-//! A provider for tests, which runs in the test and needs no network: it signs in whoever the test
-//! says, and checks what a real one checks. It takes the place of any provider of
-//! `std/oauth/providers`, at the same addresses.
-//!
-//! ```ml
-//! let there = pretend.provider(app, back: "https://shop.test/sign-in/back", [ada])
-//! with pretend.connect(there)
-//! let started = http.answer(routes, http.request(Get, "/sign-in"))
-//! let back = pretend.agree(started, "ada")
-//! let answer = http.answer(routes, back)
-//! ```
+/// A provider for tests, which runs in the test and needs no network: it signs in whoever the test
+/// says, and checks what a real one checks. It takes the place of any provider of
+/// `std/oauth/providers`, at the same addresses.
+///
+/// ```ml
+/// import std/clock with Duration
+/// import std/oauth
+/// import std/oauth/pretend
+/// import std/oauth/providers
+///
+/// let app = oauth.app(providers.google(), "id", "secret")
+/// let there = pretend.provider(app, "https://shop.test/sign-in/back", [])
+/// assert(there.lives == Duration.minutes(10))
+/// ```
 
 import std/async with Async
 import std/clock with Clock, Duration

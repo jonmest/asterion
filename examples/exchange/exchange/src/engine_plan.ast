@@ -1,10 +1,10 @@
-//! Pure state transitions of the matching engine: what submitting or cancelling an order does to
-//! the books and the orders, before the engine touches the clearing house.
-//!
-//! `plan_order` checks the symbol and the trader, matches with `book.execute`, builds the trades
-//! and the updated orders, and rests what is left. The engine calls the clearing house only after
-//! it has a plan, and applies the plan only when the hold succeeds. So a refused or unfunded
-//! order changes nothing.
+/// Pure state transitions of the matching engine: what submitting or cancelling an order does to
+/// the books and the orders, before the engine touches the clearing house.
+///
+/// `plan_order` checks the symbol and the trader, matches with `book.execute`, builds the trades
+/// and the updated orders, and rests what is left. The engine calls the clearing house only after
+/// it has a plan, and applies the plan only when the hold succeeds. So a refused or unfunded
+/// order changes nothing.
 
 import book
 import exchange_api with

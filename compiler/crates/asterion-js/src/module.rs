@@ -219,16 +219,43 @@ fn declaration(function: &Function, waiting: &Waiting, shared: &Shared) -> Strin
     }
 }
 
-fn entry(Test { module, name, body }: &Test, shared: &Shared) -> String {
+/// For each failure that can end a test, the function that writes it as text, or the text for a type
+/// that no function writes (MOD-23).
+fn failures_of(body: &Body, failures: &[Failure], shared: &Shared) -> String {
+    let all = body.effects.parts().filter_map(|effect| {
+        let Ty::Effect { arguments, .. } = effect else {
+            return None;
+        };
+        let key = shared.keys.text(effect);
+        let failure = failures.iter().find(|failure| failure.effect == *effect);
+        Some(if let Some(Failure { text, .. }) = failure {
+            let text = shared.function_value(text, Scope::new(&[]), &Waiting::default());
+            format!("{key}: {text}")
+        } else {
+            let error = arguments.first().map(Ty::to_string).unwrap_or_default();
+            let text = format!("a value of `{error}`, which does not implement `Debug`");
+            format!("{key}: () => {}", values::string(&text))
+        })
+    });
+    format!("{{ {} }}", all.collect::<Vec<_>>().join(", "))
+}
+
+fn entry(test: &Test, shared: &Shared) -> String {
+    let Test {
+        module,
+        name,
+        body,
+        failures,
+    } = test;
     let name = values::string(&format!("{module}: {name}"));
     let code = Code::new(body, None, &Waiting::default(), shared);
     let (parameters, code) = (code.parameters(), code.body(3));
-    let effects = if body.effects.is_pure() {
+    let written = if body.effects.is_pure() {
         String::new()
     } else {
-        format!("    effects: {},\n", shared.keys.argument(&body.effects))
+        format!("    failures: {},\n", failures_of(body, failures, shared))
     };
     format!(
-        "  {{\n    name: {name},\n{effects}    run: ({parameters}) => {{\n{code}    }},\n  }},\n"
+        "  {{\n    name: {name},\n{written}    run: ({parameters}) => {{\n{code}    }},\n  }},\n"
     )
 }

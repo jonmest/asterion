@@ -87,6 +87,16 @@ pub fn waiting(fiber: u64) -> Option<Waiting> {
     })
 }
 
+/// The two words of the call in which `fiber` waits, or the fiber of a `handle` that its code runs,
+/// for a debugger. The fiber is alive and does not go on meanwhile, as for `waiting`.
+#[must_use]
+pub fn innermost_call(fiber: u64) -> Option<(u64, u64)> {
+    let asleep = &of(fiber)?.asleep;
+    let frame = asleep.frame()?;
+    let inner = innermost_call(asleep.inner.load(Ordering::Relaxed));
+    Some(inner.unwrap_or(frame.words()))
+}
+
 /// Which calls of a fiber are wanted.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {

@@ -1,8 +1,8 @@
-//! Serves the page of `examples/notes_components`: `index.html`, and the JavaScript that
-//! `asterion build` writes into its `dist` folder.
-//!
-//! The page and the API then come from the same address, so the browser needs no setup for
-//! requests to another origin.
+/// Serves the page of `examples/notes_components`: `index.html`, and the JavaScript that
+/// `asterion build` writes into its `dist` folder.
+///
+/// The page and the API then come from the same address, so the browser needs no setup for
+/// requests to another origin.
 
 import std/http with Request, Response
 

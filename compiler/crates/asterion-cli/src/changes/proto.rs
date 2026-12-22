@@ -21,7 +21,7 @@ const KEYS: [&str; 2] = ["folders", "files"];
 const FOLDER: &str = "proto";
 
 /// How every module begins that is made from a `.proto` file.
-const START: &str = "//! Made by `asterion proto` from `";
+const START: &str = "/// Made by `asterion proto` from `";
 
 /// What `asterion.toml` says about `.proto` files.
 #[derive(Debug, Default, PartialEq, Eq)]

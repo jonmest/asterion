@@ -1,10 +1,10 @@
-//! A web server that speaks TLS, for `https`.
-//!
-//! Make a certificate and key for local use (see `README.md`), then run it with
-//! `asterion run examples/https_server -- cert.pem key.pem`. The defaults are `cert.pem` and
-//! `key.pem` in the folder where the program starts. `curl -k https://localhost:8443/hello?name=Ada`
-//! then gives `hello Ada`. Everything but `main` is the same as without TLS, as in
-//! `examples/web_server`, so the test needs no certificate.
+/// A web server that speaks TLS, for `https`.
+///
+/// Make a certificate and key for local use (see `README.md`), then run it with
+/// `asterion run examples/https_server -- cert.pem key.pem`. The defaults are `cert.pem` and
+/// `key.pem` in the folder where the program starts. `curl -k https://localhost:8443/hello?name=Ada`
+/// then gives `hello Ada`. Everything but `main` is the same as without TLS, as in
+/// `examples/web_server`, so the test needs no certificate.
 
 import std/async with Async
 import std/console with Console

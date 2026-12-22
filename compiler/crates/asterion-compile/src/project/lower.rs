@@ -1,11 +1,11 @@
 //! Turns the checked declarations into Core.
 
 use asterion_check::{ClauseTypes, Context, Need};
-use asterion_core::{Foreign, Function, Program, Test};
-use asterion_diag::Diagnostics;
+use asterion_core::{Foreign, Function, Point, Program, Test};
+use asterion_diag::{Diagnostics, Location, ice};
 use asterion_resolve as resolve;
 use asterion_resolve::{Generic, ItemKind, PackageId, Signature, SignatureKind};
-use asterion_span::{ItemId, UnorderedMap};
+use asterion_span::{Anchor, ItemId, NodeId, UnorderedMap};
 
 use crate::code::lowering;
 use crate::code::lowering::{Code, Lowered, Places};
@@ -14,6 +14,7 @@ use crate::code::{traits, types};
 use crate::project::checking::{FindChecked, Known};
 use crate::project::declared;
 use crate::project::{Project, Resolved};
+use crate::start;
 
 impl Project<'_> {
     /// Turns declarations into Core, and adds them to `program`. Returns the problems with them.
@@ -61,16 +62,42 @@ impl Project<'_> {
                 needs: &all_needs,
                 body,
                 checked,
+                first_point: self.is_covered(declaration).then_some(program.points.len()),
             };
             let Some(lowered) = lowering::lower(code, &mut found) else {
                 continue;
             };
-            let Lowered { body, places: own } = lowered;
+            let Lowered {
+                body,
+                places: own,
+                points,
+            } = lowered;
+            program.points.extend(points.into_iter().map(|node| Point {
+                file: id.file,
+                line: (self.file(id.file).line_number(Anchor { item: id, node })).unwrap_or(1),
+            }));
             places.insert(id, own);
+            if signature.kind == SignatureKind::Test {
+                match self.test(declaration, body, code) {
+                    Ok(test) => program.tests.extend(test),
+                    Err(problem) => found.push(problem),
+                }
+                continue;
+            }
             let fixed = self.fixed(declaration, &needs, &context);
             self.add_code(declaration, (&needs, fixed), body, program);
         }
         LoweredAll { found, places }
+    }
+
+    /// Whether the code of a declaration notes when it is reached (CMD-03). That of tests and of
+    /// other packages does not.
+    fn is_covered(&self, declaration: &Resolved<'_>) -> bool {
+        let file = self.file(declaration.item.file);
+        self.has_coverage
+            && file.package == PackageId::PROGRAM
+            && !file.is_test()
+            && declaration.signature.kind != SignatureKind::Test
     }
 
     /// The function of foreign code that this declares.
@@ -155,7 +182,40 @@ impl Project<'_> {
         found.collect()
     }
 
-    /// Adds a function or test.
+    /// A test, unless it is one of a dependency: those are not tests of the program (PKG-06).
+    fn test(
+        &self,
+        declaration: &Resolved<'_>,
+        body: asterion_core::Body,
+        code: Code<'_, '_>,
+    ) -> Result<Option<Test>, Diagnostics> {
+        let id = declaration.item;
+        if self.file(id.file).package != PackageId::PROGRAM {
+            return Ok(None);
+        }
+        let translation = Translation {
+            project: self,
+            context: code.context,
+            generics: code.generics,
+            needs: code.needs,
+            types: &code.checked.types,
+        };
+        let failures = start::failures_in_core(&translation, &code.checked.failures);
+        let Some(failures) = failures else {
+            let mut problems = Diagnostics::default();
+            let place = Location::node(id, NodeId::ROOT);
+            let _error = ice!(problems, place, "a failure of a test is not in Core");
+            return Err(problems);
+        };
+        Ok(Some(Test {
+            module: declaration.module.to_owned(),
+            name: test_name(&self.text(id.name)).to_owned(),
+            body,
+            failures,
+        }))
+    }
+
+    /// Adds a function, or the function that calculates a value outside of functions.
     fn add_code(
         &self,
         declaration: &Resolved<'_>,
@@ -166,18 +226,6 @@ impl Project<'_> {
         let (needs, fixed) = given;
         let (id, signature) = (declaration.item, declaration.signature);
         let name = self.text(id.name);
-        if signature.kind == SignatureKind::Test {
-            // The tests of a dependency are not those of the program (PKG-06).
-            if self.file(id.file).package != PackageId::PROGRAM {
-                return;
-            }
-            program.tests.push(Test {
-                module: declaration.module.to_owned(),
-                name: test_name(&name).to_owned(),
-                body,
-            });
-            return;
-        }
         if let SignatureKind::Const(_) = signature.kind {
             program.values.push(id);
         }

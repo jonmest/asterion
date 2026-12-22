@@ -14,6 +14,7 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::{caught, failure};
 
 use super::super::cells::{self, Cell, Counts, NewTask, Origin};
+use super::super::lines::With;
 use super::super::scopes::{self, Code, Outcome, State};
 use super::super::stopping;
 use super::super::{After, Clock, Id, Numbered, World, answer, cancel, lines, registry, with};
@@ -116,6 +117,10 @@ pub(crate) fn run(clock: Clock, opener: Frame, root: Box<dyn FnOnce() -> Pair + 
         let root = Cell::new(task, &origin, new);
         registry::add_task(&root);
         ready(world, &root, Place::Back);
+        // A request to stop that came before this scheduler was in the table did not find it.
+        if clock == Clock::Real && stopping::must_stop() {
+            cancel::cancel_task(world, task);
+        }
         scheduler
     });
     let stuck = match clock {
@@ -134,7 +139,6 @@ pub(crate) fn run(clock: Clock, opener: Frame, root: Box<dyn FnOnce() -> Pair + 
             with(|world| world.drop_failure(ended));
             failure::raised(&message)
         }
-        None if clock == Clock::Real => stopping::after_scope(ended),
         None => ended,
     }
 }
@@ -143,7 +147,7 @@ pub(crate) fn run(clock: Clock, opener: Frame, root: Box<dyn FnOnce() -> Pair + 
 fn wait_for_threads(scheduler: Id, receiver: &Receiver<Finish>) {
     match receiver.recv() {
         Ok(Finish::Ended) => {}
-        Ok(Finish::Stuck) | Err(_) => failure::panic_of_all(&lines::stuck(scheduler)),
+        Ok(Finish::Stuck) | Err(_) => failure::panic_of_all(&lines::stuck(scheduler, With::Calls)),
     }
 }
 
@@ -170,11 +174,11 @@ fn run_here(scheduler: Id) -> Option<String> {
         if advance(scheduler) {
             continue;
         }
-        let message = lines::stuck(scheduler);
-        if stuck.is_some()
-            || !caught::active()
-            || !with(|world| cancel::stop_stuck(world, scheduler))
-        {
+        if stuck.is_some() || !caught::active() {
+            failure::panic_of_all(&lines::stuck(scheduler, With::Calls));
+        }
+        let message = lines::stuck(scheduler, With::Nothing);
+        if !with(|world| cancel::stop_stuck(world, scheduler)) {
             failure::panic(&message);
         }
         stuck = Some(message);
@@ -226,6 +230,7 @@ fn end(world: &mut World, scheduler: Id) -> Pair {
     match root.and_then(|root| root.hot().outcome.take()) {
         Some(Outcome::Value(value)) => answer(value),
         Some(Outcome::Failed(failed)) => failed,
+        Some(Outcome::Cancelled) if ended.clock == Clock::Real => stopping::stop_main(),
         Some(Outcome::Cancelled) | None => answer(0),
     }
 }

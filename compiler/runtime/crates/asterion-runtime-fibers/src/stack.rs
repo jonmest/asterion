@@ -12,7 +12,7 @@ use std::mem;
 use std::ptr::{self, NonNull};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use asterion_runtime_objects::upward;
+use asterion_runtime_objects::{dumps, upward};
 
 use crate::{frames, readable};
 
@@ -36,6 +36,10 @@ thread_local! {
     /// outside of fibers. It has no destructor, so the signal handler may read it.
     static FIBER_LOW: Cell<usize> = const { Cell::new(0) };
 }
+
+/// How much of the start of a stack the file about a crash has: enough for the calls of any program
+/// that does not run out of stack.
+const DUMPED: usize = 8 << 20;
 
 /// Notes that the code of a fiber with a stack whose lowest usable address is `low` runs on this
 /// thread now, or none if `low` is 0. Gives back the one before, to note again with `leave_fiber`
@@ -63,9 +67,13 @@ pub(crate) fn lowest() -> usize {
 /// Makes a full stack of the calling thread a panic, and of the fibers that run on it. Does
 /// nothing if the system refuses.
 pub fn guard_this_thread() {
-    let Some(low) = stack_low() else {
+    let Some(OwnStack { low, size }) = own_stack() else {
         return;
     };
+    dumps::leave_out(
+        ptr::without_provenance_mut(low),
+        size.saturating_sub(DUMPED),
+    );
     if !give_handler_a_stack() {
         return;
     }
@@ -75,6 +83,11 @@ pub fn guard_this_thread() {
     let address = unsafe { mem::transmute::<Handler, NonNull<()>>(handler) };
     action.sa_sigaction = address.addr().get();
     action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
+    // The handler reads the frames of the stack (`readable`), and so does the one of `SIGPROF`. If
+    // that one came while this one runs, its fault would be a second one, and the system ends a
+    // process that has a fault while its handler runs.
+    // SAFETY: `sa_mask` is a valid set, empty so far, and `SIGPROF` is a valid signal.
+    unsafe { libc::sigaddset(&raw mut action.sa_mask, libc::SIGPROF) };
     LOW.store(low, Ordering::Relaxed);
     // SAFETY: `action` is fully set, and `on_fault` has the signature that `SA_SIGINFO` requires.
     unsafe {
@@ -118,8 +131,15 @@ fn give_handler_a_stack() -> bool {
     unsafe { libc::sigaltstack(&raw const alternate, ptr::null_mut()) == 0 }
 }
 
-/// The lowest address of the stack of the calling thread.
-fn stack_low() -> Option<usize> {
+/// The stack of a thread.
+struct OwnStack {
+    /// Its lowest address.
+    low: usize,
+    size: usize,
+}
+
+/// The stack of the calling thread.
+fn own_stack() -> Option<OwnStack> {
     // SAFETY: an all-zero `pthread_attr_t` is a valid value to pass to `pthread_getattr_np`.
     let mut attributes: libc::pthread_attr_t = unsafe { mem::zeroed() };
     // SAFETY: `pthread_self` has no preconditions.
@@ -138,7 +158,10 @@ fn stack_low() -> Option<usize> {
     unsafe {
         libc::pthread_attr_destroy(&raw mut attributes);
     }
-    (status == 0).then_some(address.addr())
+    (status == 0).then_some(OwnStack {
+        low: address.addr(),
+        size,
+    })
 }
 
 /// Whether a fault at this address is a touch of the guard area below the stack.

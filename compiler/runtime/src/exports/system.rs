@@ -7,22 +7,43 @@ use asterion_runtime_io as io;
 use asterion_runtime_io::machine::{clock, env, input, random, zones};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
+use asterion_runtime_tasks as tasks;
+use asterion_runtime_tasks::Request;
 use asterion_runtime_values::text;
 
-pub(crate) extern "C" fn ast_print_line(text: u64) {
-    console::print(text::bytes(text), console::Ending::Line);
+use crate::coverage;
+use crate::stopping;
+
+pub(crate) extern "C" fn ast_reached(point: u64) {
+    coverage::reached(point);
 }
 
-pub(crate) extern "C" fn ast_print(text: u64) {
-    console::print(text::bytes(text), console::Ending::Nothing);
+pub(crate) extern "C" fn ast_print_line(text: u64) -> Pair {
+    print(text, console::Ending::Line)
 }
 
-pub(crate) extern "C" fn ast_print_error_line(text: u64) {
+pub(crate) extern "C" fn ast_print(text: u64) -> Pair {
+    print(text, console::Ending::Nothing)
+}
+
+/// Writes text to standard output. If it is lost, the program stops (PRG-11).
+fn print(text: u64, ending: console::Ending) -> Pair {
+    match console::print(text::bytes(text), ending) {
+        Ok(()) => {}
+        Err(console::Lost::Closed) => stopping::ask(Request::Signal(libc::SIGPIPE)),
+        Err(console::Lost::Failed) => stopping::ask(Request::LostOutput),
+    }
+    tasks::after_writing()
+}
+
+pub(crate) extern "C" fn ast_print_error_line(text: u64) -> Pair {
     console::print_error_line(text::bytes(text));
+    tasks::after_writing()
 }
 
-pub(crate) extern "C" fn ast_print_error(text: u64) {
+pub(crate) extern "C" fn ast_print_error(text: u64) -> Pair {
     console::print_error(text::bytes(text));
+    tasks::after_writing()
 }
 
 pub(crate) extern "C" fn ast_is_output_terminal() -> u64 {
@@ -75,6 +96,10 @@ pub(crate) extern "C" fn ast_zone_offset(name: u64, seconds: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_inspect_tasks() -> u64 {
     inspect::tasks()
+}
+
+pub(crate) extern "C" fn ast_debugger_tasks() -> u64 {
+    text::new(&tasks::tasks_for_debugger())
 }
 
 pub(crate) extern "C" fn ast_inspect_processor(millis: u64) -> Pair {

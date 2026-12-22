@@ -1,9 +1,9 @@
-//! Serves the page of `examples/notes_components`, which has an address for each page: `/`, and
-//! `/notes/3` for one note. Each address of its routes gets `index.html` with the first page of
-//! that address in it, written by the page's own components with `render.first_page`. The first
-//! calls of the page, the list and the stats, are answered here, in this process, by
-//! `routes.serving`, the handler that answers them over HTTP. The answers go into the page with the
-//! HTML, and the script of the page starts from them instead of sending the calls again.
+/// Serves the page of `examples/notes_components`, which has an address for each page: `/`, and
+/// `/notes/3` for one note. Each address of its routes gets `index.html` with the first page of
+/// that address in it, written by the page's own components with `render.first_page`. The first
+/// calls of the page, the list and the stats, are answered here, in this process, by
+/// `routes.serving`, the handler that answers them over HTTP. The answers go into the page with the
+/// HTML, and the script of the page starts from them instead of sending the calls again.
 
 import std/async with Async
 import std/http with Http, HttpParts, Request, Response

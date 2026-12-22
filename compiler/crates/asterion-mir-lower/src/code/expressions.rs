@@ -16,13 +16,22 @@ impl Lowering<'_, '_> {
     /// Lowers an expression, and gives back the local with its value. The locals that are made for
     /// it know its place.
     pub(crate) fn expression(&mut self, id: ExprId) -> Lowered<Valued> {
+        self.at_code(id, |this| this.expression_here(id))
+    }
+
+    /// Lowers something that belongs to the place of an expression.
+    pub(crate) fn at_code<T>(
+        &mut self,
+        id: ExprId,
+        lower: impl FnOnce(&mut Self) -> Lowered<T>,
+    ) -> Lowered<T> {
         let place = self.body.places.of_code(id);
         let site = place.map(|(place, listed)| self.context.site(place, listed));
         let site = site.transpose()?;
         let around = mem::replace(&mut self.at, site);
-        let value = self.expression_here(id);
+        let lowered = lower(self);
         self.at = around;
-        value
+        lowered
     }
 
     fn expression_here(&mut self, id: ExprId) -> Lowered<Valued> {
@@ -171,7 +180,7 @@ impl Lowering<'_, '_> {
             Literal::Float(text, float) => (Ty::Float(*float), float_bits(text, *float)?),
             Literal::Char(character) => (Ty::Char, u64::from(u32::from(*character))),
             Literal::Bool(value) => (Ty::Bool, u64::from(*value)),
-            Literal::Unit => (Ty::Unit, 0),
+            Literal::Unit => return self.unit_value(),
             Literal::String(text) => {
                 let text = self.context.text(text)?;
                 return self.assign("text", Ty::String, Value::Static(text));
@@ -218,13 +227,14 @@ impl Lowering<'_, '_> {
                 continue;
             }
             let value = self.expression(step.value)?;
-            self.bind_pattern(step.pattern, &value)?;
+            self.at_code(step.value, |this| this.bind_pattern(step.pattern, &value))?;
         }
-        let value = self.expression(value)?;
+        let result = self.expression(value)?;
+        let result = self.last_of_block(value, result)?;
         if has_deferred {
             self.end_deferred()?;
         }
-        Ok(value)
+        Ok(result)
     }
 
     /// `loop { ... }`

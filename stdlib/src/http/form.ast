@@ -1,6 +1,6 @@
-//! Forms with files (`multipart/form-data`, RFC 7578): read in parts, so that a file is never all in
-//! memory, and written. `http.each_part` reads the form of a request, and `http.with_form_parts` sends
-//! one.
+/// Forms with files (`multipart/form-data`, RFC 7578): read in parts, so that a file is never all in
+/// memory, and written. `http.each_part` reads the form of a request, and `http.with_form_parts` sends
+/// one.
 
 import std/random with Random
 

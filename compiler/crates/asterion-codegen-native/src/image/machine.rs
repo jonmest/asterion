@@ -3,7 +3,7 @@
 use std::fmt::Write;
 
 use asterion_abi::Machine;
-use asterion_mir::{Program, SiteId};
+use asterion_mir::{FunctionId, Program, Site, SiteId};
 use cranelift_codegen::binemit::Reloc;
 use cranelift_codegen::control::ControlPlane;
 use cranelift_codegen::ir::{ExternalName, Function, UserFuncName};
@@ -12,11 +12,12 @@ use cranelift_codegen::settings::{self, Configurable};
 use cranelift_codegen::{CompiledCode, Context, FinalizedRelocTarget};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
+use crate::debug::{self, Built, Code, Start, Watched};
 use crate::function::{RESULTS, Translator, signature};
 use crate::problem::{self, Made, Problem};
 use crate::symbols::Symbol;
 
-use super::layout::Layout;
+use super::layout::{self, Layout};
 use super::locations::{self, Part};
 use super::placement::{alignment_lead, no_operations};
 
@@ -40,6 +41,8 @@ pub(super) struct Compiled {
     pub(super) references: Vec<Reference>,
     /// The code that has a place, in its order.
     pub(super) lines: Vec<SiteLine>,
+    /// What a debugger has to know, in a program that is built for one.
+    pub(super) code: Option<Code>,
 }
 
 /// A part of the code of a function that has a place in the code of the program.
@@ -63,16 +66,51 @@ pub(super) const FUNCTION_ALIGNMENT: u64 = 32;
 /// # Errors
 /// If Cranelift refuses the code, which is a mistake in the compiler.
 pub fn compile(program: &Program, machine: Machine) -> Result<Vec<u8>, Problem> {
-    let isa = target(machine)?;
+    let compiled = functions(program, machine)?;
+    Layout::new(program, &compiled, machine)?.write(program, &compiled)
+}
+
+/// The executable of a program for a debugger, which begins with the start program `start`. The
+/// program was lowered for one (PRG-76).
+///
+/// # Errors
+/// If Cranelift refuses the code, or the start program is not an executable, which are mistakes in
+/// the compiler.
+pub fn executable_for_debugger(
+    program: &Program,
+    start: &[u8],
+    machine: Machine,
+) -> Result<Vec<u8>, Problem> {
+    let compiled = functions(program, machine)?;
+    let layout = Layout::new(program, &compiled, machine)?;
+    let image = layout.write(program, &compiled)?;
+    let mut built = Vec::new();
+    for (function, start) in compiled.iter().zip(layout.functions()) {
+        let code = function.code.as_ref();
+        built.push(Built {
+            start: *start,
+            bytes: &function.bytes,
+            code: code.ok_or(Problem::Broken("code that no debugger knows"))?,
+        });
+    }
+    let start = Start::read(start)?;
+    let mut bytes = debug::for_debugger(program, &built, &image, &start, machine)?;
+    bytes.extend(layout::trailer(start.image(machine).place, &image));
+    Ok(bytes)
+}
+
+/// The machine code of every function.
+fn functions(program: &Program, machine: Machine) -> Made<Vec<Compiled>> {
+    let target = target(machine, program)?;
     let mut builder_context = FunctionBuilderContext::new();
     let mut compiled = Vec::new();
     for (position, function) in program.functions.iter().enumerate() {
         let index = u32::try_from(position).map_err(problem::too_large)?;
-        let func = translated(program, function, index, &mut builder_context)?;
-        let context = compiled_context(&isa, func, &function.name, Disassembly::No)?;
-        compiled.push(machine_code(&context, machine)?);
+        let (func, watched) = translated(program, function, index, &mut builder_context)?;
+        let context = compiled_context(&target.isa, func, &function.name, Disassembly::No)?;
+        compiled.push(machine_code(&context, &target, watched, &program.sites)?);
     }
-    Layout::new(program, &compiled, machine)?.write(program, &compiled)
+    Ok(compiled)
 }
 
 /// The function in Cranelift IR, before Cranelift changes it.
@@ -81,15 +119,17 @@ fn translated(
     function: &asterion_mir::Function,
     index: u32,
     builder_context: &mut FunctionBuilderContext,
-) -> Made<Function> {
+) -> Made<(Function, Option<Watched>)> {
     let mut func = Function::with_name_signature(
         UserFuncName::user(0, index),
         signature(function.parameters.len(), RESULTS),
     );
     locations::prepare(&mut func);
     let builder = FunctionBuilder::new(&mut func, builder_context);
-    Translator::new(program, function, builder).translate()?;
-    Ok(func)
+    let named = program.names.as_ref();
+    let named = named.and_then(|names| names.functions.get(&FunctionId(index)));
+    let watched = Translator::new(program, function, builder, named).translate()?;
+    Ok((func, watched))
 }
 
 /// The Cranelift IR of every function after Cranelift optimized it, and the instructions it chose
@@ -98,13 +138,13 @@ fn translated(
 /// # Errors
 /// If the MIR is not as the lowering should have made it, or Cranelift refuses the code.
 pub fn clif(program: &Program, machine: Machine) -> Result<String, Problem> {
-    let isa = target(machine)?;
+    let target = target(machine, program)?;
     let mut builder_context = FunctionBuilderContext::new();
     let mut text = String::new();
     for (position, function) in program.functions.iter().enumerate() {
         let index = u32::try_from(position).map_err(problem::too_large)?;
-        let func = translated(program, function, index, &mut builder_context)?;
-        let context = compiled_context(&isa, func, &function.name, Disassembly::Yes)?;
+        let (func, _) = translated(program, function, index, &mut builder_context)?;
+        let context = compiled_context(&target.isa, func, &function.name, Disassembly::Yes)?;
         let machine = context
             .compiled_code()
             .and_then(|code| code.vcode.as_deref())
@@ -141,7 +181,7 @@ pub fn size(program: &Program) -> Result<Size, Problem> {
         instructions: 0,
     };
     for function in &program.functions {
-        let func = translated(program, function, 0, &mut builder_context)?;
+        let (func, _) = translated(program, function, 0, &mut builder_context)?;
         size.blocks += func.layout.blocks().count();
         size.instructions += func
             .layout
@@ -152,16 +192,27 @@ pub fn size(program: &Program) -> Result<Size, Problem> {
     Ok(size)
 }
 
-/// What Cranelift makes code for: the oldest processors of the machine, and code that runs at any
-/// address.
-fn target(machine: Machine) -> Made<OwnedTargetIsa> {
+/// What Cranelift makes code for.
+struct Target {
+    machine: Machine,
+    isa: OwnedTargetIsa,
+}
+
+/// The target for a machine: the oldest processors of the machine, and code that runs at any
+/// address. For a debugger, every line keeps its code.
+fn target(machine: Machine, program: &Program) -> Made<Target> {
     let refused = |message: String| Problem::Refused {
         function: "the target".to_owned(),
         message,
     };
     let mut flags = settings::builder();
+    let optimized = if program.names.is_some() {
+        "none"
+    } else {
+        "speed"
+    };
     let settings = [
-        ("opt_level", "speed"),
+        ("opt_level", optimized),
         ("preserve_frame_pointers", "true"),
         ("machine_code_cfg_info", "true"),
     ];
@@ -175,9 +226,9 @@ fn target(machine: Machine) -> Made<OwnedTargetIsa> {
         Machine::Arm64 => "aarch64-unknown-linux",
     };
     let builder = isa::lookup_by_name(name).map_err(|error| refused(error.to_string()))?;
-    builder
-        .finish(settings::Flags::new(flags))
-        .map_err(|error| refused(error.to_string()))
+    let isa = builder.finish(settings::Flags::new(flags));
+    let isa = isa.map_err(|error| refused(error.to_string()))?;
+    Ok(Target { machine, isa })
 }
 
 /// Whether Cranelift keeps the text of the instructions it chose.
@@ -204,13 +255,18 @@ fn compiled_context(
     Ok(context)
 }
 
-fn machine_code(context: &Context, machine: Machine) -> Made<Compiled> {
+fn machine_code(
+    context: &Context,
+    target: &Target,
+    watched: Option<Watched>,
+    sites: &[Site],
+) -> Made<Compiled> {
     let names = context.func.params.user_named_funcs();
     let code = context.compiled_code().ok_or(Problem::Broken("code"))?;
     // The places of loops matter to processors whose instructions have different lengths.
-    let lead = match machine {
-        Machine::X64 => alignment_lead(code),
-        Machine::Arm64 => 0,
+    let lead = match target.machine {
+        Machine::X64 if watched.is_none() => alignment_lead(code),
+        Machine::X64 | Machine::Arm64 => 0,
     };
     let mut bytes = no_operations(lead);
     bytes.extend_from_slice(code.code_buffer());
@@ -232,13 +288,16 @@ fn machine_code(context: &Context, machine: Machine) -> Made<Compiled> {
     Ok(Compiled {
         bytes,
         references,
-        lines: site_lines(code, lead),
+        lines: site_lines(code, lead, watched.as_ref()),
+        code: watched
+            .map(|watched| Code::new(watched, sites, code, lead, &target.isa))
+            .transpose()?,
     })
 }
 
 /// The code with places in a function that starts after `lead` bytes, in its order, which is also
 /// that in which Cranelift lists the calls.
-fn site_lines(code: &CompiledCode, lead: u32) -> Vec<SiteLine> {
+fn site_lines(code: &CompiledCode, lead: u32, watched: Option<&Watched>) -> Vec<SiteLine> {
     let mut calls = code
         .buffer
         .call_sites()
@@ -251,7 +310,11 @@ fn site_lines(code: &CompiledCode, lead: u32) -> Vec<SiteLine> {
         while let Some(after) = calls.next_if(|after| *after <= place.end) {
             has_calls |= after > place.start;
         }
-        if let Some((site, part)) = locations::read(place.loc) {
+        let found = match watched {
+            Some(watched) => watched.place(place.loc),
+            None => locations::read(place.loc),
+        };
+        if let Some((site, part)) = found {
             lines.push(SiteLine {
                 start: place.start + lead,
                 site,

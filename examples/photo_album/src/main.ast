@@ -1,9 +1,9 @@
-//! A photo album whose photos go from the browser straight to the storage. The service only makes
-//! links, so no photo passes through it.
-//!
-//! `asterion run --target native examples/photo_album` keeps the photos in the folder `photos`. With
-//! the variables `OBJECTS_ADDRESS`, `OBJECTS_BUCKET`, `OBJECTS_KEY`, and `OBJECTS_SECRET`, they are on
-//! a server.
+/// A photo album whose photos go from the browser straight to the storage. The service only makes
+/// links, so no photo passes through it.
+///
+/// `asterion run --target native examples/photo_album` keeps the photos in the folder `photos`. With
+/// the variables `OBJECTS_ADDRESS`, `OBJECTS_BUCKET`, `OBJECTS_KEY`, and `OBJECTS_SECRET`, they are on
+/// a server.
 
 import std/async with Async
 import std/clock with Clock, Duration

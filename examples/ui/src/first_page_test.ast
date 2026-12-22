@@ -1,5 +1,5 @@
-//! Tests of the first page that a server writes: its loads are done in the server, and the page
-//! starts from the same session with the answers that the server wrote into it.
+/// Tests of the first page that a server writes: its loads are done in the server, and the page
+/// starts from the same session with the answers that the server wrote into it.
 
 import std/http with HttpError, Request, Response
 import std/remote

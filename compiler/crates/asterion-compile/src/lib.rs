@@ -25,8 +25,9 @@ pub use code::text::packed::{PackedError, ReadPacked};
 pub use code_view::Code;
 pub use compilation::{
     Compilation, analyze, analyze_with, compile, compile_packages, compile_with,
+    compile_with_coverage,
 };
-pub use files::{Dependency, Origin, Package, Source, Used};
+pub use files::{Dependency, Excerpt, Origin, Package, Source, Used};
 pub use library::{Library, library};
 pub use project::{
     Candidate, CandidateKind, Index, Inlay, InlayKind, Outline, OutlineKind, Referred, RenameEdit,

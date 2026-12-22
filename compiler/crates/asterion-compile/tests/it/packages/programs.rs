@@ -46,6 +46,7 @@ fn packages(text: &str) -> Vec<Package> {
             }
         });
         Package {
+            excerpts: Vec::new(),
             dependencies: dependencies
                 .map(|(name, used)| Dependency {
                     name: name.to_owned(),

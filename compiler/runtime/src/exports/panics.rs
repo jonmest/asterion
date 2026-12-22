@@ -2,8 +2,9 @@
 //! missing element.
 
 use asterion_abi::NumberType;
+use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::objects;
-use asterion_runtime_panics::{caught, failure};
+use asterion_runtime_panics::{caught, failure, trace};
 use asterion_runtime_values::text;
 
 pub(crate) extern "C" fn ast_panic(message: u64) -> u64 {
@@ -12,6 +13,11 @@ pub(crate) extern "C" fn ast_panic(message: u64) -> u64 {
         return message;
     }
     failure::panic(&text::string(message))
+}
+
+pub(crate) extern "C" fn ast_failed_in_test(text: u64) -> u64 {
+    let calls = trace::listed_from(Frame::here());
+    text::new(&format!("{}{calls}", text::string(text)))
 }
 
 pub(crate) extern "C" fn ast_overflow(number: u64, place: u64) -> u64 {

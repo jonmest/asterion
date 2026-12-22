@@ -1,0 +1,60 @@
+import std/async with Async
+import std/clock with Duration
+import std/console with Console
+import std/env with Env
+import std/map with Map
+import std/set with Set
+import orders with Line, Order
+
+effect Log { fn note(text: String) -> Unit }
+
+fn fetch(name: String) -> String does Async, Log {
+  let asked = "GET ${name}"
+  Async.sleep(Duration.millis(20))
+  Log.note(asked)
+  "${name} came"
+}
+
+fn noted[T, E](body: fn() -> T does (Log, E)) -> T does (Console, E) {
+  handle body() {
+    Log.note(text) => {
+      let line = "note: ${text}"
+      Console.print_line(line)
+      resume(())
+    }
+  }
+}
+
+fn values(names: Array[String]) -> f64 {
+  let lines = [
+    Line { name: "tea", count: 2, price: 1.5 },
+    Line { name: "jam", count: 1, price: 4.25 },
+  ]
+  let order = Order { id: 7, lines, state: Sent("Ada", 3) }
+  let pair = (true, 'x', ())
+  let stock = Map.from_array([("tea", 4), ("jam", 9)])
+  let seen = Set.from_array([3, 1])
+  let maybe = Some(-5)
+  let double = fn(n: i32) n * 2
+  let sum = orders.total(order)
+  let first = order.lines.map(fn(line) {
+    let short = line.name
+    short
+  })
+  let known = (pair.0, stock.len(), seen.len(), maybe, double(4), names.len())
+  if known.0 && first.len() > 0 { sum } else { 0.0 }
+}
+
+fn main() -> Unit does Console, Async, Env {
+  let sum = values(Env.args())
+  let top = (orders.biggest(["b", "c", "a"], ""), orders.biggest([3, 9, 4], 0))
+  let all = noted {
+    async.scope(fn(s) {
+      let tasks = ["one", "two"].map(fn(name) s.spawn { fetch(name) })
+      tasks.map(fn(task) task.wait())
+    })
+  }
+  Console.print_line("${sum} ${top.0} ${top.1} ${all.join(", ")}")
+  let position = all.len() + 3
+  Console.print_line(all[position])
+}
