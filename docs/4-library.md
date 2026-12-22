@@ -7546,6 +7546,156 @@ fn or_else[T, E, F, X](
 ) -> Result[T, F] does X
 ```
 
+## `std/session`
+Who is signed in: a session for each browser, in a cookie that nobody can read or change, or in a
+store of the program.
+
+```ml
+fn service() -> Array[Route[App]] {
+pages() |> route.around_all(fn(request, next) {
+with session.sealed(session.settings(key), request)
+next()
+})
+}
+
+fn me(_request: Request) -> Response does Session[Name] {
+match Session.current() {
+Some(found) => http.response(200, "you are ${found.value}")
+None => http.redirect(303, "/sign-in")
+}
+}
+```
+
+Works only in native programs (`[PKG-03]`).
+
+```ml
+/// How sessions are kept. `settings` makes one, to change with `with`.
+pub type Settings = {
+  /// The secret of the service, as `crypto.key_from_text` reads it.
+  key: Key,
+  /// Keys that were used before, whose sessions still count.
+  older_keys: Array[Key],
+  /// The name of the cookie. Over `https` it has `__Host-` in front, with which a browser takes it
+  /// only from this host.
+  name: String,
+  /// A session ends when it was not used for this long.
+  idle: Duration,
+  /// A session ends this long after it started, however often it is used.
+  longest: Duration,
+  /// Whether the browser sends the cookie only over `https`. A service that is asked with `http` on
+  /// this machine, as during development, needs `false` for some browsers.
+  is_secure: Bool,
+  /// With `Strict`, somebody who follows a link from another site, or comes back from signing in
+  /// there, is not signed in on the first page.
+  same_site: SameSite,
+}
+  deriving (Debug)
+// Traits: Eq, Debug
+
+/// Somebody who is signed in.
+pub type SignedIn[T] = {
+  /// Who it is: the text that `start` was given.
+  person: String,
+  /// What the program keeps with it.
+  value: T,
+  /// When they signed in.
+  started: Time,
+  /// The name of the session: the `id` that a store has for it, which is no secret. A program can end
+  /// what belongs to a session with it, such as a stream.
+  id: String,
+}
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The session of the browser that sent the request. `T` is what the program keeps with it, such as
+/// a name, or `Unit` for nothing. `sealed` and `stored` are its handlers. What they do is in the
+/// cookies of the answer, so an answer in parts has to begin after it.
+pub effect Session[T] {
+  /// Who is signed in.
+  fn current() -> Option[SignedIn[T]]
+  /// Signs `person` in, who is always the same text for the same account. The session has a new name,
+  /// so that nobody who knew the old one gets in with it.
+  fn start(person: String, value: T) -> Unit
+  /// Keeps another value with the session, if there is one.
+  fn change(value: T) -> Unit
+  /// Signs the person out in this browser.
+  fn stop() -> Unit
+  /// A text for a hidden field `form_token` of a form, which only a page of this service can have. It
+  /// is another one each time.
+  fn form_token() -> String
+  /// Whether `text` is a text of `form_token` for this browser.
+  fn is_form_token(text: String) -> Bool
+}
+
+/// A session as a store keeps it.
+pub type Kept = {
+  person: String,
+  /// The value of the program, as JSON.
+  value: String,
+  started: Time,
+  used: Time,
+  /// From when on it does not count and can be deleted.
+  ends: Time,
+}
+  deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
+
+/// Where a program keeps its sessions, such as a table of a database. `id` is a digest, so that who
+/// reads the store cannot sign in with it. `in_memory` is a handler for tests and for one process.
+pub effect SessionStore {
+  fn find(id: String) -> Option[Kept]
+  fn add(id: String, record: Kept) -> Unit
+  /// Changes the value, if the session is still there.
+  fn change(id: String, value: String) -> Unit
+  /// Notes that it was used, if it is still there.
+  fn renew(id: String, used: Time, ends: Time) -> Unit
+  fn delete(id: String) -> Unit
+  /// Deletes all sessions of a person, which signs them out everywhere, as after a new password.
+  fn delete_all(person: String) -> Unit
+}
+```
+
+```ml
+/// The usual settings: 14 days without use, 90 days in all, and a cookie that only `https` carries.
+fn settings(key: Key) -> Settings
+
+/// Refuses with 403 a form that does not come from a page of this service, which has the text of
+/// `Session.form_token` in its field `form_token`, or a script in the header `x-form-token`.
+/// `around.same_site` does the same with what browsers say of where a request comes from, and needs
+/// no field. This one also works where a proxy takes those headers away.
+fn check_form[T](request: Request) -> Unit does Session[T], Fail[Refusal]
+
+/// Runs `body` with the session in the cookie itself, sealed. It needs no store, and has at most
+/// about 2.7 kB of JSON; a longer value fails. Signing out makes the browser forget it, but who took a
+/// copy can use that until its end. `sealed_since` ends such copies, too.
+fn sealed[T: Encode + Decode, E](
+  settings: Settings,
+  request: Request,
+  body: fn() -> Response does (Session[T], E),
+) -> Response does Clock, Random, Fail[String], E
+
+/// `sealed`, but a session that started before the moment that `since` gives for its person does not
+/// count. So a program signs somebody out everywhere when it writes the time of now into the account.
+fn sealed_since[T: Encode + Decode, E](
+  settings: Settings,
+  request: Request,
+  since: fn(String) -> Option[Time] does E,
+  body: fn() -> Response does (Session[T], E),
+) -> Response does Clock, Random, Fail[String], E
+
+/// Runs `body` with the sessions in the store of the program, by a random name in the cookie. A
+/// session that is deleted there is over at once.
+fn stored[T: Encode + Decode, E](
+  settings: Settings,
+  request: Request,
+  body: fn() -> Response does (Session[T], E),
+) -> Response does SessionStore, Clock, Random, E
+
+/// Runs `body` with a store of at most `most` sessions in memory. When it is full, the one that ends
+/// first makes room. They are gone when the program ends.
+fn in_memory[T, E](most: usize, body: fn() -> T does (SessionStore, E)) -> T does E
+```
+
 ## `std/set`
 Sets, which keep values without repeats.  A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are visited in order.
 

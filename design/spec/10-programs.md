@@ -1553,3 +1553,37 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Asking other services:** `with access.to(service)` gives each request below the address of the service a token in the name of the program (`client_credentials`), and no other request. If the service answers 401 to a token of more than 10 seconds, the request goes once more with a new one. `access.renewed` gives the tokens of a person back, or new ones if they end within 30 seconds.
   - **Tests:** `with pretend.connect(there)` runs a provider in the test, at the addresses of any `Provider`. `pretend.agree(answer, subject)` and `pretend.decline(answer)` are what the browser of somebody sends back, `pretend.with_cookies_of` gives a request the cookies of an answer, and `pretend.token_for` makes a token for an API.
   - Only the native target has these modules, as with `std/crypto` (`[PRG-36]`).
+- **[PRG-72]** **Sessions:** `std/session` says who is signed in, for each browser. Code performs the application effect `Session[T]`, where `T` is what the program keeps with a session, and a function around the routes handles it:
+  ```ml
+  fn me(_request: Request) -> Response does Session[Unit] {
+    match Session.current() {
+      Some(found) => http.response(200, "you are ${found.person}")
+      None => http.redirect(303, "/in")
+    }
+  }
+
+  fn service(key: Key) -> Array[Route[(Clock, Random)]] {
+    [route.get("/me", me)] |> route.around(fn(request, next) {
+      with session.sealed(session.settings(key), request)
+      next()
+    })
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `Session.current`, `start`, `change`, `stop` | `fn() -> Option[SignedIn[T]]`, `fn(String, T) -> Unit`, `fn(T) -> Unit`, `fn() -> Unit` |
+  | `Session.form_token`, `is_form_token` | `fn() -> String`, `fn(String) -> Bool` |
+  | `settings` | `fn(Key) -> Settings` |
+  | `sealed[T: Encode + Decode, E]` | `fn(Settings, Request, fn() -> Response does (Session[T], E)) -> Response does (Clock, Random, Fail[String], E)` |
+  | `sealed_since[T: Encode + Decode, E]` | The same with `fn(String) -> Option[Time] does E` after the request |
+  | `stored[T: Encode + Decode, E]` | The same as `sealed` with `SessionStore` in place of `Fail[String]` |
+  | `check_form[T]` | `fn(Request) -> Unit does (Session[T], Fail[Refusal])` |
+  | `in_memory[T, E]` | `fn(usize, fn() -> T does (SessionStore, E)) -> T does E` |
+
+  - **Where a session is:** `sealed` puts all of it into the cookie, sealed with a key that comes from that of the service, so no store is needed. A cookie of more than 3900 bytes fails. `stored` puts 32 random bytes into the cookie, and the session goes to `SessionStore`, which the program handles, as with a table of its database. A store sees only the SHA-256 digest of these bytes as `id`, so who reads it cannot sign in.
+  - **Time:** A session ends after 14 days without use, and after 90 days in any case. It is renewed at most once in each 24th part of `idle`, so most answers set no cookie. `older_keys` are keys that still open what they sealed.
+  - **Starting and ending:** `start` gives the session a new name each time, so a name that somebody knew before is worth nothing. `stop` ends it in the store and in the browser. A copy of a sealed cookie counts until its end, unless `sealed_since` is given the moment from which on the sessions of a person count. `SessionStore.delete_all(person)` signs a person out everywhere.
+  - **The cookie** is `__Host-session`, which only this host can set, with `Secure`, `HttpOnly`, and `SameSite=Lax`, and `session` without `Secure` if `is_secure` is `false`. An answer that sets it has `cache-control: private`, unless it says something else. An answer in parts begins after `start` or `stop`, or the browser does not hear of them.
+  - **Forms:** `Session.form_token()` is a text for a hidden field `form_token`, and `check_form` refuses with 403 a form that does not have one for the same browser. The text is another one each time. It also works for somebody who is not signed in, whose browser gets a cookie for it. `around.same_site` (`[PRG-61]`) needs no field, and is enough where the headers of browsers arrive.
+  - A value that does not fit `T` any more, as after an update, is as if nobody were signed in.

@@ -64,6 +64,7 @@
     | `std/oauth/shared` | `native` |
     | `std/oauth/sign_in` | `native` |
     | `std/postgres` | `native` |
+    | `std/session` | `native` |
     | `std/settings` | `native` |
     | `std/foreign` | `browser` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |

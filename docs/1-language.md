@@ -1098,6 +1098,122 @@ fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenE
 
 When another system says which algorithm, which nonce, or which form of a key it wants, the modules `aead`, `digest`, `keys`, `signature`, and `agreement` below `std/crypto` have each of these to choose. A page has only `std/crypto/encoding`, with bytes as text and `is_same`.
 
+### Signing In
+`std/session` says who is signed in. A function around the routes gives them the effect `Session[T]`, where `T` is what the program keeps with a session, or `Unit` for nothing more than the person:
+
+```ml
+import std/clock with Clock
+import std/crypto with Key
+import std/http with Refusal, Request, Response, Route
+import std/http/route
+import std/random with Random
+import std/session with Session
+
+fn me(_request: Request) -> Response does Session[Unit] {
+  match Session.current() {
+    Some(found) => http.response(200, "you are ${found.person}")
+    None => http.redirect(303, "/in")
+  }
+}
+
+fn leave(_request: Request) -> Response does Session[Unit] {
+  Session.stop()
+  http.redirect(303, "/")
+}
+
+fn service(key: Key) -> Array[Route[(Clock, Random)]] {
+  [route.get("/me", me), route.post("/leave", leave)]
+    |> route.around(fn(request, next) {
+      with session.sealed(session.settings(key), request)
+      next()
+    })
+}
+```
+
+`Session.start(person, value)` signs somebody in, after a password was right or a provider said who it is. `sealed` keeps all in a cookie that only the service can read. `session.stored` keeps sessions in a store of the program, which handles `SessionStore` with a few lines for its database. Then a session is over at once when it is deleted there, and `SessionStore.delete_all(person)` signs somebody out everywhere.
+
+A page with a form puts `Session.form_token()` into a hidden field `form_token`, and the route of the form begins with `session.check_form(request)`. So no other site can send the form with the session of a person. Where browsers reach the service without a proxy that changes headers, `with around.same_site(request, [])` does the same without a field.
+
+`std/oauth` signs people in with an account that they have elsewhere, at Google, Microsoft, GitHub, Apple, Auth0, a Keycloak of your own, or another provider of OpenID Connect:
+
+```ml
+import std/clock with Clock
+import std/crypto with Key
+import std/http with Route
+import std/oauth with OAuth
+import std/oauth/providers
+import std/oauth/sign_in
+import std/random with Random
+import std/session with Session
+
+fn routes(
+  id: String,
+  secret: String,
+  key: Key,
+) -> Array[Route[(OAuth, Clock, Random, Session[Unit])]] {
+  let app = oauth.app(providers.google(), id, secret)
+  let google = sign_in.at(app, "https://shop.example.com/in/back", key)
+  sign_in.routes(google, "/in", fn(_, found) match found {
+    Ok(found) => {
+      Session.start(found.person.key(), ())
+      http.redirect(303, found.to)
+    }
+    Err(Cancelled) => http.redirect(303, "/")
+    Err(problem) => Fail.raise(sign_in.refusal(problem))
+  })
+}
+```
+
+A link to `/in?to=/orders` leads to the provider and back to `/orders`. The provider needs `https://shop.example.com/in/back` in its list. `main` writes `with oauth.connect` once, around the server. `person.key()` says who somebody is. An address for e-mail does not: it can go to somebody else, and only `has_checked_email` says that the provider looked.
+
+A test needs no provider. `with pretend.connect(there)` of `std/oauth/pretend` runs one in the test, and `pretend.agree(answer, "ada")` is what the browser of Ada sends back.
+
+An API that others call with tokens puts `api.checked` around its routes. A route says what it needs, and who asks is in `Bearer.access()`:
+
+```ml
+import std/clock with Clock
+import std/http with Refusal, Request, Response, Route
+import std/http/route
+import std/oauth with OAuth
+import std/oauth/api with Bearer
+import std/oauth/providers
+
+fn place(_request: Request) -> Response does Bearer, Fail[Refusal] {
+  api.needs("orders:write")
+  http.response(201, "for ${Bearer.access().subject.unwrap_or("nobody")}")
+}
+
+fn orders() -> Array[Route[(OAuth, Clock)]] {
+  let guard = api.guard(providers.openid("https://id.example.com"), "https://orders.example.com")
+  [route.post("/orders", place)]
+    |> route.around(fn(request, next) {
+      with api.checked(guard, request)
+      next()
+    })
+}
+```
+
+The other side gets its tokens with `std/oauth/access`. All requests below the address of the service have one, which is renewed before it ends:
+
+```ml
+import std/async with Async
+import std/clock with Clock
+import std/http with Http, HttpError
+import std/http/client
+import std/oauth with App, OAuth
+import std/oauth/access
+
+type Order = { id: i64 } deriving (Decode)
+
+fn all_orders(app: App) -> Array[Order] does OAuth, Http, Async, Clock, Fail[HttpError] {
+  let orders = access.service(app, "https://orders.example.com", ["orders:read"])
+  with access.to(orders)
+  client.at(orders.address).get("/orders")
+}
+```
+
+A program for the command line uses `access.on_device`, which shows a code and an address, and waits until the person agreed there.
+
 ### Smaller Bytes and Zip Files
 `std/compress` makes bytes smaller, and `unpack` brings them back. `Gzip` is the form that everything reads, `Zstd` is fast, and `Brotli` makes text the smallest:
 
@@ -1374,7 +1490,7 @@ export BOARD_ADDRESS=0.0.0.0:8443 BOARD_FILES=page BOARD_DATA=/var/lib/board.jso
 BOARD_CERTIFICATE=cert.pem BOARD_KEY=key.pem ./board_service
 ```
 
-The example also shows accounts. `password.hash` of `std/crypto/password` makes the text to keep instead of a password, and `password.matches` compares a password with it. Whoever signs in gets a random token in a cookie that scripts cannot read, and the service finds the name for it with `Caller` in each call. The checks of a name, a password, and a title are functions of `board_api`, so the page says at once what the service would refuse.
+The example also shows accounts. `password.hash` of `std/crypto/password` makes the text to keep instead of a password, and `password.matches` compares a password with it. Whoever signs in gets a session of `std/session`, which the service keeps with its other data. `elsewhere.ast` adds signing in at a provider of OpenID Connect, if the environment names one. The checks of a name, a password, and a title are functions of `board_api`, so the page says at once what the service would refuse.
 
 ### A service that calls another service
 `examples/orders` is a service whose own code calls another service, `examples/stock`. Each of the two APIs is an effect in a package of its own, `stock_api` and `orders_api`, next to its `api`:

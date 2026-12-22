@@ -288,6 +288,10 @@ const LIBRARY: &[(&str, &str)] = &[
         include_str!("../../../../../stdlib/src/oauth/sign_in.ast"),
     ),
     (
+        "std/session",
+        include_str!("../../../../../stdlib/src/session.ast"),
+    ),
+    (
         "std/cache",
         include_str!("../../../../../stdlib/src/cache.ast"),
     ),
