@@ -15,6 +15,8 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process};
 
+use crate::build::native;
+
 /// The name of the hidden command.
 pub(crate) const COMMAND: &str = "keep-while-open";
 
@@ -47,10 +49,9 @@ pub(crate) fn keep(arguments: &ArgMatches, err: &mut impl Write) -> io::Result<E
     let Some((name, arguments)) = program.split_first() else {
         return Ok(ExitCode::FAILURE);
     };
-    let started = Command::new(name)
-        .args(arguments)
-        .stdin(Stdio::null())
-        .spawn();
+    let mut command = Command::new(name);
+    command.args(arguments).stdin(Stdio::null());
+    let started = native::with_this(&mut command).spawn();
     let mut service = match started {
         Ok(service) => service,
         Err(error) => {

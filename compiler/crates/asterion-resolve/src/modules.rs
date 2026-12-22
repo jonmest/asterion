@@ -7,4 +7,5 @@ pub(crate) mod module_scope;
 pub(crate) mod names;
 pub(crate) mod packages;
 pub(crate) mod suggest;
+pub(crate) mod targets;
 pub(crate) mod unused;

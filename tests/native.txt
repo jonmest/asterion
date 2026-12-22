@@ -1,7 +1,7 @@
-# The conformance programs that the native target runs as JavaScript does (decision 0029). The
-# test native_programs_do_what_javascript_does runs each on both targets. Paths are below
-# tests/conformance. Add a file once it passes; `cargo xtask ratchet` then lowers the number of
-# conformance files not on the native target.
+# The conformance programs that the native target runs (decision 0029). The test
+# native_programs_do_what_javascript_does runs each on both targets. Those in the folder native use what
+# a browser does not have, and are not here. Paths are below tests/conformance. Add a file once it passes; `cargo xtask ratchet`
+# then lowers the number of conformance files not on the native target.
 effects/EFF_01_effect_operations.ast
 effects/EFF_02_clauses_of_generic_operations.ast
 effects/EFF_02_clauses_that_name_operation_types.ast
@@ -191,9 +191,6 @@ programs/PRG_09_handler_functions.ast
 programs/PRG_10_library_effects.ast
 programs/PRG_11_console.ast
 programs/PRG_11_printing_any_value.ast
-programs/PRG_12_env.ast
-programs/PRG_13_files.ast
-programs/PRG_13_saving_whole_files.ast
 programs/PRG_14_checked_duration_addition.ast
 programs/PRG_14_checked_durations.ast
 programs/PRG_14_clock.ast
@@ -206,13 +203,7 @@ programs/PRG_16_headers_and_urls.ast
 programs/PRG_16_http.ast
 programs/PRG_16_method_names.ast
 programs/PRG_16_whole_answers_have_a_limit.ast
-programs/PRG_17_net.ast
-programs/PRG_18_failing_request_functions.ast
-programs/PRG_18_guide_examples.ast
 programs/PRG_18_json_and_redirect.ast
-programs/PRG_18_tls_server.ast
-programs/PRG_18_web_server.ast
-programs/PRG_19_bodies_in_parts.ast
 programs/PRG_20_a_page_and_its_service.ast
 programs/PRG_20_an_api_as_an_effect.ast
 programs/PRG_20_derived_and_written_calls_are_the_same.ast
@@ -239,24 +230,18 @@ programs/PRG_23_derived_exchange_and_listen.ast
 programs/PRG_23_one_problem_for_both_kinds.ast
 programs/PRG_24_answer_refuses_a_stream_first.ast
 programs/PRG_24_derived_and_written_streams_are_the_same.ast
-programs/PRG_24_heartbeat.ast
 programs/PRG_24_listening_page.ast
 programs/PRG_24_live_values.ast
 programs/PRG_24_reading_events.ast
 programs/PRG_24_stream_ends_in_the_middle_of_an_event.ast
 programs/PRG_24_values_over_time.ast
-programs/PRG_28_database.ast
-programs/PRG_31_messages.ast
 programs/PRG_33_log.ast
 programs/PRG_33_text_from_outside.ast
 programs/PRG_34_metrics.ast
 programs/PRG_35_traces.ast
 programs/PRG_36_bytes_as_text.ast
 programs/PRG_42_exit_codes.ast
-programs/PRG_52_commands.ast
-programs/PRG_52_options.ast
 programs/PRG_53_paths.ast
-programs/PRG_57_numbers_as_metrics.ast
 programs/value_source.ast
 same_names/MOD_08_traits_with_one_name.ast
 same_names/TYP_23_hidden_traits.ast
@@ -341,7 +326,6 @@ types/TYP_55_rounding_and_dividing_exact_numbers.ast
 types/TYP_55_the_one_form_of_exact_numbers.ast
 types/TYP_56_json_text_at_the_edges.ast
 types/TYP_56_json_values.ast
-types/TYP_56_places_as_data.ast
 types/TYP_57_numbers_of_characters.ast
 types/TYP_58_asking_options_and_results.ast
 types/TYP_59_options_and_results.ast
@@ -358,6 +342,5 @@ types/TYP_63_checked_clamp.ast
 types/TYP_63_float_functions.ast
 types/TYP_63_integer_functions.ast
 types/TYP_64_zero_divisors.ast
-types/TYP_65_values_from_outside.ast
 types/messages.ast
 programs/PRG_50_csv.ast

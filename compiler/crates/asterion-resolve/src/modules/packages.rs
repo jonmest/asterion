@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use asterion_span::{FileId, UnorderedMap};
 
 use crate::modules::layers::Layer;
+use crate::modules::targets::PackageTargets;
 
 /// The module that `import name` stands for, if `name` is a dependency (PKG-05).
 const LIB: &str = "lib";
@@ -35,7 +36,7 @@ impl PackageId {
 pub struct Modules {
     files: BTreeMap<(PackageId, String), FileId>,
     owners: UnorderedMap<FileId, PackageId>,
-    names: BTreeMap<PackageId, String>,
+    pub(super) names: BTreeMap<PackageId, String>,
     /// The files in the `tests/` folder next to `src/` (MOD-03).
     tests: UnorderedMap<FileId, ()>,
     dependencies: BTreeMap<(PackageId, String), PackageId>,
@@ -45,6 +46,8 @@ pub struct Modules {
     for_tests: BTreeSet<(PackageId, String)>,
     /// The layers of each package (PKG-09).
     pub(super) layers: BTreeMap<PackageId, Vec<Layer>>,
+    /// The targets of each package (PKG-03).
+    pub(super) targets: BTreeMap<PackageId, PackageTargets>,
 }
 
 /// The line of `[dependencies]` that would let a package import another package of the program.

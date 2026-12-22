@@ -1,0 +1,95 @@
+//! Links that a program makes and answers itself, and tests with a storage in memory.
+
+import std/clock with Clock, Duration, Time
+import std/http with Request, Response
+import std/objects with Link, ObjectError, Objects, Purpose, about
+import std/objects/links with Links
+import std/objects/memory
+
+fn made() -> Links { links.at("http://localhost/files", "0123456789abcdef".to_bytes()) }
+
+/// Runs `body` at a time in seconds.
+fn at[T, E](seconds: i64, body: fn() -> T does (Clock, E)) -> T does E {
+  handle body() { Clock.now() => resume(Time.from_unix_millis(seconds * 1000)) }
+}
+
+fn link(purpose: Purpose) -> Link {
+  with at(100)
+  links.make(made(), purpose, Duration.seconds(60))
+}
+
+/// The request that a browser sends to a link: with its path and not the whole URL.
+fn use_link(link: Link, body: String) -> Request {
+  let request = http.request(link.method, link.url.replace("http://localhost", ""))
+  { request with headers: link.headers, body: body.to_bytes() }
+}
+
+fn answer(request: Request, seconds: i64) -> Response does Objects {
+  with at(seconds)
+  links.answer(made(), request)
+}
+
+fn upload(size: Option[u64]) -> Link {
+  link(UploadWhole { key: "a", about: about("text/plain"), only: IfAbsent, size })
+}
+
+test "a link writes and reads an object until its time is over" {
+  with memory.keep
+  let up = upload(Some(3))
+  assert(answer(use_link(up, "tea"), 160).status == 403)
+  assert(answer(use_link(up, "teas"), 159).status == 403)
+  assert(answer(use_link({ up with headers: [] }, "tea"), 159).status == 403)
+  assert(objects.find("a") == None)
+  assert(answer(use_link(up, "tea"), 159).status == 200)
+  assert(answer(use_link(up, "tea"), 159).status == 412)
+  assert(objects.get("a").text() == "tea")
+  let down = link(Download { key: "a", save_as: Some("ä.txt") })
+  let given = answer(use_link(down, ""), 159)
+  assert(given.status == 200)
+  assert(given.text() == "tea")
+  assert(given.header("content-type") == Some("text/plain"))
+  assert(
+    given.header("content-disposition")
+      == Some("attachment; filename=\"_.txt\"; filename*=UTF-8''%C3%A4.txt"),
+  )
+  assert(answer(use_link({ down with method: Put }, "x"), 159).status == 403)
+  assert(answer(use_link(link(Download { key: "b", save_as: None }), ""), 159).status == 404)
+}
+
+test "a link that somebody else made or changed" {
+  with memory.keep
+  let up = upload(None)
+  let other = links.at("http://localhost/files", "another secret!!".to_bytes())
+  let foreign = at(100) { other.make(Download { key: "a", save_as: None }, Duration.seconds(60)) }
+  for link in [
+    foreign,
+    { up with url: up.url.replace("link=", "link=x") },
+    { up with url: "http://localhost/files" },
+  ] {
+    assert(answer(use_link(link, "tea"), 101).status == 403)
+  }
+}
+
+test "parts by links" {
+  with memory.keep
+  let upload = Objects.begin("large", about("text/plain"))
+  for (number, text) in [(1, "te"), (2, "a")] {
+    let link = link(UploadPart { upload, number, size: None })
+    assert(answer(use_link(link, text), 101).status == 200)
+  }
+  Objects.finish(upload, Objects.parts(upload), Always)
+  assert(objects.get("large").text() == "tea")
+}
+
+/// A function of a program that is tested without a server.
+fn rename(from: String, to: String) -> Unit does Objects, Fail[ObjectError] {
+  objects.copy(from, to)
+  objects.delete(from)
+}
+
+test "a program is tested in memory" {
+  with memory.keep
+  objects.put("a", "tea".to_bytes(), about("text/plain"))
+  rename("a", "b")
+  assert(objects.page(objects.search("")).items.map(fn(item) item.key) == ["b"])
+}

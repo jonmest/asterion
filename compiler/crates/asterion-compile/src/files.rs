@@ -1,7 +1,7 @@
 //! The files of a program, and what can be found out about each one alone.
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
-use asterion_resolve::{Declaration, ItemTree, Layer, Offer, PackageId, SourceMap};
+use asterion_resolve::{Declaration, ItemTree, Layer, Offer, PackageId, PackageTargets, SourceMap};
 use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextRange, TextSize};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
@@ -40,6 +40,8 @@ pub struct Package {
     pub dependencies: Vec<Dependency>,
     /// The layers that its modules belong to (PKG-09).
     pub layers: Vec<Layer>,
+    /// What it is compiled for (PKG-03).
+    pub targets: PackageTargets,
     /// The other packages of the program that it does not depend on, and how it would list them.
     pub offers: Vec<Offer>,
     /// Its files.

@@ -5,9 +5,11 @@ use std::fmt::Write;
 use asterion_syntax::ast::{AstNode, TypeDecl};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
+use super::rules::{OnlyOn, only_on};
 use super::traits::Traits;
 use crate::Result;
 use crate::files::{Repository, TextFile};
+use crate::spec::Rule;
 
 const START: &str = "\
 # The standard library
@@ -55,15 +57,18 @@ struct Listing<'folder> {
     start: &'folder str,
     /// Whether the prelude comes first, and is named as the prelude.
     prelude_first: bool,
+    /// Which targets have a module, for the standard library (PKG-03).
+    rules: &'folder [Rule],
 }
 
-/// The whole page of the standard library.
-pub(super) fn page(repository: &Repository) -> Result<String> {
+/// The whole page of the standard library. `rules` say which targets have a module (PKG-03).
+pub(super) fn page(repository: &Repository, rules: &[Rule]) -> Result<String> {
     let listing = Listing {
         folder: "stdlib/src",
         prefix: "std",
         start: START,
         prelude_first: true,
+        rules,
     };
     page_with(repository, &listing)
 }
@@ -75,6 +80,7 @@ pub(super) fn ui_page(repository: &Repository) -> Result<String> {
         prefix: "ui",
         start: UI_START,
         prelude_first: false,
+        rules: &[],
     };
     page_with(repository, &listing)
 }
@@ -90,7 +96,8 @@ fn page_with(repository: &Repository, listing: &Listing<'_>) -> Result<String> {
     }
     let traits = Traits::collect(files.iter().map(|file| file.text.as_str()));
     for TextFile { path, text } in files {
-        let name = path.strip_prefix("stdlib/src/").unwrap_or(&path);
+        let name = path.strip_prefix(listing.folder).unwrap_or(&path);
+        let name = name.trim_start_matches('/');
         let name = name.strip_suffix(".ast").unwrap_or(name);
         let items = items(&text, &traits);
         if listing.prelude_first && name == "prelude" {
@@ -100,6 +107,9 @@ fn page_with(repository: &Repository, listing: &Listing<'_>) -> Result<String> {
         }
         if let Some(about) = about(&text) {
             writeln!(out, "{about}")?;
+        }
+        if let Some(place) = place(name, listing.rules) {
+            write!(out, "\n{place}\n")?;
         }
         if !items.opaque.is_empty() {
             write!(out, "\n{}\n", items.opaque.join("\n"))?;
@@ -111,6 +121,28 @@ fn page_with(repository: &Repository, listing: &Listing<'_>) -> Result<String> {
         }
     }
     Ok(out)
+}
+
+/// Which target has the module `name`, such as `crypto/digest`, or its effects, if only one
+/// has them.
+fn place(name: &str, rules: &[Rule]) -> Option<String> {
+    let module = format!("std/{name}");
+    let rows = only_on(rules).into_iter();
+    let rows: Vec<_> = rows.filter(|row| row.module == module).collect();
+    let OnlyOn { target, .. } = rows.first()?;
+    let program = match *target {
+        "browser" => "in the browser",
+        _ => "in native programs",
+    };
+    let effects = rows.iter().filter_map(|row| row.effect);
+    let effects: Vec<_> = effects.map(|effect| format!("`{effect}`")).collect();
+    Some(match effects.split_last() {
+        None => format!("Works only {program} (`[PKG-03]`)."),
+        Some((last, before)) => format!(
+            "{}, and {last} work only {program} (`[PKG-03]`).",
+            before.join(", ")
+        ),
+    })
 }
 
 /// What the comment at the top of a module says about the module. A `///` comment there is about

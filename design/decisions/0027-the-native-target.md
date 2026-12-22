@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-19
 
-**Status:** Accepted. The sentences that change in other documents are listed at the end, and are changed as each part is built.
+**Status:** Accepted. Node is no place for services any more (`0042-javascript-is-for-the-browser.md`). The sentences that change in other documents are listed at the end, and are changed as each part is built.
 
 ## Context
 Asterion has two targets: JavaScript for the browser, and machine code for services. Node runs services until machine code exists (`0010-javascript-first.md`). The owner wants:

@@ -7,20 +7,18 @@ publish.workspace = true
 
 [dependencies]
 asterion-abi.workspace = true
+asterion-runtime-compress.workspace = true
 asterion-runtime-fibers.workspace = true
 asterion-runtime-io.workspace = true
 asterion-runtime-objects.workspace = true
 asterion-runtime-panics.workspace = true
 asterion-runtime-tasks.workspace = true
 asterion-runtime-values.workspace = true
-brotli-decompressor = { workspace = true, optional = true }
-flate2.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 libc.workspace = true
 rustls = { workspace = true, optional = true }
 rustls-native-certs = { workspace = true, optional = true }
-ruzstd = { workspace = true, optional = true }
 tokio.workspace = true
 tokio-rustls = { workspace = true, optional = true }
 
@@ -29,7 +27,7 @@ tokio-rustls = { workspace = true, optional = true }
 [features]
 default = ["tls", "compression"]
 tls = ["dep:rustls", "dep:rustls-native-certs", "dep:tokio-rustls", "hyper/http2"]
-compression = ["dep:brotli-decompressor", "dep:ruzstd"]
+compression = ["asterion-runtime-compress/full"]
 
 [lints]
 workspace = true

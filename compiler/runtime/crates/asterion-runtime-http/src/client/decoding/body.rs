@@ -1,16 +1,16 @@
 //! The body of an answer, decoded as its parts arrive.
 
-use std::io::{self, BufRead, Read};
+use std::io;
 use std::mem;
 
+use asterion_runtime_compress::{Decoder, Encoding};
 use http_body_util::BodyExt;
-use hyper::body::{Bytes, Frame, Incoming};
+use hyper::body::{Body as _, Bytes, Frame, Incoming};
 
-use super::codings::{Decoder, Encoding};
 use crate::problems::{self, HttpProblem};
 
 /// How large the buffer of one read from a decoder is.
-pub(super) const BUFFER: usize = 32 * 1024;
+const BUFFER: usize = 32 * 1024;
 
 /// How much may come after the end of a decoded body before the client stops reading.
 const MOST_AFTER_THE_END: usize = 64 * 1024;
@@ -33,6 +33,15 @@ impl AnswerBody {
         }
     }
 
+    /// Whether nothing more of the body comes. A body that was decoded says so only when it was read
+    /// to its end.
+    pub(crate) fn is_whole(&self) -> bool {
+        match self {
+            AnswerBody::Plain(body) => body.is_end_stream(),
+            AnswerBody::Decoded(_) => false,
+        }
+    }
+
     /// The next part of the body, or why it could not be read.
     pub(crate) async fn frame(&mut self) -> Option<Result<Frame<Bytes>, HttpProblem>> {
         match self {
@@ -43,87 +52,6 @@ impl AnswerBody {
             },
             AnswerBody::Decoded(decoded) => decoded.frame().await,
         }
-    }
-}
-
-/// The bytes that a decoder may read, which returns `WouldBlock` while more have not come yet.
-pub(super) struct Available {
-    data: Vec<u8>,
-    start: usize,
-    ended: bool,
-}
-
-impl Available {
-    /// A reader with no bytes yet.
-    pub(super) fn new() -> Available {
-        Available {
-            data: Vec::new(),
-            start: 0,
-            ended: false,
-        }
-    }
-
-    /// Adds `bytes` after the bytes not read yet, and lets go of those that were read.
-    pub(super) fn feed(&mut self, bytes: &[u8]) {
-        self.data.drain(..self.start);
-        self.start = 0;
-        self.data.extend_from_slice(bytes);
-    }
-
-    /// The bytes not read yet.
-    pub(super) fn peek(&self) -> &[u8] {
-        self.data.get(self.start..).unwrap_or(&[])
-    }
-
-    /// Says that no more bytes will come.
-    pub(super) fn finish(&mut self) {
-        self.ended = true;
-    }
-
-    /// Whether no more bytes will come.
-    pub(super) fn is_ended(&self) -> bool {
-        self.ended
-    }
-
-    /// Leaves out the next `amount` bytes.
-    pub(super) fn skip(&mut self, amount: usize) {
-        self.start = self.start.saturating_add(amount).min(self.data.len());
-        if self.start == self.data.len() {
-            self.data.clear();
-            self.start = 0;
-        }
-    }
-}
-
-impl Read for Available {
-    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
-        let available = self.fill_buf()?;
-        let count = available.len().min(into.len());
-        let Some(some) = available.get(..count) else {
-            return Ok(0);
-        };
-        let Some(target) = into.get_mut(..count) else {
-            return Ok(0);
-        };
-        target.copy_from_slice(some);
-        self.consume(count);
-        Ok(count)
-    }
-}
-
-impl BufRead for Available {
-    fn fill_buf(&mut self) -> io::Result<&[u8]> {
-        if self.start < self.data.len() {
-            return Ok(self.peek());
-        }
-        if self.ended {
-            return Ok(&[]);
-        }
-        Err(io::Error::from(io::ErrorKind::WouldBlock))
-    }
-
-    fn consume(&mut self, amount: usize) {
-        self.skip(amount);
     }
 }
 
@@ -242,22 +170,5 @@ impl Decoded {
                 Some(Err(error)) => return Some(Err(problems::of_body(&error))),
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Available;
-
-    // [PRG-16]
-    #[test]
-    fn bytes_that_were_read_are_let_go() {
-        let mut input = Available::new();
-        for _ in 0..100 {
-            input.feed(&[1; 10]);
-            input.skip(input.peek().len() - 1);
-        }
-        assert_eq!(input.peek(), [1]);
-        assert!(input.data.len() < 20);
     }
 }

@@ -1,6 +1,6 @@
 # Asterion
 
-A small, strictly typed language for applications, in which the type of every function says what it can do. It compiles to JavaScript, for Node and for pages in a browser, and to executables for Linux.
+A small, strictly typed language for applications, in which the type of every function says what it can do. It compiles services and commands to executables for Linux, and pages to JavaScript for a browser.
 
 ```ml
 /// Somebody who answers questions.
@@ -40,7 +40,7 @@ test "a bill is shared in whole cents" {
 There is no `null`, a function that can fail says so in its type, and nothing changes a value that somebody else holds.
 
 ## Install
-You need Linux, a C compiler, [Rust](https://rustup.rs), [`just`](https://just.systems), and [Node](https://nodejs.org). In a copy of this repository:
+You need Linux, a C compiler, [Rust](https://rustup.rs), [`just`](https://just.systems), and, for the tests of pages, [Node](https://nodejs.org). In a copy of this repository:
 
 ```text
 just install
@@ -60,8 +60,8 @@ This builds a page and the service behind it, and prints an address to open. The
 
 ## What Works
 - **The language**: records, sum types, `match`, generics, traits, effects and handlers, failures, tasks, and channels
-- **Programs**: files, arguments, the clock, random numbers, network connections, an HTTP client, and a web server with TLS and HTTP/2, as JavaScript in Node or as one executable for x86-64 and arm64 Linux
-- **Data**: JSON, exact decimal numbers, Postgres (only in executables), and DynamoDB
+- **Programs**: files, arguments, the clock, random numbers, network connections, an HTTP client, and a web server with TLS and HTTP/2, as one executable for x86-64 or arm64 Linux
+- **Data**: JSON, exact decimal numbers, Postgres, Kafka, and DynamoDB
 - **Pages**: components with state and data, written first by the server if you want, and tested without a browser
 - **Packages**: from folders and Git repositories, with a lock file, and a list of what each one can do
 - **Tools**: formatting, tests, `asterion dev`, and a language server for editors

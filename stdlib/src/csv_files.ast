@@ -1,0 +1,71 @@
+//! Comma-separated values from a file, which is read in parts.
+
+import std/csv with CsvError, FromCsv, Options, Row
+import std/files with File, FileError, Files, Mode
+
+/// The number of bytes read from a file at a time.
+fn chunk_size() -> usize { 65536 }
+
+/// Feeds a file to its parser in parts, and gives the rows. Bytes that end in the middle of a
+/// character wait for the next part.
+fn read_chunks(
+  file: local File,
+  options: Options,
+) -> Array[Row] does (Files, Fail[FileError], Fail[CsvError]) {
+  let mut current = csv.parser(options)
+  let mut rows: Array[Row] = []
+  let mut rest: Array[u8] = []
+  let mut bytes = Files.read(file, chunk_size())
+  while !bytes.is_empty() {
+    let combined = rest.concat(bytes)
+    let (text, leftover) = split_utf8(combined, csv.place(current))
+    let (next, found) = csv.feed(current, text)
+    current = next
+    rows = rows.concat(found)
+    rest = leftover
+    bytes = Files.read(file, chunk_size())
+  }
+  if !rest.is_empty() { Fail.raise(not_text(csv.place(current))) }
+  rows.concat(csv.finish(current))
+}
+
+/// The longest prefix of `bytes` that is UTF-8, and the bytes after it, which may end in the middle
+/// of a character.
+fn split_utf8(bytes: Array[u8], place: (usize, usize)) -> (String, Array[u8]) does Fail[CsvError] {
+  match String.from_bytes(bytes) {
+    Some(text) => (text, [])
+    None => {
+      let len = bytes.len()
+      let mut drop = 1
+      while drop <= 3 && drop <= len {
+        match String.from_bytes(bytes.slice(0, len - drop)) {
+          Some(text) => return (text, bytes.slice(len - drop, len))
+          None => drop = drop + 1
+        }
+      }
+      Fail.raise(not_text(place))
+    }
+  }
+}
+
+fn not_text(place: (usize, usize)) -> CsvError {
+  let (line, column) = place
+  CsvError { line, column: "${column}", problem: "the text is not UTF-8" }
+}
+
+/// Reads a file in parts and gives its rows.
+pub fn read(
+  path: String,
+  options: Options,
+) -> Array[Row] does Files, Fail[FileError], Fail[CsvError] {
+  Files.opened(path, Mode.Read, fn(file) read_chunks(file, options))
+}
+
+/// Reads records of `T` from a file read in parts.
+pub fn read_records[T: FromCsv](
+  path: String,
+  options: Options,
+) -> Array[T] does Files, Fail[FileError], Fail[CsvError] {
+  let rows = read(path, options)
+  rows.map(fn(row) T.from_csv(row))
+}

@@ -5,6 +5,7 @@ mod changes;
 mod describe;
 mod public;
 mod reading;
+pub(crate) mod shapes;
 mod sources;
 mod wire;
 mod wire_changes;

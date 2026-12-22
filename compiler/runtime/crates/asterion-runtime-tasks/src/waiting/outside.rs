@@ -33,6 +33,8 @@ pub(crate) type Abort = Box<dyn FnOnce() + Send>;
 pub enum Work {
     /// A file or folder.
     File,
+    /// The standard input.
+    Input,
     /// A connection of `std/net`.
     Connection,
     /// The next request of a web server.
@@ -58,6 +60,7 @@ impl Work {
     pub(super) fn text(self) -> &'static str {
         match self {
             Work::File => "for a file",
+            Work::Input => "for the standard input",
             Work::Connection => "for a network connection",
             Work::Request => "for a request",
             Work::Answer => "for the answer to a request",

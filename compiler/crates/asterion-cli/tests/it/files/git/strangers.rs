@@ -18,7 +18,7 @@ fn package(name: &str) -> (PathBuf, PathBuf) {
     fs::create_dir_all(shop.join("src")).unwrap();
     fs::create_dir_all(folder.join("home")).unwrap();
     folder::write(&folder.join("home/file"), MINE);
-    let toml = "[package]\nname = \"shop\"\n";
+    let toml = "[package]\nname = \"shop\"\ntargets = [\"browser\"]\n";
     folder::write(&shop.join("asterion.toml"), toml);
     let main = "import std/foreign with IO\n\n\
                 extern \"js\" from \"./page.js\" {\n  fn show() -> Unit does IO\n}\n\n\
@@ -63,7 +63,7 @@ fn a_build_replaces_a_link_and_not_what_it_leads_to() {
     let (shop, home) = package("strangers_files");
     let dist = shop.join("dist");
     fs::create_dir_all(dist.join("foreign")).unwrap();
-    for name in ["main.js", "build.json", "foreign/page.js", "package.json"] {
+    for name in ["main.js", "build.json", "foreign/page.js"] {
         symlink(home.join("file"), dist.join(name)).unwrap();
     }
     // A link to nothing would make a new file there.
@@ -129,7 +129,7 @@ fn the_build_of_an_app_stays_in_its_folder() {
     folder::write(&app.join("page/index.html"), "<p>mine</p>");
     symlink(&home, app.join("dist")).unwrap();
     folder::write(&app.join("page/icon"), "icon");
-    let build = ["build", "--target", "javascript"];
+    let build = ["build"];
     let said = fails(&build, &app);
     assert!(said.contains("app/dist is a link"), "{said}");
     assert_eq!(fs::read_to_string(home.join("page/file")).unwrap(), MINE);

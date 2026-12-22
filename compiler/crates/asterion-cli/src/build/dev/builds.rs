@@ -12,7 +12,7 @@ use crate::build::app::{self, App, Running, Start};
 use crate::build::dev::events::Outcome;
 use crate::build::dev::proxy::Api;
 use crate::build::dev::watch::{Directly, Watched};
-use crate::build::target::Target;
+use crate::packages::search::targets;
 
 /// A package that is built again after its changes.
 struct Part {
@@ -28,7 +28,6 @@ struct Part {
 /// The service of an app.
 struct Service {
     app: App,
-    target: Target,
     part: Part,
     /// The service of the last good build, unless it ended.
     running: Option<Running>,
@@ -78,9 +77,9 @@ impl Service {
     /// Builds the service, and starts it in place of the one that runs, if the build is good.
     fn build(&mut self, library: &Library, err: &mut impl Write) -> io::Result<()> {
         let mut made = None;
-        let (app, target) = (&self.app, self.target);
+        let app = &self.app;
         self.part.outcome = shown(err, |err| {
-            made = app::service(app, target, library, err)?;
+            made = app::service(app, None, library, err)?;
             Ok(made.is_some())
         })?;
         let Some(program) = made else {
@@ -126,7 +125,6 @@ impl Builds {
         let mut page = Part::new(folder, Directly::Watched);
         page.outcome = built(folder, &library, err)?;
         let service = app.map(|app| Service {
-            target: app::usual_target(),
             part: Part::new(&app.service, Directly::Left),
             running: None,
             app,
@@ -137,13 +135,6 @@ impl Builds {
             library,
         };
         if let Some(service) = &mut builds.service {
-            if service.target == Target::JavaScript {
-                writeln!(
-                    err,
-                    "the runtime library of the native target is not here, so the service runs as \
-                     JavaScript"
-                )?;
-            }
             service.build(&builds.library, err)?;
         }
         Ok(builds)
@@ -206,6 +197,10 @@ impl Builds {
 /// Builds the package at `path`, and prints what `asterion build` prints.
 fn built(path: &Path, library: &Library, err: &mut impl Write) -> io::Result<Outcome> {
     shown(err, |err| {
+        if let Some(problem) = targets::not_a_page(path) {
+            writeln!(err, "{problem}")?;
+            return Ok(false);
+        }
         Ok(build::run(path, library, err)? == ExitCode::SUCCESS)
     })
 }

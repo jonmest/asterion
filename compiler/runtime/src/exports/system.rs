@@ -25,11 +25,11 @@ pub(crate) extern "C" fn ast_is_error_terminal() -> u64 {
     u64::from(console::is_error_terminal())
 }
 
-pub(crate) extern "C" fn ast_read_line() -> u64 {
+pub(crate) extern "C" fn ast_read_line() -> Pair {
     input::read_line()
 }
 
-pub(crate) extern "C" fn ast_read_all() -> u64 {
+pub(crate) extern "C" fn ast_read_all() -> Pair {
     input::read_all()
 }
 
@@ -62,7 +62,7 @@ pub(crate) extern "C" fn ast_inspect_memory() -> u64 {
 }
 
 pub(crate) extern "C" fn ast_inspect_numbers() -> u64 {
-    inspect::numbers(&super::postgres::pools())
+    inspect::numbers(&super::clients::pools())
 }
 
 pub(crate) extern "C" fn ast_files_open(path: u64, mode: u64) -> Pair {

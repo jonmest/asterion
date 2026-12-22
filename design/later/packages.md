@@ -12,14 +12,13 @@
 [package]
 name = "shop"
 asterion = "1.0"              # language version the code is written for
-targets = ["native"]          # any of: native, browser, node
 
 [dependencies]
 postgres = "2.1"              # from the registry
 ```
 Until then, each of these keys is an error, so that nobody takes a key for a check that is not there.
 
-- **[PKG-03]** Every module of a package SHALL compile for each of its targets. Using a system effect that a target does not provide is an error when the package is checked, not when someone uses it.
+`[PKG-03]` is in the specification: the targets of a package, and what each target has.
 
 ## 2. Versions
 `[PKG-07]`, `[PKG-08]`, `[PKG-14]`, `[PKG-15]`, `[PKG-17]`, and `[PKG-25]` are in the specification: one version of each package in a program, the lock file, the numbers that a change needs, `asterion update`, and `asterion publish`.
@@ -33,11 +32,11 @@ Until then, each of these keys is an error, so that nobody takes a key for a che
   shop ─┬─ invoices ── json 1.8    used only inside invoices
         └─ reports ─── json 2.3    used only inside reports: both versions are allowed
   ```
-- **More that needs a new number:** With targets and versions of the language, this row would be added to the table of `[PKG-14]`:
+- **More that needs a new number:** With versions of the language, this row would be added to the table of `[PKG-14]`:
 
   | Change | Number |
   |---|---|
-  | Dropping a target, or requiring a newer language version | first |
+  | Requiring a newer language version | first |
 
 ## 3. Layers
 `[PKG-09]` is in the specification.

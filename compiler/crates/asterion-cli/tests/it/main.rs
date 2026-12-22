@@ -5,8 +5,6 @@ mod commands;
 #[cfg(test)]
 mod counts;
 #[cfg(test)]
-mod crypto;
-#[cfg(test)]
 mod explain;
 #[cfg(test)]
 #[expect(clippy::disallowed_methods, reason = "these tests need source files")]
@@ -16,10 +14,10 @@ mod image;
 #[cfg(test)]
 mod install;
 #[cfg(test)]
+mod library;
+#[cfg(test)]
 mod program;
 #[cfg(test)]
 mod random;
-#[cfg(test)]
-mod regex;
 #[cfg(test)]
 mod services;

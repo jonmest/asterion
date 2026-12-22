@@ -1,13 +1,8 @@
-//! More tests of the real `Http` server: failures, limits, ports, and Node output.
+//! More tests of the real `Http` server: failures, limits, and ports.
 
-use std::fs;
 use std::net::{SocketAddr, TcpListener};
-use std::process::{Command, Stdio};
-use std::thread::sleep;
-use std::time::Duration as Time;
 
-use super::basics::{Client, Server, build_folder, run, run_folder, run_within, write_program};
-use crate::files::system::browser;
+use super::basics::{Client, Server, run, run_within, write_program};
 use crate::files::system::deadline::DEADLINE;
 
 // [PRG-18]
@@ -100,8 +95,8 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 "#;
     let server = Server::start("system_web_too_large", source);
     let mut client = Client::connect(server.address);
-    let body = vec![b'x'; LIMIT + 1];
-    client.request("POST", "/big", &[], &body);
+    // The server does not wait for the body, and closes the connection after its answer.
+    client.head("POST", "/big", &[], LIMIT + 1);
     let reply = client.reply();
     assert_eq!(reply.status, 413);
     assert!(reply.body.is_empty());
@@ -224,162 +219,6 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
     assert_eq!(ran.status.code(), Some(0));
 }
 
-// [PRG-18], [PRG-05]
-#[test]
-fn the_built_program_under_node_does_the_same_as_run() {
-    let source = r#"import std/async with Async
-import std/clock with Duration
-import std/console with Console
-import std/http with Http, HttpError, HttpServer, Request, Response
-
-fn handler(request: Request) -> Response {
-  http.response(200, "same ${http.path(request)} ${http.query(request, "x") == Some("a b")}")
-}
-
-fn get_when_ready(url: String, tries: i32) -> String does Async, Http, Fail[HttpError] {
-  match try http.get(url) {
-    Ok(response) => response.text()
-    Err(error) => if tries == 0 {
-      Fail.raise(error)
-    } else {
-      Async.sleep(Duration.millis(10))
-      get_when_ready(url, tries - 1)
-    }
-  }
-}
-
-fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
-  let address = http.address(probe)
-  HttpServer.stop(probe)
-  Console.print_line(address)
-  let answer = async.scope(fn(scope) {
-    scope.start(fn() {
-      let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, handler))
-    })
-    get_when_ready("http://${address}/same?x=a%20b", 1000)
-  })
-  Console.print_line(answer)
-}
-"#;
-    let place = write_program("system_web_built", source);
-    let ran = run_folder(&place);
-    assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
-    let ran_lines: Vec<String> = String::from_utf8(ran.stdout)
-        .unwrap()
-        .lines()
-        .map(str::to_owned)
-        .collect();
-    build_folder(&place);
-    let built = Command::new("node")
-        .arg(place.join("dist/main.js"))
-        .output()
-        .unwrap();
-    assert_eq!(String::from_utf8(built.stderr).unwrap(), "");
-    let built_lines: Vec<String> = String::from_utf8(built.stdout)
-        .unwrap()
-        .lines()
-        .map(str::to_owned)
-        .collect();
-    assert_eq!(ran_lines.len(), 2);
-    assert_eq!(built_lines.len(), 2);
-    assert_eq!(built_lines[1], ran_lines[1]);
-    assert_eq!(built_lines[1], "same /same true");
-}
-
-// [PRG-18], [PRG-06]
-#[test]
-fn listen_fails_with_not_allowed_without_node_http() {
-    let source = r#"import std/console with Console
-import std/http with HttpProblem, HttpServer
-
-fn main() -> Unit does Console, HttpServer {
-  let result = try HttpServer.listen("127.0.0.1:80")
-  let problem = match result {
-    Ok(_) => "ok"
-    Err(error) => match error.problem {
-      HttpProblem.NotAllowed => "NotAllowed"
-      _ => "other"
-    }
-  }
-  Console.print_line(problem)
-}
-"#;
-    let place = write_program("system_web_browser", source);
-    build_folder(&place);
-    let js = fs::read_to_string(place.join("dist/main.js")).unwrap();
-    let wrapper = format!(
-        "const logs = [];\nconst errors = [];\nconst saved = globalThis.process;\n\
-         globalThis.process = undefined;\nconsole.log = (line) => logs.push(line);\n\
-         console.error = (line) => errors.push(line);\n{js}\n\
-         {}\n",
-        browser::capture(1)
-    );
-    let file = place.join("dist/browser.mjs");
-    fs::write(&file, wrapper).unwrap();
-    let ran = Command::new("node").arg(&file).output().unwrap();
-    assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
-    assert_eq!(String::from_utf8(ran.stdout).unwrap(), "NotAllowed::");
-}
-
-// [PRG-18], [PRG-05], [FFI-23]
-#[test]
-fn a_late_panic_closes_an_open_server() {
-    let source = r#"import std/async with Async
-import std/clock with Duration
-import std/console with Console
-import std/foreign with IO
-import std/http with HttpError, HttpServer, Request, Response
-
-extern "js" from "./native.js" {
-  fn later(ms: i32, f: kept fn() -> Unit) -> Unit does IO
-}
-
-fn handler(request: Request) -> Response {
-  let _ = request
-  http.response(200, "ok")
-}
-
-fn main() -> Unit does Async, Console, HttpServer, IO, Fail[HttpError] {
-  let probe = HttpServer.listen("127.0.0.1:0")
-  let address = http.address(probe)
-  HttpServer.stop(probe)
-  Console.print("ready")
-  later(100, fn() panic("cb_boom"))
-  Async.sleep(Duration.seconds(5))
-  http.serve(address, handler)
-}
-"#;
-    let place = write_program("system_web_late_panic", source);
-    fs::write(
-        place.join("src/native.js"),
-        "export const later = (ms, f) => { setTimeout(f, ms); };\n",
-    )
-    .unwrap();
-    build_folder(&place);
-    let mut child = Command::new("node")
-        .arg(place.join("dist/main.js"))
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    for _ in 0..300 {
-        if child.try_wait().unwrap().is_some() {
-            let output = child.wait_with_output().unwrap();
-            assert_eq!(output.status.code(), Some(101));
-            assert_eq!(String::from_utf8(output.stdout).unwrap(), "ready");
-            assert_eq!(
-                String::from_utf8(output.stderr).unwrap(),
-                "panic: cb_boom\n  src/main.ast:21 in a function in main\n"
-            );
-            return;
-        }
-        sleep(Time::from_millis(50));
-    }
-    drop(child.kill());
-    panic!("the program did not stop after the late panic");
-}
-
 // [PRG-18]
 #[test]
 fn an_unknown_method_gives_501_without_reaching_the_program() {
@@ -402,7 +241,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 "#;
     let server = Server::start("system_web_unknown_method", source);
     let mut client = Client::connect(server.address);
-    client.request("PROPFIND", "/unknown", &[], b"body");
+    client.head("PROPFIND", "/unknown", &[], 0);
     let reply = client.reply();
     assert_eq!(reply.status, 501);
     assert!(reply.body.is_empty());
@@ -437,9 +276,9 @@ fn main() -> Unit does Console, HttpServer {
     assert_eq!(output.status.code(), Some(0));
 }
 
-// [PRG-18]
+// [PRG-18], [EFF-35]
 #[test]
-fn a_failing_request_under_another_fail_handler_says_the_path() {
+fn a_failure_that_serve_does_not_handle_ends_it_and_reaches_its_handler() {
     let source = r#"import std/async with Async
 import std/clock with Duration
 import std/console with Console
@@ -472,11 +311,12 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   }
 }
 "#;
-    let server = Server::start("system_web_other_fail_handler", source);
+    let mut server = Server::start("system_web_other_fail_handler", source);
+    let lines = server.lines();
     let mut client = Client::connect(server.address);
-    let failed = client.get("/fail");
-    assert_eq!(failed.status, 500);
-    assert!(failed.body.is_empty());
-    drop(client);
-    assert_eq!(server.stop(), "error: a request failed: /fail\n");
+    // The failure ends `serve`, which closes the connections: nothing is promised about an answer.
+    client.request("GET", "/fail", &[], &[]);
+    let line = lines.recv_timeout(DEADLINE).unwrap();
+    assert_eq!(line, "caught 7");
+    assert_eq!(server.stop(), "");
 }

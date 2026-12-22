@@ -114,6 +114,7 @@ pub(crate) fn run(
         mode: Mode::Keep,
         files,
         trust: program::Trust::Skipped,
+        target: None,
         library,
     };
     let target = program::Target::Program(path);

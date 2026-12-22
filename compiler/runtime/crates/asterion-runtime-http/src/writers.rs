@@ -58,7 +58,7 @@ fn writer(url: &str, gone: Option<Arc<Gone>>) -> (Outgoing, Writer) {
     let body = Outgoing::Parts {
         parts,
         broken: Arc::clone(&broken),
-        watch: gone.map(Watch),
+        watch: gone.map(Watch::new),
     };
     let writer = Writer {
         url: url.to_owned(),

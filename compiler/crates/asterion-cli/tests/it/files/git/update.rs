@@ -113,23 +113,27 @@ fn update_between_equal_versions_checks_a_removed_declaration() {
     assert!(stderr.contains("at least 2.0.0"), "{stderr}");
 }
 
+/// Makes a commit of the version 1.0.0 of `json` with a module for the browser that calls
+/// JavaScript.
+fn commit_with_foreign_code(world: &World) -> String {
+    let folder = world.repository.join("src");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("page.js"), "export const draw = () => {};\n").unwrap();
+    let page = "import std/foreign with IO\n\n\
+                extern \"js\" from \"./page.js\" { fn draw() -> Unit does IO }\n";
+    fs::write(folder.join("page.ast"), page).unwrap();
+    let lines = "version = \"1.0.0\"\ntargets = [\"native\", \"browser\"]\n\
+                 browser_modules = [\"page\"]\n";
+    setup::commit_of(&world.repository, lines, "pub fn answer() -> i32 { 1 }\n")
+}
+
 // [PKG-17]
 #[test]
 fn update_between_equal_versions_checks_new_foreign_code() {
     let world = World::new("git_equal_foreign");
     let base = "pub fn answer() -> i32 { 1 }\n";
     let first = setup::commit_of(&world.repository, "version = \"1.0.0\"\n", base);
-    fs::write(
-        world.repository.join("src/page.js"),
-        "export const draw = () => {};\n",
-    )
-    .unwrap();
-    let foreign = setup::commit_of(
-        &world.repository,
-        "version = \"1.0.0\"\n",
-        "import std/foreign with IO\n\nextern \"js\" from \"./page.js\" { fn draw() -> Unit \
-         does IO }\n\npub fn answer() -> i32 { 1 }\n",
-    );
+    let foreign = commit_with_foreign_code(&world);
     world.depend_on(&first);
     assert_eq!(world.run(), "1\n");
     world.depend_on(&foreign);
@@ -181,15 +185,8 @@ fn moving_back_reports_the_changes_in_the_order_of_the_move() {
 fn moving_back_to_new_foreign_code_is_not_accepted_silently() {
     let world = World::new("git_update_back_foreign");
     let plain = "pub fn answer() -> i32 { 1 }\n";
-    fs::create_dir_all(world.repository.join("src")).unwrap();
-    fs::write(
-        world.repository.join("src/page.js"),
-        "export const draw = () => {};\n",
-    )
-    .unwrap();
-    let foreign = "import std/foreign with IO\n\nextern \"js\" from \"./page.js\" { fn draw() \
-                   -> Unit does IO }\n\npub fn answer() -> i32 { 1 }\n";
-    let earlier = setup::commit_of(&world.repository, "version = \"1.0.0\"\n", foreign);
+    let earlier = commit_with_foreign_code(&world);
+    fs::remove_file(world.repository.join("src/page.ast")).unwrap();
     let later = setup::commit_of(&world.repository, "version = \"1.0.1\"\n", plain);
     world.depend_on(&later);
     assert_eq!(world.run(), "1\n");

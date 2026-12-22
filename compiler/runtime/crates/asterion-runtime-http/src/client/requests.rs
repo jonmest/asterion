@@ -14,7 +14,7 @@ use hyper::header::SET_COOKIE;
 use hyper::{Method, Response};
 use tokio::sync::oneshot;
 
-use super::connections::{self, Unanswered};
+use super::connections::{self, Connection, Leaving, Unanswered};
 use super::decoding::{self, AnswerBody};
 use super::pool::{self, Origin};
 use super::redirects::{self, Asked, Sent};
@@ -29,11 +29,20 @@ use crate::writers::{self, Client};
 /// kept. A longer body closes the connection.
 const DRAINED: usize = 64 * 1024;
 
+/// A mark on an answer whose request asked for a body without an encoding. If it has one all the
+/// same, the program gets it as it came, because that is how the server keeps it.
+#[derive(Debug, Clone, Copy)]
+struct AsItCame;
+
 /// Sends a request, follows the answers that point elsewhere, and waits for the head of the
 /// last answer.
 async fn exchange(mut asked: Asked) -> Result<Response<Incoming>, HttpProblem> {
+    let is_plain = asked.wants_no_encoding();
     for _ in 0..=redirects::MOST {
-        let response = send_once(&mut asked).await?;
+        let mut response = send_once(&mut asked).await?;
+        if is_plain {
+            response.extensions_mut().insert(AsItCame);
+        }
         match redirects::next(asked, &response)? {
             Some(next) => {
                 drain(response);
@@ -55,10 +64,7 @@ async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem>
     let mut request = asked.request()?;
     if let Some(mut kept) = pool::take(&origin) {
         match kept.send(request).await {
-            Ok(response) => {
-                pool::keep(origin, kept);
-                return Ok(response);
-            }
+            Ok(response) => return Ok(carried(origin, kept, response)),
             Err(Unanswered {
                 unsent: Some(unsent),
                 ..
@@ -74,15 +80,34 @@ async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem>
     let mut connection = connections::open(&asked.target).await?;
     let answered = connection.send(request).await;
     let response = answered.map_err(|unanswered| unanswered.problem)?;
-    pool::keep(origin, connection);
-    Ok(response)
+    Ok(carried(origin, connection, response))
+}
+
+/// The answer that came on `connection`, with what closes the connection if the program does not read
+/// the body to its end. The connection is kept once it did.
+fn carried(
+    origin: Origin,
+    connection: Connection,
+    mut response: Response<Incoming>,
+) -> Response<Incoming> {
+    let leaving = connection.leaving();
+    response.extensions_mut().insert(leaving.clone());
+    pool::keep(origin, connection, leaving);
+    response
 }
 
 /// Reads the body of an answer that points elsewhere to its end on the threads of the reactor, so
 /// that its connection can be kept.
 fn drain(response: Response<Incoming>) {
+    let leaving = response.extensions().get::<Leaving>().cloned();
     let body = Limited::new(response.into_body(), DRAINED);
-    drop(reactor::tokio().spawn(async move { drop(body.collect().await) }));
+    drop(reactor::tokio().spawn(async move {
+        if body.collect().await.is_err()
+            && let Some(leaving) = leaving
+        {
+            leaving.leave();
+        }
+    }));
 }
 
 /// The target of a URL, with the settings of TLS read before the request waits, if it needs them:
@@ -214,14 +239,19 @@ fn fetched_headers(response: &Response<Incoming>) -> Vec<Header> {
 /// Keeps the answer as an open stream, and gives back its `Stream`, or a failure if the client does
 /// not decode so many encodings.
 pub(crate) fn stream_of(response: Response<Incoming>, url: &str) -> u64 {
-    let encodings = match decoding::encodings_of(&response) {
-        Ok(encodings) => encodings,
-        Err(problem) => return problem.failure(url),
+    let encodings = if response.extensions().get::<AsItCame>().is_some() {
+        Vec::new()
+    } else {
+        match decoding::encodings_of(&response) {
+            Ok(encodings) => encodings,
+            Err(problem) => return problem.failure(url),
+        }
     };
     let number = handles::number(Handle::Stream);
     let status = response.status().as_u16();
     let headers = fetched_headers(&response);
+    let leaving = response.extensions().get().cloned();
     let body = AnswerBody::new(response.into_body(), encodings);
-    streams::keep_answer(number, url, body);
+    streams::keep_answer(number, url, body, leaving);
     results::ok_object(shapes::stream(number, status, &headers))
 }

@@ -5,8 +5,7 @@
 //! caller owns it.
 //!
 //! To add a function, add one line to the list in [`with_runtime_functions`], and write the function
-//! with the same name and the same number of parameters in `exports.rs` of the runtime library. The
-//! runtime library does not compile until both agree.
+//! with the same name and parameters in `exports.rs` of the runtime library, which checks both.
 
 /// Calls the macro `$then` with the list of all functions of the runtime library, in the order of
 /// their table. Each line is `fn name(parameters) -> result = Variant;`, where the result is
@@ -64,11 +63,9 @@ macro_rules! with_runtime_functions {
             /// `async.scope(body)` with the handlers of the call and the key of `Async`. `objects`
             /// is 1 if the result is an object (EFF-21).
             fn ast_async_scope(body, handlers, key, objects) -> Pair = AsyncScope;
-            /// `async.spawn(scope, task)`, which gives back a task. `objects` is 1 if its result is
-            /// an object.
+            /// `async.spawn(scope, task)`: a new task. `objects` is 1 if its result is an object.
             fn ast_async_spawn(scope, task, objects) -> Pair = AsyncSpawn;
-            /// `async.start(scope, task)`: starts a task that nothing waits for, which needs no
-            /// object.
+            /// `async.start(scope, task)`: starts a task that nothing waits for.
             fn ast_async_start(scope, task) -> Pair = AsyncStart;
             /// `async.wait(task)`.
             fn ast_async_wait(task) -> Pair = AsyncWait;
@@ -129,8 +126,7 @@ macro_rules! with_runtime_functions {
             fn ast_is_error_terminal() -> Word = IsErrorTerminal;
             /// `Inspect.tasks()`: what every task does now, as text (PRG-55).
             fn ast_inspect_tasks() -> Word = InspectTasks;
-            /// `Inspect.processor(time)`: the profile of the next `millis` milliseconds, or why
-            /// there is none, as a `Result` (PRG-56).
+            /// `Inspect.processor(time)`: the profile, or why there is none, as a `Result` (PRG-56).
             fn ast_inspect_processor(millis) -> Pair = InspectProcessor;
             /// `Inspect.memory()`: the profile of the objects that live, as bytes (PRG-57).
             fn ast_inspect_memory() -> Word = InspectMemory;
@@ -265,10 +261,11 @@ macro_rules! with_runtime_functions {
             /// A copy of an array, ordered by a closure that gives an `Ordering`, whose variant
             /// `Greater` is at position `greater`. Equal elements keep their order.
             fn ast_array_sort_by(array, compare, greater) -> Word = ArraySortBy;
-            /// The next line of the standard input as `Some`, or `None` at the end (PRG-11).
-            fn ast_read_line() -> Word = ReadLine;
-            /// The rest of the standard input, as text (PRG-11).
-            fn ast_read_all() -> Word = ReadAll;
+            /// The next line of the standard input as `Some`, or `None` at the end (PRG-11). It gives
+            /// back the stop signal of a task that was cancelled meanwhile (EFF-36).
+            fn ast_read_line() -> Pair = ReadLine;
+            /// The rest of the standard input, as text (PRG-11), or a stop signal in the same way.
+            fn ast_read_all() -> Pair = ReadAll;
             /// The arguments of the program, without its name, as an array of text (PRG-12).
             fn ast_env_args() -> Word = EnvArgs;
             /// A variable of the environment as `Ok`, or `Err` with `Missing` (PRG-12).
@@ -321,6 +318,19 @@ macro_rules! with_runtime_functions {
             /// The names of the capture groups of a pattern, in order, or empty text for one
             /// without a name (PRG-51).
             fn ast_regex_group_names(pattern) -> Word = RegexGroupNames;
+
+            // Making bytes smaller and back (PRG-73).
+            /// A new value that packs bytes, if `packs` is 1, or unpacks them. `encoding` is a text
+            /// such as `gzip`, and `level` is 0, 1, or 2, for how much work packing is.
+            fn ast_compress_start(encoding, packs, level) -> Word = CompressStart;
+            /// Gives it more bytes, the last ones if `last` is 1. Gives whether it can go on.
+            fn ast_compress_add(worker, bytes, last) -> Word = CompressAdd;
+            /// What it made, as `Some` with an array of `u8`, or `None` if the bytes are broken.
+            fn ast_compress_take(worker) -> Word = CompressTake;
+            /// Why the bytes are broken, as text.
+            fn ast_compress_problem(worker) -> Word = CompressProblem;
+            /// The CRC-32 of bytes that come after others with the CRC-32 `before`.
+            fn ast_compress_crc32(before, bytes) -> Word = CompressCrc32;
 
             // The request that a task of a web server answers, and what a reader of a stream gives
             // back (PRG-19, PRG-24).

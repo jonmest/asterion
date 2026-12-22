@@ -53,6 +53,7 @@ name = "asterion-runtime"
 version = "0.0.0"
 dependencies = [
  "asterion-abi",
+ "asterion-runtime-compress",
  "asterion-runtime-fibers",
  "asterion-runtime-http",
  "asterion-runtime-inspect",
@@ -64,6 +65,21 @@ dependencies = [
  "asterion-runtime-tasks",
  "asterion-runtime-values",
  "libc",
+]
+
+[[package]]
+name = "asterion-runtime-compress"
+version = "0.0.0"
+dependencies = [
+ "asterion-abi",
+ "asterion-runtime-objects",
+ "asterion-runtime-panics",
+ "asterion-runtime-values",
+ "brotli",
+ "brotli-decompressor",
+ "crc32fast",
+ "flate2",
+ "ruzstd",
 ]
 
 [[package]]
@@ -81,20 +97,18 @@ name = "asterion-runtime-http"
 version = "0.0.0"
 dependencies = [
  "asterion-abi",
+ "asterion-runtime-compress",
  "asterion-runtime-fibers",
  "asterion-runtime-io",
  "asterion-runtime-objects",
  "asterion-runtime-panics",
  "asterion-runtime-tasks",
  "asterion-runtime-values",
- "brotli-decompressor",
- "flate2",
  "http-body-util",
  "hyper",
  "libc",
  "rustls",
  "rustls-native-certs",
- "ruzstd",
  "tokio",
  "tokio-rustls",
 ]
@@ -257,6 +271,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
 dependencies = [
  "hybrid-array",
+]
+
+[[package]]
+name = "brotli"
+version = "9.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f0a0059e8bade81e72d4f7f1c4a13f23b8463f325e2c847b0eb144fd795d8d2"
+dependencies = [
+ "alloc-no-stdlib",
+ "alloc-stdlib",
+ "brotli-decompressor",
 ]
 
 [[package]]

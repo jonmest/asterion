@@ -6,7 +6,7 @@
 // tries to end its script, and a console without errors. `notes_page.rs` builds the examples and
 // runs it with these variables:
 //   CHROME   the browser
-//   SERVICE  `dist/main.js` of `examples/notes_api`
+//   SERVICE  the executable that `asterion build` makes of `examples/notes_api`
 //   PAGE     the folder of `examples/notes_components`, after `asterion build`
 //   WORK     an empty folder for the notes and the profile of the browser
 //   PORT, CHROME_PORT  the ports of the service and of Chrome, if they are given; otherwise a port
@@ -85,7 +85,7 @@ mkdirSync(profile, { recursive: true });
 const port = process.env.PORT ? Number(process.env.PORT) : await freePort();
 const chromePort = process.env.CHROME_PORT ? Number(process.env.CHROME_PORT) : 0;
 const base = `http://127.0.0.1:${port}`;
-const startService = () => start(process.execPath, [SERVICE, store, PAGE], { NOTES_ADDRESS: `127.0.0.1:${port}` });
+const startService = () => start(SERVICE, [store, PAGE], { NOTES_ADDRESS: `127.0.0.1:${port}` });
 const serviceIsUp = () => fetch(`${base}/api/notes/stats`).then((response) => response.ok);
 
 // One tab, with the problems of its console and the requests that it sent.

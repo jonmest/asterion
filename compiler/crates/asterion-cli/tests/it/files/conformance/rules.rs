@@ -13,12 +13,13 @@ use crate::program;
 use super::parts::{self, root, with_imports};
 
 /// The folders of `tests/conformance`, with the number of parts that each is cut in.
-const FOLDERS: [(&str, usize); 10] = [
+const FOLDERS: &[(&str, usize)] = &[
     ("effects", 2),
     ("expressions", 2),
     ("ffi", 1),
     ("modes", 1),
     ("modules", 1),
+    (NATIVE, 3),
     ("opaque_types", 1),
     ("programs", 2),
     ("same_names", 1),
@@ -26,8 +27,21 @@ const FOLDERS: [(&str, usize); 10] = [
     ("types", 3),
 ];
 
-/// The folder of the files that use what only the native target has, such as `std/crypto`. They run
-/// there and not on JavaScript.
+/// What the files of a folder run on: those that call JavaScript in the browser (PKG-03), and all
+/// others natively. `native.rs` compares the two targets.
+fn target(folder: &str) -> &'static str {
+    if folder == FOREIGN {
+        "browser"
+    } else {
+        "native"
+    }
+}
+
+/// The folder whose files call JavaScript.
+const FOREIGN: &str = "ffi";
+
+/// The folder of the files that use what the browser does not have, such as files and `std/crypto`.
+/// `native.rs` checks that the compiler refuses them there.
 const NATIVE: &str = "native";
 
 /// The names (`folder/name`) of the files in `folder`, sorted.
@@ -81,14 +95,9 @@ fn expected(module: &str, text: &str) -> Vec<String> {
     lines
 }
 
-/// Runs the files of the part as one package on JavaScript, and compares what they print with what
+/// Runs the files of the part as one package on its target, and compares what they print with what
 /// they say.
 fn programs_say(folder: &str, index: usize, of: usize) {
-    programs_say_on("javascript", folder, index, of);
-}
-
-/// The same on a target.
-fn programs_say_on(target: &str, folder: &str, index: usize, of: usize) {
     let names = with_imports(&part(folder, index, of));
     let package =
         PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("rules-{folder}-{index}"));
@@ -102,7 +111,12 @@ fn programs_say_on(target: &str, folder: &str, index: usize, of: usize) {
     let count = lines.iter().filter(|line| !line.starts_with(' ')).count();
     lines.push(format!("{passed} of {count} tests passed"));
 
-    let output = program::asterion(&["test", "--target", target, package.to_str().unwrap()]);
+    let output = program::asterion(&[
+        "test",
+        "--target",
+        target(folder),
+        package.to_str().unwrap(),
+    ]);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     let printed = String::from_utf8(output.stdout).unwrap();
     assert_eq!(printed.lines().collect::<Vec<_>>(), lines);
@@ -111,7 +125,7 @@ fn programs_say_on(target: &str, folder: &str, index: usize, of: usize) {
 #[test]
 fn every_conformance_file_is_run() {
     let mut run = Vec::new();
-    for (folder, parts) in FOLDERS.into_iter().chain([(NATIVE, 1)]) {
+    for &(folder, parts) in FOLDERS {
         for index in 0..parts {
             run.extend(part(folder, index, parts));
         }
@@ -120,7 +134,7 @@ fn every_conformance_file_is_run() {
     for folder in fs::read_dir(root()).unwrap() {
         let folder = folder.unwrap().file_name().into_string().unwrap();
         assert!(
-            folder == NATIVE || FOLDERS.iter().any(|(known, _)| *known == folder),
+            FOLDERS.iter().any(|(known, _)| *known == folder),
             "{folder} is in no test: add a test for the folder"
         );
         on_disk.extend(names_in(&folder));
@@ -137,6 +151,10 @@ fn compile_together(folder: &str) {
     let package =
         PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("compile-together-{folder}"));
     parts::copy_package(&package, &names);
+    if folder == FOREIGN {
+        let manifest = "[package]\nname = \"foreign\"\ntargets = [\"browser\"]\n";
+        fs::write(package.join("asterion.toml"), manifest).unwrap();
+    }
     let output = program::asterion(&["audit", package.to_str().unwrap()]);
     let errors = String::from_utf8(output.stderr).unwrap();
     assert_eq!(errors, "");
@@ -234,8 +252,18 @@ fn modules_do_what_the_rules_say() {
 }
 
 #[test]
-fn native_files_do_what_the_rules_say() {
-    programs_say_on("native", NATIVE, 0, 1);
+fn native_1_of_3_do_what_the_rules_say() {
+    programs_say(NATIVE, 0, 3);
+}
+
+#[test]
+fn native_2_of_3_do_what_the_rules_say() {
+    programs_say(NATIVE, 1, 3);
+}
+
+#[test]
+fn native_3_of_3_do_what_the_rules_say() {
+    programs_say(NATIVE, 2, 3);
 }
 
 #[test]
@@ -278,24 +306,14 @@ fn types_3_of_3_do_what_the_rules_say() {
     programs_say("types", 2, 3);
 }
 
-/// The examples whose tests use `std/crypto`, which only the native target has.
-const NATIVE_EXAMPLES: [&str; 2] = ["links_database", "projects_board"];
-
-/// Runs the tests of every third example, from the one at `index` in the sorted list.
+/// Runs the tests of every eighth example, from the one at `index` in the sorted list.
 fn examples_pass(index: usize) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let mut folders: Vec<_> = fs::read_dir(root).unwrap().map(Result::unwrap).collect();
     folders.sort_by_key(fs::DirEntry::file_name);
     assert!(!folders.is_empty());
-    for folder in folders.iter().skip(index).step_by(6) {
-        let name = folder.file_name().into_string().unwrap();
-        let target = if NATIVE_EXAMPLES.contains(&name.as_str()) {
-            "native"
-        } else {
-            "javascript"
-        };
-        let path = folder.path();
-        let output = program::asterion(&["test", "--target", target, path.to_str().unwrap()]);
+    for folder in folders.iter().skip(index).step_by(8) {
+        let output = program::asterion(&["test", folder.path().to_str().unwrap()]);
         assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
         assert_eq!(output.status.code(), Some(0), "{:?}", folder.path());
         // A folder of several packages names each package before its results.
@@ -312,31 +330,41 @@ fn examples_pass(index: usize) {
 }
 
 #[test]
-fn examples_1_of_6_pass_their_tests() {
+fn examples_1_of_8_pass_their_tests() {
     examples_pass(0);
 }
 
 #[test]
-fn examples_2_of_6_pass_their_tests() {
+fn examples_2_of_8_pass_their_tests() {
     examples_pass(1);
 }
 
 #[test]
-fn examples_3_of_6_pass_their_tests() {
+fn examples_3_of_8_pass_their_tests() {
     examples_pass(2);
 }
 
 #[test]
-fn examples_4_of_6_pass_their_tests() {
+fn examples_4_of_8_pass_their_tests() {
     examples_pass(3);
 }
 
 #[test]
-fn examples_5_of_6_pass_their_tests() {
+fn examples_5_of_8_pass_their_tests() {
     examples_pass(4);
 }
 
 #[test]
-fn examples_6_of_6_pass_their_tests() {
+fn examples_6_of_8_pass_their_tests() {
     examples_pass(5);
+}
+
+#[test]
+fn examples_7_of_8_pass_their_tests() {
+    examples_pass(6);
+}
+
+#[test]
+fn examples_8_of_8_pass_their_tests() {
+    examples_pass(7);
 }

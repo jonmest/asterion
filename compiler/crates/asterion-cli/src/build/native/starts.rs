@@ -1,0 +1,201 @@
+//! Which start program a native program gets (decisions 0029 and 0036). There are three. The full one
+//! has everything that talks to other machines and that not every program needs: TLS, HTTP/2, the
+//! client of Postgres, compression, and regular expressions. It is about twice the size of the plain one, so a program
+//! gets it only if code that it can reach performs `Http.open`, `HttpsClient.open`, or
+//! `HttpParts.send`, which can send requests to `https` URLs, an operation of `HttpsServer` or
+//! `HttpSetup`, whose settings may have keys, or an operation of `Postgres`, or calls a function
+//! that makes bytes smaller or back or one of `std/regex`. The third one is the full one with the client of Kafka, for a
+//! program that can perform an operation of `Kafka`.
+//! The handlers of `main` hold every operation of an effect, so the compiled image says less than
+//! the program does.
+
+use asterion_codegen_native::Machine;
+use asterion_compile::{Library, Program};
+use asterion_core::{Body, BuiltIn, Expr, Ty};
+
+/// The operations that need TLS, with their effects.
+const WITH_TLS: [(&str, &str); 6] = [
+    ("Http", "open"),
+    ("HttpParts", "send"),
+    ("HttpsServer", "listen"),
+    ("HttpsServer", "listen_in_parts"),
+    ("HttpSetup", "listen"),
+    ("HttpsClient", "open"),
+];
+
+/// The effects whose operations need the client of another server: the module, the name, and the
+/// start program that has the client.
+const CLIENTS: [(&str, &str, Start); 2] = [
+    ("std/postgres", "Postgres", Start::Full),
+    ("std/kafka", "Kafka", Start::Kafka),
+];
+
+/// A start program. Each has what the ones before it have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Start {
+    /// What every program needs.
+    Plain,
+    /// TLS, HTTP/2, the client of Postgres, compression, and regular expressions as well.
+    Full,
+    /// The client of Kafka as well.
+    Kafka,
+}
+
+impl Start {
+    /// Whether it can open connections with TLS.
+    pub(crate) fn has_tls(self) -> bool {
+        self >= Start::Full
+    }
+
+    /// The name of its file next to `asterion`. The files for another machine than the one that
+    /// `asterion` runs on end with the name of the machine.
+    pub(crate) fn file(self, machine: Machine) -> String {
+        let name = match self {
+            Start::Plain => "asterion-start-plain",
+            Start::Full => "asterion-start",
+            Start::Kafka => "asterion-start-kafka",
+        };
+        if Machine::here() == Some(machine) {
+            name.to_owned()
+        } else {
+            format!("{name}-{}", machine.name())
+        }
+    }
+}
+
+/// Why the start program for `machine` is not there, and what builds it.
+pub(crate) fn missing(start: Start, machine: Machine, reason: &str) -> String {
+    let recipe = recipe(start, machine);
+    if start == Start::Kafka {
+        return format!(
+            "this program connects to Kafka, and the runtime library with the client of Kafka is \
+             not installed: {reason}\n  `{recipe}` in the repository of Asterion builds it"
+        );
+    }
+    if Machine::here() == Some(machine) {
+        format!(
+            "cannot read the runtime library of the native target at {reason}\n  `{recipe}` builds it"
+        )
+    } else {
+        format!(
+            "the runtime library for {} is not installed: cannot read {reason}\n  `{recipe}` builds it",
+            machine.name()
+        )
+    }
+}
+
+/// The command that builds the start program for `machine`.
+pub(crate) fn recipe(start: Start, machine: Machine) -> String {
+    let name = machine.name();
+    match (start, Machine::here() == Some(machine)) {
+        (Start::Kafka, true) => "just runtime-kafka".to_owned(),
+        (Start::Kafka, false) => format!("just runtime-kafka {name}"),
+        (Start::Plain | Start::Full, true) => "just runtime".to_owned(),
+        (Start::Plain | Start::Full, false) => format!("just runtime-for {name}"),
+    }
+}
+
+/// The start program that `program` needs. It has only what its start can reach.
+pub(crate) fn needed(program: &Program, library: &Library) -> Start {
+    bodies(program)
+        .map(|body| needed_by(body, library))
+        .max()
+        .unwrap_or(Start::Plain)
+}
+
+/// The code of the functions, values, and tests of `program`.
+fn bodies(program: &Program) -> impl Iterator<Item = &Body> {
+    let functions = program.functions.iter().map(|function| &function.body);
+    functions.chain(program.tests.iter().map(|test| &test.body))
+}
+
+/// Whether some code calls one of the wanted functions.
+fn calls(body: &Body, wanted: impl Fn(BuiltIn) -> bool) -> bool {
+    let mut all = body.expressions.iter();
+    all.any(|(_, expr)| matches!(expr, Expr::BuiltIn { function, .. } if wanted(*function)))
+}
+
+/// The module and the name of the effect of each operation that some code performs, and the name of
+/// the operation.
+fn performed<'program>(
+    body: &'program Body,
+    library: &'program Library,
+) -> impl Iterator<Item = (&'program str, &'program str, &'program str)> {
+    body.expressions.iter().flat_map(|(_, expr)| {
+        let Expr::Perform {
+            operation, effects, ..
+        } = expr
+        else {
+            return Vec::new();
+        };
+        let effects = effects.row.parts();
+        let named = effects.filter_map(|effect| {
+            let Ty::Effect { id, name, .. } = effect else {
+                return None;
+            };
+            let module = library.module_of(id.file).unwrap_or_default();
+            Some((module, name.as_str(), operation.as_str()))
+        });
+        named.collect()
+    })
+}
+
+/// The start program that some code needs.
+fn needed_by(body: &Body, library: &Library) -> Start {
+    let is_full = |function| matches!(function, BuiltIn::Compress(_) | BuiltIn::Regex(_));
+    let least = if calls(body, is_full) {
+        Start::Full
+    } else {
+        Start::Plain
+    };
+    let needed = performed(body, library).map(|(module, effect, operation)| {
+        let mut clients = CLIENTS.into_iter();
+        let client = clients.find(|client| (client.0, client.1) == (module, effect));
+        match client {
+            Some((_, _, start)) => start,
+            None if WITH_TLS.contains(&(effect, operation)) => Start::Full,
+            None => Start::Plain,
+        }
+    });
+    needed.max().unwrap_or(least).max(least)
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_codegen_native::Machine;
+
+    use super::{Start, recipe};
+
+    // [PRG-28], [PRG-31]
+    #[test]
+    fn the_name_of_a_start_program_says_what_it_has() {
+        let Some(machine) = Machine::here() else {
+            return;
+        };
+        assert_eq!(Start::Plain.file(machine), "asterion-start-plain");
+        assert_eq!(Start::Full.file(machine), "asterion-start");
+        assert_eq!(Start::Kafka.file(machine), "asterion-start-kafka");
+    }
+
+    // [ARC-18]
+    #[test]
+    fn a_start_program_is_built_with_the_command_for_its_parts_and_its_machine() {
+        let Some(here) = Machine::here() else {
+            return;
+        };
+        assert_eq!(recipe(Start::Full, here), "just runtime");
+        assert_eq!(recipe(Start::Kafka, here), "just runtime-kafka");
+        let others = Machine::ALL.into_iter().filter(|other| *other != here);
+        for other in others {
+            let name = other.name();
+            assert_eq!(
+                recipe(Start::Plain, other),
+                format!("just runtime-for {name}")
+            );
+            assert_eq!(
+                recipe(Start::Kafka, other),
+                format!("just runtime-kafka {name}")
+            );
+        }
+    }
+}

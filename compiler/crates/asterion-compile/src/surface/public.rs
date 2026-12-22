@@ -6,13 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_resolve::{
     Abstraction, Bound, DefaultValue, FunctionSignature, Generic, Implementation, ItemKind,
-    Literal, Mode, Modules, Operation, PackageId, ParamId, Payload, Row, Signature, SignatureKind,
-    Trait, TypeDefinition, TypeId, TypeRef, Visibility,
+    Literal, Mode, Modules, Operation, PackageId, PackageTarget, ParamId, Payload, Row, Signature,
+    SignatureKind, Trait, TypeDefinition, TypeId, TypeRef, Visibility,
 };
-use asterion_span::ItemId;
+use asterion_span::{FileId, ItemId};
 
 use crate::project::Project;
-use crate::shapes;
+use crate::surface::shapes;
 
 /// The public declarations of a package. Names of type parameters and the order of effects are
 /// left out, because they do not matter to code that uses the package.
@@ -34,6 +34,8 @@ pub struct Surface {
     /// The parameters of each public function that has a parameter with a default value, as they
     /// are written in `declarations` (EXP-08).
     pub(crate) with_defaults: BTreeMap<String, Vec<String>>,
+    /// The targets that each module with public declarations works on (PKG-03).
+    pub(crate) targets: BTreeMap<String, BTreeSet<PackageTarget>>,
 }
 
 /// What is needed to write out a declaration.
@@ -71,6 +73,7 @@ impl View<'_> {
         if item.visibility != Visibility::Public {
             return;
         }
+        self.add_targets(id.file, surface);
         let name = self.name(id);
         let is_opaque = matches!(item.kind, ItemKind::Type(_, Abstraction::Opaque));
         let generics = writer.generics(&signature.generics);
@@ -110,6 +113,14 @@ impl View<'_> {
             SignatureKind::Impl(_) | SignatureKind::Test | SignatureKind::Unsupported => return,
         };
         surface.declarations.insert(name, text);
+    }
+
+    /// Adds the targets of the module in `file` (PKG-03).
+    fn add_targets(&self, file: FileId, surface: &mut Surface) {
+        let module = self.modules.path_of(file).unwrap_or_default();
+        let targets = self.modules.targets_of(file).unwrap_or_default();
+        let all = surface.targets.entry(module.clone()).or_default();
+        all.extend(targets);
     }
 
     /// The name of a declaration with its module, such as `domain/order.Order`. A declaration of

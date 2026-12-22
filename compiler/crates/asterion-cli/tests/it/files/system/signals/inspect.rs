@@ -299,19 +299,3 @@ fn a_program_without_a_profile_has_no_names_for_one() {
     );
     assert_eq!(has_names, (false, true));
 }
-
-// [PRG-55]
-#[test]
-fn a_program_that_looks_into_itself_cannot_become_javascript() {
-    let source = "import std/inspect with Inspect\n\n\
-                  fn main() -> Unit does Console, Inspect { print_line(Inspect.tasks()) }\n";
-    let folder = folder::empty("inspect_javascript");
-    folder::write(&folder.join("src/main.ast"), source);
-    let path = folder.to_str().unwrap();
-    let output = program::asterion(&["build", "--target", "javascript", path]);
-    assert_eq!(output.status.code(), Some(1));
-    let errors = String::from_utf8_lossy(&output.stderr);
-    let expected =
-        "this program looks into itself with `Inspect`, which only the native target can";
-    assert!(errors.contains(expected), "{errors}");
-}

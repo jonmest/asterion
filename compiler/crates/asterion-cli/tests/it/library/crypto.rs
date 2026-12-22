@@ -120,21 +120,18 @@ test "a digest" { assert(crypto.sha256([]).len() == 32) }
 
 // [PRG-36]
 #[test]
-fn a_program_with_cryptography_cannot_become_javascript() {
+fn cryptography_is_refused_for_the_browser() {
     let folder = folder::empty("system_crypto_javascript");
     folder::write(&folder.join("src/main.ast"), HIDING);
     for command in ["build", "run", "test"] {
         let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
-            .args([command, "--target", "javascript", folder.to_str().unwrap()])
+            .args([command, "--target", "browser", folder.to_str().unwrap()])
             .output()
             .unwrap();
         assert!(!output.status.success(), "{command}");
-        assert_eq!(
-            String::from_utf8(output.stderr).unwrap(),
-            "error: this program uses cryptography of `std/crypto`, which only the native target \
-             has: use `--target native`\n",
-            "{command}"
-        );
+        let errors = String::from_utf8(output.stderr).unwrap();
+        let expected = "error[PKG-03]: `std/crypto` works only in native programs";
+        assert!(errors.starts_with(expected), "{command}: {errors}");
     }
     assert_eq!(printed_natively(&folder).trim().len(), 2 * (1 + 12 + 16));
 }

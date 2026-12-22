@@ -8,7 +8,7 @@ use asterion_check::Implementations;
 use asterion_core::Program;
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
-    EffectNames, Item, ItemTree, Layer, ModuleScope, Modules, Offer, PackageId,
+    EffectNames, Item, ItemTree, Layer, ModuleScope, Modules, Offer, PackageId, PackageTargets,
 };
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable};
 
@@ -45,6 +45,7 @@ pub(crate) struct Link {
     pub(crate) line: Option<String>,
     pub(crate) dependencies: Vec<Dependency>,
     pub(crate) layers: Vec<Layer>,
+    pub(crate) targets: PackageTargets,
     pub(crate) offers: Vec<Offer>,
 }
 
@@ -290,6 +291,7 @@ impl Project<'_> {
             if !link.layers.is_empty() {
                 modules.set_layers(link.package, link.layers.clone());
             }
+            modules.set_targets(link.package, link.targets.clone());
             modules.offer(link.package, &link.offers);
             for dependency in &link.dependencies {
                 let on = PackageId::at(dependency.package);

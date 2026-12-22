@@ -109,7 +109,7 @@ fn a_port_that_is_taken_or_a_workspace_is_refused() {
     fs::create_dir_all(workspace.join("a/src")).unwrap();
     fs::write(
         workspace.join("a/asterion.toml"),
-        "[package]\nname = \"a\"\n",
+        "[package]\nname = \"a\"\ntargets = [\"browser\"]\n",
     )
     .unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_asterion"))

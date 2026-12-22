@@ -1,5 +1,4 @@
-//! The client sends the body of a request in parts: to a raw server of the test under Node, and
-//! not at all where there is no Node, as in a browser.
+//! The client sends the body of a request in parts, to a raw server of the test.
 
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -8,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::thread;
 
 use super::basics;
-use crate::files::system::browser;
 use crate::files::system::deadline::DEADLINE;
 
 /// What the raw server received: the lines of the head, and the chunks of the body.
@@ -119,28 +117,4 @@ fn the_client_sends_a_body_in_parts_while_it_writes_them() {
     );
     // The first part came before the program wrote the second one.
     assert_eq!(received.chunks, [&b"first part, "[..], &b"second part"[..]]);
-}
-
-// [PRG-19]
-#[test]
-fn without_node_a_body_in_parts_is_not_allowed() {
-    let source = r#"import std/console with Console
-import std/http with Http, HttpError, HttpParts
-
-fn main() -> Unit does Console, Http, HttpParts {
-  let sent = try http.send_stream(http.request(Post, "https://example.test/upload"), fn(out) {
-    out.write_text("never")
-  })
-  match sent {
-    Ok(_) => Console.print_line("sent")
-    Err(error) => Console.print_line(error.display())
-  }
-}
-"#;
-    let page = "globalThis.fetch = async () => { throw new Error('fetch was called'); };";
-    let printed = browser::run_in_page("system_parts_browser", source, page, 1);
-    assert_eq!(
-        printed,
-        "`https://example.test/upload` cannot be used here::"
-    );
 }

@@ -286,14 +286,14 @@ fn a_build_is_one_folder_with_the_service_and_the_page() {
     }
     assert!(!dist.join("page/src").exists() && !dist.join("page/asterion.toml").exists());
 
-    // Without the runtime library of the native target, the service is JavaScript.
-    let (is_good, script) = asterion(&["build", path], Some("/nowhere"));
-    assert!(is_good, "{script}");
+    // The service is always a native program.
+    let (is_good, missing) = asterion(&["build", path], Some("/nowhere"));
+    assert!(!is_good && missing.contains("`just runtime`"), "{missing}");
+    let (is_good, script) = asterion(&["build", "--target", "browser", path], None);
     assert!(
-        script.contains("with APP_ADDRESS=127.0.0.1:8080 APP_FILES=page node service/main.js\n"),
+        !is_good && script.contains("the service of an app is a native program"),
         "{script}"
     );
-    assert!(dist.join("service/main.js").is_file());
 }
 
 // [PKG-30], [PKG-04]

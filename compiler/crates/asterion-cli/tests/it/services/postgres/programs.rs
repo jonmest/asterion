@@ -196,7 +196,7 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let start = Path::new(env!("CARGO_BIN_EXE_asterion"));
     let start = |name: &str| folder::read(&start.with_file_name(name));
     let client = built("postgres_client", include_str!("scripted/main.ast"));
-    assert!(client.starts_with(&start("asterion-start-postgres")));
+    assert!(client.starts_with(&start("asterion-start")));
     let answered = "import std/postgres with sql\n\n\
                     fn main() -> Unit does Console {\n  \
                     let done = postgres.answered(fn(_) postgres.changed(1)) {\n    \
@@ -208,12 +208,19 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
 // [PRG-28]
 #[test]
 fn a_program_that_connects_cannot_become_javascript() {
-    let expected = "error: this program connects to Postgres, which only the native target can: \
-                    use `--target native`\n";
+    let expected = "error[PKG-03]: `std/postgres` works only in native programs";
     for command in ["build", "run"] {
-        let output = asterion(&[command, &program("scripted/main.ast")], "");
+        let output = asterion(
+            &[
+                command,
+                "--target",
+                "browser",
+                &program("scripted/main.ast"),
+            ],
+            "",
+        );
         assert!(!output.status.success());
-        assert_eq!(text(&output.stderr), expected);
+        assert!(text(&output.stderr).contains(expected), "{output:?}");
     }
 }
 

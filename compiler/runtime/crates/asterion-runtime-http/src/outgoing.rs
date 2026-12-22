@@ -33,6 +33,11 @@ impl Outgoing {
         }
         Outgoing::Whole(Some(Bytes::from(bytes)))
     }
+
+    /// Whether a writer sends the body.
+    pub(super) fn is_in_parts(&self) -> bool {
+        matches!(self, Outgoing::Parts { .. })
+    }
 }
 
 /// A body that was broken off, or a request that cannot be answered: hyper ends the connection.
@@ -64,11 +69,15 @@ impl Body for Outgoing {
             } => match parts.poll_recv(context) {
                 Poll::Ready(Some(bytes)) => Poll::Ready(Some(Ok(Frame::data(bytes)))),
                 Poll::Ready(None) if broken.load(Ordering::Relaxed) => {
+                    // The program broke it off, and not the client.
+                    if let Some(watch) = watch {
+                        watch.sent();
+                    }
                     Poll::Ready(Some(Err(Broken)))
                 }
                 Poll::Ready(None) => {
                     if let Some(watch) = watch {
-                        watch.0.sent();
+                        watch.sent();
                     }
                     Poll::Ready(None)
                 }

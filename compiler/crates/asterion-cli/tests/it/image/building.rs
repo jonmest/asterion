@@ -368,8 +368,8 @@ fn an_image_with_a_file_that_git_ignores_names_no_commit() {
 #[test]
 fn what_cannot_be_in_an_image_is_refused() {
     let folder = package("image_refused", "", HELLO);
-    let (is_built, printed) = build(&folder, &["--target", "javascript"], None);
-    assert!(!is_built && printed.contains("an image holds an executable, not JavaScript"));
+    let (is_built, printed) = build(&folder, &["--target", "browser"], None);
+    assert!(!is_built && printed.contains("an image holds an executable, not a page"));
     symlink("/etc/hostname", folder.join("away")).unwrap();
     for (settings, message) in [
         ("name = \"Shop\"", "`Shop` cannot be the name of an image"),

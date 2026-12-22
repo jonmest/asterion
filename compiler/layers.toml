@@ -22,6 +22,7 @@ external = []
 [crates.asterion-runtime]
 internal = [
     "asterion-abi",
+    "asterion-runtime-compress",
     "asterion-runtime-fibers",
     "asterion-runtime-http",
     "asterion-runtime-inspect",
@@ -40,6 +41,7 @@ external = ["libc"]
 [crates.asterion-runtime-http]
 internal = [
     "asterion-abi",
+    "asterion-runtime-compress",
     "asterion-runtime-fibers",
     "asterion-runtime-io",
     "asterion-runtime-objects",
@@ -48,17 +50,24 @@ internal = [
     "asterion-runtime-values",
 ]
 external = [
-    "brotli-decompressor",
-    "flate2",
     "http-body-util",
     "hyper",
     "libc",
     "rustls",
     "rustls-native-certs",
-    "ruzstd",
     "tokio",
     "tokio-rustls",
 ]
+
+# Making bytes smaller and back, for `std/compress` and for answers of the client (decision 0050).
+[crates.asterion-runtime-compress]
+internal = [
+    "asterion-abi",
+    "asterion-runtime-objects",
+    "asterion-runtime-panics",
+    "asterion-runtime-values",
+]
+external = ["brotli", "brotli-decompressor", "crc32fast", "flate2", "ruzstd"]
 
 # The client of Postgres on tokio-postgres, its pool, and its transactions (decision 0034).
 [crates.asterion-runtime-postgres]

@@ -1,5 +1,6 @@
 [package]
 name = "names_page"
+targets = ["browser"]
 
 [dependencies]
 ui = { path = "../ui" }
