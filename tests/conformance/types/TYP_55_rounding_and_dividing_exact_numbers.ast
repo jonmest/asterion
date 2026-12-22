@@ -50,3 +50,9 @@ test "a number without its sign" {
   assert(exact("-2.50").abs() == exact("2.5") && exact("2.5").abs() == exact("2.5"))
   assert(Decimal.zero().abs() == Decimal.zero())
 }
+
+test "an exact number that is written in the program" {
+  assert(decimal"2.35" == exact("2.35") && decimal"-0.50" == exact("-0.5"))
+  let prices = Map.from_array([("tea", decimal"2.35"), ("bread", decimal"3")])
+  assert(prices.get("bread") == Some(Decimal.from(3)))
+}

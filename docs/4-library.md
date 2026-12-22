@@ -2390,6 +2390,17 @@ Exact numbers with decimal places.
 /// 0
 fn zero() -> Decimal
 
+/// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
+/// reads a number from outside.
+///
+/// ```ml
+/// import std/decimal
+///
+/// let price = decimal"2.35"
+/// assert((price + price).with_places(2) == "4.70")
+/// ```
+fn decimal(text: Array[String], _values: Array[Never]) -> Decimal
+
 /// A whole number.
 fn from(number: i64) -> Decimal
 
@@ -10031,6 +10042,12 @@ fn compile(text: String) -> Pattern does Fail[RegexError]
 /// The pattern in a template such as `regex"\w+@\w+\.com"`. A backslash needs no second one, but
 /// `\\$` is a dollar sign, because `\$` is only `$`. Values in `${}` are put into the pattern as
 /// written. A pattern that is wrong stops the program.
+///
+/// ```ml
+/// import std/regex
+///
+/// assert(regex"^[0-9]+$".is_match("42"))
+/// ```
 fn regex(fragments: Array[String], values: Array[String]) -> Pattern
 
 /// The text of a pattern, for messages and tests.

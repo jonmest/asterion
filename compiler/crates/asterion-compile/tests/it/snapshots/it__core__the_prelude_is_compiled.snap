@@ -3451,6 +3451,7 @@ fn impl Iter for Set[T].next[T](#0 self: Set[T], #1 state: (Array[T], usize)) {
   }
 }
 fn zero() Decimal { negative: false, digits: List[i32].of(), places: 0usize }
+fn decimal(#0 text: Array[String], #1 _values: Array[Never]) expect[Decimal, ParseError](try #2 handler: Fail[ParseError] parse(join(#0, "")) with #2, "a number")
 fn from(#0 number: i64) match try #1 handler: Fail[ParseError] parse(join(i64.text(#0))) with #1 {
   Ok{_0: #2 decimal: Decimal} => #2
   Err{_0: _} => zero()

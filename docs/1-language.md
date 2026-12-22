@@ -1910,7 +1910,7 @@ pub fn parse(text: String) -> Email does Fail[String] {
 }
 ```
 
-Money is calculated with `Decimal` from `std/decimal`, which is exact: `0.1 + 0.2 == 0.3`. `price.rounded(2)` rounds it, `total.divided(Decimal.from(3), 2)` divides it, and `with_places(2)` writes `1.5` as `1.50`. An `f64` has `with_places` too: `"${share.with_places(1)} %"`.
+Money is calculated with `Decimal` from `std/decimal`, which is exact: `0.1 + 0.2 == 0.3`. An amount in the program is `decimal"2.35"`, which the compiler checks. `price.rounded(2)` rounds it, `total.divided(Decimal.from(3), 2)` divides it, and `with_places(2)` writes `1.5` as `1.50`. An `f64` has `with_places` too: `"${share.with_places(1)} %"`.
 
 ## 11. Packages
 A package is a folder with `asterion.toml` and the modules in `src/`. Names come from other modules with `import`:

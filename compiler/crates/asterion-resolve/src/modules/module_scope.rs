@@ -151,6 +151,16 @@ impl Builder<'_> {
                     "give the module another name here: `import ... as my_{text}`"
                 ));
             }
+            if let (Some(Definition::Module(file)), Definition::Function(function)) =
+                (known, definition)
+                && function.file == file
+            {
+                // [EXP-29]
+                report = report.note(format!(
+                    "leave `{text}` out after `with`: the import of the module is enough for the \
+                     tag `{text}\"...\"`, and `{text}.{text}` is the function"
+                ));
+            }
             self.diagnostics.error(report);
             return;
         }
