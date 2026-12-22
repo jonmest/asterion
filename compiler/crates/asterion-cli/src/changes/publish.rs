@@ -45,7 +45,7 @@ impl Comparison {
 
 /// The state of the package at `path`. `None` if it has errors, which are then shown.
 pub(crate) fn state(path: &Path, mode: Mode, err: &mut impl Write) -> io::Result<Option<State>> {
-    let Some(compiled) = program::compile_as(path, mode, &Library::new(), err)? else {
+    let Some(compiled) = program::compile_as(path, mode, &Library::for_few(), err)? else {
         return Ok(None);
     };
     let version = compiled.version.clone();

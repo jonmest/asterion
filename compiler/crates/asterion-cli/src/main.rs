@@ -151,7 +151,7 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
             build::image::build(path, machine, std, err)
         }),
         Ok(Some(app)) => {
-            build::image::build_app(&app, machine, &Library::new(), &mut text::errors())
+            build::image::build_app(&app, machine, &Library::for_few(), &mut text::errors())
         }
         Err(error) => {
             writeln!(text::errors(), "{error}")?;
@@ -240,7 +240,7 @@ fn dev(arguments: &ArgMatches) -> io::Result<ExitCode> {
 /// Runs `asterion lsp`: the language server, which speaks with an editor over the standard input
 /// and output until the editor ends it (PKG-24).
 fn lsp() -> io::Result<ExitCode> {
-    let library = Library::new();
+    let library = Library::for_few();
     let input = io::stdin().lock();
     let output = &mut io::stdout().lock();
     match asterion_lsp::serve(input, output, &mut editor::Disk, &library)? {
@@ -281,7 +281,7 @@ fn each(
     };
     let is_workspace = programs.first().is_some_and(|program| program != path);
     // The programs of a workspace share the standard library.
-    let library = Library::new();
+    let library = Library::for_few();
     let mut all = ExitCode::SUCCESS;
     for (index, program) in programs.iter().enumerate() {
         let replace = if index + 1 == programs.len() && all == ExitCode::SUCCESS {

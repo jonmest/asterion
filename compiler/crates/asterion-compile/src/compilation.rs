@@ -10,8 +10,8 @@ use asterion_span::{
 };
 
 use crate::code::text::packed::{PackedError, ReadPacked};
-use crate::files::{File, Origin, Package, Source};
-use crate::library_files::{LIBRARY, PRELUDE};
+use crate::files::{File, Package, Source};
+use crate::library::{Library, Part};
 use crate::project::{Index, Link, Prepared, Project};
 use crate::surface::{Apis, Surface};
 use crate::trust::Audited;
@@ -91,60 +91,6 @@ impl Compilation {
     }
 }
 
-/// The standard library after every step that does not depend on the program that uses it: parsed,
-/// with its names resolved, checked, and turned into Core. These steps take most of the time that
-/// a small program needs, so a caller that compiles several programs makes this once and passes it
-/// to each compilation. What a compilation gives never depends on the programs that the same
-/// library was used for before.
-pub struct Library {
-    /// Its names. Each compilation adds those of its program to a copy.
-    symbols: SymbolTable,
-    /// Its files. Those of a program come after them.
-    files: SourceFiles,
-    /// The problems that parsing found.
-    syntax: Diagnostics,
-    /// What the steps made of it, unless it could not be parsed.
-    prepared: Result<Prepared, ErrorReported>,
-}
-
-impl Library {
-    /// What the steps made of it, unless it could not be parsed.
-    pub(crate) fn prepared(&self) -> Option<&Prepared> {
-        self.prepared.as_ref().ok()
-    }
-
-    /// The module of the standard library in a file, such as `std/list` or `prelude`, if the file
-    /// is one of its files.
-    #[must_use]
-    pub fn module_of(&self, file: FileId) -> Option<&str> {
-        let mut files = self.files.iter();
-        let (_, found) = files.find(|(id, _)| *id == file)?;
-        found.path().strip_suffix(".ast")
-    }
-
-    /// Runs the steps on the standard library.
-    #[must_use]
-    pub fn new() -> Self {
-        let symbols = SymbolTable::default();
-        let mut files = SourceFiles::default();
-        let mut syntax = Diagnostics::default();
-        let parsed = parse_library(&symbols, &mut files, &mut syntax);
-        let prepared = parsed.map(|parsed| Prepared::new(&symbols, parsed.prelude, parsed.modules));
-        Self {
-            symbols,
-            files,
-            syntax,
-            prepared,
-        }
-    }
-}
-
-impl Default for Library {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 /// Compiles the files of a program that is one package without dependencies.
 #[must_use]
 pub fn compile(library: &Library, sources: impl IntoIterator<Item = Source>) -> Compilation {
@@ -212,16 +158,36 @@ fn run(
     packed: &ReadPacked<'_>,
     wanted: Wanted,
 ) -> Compilation {
+    if wanted == Wanted::Program
+        && let Some(part) = library.part_for(&packages)
+    {
+        let compilation = run_with(part, library.files(), packages.clone(), packed, wanted);
+        // A message may name a module that the program does not import, so it is made with all.
+        if compilation.program.is_some() && compilation.diagnostics.is_empty() {
+            return compilation;
+        }
+    }
+    run_with(library.whole(), library.files(), packages, packed, wanted)
+}
+
+/// Compiles a program with a part of the standard library.
+fn run_with(
+    library: &Part,
+    files: &SourceFiles,
+    packages: Vec<Package>,
+    packed: &ReadPacked<'_>,
+    wanted: Wanted,
+) -> Compilation {
     let symbols = library.symbols.clone();
     let mut compilation = Compilation {
-        files: library.files.clone(),
+        files: files.clone(),
         ..Compilation::default()
     };
-    for (file, _) in library.files.iter() {
+    for (file, _) in files.iter() {
         compilation.library_files.insert(file);
     }
     let mut syntax = library.syntax.clone();
-    let parsed = library.prepared.as_ref().ok().map(|prepared| {
+    let parsed = library.prepared.as_ref().map(|prepared| {
         let project = parse(
             packages,
             &symbols,
@@ -263,34 +229,6 @@ fn run(
     compilation.diagnostics = diagnostics.cloned().collect();
     compilation.sort();
     compilation
-}
-
-/// The parsed files of the standard library.
-struct Parsed {
-    prelude: File,
-    /// The other modules.
-    modules: Vec<File>,
-}
-
-/// Parses the standard library.
-fn parse_library(
-    symbols: &SymbolTable,
-    files: &mut SourceFiles,
-    diagnostics: &mut Diagnostics,
-) -> Result<Parsed, ErrorReported> {
-    let library = |module: &str, text: &str| Source {
-        path: format!("{module}.ast"),
-        module: module.to_owned(),
-        text: text.to_owned(),
-        origin: Origin::Source,
-    };
-    let mut parse = |source| File::parse(source, PackageId::LIBRARY, files, symbols, diagnostics);
-    let prelude = parse(library("prelude", PRELUDE))?;
-    let modules = LIBRARY
-        .iter()
-        .map(|(module, text)| parse(library(module, text)));
-    let modules = modules.collect::<Result<_, _>>()?;
-    Ok(Parsed { prelude, modules })
 }
 
 /// Parses the files of the packages, which come after those of the standard library.

@@ -188,7 +188,7 @@ pub(crate) fn compile_fetched(
         files: Files::Program,
         trust: Trust::Checked,
         target: None,
-        library: &Library::new(),
+        library: &Library::for_few(),
     };
     compile_files(&target, &request, err)
 }

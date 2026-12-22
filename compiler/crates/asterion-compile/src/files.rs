@@ -96,13 +96,24 @@ impl File {
         symbols: &SymbolTable,
         diagnostics: &mut Diagnostics,
     ) -> Result<Self, ErrorReported> {
+        let file = files.add(source.path.clone(), source.text.clone());
+        Self::parse_added(source, package, file, symbols, diagnostics)
+    }
+
+    /// Parses a file that has its number already.
+    pub(crate) fn parse_added(
+        source: Source,
+        package: PackageId,
+        file: FileId,
+        symbols: &SymbolTable,
+        diagnostics: &mut Diagnostics,
+    ) -> Result<Self, ErrorReported> {
         let origin = source.origin;
         let shown = shown_path(&source.path, &source.module, origin);
         let parsed = asterion_syntax::parse(&source.text);
         let ends = source.text.match_indices('\n');
         let lines = ends.filter_map(|(at, _)| TextSize::try_from(at + 1).ok());
         let lines = lines.collect();
-        let file = files.add(source.path, source.text);
         let mut syntax_error = None;
         for error in parsed.errors() {
             syntax_error = Some(diagnostics.error(error.report(file)));

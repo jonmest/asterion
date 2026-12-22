@@ -88,7 +88,7 @@ pub(crate) fn run(
     arguments: &[String],
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let library = Library::new();
+    let library = Library::for_few();
     let Some(prepared) = prepare(path, &library, Wanted::Run, err)? else {
         return Ok(ExitCode::FAILURE);
     };
