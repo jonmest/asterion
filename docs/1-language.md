@@ -1078,7 +1078,7 @@ test "the page's calls are answered by the service's code in this process" {
 
 A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Failed` with the failure of that one call. A problem of the call itself, as a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place), is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/remote`, so the answer is one `Result`, and the body of the call needs no `try`. For an operation that cannot fail, as `list`, its type says `Problem[Never]`.
 
-Next to `api`, `deriving (Remote)` also writes `Notes.exchange(body, answer)`, which is `remote.exchange` with `api()` and `Notes.through` filled in. In a page of components, `ask` takes it and waits for the answer, so that each call is one line, and `live` loads data with it. From `examples/notes_components/src/app.ast`:
+Next to `api`, `deriving (Remote)` also writes `Notes.exchange(ask, answer)`, which is `remote.exchange` with `api()` and `Notes.through` filled in. In a page of components, `ask` takes it and waits for the answer, so that each call is one line, and `live` loads data with it. From `examples/notes_components/src/app.ast`:
 
 <!-- from: examples/notes_components/src/app.ast -->
 ```ml

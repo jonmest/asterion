@@ -140,11 +140,33 @@ pub fn accept[E](
 /// Connects to the server at `address`, which starts with `wss://` or `ws://`, and runs `body` with
 /// the socket. It closes the socket when `body` returns. `headers` are more of them for the request, such
 /// as `authorization`. A server that does not take it is `Broke`, with the answer in `Unexpected`.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/http with HttpParts
+/// import std/http/socket with SocketError
+/// import std/random with Random
+///
+/// fn first() -> Option[socket.Message] does HttpParts, Async, Random, Fail[SocketError] {
+///   with chat = socket.connect("wss://chat.example.com/")
+///   chat.send(Text("hello"))
+///   chat.next()
+/// }
+/// ```
 pub fn connect[T, E](
   address: String,
-  settings: Settings,
+  headers: Array[Header] = [],
   body: fn(Socket) -> T does (HttpParts, Async, Fail[SocketError], E),
-  headers: Array[Header],
+) -> T does HttpParts, Async, Random, Fail[SocketError], E {
+  connect_with(address, settings(), headers:, body:)
+}
+
+/// `connect` with other settings than `settings()`.
+pub fn connect_with[T, E](
+  address: String,
+  settings: Settings,
+  headers: Array[Header] = [],
+  body: fn(Socket) -> T does (HttpParts, Async, Fail[SocketError], E),
 ) -> T does HttpParts, Async, Random, Fail[SocketError], E {
   let url = match address.split_once("://") {
     Some(("wss", rest)) => "https://${rest}"

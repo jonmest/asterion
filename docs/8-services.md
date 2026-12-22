@@ -881,6 +881,21 @@ import std/http/socket
 fn repeat(request: Request) -> Response does HttpParts, Async, Fail[Refusal] {
   socket.accept(request, socket.settings(), fn(chat) {
     while let Some(message) = chat.next() { chat.send(message) }
+The client is a `with`, and the socket is closed at the end of the block:
+
+```ml
+import std/async with Async
+import std/http with HttpParts
+import std/http/socket with Message, SocketError
+import std/random with Random
+
+fn greet(address: String) -> Option[Message] does HttpParts, Async, Random, Fail[SocketError] {
+  with chat = socket.connect(address)
+  chat.send(Text("hello"))
+  chat.next()
+}
+```
+
   })
 }
 ```
