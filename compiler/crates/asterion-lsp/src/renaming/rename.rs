@@ -133,9 +133,7 @@ pub(crate) fn rename(
         if asked.files == FilesOfEditor::Fixed {
             return Err(Refusal::NoFiles);
         }
-        let from = PathBuf::from(&target.path);
-        let to = from.with_file_name(format!("{}.ast", asked.new_name));
-        let moved = vec![Moved { from, to }];
+        let moved = vec![renamed_module(&target, asked.new_name, analyzed)];
         programs = moving::programs(workspace, &moved, around);
         edits = moving::edits(&programs, moved, library);
     } else {
@@ -150,6 +148,26 @@ pub(crate) fn rename(
         checked::check(workspace, program, &edits, around)?;
     }
     Ok(edits.answer(workspace, around.encoding))
+}
+
+/// The file of a module that gets another name, or the folder of a `lib.ast` (MOD-01).
+fn renamed_module(target: &Target, new_name: &str, analyzed: &Analyzed<'_>) -> Moved {
+    let file = PathBuf::from(&target.path);
+    let module = analyzed
+        .compilation
+        .source_module(target.declared.place.file)
+        .unwrap_or_default();
+    let path = target.path.replace('\\', "/");
+    if asterion_compile::is_module_of_folder(&path, module)
+        && let Some(folder) = file.parent()
+    {
+        return Moved {
+            from: folder.to_owned(),
+            to: folder.with_file_name(new_name),
+        };
+    }
+    let to = file.with_file_name(format!("{new_name}.ast"));
+    Moved { from: file, to }
 }
 
 /// What a rename asks for.

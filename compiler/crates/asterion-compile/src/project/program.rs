@@ -91,6 +91,10 @@ impl Project<'_> {
         found: &mut Vec<Diagnostics>,
         mut index: Option<&mut Index>,
     ) -> Option<Compiled> {
+        if let Some(clashes) = clashes::of_files(self) {
+            found.push(clashes);
+            return None;
+        }
         let modules = self.modules();
         let tree = |file| self.tree(file);
         let mentions = |file, name: &str| self.mentions(file, name);
@@ -344,6 +348,7 @@ impl Project<'_> {
                 }
             }
         }
+        modules.pass_on(&|file| self.tree(file), self.symbols);
         modules
     }
 

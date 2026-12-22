@@ -252,9 +252,10 @@ impl Table {
 fn key(program: Program<'_>, file: FileId, name: &str) -> Option<Key> {
     let symbols = program.symbols;
     let Some((effect, operation)) = name.split_once('.') else {
-        return Some(Key::Function(file, symbols.find(name)?));
+        let function = program.given(file, symbols.find(name)?)?.item.id;
+        return Some(Key::Function(function.file, function.name));
     };
-    let effect = (program.trees)(file).named(symbols.find(effect)?)?;
+    let effect = program.given(file, symbols.find(effect)?)?.item;
     if !matches!(effect.kind, ItemKind::Effect(_)) {
         return None;
     }

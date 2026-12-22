@@ -6,7 +6,7 @@ use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextRange, T
 use asterion_syntax::SyntaxError;
 use asterion_syntax::ast::{AstNode, SourceFile};
 
-use crate::files::{Added, Excerpt, Origin, Source};
+use crate::files::{Added, Excerpt, Origin, Source, module_path};
 
 /// What the compiler reads as a file.
 pub(crate) struct Read {
@@ -165,11 +165,11 @@ impl File {
 /// the path of its module.
 fn shown_path(path: &str, module: &str, origin: Origin) -> String {
     let path = path.replace('\\', "/");
-    let own = format!("{module}.ast");
-    let Some(before) = path.strip_suffix(&own) else {
+    let Some(before) = module_path::root_of(&path, module) else {
         let name = path.rsplit('/').next().unwrap_or(&path);
         return name.to_owned();
     };
+    let own = path.get(before.len()..).unwrap_or_default().to_owned();
     let folders: &[&str] = match origin {
         Origin::Source => &["src/"],
         Origin::Tests => &["tests/"],

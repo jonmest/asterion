@@ -17,6 +17,7 @@ mod reuse;
 pub(crate) use declarations::Resolved;
 pub use editor::candidate::{Candidate, CandidateKind, NewImport};
 pub use editor::rename::{Audience, Declared, Imported, NameKind, RenameProblem, Use};
+pub(crate) use editor::tokens::path_and_names;
 pub use editor::{Inlay, InlayKind};
 pub use index::{Index, Spot};
 pub(crate) use library::Prepared;

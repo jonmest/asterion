@@ -55,6 +55,8 @@ pub struct Compilation {
     added: UnorderedMap<FileId, Added>,
     /// The path of the module in each file, such as `ui/page`.
     modules: UnorderedMap<FileId, String>,
+    /// The path of the module that others import a declaration from, if an index passes it on.
+    passed_on: UnorderedMap<ItemId, String>,
     /// The files of the standard library.
     library_files: UnorderedSet<FileId>,
 }
@@ -80,6 +82,14 @@ impl Compilation {
     #[must_use]
     pub fn module_of(&self, file: FileId) -> Option<&str> {
         self.modules.get(&file).map(String::as_str)
+    }
+
+    /// The path of the module that others import a declaration from: that of its file, or an index
+    /// that passes it on (MOD-34).
+    #[must_use]
+    pub fn module_with(&self, item: ItemId) -> Option<&str> {
+        let index = self.passed_on.get(&item).map(String::as_str);
+        index.or_else(|| self.module_of(item.file))
     }
 
     /// Puts the messages in the order of the code, and leaves out those that say again what one
@@ -273,6 +283,13 @@ impl Compilation {
             let module = modules.path_of(file.id);
             let module = module.unwrap_or_else(|| file.module.clone());
             self.modules.insert(file.id, module);
+            for item in &file.tree.items {
+                if modules.place_of(item.id) != file.id
+                    && let Some(path) = modules.path_to(item.id)
+                {
+                    self.passed_on.insert(item.id, path);
+                }
+            }
         }
     }
 }

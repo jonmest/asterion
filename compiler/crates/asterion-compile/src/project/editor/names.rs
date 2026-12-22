@@ -292,8 +292,8 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
     /// The declaration of the module `file` with the name of `token`.
     fn item_of(&self, file: FileId, token: &SyntaxToken) -> Option<ItemId> {
         let symbol = self.symbol(token)?;
-        let item = self.asked.tree(file).named(symbol)?;
-        Some(item.id)
+        let given = |names: &Names<'_>| Some(names.program.given(file, symbol)?.item.id);
+        self.asked.with_names(given)?
     }
 
     fn item_place(&self, item: ItemId) -> Option<Span> {

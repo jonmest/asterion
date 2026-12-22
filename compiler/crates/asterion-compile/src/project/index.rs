@@ -8,7 +8,7 @@ use asterion_resolve::{
 use asterion_span::{
     Anchor, FileId, ItemId, NodeId, Span, Symbol, TextRange, TextSize, UnorderedMap,
 };
-use asterion_syntax::ast::{AstNode, Item};
+use asterion_syntax::ast::Item;
 
 use crate::files::File;
 use crate::project::checking::{FindChecked, Known};
@@ -161,29 +161,25 @@ fn imports(project: &Project<'_>, modules: &asterion_resolve::Modules, file: &Fi
             let Some(token) = name.upper().or_else(|| name.lower()) else {
                 continue;
             };
-            let referred = declared_in(target, token.text());
+            let referred = declared_in(project, modules, target.id, token.text());
             entries.push(spot(token.text_range(), None, None, referred));
         }
     }
     entries
 }
 
-/// The declaration called `name` in a file.
-fn declared_in(file: &File, name: &str) -> Option<Referred> {
-    let mut declarations = file.declarations.iter();
-    let declaration = declarations.find(|declaration| {
-        declaration.id.earlier_duplicates == 0 && file_name(file, declaration.id) == name
-    })?;
-    places::referred(file, declaration.id, None)
-}
-
-/// The name of a declaration, as it is written.
-fn file_name(file: &File, item: ItemId) -> String {
-    let declaration = file.declarations.iter().find(|found| found.id == item);
-    let token = declaration.and_then(|found| places::name_token(found.syntax.syntax()));
-    token
-        .map(|token| token.text().to_owned())
-        .unwrap_or_default()
+/// The declaration called `name` of a module, or the one that it passes on.
+fn declared_in(
+    project: &Project<'_>,
+    modules: &asterion_resolve::Modules,
+    module: FileId,
+    name: &str,
+) -> Option<Referred> {
+    let (tree, mentions) = (|file| project.tree(file), |_, _: &str| true);
+    let program = project.names(modules, &tree, &mentions);
+    let given = program.given(module, project.symbols.find(name)?)?;
+    let item = given.item.id;
+    places::referred(project.file(item.file), item, None)
 }
 
 fn spot(

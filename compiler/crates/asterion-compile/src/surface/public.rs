@@ -70,10 +70,10 @@ impl View<'_> {
             surface.declarations.extend(written);
             return;
         }
-        if item.visibility != Visibility::Public {
+        if item.audience(self.modules) != Visibility::Public {
             return;
         }
-        self.add_targets(id.file, surface);
+        self.add_targets(self.modules.place_of(id), surface);
         let name = self.name(id);
         let is_opaque = matches!(item.kind, ItemKind::Type(_, Abstraction::Opaque));
         let generics = writer.generics(&signature.generics);
@@ -129,7 +129,7 @@ impl View<'_> {
         let name = self.project.text(id.name);
         let package = self.modules.package_of(id.file);
         self.named.borrow_mut().insert(package);
-        match self.modules.path_of(id.file) {
+        match self.modules.path_to(id) {
             Some(module) if package != PackageId::PROGRAM => format!("@{module}.{name}"),
             Some(module) => format!("{module}.{name}"),
             None => name,
@@ -140,7 +140,7 @@ impl View<'_> {
     fn is_public(&self, id: ItemId) -> bool {
         let is_other = self.modules.package_of(id.file) != PackageId::PROGRAM;
         let item = self.project.item(id);
-        is_other || item.is_some_and(|item| item.visibility == Visibility::Public)
+        is_other || item.is_some_and(|item| item.audience(self.modules) == Visibility::Public)
     }
 }
 
