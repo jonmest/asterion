@@ -1308,7 +1308,7 @@ fixtures = { path = "../fixtures" }
 foreign = ["ui"]
 ```
 
-- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with its JavaScript in `src/page.js`. Inside a workspace, `asterion new` and `asterion init` add the package to the workspace's list.
+- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with its JavaScript in `src/page.js`. With `--app`, `asterion new shop --app` makes a workspace with an API package, a page package, and a service package: one typed call from the page to the service, a test in each, and `asterion dev` and `asterion build` work at once. Inside a workspace, `asterion new` and `asterion init` add the package to the workspace's list.
 - A dependency is a folder, or comes from a Git repository, as `json = { git = "https://example.com/json.git", version = "2.1" }`. This is the newest version that has the Git tag `v2.1.0` or a later one before `v3.0.0`. With `commit` instead of `version`, it is one commit. `asterion.lock` records the version, the commit, and the content hash of each one, so later builds use the same, and a build stops if the content is different.
 - A program has one version of each package. If two packages need versions that are not compatible, the build fails and shows who needs what.
 - `asterion update` moves packages to the newest compatible versions, and `asterion update json` only this one. `asterion update json@2` moves to a version that is not compatible, and changes `asterion.toml`. It lists what changed, and refuses a package that changed more than its version says.
@@ -1371,6 +1371,6 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 The image is for the machines whose runtime library is installed: this one, and the other one after `just runtime-for` ([part 2](2-compiler.md)). `--target linux-arm64` builds for that one alone. `asterion build --image` for an app, such as `examples/projects_board`, gives one image of the service with the files of the page in it.
 
 ## What Is Missing
-Replies that cannot be forgotten, and waiting on several channels at once. A date without a time of day, and times in a time zone. An exit code of your own choice. A server in a browser.
+Replies that cannot be forgotten, and waiting on several channels at once. A date without a time of day, and times in a time zone. A server in a browser.
 
 A place that all packages are published to, and time limits, retries, and one log of all calls between a page and its service. They are ideas for later, in [`design/later/`](../design/later).

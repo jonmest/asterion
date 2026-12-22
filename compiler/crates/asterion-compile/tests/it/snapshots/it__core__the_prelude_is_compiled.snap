@@ -30,6 +30,20 @@ fn impl Debug for Result[T,E].debug[T: Debug, E: Debug](#0 self: Result[T, E]) m
   Ok{_0: #1 part_0: T} => join("Ok(", debug[T] by {#0}(#1), ")")
   Err{_0: #2 part_0: E} => join("Err(", debug[E] by {#1}(#2), ")")
 }
+fn exit_code(#0 code: i32) {
+  match match i32.less(#0, 0i32) {
+    true => true
+    false => i32.greater(#0, 255i32)
+  } {
+    true => panic("an exit code is a number from 0 to 255")
+    false => ()
+  }
+  ExitCode(#0)
+}
+fn exit_number(#0 code: ExitCode) {
+  let wrapped(#1 number: i32) = #0
+  #1
+}
 fn impl Eq for Ordering.eq(#0 self: Ordering, #1 other: Ordering) match #0 {
   Less{} => match #1 {
     Less{} => true
@@ -6437,14 +6451,20 @@ fn impl Debug for Mode.debug(#0 self: Mode) match #0 {
   Append{} => join("Append")
   CreateNew{} => join("CreateNew")
 }
-fn impl Eq for Info.eq(#0 self: Info, #1 other: Info) match u64.equal(#0.size, #1.size) {
-  true => match eq[Time] by {impl Eq for Time}(#0.changed, #1.changed) {
-    true => Bool.equal(#0.is_folder, #1.is_folder)
+fn impl Eq for Info.eq(#0 self: Info, #1 other: Info) match match u64.equal(#0.size, #1.size) {
+  true => eq[Time] by {impl Eq for Time}(#0.changed, #1.changed)
+  false => false
+} {
+  true => match Bool.equal(#0.is_folder, #1.is_folder) {
+    true => match Bool.equal(#0.is_file, #1.is_file) {
+      true => Bool.equal(#0.is_link, #1.is_link)
+      false => false
+    }
     false => false
   }
   false => false
 }
-fn impl Debug for Info.debug(#0 self: Info) join("Info { size: ", impl Debug for u64.debug(#0.size), ", changed: ", impl Debug for Time.debug(#0.changed), ", is_folder: ", impl Debug for Bool.debug(#0.is_folder), " }")
+fn impl Debug for Info.debug(#0 self: Info) join("Info { size: ", impl Debug for u64.debug(#0.size), ", changed: ", impl Debug for Time.debug(#0.changed), ", is_folder: ", impl Debug for Bool.debug(#0.is_folder), ", is_file: ", impl Debug for Bool.debug(#0.is_file), ", is_link: ", impl Debug for Bool.debug(#0.is_link), " }")
 fn impl Eq for FileError.eq(#0 self: FileError, #1 other: FileError) match String.equal(#0.path, #1.path) {
   true => impl Eq for FileProblem.eq(#0.problem, #1.problem)
   false => false
@@ -6687,6 +6707,244 @@ fn write_and_close(#0 file: File, #1 bytes: Array[u8]) does (Files, Fail[FileErr
     Ok{_0: #2 value: Unit} => #2
     Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
   }
+}
+fn media_type(#0 name: String) {
+  let #1 small: String = to_lower(#0)
+  match match ends_with(#1, ".html") {
+    true => true
+    false => ends_with(#1, ".htm")
+  } {
+    true => "text/html; charset=utf-8"
+    false => match ends_with(#1, ".css") {
+      true => "text/css; charset=utf-8"
+      false => match match ends_with(#1, ".js") {
+        true => true
+        false => ends_with(#1, ".mjs")
+      } {
+        true => "text/javascript; charset=utf-8"
+        false => match match ends_with(#1, ".json") {
+          true => true
+          false => ends_with(#1, ".map")
+        } {
+          true => "application/json"
+          false => match ends_with(#1, ".txt") {
+            true => "text/plain; charset=utf-8"
+            false => match ends_with(#1, ".svg") {
+              true => "image/svg+xml"
+              false => match ends_with(#1, ".png") {
+                true => "image/png"
+                false => match match ends_with(#1, ".jpg") {
+                  true => true
+                  false => ends_with(#1, ".jpeg")
+                } {
+                  true => "image/jpeg"
+                  false => match ends_with(#1, ".gif") {
+                    true => "image/gif"
+                    false => match ends_with(#1, ".webp") {
+                      true => "image/webp"
+                      false => match ends_with(#1, ".ico") {
+                        true => "image/x-icon"
+                        false => match ends_with(#1, ".wasm") {
+                          true => "application/wasm"
+                          false => match ends_with(#1, ".xml") {
+                            true => "application/xml"
+                            false => match ends_with(#1, ".pdf") {
+                              true => "application/pdf"
+                              false => match ends_with(#1, ".woff") {
+                                true => "font/woff"
+                                false => match ends_with(#1, ".woff2") {
+                                  true => "font/woff2"
+                                  false => match ends_with(#1, ".ttf") {
+                                    true => "font/ttf"
+                                    false => match ends_with(#1, ".mp4") {
+                                      true => "video/mp4"
+                                      false => match ends_with(#1, ".webm") {
+                                        true => "video/webm"
+                                        false => match ends_with(#1, ".mp3") {
+                                          true => "audio/mpeg"
+                                          false => "application/octet-stream"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+fn page_parts(#0 path: String) {
+  match String.equal(#0, "/") {
+    true => return Option[Array[String]].Some { _0: Array[String].of("index.html") }
+    false => ()
+  }
+  let #2 rest: String = match strip_prefix(#0, "/") {
+    Some{_0: #1 rest: String} => #1
+    None{} => return Option[Array[String]].None { }
+  }
+  match is_empty(#2) {
+    true => return Option[Array[String]].Some { _0: Array[String].of("index.html") }
+    false => ()
+  }
+  let mut #3 parts: Array[String] = Array[String].of()
+  {
+    let #4 items: Array[String] = split(#2, "/")
+    let mut #5 state: usize = impl Iter for Array[T].start[String](#4)
+    loop0 match impl Iter for Array[T].next[String](#4, #5) {
+      Some{_0: (#7 raw: String, #6 next: usize)} => {
+        #5 = #6
+        {
+          match is_empty(#7) {
+            true => return Option[Array[String]].None { }
+            false => ()
+          }
+          let #8 part: String = decode_segment(#7)
+          match match match match is_empty(#8) {
+            true => true
+            false => starts_with(#8, ".")
+          } {
+            true => true
+            false => contains(#8, "/")
+          } {
+            true => true
+            false => contains(#8, "\\")
+          } {
+            true => return Option[Array[String]].None { }
+            false => ()
+          }
+          #3 = array_push_owned(#3, #8)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Option[Array[String]].Some { _0: array_share(#3) }
+}
+fn file_path(#0 path: String) match page_parts(#0) {
+  Some{_0: #1 parts: Array[String]} => Option[String].Some { _0: join(#1, "/") }
+  None{} => Option[String].None { }
+}
+fn page_file(#0 folder: String, #1 parts: Array[String]) does Files {
+  let mut #2 path: String = #0
+  let mut #3 found: Option[Info] = Option[Info].None { }
+  let mut #4 index: usize = 0usize
+  loop0 match usize.less(#4, len[String](#1)) {
+    true => {
+      #2 = join(#2, "/", array_element(#1, #4))
+      let #9 info: Info = match try #5 handler: Fail[FileError] match perform Files.info(#2) {
+        Ok{_0: #6 value: Info} => #6
+        Err{_0: #7 error: FileError} => perform Fail[FileError].raise(#7) with #5
+      } {
+        Ok{_0: #8 info: Info} => #8
+        Err{_0: _} => return Option[(String, Info)].None { }
+      }
+      match #9.is_link {
+        true => return Option[(String, Info)].None { }
+        false => ()
+      }
+      match usize.equal(usize.add(#4, 1usize), len[String](#1)) {
+        true => match not(#9.is_file) {
+          true => return Option[(String, Info)].None { }
+          false => ()
+        }
+        false => match not(#9.is_folder) {
+          true => return Option[(String, Info)].None { }
+          false => ()
+        }
+      }
+      #3 = Option[Info].Some { _0: #9 }
+      #4 = usize.add(#4, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  map[Info, (String, Info), ()](#3, fn(#10 info: Info) (#2, #10))
+}
+fn matches_tag(#0 value: Option[String], #1 tag: String) match #0 {
+  None{} => false
+  Some{_0: #2 value: String} => {
+    match String.equal(trim(#2), "*") {
+      true => return true
+      false => ()
+    }
+    any[String, ()](split(#2, ","), fn(#3 part: String) {
+      let #4 other: String = trim(#3)
+      match String.equal(#4, #1) {
+        true => true
+        false => String.equal(#4, join("W/", #1))
+      }
+    })
+  }
+}
+fn copy_file(#0 file: File, #1 out: Writer) does (Files, HttpParts, Fail[HttpError]) {
+  let mut #2 done: Bool = false
+  loop0 match not(#2) {
+    true => match try #3 handler: Fail[FileError] match perform Files.read(#0, 65536usize) {
+      Ok{_0: #4 value: Array[u8]} => #4
+      Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5) with #3
+    } {
+      Ok{_0: #6 part: Array[u8]} => match is_empty[u8](#6) {
+        true => {
+          #2 = true
+          ()
+        }
+        false => write(#1, #6)
+      }
+      Err{_0: #7 error: FileError} => perform Fail[HttpError].raise(HttpError { url: #7.path, problem: HttpProblem.NoAnswer { _0: impl Display for FileError.display(#7) } })
+    }
+    false => break loop0
+  }
+}
+fn page(#0 folder: String, #1 request: Request) does (Files, HttpParts, Fail[HttpError]) {
+  match match not(impl Eq for Method.eq(#1.method, Method.Get { })) {
+    true => not(impl Eq for Method.eq(#1.method, Method.Head { }))
+    false => false
+  } {
+    true => return with_header[Response] by {impl HasHeaders for Response}(response(405u16, "method not allowed"), "allow", "GET, HEAD")
+    false => ()
+  }
+  let #3 parts: Array[String] = match page_parts(path(#1)) {
+    Some{_0: #2 parts: Array[String]} => #2
+    None{} => return response(404u16, "not found")
+  }
+  let (#5 file_path: String, #6 info: Info) = match page_file(#0, #3) {
+    Some{_0: #4 found: (String, Info)} => #4
+    None{} => return response(404u16, "not found")
+  }
+  let #7 tag: String = join("\"", u64.text(#6.size), "-", i64.text(unix_millis(#6.changed)), "\"")
+  let #8 headers: Array[Header] = Array[Header].of(Header { name: "content-type", value: media_type(array_element(#3, usize.subtract(len[String](#3), 1usize))) }, Header { name: "etag", value: #7 }, Header { name: "cache-control", value: "no-cache" })
+  match matches_tag(header[Request] by {impl HasHeaders for Request}(#1, "if-none-match"), #7) {
+    true => return Response { status: 304u16, headers: #8, body: Array[u8].of() }
+    false => ()
+  }
+  let #9 headers: Array[Header] = push[Header](#8, Header { name: "content-length", value: join(u64.text(#6.size)) })
+  match impl Eq for Method.eq(#1.method, Method.Head { }) {
+    true => return Response { status: 200u16, headers: #9, body: Array[u8].of() }
+    false => ()
+  }
+  let #14 opened: File = match try #10 handler: Fail[FileError] match perform Files.open(#5, Mode.Read { }) {
+    Ok{_0: #11 value: File} => #11
+    Err{_0: #12 error: FileError} => perform Fail[FileError].raise(#12) with #10
+  } {
+    Ok{_0: #13 opened: File} => #13
+    Err{_0: _} => return response(404u16, "not found")
+  }
+  response_stream[Files](200u16, #9, fn(#15 out: Writer) does (Files, HttpParts, Fail[HttpError]) {
+    defer perform Files.close(#14)
+    copy_file(#14, #15)
+  })
 }
 fn writer(#0 number: i32) Writer { number: #0, held: Held { number: #0 } }
 fn writer_number(#0 writer: Writer) #0.number
@@ -13918,6 +14176,9 @@ impl Eq for Result[T,E][T: Eq, E: Eq] {
 }
 impl Debug for Result[T,E][T: Debug, E: Debug] {
   debug = impl Debug for Result[T,E].debug[T, E] by {#0, #1}
+}
+impl Eq for ExitCode {
+  eq = impl Eq for i32.eq
 }
 impl Eq for Ordering {
   eq = impl Eq for Ordering.eq

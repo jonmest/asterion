@@ -15,9 +15,23 @@ const START: &str = "\
 What every program can use, module by module: each public type, effect, trait, and function with \
 the comment above it. Under each type, `Traits:` lists the public traits that it implements, \
 derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` \
-is `trim` of `std/string` (`[EXP-39]`).
+is `trim` of `std/string` (`[EXP-39]`). For the page library `ui` of the examples, see \
+[its page](6-ui.md).
 
 This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
+";
+
+const UI_START: &str = "\
+# The page library `ui`
+
+What the pages of the examples use, module by module: each public type, effect, trait, and \
+function with the comment above it. `ui` is an example package of the repository, not part of the \
+standard library, and a package that uses it names it under `[dependencies]` and `[trust]` as \
+part 8 of [the language](1-language.md) says. Under each type, `Traits:` lists the public traits \
+that it implements. A function of the module of a type is called on a value, so `page.div` is \
+called as `page.div { ... }` (`[EXP-39]`).
+
+This page is generated from `examples/ui/src/` by `cargo xtask codegen`. Do not edit it.
 ";
 
 /// The public declarations of a module, by kind.
@@ -31,21 +45,58 @@ struct Items {
     functions: Vec<String>,
 }
 
-/// The whole page.
+/// How one page is made from a folder of modules.
+struct Listing<'folder> {
+    /// The folder with the modules.
+    folder: &'folder str,
+    /// What the modules are below, as `std` or `ui`.
+    prefix: &'folder str,
+    /// The heading of the page.
+    start: &'folder str,
+    /// Whether the prelude comes first, and is named as the prelude.
+    prelude_first: bool,
+}
+
+/// The whole page of the standard library.
 pub(super) fn page(repository: &Repository) -> Result<String> {
-    let mut out = String::from(START);
-    let mut files = repository.files("stdlib/src", "ast")?;
-    // The prelude comes first, because every program has it.
-    files.sort_by_key(|file| !file.path.ends_with("/prelude.ast"));
+    let listing = Listing {
+        folder: "stdlib/src",
+        prefix: "std",
+        start: START,
+        prelude_first: true,
+    };
+    page_with(repository, &listing)
+}
+
+/// The whole page of the example page library `ui`.
+pub(super) fn ui_page(repository: &Repository) -> Result<String> {
+    let listing = Listing {
+        folder: "examples/ui/src",
+        prefix: "ui",
+        start: UI_START,
+        prelude_first: false,
+    };
+    page_with(repository, &listing)
+}
+
+/// The page of every module in the folder of `listing`.
+fn page_with(repository: &Repository, listing: &Listing<'_>) -> Result<String> {
+    let mut out = String::from(listing.start);
+    let mut files = repository.files(listing.folder, "ast")?;
+    files.retain(|file| !file.path.ends_with("_test.ast"));
+    if listing.prelude_first {
+        // The prelude comes first, because every program has it.
+        files.sort_by_key(|file| !file.path.ends_with("/prelude.ast"));
+    }
     let traits = Traits::collect(files.iter().map(|file| file.text.as_str()));
     for TextFile { path, text } in files {
         let name = path.strip_prefix("stdlib/src/").unwrap_or(&path);
         let name = name.strip_suffix(".ast").unwrap_or(name);
         let items = items(&text, &traits);
-        if name == "prelude" {
+        if listing.prelude_first && name == "prelude" {
             out.push_str("\n## The prelude: what needs no import\n");
         } else {
-            write!(out, "\n## `std/{name}`\n")?;
+            write!(out, "\n## `{}/{name}`\n", listing.prefix)?;
         }
         if let Some(about) = about(&text) {
             writeln!(out, "{about}")?;
@@ -72,10 +123,16 @@ fn about(text: &str) -> Option<String> {
     if first.starts_with("///") && !after.trim().is_empty() {
         return None;
     }
-    let words = lines
+    let words: Vec<&str> = lines
         .iter()
-        .map(|line| line.get(3..).unwrap_or_default().trim());
-    Some(words.collect::<Vec<_>>().join(" "))
+        .map(|line| line.get(3..).unwrap_or_default().trim())
+        .collect();
+    let separator = if words.iter().any(|word| word.starts_with("```")) {
+        "\n"
+    } else {
+        " "
+    };
+    Some(words.join(separator))
 }
 
 /// The public declarations of a module, each with its comment and without its code. A type is

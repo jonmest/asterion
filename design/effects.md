@@ -32,7 +32,7 @@ The rules are in `spec/04-effects.md` and `spec/10-programs.md`. This page lists
 | Part | Rules | Status | What is missing, or what it waits for |
 |---|---|---|---|
 | `asterion run`, starting at `main` | `PRG-01` | done | |
-| What `main` returns | `PRG-02` | partial | `ExitCode`, which no rule defines yet |
+| What `main` returns | `PRG-02`, `PRG-42` | done | |
 | Effects of `main` | `PRG-03` | done | |
 | Exit codes after a failure or a panic | `PRG-05` | done | |
 | Running `defer` after Ctrl-C | `PRG-05` | deferred | Tasks. Until then, the program ends at once, because Node cannot interrupt running code |

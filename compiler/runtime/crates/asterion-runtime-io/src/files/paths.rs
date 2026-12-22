@@ -35,11 +35,19 @@ fn call<'path>(name: &'static str, path: &'path str) -> Call<'path> {
     }
 }
 
+/// What kind of thing a path is.
+enum Kind {
+    Folder,
+    File,
+    Other,
+}
+
 /// What is known about a file or folder.
 struct Found {
     size: u64,
     changed: i64,
-    is_folder: bool,
+    kind: Kind,
+    is_link: bool,
 }
 
 /// `Files.info(path)`.
@@ -47,21 +55,33 @@ struct Found {
 pub fn info(path: u64) -> Pair {
     let work = |path: &str| {
         let found = fs::metadata(path).map_err(|error| problems::of(&error, call("stat", path)))?;
+        let link = fs::symlink_metadata(path)
+            .map_err(|error| problems::of(&error, call("lstat", path)))?;
         let changed = found.modified().ok().and_then(|time| {
             let since = time.duration_since(UNIX_EPOCH).ok()?;
             i64::try_from(since.as_millis()).ok()
         });
+        let kind = if found.is_dir() {
+            Kind::Folder
+        } else if found.is_file() {
+            Kind::File
+        } else {
+            Kind::Other
+        };
         Ok(Found {
             size: found.len(),
             changed: changed.unwrap_or(0),
-            is_folder: found.is_dir(),
+            kind,
+            is_link: link.file_type().is_symlink(),
         })
     };
     with_path(&text::string(path), work, |found| {
         let fields = [
             found.size,
             found.changed.cast_unsigned(),
-            u64::from(found.is_folder),
+            u64::from(matches!(found.kind, Kind::Folder)),
+            u64::from(matches!(found.kind, Kind::File)),
+            u64::from(found.is_link),
         ];
         results::ok_object(values::fields(0, &fields, 0))
     })

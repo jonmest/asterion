@@ -184,7 +184,12 @@ fn start(matches: &ArgMatches) -> io::Result<Option<ExitCode>> {
     match matches.subcommand() {
         Some(("new", arguments)) => {
             let name = (arguments.get_one::<String>("name")).map_or("", String::as_str);
-            new::new(name, kind(arguments), out, err).map(Some)
+            let kind = if arguments.get_flag("app") {
+                Kind::App
+            } else {
+                kind(arguments)
+            };
+            new::new(name, kind, out, err).map(Some)
         }
         Some(("init", arguments)) => new::init(kind(arguments), out, err).map(Some),
         _ => Ok(None),
@@ -403,6 +408,15 @@ fn new_command() -> Command {
         .arg(name)
         .arg(library_flag())
         .arg(page_flag())
+        .arg(app_flag())
+}
+
+fn app_flag() -> Arg {
+    Arg::new("app")
+        .long("app")
+        .action(ArgAction::SetTrue)
+        .conflicts_with_all(["library", "page"])
+        .help("Makes a workspace with an API, a page, and the service of the app")
 }
 
 fn page_flag() -> Arg {

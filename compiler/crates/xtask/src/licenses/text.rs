@@ -16,6 +16,14 @@ const TEXT_ELSEWHERE: [(&str, &str); 4] = [
     ("wasmtime-internal-core", "cranelift-codegen"),
 ];
 
+/// Packages that build C, and the folder in them where it is, which has licenses of its own.
+const C_INSIDE: [(&str, &str); 4] = [
+    ("libz-sys", "src/zlib"),
+    ("openssl-src", "openssl"),
+    ("rdkafka-sys", "librdkafka"),
+    ("zstd-sys", "zstd"),
+];
+
 /// The license of the C library that static programs contain. Rust brings version 1.2.5 of it.
 const MUSL: &str = include_str!("musl.txt");
 
@@ -76,10 +84,13 @@ fn texts_of(package: &Package, packages: &[Package]) -> Result<Vec<String>> {
             .iter()
             .find(|found| found.name == *other && found.license == package.license),
     };
-    let texts = match source {
+    let mut texts = match source {
         None => Vec::new(),
         Some(source) => files::texts_in(&source.folder, &is_license)?,
     };
+    if let Some((_, inside)) = C_INSIDE.iter().find(|(name, _)| *name == package.name) {
+        texts.extend(files::texts_in(&package.folder.join(inside), &is_license)?);
+    }
     if texts.is_empty() {
         return Err(format!(
             "{} {} has no file with its license: look for the text, and add it here",

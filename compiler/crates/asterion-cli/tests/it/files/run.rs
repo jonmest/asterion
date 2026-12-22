@@ -681,3 +681,60 @@ fn main() -> Unit does Env, Async {
         }
     }
 }
+
+// [PRG-02], [PRG-05], [PRG-42]
+#[test]
+fn main_chooses_the_exit_code_and_deferred_code_still_runs() {
+    let folder = folder::empty("run_exit_code");
+    let program = "import std/console with Console
+
+fn main() -> ExitCode does Console {
+  defer Console.print_line(\"closed\")
+  print(\"before\")
+  exit_code(7)
+}
+";
+    fs::write(folder.join("src/main.ast"), program).unwrap();
+    for target in [None, Some("native")] {
+        let outcome = run_with_arguments(&folder, target, &[]);
+        assert_eq!(
+            (
+                outcome.output.as_str(),
+                outcome.errors.as_str(),
+                outcome.code
+            ),
+            ("beforeclosed\n", "", Some(7)),
+            "{target:?}"
+        );
+    }
+}
+
+// [PRG-02], [PRG-05], [PRG-42]
+#[test]
+fn a_main_that_waits_can_choose_the_exit_code_too() {
+    let folder = folder::empty("run_exit_code_waiting");
+    let program = "import std/async with Async
+import std/console with Console
+import std/clock with Duration
+
+fn main() -> ExitCode does Async, Console {
+  defer Console.print_line(\"closed\")
+  print(\"waiting \")
+  Async.sleep(Duration.millis(1))
+  exit_code(3)
+}
+";
+    fs::write(folder.join("src/main.ast"), program).unwrap();
+    for target in [None, Some("native")] {
+        let outcome = run_with_arguments(&folder, target, &[]);
+        assert_eq!(
+            (
+                outcome.output.as_str(),
+                outcome.errors.as_str(),
+                outcome.code
+            ),
+            ("waiting closed\n", "", Some(3)),
+            "{target:?}"
+        );
+    }
+}

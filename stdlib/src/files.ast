@@ -1,6 +1,7 @@
-//! Files and folders.
+//! Files and folders, and the files of a page.
 
 import std/clock with Time
+import std/http with Header, HttpError, HttpParts, Request, Response, Writer
 
 /// A file that is open. `Files.close` ends its use.
 pub opaque type File = { number: i32, held: Held }
@@ -28,7 +29,13 @@ pub type Mode =
   deriving (Eq, Debug)
 
 /// What is known about a file or folder.
-pub type Info = { size: u64, changed: Time, is_folder: Bool }
+pub type Info = {
+  size: u64,
+  changed: Time,
+  is_folder: Bool,
+  is_file: Bool,
+  is_link: Bool,
+}
   deriving (Eq, Debug)
 
 /// Why something could not be done with a file or folder.
@@ -234,4 +241,171 @@ pub fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileE
 fn write_and_close(file: File, bytes: Array[u8]) -> Unit does Files, Fail[FileError] {
   defer Files.close(file)
   Files.write(file, bytes)
+}
+
+/// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
+/// `index.html`. Names with another extension get `application/octet-stream`.
+pub fn media_type(name: String) -> String {
+  let small = name.to_lower()
+  if small.ends_with(".html") || small.ends_with(".htm") {
+    "text/html; charset=utf-8"
+  } else if small.ends_with(".css") {
+    "text/css; charset=utf-8"
+  } else if small.ends_with(".js") || small.ends_with(".mjs") {
+    "text/javascript; charset=utf-8"
+  } else if small.ends_with(".json") || small.ends_with(".map") {
+    "application/json"
+  } else if small.ends_with(".txt") {
+    "text/plain; charset=utf-8"
+  } else if small.ends_with(".svg") {
+    "image/svg+xml"
+  } else if small.ends_with(".png") {
+    "image/png"
+  } else if small.ends_with(".jpg") || small.ends_with(".jpeg") {
+    "image/jpeg"
+  } else if small.ends_with(".gif") {
+    "image/gif"
+  } else if small.ends_with(".webp") {
+    "image/webp"
+  } else if small.ends_with(".ico") {
+    "image/x-icon"
+  } else if small.ends_with(".wasm") {
+    "application/wasm"
+  } else if small.ends_with(".xml") {
+    "application/xml"
+  } else if small.ends_with(".pdf") {
+    "application/pdf"
+  } else if small.ends_with(".woff") {
+    "font/woff"
+  } else if small.ends_with(".woff2") {
+    "font/woff2"
+  } else if small.ends_with(".ttf") {
+    "font/ttf"
+  } else if small.ends_with(".mp4") {
+    "video/mp4"
+  } else if small.ends_with(".webm") {
+    "video/webm"
+  } else if small.ends_with(".mp3") {
+    "audio/mpeg"
+  } else {
+    "application/octet-stream"
+  }
+}
+
+/// The parts of the path of `request` below the folder, each with its `%` codes read, or `None`
+/// if a part is empty, starts with a dot, or can leave the folder. `/` is `index.html`.
+fn page_parts(path: String) -> Option[Array[String]] {
+  if path == "/" { return Some(["index.html"]) }
+  let rest = match path.strip_prefix("/") {
+    Some(rest) => rest
+    None => return None
+  }
+  if rest.is_empty() { return Some(["index.html"]) }
+  let mut parts: Array[String] = []
+  for raw in rest.split("/") {
+    if raw.is_empty() { return None }
+    let part = http.decode_segment(raw)
+    if part.is_empty() || part.starts_with(".") || part.contains("/") || part.contains("\\") {
+      return None
+    }
+    parts = parts.push(part)
+  }
+  Some(parts)
+}
+
+/// The path inside a folder that `path` names, without its first `/`, with each segment's `%`
+/// codes read, or `None` if it is outside the folder, has an empty segment, or has one that starts
+/// with a dot. `/` is `index.html`.
+pub fn file_path(path: String) -> Option[String] {
+  match page_parts(path) {
+    Some(parts) => Some(parts.join("/"))
+    None => None
+  }
+}
+
+/// The path and info of the file under `folder` that `parts` name, or `None` if a part is a
+/// link, a part before the last is not a folder, or the last is not a file.
+fn page_file(folder: String, parts: Array[String]) -> Option[(String, Info)] does Files {
+  let mut path = folder
+  let mut found: Option[Info] = None
+  let mut index = 0
+  while index < parts.len() {
+    path = "${path}/${parts[index]}"
+    let info = match try Files.info(path) {
+      Ok(info) => info
+      Err(_) => return None
+    }
+    if info.is_link { return None }
+    if index + 1 == parts.len() {
+      if !info.is_file { return None }
+    } else if !info.is_folder {
+      return None
+    }
+    found = Some(info)
+    index = index + 1
+  }
+  found.map(fn(info) (path, info))
+}
+
+/// Whether `value` of the header `if-none-match` names `tag`, as `*` or as one item of its list.
+fn matches_tag(value: Option[String], tag: String) -> Bool {
+  match value {
+    None => false
+    Some(value) => {
+      if value.trim() == "*" { return true }
+      value.split(",").any(fn(part) {
+        let other = part.trim()
+        other == tag || other == "W/${tag}"
+      })
+    }
+  }
+}
+
+/// Copies the rest of `file` to `out` in parts of 64 KiB, so a large file is never in memory.
+fn copy_file(file: local File, out: local Writer) -> Unit does Files, HttpParts, Fail[HttpError] {
+  let mut done = false
+  while !done {
+    match try Files.read(file, 65536) {
+      Ok(part) => if part.is_empty() { done = true } else { http.write(out, part) }
+      Err(error) => Fail.raise(HttpError { url: error.path, problem: NoAnswer(error.display()) })
+    }
+  }
+}
+
+/// Answers `request` with the file of the page in `folder` that it asks for. It answers `Get` and `Head`:
+/// `/` is `index.html`, the type of the file comes from its extension, the answer has an `etag`
+/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304.
+/// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
+/// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
+pub fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError] {
+  if request.method != Get && request.method != Head {
+    return http.response(405, "method not allowed").with_header("allow", "GET, HEAD")
+  }
+  let parts = match page_parts(http.path(request)) {
+    Some(parts) => parts
+    None => return http.response(404, "not found")
+  }
+  let (file_path, info) = match page_file(folder, parts) {
+    Some(found) => found
+    None => return http.response(404, "not found")
+  }
+  let tag = "\"${info.size}-${info.changed.unix_millis()}\""
+  let headers = [
+    Header { name: "content-type", value: media_type(parts[parts.len() - 1]) },
+    Header { name: "etag", value: tag },
+    Header { name: "cache-control", value: "no-cache" },
+  ]
+  if matches_tag(http.header(request, "if-none-match"), tag) {
+    return Response { status: 304, headers, body: [] }
+  }
+  let headers = headers.push(Header { name: "content-length", value: "${info.size}" })
+  if request.method == Head { return Response { status: 200, headers, body: [] } }
+  let opened = match try Files.open(file_path, Read) {
+    Ok(opened) => opened
+    Err(_) => return http.response(404, "not found")
+  }
+  http.response_stream(200, headers, fn(out) {
+    defer Files.close(opened)
+    copy_file(opened, out)
+  })
 }

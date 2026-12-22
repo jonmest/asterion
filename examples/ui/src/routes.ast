@@ -18,8 +18,10 @@ import intent
 /// page's.
 pub type Route = { pattern: String, view: fn(String) -> Option[fn() -> Unit does View] }
 
+/// All pages of an app, with the pattern of the address of each one.
 pub type Routes = { all: Array[Route] }
 
+/// The pages `all`, in their order: the first page whose pattern fits an address shows it.
 pub fn routes(all: Array[Route]) -> Routes { Routes { all } }
 
 /// The page `view` at exactly `address`, such as `/`.

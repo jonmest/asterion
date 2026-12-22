@@ -51,6 +51,7 @@ pub type Piece[Event] =
   /// Something that went wrong, for people to read.
   | Problem(String)
 
+/// What a screen says in words of intent. A design handles it and draws the parts on a page.
 pub effect Ui[Event] {
   fn begin(part: Part) -> Unit
   fn end() -> Unit
@@ -63,6 +64,7 @@ fn part[Event, E](part: Part, body: fn() -> Unit does (Ui[Event], E)) -> Unit do
   Ui.end()
 }
 
+/// A whole screen with `title` and `body` inside it.
 pub fn screen[Event, E](
   title: String,
   body: fn() -> Unit does (Ui[Event], E),
@@ -70,6 +72,7 @@ pub fn screen[Event, E](
   part(Screen(title), body)
 }
 
+/// A group with `title` and `body` inside it.
 pub fn section[Event, E](
   title: String,
   body: fn() -> Unit does (Ui[Event], E),
@@ -77,10 +80,12 @@ pub fn section[Event, E](
   part(Section(title), body)
 }
 
+/// Rows of the same kind, with `body` giving the rows.
 pub fn list[Event, E](body: fn() -> Unit does (Ui[Event], E)) -> Unit does Ui[Event], E {
   part(List, body)
 }
 
+/// One row of a list with `key`, `title`, and `body` inside it.
 pub fn row[Event, E](
   key: String,
   title: String,
@@ -89,10 +94,12 @@ pub fn row[Event, E](
   part(Row { key, title }, body)
 }
 
+/// Actions that belong together, side by side, with `body` giving them.
 pub fn actions[Event, E](body: fn() -> Unit does (Ui[Event], E)) -> Unit does Ui[Event], E {
   part(Actions, body)
 }
 
+/// A field for one line of text, with its label, value, and change event.
 pub fn field[Event](
   label: String,
   value: String,
@@ -101,6 +108,7 @@ pub fn field[Event](
   Ui.show(Field { label, value, size: OneLine, on_change })
 }
 
+/// A field for several lines of text, with its label, value, and change event.
 pub fn long_field[Event](
   label: String,
   value: String,
@@ -118,6 +126,7 @@ pub fn secret_field[Event](
   Ui.show(Field { label, value, size: Secret, on_change })
 }
 
+/// A button that people can press, which gives `on_press`.
 pub fn action[Event](label: String, kind: Kind, on_press: Event) -> Unit does Ui[Event] {
   Ui.show(Action { label, kind, on_press: Some(on_press) })
 }
@@ -127,10 +136,13 @@ pub fn waiting[Event](label: String, kind: Kind) -> Unit does Ui[Event] {
   Ui.show(Action { label, kind, on_press: None })
 }
 
+/// A line of ordinary text.
 pub fn line[Event](content: String) -> Unit does Ui[Event] { Ui.show(Line(content)) }
 
+/// What the screen is doing or why it is empty.
 pub fn state[Event](content: String) -> Unit does Ui[Event] { Ui.show(State(content)) }
 
+/// Something that went wrong, for people to read.
 pub fn problem[Event](message: String) -> Unit does Ui[Event] { Ui.show(Problem(message)) }
 
 /// The name of a field with `label`, for its attribute `name` and for tests: `"New title"` gives

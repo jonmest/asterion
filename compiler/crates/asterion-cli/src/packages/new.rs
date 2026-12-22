@@ -5,6 +5,9 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
+#[path = "templates/app.rs"]
+mod app;
+
 use crate::disk;
 use crate::packages::manifest::{self, FILE, ManifestError};
 use crate::packages::workspace_edit;
@@ -18,6 +21,8 @@ pub(crate) enum Kind {
     Library,
     /// A program for a browser, with its foreign code (PKG-21).
     Page,
+    /// A workspace with an API, a page, and its service (PKG-30).
+    App,
 }
 
 /// Where the text of a template has the name of the package.
@@ -106,7 +111,7 @@ test \"the page counts the clicks\" {
 
 /// The foreign code of a page. It touches the page only when `main` calls it, so a test can
 /// load it without a browser.
-const PAGE_JS: &str = "// The foreign code of the page: the functions that `extern \"js\"` in `main.ast` declares.
+pub(super) const PAGE_JS: &str = "// The foreign code of the page: the functions that `extern \"js\"` in `main.ast` declares.
 
 let text = null;
 let button = null;
@@ -185,10 +190,11 @@ impl Display for NewError {
 }
 
 /// A file of the new package.
-struct File {
+pub(super) struct File {
     /// The path from the folder of the package, with `/`.
-    path: &'static str,
-    text: String,
+    pub(super) path: String,
+    /// What the file says.
+    pub(super) text: String,
 }
 
 /// `asterion new <name>`: makes the folder `name` with a new package in it.
@@ -208,6 +214,11 @@ pub(crate) fn new(
             return refuse(&NewError::Exists(name.to_owned()), err);
         }
         Err(error) => return Err(error),
+    }
+    if matches!(kind, Kind::App) {
+        write(folder, &app::files(name), Some(name), out)?;
+        next(kind, Some(name), out)?;
+        return Ok(ExitCode::SUCCESS);
     }
     write(folder, &files(name, kind), Some(name), out)?;
     workspace_edit::add(folder)?;
@@ -245,18 +256,19 @@ fn files(name: &str, kind: Kind) -> Vec<File> {
         Kind::Program => ("src/main.ast", MAIN),
         Kind::Library => ("src/lib.ast", LIBRARY),
         Kind::Page => ("src/main.ast", PAGE),
+        Kind::App => ("", ""),
     };
     let mut files = vec![
         File {
-            path: FILE,
+            path: FILE.to_owned(),
             text: manifest,
         },
         File {
-            path,
+            path: path.to_owned(),
             text: template.replace(NAME, name),
         },
         File {
-            path: ".gitignore",
+            path: ".gitignore".to_owned(),
             text: IGNORED.to_owned(),
         },
     ];
@@ -264,7 +276,7 @@ fn files(name: &str, kind: Kind) -> Vec<File> {
         files.insert(
             2,
             File {
-                path: "src/page.js",
+                path: "src/page.js".to_owned(),
                 text: PAGE_JS.to_owned(),
             },
         );
@@ -281,7 +293,7 @@ fn write(
     out: &mut impl Write,
 ) -> io::Result<()> {
     for file in files {
-        let was_written = disk::write_new(&folder.join(file.path), file.text.as_bytes())?;
+        let was_written = disk::write_new(&folder.join(&file.path), file.text.as_bytes())?;
         let what = if was_written { "wrote" } else { "kept" };
         match shown {
             Some(shown) => writeln!(out, "{what} {shown}/{}", file.path)?,
@@ -296,7 +308,7 @@ fn next(kind: Kind, shown: Option<&str>, out: &mut impl Write) -> io::Result<()>
     let commands: &[&str] = match kind {
         Kind::Program => &["run", "test", "build"],
         Kind::Library => &["test"],
-        Kind::Page => &["dev", "test", "build"],
+        Kind::Page | Kind::App => &["dev", "test", "build"],
     };
     writeln!(out, "\ntry:")?;
     for command in commands {
