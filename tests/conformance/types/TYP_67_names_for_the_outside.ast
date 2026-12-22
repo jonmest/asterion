@@ -7,8 +7,7 @@ type User as "camelCase" = {
   user_id: u32,
   first_name: String,
   home_page as "homepageURL": Option[String],
-}
-  deriving (Eq, Debug, Codec)
+} deriving (Eq, Debug, Codec)
 
 type Status as "snake_case" =
   | Open
@@ -23,11 +22,16 @@ type Event as "camelCase" =
   deriving (Eq, Debug, Codec)
 
 /// Names that no field of a program can have, and a word of the language.
-type Odd = { reference as "$ref": String, while_open as "while": Bool, line as "a \"b\"": u8 }
-  deriving (Eq, Debug, Codec)
+type Odd = {
+  reference as "$ref": String,
+  while_open as "while": Bool,
+  line as "a \"b\"": u8,
+} deriving (Eq, Debug, Codec)
 
-type Page[T] as "PascalCase" = { all_items: Array[T], next_page: Option[u32] }
-  deriving (Eq, Debug, Codec)
+type Page[T] as "PascalCase" = {
+  all_items: Array[T],
+  next_page: Option[u32],
+} deriving (Eq, Debug, Codec)
 
 opaque type Money as "UPPER_CASE" = { whole_part: i32 } deriving (Eq, Debug, Encode, Decode(money))
 
@@ -74,10 +78,10 @@ test "any text can be a name, and a type with parameters and an opaque type have
 }
 
 test "a mistake names what is outside" {
-  assert(
-    problems("{\"user_id\":7,\"firstName\":1}", fn(_: User) ())
-      == ["the field `userId` is missing", "firstName: expected a string, found a number"],
-  )
+  assert(problems("{\"user_id\":7,\"firstName\":1}", fn(_: User) ()) == [
+    "the field `userId` is missing",
+    "firstName: expected a string, found a number",
+  ])
   assert(problems("\"InProgress\"", fn(_: Status) ()) == ["there is no variant `InProgress`"])
 }
 

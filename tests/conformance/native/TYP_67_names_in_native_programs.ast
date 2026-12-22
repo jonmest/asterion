@@ -8,7 +8,10 @@ import std/env with Env, EnvError
 import std/settings with SettingsError
 import std/zone
 
-type Status as "snake_case" = Open | InProgress | Closed as "done"
+type Status as "snake_case" =
+  | Open
+  | InProgress
+  | Closed as "done"
   deriving (Eq, Debug, Codec, Arguments, ToPart, FromColumn, ToAttribute, FromAttribute)
 
 type Options = {
@@ -17,7 +20,9 @@ type Options = {
   first_status as "from": Status,
 } deriving (Eq, Debug, Arguments)
 
-type Command = List(Options) | RemoveAll as "rm" { is_forced as "force": Bool }
+type Command =
+  | List(Options)
+  | RemoveAll as "rm" { is_forced as "force": Bool }
   deriving (Eq, Debug, Arguments)
 
 test "the options and commands of a program have these names" {
@@ -37,10 +42,13 @@ type Config as "camelCase" = {
 } deriving (Eq, Debug, Decode)
 
 fn config(variables: Array[(String, String)], arguments: Array[String]) -> Result[Config, String] {
-  let sources = settings
-    .new()
+  let sources = settings.new()
     .default("maxOpen", 4)
-    .with_text("shop.json", "{\"databaseUrl\":\"db\",\"firstStatus\":\"in_progress\"}")
+    .with_text(
+      "shop.json",
+      "{\"databaseUrl\":\"db\",\"firstStatus\":\"in_progress\"}",
+    )
+
   let read: Result[Config, SettingsError] = handle {
     try sources.with_env("SHOP").with_args(arguments).read()
   } {
@@ -51,16 +59,28 @@ fn config(variables: Array[(String, String)], arguments: Array[String]) -> Resul
     Env.args() => resume([])
     Env.zone() => resume(Ok(zone.utc()))
   }
+
   read.map_err(fn(error) "${error}")
 }
 
 test "a setting has its name in a file, and the words of it as a variable and an option" {
-  let first = Config { database_url: "db", max_open: 4, first_status: InProgress, log_file: None }
+  let first = Config {
+    database_url: "db",
+    max_open: 4,
+    first_status: InProgress,
+    log_file: None,
+  }
   assert(config([], []) == Ok(first))
+
   assert(
     config([("SHOP_DATABASE_URL", "other"), ("SHOP_FIRST_STATUS", "done")], ["--max-open", "9"])
-      == Ok({ first with database_url: "other", max_open: 9, first_status: Closed }),
+      == Ok({ first with
+        database_url: "other",
+        max_open: 9,
+        first_status: Closed,
+      }),
   )
+
   assert(config([("SHOP_LOG", "a.log")], []) == Ok({ first with log_file: Some("a.log") }))
 }
 
@@ -71,21 +91,26 @@ test "a row is read from the columns with these names" {
     let columns = names.map(fn(name) Column { name, kind: "text" })
     database.rows(columns, [[Whole(7), Text("done")]])
   }
+
   let read = fn(names: Array[String]) {
     let ticket: Result[Ticket, DatabaseError] =
       try database.answered(fn(_) rows(names)) { database.one(sql"") }
     ticket
   }
   assert(read(["ticketId", "end"]) == Ok(Ticket { id: 7, status: Closed }))
+
   assert(
     read(["ticketId", "status"])
       == Err(BadColumn { column: "end", problem: "the answer has no such column" }),
   )
+
   assert(sql"${Status.InProgress}".values() == [Text("in_progress")])
 }
 
-type Item as "PascalCase" = { user_id: String, status: Status }
-  deriving (Eq, Debug, ToAttribute, FromAttribute)
+type Item as "PascalCase" = {
+  user_id: String,
+  status: Status,
+} deriving (Eq, Debug, ToAttribute, FromAttribute)
 
 test "an item has attributes with these names" {
   let item = Item { user_id: "u7", status: InProgress }

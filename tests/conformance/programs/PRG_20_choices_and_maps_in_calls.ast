@@ -44,6 +44,7 @@ fn answer(request: Request) -> String {
       resume(())
     }
   }
+
   "${response.status} ${String.from_bytes(response.body).unwrap_or("")}"
 }
 

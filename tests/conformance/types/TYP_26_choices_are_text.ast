@@ -4,8 +4,7 @@ import std/json with Decode, DecodeError
 type Status = Open | InProgress | Closed deriving (Eq, Ord, Debug, Codec)
 
 /// The same type before and after a variant that holds something.
-type Later = Open | InProgress | Closed | Waiting { on: String }
-  deriving (Eq, Ord, Debug, Codec)
+type Later = Open | InProgress | Closed | Waiting { on: String } deriving (Eq, Ord, Debug, Codec)
 
 /// The same type before and after `Open` got a field that may be missing.
 type Noted = Open { note: Option[String] } | InProgress | Closed deriving (Eq, Debug, Codec)
@@ -52,10 +51,10 @@ test "a mistake is at the place of the text" {
   let wrong: Result[Task, DecodeError] =
     try json.decode_text("{\"title\":\"Tea\",\"status\":\"Opne\",\"before\":3}")
   let error = wrong.err().expect("two mistakes")
-  assert(
-    json.mistakes(error).map(fn(mistake) "${mistake}")
-      == ["status: there is no variant `Opne`", "before: expected a string, found a number"],
-  )
+  assert(json.mistakes(error).map(fn(mistake) "${mistake}") == [
+    "status: there is no variant `Opne`",
+    "before: expected a string, found a number",
+  ])
   assert(error.at == ["status"])
 }
 
@@ -65,13 +64,17 @@ test "what was written before a variant holds something is still read" {
   assert(json.decode_text("{\"type\":\"Open\"}") == Status.Open)
   assert(json.decode_text("\"Open\"") == Noted.Open { note: None })
   assert(json.decode_text("{\"type\":\"Open\",\"note\":\"now\"}") == Status.Open)
+
   let before = json.encode_text(Map.from_array([(Status.Open, 2)]))
   assert(json.decode_text(before) == Map.from_array([(Later.Open, 2)]))
+
   let after = json.encode_text(Map.from_array([(Later.Open, 2)]))
   assert(after == "[[{\"type\":\"Open\"},2]]")
   assert(json.decode_text(after) == Map.from_array([(Status.Open, 2)]))
+
   let half: Result[Later, DecodeError] = try json.decode_text("\"Waiting\"")
   assert(problem(half) == "the field `on` is missing")
+
   let wrong: Result[Later, DecodeError] = try json.decode_text("\"Gone\"")
   assert(problem(wrong) == "there is no variant `Gone`")
 }
