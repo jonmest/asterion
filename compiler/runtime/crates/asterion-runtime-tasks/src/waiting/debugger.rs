@@ -33,7 +33,11 @@ pub fn tasks_for_debugger() -> String {
         && let Some(stopped) = threads::thread_of(0)
     {
         // `main` or a test, outside of every scope.
-        let ((base, after), thread) = (stopped.call, stopped.thread);
+        let threads::Stopped {
+            thread,
+            base,
+            after,
+        } = stopped;
         return format!("0\t{thread}\t{base}\t{after}\truns\n");
     }
     found.sort_by_key(|(number, ..)| *number);
@@ -48,7 +52,7 @@ pub fn tasks_for_debugger() -> String {
                 }
             };
             // A task that runs may be in the runtime library, where a debugger does not find its calls.
-            let call = thread.map_or(call, |stopped| Some(stopped.call));
+            let call = thread.map_or(call, |stopped| Some((stopped.base, stopped.after)));
             let (base, after) = call.unwrap_or((0, 0));
             let thread = thread.map_or(0, |stopped| stopped.thread);
             // Writing to a `String` cannot fail.

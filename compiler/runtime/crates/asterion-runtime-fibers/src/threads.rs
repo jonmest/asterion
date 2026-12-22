@@ -155,9 +155,11 @@ pub fn count() -> (usize, usize) {
 pub struct Stopped {
     /// Its number in the system.
     pub thread: i32,
-    /// The two words of the last call of the program into the runtime library. Only while the thread
-    /// is in there, the call has not ended.
-    pub call: (u64, u64),
+    /// The frame pointer of the last call of the program into the runtime library. Only while the
+    /// thread is in there, the call has not ended.
+    pub base: u64,
+    /// The address that this call comes back to.
+    pub after: u64,
 }
 
 /// The thread that runs a task now, or, for the task 0, one that runs code of no task and has called
@@ -171,7 +173,8 @@ pub fn thread_of(task: u64) -> Option<Stopped> {
     };
     threads.iter().find(runs).map(|thread| Stopped {
         thread: thread.thread,
-        call: (memory::read(thread.note, 0), memory::read(thread.note, 8)),
+        base: memory::read(thread.note, 0),
+        after: memory::read(thread.note, 8),
     })
 }
 

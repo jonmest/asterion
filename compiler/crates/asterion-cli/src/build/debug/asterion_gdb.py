@@ -207,7 +207,7 @@ class Tasks:
         if function is None or not gdb.selected_thread():
             raise gdb.GdbError("The program does not run.")
         locking = gdb.parameter("scheduler-locking")
-        around = gdb.selected_thread()
+        around, level = gdb.selected_thread(), gdb.selected_frame().level()
         # The first thread only waits for the others. On one of them, the function would change what
         # that thread noted about its last call.
         min(gdb.selected_inferior().threads(), key=lambda thread: thread.num).switch()
@@ -217,6 +217,8 @@ class Tasks:
         finally:
             gdb.execute(f"set scheduler-locking {locking}")
             around.switch()
+            # Another thread and back is the newest frame again.
+            gdb.execute(f"frame level {level}", to_string=True)
         lines = values.host.read(text + values.FIELDS, values.word_at(text + values.LENGTH)).decode().splitlines()
         self.all = [Task(*line.split("\t")) for line in lines]
 
