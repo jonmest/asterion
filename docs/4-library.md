@@ -2110,6 +2110,10 @@ pub type DateError =
 /// The date with these numbers. The month is from 1 to 12.
 fn of(year: i32, month: i32, day: i32) -> Date does Fail[DateError]
 
+/// The date in a text of the program, such as `date"2026-12-22"`. The compiler checks it, so it
+/// cannot fail. `Date.parse` reads a date from outside, and `Date.of` makes one from numbers.
+fn date(text: Array[String], _values: Array[Never]) -> Date
+
 /// Reads a date such as `2026-12-22`.
 fn parse(text: String) -> Date does Fail[DateError]
 

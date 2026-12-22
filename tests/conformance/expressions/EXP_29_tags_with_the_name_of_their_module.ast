@@ -1,0 +1,14 @@
+//! A tag that is the name of an imported module is the function of that name in the module.
+
+import std/date
+import std/regex
+
+test "the tag of a module needs no name of its own in the import" {
+  assert(regex"^[0-9]+$".is_match("42") && !regex"^[0-9]+$".is_match("four"))
+  assert(date"2026-12-24" == date.date(["2026-12-24"], []))
+}
+
+test "a variable with the name comes first" {
+  let date = fn(text: Array[String], values: Array[i32]) "${text.join("_")} ${values.len()}"
+  assert(date"1${2}3" == "1_3 1")
+}

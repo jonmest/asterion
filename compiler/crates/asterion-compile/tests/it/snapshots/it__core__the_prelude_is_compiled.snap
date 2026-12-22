@@ -27843,6 +27843,7 @@ fn of(#0 year: i32, #1 month: i32, #2 day: i32) does Fail[DateError] match start
   Some{_0: #3 start: Time} => in_utc(#3).date
   None{} => perform Fail[DateError].raise(DateError.OutOfRange { text: join(i32.text(#0), "-", two(#1), "-", two(#2)) })
 }
+fn date(#0 text: Array[String], #1 _values: Array[Never]) expect[Date, DateError](try #2 handler: Fail[DateError] parse(join(#0, "")) with #2, "the date is out of range")
 fn parse(#0 text: String) does Fail[DateError] in_utc(read(join(#0, "T00:00:00Z"), #0, "a date such as `2026-12-22`")).date
 fn year(#0 date: Date) year(start(#0))
 fn month(#0 date: Date) month(start(#0))

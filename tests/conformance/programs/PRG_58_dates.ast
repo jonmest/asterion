@@ -61,6 +61,13 @@ test "weeks are those of ISO 8601" {
   assert("${on("2024-12-30").week()}" == "2025-W01")
 }
 
+test "a date that is written in the program" {
+  let first = date"2024-02-29"
+  assert(first == on("2024-02-29") && first.plus_years(1) == date"2025-02-28")
+  let days = [date"0000-01-01", date"9999-12-31"].map(fn(date) "${date}")
+  assert(days == ["0000-01-01", "9999-12-31"])
+}
+
 test "a time of day" {
   let half = TimeOfDay.of(9, 30, 0)
   assert(half == at("09:30") && half == at("09:30:00") && "${half}" == "09:30:00")

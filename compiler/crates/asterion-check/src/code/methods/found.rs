@@ -205,9 +205,9 @@ impl<'program> Checker<'program, '_> {
                            in `fn sql(text: Array[String], values: Array[SqlValue])`";
             return self.fail(SpecRule::EXP_29, node, message);
         }
-        if let Some(problem) = self.regex_template_problem(&callable, arguments) {
+        if let Some(problem) = self.tag_problem(&callable, arguments) {
             self.check_alone(arguments);
-            return self.fail(SpecRule::PRG_51, node, problem);
+            return self.fail(problem.rule, node, problem.message);
         }
         let call = Call {
             id,

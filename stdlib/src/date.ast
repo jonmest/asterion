@@ -51,6 +51,12 @@ pub fn of(year: i32, month: i32, day: i32) -> Date does Fail[DateError] {
   }
 }
 
+/// The date in a text of the program, such as `date"2026-12-22"`. The compiler checks it, so it
+/// cannot fail. `Date.parse` reads a date from outside, and `Date.of` makes one from numbers.
+pub fn date(text: Array[String], _values: Array[Never]) -> Date {
+  (try parse(text.join(""))).expect("the date is out of range")
+}
+
 /// Reads a date such as `2026-12-22`.
 pub fn parse(text: String) -> Date does Fail[DateError] {
   in_utc(read("${text}T00:00:00Z", text, "a date such as `2026-12-22`")).date

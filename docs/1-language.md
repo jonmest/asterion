@@ -374,7 +374,7 @@ Every function that the standard library has is in [`4-library.md`](4-library.md
 `std/regex` finds, takes apart, and changes text with regular expressions. The name before the quotes in `regex"..."` is a **tag**: it gets the text and the values in it apart from each other. The compiler checks the pattern:
 
 ```ml
-import std/regex as re with regex
+import std/regex
 
 fn years(text: String) -> Array[String] {
   regex"\b\d{4}\b".find_all(text).map(fn(found) found.text)
@@ -385,7 +385,7 @@ fn without_prices(text: String) -> String {
 }
 ```
 
-A backslash in the text of a tag needs no second one, unless it begins an escape of the language: `\\`, `\n`, `\r`, `\t`, `\"`, `\$`, or `\u{...}`. So a dollar sign is `\\$` in a pattern, because `\$` is only `$`, the end of the text. In an ordinary string, as in `re.compile("\\d+")`, each backslash is written twice.
+A backslash in the text of a tag needs no second one, unless it begins an escape of the language: `\\`, `\n`, `\r`, `\t`, `\"`, `\$`, or `\u{...}`. So a dollar sign is `\\$` in a pattern, because `\$` is only `$`, the end of the text. In an ordinary string, as in `regex.compile("\\d+")`, each backslash is written twice.
 
 ### A Program for the Command Line
 `std/args` reads the arguments of a program into a record. The type of a field says how it is read, and the comment above it is its help:
@@ -1187,7 +1187,7 @@ fn main() -> Unit does Clock, Console, Fail[DateError], Fail[ZoneError] {
 }
 ```
 
-One month after the 31st of January is the last day of February. A time in the hour that the clocks jump over in spring becomes one hour later, and of the hour that they show twice in autumn, `time` takes the first one. A program that wants something else asks `times`, which gives all moments: none, one, or two. A pattern also reads text, as in `pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")`. The database of time zones is part of the program, so it needs no files of the system; a page uses the one of the browser. Keep the name of the zone with a date in the future, because countries change their clocks. `Clock` is the only way to the present time, so a test chooses which day it is.
+One month after the 31st of January is the last day of February. A time in the hour that the clocks jump over in spring becomes one hour later, and of the hour that they show twice in autumn, `time` takes the first one. A program that wants something else asks `times`, which gives all moments: none, one, or two. A pattern also reads text, as in `pattern"${Day}.${Month}.${Year}".parse_date("22.12.2026")`. The database of time zones is part of the program, so it needs no files of the system; a page uses the one of the browser. Keep the name of the zone with a date in the future, because countries change their clocks. `Clock` is the only way to the present time, so a test chooses which day it is. A date that is written in the program is `date"2026-12-24"` after `import std/date`; the compiler checks it, so it cannot fail as `Date.parse(text)` can.
 
 ### What a Service Says
 `std/log` writes what a program does. Code performs the effect `Log`, so its type shows that it logs, and `main` decides where the entries go:

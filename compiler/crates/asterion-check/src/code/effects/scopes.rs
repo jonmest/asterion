@@ -387,7 +387,12 @@ impl Checker<'_, '_> {
             ),
         };
         let place = self.place(need.performed.node);
-        self.report(Report::new(rule, place, format!("{can}, but {but}")).note(advice));
+        let report = Report::new(rule, place, format!("{can}, but {but}"));
+        let report = match self.tag_advice(need.performed.node) {
+            Some(tag) => report.note(tag),
+            None => report,
+        };
+        self.report(report.note(advice));
     }
 
     /// What a closure may not do can often be done once, before it.
