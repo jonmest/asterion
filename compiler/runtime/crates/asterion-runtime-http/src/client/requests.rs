@@ -137,6 +137,7 @@ fn open_with(request: u64, keys: Option<&TlsKeys>) -> Pair {
         method: method(request.method),
         headers: request.headers,
         body: Sent::Whole(body),
+        follows: request.follows_redirects,
     };
     let waited = reactor::wait(exchange(asked));
     results::answer(waited, |answered| match answered {
@@ -171,6 +172,7 @@ pub fn send(request: u64) -> Pair {
         method: method(request.method),
         headers: request.headers,
         body: Sent::Parts(Some(body)),
+        follows: request.follows_redirects,
     };
     let sending = reactor::tokio().spawn(async move {
         let answered = exchange(asked).await;

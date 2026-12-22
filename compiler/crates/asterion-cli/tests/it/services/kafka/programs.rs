@@ -46,7 +46,7 @@ fn asterion(arguments: &[&str], servers: &str) -> Output {
 
 /// The program next to this file that talks to the server of the tests.
 fn scripted() -> String {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/kafka");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/services/kafka");
     folder
         .join("scripted/main.ast")
         .to_str()

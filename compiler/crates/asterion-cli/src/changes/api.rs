@@ -90,7 +90,7 @@ pub(crate) fn accept(
             return Ok(ExitCode::FAILURE);
         }
     }
-    disk::write(&file, format!("{HEADER}\n{apis}").as_bytes())?;
+    disk::replace(&file, &format!("{HEADER}\n{apis}"))?;
     unread(&apis, err)?;
     writeln!(out, "wrote `{FILE}`")?;
     Ok(ExitCode::SUCCESS)

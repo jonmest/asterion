@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::path::{Path, PathBuf};
 
-use asterion_compile::{Compilation, Library};
+use asterion_compile::{Compilation, Library, Origin, Package, PackedError, Source};
 use asterion_span::FileId;
 use serde_json::Value;
 
@@ -151,7 +151,7 @@ impl Workspace {
                         continue;
                     }
                     let own = own_files(&loaded);
-                    let compilation = self.analyze(loaded, library, None);
+                    let compilation = self.analyze(loaded, library, None, host);
                     let uri_of = |path: &str| self.uri_of(&own, path);
                     let shown = Shown {
                         uri_of: &uri_of,
@@ -210,6 +210,7 @@ impl Workspace {
         loaded: Loaded,
         library: &Library,
         instead: Option<&Document>,
+        host: &impl Host,
     ) -> Compilation {
         let mut packages = loaded.packages;
         for package in &mut packages {
@@ -221,7 +222,22 @@ impl Workspace {
                 }
             }
         }
-        asterion_compile::analyze(library, packages)
+        let one_of = |package: &Package| {
+            let mut sources = package.sources.iter();
+            let source = sources.find(|source| source.origin == Origin::Source)?;
+            Some(Source {
+                path: source.path.clone(),
+                module: source.module.clone(),
+                text: String::new(),
+                origin: source.origin,
+            })
+        };
+        let known: Vec<Option<Source>> = packages.iter().map(one_of).collect();
+        let packed = |package: usize, path: &str| match known.get(package) {
+            Some(Some(source)) => host.packed(source, path),
+            Some(None) | None => Err(PackedError::NoFiles),
+        };
+        asterion_compile::analyze_with(library, packages, &packed)
     }
 
     /// The package of a document analyzed with another text for it, which is not kept and whose
@@ -236,7 +252,7 @@ impl Workspace {
         let path = self.documents.get(uri)?.path.clone();
         let loaded = host.packages(&path).ok()?;
         let instead = Document { path, text };
-        Some(self.analyze(loaded, library, Some(&instead)))
+        Some(self.analyze(loaded, library, Some(&instead), host))
     }
 
     /// Compiles the package at `path`, with the open documents in place of their files.
@@ -247,7 +263,7 @@ impl Workspace {
         library: &Library,
     ) -> Option<Compilation> {
         let loaded = host.packages(path).ok()?;
-        Some(self.analyze(loaded, library, None))
+        Some(self.analyze(loaded, library, None, host))
     }
 
     /// The document in a compilation of its package.

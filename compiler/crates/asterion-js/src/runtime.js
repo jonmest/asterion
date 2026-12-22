@@ -450,8 +450,11 @@ const $ = (() => {
     if (globalThis.process !== undefined) process.exitCode = code;
   };
 
+  // The exit code that a value of `ExitCode` stands for, or zero for `Unit`.
+  const exitCodeOf = (value) => (typeof value === "number" ? value : 0);
+
   // Finishes `main` with the output and exit code required by PRG-05.
-  const report = (found) => {
+  const report = (found, code = 0) => {
     mainIsOpen = false;
     foreignWaits.clear();
     removeStopSignals();
@@ -463,6 +466,8 @@ const $ = (() => {
         const signal = stopSignal;
         stopSignal = null;
         globalThis.process.kill(globalThis.process.pid, signal);
+      } else {
+        setExitCode(code);
       }
       return;
     }
@@ -633,15 +638,17 @@ const $ = (() => {
     // writes the failure as text.
     // `values` calculates the values outside of functions (PRG-04).
     start: (main, values) => {
+      let code = 0;
       const found = problem((handler) => {
         values();
-        return main((text) => ({
+        const result = main((text) => ({
           raise: (error) => handler.raise(text(error)),
           format: (error) => text(error),
           [lasting]: true,
         }));
+        code = exitCodeOf(result);
       });
-      report(found);
+      report(found, code);
     },
   });
 
@@ -1342,6 +1349,185 @@ const $ = (() => {
   Object.assign(exported, {
     text_json_escaped: jsonEscaped,
     json_text: jsonText,
+  });
+
+  // part: regex needs: core
+  // Regular expressions (PRG-51). On JavaScript only the part whose meaning is the same as the
+  // crate `regex` works: a pattern between `^` and `$`, with characters, exact classes, dot,
+  // groups and at most one of `*`, `+`, and `?`, and no escapes, `|`, or `{}`. Any other pattern
+  // says that only the native target has it.
+  const regexBrowser = (pattern) => {
+    const chars = Array.from(pattern);
+    if (chars[0] !== "^" || chars[chars.length - 1] !== "$") return null;
+    let at = 1;
+    let repeats = 0;
+    const names = [];
+    const isRangeChar = (character) => /^[A-Za-z0-9]$/.test(character);
+    const parseClass = () => {
+      at += 1;
+      let body = "";
+      while (at < chars.length) {
+        const character = chars[at];
+        if (character === "]") {
+          if (body === "") return null;
+          at += 1;
+          return `[${body}]`;
+        }
+        if (character === "[" || character === "\\" || character === "^") return null;
+        if (isRangeChar(character)) {
+          const end = chars[at + 2];
+          if (chars[at + 1] === "-" && end !== undefined) {
+            if (!isRangeChar(end) || character.charCodeAt(0) > end.charCodeAt(0)) return null;
+            body += `${character}-${end}`;
+            at += 3;
+          } else {
+            body += character;
+            at += 1;
+          }
+        } else if (character === "_" || character === " " || character === "," || character === ":") {
+          body += character;
+          at += 1;
+        } else {
+          return null;
+        }
+      }
+      return null;
+    };
+    const parseGroup = () => {
+      at += 1;
+      let name = null;
+      let capturing = true;
+      if (chars[at] === "?") {
+        at += 1;
+        if (chars[at] === ":") {
+          capturing = false;
+          at += 1;
+        } else if (chars[at] === "<") {
+          at += 1;
+          let word = "";
+          while (at < chars.length && chars[at] !== ">") {
+            word += chars[at];
+            at += 1;
+          }
+          if (chars[at] !== ">" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(word)) return null;
+          at += 1;
+          name = word;
+        } else {
+          return null;
+        }
+      }
+      if (capturing) names.push(name ?? "");
+      const inner = parseSequence(true);
+      if (inner === null) return null;
+      const open = name === null ? (capturing ? "(" : "(?:") : `(?<${name}>`;
+      return { text: `${open}${inner})`, group: true };
+    };
+    const parseAtom = () => {
+      const character = chars[at];
+      if (character === "(") return parseGroup();
+      if (character === "[") {
+        const found = parseClass();
+        return found === null ? null : { text: found, group: false };
+      }
+      if (character === ".") {
+        at += 1;
+        return { text: "[^\\n]", group: false };
+      }
+      if ("\\|{}]*+?^$)".includes(character) || character === undefined) return null;
+      at += 1;
+      return { text: character, group: false };
+    };
+    const parseSequence = (inside) => {
+      let text = "";
+      while (at < chars.length) {
+        const character = chars[at];
+        if (character === ")") {
+          if (!inside) return null;
+          at += 1;
+          return text;
+        }
+        if (character === "$") break;
+        if (character === "^") return null;
+        const atom = parseAtom();
+        if (atom === null) return null;
+        let piece = atom.text;
+        const next = chars[at];
+        if (next === "*" || next === "+" || next === "?") {
+          if (atom.group || repeats > 0) return null;
+          repeats += 1;
+          at += 1;
+          piece += next;
+          if ("*+?".includes(chars[at] ?? "")) return null;
+        }
+        text += piece;
+      }
+      return inside ? null : text;
+    };
+    const body = parseSequence(false);
+    if (body === null || at !== chars.length - 1 || chars[at] !== "$") return null;
+    try {
+      const source = `^${body}(?![\\s\\S])`;
+      new RegExp(source, "u");
+      return { source, names };
+    } catch {
+      return null;
+    }
+  };
+  const regexNotHere = "this pattern needs a part that only the native target has";
+  const regexValid = (pattern) => {
+    const built = regexBrowser(pattern);
+    if (built === null) return regexNotHere;
+    try {
+      new RegExp(built.source, "du");
+      return "";
+    } catch (error) {
+      return String(error.message);
+    }
+  };
+  const regexPlace = (text, unit) => {
+    let count = 0;
+    let at = 0;
+    for (const character of text) {
+      if (at >= unit) return count;
+      at += character.length;
+      count += 1;
+    }
+    return count;
+  };
+  const regexFindAll = (pattern, text) => {
+    const built = regexBrowser(pattern);
+    if (built === null) return [];
+    const found = new RegExp(built.source, "u").exec(text);
+    if (found === null) return [];
+    const start = regexPlace(text, found.index);
+    const end = regexPlace(text, found.index + found[0].length);
+    return [start, end];
+  };
+  const regexCapture = (pattern, text) => {
+    const built = regexBrowser(pattern);
+    if (built === null) return [];
+    const found = new RegExp(built.source, "du").exec(text);
+    if (found === null || found.indices === undefined) return [];
+    const offsets = [];
+    for (const span of found.indices) {
+      if (span === undefined) {
+        offsets.push(-1, -1);
+      } else {
+        offsets.push(regexPlace(text, span[0]), regexPlace(text, span[1]));
+      }
+    }
+    return offsets;
+  };
+  const regexGroupNames = (pattern) => {
+    const built = regexBrowser(pattern);
+    return built === null ? [] : built.names;
+  };
+
+  Object.assign(exported, {
+    regex_valid: regexValid,
+    regex_find_all: regexFindAll,
+    regex_capture: regexCapture,
+    regex_group_names: regexGroupNames,
   });
 
   // part: arrays needs: core
@@ -2121,7 +2307,7 @@ const $ = (() => {
       reported = true;
       stopCurrentMain = () => {};
       if (scheduler.outcome.kind === "ok") {
-        report(undefined);
+        report(undefined, exitCodeOf(scheduler.outcome.value));
         return;
       }
       const { error, isPanic } = scheduler.outcome;
@@ -2293,6 +2479,7 @@ const $ = (() => {
         return;
       }
       isRunning = false;
+      let code = 0;
       const step = (input, isThrow = false, isReturn = false) => {
         if (hasPanicked) return;
         isRunning = true;
@@ -2304,6 +2491,7 @@ const $ = (() => {
             : isThrow
               ? running.throw(input)
               : running.next(input);
+          if (next.done) code = exitCodeOf(next.value);
           if (!next.done) {
             if (next.value instanceof Wait) {
               cancelWait = sleepCancelable(next.value.millis, () => step());
@@ -2357,7 +2545,7 @@ const $ = (() => {
           runRealScheduler(running, handoff, owner);
           return;
         }
-        report(outcome);
+        report(outcome, code);
       };
       let unwinding = false;
       stopCurrentMain = () => {
@@ -3359,8 +3547,15 @@ const $ = (() => {
   const fileInfo = (path) =>
     withFiles(path, (files) => {
       const found = files.statSync(path);
+      const link = files.lstatSync(path);
       const changed = BigInt(Math.floor(found.mtimeMs));
-      return ok({ size: BigInt(found.size), changed, is_folder: found.isDirectory() });
+      return ok({
+        size: BigInt(found.size),
+        changed,
+        is_folder: found.isDirectory(),
+        is_file: found.isFile(),
+        is_link: link.isSymbolicLink(),
+      });
     });
   const removeFile = (path) =>
     withFiles(path, (files) => {
@@ -3534,8 +3729,15 @@ const $ = (() => {
     return yield waitForFile(
       fileOperation(path, async (files) => {
         const found = await files.stat(path);
+        const link = await files.lstat(path);
         const changed = BigInt(Math.floor(found.mtimeMs));
-        return ok({ size: BigInt(found.size), changed, is_folder: found.isDirectory() });
+        return ok({
+          size: BigInt(found.size),
+          changed,
+          is_folder: found.isDirectory(),
+          is_file: found.isFile(),
+          is_link: link.isSymbolicLink(),
+        });
       }),
     );
   });
@@ -3703,6 +3905,15 @@ const $ = (() => {
   const openStream = waiting(function* (request) {
     return yield* sendRequest(request, {});
   });
+  // Whether `fetch` can send these headers. Its message about one that it cannot send has the value
+  // of the header, which can be a secret.
+  const canSend = (headers) => {
+    try {
+      return new globalThis.Headers(headers) !== null;
+    } catch {
+      return false;
+    }
+  };
   // Sends a request with `fetch`, and more options for it.
   function* sendRequest(request, more) {
     const url = request.url;
@@ -3720,10 +3931,16 @@ const $ = (() => {
     const has = (name) => request.headers.some((header) => header.name.toLowerCase() === name);
     if (!has("accept-encoding")) headers.push(["accept-encoding", "gzip, deflate, br, zstd"]);
     if (!has("user-agent")) headers.push(["user-agent", "asterion"]);
+    if (!canSend(headers)) {
+      return httpError(url, {
+        tag: "NoAnswer",
+        _0: "no answer came (the request is not valid)",
+      });
+    }
     const options = {
       method,
       headers,
-      redirect: "follow",
+      redirect: request.follows_redirects ? "follow" : "manual",
       signal: controller.signal,
       ...more,
     };
@@ -3740,6 +3957,11 @@ const $ = (() => {
   }
   // Keeps the answer of `fetch` as an open stream of the current task, whose body is read later.
   const answerStream = (response, controller, url) => {
+    // An answer that points to another address, which a browser does not let a page see.
+    if (response.type === "opaqueredirect") {
+      const message = "no answer came, because it points to another address";
+      return httpError(url, { tag: "NoAnswer", _0: message });
+    }
     lastStream = newStreamNumber();
     const number = lastStream;
     const headers = [];
@@ -4196,6 +4418,7 @@ const $ = (() => {
         url: req.url ?? "/",
         headers: requestHeaders(req),
         body: [],
+        follows_redirects: true,
       },
       chunks: [],
       total: 0,
@@ -4924,7 +5147,7 @@ const $ = (() => {
       headers: request.headers.map((header) => [header.name, header.value]),
       body,
       duplex: "half",
-      redirect: "follow",
+      redirect: request.follows_redirects ? "follow" : "manual",
       signal: writer.controller.signal,
     };
     writer.response = globalThis.fetch(target, options).then(

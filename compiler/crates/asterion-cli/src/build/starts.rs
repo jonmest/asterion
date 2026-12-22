@@ -3,7 +3,8 @@
 //! `HttpsClient.open`, or `HttpParts.send`, which can send requests to `https` URLs, or an
 //! operation of `HttpsServer` or `HttpSetup`, whose settings may have keys. The clients of Postgres
 //! and of Kafka come with TLS in start programs of their own, and in one that has both, for a
-//! program that can perform an operation of `Postgres` or `Kafka` (decisions 0034 and 0036).
+//! program that can perform an operation of `Postgres` or `Kafka` (decisions 0034 and 0036). Regular
+//! expressions are in all of them but the smallest (decision 0043).
 //! The handlers of `main` hold every operation of an effect, so the compiled image says less than
 //! the program does.
 
@@ -27,7 +28,7 @@ const WITH_TLS: [(&str, &str); 6] = [
 /// the clients in this order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Part {
-    /// TLS and HTTP/2, which every client brings as well.
+    /// TLS, HTTP/2, and regular expressions, which are there with every client as well.
     Tls,
     /// The client of Postgres.
     Postgres,
@@ -133,6 +134,13 @@ pub(crate) fn only_native(program: &Program, library: &Library) -> Option<String
              `--target native`"
         ));
     }
+    if bodies(program).any(|body| uses_file_system(body, library)) {
+        return Some(
+            "this program uses `FileSystem` of `std/files`, which only the native target has: use \
+             `--target native`"
+                .to_owned(),
+        );
+    }
     bodies(program).any(uses_cryptography).then(|| {
         "this program uses cryptography of `std/crypto`, which only the native target has: use \
          `--target native`"
@@ -160,10 +168,39 @@ fn uses_cryptography(body: &Body) -> bool {
     })
 }
 
+/// Whether some code of the program itself performs an operation of `FileSystem`.
+fn uses_file_system(body: &Body, library: &Library) -> bool {
+    body.expressions.iter().any(|(_, expr)| {
+        let Expr::Perform { effects, .. } = expr else {
+            return false;
+        };
+        effects.row.parts().any(|effect| {
+            let Ty::Effect { id, name, .. } = effect else {
+                return false;
+            };
+            name == "FileSystem" && library.module_of(id.file) == Some("std/files")
+        })
+    })
+}
+
+/// Whether `expr` calls a function of `std/regex` (PRG-51).
+fn is_regex(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::BuiltIn {
+            function: BuiltIn::Regex(_),
+            ..
+        }
+    )
+}
+
 /// What the operations in some code need.
 fn needed_by(body: &Body, library: &Library) -> BTreeSet<Part> {
     let mut needed = BTreeSet::new();
     for (_, expr) in body.expressions.iter() {
+        if is_regex(expr) {
+            needed.insert(Part::Tls);
+        }
         let Expr::Perform {
             operation, effects, ..
         } = expr

@@ -14,7 +14,8 @@ A native program is one static file that needs nothing from a system (`0027`), s
 - **The root certificates are those of the machine that builds**, as in the usual `COPY --from=<image> /etc/ssl/certs/ca-certificates.crt`. A native program reads the same places when it runs outside of an image (`0029`). The build says which file it took, and the file is part of `input` in `build.json`. *To update them*, update the certificates of the machine (`ca-certificates` on most systems) and build again. For the same image on every machine, keep a file in the repository and set `SSL_CERT_FILE` to it for the build. A machine whose list has certificates of a company puts them into the image as well.
 - **The user is the number 65532**, which other images without a system use for "not root". Kubernetes can check a number, not a name, and no list of users is needed.
 - **`environment` names variables without a value too**, in the form that Compose has. They are in a label, in `build.json`, and in the command that the build prints, so nobody has to read the program to start it.
-- **The commit is named only if every file is committed.** Otherwise the image would claim to be of a commit that does not have its code.
+- **The commit is named only if every file is committed.** Otherwise the image would claim to be of a commit that does not have its code. A file that Git ignores counts as one that is not committed.
+- **Files whose names start with `.` stay out** unless `files` names them. A folder that is taken along whole would bring `.env` and `.git` without a word, and everybody who has the image can read them. `asterion dev` does not serve such files either. The build lists them, because a `.well-known` that is missing should not be a riddle.
 - **A native build writes `build.json`** as well now, which `[PKG-19]` always asked for.
 
 ## Costs

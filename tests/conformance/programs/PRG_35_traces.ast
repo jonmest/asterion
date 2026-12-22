@@ -216,3 +216,12 @@ test "a collector that does not answer is in the log once, and again when it wor
   )
   assert(entries[0].level == Warning)
 }
+
+test "spans that have no room are lost, and the log says how many" {
+  let (texts, entries) = sent(fn(_) Ok(200)) {
+    for _ in 0..10003 { trace.span("one", []) { () } }
+  }
+  assert(texts.len() == 1 && texts[0].split("\"spanId\"").len() == 10001)
+  assert(entries.len() == 1 && entries[0].level == Warning)
+  assert(entries[0].fields == [log.field("lost", 3), log.field("most", 10000)])
+}

@@ -151,9 +151,13 @@ fn read(file: &Path, root: &Path) -> Found {
     let is_hidden = inside
         .iter()
         .any(|part| part.as_encoded_bytes().starts_with(b"."));
+    // What is no file, such as a named pipe, can take forever to read.
+    if is_hidden || !disk::is_file(&full) {
+        return Found::Missing;
+    }
     match disk::read(&full) {
-        Ok(content) if !is_hidden && disk::is_file(&full) => Found::File(content),
-        Ok(_) | Err(_) => Found::Missing,
+        Ok(content) => Found::File(content),
+        Err(_) => Found::Missing,
     }
 }
 

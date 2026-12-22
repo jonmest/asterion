@@ -302,6 +302,16 @@ macro_rules! with_runtime_functions {
             fn ast_crypto_hide(bytes) -> Word = CryptoHide;
             /// Whether two arrays of bytes are the same, compared in constant time.
             fn ast_crypto_same(bytes, others) -> Word = CryptoSame;
+            /// Why the pattern of `std/regex` is not valid, or empty text if it is (PRG-51).
+            fn ast_regex_valid(pattern) -> Word = RegexValid;
+            /// The character offsets of the matches of a pattern in a text, as pairs (PRG-51).
+            fn ast_regex_find_all(pattern, text) -> Word = RegexFindAll;
+            /// The character offsets of the capture groups of the first match, as pairs, or -1
+            /// (PRG-51).
+            fn ast_regex_capture(pattern, text) -> Word = RegexCapture;
+            /// The names of the capture groups of a pattern, in order, or empty text for one
+            /// without a name (PRG-51).
+            fn ast_regex_group_names(pattern) -> Word = RegexGroupNames;
 
             // The request that a task of a web server answers, and what a reader of a stream gives
             // back (PRG-19, PRG-24).
@@ -344,6 +354,14 @@ macro_rules! with_runtime_functions {
             fn ast_files_rename(from, to) -> Pair = FilesRename;
             /// `Files.remove(path)`.
             fn ast_files_remove(path) -> Pair = FilesRemove;
+            /// `FileSystem.entries(path)` (PRG-53).
+            fn ast_files_entries(path) -> Pair = FilesEntries;
+            /// `FileSystem.permissions(path)`.
+            fn ast_files_permissions(path) -> Pair = FilesPermissions;
+            /// `FileSystem.set_permissions(path, permissions)`.
+            fn ast_files_set_permissions(path, permissions) -> Pair = FilesSetPermissions;
+            /// `FileSystem.create_temporary_folder()`.
+            fn ast_files_create_temporary_folder() -> Pair = FilesCreateTemporaryFolder;
             /// `Net.listen(address)`.
             fn ast_net_listen(address) -> Pair = NetListen;
             /// `Net.accept(listener)`.

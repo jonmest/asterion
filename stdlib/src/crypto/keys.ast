@@ -144,7 +144,7 @@ fn block(text: local String, label: local String) -> Option[Array[u8]] {
         if line == "-----BEGIN ${before}${label}-----" { inside = "${before}${label}" }
       }
     } else if line == "-----END ${inside}-----" {
-      return from_base64(lines.join(""))
+      return from_base64(lines.join("")).map(fn(der) crypto_hide(der))
     } else {
       lines = lines.push(line)
     }
@@ -292,8 +292,9 @@ fn read_items(bytes: local Array[u8]) -> Array[Item] does Fail[Unit] {
     }
     let start = at + 2 + more
     if start != at + 2 + length_after(length) { Fail.raise(()) }
-    let content = bytes.checked_slice(start, start + length).or_fail(())
-    items = items.push(Item { tag, content, whole: bytes.slice(at, start + length) })
+    // A piece can be a private key.
+    let content = crypto_hide(bytes.checked_slice(start, start + length).or_fail(()))
+    items = items.push(Item { tag, content, whole: crypto_hide(bytes.slice(at, start + length)) })
     at = start + length
   }
   items

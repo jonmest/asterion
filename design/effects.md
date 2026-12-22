@@ -32,7 +32,7 @@ The rules are in `spec/04-effects.md` and `spec/10-programs.md`. This page lists
 | Part | Rules | Status | What is missing, or what it waits for |
 |---|---|---|---|
 | `asterion run`, starting at `main` | `PRG-01` | done | |
-| What `main` returns | `PRG-02` | partial | `ExitCode`, which no rule defines yet |
+| What `main` returns | `PRG-02`, `PRG-42` | done | |
 | Effects of `main` | `PRG-03` | done | |
 | Exit codes after a failure or a panic | `PRG-05` | done | |
 | Running `defer` after Ctrl-C | `PRG-05` | deferred | Tasks. Until then, the program ends at once, because Node cannot interrupt running code |
@@ -48,6 +48,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Clock` | Current time | yes | yes | yes | done | |
 | `Random` | Secure random numbers | yes | yes | yes | done | |
 | `Files` | File system | yes | no | yes | done | |
+| `FileSystem` | Links, permissions, and temporary folders | no | no | yes | done | |
 | `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
 | `Postgres` | Connections to a Postgres database | no | no | yes | done | |
 | `Kafka` | Connections to servers of Kafka | no | no | yes | done | |
@@ -70,6 +71,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Colors, size of the window, single keys | | | open | |
 | `StandardError` | Write a line to the standard error, and ask whether it is a terminal | `print_line(text)`, `is_terminal()` | `PRG-33` | done | |
 | `Env` | Arguments of the program | `args()` | `PRG-12` | done | |
+| | Options and commands as a record, with help | `run`, `parse` of `std/args` | `PRG-52` | done | |
 | | Read a variable, or fail | `var(name)` | `PRG-12` | done | `try` gives a variable that may be missing |
 | | Current folder | | | open | |
 | | Change variables | | | open | Probably never, because other tasks would see the change |
@@ -85,9 +87,10 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Read a whole file, and replace one so that a crash leaves the old or the new file | `read_bytes`, `save_text`, `save_bytes` of `std/files` | `PRG-13` | done | Two tasks that save the same path at the same time write the same new file |
 | | Size and date of a file | `info(path)` | `PRG-13` | done | |
 | | List, create, rename, and delete files and folders | `list`, `create_folder`, `rename`, `remove` | `PRG-13` | done | |
-| | A type for paths | | | open | Paths are text until then |
-| | Temporary files | | | open | |
+| | A type for paths | | | open | Paths are text, which `std/path` changes (`PRG-53`) |
+| | Copy a file, and write at the end of one | `copy`, `append_text` of `std/files` | `PRG-53` | done | |
 | | Notice changes to files | | | open | `Async` |
+| `FileSystem` | What is in a folder without following links, permissions, and temporary folders | `entries`, `permissions`, `set_permissions`, `create_temporary_folder`, and `walk`, `remove_all`, `with_temporary_folder`, `with_temporary_file` of `std/files` | `PRG-53` | done | Machine code only |
 | `Net` | Connect and listen (TCP), and a server with a task for each connection | `listen`, `accept`, `connect`, `read`, `write`, `close`, `stop`, and `serve`, `connected`, `read_line`, `write_text` of `std/net` | `PRG-17` | done | Node only. In a browser, `listen` and `connect` fail |
 | | Encrypted connections (TLS) | | | open | The same |
 | | Single messages (UDP) | | | open | The same |

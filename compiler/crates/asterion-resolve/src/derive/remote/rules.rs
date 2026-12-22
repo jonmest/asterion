@@ -6,8 +6,8 @@ use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
-use crate::derive::remote_short;
-use crate::derive::remote_streams::{self, Answer, StreamProblem};
+use crate::derive::remote::short;
+use crate::derive::remote::streams::{self, Answer, StreamProblem};
 use crate::lowering::Lowering;
 use crate::operations::{Operation as SignatureOperation, Sent};
 use crate::signature::SignatureKind;
@@ -154,7 +154,7 @@ fn operation(function: &ast::Fn) -> Option<Operation> {
         name,
         parameters,
         result,
-        answer: remote_streams::answer(
+        answer: streams::answer(
             function.return_type().as_ref(),
             if effects.is_some_and(|row| failures(&row) == Failures::One) {
                 Answer::Outcome
@@ -186,7 +186,7 @@ fn problem(function: &ast::Fn, name: &SyntaxToken, parameters: &[Parameter]) -> 
             return Some(Problem::Function(parameter.ty.clone()));
         }
     }
-    let streams = remote_streams::problem(
+    let streams = streams::problem(
         parameters,
         function.return_type().as_ref(),
         function.effects().as_ref(),
@@ -201,7 +201,7 @@ fn problem(function: &ast::Fn, name: &SyntaxToken, parameters: &[Parameter]) -> 
             Failures::Others => return Some(Problem::OtherEffects),
         }
     }
-    let reserved = FUNCTIONS.contains(&name.text()) || remote_short::is_short_form(name.text());
+    let reserved = FUNCTIONS.contains(&name.text()) || short::is_short_form(name.text());
     reserved.then_some(Problem::Reserved)
 }
 

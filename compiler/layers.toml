@@ -132,7 +132,7 @@ external = ["tokio"]
 # Text, numbers, arrays, lists, records, and objects of handlers.
 [crates.asterion-runtime-values]
 internal = ["asterion-abi", "asterion-runtime-objects"]
-external = []
+external = ["regex"]
 
 [crates.asterion-diag]
 internal = ["asterion-span", "asterion-spec"]
@@ -163,7 +163,7 @@ internal = [
   "asterion-resolve",
   "asterion-syntax",
 ]
-external = []
+external = ["regex-syntax"]
 
 [crates.asterion-core]
 internal = ["asterion-span"]

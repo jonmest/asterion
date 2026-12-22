@@ -228,7 +228,7 @@ fn main() -> Unit does Console, Env, Fail[String] {
 }
 ```
 
-What stands after the folder in `asterion run report sales.csv` are the arguments of the program, which `Env.args()` of `std/env` gives.
+What stands after the folder in `asterion run report sales.csv` are the arguments of the program, which `Env.args()` of `std/env` gives. A program with options reads them into a record instead ([A Program for the Command Line](#a-program-for-the-command-line)), and can end with an exit code of its own.
 
 A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program with exit code 101 and cannot be caught. The functions in [Functions that cannot stop the program](5-safe.md) give `None` or `Err` instead of a panic when a value comes from outside.
 
@@ -355,6 +355,71 @@ i32.min(3, 4)   // 3
 A divisor or a result that comes from outside can be zero or too large: the `checked_*` functions, such as `checked_div` and `checked_add`, give `None` instead of stopping the program; see [Functions that cannot stop the program](5-safe.md).
 
 Every function that the standard library has is in [`4-library.md`](4-library.md).
+
+### A Program for the Command Line
+`std/args` reads the arguments of a program into a record. The type of a field says how it is read, and the comment above it is its help:
+
+```ml
+import std/args with Program
+import std/console with StandardError
+import std/env with Env
+
+/// Shrinks pictures.
+type Options = {
+  /// Says what it does.
+  verbose: Bool,
+  /// The longest side in pixels.
+  size: u32,
+  /// Where to write them, instead of beside the old ones.
+  folder: Option[String],
+  /// The pictures.
+  pictures: Array[String],
+} deriving (Arguments)
+
+fn program() -> Program {
+  args.program("shrink").short("verbose", 'v').default("size", "800").positional("pictures")
+}
+
+fn main() -> ExitCode does Env, Console, StandardError {
+  with options: Options = args.run(program())
+  for picture in options.pictures { print_line("${picture} to ${options.size}") }
+  exit_code(if options.pictures.is_empty() { 1 } else { 0 })
+}
+```
+
+`shrink -v --size=400 a.png b.png` runs the code after `with`. `shrink --help` writes the help, and `shrink --sise 400` ends with the exit code 2 after one message:
+
+```text
+error: there is no option `--sise`: did you mean `--size`?
+`shrink --help` shows what can be given
+```
+
+A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its own options. A sum type whose variants hold nothing is a choice, as in `--color never`. A test needs no arguments of the system, because `args.parse(program(), ["-v", "a.png"])` is a function without effects that gives a `Result`.
+
+`std/path` puts paths together and takes them apart, and `std/files` works with whole files and folders:
+
+```ml
+for entry in files.walk("notes") {
+  if path.extension(entry.path) == Some("md") { print_line(files.read_text(entry.path)) }
+}
+files.save_text("report.txt", report)   // the whole old file or the whole new one, also after a crash
+files.with_temporary_folder(fn(folder) {
+  files.copy("report.txt", path.join(folder, "copy.txt"))
+})   // the folder is gone, also after a failure
+```
+
+What `files.walk` and temporary folders need is the effect `FileSystem`, which only native programs have.
+
+A program can carry files inside itself, so that it is one file to install. `packed.text("schema.sql")` of `std/packed` is the content of `src/schema.sql` at the time when the program was built, and a file that is missing is an error then:
+
+```ml
+import std/packed
+
+let schema: String = packed.text("schema.sql")
+let logo: Array[u8] = packed.bytes("logo.png")
+```
+
+`examples/log_report` uses all of this, and `examples/word_count` is a small one with options.
 
 ## 6. Waiting and Tasks
 Waiting is an effect too, called `Async`. A function that waits says so in its type, like every other effect:
@@ -824,16 +889,50 @@ fn main() -> Unit does Random, Console {
 }
 ```
 
-A program keeps its key as text, with `crypto.key_to_text` and `crypto.key_from_text`, and makes another one for each purpose with `crypto.derive(key, "cookies")`. `crypto.sha256`, `hmac_sha256`, `is_same`, `hex`, and `base64_url` are there as well. `std/crypto/password` keeps passwords: `hash`, `matches`, and `needs_new`, which says when to make a hash again.
+A program keeps its key as text, with `crypto.key_to_text` and `crypto.key_from_text`, and makes another one for each purpose with `crypto.derive(key, "cookies")`. `crypto.sha256`, `hmac_sha256`, `is_same`, `hex`, and `base64_url` are there as well.
 
-`std/crypto/token` makes the signed tokens (JWT) that many services send to each other, and checks them. The key says the algorithm, never the token, and `rules` asks for an issuer, an audience, and an end:
+`std/crypto/password` keeps passwords. `matches` takes what the store has for a name, also `None`, and then takes as long as for a wrong password, so that nobody can find out from the time which names exist. After a right one, `needs_new` says whether to keep a new hash, because the old one has less work than new ones have:
 
 ```ml
-import std/clock with Clock
-import std/crypto/token with CheckingKey, TokenError
+import std/async with Async
+import std/crypto/password
+import std/random with Random
+
+effect Accounts {
+  fn hash_of(name: String) -> Option[String]
+  fn keep(name: String, hash: String) -> Unit
+}
+
+fn sign_in(name: String, secret: String) -> Bool does Accounts, Random, Async {
+  let stored = Accounts.hash_of(name)
+  if !password.matches(secret, stored) { return false }
+  if stored.map(fn(hash) password.needs_new(hash)) == Some(true) {
+    Accounts.keep(name, password.hash(secret))
+  }
+  true
+}
+```
+
+`std/crypto/token` makes the signed tokens (JWT) that many services send to each other, and checks them. The key says the algorithm, never the token, and it belongs to one issuer, so a list with the keys of several issuers is safe. `rules` asks for an audience and an end:
+
+```ml
+import std/clock with Clock, Duration
+import std/crypto/keys
+import std/crypto/token with CheckingKey, SigningKey, TokenError
+import std/random with Random
+
+fn made(name: String, key: SigningKey) -> String does Clock, Random {
+  let claims = token.claims(name, Clock.now().plus(Duration.seconds(600)))
+  token.sign({ claims with issuer: Some("accounts"), audience: ["board"] }, key)
+}
+
+fn key_of_accounts(pem: String) -> Option[CheckingKey] {
+  keys.public_from_pem(pem).and_then(fn(key) token.checking_key(key, issuer: "accounts"))
+}
 
 fn who(text: String, key: CheckingKey) -> Option[String] does Clock, Fail[TokenError] {
-  token.check(text, [key], token.rules(issuer: "accounts", audience: "board")).subject
+  let rules = { token.rules(audience: "board") with leeway: Duration.seconds(60) }
+  token.check(text, [key], rules).subject
 }
 ```
 
@@ -1308,7 +1407,7 @@ fixtures = { path = "../fixtures" }
 foreign = ["ui"]
 ```
 
-- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with its JavaScript in `src/page.js`. Inside a workspace, `asterion new` and `asterion init` add the package to the workspace's list.
+- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with its JavaScript in `src/page.js`. With `--app`, `asterion new shop --app` makes a workspace with an API package, a page package, and a service package: one typed call from the page to the service, a test in each, and `asterion dev` and `asterion build` work at once. Inside a workspace, `asterion new` and `asterion init` add the package to the workspace's list.
 - A dependency is a folder, or comes from a Git repository, as `json = { git = "https://example.com/json.git", version = "2.1" }`. This is the newest version that has the Git tag `v2.1.0` or a later one before `v3.0.0`. With `commit` instead of `version`, it is one commit. `asterion.lock` records the version, the commit, and the content hash of each one, so later builds use the same, and a build stops if the content is different.
 - A program has one version of each package. If two packages need versions that are not compatible, the build fails and shows who needs what.
 - `asterion update` moves packages to the newest compatible versions, and `asterion update json` only this one. `asterion update json@2` moves to a version that is not compatible, and changes `asterion.toml`. It lists what changed, and refuses a package that changed more than its version says.
@@ -1361,7 +1460,7 @@ ports = [8080]
 environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 ```
 
-- `files` are taken along with their paths. The program is started in the folder that has them, so `templates/page.html` is found as with `asterion run`.
+- `files` are taken along with their paths. The program is started in the folder that has them, so `templates/page.html` is found as with `asterion run`. What starts with `.` inside of a folder, such as `.env`, stays out, and the build says so. If you need such a file, name it too: `files = ["site", "site/.well-known"]`.
 - A variable with a value is set in the image, and one without has to be set by whoever starts it. A password or a key belongs to the second kind, because everybody who has the image can read what is in it.
 - A server in a container has to listen at `0.0.0.0`: `127.0.0.1` is only the container itself.
 - `name = "ghcr.io/acme/shop"` gives the image another name than the package, such as the one that a registry needs. The version of the package is its tag.
@@ -1371,6 +1470,6 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 The image is for the machines whose runtime library is installed: this one, and the other one after `just runtime-for` ([part 2](2-compiler.md)). `--target linux-arm64` builds for that one alone. `asterion build --image` for an app, such as `examples/projects_board`, gives one image of the service with the files of the page in it.
 
 ## What Is Missing
-Replies that cannot be forgotten, and waiting on several channels at once. A date without a time of day, and times in a time zone. An exit code of your own choice. A server in a browser.
+Replies that cannot be forgotten, and waiting on several channels at once. A date without a time of day, and times in a time zone. A server in a browser.
 
 A place that all packages are published to, and time limits, retries, and one log of all calls between a page and its service. They are ideas for later, in [`design/later/`](../design/later).

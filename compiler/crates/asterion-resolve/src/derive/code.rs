@@ -12,7 +12,9 @@ use crate::code::tree::{
     Argument, Arm, Body, Expr, ExprId, FunctionOwner, Literal, Local, LocalId, Located, Mutability,
     PatternId,
 };
+use crate::derive::arguments::{Args, Comments};
 use crate::derive::json::Json;
+use crate::derive::rows;
 use crate::derive::signature;
 use crate::derive::signature::Derivable;
 use crate::lowering::Lowering;
@@ -69,8 +71,13 @@ pub(crate) fn body(
             let definition = (!is_wrapper).then_some(&definition);
             writer.checked(definition, *value, check, &json)
         }
-        (Derivable::FromRow, [row]) => {
-            writer.read_row(&definition, *row, signature::column(&lowering.names)?)
+        (Derivable::FromRow | Derivable::FromCsv, [row]) => {
+            let column = rows::column(&lowering.names, of.module()?)?;
+            writer.read_row(&definition, *row, column)
+        }
+        (Derivable::Arguments, []) => {
+            let comments = Comments::of(item, symbols);
+            writer.reader(&definition, &comments, &Args::find(&lowering.names)?)
         }
         _ => return None,
     };

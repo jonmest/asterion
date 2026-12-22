@@ -8,6 +8,7 @@ use asterion_diag::Diagnostics;
 use asterion_resolve::{EffectNames, ModuleScope};
 use asterion_span::{Symbol, SymbolTable, UnorderedSet};
 
+use crate::compilation;
 use crate::files::File;
 use crate::project::checking::{self, CheckedCode, Known};
 use crate::project::declarations::Resolution;
@@ -58,6 +59,7 @@ impl Prepared {
             library: &modules,
             others: Vec::new(),
             packages: Vec::new(),
+            packed: &compilation::no_files,
         };
         let steps = project.prepare();
         Self {

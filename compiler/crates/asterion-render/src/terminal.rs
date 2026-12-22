@@ -7,6 +7,7 @@ use asterion_span::{LineColumn, Span};
 
 use crate::Sources;
 use crate::difference;
+use crate::visible::visible;
 
 /// Whether to use colors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +21,24 @@ pub enum Color {
 const RED: &str = "1;31";
 const YELLOW: &str = "1;33";
 pub(crate) const BLUE: &str = "1;34";
+
+/// If `text` starts with the start or the end of a color as messages have it, how many bytes that
+/// is.
+#[must_use]
+pub fn starts_with_color(text: &str) -> Option<usize> {
+    let codes = [
+        RED,
+        YELLOW,
+        BLUE,
+        difference::EXPECTED,
+        difference::ACTUAL,
+        "0",
+    ];
+    codes.into_iter().find_map(|code| {
+        let rest = text.strip_prefix("\u{1b}[")?.strip_prefix(code)?;
+        rest.strip_prefix('m').map(|rest| text.len() - rest.len())
+    })
+}
 
 impl Color {
     pub(crate) fn paint(self, code: &'static str, text: impl Display) -> String {
@@ -66,7 +85,7 @@ pub fn to_terminal(
         .rule()
         .map_or_else(String::new, |rule| format!("[{rule}]"));
     let title = color.paint(severity_color, format!("{}{rule}", diagnostic.severity()));
-    writeln!(out, "{title}: {}", report.message())?;
+    writeln!(out, "{title}: {}", visible(report.message()))?;
 
     let mut places = vec![Place {
         location: report.location(),
@@ -86,10 +105,11 @@ pub fn to_terminal(
     }
 
     for note in report.notes() {
-        writeln!(out, "  {} note: {note}", color.paint(BLUE, "="))?;
+        writeln!(out, "  {} note: {}", color.paint(BLUE, "="), visible(note))?;
     }
     for hint in report.hints() {
-        writeln!(out, "  {} help: {}", color.paint(BLUE, "="), hint.message)?;
+        let message = visible(&hint.message);
+        writeln!(out, "  {} help: {message}", color.paint(BLUE, "="))?;
     }
     if let Some(rule) = report.rule() {
         writeln!(
@@ -161,7 +181,7 @@ fn write_group(
         out,
         "{margin}{} {}:{line}:{column}",
         color.paint(BLUE, "-->"),
-        file.path()
+        visible(file.path()).replace('\n', "\\n")
     )?;
     writeln!(out, "{margin} {bar}")?;
     let mut previous = None;
@@ -172,17 +192,21 @@ fn write_group(
                 writeln!(out, "{}", color.paint(BLUE, "..."))?;
             }
             let number = format!("{:>width$}", mark.start.line, width = margin.len());
-            writeln!(out, "{} {bar} {text}", color.paint(BLUE, number))?;
+            writeln!(out, "{} {bar} {}", color.paint(BLUE, number), visible(text))?;
             previous = Some(mark.start.line);
         }
         // Tabs are kept, so that the marker lines up however wide the terminal shows them.
-        let indent: String = (text.chars().take(mark.start.column - 1))
+        let before: String = text.chars().take(mark.start.column - 1).collect();
+        let indent: String = (visible(&before).chars())
             .map(|c| if c == '\t' { '\t' } else { ' ' })
             .collect();
-        let underline = mark.symbol.to_string().repeat(mark.width);
+        let code = text.chars().skip(mark.start.column - 1).take(mark.width);
+        let code: String = code.collect();
+        let more = visible(&code).chars().count() - code.chars().count();
+        let underline = mark.symbol.to_string().repeat(mark.width + more);
         let marker = color.paint(
             mark.color,
-            format!("{underline} {}", mark.message).trim_end(),
+            format!("{underline} {}", visible(mark.message)).trim_end(),
         );
         writeln!(out, "{margin} {bar} {indent}{marker}")?;
     }

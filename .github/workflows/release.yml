@@ -38,8 +38,8 @@ jobs:
           path: compiler/target/dist-programs/
           if-no-files-found: error
 
-  archives:
-    needs: programs
+  # Packages of npm run here, so this job never has the programs.
+  extension:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -47,13 +47,30 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - run: cargo install --locked just@1.46.0
+      - run: just dist-extension
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extension
+          path: compiler/target/dist-extension/asterion-vscode.vsix
+          if-no-files-found: error
+
+  archives:
+    needs: [programs, extension]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: programs-*
           merge-multiple: true
           path: compiler/target/dist-programs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension
+          path: compiler/target/dist-extension
       - run: cargo install --locked just@1.46.0
-      - run: npm install --global --ignore-scripts @vscode/vsce@4.1.1
       - run: just dist-archives
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

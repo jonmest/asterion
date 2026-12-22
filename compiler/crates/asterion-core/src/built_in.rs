@@ -7,5 +7,5 @@ mod operations;
 pub use crypto::CryptoOperation;
 pub use functions::BuiltIn;
 pub use operations::{
-    AsyncOperation, BitOperation, FloatOperation, TextOperation, WrappingOperation,
+    AsyncOperation, BitOperation, FloatOperation, RegexOperation, TextOperation, WrappingOperation,
 };

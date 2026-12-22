@@ -287,7 +287,7 @@ fn examples_pass(index: usize) {
     let mut folders: Vec<_> = fs::read_dir(root).unwrap().map(Result::unwrap).collect();
     folders.sort_by_key(fs::DirEntry::file_name);
     assert!(!folders.is_empty());
-    for folder in folders.iter().skip(index).step_by(3) {
+    for folder in folders.iter().skip(index).step_by(6) {
         let name = folder.file_name().into_string().unwrap();
         let target = if NATIVE_EXAMPLES.contains(&name.as_str()) {
             "native"
@@ -312,16 +312,31 @@ fn examples_pass(index: usize) {
 }
 
 #[test]
-fn examples_1_of_3_pass_their_tests() {
+fn examples_1_of_6_pass_their_tests() {
     examples_pass(0);
 }
 
 #[test]
-fn examples_2_of_3_pass_their_tests() {
+fn examples_2_of_6_pass_their_tests() {
     examples_pass(1);
 }
 
 #[test]
-fn examples_3_of_3_pass_their_tests() {
+fn examples_3_of_6_pass_their_tests() {
     examples_pass(2);
+}
+
+#[test]
+fn examples_4_of_6_pass_their_tests() {
+    examples_pass(3);
+}
+
+#[test]
+fn examples_5_of_6_pass_their_tests() {
+    examples_pass(4);
+}
+
+#[test]
+fn examples_6_of_6_pass_their_tests() {
+    examples_pass(5);
 }

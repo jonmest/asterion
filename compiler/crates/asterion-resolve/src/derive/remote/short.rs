@@ -7,8 +7,8 @@
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::derive::remote::Writer;
-use crate::derive::remote_rules::Operation;
-use crate::derive::remote_streams::Answer;
+use crate::derive::remote::rules::Operation;
+use crate::derive::remote::streams::Answer;
 
 /// The name of the function that says where a service answers the calls of an API, which
 /// `asterion api describe` reads as well (PRG-25).

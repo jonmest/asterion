@@ -1,12 +1,13 @@
 # The standard library
 
-What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`).
+What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`). For the page library `ui` of the examples, see [its page](6-ui.md).
 
 This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
 
 ## The prelude: what needs no import
 What every module can use without importing it. It also has the effect `Console` and the functions `print` and `print_line` of `std/console`.
 
+- `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
 - `Range[T]`, an opaque type. Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it. Traits: `Iter`.
 
 ```ml
@@ -15,7 +16,7 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
-// Traits: Eq, Debug, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn
+// Traits: Eq, Debug, Arguments, FromField, ToAttribute, FromAttribute, Encode, Decode, ToPart, FromColumn
 
 /// The result of something that can fail.
 pub type Result[T, E] =
@@ -109,12 +110,119 @@ pub trait CheckedAdd {
 ```
 
 ```ml
+/// The exit code with this number, which is from 0 to 255. Panics for another number.
+fn exit_code(code: i32) -> ExitCode
+
+/// The number of an exit code, from 0 to 255.
+fn exit_number(code: local ExitCode) -> i32
+
 /// Stops the program, because it has a bug. The message also says where the call is.
 fn panic(message: local String) -> Never
 
 /// Stops the program if `condition` is false. The message says where the call is and how it is
 /// written, and for a comparison of values with `Debug`, what the values are.
 fn assert(condition: Bool) -> Unit
+```
+
+## `std/args`
+Options, arguments, and commands of a program, read into a type of its own, and their help.
+
+- `Reader[T]`, an opaque type. How a value is read. `value` makes one from a function that reads text.
+- `Described`, an opaque type. A field: its name on the command line, what is said about it, and what there is to give for it. The name is empty for what a variant holds without a name.
+- `Variant`, an opaque type. A variant, as `deriving (Arguments)` describes it: its name in the code and as a command.
+- `Part[T]`, an opaque type. A field that `deriving (Arguments)` reads.
+- `Given`, an opaque type. What was given: the texts for each name, the commands that are not read yet, and what the next value is read from.
+- `Program`, an opaque type. A program: its name, and what the types of its options do not say.
+
+```ml
+/// Types that arguments can be read as. `deriving (Arguments)` writes it for a record, whose fields
+/// are the options, and for a sum type, whose variants are commands or the choices of an option. A
+/// type that is read from one text needs only one line: `value(parse)`.
+pub trait Arguments {
+  /// How a value is read, and what the help says about it.
+  fn reader() -> Reader[Self]
+}
+
+/// Why the arguments give no options.
+pub type Stop =
+  /// Somebody asked for help, which this is.
+  | Help(String)
+  /// Somebody asked for the version, which this is.
+  | Version(String)
+  /// The one thing that is wrong, and how to get help.
+  | Wrong(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Reads a value with a function that takes one text, such as `i32.parse`.
+fn value[T, X: Display](read: kept fn(String) -> T does Fail[X]) -> Reader[T]
+
+/// The field `name` of a record, for `deriving (Arguments)`. `about` is the comment above it.
+fn part[T: Arguments](name: String, about: String) -> Part[T]
+
+/// The description of a field, for `deriving (Arguments)`.
+fn described[T](part: Part[T]) -> Described
+
+/// The value of a field, for `deriving (Arguments)`.
+fn take[T](part: Part[T], given: Given) -> T does Fail[String]
+
+/// The reader of a record that `make` makes, for `deriving (Arguments)`.
+fn record[T](
+  about: String,
+  parts: Array[Described],
+  make: kept fn(Given) -> T does Fail[String],
+) -> Reader[T]
+
+/// A variant with what it holds, for `deriving (Arguments)`.
+fn variant(name: String, about: String, parts: Array[Described]) -> Variant
+
+/// The reader of a sum type, for `deriving (Arguments)`. `make` gets the name of the variant.
+fn choice[T](
+  about: String,
+  variants: Array[Variant],
+  make: kept fn(String, Given) -> T does Fail[String],
+) -> Reader[T]
+
+/// Ends the `match` of a derived `Arguments`, which has an arm for each variant.
+fn unknown(name: String) -> Never
+
+/// A program with the name that its help shows.
+fn program(name: String) -> Program
+
+/// Adds the option `--version`, which shows the name and this version.
+fn version(program: Program, version: String) -> Program
+
+/// Lets a letter stand for a field: `short("loud", 'l')` for `-l`.
+fn short(program: Program, field: String, letter: Char) -> Program
+
+/// The text that a field is read from if nothing is given, which the help shows.
+fn default(program: Program, field: String, text: String) -> Program
+
+/// The environment variable that a field is read from if the arguments do not have it.
+fn variable(program: Program, field: String, name: String) -> Program
+
+/// Lets the values of a field be given without its name, as the files of `cat a.txt b.txt`.
+fn positional(program: Program, field: String) -> Program
+
+/// Reads the arguments that the program was started with, and runs `body` with what they say. If
+/// they are wrong, it writes why to the standard error and gives the exit code 2, and for `--help`
+/// and `--version` it writes the text to the standard output and gives 0.
+fn run[T: Arguments, E](
+  program: Program,
+  body: fn(T) -> ExitCode does E,
+) -> ExitCode does Env, Console, StandardError, E
+
+/// Reads arguments as `run` does, without any effect and without environment variables.
+fn parse[T: Arguments](program: Program, arguments: Array[String]) -> Result[T, Stop]
+
+/// Reads arguments as `parse` does, with these names and values of environment variables.
+fn parse_with[T: Arguments](
+  program: Program,
+  arguments: Array[String],
+  variables: Array[(String, String)],
+) -> Result[T, Stop]
 ```
 
 ## `std/array`
@@ -420,8 +528,13 @@ fn region_from_env() -> String does Env, Fail[AwsError]
 /// else the virtual machine.
 fn source_from_env() -> Source does Env, Fail[AwsError]
 
+/// Whether the text can be the name of a region. It becomes a part of the address that gets the
+/// request, so it has only letters of English, digits, and `-`.
+fn is_region(text: local String) -> Bool
+
 /// Runs `body` with the keys of `source`. Temporary ones are kept, and tasks that need new ones at
-/// the same time ask for them once.
+/// the same time ask for them once. Keys that are about to end are used until then, so an address
+/// that does not answer stops nothing before.
 fn with_keys[T, E](
   source: Source,
   body: fn() -> T does (AwsKeys, E),
@@ -430,7 +543,8 @@ fn with_keys[T, E](
 /// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb`, and
 /// with the header `x-amz-date`. The signature covers every header that the request has, so it is
 /// the last step before sending. It is that of every service except S3, which wants more headers
-/// and another form of the path.
+/// and another form of the path. AWS never points to another address, so an answer that does is
+/// not followed: whoever is there would get the body and the session token.
 fn sign(
   request: Request,
   keys: local Keys,
@@ -518,7 +632,7 @@ fn to_digit(character: Char) -> Option[u32]
 ## `std/clock`
 The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
 - `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`.
 
 ```ml
@@ -683,7 +797,9 @@ fn derive(key: local Key, purpose: local String) -> Key
 /// `bytes` hidden, so that only who has the key can read them, and nobody can change them without
 /// the key. The same bytes look different each time. `bound` is not hidden and not in the result,
 /// but `open` needs the same: with the number of a customer there, nobody can put the sealed text of
-/// one customer in the place of another one. A key is good for four thousand million calls.
+/// one customer in the place of another one. A key is good for four thousand million calls. A handler
+/// of `Random` that gives the same bytes twice shows what was sealed, so use one only with keys for
+/// tests.
 fn seal(
   key: local Key,
   bytes: local Array[u8],
@@ -790,7 +906,9 @@ fn key_to_bytes(key: local Key) -> Array[u8]
 /// `bytes` hidden, with the 16 bytes at the end that protect them and `bound`, which is not hidden
 /// and can be empty. `None` if `nonce`
 /// does not have 12 bytes. Never use a nonce twice with one key: who sees two such results can find
-/// out what was hidden and change it unseen. The nonce is no secret, so it is sent along.
+/// out what was hidden and change it unseen. Count the nonces, or make them with `Random.bytes(12)`
+/// and use one key for at most four thousand million calls. The nonce is no secret, so it is sent
+/// along.
 fn seal(
   key: local Key,
   nonce: local Array[u8],
@@ -829,11 +947,13 @@ fn hkdf(
   length: usize,
 ) -> Option[Array[u8]]
 
-/// A key of `length` bytes for both sides: `shared_secret` and `hkdf` with SHA-256 in one step.
+/// A key of `length` bytes for both sides: `shared_secret` and `hkdf` with SHA-256 in one step. The
+/// same pairs give the same key again for the same `info`, so it names the use and the direction, and
+/// has both public keys in an order that both sides know: several public keys can give one secret.
 fn agreed_key(
   private: local PrivateKey,
   public: local PublicKey,
-  info: local String = "",
+  info: local Array[u8],
   length: usize = 32,
 ) -> Option[Array[u8]]
 ```
@@ -1001,7 +1121,8 @@ pub type Method =
   /// Argon2id (RFC 9106), which also needs much memory for each try: `memory` in KiB, at least 8 for
   /// each lane, `passes` over it, and `lanes` that could be worked on at once.
   | Argon2id { memory: u32, passes: u32, lanes: u32 }
-  /// PBKDF2 with HMAC, for systems that ask for it.
+  /// PBKDF2 with HMAC, for systems that ask for it. OWASP says at least 600000 rounds with SHA-256
+  /// and 220000 with SHA-512.
   | Pbkdf2 { hash: Hash, rounds: u32 }
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
@@ -1014,7 +1135,8 @@ fn usual() -> Method
 
 /// A text to keep instead of `password`, for `matches`. It has a random salt, so the same password
 /// gives another text each time. It takes some hundredths of a second on purpose, and other tasks
-/// run meanwhile.
+/// run meanwhile. An `é` can be one character or two, so the same password from another keyboard can
+/// be another text; the library takes it as it is.
 fn hash(password: local String) -> String does Random, Async
 
 /// The same with a method that the program chooses, or `None` if its numbers are too small or too
@@ -1022,7 +1144,7 @@ fn hash(password: local String) -> String does Random, Async
 fn hash_with(password: local String, method: Method) -> Option[String] does Random, Async
 
 /// `length` bytes made of a password, to use as a key. The same password and `salt` give the same
-/// key, so the salt is kept, and is another one for each password. `None` if the numbers of the
+/// key, so the salt is kept, and is 16 random bytes for each password. `None` if the numbers of the
 /// method are too small or too large, for a salt below 8 bytes or a key below 4 bytes with
 /// Argon2id, and for no bytes or more than 1024. Other tasks run meanwhile.
 fn key(
@@ -1032,18 +1154,21 @@ fn key(
   length: usize,
 ) -> Option[Array[u8]] does Async
 
-/// Whether `hash` was made of `password`. It reads what `hash` made in every version, and the texts
-/// of other systems for Argon2id and PBKDF2 in the usual form, `$argon2id$...` and
-/// `$pbkdf2-sha256$...`. It is `false` for any other text, which takes as long as one that it can
-/// read. Other tasks run meanwhile.
-fn matches(password: local String, hash: local String) -> Bool does Async
+/// Whether `stored` was made of `password`. It is an `Option` because the store has nothing for an
+/// unknown name: `None` is `false`, and takes as long as a text of `hash`, so that nobody can find out
+/// from the time which names exist. So does a text that cannot be read. A text with another method
+/// takes its own time, which gives its name away until `needs_new` replaced it. It reads what `hash`
+/// made in every version, and the texts of other systems for Argon2id and PBKDF2 in the usual form,
+/// `$argon2id$...` and `$pbkdf2-sha256$...`. Other tasks run meanwhile.
+fn matches(password: local String, stored: local Option[String]) -> Bool does Async
 
 /// Whether `hash` should be made again, because it has less work than the usual method or another
 /// function, or cannot be read. A service asks this after `matches`, when it has the password, and
 /// then keeps a new hash.
 fn needs_new(hash: local String) -> Bool
 
-/// The same for a method that the program chooses.
+/// The same for a method that the program chooses. The work of Argon2id is its memory times its
+/// passes, and less than 7 MiB of memory is too little unless the method has less itself.
 fn needs_new_with(hash: local String, method: Method) -> Bool
 ```
 
@@ -1116,7 +1241,9 @@ pub type Claims = {
   issued: Option[Time],
   /// Its own name (`jti`).
   id: Option[String],
-  /// Everything else, in its order.
+  /// Everything else, in its order. A number is an `f64`, so a token with one from 2^53 on, which
+  /// could stand for another one, is `Unreadable`: long numbers are text. `sign` leaves out what has
+  /// a field of its own above, and a name that was there before.
   more: Array[(String, Json)],
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
@@ -1134,24 +1261,28 @@ pub type TokenError =
   | NoEnd
   /// It is for someone else.
   | WrongAudience
-  /// Someone else made it than the rules say.
+  /// The key belongs to another issuer than the token names.
   | WrongIssuer
+  /// It is for another use than the rules say, such as `refresh+jwt`.
+  | WrongKind
   /// It is genuine, but a claim does not have the form that RFC 7519 says.
   | Unreadable
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
-/// What `check` asks of a token, besides its signature.
+/// What `check` asks of a token, besides its signature and its issuer, which the key has.
 pub type Rules = {
-  /// Who must have made it. `None` takes any issuer.
-  issuer: Option[String],
   /// Who it must be for. `None` takes any audience, also tokens for other services.
   audience: Option[String],
-  /// Whether its times are checked.
+  /// What it must be for (`typ`), in small or capital letters. `JWT` is also right for a token that
+  /// does not say it.
+  kind: String,
+  /// Whether its end and its beginning are compared with the clock.
   times: Bool,
   /// Whether it must have an end.
   needs_end: Bool,
-  /// How much the clock of the issuer may differ.
+  /// How much the clock of the issuer may differ. If fresh tokens are refused, this is what to
+  /// change, as to `Duration.seconds(60)`, and not `times`.
   leeway: Duration,
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
@@ -1171,12 +1302,21 @@ fn shared_key(
 /// and RS256 for `Rsa`, or the other one that `rsa` says. `None` for `X25519`, and for SHA-1.
 fn signing_key(key: PrivateKey, rsa: Option[Scheme] = None) -> Option[SigningKey]
 
-/// A key to check tokens with from the public half of a pair, with the algorithms of `signing_key`.
-fn checking_key(key: PublicKey, rsa: Option[Scheme] = None) -> Option[CheckingKey]
+/// A key to check the tokens of `issuer` with, from the public half of a pair, with the algorithms
+/// of `signing_key`. It takes only tokens that name this issuer (`iss`), so that no issuer can speak
+/// for another one when a program has the keys of several.
+fn checking_key(
+  key: PublicKey,
+  issuer: String,
+  rsa: Option[Scheme] = None,
+) -> Option[CheckingKey]
 
-/// The key that checks what `key` signs. For a shared secret it is the same secret, which can sign
+/// The key that checks what `key` signs in the name of `issuer`. For a shared secret it is the same secret, which can sign
 /// as well, so only those get it who may.
-fn checking(key: SigningKey) -> CheckingKey
+fn checking(key: SigningKey, issuer: String) -> CheckingKey
+
+/// The key for the tokens of any issuer, also for those that name none.
+fn of_any_issuer(key: CheckingKey) -> CheckingKey
 
 /// The key with a name, which its tokens then have (`kid`), so that others know which of several
 /// keys to check with.
@@ -1189,15 +1329,16 @@ fn checking_named(key: CheckingKey, id: String) -> CheckingKey
 /// use it until then, and can read all of it, so it ends soon and holds no secret.
 fn claims(subject: String, expires: Time) -> Claims
 
-/// A token that says `claims`, signed with `key`.
-fn sign(claims: Claims, key: local SigningKey) -> String does Random
+/// A token that says `claims`, signed with `key`. Its `kind` (`typ`) is for programs that make
+/// tokens for several uses, such as `refresh+jwt`: `check` takes only the kind that it was asked for.
+fn sign(claims: Claims, key: local SigningKey, kind: String = "JWT") -> String does Random
 
-/// The rules that ask for everything: this issuer, this audience, and an end that is not over. To
-/// ask for less, change them with `with`.
-fn rules(issuer: String, audience: String) -> Rules
+/// The rules that ask for everything: this audience, the kind `JWT`, and an end that is not over. To
+/// ask for something else, change them with `with`.
+fn rules(audience: String) -> Rules
 
-/// What a token says, after its signature was checked with one of `keys`, and then the rules. The
-/// key says which algorithm it is, never the token.
+/// What a token says, after its signature was checked with one of `keys`, and then the issuer of that
+/// key and the rules. The key says which algorithm it is, never the token.
 fn check(
   token: local String,
   keys: local Array[CheckingKey],
@@ -1209,10 +1350,102 @@ fn check(
 fn read_without_checking(token: local String) -> Option[(Json, Claims)]
 ```
 
+## `std/csv`
+Comma-separated values: rows from text and from a file read in parts, records from rows, and writing with quotes where they are needed.
+
+- `Row`, an opaque type. One row of CSV, with the line on which it starts, the names of the columns, and its fields. Traits: `Eq`, `Debug`.
+- `Parser`, an opaque type. A parser of CSV that one text part after another can be fed into.
+
+```ml
+/// How to read or write CSV. A separator is one character; `header` says that the first row has
+/// the names of the columns; `guard_formulas` puts `'` before a value that a spreadsheet could
+/// take for a formula.
+pub type Options = {
+  separator: Char,
+  header: Bool,
+  guard_formulas: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why CSV could not be read or did not fit a record. For a value or a missing column, `column` is
+/// its name; for a mistake in the text, it is the position in the line counted from one.
+pub type CsvError = { line: usize, column: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Types that a field of CSV can be read as.
+pub trait FromField {
+  /// Reads a value of this type from the text of a field.
+  fn from_field(text: String) -> Self does Fail[String]
+}
+
+/// Types that a row of CSV can be read as. `deriving (FromCsv)` writes it for a record: each field
+/// is read from the column with its name.
+pub trait FromCsv {
+  /// Reads a value of this type from a row.
+  fn from_csv(row: Row) -> Self does Fail[CsvError]
+}
+```
+
+```ml
+/// The usual options: a comma, names in the first row, and no change to formulas.
+fn options() -> Options
+
+/// The line on which `row` starts, counted from one.
+fn line(row: local Row) -> usize
+
+/// The fields of `row`, in order.
+fn values(row: local Row) -> Array[String]
+
+/// The first value of the column `name` of `row`, or `None` if there is no such column or the row
+/// is shorter.
+fn field(row: local Row, name: local String) -> Option[String]
+
+/// Reads the column `name` of a row as `T`. Fails if the column is missing, is there twice, or its
+/// value does not fit.
+fn column[T: FromField](row: local Row, name: local String) -> T does Fail[CsvError]
+
+/// A parser with no text yet.
+fn parser(options: Options) -> Parser
+
+/// Feeds text to the parser and gives back the parser and the rows that ended in this text.
+fn feed(parser: local Parser, text: local String) -> (Parser, Array[Row]) does Fail[CsvError]
+
+/// Ends the text. Gives the last row, if the text did not end with a line end.
+fn finish(parser: local Parser) -> Array[Row] does Fail[CsvError]
+
+/// Parses a whole text.
+fn parse(text: String, options: Options) -> Array[Row] does Fail[CsvError]
+
+/// Reads a file in parts and gives its rows.
+fn read(
+  path: String,
+  options: Options,
+) -> Array[Row] does Files, Fail[FileError], Fail[CsvError]
+
+/// Reads records of `T` from rows.
+fn records[T: FromCsv](rows: Array[Row]) -> Array[T] does Fail[CsvError]
+
+/// Reads records of `T` from a text.
+fn parse_records[T: FromCsv](text: String, options: Options) -> Array[T] does Fail[CsvError]
+
+/// Reads records of `T` from a file read in parts.
+fn read_records[T: FromCsv](
+  path: String,
+  options: Options,
+) -> Array[T] does Files, Fail[FileError], Fail[CsvError]
+
+/// One row as CSV text, without a line end.
+fn write_row(values: Array[String], options: Options) -> String
+
+/// Rows as CSV text, each on a line with `\r\n` at its end.
+fn write(rows: Array[Array[String]], options: Options) -> String
+```
+
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToPart`, `FromColumn`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -1445,6 +1678,7 @@ pub type Options = {
   /// How long one try of a request can take.
   request_limit: Duration,
 }
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -1812,7 +2046,7 @@ fn checked_clamp(value: f64, low: f64, high: f64) -> Option[f64]
 ```
 
 ## `std/files`
-Files and folders.
+Files and folders, and the files of a page.
 
 - `File`, an opaque type. A file that is open. `Files.close` ends its use.
 
@@ -1831,7 +2065,13 @@ pub type Mode =
 // Traits: Eq, Debug
 
 /// What is known about a file or folder.
-pub type Info = { size: u64, changed: Time, is_folder: Bool }
+pub type Info = {
+  size: u64,
+  changed: Time,
+  is_folder: Bool,
+  is_file: Bool,
+  is_link: Bool,
+}
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -1885,6 +2125,40 @@ pub effect Files {
   /// Deletes a file, or a folder that is empty.
   fn remove(path: String) -> Unit does Fail[FileError]
 }
+
+/// What is directly in a folder.
+pub type Entry = { path: String, kind: Kind }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What an `Entry` is.
+pub type Kind =
+  /// A file with content.
+  | PlainFile
+  | Folder
+  /// A link to something else, whatever that is.
+  | Link
+  /// Something that is neither, such as a socket or a device.
+  | Special
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What programs that look after files and folders need besides `Files`. It is an effect of its own,
+/// so that a handler of `Files` in a test needs no clauses for it.
+pub effect FileSystem {
+  /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
+  /// the folder before its name.
+  fn entries(path: String) -> Array[Entry] does Fail[FileError]
+  /// Who may do what with a file or folder, as Unix has it: `0o600` if only its user reads and
+  /// writes it.
+  fn permissions(path: String) -> u32 does Fail[FileError]
+  /// Changes who may do what with a file or folder: `0o644` lets everybody read a file, and `0o755`
+  /// lets everybody run a program or open a folder. Fails for more than `0o777`.
+  fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
+  /// Makes an empty folder that only the user can open, in the folder of the system for temporary
+  /// files, and gives its path. Nothing removes it: `with_temporary_folder` does.
+  fn create_temporary_folder() -> String does Fail[FileError]
+}
 ```
 
 ```ml
@@ -1921,6 +2195,50 @@ fn save_text(path: String, text: local String) -> Unit does Files, Fail[FileErro
 /// Two tasks should not save to the same path at the same time, because both write the same new
 /// file.
 fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
+
+/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed.
+fn append_text(path: String, text: local String) -> Unit does Files, Fail[FileError]
+
+/// Copies the content of the file at `from` to `to`, and replaces a file there. As with
+/// `save_bytes`, a crash or a failure leaves the whole old file or the whole new one, and copying a
+/// file to itself changes nothing. The copy is a new file, which only its user can read.
+fn copy(from: String, to: String) -> Unit does Files, Fail[FileError]
+
+/// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
+/// Links are in it and are not followed, so a circle of links is no problem.
+fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError]
+
+/// Removes a file, or a folder with everything in it. A link is removed, and what it points to
+/// stays. Does nothing if there is nothing at `path`.
+fn remove_all(path: String) -> Unit does Files, FileSystem, Fail[FileError]
+
+/// Runs `body` with the path of a new empty folder that only the user can open, and removes the
+/// folder with everything in it however `body` ends.
+fn with_temporary_folder[T, E](
+  body: fn(String) -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, Fail[FileError], E
+
+/// Runs `body` with the path of a new empty file that only the user can open, and removes the file
+/// however `body` ends.
+fn with_temporary_file[T, E](
+  body: fn(String) -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, Fail[FileError], E
+
+/// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
+/// `index.html`. Names with another extension get `application/octet-stream`.
+fn media_type(name: String) -> String
+
+/// The path inside a folder that `path` names, without its first `/`, with each segment's `%`
+/// codes read, or `None` if it is outside the folder, has an empty segment, or has one that starts
+/// with a dot. `/` is `index.html`.
+fn file_path(path: String) -> Option[String]
+
+/// Answers `request` with the file of the page in `folder` that it asks for. It answers `Get` and `Head`:
+/// `/` is `index.html`, the type of the file comes from its extension, the answer has an `etag`
+/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304.
+/// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
+/// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
+fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError]
 ```
 
 ## `std/foreign`
@@ -1958,7 +2276,14 @@ pub type Header = { name: String, value: String }
 // Traits: Eq, Debug
 
 /// A request to send to a web server.
-pub type Request = { method: Method, url: String, headers: Array[Header], body: Array[u8] }
+pub type Request = {
+  method: Method,
+  url: String,
+  headers: Array[Header],
+  body: Array[u8],
+  /// Whether an answer that points to another address is followed. A server does not read it.
+  follows_redirects: Bool,
+}
   deriving (Eq, Debug)
 // Traits: Eq, Debug, HasHeaders
 
@@ -2161,6 +2486,10 @@ fn settings() -> Settings
 
 /// A request with no headers and an empty body.
 fn request(method: Method, url: String) -> Request
+
+/// The request for only this address: an answer that points to another one, such as one with the
+/// status 302, is the answer. So nobody else gets the headers and the body.
+fn without_redirects(request: local Request) -> Request
 
 /// `message` with one header `name`, in place of the first one with this name without regard to
 /// case, or at the end. Other headers with this name are left out.
@@ -2992,6 +3321,7 @@ pub type Options = {
   /// How long connecting can take, and how long a message can take until it is kept.
   limit: Duration,
 }
+// Traits: Eq, Debug
 
 /// The client of Kafka, which only the native target has. `connect` performs its operations.
 pub effect Kafka {
@@ -3656,6 +3986,50 @@ fn flatten[T](option: local Option[Option[T]]) -> Option[T]
 fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
 ```
 
+## `std/packed`
+Files that are read when a program is built, and that the program then carries inside itself. Their paths start at the folder of the modules of the package, `src`, and are literals.
+
+```ml
+/// The content of a file as text, as in `packed.text("schema.sql")`. A file that is missing or not
+/// UTF-8 is an error when the program is built.
+///
+/// The compiler puts the content of the file in the place of its path.
+fn text(path: String) -> String
+
+/// The content of a file as bytes, as in `packed.bytes("logo.png")`. A file that is missing is an
+/// error when the program is built. Each call makes the array again, so a top-level `let` keeps it.
+///
+/// The compiler puts text in the place of the path: one character for each byte, with its number.
+fn bytes(path: String) -> Array[u8]
+```
+
+## `std/path`
+Paths of files as text, with `/` between folders. Nothing here looks at the disk.
+
+```ml
+/// `path` inside `folder`. If `path` starts at the root or `folder` is empty, it is `path` alone.
+fn join(folder: String, path: String) -> String
+
+/// The path without its last name: `Some("a")` for `a/b`, and `None` for `a` and `/`.
+fn parent(path: String) -> Option[String]
+
+/// The last name of the path: `b.txt` for `a/b.txt`, and `""` for `/`.
+fn name(path: String) -> String
+
+/// What comes after the last `.` of the name: `Some("gz")` for `a.tar.gz`. `None` for a name without
+/// one, and for one that only begins or ends with it, such as `.profile`.
+fn extension(path: String) -> Option[String]
+
+/// The path without `.`, `//`, and a `/` at its end, and without `..` where a name comes before it.
+/// `.` if nothing is left. Only the text is read, so it is wrong if the name before a `..` is a link.
+fn normalize(path: String) -> String
+
+/// The way from `folder` to `path`: `../c` for `a/c` from `a/b`. `None` if only one of them starts
+/// at the root, or if `folder` goes up further than `path`, so that the way has a name that the
+/// text does not say.
+fn relative(path: String, folder: String) -> Option[String]
+```
+
 ## `std/postgres`
 Postgres as an effect: queries whose values are always parameters, rows as records, transactions, and migrations.
 
@@ -3815,6 +4189,7 @@ pub type Options = {
   /// How long one statement can take.
   limit: Duration,
 }
+// Traits: Eq, Debug
 
 /// The client of Postgres, which only the native target has. `connect` performs its operations.
 pub effect Postgres {
@@ -3985,6 +4360,68 @@ fn text(length: usize, characters: local String) -> String does Random
 
 /// `text`, or `None` if `characters` is empty.
 fn checked_text(length: usize, characters: local String) -> Option[String] does Random
+```
+
+## `std/regex`
+Regular expressions with the syntax of the Rust crate `regex`. In a browser only the simple part that means the same there works; another pattern says that only the native target has it.
+
+- `Pattern`, an opaque type. A pattern that a program can match against text. `regex"..."` makes one from text, and `compile` from a value. Traits: `Eq`.
+
+```ml
+/// Why a pattern is not a regular expression.
+pub type RegexError = { pattern: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// A part of text that a pattern matched, with its position counted in characters as `String.take`
+/// and `String.skip` count them.
+pub type Match = { start: usize, end: usize, text: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// One capture group of a match, with its name if it has one, and no match if the group did not
+/// take part.
+pub type Group = { name: Option[String], capture: Option[Match] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The whole match and its capture groups.
+pub type Captures = { whole: Match, groups: Array[Group] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The pattern in `text`, or a failure that says what is wrong with it.
+fn compile(text: String) -> Pattern does Fail[RegexError]
+
+/// The pattern in a template such as `regex"[a-z]+"`. Values in `${}` are put into the pattern as
+/// written. A pattern that is wrong stops the program.
+fn regex(fragments: Array[String], values: Array[String]) -> Pattern
+
+/// The text of a pattern, for messages and tests.
+fn text(pattern: local Pattern) -> String
+
+/// The first match of a pattern in text, or `None`.
+fn find(pattern: local Pattern, text: String) -> Option[Match]
+
+/// Every match of a pattern in text, from the left, without overlaps.
+fn find_all(pattern: local Pattern, text: String) -> Array[Match]
+
+/// Whether a pattern matches a part of text.
+fn is_match(pattern: local Pattern, text: String) -> Bool
+
+/// The first match of a pattern in text and its capture groups, or `None`.
+fn captures(pattern: local Pattern, text: String) -> Option[Captures]
+
+/// The capture group with the name `name`, or `None` if there is none or it did not take part.
+fn named(captures: local Captures, name: local String) -> Option[Match]
+
+/// Replaces each match of a pattern by the text that `change` gives for it.
+fn replace(pattern: local Pattern, text: String, change: fn(Match) -> String) -> String
+
+/// The pieces of text around the matches of a pattern, from the left.
+fn split(pattern: local Pattern, text: String) -> Array[String]
 ```
 
 ## `std/remote`

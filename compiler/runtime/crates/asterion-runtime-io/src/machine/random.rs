@@ -37,7 +37,7 @@ pub fn bytes(count: u64) -> u64 {
 }
 
 /// Fills `bytes` from the secure source of the system.
-fn fill(bytes: &mut [u8]) {
+pub(crate) fn fill(bytes: &mut [u8]) {
     let mut filled = 0usize;
     while let Some(rest) = bytes.get_mut(filled..) {
         if rest.is_empty() {

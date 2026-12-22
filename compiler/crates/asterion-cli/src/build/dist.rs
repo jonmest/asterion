@@ -4,35 +4,24 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use crate::build::record::{self, Build, Earlier, File};
-use crate::disk;
+use crate::disk::{self, Use};
 use crate::packages::lock::{self, Entry};
 use crate::packages::search::{self, PackageError};
 use crate::packages::workspace;
 
-/// What the compiler made.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
-    /// Files that others read.
-    Texts,
-    /// Files that the system runs.
-    Executables,
-}
-
 /// Writes the files of `build` and its record into the folder `to`, and removes those that only an
-/// earlier build wrote there.
-pub(super) fn write(to: &Path, build: &Build<'_>, kind: Kind) -> io::Result<()> {
+/// earlier build wrote there. `made` says what the files are for that the compiler made.
+pub(super) fn write(to: &Path, build: &Build<'_>, made: Use) -> io::Result<()> {
+    // The folder and what is in it can come from a stranger, so nothing goes through a link there.
+    disk::inside(to, record::FILE)?;
     remove_old(to, build.foreign.iter().chain(build.made))?;
     for file in build.foreign {
-        disk::write(&to.join(&file.name), &file.content)?;
+        disk::write_inside(to, &file.name, &file.content, Use::Reading)?;
     }
     for file in build.made {
-        let path = to.join(&file.name);
-        match kind {
-            Kind::Texts => disk::write(&path, &file.content)?,
-            Kind::Executables => disk::write_executable(&path, &file.content)?,
-        }
+        disk::write_inside(to, &file.name, &file.content, made)?;
     }
-    disk::write(&to.join(record::FILE), build.written().as_bytes())
+    disk::write_inside(to, record::FILE, build.written().as_bytes(), Use::Reading)
 }
 
 /// Removes the files that an earlier build wrote into `to` and that this one does not write, so

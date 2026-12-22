@@ -60,6 +60,31 @@ fn only_an_open_record_of_columns_can_derive_from_row() {
     }
 }
 
+// [PRG-52], [TYP-24]
+#[test]
+fn a_type_of_arguments_is_open_and_has_only_parts_that_can_be_read() {
+    let opaque = "arguments are read as a type that is not `opaque`";
+    for (code, message) in [
+        ("opaque type A = i32 deriving (Arguments)", opaque),
+        ("opaque type A = { b: i32 } deriving (Arguments)", opaque),
+        (
+            "type B = { c: i32 }\ntype A = { b: B } deriving (Arguments)",
+            "`B` does not implement `Arguments`",
+        ),
+        (
+            "type A = | B(fn() -> i32) deriving (Arguments)",
+            "does not implement `Arguments`",
+        ),
+        (
+            "type A = { b: i32 } deriving (Arguments(parse))",
+            "`Arguments` cannot have a function in parentheses",
+        ),
+    ] {
+        let problems = problems(code);
+        assert!(problems.contains(message), "{code}\n{problems}");
+    }
+}
+
 // [PRG-32], [TYP-24], [MOD-21]
 #[test]
 fn a_type_of_attributes_can_derive_them_and_an_opaque_one_names_its_check() {

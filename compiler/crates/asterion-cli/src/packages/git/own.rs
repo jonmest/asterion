@@ -1,12 +1,13 @@
-//! The Git repository of the user, in which `asterion publish` makes a Git tag (PKG-25). It is
-//! read and changed as the user would do it, with the settings of the user.
+//! The Git repository around a package of the user. An image names its commit (PKG-31), and
+//! `asterion publish` makes a Git tag in it (PKG-25). It can be a clone of what someone else made,
+//! so no setting of it that starts a program is used to look at it (PKG-10).
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::disk;
 use crate::packages::git::GitError;
 use crate::packages::git::commits;
+use crate::packages::git::state::{self, State};
 
 /// The repository of a package.
 #[derive(Debug)]
@@ -22,7 +23,9 @@ impl Own {
     pub(crate) fn around(package: &Path) -> Result<Self, GitError> {
         let full = disk::full_path(package).map_err(GitError::Disk)?;
         let root = PathBuf::from(run(&full, &["rev-parse", "--show-toplevel"])?);
-        let inside = full.strip_prefix(&root).unwrap_or(Path::new(""));
+        let Ok(inside) = full.strip_prefix(&root) else {
+            return Err(GitError::Elsewhere(root));
+        };
         let parts = inside.iter().map(|part| part.to_string_lossy());
         let folder = parts.collect::<Vec<_>>().join("/");
         Ok(Self {
@@ -44,11 +47,16 @@ impl Own {
     /// The files that differ from the last commit, as `git status` lists them. Files that Git
     /// ignores are not among them.
     pub(crate) fn uncommitted(&self) -> Result<String, GitError> {
-        let arguments = ["status", "--porcelain", "--untracked-files=normal"];
-        run(&self.root, &arguments)
+        self.state(&[]).map(|state| state.uncommitted)
     }
 
-    /// Makes a Git tag with a message.
+    /// How the files of the repository, and `files`, differ from the last commit.
+    pub(crate) fn state(&self, files: &[PathBuf]) -> Result<State, GitError> {
+        state::of(&self.root, files)
+    }
+
+    /// Makes a Git tag with a message. Only `asterion publish` does this, after it ran the tests of
+    /// the package. The settings of the user and of the repository can have the Git tag signed.
     pub(crate) fn make_tag(&self, name: &str, commit: &str, message: &str) -> Result<(), GitError> {
         let arguments = [
             "tag",
@@ -73,7 +81,5 @@ impl Own {
 
 /// Runs Git in `folder`, and returns what it printed, without the end of the last line.
 fn run(folder: &Path, arguments: &[&str]) -> Result<String, GitError> {
-    let mut command = Command::new("git");
-    command.arg("-C").arg(folder).args(arguments);
-    commits::printed(command).map(|text| text.trim_end().to_owned())
+    commits::git(folder, arguments).map(|text| text.trim_end().to_owned())
 }

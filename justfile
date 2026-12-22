@@ -134,10 +134,10 @@ check-kafka: runtime-kafka
     cargo nextest run --package asterion-cli --locked kafka
 
 # The files of a release, in `target/dist` (decision 0040): an archive for each machine, the
-# extension for VS Code if `vsce` is installed, `install.sh`, and the checksums. Needs `clang`.
-dist: (dist-programs "linux-x64") (dist-programs "linux-arm64") dist-archives
+# extension for VS Code, `install.sh`, and the checksums. Needs `clang` and `npm`.
+dist: (dist-programs "linux-x64") (dist-programs "linux-arm64") dist-extension dist-archives
 
-# The first half of `just dist`: `asterion` and the start programs for one machine, in
+# The first part of `just dist`: `asterion` and the start programs for one machine, in
 # `target/dist-programs`. The paths of this computer are kept out of them, and those of the standard
 # library of Rust are written as if its source was not installed.
 dist-programs machine:
@@ -160,7 +160,24 @@ dist-programs machine:
     cargo build --release --locked --package asterion-cli --target "$triple"
     cp "target/$triple/release/asterion" "$folder/"
 
-# The second half: packs the programs of both machines. Each start program is built once and is in
+# The extension for VS Code, in `target/dist-extension`. The packages of npm that pack it are those
+# of the lock file. They run code of many people, so a release does this where no program is.
+dist-extension:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+    rm -rf target/dist-extension target/dist-vscode target/dist-pack
+    mkdir -p target/dist-extension
+    cp -r ../editors/vscode target/dist-vscode
+    cp -r ../editors/pack target/dist-pack
+    for folder in target/dist-vscode target/dist-pack; do
+        npm ci --prefix "$folder" --omit=dev --ignore-scripts --no-audit --no-fund
+    done
+    out=$PWD/target/dist-extension/asterion-vscode.vsix
+    cd target/dist-vscode
+    ../dist-pack/node_modules/.bin/vsce package --skip-license --allow-missing-repository --out "$out"
+
+# The last part: packs the programs of both machines, and takes the extension if it is there. Each start program is built once and is in
 # both archives, so `asterion build` writes the same executable on both machines.
 dist-archives:
     #!/usr/bin/env bash
@@ -188,16 +205,10 @@ dist-archives:
             --mtime="@$SOURCE_DATE_EPOCH" --directory="$dist" "$name" | gzip -9n >"$dist/$name.tar.gz"
         rm -r "$dist/$name"
     done
-    if command -v vsce >/dev/null; then
-        rm -rf target/dist-vscode
-        cp -r ../editors/vscode target/dist-vscode
-        out=$PWD/$dist/asterion-vscode.vsix
-        cd target/dist-vscode
-        npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-        vsce package --skip-license --allow-missing-repository --out "$out"
-        cd ../..
+    if [ -e target/dist-extension/asterion-vscode.vsix ]; then
+        cp target/dist-extension/asterion-vscode.vsix "$dist/"
     else
-        echo "vsce is not installed, so there is no extension for VS Code"
+        echo "there is no extension for VS Code: \`just dist-extension\` packs it"
     fi
     cp ../install.sh "$dist/"
     cd "$dist"

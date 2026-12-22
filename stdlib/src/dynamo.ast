@@ -4,6 +4,7 @@
 import std/async with Async
 import std/aws with AwsError, AwsKeys, Source
 import std/clock with Clock, Duration, Time
+import std/crypto
 import std/decimal with Decimal
 import std/env with Env
 import std/http with Http, HttpError
@@ -830,9 +831,10 @@ pub fn each[T: FromAttribute, E](
 
 /// All items of a search, from every page.
 pub fn all[T: FromAttribute](search: Search) -> Array[T] does Dynamo, Fail[DynamoError] {
-  let mut items: Array[T] = []
-  each(search, fn(item) { items = items.push(item) })
-  items
+  // The last one first.
+  let mut items: List[T] = []
+  each(search, fn(item) { items = [item, ..items] })
+  items.reverse().to_array()
 }
 
 /// Makes a table that is paid for by request, waits until it can be used, and gives `true`. Gives
@@ -1283,6 +1285,9 @@ fn send(options: Options, action: String, body: Array[u8]) -> Json does Client, 
     Err(error) => stop(NotSetUp(error), Never)
   }
   let region = options.region
+  if !aws.is_region(region) {
+    stop(NotSetUp(AwsError.NotSet("${region.debug()} is not a region of AWS")), Never)
+  }
   let domain = if region.starts_with("cn-") { "amazonaws.com.cn" } else { "amazonaws.com" }
   let url = options.endpoint.unwrap_or("https://dynamodb.${region}.${domain}/")
   let request = http
@@ -1410,15 +1415,18 @@ fn to_json(attribute: Attribute) -> Json {
     Boolean(value) => ("BOOL", Json.Boolean(value))
     Number(digits) => ("N", Json.Text(digits))
     Text(text) => ("S", Json.Text(text))
-    Binary(bytes) => ("B", Json.Text(base64(bytes)))
+    Binary(bytes) => ("B", Json.Text(crypto.base64(bytes)))
     List(items) => ("L", Json.List(items.map(to_json)))
     Object(_) => ("M", item_json(attribute))
     TextSet(items) => ("SS", texts(items))
     NumberSet(items) => ("NS", texts(items))
-    BinarySet(items) => ("BS", texts(items.map(fn(bytes) base64(bytes))))
+    BinarySet(items) => ("BS", texts(items.map(fn(bytes) crypto.base64(bytes))))
   }
   Json.Object([(kind, value)])
 }
+
+/// The bytes that text in base64 stands for.
+fn bytes_of(text: local String) -> Array[u8] { crypto.from_base64(text).unwrap_or([]) }
 
 /// Reads what `to_json` writes. DynamoDB sends nothing else, so another form is read as `Null`.
 fn from_json(json: Json) -> Attribute {
@@ -1430,67 +1438,12 @@ fn from_json(json: Json) -> Attribute {
     Object([("BOOL", Boolean(value))]) => Boolean(value)
     Object([("N", Text(digits))]) => Number(digits)
     Object([("S", Text(text))]) => Text(text)
-    Object([("B", Text(text))]) => Binary(from_base64(text))
+    Object([("B", Text(text))]) => Binary(bytes_of(text))
     Object([("L", List(items))]) => List(items.map(from_json))
     Object([("M", item)]) => item_from(item)
     Object([("SS", List(items))]) => TextSet(texts(items))
     Object([("NS", List(items))]) => NumberSet(texts(items))
-    Object([("BS", List(items))]) => BinarySet(texts(items).map(fn(text) from_base64(text)))
+    Object([("BS", List(items))]) => BinarySet(texts(items).map(fn(text) bytes_of(text)))
     _ => Null
   }
-}
-
-/// The 64 characters of base64.
-fn base64_characters() -> Array[u8] {
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".to_bytes()
-}
-
-/// Bytes as text in base64, four characters for each three bytes.
-fn base64(bytes: local Array[u8]) -> String {
-  let characters = base64_characters()
-  let mut text: Array[u8] = []
-  let mut at = 0
-  while at < bytes.len() {
-    let first = bytes[at].to_usize()
-    let second = bytes.get(at + 1).unwrap_or(0).to_usize()
-    let third = bytes.get(at + 2).unwrap_or(0).to_usize()
-    text = text.push(characters[first / 4]).push(characters[first % 4 * 16 + second / 16])
-    text =
-      text.push(if at + 1 < bytes.len() { characters[second % 16 * 4 + third / 64] } else { 61 })
-    text = text.push(if at + 2 < bytes.len() { characters[third % 64] } else { 61 })
-    at = at + 3
-  }
-  String.from_bytes(text).unwrap_or("")
-}
-
-/// The bytes that text in base64 stands for.
-fn from_base64(text: local String) -> Array[u8] {
-  let mut bytes: Array[u8] = []
-  let mut held: u32 = 0
-  let mut count = 0
-  for character in text.to_bytes() {
-    let value = if character >= 65 && character <= 90 {
-      character - 65
-    } else if character >= 97 && character <= 122 {
-      character - 71
-    } else if character >= 48 && character <= 57 {
-      character + 4
-    } else if character == 43 {
-      62
-    } else if character == 47 {
-      63
-    } else {
-      // Only `=` is left, which fills the last four characters.
-      break
-    }
-    held = held % 256 * 64 + value.to_u32()
-    count = count + 1
-    match count % 4 {
-      2 => { bytes = bytes.push((held / 16 % 256).try_to_u8().unwrap_or(0)) }
-      3 => { bytes = bytes.push((held / 4 % 256).try_to_u8().unwrap_or(0)) }
-      0 => { bytes = bytes.push((held % 256).try_to_u8().unwrap_or(0)) }
-      _ => ()
-    }
-  }
-  bytes
 }

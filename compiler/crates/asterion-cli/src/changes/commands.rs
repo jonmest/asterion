@@ -9,10 +9,11 @@ use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use crate::changes::publish;
 use crate::changes::release::{self, Goal};
 use crate::packages::update;
+use crate::text;
 
 /// Runs `asterion publish` (PKG-25), or only compares two folders (PKG-14).
 pub(crate) fn publish(path: &Path, arguments: &ArgMatches) -> io::Result<ExitCode> {
-    let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
+    let (out, err) = (&mut text::output(), &mut text::errors());
     match arguments.get_one::<PathBuf>("against") {
         Some(earlier) => publish::check(path, earlier, out, err),
         None if arguments.get_flag("check") => release::run(path, Goal::Check, out, err),
@@ -26,7 +27,7 @@ pub(crate) fn update(arguments: &ArgMatches) -> io::Result<ExitCode> {
         let texts = arguments.get_many::<String>(id).into_iter().flatten();
         texts.cloned().collect::<Vec<_>>()
     };
-    let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
+    let (out, err) = (&mut text::output(), &mut text::errors());
     match update::Wanted::read(all("packages"), all("accept")) {
         Ok(wanted) => update::run(&wanted, out, err),
         Err(error) => {

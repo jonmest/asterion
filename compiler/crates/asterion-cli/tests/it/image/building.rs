@@ -2,12 +2,15 @@
 //! native target has to be next to `asterion`: `just runtime`.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::files::folder;
+use crate::files::git::setup;
 use crate::image::archive::{self, Entry, Layout};
 
 const HELLO: &str = "fn main() -> Unit does Console { print_line(\"hello\") }\n";
@@ -118,6 +121,19 @@ fn an_image_has_the_program_and_what_the_package_names() {
 
 // [PKG-31]
 #[test]
+fn the_commands_to_start_an_image_can_be_copied() {
+    let folder = package("image it's $(id)", "", HELLO);
+    let printed = built(&folder, &HERE, None);
+    let (_, path) = printed.split_once("docker load --input ").unwrap();
+    let (path, _) = path.split_once('\n').unwrap();
+    let echo = ["-c", &format!("printf %s {path}")];
+    let word = Command::new("sh").args(echo).output().unwrap().stdout;
+    let file = folder.join("dist/hello.tar");
+    assert_eq!(String::from_utf8(word).unwrap(), file.to_str().unwrap());
+}
+
+// [PKG-31]
+#[test]
 fn an_image_can_be_read_by_docker_with_its_older_store() {
     let folder = package("image_docker", "name = \"ghcr.io/acme/hello\"\n", HELLO);
     built(&folder, &HERE, None);
@@ -202,6 +218,11 @@ fn only_a_program_with_tls_gets_root_certificates() {
         "{printed}"
     );
     assert_eq!(read(&folder).2[place].content, CERTIFICATE.as_bytes());
+    // A key beside a certificate is no business of whoever gets the image.
+    let key = "-----BEGIN PRIVATE KEY-----\nBB==\n-----END PRIVATE KEY-----\n";
+    folder::write(&roots, &format!("{key}{CERTIFICATE}{key}"));
+    built(&folder, &HERE, Some(&roots));
+    assert_eq!(read(&folder).2[place].content, CERTIFICATE.as_bytes());
     folder::write(&roots, "nothing");
     let (is_built, printed) = build(&folder, &HERE, Some(&roots));
     assert!(
@@ -278,6 +299,73 @@ fn an_image_names_the_commit_that_has_all_its_files() {
 
 // [PKG-31]
 #[test]
+fn hidden_files_stay_out_of_an_image_unless_they_are_named() {
+    let settings = "files = [\"site\", \"site/.well-known\", \".settings\"]\n";
+    let folder = package("image_hidden", settings, HELLO);
+    for name in [
+        ".settings",
+        "site/index.html",
+        "site/.env",
+        "site/.git/config",
+        "site/.well-known/a.txt",
+        "site/.well-known/.env",
+        "site/deep/.env",
+    ] {
+        let path = folder.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        folder::write(&path, name);
+    }
+    let printed = built(&folder, &HERE, None);
+    let expected = [
+        "app/.settings",
+        "app/site/.well-known/a.txt",
+        "app/site/index.html",
+        "bin/hello",
+    ];
+    assert_eq!(names(&read(&folder).2), expected);
+    let (_, left) = printed.split_once("left out, because").unwrap();
+    for name in [
+        "site/.env",
+        "site/.git",
+        "site/.well-known/.env",
+        "site/deep/.env",
+    ] {
+        assert!(left.contains(&format!("{name}\n")), "{printed}");
+    }
+    assert!(!left.contains("site/.well-known\n"), "{printed}");
+}
+
+// [PKG-31]
+#[test]
+fn an_image_with_a_file_that_git_ignores_names_no_commit() {
+    let folder = package("image_ignored", "files = [\"conf\"]\n", HELLO);
+    fs::create_dir_all(folder.join("conf")).unwrap();
+    folder::write(&folder.join("conf/a.json"), "{}");
+    let ignored = "dist/\nconf/local.json\nsrc/made.ast\n";
+    folder::write(&folder.join(".gitignore"), ignored);
+    setup::git(&folder, &["init", "--quiet"]);
+    setup::git(&folder, &["add", "."]);
+    setup::git(&folder, &["commit", "--quiet", "-m", "one"]);
+    let names_commit = || {
+        let record = String::from_utf8(folder::read(&folder.join("dist/build.json"))).unwrap();
+        !record.contains("\"commit\": null")
+    };
+    built(&folder, &HERE, None);
+    assert!(names_commit());
+    // The code of the package counts as its files do.
+    for name in ["conf/local.json", "src/made.ast"] {
+        let path = folder.join(name);
+        folder::write(&path, "// mine\n");
+        let printed = built(&folder, &HERE, None);
+        assert!(printed.contains("does not have these files"), "{printed}");
+        assert!(printed.contains(&format!("{name}\n")), "{printed}");
+        assert!(!names_commit());
+        fs::remove_file(path).unwrap();
+    }
+}
+
+// [PKG-31]
+#[test]
 fn what_cannot_be_in_an_image_is_refused() {
     let folder = package("image_refused", "", HELLO);
     let (is_built, printed) = build(&folder, &["--target", "javascript"], None);
@@ -295,6 +383,29 @@ fn what_cannot_be_in_an_image_is_refused() {
         assert!(!is_built && printed.contains(message), "{printed}");
     }
     assert!(!folder.join("dist").exists());
+}
+
+// [PKG-31]
+#[test]
+fn what_is_no_file_with_a_name_in_utf8_is_refused() {
+    let folder = package("image_odd", "files = [\"odd\"]\n", HELLO);
+    let odd = folder.join("odd");
+    fs::create_dir_all(&odd).unwrap();
+    // Both would get the same name.
+    let bad = odd.join(OsStr::from_bytes(b"a\xff.txt"));
+    folder::write(&bad, "one");
+    folder::write(&odd.join(OsStr::from_bytes(b"a\xfe.txt")), "two");
+    let (is_built, printed) = build(&folder, &HERE, None);
+    assert!(!is_built && printed.contains("is not UTF-8"), "{printed}");
+    fs::remove_dir_all(&odd).unwrap();
+    fs::create_dir_all(&odd).unwrap();
+    let made = Command::new("mkfifo").arg(odd.join("pipe")).status();
+    assert!(made.unwrap().success());
+    let (is_built, printed) = build(&folder, &HERE, None);
+    assert!(
+        !is_built && printed.contains("odd/pipe is no file"),
+        "{printed}"
+    );
 }
 
 // [PKG-31], [PKG-30]

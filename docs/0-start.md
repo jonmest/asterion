@@ -145,7 +145,7 @@ The part to look at is the first line of each function:
 Arguments come from `Env.args()` of `std/env`, and are written after the folder: `asterion run bill 84.50`. `asterion build --target native bill` writes `bill/dist/bill`, one executable for this machine that needs nothing else.
 
 ## 4. A Page and Its Service
-The page talks to its service through an effect as well. So there are three packages: one that declares the effect, the page, and the service. Make a folder for them, with an `asterion.toml` that says what they are:
+The page talks to its service through an effect as well. So there are three packages: one that declares the effect, the page, and the service. `asterion new guest_book --app` makes the whole workspace at once, with one call from the page to the service. Below, make a folder for them by hand, with an `asterion.toml` that says what they are:
 
 ```text
 $ mkdir guest_book && cd guest_book
@@ -271,7 +271,7 @@ import guests_api with Guests
 import std/async with Async
 import std/env with Env, EnvError
 import std/files with Files
-import std/http with HttpError, HttpServer, Request, Response
+import std/http with HttpError, HttpParts, HttpServer, Request, Response
 import std/remote
 
 /// Runs `body` with a guest book in memory.
@@ -287,29 +287,17 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   }
 }
 
-/// A file of the page in `folder`: `index.html` and the scripts in `dist`.
-fn file(folder: String, path: String) -> Response does Files {
-  let (name, kind) = if path == "/" {
-    ("/index.html", "text/html")
-  } else {
-    (path, "text/javascript")
-  }
-  let is_known = path == "/" || path.starts_with("/dist/") && path.ends_with(".js")
-  if !is_known || path.contains("..") { return http.response(404, "not found") }
-  match try files.read_text("${folder}${name}") {
-    Ok(text) => http.response(200, text).with_header("content-type", "${kind}; charset=utf-8")
-    Err(_) => http.response(404, "not found")
-  }
-}
-
-fn answer(folder: String, request: Request) -> Response does Guests, Files {
+fn answer(
+  folder: String,
+  request: Request,
+) -> Response does Guests, Files, HttpParts, Fail[HttpError] {
   match remote.answer(guests_api.api(), request, Guests.serve) {
     Some(response) => response
-    None => file(folder, request.path())
+    None => files.page(folder, request)
   }
 }
 
-fn main() -> Unit does Env, Files, HttpServer, Async, Fail[EnvError], Fail[HttpError] {
+fn main() -> Unit does Env, Files, HttpServer, HttpParts, Async, Fail[EnvError], Fail[HttpError] {
   let folder = Env.var("GUESTS_FILES")
   with in_memory
   http.serve(Env.var("GUESTS_ADDRESS"), fn(request) answer(folder, request))
@@ -381,7 +369,7 @@ test "a person signs, and sees the name" {
 | `screen`, `section`, `list`, `row`, `line`, `problem` | `ui/intent` | What is on the page, without how it looks |
 | `visit.open`, `click`, `type_into`, `shows` | `ui/visit` | A page in a test |
 
-The comments in [`examples/ui/src`](../examples/ui/src) describe each function.
+The [page library `ui`](6-ui.md) lists every public function of [`examples/ui/src`](../examples/ui/src) with its description.
 
 ## 5. Where to Go On
 - [`examples/projects_board`](../examples/projects_board) is the same shape with accounts, sign-in, and a list that stays current on every open page.

@@ -12,8 +12,10 @@ use crate::packages::manifest::Commit;
 
 /// Settings for every call of Git: no program that a repository names runs, a link in a
 /// repository becomes an ordinary file, so that it cannot point out of its folder, and the ends of
-/// lines stay as they are, so that the content is the same on every system.
-const SAFE: [&str; 10] = [
+/// lines stay as they are, so that the content is the same on every system. A folder that has the
+/// files of a repository in it, and not in `.git`, is none: such files come along when the
+/// repository around them is cloned, with settings that its author chose.
+const SAFE: [&str; 12] = [
     "-c",
     "core.hooksPath=/dev/null",
     "-c",
@@ -24,6 +26,8 @@ const SAFE: [&str; 10] = [
     "core.fsmonitor=false",
     "-c",
     "submodule.recurse=false",
+    "-c",
+    "safe.bareRepository=explicit",
 ];
 
 /// The only ways to reach a repository. For every other one, Git would run a program. This
@@ -55,6 +59,8 @@ pub(crate) enum GitError {
     Failed(String),
     /// The folder for a commit is a link, not a folder.
     Link(PathBuf),
+    /// The repository around a package says that its files are in this folder, elsewhere.
+    Elsewhere(PathBuf),
     Disk(io::Error),
 }
 
@@ -70,6 +76,11 @@ impl Display for GitError {
             Self::Link(path) => write!(
                 f,
                 "{} is a link, not a folder: delete it and build again",
+                path.display()
+            ),
+            Self::Elsewhere(path) => write!(
+                f,
+                "the Git repository around the package has its files in {}",
                 path.display()
             ),
             Self::Disk(error) => write!(f, "{error}"),
@@ -136,21 +147,30 @@ fn fetch(commit: &Commit, work: &Path) -> Result<(), GitError> {
 
 /// Runs Git in `folder`, and returns what it printed.
 pub(super) fn git(folder: &Path, arguments: &[&str]) -> Result<String, GitError> {
-    let mut command = Command::new("git");
-    command.args(SAFE).arg("-C").arg(folder).args(arguments);
-    // Git fails instead of asking for a password in the middle of a build.
-    command.env("GIT_TERMINAL_PROMPT", "0");
-    command.env("GIT_ALLOW_PROTOCOL", PROTOCOLS);
+    let mut command = command(folder);
+    command.args(arguments);
     printed(command)
 }
 
-/// Starts Git, and returns what it printed.
-pub(super) fn printed(mut command: Command) -> Result<String, GitError> {
+/// Git for the folder `folder`, without anything that starts another program.
+pub(super) fn command(folder: &Path) -> Command {
+    let mut command = Command::new("git");
+    command.args(SAFE).arg("-C").arg(folder);
+    // Git fails instead of asking for a password in the middle of a build.
+    command.env("GIT_TERMINAL_PROMPT", "0");
+    command.env("GIT_ALLOW_PROTOCOL", PROTOCOLS);
+    // A repository can say that its missing objects come from another one, and with which program.
+    command.env("GIT_NO_LAZY_FETCH", "1");
     // Git may run inside of another call of Git, such as a hook, which tells it where its
     // repository is. The one here is always the folder that it gets.
     for name in OUTSIDE {
         command.env_remove(name);
     }
+    command
+}
+
+/// Starts Git, and returns what it printed.
+pub(super) fn printed(mut command: Command) -> Result<String, GitError> {
     let output = match command.output() {
         Ok(output) => output,
         Err(error) if error.kind() == ErrorKind::NotFound => return Err(GitError::NoGit),

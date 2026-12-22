@@ -1,6 +1,8 @@
-//! Files and folders.
+//! Files and folders, and the files of a page.
 
 import std/clock with Time
+import std/http with Header, HttpError, HttpParts, Request, Response, Writer
+import std/path
 
 /// A file that is open. `Files.close` ends its use.
 pub opaque type File = { number: i32, held: Held }
@@ -28,7 +30,13 @@ pub type Mode =
   deriving (Eq, Debug)
 
 /// What is known about a file or folder.
-pub type Info = { size: u64, changed: Time, is_folder: Bool }
+pub type Info = {
+  size: u64,
+  changed: Time,
+  is_folder: Bool,
+  is_file: Bool,
+  is_link: Bool,
+}
   deriving (Eq, Debug)
 
 /// Why something could not be done with a file or folder.
@@ -92,6 +100,38 @@ pub effect Files {
   fn rename(from: String, to: String) -> Unit does Fail[FileError]
   /// Deletes a file, or a folder that is empty.
   fn remove(path: String) -> Unit does Fail[FileError]
+}
+
+/// What is directly in a folder.
+pub type Entry = { path: String, kind: Kind }
+  deriving (Eq, Debug)
+
+/// What an `Entry` is.
+pub type Kind =
+  /// A file with content.
+  | PlainFile
+  | Folder
+  /// A link to something else, whatever that is.
+  | Link
+  /// Something that is neither, such as a socket or a device.
+  | Special
+  deriving (Eq, Debug)
+
+/// What programs that look after files and folders need besides `Files`. It is an effect of its own,
+/// so that a handler of `Files` in a test needs no clauses for it.
+pub effect FileSystem {
+  /// What is directly in a folder, in the order of `Ord` for `String`. Each path has the path of
+  /// the folder before its name.
+  fn entries(path: String) -> Array[Entry] does Fail[FileError]
+  /// Who may do what with a file or folder, as Unix has it: `0o600` if only its user reads and
+  /// writes it.
+  fn permissions(path: String) -> u32 does Fail[FileError]
+  /// Changes who may do what with a file or folder: `0o644` lets everybody read a file, and `0o755`
+  /// lets everybody run a program or open a folder. Fails for more than `0o777`.
+  fn set_permissions(path: String, permissions: u32) -> Unit does Fail[FileError]
+  /// Makes an empty folder that only the user can open, in the folder of the system for temporary
+  /// files, and gives its path. Nothing removes it: `with_temporary_folder` does.
+  fn create_temporary_folder() -> String does Fail[FileError]
 }
 
 /// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
@@ -212,9 +252,17 @@ pub fn save_text(path: String, text: local String) -> Unit does Files, Fail[File
 /// Two tasks should not save to the same path at the same time, because both write the same new
 /// file.
 pub fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError] {
+  replace(path, fn(file) Files.write(file, bytes))
+}
+
+/// Replaces the file at `path` with what `write` writes, as `save_bytes` says.
+fn replace(
+  path: String,
+  write: fn(local File) -> Unit does (Files, Fail[FileError]),
+) -> Unit does Files, Fail[FileError] {
   let new = "${path}.tmp"
   let file = Files.open(new, Write)
-  match try write_and_close(file, bytes) {
+  match try with_closing(file, write) {
     Ok(_) => ()
     Err(error) => {
       let _ = try Files.remove(new)
@@ -231,7 +279,252 @@ pub fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileE
   }
 }
 
-fn write_and_close(file: File, bytes: Array[u8]) -> Unit does Files, Fail[FileError] {
+/// Runs `write` with a file, and closes the file however `write` ends.
+fn with_closing(
+  file: File,
+  write: fn(local File) -> Unit does (Files, Fail[FileError]),
+) -> Unit does Files, Fail[FileError] {
   defer Files.close(file)
-  Files.write(file, bytes)
+  write(file)
+}
+
+/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed.
+pub fn append_text(path: String, text: local String) -> Unit does Files, Fail[FileError] {
+  opened(path, Append, fn(file) Files.write(file, text.to_bytes()))
+}
+
+/// Copies the content of the file at `from` to `to`, and replaces a file there. As with
+/// `save_bytes`, a crash or a failure leaves the whole old file or the whole new one, and copying a
+/// file to itself changes nothing. The copy is a new file, which only its user can read.
+pub fn copy(from: String, to: String) -> Unit does Files, Fail[FileError] {
+  opened(from, Read, fn(source) {
+    replace(to, fn(file) {
+      let mut part = Files.read(source, 1048576)
+      while !part.is_empty() {
+        Files.write(file, part)
+        part = Files.read(source, 1048576)
+      }
+    })
+  })
+}
+
+/// Everything below a folder, a folder before what is in it, and otherwise in the order of `entries`.
+/// Links are in it and are not followed, so a circle of links is no problem.
+pub fn walk(path: String) -> Array[Entry] does FileSystem, Fail[FileError] {
+  let mut found: Array[Entry] = []
+  let mut left = FileSystem.entries(path).to_list()
+  while let [entry, ..others] = left {
+    found = found.push(entry)
+    left = if entry.kind == Folder {
+      FileSystem.entries(entry.path).reverse().fold(others, fn(all, inside) [inside, ..all])
+    } else {
+      others
+    }
+  }
+  found
+}
+
+/// Removes a file, or a folder with everything in it. A link is removed, and what it points to
+/// stays. Does nothing if there is nothing at `path`.
+pub fn remove_all(path: String) -> Unit does Files, FileSystem, Fail[FileError] {
+  match try Files.remove(path) {
+    Ok(_) => ()
+    Err({ problem: NotFound, .. }) => ()
+    // A folder that is not empty, or something that cannot be removed.
+    Err(error) => match try walk(path) {
+      Ok(entries) => {
+        for entry in entries.reverse() { Files.remove(entry.path) }
+        Files.remove(path)
+      }
+      Err(_) => Fail.raise(error)
+    }
+  }
+}
+
+/// Runs `body` with the path of a new empty folder that only the user can open, and removes the
+/// folder with everything in it however `body` ends.
+pub fn with_temporary_folder[T, E](
+  body: fn(String) -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, Fail[FileError], E {
+  let folder = FileSystem.create_temporary_folder()
+  defer { let _ = try remove_all(folder) }
+  body(folder)
+}
+
+/// Runs `body` with the path of a new empty file that only the user can open, and removes the file
+/// however `body` ends.
+pub fn with_temporary_file[T, E](
+  body: fn(String) -> T does (Files, FileSystem, E),
+) -> T does Files, FileSystem, Fail[FileError], E {
+  with folder = with_temporary_folder
+  let path = path.join(folder, "file")
+  Files.close(Files.open(path, CreateNew))
+  body(path)
+}
+
+/// The type of a file with this name, from its extension, such as `text/html; charset=utf-8` for
+/// `index.html`. Names with another extension get `application/octet-stream`.
+pub fn media_type(name: String) -> String {
+  let small = name.to_lower()
+  if small.ends_with(".html") || small.ends_with(".htm") {
+    "text/html; charset=utf-8"
+  } else if small.ends_with(".css") {
+    "text/css; charset=utf-8"
+  } else if small.ends_with(".js") || small.ends_with(".mjs") {
+    "text/javascript; charset=utf-8"
+  } else if small.ends_with(".json") || small.ends_with(".map") {
+    "application/json"
+  } else if small.ends_with(".txt") {
+    "text/plain; charset=utf-8"
+  } else if small.ends_with(".svg") {
+    "image/svg+xml"
+  } else if small.ends_with(".png") {
+    "image/png"
+  } else if small.ends_with(".jpg") || small.ends_with(".jpeg") {
+    "image/jpeg"
+  } else if small.ends_with(".gif") {
+    "image/gif"
+  } else if small.ends_with(".webp") {
+    "image/webp"
+  } else if small.ends_with(".ico") {
+    "image/x-icon"
+  } else if small.ends_with(".wasm") {
+    "application/wasm"
+  } else if small.ends_with(".xml") {
+    "application/xml"
+  } else if small.ends_with(".pdf") {
+    "application/pdf"
+  } else if small.ends_with(".woff") {
+    "font/woff"
+  } else if small.ends_with(".woff2") {
+    "font/woff2"
+  } else if small.ends_with(".ttf") {
+    "font/ttf"
+  } else if small.ends_with(".mp4") {
+    "video/mp4"
+  } else if small.ends_with(".webm") {
+    "video/webm"
+  } else if small.ends_with(".mp3") {
+    "audio/mpeg"
+  } else {
+    "application/octet-stream"
+  }
+}
+
+/// The parts of the path of `request` below the folder, each with its `%` codes read, or `None`
+/// if a part is empty, starts with a dot, or can leave the folder. `/` is `index.html`.
+fn page_parts(path: String) -> Option[Array[String]] {
+  if path == "/" { return Some(["index.html"]) }
+  let rest = match path.strip_prefix("/") {
+    Some(rest) => rest
+    None => return None
+  }
+  if rest.is_empty() { return Some(["index.html"]) }
+  let mut parts: Array[String] = []
+  for raw in rest.split("/") {
+    if raw.is_empty() { return None }
+    let part = http.decode_segment(raw)
+    if part.is_empty() || part.starts_with(".") || part.contains("/") || part.contains("\\") {
+      return None
+    }
+    parts = parts.push(part)
+  }
+  Some(parts)
+}
+
+/// The path inside a folder that `path` names, without its first `/`, with each segment's `%`
+/// codes read, or `None` if it is outside the folder, has an empty segment, or has one that starts
+/// with a dot. `/` is `index.html`.
+pub fn file_path(path: String) -> Option[String] {
+  match page_parts(path) {
+    Some(parts) => Some(parts.join("/"))
+    None => None
+  }
+}
+
+/// The path and info of the file under `folder` that `parts` name, or `None` if a part is a
+/// link, a part before the last is not a folder, or the last is not a file.
+fn page_file(folder: String, parts: Array[String]) -> Option[(String, Info)] does Files {
+  let mut path = folder
+  let mut found: Option[Info] = None
+  let mut index = 0
+  while index < parts.len() {
+    path = "${path}/${parts[index]}"
+    let info = match try Files.info(path) {
+      Ok(info) => info
+      Err(_) => return None
+    }
+    if info.is_link { return None }
+    if index + 1 == parts.len() {
+      if !info.is_file { return None }
+    } else if !info.is_folder {
+      return None
+    }
+    found = Some(info)
+    index = index + 1
+  }
+  found.map(fn(info) (path, info))
+}
+
+/// Whether `value` of the header `if-none-match` names `tag`, as `*` or as one item of its list.
+fn matches_tag(value: Option[String], tag: String) -> Bool {
+  match value {
+    None => false
+    Some(value) => {
+      if value.trim() == "*" { return true }
+      value.split(",").any(fn(part) {
+        let other = part.trim()
+        other == tag || other == "W/${tag}"
+      })
+    }
+  }
+}
+
+/// Copies the rest of `file` to `out` in parts of 64 KiB, so a large file is never in memory.
+fn copy_file(file: local File, out: local Writer) -> Unit does Files, HttpParts, Fail[HttpError] {
+  let mut done = false
+  while !done {
+    match try Files.read(file, 65536) {
+      Ok(part) => if part.is_empty() { done = true } else { http.write(out, part) }
+      Err(error) => Fail.raise(HttpError { url: error.path, problem: NoAnswer(error.display()) })
+    }
+  }
+}
+
+/// Answers `request` with the file of the page in `folder` that it asks for. It answers `Get` and `Head`:
+/// `/` is `index.html`, the type of the file comes from its extension, the answer has an `etag`
+/// and `cache-control: no-cache`, and a request with `if-none-match` that names the tag gets 304.
+/// A path that leaves the folder, names a part that starts with a dot or contains a link, or is
+/// not a file gets 404. Other methods get 405. A file of more than 64 KiB is read in parts.
+pub fn page(folder: String, request: Request) -> Response does Files, HttpParts, Fail[HttpError] {
+  if request.method != Get && request.method != Head {
+    return http.response(405, "method not allowed").with_header("allow", "GET, HEAD")
+  }
+  let parts = match page_parts(http.path(request)) {
+    Some(parts) => parts
+    None => return http.response(404, "not found")
+  }
+  let (file_path, info) = match page_file(folder, parts) {
+    Some(found) => found
+    None => return http.response(404, "not found")
+  }
+  let tag = "\"${info.size}-${info.changed.unix_millis()}\""
+  let headers = [
+    Header { name: "content-type", value: media_type(parts[parts.len() - 1]) },
+    Header { name: "etag", value: tag },
+    Header { name: "cache-control", value: "no-cache" },
+  ]
+  if matches_tag(http.header(request, "if-none-match"), tag) {
+    return Response { status: 304, headers, body: [] }
+  }
+  let headers = headers.push(Header { name: "content-length", value: "${info.size}" })
+  if request.method == Head { return Response { status: 200, headers, body: [] } }
+  let opened = match try Files.open(file_path, Read) {
+    Ok(opened) => opened
+    Err(_) => return http.response(404, "not found")
+  }
+  http.response_stream(200, headers, fn(out) {
+    defer Files.close(opened)
+    copy_file(opened, out)
+  })
 }
