@@ -251,6 +251,7 @@ programs/PRG_34_metrics.ast
 programs/PRG_35_traces.ast
 programs/PRG_36_bytes_as_text.ast
 programs/PRG_64_resilience.ast
+programs/PRG_65_cache.ast
 programs/value_source.ast
 same_names/MOD_08_traits_with_one_name.ast
 same_names/TYP_23_hidden_traits.ast
