@@ -109,10 +109,12 @@ pub(crate) fn texts_in(folder: &Path, is_wanted: &dyn Fn(&str) -> bool) -> Resul
         }
     }
     paths.sort();
-    let texts = paths.iter().map(|path| {
-        fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()).into())
-    });
-    texts.collect()
+    paths.iter().map(|path| text(path)).collect()
+}
+
+/// The text of a file at any path.
+pub(crate) fn text(path: &Path) -> Result<String> {
+    fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()).into())
 }
 
 /// Writes a file at any path, making its folder first.

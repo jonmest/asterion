@@ -2,6 +2,7 @@
 
 mod commits;
 mod own;
+mod state;
 mod tags;
 
 pub(crate) use commits::{GitError, checkout};

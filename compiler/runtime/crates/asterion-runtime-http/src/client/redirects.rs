@@ -2,7 +2,8 @@
 //! statuses 301, 302, 303, 307, and 308 with a header `location`, at most 20 times. 303, and 301
 //! or 302 after a `POST`, go on as a `GET` without a body; the others keep the method and the
 //! body. To another origin, the headers that carry credentials are left out, and
-//! no certificate of the client is presented.
+//! no certificate of the client is presented. A request can say that it is only for its address;
+//! then the answer that points elsewhere is the answer.
 
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{
@@ -55,6 +56,8 @@ pub(super) struct Asked {
     pub(super) method: Method,
     pub(super) headers: Vec<Header>,
     pub(super) body: Sent,
+    /// Whether an answer that points elsewhere is followed.
+    pub(super) follows: bool,
 }
 
 /// The body of a request.
@@ -118,7 +121,7 @@ pub(super) fn next(
     response: &Response<Incoming>,
 ) -> Result<Option<Asked>, HttpProblem> {
     let status = response.status().as_u16();
-    if !matches!(status, 301 | 302 | 303 | 307 | 308) {
+    if !asked.follows || !matches!(status, 301 | 302 | 303 | 307 | 308) {
         return Ok(None);
     }
     let Some(location) = response.headers().get(LOCATION) else {

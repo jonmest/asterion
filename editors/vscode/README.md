@@ -16,10 +16,8 @@ Reload VS Code (`Developer: Reload Window`). Any `.ast` file will now use Asteri
 ## Packaging as a `.vsix`
 
 ```bash
-cd editors/vscode
-npm ci
-npx @vscode/vsce@4.1.1 package --skip-license --allow-missing-repository
-code --install-extension asterion-0.1.0.vsix
+just dist-extension
+code --install-extension compiler/target/dist-extension/asterion-vscode.vsix
 ```
 
 ## Reuse in other tools

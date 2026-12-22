@@ -12,11 +12,11 @@ use asterion_mir_counts::Slip;
 use asterion_mir_verify::Stage;
 use asterion_span::{FileId, UnorderedSet};
 
-use crate::disk;
+use crate::disk::{self, Use};
 use crate::program::{self, Compiled};
 use crate::text;
 
-use super::dist::{self, Kind};
+use super::dist;
 use super::record::{Build, File};
 use super::starts::{self, Start};
 
@@ -79,7 +79,7 @@ pub(crate) fn built(
         made: &made,
     };
     let to = folder_of(path).join("dist");
-    dist::write(&to, &build, Kind::Executables)?;
+    dist::write(&to, &build, Use::Running)?;
     let [File { name, .. }] = made;
     let to = to.join(name);
     writeln!(err, "wrote {}", to.display())?;

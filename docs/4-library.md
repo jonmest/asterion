@@ -528,8 +528,13 @@ fn region_from_env() -> String does Env, Fail[AwsError]
 /// else the virtual machine.
 fn source_from_env() -> Source does Env, Fail[AwsError]
 
+/// Whether the text can be the name of a region. It becomes a part of the address that gets the
+/// request, so it has only letters of English, digits, and `-`.
+fn is_region(text: local String) -> Bool
+
 /// Runs `body` with the keys of `source`. Temporary ones are kept, and tasks that need new ones at
-/// the same time ask for them once.
+/// the same time ask for them once. Keys that are about to end are used until then, so an address
+/// that does not answer stops nothing before.
 fn with_keys[T, E](
   source: Source,
   body: fn() -> T does (AwsKeys, E),
@@ -538,7 +543,8 @@ fn with_keys[T, E](
 /// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb`, and
 /// with the header `x-amz-date`. The signature covers every header that the request has, so it is
 /// the last step before sending. It is that of every service except S3, which wants more headers
-/// and another form of the path.
+/// and another form of the path. AWS never points to another address, so an answer that does is
+/// not followed: whoever is there would get the body and the session token.
 fn sign(
   request: Request,
   keys: local Keys,
@@ -2126,7 +2132,14 @@ pub type Header = { name: String, value: String }
 // Traits: Eq, Debug
 
 /// A request to send to a web server.
-pub type Request = { method: Method, url: String, headers: Array[Header], body: Array[u8] }
+pub type Request = {
+  method: Method,
+  url: String,
+  headers: Array[Header],
+  body: Array[u8],
+  /// Whether an answer that points to another address is followed. A server does not read it.
+  follows_redirects: Bool,
+}
   deriving (Eq, Debug)
 // Traits: Eq, Debug, HasHeaders
 
@@ -2329,6 +2342,10 @@ fn settings() -> Settings
 
 /// A request with no headers and an empty body.
 fn request(method: Method, url: String) -> Request
+
+/// The request for only this address: an answer that points to another one, such as one with the
+/// status 302, is the answer. So nobody else gets the headers and the body.
+fn without_redirects(request: local Request) -> Request
 
 /// `message` with one header `name`, in place of the first one with this name without regard to
 /// case, or at the end. Other headers with this name are left out.
