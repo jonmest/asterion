@@ -57,7 +57,7 @@ pub fn keep(note: NewNote) -> Note does Database, Clock, Fail[DatabaseError] {
 
 /// The notes that have all of the words, the best first, or the newest ones without words.
 pub fn find(words: String) -> Array[Note] does Database, Fail[DatabaseError] {
-  let wanted = words.split(" ").filter(fn(word) !word.is_empty())
+  let wanted = words.words()
   if wanted.is_empty() {
     return database.query(sql"select * from notes order by changed_at desc, id desc limit 50")
   }

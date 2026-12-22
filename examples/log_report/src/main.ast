@@ -58,7 +58,7 @@ pub type Report = {
 
 /// Reads one line, or gives `None` if it is not four fields with a status and a time in `ms`.
 pub fn parse_line(line: String) -> Option[Entry] {
-  let fields = line.trim().split(" ")
+  let fields = line.words()
   let (method, path, status_text, time_text) = match (
     fields.get(0),
     fields.get(1),
@@ -83,25 +83,10 @@ pub fn parse_entries(text: local String) -> Array[Entry] {
   text.lines().filter_map(parse_line)
 }
 
-fn count_paths(entries: local Array[Entry]) -> Map[String, usize] {
-  entries.fold(Map.new(), fn(counts, entry) {
-    counts.update(entry.path, fn(existing) existing.unwrap_or(0) + 1)
-  })
-}
-
-fn count_statuses(entries: local Array[Entry]) -> Map[u16, usize] {
-  entries.fold(Map.new(), fn(counts, entry) {
-    counts.update(entry.status, fn(existing) existing.unwrap_or(0) + 1)
-  })
-}
-
 fn most_requested(counts: Map[String, usize], top: usize) -> Array[(String, usize)] {
   counts
     .to_array()
-    .sort_by(fn(left, right) match Ord.compare(right.1, left.1) {
-      Equal => Ord.compare(left.0, right.0)
-      order => order
-    })
+    .sort_by(fn(left, right) right.1.compare(left.1).then(left.0.compare(right.0)))
     .take(top)
 }
 
@@ -118,8 +103,8 @@ pub fn report_from(entries: local Array[Entry], top: usize) -> Report {
   let times = entries.map(fn(entry) entry.duration_ms).sort()
   Report {
     requests: entries.len(),
-    top_paths: entries |> count_paths |> most_requested(top),
-    statuses: entries |> count_statuses |> Map.to_array,
+    top_paths: entries.count_by(fn(entry) entry.path) |> most_requested(top),
+    statuses: entries.count_by(fn(entry) entry.status).to_array(),
     p50: percentile(times, 50),
     p99: percentile(times, 99),
   }
