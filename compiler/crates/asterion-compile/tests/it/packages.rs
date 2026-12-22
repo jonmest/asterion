@@ -1,6 +1,8 @@
 //! Programs that consist of several packages.
 
-use asterion_compile::{Compilation, Dependency, Offer, Origin, Package, Source, Used};
+use asterion_compile::{
+    Compilation, Dependency, Offer, Origin, Package, PackageTargets, Source, Used,
+};
 
 use crate::program;
 
@@ -55,6 +57,7 @@ fn packages(text: &str) -> Vec<Package> {
             name: Some(name),
             line: None,
             layers: Vec::new(),
+            targets: PackageTargets::default(),
             offers: Vec::new(),
         }
     });

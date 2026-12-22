@@ -84,6 +84,12 @@ impl Surface {
                 ))
             }));
         }
+        for (module, target) in old.targets.difference(&self.targets) {
+            if self.targets.iter().any(|(other, _)| other == module) {
+                let target = target.name();
+                changes.push(first(format!("`{module}` no longer works for `{target}`")));
+            }
+        }
         let used = self.system_effects.difference(&old.system_effects);
         changes.extend(used.map(|effect| Change {
             number: Number::Second,

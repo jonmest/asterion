@@ -387,6 +387,7 @@ fn parse<'program>(
             line: package.line,
             dependencies: package.dependencies,
             layers: package.layers,
+            targets: package.targets,
             offers: package.offers,
         });
     }

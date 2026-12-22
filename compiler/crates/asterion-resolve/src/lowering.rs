@@ -301,6 +301,12 @@ impl<'program> Lowering<'program> {
             };
             return Err(self.diagnostics.error(report));
         }
+        // What `deriving (Remote)` wrote is for the service too, and a page does not call that.
+        if self.origin.is_none()
+            && let Some(denial) = modules.effect_without_target(self.item.file, file, token.text())
+        {
+            return Err(self.diagnostics.error(denial.report(place)));
+        }
         Ok(item)
     }
 

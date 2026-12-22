@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_resolve::{
     Abstraction, Bound, DefaultValue, FunctionSignature, Generic, Implementation, ItemKind,
-    Literal, Mode, Modules, Operation, PackageId, ParamId, Payload, Row, Signature, SignatureKind,
-    Trait, TypeDefinition, TypeId, TypeRef, Visibility,
+    Literal, Mode, Modules, Operation, PackageId, PackageTarget, ParamId, Payload, Row, Signature,
+    SignatureKind, Trait, TypeDefinition, TypeId, TypeRef, Visibility,
 };
 use asterion_span::ItemId;
 
@@ -34,6 +34,8 @@ pub struct Surface {
     /// The parameters of each public function that has a parameter with a default value, as they
     /// are written in `declarations` (EXP-08).
     pub(crate) with_defaults: BTreeMap<String, Vec<String>>,
+    /// Each module with public declarations, with each target that it works on (PKG-03).
+    pub(crate) targets: BTreeSet<(String, PackageTarget)>,
 }
 
 /// What is needed to write out a declaration.
@@ -57,6 +59,12 @@ impl View<'_> {
         };
         if let ItemKind::ExternFunction(_) = item.kind {
             surface.has_foreign_code = true;
+        }
+        if item.visibility == Visibility::Public {
+            let module = self.modules.path_of(id.file).unwrap_or_default();
+            let targets = self.modules.targets_of(id.file).unwrap_or_default();
+            let targets = targets.into_iter().map(|target| (module.clone(), target));
+            surface.targets.extend(targets);
         }
         let writer = Writer {
             view: *self,

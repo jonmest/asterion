@@ -2,7 +2,9 @@
 
 use std::fmt::Write as _;
 
-use asterion_compile::{Dependency, Number, Origin, Package, Source, Surface, Used};
+use asterion_compile::{
+    Dependency, Number, Origin, Package, PackageTarget, PackageTargets, Source, Surface, Used,
+};
 
 use crate::program;
 
@@ -443,6 +445,7 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
             used: Used::Everywhere,
         }],
         layers: Vec::new(),
+        targets: PackageTargets::default(),
         offers: Vec::new(),
         sources: vec![source(
             "main",
@@ -454,6 +457,7 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
         line: None,
         dependencies: Vec::new(),
         layers: Vec::new(),
+        targets: PackageTargets::default(),
         offers: Vec::new(),
         sources: vec![source("lib", "pub type T = { a: i32 }\n")],
     };
@@ -536,6 +540,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
             used: Used::Everywhere,
         }],
         layers: Vec::new(),
+        targets: PackageTargets::default(),
         offers: Vec::new(),
         sources: vec![source("lib", code)],
     };
@@ -544,6 +549,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
         line: Some(line.to_owned()),
         dependencies: Vec::new(),
         layers: Vec::new(),
+        targets: PackageTargets::default(),
         offers: Vec::new(),
         sources: vec![source("lib", "pub type Money = { cents: i32 }\n")],
     };
@@ -695,4 +701,50 @@ fn default_values_are_part_of_a_function() {
             ),
         ],
     );
+}
+
+/// What a package shows that is for these targets, with the module `page` in `browser_modules` or
+/// not.
+fn with_targets(targets: &[PackageTarget], browser_modules: &[&str]) -> Surface {
+    let source = |module: &str| Source {
+        path: format!("{module}.ast"),
+        module: module.to_owned(),
+        text: "pub fn one() -> i32 { 1 }\n".to_owned(),
+        origin: Origin::Source,
+    };
+    let package = Package {
+        name: Some("shop".to_owned()),
+        targets: PackageTargets {
+            targets: targets.to_vec(),
+            browser_modules: browser_modules.iter().map(ToString::to_string).collect(),
+        },
+        sources: vec![source("lib"), source("page")],
+        ..Package::default()
+    };
+    program::compile_packages(vec![package]).surface.unwrap()
+}
+
+// [PKG-03], [PKG-14]
+#[test]
+fn taking_away_a_target_needs_a_new_first_number() {
+    let both = with_targets(&PackageTarget::ALL, &[]);
+    let part = with_targets(&PackageTarget::ALL, &["page"]);
+    let native = with_targets(&[PackageTarget::Native], &[]);
+    let reasons = |changes: Vec<asterion_compile::Change>| {
+        assert!(changes.iter().all(|change| change.number == Number::First));
+        let reasons = changes.into_iter().map(|change| change.reason);
+        reasons.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        reasons(native.changes_since(&both)),
+        [
+            "`lib` no longer works for `browser`",
+            "`page` no longer works for `browser`"
+        ]
+    );
+    assert_eq!(
+        reasons(part.changes_since(&both)),
+        ["`page` no longer works for `native`"]
+    );
+    assert_eq!(both.changes_since(&native), []);
 }
