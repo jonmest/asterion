@@ -186,8 +186,13 @@ impl Checker<'_, '_> {
                         let message = format!("this `match` does not cover {examples}");
                         Report::new(SpecRule::EXP_15, place, message)
                     } else {
-                        let message = format!("this pattern does not fit {examples}");
-                        let note = "use `match`, or `if let ... { } else { }`";
+                        let message = if forgotten.contains(&Shape::Any) {
+                            "this pattern does not fit every value".to_owned()
+                        } else {
+                            format!("this pattern does not fit {examples}")
+                        };
+                        let note = "give the value a name here, and look at it with `match`, or \
+                                    with `if let ... { } else { }`";
                         Report::new(SpecRule::EXP_04, place, message).note(note)
                     },
                 )
