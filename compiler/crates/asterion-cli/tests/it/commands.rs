@@ -1,5 +1,5 @@
 //! What command line programs use, for real on the native target: folders with links in
-//! them.
+//! them, and files inside the program.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -139,4 +139,102 @@ fn only_the_native_target_has_the_file_system() {
     let expected =
         "this program uses `FileSystem` of `std/files`, which only the native target has";
     assert!(outcome.errors.contains(expected), "{}", outcome.errors);
+}
+
+// [PRG-54], [PKG-19]
+#[test]
+fn a_program_carries_the_files_that_it_names() {
+    let main = "import std/packed
+
+let page: String = packed.text(\"pages/index.html\")
+let logo: Array[u8] = packed.bytes(\"logo.bin\")
+
+fn main() -> Unit does Console {
+  print(page)
+  print_line(logo.debug())
+}
+";
+    let folder = package("carries", main);
+    folder::create(&folder.join("src/pages"));
+    folder::write(&folder.join("src/pages/index.html"), "<p>\"å\" ${x}</p>\n");
+    folder::write_bytes(&folder.join("src/logo.bin"), &[0, 127, 128, 255]);
+    let executable = built(&folder, "carries");
+    let record = || String::from_utf8(folder::read(&folder.join("dist/build.json"))).unwrap();
+    let input = |record: String| {
+        let mut lines = record.lines();
+        lines
+            .find(|line| line.contains("\"input\""))
+            .unwrap()
+            .to_owned()
+    };
+    let before = input(record());
+    let copy = folder.join("moved");
+    folder::rename(&executable, &copy);
+    folder::remove(&folder.join("src/logo.bin"));
+    let ran = outcome(&Command::new(&copy).output().unwrap());
+    assert_eq!(ran.output, "<p>\"å\" ${x}</p>\n[0, 127, 128, 255]\n");
+
+    let outcome = asterion(&["build", "--target", "native"], &folder);
+    assert_eq!(outcome.code, Some(1));
+    assert!(
+        outcome.errors.contains("error[PRG-54]"),
+        "{}",
+        outcome.errors
+    );
+    let expected = "carries/src/logo.bin: No such file or directory";
+    assert!(outcome.errors.contains(expected), "{}", outcome.errors);
+
+    folder::write_bytes(&folder.join("src/logo.bin"), &[1]);
+    built(&folder, "carries");
+    assert_ne!(before, input(record()));
+}
+
+// [PRG-54]
+#[test]
+fn a_packed_file_is_named_in_the_code_and_is_inside_the_package() {
+    let folder = package("packed_wrongly", "");
+    folder::write_bytes(&folder.join("src/logo.bin"), &[255]);
+    folder::write(&folder.join("secret.txt"), "secret");
+    folder::link("../secret.txt", &folder.join("src/link.txt"));
+    for (code, problem) in [
+        (
+            "packed.text(name)",
+            "the path of a packed file is written out",
+        ),
+        (
+            "packed.text(\"${name}.txt\")",
+            "the path of a packed file is written out",
+        ),
+        (
+            "packed.text(\"../secret.txt\")",
+            "`../secret.txt` is not a path inside",
+        ),
+        (
+            "packed.text(\"link.txt\")",
+            "`link.txt` is a link that leads out of the folder",
+        ),
+        ("packed.text(\"logo.bin\")", "`logo.bin` is not UTF-8 text"),
+        (
+            "[name].map(packed.text).join(\"\")",
+            "can only be called with the path of a file",
+        ),
+    ] {
+        let main = format!(
+            "import std/packed\n\nfn read(name: String) -> String {{ let _ = name; {code} }}\n\n\
+             fn main() -> Unit does Console {{ print_line(read(\"a\")) }}\n"
+        );
+        folder::write(&folder.join("src/main.ast"), &main);
+        let outcome = asterion(&["build", "--target", "native"], &folder);
+        assert_eq!(outcome.code, Some(1), "{code}");
+        assert!(
+            outcome.errors.contains("error[PRG-54]"),
+            "{code}: {}",
+            outcome.errors
+        );
+        assert!(
+            outcome.errors.contains(problem),
+            "{code}: {}",
+            outcome.errors
+        );
+    }
 }

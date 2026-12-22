@@ -2935,6 +2935,23 @@ fn flatten[T](option: local Option[Option[T]]) -> Option[T]
 fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)]
 ```
 
+## `std/packed`
+Files that are read when a program is built, and that the program then carries inside itself. Their paths start at the folder of the modules of the package, `src`, and are literals.
+
+```ml
+/// The content of a file as text, as in `packed.text("schema.sql")`. A file that is missing or not
+/// UTF-8 is an error when the program is built.
+///
+/// The compiler puts the content of the file in the place of its path.
+fn text(path: String) -> String
+
+/// The content of a file as bytes, as in `packed.bytes("logo.png")`. A file that is missing is an
+/// error when the program is built. Each call makes the array again, so a top-level `let` keeps it.
+///
+/// The compiler puts text in the place of the path: one character for each byte, with its number.
+fn bytes(path: String) -> Array[u8]
+```
+
 ## `std/path`
 Paths of files as text, with `/` between folders. Nothing here looks at the disk.
 

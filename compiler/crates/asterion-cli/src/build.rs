@@ -6,6 +6,7 @@ pub(crate) mod dev;
 mod dist;
 pub(crate) mod image;
 pub(crate) mod native;
+pub(crate) mod packed;
 mod page;
 pub(crate) mod record;
 pub(crate) mod starts;

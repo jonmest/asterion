@@ -36,6 +36,9 @@ impl Lowering<'_, '_> {
     fn content(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {
         let node = self.node(id);
         let content = &self.code.body.expressions[id].content;
+        if let Some(content) = self.packed.get(&id) {
+            return Ok(Expr::Literal(Literal::String(content.clone())));
+        }
         if let asterion_resolve::Expr::Literal(literal) = content {
             let ty = self.code.checked.expressions.get(&id).copied();
             return self.literal(*literal, ty, node).map(Expr::Literal);

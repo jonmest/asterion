@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use asterion_compile::{Compilation, Library, Origin, Package, Source, Used};
 use asterion_render::Sources;
 
-use crate::build::record;
+use crate::build::packed;
 use crate::packages::lock::{self, Mode};
 use crate::packages::offers;
 use crate::packages::search::Found;
@@ -31,14 +31,14 @@ pub(crate) struct Compiled {
     pub(crate) only_for_tests: Vec<String>,
     /// What it reaches of the foreign code of its dependencies (PKG-11).
     pub(crate) reached: audit::Reached,
-    /// The hash of the source files that were read (PKG-19).
+    /// The hash of the source files and the packed files that were read (PKG-19).
     pub(crate) read: String,
 }
 
 /// Where a package is.
 pub(crate) struct Place {
     pub(crate) name: Option<String>,
-    /// The folder with its files of foreign code.
+    /// The folder with its modules, its files of foreign code, and its packed files.
     pub(crate) foreign: PathBuf,
     pub(crate) version: Option<Version>,
 }
@@ -213,8 +213,7 @@ pub(crate) fn compile_files(
         writeln!(err, "{}: there are no `.ast` files here", root.display())?;
         return Ok(None);
     }
-    let read = record::sources(&packages);
-    let compilation = asterion_compile::compile_packages(request.library, packages);
+    let (compilation, read) = packed::compile(request.library, packages, &places);
     let sources = Sources {
         files: &compilation.files,
         find_node: &|node| compilation.find(node),
