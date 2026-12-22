@@ -7,7 +7,7 @@ It uses Cranelift for instruction selection. The result is an image that `asteri
 and that the prebuilt native runtime library loads. This crate does not run programs, find the
 runtime library, or read files.
 
-## The two entry points
+## The entry points
 
 - `compile(&Program, Machine) -> Result<Vec<u8>, Problem>` compiles every MIR function, applies
   relocations, and lays out the header, code, runtime function table, globals, static objects,
@@ -15,12 +15,16 @@ runtime library, or read files.
 - `executable(start, image, machine) -> Vec<u8>` joins the bytes of the runtime start program, the image
   at a page boundary, and the trailer that says where the image is.
 
+- `executable_for_debugger(&Program, start, machine) -> Result<Vec<u8>, Problem>` does both for a
+  program that was lowered with names, without optimization, and adds what a debugger reads
+  (PRG-76).
+
 `asterion-cli` calls `compile`, reads the runtime binary, calls `executable`, and writes or runs
 the result.
 
 ## How it works
 
-- **Translate functions (`function.rs`, `values.rs`).** Each MIR local becomes a Cranelift
+- **Translate functions (`function/`, `values.rs`).** Each MIR local becomes a Cranelift
   variable, each statement and value becomes Cranelift IR, and each function returns a value and
   a stop signal as two words. Calls, closures, fields, arrays, globals, and runtime calls follow
   the layout in `asterion-abi`.
@@ -38,10 +42,16 @@ the result.
   counts inline while one task owns an object (positive count) or for static objects (count
   zero), and call the runtime for shared objects and final release. Changes use the same rules
   as the count pass of `asterion-mir-counts`.
-- **Symbols and image (`symbols.rs`, `image.rs`, `image_statics.rs`).** Code refers to functions,
+- **Symbols and image (`symbols.rs`, `image/`).** Code refers to functions,
   static objects, the runtime function table, and globals by symbols. The image lays them out,
   resolves supported relocations, and records fixups for addresses that need the loaded image
   base. Static text and objects get their reference counts set so they are never freed.
+- **For a debugger (`debug/`).** `watch.rs` notes while a function is translated where its
+  variables are and which code belongs to which place and scope. `code.rs` joins that with what
+  Cranelift says about the finished code. `lines.rs`, `info.rs`, `looks.rs`, `types.rs`, and
+  `frames.rs` write the sections of DWARF, `describe.rs` puts them together, and `executable.rs`
+  writes the ELF file. A program that is not for a debugger has no `Watch`, and its code is the same
+  as without all this.
 - **Errors (`problem.rs`).** `Problem` is for failures inside the compiler: Cranelift refusing
   code, a broken MIR invariant, an unsupported relocation, or a program too large. Unsupported
   language features are refused earlier, by `asterion-mir-lower`, with `Problem::NotYet`.

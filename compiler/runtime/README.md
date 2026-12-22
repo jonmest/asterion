@@ -74,7 +74,8 @@ time.
    calls `start::run`, which installs the upward calls first.
 2. `load.rs` reads the trailer at the end of `/proc/self/exe`, maps the image privately into
    memory, copies the table of runtime functions (`table.rs`) into the image, adds the image base
-   to every listed fixup, and makes the code pages executable.
+   to every listed fixup, and makes the code pages executable. In a program for a debugger, the
+   system has already mapped the image, and `load.rs` only fills it in.
 3. A program with `main` starts the thread that waits for Ctrl-C, `SIGTERM`, and `SIGQUIT`
    (`stopping.rs`).
 4. `start.rs` runs the code that computes values outside functions, then `main` or the test

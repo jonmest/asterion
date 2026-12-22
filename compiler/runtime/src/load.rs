@@ -15,7 +15,7 @@ use asterion_runtime_fibers::interrupted;
 use asterion_runtime_inspect as inspect;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{entries, memory};
-use asterion_runtime_panics::trace;
+use asterion_runtime_panics::{failure, trace};
 
 use crate::table::{TABLE, Table};
 
@@ -68,13 +68,26 @@ pub(crate) fn load() -> Result<Image, Problem> {
     if trailer.fingerprint != hint::black_box(&MARK).fingerprint() {
         return Err(Problem::OtherRuntime);
     }
-    let base = map(&file, &trailer)?;
+    let base = match mapped() {
+        Some(base) => base,
+        None => map(&file, &trailer)?,
+    };
     let header = memory::bytes(base, 0, HEADER_SIZE);
     let header = Header::read(header).ok_or(Problem::NoImage)?;
     let image = Image { base, header };
     image.link();
     image.protect()?;
     Ok(image)
+}
+
+/// Where the image is, if the system mapped it with this program: in an executable for a debugger,
+/// the page of its header has the list of the segments as well (PRG-76).
+fn mapped() -> Option<u64> {
+    // SAFETY: `getauxval` only reads what the system gave the process.
+    let segments = unsafe { libc::getauxval(libc::AT_PHDR) };
+    // Elsewhere, the list comes right after the header of the file.
+    let base = segments.checked_sub(u64::try_from(HEADER_SIZE).ok()?)?;
+    base.is_multiple_of(4096).then_some(base)
 }
 
 /// Maps the image into memory, where the program may change it.
@@ -143,6 +156,16 @@ impl Image {
         if self.header.is_profiled != 0 {
             inspect::install(table, self.base);
         }
+    }
+
+    /// In a program that is built for a debugger, tells the part that writes panics what to call
+    /// after that. Gives back whether the program is.
+    pub(crate) fn install_debugger(&self) -> bool {
+        if self.header.panicked == 0 {
+            return false;
+        }
+        failure::stop_with(self.address(self.header.panicked));
+        true
     }
 
     /// The word at `place` in the image, after the fixups.

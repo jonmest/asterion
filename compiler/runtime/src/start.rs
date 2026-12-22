@@ -8,7 +8,7 @@ use asterion_runtime_panics::failure;
 
 use crate::freeing;
 use crate::load::{self, Image};
-use crate::stopping;
+use crate::stopping::{self, Interrupts};
 use crate::tests;
 
 /// The size of the stack of the program. Only the pages that it uses take memory.
@@ -33,8 +33,13 @@ pub(crate) fn run() -> ! {
         }
     };
     image.install_lines();
+    let interrupts = if image.install_debugger() {
+        Interrupts::LeftToDebugger
+    } else {
+        Interrupts::Handled
+    };
     if image.header.main != 0 {
-        stopping::install();
+        stopping::install(interrupts);
     }
     let program = thread::Builder::new()
         .stack_size(STACK)

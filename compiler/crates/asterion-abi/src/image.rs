@@ -18,7 +18,7 @@ pub const IMAGE_MAGIC: u64 = u64::from_le_bytes(*b"ASTIMG01");
 pub const TRAILER_MAGIC: u64 = u64::from_le_bytes(*b"ASTEND01");
 
 /// The size of the header, in bytes. The rest of its page is zero.
-pub const HEADER_SIZE: usize = 18 * 8;
+pub const HEADER_SIZE: usize = 19 * 8;
 
 /// The size of the trailer, in bytes.
 pub const TRAILER_SIZE: usize = 4 * 8;
@@ -66,6 +66,9 @@ pub struct Header {
     /// One if the program can make a profile of itself, so that samples of its objects are taken,
     /// and zero otherwise.
     pub is_profiled: u64,
+    /// In a program that is built for a debugger, the function that does nothing, which the runtime
+    /// library calls after it wrote a panic, and otherwise zero (PRG-76).
+    pub panicked: u64,
 }
 
 impl Header {
@@ -91,6 +94,7 @@ impl Header {
             self.lines,
             self.lines_size,
             self.is_profiled,
+            self.panicked,
         ];
         words.iter().flat_map(|word| word.to_le_bytes()).collect()
     }
@@ -121,6 +125,7 @@ impl Header {
             lines: next()?,
             lines_size: next()?,
             is_profiled: next()?,
+            panicked: next()?,
         })
     }
 }

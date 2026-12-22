@@ -12,7 +12,7 @@ use asterion_mir::{Program, Static};
 use super::lines;
 use super::machine::{Compiled, FUNCTION_ALIGNMENT, Reference};
 use super::references::{self, Resolved};
-use crate::image_statics::{self, Word};
+use super::statics::{self, Word};
 use crate::problem::{self, Made, Problem};
 use crate::symbols::Symbol;
 
@@ -75,6 +75,11 @@ impl Layout {
         })
     }
 
+    /// Where each function starts in the image.
+    pub(super) fn functions(&self) -> &[u64] {
+        &self.functions
+    }
+
     /// The place of a symbol in the image.
     fn place(&self, symbol: Symbol) -> Made<u64> {
         let found = match symbol {
@@ -122,7 +127,7 @@ impl Layout {
     }
 
     fn write_static(&self, image: &mut Image, start: u64, object: &Static) -> Made<()> {
-        let words = image_statics::words(object, |symbol| self.place(symbol))?;
+        let words = statics::words(object, |symbol| self.place(symbol))?;
         for (position, word) in words.into_iter().enumerate() {
             let at = start + 8 * count(position)?;
             match word {
@@ -161,6 +166,7 @@ impl Layout {
             lines: self.lines.1,
             lines_size: count(self.lines.0.len())?,
             is_profiled: u64::from(program.is_profiled()),
+            panicked: entry(program.names.as_ref().and_then(|names| names.panicked))?,
         };
         image.put(0, &header.bytes())?;
         let size = image
@@ -207,7 +213,7 @@ impl Image {
 }
 
 fn static_size(object: &Static) -> Made<u64> {
-    let words = image_statics::words(object, |_| Ok(0))?;
+    let words = statics::words(object, |_| Ok(0))?;
     Ok(8 * count(words.len())?)
 }
 
@@ -225,14 +231,20 @@ pub fn executable(start: &[u8], image: &[u8], machine: Machine) -> Vec<u8> {
     let page = usize::try_from(machine.page()).unwrap_or(4096);
     let mut bytes = start.to_vec();
     bytes.resize(bytes.len().next_multiple_of(page), 0);
+    let trailer = trailer(u64::try_from(bytes.len()).unwrap_or_default(), image);
+    bytes.extend_from_slice(image);
+    bytes.extend_from_slice(&trailer);
+    debug_assert_eq!(trailer.len(), TRAILER_SIZE);
+    debug_assert!(HEADER_SIZE <= page);
+    bytes
+}
+
+/// The end of an executable whose image is at a place in the file.
+pub(super) fn trailer(place: u64, image: &[u8]) -> Vec<u8> {
     let trailer = Trailer {
-        image: u64::try_from(bytes.len()).unwrap_or_default(),
+        image: place,
         size: u64::try_from(image.len()).unwrap_or_default(),
         fingerprint: FINGERPRINT,
     };
-    bytes.extend_from_slice(image);
-    bytes.extend_from_slice(&trailer.bytes());
-    debug_assert_eq!(trailer.bytes().len(), TRAILER_SIZE);
-    debug_assert!(HEADER_SIZE <= page);
-    bytes
+    trailer.bytes()
 }

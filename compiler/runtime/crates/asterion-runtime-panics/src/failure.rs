@@ -6,16 +6,17 @@
 
 use std::env;
 use std::ffi::{OsStr, c_void};
+use std::mem;
 use std::process;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 
 use asterion_abi::PANICKED as PANICKED_SIGNAL;
 use asterion_runtime_fibers::fibers;
 use asterion_runtime_fibers::frames::{self, Frame};
 use asterion_runtime_fibers::interrupted::Interrupted;
-use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::text;
 
 use crate::trace::{self, From};
@@ -33,6 +34,16 @@ pub const OBJECTS_LEFT: i32 = 3;
 
 /// The file that a test sends the message of its panic to, or -1 outside of tests.
 static TEST_PIPE: AtomicI32 = AtomicI32::new(-1);
+
+/// In a program that is built for a debugger, the address of a function of the program that does
+/// nothing, in which the debugger stops after a panic, or 0 (PRG-76). It gets the message, which the
+/// debugger finds in the registers.
+static STOP: AtomicU64 = AtomicU64::new(0);
+
+/// Has the function at this address called after a panic is written.
+pub fn stop_with(function: u64) {
+    STOP.store(function, Ordering::Relaxed);
+}
 
 /// Whether the program runs its tests.
 static IN_TESTS: AtomicBool = AtomicBool::new(false);
@@ -87,6 +98,15 @@ fn write_panic(message: &[u8], from: From) {
         trace::write(pipe, ["", ""], message, from);
     } else {
         trace::write(2, ["panic: ", "\n"], message, from);
+    }
+    let stop = STOP.load(Ordering::Relaxed);
+    if stop != 0 {
+        let stop = memory::pointer::<u8>(stop).cast_const();
+        // SAFETY: the address is that of a function in the image of the program, with the C calling
+        // convention, which `load` found there. It has no parameters, and what a caller passes to
+        // such a function stays in registers that it need not keep.
+        let stop: extern "C" fn(*const u8, usize) -> Pair = unsafe { mem::transmute(stop) };
+        stop(message.as_ptr(), message.len());
     }
 }
 

@@ -22,7 +22,8 @@ crate contains constants, small data types, and one macro; it does not compile o
   image at a page boundary, then a trailer. The image has a header page, code, and data, with
   offsets and tables for runtime functions, globals, static objects, tests, and fixups. The
   runtime maps the image, fills in the function table and image-relative addresses, marks code
-  executable, and starts at the entry points in the header.
+  executable, and starts at the entry points in the header. In a program for a debugger, the
+  system maps the image, and the header names the function that is called after a panic.
 - **Places (`places.rs`).** The way from a variable to an array inside of it, in one word.
 - **Machines (`machine.rs`).** The kinds of machines that programs are built for, their names for
   `--target`, and the size of the pages that their images are laid out in.

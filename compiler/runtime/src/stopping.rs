@@ -18,14 +18,26 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
 use asterion_runtime_tasks as tasks;
 
-/// The set of the three signals.
-fn signals() -> libc::sigset_t {
+/// What happens on Ctrl-C.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Interrupts {
+    /// It asks the program to stop.
+    Handled,
+    /// It is as the system left it, in a program that is built for a debugger: that one stops the
+    /// program where it is, and would never see a signal that a thread waits for (PRG-76).
+    LeftToDebugger,
+}
+
+/// The set of the signals that are waited for.
+fn signals(interrupts: Interrupts) -> libc::sigset_t {
     // SAFETY: an all-zero `sigset_t` is a valid value, which `sigemptyset` sets anew.
     let mut set: libc::sigset_t = unsafe { mem::zeroed() };
     // SAFETY: `set` is valid for writing.
     unsafe { libc::sigemptyset(&raw mut set) };
-    // SAFETY: `set` was made empty above.
-    unsafe { libc::sigaddset(&raw mut set, libc::SIGINT) };
+    if interrupts == Interrupts::Handled {
+        // SAFETY: `set` was made empty above.
+        unsafe { libc::sigaddset(&raw mut set, libc::SIGINT) };
+    }
     // SAFETY: as above.
     unsafe { libc::sigaddset(&raw mut set, libc::SIGTERM) };
     // SAFETY: as above.
@@ -35,8 +47,8 @@ fn signals() -> libc::sigset_t {
 
 /// Blocks the signals on the calling thread, and on every thread that it starts from now on,
 /// and starts the thread that waits for them. Called before any other thread starts.
-pub(crate) fn install() {
-    let set = signals();
+pub(crate) fn install(interrupts: Interrupts) {
+    let set = signals(interrupts);
     // SAFETY: `pthread_sigmask` changes the mask of the calling thread only.
     let blocked =
         unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, &raw const set, ptr::null_mut()) };
@@ -45,7 +57,7 @@ pub(crate) fn install() {
     }
     let started = thread::Builder::new()
         .name("asterion-signals".to_owned())
-        .spawn(wait_for_signals);
+        .spawn(move || wait_for_signals(interrupts));
     drop(started);
 }
 
@@ -72,8 +84,8 @@ pub(crate) fn end_with(parent: libc::pid_t, signal: i32) {
 
 /// Waits for the signals: the first request to stop stops `main`, and the second one ends the
 /// program.
-fn wait_for_signals() {
-    let set = signals();
+fn wait_for_signals(interrupts: Interrupts) {
+    let set = signals(interrupts);
     loop {
         let mut signal = 0;
         // SAFETY: `set` holds signals that every thread blocks, and `signal` is valid for writing.
